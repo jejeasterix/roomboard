@@ -72,6 +72,7 @@ grep -q "scripts/essais/c16-office-navigateur.mjs" scripts/verifier.sh || ko "c1
 # OG99 (PDF modifiable) : ligne à part, comme C16.
 grep -q "scripts/essais/og99-pdf-modifiable-navigateur.mjs" scripts/verifier.sh || ko "og99-pdf-modifiable-navigateur absent de verifier.sh"
 grep -q "scripts/essais/oh73-texte-pdf-navigateur.mjs" scripts/verifier.sh || ko "oh73-texte-pdf-navigateur absent de verifier.sh"
+grep -q "scripts/essais/oj38-texte-reecrit-navigateur.mjs" scripts/verifier.sh || ko "oj38-texte-reecrit-navigateur absent de verifier.sh"
 # OH67 (tableaux d'un PDF importé) : ligne à part, comme OG99.
 grep -q "scripts/essais/oh67-tableaux-pdf-navigateur.mjs" scripts/verifier.sh || ko "oh67-tableaux-pdf-navigateur absent de verifier.sh"
 # OH68 (PDF à dégradés, détourages et fond dégradé) : ligne à part, comme OH67 ; jamais d'option de capture dans verifier.sh.

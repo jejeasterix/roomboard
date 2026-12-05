@@ -119,6 +119,37 @@ describe("zone de saisie du texte (CL4-2, CL4-3)", () => {
     expect(zone.style.maxWidth).toBe("");
   });
 
+  it("OJ38 : séance centrée ou à droite qui s'élargit : la zone garde son milieu ou son bord droit pendant la frappe", () => {
+    const { zone, editor } = mount(() => null);
+    let width = 60;
+    Object.defineProperty(zone, "clientWidth", { get: () => width, configurable: true });
+    const origin = (): number => Number(/matrix\([^,]*,[^,]*,[^,]*,[^,]*, ([^,]*),/.exec(zone.style.transform)?.[1]);
+    for (const [align, moved] of [["center", 70], ["right", 140]] as const) {
+      width = 60;
+      editor.open({ ...session, boxWidth: 60, grow: 1820, align }, IDENTITY);
+      expect(origin(), align).toBe(100);
+      width = 200; // la zone a grandi de 140 avec la frappe
+      typeIn(zone, " et la suite");
+      expect(origin(), align).toBe(100 - moved);
+      editor.close();
+    }
+    // Texte à gauche : le bord gauche reste.
+    width = 60;
+    editor.open({ ...session, boxWidth: 60, grow: 1820 }, IDENTITY);
+    width = 200;
+    typeIn(zone, " et la suite");
+    expect(origin()).toBe(100);
+  });
+
+  it("OJ38 : un autre alignement pendant la séance referme l'élargissement de la zone", () => {
+    const { zone, editor } = mount(() => null);
+    editor.open({ ...session, boxWidth: 60, grow: 1820, align: "center" }, IDENTITY);
+    expect(zone.style.width).toBe("max-content");
+    editor.restyle({ lineHeight: 1.25, spaceBefore: 0, spaceAfter: 0 }, "right");
+    expect(zone.style.width).toBe("60px");
+    expect(zone.style.maxWidth).toBe("");
+  });
+
   it("close : zone cachée et vidée ; value lit la saisie", () => {
     const { zone, editor } = mount(() => null);
     editor.open(session, IDENTITY);

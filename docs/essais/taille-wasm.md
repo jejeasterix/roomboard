@@ -491,3 +491,53 @@ Aucun Rust changé par T12 (CLI seulement) ; mesure des fichiers que `verifier.s
 |---|---|
 | principal | 1 538 160 o (marge 34 704 o sous 1 572 864 ; arrêt du lot à 33 692 o, `MARGE_MIN_PRINCIPAL` inchangé) |
 | formats | 2 969 858 o (plafond 3 Mio) |
+
+## OJ40 (LTO et marge du module principal, 2026-12-05)
+
+Départ : `main` f289860b. Mesure comme `scripts/verifier.sh` : `cargo build --release`, `wasm-bindgen --remove-name-section`, `wasm-opt -Oz`, un dossier de build par réglage.
+
+**La LTO est déjà appliquée.** `[profile.release]` porte `lto = true` (soit `"fat"`) et `codegen-units = 1` pour tout le workspace, donc pour les deux modules. Rien à poser.
+
+Apport de `cde5ae4` (OG69, lot de la grille) seul : 1 440 092 o avant (`cde5ae4^1`, dcc93ce1), 1 441 503 o après, soit +1 411 o. Il n'explique pas la marge courte : elle vient de la somme des lots depuis OG35.
+
+| module | départ `main` | après OJ40 | écart | marge sous le plafond |
+|---|---:|---:|---:|---:|
+| principal | 1 537 727 o | 1 531 346 o | −6 381 o | 41 518 o (avant : 35 137 o) |
+| formats | 2 969 858 o | 2 969 858 o | 0 | inchangé |
+
+Gardé : `name_lists::copy_map` (`sort_by` d'un `Vec<(String, Out)>`) et le contrôle des doublons de `table_links` (`sort_unstable` d'un `Vec<&String>`) passent par `order::sort_stable_by`, déjà dans le module. Chacun recopiait tout l'algorithme de tri. Ordre et résultat inchangés (tri stable ; pour des chaînes, l'ordre total rend le tri instable identique). Ces deux chemins ne sont pas des chemins chauds.
+
+### Banc de vitesse (Node, hors dépôt, 15 passages, médianes ; deux modules alternés dans un même processus)
+
+Même banc que OG28 et OG35 (`StrokeBuilder`, `commit_stroke` + `save`, `load`, `hit_test` + `ids_in_rect`, `element` + `outline`, `erase` + `undo`, `fill_zone` S6 + `undo`). Charge de la VM entre 5 et 6.
+
+| essai | `main` (ms) | OJ40 (ms) | écart |
+|---|---:|---:|---:|
+| `StrokeBuilder` (2 000 traits) | 85,9 | 85,6 | −0,3 % |
+| `commit_stroke` × 1 500 + `save` | 109,7 | 108,5 | −1,1 % |
+| `load` | 21,9 | 21,9 | +0,1 % |
+| `hit_test` + `ids_in_rect` × 100 | 2 889,4 | 2 894,5 | +0,2 % |
+| `element` + `outline` × 1 500 | 66,6 | 66,6 | 0,0 % |
+| `erase` × 5 + `undo` × 5 | 41,5 | 40,8 | −1,6 % |
+| `fill_zone` S6 + `undo` | 19,3 | 19,3 | −0,1 % |
+
+Pire écart : +0,2 % (médiane de `hit_test`), sous le seuil de 3 % d'OG35. Les deux modules tournent en alternance dans le même processus, pour subir la même charge ; le banc et les outils de décompte (taille des fonctions par nom, lue dans la section `name` d'un module gardé avec ses noms) sont hors dépôt.
+
+### Pistes essayées et écartées (module principal, contre 1 537 727 o)
+
+| piste | module (o) | gain (o) | pourquoi écartée |
+|---|---:|---:|---|
+| `-C llvm-args=-inline-threshold=25` | 1 518 986 | 18 741 | banc : +6 à +9 % sur `commit_stroke`, `load`, `hit_test`, `erase` |
+| `-inline-threshold=10` | 1 510 483 | 27 244 | banc : +9 à +20 % sur ces quatre essais |
+| `-inline-threshold=0` | 1 507 005 | 30 722 | banc : +10 à +21 % sur ces quatre essais |
+| `--remap-path-prefix` (registre Cargo, dépôt, sysroot) | 1 534 940 | 2 787 | trop peu ; chemin propre à chaque machine (`trim-paths` n'est pas stable sous Cargo 1.100) |
+| `opt-level = "z"` sur `i_overlay`, `i_float`, `i_shape`, `i_key_sort`, `i_tree` | 1 537 711 | 16 | sans effet : leurs types génériques sont instanciés dans `roomboard-core` (réglage `s`) et la LTO refait l'optimisation au niveau du module |
+| `wasm-opt -Oz -Oz` (deux passes) | 1 536 865 | 862 | 862 o pour une seconde passe de `wasm-opt` sur ce module : trop peu, et `verifier.sh` et les recettes de l'installeur y perdraient du temps |
+| `wasm-opt -Oz` avec `--zero-filled-memory`, `--inlining-optimizing`, `--flexible-inline-max-function-size=1` | 1 537 727 ; 1 537 686 ; 1 537 554 | 0 ; 41 ; 173 | aucun gain |
+| `wasm-opt --gufa -Oz`, `--cfp --gufa-cast-all -Oz` | 1 540 751 | −3 024 | plus gros |
+| `wasm-opt --type-merging -Oz` | 1 537 727 | 0 | aucun gain |
+| fonctionnalités Wasm (`nontrapping-fptoint`, `bulk-memory`, `sign-ext`, `multivalue`, `reference-types`) | — | — | déjà actives par défaut sous rustc 1.100 |
+
+### Où reste la place (module principal avec les noms gardés, code 1 414 306 o)
+
+`Document::apply` 135 Ko, pont `element` 35 Ko (sérialisation de tout `Element`), `FloatOverlay::overlay` 26 Ko, `cmd_fill` 23 Ko. Les tris des crates tierces (`i_overlay` 16 instances non stables, `yrs` une dizaine de stables) pèsent environ 100 Ko et ne se touchent pas depuis notre code. Reste de nos tris : ceux de `zone.rs` (chemin chaud du pot), laissés.
