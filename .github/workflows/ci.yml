@@ -2,7 +2,9 @@
 # Décision de Jérôme, 04/12/2026 : « Dorénavant, d'ailleurs, étant donné que le dépôt est public et gratuit, les actions
 # pouvant être faites gratuitement sur github seront systématiquement faites ainsi pour roomboard ».
 # Machines standard seulement (gratuites en dépôt public) ; chaque tâche est sautée si le dépôt redevient privé.
-# La preuve de fusion reste l'e2e de la VM (profil .claude/chantier.md) : ce workflow la double, il ne la remplace pas.
+# La preuve de fusion reste l'e2e de la VM (profil .claude/chantier.md) : ce workflow la double. OJ48 : quand sa passe prouve la tête
+# (scripts/ci-couvre-e2e.mjs), la VM ne joue plus que les essais sautés plus bas (ROOMBOARD_SANS_ESSAIS_TEMPS, ROOMBOARD_E2E_SAUTER)
+# et ne rejoue jamais un essai que cette passe a rejoué.
 # Aucun secret, lecture seule ; pull_request (jamais pull_request_target) : une PR d'un fork n'a ni secret ni droit d'écriture.
 name: ci
 
