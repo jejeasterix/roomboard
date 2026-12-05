@@ -177,12 +177,29 @@ export function cellOf<R extends Pick<CellRef, "row" | "col">>(t: TableData, ref
   return row < 0 || col < 0 ? null : { row, col };
 }
 
+/** Case de ids `rowId` et `colId` (la première de `t.cells`), par un index bâti une fois par liste de cases : une recherche
+ *  par lecture coûtait le carré du nombre de cases au dessin d'un grand tableau (OJ39). */
+const cellIndexes = new WeakMap<readonly TableData["cells"][number][], Map<string, TableData["cells"][number]>>();
+function cellById(t: TableData, rowId: string | undefined, colId: string | undefined): TableData["cells"][number] | undefined {
+  if (rowId === undefined || colId === undefined) return undefined;
+  let index = cellIndexes.get(t.cells);
+  if (index === undefined) {
+    index = new Map();
+    for (const x of t.cells) {
+      const k = `${x.row}\u0000${x.col}`;
+      if (!index.has(k)) index.set(k, x);
+    }
+    cellIndexes.set(t.cells, index);
+  }
+  return index.get(`${rowId}\u0000${colId}`);
+}
+
 export function cellContent(
   t: TableData,
   rowId: string,
   colId: string,
 ): { readonly text: string; readonly spans: readonly TextSpan[]; readonly fill: string | null; readonly shade: string | null; readonly bg?: string } {
-  const c = t.cells.find((x) => x.row === rowId && x.col === colId);
+  const c = cellById(t, rowId, colId);
   return { text: c?.text ?? "", spans: c?.spans ?? plainSpans(c?.text ?? ""), fill: c?.fill ?? null, shade: c?.shade ?? null, ...(c?.bg === undefined ? {} : { bg: c.bg }) };
 }
 
@@ -289,7 +306,7 @@ export function cellInset(t: TableData, c: Cell): CellInset {
   const a = anchorOf(t, c);
   const rowId = t.rows[a.row]?.id;
   const colId = t.cols[a.col]?.id;
-  return t.cells.find((x) => x.row === rowId && x.col === colId)?.inset ?? NO_INSET;
+  return cellById(t, rowId, colId)?.inset ?? NO_INSET;
 }
 
 /** Largeur du texte dans une colonne de `colWidth` : moins la marge gauche et TABLE_PADDING à droite, 1 au moins. */
@@ -311,16 +328,16 @@ export function cellInnerBox(t: TableData, c: Cell): CellBox {
 
 /** Réglages d'une case (DS1) ; absents : gauche, haut, trait du tableau, fermé. */
 export function cellLook(t: TableData, rowId: string, colId: string): { readonly ha: HAlign; readonly va: VAlign; readonly border: TableBorder | null; readonly open: boolean } {
-  const c = t.cells.find((x) => x.row === rowId && x.col === colId);
+  const c = cellById(t, rowId, colId);
   return { ha: c?.ha ?? "left", va: c?.va ?? "top", border: c?.border ?? null, open: c?.open === true && c.shade !== null };
 }
 
 /** Cadre du texte d'une case (D15, DS6) : boîte intérieure de sa zone, descendue selon `va` d'après la hauteur des
- *  lignes `textHeight` (milieu : la moitié de la place libre ; bas : toute) ; `ha` porté pour `lineShift`. Seul calcul
+ *  lignes `textHeight` (milieu : la moitié de la place libre ; bas : toute) ; `ha` porté pour `lineShift`. `box` : sa boîte
+ *  intérieure déjà calculée (OJ39 : celle de `cellTextBoxes`), sinon relue. Seul calcul
  *  de l'alignement d'une case : dessin (`paintCellTexts`), pot (`fill-target.ts`), saisie (`openActive`). */
 export interface CellTextFrame extends CellBox { readonly ha: HAlign }
-export function cellTextFrame(t: TableData, cell: Cell, textHeight: number): CellTextFrame {
-  const box = cellInnerBox(t, cell);
+export function cellTextFrame(t: TableData, cell: Cell, textHeight: number, box: CellBox = cellInnerBox(t, cell)): CellTextFrame {
   const look = cellLook(t, t.rows[cell.row]?.id ?? "", t.cols[cell.col]?.id ?? "");
   const free = Math.max(0, box.h - textHeight);
   const dy = look.va === "middle" ? free / 2 : look.va === "bottom" ? free : 0;

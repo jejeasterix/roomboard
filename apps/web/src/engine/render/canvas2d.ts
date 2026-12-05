@@ -511,13 +511,24 @@ function applyOpacity(ctx: CanvasRenderingContext2D, look: Look | undefined): vo
   if (o < 100) ctx.globalAlpha *= Math.max(0, o) / 100;
 }
 
+/** Boîtes de texte d'un tableau déjà calculées (OJ39), par tableau lu : un même tableau lu rend les mêmes boîtes. */
+const textBoxes = new WeakMap<TableData, readonly CellTextBox[]>();
+function boxesOf(t: TableData): readonly CellTextBox[] {
+  let boxes = textBoxes.get(t);
+  if (boxes === undefined) {
+    boxes = cellTextBoxes(t);
+    textBoxes.set(t, boxes);
+  }
+  return boxes;
+}
+
 /** Texte des cases (B1, D15) : chaque boîte découpée à sa boîte intérieure, lignes posées au cadre aligné
  *  (`cellTextFrame`) et décalées par `lineShift` (dans `paintText`). Même peintre pour l'écran, l'image et le PDF. */
 export function paintCellTexts(ctx: CanvasRenderingContext2D, t: TableData, boxes: readonly CellTextBox[], lines: readonly (readonly RichLine[])[]): void {
   boxes.forEach((b, i) => {
     const ls = lines[i] ?? [];
     const at = cellOf(t, b);
-    const f = at === null ? { x: b.x, y: b.y, w: b.w, ha: "left" as const } : cellTextFrame(t, at, richBoxHeight(ls));
+    const f = at === null ? { x: b.x, y: b.y, w: b.w, ha: "left" as const } : cellTextFrame(t, at, richBoxHeight(ls), b);
     ctx.save();
     ctx.beginPath();
     ctx.rect(b.x, b.y, b.w, b.h);
@@ -573,8 +584,10 @@ export class Canvas2DRenderer implements Renderer {
   /** OG33 : lignes du texte de forme, par forme. */
   private readonly labelLines = new Map<string, { readonly key: string; readonly lines: readonly RichLine[] }>();
   private readonly textLines = new Map<string, { readonly key: string; readonly lines: readonly RichLine[] }>();
+  /** Tableaux glissés (fantômes), lus une fois par id jusqu'au prochain `Change`. */
+  private readonly ghostTables = new Map<string, ElementView>();
   /** Lignes du texte des cellules, par tableau (B1) : même cache et même invalidation que `textLines`. */
-  private readonly cellLines = new Map<string, { readonly key: string; readonly lines: readonly (readonly RichLine[])[] }>();
+  private readonly cellLines = new Map<string, { readonly head: string; readonly key: string; readonly boxes: readonly CellTextBox[]; readonly lines: readonly (readonly RichLine[])[] }>();
   /** Lignes de grille gardées (E3) : recalculées sur page, zoom, `resize`, sortie du rectangle gardé ou `Change`. */
   private readonly gridCache = new GridLinesCache((page, rect, minStep, minDotStep) => this.computeGrid(page, rect, minStep, minDotStep));
   /** Aperçu de l'éditeur de grille (DAE1) : sur sa page, sa grille remplace celle du document ; servi par le même cache. */
@@ -1009,7 +1022,7 @@ export class Canvas2DRenderer implements Renderer {
       paintModel3d(ctx, el.model3d, this.models?.frame(el.id) ?? null, this.images, this.assetName?.(el.model3d.asset) ?? null);
     } else if (el.kind === "table") {
       paintTableGrid(ctx, el.table, this.images ?? null);
-      const boxes = cellTextBoxes(el.table);
+      const boxes = boxesOf(el.table);
       const lines = this.cellLinesOf(ctx, el.id, el.table, boxes);
       paintCellTexts(ctx, el.table, boxes, lines);
     } else if (el.kind === "unknown") {
@@ -1156,8 +1169,11 @@ export class Canvas2DRenderer implements Renderer {
       }
       ctx.restore();
     }
+    // OJ39 : un tableau lu une fois par glisser (la lecture du cœur rend ses milliers de cases) ; relu après un `Change`.
+    if (o.ghosts.length === 0) this.ghostTables.clear();
     for (const g of o.ghosts) {
-      const el = this.source.element(g.id);
+      const el = this.ghostTables.get(g.id) ?? this.source.element(g.id);
+      if (el?.kind === "table") this.ghostTables.set(g.id, el);
       if (el) this.paintElement(ctx, this.withImagePreview(el), g.matrix, g.noLabel ? { noLabel: true } : undefined);
     }
     for (const s of o.shapes) {
@@ -1378,6 +1394,7 @@ export class Canvas2DRenderer implements Renderer {
       this.textLines.clear();
       this.labelLines.clear();
       this.cellLines.clear();
+      this.ghostTables.clear();
       return;
     }
     for (const id of [...change.ids, ...change.removed]) {
@@ -1386,6 +1403,7 @@ export class Canvas2DRenderer implements Renderer {
       this.textLines.delete(id);
       this.labelLines.delete(id);
       this.cellLines.delete(id);
+      this.ghostTables.delete(id);
     }
   }
 
@@ -1450,12 +1468,15 @@ export class Canvas2DRenderer implements Renderer {
   /** Lignes de chaque cellule au texte non vide (B1) : `layoutRich` des segments de la cellule (C7b, R17) ; la clé suit
    *  la largeur de chaque boîte, donc la largeur réunie d'une zone fusionnée (C10b). */
   private cellLinesOf(ctx: CanvasRenderingContext2D, id: string, t: TableData, boxes: readonly CellTextBox[]): readonly (readonly RichLine[])[] {
-    const key = `${this.fontEpoch()}|${t.size}|${JSON.stringify(boxes.map((b) => [b.w, b.spans]))}`;
+    const head = `${this.fontEpoch()}|${t.size}|`;
     const cached = this.cellLines.get(id);
+    // OJ39 : les mêmes boîtes (même tableau lu) à la même police et à la même taille : rien n'a pu changer, pas de clé à bâtir.
+    if (cached && cached.boxes === boxes && cached.head === head) return cached.lines;
+    const key = head + JSON.stringify(boxes.map((b) => [b.w, b.spans]));
     if (cached && cached.key === key) return cached.lines;
     const measure = this.measureOf(ctx);
     const lines = boxes.map((b) => layoutRich(b.spans, { size: t.size }, b.w, measure));
-    this.cellLines.set(id, { key, lines });
+    this.cellLines.set(id, { head, key, boxes, lines });
     return lines;
   }
 
