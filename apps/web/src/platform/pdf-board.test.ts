@@ -129,6 +129,14 @@ describe("page extraite → flux BoardList (OG99, D9 à D13)", () => {
     expect([...images[0]!.bytes.subarray(1, 4)].map((c) => String.fromCharCode(c)).join("")).toBe("PNG");
     expect(unzlibSync(images[0]!.bytes.subarray(41, images[0]!.bytes.length - 16)).length).toBe(7);
   });
+  it("OJ42 : un PNG déjà préparé par le navigateur est posé tel quel ; s'il a échoué, `encodePng` reprend", async () => {
+    const im: PdfImage = { op: 0, order: 1, key: "img_p1_1", matrix: [20, 0, 0, 15, 42, 99], pxw: 2, pxh: 1, channels: 3, data: Uint8Array.from([1, 2, 3, 4, 5, 6]) };
+    const ready = Uint8Array.from([137, 80, 78, 71, 9]);
+    const withPng = await encodeBoardImages(pdfPageToBoard(page([], [], [], { images: [{ ...im, png: async () => ready }] }), 0).pixels);
+    expect(withPng[0]!.bytes).toBe(ready);
+    const failed = await encodeBoardImages(pdfPageToBoard(page([], [], [], { images: [{ ...im, png: async () => undefined }] }), 0).pixels);
+    expect(unzlibSync(failed[0]!.bytes.subarray(41, failed[0]!.bytes.length - 16)).length).toBe(7);
+  });
   it("Review Focus 2 (D11) : la même image dessinée deux fois → un seul PNG, deux images au même chemin", () => {
     const base: PdfImage = { op: 0, order: 1, key: "img/1", matrix: [10, 0, 0, 10, 0, 0], pxw: 1, pxh: 1, channels: 4, data: Uint8Array.from([0, 0, 0, 255]) };
     const r = pdfPageToBoard(page([], [], [], { images: [base, { ...base, order: 2, matrix: [10, 0, 0, 10, 50, 0] }] }), 0);

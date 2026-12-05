@@ -35,7 +35,9 @@ export interface PdfSubpath { readonly kind: PdfSubpathKind; readonly points: re
 export interface PdfClip { readonly subpaths: readonly PdfSubpath[]; readonly rings: readonly (readonly number[])[]; readonly evenOdd: boolean; readonly box: readonly [number, number, number, number]; readonly text?: readonly number[] }
 /** `op` : indice dans `fnArray` ; `gradient.m` : espace du dégradé → page ; `clip` : indices dans `clipPaths`, extérieur d'abord. */
 export interface PdfPath { readonly op: number; readonly order: number; readonly subpaths: readonly PdfSubpath[]; readonly fill: string | null; readonly stroke: string | null; readonly width: number; readonly fillAlpha: number; readonly strokeAlpha: number; readonly gradient?: Gradient; readonly pattern?: true; readonly smask?: true; readonly clip?: readonly number[] }
-export interface PdfImage { readonly op: number; readonly order: number; readonly key: string; readonly matrix: Matrix; readonly pxw: number; readonly pxh: number; readonly channels: 1 | 3 | 4; readonly data: Uint8Array; readonly smask?: true; readonly clip?: readonly number[] }
+/** OJ42 : écrit le PNG d'une image par le navigateur (à la demande, hors du fil) ; rend undefined s'il échoue ou si l'appel est répété. */
+export type PngWriter = () => Promise<Uint8Array | undefined>;
+export interface PdfImage { readonly op: number; readonly order: number; readonly key: string; readonly matrix: Matrix; readonly pxw: number; readonly pxh: number; readonly channels: 1 | 3 | 4; readonly data: Uint8Array; readonly png?: PngWriter; readonly smask?: true; readonly clip?: readonly number[] }
 export interface PdfPageObjects { readonly w: number; readonly h: number; readonly items: readonly PdfTextItem[]; readonly lines: readonly PdfTextLine[]; readonly blocks: readonly PdfTextBlock[]; readonly paths: readonly PdfPath[]; readonly images: readonly PdfImage[]; readonly clipPaths: readonly PdfClip[]; readonly clips: number; readonly unsupported: Readonly<Record<string, number>>;
   /** OH68 (T17) : longueur de `fnArray`, codes de ses deux bouts, codes des peintures (contrôle de la liste rejouée par T18).
    *  Facultatifs : les pages fabriquées par les tests gardent leur forme ; absents, une zone n'est jamais rendue. */
@@ -257,6 +259,8 @@ interface Pixels {
   readonly h: number;
   readonly channels: 1 | 3 | 4;
   readonly data: Uint8Array;
+  /** OJ42 : écrit le PNG de ces pixels par le navigateur (image décodée par lui) ; rend undefined s'il échoue. */
+  readonly png?: PngWriter;
 }
 /** Attente d'une image que pdf.js n'a pas encore livrée (`objs.get` avec rappel), au plus 1,5 s. */
 const IMAGE_WAIT_MS = 1500;
@@ -301,6 +305,52 @@ function pixelsOf(v: unknown): Pixels | null {
   }
   if (bytes.length === w * h) return { w, h, channels: 1, data: bytes };
   return null;
+}
+
+/** Au-delà de ce nombre de pixels, la toile n'est pas gardée pour écrire le PNG par le navigateur (mémoire) : `encodePng`. */
+const PNG_NATIF_MAX_PX = 4_000_000;
+
+/** Image déjà décodée par le navigateur (`ImageDecoder`, via pdf.js : JPEG) → pixels 8 bits ; null : lecture impossible.
+ *  Le cadre reste à pdf.js (il le ressert à chaque lecture de la même image et le ferme au nettoyage de la page).
+ *  Opaque (cas d'un JPEG) : RVB, comme la voie de pdf.js sans `ImageDecoder`, avec de quoi écrire le PNG par le navigateur. */
+function bitmapPixels(bitmap: CanvasImageSource, w: number, h: number): Pixels | null {
+  try {
+    const canvas = new OffscreenCanvas(w, h);
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    if (ctx === null) return null;
+    ctx.drawImage(bitmap, 0, 0, w, h);
+    const rgba = ctx.getImageData(0, 0, w, h).data;
+    const rgb = new Uint8Array(w * h * 3);
+    for (let i = 0, j = 0; i < rgba.length; i += 4, j += 3) {
+      if (rgba[i + 3] !== 255) return { w, h, channels: 4, data: new Uint8Array(rgba.buffer, rgba.byteOffset, rgba.byteLength) };
+      rgb[j] = rgba[i]!;
+      rgb[j + 1] = rgba[i + 1]!;
+      rgb[j + 2] = rgba[i + 2]!;
+    }
+    // La toile est rendue dès le premier appel : ses octets se libèrent sans attendre la fin de la page.
+    let held: OffscreenCanvas | null = canvas;
+    const png: PngWriter = async () => {
+      const c = held;
+      held = null;
+      try {
+        return c === null ? undefined : new Uint8Array(await (await c.convertToBlob({ type: "image/png" })).arrayBuffer());
+      } catch {
+        return undefined;
+      }
+    };
+    return { w, h, channels: 3, data: rgb, ...(w * h <= PNG_NATIF_MAX_PX ? { png } : {}) };
+  } catch {
+    return null;
+  }
+}
+
+/** Image de pdf.js : pixels, ou cadre décodé par le navigateur (`bitmap`) lu dans une toile hors écran. */
+async function imagePixels(v: unknown): Promise<Pixels | null> {
+  const img = v as { width?: unknown; height?: unknown; bitmap?: unknown } | null;
+  if (img?.bitmap === undefined || img.bitmap === null) return pixelsOf(v);
+  const w = num(img.width, 0);
+  const h = num(img.height, 0);
+  return w > 0 && h > 0 ? bitmapPixels(img.bitmap as CanvasImageSource, w, h) : null;
 }
 
 /** Masque de pochoir (1 bit) peint de la couleur de remplissage `color` ; bit à 1 : transparent (D11). */
@@ -478,7 +528,7 @@ export async function extractPdfPage(page: PdfjsObjectsPage, ops: PdfjsOps): Pro
   };
   const clipOf = (): { smask?: true; clip?: readonly number[] } => ({ ...(g.smask ? { smask: true as const } : {}), ...(g.clip.length > 0 ? { clip: g.clip } : {}) });
   const addImage = (k: number, key: string, px: Pixels): void => {
-    images.push({ op: k, order: order++, key, matrix: then([1 / px.w, 0, 0, -1 / px.h, 0, 1], toPage()), pxw: px.w, pxh: px.h, channels: px.channels, data: px.data, ...clipOf() });
+    images.push({ op: k, order: order++, key, matrix: then([1 / px.w, 0, 0, -1 / px.h, 0, 1], toPage()), pxw: px.w, pxh: px.h, channels: px.channels, data: px.data, ...(px.png === undefined ? {} : { png: px.png }), ...clipOf() });
   };
   const addClip = (a: readonly unknown[], evenOdd: boolean): void => {
     const raw = a[1];
@@ -687,13 +737,13 @@ export async function extractPdfPage(page: PdfjsObjectsPage, ops: PdfjsOps): Pro
       case O.image:
       case O.imageRepeat: {
         const id = typeof a[0] === "string" ? a[0] : null;
-        const px = id === null ? null : pixelsOf(await objectOf(page, id));
+        const px = id === null ? null : await imagePixels(await objectOf(page, id));
         if (id !== null && px !== null) addImage(k, id, px);
         else count("imageWithoutData");
         break;
       }
       case O.inline: {
-        const px = pixelsOf(a[0]);
+        const px = await imagePixels(a[0]);
         if (px !== null) addImage(k, `inline-${++anonymous}`, px);
         break;
       }
