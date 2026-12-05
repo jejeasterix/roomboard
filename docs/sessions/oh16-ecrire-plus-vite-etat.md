@@ -3,8 +3,8 @@
 Statut : en cours
 Gabarit : chantier
 Objectif : Jérôme pose une note collante colorée en un tap ou par une touche, et ses ronds, carrés, rectangles, triangles et flèches tracés à main levée deviennent de vraies formes.
-Avancement : 9/9 tâches terminées
-Étage : 3 (série) — depuis 2026-12-05 08:32
+Avancement : 12/12 tâches terminées
+Étage : 4 — depuis 2026-12-05 10:58
 Questions à Jérôme : —
 Worktree : /home/adminjd/.cache/tmp/oh16-roomboard   Branche : feat/oh16-ecrire-plus-vite   Base : origin/main @ 26f79224
 Cadrage : docs/plans/oh16-ecrire-plus-vite-cadrage.md   Plan(s) : docs/plans/oh16-ecrire-plus-vite-PLAN.md
@@ -28,6 +28,9 @@ Ordre en série, worktree partagé : T1, T4, T2, T5, T3, T7, T6, T8, T9 (table c
 | T7 | terminée | 1/3 | d29a48be | 3 fichiers 653 tests, OH16 ×2, tsc propre |
 | T6 | terminée | 1/3 | 0ca25314 | 5 fichiers 726 tests, OH16 13, tsc propre |
 | T8 | terminée | 1/3 | 69581490 | 7 fichiers 694 tests, OH16 9, tsc propre, essais node --check |
+| T10 | terminée (corrective, design) | 1/3 | f3589a66 | 1367 tests |
+| T11 | terminée (corrective, relecture zone Note) | 1/3 | 1037ae45 | 660 tests |
+| T12 | terminée (corrective, relecture zone redressement + rouges de la suite) | 1/3 | 3e62dbbb | 816 tests |
 | T9 | terminée | 2/3 | 7eebb7c3 | essai OK rejoué, 9 ok — S5, 12 captures |
 
 ## Scénarios
@@ -57,3 +60,9 @@ ouvertes : — · passées : —
 - T7 : sections « Redresser les formes » et couleur de note ouvertes par défaut dans le panneau.
 - T8 : six gestes dans l'Aide « Note et formes » (dont « Écrire dans la note » et « Convertir en forme »).
 - T10 (corrective, revue de design impeccable) : note sélectionnée → panneau « Couleur de la note » (fond et trait changés ensemble, une étape) ; plancher du texte de note 12 → 16 ; côtés à ≤ 4° des axes ramenés à 0/90° (trait T30) ; case dessinée ; pastilles en 2 × 2 (retouche CSS 5dd54303).
+
+## Clôture
+- Relecture adverse en deux zones : aucun bloquant, constats corrigés (T11, T12).
+- simplify : 11 faites, 1 abandonnée (boxOf → ringBox), 9 écartées (voir PR).
+- e2e 2 : rouge sur personnalisation-2-retours (inventaire des sections du Stylo) → allongé ; e2e 3 en cours.
+- Wasm après : principal 1 537 727 o, formats 2 969 858 o (inchangés).
