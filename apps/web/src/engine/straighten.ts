@@ -213,7 +213,7 @@ const angleBetween = (u: Pt, v: Pt): number => {
 };
 
 /** Écart (degrés) en deçà duquel un côté de triangle presque horizontal ou vertical est ramené à 0° ou 90°. */
-export const AXIS_SNAP = 4;
+const AXIS_SNAP = 4;
 
 /** Un côté à ≤ `AXIS_SNAP` d'un axe devient exactement horizontal (ordonnées moyennées) ou vertical (abscisses moyennées).
  *  Deux côtés tombant sur le même axe : triangle plat ou étrange, rien n'est touché. */
@@ -300,7 +300,7 @@ function ellipseOf(ring: readonly Pt[]): Straightened | null {
 }
 
 /** Flèche dont la hampe est le premier segment de `pts` (de la queue à la pointe) ; null sinon. */
-function arrowFrom(pts: readonly Pt[], length: number): Straightened | null {
+function arrowFrom(pts: readonly Pt[], length: number): Extract<Straightened, { kind: "arrow" }> | null {
   const corners = cleanCorners(pts, [0, ...strawCorners(pts, false), pts.length - 1], false, length);
   if (corners.length < 3) return null;
   const tip = corners[1]!;
@@ -343,16 +343,15 @@ export function recognizeStroke(points: readonly number[], opts: RecognizeOpts):
   const length = pathLength(open);
   const close = closure(open);
   const closed = close.gap <= CLOSED_GAP * diag;
-  const small = (big: number, little: number): boolean => opts.minPx > 0 && (big * opts.zoom < opts.minPx || little * opts.zoom < AUTO_MIN_SIDE_PX);
   if (closed) {
-    if (small(Math.max(w, h), Math.min(w, h))) return null;
+    if (opts.minPx > 0 && (Math.max(w, h) * opts.zoom < opts.minPx || Math.min(w, h) * opts.zoom < AUTO_MIN_SIDE_PX)) return null;
     const ring = ringOf(open, close.i, close.j);
     const poly = polygonOf(ring);
     if ("shape" in poly) return poly.shape;
     return poly.clean ? null : ellipseOf(ring);
   }
   const arrow = arrowFrom(open, length) ?? arrowFrom([...open].reverse(), length);
-  if (arrow === null || arrow.kind !== "arrow") return null;
+  if (arrow === null) return null;
   if (opts.minPx > 0 && dist(arrow.from, arrow.to) * opts.zoom < opts.minPx) return null;
   return arrow;
 }

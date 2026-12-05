@@ -332,7 +332,7 @@ export function calculatorKey(e: KeyLike): boolean {
 }
 
 /** OH16 : Maj+N choisit l'outil Note ; Maj seule (N seule reste à `calculatorKey`), hors IME et hors champ. */
-export const NOTE_KEY = "n";
+const NOTE_KEY = "n";
 export function noteKey(e: KeyLike): boolean {
   if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey || !e.shiftKey || inEditable(e.target)) return false;
   return e.key.toLowerCase() === NOTE_KEY;
