@@ -48,7 +48,7 @@ export interface SettingsPanelProps {
 export const SITES_TEXT = Object.freeze({
   empty: "Aucune liste : toutes les pages web s'affichent.",
   filled: "Seuls ces sites s'affichent. Les autres restent en carte.",
-  placeholder: "Adresse du site, par exemple wordwall.net",
+  placeholder: "Adresse du site",
   bad: "Cette adresse n'est pas celle d'un site.",
   twice: "Ce site est déjà dans la liste.",
 });
