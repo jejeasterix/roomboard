@@ -259,6 +259,9 @@ async function start(): Promise<void> {
     ...createSharedItemStyle(() => device.itemStyle(), (s) => void device.setItemStyle(s)),
     // OG25 (déc. 25) : gomme automatique à la paume, réglage de l'appareil lu à chaque pose (`device`, plus bas).
     palmEraser: () => device.palmEraser(),
+    // OJ41 (T14 d'OI69) : sites autorisés des pages web, lus à chaque rendu du calque.
+    webSites: () => device.webSites(),
+    subscribeDevice: (cb) => device.onChange(cb),
   };
 
   // C16 (O24) : capacité `officeConverter` lue de la coque avant le profil (convertisseur cherché une fois au lancement).

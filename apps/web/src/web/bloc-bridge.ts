@@ -41,13 +41,15 @@ const isSignal = (data: unknown, type: string): boolean =>
 export const isPret = (data: unknown): boolean => isSignal(data, "pret");
 /** Départ du document de l'amorce (`pagehide`, `beforeunload`) : deux clés exactement. */
 export const isDepart = (data: unknown): boolean => isSignal(data, "depart");
+/** OJ41 : la garde de durée de l'amorce a coupé le programme du bloc (il tournait trop longtemps) ; deux clés exactement. */
+export const isTropLong = (data: unknown): boolean => isSignal(data, "trop-long");
 
 export interface BlocBridgeOptions {
   readonly block: CodeBlock;
   readonly active: boolean; // marque sûre et non arrêté
   readonly win: Pick<Window, "addEventListener" | "removeEventListener">; // fenêtre de l'application
   onResult(r: FinResult): void;
-  onStopped(reason: "navigation"): void;
+  onStopped(reason: "navigation" | "trop-long"): void;
   now?: () => number; // fenêtre d'un message par seconde
   onSignal?(s: BlocSignal): void; // OI82 : seul le cadre d'une activité connue la donne ; absente, aucun signal n'est cru
 }
@@ -146,9 +148,9 @@ export function createBlocBridge(frame: HTMLIFrameElement, opts: BlocBridgeOptio
     const active = opts.active === true;
     send({ rb: 1, type: "code", html: text(b.html), css: text(b.css), js: active ? text(b.js) : "", actif: active, settings: cloneValues(settingValues(b)) });
   };
-  const stopNow = (): void => {
+  const stopNow = (reason: "navigation" | "trop-long" = "navigation"): void => {
     state = "arrete";
-    opts.onStopped("navigation");
+    opts.onStopped(reason);
   };
   const onLoad = (): void => {
     if (disposed || state === "arrete") return;
@@ -163,6 +165,7 @@ export function createBlocBridge(frame: HTMLIFrameElement, opts: BlocBridgeOptio
     if (w === null || m.source !== w) return;
     const data: unknown = m.data;
     if (isDepart(data)) return stopNow();
+    if (isTropLong(data) && state === "envoye") return stopNow("trop-long");
     if (isPret(data)) {
       if (pret) return;
       pret = true;
