@@ -1592,6 +1592,28 @@ describe("OH49 session : solides (index solidOf, pose, interrupteurs)", () => {
     expect(s.solidOf(other)).toBeNull();
   });
 
+  it("OJ39 solidOf : l'élément n'est relu qu'à une nouvelle version du document ou pour un autre id (appelé à chaque image d'un glisser)", async () => {
+    const s = await createBoardSession(realCore.blank(), { ...shared, modelView: loader() });
+    const page = s.engine.state().page;
+    const a = s.engine.run(rect(page, 0))!.ids[0]!;
+    const b = s.engine.run(rect(page, 600))!.ids[0]!;
+    const read = vi.spyOn(s.doc, "element");
+    const reads = (id: string): number => {
+      read.mockClear();
+      for (let i = 0; i < 5; i++) expect(s.solidOf(id)).toBeNull();
+      return read.mock.calls.length;
+    };
+    expect(reads(a)).toBe(1);
+    expect(reads(a)).toBe(0);
+    expect(reads(b)).toBe(1);
+    s.engine.run(rect(page, 1200));
+    expect(reads(b)).toBe(1);
+    // Un solide posé dans la même session est reconnu aussitôt (nouvelle version, nouvelle lecture).
+    const id = (await s.poseSolid("cube", [300, 200]))!;
+    expect(s.solidOf(id)?.kind).toBe("cube");
+    read.mockRestore();
+  });
+
   it("OH49 setSolidOption(hidden, false) : une étape, même rang, même matrice et vue, nouvel id choisi", async () => {
     const s = await createBoardSession(realCore.blank(), { ...shared, modelView: loader() });
     const page = s.engine.state().page;
