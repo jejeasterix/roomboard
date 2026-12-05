@@ -14,7 +14,7 @@ import { validFont } from "../core/rich-text";
 import { composeMatrix, IDENTITY_MATRIX as ID } from "../core/shapes";
 import { cropPixels, cutPixels, imageCut } from "./pdf-clip";
 import type { BoardListPage, BoardObject } from "./board-list";
-import { simplifyRing, type PdfImage, type PdfPageObjects, type PdfPath, type PdfTextBlock, type PdfTextLine } from "./pdf-objects";
+import { simplifyRing, type PdfImage, type PngWriter, type PdfPageObjects, type PdfPath, type PdfTextBlock, type PdfTextLine } from "./pdf-objects";
 import { cutObjects, hasHole, onlySub, sameGeometry, subpathObjects } from "./pdf-board-shapes";
 import { findSteppedGradients } from "./pdf-steps";
 import { findPdfTables, type PdfTable, type PdfTables } from "./pdf-tables";
@@ -36,6 +36,8 @@ export interface PdfBoardPixels {
   readonly h: number;
   readonly channels: 1 | 3 | 4;
   readonly data: Uint8Array;
+  /** OJ42 : PNG écrit par le navigateur, posé tel quel ; absent ou undefined rendu : `encodePng`. */
+  readonly png?: PngWriter;
 }
 export interface PdfBoardPage {
   readonly page: BoardListPage;
@@ -322,7 +324,7 @@ export function pdfPageToBoard(p: PdfPageObjects, index: number, find: (p: PdfPa
     if (path === undefined) {
       path = `images/p${index + 1}-${im.key.replace(/[^A-Za-z0-9_-]/g, "_")}.png`;
       files.set(im.key, path);
-      pixels.push({ path, w: im.pxw, h: im.pxh, channels: im.channels, data: im.data });
+      pixels.push({ path, w: im.pxw, h: im.pxh, channels: im.channels, data: im.data, ...(im.png === undefined ? {} : { png: im.png }) });
     }
     return { kind: "image", m: composeMatrix([s, 0, 0, s, 0, 0], im.matrix), x: 0, y: 0, w: im.pxw, h: im.pxh, path };
   };
@@ -412,6 +414,6 @@ export function pdfPageToBoard(p: PdfPageObjects, index: number, find: (p: PdfPa
  *  La compression native se fait hors du fil du Worker : la page suivante s'extrait pendant ce temps. */
 export async function encodeBoardImages(pixels: readonly PdfBoardPixels[]): Promise<PdfBoardImage[]> {
   const images: PdfBoardImage[] = [];
-  for (const im of pixels) images.push({ path: im.path, bytes: await encodePng(im.w, im.h, im.channels, im.data) });
+  for (const im of pixels) images.push({ path: im.path, bytes: (await im.png?.()) ?? (await encodePng(im.w, im.h, im.channels, im.data)) });
   return images;
 }
