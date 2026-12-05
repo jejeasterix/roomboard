@@ -630,6 +630,19 @@ describe("calque des cadres : bloc de code (correctifs T7)", () => {
     expect(oracle(r)[0]!.state).toBe("pause");
   });
 
+  it("programme coupé par la garde de durée (OJ41) : état trop-long, cadre retiré, message, Relancer", () => {
+    const r = rig([{ id: "c1", content: code() }]);
+    const f = iframes(r)[0]!;
+    const w = handshake(f);
+    post({ rb: 1, type: "trop-long" }, w);
+    expect(oracle(r)[0]!.state).toBe("trop-long");
+    expect(iframes(r)).toHaveLength(0);
+    expect(band(r, "c1").textContent).toContain("Ce programme tournait trop longtemps : arrêté");
+    button(r, "c1", "Relancer").click();
+    expect(iframes(r)).toHaveLength(1);
+    expect(oracle(r)[0]!.state).toBe("actif");
+  });
+
   it("bloc en pause : fin de partie ignorée", () => {
     const r = rig([{ id: "c1", content: code(), trusted: false }]);
     const w = handshake(iframes(r)[0]!);

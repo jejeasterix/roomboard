@@ -16,7 +16,7 @@ import type { WebEntry, WebIndex } from "../web/web-index";
 import { isSiteAllowed, rewriteUrl, siteVerdict } from "../web/web-sites";
 import { cssMatrix } from "./text-editor";
 
-export type FrameState = "cadre" | "carte" | "hors-ligne" | "ne-repond-pas" | "masque" | "attente" | "pause" | "actif" | "arrete" | "navigation";
+export type FrameState = "cadre" | "carte" | "hors-ligne" | "ne-repond-pas" | "masque" | "attente" | "pause" | "actif" | "arrete" | "navigation" | "trop-long";
 export interface WebFramesDeps {
   readonly stage: HTMLElement;
   readonly index: WebIndex;
@@ -96,8 +96,9 @@ export function blocHostUrlFor(g: typeof globalThis): string {
 
 /** Mode d'un bloc de code, en séance (décisions 26, 27) : jamais enregistré. « ne-repond-pas » : poignée de main
  *  absente au bout de `LOAD_TIMEOUT_MS` ; comme « navigation », le cadre est retiré et la bande offre « Relancer ». */
-type BlocMode = "auto" | "arrete" | "navigation" | "ne-repond-pas";
-const parked = (m: BlocMode): m is "navigation" | "ne-repond-pas" => m === "navigation" || m === "ne-repond-pas";
+type BlocMode = "auto" | "arrete" | "navigation" | "ne-repond-pas" | "trop-long";
+type Parked = "navigation" | "ne-repond-pas" | "trop-long";
+const parked = (m: BlocMode): m is Parked => m === "navigation" || m === "ne-repond-pas" || m === "trop-long";
 interface Rec {
   id: string;
   assetId: string;
@@ -142,6 +143,7 @@ const NOTE: Record<string, string> = {
   pause: "Programme en pause",
   arrete: "Programme arrêté",
   navigation: "Ce bloc a voulu changer de page : arrêté",
+  "trop-long": "Ce programme tournait trop longtemps : arrêté",
 };
 /** Geste qui accorde la confiance (décision 25, DA-7) : deux temps, l'avertissement avant la marque réécrite. Seule
  *  source de ces mots : le tableau (bloc et page) et l'éditeur du bloc les reprennent d'ici. */
@@ -374,7 +376,7 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
         results.set(r.id, x);
         render();
       },
-      onStopped: () => park(r, "navigation"),
+      onStopped: (reason) => park(r, reason),
       // DA-4 : signaux crus du seul cadre d'une activité connue ; un bloc ordinaire n'a pas `onSignal`, le pont les ignore.
       ...(playable(r) ? { onSignal: (s: BlocSignal) => signal(r, s) } : {}),
     });
@@ -388,7 +390,7 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
   }
   /** Décision 27 : le bloc a changé de page (second `load` ou départ annoncé par l'amorce), ou sa poignée de main n'est
    *  pas venue. Le pont est rendu muet ; le cadre est vidé puis retiré du calque ; la bande offre « Relancer ». */
-  function park(r: Rec, mode: "navigation" | "ne-repond-pas"): void {
+  function park(r: Rec, mode: Parked): void {
     const f = r.frame;
     stop(r);
     r.mode = mode;
