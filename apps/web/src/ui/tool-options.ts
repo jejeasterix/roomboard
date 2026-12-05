@@ -2,6 +2,7 @@
 // (packages/excalidraw/actions/actionProperties.tsx:230-272), Copyright (c) 2020 Excalidraw, licence MIT.
 import type { ElementView } from "../core/api";
 import type { StrokeKind } from "../core/look";
+import { isNote } from "../core/shape-label";
 import { isClosedShape } from "../core/shapes";
 import type { ToolChoice } from "../engine/input/gesture"; // gesture.ts:27
 import { ELASTIC_COLORS } from "../engine/elastic";
@@ -87,6 +88,7 @@ function byElement(e: ElementView): readonly OptionKey[] {
 /** Vrai si l'option `key` s'applique à l'élément `e` (même table que les sections) : sert à ignorer, dans le calcul
  *  d'une valeur mixte, les éléments qui n'ont pas la propriété (un trait de stylo n'a ni tirets ni fond). */
 export function appliesTo(key: OptionKey, e: ElementView): boolean {
+  if (key === "noteColor") return e.kind === "shape" && isNote(e);
   return byElement(e).includes(key);
 }
 /** `background` : fond du style courant, lu quand aucune cible n'est choisie (le remplissage n'a de sens qu'avec un fond). */
@@ -100,6 +102,12 @@ export function sectionsFor(tool: ToolChoice, targets: readonly ElementView[], _
   if (only === "model3d" && solid) on.add("solid");
   else if (only === "image" || only === "media" || only === "model3d") on.add(only);
   if (units >= ALIGN_MIN_UNITS) on.add("align");
+  // OH16 : une sélection faite de notes seules : leur teinte (fond et trait ensemble) remplace Arrière-plan, Remplissage et
+  // Trait, qui feraient cesser d'être une note ; les autres sections (transparence, disposition…) restent.
+  if (targets.length > 0 && targets.every((t) => t.kind === "shape" && isNote(t))) {
+    on.add("noteColor");
+    for (const k of ["background", "fillStyle", "strokeColor"] as const) on.delete(k);
+  }
   const filled = targets.length > 0 ? targets.some((t) => t.kind === "shape" && t.shape.fill != null) : background !== null;
   if (!filled) on.delete("fillStyle");
   // OH47 (#34) : un élastique allumé donne sa couleur et sa largeur au tracé (`traceStyleOf`) : ni Trait, ni Largeur, ni fond.

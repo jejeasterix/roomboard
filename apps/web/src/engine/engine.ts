@@ -23,7 +23,7 @@ import { elbowedOf, LINE_HEIGHT_NEUTRAL, opacityOf, type LookPatch } from "../co
 import { penLook } from "./tools/pen";
 import { recognizeStroke, straightenCommands, type Straightened } from "./straighten";
 import { applyMatrix, invertMatrix, isBoxShape, isSegment } from "../core/shapes";
-import { labelPlacement } from "../core/shape-label";
+import { isNote, labelPlacement, NOTE_COLORS } from "../core/shape-label";
 import { linkedNodeIn } from "./flow-nav";
 import { createLineEditor, type LineEditor } from "./tools/line-edit";
 import { linkedCopy, worldPoints } from "./tools/line-points";
@@ -2444,6 +2444,12 @@ export function createEngine(deps: EngineDeps): Engine {
       // OG91 (D16) : la hauteur des textes suit leur nouvel aspect dans le même lot (`runAll` : un seul Ctrl+Z),
       // jamais posée à part après le SetStyle.
       if ("lineHeight" in patch || "spaceAfter" in patch || "textAlign" in patch) cmds.push(...(textTool.refit?.(ids, patch) ?? []));
+      // OH16 : une teinte de note change le fond et le trait des notes choisies au couple de `NOTE_COLORS` (une seule étape).
+      if (rest.noteColor !== undefined && !transparent) {
+        const pair = NOTE_COLORS.find((c) => c.id === rest.noteColor);
+        const notes = ids.filter((id) => { const v = doc.element(id); return v?.kind === "shape" && isNote(v); });
+        if (pair !== undefined && notes.length > 0) cmds.push({ type: "SetStyle", ids: notes, patch: { fill: pair.fill, color: pair.ink } });
+      }
       if (arrowType !== undefined) {
         const arrows = ids.filter((id) => {
           const v = doc.element(id);

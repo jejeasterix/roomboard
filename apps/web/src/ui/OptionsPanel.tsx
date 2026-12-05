@@ -22,7 +22,7 @@ import { createIslandMotion, type IslandMotion } from "./island-motion";
 import { objectKey, type KeyLike } from "../engine/input/keys";
 import { ColorPicker } from "./ColorPicker";
 import { FrameNamePopover } from "./FrameNamePopover";
-import type { NoteColorId } from "../core/shape-label";
+import { isNote, NOTE_COLORS, type NoteColorId } from "../core/shape-label";
 import { LinkPopover } from "./LinkPopover";
 import { buttonShortcut } from "./shortcuts";
 import type { ArrangeHow } from "../core/arrange";
@@ -326,6 +326,8 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
     arrowType: (e) => (e.kind === "shape" && e.shape.shape === "arrow" ? (elbowedOf(e.look) ? "elbow" : roundnessOf(e.look) === "round" ? "round" : "sharp") : undefined),
     opacity: (e) => opacityOf(e.look),
     fillStyle: (e) => fillStyleOf(e.look),
+    // OH16 : teinte d'une note choisie ; hors couple de `NOTE_COLORS` (casse ignorée) : aucune pastille.
+    noteColor: (e) => (e.kind === "shape" && isNote(e) ? NOTE_COLORS.find((c) => c.fill === e.shape.fill?.toLowerCase())?.id : undefined),
     textAlign: (e) => textAlignOf(e.look),
     lineSpacing: (e) => (e.kind === "text" ? String(e.look?.lineHeight ?? LINE_HEIGHT_NEUTRAL) : undefined),
     // D21 : avant + après, l'écart vu entre deux paragraphes (un texte importé peut porter les deux).
@@ -346,6 +348,7 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
     arrowType: (s) => s.arrowType,
     opacity: (s) => s.opacity,
     fillStyle: (s) => s.fillStyle,
+    noteColor: (s) => s.noteColor,
     textAlign: (s) => s.textAlign,
     lineSpacing: (s) => String(s.lineHeight),
     paragraphSpacing: (s) => String(s.spaceAfter),
@@ -843,7 +846,7 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
     ),
     noteColor: () => (
       <RadioChoices keepFocus name="noteColor" label={LABEL.noteColor} look="segment" options={NOTE_CHOICES} valueAttr="data-option-value"
-        value={cur().noteColor} choose={(v) => write({ noteColor: v })} />
+        value={(value("noteColor") as NoteColorId | null) ?? null} choose={(v) => write({ noteColor: v })} />
     ),
     pressure: () => (
       <RadioChoices keepFocus name="pressure" label={LABEL.pressure} look="segment" options={PRESSURE} valueAttr="data-option-value"

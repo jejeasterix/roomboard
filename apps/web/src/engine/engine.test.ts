@@ -6467,3 +6467,27 @@ describe("OH16 S2 clavier", () => {
     expect(doc.elementIds(page)).toEqual([]);
   });
 });
+
+describe("OH16 note choisie : changer de teinte", () => {
+  it("OH16 : setItemStyle({ noteColor }) sur une note choisie : fond et trait du couple, une étape d'annulation ; une note reste une note", () => {
+    const doc = realCore.blank();
+    const engine = createEngine({ doc, renderer: new FakeRenderer(), frames: new Frames(), tools: { pen: createPenTool, eraser: (ctx) => createEraserTool(ctx), select: (ctx) => createSelectTool(ctx) } });
+    engine.resize(1280, 720, 1);
+    const page = engine.state().page;
+    const mk = (x0: number): string => doc.apply({ type: "AddShape", page, shape: "rect", x0, y0: 0, x1: x0 + 200, y1: 200, style: { color: "#713f12", width: 2 }, fill: "#fef08a" }).ids[0] ?? "";
+    const [a, b] = [mk(0), mk(300)];
+    const plain = doc.apply({ type: "AddShape", page, shape: "rect", x0: 600, y0: 0, x1: 800, y1: 200, style: { color: "#000000", width: 2 }, fill: null }).ids[0] ?? "";
+    engine.setTool("select");
+    engine.select([a, b]);
+    const read = (id: string) => { const v = doc.element(id); return v?.kind === "shape" ? [v.shape.fill, v.style.color] : null; };
+    engine.setItemStyle({ noteColor: "rose" });
+    expect(read(a)).toEqual(["#fecdd3", "#881337"]);
+    expect(read(b)).toEqual(["#fecdd3", "#881337"]);
+    engine.undo();
+    expect(read(a)).toEqual(["#fef08a", "#713f12"]);
+    expect(read(b)).toEqual(["#fef08a", "#713f12"]);
+    engine.select([a, plain]);
+    engine.setItemStyle({ noteColor: "vert" });
+    expect(read(plain)).toEqual([null, "#000000"]);
+  });
+});

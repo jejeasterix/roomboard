@@ -320,4 +320,20 @@ describe("OH49 tool-options : Solides", () => {
     expect(OPEN_BY_DEFAULT.has("solids")).toBe(true);
     expect(OPEN_BY_DEFAULT.has("solid")).toBe(true);
   });
+  it("OH16 note choisie : noteColor, sans Arrière-plan, Remplissage ni Trait ; la transparence reste", () => {
+    const note = { ...rect("n", "#713f12"), shape: { shape: "rect", w: 10, h: 10, fill: "#fef08a" } } as ElementView;
+    const secs = sectionsFor("select", [note], false);
+    expect(secs).toContain("noteColor");
+    expect(secs).toContain("opacity");
+    for (const k of ["background", "fillStyle", "strokeColor"] as const) expect(secs).not.toContain(k);
+    expect(appliesTo("noteColor", note)).toBe(true);
+    expect(appliesTo("noteColor", rect("r", "#000000"))).toBe(false);
+  });
+  it("OH16 rectangle ordinaire, ou note mêlée à un rectangle : panneau des rectangles, sans noteColor", () => {
+    const note = { ...rect("n", "#713f12"), shape: { shape: "rect", w: 10, h: 10, fill: "#fef08a" } } as ElementView;
+    const plain = rect("r", "#000000");
+    expect(sectionsFor("select", [plain], false)).toEqual(["strokeColor", "background", "strokeWidth", "strokeStyle", "roughness", "roundness", "opacity", "layers", "transform", "actions"]);
+    expect(sectionsFor("select", [note, plain], false)).not.toContain("noteColor");
+    expect(sectionsFor("select", [note, plain], false)).toContain("background");
+  });
 });
