@@ -35,7 +35,7 @@ import { createPenTool } from "./tools/pen";
 import { TRAITS } from "./straighten-traits";
 import { createSelectTool } from "./tools/select";
 import { moveHandlePoint } from "./tools/handles";
-import { createShapeTool } from "./tools/shape";
+import { createNoteTool, createShapeTool } from "./tools/shape";
 import { worldPoints } from "./tools/line-points";
 import type { TableCellState } from "./table-geom";
 import { createTableTool, type TablePicker } from "./tools/table";
@@ -6425,5 +6425,45 @@ describe("OH49 moteur : solide choisi seul, au doigt et au clavier (cadrage #5, 
     s.engine.key(key("0"));
     expect(s.engine.state().tool).toBe("eraser");
     expect(s.views).toHaveLength(0);
+  });
+});
+
+describe("OH16 S2 clavier", () => {
+  it("OH16 S2 clavier : Maj+N choisit la Note ; Entrée : une note au centre, outil Texte ouvert sur elle ; Échap : outil Sélection, note choisie ; Ctrl+Z retire le texte puis la note", () => {
+    const doc = realCore.blank();
+    const log: string[] = [];
+    let tctx: ToolContext | undefined;
+    const tools: ToolFactories = {
+      pen: (ctx) => fakeTool("pen", [], ctx),
+      eraser: (ctx) => createEraserTool(ctx),
+      select: (ctx) => createSelectTool(ctx),
+      note: (ctx, style) => createNoteTool(ctx, style),
+      text: (ctx) => {
+        tctx = ctx;
+        const t = fakeTextTool(ctx, log).tool;
+        // L'écriture réelle pose le texte de la forme ; ici, une étape de texte en place du clavier.
+        return { ...t, openLabel: (id) => (log.push(`text.openLabel ${id}`), ctx.run({ type: "SetShapeLabel", id, label: "Bonjour" }), true) };
+      },
+    };
+    const engine = createEngine({ doc, renderer: new FakeRenderer(), frames: new Frames(), tools });
+    engine.resize(1280, 720, 1);
+    const page = engine.state().page;
+    expect(engine.key(key("N", { shiftKey: true }))).toBe(true);
+    expect(engine.state().tool).toBe("sticky-note");
+    expect(engine.key(key("Enter"))).toBe(true);
+    const ids = doc.elementIds(page);
+    expect(ids).toHaveLength(1);
+    const id = ids[0] ?? "";
+    const v = doc.element(id);
+    expect(v?.kind === "shape" && v.shape.shape === "rect" && v.shape.fill === "#fef08a").toBe(true);
+    expect(log).toEqual([`text.openLabel ${id}`]);
+    expect(engine.state().tool).toBe("text");
+    tctx?.labelDone?.(id);
+    expect(engine.state().tool).toBe("select");
+    expect(engine.state().selection).toEqual([id]);
+    engine.undo();
+    expect(doc.elementIds(page)).toEqual([id]);
+    engine.undo();
+    expect(doc.elementIds(page)).toEqual([]);
   });
 });

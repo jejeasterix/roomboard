@@ -17,7 +17,7 @@ import { mirrorPlan, planRotateAbout, splitCellGuests, type ArrangeHow, type Arr
 import { cornersOf, vertexAngles, type AngleMark } from "./tools/angles";
 import { hasAxisLines, mirrorMembers } from "./tools/mirror";
 import { stepTarget, wholeUnits } from "../app/layer-list";
-import { arrangeKey, rotateKey, cellKey, nudgeKey, toolKey, editAction, enterAction, inEditable, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, navKey, objectKey, orderKey, pageKey, scrollKey, tableKey, toShapeKey, type KeyLike, type LinkDir } from "./input/keys";
+import { noteKey, arrangeKey, rotateKey, cellKey, nudgeKey, toolKey, editAction, enterAction, inEditable, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, navKey, objectKey, orderKey, pageKey, scrollKey, tableKey, toShapeKey, type KeyLike, type LinkDir } from "./input/keys";
 import { DEFAULT_ITEM_STYLE, mergeItemStyle, type ItemStyle } from "./item-style";
 import { elbowedOf, LINE_HEIGHT_NEUTRAL, opacityOf, type LookPatch } from "../core/look";
 import { penLook } from "./tools/pen";
@@ -49,7 +49,7 @@ import { CURSOR_HOME_PX } from "./tools/node-cursor";
 import { inLinkBadge, linkBadgeBox } from "./render/link-badge";
 import { clampCamera, PITCH_LIMIT, type ModelCamera } from "./render/model-frames";
 import { a4FitSize, a4Size, addFrame, carriedIds, frameAt, frameAwareBounds, frameAwareDoc, FRAME_NAME_PX, FRAME_OVERLAP_MESSAGE, frameMembers, frameRectOf, frameStepTo, isFrameView, mergeChanges, overlaps, placeRect, rankAfterFrames, settleInserted, slideFrames, unwrapDelta, wrapRect, type A4Orientation, type SlideFrame, type Tally } from "./frames";
-import { NO_LIVE, type FillTool, type FrameTool, type GestureTool, type LeaveReason, type LivePart, type MathsTool, type PointTool, type PolygonTool, type SelectionTool, type SolidsTool, type TableTool, type ToolContext, type TraceTool } from "./tools/tool";
+import { NO_LIVE, type FillTool, type FrameTool, type GestureTool, type LeaveReason, type LivePart, type MathsTool, type NoteTool, type PointTool, type PolygonTool, type SelectionTool, type SolidsTool, type TableTool, type ToolContext, type TraceTool } from "./tools/tool";
 import { latticeOf, near, step as gridStep, type Dir, type Lattice, type Pt } from "./tools/grid-walk";
 import { magnetOn, magnetPoint } from "./tools/magnet";
 
@@ -210,6 +210,8 @@ export interface ToolFactories {
   trace?(ctx: ToolContext, style: () => ItemStyle): TraceTool;
   /** OH47 (DA-2) : outil Polygone ; absent : outil inerte. */
   polygon?(ctx: ToolContext, style: () => ItemStyle, opts: () => PolygonOpts): PolygonTool;
+  /** OH16 : outil Note (style courant : couleur de note) ; absent : outil inerte. */
+  note?(ctx: ToolContext, style: () => ItemStyle): NoteTool;
   /** OI68 (T4) : outil Cadre ; absent : outil inerte. */
   frame?(ctx: ToolContext): FrameTool;
   /** OH48 (DA-1) : outil Maths, une instance pour les cinq ids ; `kind` : la sorte de l'outil courant ; absent : inerte. */
@@ -664,6 +666,10 @@ function inertTrace(): TraceTool {
 }
 
 function inertPolygon(): PolygonTool {
+  return { ...inertTool(), key: () => false };
+}
+
+function inertNote(): NoteTool {
   return { ...inertTool(), key: () => false };
 }
 
@@ -1941,6 +1947,7 @@ export function createEngine(deps: EngineDeps): Engine {
   const pointTool: PointTool = deps.tools.point?.(ctx, () => item) ?? inertPoint();
   const frameTool: FrameTool = deps.tools.frame?.(ctx) ?? inertFrame();
   const polygonTool: PolygonTool = deps.tools.polygon?.(ctx, () => item, () => polygon) ?? inertPolygon();
+  const noteTool: NoteTool = deps.tools.note?.(ctx, () => item) ?? inertNote();
   const solidsTool: SolidsTool = deps.tools.solids?.(ctx) ?? inertSolids();
   /** OH48 (DA-1) : une instance pour les cinq outils de maths ; la sorte suit l'outil courant. */
   const mathsTool: MathsTool = deps.tools.maths?.(ctx, () => (isMathsTool(tool) ? tool : "times-table"), () => maths) ?? inertMaths();
@@ -1977,6 +1984,7 @@ export function createEngine(deps: EngineDeps): Engine {
     trace: traceTool,
     point: pointTool,
     polygon: polygonTool,
+    "sticky-note": noteTool,
     frame: frameTool,
     solids: solidsTool,
     ...(Object.fromEntries(MATHS_TOOL_IDS.map((id) => [id, mathsTool])) as Record<MathsToolId, MathsTool>),
@@ -2694,6 +2702,8 @@ export function createEngine(deps: EngineDeps): Engine {
         }
         if (polygonTool.key(e)) return true;
       }
+      // OH16 : Entrée de la Note (pose au centre de la vue, écriture ouverte), avant l'espace de déplacement.
+      if (tool === "sticky-note" && noteTool.key(e)) return true;
       // OI68 (T4) : Entrée et Maj+Entrée du Cadre (A4 portrait, paysage), avant l'espace de déplacement.
       if (tool === "frame" && frameTool.key(e)) return true;
       // OH49 (#4) : Entrée de l'outil Solides (pose au centre de la vue), avant l'espace de déplacement.
@@ -2875,7 +2885,7 @@ export function createEngine(deps: EngineDeps): Engine {
         emit();
         return true;
       }
-      const picked = lineEditor === null ? toolKey(e) : null;
+      const picked = lineEditor === null ? (toolKey(e) ?? (noteKey(e) ? "sticky-note" : null)) : null;
       if (picked !== null && (imageEdit === null || imageEdit.mode() === "idle")) {
         engine.setTool(picked);
         // OG71 (D30) : choisi au clavier, le Tracé montre son curseur-nœud.

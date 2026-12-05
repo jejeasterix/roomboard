@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ARRANGE_HOWS } from "../../core/arrange";
-import { calculatorKey, coverKey, instrumentKey, appShortcut, arrangeKey, cellKey, gridKey, enterAction, rotateKey, editAction, inEditable, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, navKey, nudgeKey, objectKey, orderKey, pageKey, tableKey, toolKey, toShapeKey, TOOL_KEYS, objectMenuKey, type KeyLike } from "./keys";
+import { noteKey, calculatorKey, coverKey, instrumentKey, appShortcut, arrangeKey, cellKey, gridKey, enterAction, rotateKey, editAction, inEditable, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, navKey, nudgeKey, objectKey, orderKey, pageKey, tableKey, toolKey, toShapeKey, TOOL_KEYS, objectMenuKey, type KeyLike } from "./keys";
 
 const k = (key: string, mods: Partial<Omit<KeyLike, "key">> = {}): KeyLike => ({
   key,
@@ -686,5 +686,20 @@ describe("toShapeKey (OH16)", () => {
     expect(toShapeKey(k("F", { altKey: true, shiftKey: true, code: "KeyF", isComposing: true }))).toBe(false);
     expect(toShapeKey(k("F", { altKey: true, shiftKey: true, code: "KeyF", target: { tagName: "INPUT" } }))).toBe(false);
     expect(toShapeKey(k("F", { altKey: true, shiftKey: true, code: "KeyF", target: { tagName: "TEXTAREA" } }))).toBe(false);
+  });
+});
+
+describe("noteKey (OH16)", () => {
+  it("OH16 noteKey : Maj+N seulement ; N seule reste à calculatorKey ; Ctrl+Maj+N, Alt+Maj+N : faux", () => {
+    expect(noteKey(k("N", { shiftKey: true }))).toBe(true);
+    expect(noteKey(k("n", { shiftKey: true }))).toBe(true);
+    expect(noteKey(k("n"))).toBe(false);
+    expect(calculatorKey(k("n"))).toBe(true);
+    expect(calculatorKey(k("N", { shiftKey: true }))).toBe(false);
+    expect(noteKey(k("N", { shiftKey: true, ctrlKey: true }))).toBe(false);
+    expect(noteKey(k("N", { shiftKey: true, metaKey: true }))).toBe(false);
+    expect(noteKey(k("N", { shiftKey: true, altKey: true }))).toBe(false);
+    expect(noteKey(k("N", { shiftKey: true, isComposing: true }))).toBe(false);
+    expect(noteKey(k("N", { shiftKey: true, target: { tagName: "INPUT" } }))).toBe(false);
   });
 });

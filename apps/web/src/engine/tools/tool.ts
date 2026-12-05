@@ -213,6 +213,12 @@ export interface PolygonTool extends GestureTool {
   key(e: KeyLike): boolean;
 }
 
+/** OH16 : outil Note ; Entrée pose une note au centre de la vue et ouvre l'écriture. */
+export interface NoteTool extends GestureTool {
+  /** Entrée (sans répétition) ; vrai si prise. */
+  key(e: KeyLike): boolean;
+}
+
 /** OI68 (T4) : outil Cadre. Entrée pose un A4 portrait, Maj+Entrée un A4 paysage, au centre de la vue. */
 export interface FrameTool extends GestureTool {
   /** Entrée ou Maj+Entrée ; vrai si prise. */

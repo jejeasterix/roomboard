@@ -6,14 +6,16 @@
  */
 import type { ShapeKind, StrokeStyle } from "../../core/api";
 import { lookFrom, type Look } from "../../core/look";
+import { NOTE_COLORS, type NoteColorId } from "../../core/shape-label";
 import { isBoxShape } from "../../core/shapes";
 import { DEFAULT_ITEM_STYLE, type ItemStyle } from "../item-style";
 import { newSeed } from "../render/sketch";
 import { screenToWorld } from "../camera";
 import type { CloseReason } from "../input/gesture";
+import { enterAction, type KeyLike } from "../input/keys";
 import { EMPTY_OVERLAY, type ShapePreview } from "../render/overlay";
 import { bindEnd, bindingOn, type EndBind } from "./line-points";
-import type { GestureTool, LivePart, ToolContext } from "./tool";
+import type { GestureTool, LivePart, NoteTool, ToolContext } from "./tool";
 import { magnetPoint } from "./magnet";
 
 export const MIN_SHAPE_PX = 4;
@@ -58,9 +60,46 @@ interface Draft {
 
 const NONE: ReadonlySet<string> = new Set<string>();
 
+/** OH16 : côté d'une note posée d'un tap, et plus petit côté d'une note tracée. */
+export const NOTE_TAP = 200;
+export const NOTE_MIN_SIDE = 60;
+
+/** OH16 : style d'une note : fond et trait de la paire `NOTE_COLORS` de `color`, aspect net. */
+export function noteStyle(color: NoteColorId): StrokeStyle & Partial<ItemStyle> {
+  const c = NOTE_COLORS.find((n) => n.id === color) ?? NOTE_COLORS[0]!;
+  return { color: c.ink, width: 2, background: c.fill, fillStyle: "solid", strokeStyle: "solid", roughness: 0, roundness: "sharp", opacity: 100 };
+}
+
+/** OH16 : `opts.tap` : un tap pose un carré de `tap` de côté centré sur le point, un glisser garde `NOTE_MIN_SIDE` au moins
+ *  par côté, `after(id)` suit chaque pose, Entrée pose au centre de la vue. Sans `opts` : l'outil Formes d'origine. */
+export interface ShapeOpts {
+  readonly tap?: number;
+  readonly after?: (id: string) => void;
+}
+
 /** OG11 : le style courant (`ItemStyle`) ; un style de stylo seul (couleur, épaisseur) vaut le reste neutre. */
-export function createShapeTool(ctx: ToolContext, kind: ShapeKind, style: () => StrokeStyle & Partial<ItemStyle>): GestureTool {
+export function createShapeTool(ctx: ToolContext, kind: ShapeKind, style: () => StrokeStyle & Partial<ItemStyle>, opts?: ShapeOpts): GestureTool & { key(e: KeyLike): boolean } {
   const drafts = new Map<number, Draft>();
+  const tap = opts?.tap;
+  /** Côtés portés à `NOTE_MIN_SIDE` au moins, signe du glisser gardé (seulement avec `tap`). */
+  const sized = (c: [number, number, number, number]): [number, number, number, number] => {
+    if (tap === undefined) return c;
+    const [x0, y0, x1, y1] = c;
+    return [x0, y0, x0 + (x1 < x0 ? -1 : 1) * Math.max(Math.abs(x1 - x0), NOTE_MIN_SIDE), y0 + (y1 < y0 ? -1 : 1) * Math.max(Math.abs(y1 - y0), NOTE_MIN_SIDE)];
+  };
+  /** Aspect du geste (rectangle) pour le style `st` et la graine `seed`. */
+  const lookOf = (st: ItemStyle, seed: number | null): Look | undefined => lookFrom(
+    {
+      ...st,
+      roundness: kind === "rect" || kind === "line" ? st.roundness : kind === "arrow" && st.arrowType === "round" ? "round" : "sharp",
+      elbowed: kind === "arrow" && st.arrowType === "elbow",
+      fillStyle: isBoxShape(kind) && st.background !== null ? st.fillStyle : "solid",
+      startArrowhead: kind === "arrow" ? st.startArrowhead : DEFAULT_ITEM_STYLE.startArrowhead,
+      endArrowhead: kind === "arrow" ? st.endArrowhead : DEFAULT_ITEM_STYLE.endArrowhead,
+      textAlign: "left",
+    },
+    seed,
+  );
   const linear = kind === "line" || kind === "arrow";
   const binding = (): boolean => bindingOn(ctx);
   let hovered: EndBind | null = null;
@@ -111,19 +150,7 @@ export function createShapeTool(ctx: ToolContext, kind: ShapeKind, style: () => 
       const seed = st.roughness > 0 ? newSeed() : null;
       const fill = isBoxShape(kind) ? st.background : null;
       const touch = ctx.pointerType?.() === "touch";
-      const arrow = kind === "arrow";
-      const look = lookFrom(
-        {
-          ...st,
-          roundness: kind === "rect" || kind === "line" ? st.roundness : arrow && st.arrowType === "round" ? "round" : "sharp",
-          elbowed: arrow && st.arrowType === "elbow",
-          fillStyle: fill === null ? "solid" : st.fillStyle,
-          startArrowhead: arrow ? st.startArrowhead : DEFAULT_ITEM_STYLE.startArrowhead,
-          endArrowhead: arrow ? st.endArrowhead : DEFAULT_ITEM_STYLE.endArrowhead,
-          textAlign: "left",
-        },
-        seed,
-      );
+      const look = lookOf(st, seed);
       drafts.set(pointerId, { page, style: { color: st.color, width: st.width }, fill, look, seed, x0: x, y0: y, x1: x, y1: y, zoom: cam.zoom, start: magnetPoint(ctx, page, x, y), startAlt,
         touch,
         startBind: linear ? bindEnd(ctx.doc, page, x, y, cam.zoom, touch, binding()) : null,
@@ -147,16 +174,35 @@ export function createShapeTool(ctx: ToolContext, kind: ShapeKind, style: () => 
       if (!d) return;
       drafts.delete(pointerId);
       if (how !== "end") return;
-      const c = drawn(d);
-      if (c === null) return;
-      const [x0, y0, x1, y1] = c;
+      const drawnBox = drawn(d);
+      if (drawnBox === null && tap === undefined) return;
+      const [x0, y0, x1, y1] = drawnBox !== null ? sized(drawnBox) : [d.x0 - (tap ?? 0) / 2, d.y0 - (tap ?? 0) / 2, d.x0 + (tap ?? 0) / 2, d.y0 + (tap ?? 0) / 2];
       const end = linear ? bindEnd(ctx.doc, d.page, d.x1, d.y1, d.zoom, d.touch, binding(), d.startBind?.bind?.id) : null;
-      ctx.run({
+      const made = ctx.run({
         type: "AddShape", page: d.page, shape: kind, x0, y0, x1, y1, style: d.style, fill: d.fill,
         ...(d.look ? { look: d.look } : {}),
         ...(d.startBind?.bind ? { start: d.startBind.bind } : {}),
         ...(end?.bind ? { end: end.bind } : {}),
       });
+      const id = made?.ids[0];
+      if (id !== undefined) opts?.after?.(id);
+    },
+    key(e) {
+      if (tap === undefined || !enterAction(e)) return false;
+      if (e.repeat === true) return true;
+      const c = ctx.viewCenter?.();
+      if (!c) return false;
+      const st: ItemStyle = { ...DEFAULT_ITEM_STYLE, ...style() };
+      const seed = st.roughness > 0 ? newSeed() : null;
+      const look = lookOf(st, seed);
+      const h = tap / 2;
+      const made = ctx.run({
+        type: "AddShape", page: ctx.page(), shape: kind, x0: c[0] - h, y0: c[1] - h, x1: c[0] + h, y1: c[1] + h,
+        style: { color: st.color, width: st.width }, fill: isBoxShape(kind) ? st.background : null, ...(look ? { look } : {}),
+      });
+      const id = made?.ids[0];
+      if (id !== undefined) opts?.after?.(id);
+      return true;
     },
     live(): LivePart {
       if (drafts.size === 0) {
@@ -167,7 +213,7 @@ export function createShapeTool(ctx: ToolContext, kind: ShapeKind, style: () => 
       for (const d of drafts.values()) {
         const c = drawn(d);
         if (c === null) continue;
-        const [x0, y0, x1, y1] = c;
+        const [x0, y0, x1, y1] = sized(c);
         shapes.push({
           shape: kind,
           x0,
@@ -198,4 +244,9 @@ export function createShapeTool(ctx: ToolContext, kind: ShapeKind, style: () => 
       drafts.clear();
     },
   };
+}
+
+/** OH16 : outil Note, un rectangle de l'outil Formes colorée selon `noteColor` ; l'écriture s'ouvre sur la note posée. */
+export function createNoteTool(ctx: ToolContext, style: () => Pick<ItemStyle, "noteColor">): NoteTool {
+  return createShapeTool(ctx, "rect", () => noteStyle(style().noteColor), { tap: NOTE_TAP, after: (id) => ctx.editText?.(id) });
 }

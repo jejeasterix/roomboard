@@ -331,6 +331,12 @@ export function calculatorKey(e: KeyLike): boolean {
   return e.key.toLowerCase() === CALCULATOR_KEY;
 }
 
+/** OH16 : Maj+N choisit l'outil Note ; Maj seule (N seule reste à `calculatorKey`), hors IME et hors champ. */
+export function noteKey(e: KeyLike): boolean {
+  if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey || !e.shiftKey || inEditable(e.target)) return false;
+  return e.key.toLowerCase() === CALCULATOR_KEY;
+}
+
 export type TextShortcut = "recognize-text" | "source-cover";
 /** OI77 (D11) : Alt+Maj+L lit le texte de l'image sélectionnée, sinon de la page. Lettre lue par `code` (Option+L donne un
  *  signe sous macOS) ; jamais avec Ctrl ni Cmd (AltGr), jamais en composition ni dans un champ de saisie. Alt+L (Loupe)
