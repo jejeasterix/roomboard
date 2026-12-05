@@ -132,6 +132,8 @@ export const SHORTCUTS: readonly Shortcut[] = Object.freeze([
   s("curtain", "Outils", "Rideau", "Alt+R, Ctrl+Maj+R dans l'application"),
   s("spotlight", "Outils", "Projecteur", "Alt+P"),
   s("magnifier", "Outils", "Loupe", "Alt+L"),
+  // OH17 (O18) : cadre sur la vue entière ; lue par `photoKey` (App).
+  s("photo", "Outils", "Photo d'une zone", "Alt+Maj+P"),
   s("ephemeral-pen", "Outils", "Stylo éphémère", "P, puis Tab vers le panneau"),
   s("palm-eraser", "Outils", "Gomme automatique à la paume", "Ctrl+Maj+H"),
   s("present", "Présenter", "Présenter", "Ctrl+Maj+Entrée, F5 dans l'application"),
@@ -274,6 +276,16 @@ export const CHANCE_GESTURES: readonly GridGesture[] = Object.freeze([
 
 /** OH13 (#34) : gestes du rideau, du projecteur et de la loupe, doigt puis clavier ; même forme que `GRID_GESTURES`.
  *  Hors de `SHORTCUTS` (sauf l'ouverture) : ces touches n'agissent que sur l'outil qui a le focus. */
+/** OH17 (O18) : la Photo d'une zone, montrée par l'Aide sous « Photo ». */
+export const PHOTO_GESTURES: readonly GridGesture[] = Object.freeze([
+  { id: "photo-open", label: "Lancer la Photo", touch: "Outils de classe, « Photo »", keys: "Alt+Maj+P" },
+  { id: "photo-frame", label: "Choisir la zone", touch: "Glisser un cadre sur la zone ; glisser dedans pour le déplacer", keys: "Alt+Maj+P prend toute la vue" },
+  { id: "photo-adjust", label: "Régler le cadre", touch: "Glisser un nouveau cadre", keys: "↑ ↓ ← → pour le déplacer, Maj+flèches pour sa taille" },
+  { id: "photo-here", label: "Sur cette page", touch: "Toucher « Sur cette page »", keys: "Entrée" },
+  { id: "photo-new-page", label: "Sur une nouvelle page", touch: "Toucher « Sur une nouvelle page »", keys: "Tab jusqu'au bouton, puis Entrée" },
+  { id: "photo-copy", label: "Copier", touch: "Toucher « Copier », puis coller ailleurs", keys: "Tab jusqu'au bouton, puis Entrée" },
+  { id: "photo-leave", label: "Ranger la Photo", touch: "Toucher « Fermer »", keys: "Échap" },
+]);
 export const COVER_GESTURES: readonly GridGesture[] = Object.freeze([
   { id: "curtain-open", label: "Lancer ou retirer le rideau", touch: "Outils de classe, « Rideau »", keys: "Alt+R" },
   { id: "curtain-edge", label: "Tirer un bord du rideau", touch: "Glisser une poignée violette, ou le bord lui-même", keys: "Tab pour choisir le bord, puis les flèches (Maj : grand pas)" },

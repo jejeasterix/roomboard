@@ -37,6 +37,8 @@ export const CLASS_TOOLS: readonly ClassTool[] = Object.freeze([
   { item: action("code-block") },
   // OH16 : la Note, juste avant le Cadre, qui reste la dernière vignette (aucune vignette d'avant ne change de place).
   { item: tool("sticky-note") },
+  // OH17 : Photo (chapitre 5, lot F, O18), avant le Cadre, comme la Note : aucune vignette d'avant ne bouge.
+  { item: action("photo"), hint: "une partie de la page en image" },
   // OI68 (D18) : le Cadre, dernière vignette de l'onglet Classe. Juste après Présenter, il décalait la grille clavier
   // (3 colonnes) que suivent les essais : ↓ depuis la première vignette = Minuteur (OH14 S2), Tirage au sort atteint
   // en dix → (OH15 S4). En fin, aucune vignette d'avant ne change de place.

@@ -1,5 +1,5 @@
 import { For, onMount, type JSX } from "solid-js";
-import { ACTIVITY_GESTURES, BAR_GESTURES, CHANCE_GESTURES, COVER_GESTURES, FRAME_GESTURES, GRID_GESTURES, INSTRUMENT_GESTURES, isMac, MATHS_GESTURES, macKeys, SIDE_BAR_GESTURES, SHORTCUTS, WEB_GESTURES, shortcutText, TIME_GESTURES, WRITE_GESTURES, type GridGesture, type Shortcut } from "./shortcuts";
+import { ACTIVITY_GESTURES, PHOTO_GESTURES, BAR_GESTURES, CHANCE_GESTURES, COVER_GESTURES, FRAME_GESTURES, GRID_GESTURES, INSTRUMENT_GESTURES, isMac, MATHS_GESTURES, macKeys, SIDE_BAR_GESTURES, SHORTCUTS, WEB_GESTURES, shortcutText, TIME_GESTURES, WRITE_GESTURES, type GridGesture, type Shortcut } from "./shortcuts";
 
 export interface HelpPanelProps {
   close(): void;
@@ -78,6 +78,8 @@ export function HelpPanel(props: HelpPanelProps): JSX.Element {
       <GestureSection title="Pages web et blocs de code" rows={WEB_GESTURES} attrs={{ "data-group": "Pages web et blocs de code" }} />
       <GestureSection title="Note et formes" rows={WRITE_GESTURES} attrs={{ "data-group": "Note et formes", "data-write-gestures": "" }} />
       <GestureSection title="Cadres" rows={FRAME_GESTURES} attrs={{ "data-group": "Cadres" }} />
+      {/* OH17 : juste avant Activités, qui reste la dernière (OI82). */}
+      <GestureSection title="Photo" rows={PHOTO_GESTURES} attrs={{ "data-group": "Photo" }} />
       <GestureSection title="Activités" rows={ACTIVITY_GESTURES} attrs={{ "data-group": "Activités" }} />
     </section>
   );

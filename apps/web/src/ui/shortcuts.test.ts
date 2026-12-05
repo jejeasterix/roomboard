@@ -3,14 +3,14 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { formatKey } from "../app/text-editor";
 import { isSymbolsKey } from "./math-symbols";
-import { textKey, calculatorKey, coverKey, instrumentKey, appShortcut, arrangeKey, cellKey, gridKey, rotateKey, editAction, enterAction, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, navKey, nudgeKey, objectKey, orderKey, pageKey, tableKey, toolKey, toShapeKey, noteKey, objectMenuKey, type KeyLike } from "../engine/input/keys";
+import { textKey, calculatorKey, coverKey, instrumentKey, appShortcut, arrangeKey, cellKey, gridKey, rotateKey, editAction, enterAction, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, navKey, nudgeKey, objectKey, orderKey, pageKey, tableKey, toolKey, toShapeKey, noteKey, photoKey, objectMenuKey, type KeyLike } from "../engine/input/keys";
 import { fileCommandOf } from "../platform/controller";
-import { ACTIVITY_GESTURES, WRITE_GESTURES, BAR_GESTURES, CHANCE_GESTURES, WEB_GESTURES, COVER_GESTURES, FRAME_GESTURES, INSTRUMENT_GESTURES, MATHS_GESTURES, SHORTCUTS, TIME_GESTURES, ariaShortcut, buttonShortcut, isHelpKey, macKeys, shortcutText, toolShortcut } from "./shortcuts";
+import { ACTIVITY_GESTURES, PHOTO_GESTURES, WRITE_GESTURES, BAR_GESTURES, CHANCE_GESTURES, WEB_GESTURES, COVER_GESTURES, FRAME_GESTURES, INSTRUMENT_GESTURES, MATHS_GESTURES, SHORTCUTS, TIME_GESTURES, ariaShortcut, buttonShortcut, isHelpKey, macKeys, shortcutText, toolShortcut } from "./shortcuts";
 
 /** Valeur attendue de chaque raccourci, par reconnaisseur : une ligne ajoutée à SHORTCUTS sans ligne ici fait échouer le test. */
 const EXPECT: Readonly<Record<string, readonly [string, string]>> = {
   "file-new": ["file", "new"], "file-open": ["file", "open"], "file-save": ["file", "save"], "file-save-as": ["file", "saveAs"], "export-pdf": ["file", "exportPdf"], help: ["help", "?"],
-  undo: ["key", "undo"], redo: ["key", "redo"], group: ["key", "group"], ungroup: ["key", "ungroup"], "to-shape": ["toShape", "true"], "tool-sticky-note": ["note", "true"],
+  undo: ["key", "undo"], redo: ["key", "redo"], group: ["key", "group"], ungroup: ["key", "ungroup"], "to-shape": ["toShape", "true"], photo: ["photo", "true"], "tool-sticky-note": ["note", "true"],
   duplicate: ["object", "duplicate"], delete: ["edit", "delete"], escape: ["edit", "escape"],
   front: ["order", "front"], forward: ["order", "up"], backward: ["order", "down"], back: ["order", "back"],
   copy: ["native", "c"], cut: ["native", "x"], paste: ["native", "v"], pan: ["pan", " "], bold: ["rich", "b"],
@@ -73,6 +73,7 @@ describe("shortcuts", () => {
       else if (by === "textKey") expect(textKey(e), s.id).toBe(value);
       else if (by === "note") expect(String(noteKey(e)), s.id).toBe(value);
       else if (by === "toShape") expect(String(toShapeKey(e)), s.id).toBe(value);
+      else if (by === "photo") expect(String(photoKey(e)), s.id).toBe(value);
       else if (by === "page") expect(pageKey(e), s.id).toBe(value);
       // Ctrl+Maj+' : la touche donne « " » en QWERTY (lue par `key`).
       else if (by === "grid") expect(gridKey(s.id === "grid" ? { ...e, key: '"' } : e), s.id).toBe(value);
@@ -478,5 +479,19 @@ describe("OI82 : gestes des activités (T11)", () => {
     expect(all).toContain("V pour Vrai");
     expect(all).toContain("Je savais");
     expect(all).toContain("Balayer");
+  });
+});
+
+describe("OH17 : Photo dans la table et l'Aide", () => {
+  it("OH17 : une ligne « Photo d'une zone », Alt+Maj+P, seule à porter ces touches", () => {
+    expect(SHORTCUTS.filter((x) => x.id === "photo").map((x) => [x.group, x.label, x.keys])).toEqual([["Outils", "Photo d'une zone", "Alt+Maj+P"]]);
+    expect(SHORTCUTS.filter((x) => x.keys.split(", ").includes("Alt+Maj+P"))).toHaveLength(1);
+  });
+  it("OH17 : PHOTO_GESTURES : geste au doigt et touches pour chaque ligne, ids uniques, noms de l'étude, aucun mot technique", () => {
+    expect(PHOTO_GESTURES.map((g) => g.id)).toEqual(["photo-open", "photo-frame", "photo-adjust", "photo-here", "photo-new-page", "photo-copy", "photo-leave"]);
+    for (const g of PHOTO_GESTURES) expect(g.touch.length > 0 && g.keys.length > 0, g.id).toBe(true);
+    const text = PHOTO_GESTURES.map((g) => `${g.label} ${g.touch} ${g.keys}`).join(" ");
+    for (const n of ["Photo", "Sur cette page", "Sur une nouvelle page", "Copier"]) expect(text).toContain(n);
+    expect(/overlay|widget|objet|calque|vectoriel|canvas|PNG/i.test(text)).toBe(false);
   });
 });

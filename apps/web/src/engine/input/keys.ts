@@ -368,3 +368,11 @@ export function coverKey(e: KeyLike, app: boolean): CoverShortcut | null {
   if (app && ctrl && e.shiftKey && !e.altKey && (code === "KeyR" || e.key.toLowerCase() === "r")) return "curtain";
   return null;
 }
+
+/** OH17 (O18) : Alt+Maj+P lance la Photo, cadre sur la vue entière ; lettre lue par `code` (Option+Maj+P donne « ∏ » sous
+ *  macOS) ; jamais avec Ctrl ni Cmd (AltGr), jamais en composition ni dans un champ. Alt+P reste au projecteur
+ *  (`coverKey`, qui refuse Maj). */
+export function photoKey(e: KeyLike): boolean {
+  if (e.isComposing || e.ctrlKey || e.metaKey || !e.altKey || !e.shiftKey || inEditable(e.target)) return false;
+  return e.code === "KeyP";
+}
