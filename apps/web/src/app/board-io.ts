@@ -10,7 +10,7 @@
 import { DEFAULT_BACKGROUND, PAGE_WIDTH, type AssetRef, type Change, type Command, type CoreDocument, type Gradient, type CoreFactory, type ElementView, type Matrix, type TextSpan } from "../core/api";
 import type { AssetStore } from "../core/asset-store";
 import { plainSpans } from "../core/rich-text";
-import { LABEL_SIZE, isNote, labelMatrix, labelPlacement, noteInner, noteLabelSize } from "../core/shape-label";
+import { labelMatrix, labelPlacement, labelSizeOf } from "../core/shape-label";
 import { layoutRich, measureOrFallback, richBoxHeight } from "../engine/text-layout";
 import { insetBottom, TABLE_LINE_WIDTH, TABLE_PADDING } from "../engine/table-geom";
 import { colorAt, encodeGradient, gradientFrame, toUnit } from "../core/gradient";
@@ -739,7 +739,7 @@ export async function boardListOf(doc: CoreDocument, assets: Pick<AssetStore, "g
           const spans = plainSpans(el.shape.label);
           // D30 : taille réduite d'une note calculée avec la mesure de repli ; celle des autres formats peut différer de l'écran.
           const measure = measureOrFallback(null);
-          const size = isNote(el) ? noteLabelSize(el.shape.label, noteInner(box), measure) : LABEL_SIZE;
+          const size = labelSizeOf(el, el.shape.label, box, measure);
           const boxHeight = richBoxHeight(layoutRich(spans, { size }, box.w, measure));
           levels.at(-1)!.push({ kind: "text", m: labelMatrix(place, boxHeight), x: 0, y: 0, boxWidth: box.w, boxHeight, size, color: el.style.color, spans });
         }

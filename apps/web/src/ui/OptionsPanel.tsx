@@ -175,7 +175,7 @@ const ARROW_TYPES: readonly RadioOption<ArrowType>[] = [
   { value: "elbow", label: "Coudée", icon: "arrow-type-elbow" },
 ];
 type InkKeep = "keep" | "fade";
-const NOTE_CHOICES: readonly RadioOption<NoteColorId>[] = [{ value: "jaune", label: "Jaune" }, { value: "rose", label: "Rose" }, { value: "vert", label: "Vert" }, { value: "bleu", label: "Bleu" }];
+const NOTE_CHOICES: readonly RadioOption<NoteColorId>[] = NOTE_COLORS.map((c) => ({ value: c.id, label: c.label }));
 const INK_KEEP: readonly RadioOption<InkKeep>[] = [{ value: "keep", label: "Reste" }, { value: "fade", label: "S'efface seule" }];
 const INK_FADES: readonly RadioOption<FadeDelay>[] = [
   { value: "3", label: "3 s" }, { value: "10", label: "10 s" }, { value: "30", label: "30 s" }, { value: "next", label: "Au trait suivant" },

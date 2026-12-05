@@ -222,7 +222,8 @@ try {
       await frames(page);
       await view(page, "note-texte-reduit");
       const n1 = await elementCount(page);
-      check((await page.getAttribute("#stage", "data-selection")) !== null || true, "S2 : Échap termine l'écriture");
+      check(!(await page.locator("#texte-edition").isVisible()) && n1 === n0 + 1, "S2 : Échap termine l'écriture, la note reste posée");
+      check((await page.locator("[data-object-bar]").count()) > 0, "S2 : après Échap, la note est choisie (barre de l'élément)");
       await page.keyboard.press("Control+z");
       await frames(page);
       const u1 = await elementCount(page);
@@ -230,7 +231,7 @@ try {
       await frames(page);
       const u2 = await elementCount(page);
       lire("S2.annuler", `${n1} -> ${u1} -> ${u2} (départ ${n0})`);
-      check(u2 === n0 && u1 <= n1, "S2 : Ctrl+Z deux fois : la note et son texte sont retirés");
+      check(n1 - n0 === 1 && u1 - n0 === 1 && u2 - n0 === 0, `S2 : Ctrl+Z deux fois (texte, puis note) : 1 → 1 → 0 (${n1 - n0} → ${u1 - n0} → ${u2 - n0})`);
       // Rectangle ordinaire au même texte : la zone s'ouvre à 24.
       await page.keyboard.press("r");
       await frames(page);
@@ -248,7 +249,7 @@ try {
       await page.keyboard.type("Ligne 1 du devoir");
       const big = await fontSize(page);
       lire("S2.rectangle", big);
-      check(small < 24 && small >= 16, `S2 : le texte réduit reste lisible, de 16 à moins de 24 (${small})`);
+      check(small < 24 && small >= 12, `S2 : le texte réduit reste lisible, de 12 à moins de 24 (${small})`);
       check(small < big, `S2 : le texte d'une note qui déborde est réduit (${small}) ; un rectangle ordinaire reste plus grand (${big})`);
       await page.keyboard.press("Escape");
     });

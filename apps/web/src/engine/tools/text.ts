@@ -7,7 +7,7 @@
 import type { Command, Matrix, TextElement, TextSpan } from "../../core/api";
 import { lookFrom, textAlignOf, toLook, type Look, type LookPatch, type TextAlign } from "../../core/look";
 import { plainSpans, sameSpans } from "../../core/rich-text";
-import { isNote, LABEL_SIZE, labelMatrix, labelPlacement, noteInner, noteLabelSize, NOTE_LABEL_MIN } from "../../core/shape-label";
+import { isNote, labelMatrix, labelPlacement, labelSizeOf, noteInner, NOTE_LABEL_MIN } from "../../core/shape-label";
 import { IDENTITY_MATRIX } from "../../core/shapes";
 import type { FormatAction, FormatState } from "../rich-edit";
 import { screenToWorld, type Camera } from "../camera";
@@ -255,7 +255,7 @@ export function createTextTool(ctx: ToolContext, host: TextEditorHost, style: ()
     // OH16 (D26) : une note s'ouvre à sa taille réduite et suit la frappe ; tout autre texte de forme : 24, sans `fit`.
     const note = isNote(el);
     const inner = note ? noteInner(box) : null;
-    const size = inner === null ? LABEL_SIZE : noteLabelSize(label, inner, measure);
+    const size = labelSizeOf(el, label, box, measure);
     const height = Math.max(richBoxHeight(layoutRich(spans, { size }, box.w, measure)), size * TEXT_LINE_HEIGHT);
     session = {
       page: ctx.page(), id: null, shape: id, matrix: labelMatrix(place, height), boxWidth: box.w, color: el.style.color, size, initial: label, spans,

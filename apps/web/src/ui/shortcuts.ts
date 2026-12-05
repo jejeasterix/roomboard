@@ -364,7 +364,7 @@ export const FRAME_GESTURES: readonly GridGesture[] = Object.freeze([
  *  et Alt+Maj+F y ont déjà leur ligne, les autres touches n'agissent que dans l'outil ou son panneau. */
 export const WRITE_GESTURES: readonly GridGesture[] = Object.freeze([
   { id: "note-tap", label: "Note", touch: "Outils de classe, onglet Classe, « Note », puis toucher la page", keys: "Maj+N, puis Entrée pose une note au centre" },
-  { id: "note-drag", label: "Note à la taille voulue", touch: "Glisser un cadre", keys: "Maj+N, Entrée, puis Échap pour terminer" },
+  { id: "note-drag", label: "Note à la taille voulue", touch: "Glisser un cadre", keys: "Maj+N puis Entrée pose une note de taille fixe, Échap termine ; la taille se règle au doigt ou à la souris par les poignées" },
   { id: "note-key", label: "Écrire dans la note", touch: "Toucher deux fois la note, puis écrire", keys: "Entrée sur la note choisie" },
   { id: "note-color", label: "Couleur de la note", touch: "Panneau de l'outil, une pastille", keys: "Tab jusqu'au panneau, puis flèches" },
   { id: "straighten", label: "Redresser les formes", touch: "Stylo, cocher « Redresser les formes », puis tracer", keys: "P, Tab jusqu'au panneau, Espace" },

@@ -15,7 +15,7 @@ import { plainSpans } from "../core/rich-text";
 import { noteLabelSize } from "../core/shape-label";
 import type { Camera } from "../engine/camera";
 import { createRichEdit, type FormatAction, type FormatState, type RichEdit } from "../engine/rich-edit";
-import { NEUTRAL_SPACING, textFont, TEXT_LINE_HEIGHT, type Measure, type TextSpacing } from "../engine/text-layout";
+import { layoutRich, NEUTRAL_SPACING, richBoxHeight, textFont, TEXT_LINE_HEIGHT, type Measure, type TextSpacing } from "../engine/text-layout";
 import type { TextAlign } from "../core/look";
 import type { TextEditorHost, TextEditSession } from "../engine/tools/text";
 import { readSelection, readText, renderSpans, sameRender, setSelection } from "./rich-dom";
@@ -174,8 +174,18 @@ export function createTextEditor(parent: HTMLElement, events: () => TextEditorEv
     s.textAlign = session.align ?? "";
     s.lineHeight = String(lh);
     s.minHeight = `${session.size * lh}px`;
-    s.transform = cssMatrix(cam, editorMatrix(session));
+    s.transform = cssMatrix(cam, fitted(session));
   };
+  /** OH16 : décalage local en y de la zone d'une note, qui garde son centre dans la note quand le texte grandit ou réduit. */
+  let fitDy = 0;
+  /** Hauteur de la zone d'une note au dernier calage. */
+  let fitH = 0;
+  const fitted = (session: TextEditSession): Matrix => {
+    const m = editorMatrix(session);
+    return fitDy === 0 ? m : [m[0], m[1], m[2], m[3], m[4] + m[2] * fitDy, m[5] + m[3] * fitDy];
+  };
+  const fitHeight = (text: string, size: number, session: TextEditSession): number =>
+    measure === undefined || session.fit === undefined ? 0 : Math.max(richBoxHeight(layoutRich(plainSpans(text), { size }, session.fit.w, measure)), size * lineHeightOf(session));
   let model: RichEdit | null = null;
   /** OH16 : taille montrée ; celle de la séance, ou réduite avec la frappe d'une note (`fit`). */
   let shown = 24;
@@ -204,6 +214,12 @@ export function createTextEditor(parent: HTMLElement, events: () => TextEditorEv
     const fit = current?.fit;
     if (fit === undefined || measure === undefined || model === null || current === null) return;
     const next = Math.max(fit.min, noteLabelSize(model.text(), fit, measure));
+    const h = fitHeight(model.text(), next, current);
+    if (next === shown && h === fitH) return;
+    // Centre gardé : le haut remonte de la moitié de ce que la zone gagne en hauteur.
+    fitDy += (fitH - h) / 2;
+    fitH = h;
+    s.transform = cssMatrix(cam, fitted(current));
     if (next === shown) return;
     shown = next;
     s.font = textFont(next, current.font !== undefined ? { font: current.font } : undefined);
@@ -386,6 +402,8 @@ export function createTextEditor(parent: HTMLElement, events: () => TextEditorEv
       opened = true;
       current = session;
       shown = session.size;
+      fitDy = 0;
+      fitH = fitHeight(session.initial, session.size, session);
       composing = false;
       model = createRichEdit(session.spans, { size: session.size, color: session.color });
       cam = camera;
@@ -426,7 +444,7 @@ export function createTextEditor(parent: HTMLElement, events: () => TextEditorEv
     },
     follow(camera) {
       cam = camera;
-      if (current) s.transform = cssMatrix(camera, editorMatrix(current));
+      if (current) s.transform = cssMatrix(camera, fitted(current));
     },
     restyle(spacing: TextSpacing, align: TextAlign) {
       if (!current) return;

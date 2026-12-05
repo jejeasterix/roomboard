@@ -1,7 +1,7 @@
 // OG11 (déc. 23) : style courant commun à tous les outils (currentItem* d'Excalidraw), gardé sur l'appareil.
 import { ARROWHEADS, FILL_STYLES, LINE_HEIGHT_MAX, LINE_HEIGHT_MIN, LINE_HEIGHT_NEUTRAL, SPACE_MAX, STROKE_STYLES, type Arrowhead, type FillKind, type Roughness, type Roundness, type StrokeKind, type TextAlign } from "../core/look";
 import { validColor } from "../core/rich-text";
-import type { NoteColorId } from "../core/shape-label";
+import { NOTE_COLORS, type NoteColorId } from "../core/shape-label";
 
 export type ArrowType = "sharp" | "round" | "elbow";
 export type InkFade = "off" | "3" | "10" | "30" | "next";
@@ -64,7 +64,7 @@ const ok: { readonly [K in keyof ItemStyle]: (v: unknown) => boolean } = {
   arrowBinding: (v) => typeof v === "boolean",
   inkFade: (v) => v === "off" || v === "3" || v === "10" || v === "30" || v === "next",
   straighten: (v) => typeof v === "boolean",
-  noteColor: (v) => v === "jaune" || v === "rose" || v === "vert" || v === "bleu",
+  noteColor: (v) => NOTE_COLORS.some((c) => c.id === v),
 };
 const KEYS = Object.keys(ok) as (keyof ItemStyle)[];
 

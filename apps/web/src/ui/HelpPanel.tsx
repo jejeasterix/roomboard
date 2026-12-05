@@ -76,7 +76,7 @@ export function HelpPanel(props: HelpPanelProps): JSX.Element {
       <GestureSection title="Rideau, projecteur et loupe" rows={COVER_GESTURES} attrs={{ "data-group": "Rideau, projecteur et loupe" }} />
       <GestureSection title="Barre des pages" rows={SIDE_BAR_GESTURES} attrs={{ "data-group": "Barre des pages" }} />
       <GestureSection title="Pages web et blocs de code" rows={WEB_GESTURES} attrs={{ "data-group": "Pages web et blocs de code" }} />
-      <GestureSection title="Note et formes" rows={WRITE_GESTURES} attrs={{ "data-write-gestures": "" }} />
+      <GestureSection title="Note et formes" rows={WRITE_GESTURES} attrs={{ "data-group": "Note et formes", "data-write-gestures": "" }} />
       <GestureSection title="Cadres" rows={FRAME_GESTURES} attrs={{ "data-group": "Cadres" }} />
       <GestureSection title="Activités" rows={ACTIVITY_GESTURES} attrs={{ "data-group": "Activités" }} />
     </section>
