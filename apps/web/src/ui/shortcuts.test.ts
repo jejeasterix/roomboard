@@ -3,14 +3,14 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { formatKey } from "../app/text-editor";
 import { isSymbolsKey } from "./math-symbols";
-import { textKey, calculatorKey, coverKey, instrumentKey, appShortcut, arrangeKey, cellKey, gridKey, rotateKey, editAction, enterAction, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, navKey, nudgeKey, objectKey, orderKey, pageKey, tableKey, toolKey, toShapeKey, objectMenuKey, type KeyLike } from "../engine/input/keys";
+import { textKey, calculatorKey, coverKey, instrumentKey, appShortcut, arrangeKey, cellKey, gridKey, rotateKey, editAction, enterAction, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, navKey, nudgeKey, objectKey, orderKey, pageKey, tableKey, toolKey, toShapeKey, noteKey, objectMenuKey, type KeyLike } from "../engine/input/keys";
 import { fileCommandOf } from "../platform/controller";
-import { ACTIVITY_GESTURES, BAR_GESTURES, CHANCE_GESTURES, WEB_GESTURES, COVER_GESTURES, FRAME_GESTURES, INSTRUMENT_GESTURES, MATHS_GESTURES, SHORTCUTS, TIME_GESTURES, ariaShortcut, buttonShortcut, isHelpKey, macKeys, shortcutText, toolShortcut } from "./shortcuts";
+import { ACTIVITY_GESTURES, WRITE_GESTURES, BAR_GESTURES, CHANCE_GESTURES, WEB_GESTURES, COVER_GESTURES, FRAME_GESTURES, INSTRUMENT_GESTURES, MATHS_GESTURES, SHORTCUTS, TIME_GESTURES, ariaShortcut, buttonShortcut, isHelpKey, macKeys, shortcutText, toolShortcut } from "./shortcuts";
 
 /** Valeur attendue de chaque raccourci, par reconnaisseur : une ligne ajoutée à SHORTCUTS sans ligne ici fait échouer le test. */
 const EXPECT: Readonly<Record<string, readonly [string, string]>> = {
   "file-new": ["file", "new"], "file-open": ["file", "open"], "file-save": ["file", "save"], "file-save-as": ["file", "saveAs"], "export-pdf": ["file", "exportPdf"], help: ["help", "?"],
-  undo: ["key", "undo"], redo: ["key", "redo"], group: ["key", "group"], ungroup: ["key", "ungroup"], "to-shape": ["toShape", "true"],
+  undo: ["key", "undo"], redo: ["key", "redo"], group: ["key", "group"], ungroup: ["key", "ungroup"], "to-shape": ["toShape", "true"], "tool-sticky-note": ["note", "true"],
   duplicate: ["object", "duplicate"], delete: ["edit", "delete"], escape: ["edit", "escape"],
   front: ["order", "front"], forward: ["order", "up"], backward: ["order", "down"], back: ["order", "back"],
   copy: ["native", "c"], cut: ["native", "x"], paste: ["native", "v"], pan: ["pan", " "], bold: ["rich", "b"],
@@ -71,6 +71,7 @@ describe("shortcuts", () => {
       else if (by === "nudge") { const n = nudgeKey(e); expect(`${n?.dx},${n?.dy}`, s.id).toBe(value); }
       else if (by === "app") expect(appShortcut(e), s.id).toBe(value);
       else if (by === "textKey") expect(textKey(e), s.id).toBe(value);
+      else if (by === "note") expect(String(noteKey(e)), s.id).toBe(value);
       else if (by === "toShape") expect(String(toShapeKey(e)), s.id).toBe(value);
       else if (by === "page") expect(pageKey(e), s.id).toBe(value);
       // Ctrl+Maj+' : la touche donne « " » en QWERTY (lue par `key`).

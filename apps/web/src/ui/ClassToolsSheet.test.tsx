@@ -37,7 +37,7 @@ describe("planche « Outils de classe » (OH12, O1)", () => {
     fireEvent.keyDown(document.activeElement!, { key: "Home" });
     expect(document.activeElement).toBe(tiles[0]);
     fireEvent.keyDown(document.activeElement!, { key: "End" });
-    expect(document.activeElement).toBe(tiles[13]); // OH14, OH13, OH15, OI69 et OI68 : quatorze vignettes dans l'onglet Classe
+    expect(document.activeElement).toBe(tiles[14]); // OH14, OH13, OH15, OI69, OH16 et OI68 : quinze vignettes dans l'onglet Classe
   });
   it("OI68 le Cadre ne décale pas la grille clavier : ↓ depuis la première, Minuteur (OH14 S2) ; dix →, Tirage au sort (OH15 S4) ; Fin, Cadre", () => {
     setup();

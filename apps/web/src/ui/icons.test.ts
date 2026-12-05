@@ -140,10 +140,10 @@ describe("icons (design-l1, L1-1 à L1-3)", () => {
     expect(TOOL_ICONS.eraser).toBe("eraser");
     expect(NOTICE).not.toContain("`eraser-part`");
   });
-  it("ICONS : 206 icônes, exactement celles qu'attribuent les tables, les états, la zone de dépôt, le bandeau, le panneau des profils, les îlots, les lots 1 et 2 de personnalisation-1a, la fenêtre des fonds et le panneau d'options (OG11, lien T18), OG12 (9 icônes de lignes), OG34 et la suite du Tableau (move-horizontal partagée, arrow-down-a-z et arrow-down-z-a du tri), OG69 (aimant), OG72 (moins du pas), OG73 (eye et eye-off de la barre d'objet), OG91 (justifié), OH45 (4 instruments), OH72 (écran 4:3), OH46 (calculatrice), OH14 (le temps), OH15 (shuffle, commune aux deux lots, comptée une fois), OH47 (pentagon, grip-dots, locate-fixed, copy-check), OH13 (rideau, projecteur, loupe), OI77 (scan-text), OI69 (page web, bloc de code, image de secours), OH49 (box), vue éclatée (move), OI68 (frame), OJ10 (view)", () => {
+  it("ICONS : 207 icônes, exactement celles qu'attribuent les tables, les états, la zone de dépôt, le bandeau, le panneau des profils, les îlots, les lots 1 et 2 de personnalisation-1a, la fenêtre des fonds et le panneau d'options (OG11, lien T18), OG12 (9 icônes de lignes), OG34 et la suite du Tableau (move-horizontal partagée, arrow-down-a-z et arrow-down-z-a du tri), OG69 (aimant), OG72 (moins du pas), OG73 (eye et eye-off de la barre d'objet), OG91 (justifié), OH45 (4 instruments), OH72 (écran 4:3), OH46 (calculatrice), OH14 (le temps), OH15 (shuffle, commune aux deux lots, comptée une fois), OH47 (pentagon, grip-dots, locate-fixed, copy-check), OH13 (rideau, projecteur, loupe), OI77 (scan-text), OI69 (page web, bloc de code, image de secours), OH49 (box), vue éclatée (move), OI68 (frame), OJ10 (view), OH16 (sticky-note)", () => {
     const used = new Set([...OI61_ICONS, ...Object.values(TOOL_ICONS), ...Object.values(ACTION_ICONS), "pen-line", "move", "reset", "check", "drop", ...Object.keys(PANEL_ICONS), ...Object.keys(ISLAND_ICONS), ...Object.keys(LOT1), ...Object.keys(LOT2), ...DIALOG_ICONS, ...OPTION_ICONS, ...OG12_ICONS, ...OG34_ICONS, ...TABLE_SUITE_ICONS, ...OG69_ICONS, ...OBJECT_BAR_ICONS, ...OG72_ICONS, ...OG73_ICONS, ...OG91_ICONS, ...OH72_ICONS, ...OH14_ICONS, ...OH15_ICONS, ...OH47_ICONS, ...OH48_ICONS, ...OI77_ICONS, ...OJ10_ICONS, ...OI69_ICONS, ...OI82_ICONS]);
     expect(Object.keys(ICONS).sort()).toEqual([...used].sort());
-    expect(Object.keys(ICONS)).toHaveLength(206);
+    expect(Object.keys(ICONS)).toHaveLength(207);
   });
   it("OH45 (#32) : ruler, triangle-right, drafting-compass recopiées de Lucide (7981a0798a), rapporteur dessiné, nommées dans la notice", () => {
     expect([ACTION_ICONS["ruler"], ACTION_ICONS["set-square"], ACTION_ICONS["protractor"], ACTION_ICONS["compass"]]).toEqual(["ruler", "triangle-right", "protractor", "drafting-compass"]);
@@ -404,5 +404,13 @@ describe("icons OH16", () => {
       ["circle", { cx: "17.5", cy: "17.5", r: "3.5" }],
     ]);
     expect(NOTICE).toContain("Convertir en forme (OH16) : `shapes`");
+  });
+  it("OH16 : sticky-note recopiée de Lucide (7981a0798a), nommée dans la notice ; Note → sticky-note", () => {
+    expect(ICONS["sticky-note"]).toEqual([
+      ["path", { d: "M21 9a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 15 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2z" }],
+      ["path", { d: "M15 3v5a1 1 0 0 0 1 1h5" }],
+    ]);
+    expect(NOTICE).toContain("Note (OH16) : `sticky-note`");
+    expect(TOOL_ICONS["sticky-note"]).toBe("sticky-note");
   });
 });
