@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  boardExportName, boardNoContentMessage, boardObjectCount, resolveBoardFormat, boardSavedMessage, mergeBoardWarnings, boardSources, boardTabName, boardWarningsMessage, flipchartSources, IWB_NO_CONTENT_MESSAGE, UBZ_NO_PAGE_MESSAGE,
+  boardExportName, boardNoContentMessage, boardObjectCount, resolveBoardFormat, boardSavedMessage, mergeBoardWarnings, boardSources, boardTabName, isOpenedWithWarnings, boardWarningsMessage, flipchartSources, IWB_NO_CONTENT_MESSAGE, UBZ_NO_PAGE_MESSAGE,
 } from "./board-files";
 
 const blob = (s: string): Blob => new Blob([s]);
@@ -43,6 +43,8 @@ describe("board-files (C13, D3, D5)", () => {
   it("C13 : avis : un avertissement, plusieurs, copie enregistrée avec ou sans avertissement", () => {
     expect(boardWarningsMessage("a.iwb", ["page 1 : 1 vidéo non lue"])).toBe("a.iwb : ouvert avec 1 avertissement :\n- page 1 : 1 vidéo non lue");
     expect(boardWarningsMessage("a.ubz", ["x", "y"])).toBe("a.ubz : ouvert avec 2 avertissements :\n- x\n- y");
+    expect(isOpenedWithWarnings(boardWarningsMessage("a.iwb", ["x"]))).toBe(true); // OJ37
+    expect(isOpenedWithWarnings("Ouverture impossible (a.iwb) : fichier illisible")).toBe(false);
     expect(boardSavedMessage("iwb", [])).toBe("Copie enregistrée au format .iwb");
     expect(boardSavedMessage("ubz", ["1 flèche écrite en ligne (.ubz)"])).toBe("Copie enregistrée au format .ubz, avec 1 avertissement :\n- 1 flèche écrite en ligne (.ubz)");
   });
