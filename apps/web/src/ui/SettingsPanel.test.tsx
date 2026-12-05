@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createSettingsStore, DEFAULT_SETTINGS, SETTING_KEYS, type EffectiveEchelons } from "../engine/settings";
 import type { RendererDiagnostics } from "../engine/render/select";
-import { createDeviceSettings, type DeviceSettings } from "../device-settings";
+import { createDeviceSettings, WEB_SITES_KEY, type DeviceSettings } from "../device-settings";
 import { ICON_VIEWBOX, ICONS } from "./icons";
 import { FRAME_LABELS, PALM_ERASER_LABELS, RELOAD_DIRTY_MESSAGE, SettingsPanel } from "./SettingsPanel";
 
@@ -196,10 +196,10 @@ describe("SettingsPanel : gomme automatique à la paume (OG25, déc. 26)", () =>
 describe("SettingsPanel : design des îlots (OG39)", () => {
   const both = () => setup({ device: createDeviceSettings(null), palmEraser: createDeviceSettings(null) });
 
-  it("OG39 sections : « Stylet et doigt », « Lecture du texte », « Affichage de l'encre », « Annotation », chacune titrée avec une icône Lucide connue", () => {
+  it("OG39 sections : « Stylet et doigt », « Lecture du texte », « Pages web », « Affichage de l'encre », « Annotation », chacune titrée avec une icône Lucide connue", () => {
     const { r } = both();
     const heads = [...r.container.querySelectorAll<HTMLElement>("#reglages .rb-set-h")];
-    expect(heads.map((h) => h.textContent)).toEqual(["Stylet et doigt", "Lecture du texte", "Affichage de l'encre", "Annotation", "Barres"]);
+    expect(heads.map((h) => h.textContent)).toEqual(["Stylet et doigt", "Lecture du texte", "Pages web", "Affichage de l'encre", "Annotation", "Barres"]);
     for (const h of heads) {
       const icon = h.querySelector("svg.rb-icon")?.getAttribute("data-icon") ?? "";
       expect(Object.hasOwn(ICONS, icon), icon).toBe(true);
@@ -294,5 +294,56 @@ describe("SettingsPanel : langue du texte (OI77, D10)", () => {
     expect(palmEraser.textLanguage()).toBe("eng");
     const css = readFileSync(join(__dirname, "settings.css"), "utf8");
     expect(css).toMatch(/\.rb-set-select select\s*\{[^}]*block-size:\s*48px/);
+  });
+});
+
+describe("SettingsPanel : sites autorisés (OJ41, T14 d'OI69)", () => {
+  const input = (r: ReturnType<typeof setup>["r"]) => r.container.querySelector<HTMLInputElement>('input[data-reglage="site-nouveau"]')!;
+  const add = (r: ReturnType<typeof setup>["r"], text: string) => {
+    fireEvent.input(input(r), { target: { value: text } });
+    fireEvent.click(r.container.querySelector<HTMLButtonElement>('button[data-reglage="site-ajouter"]')!);
+  };
+  it("sans réglage d'appareil : aucune section Pages web", () => {
+    const { r } = setup();
+    expect(r.container.querySelector('[data-section="pages-web"]')).toBeNull();
+  });
+  it("sites autorisés : ajouter, retirer, enregistré sous la clé", () => {
+    const kv = new Map<string, string>();
+    const device = createDeviceSettings({ getItem: (k) => kv.get(k) ?? null, setItem: (k, v) => void kv.set(k, v), removeItem: (k) => void kv.delete(k) });
+    const { r } = setup({ palmEraser: device });
+    const sec = r.container.querySelector('[data-section="pages-web"]')!;
+    expect(sec.querySelector("h3")?.textContent).toBe("Pages web");
+    expect(sec.textContent).toContain("Aucune liste : toutes les pages web s'affichent.");
+    add(r, "https://www.Wordwall.net/resource/12");
+    add(r, "learningapps.org");
+    expect(device.webSites()).toEqual(["wordwall.net", "learningapps.org"]);
+    expect(kv.get(WEB_SITES_KEY)).toBe(JSON.stringify(["wordwall.net", "learningapps.org"]));
+    expect(input(r).value).toBe("");
+    expect(sec.textContent).not.toContain("Aucune liste");
+    const remove = sec.querySelector<HTMLButtonElement>('button[data-reglage="site-retirer"][data-site="wordwall.net"]')!;
+    expect(remove.getAttribute("aria-label")).toBe("Retirer wordwall.net");
+    fireEvent.click(remove);
+    expect(device.webSites()).toEqual(["learningapps.org"]);
+  });
+  it("un doublon et une adresse illisible ne s'ajoutent pas ; le message le dit", () => {
+    const device = createDeviceSettings(null);
+    const { r } = setup({ palmEraser: device });
+    add(r, "wordwall.net");
+    add(r, "wordwall.net");
+    expect(device.webSites()).toEqual(["wordwall.net"]);
+    add(r, "pas une adresse");
+    expect(device.webSites()).toEqual(["wordwall.net"]);
+    expect(r.container.querySelector('[data-section="pages-web"] [role="alert"]')?.textContent).toContain("adresse");
+  });
+  it("au clavier : Entrée dans le champ ajoute", () => {
+    const device = createDeviceSettings(null);
+    const { r } = setup({ palmEraser: device });
+    fireEvent.input(input(r), { target: { value: "h5p.org" } });
+    fireEvent.keyDown(input(r), { key: "Enter" });
+    expect(device.webSites()).toEqual(["h5p.org"]);
+  });
+  it("liste illisible dans le stockage : liste vide", () => {
+    const device = createDeviceSettings({ getItem: () => "{pas du json", setItem: () => {}, removeItem: () => {} });
+    expect(device.webSites()).toEqual([]);
   });
 });

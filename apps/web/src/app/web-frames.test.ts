@@ -18,7 +18,7 @@ interface Rig {
   readonly frames: WebFrames;
   readonly entries: Map<string, WebEntry | null>;
   readonly items: { id: string; assetId: string; assetName: string; matrix: Matrix; w: number; h: number }[];
-  readonly state: { page: string; selection: string[]; online: boolean; camera: { zoom: number; tx: number; ty: number } };
+  readonly state: { page: string; selection: string[]; online: boolean; camera: { zoom: number; tx: number; ty: number }; sites: string[] };
   readonly calls: { replace: unknown[][]; open: string[]; select: string[]; menu: unknown[][]; edit: string[]; move: unknown[][]; deselect: string[]; gesture: unknown[][] };
   fire(ms: number): void;
   pending(): number;
@@ -31,7 +31,7 @@ afterEach(() => {
   }
 });
 
-function rig(pages: readonly { id: string; content: WebContent | null; trusted?: boolean; activity?: ActivityRef }[]): Rig {
+function rig(pages: readonly { id: string; content: WebContent | null; trusted?: boolean; activity?: ActivityRef }[], sites: string[] = []): Rig {
   const stage = document.createElement("div");
   stage.id = "stage";
   document.body.append(stage);
@@ -43,7 +43,7 @@ function rig(pages: readonly { id: string; content: WebContent | null; trusted?:
     const name = p.content === null ? "photo.png" : p.activity !== undefined ? "activite.png" : "page-web.png";
     items.push({ id: p.id, assetId: `a-${p.id}`, assetName: name, matrix: ID, w: 960, h: 540 });
   }
-  const state = { page: "pg1", selection: [] as string[], online: true, camera: { zoom: 1, tx: 0, ty: 0 } };
+  const state = { page: "pg1", selection: [] as string[], online: true, camera: { zoom: 1, tx: 0, ty: 0 }, sites };
   const calls: Rig["calls"] = { replace: [], open: [], select: [], menu: [], edit: [], move: [], deselect: [], gesture: [] };
   const index: WebIndex = { peek: (a) => entries.get(a), load: async (a) => entries.get(a) ?? null, onChange: () => () => {} };
   const timers: { h: number; fn: () => void; ms: number }[] = [];
@@ -67,6 +67,7 @@ function rig(pages: readonly { id: string; content: WebContent | null; trusted?:
       state.selection = [];
     },
     online: () => state.online,
+    sites: () => state.sites,
     timers: { set: (fn, ms) => (timers.push({ h: next, fn, ms }), next++), clear: (h) => void timers.splice(0, timers.length, ...timers.filter((t) => t.h !== h)) },
     blocHostUrl: "http://localhost/bloc-hote.html",
   };
@@ -627,6 +628,19 @@ describe("calque des cadres : bloc de code (correctifs T7)", () => {
     button(r, "c1", "Relancer").click();
     expect(iframes(r)).toHaveLength(1);
     expect(oracle(r)[0]!.state).toBe("pause");
+  });
+
+  it("programme coupé par la garde de durée (OJ41) : état trop-long, cadre retiré, message, Relancer", () => {
+    const r = rig([{ id: "c1", content: code() }]);
+    const f = iframes(r)[0]!;
+    const w = handshake(f);
+    post({ rb: 1, type: "trop-long" }, w);
+    expect(oracle(r)[0]!.state).toBe("trop-long");
+    expect(iframes(r)).toHaveLength(0);
+    expect(band(r, "c1").textContent).toContain("Ce programme tournait trop longtemps : arrêté");
+    button(r, "c1", "Relancer").click();
+    expect(iframes(r)).toHaveLength(1);
+    expect(oracle(r)[0]!.state).toBe("actif");
   });
 
   it("bloc en pause : fin de partie ignorée", () => {
@@ -1245,5 +1259,38 @@ describe("barre de l'activité sous le cadre (T20, constat 7)", () => {
     r.frames.sync();
     expect(band(r, "a1").style.transform).not.toContain("translateY(-100%)");
     expect(band(r, "a1").style.transform).toMatch(/^translate\(0px, 8\d\dpx\)$/);
+  });
+});
+
+describe("sites autorisés (OJ41, T14 d'OI69)", () => {
+  it("site hors liste → carte, aucun src, message dit en mots de tous les jours", () => {
+    const r = rig([{ id: "p1", content: page("https://example.org/x") }], ["wordwall.net"]);
+    expect(iframes(r)).toHaveLength(0);
+    expect(oracle(r)[0]!.state).toBe("carte");
+    expect(r.stage.textContent).toContain("Site non autorisé dans les Réglages");
+  });
+  it("liste vide → tout permis", () => {
+    const r = rig([{ id: "p1", content: page("https://example.org/x") }], []);
+    expect(iframes(r)).toHaveLength(1);
+  });
+  it("hôte listé et sous-domaine → page affichée", () => {
+    const r = rig([{ id: "p1", content: page("https://example.org/x") }, { id: "p2", content: page("https://a.wordwall.net/y") }], ["example.org", "wordwall.net"]);
+    expect(iframes(r)).toHaveLength(2);
+  });
+  it("la liste change : la page se charge, puis se retire, sans nouvelle pose", () => {
+    const r = rig([{ id: "p1", content: page("https://example.org/x") }], ["wordwall.net"]);
+    expect(iframes(r)).toHaveLength(0);
+    r.state.sites = [];
+    r.frames.sync();
+    expect(iframes(r)).toHaveLength(1);
+    r.state.sites = ["wordwall.net"];
+    r.frames.sync();
+    expect(iframes(r)).toHaveLength(0);
+  });
+  it("site hors liste : « Afficher la page » et « Utiliser la page » ne sont pas proposés", () => {
+    const r = rig([{ id: "p1", content: page("https://example.org/x") }], ["wordwall.net"]);
+    const labels = [...band(r, "p1").querySelectorAll("button")].map((b) => b.textContent);
+    expect(labels).not.toContain("Utiliser la page");
+    expect(labels).not.toContain("Afficher la carte");
   });
 });

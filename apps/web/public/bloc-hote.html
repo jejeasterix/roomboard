@@ -38,6 +38,134 @@
     },
   });
   Object.defineProperty(window, "roomboard", { value: api, writable: false, configurable: false, enumerable: true });
+  // Garde de durée (OJ41, limite H1-3) : le cadre partage le fil de la fenêtre (WebKit) ou n'est pas isolé (Chromium) ; un
+  // programme qui boucle sans fin gèlerait tout le tableau, « Arrêter » compris. Avant de l'exécuter, chaque condition de
+  // `for` et de `while` reçoit un contrôle du temps passé sans rendre la main ; au-delà de LIMIT_MS, le programme lève une
+  // erreur et le tableau en est prévenu (`trop-long`). Limite écrite : ni un attribut `on…`, ni une récursion, ni un
+  // calcul sans boucle (expression régulière, tableau énorme) ne sont gardés ; une méthode nommée `while` est prise pour une boucle ; un `try/catch` dans la boucle l'avale.
+  // Source mal formée à ce lecteur : rendue telle quelle, sans garde.
+  // <garde-boucles>
+  const GUARD = "__rbTick";
+  const instrument = (src) => {
+    // Mots après lesquels un « / » ouvre une expression régulière ; après un nom, un nombre, « ) » ou « ] », c'est une division.
+    const BEFORE_RE = new Set(["return", "typeof", "case", "in", "of", "delete", "void", "throw", "new", "else", "do", "instanceof", "yield", "await"]);
+    const isIdStart = (c) => /[A-Za-z_$\u0080-￿]/.test(c);
+    const isIdPart = (c) => /[\w$\u0080-￿]/.test(c);
+    const fail = () => { throw new Error("garde : source illisible"); };
+    // Jeton commençant en `i` : { kind, end, text }. `kind` : ws, id, num, str, re, ou le caractère seul. `prev` : jeton significatif précédent.
+    const next = (i, prev) => {
+      const c = src[i];
+      if (/\s/.test(c)) { let j = i + 1; while (j < src.length && /\s/.test(src[j])) j++; return { kind: "ws", end: j, text: "" }; }
+      if (c === "/" && src[i + 1] === "/") { let j = src.indexOf("\n", i); return { kind: "ws", end: j < 0 ? src.length : j, text: "" }; }
+      if (c === "/" && src[i + 1] === "*") { const j = src.indexOf("*/", i + 2); if (j < 0) fail(); return { kind: "ws", end: j + 2, text: "" }; }
+      if (c === "'" || c === '"') {
+        let j = i + 1;
+        while (j < src.length && src[j] !== c) { if (src[j] === "\\") j++; else if (src[j] === "\n") fail(); j++; }
+        if (j >= src.length) fail();
+        return { kind: "str", end: j + 1, text: "" };
+      }
+      if (c === "`") return { kind: "str", end: template(i), text: "" };
+      if (c === "/") {
+        const division = prev !== null && (prev.kind === "num" || prev.kind === "str" || prev.kind === "re" || prev.kind === ")" || prev.kind === "]" ||
+          (prev.kind === "id" && !BEFORE_RE.has(prev.text)) || ((prev.kind === "+" || prev.kind === "-") && src[prev.end - 2] === src[prev.end - 1]));
+        if (division) return { kind: "/", end: i + 1, text: "" };
+        let j = i + 1, inClass = false;
+        for (;; j++) {
+          if (j >= src.length || src[j] === "\n") fail();
+          if (src[j] === "\\") j++;
+          else if (src[j] === "[") inClass = true;
+          else if (src[j] === "]") inClass = false;
+          else if (src[j] === "/" && !inClass) break;
+        }
+        j++;
+        while (j < src.length && isIdPart(src[j])) j++;
+        return { kind: "re", end: j, text: "" };
+      }
+      if (isIdStart(c)) { let j = i + 1; while (j < src.length && isIdPart(src[j])) j++; return { kind: "id", end: j, text: src.slice(i, j) }; }
+      if (/[0-9]/.test(c)) { let j = i + 1; while (j < src.length && /[\w.]/.test(src[j])) j++; return { kind: "num", end: j, text: "" }; }
+      return { kind: c, end: i + 1, text: "" };
+    };
+    // Modèle `…${ … }…` : fin du texte, accolades et modèles imbriqués comprises.
+    const template = (i) => {
+      let j = i + 1;
+      while (j < src.length) {
+        if (src[j] === "\\") j += 2;
+        else if (src[j] === "`") return j + 1;
+        else if (src[j] === "$" && src[j + 1] === "{") j = closeBrace(j + 2);
+        else j++;
+      }
+      fail();
+    };
+    const closeBrace = (i) => {
+      let depth = 1, prev = null, j = i;
+      while (j < src.length) {
+        const t = next(j, prev);
+        if (t.kind === "{") depth++;
+        else if (t.kind === "}" && --depth === 0) return t.end;
+        if (t.kind !== "ws") prev = t;
+        j = t.end;
+      }
+      fail();
+    };
+    try {
+      let out = "", j = 0, prev = null;
+      while (j < src.length) {
+        const t = next(j, prev);
+        const isLoop = t.kind === "id" && (t.text === "for" || t.text === "while") && !(prev !== null && prev.kind === ".");
+        if (!isLoop) { out += src.slice(j, t.end); if (t.kind !== "ws") prev = t; j = t.end; continue; }
+        // En-tête `(…)` : jetons significatifs suivants ; `for await` saute `await`.
+        let k = t.end, open = null;
+        for (;;) {
+          const u = next(k, null);
+          if (u.kind === "ws" || (u.kind === "id" && u.text === "await" && t.text === "for")) { k = u.end; continue; }
+          if (u.kind === "(") open = u;
+          break;
+        }
+        if (open === null) { out += src.slice(j, t.end); prev = t; j = t.end; continue; }
+        let depth = 0, hp = null, close = -1;
+        const semis = [];
+        for (let m = open.end - 1; m < src.length;) {
+          const u = next(m, hp);
+          if (u.kind === "(" || u.kind === "[" || u.kind === "{") depth++;
+          else if (u.kind === ")" || u.kind === "]" || u.kind === "}") { if (--depth === 0) { close = m; break; } }
+          else if (u.kind === ";" && depth === 1) semis.push(m);
+          if (u.kind !== "ws") hp = u;
+          m = u.end;
+        }
+        if (close < 0) fail();
+        const head = src.slice(j, open.end);
+        if (t.text === "while") {
+          out += `${head}${GUARD}()&&(${src.slice(open.end, close)}))`;
+        } else if (semis.length === 2) {
+          const cond = src.slice(semis[0] + 1, semis[1]);
+          out += `${head}${src.slice(open.end, semis[0] + 1)}${cond.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "").trim() === "" ? `${GUARD}()` : `${GUARD}()&&(${cond})`}${src.slice(semis[1], close + 1)}`;
+        } else out += src.slice(j, close + 1);
+        prev = { kind: ")", end: close + 1, text: "" };
+        j = close + 1;
+      }
+      return out;
+    } catch {
+      return src;
+    }
+  };
+  // </garde-boucles>
+  const LIMIT_MS = 700;
+  let budgetStart = 0;
+  let ticks = 0;
+  let tripped = false;
+  // Nouvelle tâche : le temps repart de zéro. `MessageChannel` plutôt que `setTimeout` (qu'un cadre masqué ralentit jusqu'à une seconde).
+  const channel = typeof MessageChannel === "function" ? new MessageChannel() : null;
+  if (channel !== null) channel.port1.onmessage = () => { budgetStart = 0; };
+  const tick = () => {
+    if (budgetStart === 0) { budgetStart = Date.now(); channel.port2.postMessage(0); return true; }
+    if ((++ticks & 7) === 0 && Date.now() - budgetStart > LIMIT_MS) {
+      if (!tripped) { tripped = true; try { parentWin.postMessage({ rb: 1, type: "trop-long" }, "*"); } catch { /* sans parent : rien à dire */ } }
+      throw new Error("Ce programme tourne trop longtemps : il est arrêté.");
+    }
+    return true;
+  };
+  if (channel !== null) Object.defineProperty(window, GUARD, { value: tick, writable: false, configurable: false, enumerable: false });
+  const guarded = (js) => (channel !== null ? instrument(js) : js);
   const ON = /^on/i;
   const URL_ATTRS = ["href", "src", "action", "formaction", "xlink:href", "data"];
   // L'analyseur d'adresses ôte tabulations et sauts de ligne partout, contrôles et espaces en tête : « java&#x09;script: »
@@ -92,12 +220,12 @@
     // Scripts du HTML recréés dans l'ordre (un <script> posé par innerHTML ne s'exécute pas), puis le JS en dernier.
     for (const old of [...document.body.querySelectorAll("script")]) {
       const s = document.createElement("script");
-      s.textContent = old.textContent;
+      s.textContent = guarded(old.textContent);
       old.replaceWith(s);
     }
     if (typeof d.js === "string" && d.js !== "") {
       const s = document.createElement("script");
-      s.textContent = d.js;
+      s.textContent = guarded(d.js);
       document.body.appendChild(s);
     }
   };
