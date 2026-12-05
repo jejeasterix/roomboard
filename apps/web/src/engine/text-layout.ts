@@ -350,6 +350,9 @@ export function fittedTextWidth(t: { readonly spans: readonly TextSpan[]; readon
   return fit < t.boxWidth ? fit : null;
 }
 
+/** OJ38 : part de son élargissement qu'une boîte reprend vers la gauche pour garder son ancre : tout à droite, la moitié centrée, rien sinon. */
+export const anchorFraction = (align: TextAlign | undefined): number => (align === "right" ? 1 : align === "center" ? 0.5 : 0);
+
 /** Décalage horizontal d'une ligne dans sa boîte (OG11 ; D15, DS6) : seul calcul de l'alignement, lu par le dessin
  *  (`paintText`) et par la collision du texte (`offsetAt`). Droite : `boxWidth - largeur` ; centre : la moitié. */
 export function lineShift(line: RichLine, boxWidth: number, align: TextAlign): number {

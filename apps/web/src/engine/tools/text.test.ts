@@ -762,13 +762,87 @@ describe("outil Texte — texte d'une ligne qui s'élargit (OH73)", () => {
     expect(tool.editing()?.grow).toBeUndefined();
   });
 
-  it("OH73 : un texte centré ou à droite garde son ancre : il ne s'élargit pas", () => {
+  it("OJ38 : un texte centré s'élargit des deux côtés : son milieu reste, la borne est le bord le plus proche", () => {
+    const { doc, page, host, tool, runs, lots, click } = setup();
+    // Boîte de 60 à x = 100 : milieu 130 ; page de 1920 : le bord le plus proche est à gauche, 2 × 130 = 260 de large au plus.
+    const id = doc.apply({ type: "SetText", page, id: null, x: 100, y: 200, content: "Titre", color: "#000000", size: 36, boxWidth: 60, boxHeight: 45, look: { textAlign: "center" } }).ids[0] ?? "";
+    click(110, 210);
+    expect(tool.editing()).toMatchObject({ id, boxWidth: 60, grow: 260, align: "center" });
+    host.text = "Titre plus long";
+    tool.requestCommit();
+    // 15 × 10 = 150, + 36 / 8 → 155 ; milieu gardé : la boîte recule de 47,5 (130 − 77,5 = 52,5), dans le même lot.
+    expect(lots.at(-1)).toMatchObject([{ type: "SetText", id, boxWidth: 155, boxHeight: 45 }, { type: "Transform", ids: [id], matrix: [1, 0, 0, 1, -47.5, 0] }]);
+    expect(doc.element(id)?.transform[4]).toBe(52.5);
+  });
+
+  it("OJ38 : un texte à droite s'élargit vers la gauche : son bord droit reste, la borne est le bord gauche de la page", () => {
+    const { doc, page, host, tool, lots, click } = setup();
+    // Bord droit à 160 : 160 de large au plus.
+    const id = doc.apply({ type: "SetText", page, id: null, x: 100, y: 200, content: "Titre", color: "#000000", size: 36, boxWidth: 60, boxHeight: 45, look: { textAlign: "right" } }).ids[0] ?? "";
+    click(110, 210);
+    expect(tool.editing()).toMatchObject({ id, boxWidth: 60, grow: 160, align: "right" });
+    host.text = "Titre plus long";
+    tool.requestCommit();
+    expect(lots.at(-1)).toMatchObject([{ type: "SetText", id, boxWidth: 155, boxHeight: 45 }, { type: "Transform", ids: [id], matrix: [1, 0, 0, 1, -95, 0] }]);
+    expect(doc.element(id)?.transform[4]).toBe(5);
+  });
+
+  it("OJ38 : centré ou à droite, un texte qui dépasse la place revient à la ligne et reste dans la page", () => {
     for (const textAlign of ["center", "right"] as const) {
-      const { doc, page, tool, click } = setup();
-      doc.apply({ type: "SetText", page, id: null, x: 100, y: 200, content: "Titre", color: "#000000", size: 36, boxWidth: 60, boxHeight: 45, look: { textAlign } });
+      const { doc, page, host, tool, click } = setup();
+      const id = doc.apply({ type: "SetText", page, id: null, x: 100, y: 200, content: "Titre", color: "#000000", size: 36, boxWidth: 60, boxHeight: 45, look: { textAlign } }).ids[0] ?? "";
       click(110, 210);
-      expect(tool.editing()?.grow, textAlign).toBeUndefined();
+      host.text = "mot ".repeat(60).trim();
+      tool.requestCommit();
+      const el = doc.element(id);
+      const x = el?.transform[4] ?? NaN;
+      expect(x, textAlign).toBeGreaterThanOrEqual(0);
+      expect(x + (el?.kind === "text" ? el.text.boxWidth : Infinity), textAlign).toBeLessThanOrEqual(textAlign === "right" ? 160 : 260);
     }
+  });
+
+  it("OJ38 : un texte centré ou à droite en page infinie s'élargit sans borne, son ancre gardée", () => {
+    const { doc, page, host, tool, click } = setup();
+    doc.apply({ type: "SetPageMode", page, mode: "infinite" });
+    const id = doc.apply({ type: "SetText", page, id: null, x: 100, y: 200, content: "Titre", color: "#000000", size: 36, boxWidth: 60, boxHeight: 45, look: { textAlign: "right" } }).ids[0] ?? "";
+    click(110, 210);
+    expect(tool.editing()?.grow).toBe(Infinity);
+    host.text = "mot ".repeat(60).trim();
+    tool.requestCommit();
+    const el = doc.element(id);
+    expect(el?.kind === "text" ? el.text.boxWidth : null).toBe(2395);
+    expect(doc.element(id)?.transform[4]).toBe(160 - 2395);
+  });
+
+  it("OJ38 : un texte à gauche garde son bord gauche : aucun décalage", () => {
+    const { doc, page, host, tool, lots, click } = setup();
+    doc.apply({ type: "SetText", page, id: null, x: 100, y: 200, content: "Titre", color: "#000000", size: 36, boxWidth: 60, boxHeight: 45 });
+    click(110, 210);
+    host.text = "Titre plus long";
+    tool.requestCommit();
+    expect(lots).toEqual([]);
+  });
+
+  it("OJ38 : l'alignement change pendant la séance : la borne d'élargissement se referme, la boîte reste dans la page", () => {
+    let st: TextStyle = { color: "#000000", size: 36 };
+    const { doc, page, host, tool, click } = setup(narrow, 1, undefined, undefined, () => st);
+    const id = doc.apply({ type: "SetText", page, id: null, x: 50, y: 200, content: "Titre", color: "#000000", size: 36, boxWidth: 60, boxHeight: 45 }).ids[0] ?? "";
+    click(60, 210);
+    expect(tool.editing()?.grow).toBe(1870);
+    doc.apply({ type: "SetStyle", ids: [id], patch: { textAlign: "center" } });
+    tool.restyle?.();
+    expect(tool.editing()?.grow).toBeUndefined();
+    host.text = "Titre bien plus long que la boîte";
+    tool.requestCommit();
+    const el = doc.element(id);
+    expect(el?.transform[4]).toBe(50);
+  });
+
+  it("OJ38 : un texte justifié d'une ligne s'élargit comme un texte à gauche", () => {
+    const { doc, page, tool, click } = setup();
+    doc.apply({ type: "SetText", page, id: null, x: 100, y: 200, content: "Titre", color: "#000000", size: 36, boxWidth: 60, boxHeight: 45, look: { textAlign: "justify" } });
+    click(110, 210);
+    expect(tool.editing()?.grow).toBe(1820);
   });
 
   it("OH73 : page infinie : aucun bord, le texte s'élargit sans borne", () => {
