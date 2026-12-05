@@ -270,6 +270,8 @@ if [ "$E2E" = 1 ]; then
   essai_mesure scripts/essais/og99-pdf-modifiable-navigateur.mjs
   essai scripts/essais/oh73-texte-pdf-navigateur.mjs
   essai_ok "OH73 texte PDF"
+  essai scripts/essais/oj38-texte-reecrit-navigateur.mjs
+  essai_ok "OJ38 texte réécrit"
   essai scripts/essais/oh67-tableaux-pdf-navigateur.mjs
   essai_ok "OH67 tableaux PDF"
   essai scripts/essais/oh68-pdf-degrades-navigateur.mjs

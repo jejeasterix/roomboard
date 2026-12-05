@@ -166,6 +166,14 @@ export function createTextEditor(parent: HTMLElement, events: () => TextEditorEv
   let opened = false;
   let current: TextEditSession | null = null;
   let cam: Camera = { zoom: 1, tx: 0, ty: 0 };
+  /** OJ38 : matrice de la zone d'une séance centrée ou à droite qui s'élargit : la zone grandit avec la frappe à partir de
+   *  sa boîte, mais son milieu (centré) ou son bord droit (à droite) restent là où la boîte les a ; sinon, `editorMatrix`. */
+  const anchored = (session: TextEditSession): Matrix => {
+    const m = editorMatrix(session);
+    const widened = session.grow === undefined ? 0 : Math.max(0, zone.clientWidth - session.boxWidth);
+    const dx = session.align === "right" ? widened : session.align === "center" ? widened / 2 : 0;
+    return dx === 0 ? m : [m[0], m[1], m[2], m[3], m[4] - m[0] * dx, m[5] - m[1] * dx];
+  };
   /** OG91 : alignement, interligne, hauteur mini et matrice de la zone, à l'ouverture et à chaque `restyle`. */
   const place = (session: TextEditSession): void => {
     const lh = lineHeightOf(session);
@@ -173,13 +181,17 @@ export function createTextEditor(parent: HTMLElement, events: () => TextEditorEv
     s.textAlign = session.align ?? "";
     s.lineHeight = String(lh);
     s.minHeight = `${session.size * lh}px`;
-    s.transform = cssMatrix(cam, editorMatrix(session));
+    s.transform = cssMatrix(cam, anchored(session));
   };
   let model: RichEdit | null = null;
   /** Composition IME en cours (R5) : ni relecture, ni redessin, ni raccourci, ni action de barre. */
   let composing = false;
 
-  const changed = (): void => events()?.formatChanged?.();
+  const changed = (): void => {
+    // OJ38 : la frappe a changé la largeur de la zone : son ancre est remise.
+    if (opened && current !== null) s.transform = cssMatrix(cam, anchored(current));
+    events()?.formatChanged?.();
+  };
   /** OH46 (M2) : rangée de symboles (crochet de touches, abonnés à l'ouverture et à la fermeture). */
   let keyHook: ((e: KeyboardEvent) => boolean) | null = null;
   const sessionCbs = new Set<(open: boolean) => void>();
@@ -404,7 +416,7 @@ export function createTextEditor(parent: HTMLElement, events: () => TextEditorEv
     },
     follow(camera) {
       cam = camera;
-      if (current) s.transform = cssMatrix(camera, editorMatrix(current));
+      if (current) s.transform = cssMatrix(camera, anchored(current));
     },
     restyle(spacing: TextSpacing, align: TextAlign) {
       if (!current) return;

@@ -136,6 +136,34 @@ export const POLICES = Object.freeze([
   Object.freeze({ base: "CourierNewPSMT", family: "Courier New", size: 14, color: "#000000" }),
 ]);
 
+/** OJ38 : mise en page de `pdfTitresAlignes` (points PDF, repère haut-gauche, page A4). Chaque cible est une ligne ; sous elle, un
+ *  paragraphe que la ligne réécrite plus longue ne doit pas recouvrir. */
+export const TITRES_ALIGNES = Object.freeze({
+  w: 595,
+  h: 842,
+  margin: 56,
+  centre: Object.freeze({ text: "Titre centré du document", top: 60, size: 28, below: "Paragraphe sous le titre centré." }),
+  droite: Object.freeze({ text: "Titre aligné à droite", top: 170, size: 22, below: "Paragraphe sous le titre à droite." }),
+  ligne: Object.freeze({ text: "Une ligne d'un document Word.", top: 280, size: 14, below: "Paragraphe sous la ligne." }),
+});
+
+/** OJ38 : une page A4 façon document Word : un titre centré, un titre aligné à droite sur la marge, une ligne à gauche ; sous
+ *  chacun, un paragraphe d'une ligne (Helvetica). */
+export async function pdfTitresAlignes(lib) {
+  const d = await lib.PDFDocument.create();
+  const regular = await d.embedFont(lib.StandardFonts.Helvetica);
+  const bold = await d.embedFont(lib.StandardFonts.HelveticaBold);
+  const { w, h, margin } = TITRES_ALIGNES;
+  const page = d.addPage([w, h]);
+  const draw = (s, x, top, size, font) => page.drawText(s, { x, y: h - top - size, size, font, color: hex(lib, "#000000") });
+  const { centre, droite, ligne } = TITRES_ALIGNES;
+  draw(centre.text, (w - bold.widthOfTextAtSize(centre.text, centre.size)) / 2, centre.top, centre.size, bold);
+  draw(droite.text, w - margin - regular.widthOfTextAtSize(droite.text, droite.size), droite.top, droite.size, regular);
+  draw(ligne.text, margin, ligne.top, ligne.size, regular);
+  for (const c of [centre, droite, ligne]) draw(c.below, margin, c.top + c.size * 2.4, 14, regular);
+  return d.save();
+}
+
 /** Une page 612 × 792, une ligne par police de `POLICES`, polices citées (TrueType, WinAnsi) sans être incluses. */
 export async function pdfPolices(lib) {
   const d = await lib.PDFDocument.create();

@@ -47,7 +47,10 @@ export interface TextEditSession {
   readonly lodged?: boolean;
   /** OH73 : texte libre d'une ligne rouvert (titre d'un PDF importé, boîte serrée sur sa ligne) : largeur la plus grande,
    *  jusqu'au bord droit de la page (Infinity en page infinie). La zone s'élargit avec la frappe au lieu de replier, et ne replie qu'à cette largeur ;
-   *  à la validation, la boîte prend sa ligne la plus longue, jamais moins large qu'avant. */
+   *  à la validation, la boîte prend sa ligne la plus longue, jamais moins large qu'avant.
+   *  OJ38 : texte centré ou à droite : même règle, mais l'ancre reste (le milieu, le bord droit) : la boîte s'élargit des
+   *  deux côtés (borne : le bord de la page le plus proche, deux fois sa distance au milieu) ou vers la gauche (borne : le
+   *  bord gauche de la page) ; à la validation, `x` suit l'élargissement. */
   readonly grow?: number;
   readonly color: string;
   readonly size: number;
@@ -171,12 +174,17 @@ export function createTextTool(ctx: ToolContext, host: TextEditorHost, style: ()
       : s.grow
         ? Math.max(s.boxWidth, fittedTextWidth({ spans, size: s.size, boxWidth: s.grow }, measure) ?? s.grow)
         : s.boxWidth;
+    // OJ38 : texte qui s'élargit, centré ou à droite : le milieu ou le bord droit ne bougent pas (la boîte se décale de la moitié ou de tout l'élargissement).
+    const widened = s.grow === undefined ? 0 : boxWidth - s.boxWidth;
+    const shift = s.align === "right" ? -widened : s.align === "center" ? -widened / 2 : 0;
     const boxHeight = richBoxHeight(layoutRich(spans, { size: s.size }, boxWidth, measure, spacingOf(look0), textAlignOf(look0)));
     const set: Command = { type: "SetText", page: s.page, id: s.id, x: s.matrix[4], y: s.matrix[5], content, color: s.color, size: s.size, boxWidth, boxHeight, spans, ...(s.id === null && look ? { look } : {}) };
     // OJ1 : texte logé : sa case reprend la taille exigée par le texte édité, dans le même lot (un seul Ctrl+Z).
     const el = s.lodged && s.id !== null ? ctx.doc.element(s.id) : null;
     const sizes = el?.kind === "text" ? editedCellSizes(ctx.doc, s.page, el, { ...el.text, content, spans, boxWidth, boxHeight }, measure) : null;
-    if (sizes !== null && ctx.runAll !== undefined) ctx.runAll([set, sizes]);
+    // `SetText` ne déplace pas un texte existant : le décalage de l'ancre part dans le même lot (un seul Ctrl+Z).
+    const batch: Command[] = [set, ...(sizes !== null ? [sizes] : []), ...(shift !== 0 && s.id !== null ? [{ type: "Transform", ids: [s.id], matrix: [1, 0, 0, 1, shift, 0] } as const] : [])];
+    if (batch.length > 1 && ctx.runAll !== undefined) ctx.runAll(batch);
     else ctx.run(set);
   };
 
@@ -189,10 +197,10 @@ export function createTextTool(ctx: ToolContext, host: TextEditorHost, style: ()
   };
 
   /**
-   * OH73 : texte qui s'élargira avec la frappe : libre (hors case), droit, aligné à gauche ou justifié (l'ancre reste le
-   * bord gauche), sans saut de ligne, tenu sur une ligne qui remplit sa boîte (titre d'un PDF importé : boîte de la ligne
+   * OH73 : texte qui s'élargira avec la frappe : libre (hors case), droit, sans saut de ligne (OJ38 : l'ancre reste le bord
+   * gauche, le milieu s'il est centré, le bord droit s'il est à droite), tenu sur une ligne qui remplit sa boîte (titre d'un PDF importé : boîte de la ligne
    * plus 6 % et une taille, `TEXT_WIDTH` de `platform/pdf-board.ts` ; seuil : un dixième et deux tailles, pour qu'une
-   * police remplacée plus étroite passe encore ; un texte posé à la main garde sa boîte d'un clic). Borne : le bord droit de la page ; aucune
+   * police remplacée plus étroite passe encore ; un texte posé à la main garde sa boîte d'un clic). Borne : le bord de la page ; aucune
    * en page infinie.
    */
   const growOf = (page: string, el: TextElement): { grow?: number } => {
@@ -200,10 +208,12 @@ export function createTextTool(ctx: ToolContext, host: TextEditorHost, style: ()
     const view = ctx.doc.page(page);
     const t = el.text;
     const align = textAlignOf(el.look);
-    if (view === null || el.cell !== undefined || a !== 1 || b !== 0 || c !== 0 || d !== 1 || (align !== "left" && align !== "justify") || t.content.includes("\n")) return {};
+    if (view === null || el.cell !== undefined || a !== 1 || b !== 0 || c !== 0 || d !== 1 || t.content.includes("\n")) return {};
     const lines = layoutRich(t.spans, { size: t.size }, t.boxWidth, measure, spacingOf(el.look), align);
     if (lines.length !== 1 || t.boxWidth - lineEnd(lines[0]!) > t.boxWidth / 10 + 2 * t.size) return {};
-    const grow = view.mode === "infinite" ? Infinity : view.width - tx;
+    const middle = tx + t.boxWidth / 2;
+    const room = align === "right" ? tx + t.boxWidth : align === "center" ? 2 * Math.min(middle, view.width - middle) : view.width - tx;
+    const grow = view.mode === "infinite" ? Infinity : room;
     return grow > t.boxWidth ? { grow } : {};
   };
 
