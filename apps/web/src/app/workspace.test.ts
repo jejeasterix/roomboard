@@ -447,6 +447,7 @@ describe("espace de travail : ouvrir et nouveau (CL5b-3, Q1)", () => {
     const ws = await setupWorkspace();
     expect(await ws.openDocument({ name: "x.roomboard", bytes: new Uint8Array([1, 2, 3]), target: null })).toBe(false);
     expect(shell.notify).toHaveBeenCalledTimes(1);
+    expect(shell.notify.mock.calls[0]).toHaveLength(1); // OJ37 : un vrai échec garde la nature par défaut, « error »
     expect(shell.notify.mock.calls[0]![0]).toMatch(/^Ouverture impossible \(x\.roomboard\) : /);
     expect([ws.tabs.list().length, boards.length]).toEqual([1, 1]);
   });
@@ -2078,7 +2079,7 @@ describe("espace de travail : tableaux .iwb et .ubz (C13, D5, D15, D17)", () => 
     expect(b.read.mock.calls[0]![1]).toBe("iwb");
     expect(new TextDecoder().decode(b.read.mock.calls[0]![0][0])).toBe("<iwb/>");
     expect(shell.notify).toHaveBeenCalledTimes(1);
-    expect(shell.notify).toHaveBeenCalledWith("Cours.iwb : ouvert avec 1 avertissement :\n- page 1 : 1 vidéo non lue");
+    expect(shell.notify).toHaveBeenCalledWith("Cours.iwb : ouvert avec 1 avertissement :\n- page 1 : 1 vidéo non lue", "warning");
     expect(await ws.active().files.run("save")).toBe(true);
     expect(host.save.mock.calls[0]?.[1]).toEqual({ kind: "ask", name: "Cours.roomboard" });
   });
@@ -2088,7 +2089,7 @@ describe("espace de travail : tableaux .iwb et .ubz (C13, D5, D15, D17)", () => 
     const b = fakeBoard({ warnings: ["page 1 : 1 élément illisible ignoré"], pages: [dead] });
     const ws = await setupWorkspace({ board: b.ports });
     expect(await ws.openBoard({ name: "Cours.iwb", blob: new Blob([ZIP]), format: "iwb" })).toBe(true);
-    expect(shell.notify).toHaveBeenCalledWith("Cours.iwb : ouvert avec 1 avertissement :\n- page 1 : 2 éléments illisibles ignorés");
+    expect(shell.notify).toHaveBeenCalledWith("Cours.iwb : ouvert avec 1 avertissement :\n- page 1 : 2 éléments illisibles ignorés", "warning");
   });
 
   it("C13 : .iwb XML brut : lu tel quel, sans unzip, aucun avis sans avertissement (S2)", async () => {
@@ -2108,7 +2109,7 @@ describe("espace de travail : tableaux .iwb et .ubz (C13, D5, D15, D17)", () => 
     const files = b.read.mock.calls[0]![0];
     expect([files.length, new TextDecoder().decode(files[0]), new TextDecoder().decode(files[1])]).toEqual([500, "1", "2"]);
     expect(ws.active().board.doc.pageIds()).toHaveLength(500);
-    expect(shell.notify).toHaveBeenCalledWith("OpenBoard.ubz : ouvert avec 1 avertissement :\n- 500 premières pages importées sur 501");
+    expect(shell.notify).toHaveBeenCalledWith("OpenBoard.ubz : ouvert avec 1 avertissement :\n- 500 premières pages importées sur 501", "warning");
   });
 
   it("C13 : fichier endommagé : « Ouverture impossible (abime.iwb) : fichier endommagé : XML mal formé », aucun onglet (S5)", async () => {
@@ -2214,7 +2215,7 @@ describe("espace de travail : tableaux .iwb et .ubz (C13, D5, D15, D17)", () => 
     const b = fakeBoard({ entries: NB(501) });
     const ws = await setupWorkspace({ board: b.ports });
     expect(await ws.openBoard({ name: "gros.notebook", blob: new Blob([ZIP]), format: "notebook" })).toBe(true);
-    expect(shell.notify).toHaveBeenCalledWith("gros.notebook : ouvert avec 1 avertissement :\n- 500 premières pages importées sur 501");
+    expect(shell.notify).toHaveBeenCalledWith("gros.notebook : ouvert avec 1 avertissement :\n- 500 premières pages importées sur 501", "warning");
   });
 
   it("C13 S2 : .olf ouvert par le Worker ZIP", async () => {
@@ -2231,14 +2232,14 @@ describe("espace de travail : tableaux .iwb et .ubz (C13, D5, D15, D17)", () => 
     expect(b.read).not.toHaveBeenCalled();
     const doc = ws.active().board.doc;
     expect(doc.elementIds(doc.pageIds()[0]!)).toHaveLength(2);
-    expect(shell.notify).toHaveBeenCalledWith("cours.olf : ouvert avec 1 avertissement :\n- page 1 : 1 élément interactif non lu");
+    expect(shell.notify).toHaveBeenCalledWith("cours.olf : ouvert avec 1 avertissement :\n- page 1 : 1 élément interactif non lu", "warning");
   });
 
   it("C13 S2 : .olf de 501 pages : avis des 500 premières pages écrit par la page", async () => {
     const b = fakeBoard({ entries: [{ path: "content.json", blob: new Blob(["{}"]) }], olf: async () => ({ ...encodeBoardList([rectPage()]), warnings: [], total: 501 }) });
     const ws = await setupWorkspace({ board: b.ports });
     expect(await ws.openBoard({ name: "gros.olf", blob: new Blob([ZIP]), format: "olf" })).toBe(true);
-    expect(shell.notify).toHaveBeenCalledWith("gros.olf : ouvert avec 1 avertissement :\n- 500 premières pages importées sur 501");
+    expect(shell.notify).toHaveBeenCalledWith("gros.olf : ouvert avec 1 avertissement :\n- 500 premières pages importées sur 501", "warning");
   });
 
   it("C13 N13 : part .olf hors bornes refusée par decodeBoardList", async () => {
@@ -2299,7 +2300,7 @@ describe("espace de travail : tableaux .iwb et .ubz (C13, D5, D15, D17)", () => 
       expect(b.unzip).not.toHaveBeenCalled();
       expect(b.read).not.toHaveBeenCalled();
       expect(shell.notify).toHaveBeenCalledTimes(1);
-      expect(shell.notify).toHaveBeenCalledWith("x.flipchart : ouvert avec 2 avertissements :\n- page 1 : 1 image TIFF non lue\n- page 2 : 1 action non lue");
+      expect(shell.notify).toHaveBeenCalledWith("x.flipchart : ouvert avec 2 avertissements :\n- page 1 : 1 image TIFF non lue\n- page 2 : 1 action non lue", "warning");
     });
 
     it("C13 S4 : images en media, jamais dans le Worker des tableaux", async () => {
