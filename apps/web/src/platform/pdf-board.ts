@@ -36,6 +36,8 @@ export interface PdfBoardPixels {
   readonly h: number;
   readonly channels: 1 | 3 | 4;
   readonly data: Uint8Array;
+  /** OJ42 : PNG déjà écrit (ou en cours) par le navigateur pour ces pixels, posé tel quel ; undefined : `encodePng`. */
+  readonly png?: Promise<Uint8Array | undefined>;
 }
 export interface PdfBoardPage {
   readonly page: BoardListPage;
@@ -322,7 +324,7 @@ export function pdfPageToBoard(p: PdfPageObjects, index: number, find: (p: PdfPa
     if (path === undefined) {
       path = `images/p${index + 1}-${im.key.replace(/[^A-Za-z0-9_-]/g, "_")}.png`;
       files.set(im.key, path);
-      pixels.push({ path, w: im.pxw, h: im.pxh, channels: im.channels, data: im.data });
+      pixels.push({ path, w: im.pxw, h: im.pxh, channels: im.channels, data: im.data, ...(im.png === undefined ? {} : { png: im.png }) });
     }
     return { kind: "image", m: composeMatrix([s, 0, 0, s, 0, 0], im.matrix), x: 0, y: 0, w: im.pxw, h: im.pxh, path };
   };
@@ -412,6 +414,6 @@ export function pdfPageToBoard(p: PdfPageObjects, index: number, find: (p: PdfPa
  *  La compression native se fait hors du fil du Worker : la page suivante s'extrait pendant ce temps. */
 export async function encodeBoardImages(pixels: readonly PdfBoardPixels[]): Promise<PdfBoardImage[]> {
   const images: PdfBoardImage[] = [];
-  for (const im of pixels) images.push({ path: im.path, bytes: await encodePng(im.w, im.h, im.channels, im.data) });
+  for (const im of pixels) images.push({ path: im.path, bytes: (await im.png) ?? (await encodePng(im.w, im.h, im.channels, im.data)) });
   return images;
 }

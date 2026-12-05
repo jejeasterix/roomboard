@@ -19,13 +19,15 @@ import { encryptedInfo, PDF_ENCRYPTED_MESSAGE, PdfEncryptedError, type PdfjsDocu
 
 export const PDF_OBJECTS_IDLE_MS = 60_000;
 export const PDF_OBJECTS_FAILED_MESSAGE = "lecture du PDF interrompue";
-/** D6 : polices et images lues sans DOM (aucune police chargée, aucune toile hors écran, aucun décodeur du navigateur). */
+/** D6 : polices et images lues sans DOM (aucune police chargée, aucune toile hors écran). OJ42 : les JPEG sont décodés par le
+ *  navigateur (`ImageDecoder`, hors du fil de pdf.js) quand le Worker l'offre avec une toile hors écran pour lire le cadre ;
+ *  sinon (Safari sans `ImageDecoder`, Node de la CLI, JPEG CMJN ou trop grand) pdf.js garde son décodeur en JavaScript. */
 export const PDF_OBJECTS_OPTIONS: Readonly<Record<string, unknown>> = Object.freeze({
   fontExtraProperties: true,
   disableFontFace: true,
   useSystemFonts: false,
   isOffscreenCanvasSupported: false,
-  isImageDecoderSupported: false,
+  isImageDecoderSupported: typeof ImageDecoder !== "undefined" && typeof OffscreenCanvas !== "undefined",
   isEvalSupported: false,
   useWorkerFetch: false, // sans cela pdf.js lit document.baseURI, absent d'un Worker
   verbosity: 0,

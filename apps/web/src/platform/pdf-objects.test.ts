@@ -339,3 +339,51 @@ describe("OH68 : pile de détourage et peintures (T8, D1a, D21)", () => {
     expect([gradientOfIr(axial([[0, "transparent"], [1, "red"]]), I), gradientOfIr(["Mesh", 4, null], I), gradientOfIr(null, I)]).toEqual([null, null, null]);
   });
 });
+
+describe("OJ42 : image déjà décodée par le navigateur (cadre `bitmap` de pdf.js)", () => {
+  const OPS = { paintImageXObject: 85 } as unknown as PdfjsOps;
+  const pageWith = (img: unknown): PdfjsObjectsPage => ({
+    getViewport: () => ({ width: 100, height: 100, transform: [1, 0, 0, -1, 0, 100] }),
+    getTextContent: async () => ({ items: [], styles: {} }),
+    getOperatorList: async () => ({ fnArray: [85], argsArray: [["img_1"]] }),
+    objs: { has: () => true, get: () => img },
+    commonObjs: { has: () => false, get: () => null },
+  }) as unknown as PdfjsObjectsPage;
+  const g = globalThis as Record<string, unknown>;
+  const saved = g.OffscreenCanvas;
+  afterAll(() => {
+    g.OffscreenCanvas = saved;
+  });
+  const canvasOf = (rgba: Uint8ClampedArray): void => {
+    g.OffscreenCanvas = class {
+      getContext = () => ({ drawImage: () => undefined, getImageData: () => ({ data: rgba }) });
+      convertToBlob = async () => new Blob([Uint8Array.from([137, 80, 78, 71])]);
+    };
+  };
+  it("pixels opaques : RVB, PNG préparé joint, cadre fermé", async () => {
+    canvasOf(Uint8ClampedArray.from([1, 2, 3, 255, 4, 5, 6, 255]));
+    let closed = 0;
+    const r = await extractPdfPage(pageWith({ width: 2, height: 1, bitmap: { close: () => closed++ } }), OPS);
+    expect(r.images).toHaveLength(1);
+    expect([r.images[0]!.pxw, r.images[0]!.pxh, r.images[0]!.channels, [...r.images[0]!.data]]).toEqual([2, 1, 3, [1, 2, 3, 4, 5, 6]]);
+    expect([...(await r.images[0]!.png)!]).toEqual([137, 80, 78, 71]);
+    expect(closed).toBe(1);
+  });
+  it("pixel translucide : RVBA gardé, sans PNG préparé ; cadre fermé", async () => {
+    canvasOf(Uint8ClampedArray.from([1, 2, 3, 128]));
+    let closed = 0;
+    const r = await extractPdfPage(pageWith({ width: 1, height: 1, bitmap: { close: () => closed++ } }), OPS);
+    expect([r.images[0]!.channels, [...r.images[0]!.data], r.images[0]!.png]).toEqual([4, [1, 2, 3, 128], undefined]);
+    expect(closed).toBe(1);
+  });
+  it("toile illisible : image écartée comptée, cadre fermé, aucune exception", async () => {
+    g.OffscreenCanvas = class {
+      getContext = () => {
+        throw new Error("toile refusée");
+      };
+    };
+    let closed = 0;
+    const r = await extractPdfPage(pageWith({ width: 2, height: 1, bitmap: { close: () => closed++ } }), OPS);
+    expect([r.images.length, r.unsupported.imageWithoutData, closed]).toEqual([0, 1, 1]);
+  });
+});
