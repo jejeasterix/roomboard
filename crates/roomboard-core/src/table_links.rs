@@ -362,7 +362,7 @@ impl Document {
         // fois. `order` n'est pas borné : doublon par tri d'une copie des références puis voisins comparés, en
         // O(n log n) (G4 : aucun code de hachage neuf).
         let mut sorted: Vec<&String> = order.iter().collect();
-        sorted.sort_unstable();
+        crate::order::sort_stable_by(&mut sorted, |a, b| a.cmp(b));
         let repeated = sorted.windows(2).any(|w| w[0] == w[1]);
         if order.is_empty() || repeated {
             return Err(CommandError::BadTable);
