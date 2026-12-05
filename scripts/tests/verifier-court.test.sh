@@ -6,7 +6,8 @@ set -uo pipefail
 cd "$(dirname "$0")/../.."
 fail=0
 ko() { echo "ECHEC : $1" >&2; fail=1; }
-unset ROOMBOARD_E2E_SEULS VERIFIER_JOURNAL VERIFIER_COMPLET
+# La CI pose ces variables au niveau du job e2e (ci.yml) : le test pose lui-même ce qu'il essaie.
+unset ROOMBOARD_E2E_SEULS ROOMBOARD_SANS_ESSAIS_TEMPS ROOMBOARD_E2E_REJOUER ROOMBOARD_E2E_SAUTER VERIFIER_JOURNAL VERIFIER_COMPLET
 
 # Les fonctions du mode court : du repère « sortie courte » à son repère de fin.
 fn=$(sed -n '/^# --- sortie courte (OJ21) ---$/,/^# --- fin de la sortie courte ---$/p' scripts/verifier.sh | sed '1d;$d')
@@ -32,6 +33,16 @@ for code in 1 2 4; do
   echo "$out" | grep -q 'jamais-atteint' && ko "étape rouge (code $code) : la passe a continué après l'échec"
   echo "$out" | grep -q 'avant-bruit' && ko "étape rouge (code $code) : le bruit d'une étape verte est à l'écran"
 done
+
+# Court : une dernière ligne sans retour à la ligne est montrée.
+: > "$J"
+out=$(bash -c 'set -euo pipefail; '"$fn"'; JOURNAL_COURT="$1"; etape "sans-fin" -- bash -c "printf CAUSE-sans-fin >&2; exit 1"' _ "$J" 2>&1)
+echo "$out" | grep -q 'CAUSE-sans-fin' || ko "dernière ligne sans retour à la ligne absente de l'écran : $out"
+
+# Court : une dernière ligne sans retour à la ligne est montrée.
+: > "$J"
+out=$(bash -c 'set -euo pipefail; '"$fn"'; JOURNAL_COURT="$1"; etape "sans-fin" -- bash -c "printf CAUSE-sans-fin >&2; exit 1"' _ "$J" 2>&1)
+echo "$out" | grep -q 'CAUSE-sans-fin' || ko "dernière ligne sans retour à la ligne absente de l'écran : $out"
 
 # Court : au plus 30 lignes de la sortie de l'étape à l'écran, les dernières ; le journal garde tout.
 : > "$J"

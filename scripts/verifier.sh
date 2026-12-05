@@ -19,7 +19,7 @@ journaliser() { # lance la commande, stdout et stderr dans l'ordre au journal ; 
 }
 montrer_echec() { # $1 : nom, $2 : code ; dit l'échec et rend les 30 dernières lignes de la sortie de la commande
   echo "verifier.sh : $1 ÉCHEC (code $2), journal lignes $J_DEBUT à $J_FIN : $JOURNAL_COURT" >&2
-  if [ "$J_FIN" -ge "$J_DEBUT" ]; then sed -n "${J_DEBUT},${J_FIN}p" "$JOURNAL_COURT" | tail -n 30 >&2; fi
+  tail -n +"$J_DEBUT" "$JOURNAL_COURT" | tail -n 30 >&2 # tail, pas sed : une dernière ligne sans retour à la ligne est montrée aussi
 }
 etape() { # $1 : nom, puis `--` et la commande ; une ligne si elle réussit, sa fin si elle échoue (code rendu tel quel)
   local nom=$1 code=0
@@ -46,6 +46,7 @@ for a in "$@"; do
 done
 if [ "$COMPLET" != 1 ]; then
   JOURNAL_COURT=${VERIFIER_JOURNAL:-$(mktemp)}
+  unset VERIFIER_JOURNAL # un verifier.sh imbriqué (essai du verrou hérité) ne doit pas vider le journal de celui-ci
   : > "$JOURNAL_COURT"
   echo "verifier.sh : journal complet : $JOURNAL_COURT"
 fi
