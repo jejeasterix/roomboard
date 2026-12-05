@@ -4,7 +4,7 @@
  * Style courant (OG11) : couleur, épaisseur, fond (rectangle, ellipse) et aspect `look`. Plus petit que 4 px écran sur les deux axes (points bruts), points
  * aimantés confondus, ou rectangle et ellipse aplatis par l'aimant : ni aperçu ni écriture (même prédicat, `drawn`).
  */
-import type { ShapeKind, StrokeStyle } from "../../core/api";
+import type { Command, ShapeKind, StrokeStyle } from "../../core/api";
 import { lookFrom, type Look } from "../../core/look";
 import { NOTE_COLORS, noteColorById, type NoteColorId } from "../../core/shape-label";
 import { isBoxShape } from "../../core/shapes";
@@ -86,6 +86,16 @@ export function createShapeTool(ctx: ToolContext, kind: ShapeKind, style: () => 
     if (tap === undefined) return c;
     const [x0, y0, x1, y1] = c;
     return [x0, y0, x0 + (x1 < x0 ? -1 : 1) * Math.max(Math.abs(x1 - x0), NOTE_MIN_SIDE), y0 + (y1 < y0 ? -1 : 1) * Math.max(Math.abs(y1 - y0), NOTE_MIN_SIDE)];
+  };
+  /** Carré de `tap` de côté centré sur (x, y). */
+  const tapBox = (x: number, y: number): [number, number, number, number] => {
+    const h = (tap ?? 0) / 2;
+    return [x - h, y - h, x + h, y + h];
+  };
+  /** Pose la commande `AddShape` ; `after` reçoit l'id créé. */
+  const placeAt = (cmd: Command): void => {
+    const id = ctx.run(cmd)?.ids[0];
+    if (id !== undefined) opts?.after?.(id);
   };
   /** Aspect du geste (rectangle) pour le style `st` et la graine `seed`. */
   const lookOf = (st: ItemStyle, seed: number | null): Look | undefined => lookFrom(
@@ -176,16 +186,14 @@ export function createShapeTool(ctx: ToolContext, kind: ShapeKind, style: () => 
       if (how !== "end") return;
       const drawnBox = drawn(d);
       if (drawnBox === null && tap === undefined) return;
-      const [x0, y0, x1, y1] = drawnBox !== null ? sized(drawnBox) : [d.x0 - (tap ?? 0) / 2, d.y0 - (tap ?? 0) / 2, d.x0 + (tap ?? 0) / 2, d.y0 + (tap ?? 0) / 2];
+      const [x0, y0, x1, y1] = drawnBox !== null ? sized(drawnBox) : tapBox(d.x0, d.y0);
       const end = linear ? bindEnd(ctx.doc, d.page, d.x1, d.y1, d.zoom, d.touch, binding(), d.startBind?.bind?.id) : null;
-      const made = ctx.run({
+      placeAt({
         type: "AddShape", page: d.page, shape: kind, x0, y0, x1, y1, style: d.style, fill: d.fill,
         ...(d.look ? { look: d.look } : {}),
         ...(d.startBind?.bind ? { start: d.startBind.bind } : {}),
         ...(end?.bind ? { end: end.bind } : {}),
       });
-      const id = made?.ids[0];
-      if (id !== undefined) opts?.after?.(id);
     },
     key(e) {
       if (tap === undefined || !enterAction(e)) return false;
@@ -195,13 +203,11 @@ export function createShapeTool(ctx: ToolContext, kind: ShapeKind, style: () => 
       const st: ItemStyle = { ...DEFAULT_ITEM_STYLE, ...style() };
       const seed = st.roughness > 0 ? newSeed() : null;
       const look = lookOf(st, seed);
-      const h = tap / 2;
-      const made = ctx.run({
-        type: "AddShape", page: ctx.page(), shape: kind, x0: c[0] - h, y0: c[1] - h, x1: c[0] + h, y1: c[1] + h,
+      const [x0, y0, x1, y1] = tapBox(c[0], c[1]);
+      placeAt({
+        type: "AddShape", page: ctx.page(), shape: kind, x0, y0, x1, y1,
         style: { color: st.color, width: st.width }, fill: isBoxShape(kind) ? st.background : null, ...(look ? { look } : {}),
       });
-      const id = made?.ids[0];
-      if (id !== undefined) opts?.after?.(id);
       return true;
     },
     live(): LivePart {
