@@ -38,12 +38,23 @@ export function composeInsert(ctx: Pick<ToolContext, "doc" | "insert">, page: st
   }
 }
 
-/** Ligne fermée dans l'extrait (`AddShape rect` sur la boîte, `ShapeToPolygon`, `SetLinePoints`) ; id ou null. */
-export function addClosedRing(add: Add, fp: string, ring: readonly Pt[], style: StrokeStyle, fill: string | null, look?: Look): string | null {
+/** OH16 (DA-4) : les trois commandes d'une ligne fermée (`AddShape rect` sur la boîte, `ShapeToPolygon`,
+ *  `SetLinePoints`), les deux dernières fonctions de l'id créé : un extrait (`addClosedRing`) ou un lot `runAll`. */
+export function closedRingCommands(page: string, ring: readonly Pt[], style: StrokeStyle, fill: string | null, look?: Look): [Command, (created: readonly string[]) => Command, (created: readonly string[]) => Command] {
   const [x0, y0, x1, y1] = ringBox(ring);
-  const id = add({ type: "AddShape", page: fp, shape: "rect", x0, y0, x1, y1, style, fill, ...(look ? { look } : {}) }).ids[0];
+  return [
+    { type: "AddShape", page, shape: "rect", x0, y0, x1, y1, style, fill, ...(look ? { look } : {}) },
+    (c) => ({ type: "ShapeToPolygon", id: c[0] ?? "" }),
+    (c) => ({ type: "SetLinePoints", id: c[0] ?? "", points: ring.flat(), start: null, end: null }),
+  ];
+}
+
+/** Ligne fermée dans l'extrait ; id ou null. */
+export function addClosedRing(add: Add, fp: string, ring: readonly Pt[], style: StrokeStyle, fill: string | null, look?: Look): string | null {
+  const [first, toPolygon, setPoints] = closedRingCommands(fp, ring, style, fill, look);
+  const id = add(first).ids[0];
   if (id === undefined) return null;
-  add({ type: "ShapeToPolygon", id });
-  add({ type: "SetLinePoints", id, points: ring.flat(), start: null, end: null });
+  add(toPolygon([id]));
+  add(setPoints([id]));
   return id;
 }

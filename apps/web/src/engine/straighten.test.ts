@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { realCore } from "../test-support/real-core";
 import { recognizeStroke, straightenCommands, type RunItem, type Straightened } from "./straighten";
+import { worldPoints } from "./tools/line-points";
 import { TRAITS, type TraitOutcome } from "./straighten-traits";
 
 function outcome(s: Straightened | null): TraitOutcome {
@@ -69,7 +70,7 @@ describe("OH16 (DA-4, P1) : commandes de remplacement", () => {
     play(doc, straightenCommands({ id, page, style: { color: "#000000", width: 4 }, rank: 0 }, recognizeStroke(t.points, { minPx: 0, zoom: 1 })!));
     const v = doc.element(doc.elementIds(page)[0]!);
     expect(v?.kind === "shape" && v.shape.polygon).toBe(true);
-    expect(v?.kind === "shape" && (v.shape.points?.length ?? 0) / 2).toBe(3);
+    expect(v?.kind === "shape" && worldPoints(v)).toHaveLength(3);
   });
   it("flèche : AddShape arrow de la queue à la pointe ; opacité du trait gardée", () => {
     const t = TRAITS.find((x) => x.id === "T12")!;
