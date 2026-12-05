@@ -30,6 +30,7 @@ describe("garde de durée des boucles (OJ41)", () => {
     expect(run("while(true){}").stopped).toBe(true);
     expect(run("let n=0; while(1) n++;").stopped).toBe(true);
   });
+  it("condition réduite à un commentaire : sens gardé", () => expect(run("for (; /* sans fin */ ;) {}").stopped).toBe(true));
   it("do{}while(true) s'arrête", () => expect(run("do { } while (true)").stopped).toBe(true));
   it("for await et boucles imbriquées : la boucle sans fin dedans s'arrête", () => {
     expect(run("for (let i = 0; i < 3; i++) { while (true) {} }").stopped).toBe(true);

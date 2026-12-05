@@ -68,8 +68,8 @@ export const LONG_PRESS_MS = 500;
 /** OI82 (D11, DA-5) : notes d'une activité sans cadre. */
 export const ACTIVITY_NOTE_NEWER = "Cette activité demande une version plus récente de RoomBoard.";
 export const ACTIVITY_NOTE_NO_CODE = "Le type de cette activité n'a pas pu être lu.";
-/** OI82 (D21) : bouton de sortie posé par le tableau, hors du cadre, au-dessus de lui. */
 export const SITE_NOT_ALLOWED = "Site non autorisé dans les Réglages";
+/** OI82 (D21) : bouton de sortie posé par le tableau, hors du cadre, au-dessus de lui. */
 export const FULL_QUIT_LABEL = "Quitter le plein écran";
 export const FULL_Z = "100000";
 /** Hauteur de la bande au-dessus de la boîte (`--rb-btn-m`, 48 px) : sous ce haut d'écran, la bande passe sous la boîte. */
@@ -228,7 +228,22 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
   const stateById = (r: Rec): FrameState => stateOf(r, plans.get(r.id) ?? "carte");
   /** OI82 (D21) : élément en plein écran, un seul à la fois. */
   let full: string | null = null;
-  const notAllowed = (r: Rec): boolean => !isCode(r) && !isAct(r) && !isSiteAllowed(pageOf(r).url, deps.sites?.() ?? []);
+  // Verdict par adresse, gardé tant que la liste (même tableau) ne change pas : `sync` repart à chaque geste de caméra.
+  const NO_SITES: readonly string[] = [];
+  let verdictSites: readonly string[] = NO_SITES;
+  const verdicts = new Map<string, boolean>();
+  const notAllowed = (r: Rec): boolean => {
+    if (isCode(r) || isAct(r)) return false;
+    const sites = deps.sites?.() ?? NO_SITES;
+    if (sites !== verdictSites) {
+      verdictSites = sites;
+      verdicts.clear();
+    }
+    const url = pageOf(r).url;
+    let ok = verdicts.get(url);
+    if (ok === undefined) verdicts.set(url, (ok = isSiteAllowed(url, sites)));
+    return !ok;
+  };
   const noteOf = (r: Rec, st: FrameState): string =>
     r.trusted && r.frame === null && notAllowed(r) ? SITE_NOT_ALLOWED : r.activity?.etat === "inconnue" ? ACTIVITY_NOTE_NEWER : r.activity?.etat === "connue" && !r.activity.code ? ACTIVITY_NOTE_NO_CODE : NOTE[st] ?? "";
   /** Bouton de sortie du plein écran (D21) : dans le calque, hors du cadre, au-dessus de lui ; il marche même si le jeu ne
@@ -501,7 +516,7 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
       items.push(...t.items);
       warn = t.warn;
     }
-    else if (c.card === true) items.push({ label: "Afficher la page", icon: "eye", run: () => void deps.replace(r.id, strip(), "garder") });
+    else if (c.card === true && !notAllowed(r)) items.push({ label: "Afficher la page", icon: "eye", run: () => void deps.replace(r.id, strip(), "garder") });
     else if (overflow) items.push({ label: "Afficher", icon: "eye", run: () => { r.forced = ++tick; render(); } });
     if (r.trusted && c.card !== true && siteVerdict(c.url) !== "refuse" && !notAllowed(r)) {
       if (r.frame !== null) items.push({ label: r.active ? "Revenir au tableau" : "Utiliser la page", icon: "pointer", run: () => (r.active ? rest() : activate(r.id)) });

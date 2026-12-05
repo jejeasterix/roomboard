@@ -64,7 +64,7 @@ export function siteHostOf(input: string): string | null {
   let u: URL;
   try { u = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `https://${text}`); } catch { return null; }
   if (u.protocol !== "https:" && u.protocol !== "http:") return null;
-  const host = u.hostname;
+  const host = u.hostname.replace(/^www\./, "");
   return /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host) ? host : null;
 }
 

@@ -316,12 +316,12 @@ describe("SettingsPanel : sites autorisés (OJ41, T14 d'OI69)", () => {
     expect(sec.textContent).toContain("Aucune liste : toutes les pages web s'affichent.");
     add(r, "https://www.Wordwall.net/resource/12");
     add(r, "learningapps.org");
-    expect(device.webSites()).toEqual(["www.wordwall.net", "learningapps.org"]);
-    expect(kv.get(WEB_SITES_KEY)).toBe(JSON.stringify(["www.wordwall.net", "learningapps.org"]));
+    expect(device.webSites()).toEqual(["wordwall.net", "learningapps.org"]);
+    expect(kv.get(WEB_SITES_KEY)).toBe(JSON.stringify(["wordwall.net", "learningapps.org"]));
     expect(input(r).value).toBe("");
     expect(sec.textContent).not.toContain("Aucune liste");
-    const remove = sec.querySelector<HTMLButtonElement>('button[data-reglage="site-retirer"][data-site="www.wordwall.net"]')!;
-    expect(remove.getAttribute("aria-label")).toBe("Retirer www.wordwall.net");
+    const remove = sec.querySelector<HTMLButtonElement>('button[data-reglage="site-retirer"][data-site="wordwall.net"]')!;
+    expect(remove.getAttribute("aria-label")).toBe("Retirer wordwall.net");
     fireEvent.click(remove);
     expect(device.webSites()).toEqual(["learningapps.org"]);
   });

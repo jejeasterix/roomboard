@@ -42,7 +42,7 @@
   // programme qui boucle sans fin gèlerait tout le tableau, « Arrêter » compris. Avant de l'exécuter, chaque condition de
   // `for` et de `while` reçoit un contrôle du temps passé sans rendre la main ; au-delà de LIMIT_MS, le programme lève une
   // erreur et le tableau en est prévenu (`trop-long`). Limite écrite : ni un attribut `on…`, ni une récursion, ni un
-  // calcul sans boucle (expression régulière, tableau énorme) ne sont gardés ; un `try/catch` dans la boucle l'avale.
+  // calcul sans boucle (expression régulière, tableau énorme) ne sont gardés ; une méthode nommée `while` est prise pour une boucle ; un `try/catch` dans la boucle l'avale.
   // Source mal formée à ce lecteur : rendue telle quelle, sans garde.
   // <garde-boucles>
   const GUARD = "__rbTick";
@@ -55,20 +55,20 @@
     // Jeton commençant en `i` : { kind, end, text }. `kind` : ws, id, num, str, re, ou le caractère seul. `prev` : jeton significatif précédent.
     const next = (i, prev) => {
       const c = src[i];
-      if (/\s/.test(c)) { let j = i + 1; while (j < src.length && /\s/.test(src[j])) j++; return { kind: "ws", end: j }; }
-      if (c === "/" && src[i + 1] === "/") { let j = src.indexOf("\n", i); return { kind: "ws", end: j < 0 ? src.length : j }; }
-      if (c === "/" && src[i + 1] === "*") { const j = src.indexOf("*/", i + 2); if (j < 0) fail(); return { kind: "ws", end: j + 2 }; }
+      if (/\s/.test(c)) { let j = i + 1; while (j < src.length && /\s/.test(src[j])) j++; return { kind: "ws", end: j, text: "" }; }
+      if (c === "/" && src[i + 1] === "/") { let j = src.indexOf("\n", i); return { kind: "ws", end: j < 0 ? src.length : j, text: "" }; }
+      if (c === "/" && src[i + 1] === "*") { const j = src.indexOf("*/", i + 2); if (j < 0) fail(); return { kind: "ws", end: j + 2, text: "" }; }
       if (c === "'" || c === '"') {
         let j = i + 1;
         while (j < src.length && src[j] !== c) { if (src[j] === "\\") j++; else if (src[j] === "\n") fail(); j++; }
         if (j >= src.length) fail();
-        return { kind: "str", end: j + 1 };
+        return { kind: "str", end: j + 1, text: "" };
       }
-      if (c === "`") return { kind: "str", end: template(i) };
+      if (c === "`") return { kind: "str", end: template(i), text: "" };
       if (c === "/") {
         const division = prev !== null && (prev.kind === "num" || prev.kind === "str" || prev.kind === "re" || prev.kind === ")" || prev.kind === "]" ||
           (prev.kind === "id" && !BEFORE_RE.has(prev.text)) || ((prev.kind === "+" || prev.kind === "-") && src[prev.end - 2] === src[prev.end - 1]));
-        if (division) return { kind: "/", end: i + 1 };
+        if (division) return { kind: "/", end: i + 1, text: "" };
         let j = i + 1, inClass = false;
         for (;; j++) {
           if (j >= src.length || src[j] === "\n") fail();
@@ -79,11 +79,11 @@
         }
         j++;
         while (j < src.length && isIdPart(src[j])) j++;
-        return { kind: "re", end: j };
+        return { kind: "re", end: j, text: "" };
       }
       if (isIdStart(c)) { let j = i + 1; while (j < src.length && isIdPart(src[j])) j++; return { kind: "id", end: j, text: src.slice(i, j) }; }
-      if (/[0-9]/.test(c)) { let j = i + 1; while (j < src.length && /[\w.]/.test(src[j])) j++; return { kind: "num", end: j }; }
-      return { kind: c, end: i + 1 };
+      if (/[0-9]/.test(c)) { let j = i + 1; while (j < src.length && /[\w.]/.test(src[j])) j++; return { kind: "num", end: j, text: "" }; }
+      return { kind: c, end: i + 1, text: "" };
     };
     // Modèle `…${ … }…` : fin du texte, accolades et modèles imbriqués comprises.
     const template = (i) => {
@@ -94,7 +94,7 @@
         else if (src[j] === "$" && src[j + 1] === "{") j = closeBrace(j + 2);
         else j++;
       }
-      return fail();
+      fail();
     };
     const closeBrace = (i) => {
       let depth = 1, prev = null, j = i;
@@ -102,17 +102,17 @@
         const t = next(j, prev);
         if (t.kind === "{") depth++;
         else if (t.kind === "}" && --depth === 0) return t.end;
-        if (t.kind !== "ws") prev = { ...t, text: t.text ?? "" };
+        if (t.kind !== "ws") prev = t;
         j = t.end;
       }
-      return fail();
+      fail();
     };
     try {
       let out = "", j = 0, prev = null;
       while (j < src.length) {
         const t = next(j, prev);
         const isLoop = t.kind === "id" && (t.text === "for" || t.text === "while") && !(prev !== null && prev.kind === ".");
-        if (!isLoop) { out += src.slice(j, t.end); if (t.kind !== "ws") prev = { ...t, text: t.text ?? "" }; j = t.end; continue; }
+        if (!isLoop) { out += src.slice(j, t.end); if (t.kind !== "ws") prev = t; j = t.end; continue; }
         // En-tête `(…)` : jetons significatifs suivants ; `for await` saute `await`.
         let k = t.end, open = null;
         for (;;) {
@@ -121,7 +121,7 @@
           if (u.kind === "(") open = u;
           break;
         }
-        if (open === null) { out += src.slice(j, t.end); prev = { ...t, text: t.text }; j = t.end; continue; }
+        if (open === null) { out += src.slice(j, t.end); prev = t; j = t.end; continue; }
         let depth = 0, hp = null, close = -1;
         const semis = [];
         for (let m = open.end - 1; m < src.length;) {
@@ -129,7 +129,7 @@
           if (u.kind === "(" || u.kind === "[" || u.kind === "{") depth++;
           else if (u.kind === ")" || u.kind === "]" || u.kind === "}") { if (--depth === 0) { close = m; break; } }
           else if (u.kind === ";" && depth === 1) semis.push(m);
-          if (u.kind !== "ws") hp = { ...u, text: u.text ?? "" };
+          if (u.kind !== "ws") hp = u;
           m = u.end;
         }
         if (close < 0) fail();
@@ -138,13 +138,13 @@
           out += `${head}${GUARD}()&&(${src.slice(open.end, close)}))`;
         } else if (semis.length === 2) {
           const cond = src.slice(semis[0] + 1, semis[1]);
-          out += `${head}${src.slice(open.end, semis[0] + 1)}${cond.trim() === "" ? `${GUARD}()` : `${GUARD}()&&(${cond})`}${src.slice(semis[1], close + 1)}`;
+          out += `${head}${src.slice(open.end, semis[0] + 1)}${cond.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "").trim() === "" ? `${GUARD}()` : `${GUARD}()&&(${cond})`}${src.slice(semis[1], close + 1)}`;
         } else out += src.slice(j, close + 1);
-        prev = { kind: ")", end: close + 1 };
+        prev = { kind: ")", end: close + 1, text: "" };
         j = close + 1;
       }
       return out;
-    } catch (err) {
+    } catch {
       return src;
     }
   };
@@ -158,8 +158,8 @@
   if (channel !== null) channel.port1.onmessage = () => { budgetStart = 0; };
   const tick = () => {
     if (budgetStart === 0) { budgetStart = Date.now(); channel.port2.postMessage(0); return true; }
-    if ((++ticks & 63) === 0 && Date.now() - budgetStart > LIMIT_MS) {
-      if (!tripped) { tripped = true; try { parentWin.postMessage({ rb: 1, type: "trop-long" }, "*"); } catch (err) { /* sans parent : rien à dire */ } }
+    if ((++ticks & 7) === 0 && Date.now() - budgetStart > LIMIT_MS) {
+      if (!tripped) { tripped = true; try { parentWin.postMessage({ rb: 1, type: "trop-long" }, "*"); } catch { /* sans parent : rien à dire */ } }
       throw new Error("Ce programme tourne trop longtemps : il est arrêté.");
     }
     return true;
