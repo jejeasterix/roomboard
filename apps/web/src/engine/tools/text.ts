@@ -7,7 +7,7 @@
 import type { Command, Matrix, TextElement, TextSpan } from "../../core/api";
 import { lookFrom, textAlignOf, toLook, type Look, type LookPatch, type TextAlign } from "../../core/look";
 import { plainSpans, sameSpans } from "../../core/rich-text";
-import { LABEL_SIZE, labelMatrix, labelPlacement } from "../../core/shape-label";
+import { isNote, LABEL_SIZE, labelMatrix, labelPlacement, noteInner, noteLabelSize, NOTE_LABEL_MIN } from "../../core/shape-label";
 import { IDENTITY_MATRIX } from "../../core/shapes";
 import type { FormatAction, FormatState } from "../rich-edit";
 import { screenToWorld, type Camera } from "../camera";
@@ -62,6 +62,8 @@ export interface TextEditSession {
   readonly font?: string;
   /** OG91 (D18) : interligne et espaces de la boîte ; absent : neutres. */
   readonly spacing?: TextSpacing;
+  /** OH16 (D26) : séance d'une note : la zone où le texte doit tenir ; la taille suit la frappe, de `size` à `min`. */
+  readonly fit?: { readonly w: number; readonly h: number; readonly min: number };
 }
 
 /** Zone de saisie de la page (DOM, T56 ; riche en C7b, R18) : le moteur n'en connaît que ceci. */
@@ -250,8 +252,15 @@ export function createTextTool(ctx: ToolContext, host: TextEditorHost, style: ()
     if (session) gate.request();
     const label = el.shape.label ?? "";
     const spans = plainSpans(label);
-    const height = Math.max(richBoxHeight(layoutRich(spans, { size: LABEL_SIZE }, box.w, measure)), LABEL_SIZE * TEXT_LINE_HEIGHT);
-    session = { page: ctx.page(), id: null, shape: id, matrix: labelMatrix(place, height), boxWidth: box.w, color: el.style.color, size: LABEL_SIZE, initial: label, spans };
+    // OH16 (D26) : une note s'ouvre à sa taille réduite et suit la frappe ; tout autre texte de forme : 24, sans `fit`.
+    const note = isNote(el);
+    const inner = note ? noteInner(box) : null;
+    const size = inner === null ? LABEL_SIZE : noteLabelSize(label, inner, measure);
+    const height = Math.max(richBoxHeight(layoutRich(spans, { size }, box.w, measure)), size * TEXT_LINE_HEIGHT);
+    session = {
+      page: ctx.page(), id: null, shape: id, matrix: labelMatrix(place, height), boxWidth: box.w, color: el.style.color, size, initial: label, spans,
+      ...(inner !== null ? { fit: { w: inner.w, h: inner.h, min: NOTE_LABEL_MIN } } : {}),
+    };
     live = { ...NO_LIVE, hidden: new Set([id]), overlay: { ...EMPTY_OVERLAY, ghosts: [{ id, matrix: IDENTITY_MATRIX, noLabel: true }] } };
     gate.reset();
     host.open(session, ctx.camera());

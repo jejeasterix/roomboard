@@ -460,7 +460,7 @@ async function buildBoardSession(
   let textTool: TextTool | null = null;
   let tableTool: TableTool | null = null;
   let activeTool = (): string => "";
-  const editor = createTextEditor(container, (): TextEditorEvents | null => (activeTool() === "table" ? tableTool : textTool));
+  const editor = createTextEditor(container, (): TextEditorEvents | null => (activeTool() === "table" ? tableTool : textTool), measure);
   const picker = createTablePicker(container);
   const cellMenu = createCellMenu(container);
   undo.push(() => picker.element.remove());

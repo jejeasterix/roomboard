@@ -12,9 +12,10 @@
  */
 import type { Matrix, TextSpan } from "../core/api";
 import { plainSpans } from "../core/rich-text";
+import { noteLabelSize } from "../core/shape-label";
 import type { Camera } from "../engine/camera";
 import { createRichEdit, type FormatAction, type FormatState, type RichEdit } from "../engine/rich-edit";
-import { NEUTRAL_SPACING, textFont, TEXT_LINE_HEIGHT, type TextSpacing } from "../engine/text-layout";
+import { NEUTRAL_SPACING, textFont, TEXT_LINE_HEIGHT, type Measure, type TextSpacing } from "../engine/text-layout";
 import type { TextAlign } from "../core/look";
 import type { TextEditorHost, TextEditSession } from "../engine/tools/text";
 import { readSelection, readText, renderSpans, sameRender, setSelection } from "./rich-dom";
@@ -139,7 +140,7 @@ export function editorMatrix(session: TextEditSession): Matrix {
   return [m[0], m[1], m[2], m[3], m[4] + m[2] * dy, m[5] + m[3] * dy];
 }
 
-export function createTextEditor(parent: HTMLElement, events: () => TextEditorEvents | null): TextEditor {
+export function createTextEditor(parent: HTMLElement, events: () => TextEditorEvents | null, measure?: Measure): TextEditor {
   const doc = parent.ownerDocument;
   const zone = doc.createElement("div");
   zone.id = TEXT_EDITOR_ID;
@@ -176,6 +177,8 @@ export function createTextEditor(parent: HTMLElement, events: () => TextEditorEv
     s.transform = cssMatrix(cam, editorMatrix(session));
   };
   let model: RichEdit | null = null;
+  /** OH16 : taille montrée ; celle de la séance, ou réduite avec la frappe d'une note (`fit`). */
+  let shown = 24;
   /** Composition IME en cours (R5) : ni relecture, ni redessin, ni raccourci, ni action de barre. */
   let composing = false;
 
@@ -192,8 +195,21 @@ export function createTextEditor(parent: HTMLElement, events: () => TextEditorEv
     if (model === null || current === null) return;
     const st = model.state();
     if (!force && sameRender(zone, st.spans)) return;
-    renderSpans(zone, st.spans, { size: current.size });
+    renderSpans(zone, st.spans, { size: shown });
     setSelection(zone, st.start, st.end);
+  };
+
+  /** OH16 (D26) : séance d'une note : la taille suit le texte, de la taille ouverte au minimum ; change : police, hauteur mini et redessin. */
+  const refit = (): void => {
+    const fit = current?.fit;
+    if (fit === undefined || measure === undefined || model === null || current === null) return;
+    const next = Math.max(fit.min, noteLabelSize(model.text(), fit, measure));
+    if (next === shown) return;
+    shown = next;
+    s.font = textFont(next, current.font !== undefined ? { font: current.font } : undefined);
+    s.lineHeight = String(lineHeightOf(current));
+    s.minHeight = `${next * lineHeightOf(current)}px`;
+    redraw(true);
   };
 
   /** Relit le DOM après une frappe ou une composition (R3) ; curseur illisible : -1, -1 (PC9). */
@@ -201,6 +217,7 @@ export function createTextEditor(parent: HTMLElement, events: () => TextEditorEv
     if (model === null) return;
     const sel = readSelection(zone);
     model.input(readText(zone), sel?.start ?? -1, sel?.end ?? -1);
+    refit();
     redraw(false);
     changed();
   };
@@ -213,13 +230,17 @@ export function createTextEditor(parent: HTMLElement, events: () => TextEditorEv
 
   const history = (which: "undo" | "redo"): void => {
     if (model === null) return;
-    if (which === "undo" ? model.undo() : model.redo()) redraw(true);
+    if (which === "undo" ? model.undo() : model.redo()) {
+      refit();
+      redraw(true);
+    }
     changed();
   };
 
   const insert = (text: string): void => {
     if (model === null) return;
     model.insert(text);
+    refit();
     redraw(true);
     changed();
   };
@@ -364,6 +385,7 @@ export function createTextEditor(parent: HTMLElement, events: () => TextEditorEv
     open(session: TextEditSession, camera: Camera) {
       opened = true;
       current = session;
+      shown = session.size;
       composing = false;
       model = createRichEdit(session.spans, { size: session.size, color: session.color });
       cam = camera;

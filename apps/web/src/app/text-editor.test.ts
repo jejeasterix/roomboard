@@ -727,3 +727,19 @@ describe("OH46 (M2) : zone de saisie et rangée de symboles", () => {
     expect(got).toHaveLength(2);
   });
 });
+
+describe("OH16 fit : zone d'une note", () => {
+  it("OH16 fit : séance de note, 8 lignes insérées : fontSize 19px ; sans fit : 48px gardé", () => {
+    const parent = document.createElement("div");
+    document.body.append(parent);
+    parents.push(parent);
+    const editor = createTextEditor(parent, () => null, (s) => s.length * 10);
+    editor.open({ ...session, size: 24, boxWidth: 190, fit: { w: 190, h: 190, min: 12 } }, IDENTITY);
+    editor.insertText("1\n2\n3\n4\n5\n6\n7\n8");
+    expect(editor.element.style.fontSize).toBe("19px");
+    editor.close();
+    editor.open(session, IDENTITY);
+    editor.insertText("1\n2\n3\n4\n5\n6\n7\n8");
+    expect(editor.element.style.fontSize).toBe("48px");
+  });
+});
