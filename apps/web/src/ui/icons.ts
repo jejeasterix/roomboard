@@ -256,6 +256,8 @@ export const ICONS: Readonly<Record<string, IconNode>> = Object.freeze({
   "calculator": [["rect", { width: "16", height: "20", x: "4", y: "2", rx: "2" }], ["path", { d: "M8 6h8" }], ["path", { d: "M16 14v4" }], ["path", { d: "M16 10h.01" }], ["path", { d: "M12 10h.01" }], ["path", { d: "M8 10h.01" }], ["path", { d: "M12 14h.01" }], ["path", { d: "M8 14h.01" }], ["path", { d: "M12 18h.01" }], ["path", { d: "M8 18h.01" }]],
   // OH47 (#1) : Lucide 7981a0798a, recopiées telles quelles (`grip` y est nommée `grip-dots` : `grip` est déjà la poignée à six points).
   // OI68 (D18) : tracé Lucide `frame` (quatre lignes), recopié tel quel ; le trait 1,5 vient du rendu.
+  // OH16 : tracé Lucide `sticky-note` (commit 7981a0798a), recopié tel quel ; le trait 1,5 vient du rendu.
+  "sticky-note": [["path", { d: "M21 9a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 15 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2z" }], ["path", { d: "M15 3v5a1 1 0 0 0 1 1h5" }]],
   "frame": [["line", { x1: "22", x2: "2", y1: "6", y2: "6" }], ["line", { x1: "22", x2: "2", y1: "18", y2: "18" }], ["line", { x1: "6", x2: "6", y1: "2", y2: "22" }], ["line", { x1: "18", x2: "18", y1: "2", y2: "22" }]],
   "pentagon": [["path", { d: "M10.83 2.38a2 2 0 0 1 2.34 0l8 5.74a2 2 0 0 1 .73 2.25l-3.04 9.26a2 2 0 0 1-1.9 1.37H7.04a2 2 0 0 1-1.9-1.37L2.1 10.37a2 2 0 0 1 .73-2.25z" }]],
   "grip-dots": [["circle", { cx: "12", cy: "5", r: "1" }], ["circle", { cx: "19", cy: "5", r: "1" }], ["circle", { cx: "5", cy: "5", r: "1" }], ["circle", { cx: "12", cy: "12", r: "1" }], ["circle", { cx: "19", cy: "12", r: "1" }], ["circle", { cx: "5", cy: "12", r: "1" }], ["circle", { cx: "12", cy: "19", r: "1" }], ["circle", { cx: "19", cy: "19", r: "1" }], ["circle", { cx: "5", cy: "19", r: "1" }]],
@@ -317,6 +319,7 @@ export const TOOL_ICONS: Readonly<Record<ToolId, string>> = Object.freeze({
   point: "circle-dot", // OG73 (D32)
   polygon: "pentagon", // OH47 (#1)
   frame: "frame", // OI68 (D18)
+  "sticky-note": "sticky-note", // OH16
   "times-table": "grid-3x3", // OH48 (#1)
   "number-line": "ruler-dimension-line", // OH48 (#1)
   fractions: "chart-pie", // OH48 (#1)

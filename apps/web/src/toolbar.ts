@@ -121,6 +121,8 @@ export const TOOL_TABLE: Readonly<Record<ToolId, ToolEntry>> = Object.freeze({
   point: { label: "Point", choice: "point" },
   // OH47 (#10) : Polygone (chapitre 6, lot B), onglet « Maths » de la boîte ; touche F.
   polygon: { label: "Polygone", choice: "polygon" },
+  // OH16 : la Note (post-it), dans les outils de classe, juste avant le Cadre ; Maj+N.
+  "sticky-note": { label: "Note", choice: "sticky-note" },
   // OI68 (D18) : le Cadre (diapositive), dans les outils de classe ; touche W.
   frame: { label: "Cadre", choice: "frame" },
   // OH48 (#1) : outils de maths du lot C (chapitre 6), onglet « Maths » de la boîte ; X choisit la Table de multiplication.
