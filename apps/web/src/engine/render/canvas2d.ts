@@ -1436,8 +1436,9 @@ export class Canvas2DRenderer implements Renderer {
 
   /** OG33 : lignes du texte d'une forme, mises en cache par forme (clé : largeur et texte). */
   private labelLinesOf(ctx: CanvasRenderingContext2D, el: ShapeElement, label: string, box: LabelBox): readonly RichLine[] {
-    // OH16 : la taille d'une note dépend de la hauteur de la boîte et de la teinte : toutes deux dans la clé.
-    const key = `${this.fontEpoch()}|${box.w}|${box.cy}|${isNote(el)}|${label}`;
+    // OH16 : la taille d'une note dépend de la hauteur de la boîte et de la teinte : pour une note seulement, `cy` entre dans la clé.
+    const note = isNote(el);
+    const key = `${this.fontEpoch()}|${box.w}|${note ? box.cy : ""}|${note}|${label}`;
     const cached = this.labelLines.get(el.id);
     if (cached && cached.key === key) return cached.lines;
     const measure = this.measureOf(ctx);
