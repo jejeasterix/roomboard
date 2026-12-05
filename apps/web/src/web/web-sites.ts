@@ -56,3 +56,21 @@ export function siteVerdict(url: string): "integrable" | "refuse" | "inconnu" {
   if (REFUSING_HOSTS.includes(host)) return "refuse";
   return "inconnu";
 }
+
+/** OJ41 (T14 d'OI69) : hôte d'un site tapé par l'utilisateur (adresse entière ou nom seul) ; null si ce n'est pas un nom de site. */
+export function siteHostOf(input: string): string | null {
+  const text = input.trim();
+  if (text === "" || /\s/.test(text)) return null;
+  let u: URL;
+  try { u = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `https://${text}`); } catch { return null; }
+  if (u.protocol !== "https:" && u.protocol !== "http:") return null;
+  const host = u.hostname;
+  return /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host) ? host : null;
+}
+
+/** Liste de sites autorisés des Réglages : vide, tout est permis ; sinon l'hôte de l'adresse est un hôte de la liste ou l'un de ses sous-domaines. */
+export function isSiteAllowed(url: string, sites: readonly string[]): boolean {
+  if (sites.length === 0) return true;
+  const host = siteHostOf(url);
+  return host !== null && sites.some((s) => host === s || host.endsWith(`.${s}`));
+}

@@ -11,6 +11,7 @@ import {
   type SettingsStore,
 } from "../engine/settings";
 import { LANGUES, type CodeLangue } from "../reconnaissance/langues";
+import { siteHostOf } from "../web/web-sites";
 import { Icon } from "./IconButton";
 import "./settings.css";
 
@@ -42,6 +43,15 @@ export interface SettingsPanelProps {
   /** OI61 (D6) : remet les barres et le panneau d'options à leur place de départ ; n'écrit ni le profil ni le fichier. */
   readonly onResetBars: () => void;
 }
+
+/** OJ41 (T14 d'OI69) : mots montrés de la liste des sites autorisés. */
+export const SITES_TEXT = Object.freeze({
+  empty: "Aucune liste : toutes les pages web s'affichent.",
+  filled: "Seuls ces sites s'affichent. Les autres restent en carte.",
+  placeholder: "Adresse du site, par exemple wordwall.net",
+  bad: "Cette adresse n'est pas celle d'un site.",
+  twice: "Ce site est déjà dans la liste.",
+});
 
 const WEBGL_WORDS = { on: "actif", off: "coupé", repli: "repli Canvas 2D" } as const;
 
@@ -114,6 +124,19 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
   const [langue, setLangue] = createSignal<CodeLangue>(palmDevice?.textLanguage() ?? "fra");
   if (palmDevice !== undefined) onCleanup(palmDevice.onChange(() => setLangue(palmDevice.textLanguage())));
 
+  const [sites, setSites] = createSignal<readonly string[]>(palmDevice?.webSites() ?? []);
+  if (palmDevice !== undefined) onCleanup(palmDevice.onChange(() => setSites(palmDevice.webSites())));
+  const [siteText, setSiteText] = createSignal("");
+  const [siteError, setSiteError] = createSignal("");
+  const addSite = (dev: DeviceSettings): void => {
+    const host = siteHostOf(siteText());
+    if (host === null) return void setSiteError(SITES_TEXT.bad);
+    if (dev.webSites().includes(host)) return void setSiteError(SITES_TEXT.twice);
+    dev.setWebSites([...dev.webSites(), host]);
+    setSiteText("");
+    setSiteError("");
+  };
+
   const click = async (key: SettingKey): Promise<void> => {
     const next = cycleSetting(props.store.get(), key);
     if (!needsReload(key)) {
@@ -173,6 +196,47 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
                 <Icon name="chevron-down" />
               </span>
             </label>
+          </Section>
+        )}
+      </Show>
+      <Show when={palmDevice}>
+        {(dev) => (
+          <Section id="pages-web" icon="globe" title="Pages web">
+            <p class="rb-set-hint" id="reglages-sites-aide">{sites().length === 0 ? SITES_TEXT.empty : SITES_TEXT.filled}</p>
+            <ul class="rb-set-sites">
+              <For each={sites()}>
+                {(site) => (
+                  <li class="rb-set-site">
+                    <span class="rb-set-site-name">{site}</span>
+                    <button type="button" class="rb-set-site-btn" data-reglage="site-retirer" data-site={site} aria-label={`Retirer ${site}`} onClick={() => void dev().setWebSites(dev().webSites().filter((x) => x !== site))}>
+                      <Icon name="trash-2" />
+                      <span>Retirer</span>
+                    </button>
+                  </li>
+                )}
+              </For>
+            </ul>
+            <div class="rb-set-add">
+              <input
+                type="text"
+                class="rb-set-input"
+                data-reglage="site-nouveau"
+                aria-label="Adresse d'un site à autoriser"
+                aria-describedby="reglages-sites-aide"
+                placeholder={SITES_TEXT.placeholder}
+                autocapitalize="off"
+                autocomplete="off"
+                spellcheck={false}
+                value={siteText()}
+                onInput={(e) => { setSiteText(e.currentTarget.value); setSiteError(""); }}
+                onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addSite(dev()); } }}
+              />
+              <button type="button" class="rb-set-site-btn" data-reglage="site-ajouter" onClick={() => addSite(dev())}>
+                <Icon name="plus" />
+                <span>Ajouter</span>
+              </button>
+            </div>
+            <p class="rb-set-hint rb-set-error" role="alert" hidden={siteError() === ""}>{siteError()}</p>
           </Section>
         )}
       </Show>

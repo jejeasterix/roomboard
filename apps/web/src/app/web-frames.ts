@@ -13,7 +13,7 @@ import { httpsUrl } from "../web/web-address";
 import { pageTitle, shortAddress } from "../web/web-card";
 import { blockTitle, settingValues, type CodeBlock, type WebContent, type WebPage } from "../web/web-file";
 import type { WebEntry, WebIndex } from "../web/web-index";
-import { rewriteUrl, siteVerdict } from "../web/web-sites";
+import { isSiteAllowed, rewriteUrl, siteVerdict } from "../web/web-sites";
 import { cssMatrix } from "./text-editor";
 
 export type FrameState = "cadre" | "carte" | "hors-ligne" | "ne-repond-pas" | "masque" | "attente" | "pause" | "actif" | "arrete" | "navigation";
@@ -35,6 +35,8 @@ export interface WebFramesDeps {
   /** Déplacement en unités monde, une étape d'annulation (poignée de la bande). */
   move?(id: string, dx: number, dy: number): void;
   online(): boolean;
+  /** OJ41 (T14 d'OI69) : sites autorisés des Réglages, lus à chaque rendu ; vide ou absent : tout permis. Un site hors liste reste en carte, sans requête. */
+  sites?(): readonly string[];
   /** OI69 (T12, DA-8) : l'ensemble des cadres au repos (`live`) a changé ; le tableau se redessine pour percer ou refermer les trous. */
   onHoles?(): void;
   timers?: { set(fn: () => void, ms: number): number; clear(h: number): void };
@@ -67,6 +69,7 @@ export const LONG_PRESS_MS = 500;
 export const ACTIVITY_NOTE_NEWER = "Cette activité demande une version plus récente de RoomBoard.";
 export const ACTIVITY_NOTE_NO_CODE = "Le type de cette activité n'a pas pu être lu.";
 /** OI82 (D21) : bouton de sortie posé par le tableau, hors du cadre, au-dessus de lui. */
+export const SITE_NOT_ALLOWED = "Site non autorisé dans les Réglages";
 export const FULL_QUIT_LABEL = "Quitter le plein écran";
 export const FULL_Z = "100000";
 /** Hauteur de la bande au-dessus de la boîte (`--rb-btn-m`, 48 px) : sous ce haut d'écran, la bande passe sous la boîte. */
@@ -223,8 +226,9 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
   const stateById = (r: Rec): FrameState => stateOf(r, plans.get(r.id) ?? "carte");
   /** OI82 (D21) : élément en plein écran, un seul à la fois. */
   let full: string | null = null;
+  const notAllowed = (r: Rec): boolean => !isCode(r) && !isAct(r) && !isSiteAllowed(pageOf(r).url, deps.sites?.() ?? []);
   const noteOf = (r: Rec, st: FrameState): string =>
-    r.activity?.etat === "inconnue" ? ACTIVITY_NOTE_NEWER : r.activity?.etat === "connue" && !r.activity.code ? ACTIVITY_NOTE_NO_CODE : NOTE[st] ?? "";
+    r.trusted && r.frame === null && notAllowed(r) ? SITE_NOT_ALLOWED : r.activity?.etat === "inconnue" ? ACTIVITY_NOTE_NEWER : r.activity?.etat === "connue" && !r.activity.code ? ACTIVITY_NOTE_NO_CODE : NOTE[st] ?? "";
   /** Bouton de sortie du plein écran (D21) : dans le calque, hors du cadre, au-dessus de lui ; il marche même si le jeu ne
    *  répond plus. Style : `.rb-act-quit` (`rb.css`). */
   const quitButton = doc.createElement("button");
@@ -425,7 +429,7 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
   const srcOf = (c: WebPage): string | null => httpsUrl(rewriteUrl(c.url));
   const wantsCard = (r: Rec): boolean => {
     const c = pageOf(r);
-    return !r.trusted || c.card === true || siteVerdict(c.url) === "refuse" || srcOf(c) === null;
+    return !r.trusted || c.card === true || siteVerdict(c.url) === "refuse" || srcOf(c) === null || notAllowed(r);
   };
 
   /** Confirmation en deux temps du geste de confiance (bloc et page) : « ask » (bande) demande l'avertissement, qui
@@ -497,11 +501,11 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
     }
     else if (c.card === true) items.push({ label: "Afficher la page", icon: "eye", run: () => void deps.replace(r.id, strip(), "garder") });
     else if (overflow) items.push({ label: "Afficher", icon: "eye", run: () => { r.forced = ++tick; render(); } });
-    if (r.trusted && c.card !== true && siteVerdict(c.url) !== "refuse") {
+    if (r.trusted && c.card !== true && siteVerdict(c.url) !== "refuse" && !notAllowed(r)) {
       if (r.frame !== null) items.push({ label: r.active ? "Revenir au tableau" : "Utiliser la page", icon: "pointer", run: () => (r.active ? rest() : activate(r.id)) });
       if (plan !== "carte" || r.frame !== null) items.push({ label: "Afficher la carte", icon: "id-card", run: () => void deps.replace(r.id, { ...c, card: true }, "garder") });
     }
-    const cause = r.trusted ? (c.card === true ? "carte" : siteVerdict(c.url) === "refuse" ? "refuse" : overflow ? "trop" : srcOf(c) === null ? "adresse" : plan === "hors-ligne" ? "hors-ligne" : "") : "recue";
+    const cause = r.trusted ? (c.card === true ? "carte" : siteVerdict(c.url) === "refuse" ? "refuse" : notAllowed(r) ? "interdit" : overflow ? "trop" : srcOf(c) === null ? "adresse" : plan === "hors-ligne" ? "hors-ligne" : "") : "recue";
     return { sig: items.map((i) => i.label).join("|") + (r.active ? "!" : "") + (r.confirming ? "?" : ""), items, cause, ...(warn === undefined ? {} : { warn }) };
   }
 
