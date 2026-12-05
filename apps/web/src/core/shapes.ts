@@ -101,6 +101,10 @@ export function applyMatrix(m: Matrix, x: number, y: number): [number, number] {
   return [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
 }
 
+export const det = (m: Matrix): number => m[0] * m[3] - m[1] * m[2];
+/** Épaisseur d'un trait placé par `m` (points mis en monde) : × √|dét|. */
+export const scaledWidth = (width: number, m: Matrix): number => width * Math.sqrt(Math.abs(det(m)));
+
 /** `m ∘ t` : applique `t` puis `m` (`element::compose` du cœur). */
 export function composeMatrix(m: Matrix, t: Matrix): Matrix {
   return [

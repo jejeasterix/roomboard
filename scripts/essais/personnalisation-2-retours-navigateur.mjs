@@ -490,7 +490,7 @@ async function s3(browser, base, mode, tmp) {
   await useTool(page, mode, "pen");
   const keys = await page.$$eval(`${OPT} [data-option]`, (els) => els.map((e) => e.getAttribute("data-option")));
   lire("S3.sections", keys.join(","));
-  check(keys.join(",") === "strokeColor,strokeWidth,pressure,ink,opacity", "S3.1 : sections Trait, Largeur, Pression, Encre (OH12), Transparence");
+  check(keys.join(",") === "strokeColor,strokeWidth,pressure,ink,straighten,opacity", "S3.1 : sections Trait, Largeur, Pression, Encre (OH12), Formes (OH16), Transparence");
   const segs = await page.$$eval(`${OPT} [data-option="strokeWidth"] [data-option-value]`, (els) => els.map((e) => ({ icon: e.querySelector("svg") !== null, text: (e.textContent ?? "").trim() })));
   lire("S3.largeur", JSON.stringify(segs));
   check(segs.length === 3 && segs.every((x) => x.icon && x.text !== ""), "S3.1 : chaque segment de Largeur a une icône d'épaisseur et un mot");
