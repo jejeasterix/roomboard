@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ARRANGE_HOWS } from "../../core/arrange";
-import { calculatorKey, coverKey, instrumentKey, appShortcut, arrangeKey, cellKey, gridKey, enterAction, rotateKey, editAction, inEditable, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, navKey, nudgeKey, objectKey, orderKey, pageKey, tableKey, toolKey, TOOL_KEYS, objectMenuKey, type KeyLike } from "./keys";
+import { calculatorKey, coverKey, instrumentKey, appShortcut, arrangeKey, cellKey, gridKey, enterAction, rotateKey, editAction, inEditable, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, navKey, nudgeKey, objectKey, orderKey, pageKey, tableKey, toolKey, toShapeKey, TOOL_KEYS, objectMenuKey, type KeyLike } from "./keys";
 
 const k = (key: string, mods: Partial<Omit<KeyLike, "key">> = {}): KeyLike => ({
   key,
@@ -670,5 +670,21 @@ describe("coverKey (OH13, #20, #21)", () => {
     expect(coverKey(kk({ altKey: true, code: "KeyR", isComposing: true }), false)).toBeNull();
     expect(coverKey(kk({ altKey: true, shiftKey: true, code: "KeyR" }), false)).toBeNull();
     expect(coverKey(kk({ altKey: true, ctrlKey: true, code: "KeyR" }), true)).toBeNull();
+  });
+});
+
+describe("toShapeKey (OH16)", () => {
+  it("OH16 toShapeKey : Alt+Maj+F par code (Option+Maj+F macOS) ; jamais sans Alt ou sans Maj, avec Ctrl ou Cmd, en composition, dans un champ", () => {
+    expect(toShapeKey(k("F", { altKey: true, shiftKey: true, code: "KeyF" }))).toBe(true);
+    // Option+Maj+F donne « Ï » sous macOS : la touche est lue par `code`.
+    expect(toShapeKey(k("Ï", { altKey: true, shiftKey: true, code: "KeyF" }))).toBe(true);
+    expect(toShapeKey(k("F", { altKey: true, shiftKey: true, code: "KeyG" }))).toBe(false);
+    expect(toShapeKey(k("F", { shiftKey: true, code: "KeyF" }))).toBe(false);
+    expect(toShapeKey(k("ƒ", { altKey: true, code: "KeyF" }))).toBe(false);
+    expect(toShapeKey(k("F", { altKey: true, shiftKey: true, ctrlKey: true, code: "KeyF" }))).toBe(false);
+    expect(toShapeKey(k("F", { altKey: true, shiftKey: true, metaKey: true, code: "KeyF" }))).toBe(false);
+    expect(toShapeKey(k("F", { altKey: true, shiftKey: true, code: "KeyF", isComposing: true }))).toBe(false);
+    expect(toShapeKey(k("F", { altKey: true, shiftKey: true, code: "KeyF", target: { tagName: "INPUT" } }))).toBe(false);
+    expect(toShapeKey(k("F", { altKey: true, shiftKey: true, code: "KeyF", target: { tagName: "TEXTAREA" } }))).toBe(false);
   });
 });

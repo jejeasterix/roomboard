@@ -7,7 +7,7 @@
 import type { WebIndex } from "../web/web-index";
 import { createImageEdit, type ImageEdit, type ImageEditSession } from "./tools/image-edit";
 import { createFadingInk } from "./fading-ink";
-import { NO_CHANGE, type Bounds, type CellLook, type Change, type Command, type CoreDocument, type CoverCommand, type GridView, type LineBinding, type Matrix, type PageLayout, type PageMode, type ShapeKind, type StrokeStyle } from "../core/api";
+import { NO_CHANGE, type Bounds, type CellLook, type Change, type Command, type CoreDocument, type CoverCommand, type GridView, type LineBinding, type Matrix, type PageLayout, type PageMode, type ShapeKind, type StrokeElement, type StrokeStyle } from "../core/api";
 import { createFrameLoop, type FrameLoopDeps } from "../proto/frame-loop";
 import { fitFor, fitFrame, IDENTITY, panBy as panCamera, screenToWorld, worldToScreen, scrollBounds, scrollTo, zoomAt as zoomCamera, type Camera, type ScrollBounds } from "./camera";
 import type { CloseReason, DrawTool, GestureSink, ToolChoice, ViewSink } from "./input/gesture";
@@ -17,10 +17,11 @@ import { mirrorPlan, planRotateAbout, splitCellGuests, type ArrangeHow, type Arr
 import { cornersOf, vertexAngles, type AngleMark } from "./tools/angles";
 import { hasAxisLines, mirrorMembers } from "./tools/mirror";
 import { stepTarget, wholeUnits } from "../app/layer-list";
-import { arrangeKey, rotateKey, cellKey, nudgeKey, toolKey, editAction, enterAction, inEditable, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, navKey, objectKey, orderKey, pageKey, scrollKey, tableKey, type KeyLike, type LinkDir } from "./input/keys";
+import { arrangeKey, rotateKey, cellKey, nudgeKey, toolKey, editAction, enterAction, inEditable, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, navKey, objectKey, orderKey, pageKey, scrollKey, tableKey, toShapeKey, type KeyLike, type LinkDir } from "./input/keys";
 import { DEFAULT_ITEM_STYLE, mergeItemStyle, type ItemStyle } from "./item-style";
 import { elbowedOf, LINE_HEIGHT_NEUTRAL, opacityOf, type LookPatch } from "../core/look";
 import { penLook } from "./tools/pen";
+import { recognizeStroke, straightenCommands, type Straightened } from "./straighten";
 import { applyMatrix, invertMatrix, isBoxShape, isSegment } from "../core/shapes";
 import { labelPlacement } from "../core/shape-label";
 import { linkedNodeIn } from "./flow-nav";
@@ -161,6 +162,8 @@ export interface EngineState {
   readonly centering?: boolean;
   /** OH47 (#27) : « Garder la figure de départ » allumé. */
   readonly keepOriginal?: boolean;
+  /** OH16 (S4) : la sélection n'a que des traits et au moins un est reconnu (bouton « Convertir en forme »). */
+  readonly toShape?: boolean;
 }
 
 /** OH45 (DA-2) : étape hors document (pose, déplacement, réglage d'un instrument) ; `page` : la page où elle a lieu. */
@@ -456,6 +459,9 @@ export interface Engine {
    *  même rang de la pile, en un lot d'une étape d'annulation ; rend l'id neuf. Null et rien d'écrit si `id` est inconnu,
    *  si `add` vise une autre page ou si le cœur refuse l'ajout. */
   replaceElement(id: string, add: Command): string | null;
+  /** OH16 (S4) : traits choisis reconnus remplacés par leur forme, en une étape, chacun au rang de son trait ; sélection =
+   *  les formes posées ; rend leur nombre. 0 : rien d'écrit, message `NO_SHAPE_MESSAGE` (ou `KEPT_STROKE_MESSAGE`). */
+  convertToShapes(): number;
   /** OH49 (#4) : sorte de solide que pose l'outil Solides (défaut « cube ») ; une sorte inconnue est ignorée. */
   setSolidKind(k: SolidKind): void;
   solidKind(): SolidKind;
@@ -599,6 +605,14 @@ export interface Engine {
 }
 
 /** Stylo par défaut (H1-8, HL3-3). */
+/** OH16 (S4) : « Convertir en forme » sans aucun trait reconnu. */
+export const NO_SHAPE_MESSAGE = "Aucune forme reconnue : le trait reste un trait.";
+/** OH16 (choix T3) : trait reconnu mais laissé tel quel : dans un groupe (il se couperait), logé dans une case ou porteur
+ *  d'un lien (ils se perdraient). */
+export const KEPT_STROKE_MESSAGE = "Trait groupé, logé dans une case ou porteur d'un lien : il reste un trait.";
+/** OH16 (S4) : au-delà de ce nombre d'éléments choisis, « Convertir en forme » ne propose rien. */
+export const MAX_CONVERT = 50;
+
 export const DEFAULT_PEN_STYLE: StrokeStyle = { color: "#000000", width: 4 };
 /** Couleur du pot au démarrage (D16). */
 export const DEFAULT_FILL_COLOR = "#dc2626";
@@ -1159,6 +1173,7 @@ export function createEngine(deps: EngineDeps): Engine {
       ...cellsState(sel),
       ...blocksState(sel),
       keepOriginal,
+      toShape: toShapeOf(sel),
     };
   }
   /** OI68 (T7) : boutons « Renommer », « Mettre dans un cadre », « Retirer du cadre » (D12, D13). */
@@ -1597,6 +1612,73 @@ export function createEngine(deps: EngineDeps): Engine {
       return total ?? NO_CHANGE;
     }, false);
     return change === null ? null : fresh;
+  }
+
+  /** OH16 (S4) : trait choisi reconnu, avec son rang dans la pile de la page lu avant toute commande. */
+  interface Conversion { readonly stroke: StrokeElement; readonly s: Straightened; readonly rank: number }
+  interface Conversions { readonly list: readonly Conversion[]; readonly kept: number }
+  const NO_CONVERSIONS: Conversions = { list: [], kept: 0 };
+  let conversionsCache: { readonly key: string; readonly value: Conversions } | null = null;
+  /** OH16 (S4) : rien si la sélection est vide, dépasse `MAX_CONVERT` ou contient autre chose qu'un trait ; sinon les traits
+   *  reconnus (points en page, aucune taille minimale), sauf ceux d'un groupe, logés dans une case ou porteurs d'un lien,
+   *  comptés à part (`kept`). Mis en cache par version du document, page et sélection. */
+  function conversionsOf(sel: readonly string[]): Conversions {
+    if (sel.length === 0 || sel.length > MAX_CONVERT) return NO_CONVERSIONS;
+    const key = `${doc.version()}|${pageId}|${sel.join(",")}`;
+    if (conversionsCache !== null && conversionsCache.key === key) return conversionsCache.value;
+    const value = computeConversions(sel);
+    conversionsCache = { key, value };
+    return value;
+  }
+  function computeConversions(sel: readonly string[]): Conversions {
+    const views = sel.map((id) => doc.element(id));
+    const strokes: StrokeElement[] = [];
+    for (const v of views) {
+      if (v?.kind !== "stroke") return NO_CONVERSIONS;
+      strokes.push(v);
+    }
+    const order = doc.elementIds(pageId);
+    const list: Conversion[] = [];
+    let kept = 0;
+    for (const v of strokes) {
+      const rank = order.indexOf(v.id);
+      const local = doc.points(v.id);
+      if (rank < 0 || local === null) continue;
+      const pts: number[] = [];
+      for (let i = 0; i + 2 < local.length; i += 3) {
+        const [x, y] = applyMatrix(v.transform, local[i] ?? 0, local[i + 1] ?? 0);
+        pts.push(x, y, local[i + 2] ?? 0);
+      }
+      const s = recognizeStroke(pts, { minPx: 0, zoom: camera.zoom });
+      if (s === null) continue;
+      if (v.group !== undefined || v.cell !== undefined || v.look?.link !== undefined) kept++;
+      else list.push({ stroke: v, s, rank });
+    }
+    return { list, kept };
+  }
+  function toShapeOf(sel: readonly string[]): boolean {
+    return conversionsOf(sel).list.length > 0;
+  }
+  /** OH16 (S4) : un seul lot (`runAll`), une étape ; traits du plus haut au plus bas de la pile, rangs lus avant toute
+   *  commande ; chaque remplacement [AddShape…, Delete, Restack] de `straightenCommands` rend la pile à sa longueur. */
+  function convertToShapes(): number {
+    const sel = selectTool.selection();
+    const { list, kept } = conversionsOf(sel);
+    if (list.length === 0) {
+      if (sel.length > 0) {
+        error = kept > 0 ? KEPT_STROKE_MESSAGE : NO_SHAPE_MESSAGE;
+        emit();
+      }
+      return 0;
+    }
+    const ordered = [...list].sort((a, b) => b.rank - a.rank);
+    const change = runAll(ordered.flatMap((c) => straightenCommands({ id: c.stroke.id, page: pageId, style: c.stroke.style, ...(c.stroke.look === undefined ? {} : { look: c.stroke.look }), rank: c.rank }, c.s)));
+    if (change === null) return 0;
+    const present = new Set(doc.elementIds(pageId));
+    const made = [...new Set(change.ids)].filter((id) => present.has(id));
+    selectTool.setSelection(made);
+    emit();
+    return made.length;
   }
 
   /** Une commande peut être une fonction des ids que l'étape d'avant (qui en rend) vient de créer (OI69 : lien d'une image posée). */
@@ -2405,6 +2487,7 @@ export function createEngine(deps: EngineDeps): Engine {
     run,
     runAll,
     replaceElement,
+    convertToShapes,
     selectionKeepOut() {
       const sel = selectTool.selection();
       if (sel.length === 0) return [];
@@ -2689,6 +2772,12 @@ export function createEngine(deps: EngineDeps): Engine {
       const edit = editAction(e);
       const action = keyAction(e);
       const imageBusy = imageEdit !== null && imageEdit.mode() !== "idle";
+      // OH16 (S4) : Alt+Maj+F convertit en forme les traits choisis ; pris seulement avec une sélection (sinon la touche passe).
+      if (toShapeKey(e) && lineEditor === null && !imageBusy && textTool.editing() === null) {
+        if (selectTool.selection().length === 0) return false;
+        convertToShapes();
+        return true;
+      }
       if (!imageBusy && textTool.editing() === null && selectTool.selection().length > 0) {
         // Fusion OG12 × OG23 : Alt+Maj+flèche est à la fois l'objet relié d'OG12 (`linkedKey`) et Aligner d'OG23
         // (`arrangeKey`). Le geste contextuel d'OG12 prime dans son contexte : pendant une séance « Modifier les points »

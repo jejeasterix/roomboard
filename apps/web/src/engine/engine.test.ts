@@ -248,7 +248,7 @@ describe("createEngine", () => {
     const ALT_SHIFT_F = key("Ï", { altKey: true, shiftKey: true, code: "KeyF" });
     function convertSetup() {
       const doc = realCore.blank();
-      const engine = createEngine({ doc, renderer: new FakeRenderer(), frames: new Frames(), tools: { pen: createPenTool, eraser: (ctx) => createEraserTool(ctx) } });
+      const engine = createEngine({ doc, renderer: new FakeRenderer(), frames: new Frames(), tools: { pen: createPenTool, eraser: (ctx) => createEraserTool(ctx), select: (ctx) => createSelectTool(ctx) } });
       engine.resize(1280, 720, 1);
       const page = engine.state().page;
       const trait = (id: string, dx = 0): string => {
@@ -315,8 +315,8 @@ describe("createEngine", () => {
       expect(shape.shape.shape).toBe("rect");
       const b = doc.bounds([shape.id]);
       if (b === null) throw new Error("boîte absente");
-      expect(Math.abs((b.maxX - b.minX) - (b.maxY - b.minY))).toBeLessThan(1);
-      expect(engine.selection()).toEqual([shape.id]);
+      expect(Math.abs((b.x1 - b.x0) - (b.y1 - b.y0))).toBeLessThan(1);
+      expect(engine.state().selection).toEqual([shape.id]);
     });
 
     // Choix T3 : un trait d'un groupe, logé dans une case ou porteur d'un lien reste tel quel (le groupe se couperait, la
