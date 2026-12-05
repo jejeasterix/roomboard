@@ -206,5 +206,54 @@ fi
 grep -q 'regle_charge_e2e_refuser_verrou_herite' scripts/verifier.sh || ko "verifier.sh n'appelle pas regle_charge_e2e_refuser_verrou_herite"
 [ "$(grep -n 'regle_charge_e2e_refuser_verrou_herite' scripts/verifier.sh | head -1 | cut -d: -f1)" -lt "$(grep -n '^\(muet \)\?regle_de_charge$' scripts/verifier.sh | cut -d: -f1)" ] || ko "le refus du verrou hérité doit précéder regle_de_charge"
 grep -qF '[ "$E2E" != 1 ] || regle_charge_e2e_refuser_verrou_herite || exit 4' scripts/verifier.sh || ko "le refus du verrou hérité doit être conditionné à --e2e"
+# OJ48 : l'e2e couverte par la CI de la PR (scripts/ci-couvre-e2e.mjs). Un `node` et un `gh` simulés dans PATH ; le bloc est pris tel quel dans verifier.sh.
+grep -q -- '--e2e-complet' scripts/verifier.sh || ko "verifier.sh ne déclare pas --e2e-complet"
+# La liste des essais que la CI saute est celle de ci.yml : ROOMBOARD_E2E_SAUTER, plus les trois essais de durée (ROOMBOARD_SANS_ESSAIS_TEMPS).
+liste=$(sed -n 's/^E2E_SAUTES_PAR_CI="\(.*\)"$/\1/p' scripts/verifier.sh)
+saute_ci=$(sed -n 's/^ *ROOMBOARD_E2E_SAUTER: "\(.*\)"$/\1/p' .github/workflows/ci.yml)
+mesures=$(grep -o 'essai_mesure scripts/essais/[^ ]*\.mjs' scripts/verifier.sh | sed 's|.*/||')
+attendu=$(printf '%s\n' $saute_ci $mesures | sort | tr '\n' ' ')
+obtenu=$(printf '%s\n' $liste | sort | tr '\n' ' ')
+{ [ -n "$saute_ci" ] && [ -n "$mesures" ] && [ "$attendu" = "$obtenu" ]; } || ko "E2E_SAUTES_PAR_CI ($obtenu) n'est pas la liste de ci.yml et des essai_mesure ($attendu)"
+t=$(mktemp -d)
+bloc_ci=$(sed -n '/^E2E_SAUTES_PAR_CI=/,/^fi$/p' scripts/verifier.sh)
+mkdir -p "$t/bin"
+printf '#!/usr/bin/env bash\necho "$*" >> "%s/appels"\nif [ -f "%s/couverte" ]; then echo "PR #7, run 42 https://gh/run/42 (tête abcd contient main ef01)"; exit 0; fi\nif [ -f "%s/vide" ]; then exit 0; fi\necho "main a bougé"; exit 1\n' "$t" "$t" "$t" > "$t/bin/node"
+printf '#!/usr/bin/env bash\nexit 0\n' > "$t/bin/gh"
+chmod +x "$t/bin/node" "$t/bin/gh"
+# $1 : variables posées avant le bloc ; rend les lignes dites, puis « SEULS=… COUVERTE=… ».
+joue_bloc() { env -u ROOMBOARD_E2E_SEULS -u GITHUB_ACTIONS -u ROOMBOARD_HORS_VM -u ROOMBOARD_E2E_COMPLET PATH="$t/bin:$PATH" bash -c "$1"'; E2E_COMPLET=${E2E_COMPLET:-0}; '"$bloc_ci"'; echo "SEULS=[$ROOMBOARD_E2E_SEULS] COUVERTE=[$E2E_COUVERTE_PAR]"' 2>&1; }
+: > "$t/appels"; touch "$t/couverte"
+out=$(joue_bloc 'E2E=1')
+echo "$out" | grep -q "e2e couverte par la CI de PR #7, run 42" && echo "$out" | grep -q "SEULS=\[$liste\] COUVERTE=\[PR #7, run 42 https://gh/run/42 (tête abcd contient main ef01)\]" || ko "CI prouvée : l'e2e n'est pas réduite aux essais sautés par la CI : $out"
+[ -s "$t/appels" ] || ko "CI prouvée : ci-couvre-e2e.mjs n'a pas été appelé"
+rm "$t/couverte"
+out=$(joue_bloc 'E2E=1')
+echo "$out" | grep -q 'e2e complet joué ici (CI non prouvée : main a bougé)' && echo "$out" | grep -q 'SEULS=\[\] COUVERTE=\[\]' || ko "CI non prouvée : l'e2e n'est pas jouée en entier, ou le refus n'est pas dit : $out"
+touch "$t/couverte"
+# Jamais de réduction : --e2e-complet, essais choisis, machine de GitHub, sans --e2e. Le script n'est alors même pas appelé.
+for cas in 'E2E=1; E2E_COMPLET=1' 'E2E=1; ROOMBOARD_E2E_SEULS="x.mjs"' 'E2E=1; GITHUB_ACTIONS=true' 'E2E=1; ROOMBOARD_HORS_VM=1' 'E2E=0'; do
+  : > "$t/appels"
+  out=$(joue_bloc "$cas")
+  [ ! -s "$t/appels" ] && echo "$out" | grep -q 'COUVERTE=\[\]' && ! echo "$out" | grep -q 'couverte par la CI' || ko "ne devait pas passer par la CI ($cas) : $out"
+done
+out=$(joue_bloc 'E2E=1; ROOMBOARD_E2E_SEULS="x.mjs"')
+echo "$out" | grep -q 'SEULS=\[x.mjs\]' || ko "ROOMBOARD_E2E_SEULS posé est écrasé : $out"
+out=$(env -u ROOMBOARD_E2E_SEULS -u GITHUB_ACTIONS -u ROOMBOARD_HORS_VM ROOMBOARD_E2E_COMPLET=1 PATH="$t/bin:$PATH" bash -c 'E2E=1; E2E_COMPLET=${ROOMBOARD_E2E_COMPLET:-0}; '"$bloc_ci"'; echo "SEULS=[$ROOMBOARD_E2E_SEULS]"' 2>&1)
+echo "$out" | grep -q 'SEULS=\[\]' || ko "ROOMBOARD_E2E_COMPLET=1 n'écarte pas la CI : $out"
+# Code 0 mais sortie vide ou sans « run <numéro> » (script lancé par un lien, par exemple) : jamais couverte.
+rm -f "$t/couverte"; touch "$t/vide"
+out=$(joue_bloc 'E2E=1')
+echo "$out" | grep -q 'e2e complet joué ici (CI non prouvée : sortie vide)' && echo "$out" | grep -q 'SEULS=\[\] COUVERTE=\[\]' || ko "sortie vide d'un script à code 0 : prise pour une preuve : $out"
+rm -f "$t/vide"
+# node ou gh absent : tout est joué, sans erreur. Le faux node dirait « couverte » : c'est l'absence de gh qui doit tout rejouer (PATH sans dossier système : gh peut y être installé).
+: > "$t/appels"; rm -f "$t/bin/gh"; touch "$t/couverte"
+out=$(env -u ROOMBOARD_E2E_SEULS -u GITHUB_ACTIONS -u ROOMBOARD_HORS_VM PATH="$t/bin" /bin/bash -c 'E2E=1; E2E_COMPLET=0; '"$bloc_ci"'; echo "SEULS=[$ROOMBOARD_E2E_SEULS]"' 2>&1)
+echo "$out" | grep -q 'SEULS=\[\]' || ko "gh absent : l'e2e n'est pas jouée en entier : $out"
+# Le verdict final cite le run.
+grep -q 'e2e OK${E2E_COUVERTE_PAR:+ : couverte par la CI de $E2E_COUVERTE_PAR' scripts/verifier.sh || ko "le message final « e2e OK » ne cite pas le run de la CI"
+# Aucun seuil ni essai de durée affaibli : ils restent derrière essai_mesure, et la règle de charge garde son code 3.
+grep -q 'NON CONCLUANT (code 3)' scripts/verifier.sh || ko "NON CONCLUANT (code 3) a disparu"
+rm -rf "$t"
 [ "$fail" -eq 0 ] && echo "verifier-e2e.test.sh : OK"
 exit "$fail"
