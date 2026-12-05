@@ -1262,3 +1262,44 @@ describe("OH49 OptionsPanel : vignettes des solides", () => {
     for (const k of SOLID_KINDS) expect(container.querySelectorAll(`[data-solid-kind="${k}"] [stroke-dasharray]`)).toHaveLength(solidOutline(k).dashed.length);
   });
 });
+
+describe("OptionsPanel : écrire plus vite (OH16)", () => {
+  it("OH16 : Stylo : case « Redresser les formes », Espace la coche (setItemStyle straighten vrai)", () => {
+    const { container, calls } = mount({ tool: "pen", selection: [] });
+    const box = container.querySelector('[data-option="straighten"] input[type="checkbox"][data-option-value="straighten"]') as HTMLInputElement;
+    expect(box).not.toBeNull();
+    expect(box.checked).toBe(false);
+    expect(box.closest("label")!.textContent).toContain("Redresser les formes");
+    // Espace sur une case native : le navigateur déclenche un clic ; happy-dom : clic équivalent.
+    fireEvent.keyDown(box, { key: " " });
+    fireEvent.click(box);
+    expect(calls).toContainEqual({ straighten: true });
+  });
+  it("OH16 : outil Note : quatre pastilles Jaune, Rose, Vert, Bleu ; flèche droite choisit Rose (noteColor rose)", () => {
+    const { container, calls } = mount({ tool: "sticky-note", selection: [] });
+    const sec = container.querySelector('[data-option="noteColor"]')!;
+    const pills = [...sec.querySelectorAll("[data-option-value]")];
+    expect(pills.map((p) => p.textContent?.trim())).toEqual(["Jaune", "Rose", "Vert", "Bleu"]);
+    expect(pills[0]!.getAttribute("aria-checked")).toBe("true");
+    fireEvent.keyDown(pills[0]!, { key: "ArrowRight" });
+    expect(calls).toContainEqual({ noteColor: "rose" });
+  });
+  const noteEl = (id: string, fill: string, ink: string): ElementView =>
+    ({ id, kind: "shape", style: { color: ink, width: 2 }, shape: { shape: "rect", w: 10, h: 10, fill } }) as unknown as ElementView;
+  it("OH16 : note choisie (Sélection) : quatre pastilles, Rose cochée, ni Arrière-plan ni Remplissage ; choisir Bleu écrit noteColor bleu", () => {
+    const { container, calls } = mount({ tool: "select", selection: [noteEl("n", "#fecdd3", "#881337")] });
+    const sec = container.querySelector('[data-option="noteColor"]')!;
+    const pills = [...sec.querySelectorAll("[data-option-value]")];
+    expect(pills.map((p) => p.textContent?.trim())).toEqual(["Jaune", "Rose", "Vert", "Bleu"]);
+    expect(pills.map((p) => p.getAttribute("aria-checked"))).toEqual(["false", "true", "false", "false"]);
+    expect(container.querySelector('[data-option="background"]')).toBeNull();
+    expect(container.querySelector('[data-option="fillStyle"]')).toBeNull();
+    fireEvent.click(pills[3]!);
+    expect(calls).toContainEqual({ noteColor: "bleu" });
+  });
+  it("OH16 : deux notes de teintes différentes : aucune pastille cochée", () => {
+    const { container } = mount({ tool: "select", selection: [noteEl("a", "#fecdd3", "#881337"), noteEl("b", "#bbf7d0", "#14532d")] });
+    const pills = [...container.querySelectorAll('[data-option="noteColor"] [data-option-value]')];
+    expect(pills.map((p) => p.getAttribute("aria-checked"))).toEqual(["false", "false", "false", "false"]);
+  });
+});

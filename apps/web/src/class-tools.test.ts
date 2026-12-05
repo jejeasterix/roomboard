@@ -7,9 +7,9 @@ import { ACTION_ICONS, ICONS, TOOL_ICONS } from "./ui/icons";
 const items = (tab: "classe" | "maths") => classToolsOf(tab).map((c) => c.item);
 
 describe("registre des outils de classe (OH12, DA-1)", () => {
-  it("quatorze outils, dans l'ordre de la planche (OH14 : le temps après Présenter ; OH13 : Rideau, Projecteur, Loupe à la suite ; OH15 : Dés, Tirage au sort ; OI69 : Page web, Bloc de code ; OI68 : Cadre en fin)", () => {
-    expect(items("classe").map((i) => i.id)).toEqual(["laser", "ephemeral-pen", "present", "timer", "stopwatch", "clock", "curtain", "spotlight", "magnifier", "dice", "name-draw", "web-page", "code-block", "frame"]);
-    expect(items("classe").map((i) => i.label)).toEqual(["Pointeur laser", "Stylo éphémère", "Présenter", "Minuteur", "Chronomètre", "Horloge", "Rideau", "Projecteur", "Loupe", "Dés", "Tirage au sort", "Page web", "Bloc de code", "Cadre"]);
+  it("quinze outils, dans l'ordre de la planche (OH14 : le temps après Présenter ; OH13 : Rideau, Projecteur, Loupe à la suite ; OH15 : Dés, Tirage au sort ; OI69 : Page web, Bloc de code ; OH16 : Note avant le Cadre ; OI68 : Cadre en fin)", () => {
+    expect(items("classe").map((i) => i.id)).toEqual(["laser", "ephemeral-pen", "present", "timer", "stopwatch", "clock", "curtain", "spotlight", "magnifier", "dice", "name-draw", "web-page", "code-block", "sticky-note", "frame"]);
+    expect(items("classe").map((i) => i.label)).toEqual(["Pointeur laser", "Stylo éphémère", "Présenter", "Minuteur", "Chronomètre", "Horloge", "Rideau", "Projecteur", "Loupe", "Dés", "Tirage au sort", "Page web", "Bloc de code", "Note", "Cadre"]);
     expect(CLASS_TOOLS.find((c) => c.item.id === "ephemeral-pen")?.hint).toBe("l'encre qui s'efface seule");
   });
   it("OH14 : Minuteur, Chronomètre, Horloge ouvrent la même fenêtre sur leur onglet", () => {
@@ -55,11 +55,22 @@ describe("OI68 : le Cadre dans les outils de classe", () => {
   it("OI68 le Cadre est la dernière vignette de l'onglet Classe ; aucune vignette d'avant ne change de place", () => {
     const ids = items("classe").map((i) => i.id);
     expect(ids.at(-1)).toBe("frame");
-    expect(ids.filter((id) => id !== "frame")).toEqual(["laser", "ephemeral-pen", "present", "timer", "stopwatch", "clock", "curtain", "spotlight", "magnifier", "dice", "name-draw", "web-page", "code-block"]);
+    expect(ids.filter((id) => id !== "frame")).toEqual(["laser", "ephemeral-pen", "present", "timer", "stopwatch", "clock", "curtain", "spotlight", "magnifier", "dice", "name-draw", "web-page", "code-block", "sticky-note"]);
     expect(ids[3]).toBe("timer");
     expect(ids.indexOf("name-draw")).toBe(10);
     expect(items("classe").at(-1)).toMatchObject({ kind: "tool", tool: "frame", label: "Cadre" });
     expect(items("maths").some((i) => i.id === "frame")).toBe(false);
+  });
+});
+
+describe("OH16 : la Note dans les outils de classe", () => {
+  it("OH16 : Note juste avant le Cadre, quinze vignettes, aucune vignette d'avant ne bouge", () => {
+    const ids = items("classe").map((i) => i.id);
+    expect(ids).toHaveLength(15);
+    expect(ids.slice(-2)).toEqual(["sticky-note", "frame"]);
+    expect(ids.slice(0, 13)).toEqual(["laser", "ephemeral-pen", "present", "timer", "stopwatch", "clock", "curtain", "spotlight", "magnifier", "dice", "name-draw", "web-page", "code-block"]);
+    expect(items("classe").at(-2)).toMatchObject({ kind: "tool", tool: "sticky-note", label: "Note" });
+    expect(items("maths").some((i) => i.id === "sticky-note")).toBe(false);
   });
 });
 

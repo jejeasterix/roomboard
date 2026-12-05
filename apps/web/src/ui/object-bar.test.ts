@@ -8,7 +8,7 @@ const shown = (v: ToolbarView): string[] => OBJECT_ACTIONS.filter((a) => objectA
 
 describe("actions de la barre d'objet (OG41, D19)", () => {
   it("ordre : principales puis « … » (Premier plan, Arrière-plan, Exporter la sélection)", () => {
-    expect(OBJECT_ACTIONS.filter((a) => !a.more).map((a) => a.id)).toEqual(["duplicate", "copy", "paste", "group", "ungroup", "frame-unwrap", "frame-rename", "frame-present", "image", "open-page", "web-card-image", "edit-block", "edit-activity", "mirror", "hide", "hide-cells", "show-cells", "break-blocks", "group-blocks", "angles", "rotation-center", "keep-original", "delete"]);
+    expect(OBJECT_ACTIONS.filter((a) => !a.more).map((a) => a.id)).toEqual(["duplicate", "copy", "paste", "group", "ungroup", "frame-unwrap", "frame-rename", "frame-present", "image", "open-page", "web-card-image", "edit-block", "edit-activity", "mirror", "hide", "hide-cells", "show-cells", "break-blocks", "group-blocks", "angles", "rotation-center", "keep-original", "to-shape", "delete"]);
     expect(OBJECT_ACTIONS.filter((a) => a.more).map((a) => a.label)).toEqual(["Mettre dans un cadre", "Premier plan", "Arrière-plan", "Exporter la sélection", "Reconnaître le texte", "Cacher l'image d'origine", "Retirer le centre"]);
   });
   it("OH48 : « Casser » et « Faire une dizaine » ont chacun leur icône, distincte de Grouper et Dégrouper", () => {
@@ -40,7 +40,7 @@ describe("actions de la barre d'objet (OG41, D19)", () => {
   it("routes : sélection, runAction des calques, panneau d'image", () => {
     const host = { selection: vi.fn(), runAction: vi.fn(), imagePanel: vi.fn() } as unknown as ToolbarHost;
     for (const a of OBJECT_ACTIONS) playObjectAction(a.id, host);
-    expect((host.selection as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[0])).toEqual(["duplicate", "copy", "paste", "group", "ungroup", "open-page", "web-card-image", "edit-block", "edit-activity", "mirror", "hide", "hide-cells", "show-cells", "break-blocks", "group-blocks", "angles", "rotation-center", "keep-original", "delete", "export", "remove-center"]);
+    expect((host.selection as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[0])).toEqual(["duplicate", "copy", "paste", "group", "ungroup", "open-page", "web-card-image", "edit-block", "edit-activity", "mirror", "hide", "hide-cells", "show-cells", "break-blocks", "group-blocks", "angles", "rotation-center", "keep-original", "to-shape", "delete", "export", "remove-center"]);
     expect((host.runAction as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[0])).toEqual(["frame-wrap", "frame-unwrap", "frame-rename", "frame-present", "layer-front", "layer-back"]);
     expect(host.imagePanel).toHaveBeenCalledTimes(1);
   });
@@ -65,7 +65,7 @@ describe("OH48 barre de l'élément : cases ombrées", () => {
 describe("OH47 barre de l'élément : angles, centre de rotation", () => {
   const by = (id: string) => OBJECT_ACTIONS.find((a) => a.id === id)!;
   it("OH47 ordre : … Symétrique, Cacher, Angles, Centre de rotation, Garder la figure de départ, Supprimer ; « Retirer le centre » dans « … »", () => {
-    expect(OBJECT_ACTIONS.filter((a) => !a.more).map((a) => a.label).slice(13)).toEqual(["Symétrique", "Cacher", "Tout cacher", "Tout montrer", "Casser", "Faire une dizaine", "Angles", "Centre de rotation", "Garder la figure de départ", "Supprimer"]);
+    expect(OBJECT_ACTIONS.filter((a) => !a.more).map((a) => a.label).slice(13)).toEqual(["Symétrique", "Cacher", "Tout cacher", "Tout montrer", "Casser", "Faire une dizaine", "Angles", "Centre de rotation", "Garder la figure de départ", "Convertir en forme", "Supprimer"]);
     expect(OBJECT_ACTIONS.filter((a) => a.more).map((a) => a.id).at(-1)).toBe("remove-center");
     expect([by("angles").icon, by("rotation-center").icon, by("keep-original").icon]).toEqual(["protractor", "locate-fixed", "copy-check"]);
   });
@@ -211,5 +211,20 @@ describe("OI77 (D16) : Cacher / Montrer l'image d'origine", () => {
     const toggleSourceCover = vi.fn();
     playObjectAction("source-cover", { toggleSourceCover } as never);
     expect(toggleSourceCover).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("OH16 barre de l'élément : Convertir en forme", () => {
+  it("OH16 : « Convertir en forme » montré seulement si toShape ; icône shapes ; joue selection(\"to-shape\")", () => {
+    const action = OBJECT_ACTIONS.find((a) => a.id === "to-shape");
+    expect(action).toMatchObject({ label: "Convertir en forme", icon: "shapes", more: false });
+    expect(shown(base)).not.toContain("to-shape");
+    expect(shown({ ...base, toShape: false })).not.toContain("to-shape");
+    expect(shown({ ...base, toShape: true })).toContain("to-shape");
+    expect(shown({ ...base, selection: [], toShape: true })).not.toContain("to-shape");
+    const host = { selection: vi.fn(), runAction: vi.fn(), imagePanel: vi.fn() } as unknown as ToolbarHost;
+    playObjectAction("to-shape", host);
+    expect((host.selection as ReturnType<typeof vi.fn>).mock.calls).toEqual([["to-shape"]]);
+    expect((host.runAction as ReturnType<typeof vi.fn>).mock.calls).toEqual([]);
   });
 });

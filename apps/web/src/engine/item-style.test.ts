@@ -17,7 +17,7 @@ describe("item-style", () => {
     expect(mergeItemStyle(DEFAULT_ITEM_STYLE, { opacity: 40 }).opacity).toBe(40);
   });
   it("défaut : Architecte, Droits, plein, opaque", () => {
-    expect(DEFAULT_ITEM_STYLE).toEqual({ color: "#000000", width: 4, background: null, strokeStyle: "solid", roughness: 0, roundness: "sharp", opacity: 100, fillStyle: "solid", startArrowhead: "none", endArrowhead: "arrow", textAlign: "left", lineHeight: 1.25, spaceAfter: 0, font: "default", fontSize: 36, variability: "variable", arrowType: "sharp", arrowBinding: true, inkFade: "off" });
+    expect(DEFAULT_ITEM_STYLE).toEqual({ color: "#000000", width: 4, background: null, strokeStyle: "solid", roughness: 0, roundness: "sharp", opacity: 100, fillStyle: "solid", startArrowhead: "none", endArrowhead: "arrow", textAlign: "left", lineHeight: 1.25, spaceAfter: 0, font: "default", fontSize: 36, variability: "variable", arrowType: "sharp", arrowBinding: true, inkFade: "off", straighten: false, noteColor: "jaune" });
   });
   it("parseItemStyle : couleur invalide refusée (color, background)", () => {
     expect(parseItemStyle(JSON.stringify({ ...DEFAULT_ITEM_STYLE, color: "red" }))?.color).toBe("red"); // nom CSS valide
@@ -32,6 +32,18 @@ describe("item-style", () => {
   });
   it("parseItemStyle : seul un objet simple est lu (tableau, null, scalaire : null)", () => {
     for (const raw of ["[]", "[1]", "null", "3", "\"x\"", "true"]) expect(parseItemStyle(raw)).toBeNull();
+  });
+});
+
+describe("style courant : redresser et couleur de note (OH16)", () => {
+  it("OH16 : straighten faux et noteColor jaune par défaut ; un style gardé ancien se relit ; valeur invalide refusée", () => {
+    const old = parseItemStyle(JSON.stringify({ color: "#000000" }));
+    expect(old?.straighten).toBe(false);
+    expect(old?.noteColor).toBe("jaune");
+    expect(parseItemStyle('{"noteColor":"violet"}')).toBeNull();
+    expect(parseItemStyle('{"straighten":"oui"}')).toBeNull();
+    expect(parseItemStyle('{"straighten":true,"noteColor":"bleu"}')?.noteColor).toBe("bleu");
+    expect(mergeItemStyle(DEFAULT_ITEM_STYLE, { straighten: true }).straighten).toBe(true);
   });
 });
 

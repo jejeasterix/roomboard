@@ -1,6 +1,7 @@
 // OG11 (déc. 23) : style courant commun à tous les outils (currentItem* d'Excalidraw), gardé sur l'appareil.
 import { ARROWHEADS, FILL_STYLES, LINE_HEIGHT_MAX, LINE_HEIGHT_MIN, LINE_HEIGHT_NEUTRAL, SPACE_MAX, STROKE_STYLES, type Arrowhead, type FillKind, type Roughness, type Roundness, type StrokeKind, type TextAlign } from "../core/look";
 import { validColor } from "../core/rich-text";
+import { NOTE_COLORS, type NoteColorId } from "../core/shape-label";
 
 export type ArrowType = "sharp" | "round" | "elbow";
 export type InkFade = "off" | "3" | "10" | "30" | "next";
@@ -31,11 +32,15 @@ export interface ItemStyle {
   readonly arrowBinding: boolean;
   /** OH12 (#5, #22) : stylo éphémère ; « off » : l'encre reste. Gardé sur l'appareil avec le style courant. */
   readonly inkFade: InkFade;
+  /** OH16 (D1) : « Redresser les formes » : un trait du Stylo reconnu devient sa forme au relâché ; éteint par défaut. */
+  readonly straighten: boolean;
+  /** OH16 : couleur de la prochaine note. */
+  readonly noteColor: NoteColorId;
 }
 export const DEFAULT_ITEM_STYLE: ItemStyle = Object.freeze({
   color: "#000000", width: 4, background: null, strokeStyle: "solid", roughness: 0, roundness: "sharp", opacity: 100,
   fillStyle: "solid", startArrowhead: "none", endArrowhead: "arrow", textAlign: "left", lineHeight: LINE_HEIGHT_NEUTRAL, spaceAfter: 0, font: "default", fontSize: 36, variability: "variable", arrowType: "sharp", arrowBinding: true,
-  inkFade: "off",
+  inkFade: "off", straighten: false, noteColor: "jaune",
 });
 const KINDS: readonly string[] = ["solid", ...STROKE_STYLES];
 const ok: { readonly [K in keyof ItemStyle]: (v: unknown) => boolean } = {
@@ -58,6 +63,8 @@ const ok: { readonly [K in keyof ItemStyle]: (v: unknown) => boolean } = {
   arrowType: (v) => v === "sharp" || v === "round" || v === "elbow",
   arrowBinding: (v) => typeof v === "boolean",
   inkFade: (v) => v === "off" || v === "3" || v === "10" || v === "30" || v === "next",
+  straighten: (v) => typeof v === "boolean",
+  noteColor: (v) => NOTE_COLORS.some((c) => c.id === v),
 };
 const KEYS = Object.keys(ok) as (keyof ItemStyle)[];
 

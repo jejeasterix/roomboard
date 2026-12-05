@@ -31,6 +31,8 @@ export const SHORTCUTS: readonly Shortcut[] = Object.freeze([
   s("paste", "Édition", "Coller", "Ctrl+V"),
   s("group", "Édition", "Grouper", "Ctrl+G"),
   s("ungroup", "Édition", "Dégrouper", "Ctrl+Maj+G"),
+  // OH16 (S4) : traits choisis convertis en forme ; lue par `toShapeKey` (moteur).
+  s("to-shape", "Édition", "Convertir en forme", "Alt+Maj+F"),
   s("duplicate", "Édition", "Dupliquer", "Ctrl+D"),
   s("delete", "Édition", "Supprimer", "Suppr"),
   s("escape", "Édition", "Désélectionner", "Échap"),
@@ -124,6 +126,8 @@ export const SHORTCUTS: readonly Shortcut[] = Object.freeze([
   s("tool-polygon", "Outils", "Polygone", "F"),
   // OH48 (#10) : X, lettre seule hors champ (`toolKey`).
   s("tool-times-table", "Outils", "Table de multiplication", "X"),
+  // OH16 : la Note ; Maj+N lue par `noteKey`, puis Entrée pose une note au centre, Échap termine.
+  s("tool-sticky-note", "Outils", "Note", "Maj+N"),
   // OH13 (#20, #21) : rideau, projecteur, loupe ; lettres par `code` (`coverKey`) ; Ctrl+Maj+R dans l'application seulement.
   s("curtain", "Outils", "Rideau", "Alt+R, Ctrl+Maj+R dans l'application"),
   s("spotlight", "Outils", "Projecteur", "Alt+P"),
@@ -354,6 +358,17 @@ export const FRAME_GESTURES: readonly GridGesture[] = Object.freeze([
   { id: "frame-wrap", label: "Mettre dans un cadre", touch: "Choisir les éléments, puis « … » de la barre de l'élément, « Mettre dans un cadre »", keys: "Maj+F10, Tab jusqu'à « … », Entrée, puis « Mettre dans un cadre », Entrée" },
   { id: "frame-unwrap", label: "Retirer du cadre", touch: "Choisir les éléments, puis « Retirer du cadre » dans la barre de l'élément", keys: "Maj+F10, la barre de l'élément au clavier (Tab), Entrée" },
   { id: "frame-present", label: "Présenter les cadres", touch: "Choisir un cadre, puis dans la barre du cadre, « Présenter les cadres » ; ensuite glisser vers la gauche ou la droite pour changer de diapo", keys: "Ctrl+Maj+Entrée, F5" },
+]);
+
+/** OH16 : gestes de la Note et des formes, doigt puis clavier ; même forme que `GRID_GESTURES`. Hors de `SHORTCUTS` : Maj+N
+ *  et Alt+Maj+F y ont déjà leur ligne, les autres touches n'agissent que dans l'outil ou son panneau. */
+export const WRITE_GESTURES: readonly GridGesture[] = Object.freeze([
+  { id: "note-tap", label: "Note", touch: "Outils de classe, onglet Classe, « Note », puis toucher la page", keys: "Maj+N, puis Entrée pose une note au centre" },
+  { id: "note-drag", label: "Note à la taille voulue", touch: "Glisser un cadre", keys: "Maj+N puis Entrée pose une note de taille fixe, Échap termine ; la taille se règle au doigt ou à la souris par les poignées" },
+  { id: "note-key", label: "Écrire dans la note", touch: "Toucher deux fois la note, puis écrire", keys: "Entrée sur la note choisie" },
+  { id: "note-color", label: "Couleur de la note", touch: "Panneau de l'outil, une pastille", keys: "Tab jusqu'au panneau, puis flèches" },
+  { id: "straighten", label: "Redresser les formes", touch: "Stylo, cocher « Redresser les formes », puis tracer", keys: "P, Tab jusqu'au panneau, Espace" },
+  { id: "to-shape", label: "Convertir en forme", touch: "Choisir le trait, « Convertir en forme » dans la barre de l'élément", keys: "Alt+Maj+F" },
 ]);
 
 /** OI82 (DA-11) : gestes et touches des activités (Quiz, Vrai ou faux, Cartes à retourner), doigt puis clavier ; même forme que
