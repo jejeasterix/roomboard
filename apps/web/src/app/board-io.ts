@@ -14,7 +14,7 @@ import { labelMatrix, labelPlacement, labelSizeOf } from "../core/shape-label";
 import { layoutRich, measureOrFallback, richBoxHeight } from "../engine/text-layout";
 import { insetBottom, TABLE_LINE_WIDTH, TABLE_PADDING } from "../engine/table-geom";
 import { colorAt, encodeGradient, gradientFrame, toUnit } from "../core/gradient";
-import { applyMatrix, composeMatrix, flattenPath, isSegment, lineGeomOf, linePath, MAX_INNER_POINTS } from "../core/shapes";
+import { applyMatrix, composeMatrix, det, flattenPath, isSegment, lineGeomOf, linePath, MAX_INNER_POINTS, scaledWidth } from "../core/shapes";
 import { encodeBoardList, type BoardListData, type BoardListPage, type BoardObject } from "../platform/board-list";
 import { normalBoardPath, type BoardDialect, type BoardPart, type BoardReadOptions, type BoardSourceFormat } from "../platform/board-reader";
 import type { ImageKind } from "../platform/image-decode";
@@ -75,9 +75,6 @@ export function mediaOf(media: ReadonlyMap<string, Blob>, path: string): Blob | 
 
 const finite = (...v: number[]): boolean => v.every((x) => Number.isFinite(x));
 const positive = (x: number): boolean => Number.isFinite(x) && x > 0;
-const det = (m: Matrix): number => m[0] * m[3] - m[1] * m[2];
-/** Épaisseur d'un trait placé par `m` (points mis en monde) : × √|dét|. */
-const scaledWidth = (width: number, m: Matrix): number => width * Math.sqrt(Math.abs(det(m)));
 /** Matrice que le cœur accepte (`valid_matrix` : six nombres finis, |dét| ≥ 1e-12). */
 const validMatrix = (m: Matrix): boolean => finite(...m) && Math.abs(det(m)) >= 1e-12;
 const isIdentity = (m: Matrix): boolean => m[0] === 1 && m[1] === 0 && m[2] === 0 && m[3] === 1 && m[4] === 0 && m[5] === 0;
