@@ -22,6 +22,7 @@ import { createIslandMotion, type IslandMotion } from "./island-motion";
 import { objectKey, type KeyLike } from "../engine/input/keys";
 import { ColorPicker } from "./ColorPicker";
 import { FrameNamePopover } from "./FrameNamePopover";
+import type { NoteColorId } from "../core/shape-label";
 import { LinkPopover } from "./LinkPopover";
 import { buttonShortcut } from "./shortcuts";
 import type { ArrangeHow } from "../core/arrange";
@@ -101,6 +102,8 @@ const LABEL: Readonly<Record<OptionKey, string>> = {
   strokeWidth: "Largeur du contour",
   pressure: "Pression",
   ink: "Encre",
+  straighten: "Formes",
+  noteColor: "Couleur de la note",
   tableObjects: "Éléments",
   tableAlign: "Alignement",
   tableBorder: "Bordures",
@@ -172,6 +175,7 @@ const ARROW_TYPES: readonly RadioOption<ArrowType>[] = [
   { value: "elbow", label: "Coudée", icon: "arrow-type-elbow" },
 ];
 type InkKeep = "keep" | "fade";
+const NOTE_CHOICES: readonly RadioOption<NoteColorId>[] = [{ value: "jaune", label: "Jaune" }, { value: "rose", label: "Rose" }, { value: "vert", label: "Vert" }, { value: "bleu", label: "Bleu" }];
 const INK_KEEP: readonly RadioOption<InkKeep>[] = [{ value: "keep", label: "Reste" }, { value: "fade", label: "S'efface seule" }];
 const INK_FADES: readonly RadioOption<FadeDelay>[] = [
   { value: "3", label: "3 s" }, { value: "10", label: "10 s" }, { value: "30", label: "30 s" }, { value: "next", label: "Au trait suivant" },
@@ -829,6 +833,17 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
             value={cur().inkFade === "off" ? null : (cur().inkFade as FadeDelay)} choose={(v) => write({ inkFade: v })} />
         </Show>
       </>
+    ),
+    // OH16 : « Redresser les formes » (case, Espace la coche) et la couleur des notes (pastilles, flèches).
+    straighten: () => (
+      <label class="rb-check">
+        <input type="checkbox" data-option-value="straighten" checked={cur().straighten} onChange={(e) => write({ straighten: e.currentTarget.checked })} />
+        Redresser les formes
+      </label>
+    ),
+    noteColor: () => (
+      <RadioChoices keepFocus name="noteColor" label={LABEL.noteColor} look="segment" options={NOTE_CHOICES} valueAttr="data-option-value"
+        value={cur().noteColor} choose={(v) => write({ noteColor: v })} />
     ),
     pressure: () => (
       <RadioChoices keepFocus name="pressure" label={LABEL.pressure} look="segment" options={PRESSURE} valueAttr="data-option-value"

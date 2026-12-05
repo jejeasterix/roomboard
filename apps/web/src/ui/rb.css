@@ -1055,3 +1055,13 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 /* OH49 M14 : réglette du dépliage, au doigt (pointeur), 48 px de haut au moins, jamais prise pour un geste de la page. */
 .rb-solidbar .rb-unfold-range { min-block-size: 48px; }
 .rb-solidbar .rb-unfold-range input[type="range"] { block-size: 48px; min-block-size: 48px; touch-action: none; }
+/* OH16 : case « Redresser les formes » (cible >= 48 px, comme .rb-draw-unique) et pastilles de couleur des notes. */
+.rb-check { display: flex; align-items: center; gap: var(--rf-space-sm, 8px); min-block-size: var(--rb-btn-m); font-size: 15px; cursor: pointer; }
+.rb-check input { flex: none; inline-size: 28px; block-size: 28px; margin: 0; accent-color: var(--rf-violet-600); }
+.rb-check input:focus-visible { outline: 3px solid var(--rf-violet-400); outline-offset: 2px; }
+.rb-options .rb-radios[data-edit="noteColor"] .rb-radio { display: flex; align-items: center; justify-content: center; gap: 6px; min-block-size: var(--rb-btn-m); }
+.rb-options .rb-radios[data-edit="noteColor"] .rb-radio::before { content: ""; flex: none; inline-size: 16px; block-size: 16px; border-radius: 50%; border: 1px solid var(--rf-gray-300); background: var(--note-dot); }
+.rb-options .rb-radios[data-edit="noteColor"] [data-option-value="jaune"] { --note-dot: #fef08a; }
+.rb-options .rb-radios[data-edit="noteColor"] [data-option-value="rose"] { --note-dot: #fecdd3; }
+.rb-options .rb-radios[data-edit="noteColor"] [data-option-value="vert"] { --note-dot: #bbf7d0; }
+.rb-options .rb-radios[data-edit="noteColor"] [data-option-value="bleu"] { --note-dot: #bfdbfe; }
