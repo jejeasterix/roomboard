@@ -212,6 +212,36 @@ const angleBetween = (u: Pt, v: Pt): number => {
   return (Math.acos(Math.max(-1, Math.min(1, c))) * 180) / Math.PI;
 };
 
+/** Écart (degrés) en deçà duquel un côté de triangle presque horizontal ou vertical est ramené à 0° ou 90°. */
+export const AXIS_SNAP = 4;
+
+/** Un côté à ≤ `AXIS_SNAP` d'un axe devient exactement horizontal (ordonnées moyennées) ou vertical (abscisses moyennées).
+ *  Deux côtés tombant sur le même axe : triangle plat ou étrange, rien n'est touché. */
+function snapToAxes(v: readonly [Pt, Pt, Pt]): [Pt, Pt, Pt] {
+  const out: [number, number][] = v.map((p) => [p[0], p[1]]);
+  const hor: number[] = [];
+  const ver: number[] = [];
+  for (let k = 0; k < 3; k++) {
+    const [a, b] = [v[k]!, v[(k + 1) % 3]!];
+    const tilt = (Math.atan2(Math.abs(b[1] - a[1]), Math.abs(b[0] - a[0])) * 180) / Math.PI; // 0 : horizontal, 90 : vertical
+    if (tilt <= AXIS_SNAP) hor.push(k);
+    else if (90 - tilt <= AXIS_SNAP) ver.push(k);
+  }
+  if (hor.length === 1) {
+    const [i, j] = [hor[0]!, (hor[0]! + 1) % 3];
+    const y = (out[i]![1] + out[j]![1]) / 2;
+    out[i]![1] = y;
+    out[j]![1] = y;
+  }
+  if (ver.length === 1) {
+    const [i, j] = [ver[0]!, (ver[0]! + 1) % 3];
+    const x = (out[i]![0] + out[j]![0]) / 2;
+    out[i]![0] = x;
+    out[j]![0] = x;
+  }
+  return [out[0]!, out[1]!, out[2]!];
+}
+
 type PolygonVerdict = { readonly shape: Straightened } | { readonly clean: boolean };
 
 /** Polygone de l'anneau : triangle, ou rectangle presque aux axes ; `clean` : un polygone à côtés droits a été vu mais
@@ -224,7 +254,7 @@ function polygonOf(ring: readonly Pt[]): PolygonVerdict {
     if (straightness(ring, corners[k]!, corners[(k + 1) % corners.length]!) < STRAIGHT_SIDE) return { clean: false };
   }
   const v = corners.map((i) => ring[i]!);
-  if (v.length === 3) return { shape: { kind: "triangle", ring: [v[0]!, v[1]!, v[2]!] } };
+  if (v.length === 3) return { shape: { kind: "triangle", ring: snapToAxes([v[0]!, v[1]!, v[2]!]) } };
   if (v.length !== 4) return { clean: true };
   const angles = vertexAngles(v);
   if (angles.length !== 4 || angles.some((a) => Math.abs(a.deg - 90) > RIGHT_ANGLE_TOL)) return { clean: true };

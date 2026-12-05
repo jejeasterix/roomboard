@@ -1,5 +1,5 @@
 /**
- * OH16 (cadrage § 6 bis, S5) : jeu de 29 traits d'essai de « Redresser les formes », générés à graine fixe (mêmes points
+ * OH16 (cadrage § 6 bis, S5) : jeu de 30 traits d'essai de « Redresser les formes », générés à graine fixe (mêmes points
  * à chaque essai). Triplets x, y, pression en unités de page, comme `l.all` du Stylo au relâché. Lu par
  * `straighten.test.ts` (attendus au relâché et par « Convertir en forme ») et par l'essai navigateur (6 traits rejoués).
  */
@@ -159,7 +159,7 @@ function sCurve(cx: number, cy: number, r: number): Pt[] {
 const T = (id: string, label: string, path: readonly Pt[], seed: number, auto: TraitOutcome, convert: TraitOutcome = auto, jitter = JITTER): Trait =>
   Object.freeze({ id, label, points: Object.freeze(trace(path, seed, jitter)), auto, convert });
 
-/** Les 29 traits du cadrage (§ 6 bis) ; T01-T14 deviennent une forme, T15-T29 restent un trait (T25 : convertible). */
+/** Les 30 traits du cadrage (§ 6 bis, T30 ajouté par la revue de design) ; T01-T14 et T30 deviennent une forme, T15-T29 restent un trait (T25 : convertible). */
 export const TRAITS: readonly Trait[] = Object.freeze([
   T("T01", "cercle propre Ø 200, départ en haut, sens horaire", arc(300, 300, 100, 100, -Q, 2 * Math.PI), 1, "ellipse-ronde"),
   T("T02", "cercle tremblé (bruit 4 %), fermeture qui dépasse de 10 %", arc(300, 300, 100, 100, 0.3, 2.2 * Math.PI, smoothNoise(2, 0.04)), 2, "ellipse-ronde"),
@@ -190,4 +190,5 @@ export const TRAITS: readonly Trait[] = Object.freeze([
   T("T27", "losange (carré tourné de 45°)", rotate(rectPath(200, 200, 200, 200, 0, true), 45, [300, 300]), 27, "trait"),
   T("T28", "parallélogramme à angles de 70° et 110°", [[100, 300], [340, 300], [340 + 140 * Math.cos((70 * Math.PI) / 180), 300 - 140 * Math.sin((70 * Math.PI) / 180)], [100 + 140 * Math.cos((70 * Math.PI) / 180), 300 - 140 * Math.sin((70 * Math.PI) / 180)], [100, 300]], 28, "trait"),
   T("T29", "trapèze isocèle à angles de base de 70°", [[100, 300], [360, 300], [360 - 140 / Math.tan((70 * Math.PI) / 180), 160], [100 + 140 / Math.tan((70 * Math.PI) / 180), 160], [100, 300]], 29, "trait"),
+  T("T30", "triangle dont la base penche de 2°", [[250, 100], [100, 300], [400, 300 + 300 * Math.tan((2 * Math.PI) / 180)], [250, 100]], 30, "triangle"),
 ]);
