@@ -2201,6 +2201,66 @@ describe("canvas2d : lignes à points, pointes neuves, calque d'édition (OG12 T
   });
 });
 
+describe("OJ39 : glisser un grand tableau", () => {
+  const cell = (row: string, col: string, text: string) => ({ row, col, text, fill: null, shade: null, spans: [{ text, attrs: {} }] });
+  /** 6 × 6 cases ; la lecture du cœur rend un tableau neuf à chaque appel, comme `element()` du vrai cœur. */
+  const grid = (): TableElement => ({
+    id: "tb",
+    kind: "table",
+    transform: [1, 0, 0, 1, 10, 20],
+    table: {
+      color: "#000000", size: 36, merges: [],
+      cols: Array.from({ length: 6 }, (_, i) => ({ id: `c${i}`, width: 240 })),
+      rows: Array.from({ length: 6 }, (_, i) => ({ id: `r${i}`, height: 64 })),
+      cells: Array.from({ length: 36 }, (_, i) => cell(`r${Math.floor(i / 6)}`, `c${i % 6}`, `x${i}`)),
+    },
+  });
+  const overlay = (dx: number) => ({ ...EMPTY_OVERLAY, ghosts: [{ id: "tb", matrix: [1, 0, 0, 1, dx, 0] as const }] });
+
+  it("le tableau glissé n'est lu qu'une fois ; relu après un changement ; le dessin reste le même à chaque pas", () => {
+    let reads = 0;
+    const src: SceneSource = { element: () => (reads++, grid()), outline: () => null };
+    const scene = new FakeCtx();
+    const r = new Canvas2DRenderer(asCtx(scene), null, src, { makePath: () => new FakePath() as unknown as Path2D });
+    const page = { id: "p", elementIds: ["tb"] };
+    r.drawScene(page, IDENTITY, new Set(["tb"]), overlay(5));
+    const readsFirst = reads;
+    const texts = scene.log.filter((l) => l.startsWith("fillText"));
+    expect(texts).toHaveLength(36);
+    for (const dx of [15, 25, 35]) {
+      scene.log.length = 0;
+      r.drawScene(page, IDENTITY, new Set(["tb"]), overlay(dx));
+      expect(scene.log.filter((l) => l.startsWith("fillText"))).toEqual(texts);
+      expect(scene.log).toContain(`transform 1,0,0,1,${dx},0`);
+    }
+    // Le glisser est fini (plus de fantôme) : la lecture est oubliée ; un `Change` oublie aussi celle du glisser en cours.
+    expect(reads).toBe(readsFirst);
+    r.drawScene(page, IDENTITY, new Set(), EMPTY_OVERLAY);
+    const idle = reads;
+    r.drawScene(page, IDENTITY, new Set(["tb"]), overlay(5));
+    expect(reads).toBe(idle + 1);
+    const before = reads;
+    r.invalidate({ ...NO_CHANGE, ids: ["tb"] });
+    r.drawScene(page, IDENTITY, new Set(["tb"]), overlay(15));
+    expect(reads).toBeGreaterThan(before);
+  });
+
+  it("une case réécrite après un changement est repeinte avec son nouveau texte, même en fantôme", () => {
+    let word = "avant";
+    const src: SceneSource = { element: () => ({ ...grid(), table: { ...grid().table, cells: [cell("r0", "c0", word)] } }), outline: () => null };
+    const scene = new FakeCtx();
+    const r = new Canvas2DRenderer(asCtx(scene), null, src, { makePath: () => new FakePath() as unknown as Path2D });
+    const page = { id: "p", elementIds: ["tb"] };
+    r.drawScene(page, IDENTITY, new Set(["tb"]), overlay(5));
+    expect(scene.log.filter((l) => l.startsWith("fillText")).join()).toContain("avant");
+    word = "apres";
+    r.invalidate({ ...NO_CHANGE, ids: ["tb"] });
+    scene.log.length = 0;
+    r.drawScene(page, IDENTITY, new Set(["tb"]), overlay(15));
+    expect(scene.log.filter((l) => l.startsWith("fillText")).join()).toContain("apres");
+  });
+});
+
 describe("paintCellTexts (D15, S8 ; même peintre pour l'écran et le PDF)", () => {
   it("D15 : case centrée au milieu : texte décalé dans le cadre ; sans alignement : coin intérieur, comme avant", () => {
     const t: TableData = {

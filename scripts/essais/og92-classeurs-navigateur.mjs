@@ -9,9 +9,12 @@
 // Lancé par scripts/verifier.sh --e2e, sans option de capture. Code de sortie : 0 réussi, 1 échec, 2 outil absent.
 // Usage : node scripts/essais/og92-classeurs-navigateur.mjs [--captures [--dist <dossier> --nom avant]] [--mesures [--dist <dossier>]]
 //   --mesures : la mesure du 64 × 64 sans styles seule (sur l'application de la base avec --dist, pour comparer) ;
+//   --profil <fichier> : profil CPU du navigateur (JSON) pendant les 20 pas du glisser, à joindre à --mesures (sinon le
+//     second glisser, stylé, écrase le premier) ;
+//   --taille <n> : côté du tableau mesuré, 64 par défaut (OJ39) ;
 //   --captures : docs/design/captures/imports-classeurs/<nom>-tableur-xlsx@2x.png (nom : apres par défaut) ;
 //   --dist : application à servir (l'application de la base pour « avant »), le reste de l'essai n'est pas joué.
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { loadavg } from "node:os";
 import { join } from "node:path";
@@ -28,12 +31,16 @@ const FILLS = [
   ["rose", [0xfc, 0xe4, 0xd6]],
 ];
 const STEPS = 20;
+/** Côté du grand tableau (cases) ; `--taille N` (OJ39) mesure le même glisser sur un petit tableau. */
+const SIZE = process.argv.includes("--taille") ? Number(process.argv[process.argv.indexOf("--taille") + 1]) : 64;
+if (!Number.isInteger(SIZE) || SIZE < 1 || SIZE > 64) throw new Error("--taille attend un entier de 1 à 64");
 const web = createRequire(join(ROOT, "apps", "web", "package.json"));
 const { zipSync, strToU8 } = web("fflate");
 
 const args = process.argv.slice(2);
 const captures = args.includes("--captures");
 const distArg = args.includes("--dist") ? args[args.indexOf("--dist") + 1] : null;
+const profil = args.includes("--profil") ? args[args.indexOf("--profil") + 1] : null;
 const nom = args.includes("--nom") ? args[args.indexOf("--nom") + 1] : "apres";
 
 /** Lettres de colonne (0 → A, 26 → AA). */
@@ -41,21 +48,21 @@ const letters = (i) => (i < 26 ? String.fromCharCode(65 + i) : letters(Math.floo
 
 /** Classeur de 64 × 64 cases ; stylé : en-tête gras sur fond bleu, une case sur trois sur fond jaune, colonnes de
  *  largeurs variées ; sinon les mêmes textes, sans style ni largeur (le tableau d'avant OG92). */
-function grand(styled) {
+function grand(styled, n = SIZE) {
   const NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
   const REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
   const PKG = "http://schemas.openxmlformats.org/package/2006/relationships";
   const SML = "application/vnd.openxmlformats-officedocument.spreadsheetml";
   let rows = "";
-  for (let r = 1; r <= 64; r++) {
+  for (let r = 1; r <= n; r++) {
     let cells = "";
-    for (let c = 0; c < 64; c++) {
-      const s = !styled ? 0 : r === 1 ? 1 : (r * 64 + c) % 3 === 0 ? 2 : 0;
+    for (let c = 0; c < n; c++) {
+      const s = !styled ? 0 : r === 1 ? 1 : (r * n + c) % 3 === 0 ? 2 : 0;
       cells += `<c r="${letters(c)}${r}" s="${s}" t="inlineStr"><is><t>L${r}C${c + 1}</t></is></c>`;
     }
     rows += `<row r="${r}">${cells}</row>`;
   }
-  const cols = !styled ? "" : `<cols>${Array.from({ length: 64 }, (_, c) => `<col min="${c + 1}" max="${c + 1}" width="${8 + (c % 5) * 3}" customWidth="1"/>`).join("")}</cols>`;
+  const cols = !styled ? "" : `<cols>${Array.from({ length: n }, (_, c) => `<col min="${c + 1}" max="${c + 1}" width="${8 + (c % 5) * 3}" customWidth="1"/>`).join("")}</cols>`;
   return zipSync({
     "[Content_Types].xml": strToU8(`<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="${SML}.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="${SML}.styles+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="${SML}.worksheet+xml"/></Types>`),
     "_rels/.rels": strToU8(`<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="${PKG}"><Relationship Id="rId1" Type="${REL}/officeDocument" Target="xl/workbook.xml"/></Relationships>`),
@@ -117,12 +124,19 @@ async function scenario(page, url, report) {
     await mouse.move(mid[0], mid[1]);
     await mouse.down();
     const steps = [];
+    const cdp = profil === null ? null : await page.context().newCDPSession(page);
+    if (cdp !== null) {
+      await cdp.send("Profiler.enable");
+      await cdp.send("Profiler.setSamplingInterval", { interval: 500 });
+      await cdp.send("Profiler.start");
+    }
     for (let i = 1; i <= STEPS; i++) {
       const t = Date.now();
       await mouse.move(mid[0] + i * 6, mid[1] + i * 3);
       await frames(page);
       steps.push(Date.now() - t);
     }
+    if (cdp !== null) writeFileSync(profil, JSON.stringify((await cdp.send("Profiler.stop")).profile));
     await mouse.up();
     await frames(page);
     const moved = (await attr("data-bounds")) !== b0;
@@ -132,7 +146,7 @@ async function scenario(page, url, report) {
     await waitAttr("data-elements", "0");
     const mean = steps.reduce((a, b) => a + b, 0) / steps.length;
     const worst = Math.max(...steps);
-    check(moved, `S0 : ${name} (64 × 64, ${bytes.length} o) posé en ${importMs} ms ; glissé en ${STEPS} pas : ${mean.toFixed(1)} ms par pas en moyenne, ${worst} ms au plus (deux images d'animation comprises)`);
+    check(moved, `S0 : ${name} (${SIZE} × ${SIZE}, ${bytes.length} o) posé en ${importMs} ms ; glissé en ${STEPS} pas : ${mean.toFixed(1)} ms par pas en moyenne, ${worst} ms au plus (deux images d'animation comprises)`);
     return { importMs, mean, worst };
   };
   report.plain = await measure("simple.xlsx", grand(false));
@@ -251,7 +265,7 @@ async function main() {
     else await scenario(page, url, report);
     if (external.length > 0) throw new Echec(`requêtes hors de 127.0.0.1 : ${external.join(", ")}`);
     for (const [k, m] of [["sans styles", report.plain], ["stylé", report.styled]]) {
-      if (m !== undefined) console.log(`mesures 64 × 64 ${k} : import ${m.importMs} ms ; glisser ${m.mean.toFixed(1)} ms par pas (max ${m.worst} ms) ; charge ${loadavg()[0].toFixed(2)}`);
+      if (m !== undefined) console.log(`mesures ${SIZE} × ${SIZE} ${k} : import ${m.importMs} ms ; glisser ${m.mean.toFixed(1)} ms par pas (max ${m.worst} ms) ; charge ${loadavg()[0].toFixed(2)}`);
     }
     console.log(`${LABEL} : OK`);
     return 0;

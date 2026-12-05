@@ -904,12 +904,20 @@ async function buildBoardSession(
         if (!disposed && solidIndex.get(asset) !== null) engine.refresh();
       });
   };
+  // OJ39 : l'outil Sélection demande `solidOf` à chaque image d'un glisser ; la lecture de l'élément (un tableau de
+  // 4 096 cases en rend autant au cœur) n'est refaite qu'à une nouvelle version du document ou pour un autre id.
+  let solidAsset: { readonly id: string; readonly version: number; readonly asset: string | null } | null = null;
   const solidOf = (id: string): SolidSpec | null => {
-    const e = doc.element(id);
-    if (e === null || e.kind !== "model3d" || e.model3d.format !== "glb") return null;
-    const known = solidIndex.get(e.model3d.asset);
+    const version = doc.version();
+    if (solidAsset === null || solidAsset.id !== id || solidAsset.version !== version) {
+      const e = doc.element(id);
+      solidAsset = { id, version, asset: e !== null && e.kind === "model3d" && e.model3d.format === "glb" ? e.model3d.asset : null };
+    }
+    const asset = solidAsset.asset;
+    if (asset === null) return null;
+    const known = solidIndex.get(asset);
     if (known !== undefined) return known;
-    readSolidAsset(e.model3d.asset);
+    readSolidAsset(asset);
     return null;
   };
   const selectedSolid = (): { readonly id: string; readonly spec: SolidSpec } | null => {
