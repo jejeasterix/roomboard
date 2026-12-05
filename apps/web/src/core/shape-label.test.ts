@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { plainSpans } from "./rich-text";
 import { layoutRich, richBoxHeight } from "../engine/text-layout";
-import { LABEL_PAD, LABEL_SIZE, NOTE_COLORS, isNote, labelBox, labelPlacement, labelTop, noteInner, noteLabelSize } from "./shape-label";
+import { LABEL_PAD, LABEL_SIZE, NOTE_COLORS, isNote, labelBox, labelPlacement, labelTop, labelSizeOf, noteInner, noteLabelSize, NOTE_LABEL_MIN } from "./shape-label";
 import { TABLE_FILLS } from "../toolbar";
 import { MONEY_VALUES } from "../engine/maths/money";
 
@@ -68,10 +68,21 @@ describe("note : texte réduit (OH16, T4)", () => {
   it("noteLabelSize : vide → 24", () => {
     expect(noteLabelSize("", { w: 190, h: 190 }, measure)).toBe(LABEL_SIZE);
   });
-  it("noteLabelSize : 8 lignes dans 190 × 190 (10 unités par caractère) → 19 ; 12 lignes → 16 (plancher)", () => {
+  it("noteLabelSize : 8 lignes dans 190 × 190 (10 unités par caractère) → 19 ; 20 lignes → 12 (plancher)", () => {
     const box = { w: 190, h: 190 };
     expect(noteLabelSize("1\n2\n3\n4\n5\n6\n7\n8", box, measure)).toBe(19);
-    expect(noteLabelSize("1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12", box, measure)).toBe(16);
+    expect(noteLabelSize("1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20", box, measure)).toBe(12);
+    expect(NOTE_LABEL_MIN).toBe(12);
+  });
+  it("labelSizeOf : une note suit noteLabelSize dans sa boîte intérieure, tout autre texte de forme reste à 24", () => {
+    const box = { x: 5, w: 190, cy: 100 };
+    const note = { style: { color: "#713f12", width: 2 }, shape: { shape: "rect", w: 200, h: 200, fill: "#fef08a" } } as never;
+    const plain = { style: { color: "#000000", width: 2 }, shape: { shape: "rect", w: 200, h: 200, fill: null } } as never;
+    expect(labelSizeOf(note, "1\n2\n3\n4\n5\n6\n7\n8", box, measure)).toBe(19);
+    expect(labelSizeOf(plain, "1\n2\n3\n4\n5\n6\n7\n8", box, measure)).toBe(LABEL_SIZE);
+  });
+  it("NOTE_COLORS : un libellé par teinte", () => {
+    expect(NOTE_COLORS.map((c) => c.label)).toEqual(["Jaune", "Rose", "Vert", "Bleu"]);
   });
   it("noteLabelSize : le texte réduit tient dans la marge, première ligne comprise (haut >= LABEL_PAD)", () => {
     const box = { x: 5, w: 190, cy: 100 };

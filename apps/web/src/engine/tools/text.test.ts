@@ -648,13 +648,13 @@ describe("texte de forme (OG33 lot 2b, choix 8, 9)", () => {
 });
 
 describe("OH16 fit : texte de note", () => {
-  it("OH16 fit : note jaune 200 × 200 : séance à fit { w: 190, h: 190, min: 16 } et taille réduite pour un texte long ; rectangle ordinaire : pas de fit, taille 24", () => {
+  it("OH16 fit : note jaune 200 × 200 : séance à fit { w: 190, h: 190, min: 12 } et taille réduite pour un texte long ; rectangle ordinaire : pas de fit, taille 24", () => {
     const { doc, page, tool } = setup();
     const note = doc.apply({ type: "AddShape", page, shape: "rect", x0: 0, y0: 0, x1: 200, y1: 200, style: { color: "#713f12", width: 2 }, fill: "#fef08a" }).ids[0] ?? "";
     doc.apply({ type: "SetShapeLabel", id: note, label: "1\n2\n3\n4\n5\n6\n7\n8" });
     expect(tool.openLabel(note)).toBe(true);
     const s = tool.editing();
-    expect(s?.fit).toEqual({ w: 190, h: 190, min: 16 });
+    expect(s?.fit).toEqual({ w: 190, h: 190, min: 12 });
     expect(s?.size).toBe(19);
     tool.requestCommit();
     const rect = doc.apply({ type: "AddShape", page, shape: "rect", x0: 300, y0: 0, x1: 500, y1: 200, style: { color: "#000000", width: 4 }, fill: null }).ids[0] ?? "";

@@ -340,6 +340,20 @@ describe("Canvas2DRenderer — note (OH16, T4)", () => {
   it("rectangle ordinaire : 24", () => {
     expect(fontOf(view("#000000"))).toMatch(/^24px/);
   });
+  it("note : deux rendus successifs ne mesurent le texte qu'une fois ; la hauteur de boîte change la clé", () => {
+    let v = view("#713f12");
+    const scene = new FakeCtx();
+    const r = new Canvas2DRenderer(asCtx(scene), null, { element: () => v, outline: () => null });
+    const measures = (): number => scene.measures;
+    r.drawScene({ id: "p", elementIds: [v.id] }, IDENTITY, new Set());
+    const first = measures();
+    expect(first).toBeGreaterThan(0);
+    r.drawScene({ id: "p", elementIds: [v.id] }, IDENTITY, new Set());
+    expect(measures()).toBe(first);
+    v = { ...v, shape: { ...(v as { shape: object }).shape, h: 100 } } as ElementView;
+    r.drawScene({ id: "p", elementIds: [v.id] }, IDENTITY, new Set());
+    expect(measures()).toBeGreaterThan(first);
+  });
 });
 
 describe("Canvas2DRenderer — C7 (texte par segments)", () => {
