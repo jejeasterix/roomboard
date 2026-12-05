@@ -1067,3 +1067,6 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-options .rb-radios[data-edit="noteColor"] [data-option-value="rose"] { --note-dot: #fecdd3; }
 .rb-options .rb-radios[data-edit="noteColor"] [data-option-value="vert"] { --note-dot: #bbf7d0; }
 .rb-options .rb-radios[data-edit="noteColor"] [data-option-value="bleu"] { --note-dot: #bfdbfe; }
+/* OH16 : les quatre teintes de note en deux colonnes, mot entier (jamais coupé lettre à lettre). */
+[data-option="noteColor"] .rb-radios[data-look="segment"] { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; }
+[data-option="noteColor"] .rb-radios[data-look="segment"] .rb-radio { white-space: nowrap; min-inline-size: 0; }
