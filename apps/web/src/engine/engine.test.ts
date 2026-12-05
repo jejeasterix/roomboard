@@ -32,6 +32,7 @@ import { DEFAULT_ELASTIC } from "./elastic";
 import { defaultSolid, type SolidKind, type SolidSpec } from "./maths/solids";
 import { createLaserTool } from "./tools/laser";
 import { createPenTool } from "./tools/pen";
+import { TRAITS } from "./straighten-traits";
 import { createSelectTool } from "./tools/select";
 import { moveHandlePoint } from "./tools/handles";
 import { createShapeTool } from "./tools/shape";
@@ -207,6 +208,40 @@ describe("createEngine", () => {
     expect(doc.elementIdsOfKind(page, "stroke")).toHaveLength(1);
     engine.redo();
     expect(doc.element(rect)).toBeNull();
+  });
+
+  it("OH16 S3 : Stylo réel, case cochée, rectangle tracé : rectangle ; Ctrl+Z : le trait revient ; Ctrl+Y : le rectangle ; second Ctrl+Z : rien", () => {
+    const doc = realCore.blank();
+    const engine = createEngine({ doc, renderer: new FakeRenderer(), frames: new Frames(), tools: { pen: createPenTool, eraser: (ctx) => createEraserTool(ctx) } });
+    engine.resize(1280, 720, 1);
+    engine.setItemStyle({ straighten: true } as Partial<ItemStyle>);
+    const page = engine.state().page;
+    const cam = engine.camera();
+    const pts = TRAITS.find((t) => t.id === "T06")?.points ?? [];
+    const samples: InputSample[] = [];
+    for (let i = 0; i + 1 < pts.length; i += 3) {
+      const [x, y] = worldToScreen(cam, pts[i] ?? 0, pts[i + 1] ?? 0);
+      samples.push({ x, y, pressure: 0.5, tiltX: 0, tiltY: 0, t: 0 });
+    }
+    engine.sink.begin(1, "pen", samples.slice(0, 1));
+    engine.sink.extend(1, samples.slice(1), []);
+    engine.sink.close(1, "end");
+    const kinds = (): string[] => doc.elementIds(page).map((id) => doc.element(id)?.kind ?? "?");
+    const shapeOf = (): string | undefined => {
+      const v = doc.element(doc.elementIds(page)[0] ?? "");
+      return v?.kind === "shape" ? v.shape.shape : undefined;
+    };
+    expect(kinds()).toEqual(["shape"]);
+    expect(shapeOf()).toBe("rect");
+    engine.undo();
+    expect(kinds()).toEqual(["stroke"]);
+    engine.redo();
+    expect(kinds()).toEqual(["shape"]);
+    expect(shapeOf()).toBe("rect");
+    engine.undo();
+    expect(kinds()).toEqual(["stroke"]);
+    engine.undo();
+    expect(kinds()).toEqual([]);
   });
 
   it("OG41 gomme : un appui dans le vide n'écrit rien, ni version ni étape d'annulation (D38)", () => {
