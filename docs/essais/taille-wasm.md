@@ -521,7 +521,7 @@ Même banc que OG28 et OG35 (`StrokeBuilder`, `commit_stroke` + `save`, `load`, 
 | `erase` × 5 + `undo` × 5 | 41,5 | 40,8 | −1,6 % |
 | `fill_zone` S6 + `undo` | 19,3 | 19,3 | −0,1 % |
 
-Pire écart : +0,2 %, dans le bruit.
+Pire écart : +0,2 % (médiane de `hit_test`), sous le seuil de 3 % d'OG35. Les deux modules tournent en alternance dans le même processus, pour subir la même charge ; le banc et les outils de décompte (taille des fonctions par nom, lue dans la section `name` d'un module gardé avec ses noms) sont hors dépôt.
 
 ### Pistes essayées et écartées (module principal, contre 1 537 727 o)
 
@@ -532,7 +532,10 @@ Pire écart : +0,2 %, dans le bruit.
 | `-inline-threshold=0` | 1 507 005 | 30 722 | banc : +10 à +21 % sur ces quatre essais |
 | `--remap-path-prefix` (registre Cargo, dépôt, sysroot) | 1 534 940 | 2 787 | trop peu ; chemin propre à chaque machine (`trim-paths` n'est pas stable sous Cargo 1.100) |
 | `opt-level = "z"` sur `i_overlay`, `i_float`, `i_shape`, `i_key_sort`, `i_tree` | 1 537 711 | 16 | sans effet : leurs types génériques sont instanciés dans `roomboard-core` (réglage `s`) et la LTO refait l'optimisation au niveau du module |
-| `wasm-opt -Oz` doublé, `--zero-filled-memory`, `--inlining-optimizing`, `--flexible-inline-max-function-size=1`, `--gufa`, `--cfp`, `--type-merging` | 1 536 865 à 1 540 751 | 0 à 862 | la passe `-Oz` seule est déjà au plancher (voir OG28) |
+| `wasm-opt -Oz -Oz` (deux passes) | 1 536 865 | 862 | 862 o pour une seconde passe de `wasm-opt` sur ce module : trop peu, et `verifier.sh` et les recettes de l'installeur y perdraient du temps |
+| `wasm-opt -Oz` avec `--zero-filled-memory`, `--inlining-optimizing`, `--flexible-inline-max-function-size=1` | 1 537 727 ; 1 537 686 ; 1 537 554 | 0 ; 41 ; 173 | aucun gain |
+| `wasm-opt --gufa -Oz`, `--cfp --gufa-cast-all -Oz` | 1 540 751 | −3 024 | plus gros |
+| `wasm-opt --type-merging -Oz` | 1 537 727 | 0 | aucun gain |
 | fonctionnalités Wasm (`nontrapping-fptoint`, `bulk-memory`, `sign-ext`, `multivalue`, `reference-types`) | — | — | déjà actives par défaut sous rustc 1.100 |
 
 ### Où reste la place (module principal avec les noms gardés, code 1 414 306 o)
