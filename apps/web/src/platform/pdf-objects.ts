@@ -35,7 +35,9 @@ export interface PdfSubpath { readonly kind: PdfSubpathKind; readonly points: re
 export interface PdfClip { readonly subpaths: readonly PdfSubpath[]; readonly rings: readonly (readonly number[])[]; readonly evenOdd: boolean; readonly box: readonly [number, number, number, number]; readonly text?: readonly number[] }
 /** `op` : indice dans `fnArray` ; `gradient.m` : espace du dégradé → page ; `clip` : indices dans `clipPaths`, extérieur d'abord. */
 export interface PdfPath { readonly op: number; readonly order: number; readonly subpaths: readonly PdfSubpath[]; readonly fill: string | null; readonly stroke: string | null; readonly width: number; readonly fillAlpha: number; readonly strokeAlpha: number; readonly gradient?: Gradient; readonly pattern?: true; readonly smask?: true; readonly clip?: readonly number[] }
-export interface PdfImage { readonly op: number; readonly order: number; readonly key: string; readonly matrix: Matrix; readonly pxw: number; readonly pxh: number; readonly channels: 1 | 3 | 4; readonly data: Uint8Array; readonly png?: () => Promise<Uint8Array | undefined>; readonly smask?: true; readonly clip?: readonly number[] }
+/** OJ42 : écrit le PNG d'une image par le navigateur (à la demande, hors du fil) ; rend undefined s'il échoue ou si l'appel est répété. */
+export type PngWriter = () => Promise<Uint8Array | undefined>;
+export interface PdfImage { readonly op: number; readonly order: number; readonly key: string; readonly matrix: Matrix; readonly pxw: number; readonly pxh: number; readonly channels: 1 | 3 | 4; readonly data: Uint8Array; readonly png?: PngWriter; readonly smask?: true; readonly clip?: readonly number[] }
 export interface PdfPageObjects { readonly w: number; readonly h: number; readonly items: readonly PdfTextItem[]; readonly lines: readonly PdfTextLine[]; readonly blocks: readonly PdfTextBlock[]; readonly paths: readonly PdfPath[]; readonly images: readonly PdfImage[]; readonly clipPaths: readonly PdfClip[]; readonly clips: number; readonly unsupported: Readonly<Record<string, number>>;
   /** OH68 (T17) : longueur de `fnArray`, codes de ses deux bouts, codes des peintures (contrôle de la liste rejouée par T18).
    *  Facultatifs : les pages fabriquées par les tests gardent leur forme ; absents, une zone n'est jamais rendue. */
@@ -258,7 +260,7 @@ interface Pixels {
   readonly channels: 1 | 3 | 4;
   readonly data: Uint8Array;
   /** OJ42 : écrit le PNG de ces pixels par le navigateur (image décodée par lui) ; rend undefined s'il échoue. */
-  readonly png?: () => Promise<Uint8Array | undefined>;
+  readonly png?: PngWriter;
 }
 /** Attente d'une image que pdf.js n'a pas encore livrée (`objs.get` avec rappel), au plus 1,5 s. */
 const IMAGE_WAIT_MS = 1500;
@@ -325,12 +327,17 @@ function bitmapPixels(bitmap: CanvasImageSource, w: number, h: number): Pixels |
       rgb[j + 1] = rgba[i + 1]!;
       rgb[j + 2] = rgba[i + 2]!;
     }
-    // Écrit à la demande (la page suivante s'extrait pendant ce temps), hors de ce fil ; un échec rend undefined.
-    const png = (): Promise<Uint8Array | undefined> =>
-      canvas
-        .convertToBlob({ type: "image/png" })
-        .then(async (b) => new Uint8Array(await b.arrayBuffer()))
-        .catch(() => undefined);
+    // La toile est rendue dès le premier appel : ses octets se libèrent sans attendre la fin de la page.
+    let held: OffscreenCanvas | null = canvas;
+    const png: PngWriter = async () => {
+      const c = held;
+      held = null;
+      try {
+        return c === null ? undefined : new Uint8Array(await (await c.convertToBlob({ type: "image/png" })).arrayBuffer());
+      } catch {
+        return undefined;
+      }
+    };
     return { w, h, channels: 3, data: rgb, ...(w * h <= PNG_NATIF_MAX_PX ? { png } : {}) };
   } catch {
     return null;

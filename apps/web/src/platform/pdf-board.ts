@@ -14,7 +14,7 @@ import { validFont } from "../core/rich-text";
 import { composeMatrix, IDENTITY_MATRIX as ID } from "../core/shapes";
 import { cropPixels, cutPixels, imageCut } from "./pdf-clip";
 import type { BoardListPage, BoardObject } from "./board-list";
-import { simplifyRing, type PdfImage, type PdfPageObjects, type PdfPath, type PdfTextBlock, type PdfTextLine } from "./pdf-objects";
+import { simplifyRing, type PdfImage, type PngWriter, type PdfPageObjects, type PdfPath, type PdfTextBlock, type PdfTextLine } from "./pdf-objects";
 import { cutObjects, hasHole, onlySub, sameGeometry, subpathObjects } from "./pdf-board-shapes";
 import { findSteppedGradients } from "./pdf-steps";
 import { findPdfTables, type PdfTable, type PdfTables } from "./pdf-tables";
@@ -36,8 +36,8 @@ export interface PdfBoardPixels {
   readonly h: number;
   readonly channels: 1 | 3 | 4;
   readonly data: Uint8Array;
-  /** OJ42 : écrit le PNG de ces pixels par le navigateur, posé tel quel ; absent ou undefined rendu : `encodePng`. */
-  readonly png?: () => Promise<Uint8Array | undefined>;
+  /** OJ42 : PNG écrit par le navigateur, posé tel quel ; absent ou undefined rendu : `encodePng`. */
+  readonly png?: PngWriter;
 }
 export interface PdfBoardPage {
   readonly page: BoardListPage;
