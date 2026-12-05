@@ -1,6 +1,8 @@
 /** OG33 (lot 2b, choix 8) : texte d'une forme, au modèle du texte lié d'Excalidraw (MIT) : `BOUND_TEXT_PADDING` 5, centré ;
  *  taille 24 (la plus petite de `TEXT_SIZES`) ; losange et ellipse ramenés au rectangle inscrit (`getBoundTextMaxWidth`). */
-import type { Matrix, ShapeData } from "./api";
+import type { Matrix, ShapeData, ShapeElement } from "./api";
+import { plainSpans } from "./rich-text";
+import { layoutRich, richBoxHeight, type Measure } from "../engine/text-layout";
 
 export const LABEL_SIZE = 24;
 export const LABEL_PAD = 5;
@@ -42,4 +44,34 @@ export function labelMatrix(p: { readonly box: LabelBox; readonly frame: Matrix 
   const [a, b, c, d, e, f] = p.frame;
   const [tx, ty] = [p.box.x, labelTop(p.box, height)];
   return [a, b, c, d, a * tx + c * ty + e, b * tx + d * ty + f];
+}
+
+export type NoteColorId = "jaune" | "rose" | "vert" | "bleu";
+/** OH16 : paires fond / trait d'une note (les fonds sont ceux de `TABLE_FILLS`). */
+export const NOTE_COLORS: readonly { readonly id: NoteColorId; readonly fill: string; readonly ink: string }[] = Object.freeze([
+  { id: "jaune", fill: "#fef08a", ink: "#713f12" },
+  { id: "rose", fill: "#fecdd3", ink: "#881337" },
+  { id: "vert", fill: "#bbf7d0", ink: "#14532d" },
+  { id: "bleu", fill: "#bfdbfe", ink: "#1e3a8a" },
+]);
+export const NOTE_LABEL_MIN = 12;
+
+/** Une note : rectangle dont le fond et le trait forment une paire de `NOTE_COLORS` (casse ignorée). */
+export function isNote(el: Pick<ShapeElement, "style" | "shape">): boolean {
+  if (el.shape.shape !== "rect" || el.shape.fill == null) return false;
+  const fill = el.shape.fill.toLowerCase();
+  const ink = el.style.color.toLowerCase();
+  return NOTE_COLORS.some((c) => c.fill === fill && c.ink === ink);
+}
+
+/** Zone où le texte d'une note doit tenir (D5). */
+export const noteInner = (box: LabelBox): { readonly w: number; readonly h: number } => ({ w: box.w, h: 2 * box.cy - 2 * LABEL_PAD });
+
+/** Taille du texte d'une note : la plus grande de 24 à 12 qui tient dans `box`, sinon 12. */
+export function noteLabelSize(label: string, box: { readonly w: number; readonly h: number }, measure: Measure): number {
+  const spans = plainSpans(label);
+  for (let size = LABEL_SIZE; size > NOTE_LABEL_MIN; size--) {
+    if (richBoxHeight(layoutRich(spans, { size }, box.w, measure)) <= box.h) return size;
+  }
+  return NOTE_LABEL_MIN;
 }
