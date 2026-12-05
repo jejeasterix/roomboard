@@ -1847,7 +1847,10 @@ mod tests {
         );
         // Doublon non voisin : le tri doit le rapprocher avant la recherche du tableau.
         assert_eq!(
-            d.apply(reorder("zz", vec![r[0].clone(), r[1].clone(), r[0].clone()])),
+            d.apply(reorder(
+                "zz",
+                vec![r[0].clone(), r[1].clone(), r[0].clone()]
+            )),
             Err(CommandError::BadTable)
         );
         assert_eq!(
