@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EMBEDDABLE_HOSTS, REFUSING_HOSTS, REWRITE_HOSTS, rewriteUrl, siteVerdict } from "./web-sites";
+import { EMBEDDABLE_HOSTS, isSiteAllowed, REFUSING_HOSTS, REWRITE_HOSTS, rewriteUrl, siteVerdict } from "./web-sites";
 
 describe("web-sites", () => {
   it("watch?v=ID&t=1m30s → embed avec start=90", () => {
@@ -36,5 +36,20 @@ describe("web-sites", () => {
     expect(EMBEDDABLE_HOSTS).toContain("www.youtube-nocookie.com");
     expect(REFUSING_HOSTS).toContain("x.com");
     expect(REWRITE_HOSTS).toEqual(expect.arrayContaining(["youtu.be", "vimeo.com", "www.youtube.com"]));
+  });
+});
+
+describe("isSiteAllowed (OJ41, T14 d'OI69)", () => {
+  it("liste vide : tout est permis", () => {
+    expect(isSiteAllowed("https://example.org/x", [])).toBe(true);
+  });
+  it("hôte égal ou sous-domaine, jamais un hôte qui finit pareil", () => {
+    expect(isSiteAllowed("https://wordwall.net/a", ["wordwall.net"])).toBe(true);
+    expect(isSiteAllowed("https://www.wordwall.net/a", ["wordwall.net"])).toBe(true);
+    expect(isSiteAllowed("https://notwordwall.net/a", ["wordwall.net"])).toBe(false);
+    expect(isSiteAllowed("https://example.org/", ["wordwall.net"])).toBe(false);
+  });
+  it("adresse illisible avec une liste : refusée", () => {
+    expect(isSiteAllowed("pas une adresse", ["wordwall.net"])).toBe(false);
   });
 });

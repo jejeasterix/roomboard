@@ -260,6 +260,9 @@ Niveau 1 — difficiles à défaire ou visibles des utilisateurs :
   fige et « Arrêter » ne répond plus. Avec Chromium (WebView2, banc), le cadre sandboxé tourne dans son propre processus
   (fonction « IsolateSandboxedIframes »), non vérifié : S4 le mesure. Atténuation : un bloc venu d'ailleurs démarre en
   pause.
+  *Levée en grande partie par OJ41 :* la page hôte garde chaque condition de `for` et de `while` du programme d'un bloc ; au-delà
+  de 700 ms sans rendre la main, le programme s'arrête et le tableau range le bloc (état `trop-long`). Restent hors garde :
+  attributs `on…`, récursion, calculs sans boucle, `try/catch` dans la boucle.
 - **H1-4** · Réglages saisis en JSON dans ce lot (décision 29) : pas au doigt, réservés aux créateurs de blocs, jusqu'au
   formulaire du chapitre 16.
 - **H1-5** · Commandes de la coque devant un cadre `rbbloc` : Tauri 2 tient tout schéma enregistré pour local

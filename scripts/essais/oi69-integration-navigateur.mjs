@@ -911,21 +911,28 @@ async function s4(browser, base) {
     // --- Boucle sans fin (en dernier : une page figée ne se rouvre pas). Tout geste est borné : l'essai ne se fige pas.
     const expected = errors.filter((e) => /Unsafe attempt to initiate navigation|Blocked opening|Blocked form submission/.test(e));
     check(errors.length === expected.length && expected.length > 0, `S4 : seules erreurs de page : les refus du navigateur eux-mêmes (navigation du haut, fenêtre, formulaire : ${expected.length} lignes, témoin que ces tentatives ont eu lieu)`);
+    // OJ41 : la garde de durée de la page hôte coupe le programme au bout de 700 ms ; le tableau range le bloc (« trop-long »)
+    // et répond de nouveau. Délai mesuré de « Oui, activer le programme » à l'état « trop-long » (borne : 2 s).
     let reached = "non atteint";
     let tPress = 0;
     const attempt = (async () => {
       await openFile(page, dir, "boucle.roomboard", boardWithWeb(codeBase, [{ content: codeBlock("<p>boucle</p>", LOOP_JS) }]));
-      await activateBlock(page, mode, "S4 boucle");
+      if ((await attrOf(page, "data-selection")) !== "0") await deselect(page, "S4 boucle");
+      await bandPress(page, mode, "Activer le programme de ce bloc");
       tPress = Date.now();
-      await bandPress(page, mode, "Arrêter");
-      await until(async () => (await webRows(page)).some((r) => r.state === "arrete"), 2000, "arrêt");
+      await bodyPress(page, mode, "Oui, activer le programme");
+      await until(async () => (await webRows(page)).some((r) => r.state === "trop-long"), 2000, "bloc arrêté par la garde de durée");
       reached = Date.now() - tPress;
     })();
     attempt.catch(() => undefined);
     await Promise.race([attempt, wait(20000)]).catch((e) => { reached = `non atteint (${String(e.message).split("\n")[0].slice(0, 90)})`; });
     console.log(`${LABEL} · H1-3 mesurée : ${reached}${typeof reached === "number" ? " ms" : ""}`);
-    if (typeof reached !== "number") console.log(`${LABEL} · LIMITE — S4 : boucle infinie « for(;;){} » dans un bloc activé : la page ne répond plus, « Arrêter » inatteignable (${reached}) ; limite H1-3 de la page hôte, consignée (aucun garde-fou de durée)`);
-    else check(reached < 2000, `S4 : boucle infinie, « Arrêter » répond en ${reached} ms`);
+    check(typeof reached === "number" && reached < 2000, `S4 : boucle infinie, le bloc est arrêté en ${reached} ms`);
+    check((await noteOf(page)).some((t) => /tournait trop longtemps : arrêté/.test(t)), "S4 : boucle infinie, la bande le dit en mots simples");
+    // La page répond : « Relancer » est touchable ; la boucle repart, est coupée de nouveau, la page répond encore.
+    await bandPress(page, mode, "Relancer");
+    await until(async () => (await webRows(page)).some((r) => r.state === "trop-long"), 4000, "bloc relancé puis arrêté de nouveau");
+    check(true, "S4 : boucle infinie, « Relancer » répond, le bloc est de nouveau arrêté");
     check(external.length === 0, `S4 : aucune requête vers un hôte non simulé (${external.join(", ")})`);
   } finally {
     await Promise.race([ctx.close(), wait(5000)]).catch(() => undefined);

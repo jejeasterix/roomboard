@@ -21,6 +21,17 @@ function parseTextLanguage(raw: string | null): CodeLangue {
   return LANGUES.find((l) => l.code === raw)?.code ?? LANGUE_PAR_DEFAUT;
 }
 
+/** OJ41 (T14 d'OI69) : sites autorisés pour les pages web, JSON `string[]` d'hôtes ; absente ou illisible : liste vide (tout permis). */
+export const WEB_SITES_KEY = "roomboard.pages-web.sites";
+export function readWebSites(kv: KeyValue | null): string[] {
+  try {
+    const v: unknown = JSON.parse(kv?.getItem(WEB_SITES_KEY) ?? "[]");
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && x !== "") : [];
+  } catch {
+    return [];
+  }
+}
+
 /** OG11 (déc. 23) : style courant commun aux outils (`ItemStyle`), JSON ; illisible : style par défaut (null). */
 export const ITEM_STYLE_KEY = "roomboard.style-courant";
 
@@ -192,6 +203,10 @@ export interface DeviceSettings {
   optionSections(): Sections;
   /** Écrit la seule clé touchée. Vrai si gardé sur l'appareil ; faux : mémoire seule. Ne déclenche pas `onChange`. */
   setOptionSection(key: string, open: boolean): boolean;
+  /** OJ41 (T14 d'OI69) : hôtes des sites autorisés pour les pages web ; liste vide : tout permis. */
+  webSites(): readonly string[];
+  /** Vrai si gardé sur l'appareil ; faux : mémoire seule. Prévient `onChange`. */
+  setWebSites(sites: readonly string[]): boolean;
   /** OH45 (DA-6) : réglages des instruments ; rien ou illisible : défauts. */
   instruments(): InstrumentPrefs;
   /** Gardé en mémoire, puis sur le poste s'il le permet (vrai) ; faux : mémoire seule. Ne déclenche pas `onChange`. */
@@ -230,6 +245,7 @@ export function createDeviceSettings(kv: KeyValue | null): DeviceSettings {
       return LANGUE_PAR_DEFAUT;
     }
   })();
+  let webSites = readWebSites(kv);
   const listeners = new Set<() => void>();
   const islands = new Map<string, IslandState>();
   /** Style courant écrit dans cette séance (gardé même si le stockage refuse) ; undefined : lire le stockage. */
@@ -304,6 +320,21 @@ export function createDeviceSettings(kv: KeyValue | null): DeviceSettings {
       if (kv === null) return false;
       try {
         kv.setItem(ITEM_STYLE_KEY, text);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    webSites() {
+      return webSites;
+    },
+    setWebSites(sites) {
+      webSites = [...sites];
+      for (const cb of [...listeners]) cb();
+      if (kv === null) return false;
+      try {
+        if (webSites.length === 0) kv.removeItem(WEB_SITES_KEY);
+        else kv.setItem(WEB_SITES_KEY, JSON.stringify(webSites));
         return true;
       } catch {
         return false;

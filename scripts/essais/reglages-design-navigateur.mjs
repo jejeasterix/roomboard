@@ -70,14 +70,15 @@ try {
   const heads = await page.$$eval(`${PANEL} .rb-set-h`, (l) => l.map((h) => h.textContent));
   // OI61 D6 : Réglages gagne la section « Barres » (« Remettre les barres à leur place »). Avant : trois sections. Après :
   // les trois mêmes, dans le même ordre, puis « Barres » ; OI77 : « Lecture du texte » en deuxième.
-  check(JSON.stringify(heads) === JSON.stringify(["Stylet et doigt", "Lecture du texte", "Affichage de l'encre", "Annotation", "Barres"]), `S1 : cinq sections titrées (${heads.join(", ")})`);
+  check(JSON.stringify(heads) === JSON.stringify(["Stylet et doigt", "Lecture du texte", "Pages web", "Affichage de l'encre", "Annotation", "Barres"]), `S1 : six sections titrées (${heads.join(", ")})`);
 
   // S2 — cibles tactiles : chaque rangée fait 44 px au moins ; le panneau tient sans défilement horizontal.
   const rows = await page.$$eval(`${PANEL} button[data-reglage]`, (l) => l.map((b) => ({ k: b.dataset.reglage, h: b.getBoundingClientRect().height })));
   const low = rows.filter((r) => r.h < 44);
   // OI61 D6 : la rangée « Remettre les barres à leur place » s'ajoute (7 → 8), puis OI77 « Proposer de reconnaître le texte des documents scannés » (→ 9), toujours 44 px au moins.
   // OJ7 : l'interrupteur « proposer-texte » retiré (une seule question à l'import d'un PDF) : 9 → 8 rangées.
-  check(rows.length === 8 && rows.some((r) => r.k === "barres-reset") && low.length === 0, `S2 : ${rows.length} rangées, toutes de 44 px au moins${low.length ? ` (trop basses : ${JSON.stringify(low)})` : ""}`);
+  // OJ41 : le bouton « Ajouter » de la liste des sites s'ajoute (8 → 9).
+  check(rows.length === 9 && rows.some((r) => r.k === "barres-reset") && low.length === 0, `S2 : ${rows.length} rangées, toutes de 44 px au moins${low.length ? ` (trop basses : ${JSON.stringify(low)})` : ""}`);
   const overflow = await popover.evaluate((el) => el.scrollWidth - el.clientWidth);
   check(overflow <= 0, `S2 : aucun défilement horizontal du panneau (${overflow} px de trop)`);
 
@@ -89,7 +90,8 @@ try {
     }));
   const bad = boxes.filter((b) => !Number.isInteger(b.x * 2) || !Number.isInteger(b.y * 2) || b.w !== 24 || b.h !== 24);
   // OI61 D6 : l'icône de la rangée « Remettre les barres à leur place » s'ajoute (5 → 6), puis OI77 le titre « Lecture du texte » et la flèche de « Langue du texte » (→ 8), calées comme les autres.
-  check(boxes.length === 8 && bad.length === 0, `S3 calage : ${boxes.length} icônes sur la grille de pixels${bad.length ? `, hors grille : ${JSON.stringify(bad)}` : ""}`);
+  // OJ41 : l'icône de « Pages web » et celle de « Ajouter » s'ajoutent (8 → 10).
+  check(boxes.length === 10 && bad.length === 0, `S3 calage : ${boxes.length} icônes sur la grille de pixels${bad.length ? `, hors grille : ${JSON.stringify(bad)}` : ""}`);
   const icon = fringes(await pixelsOf(page, clipOf(await page.locator(`${PANEL} [data-section="saisie"] .rb-set-h svg`).boundingBox())), WHITE, NAVY);
   check(icon === 0, `S3 : icône de section, ${icon} frange colorée`);
   const name = fringes(await pixelsOf(page, clipOf(await page.locator(`${ROW("finger")} .rb-set-name`).boundingBox())), WHITE, NAVY);

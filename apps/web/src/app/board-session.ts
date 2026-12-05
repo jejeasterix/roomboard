@@ -128,6 +128,10 @@ export interface SessionShared {
   /** OG25 (déc. 25, 30) : gomme automatique à la paume (réglage de l'appareil, ou reçu par la fenêtre d'annotation), lue
    *  à chaque pose de contact ; absent : active. */
   readonly palmEraser?: () => boolean;
+  /** OJ41 (T14 d'OI69) : sites autorisés pour les pages web (Réglages de l'appareil) ; absent ou vide : tout permis. */
+  readonly webSites?: () => readonly string[];
+  /** OJ41 : changements des réglages de l'appareil ; le calque des pages web relit alors la liste de sites. */
+  readonly subscribeDevice?: (cb: () => void) => () => void;
   /** T18 (déc. 38) : ouverture d'un lien (`ShellPort.openLink`) ; absent : aucun lien ouvert. */
   readonly openLink?: (url: string) => void;
   /** OH1 (D13, DA2) : porte des polices livrées passée au moteur ; absente : faces déjà chargées seules. */
@@ -1654,6 +1658,7 @@ async function buildBoardSession(
     edit: (id) => shared.onWebEdit?.(id),
     move: (id, dx, dy) => void engine.runAll([{ type: "Transform", ids: [id], matrix: [1, 0, 0, 1, dx, dy] }]),
     online: () => globalThis.navigator?.onLine !== false,
+    sites: () => shared.webSites?.() ?? [],
     onHoles: () => redraw(),
     blocHostUrl: blocHostUrlFor(globalThis),
     // OI82 (D14) : deux doigts sur le jeu bougent le tableau (zoom borné par la caméra).
@@ -1667,6 +1672,7 @@ async function buildBoardSession(
   playRef = (id) => webFrames.play(id);
   webFrames.hide();
   undo.push(engine.onState(() => webFrames.sync()));
+  if (shared.subscribeDevice !== undefined) undo.push(shared.subscribeDevice(() => webFrames.sync()));
   undo.push(engine.onCamera(() => webFrames.sync()));
   undo.push(webIndex.onChange(() => webFrames.sync()));
   // Seul producteur de #stage[data-webgl-perdu] (inventaire de l'ancienne barre).

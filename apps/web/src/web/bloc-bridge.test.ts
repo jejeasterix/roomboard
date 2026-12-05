@@ -546,3 +546,25 @@ describe("bloc-bridge : signaux d'activité (OI82, DA-4)", () => {
     expect(r.signals[0]).not.toBe(m);
   });
 });
+
+describe("bloc-bridge : programme qui tourne trop longtemps (OJ41)", () => {
+  it("{rb:1,type:\"trop-long\"} venu du cadre : arrete, onStopped(\"trop-long\"), plus aucun envoi", () => {
+    const r = rig();
+    r.msg(PRET);
+    r.load();
+    r.msg({ rb: 1, type: "trop-long" });
+    expect(r.bridge.state).toBe("arrete");
+    expect(r.stopped).toEqual(["trop-long"]);
+    r.bridge.sendSettings({ mot: "chien" });
+    expect(r.sent).toHaveLength(1);
+  });
+  it("d'une autre source, ou avec une clé de plus : ignoré", () => {
+    const r = rig();
+    r.msg(PRET);
+    r.load();
+    r.msg({ rb: 1, type: "trop-long" }, { postMessage() {} });
+    r.msg({ rb: 1, type: "trop-long", x: 1 });
+    expect(r.bridge.state).toBe("envoye");
+    expect(r.stopped).toEqual([]);
+  });
+});
