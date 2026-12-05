@@ -730,6 +730,7 @@ recopiés dans `apps/web/src/ui/icons.ts`.
 - Table de multiplication (OH48) : `grid-3x3`, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
 - Droite graduée (OH48) : `ruler-dimension-line`, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
 - Blocs de base dix (OH48) : `scissors` (Casser), `merge` (Faire une dizaine), lues au même commit `7981a0798a` par `gh api`, recopiées telles quelles.
+- Convertir en forme (OH16) : `shapes`, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
 - Fractions (OH48) : `chart-pie`, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
 - Blocs de base dix (OH48) : `boxes`, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
 - Monnaie (OH48) : `euro`, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.

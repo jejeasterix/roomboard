@@ -31,6 +31,8 @@ export const SHORTCUTS: readonly Shortcut[] = Object.freeze([
   s("paste", "Édition", "Coller", "Ctrl+V"),
   s("group", "Édition", "Grouper", "Ctrl+G"),
   s("ungroup", "Édition", "Dégrouper", "Ctrl+Maj+G"),
+  // OH16 (S4) : traits choisis convertis en forme ; lue par `toShapeKey` (moteur).
+  s("to-shape", "Édition", "Convertir en forme", "Alt+Maj+F"),
   s("duplicate", "Édition", "Dupliquer", "Ctrl+D"),
   s("delete", "Édition", "Supprimer", "Suppr"),
   s("escape", "Édition", "Désélectionner", "Échap"),
