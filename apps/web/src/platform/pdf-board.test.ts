@@ -64,6 +64,19 @@ describe("page extraite → flux BoardList (OG99, D9 à D13)", () => {
     expect([corps!.align, titre!.align, droite!.align]).toEqual([undefined, "center", "right"]);
     expect(titre!.x).toBeCloseTo(960 - (200 * 1.06 + 40) / 2, 5);
   });
+  it("OJ38 : ligne seule collée à la marge droite (symétrique de la marge gauche) → align right, bord droit gardé ; ligne à gauche ou au milieu : inchangée", () => {
+    // Marge gauche 50 (« Corps ») : la marge droite est à 910 ; « Droite » finit à 910, « Plein » commence à 50 et finit à 910.
+    const items = [item({ str: "Corps", x: 50, baseline: 300, w: 100 }), item({ str: "Droite", x: 810, baseline: 100, w: 100 }), item({ str: "Plein", x: 50, baseline: 400, w: 860 }), item({ str: "Court", x: 700, baseline: 500, w: 100 })];
+    const r = pdfPageToBoard(page(items, [[0], [1], [2], [3]], [{ lines: [0] }, { lines: [1] }, { lines: [2] }, { lines: [3] }]), 0);
+    const [corps, droite, plein, court] = texts(r.page.objects);
+    expect([corps!.align, droite!.align, plein!.align, court!.align]).toEqual([undefined, "right", undefined, undefined]);
+    expect(droite!.x + droite!.boxWidth).toBeCloseTo(910 * 2, 5); // page de 960 mise à 1920 (échelle 2)
+  });
+  it("OJ38 : ligne seule d'une colonne de droite (une autre ligne commence au même bord gauche) : pas alignée à droite", () => {
+    const items = [item({ str: "Corps", x: 50, baseline: 300, w: 100 }), item({ str: "Colonne", x: 500, baseline: 100, w: 410 }), item({ str: "Suite", x: 500, baseline: 400, w: 300 })];
+    const r = pdfPageToBoard(page(items, [[0], [1], [2]], [{ lines: [0] }, { lines: [1] }, { lines: [2] }]), 0);
+    expect(texts(r.page.objects).map((t) => t.align)).toEqual([undefined, undefined, undefined]);
+  });
   it("D9 : texte invisible (mode 3) ignoré, ni posé ni compté dans visibleChars", () => {
     const items = [item({ str: "vu", x: 100, baseline: 200 }), item({ str: "caché par une reconnaissance", x: 100, baseline: 300, invisible: true })];
     const r = pdfPageToBoard(page(items, [[0], [1]], [{ lines: [0] }, { lines: [1] }]), 0);
