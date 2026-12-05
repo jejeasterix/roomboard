@@ -39,7 +39,7 @@ Workflows GitHub Actions : machines de GitHub (`ubuntu-latest`, `windows-latest`
 
 ## Action finale irréversible
 ```action-finale
-\bgh\s+release\s+create\b :: publication d'une release
+\bgh(\.exe)?\s+release\s+(create|edit|upload|delete)\b :: publication, modification ou suppression d'une release
 \bgit\s+tag\b :: tag de release (go nominatif consigné par go-release.cjs)
 ```
 Go requis : oui
