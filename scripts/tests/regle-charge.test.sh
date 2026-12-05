@@ -369,14 +369,14 @@ grep -q 'renice -n 19 -p \$\$' scripts/regle-charge.sh || ko "regle-charge.sh ne
 
 # 7. verifier.sh tient la règle : il la source, aucun -j codé en dur.
 grep -q '^source scripts/regle-charge.sh' scripts/verifier.sh || ko "verifier.sh ne source pas regle-charge.sh"
-grep -q '^regle_de_charge$' scripts/verifier.sh || ko "verifier.sh n'appelle pas regle_de_charge"
+grep -q '^\(muet \)\?regle_de_charge$' scripts/verifier.sh || ko "verifier.sh n'appelle pas regle_de_charge"
 grep -Eq -- '(^|[[:space:]])-j[[:space:]]*[0-9]' scripts/verifier.sh && ko "verifier.sh garde un -j codé en dur"
 # 7 bis (OH33). verifier.sh rend le verrou après la dernière étape Rust : aucune commande cargo ni wasm-pack après, aucune étape pnpm avant.
-rendre=$(grep -n '^regle_charge_rendre$' scripts/verifier.sh | cut -d: -f1)
+rendre=$(grep -n '^\(muet \)\?regle_charge_rendre$' scripts/verifier.sh | cut -d: -f1)
 if [ -z "$rendre" ]; then
   ko "verifier.sh ne rend pas le verrou (regle_charge_rendre)"
 else
-  derniere=$(grep -nE '^(cargo|wasm-pack) ' scripts/verifier.sh | tail -1 | cut -d: -f1)
+  derniere=$(grep -nE '^(etape "[^"]*" -- )?(cargo|wasm-pack) ' scripts/verifier.sh | tail -1 | cut -d: -f1)
   [ "$derniere" -lt "$rendre" ] || ko "verifier.sh : une étape Rust (ligne $derniere) suit le rendu du verrou (ligne $rendre)"
   tail -n +"$((rendre + 1))" scripts/verifier.sh | grep -vE '^[[:space:]]*#' | grep -Eq '\b(cargo|wasm-pack)\b|tauri build' && ko "verifier.sh : une commande cargo, wasm-pack ou tauri suit le rendu du verrou"
   premier_pnpm=$(grep -nE '^[^#]*\bpnpm ' scripts/verifier.sh | head -1 | cut -d: -f1)
