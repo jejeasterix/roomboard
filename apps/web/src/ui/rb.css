@@ -1063,10 +1063,6 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-check input:focus-visible { outline: 3px solid var(--rf-violet-400); outline-offset: 2px; }
 .rb-options .rb-radios[data-edit="noteColor"] .rb-radio { display: flex; align-items: center; justify-content: center; gap: 6px; min-block-size: var(--rb-btn-m); }
 .rb-options .rb-radios[data-edit="noteColor"] .rb-radio::before { content: ""; flex: none; inline-size: 16px; block-size: 16px; border-radius: 50%; border: 1px solid var(--rf-gray-300); background: var(--note-dot); }
-.rb-options .rb-radios[data-edit="noteColor"] [data-option-value="jaune"] { --note-dot: #fef08a; }
-.rb-options .rb-radios[data-edit="noteColor"] [data-option-value="rose"] { --note-dot: #fecdd3; }
-.rb-options .rb-radios[data-edit="noteColor"] [data-option-value="vert"] { --note-dot: #bbf7d0; }
-.rb-options .rb-radios[data-edit="noteColor"] [data-option-value="bleu"] { --note-dot: #bfdbfe; }
 /* OH16 : les quatre teintes de note en deux colonnes, mot entier (jamais coupé lettre à lettre). */
 .rb-options [data-option="noteColor"] .rb-radios[data-look="segment"] { display: grid; grid-auto-flow: row; grid-template-columns: repeat(2, 1fr); gap: 4px; }
 .rb-options [data-option="noteColor"] .rb-radios[data-look="segment"] .rb-radio { min-inline-size: 0; justify-content: start; }

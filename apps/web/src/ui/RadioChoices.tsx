@@ -14,6 +14,8 @@ export interface RadioOption<T extends string> {
   readonly label: string;
   readonly icon?: string;
   readonly detail?: string;
+  /** Couleur de la pastille du segment (variable `--note-dot`) ; absente : pas de pastille propre. */
+  readonly dot?: string;
   /** Infobulle du segment (survol, focus clavier, appui long), comme un `IconButton` ; absente : pas de bulle. */
   readonly tip?: string;
   /** Raccourci propre au segment : `aria-keyshortcuts` et bulle (il règle exactement cette valeur). */
@@ -90,6 +92,7 @@ export function RadioChoices<T extends string>(props: RadioChoicesProps<T>): JSX
               disabled={props.disabled === true}
               tabIndex={on() || (i() === 0 && !known()) ? 0 : -1}
               data-choice={o.value}
+              style={o.dot !== undefined ? { "--note-dot": o.dot } : undefined}
               aria-keyshortcuts={o.shortcut?.aria ?? undefined}
               {...(props.valueAttr ? { [props.valueAttr]: o.value } : {})}
               {...(hasTip() ? tipPointerHandlers(tip) : {})}
