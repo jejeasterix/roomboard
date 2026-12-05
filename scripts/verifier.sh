@@ -35,11 +35,14 @@ muet() { # la sortie standard de la commande va au journal en mode court (les er
 # --- fin de la sortie courte ---
 
 # --e2e : joue aussi les essais Playwright (Chromium, VM) ; sans lui, aucun navigateur n'est lancé.
+# --e2e-complet (ou ROOMBOARD_E2E_COMPLET=1, OJ48) : joue tous les essais ici, même si la CI de la PR en couvre la plupart.
 E2E=0
+E2E_COMPLET=${ROOMBOARD_E2E_COMPLET:-0}
 COMPLET=${VERIFIER_COMPLET:-0}
 for a in "$@"; do
   case "$a" in
     --e2e) E2E=1 ;;
+    --e2e-complet) E2E=1; E2E_COMPLET=1 ;;
     --complet) COMPLET=1 ;;
     *) echo "verifier.sh : option inconnue $a" >&2; exit 2 ;;
   esac
@@ -59,6 +62,26 @@ fi
 source scripts/regle-charge.sh
 # Ligne 376 : --e2e sous un verrou de build hérité est refusé tout de suite (code 4), avec la commande à relancer sans verrou.
 [ "$E2E" != 1 ] || regle_charge_e2e_refuser_verrou_herite || exit 4
+
+# OJ48 : la passe ci.yml de la PR vaut l'e2e de la tête quand scripts/ci-couvre-e2e.mjs le prouve (tête qui contient la pointe de main,
+# passe verte pour ce commit exact à sa première tentative, tâche e2e verte, aucun essai rejoué par la CI, arbre propre) ; verifier.sh
+# ne joue alors que les essais que la CI saute, et cite le run à la fin. Tout est joué ici (la raison est dite quand la preuve est
+# refusée) avec --e2e-complet ou ROOMBOARD_E2E_COMPLET=1, sur une machine de GitHub (ROOMBOARD_HORS_VM=1 ou GITHUB_ACTIONS : la CI ne se
+# couvre pas elle-même), sans node ni gh. ROOMBOARD_E2E_SEULS posé (essais choisis, comme l'entrée `essais` de ci.yml) : la CI n'est pas lue.
+# La liste suivante est celle de ci.yml (ROOMBOARD_E2E_SAUTER et ROOMBOARD_SANS_ESSAIS_TEMPS) ; verifier-e2e.test.sh les compare.
+E2E_SAUTES_PAR_CI="c8-pot-zones-navigateur.mjs oh29-fluidite-navigateur.mjs og99-pdf-modifiable-navigateur.mjs oi69-bloc-hote-navigateur.mjs"
+E2E_COUVERTE_PAR=''
+if [ "$E2E" = 1 ] && [ "$E2E_COMPLET" != 1 ] && [ -z "${ROOMBOARD_E2E_SEULS:-}" ] && [ -z "${GITHUB_ACTIONS:-}" ] \
+  && [ "${ROOMBOARD_HORS_VM:-}" != 1 ] && command -v node >/dev/null && command -v gh >/dev/null; then
+  raison=$(node scripts/ci-couvre-e2e.mjs) && [[ $raison =~ ^PR\ .*,\ run\ [0-9]+\  ]] || raison_refus=${raison:-sortie vide}
+  if [ -z "${raison_refus:-}" ]; then
+    E2E_COUVERTE_PAR=$raison
+    ROOMBOARD_E2E_SEULS=$E2E_SAUTES_PAR_CI
+    echo "verifier.sh : e2e couverte par la CI de $raison ; joués ici : les essais que la CI saute ($E2E_SAUTES_PAR_CI)"
+  else
+    echo "verifier.sh : e2e complet joué ici (CI non prouvée : $raison_refus)"
+  fi
+fi
 muet regle_de_charge
 
 WASM_OUT=apps/web/src/wasm
@@ -86,6 +109,7 @@ etape "test verifier court" -- bash scripts/tests/verifier-court.test.sh
 etape "test règle de charge" -- bash scripts/tests/regle-charge.test.sh
 etape "test contrôle icônes" -- bash scripts/tests/controle-icones.test.sh
 etape "test coque CSP" -- bash scripts/tests/coque-csp.test.sh
+etape "test couverture e2e par la CI" -- node --test scripts/tests/ci-couvre-e2e.test.mjs
 etape "test avis" -- node --test scripts/tests/avis.test.mjs
 etape "test netteté" -- node --test scripts/tests/nettete.test.mjs
 etape "test ssim" -- node --test scripts/tests/ssim.test.mjs
@@ -389,6 +413,6 @@ if [ "$E2E" = 1 ]; then
     echo "verifier.sh : e2e ROUGE (ROOMBOARD_E2E_REJOUER=1), rouges après rejeu :$ESSAIS_ROUGES" >&2
     exit 1
   fi
-  echo "verifier.sh : e2e OK"
+  echo "verifier.sh : e2e OK${E2E_COUVERTE_PAR:+ : couverte par la CI de $E2E_COUVERTE_PAR, plus les essais que la CI saute, joués ici}"
 fi
 echo "verifier.sh : OK"
