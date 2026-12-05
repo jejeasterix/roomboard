@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Echec, frames, item, loadPlaywright, ROOT, serve, stageBox } from "./commun.mjs";
-import { marquee, newPage, saved, tapAt, touchDrag } from "./gestes.mjs";
+import { marquee, newPage, saved, tapAt, tapStage, touchDrag } from "./gestes.mjs";
 import { edgeRow, fringes, pixelsOf } from "./nettete.mjs";
 
 const argv = process.argv.slice(2);
@@ -41,7 +41,6 @@ const check = (cond, msg) => { if (!cond) throw new Echec(`échec — ${msg}`); 
 const lire = (label, v) => console.log(`lu — ${label}=${v}`);
 const center = async (page, sel) => { const b = await page.locator(sel).first().boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
 const tap = async (page, sel) => { await tapAt(page, ...(await center(page, sel))); await frames(page); };
-const tapOn = async (page, x, y) => { const b = await stageBox(page); await tapAt(page, b.x + x, b.y + y); };
 const elementCount = async (page) => Number(await page.getAttribute("#stage", "data-elements"));
 const view = async (page, name) => {
   if (!captures) return;
@@ -52,13 +51,6 @@ const shotOf = async (page, sel, name) => {
   if (!captures) return;
   await page.locator(sel).first().screenshot({ path: join(captures, `${phase}-${name}.png`), animations: "disabled", caret: "hide" });
   console.log(`capture : ${join(captures, `${phase}-${name}.png`)}`);
-};
-const watchToasts = () => {
-  window.__bulles = [];
-  new MutationObserver(() => {
-    const t = document.querySelector(".rb-toasts[role=status] .rb-toast-text")?.innerText;
-    if (t && window.__bulles.at(-1) !== t) window.__bulles.push(t);
-  }).observe(document, { childList: true, subtree: true, characterData: true });
 };
 
 /** Doigt : un tracé de bout en bout (touchStart, un point sur deux, touchEnd, 400 ms), points en px de la scène. */
@@ -121,7 +113,7 @@ async function penWithStraighten(page) {
 }
 async function scenario(name, run, opts = {}) {
   if (seul !== undefined && !name.includes(seul)) return;
-  const s = await newPage(browser, base, { scale: 2, init: watchToasts, ...opts });
+  const s = await newPage(browser, base, { scale: 2, ...opts });
   try {
     Z = Number(((await s.page.getAttribute("#stage", "data-camera")) ?? "1").split(",")[0]);
     lire(`${name}.zoom`, Z);
@@ -135,7 +127,7 @@ async function scenario(name, run, opts = {}) {
 try {
   if (phase === "avant") {
     // Captures « avant » sur le build de main : planche, panneau du Stylo, barre d'un trait choisi.
-    const s = await newPage(browser, base, { scale: 2, init: watchToasts });
+    const s = await newPage(browser, base, { scale: 2 });
     try {
       Z = Number(((await s.page.getAttribute("#stage", "data-camera")) ?? "1").split(",")[0]);
       await tap(s.page, item("class-tools"));
@@ -168,12 +160,12 @@ try {
       await sharp(page, '[data-class-tool="sticky-note"]', "sticky-note");
       await shotOf(page, "[data-class-tools]", "planche");
       await tap(page, '[data-class-tool="sticky-note"]');
-      await tapOn(page, 450, 300);
+      await tapStage(page, 450, 300);
       await page.waitForSelector("#texte-edition", { state: "visible", timeout: 15000 });
       check(true, "S1 : un toucher sur la page : la zone d'écriture s'ouvre sur la note");
       await page.keyboard.type("Exercice 3 : en binôme");
       await frames(page);
-      await tapOn(page, 900, 700);
+      await tapStage(page, 900, 700);
       await frames(page);
       await view(page, "note-jaune");
       await tap(page, item("select"));
@@ -338,7 +330,7 @@ try {
       await page.keyboard.press("p");
       await drawTrait(page, cdp, "T01", 0);
       await page.keyboard.press("t");
-      await tapOn(page, 450, 780);
+      await tapStage(page, 450, 780);
       await page.waitForSelector("#texte-edition", { state: "visible", timeout: 15000 });
       await page.keyboard.type("texte");
       await page.keyboard.press("Escape");
