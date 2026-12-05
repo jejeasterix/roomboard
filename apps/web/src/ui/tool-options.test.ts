@@ -14,7 +14,7 @@ describe("tool-options", () => {
     expect(sectionsFor("ellipse", [], false)).not.toContain("roundness");
   });
   it("sectionsFor pen : trait, largeur, transparence", () => {
-    expect(sectionsFor("pen", [], false)).toEqual(["strokeColor", "strokeWidth", "pressure", "ink", "opacity"]);
+    expect(sectionsFor("pen", [], false)).toEqual(["strokeColor", "strokeWidth", "pressure", "ink", "straighten", "opacity"]);
   });
   it("sectionsFor select vide : rien", () => {
     expect(sectionsFor("select", [], false)).toEqual([]);
@@ -161,10 +161,10 @@ describe("tool-options OG23 (T2) : accordéon, pression, disposition", () => {
     expect(sectionOpen("strokeStyle", { strokeStyle: true })).toBe(true);
     expect(sectionOpen("background", { background: false })).toBe(false);
     expect(sectionOpen("strokeStyle", { strokeStyle: "oui" } as never)).toBe(false);
-    expect([...OPEN_BY_DEFAULT].sort()).toEqual(["background", "baseTen", "elastic", "fractions", "frameA4", "image", "ink", "media", "model3d", "money", "numberLine", "polygonSides", "solid", "solids", "strokeColor", "strokeWidth", "tableAlign", "tableBorder", "timesTable"]);
+    expect([...OPEN_BY_DEFAULT].sort()).toEqual(["background", "baseTen", "elastic", "fractions", "frameA4", "image", "ink", "media", "model3d", "money", "noteColor", "numberLine", "polygonSides", "solid", "solids", "straighten", "strokeColor", "strokeWidth", "tableAlign", "tableBorder", "timesTable"]);
   });
   it("pressure : stylo et trait seulement", () => {
-    expect(sectionsFor("pen", [], false)).toEqual(["strokeColor", "strokeWidth", "pressure", "ink", "opacity"]);
+    expect(sectionsFor("pen", [], false)).toEqual(["strokeColor", "strokeWidth", "pressure", "ink", "straighten", "opacity"]);
     expect(sectionsFor("rect", [], false)).not.toContain("pressure");
     expect(sectionsFor("select", [stroke], false)).toContain("pressure");
     expect(sectionsFor("select", [rect("a", "#000000")], false)).not.toContain("pressure");

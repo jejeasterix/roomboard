@@ -1262,3 +1262,26 @@ describe("OH49 OptionsPanel : vignettes des solides", () => {
     for (const k of SOLID_KINDS) expect(container.querySelectorAll(`[data-solid-kind="${k}"] [stroke-dasharray]`)).toHaveLength(solidOutline(k).dashed.length);
   });
 });
+
+describe("OptionsPanel : écrire plus vite (OH16)", () => {
+  it("OH16 : Stylo : case « Redresser les formes », Espace la coche (setItemStyle straighten vrai)", () => {
+    const { container, calls } = mount({ tool: "pen", selection: [] });
+    const box = container.querySelector('[data-option="straighten"] input[type="checkbox"][data-option-value="straighten"]') as HTMLInputElement;
+    expect(box).not.toBeNull();
+    expect(box.checked).toBe(false);
+    expect(box.closest("label")!.textContent).toContain("Redresser les formes");
+    // Espace sur une case native : le navigateur déclenche un clic ; happy-dom : clic équivalent.
+    fireEvent.keyDown(box, { key: " " });
+    fireEvent.click(box);
+    expect(calls).toContainEqual({ straighten: true });
+  });
+  it("OH16 : outil Note : quatre pastilles Jaune, Rose, Vert, Bleu ; flèche droite choisit Rose (noteColor rose)", () => {
+    const { container, calls } = mount({ tool: "sticky-note", selection: [] });
+    const sec = container.querySelector('[data-option="noteColor"]')!;
+    const pills = [...sec.querySelectorAll("[data-option-value]")];
+    expect(pills.map((p) => p.textContent?.trim())).toEqual(["Jaune", "Rose", "Vert", "Bleu"]);
+    expect(pills[0]!.getAttribute("aria-checked")).toBe("true");
+    fireEvent.keyDown(pills[0]!, { key: "ArrowRight" });
+    expect(calls).toContainEqual({ noteColor: "rose" });
+  });
+});
