@@ -185,7 +185,7 @@ export const TRAITS: readonly Trait[] = Object.freeze([
   T("T22", "étoile à 5 branches", regular(300, 300, 130, 5, 52), 22, "trait"),
   T("T23", "pentagone", regular(300, 300, 130, 5), 23, "trait"),
   T("T24", "rectangle penché de 30°", rotate(rectPath(100, 100, 300, 150, 0, true), 30, [250, 175]), 24, "trait"),
-  T("T25", "rond de 30 (un « o » écrit)", arc(300, 300, 15, 15, -Q, 2 * Math.PI), 25, "trait", "ellipse-ronde", 0.4),
+  T("T25", "rond de 30 (un « o » écrit)", arc(300, 300, 15, 15, -Q, 2 * Math.PI), 25, "trait", "ellipse-ronde"),
   T("T26", "cœur", heart(300, 300, 9), 26, "trait"),
   T("T27", "losange (carré tourné de 45°)", rotate(rectPath(200, 200, 200, 200, 0, true), 45, [300, 300]), 27, "trait"),
   T("T28", "parallélogramme à angles de 70° et 110°", [[100, 300], [340, 300], [340 + 140 * Math.cos((70 * Math.PI) / 180), 300 - 140 * Math.sin((70 * Math.PI) / 180)], [100 + 140 * Math.cos((70 * Math.PI) / 180), 300 - 140 * Math.sin((70 * Math.PI) / 180)], [100, 300]], 28, "trait"),

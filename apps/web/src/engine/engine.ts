@@ -1667,6 +1667,12 @@ export function createEngine(deps: EngineDeps): Engine {
   }
   /** OH16 (S4) : un seul lot (`runAll`), une étape ; traits du plus haut au plus bas de la pile, rangs lus avant toute
    *  commande ; chaque remplacement [AddShape…, Delete, Restack] de `straightenCommands` rend la pile à sa longueur. */
+  /** Épaisseur visible d'un trait agrandi : `width × √|det|` de sa matrice. */
+  function visibleStyle(v: StrokeElement): StrokeStyle {
+    const [a, b, c, d] = v.transform;
+    const k = Math.sqrt(Math.abs(a * d - b * c));
+    return Number.isFinite(k) && k > 0 && Math.abs(k - 1) > 1e-9 ? { ...v.style, width: v.style.width * k } : v.style;
+  }
   function convertToShapes(): number {
     const sel = selectTool.selection();
     const { list, kept } = conversionsOf(sel);
@@ -1678,7 +1684,7 @@ export function createEngine(deps: EngineDeps): Engine {
       return 0;
     }
     const ordered = [...list].sort((a, b) => b.rank - a.rank);
-    const change = runAll(ordered.flatMap((c) => straightenCommands({ id: c.stroke.id, page: pageId, style: c.stroke.style, ...(c.stroke.look === undefined ? {} : { look: c.stroke.look }), rank: c.rank }, c.s)));
+    const change = runAll(ordered.flatMap((c) => straightenCommands({ id: c.stroke.id, page: pageId, style: visibleStyle(c.stroke), ...(c.stroke.look === undefined ? {} : { look: c.stroke.look }), rank: c.rank }, c.s)));
     if (change === null) return 0;
     const present = new Set(doc.elementIds(pageId));
     const made = [...new Set(change.ids)].filter((id) => present.has(id));
@@ -2789,7 +2795,7 @@ export function createEngine(deps: EngineDeps): Engine {
       const action = keyAction(e);
       const imageBusy = imageEdit !== null && imageEdit.mode() !== "idle";
       // OH16 (S4) : Alt+Maj+F convertit en forme les traits choisis ; pris seulement avec une sélection (sinon la touche passe).
-      if (toShapeKey(e) && lineEditor === null && !imageBusy && textTool.editing() === null) {
+      if (toShapeKey(e) && e.repeat !== true && lineEditor === null && !imageBusy && textTool.editing() === null) {
         if (selectTool.selection().length === 0) return false;
         convertToShapes();
         return true;

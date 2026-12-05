@@ -328,6 +328,12 @@ describe("createEngine", () => {
       const shape = doc.element(doc.elementIds(page)[0] ?? "");
       expect(shape?.kind).toBe("shape");
       expect(shape?.look?.dragCopy).toBe(true);
+      // Un triangle (ligne fermée, trois commandes) garde aussi le réglage.
+      const tri = trait("T09", 600);
+      doc.apply({ type: "SetStyle", ids: [tri], patch: { dragCopy: true } });
+      engine.select([tri]);
+      expect(engine.convertToShapes()).toBe(1);
+      expect(doc.element(doc.elementIds(page)[1] ?? "")?.look?.dragCopy).toBe(true);
     });
 
     it("OH16 convert : Alt+Maj+F tenue (repeat) ne relance pas la conversion", () => {

@@ -377,8 +377,15 @@ export function straightenCommands(stroke: StrokeToReplace, s: Straightened): Ru
   const withLook = look ? { look } : {};
   const restack = (c: readonly string[]): Command => ({ type: "Restack", ids: [c[0] ?? ""], to: stroke.rank });
   const del: Command = { type: "Delete", ids: [stroke.id] };
-  if (s.kind === "triangle") return [...closedRingCommands(stroke.page, s.ring, stroke.style, null, look), del, restack];
+  // « Glisser une copie » suit le trait sur la forme posée : `AddShape` ne le porte pas, un `SetStyle` sur la forme
+  // créée suit l'ajout (le cœur l'admet sur une forme, style.rs drag_copy) ; Restack lit toujours l'id de la forme.
+  const drag = (items: readonly RunItem[]): RunItem[] => {
+    if (stroke.look?.dragCopy !== true) return [...items];
+    const [first, ...rest] = items;
+    return [first!, (created) => ({ type: "SetStyle", ids: [created[0] ?? ""], patch: { dragCopy: true } }), ...rest];
+  };
+  if (s.kind === "triangle") return drag([...closedRingCommands(stroke.page, s.ring, stroke.style, null, look), del, restack]);
   const [x0, y0, x1, y1] = s.kind === "arrow" ? [s.from[0], s.from[1], s.to[0], s.to[1]] : [s.box.x0, s.box.y0, s.box.x1, s.box.y1];
   const add: Command = { type: "AddShape", page: stroke.page, shape: s.kind, x0, y0, x1, y1, style: stroke.style, fill: null, ...withLook };
-  return [add, del, restack];
+  return drag([add, del, restack]);
 }
