@@ -7,7 +7,7 @@
 import type { Command, Matrix, TextElement, TextSpan } from "../../core/api";
 import { lookFrom, textAlignOf, toLook, type Look, type LookPatch, type TextAlign } from "../../core/look";
 import { plainSpans, sameSpans } from "../../core/rich-text";
-import { isNote, labelMatrix, labelPlacement, labelSizeOf, noteInner, NOTE_LABEL_MIN } from "../../core/shape-label";
+import { isNote, labelMatrix, labelPlacement, labelSizeOf, noteInner } from "../../core/shape-label";
 import { IDENTITY_MATRIX } from "../../core/shapes";
 import type { FormatAction, FormatState } from "../rich-edit";
 import { screenToWorld, type Camera } from "../camera";
@@ -63,7 +63,7 @@ export interface TextEditSession {
   /** OG91 (D18) : interligne et espaces de la boîte ; absent : neutres. */
   readonly spacing?: TextSpacing;
   /** OH16 (D26) : séance d'une note : la zone où le texte doit tenir ; la taille suit la frappe, de `size` à `min`. */
-  readonly fit?: { readonly w: number; readonly h: number; readonly min: number };
+  readonly fit?: { readonly w: number; readonly h: number };
 }
 
 /** Zone de saisie de la page (DOM, T56 ; riche en C7b, R18) : le moteur n'en connaît que ceci. */
@@ -259,7 +259,7 @@ export function createTextTool(ctx: ToolContext, host: TextEditorHost, style: ()
     const height = Math.max(richBoxHeight(layoutRich(spans, { size }, box.w, measure)), size * TEXT_LINE_HEIGHT);
     session = {
       page: ctx.page(), id: null, shape: id, matrix: labelMatrix(place, height), boxWidth: box.w, color: el.style.color, size, initial: label, spans,
-      ...(inner !== null ? { fit: { w: inner.w, h: inner.h, min: NOTE_LABEL_MIN } } : {}),
+      ...(inner !== null ? { fit: { w: inner.w, h: inner.h } } : {}),
     };
     live = { ...NO_LIVE, hidden: new Set([id]), overlay: { ...EMPTY_OVERLAY, ghosts: [{ id, matrix: IDENTITY_MATRIX, noLabel: true }] } };
     gate.reset();

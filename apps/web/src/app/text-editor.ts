@@ -213,7 +213,7 @@ export function createTextEditor(parent: HTMLElement, events: () => TextEditorEv
   const refit = (): void => {
     const fit = current?.fit;
     if (fit === undefined || measure === undefined || model === null || current === null) return;
-    const next = Math.max(fit.min, noteLabelSize(model.text(), fit, measure));
+    const next = noteLabelSize(model.text(), fit, measure);
     const h = fitHeight(model.text(), next, current);
     if (next === shown && h === fitH) return;
     // Centre gardé : le haut remonte de la moitié de ce que la zone gagne en hauteur.

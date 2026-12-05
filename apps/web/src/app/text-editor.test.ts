@@ -735,7 +735,7 @@ describe("OH16 fit : zone d'une note", () => {
     document.body.append(parent);
     parents.push(parent);
     const editor = createTextEditor(parent, () => null, (s) => s.length * 10);
-    editor.open({ ...session, size: 24, boxWidth: 190, fit: { w: 190, h: 190, min: 12 } }, IDENTITY);
+    editor.open({ ...session, size: 24, boxWidth: 190, fit: { w: 190, h: 190 } }, IDENTITY);
     editor.insertText("1\n2\n3\n4\n5\n6\n7\n8");
     expect(editor.element.style.fontSize).toBe("19px");
     editor.close();
@@ -751,7 +751,7 @@ describe("OH16 fit : zone d'une note", () => {
     const meas = (t: string): number => t.length * 10;
     const editor = createTextEditor(parent, () => null, meas);
     // Note de 200 : boîte intérieure de 5 à 195 ; zone vide de 30 (24 × 1,25), centrée sur 100.
-    editor.open({ ...session, size: 24, boxWidth: 190, initial: "", spans: [], matrix: [1, 0, 0, 1, 5, 85], fit: { w: 190, h: 190, min: 12 } }, IDENTITY);
+    editor.open({ ...session, size: 24, boxWidth: 190, initial: "", spans: [], matrix: [1, 0, 0, 1, 5, 85], fit: { w: 190, h: 190 } }, IDENTITY);
     for (let i = 1; i <= 12; i++) {
       editor.insertText(`L${i}${i < 12 ? "\n" : ""}`);
       const f = Number(/matrix\(([^)]*)\)/.exec(editor.element.style.transform)![1]!.split(",")[5]);
