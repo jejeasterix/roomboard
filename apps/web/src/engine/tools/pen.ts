@@ -154,7 +154,7 @@ export function createPenTool(ctx: ToolContext, style: () => StrokeStyle & Parti
       const s = recognizeStroke(l.all, { minPx: AUTO_MIN_PX, zoom: ctx.camera().zoom });
       if (s === null) return;
       const rank = ctx.doc.elementIds(l.page).indexOf(id);
-      ctx.runItems(straightenCommands({ id, page: l.page, style: l.style, ...(l.look ? { look: l.look } : {}), rank }, s));
+      ctx.runItems(straightenCommands({ id, page: l.page, style: l.style, look: l.look, rank }, s));
     },
     live(): LivePart {
       const views: LiveStrokeView[] = [];

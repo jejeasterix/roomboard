@@ -22,7 +22,7 @@ import { DEFAULT_ITEM_STYLE, mergeItemStyle, type ItemStyle } from "./item-style
 import { elbowedOf, LINE_HEIGHT_NEUTRAL, opacityOf, type LookPatch } from "../core/look";
 import { penLook } from "./tools/pen";
 import { recognizeStroke, straightenCommands, type Straightened } from "./straighten";
-import { applyMatrix, invertMatrix, isBoxShape, isSegment } from "../core/shapes";
+import { applyMatrix, det, invertMatrix, isBoxShape, isSegment } from "../core/shapes";
 import { isNote, labelPlacement, noteColorById } from "../core/shape-label";
 import { linkedNodeIn } from "./flow-nav";
 import { createLineEditor, type LineEditor } from "./tools/line-edit";
@@ -1179,7 +1179,7 @@ export function createEngine(deps: EngineDeps): Engine {
       ...cellsState(sel),
       ...blocksState(sel),
       keepOriginal,
-      toShape: toShapeOf(sel),
+      toShape: conversionsOf(sel).list.length > 0,
     };
   }
   /** OI68 (T7) : boutons « Renommer », « Mettre dans un cadre », « Retirer du cadre » (D12, D13). */
@@ -1643,13 +1643,13 @@ export function createEngine(deps: EngineDeps): Engine {
       if (v?.kind !== "stroke") return NO_CONVERSIONS;
       strokes.push(v);
     }
-    const order = doc.elementIds(pageId);
+    const ranks = new Map(doc.elementIds(pageId).map((id, i) => [id, i] as const));
     const list: Conversion[] = [];
     let kept = 0;
     for (const v of strokes) {
-      const rank = order.indexOf(v.id);
+      const rank = ranks.get(v.id);
       const local = doc.points(v.id);
-      if (rank < 0 || local === null) continue;
+      if (rank === undefined || local === null) continue;
       const pts: number[] = [];
       for (let i = 0; i + 2 < local.length; i += 3) {
         const [x, y] = applyMatrix(v.transform, local[i] ?? 0, local[i + 1] ?? 0);
@@ -1662,17 +1662,13 @@ export function createEngine(deps: EngineDeps): Engine {
     }
     return { list, kept };
   }
-  function toShapeOf(sel: readonly string[]): boolean {
-    return conversionsOf(sel).list.length > 0;
+  /** Épaisseur visible d'un trait agrandi : `width × √|det|` de sa matrice. */
+  function visibleStyle(v: StrokeElement): StrokeStyle {
+    const k = Math.sqrt(Math.abs(det(v.transform)));
+    return Number.isFinite(k) && k > 0 && Math.abs(k - 1) > 1e-9 ? { ...v.style, width: v.style.width * k } : v.style;
   }
   /** OH16 (S4) : un seul lot (`runAll`), une étape ; traits du plus haut au plus bas de la pile, rangs lus avant toute
    *  commande ; chaque remplacement [AddShape…, Delete, Restack] de `straightenCommands` rend la pile à sa longueur. */
-  /** Épaisseur visible d'un trait agrandi : `width × √|det|` de sa matrice. */
-  function visibleStyle(v: StrokeElement): StrokeStyle {
-    const [a, b, c, d] = v.transform;
-    const k = Math.sqrt(Math.abs(a * d - b * c));
-    return Number.isFinite(k) && k > 0 && Math.abs(k - 1) > 1e-9 ? { ...v.style, width: v.style.width * k } : v.style;
-  }
   function convertToShapes(): number {
     const sel = selectTool.selection();
     const { list, kept } = conversionsOf(sel);
@@ -1684,7 +1680,7 @@ export function createEngine(deps: EngineDeps): Engine {
       return 0;
     }
     const ordered = [...list].sort((a, b) => b.rank - a.rank);
-    const change = runAll(ordered.flatMap((c) => straightenCommands({ id: c.stroke.id, page: pageId, style: visibleStyle(c.stroke), ...(c.stroke.look === undefined ? {} : { look: c.stroke.look }), rank: c.rank }, c.s)));
+    const change = runAll(ordered.flatMap((c) => straightenCommands({ id: c.stroke.id, page: pageId, style: visibleStyle(c.stroke), look: c.stroke.look, rank: c.rank }, c.s)));
     if (change === null) return 0;
     const present = new Set(doc.elementIds(pageId));
     const made = [...new Set(change.ids)].filter((id) => present.has(id));

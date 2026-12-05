@@ -364,7 +364,7 @@ export interface StrokeToReplace {
   readonly id: string;
   readonly page: string;
   readonly style: StrokeStyle;
-  readonly look?: Look;
+  readonly look?: Look | undefined;
   readonly rank: number;
 }
 
