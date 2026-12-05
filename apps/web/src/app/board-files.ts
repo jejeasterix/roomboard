@@ -118,6 +118,9 @@ export const stem = (name: string, ext: string): string => (name.toLowerCase().e
 export const boardFirstPagesMessage = (total: number): string => `${PDF_MAX_PAGES} premières pages importées sur ${total}`;
 /** D15 : un seul avis à l'ouverture, une ligne par avertissement. */
 export const boardWarningsMessage = (name: string, warnings: readonly string[]): string => `${name} : ouvert avec ${count(warnings.length)} :\n${listOf(warnings)}`;
+const OPENED_WITH_WARNINGS = / : ouvert avec \d+ avertissements? :\n/;
+/** OJ37 : l'ouverture a réussi avec des avertissements (avis de `boardWarningsMessage`) : nature « warning », pas « error ». */
+export const isOpenedWithWarnings = (notice: string): boolean => OPENED_WITH_WARNINGS.test(notice);
 export const boardSavedMessage = (format: BoardFormat, warnings: readonly string[]): string =>
   warnings.length === 0 ? `Copie enregistrée au format .${format}` : `Copie enregistrée au format .${format}, avec ${count(warnings.length)} :\n${listOf(warnings)}`;
 /** D5 : onglet `<nom>.roomboard`, jamais l'original. */

@@ -70,7 +70,7 @@ import type { PdfImportMode } from "./pdf-mode";
 import type { BoardFormat, BoardPorts } from "./board-io";
 import type { FontLoader } from "../platform/font-loader";
 import { fontNoticeToast, showToast } from "../ui/toast";
-import { boardExportName, boardSavedMessage, stem } from "./board-files";
+import { boardExportName, boardSavedMessage, isOpenedWithWarnings, stem } from "./board-files";
 import { prudentFontAvailable } from "./word-fonts";
 import { editableOffered, exportBlocked, exportBoardDocument, exportFailedMessage, isOfficeConverted, openBoardDocument, openFailedMessage, openPdfDocument, OFFICE_SCAN_MESSAGE, type OpenedDocument } from "./open-export";
 
@@ -365,6 +365,8 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       console.warn(`RoomBoard : ${a[0]} (boîte indisponible : ${messageOf(e)})`);
     }
   };
+  // OJ37 : un avis d'ouverture « avec avertissements » est un succès avec réserves : nature « warning », jamais l'icône d'erreur.
+  const sayOpened = (n: string): Promise<void> => (isOpenedWithWarnings(n) ? say(n, "warning") : say(n));
   // Collage d'une grille (HTML ou texte tabulé) : la taille est contrôlée avant toute analyse, l'analyse n'a lieu qu'une fois ;
   // vrai si pris (tableau posé ou refusé pour sa taille), faux sans onglet ou sans grille lisible.
   const pasteGrid = async (raw: string, toGrid: (raw: string) => TableGrid | null): Promise<boolean> => {
@@ -769,7 +771,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       const scanNotices = opened.notices.filter((n) => n === PDF_SCAN_MESSAGE || n === OFFICE_SCAN_MESSAGE);
       for (const n of opened.notices) {
         if (offer && (n === PDF_SCAN_MESSAGE || n === OFFICE_SCAN_MESSAGE)) continue;
-        if (toast === undefined) await say(n); else toast(n);
+        if (toast === undefined) await sayOpened(n); else toast(n);
       }
       const added = (await addTab(opened.doc, { name: opened.tabName, target: null }, opened.assets)) !== null;
       // OJ7 : la lecture ne part pas (une autre tourne) : l'avis du scan, retiré plus haut, est redit.
@@ -856,7 +858,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       // OH1 (D16, DA3) : polices remplacées dans le bandeau, sans rien arrêter.
       const fontToast = fontNoticeToast(opened.fontNotices ?? []);
       if (fontToast !== null) showToast(fontToast.message, fontToast.ms);
-      for (const n of opened.notices) await say(n); // après l'onglet, comme avant (D4)
+      for (const n of opened.notices) await sayOpened(n); // après l'onglet, comme avant (D4)
       return true;
     },
     async exportBoard(format) {
