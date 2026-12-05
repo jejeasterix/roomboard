@@ -5,7 +5,7 @@
  * page, Tab mène aux autres choix, Échap range. Rien n'est écrit avant un choix : l'App fait la photo (`take`).
  * Patron de montage de `CoverLayer` : racine ajoutée à la main dans `mount`, écouteurs natifs, `onCleanup`.
  */
-import { createEffect, createSignal, For, onCleanup, onMount, Show, type Accessor, type JSX } from "solid-js";
+import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show, type Accessor, type JSX } from "solid-js";
 import { barSpot, dragFrame, frameKey, fullFrame, isPhotoFrame, moveFrame, type PhotoFrame, type View } from "../trace/photo";
 import { Icon, IconButton } from "./IconButton";
 import { startPointerGesture } from "./pointer-gesture";
@@ -38,12 +38,25 @@ export function PhotoLayer(props: PhotoLayerProps): JSX.Element {
   const [frame, setFrame] = createSignal<PhotoFrame | null>(props.how === "key" ? fullFrame(view()) : null);
   const [barSize, setBarSize] = createSignal<View>(BAR_GUESS);
   let busy = false;
+  /** Gestes en cours, abandonnés si la couche est démontée en plein glisser (leur écouteur d'Échap partirait sinon). */
+  const gestures = new Set<() => void>();
+  const follow = (e: PointerEvent, g: Parameters<typeof startPointerGesture>[1]): void => {
+    const stopIt = startPointerGesture(e, {
+      ...g,
+      finish: (u, dragged) => {
+        gestures.delete(stopIt);
+        g.finish(u, dragged);
+      },
+    });
+    gestures.add(stopIt);
+  };
   let root: HTMLDivElement | undefined;
   let frameEl: HTMLDivElement | undefined;
   let bar: HTMLDivElement | undefined;
-  const toStage = (e: { readonly clientX: number; readonly clientY: number }): readonly [number, number] => {
+  /** Mesures de la scène lues une fois par geste : le point du pointeur en px de la scène, la taille de la vue. */
+  const measure = (): { readonly at: (e: PointerEvent) => readonly [number, number]; readonly v: View } => {
     const r = props.stage().getBoundingClientRect();
-    return [e.clientX - r.left, e.clientY - r.top];
+    return { at: (e) => [e.clientX - r.left, e.clientY - r.top], v: view() };
   };
   const take = (dest: PhotoDestination): void => {
     const f = frame();
@@ -53,8 +66,7 @@ export function PhotoLayer(props: PhotoLayerProps): JSX.Element {
       busy = false;
     });
   };
-  const leave = (): void => props.close();
-  /** Clavier commun : Échap range ; une touche prise ne va ni au moteur ni à l'App. */
+  /** Une touche prise ne va ni au moteur ni à l'App. */
   const stop = (e: KeyboardEvent): void => {
     e.preventDefault();
     e.stopPropagation();
@@ -64,12 +76,15 @@ export function PhotoLayer(props: PhotoLayerProps): JSX.Element {
   const onRootDown = (e: PointerEvent): void => {
     if (e.button > 0 || !(e.target instanceof Element) || e.target.closest("[data-photo-bar]") !== null) return;
     e.preventDefault();
-    const a = toStage(e);
-    startPointerGesture(e, {
-      move: (m) => setFrame(dragFrame(a, toStage(m), view())),
+    const { at, v } = measure();
+    const a = at(e);
+    follow(e, {
+      move: (m) => setFrame(dragFrame(a, at(m), v)),
       finish: (u) => {
         const f = frame();
         if (u === null || (f !== null && !isPhotoFrame(f))) setFrame(null);
+        // Relecture : le focus passe au cadre, les flèches de l'Aide le règlent (et ne vont plus au moteur).
+        else if (f !== null) frameEl?.focus();
       },
     });
   };
@@ -79,58 +94,56 @@ export function PhotoLayer(props: PhotoLayerProps): JSX.Element {
     if (e.button > 0 || f0 === null) return;
     e.preventDefault();
     e.stopPropagation();
-    const a = toStage(e);
-    startPointerGesture(e, {
+    const { at, v } = measure();
+    const a = at(e);
+    follow(e, {
       move: (m) => {
-        const b = toStage(m);
-        setFrame(moveFrame(f0, b[0] - a[0], b[1] - a[1], view()));
+        const b = at(m);
+        setFrame(moveFrame(f0, b[0] - a[0], b[1] - a[1], v));
       },
       finish: (u) => {
         if (u === null) setFrame(f0);
       },
     });
   };
-  const onRootKey = (e: KeyboardEvent): void => {
-    if (e.target !== root) return;
+  /** Un seul écouteur, sur la racine : le cadre et la barre lui font remonter leurs touches. Échap range partout ; dans la
+   *  barre, les boutons gardent les leurs ; ailleurs, Entrée pose la photo sur cette page (sans cadre : prend la vue
+   *  entière), flèches et Maj+flèches règlent le cadre. */
+  const onKey = (e: KeyboardEvent): void => {
     if (e.key === "Escape") {
       stop(e);
-      leave();
-    } else if (e.key === "Enter" && frame() === null) {
-      stop(e);
-      setFrame(fullFrame(view()));
-      queueMicrotask(() => frameEl?.focus());
-    }
-  };
-  const onFrameKey = (e: KeyboardEvent): void => {
-    const f = frame();
-    if (f === null || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.key === "Escape") {
-      stop(e);
-      leave();
+      props.close();
       return;
     }
+    const onBar = e.target instanceof Element && e.target.closest("[data-photo-bar]") !== null;
+    if (onBar || e.ctrlKey || e.metaKey || e.altKey) return;
+    const f = frame();
     if (e.key === "Enter") {
       stop(e);
-      take("page");
+      if (f !== null) take("page");
+      else {
+        setFrame(fullFrame(view()));
+        queueMicrotask(() => frameEl?.focus());
+      }
       return;
     }
-    const next = frameKey(f, e.key, e.shiftKey, view());
+    const next = f === null ? null : frameKey(f, e.key, e.shiftKey, view());
     if (next === null) return;
     stop(e);
     setFrame(next);
   };
-  const onBarKey = (e: KeyboardEvent): void => {
-    if (e.key !== "Escape") return;
-    stop(e);
-    leave();
-  };
 
-  createEffect(() => {
-    if (frame() === null || bar === undefined) return;
-    const b = bar.getBoundingClientRect();
-    if (b.width > 0 && b.height > 0 && (b.width !== barSize().w || b.height !== barSize().h)) setBarSize({ w: b.width, h: b.height });
-  });
-  const spot = (f: PhotoFrame): { readonly x: number; readonly y: number } => barSpot(f, barSize(), view());
+  // La barre est mesurée à son apparition seulement : sa taille ne dépend pas de la place du cadre.
+  createEffect(
+    on(
+      () => frame() !== null,
+      (framed) => {
+        if (!framed || bar === undefined) return;
+        const b = bar.getBoundingClientRect();
+        if (b.width > 0 && b.height > 0) setBarSize({ w: b.width, h: b.height });
+      },
+    ),
+  );
   const offset = (): { readonly left: string; readonly top: string; readonly width: string; readonly height: string } => {
     const s = props.stage().getBoundingClientRect();
     const m = props.mount.getBoundingClientRect();
@@ -142,7 +155,7 @@ export function PhotoLayer(props: PhotoLayerProps): JSX.Element {
       ref={(el) => {
         root = el;
         el.addEventListener("pointerdown", onRootDown);
-        el.addEventListener("keydown", onRootKey);
+        el.addEventListener("keydown", onKey);
       }}
       class="rb-photo"
       data-photo
@@ -157,46 +170,43 @@ export function PhotoLayer(props: PhotoLayerProps): JSX.Element {
         <p class="rb-photo-hint">{PHOTO_HINT}</p>
       </Show>
       <Show when={frame()}>
-        {(f) => (
-          <div
-            ref={(el) => {
-              frameEl = el;
-              el.addEventListener("pointerdown", onFrameDown);
-              el.addEventListener("keydown", onFrameKey);
-            }}
-            class="rb-photo-frame"
-            data-photo-frame
-            role="group"
-            aria-label="Cadre de la photo : flèches pour le déplacer, Maj et flèches pour sa taille, Entrée pour le poser sur cette page"
-            tabindex="0"
-            style={{ left: px(f().x), top: px(f().y), width: px(f().w), height: px(f().h) }}
-          />
-        )}
-      </Show>
-      <Show when={frame()}>
-        {(f) => (
-          <div
-            ref={(el) => {
-              bar = el;
-              el.addEventListener("keydown", onBarKey);
-            }}
-            class="rb-photo-bar rb-bar"
-            data-photo-bar
-            role="toolbar"
-            aria-label="Où mettre la photo"
-            style={{ left: px(spot(f()).x), top: px(spot(f()).y) }}
-          >
-            <For each={PHOTO_CHOICES}>
-              {(c) => (
-                <button type="button" class="rb-photo-choice" data-photo-choice={c.dest} onClick={() => take(c.dest)}>
-                  <Icon name={c.icon} />
-                  <span>{c.label}</span>
-                </button>
-              )}
-            </For>
-            <IconButton icon="close" label="Fermer" attrs={{ "data-photo-close": "" }} onPress={leave} />
-          </div>
-        )}
+        {(f) => {
+          const spot = createMemo(() => barSpot(f(), barSize(), view()));
+          return (
+            <>
+              <div
+                ref={(el) => {
+                  frameEl = el;
+                  el.addEventListener("pointerdown", onFrameDown);
+                }}
+                class="rb-photo-frame"
+                data-photo-frame
+                role="group"
+                aria-label="Cadre de la photo : flèches pour le déplacer, Maj et flèches pour sa taille, Entrée pour le poser sur cette page"
+                tabindex="0"
+                style={{ left: px(f().x), top: px(f().y), width: px(f().w), height: px(f().h) }}
+              />
+              <div
+                ref={bar}
+                class="rb-photo-bar rb-bar"
+                data-photo-bar
+                role="toolbar"
+                aria-label="Où mettre la photo"
+                style={{ left: px(spot().x), top: px(spot().y) }}
+              >
+                <For each={PHOTO_CHOICES}>
+                  {(c) => (
+                    <button type="button" class="rb-photo-choice" data-photo-choice={c.dest} onClick={() => take(c.dest)}>
+                      <Icon name={c.icon} />
+                      <span>{c.label}</span>
+                    </button>
+                  )}
+                </For>
+                <IconButton icon="close" label="Fermer" attrs={{ "data-photo-close": "" }} onPress={() => props.close()} />
+              </div>
+            </>
+          );
+        }}
       </Show>
     </div>
   ) as HTMLDivElement;
@@ -204,6 +214,10 @@ export function PhotoLayer(props: PhotoLayerProps): JSX.Element {
     props.mount.appendChild(node);
     (props.how === "key" ? frameEl : root)?.focus();
   });
-  onCleanup(() => node.remove());
+  onCleanup(() => {
+    for (const s of gestures) s();
+    gestures.clear();
+    node.remove();
+  });
   return null;
 }

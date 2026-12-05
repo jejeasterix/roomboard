@@ -3,6 +3,7 @@
 // que l'export en PDF et les miniatures de pages), à `PHOTO_SCALE` px par px de la scène.
 import type { Bounds, Matrix } from "../core/api";
 import { screenToWorld, type Camera } from "../engine/camera";
+import { OBJECT_BAR_GAP } from "../ui/island-place";
 
 export interface PhotoFrame { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
 export interface View { readonly w: number; readonly h: number }
@@ -70,8 +71,8 @@ export function photoPlacement(world: Bounds, px: { readonly w: number; readonly
   return [(world.x1 - world.x0) / px.w, 0, 0, (world.y1 - world.y0) / px.h, world.x0 + shift, world.y0 + shift];
 }
 
-/** Écart entre le cadre et la barre des choix, et marge au bord de la scène (px). */
-export const BAR_GAP = 8;
+/** Écart entre le cadre et la barre des choix, et marge au bord de la scène (px) : celui de la barre de l'élément. */
+const BAR_GAP = OBJECT_BAR_GAP;
 
 /** Coin haut gauche de la barre des choix (px de la scène) : calée sur le bord gauche du cadre (centrée, elle débordait sur
  *  le panneau d'options à gauche de la scène), sous le cadre, sinon au-dessus, sinon dans son bas. */

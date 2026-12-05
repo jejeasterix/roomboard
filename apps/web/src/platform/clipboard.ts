@@ -98,6 +98,18 @@ export function browserSystemClipboard(
   };
 }
 
+/** OH17 (O18) : image PNG au presse-papiers système. Appelée pendant le geste : `ClipboardItem` reçoit la promesse, l'écriture
+ *  part avant toute attente (WebKit refuse sinon). Lève si le presse-papiers ou `ClipboardItem` manque. */
+export async function writeImage(
+  nav: NavigatorLike,
+  image: Promise<Blob>,
+  Item: ClipboardItemCtor | undefined = typeof ClipboardItem === "undefined" ? undefined : ClipboardItem,
+): Promise<void> {
+  const write = nav.clipboard?.write;
+  if (Item === undefined || write === undefined) throw new Error("presse-papiers système indisponible");
+  await write.call(nav.clipboard, [new Item({ "image/png": image })]);
+}
+
 export interface Clipboard {
   /** Appelée pendant le geste : l'écriture système part avant toute attente. */
   put(rbitem: Promise<Uint8Array>): Promise<"system" | "internal">;

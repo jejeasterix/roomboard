@@ -18,6 +18,8 @@ import { createCoverHost } from "../app/cover-host";
 import { CoverLayer } from "./CoverLayer";
 import { PhotoLayer, type PhotoDestination } from "./PhotoLayer";
 import { takePhoto } from "../trace/photo-take";
+import { browserExportCanvas } from "../app/pdf-overlay";
+import { writeImage } from "../platform/clipboard";
 import type { PhotoFrame } from "../trace/photo";
 import { pageLayoutOf } from "../engine/page";
 import { InstrumentBar } from "./InstrumentBar";
@@ -444,6 +446,16 @@ export function App(props: AppProps): JSX.Element {
   const covers = createCoverHost();
   /** OH17 (O18) : Photo d'une zone ouverte, au doigt (sans cadre) ou par la touche (cadre sur la vue entière). */
   const [photoHow, setPhotoHow] = createSignal<"touch" | "key" | null>(null);
+  const closePhoto = (): void => {
+    setPhotoHow(null);
+    focusStage(props.stages);
+  };
+  /** Vignette (`touch`) ou touche (`key`) : ouvre la Photo, ou la range si elle est ouverte. */
+  const togglePhoto = (how: "touch" | "key"): void =>
+    leaveEditor(() => {
+      if (photoHow() === null) setPhotoHow(how);
+      else closePhoto();
+    });
   const [classTab, setClassTab] = createSignal<ClassTab>("classe");
   const board = () => {
     tick();
@@ -869,7 +881,7 @@ export function App(props: AppProps): JSX.Element {
       },
       // OH17 (O18) : la vignette « Photo » ouvre la couche, ou la range si elle est ouverte.
       photo: () => {
-        if (!annotating()) leaveEditor(() => setPhotoHow((h) => (h === null ? "touch" : null)));
+        if (!annotating()) togglePhoto("touch");
       },
       ...(ann === undefined ? {} : { annotation: ann.control }),
     },
@@ -906,12 +918,12 @@ export function App(props: AppProps): JSX.Element {
       camera: () => b.engine.camera(),
       page: () => b.engine.state().page,
       image: async (w, h, paint) => {
-        const c = props.stages.ownerDocument.createElement("canvas");
-        c.width = w;
-        c.height = h;
-        const ctx = c.getContext("2d");
-        if (ctx === null || !paint(ctx)) return null;
-        return new Promise<Blob | null>((ok) => c.toBlob(ok, "image/png"));
+        const c = browserExportCanvas(w, h);
+        try {
+          return paint(c.ctx) ? new Blob([(await c.png()) as BlobPart], { type: "image/png" }) : null;
+        } finally {
+          c.release();
+        }
       },
       paint: (ctx, rect, scale) => b.engine.paintMagnified(ctx, rect, scale),
       putAsset: (blob) => tab.assets.put(blob),
@@ -922,11 +934,10 @@ export function App(props: AppProps): JSX.Element {
       },
       showPage: (id) => void b.engine.showPage(id),
       select: (ids) => b.engine.select(ids),
-      copy: (blob) => navigator.clipboard.write([new ClipboardItem({ [blob.type]: blob })]),
+      copy: (image) => writeImage(navigator, image),
     });
-    setPhotoHow(null);
+    closePhoto();
     showToast({ text: said });
-    focusStage(props.stages);
   };
   const remote = ann === undefined ? local : ann.remote(local);
   /** P21 : en annotation, la barre parle à `annotate` ; sinon au moteur local. */
@@ -1101,7 +1112,7 @@ export function App(props: AppProps): JSX.Element {
       // OH17 (O18) : Alt+Maj+P ouvre la Photo, cadre sur la vue entière (hors champ, hors annotation) ; ouverte, la range.
       if (!annotating() && photoKey(key)) {
         e.preventDefault();
-        if (!e.repeat) leaveEditor(() => setPhotoHow((h) => (h === null ? "key" : null)));
+        if (!e.repeat) togglePhoto("key");
         return;
       }
       // OI77 (D11) : Alt+Maj+L lit l'image sélectionnée seule, sinon la page (hors champ, hors annotation).
@@ -1391,10 +1402,7 @@ export function App(props: AppProps): JSX.Element {
                   stage={() => board().stage}
                   mount={props.stages}
                   take={photoTake}
-                  close={() => {
-                    setPhotoHow(null);
-                    focusStage(props.stages);
-                  }}
+                  close={closePhoto}
                 />
               )}
             </Show>

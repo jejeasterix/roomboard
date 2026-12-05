@@ -14,7 +14,7 @@ export const PHOTO_SAID = Object.freeze({
   failed: "La photo n'a pas pu être prise.",
   copyFailed: "La photo n'a pas pu être copiée.",
 });
-export const PHOTO_ASSET_NAME = "photo.png";
+const PHOTO_ASSET_NAME = "photo.png";
 
 export interface PhotoTakeDeps {
   camera(): Camera;
@@ -30,27 +30,27 @@ export interface PhotoTakeDeps {
   layout(): PageLayout | null;
   showPage(id: string): void;
   select(ids: readonly string[]): void;
-  copy(blob: Blob): Promise<void>;
+  /** Presse-papiers : appelé pendant le geste, avec la promesse de l'image (WebKit refuse une écriture hors du geste). */
+  copy(blob: Promise<Blob>): Promise<void>;
 }
 
 export async function takePhoto(dest: PhotoDestination, frame: PhotoFrame, d: PhotoTakeDeps): Promise<string> {
   const px = photoPixels(frame);
   const rect: Bounds = { x0: frame.x, y0: frame.y, x1: frame.x + frame.w, y1: frame.y + frame.h };
-  let blob: Blob | null;
-  try {
-    blob = await d.image(px.w, px.h, (ctx) => d.paint(ctx, rect, px.scale));
-  } catch {
-    blob = null;
-  }
-  if (blob === null) return PHOTO_SAID.failed;
+  // Aucune attente avant l'écriture au presse-papiers : elle doit partir dans le geste (règle de `platform/clipboard.ts`).
+  const made = Promise.resolve()
+    .then(() => d.image(px.w, px.h, (ctx) => d.paint(ctx, rect, px.scale)))
+    .catch(() => null);
   if (dest === "copy") {
     try {
-      await d.copy(blob);
+      await d.copy(made.then((b) => b ?? Promise.reject(new Error("photo non prise"))));
       return PHOTO_SAID.copy;
     } catch {
-      return PHOTO_SAID.copyFailed;
+      return (await made) === null ? PHOTO_SAID.failed : PHOTO_SAID.copyFailed;
     }
   }
+  const blob = await made;
+  if (blob === null) return PHOTO_SAID.failed;
   const cam = d.camera();
   const world = worldFrame(frame, cam);
   const shown = d.page();

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from "vitest";
-import { createClipboard, fromBase64, fromEnvelope, handleCopy, ITEMS_FORMAT, MAX_ITEMS_BYTES, toBase64, toEnvelope, browserSystemClipboard, type ClipboardItemCtor } from "./clipboard";
+import { createClipboard, fromBase64, fromEnvelope, handleCopy, ITEMS_FORMAT, MAX_ITEMS_BYTES, toBase64, toEnvelope, browserSystemClipboard, writeImage, type ClipboardItemCtor } from "./clipboard";
 
 const bytes = (...b: number[]): Uint8Array => new Uint8Array(b);
 
@@ -113,5 +113,22 @@ describe("copie et coupe (Z8)", () => {
     const sink = { hasSelection: () => true, copySelection: vi.fn(async (_c: boolean) => undefined) };
     await handleCopy({ target: document.body }, sink, true);
     expect(sink.copySelection).toHaveBeenCalledWith(true);
+  });
+});
+
+describe("writeImage (OH17)", () => {
+  it("écrit une image PNG par une promesse, sans attente avant l'appel ; lève sans presse-papiers ni écriture", async () => {
+    const items: Record<string, Promise<Blob>>[] = [];
+    const Item = vi.fn(function (this: unknown, i: Record<string, Promise<Blob>>) {
+      items.push(i);
+    });
+    const write = vi.fn(async () => undefined);
+    const png = new Blob([new Uint8Array([1])], { type: "image/png" });
+    const done = writeImage({ clipboard: { write } }, Promise.resolve(png), Item as unknown as ClipboardItemCtor);
+    expect(write).toHaveBeenCalledTimes(1);
+    await done;
+    await expect(items[0]!["image/png"]).resolves.toBe(png);
+    await expect(writeImage({}, Promise.resolve(png), Item as unknown as ClipboardItemCtor)).rejects.toThrow();
+    await expect(writeImage({ clipboard: {} }, Promise.resolve(png), Item as unknown as ClipboardItemCtor)).rejects.toThrow();
   });
 });

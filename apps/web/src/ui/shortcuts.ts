@@ -274,8 +274,6 @@ export const CHANCE_GESTURES: readonly GridGesture[] = Object.freeze([
   { id: "chance-close", label: "Fermer", touch: "La croix", keys: "Échap" },
 ]);
 
-/** OH13 (#34) : gestes du rideau, du projecteur et de la loupe, doigt puis clavier ; même forme que `GRID_GESTURES`.
- *  Hors de `SHORTCUTS` (sauf l'ouverture) : ces touches n'agissent que sur l'outil qui a le focus. */
 /** OH17 (O18) : la Photo d'une zone, montrée par l'Aide sous « Photo ». */
 export const PHOTO_GESTURES: readonly GridGesture[] = Object.freeze([
   { id: "photo-open", label: "Lancer la Photo", touch: "Outils de classe, « Photo »", keys: "Alt+Maj+P" },
@@ -286,6 +284,8 @@ export const PHOTO_GESTURES: readonly GridGesture[] = Object.freeze([
   { id: "photo-copy", label: "Copier", touch: "Toucher « Copier », puis coller ailleurs", keys: "Tab jusqu'au bouton, puis Entrée" },
   { id: "photo-leave", label: "Ranger la Photo", touch: "Toucher « Fermer »", keys: "Échap" },
 ]);
+/** OH13 (#34) : gestes du rideau, du projecteur et de la loupe, doigt puis clavier ; même forme que `GRID_GESTURES`.
+ *  Hors de `SHORTCUTS` (sauf l'ouverture) : ces touches n'agissent que sur l'outil qui a le focus. */
 export const COVER_GESTURES: readonly GridGesture[] = Object.freeze([
   { id: "curtain-open", label: "Lancer ou retirer le rideau", touch: "Outils de classe, « Rideau »", keys: "Alt+R" },
   { id: "curtain-edge", label: "Tirer un bord du rideau", touch: "Glisser une poignée violette, ou le bord lui-même", keys: "Tab pour choisir le bord, puis les flèches (Maj : grand pas)" },

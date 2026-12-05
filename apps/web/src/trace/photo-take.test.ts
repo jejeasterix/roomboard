@@ -27,7 +27,7 @@ function deps(over: Partial<PhotoTakeDeps> = {}) {
     layout: () => "landscape",
     showPage: vi.fn(),
     select: vi.fn(),
-    copy: vi.fn(async () => undefined),
+    copy: vi.fn(async (b: Promise<Blob>) => void (await b)),
     ...over,
   };
   return { d, runs, painted, blob };
@@ -60,14 +60,17 @@ describe("takePhoto (OH17, O18)", () => {
     expect(d.showPage).toHaveBeenCalledWith("p2");
     expect(d.select).toHaveBeenCalledWith(["img-1"]);
   });
-  it("« Copier » : l'image va au presse-papiers, rien n'est écrit", async () => {
+  it("« Copier » : l'écriture part pendant le geste (avant toute attente), avec la promesse de l'image ; rien n'est écrit", async () => {
     const { d, runs, blob } = deps();
-    expect(await takePhoto("copy", FRAME, d)).toBe(PHOTO_SAID.copy);
-    expect(d.copy).toHaveBeenCalledWith(blob);
+    const pending = takePhoto("copy", FRAME, d);
+    expect(d.copy).toHaveBeenCalledTimes(1); // appelée de façon synchrone : WebKit refuse une écriture hors du geste
+    await expect((d.copy as ReturnType<typeof vi.fn>).mock.calls[0]![0]).resolves.toBe(blob);
+    expect(await pending).toBe(PHOTO_SAID.copy);
     expect(runs).toHaveLength(0);
   });
   it("échecs dits en mots simples : rendu impossible, copie refusée", async () => {
     expect(await takePhoto("page", FRAME, deps({ paint: () => false }).d)).toBe(PHOTO_SAID.failed);
     expect(await takePhoto("copy", FRAME, deps({ copy: () => Promise.reject(new Error("refus")) }).d)).toBe(PHOTO_SAID.copyFailed);
+    expect(await takePhoto("copy", FRAME, deps({ paint: () => false }).d)).toBe(PHOTO_SAID.failed);
   });
 });

@@ -64,7 +64,7 @@ describe("OI68 : le Cadre dans les outils de classe", () => {
 });
 
 describe("OH16 : la Note dans les outils de classe", () => {
-  it("OH16 : Note juste avant le Cadre, quinze vignettes, aucune vignette d'avant ne bouge", () => {
+  it("OH16 : Note juste avant le Cadre (OH17 : la Photo entre les deux), seize vignettes, aucune vignette d'avant ne bouge", () => {
     const ids = items("classe").map((i) => i.id);
     expect(ids).toHaveLength(16); // OH17 : + Photo, entre la Note et le Cadre
     expect(ids.slice(-3)).toEqual(["sticky-note", "photo", "frame"]);

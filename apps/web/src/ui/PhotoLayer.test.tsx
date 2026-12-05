@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, render } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { KEEPS_OWN_KEYS } from "../app/present";
 import type { PhotoFrame } from "../trace/photo";
 import { PHOTO_CHOICES, PhotoLayer, type PhotoDestination } from "./PhotoLayer";
 
@@ -70,6 +71,20 @@ describe("PhotoLayer — Photo d'une zone (OH17, O18)", () => {
     t.q<HTMLButtonElement>("[data-photo-close]")!.click();
     expect(t.close).toHaveBeenCalledTimes(1);
     expect(t.take).not.toHaveBeenCalled();
+    t.dispose();
+  });
+  it("relecture : après le glisser, le focus est sur le cadre (les flèches le règlent) ; Présenter lui laisse ses touches", () => {
+    const t = setup("touch");
+    const layer = t.q<HTMLElement>("[data-photo]")!;
+    expect(layer.matches(KEEPS_OWN_KEYS.split(", ").at(-1)!)).toBe(true);
+    drag(layer, [100, 80], [400, 280]);
+    const frame = t.q<HTMLElement>("[data-photo-frame]")!;
+    expect(document.activeElement).toBe(frame);
+    press(frame, "ArrowRight");
+    expect(frameOf(t.q<HTMLElement>("[data-photo-frame]")!)).toEqual([110, 80, 300, 200]);
+    layer.focus();
+    press(layer, "ArrowDown");
+    expect(frameOf(t.q<HTMLElement>("[data-photo-frame]")!)).toEqual([110, 90, 300, 200]);
     t.dispose();
   });
   it("au doigt : glisser dans le cadre le déplace ; un tap seul ne fait pas de cadre", () => {

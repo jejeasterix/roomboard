@@ -1070,6 +1070,8 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 /* OH17 (O18) : Photo d'une zone. La couche couvre la scène (un glisser y pose le cadre) ; hors du cadre, voile léger ; cadre
    violet de 2 px, poignée de déplacement par tout le cadre ; barre des choix : boutons à icône et texte, cibles de 48 px.
    Jetons de docs/design/charte.md. */
+/* Présenter : la couche passe au-dessus du balayage (z 30), comme les commandes des caches. */
+.rb-layout[data-mode="present"] .rb-photo { z-index: 34; }
 .rb-photo { position: absolute; z-index: 20; cursor: crosshair; touch-action: none; outline: none; -webkit-user-select: none; user-select: none; }
 .rb-photo[data-framed="0"] { background: rgb(24 41 70 / 0.18); }
 .rb-photo:focus-visible[data-framed="0"] { box-shadow: inset 0 0 0 3px var(--rf-violet-600); }
