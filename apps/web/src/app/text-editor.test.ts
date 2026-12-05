@@ -140,6 +140,15 @@ describe("zone de saisie du texte (CL4-2, CL4-3)", () => {
     expect(origin()).toBe(100);
   });
 
+  it("OJ38 : un autre alignement pendant la séance referme l'élargissement de la zone", () => {
+    const { zone, editor } = mount(() => null);
+    editor.open({ ...session, boxWidth: 60, grow: 1820, align: "center" }, IDENTITY);
+    expect(zone.style.width).toBe("max-content");
+    editor.restyle({ lineHeight: 1.25, spaceBefore: 0, spaceAfter: 0 }, "right");
+    expect(zone.style.width).toBe("60px");
+    expect(zone.style.maxWidth).toBe("");
+  });
+
   it("close : zone cachée et vidée ; value lit la saisie", () => {
     const { zone, editor } = mount(() => null);
     editor.open(session, IDENTITY);

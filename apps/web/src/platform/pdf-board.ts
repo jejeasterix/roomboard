@@ -232,7 +232,9 @@ function textObjects(p: PdfPageObjects, s: number, skip: ReadonlySet<number> = n
     const centered = one !== undefined && Math.abs(one.x + one.w / 2 - p.w / 2) < 0.02 * p.w && one.x > minX + 0.05 * p.w;
     // OJ38 : ligne seule dont le bord droit est à la marge droite (symétrique de la marge gauche, la plus à gauche de la page) sans
     // commencer à cette marge : alignée à droite, son bord droit reste là quand on la réécrit.
-    const righted = one !== undefined && !centered && Math.abs(one.x + one.w - (p.w - minX)) < 0.02 * p.w && one.x > minX + 0.1 * p.w;
+    // Une autre ligne qui commence au même bord gauche (colonne de droite, retrait) l'en écarte : sa boîte s'élargirait vers elle.
+    const righted =
+      one !== undefined && !centered && Math.abs(one.x + one.w - (p.w - minX)) < 0.02 * p.w && one.x > minX + 0.1 * p.w && p.lines.filter((l) => Math.abs(l.x - one.x) < 0.01 * p.w).length <= 1;
     groups.push({ pieces: g, align: centered ? "center" : righted ? "right" : b.align });
   }
   const objects: BoardObject[] = [];

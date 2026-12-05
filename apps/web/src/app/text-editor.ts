@@ -14,7 +14,7 @@ import type { Matrix, TextSpan } from "../core/api";
 import { plainSpans } from "../core/rich-text";
 import type { Camera } from "../engine/camera";
 import { createRichEdit, type FormatAction, type FormatState, type RichEdit } from "../engine/rich-edit";
-import { NEUTRAL_SPACING, textFont, TEXT_LINE_HEIGHT, type TextSpacing } from "../engine/text-layout";
+import { anchorFraction, NEUTRAL_SPACING, textFont, TEXT_LINE_HEIGHT, type TextSpacing } from "../engine/text-layout";
 import type { TextAlign } from "../core/look";
 import type { TextEditorHost, TextEditSession } from "../engine/tools/text";
 import { readSelection, readText, renderSpans, sameRender, setSelection } from "./rich-dom";
@@ -171,7 +171,7 @@ export function createTextEditor(parent: HTMLElement, events: () => TextEditorEv
   const anchored = (session: TextEditSession): Matrix => {
     const m = editorMatrix(session);
     const widened = session.grow === undefined ? 0 : Math.max(0, zone.clientWidth - session.boxWidth);
-    const dx = session.align === "right" ? widened : session.align === "center" ? widened / 2 : 0;
+    const dx = widened * anchorFraction(session.align);
     return dx === 0 ? m : [m[0], m[1], m[2], m[3], m[4] - m[0] * dx, m[5] - m[1] * dx];
   };
   /** OG91 : alignement, interligne, hauteur mini et matrice de la zone, à l'ouverture et à chaque `restyle`. */
@@ -189,7 +189,7 @@ export function createTextEditor(parent: HTMLElement, events: () => TextEditorEv
 
   const changed = (): void => {
     // OJ38 : la frappe a changé la largeur de la zone : son ancre est remise.
-    if (opened && current !== null) s.transform = cssMatrix(cam, anchored(current));
+    if (opened && current?.grow !== undefined) s.transform = cssMatrix(cam, anchored(current));
     events()?.formatChanged?.();
   };
   /** OH46 (M2) : rangée de symboles (crochet de touches, abonnés à l'ouverture et à la fermeture). */
@@ -420,8 +420,14 @@ export function createTextEditor(parent: HTMLElement, events: () => TextEditorEv
     },
     restyle(spacing: TextSpacing, align: TextAlign) {
       if (!current) return;
-      const { spacing: _s, align: _a, ...rest } = current;
-      current = { ...rest, ...(spacing !== NEUTRAL_SPACING && spacing.lineHeight !== TEXT_LINE_HEIGHT ? { spacing } : {}), ...(align !== "left" ? { align } : {}) };
+      const { spacing: _s, align: _a, grow: _g, ...rest } = current;
+      // OJ38 : un autre alignement referme l'élargissement (largeur fixe de la boîte, comme l'outil Texte).
+      const same = (align === "left" ? undefined : align) === current.align;
+      if (current.grow !== undefined && !same) {
+        s.width = `${current.boxWidth}px`;
+        s.minWidth = s.maxWidth = "";
+      }
+      current = { ...rest, ...(same && current.grow !== undefined ? { grow: current.grow } : {}), ...(spacing !== NEUTRAL_SPACING && spacing.lineHeight !== TEXT_LINE_HEIGHT ? { spacing } : {}), ...(align !== "left" ? { align } : {}) };
       place(current);
     },
     value: () => (model === null ? "" : model.text()),

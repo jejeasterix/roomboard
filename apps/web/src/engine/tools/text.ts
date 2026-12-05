@@ -8,10 +8,10 @@ import type { Command, Matrix, TextElement, TextSpan } from "../../core/api";
 import { lookFrom, textAlignOf, toLook, type Look, type LookPatch, type TextAlign } from "../../core/look";
 import { plainSpans, sameSpans } from "../../core/rich-text";
 import { LABEL_SIZE, labelMatrix, labelPlacement } from "../../core/shape-label";
-import { IDENTITY_MATRIX } from "../../core/shapes";
+import { IDENTITY_MATRIX, translateMatrix } from "../../core/shapes";
 import type { FormatAction, FormatState } from "../rich-edit";
 import { screenToWorld, type Camera } from "../camera";
-import { DEFAULT_TEXT_BOX_WIDTH, TEXT_LINE_HEIGHT, fittedTextWidth, layoutRich, lineEnd, NEUTRAL_SPACING, richBoxHeight, spacingOf, type Measure, type TextSpacing } from "../text-layout";
+import { anchorFraction, DEFAULT_TEXT_BOX_WIDTH, TEXT_LINE_HEIGHT, fittedTextWidth, layoutRich, lineEnd, NEUTRAL_SPACING, richBoxHeight, spacingOf, type Measure, type TextSpacing } from "../text-layout";
 import { editedCellSizes } from "../table-geom";
 import { EMPTY_OVERLAY } from "../render/overlay";
 import { createCommitGate } from "./commit-gate";
@@ -176,14 +176,16 @@ export function createTextTool(ctx: ToolContext, host: TextEditorHost, style: ()
         : s.boxWidth;
     // OJ38 : texte qui s'élargit, centré ou à droite : le milieu ou le bord droit ne bougent pas (la boîte se décale de la moitié ou de tout l'élargissement).
     const widened = s.grow === undefined ? 0 : boxWidth - s.boxWidth;
-    const shift = s.align === "right" ? -widened : s.align === "center" ? -widened / 2 : 0;
+    const shift = -widened * anchorFraction(s.align);
     const boxHeight = richBoxHeight(layoutRich(spans, { size: s.size }, boxWidth, measure, spacingOf(look0), textAlignOf(look0)));
     const set: Command = { type: "SetText", page: s.page, id: s.id, x: s.matrix[4], y: s.matrix[5], content, color: s.color, size: s.size, boxWidth, boxHeight, spans, ...(s.id === null && look ? { look } : {}) };
     // OJ1 : texte logé : sa case reprend la taille exigée par le texte édité, dans le même lot (un seul Ctrl+Z).
     const el = s.lodged && s.id !== null ? ctx.doc.element(s.id) : null;
     const sizes = el?.kind === "text" ? editedCellSizes(ctx.doc, s.page, el, { ...el.text, content, spans, boxWidth, boxHeight }, measure) : null;
     // `SetText` ne déplace pas un texte existant : le décalage de l'ancre part dans le même lot (un seul Ctrl+Z).
-    const batch: Command[] = [set, ...(sizes !== null ? [sizes] : []), ...(shift !== 0 && s.id !== null ? [{ type: "Transform", ids: [s.id], matrix: [1, 0, 0, 1, shift, 0] } as const] : [])];
+    const batch: Command[] = [set];
+    if (sizes !== null) batch.push(sizes);
+    if (shift !== 0 && s.id !== null) batch.push({ type: "Transform", ids: [s.id], matrix: translateMatrix(shift, 0) });
     if (batch.length > 1 && ctx.runAll !== undefined) ctx.runAll(batch);
     else ctx.run(set);
   };
@@ -287,8 +289,10 @@ export function createTextTool(ctx: ToolContext, host: TextEditorHost, style: ()
       const s = session;
       if (s === null || s.shape !== undefined) return;
       const { spacing, align } = styling(layoutOf(s));
-      const { spacing: _s, align: _a, ...rest } = s;
-      session = { ...rest, ...(spacing !== undefined ? { spacing } : {}), ...(align !== undefined ? { align } : {}) };
+      // OJ38 : l'ancre de l'élargissement a été choisie pour l'ancien alignement : un autre alignement referme la borne (la boîte replie comme avant).
+      const { spacing: _s, align: _a, grow: _g, ...rest } = s;
+      const kept = (align ?? "left") === (s.align ?? "left") && s.grow !== undefined ? { grow: s.grow } : {};
+      session = { ...rest, ...kept, ...(spacing !== undefined ? { spacing } : {}), ...(align !== undefined ? { align } : {}) };
       host.restyle?.(spacing ?? NEUTRAL_SPACING, align ?? "left");
     },
     begin(_pointerId, samples) {

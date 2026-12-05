@@ -805,6 +805,21 @@ describe("outil Texte — texte d'une ligne qui s'élargit (OH73)", () => {
     expect(lots).toEqual([]);
   });
 
+  it("OJ38 : l'alignement change pendant la séance : la borne d'élargissement se referme, la boîte reste dans la page", () => {
+    let st: TextStyle = { color: "#000000", size: 36 };
+    const { doc, page, host, tool, click } = setup(narrow, 1, undefined, undefined, () => st);
+    const id = doc.apply({ type: "SetText", page, id: null, x: 50, y: 200, content: "Titre", color: "#000000", size: 36, boxWidth: 60, boxHeight: 45 }).ids[0] ?? "";
+    click(60, 210);
+    expect(tool.editing()?.grow).toBe(1870);
+    doc.apply({ type: "SetStyle", ids: [id], patch: { textAlign: "center" } });
+    tool.restyle?.();
+    expect(tool.editing()?.grow).toBeUndefined();
+    host.text = "Titre bien plus long que la boîte";
+    tool.requestCommit();
+    const el = doc.element(id);
+    expect(el?.transform[4]).toBe(50);
+  });
+
   it("OJ38 : un texte justifié d'une ligne s'élargit comme un texte à gauche", () => {
     const { doc, page, tool, click } = setup();
     doc.apply({ type: "SetText", page, id: null, x: 100, y: 200, content: "Titre", color: "#000000", size: 36, boxWidth: 60, boxHeight: 45, look: { textAlign: "justify" } });
