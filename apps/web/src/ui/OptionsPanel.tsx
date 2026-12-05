@@ -22,6 +22,7 @@ import { createIslandMotion, type IslandMotion } from "./island-motion";
 import { objectKey, type KeyLike } from "../engine/input/keys";
 import { ColorPicker } from "./ColorPicker";
 import { FrameNamePopover } from "./FrameNamePopover";
+import { noteColorOf, NOTE_COLORS, type NoteColorId } from "../core/shape-label";
 import { LinkPopover } from "./LinkPopover";
 import { buttonShortcut } from "./shortcuts";
 import type { ArrangeHow } from "../core/arrange";
@@ -101,6 +102,8 @@ const LABEL: Readonly<Record<OptionKey, string>> = {
   strokeWidth: "Largeur du contour",
   pressure: "Pression",
   ink: "Encre",
+  straighten: "Formes",
+  noteColor: "Couleur de la note",
   tableObjects: "Éléments",
   tableAlign: "Alignement",
   tableBorder: "Bordures",
@@ -172,6 +175,7 @@ const ARROW_TYPES: readonly RadioOption<ArrowType>[] = [
   { value: "elbow", label: "Coudée", icon: "arrow-type-elbow" },
 ];
 type InkKeep = "keep" | "fade";
+const NOTE_CHOICES: readonly RadioOption<NoteColorId>[] = NOTE_COLORS.map((c) => ({ value: c.id, label: c.label, dot: c.fill }));
 const INK_KEEP: readonly RadioOption<InkKeep>[] = [{ value: "keep", label: "Reste" }, { value: "fade", label: "S'efface seule" }];
 const INK_FADES: readonly RadioOption<FadeDelay>[] = [
   { value: "3", label: "3 s" }, { value: "10", label: "10 s" }, { value: "30", label: "30 s" }, { value: "next", label: "Au trait suivant" },
@@ -322,6 +326,8 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
     arrowType: (e) => (e.kind === "shape" && e.shape.shape === "arrow" ? (elbowedOf(e.look) ? "elbow" : roundnessOf(e.look) === "round" ? "round" : "sharp") : undefined),
     opacity: (e) => opacityOf(e.look),
     fillStyle: (e) => fillStyleOf(e.look),
+    // OH16 : teinte d'une note choisie ; hors couple de `NOTE_COLORS` (casse ignorée) : aucune pastille.
+    noteColor: (e) => (e.kind === "shape" ? noteColorOf(e) : undefined),
     textAlign: (e) => textAlignOf(e.look),
     lineSpacing: (e) => (e.kind === "text" ? String(e.look?.lineHeight ?? LINE_HEIGHT_NEUTRAL) : undefined),
     // D21 : avant + après, l'écart vu entre deux paragraphes (un texte importé peut porter les deux).
@@ -342,6 +348,7 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
     arrowType: (s) => s.arrowType,
     opacity: (s) => s.opacity,
     fillStyle: (s) => s.fillStyle,
+    noteColor: (s) => s.noteColor,
     textAlign: (s) => s.textAlign,
     lineSpacing: (s) => String(s.lineHeight),
     paragraphSpacing: (s) => String(s.spaceAfter),
@@ -829,6 +836,17 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
             value={cur().inkFade === "off" ? null : (cur().inkFade as FadeDelay)} choose={(v) => write({ inkFade: v })} />
         </Show>
       </>
+    ),
+    // OH16 : « Redresser les formes » (case, Espace la coche) et la couleur des notes (pastilles, flèches).
+    straighten: () => (
+      <label class="rb-check">
+        <input type="checkbox" data-option-value="straighten" checked={cur().straighten} onChange={(e) => write({ straighten: e.currentTarget.checked })} />
+        Redresser les formes
+      </label>
+    ),
+    noteColor: () => (
+      <RadioChoices keepFocus name="noteColor" label={LABEL.noteColor} look="segment" options={NOTE_CHOICES} valueAttr="data-option-value"
+        value={(value("noteColor") as NoteColorId | null) ?? null} choose={(v) => write({ noteColor: v })} />
     ),
     pressure: () => (
       <RadioChoices keepFocus name="pressure" label={LABEL.pressure} look="segment" options={PRESSURE} valueAttr="data-option-value"

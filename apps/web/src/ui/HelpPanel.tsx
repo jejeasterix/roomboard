@@ -1,5 +1,5 @@
 import { For, onMount, type JSX } from "solid-js";
-import { ACTIVITY_GESTURES, BAR_GESTURES, CHANCE_GESTURES, COVER_GESTURES, FRAME_GESTURES, GRID_GESTURES, INSTRUMENT_GESTURES, isMac, MATHS_GESTURES, macKeys, SIDE_BAR_GESTURES, SHORTCUTS, WEB_GESTURES, shortcutText, TIME_GESTURES, type GridGesture, type Shortcut } from "./shortcuts";
+import { ACTIVITY_GESTURES, BAR_GESTURES, CHANCE_GESTURES, COVER_GESTURES, FRAME_GESTURES, GRID_GESTURES, INSTRUMENT_GESTURES, isMac, MATHS_GESTURES, macKeys, SIDE_BAR_GESTURES, SHORTCUTS, WEB_GESTURES, shortcutText, TIME_GESTURES, WRITE_GESTURES, type GridGesture, type Shortcut } from "./shortcuts";
 
 export interface HelpPanelProps {
   close(): void;
@@ -76,6 +76,7 @@ export function HelpPanel(props: HelpPanelProps): JSX.Element {
       <GestureSection title="Rideau, projecteur et loupe" rows={COVER_GESTURES} attrs={{ "data-group": "Rideau, projecteur et loupe" }} />
       <GestureSection title="Barre des pages" rows={SIDE_BAR_GESTURES} attrs={{ "data-group": "Barre des pages" }} />
       <GestureSection title="Pages web et blocs de code" rows={WEB_GESTURES} attrs={{ "data-group": "Pages web et blocs de code" }} />
+      <GestureSection title="Note et formes" rows={WRITE_GESTURES} attrs={{ "data-group": "Note et formes", "data-write-gestures": "" }} />
       <GestureSection title="Cadres" rows={FRAME_GESTURES} attrs={{ "data-group": "Cadres" }} />
       <GestureSection title="Activités" rows={ACTIVITY_GESTURES} attrs={{ "data-group": "Activités" }} />
     </section>

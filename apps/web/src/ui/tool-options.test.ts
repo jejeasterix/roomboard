@@ -14,7 +14,7 @@ describe("tool-options", () => {
     expect(sectionsFor("ellipse", [], false)).not.toContain("roundness");
   });
   it("sectionsFor pen : trait, largeur, transparence", () => {
-    expect(sectionsFor("pen", [], false)).toEqual(["strokeColor", "strokeWidth", "pressure", "ink", "opacity"]);
+    expect(sectionsFor("pen", [], false)).toEqual(["strokeColor", "strokeWidth", "pressure", "ink", "straighten", "opacity"]);
   });
   it("sectionsFor select vide : rien", () => {
     expect(sectionsFor("select", [], false)).toEqual([]);
@@ -161,10 +161,10 @@ describe("tool-options OG23 (T2) : accordéon, pression, disposition", () => {
     expect(sectionOpen("strokeStyle", { strokeStyle: true })).toBe(true);
     expect(sectionOpen("background", { background: false })).toBe(false);
     expect(sectionOpen("strokeStyle", { strokeStyle: "oui" } as never)).toBe(false);
-    expect([...OPEN_BY_DEFAULT].sort()).toEqual(["background", "baseTen", "elastic", "fractions", "frameA4", "image", "ink", "media", "model3d", "money", "numberLine", "polygonSides", "solid", "solids", "strokeColor", "strokeWidth", "tableAlign", "tableBorder", "timesTable"]);
+    expect([...OPEN_BY_DEFAULT].sort()).toEqual(["background", "baseTen", "elastic", "fractions", "frameA4", "image", "ink", "media", "model3d", "money", "noteColor", "numberLine", "polygonSides", "solid", "solids", "straighten", "strokeColor", "strokeWidth", "tableAlign", "tableBorder", "timesTable"]);
   });
   it("pressure : stylo et trait seulement", () => {
-    expect(sectionsFor("pen", [], false)).toEqual(["strokeColor", "strokeWidth", "pressure", "ink", "opacity"]);
+    expect(sectionsFor("pen", [], false)).toEqual(["strokeColor", "strokeWidth", "pressure", "ink", "straighten", "opacity"]);
     expect(sectionsFor("rect", [], false)).not.toContain("pressure");
     expect(sectionsFor("select", [stroke], false)).toContain("pressure");
     expect(sectionsFor("select", [rect("a", "#000000")], false)).not.toContain("pressure");
@@ -319,5 +319,21 @@ describe("OH49 tool-options : Solides", () => {
   it("OH49 OPEN_BY_DEFAULT : Solides et Solide s'ouvrent d'emblée", () => {
     expect(OPEN_BY_DEFAULT.has("solids")).toBe(true);
     expect(OPEN_BY_DEFAULT.has("solid")).toBe(true);
+  });
+  it("OH16 note choisie : noteColor, sans Arrière-plan, Remplissage ni Trait ; la transparence reste", () => {
+    const note = { ...rect("n", "#713f12"), shape: { shape: "rect", w: 10, h: 10, fill: "#fef08a" } } as ElementView;
+    const secs = sectionsFor("select", [note], false);
+    expect(secs).toContain("noteColor");
+    expect(secs).toContain("opacity");
+    for (const k of ["background", "fillStyle", "strokeColor"] as const) expect(secs).not.toContain(k);
+    expect(appliesTo("noteColor", note)).toBe(true);
+    expect(appliesTo("noteColor", rect("r", "#000000"))).toBe(false);
+  });
+  it("OH16 rectangle ordinaire, ou note mêlée à un rectangle : panneau des rectangles, sans noteColor", () => {
+    const note = { ...rect("n", "#713f12"), shape: { shape: "rect", w: 10, h: 10, fill: "#fef08a" } } as ElementView;
+    const plain = rect("r", "#000000");
+    expect(sectionsFor("select", [plain], false)).toEqual(["strokeColor", "background", "strokeWidth", "strokeStyle", "roughness", "roundness", "opacity", "layers", "transform", "actions"]);
+    expect(sectionsFor("select", [note, plain], false)).not.toContain("noteColor");
+    expect(sectionsFor("select", [note, plain], false)).toContain("background");
   });
 });

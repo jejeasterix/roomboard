@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { CoreDocument, ShapeElement } from "../../core/api";
 import { realCore } from "../../test-support/real-core";
 import { writeClosedRing } from "./closed-ring";
-import { addClosedRing, composeInsert } from "./compose";
+import { addClosedRing, closedRingCommands, composeInsert } from "./compose";
 
 const STYLE = { color: "#1e1e1e", width: 3 };
 function setup() {
@@ -65,5 +65,15 @@ describe("OH48 compose (DA-3)", () => {
     expect(sb.transform).toEqual(sa.transform);
     expect(sb.style).toEqual(sa.style);
     expect(sb.shape.polygon).toBe(true);
+  });
+});
+
+describe("OH16 closedRingCommands", () => {
+  it("OH16 closedRingCommands : AddShape rect sur la boîte, puis ShapeToPolygon et SetLinePoints de l'id créé", () => {
+    const style = { color: "#000000", width: 2 };
+    const [add, toPolygon, setPoints] = closedRingCommands("p", [[0, 0], [10, 0], [0, 10]], style, null);
+    expect(add).toEqual({ type: "AddShape", page: "p", shape: "rect", x0: 0, y0: 0, x1: 10, y1: 10, style, fill: null });
+    expect(toPolygon(["X"])).toEqual({ type: "ShapeToPolygon", id: "X" });
+    expect(setPoints(["X"])).toMatchObject({ type: "SetLinePoints", id: "X" });
   });
 });

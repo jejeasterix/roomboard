@@ -67,7 +67,7 @@ import { createLaserTool } from "../engine/tools/laser";
 import { createCellDrop } from "../engine/tools/cell-drop";
 import { createSelectTool } from "../engine/tools/select";
 import { createFrameDrop } from "../engine/tools/frame-drop";
-import { createShapeTool } from "../engine/tools/shape";
+import { createNoteTool, createShapeTool } from "../engine/tools/shape";
 import { createTableTool } from "../engine/tools/table";
 import { createTraceTool } from "../engine/tools/trace";
 import { createPointTool } from "../engine/tools/point";
@@ -464,7 +464,7 @@ async function buildBoardSession(
   let textTool: TextTool | null = null;
   let tableTool: TableTool | null = null;
   let activeTool = (): string => "";
-  const editor = createTextEditor(container, (): TextEditorEvents | null => (activeTool() === "table" ? tableTool : textTool));
+  const editor = createTextEditor(container, (): TextEditorEvents | null => (activeTool() === "table" ? tableTool : textTool), measure);
   const picker = createTablePicker(container);
   const cellMenu = createCellMenu(container);
   undo.push(() => picker.element.remove());
@@ -523,6 +523,7 @@ async function buildBoardSession(
       trace: (ctx, style) => (traceTool = createTraceTool(ctx, style, traceHud)),
       point: (ctx, style) => createPointTool(ctx, style, measure),
       polygon: (ctx, style, opts) => createPolygonTool(ctx, style, opts),
+      note: (ctx, style) => createNoteTool(ctx, style),
       frame: (ctx) => createFrameTool(ctx),
       solids: createSolidsTool,
       // OH48 (DA-1) : une instance pour les cinq outils de maths, mesure des textes de la page.

@@ -10,11 +10,11 @@
 import { DEFAULT_BACKGROUND, PAGE_WIDTH, type AssetRef, type Change, type Command, type CoreDocument, type Gradient, type CoreFactory, type ElementView, type Matrix, type TextSpan } from "../core/api";
 import type { AssetStore } from "../core/asset-store";
 import { plainSpans } from "../core/rich-text";
-import { LABEL_SIZE, labelMatrix, labelPlacement } from "../core/shape-label";
+import { labelMatrix, labelPlacement, labelSizeOf } from "../core/shape-label";
 import { layoutRich, measureOrFallback, richBoxHeight } from "../engine/text-layout";
 import { insetBottom, TABLE_LINE_WIDTH, TABLE_PADDING } from "../engine/table-geom";
 import { colorAt, encodeGradient, gradientFrame, toUnit } from "../core/gradient";
-import { applyMatrix, composeMatrix, flattenPath, isSegment, lineGeomOf, linePath, MAX_INNER_POINTS } from "../core/shapes";
+import { applyMatrix, composeMatrix, det, flattenPath, isSegment, lineGeomOf, linePath, MAX_INNER_POINTS, scaledWidth } from "../core/shapes";
 import { encodeBoardList, type BoardListData, type BoardListPage, type BoardObject } from "../platform/board-list";
 import { normalBoardPath, type BoardDialect, type BoardPart, type BoardReadOptions, type BoardSourceFormat } from "../platform/board-reader";
 import type { ImageKind } from "../platform/image-decode";
@@ -75,9 +75,6 @@ export function mediaOf(media: ReadonlyMap<string, Blob>, path: string): Blob | 
 
 const finite = (...v: number[]): boolean => v.every((x) => Number.isFinite(x));
 const positive = (x: number): boolean => Number.isFinite(x) && x > 0;
-const det = (m: Matrix): number => m[0] * m[3] - m[1] * m[2];
-/** Épaisseur d'un trait placé par `m` (points mis en monde) : × √|dét|. */
-const scaledWidth = (width: number, m: Matrix): number => width * Math.sqrt(Math.abs(det(m)));
 /** Matrice que le cœur accepte (`valid_matrix` : six nombres finis, |dét| ≥ 1e-12). */
 const validMatrix = (m: Matrix): boolean => finite(...m) && Math.abs(det(m)) >= 1e-12;
 const isIdentity = (m: Matrix): boolean => m[0] === 1 && m[1] === 0 && m[2] === 0 && m[3] === 1 && m[4] === 0 && m[5] === 0;
@@ -737,8 +734,11 @@ export async function boardListOf(doc: CoreDocument, assets: Pick<AssetStore, "g
           const box = place.box;
           // Même mise en page qu'à l'écran (`layoutRich` dans `box.w`) ; sans canevas, mesure de repli (0,6 × taille par caractère).
           const spans = plainSpans(el.shape.label);
-          const boxHeight = richBoxHeight(layoutRich(spans, { size: LABEL_SIZE }, box.w, measureOrFallback(null)));
-          levels.at(-1)!.push({ kind: "text", m: labelMatrix(place, boxHeight), x: 0, y: 0, boxWidth: box.w, boxHeight, size: LABEL_SIZE, color: el.style.color, spans });
+          // D30 : taille réduite d'une note calculée avec la mesure de repli ; celle des autres formats peut différer de l'écran.
+          const measure = measureOrFallback(null);
+          const size = labelSizeOf(el, el.shape.label, box, measure);
+          const boxHeight = richBoxHeight(layoutRich(spans, { size }, box.w, measure));
+          levels.at(-1)!.push({ kind: "text", m: labelMatrix(place, boxHeight), x: 0, y: 0, boxWidth: box.w, boxHeight, size, color: el.style.color, spans });
         }
       }
       if (outsideFrame(o)) add("outside");
