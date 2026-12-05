@@ -734,7 +734,7 @@ describe("OH16 fit : zone d'une note", () => {
     document.body.append(parent);
     parents.push(parent);
     const editor = createTextEditor(parent, () => null, (s) => s.length * 10);
-    editor.open({ ...session, size: 24, boxWidth: 190, fit: { w: 190, h: 190, min: 12 } }, IDENTITY);
+    editor.open({ ...session, size: 24, boxWidth: 190, fit: { w: 190, h: 190, min: 16 } }, IDENTITY);
     editor.insertText("1\n2\n3\n4\n5\n6\n7\n8");
     expect(editor.element.style.fontSize).toBe("19px");
     editor.close();

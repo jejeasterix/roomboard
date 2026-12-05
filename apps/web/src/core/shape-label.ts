@@ -54,7 +54,7 @@ export const NOTE_COLORS: readonly { readonly id: NoteColorId; readonly fill: st
   { id: "vert", fill: "#bbf7d0", ink: "#14532d" },
   { id: "bleu", fill: "#bfdbfe", ink: "#1e3a8a" },
 ]);
-export const NOTE_LABEL_MIN = 12;
+export const NOTE_LABEL_MIN = 16;
 
 /** Une note : rectangle dont le fond et le trait forment une paire de `NOTE_COLORS` (casse ignorée). */
 export function isNote(el: Pick<ShapeElement, "style" | "shape">): boolean {
@@ -67,7 +67,7 @@ export function isNote(el: Pick<ShapeElement, "style" | "shape">): boolean {
 /** Zone où le texte d'une note doit tenir (D5). */
 export const noteInner = (box: LabelBox): { readonly w: number; readonly h: number } => ({ w: box.w, h: 2 * box.cy - 2 * LABEL_PAD });
 
-/** Taille du texte d'une note : la plus grande de 24 à 12 qui tient dans `box`, sinon 12. */
+/** Taille du texte d'une note : la plus grande de 24 à 16 qui tient dans `box`, sinon 16. */
 export function noteLabelSize(label: string, box: { readonly w: number; readonly h: number }, measure: Measure): number {
   const spans = plainSpans(label);
   for (let size = LABEL_SIZE; size > NOTE_LABEL_MIN; size--) {

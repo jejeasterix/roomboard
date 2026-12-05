@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { LABEL_SIZE, NOTE_COLORS, isNote, labelBox, labelPlacement, labelTop, noteInner, noteLabelSize } from "./shape-label";
+import { plainSpans } from "./rich-text";
+import { layoutRich, richBoxHeight } from "../engine/text-layout";
+import { LABEL_PAD, LABEL_SIZE, NOTE_COLORS, isNote, labelBox, labelPlacement, labelTop, noteInner, noteLabelSize } from "./shape-label";
 import { TABLE_FILLS } from "../toolbar";
 import { MONEY_VALUES } from "../engine/maths/money";
 
@@ -66,10 +68,18 @@ describe("note : texte réduit (OH16, T4)", () => {
   it("noteLabelSize : vide → 24", () => {
     expect(noteLabelSize("", { w: 190, h: 190 }, measure)).toBe(LABEL_SIZE);
   });
-  it("noteLabelSize : 8 lignes dans 190 × 190 (10 unités par caractère) → 19 ; 12 lignes → 12", () => {
+  it("noteLabelSize : 8 lignes dans 190 × 190 (10 unités par caractère) → 19 ; 12 lignes → 16 (plancher)", () => {
     const box = { w: 190, h: 190 };
     expect(noteLabelSize("1\n2\n3\n4\n5\n6\n7\n8", box, measure)).toBe(19);
-    expect(noteLabelSize("1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12", box, measure)).toBe(12);
+    expect(noteLabelSize("1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12", box, measure)).toBe(16);
+  });
+  it("noteLabelSize : le texte réduit tient dans la marge, première ligne comprise (haut >= LABEL_PAD)", () => {
+    const box = { x: 5, w: 190, cy: 100 };
+    const inner = noteInner(box);
+    const text = "1\n2\n3\n4\n5\n6\n7\n8";
+    const size = noteLabelSize(text, inner, measure);
+    const h = richBoxHeight(layoutRich(plainSpans(text), { size }, inner.w, measure));
+    expect(labelTop(box, h)).toBeGreaterThanOrEqual(LABEL_PAD);
   });
   it("noteInner : largeur de la boîte, hauteur 2 cy moins deux marges", () => {
     expect(noteInner({ x: 5, w: 190, cy: 100 })).toEqual({ w: 190, h: 190 });
