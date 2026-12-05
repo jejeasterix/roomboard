@@ -1,4 +1,5 @@
 import type { ToolChoice } from "./engine/input/gesture";
+import { noteColorById, type NoteColorId } from "./core/shape-label";
 import { MAX_JSON_DEPTH, valueTooDeep } from "./json-depth";
 
 /** Identifiant d'outil : chaîne ouverte, connue par `TOOL_TABLE` (usage § 8 point 3), jamais une union figée. */
@@ -231,13 +232,14 @@ export const TABLE_ACTIONS: readonly ActionId[] = Object.freeze([
 
 /** Pastille de remplissage d'une cellule (T12, HC10-5) ; `color` null : retire le remplissage. */
 export interface TableFill { readonly id: string; readonly label: string; readonly color: string | null }
-/** Aucune, puis cinq teintes claires (le texte noir reste lisible). */
+const noteFill = (id: NoteColorId): string => noteColorById(id)!.fill;
+/** Aucune, puis cinq teintes claires (le texte noir reste lisible) ; quatre sont les fonds de `NOTE_COLORS`. */
 export const TABLE_FILLS: readonly TableFill[] = Object.freeze([
   { id: "aucun", label: "Aucun", color: null },
-  { id: "jaune", label: "Jaune", color: "#fef08a" },
-  { id: "vert", label: "Vert", color: "#bbf7d0" },
-  { id: "bleu", label: "Bleu", color: "#bfdbfe" },
-  { id: "rose", label: "Rose", color: "#fecdd3" },
+  { id: "jaune", label: "Jaune", color: noteFill("jaune") },
+  { id: "vert", label: "Vert", color: noteFill("vert") },
+  { id: "bleu", label: "Bleu", color: noteFill("bleu") },
+  { id: "rose", label: "Rose", color: noteFill("rose") },
   { id: "gris", label: "Gris", color: "#e5e7eb" },
 ]);
 

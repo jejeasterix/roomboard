@@ -6,7 +6,7 @@
  */
 import type { ShapeKind, StrokeStyle } from "../../core/api";
 import { lookFrom, type Look } from "../../core/look";
-import { NOTE_COLORS, type NoteColorId } from "../../core/shape-label";
+import { NOTE_COLORS, noteColorById, type NoteColorId } from "../../core/shape-label";
 import { isBoxShape } from "../../core/shapes";
 import { DEFAULT_ITEM_STYLE, type ItemStyle } from "../item-style";
 import { newSeed } from "../render/sketch";
@@ -66,7 +66,7 @@ export const NOTE_MIN_SIDE = 60;
 
 /** OH16 : style d'une note : fond et trait de la paire `NOTE_COLORS` de `color`, aspect net. */
 export function noteStyle(color: NoteColorId): StrokeStyle & Partial<ItemStyle> {
-  const c = NOTE_COLORS.find((n) => n.id === color) ?? NOTE_COLORS[0]!;
+  const c = noteColorById(color) ?? NOTE_COLORS[0]!;
   return { color: c.ink, width: 2, background: c.fill, fillStyle: "solid", strokeStyle: "solid", roughness: 0, roundness: "sharp", opacity: 100 };
 }
 

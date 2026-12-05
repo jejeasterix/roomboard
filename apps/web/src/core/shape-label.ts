@@ -56,24 +56,33 @@ export const NOTE_COLORS: readonly { readonly id: NoteColorId; readonly label: s
 ]);
 export const NOTE_LABEL_MIN = 12;
 
-/** Une note : rectangle dont le fond et le trait forment une paire de `NOTE_COLORS` (casse ignorée). */
-export function isNote(el: Pick<ShapeElement, "style" | "shape">): boolean {
-  if (el.shape.shape !== "rect" || el.shape.fill == null) return false;
+/** La paire de `NOTE_COLORS` d'identifiant `id`, ou undefined. */
+export const noteColorById = (id: NoteColorId): (typeof NOTE_COLORS)[number] | undefined => NOTE_COLORS.find((c) => c.id === id);
+
+/** Teinte d'une note : rectangle dont le fond et le trait forment une paire de `NOTE_COLORS` (casse ignorée) ; undefined sinon. */
+export function noteColorOf(el: Pick<ShapeElement, "style" | "shape">): NoteColorId | undefined {
+  if (el.shape.shape !== "rect" || el.shape.fill == null) return undefined;
   const fill = el.shape.fill.toLowerCase();
   const ink = el.style.color.toLowerCase();
-  return NOTE_COLORS.some((c) => c.fill === fill && c.ink === ink);
+  return NOTE_COLORS.find((c) => c.fill === fill && c.ink === ink)?.id;
 }
+
+export const isNote = (el: Pick<ShapeElement, "style" | "shape">): boolean => noteColorOf(el) !== undefined;
 
 /** Zone où le texte d'une note doit tenir (D5). */
 export const noteInner = (box: LabelBox): { readonly w: number; readonly h: number } => ({ w: box.w, h: 2 * box.cy - 2 * LABEL_PAD });
 
-/** Taille du texte d'une note : la plus grande de 24 à 12 qui tient dans `box`, sinon 12. */
+/** Taille du texte d'une note : la plus grande de 24 à 12 qui tient dans `box`, sinon 12 (la hauteur croît avec la taille : dichotomie). */
 export function noteLabelSize(label: string, box: { readonly w: number; readonly h: number }, measure: Measure): number {
   const spans = plainSpans(label);
-  for (let size = LABEL_SIZE; size > NOTE_LABEL_MIN; size--) {
-    if (richBoxHeight(layoutRich(spans, { size }, box.w, measure)) <= box.h) return size;
+  const fits = (size: number): boolean => richBoxHeight(layoutRich(spans, { size }, box.w, measure)) <= box.h;
+  let [lo, hi] = [NOTE_LABEL_MIN, LABEL_SIZE];
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (fits(mid)) lo = mid;
+    else hi = mid - 1;
   }
-  return NOTE_LABEL_MIN;
+  return lo;
 }
 
 /** Taille du texte d'une forme : réduite pour une note (`noteLabelSize` dans sa boîte intérieure), 24 pour toute autre. */
