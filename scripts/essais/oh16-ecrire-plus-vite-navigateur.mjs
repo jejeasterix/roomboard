@@ -188,6 +188,10 @@ try {
       check(els.length === n && moved !== undefined && moved.shape.label === "Exercice 3 : en binôme" && Math.hypot(moved.transform[4] - note.transform[4], moved.transform[5] - note.transform[5]) > 50, "S1 : glisser la note : le texte suit (même élément, même label)");
       await openNoteTool(page);
       await page.waitForSelector('[data-options] [data-option-value="rose"]', { state: "visible" });
+      const pastilles = await page.$$eval('[data-options] [data-option="noteColor"] [data-option-value]', (els) => els.map((e) => e.textContent.trim()));
+      lire("S1.panneauNote", pastilles.join(","));
+      check(pastilles.join(",") === "Jaune,Rose,Vert,Bleu", "S1 : l'outil Note montre les quatre pastilles Jaune, Rose, Vert, Bleu");
+      await view(page, "outil-note-panneau");
       await tap(page, '[data-options] [data-option-value="rose"]');
       await touchDrag(page, cdp, [450, 520], [750, 640]);
       await page.waitForSelector("#texte-edition", { state: "visible", timeout: 15000 });
@@ -244,6 +248,7 @@ try {
       await page.keyboard.type("Ligne 1 du devoir");
       const big = await fontSize(page);
       lire("S2.rectangle", big);
+      check(small < 24 && small >= 16, `S2 : le texte réduit reste lisible, de 16 à moins de 24 (${small})`);
       check(small < big, `S2 : le texte d'une note qui déborde est réduit (${small}) ; un rectangle ordinaire reste plus grand (${big})`);
       await page.keyboard.press("Escape");
     });
