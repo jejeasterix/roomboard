@@ -43,10 +43,11 @@ describe("OH17 O18 : cadre de la Photo (px de la scène)", () => {
 
 describe("OH17 O18 : place de la barre des choix", () => {
   const bar = { w: 300, h: 56 };
-  it("sous le cadre, centrée et gardée dans la scène ; au-dessus si le bas manque ; dedans si les deux manquent", () => {
-    expect(barSpot({ x: 100, y: 100, w: 200, h: 100 }, bar, view)).toEqual({ x: 50, y: 208 });
+  it("sous le cadre, calée sur son bord gauche et gardée dans la scène ; au-dessus si le bas manque ; dedans si les deux manquent", () => {
+    expect(barSpot({ x: 100, y: 100, w: 200, h: 100 }, bar, view)).toEqual({ x: 100, y: 208 });
     expect(barSpot({ x: 0, y: 100, w: 100, h: 100 }, bar, view)).toEqual({ x: 8, y: 208 });
-    expect(barSpot({ x: 100, y: 500, w: 200, h: 80 }, bar, view)).toEqual({ x: 50, y: 436 });
-    expect(barSpot({ x: 0, y: 0, w: 1000, h: 600 }, bar, view)).toEqual({ x: 350, y: 536 });
+    expect(barSpot({ x: 900, y: 100, w: 100, h: 100 }, bar, view)).toEqual({ x: 692, y: 208 });
+    expect(barSpot({ x: 100, y: 500, w: 200, h: 80 }, bar, view)).toEqual({ x: 100, y: 436 });
+    expect(barSpot({ x: 0, y: 0, w: 1000, h: 600 }, bar, view)).toEqual({ x: 8, y: 536 });
   });
 });

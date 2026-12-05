@@ -73,9 +73,10 @@ export function photoPlacement(world: Bounds, px: { readonly w: number; readonly
 /** Écart entre le cadre et la barre des choix, et marge au bord de la scène (px). */
 export const BAR_GAP = 8;
 
-/** Coin haut gauche de la barre des choix (px de la scène) : sous le cadre, sinon au-dessus, sinon dans son bas. */
+/** Coin haut gauche de la barre des choix (px de la scène) : calée sur le bord gauche du cadre (centrée, elle débordait sur
+ *  le panneau d'options à gauche de la scène), sous le cadre, sinon au-dessus, sinon dans son bas. */
 export function barSpot(f: PhotoFrame, bar: View, view: View): { readonly x: number; readonly y: number } {
-  const x = clamp(f.x + f.w / 2 - bar.w / 2, BAR_GAP, Math.max(BAR_GAP, view.w - bar.w - BAR_GAP));
+  const x = clamp(f.x, BAR_GAP, Math.max(BAR_GAP, view.w - bar.w - BAR_GAP));
   const below = f.y + f.h + BAR_GAP;
   if (below + bar.h + BAR_GAP <= view.h) return { x, y: below };
   const above = f.y - BAR_GAP - bar.h;
