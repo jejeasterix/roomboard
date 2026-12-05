@@ -28,7 +28,11 @@ Aucune automatique pour l'instant. Essais manuels : ENI avec Jérôme, Mac, PC (
 
 ## Interdits
 ```interdits
-toujours :: \bgit\s+push\b.*(--force|-f\b) :: jamais de push forcé
+toujours :: \bgit(?:\.exe)?(?:\s+(?:-[Pp](?=\s)|-[Cc]\s+(?:"[^"]*"|'[^']*'|[^\s"']\S*)|--[\w-]+(?:=\S+)?))*\s+push\b(?:[^|;&\n]|[\\\x60]\r?\n)*(\s--force|\s-[A-Za-z0-9]*f[A-Za-z0-9]*(?![\w-])|\s["']?\+\S) :: jamais de push forcé
+toujours :: \bgit(?:\.exe)?(?:\s+(?:-[Pp](?=\s)|-[Cc]\s+(?:"[^"]*"|'[^']*'|[^\s"']\S*)|--[\w-]+(?:=\S+)?))*\s+push\b(?:[^|;&\n]|[\\\x60]\r?\n)*\s(--m(?:i(?:r(?:r(?:o(?:r)?)?)?)?)?|--pru(?:n(?:e)?)?)(?![\w-]) :: jamais de push --mirror ni --prune (ils écrasent ou suppriment des branches distantes)
+toujours :: \bgit(?:\.exe)?(?:\s+(?:-[Pp](?=\s)|-[Cc]\s+(?:"[^"]*"|'[^']*'|[^\s"']\S*)|--[\w-]+(?:=\S+)?))*\s+push\b(?=(?:[^|;&\n]|[\\\x60]\r?\n)*(\s--de(?:l(?:e(?:t(?:e)?)?)?)?(?![\w-])|\s-[A-Za-z0-9]*d[A-Za-z0-9]*(?![\w-])))(?:[^|;&\n]|[\\\x60]\r?\n)*[\s"'](?:refs/)?(?:heads/)?(master|main)(?![\w/.-]) :: jamais de suppression de master ou main
+toujours :: \bgit(?:\.exe)?(?:\s+(?:-[Pp](?=\s)|-[Cc]\s+(?:"[^"]*"|'[^']*'|[^\s"']\S*)|--[\w-]+(?:=\S+)?))*\s+push\b(?:[^|;&\n]|[\\\x60]\r?\n)*\s["']?:(?:refs/)?(?:heads/)?(master|main)(?![\w/.-]) :: jamais de suppression de master ou main (:master)
+toujours :: \bgit(?:\.exe)?\b(?:[^|;&\n]|[\\\x60]\r?\n)*\s(-c\s+|config\s+(--[\w-]+\s+)*)["']?(remote\.\S+\.(mirror|push)\b|alias\.\S*push) :: pas de réglage git qui change ce qu'un push écrase (remote.*.mirror, remote.*.push, alias de push)
 toujours :: \bgit\s+add\s+(-A|--all|\.)(\s|$) :: ajouter les fichiers un par un
 toujours :: \bgit\s+commit\b.*\s-a\b :: pas de commit -a
 toujours :: \bgh\s+repo\s+edit\b.*--visibility :: la visibilité du dépôt ne change pas sans Jérôme
