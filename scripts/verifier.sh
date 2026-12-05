@@ -379,6 +379,8 @@ if [ "$E2E" = 1 ]; then
   essai_mesure scripts/essais/oh29-fluidite-navigateur.mjs
   essai scripts/essais/oh15-le-hasard-navigateur.mjs
   essai_ok "OH15 le hasard"
+  essai scripts/essais/oh16-ecrire-plus-vite-navigateur.mjs
+  essai_ok "OH16 écrire plus vite"
   if [ -n "$ESSAIS_ROUGES" ]; then
     echo "verifier.sh : e2e ROUGE (ROOMBOARD_E2E_REJOUER=1), rouges après rejeu :$ESSAIS_ROUGES" >&2
     exit 1

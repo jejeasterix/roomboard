@@ -66,6 +66,8 @@ export interface ToolbarView {
   readonly centerPosed?: boolean;
   readonly centering?: boolean;
   readonly keepOriginal?: boolean;
+  /** OH16 (S4) : la sélection n'a que des traits et au moins un est reconnu (« Convertir en forme »). */
+  readonly toShape?: boolean;
   /** OH48 (#14) : un tableau seul choisi a une case ombrée ouverte (« Tout cacher ») ; fermée (« Tout montrer »). */
   readonly cellsToHide?: boolean;
   readonly cellsToShow?: boolean;

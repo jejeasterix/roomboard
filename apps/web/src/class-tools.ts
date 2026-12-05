@@ -35,6 +35,8 @@ export const CLASS_TOOLS: readonly ClassTool[] = Object.freeze([
   // OI69 : pages web et blocs de code.
   { item: action("web-page") },
   { item: action("code-block") },
+  // OH16 : la Note, juste avant le Cadre, qui reste la dernière vignette (aucune vignette d'avant ne change de place).
+  { item: tool("sticky-note") },
   // OI68 (D18) : le Cadre, dernière vignette de l'onglet Classe. Juste après Présenter, il décalait la grille clavier
   // (3 colonnes) que suivent les essais : ↓ depuis la première vignette = Minuteur (OH14 S2), Tirage au sort atteint
   // en dix → (OH15 S4). En fin, aucune vignette d'avant ne change de place.

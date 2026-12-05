@@ -7,7 +7,7 @@
 import type { TileLane, TileView } from "./pdf-tiles";
 import { PDF_PAGE_KIND } from "../../core/api";
 import { endArrowheadOf, opacityOf, roughnessOf, roundnessOf, startArrowheadOf, strokeKindOf, textAlignOf, type Arrowhead, type Look, type TextAlign } from "../../core/look";
-import type { BackdropView, Bounds, Change, Gradient, ElementView, GridLines, ImageEffects, ImageElement, Matrix, MediaData, Model3dData, ShapeData, StrokeStyle, TableData, TextData } from "../../core/api";
+import type { BackdropView, Bounds, Change, Gradient, ElementView, GridLines, ImageEffects, ImageElement, Matrix, MediaData, Model3dData, ShapeData, ShapeElement, StrokeStyle, TableData, TextData } from "../../core/api";
 import { cropOf, displaySize, isPlainGeometry, orientMatrix, screenScale } from "../../core/image-params";
 import { arrowWings, applyMatrix, catmullRom, composeMatrix, flattenPath, invertMatrix, isFillable, lineGeomOf, linePath, normalizeShape } from "../../core/shapes";
 import { decodeGradient, gradientFrame } from "../../core/gradient";
@@ -15,7 +15,7 @@ import { worldToScreen, type Camera } from "../camera";
 import { PAGE_BACKGROUND, PAGE_HEIGHT, PAGE_WIDTH, SURROUND_COLOR, pageFrame, visibleGridRect, visiblePageRect, type PageRect } from "../page";
 import { faceOf, layoutRich, lineShift, measureWith, richBoxHeight, shownSize, spacingOf, SUB_DROP, SUPER_RISE, TEXT_FONT_FAMILY, textFont, type Measure, type RichLine } from "../text-layout";
 import type { FaceKey } from "../../core/fonts";
-import { LABEL_SIZE, labelMatrix, labelPlacement } from "../../core/shape-label";
+import { isNote, labelMatrix, labelPlacement, labelSizeOf, type LabelBox } from "../../core/shape-label";
 import { plainSpans } from "../../core/rich-text";
 import { cellOf, cellTextFrame } from "../table-geom";
 import { HANDLE_PX, handlesOf } from "../tools/handles";
@@ -1023,7 +1023,7 @@ export class Canvas2DRenderer implements Renderer {
     if (el.kind === "shape" && el.shape.label !== undefined && opts?.noLabel !== true) {
       const place = labelPlacement(el.shape, pre ? composeMatrix(pre, el.transform) : el.transform);
       if (place !== null) {
-        const lines = this.labelLinesOf(ctx, el.id, el.shape.label, place.box.w);
+        const lines = this.labelLinesOf(ctx, el, el.shape.label, place.box);
         const [a, b, c, d, e, f] = labelMatrix(place, richBoxHeight(lines));
         ctx.save();
         ctx.transform(a, b, c, d, e, f);
@@ -1435,12 +1435,15 @@ export class Canvas2DRenderer implements Renderer {
   }
 
   /** OG33 : lignes du texte d'une forme, mises en cache par forme (clé : largeur et texte). */
-  private labelLinesOf(ctx: CanvasRenderingContext2D, id: string, label: string, w: number): readonly RichLine[] {
-    const key = `${this.fontEpoch()}|${w}|${label}`;
-    const cached = this.labelLines.get(id);
+  private labelLinesOf(ctx: CanvasRenderingContext2D, el: ShapeElement, label: string, box: LabelBox): readonly RichLine[] {
+    // OH16 : la taille d'une note dépend de la hauteur de la boîte et de la teinte : pour une note seulement, `cy` entre dans la clé.
+    const note = isNote(el);
+    const key = `${this.fontEpoch()}|${box.w}|${note ? box.cy : ""}|${note}|${label}`;
+    const cached = this.labelLines.get(el.id);
     if (cached && cached.key === key) return cached.lines;
-    const lines = layoutRich(plainSpans(label), { size: LABEL_SIZE }, w, this.measureOf(ctx));
-    this.labelLines.set(id, { key, lines });
+    const measure = this.measureOf(ctx);
+    const lines = layoutRich(plainSpans(label), { size: labelSizeOf(el, label, box, measure) }, box.w, measure);
+    this.labelLines.set(el.id, { key, lines });
     return lines;
   }
 

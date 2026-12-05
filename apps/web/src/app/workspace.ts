@@ -1247,6 +1247,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
         angles: () => void engine.toggleAngles(),
         "rotation-center": () => void engine.centerMode(),
         "keep-original": () => void engine.setKeepOriginal(engine.state().keepOriginal !== true),
+        "to-shape": () => void engine.convertToShapes(),
         "remove-center": () => void engine.removeCenter(),
         "hide-cells": () => void engine.tableShadeAll(false),
         "show-cells": () => void engine.tableShadeAll(true),

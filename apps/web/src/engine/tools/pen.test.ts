@@ -4,9 +4,12 @@ import { realCore } from "../../test-support/real-core";
 import { DEFAULT_ITEM_STYLE, type InkFade, type ItemStyle } from "../item-style";
 import { createFadingInk } from "../fading-ink";
 import type { Camera } from "../camera";
+import type { CloseReason } from "../input/gesture";
 import type { InputSample } from "../input/sampler";
 import { createPenTool } from "./pen";
 import type { ToolContext } from "./tool";
+import type { RunItem } from "../straighten";
+import { TRAITS } from "../straighten-traits";
 
 const s = (x: number, y: number, pressure = 0.5): InputSample => ({ x, y, pressure, tiltX: 0, tiltY: 0, t: 0 });
 const PEN: StrokeStyle = { color: "#000000", width: 4 };
@@ -406,5 +409,129 @@ describe("OH12 : stylo éphémère (module d'effacement, DA-3)", () => {
     expect(runs).toHaveLength(1);
     expect(runs[0]?.type).toBe("CommitStroke");
     expect(fading.live(0, 1)).toHaveLength(0);
+  });
+});
+
+describe("OH16 redresser", () => {
+  type Opts = { straighten?: boolean; inkFade?: InkFade; guided?: boolean; refuse?: "cell"; zoom?: number };
+  /** Montage du describe : `run` et `runItems` notés ; `runItems` résout les fonctions comme `play` (T1) ; zoom 1 : écran = monde. */
+  function mount(o: Opts = {}) {
+    const doc = realCore.blank();
+    const page = doc.pageIds()[0] ?? "";
+    const runs: Command[] = [];
+    const lots: RunItem[][] = [];
+    const ctx: ToolContext = {
+      doc,
+      page: () => page,
+      camera: () => ({ zoom: o.zoom ?? 1, tx: 0, ty: 0 }),
+      run: (c) => {
+        runs.push(c);
+        return o.refuse === "cell" && c.type === "CommitStroke" && c.cell !== undefined ? null : doc.apply(c);
+      },
+      runItems: (items) => {
+        lots.push([...items]);
+        let created: readonly string[] = [];
+        let last = null;
+        for (const it of items) {
+          last = doc.apply(typeof it === "function" ? it(created) : it);
+          if (last.ids.length > 0) created = last.ids;
+        }
+        return last;
+      },
+      ...(o.guided !== undefined ? { guided: () => o.guided === true } : {}),
+    };
+    const tool = createPenTool(ctx, () => ({ ...PEN, straighten: o.straighten ?? true, inkFade: o.inkFade ?? "off" }));
+    return { doc, page, runs, lots, tool };
+  }
+  const trait = (id: string): readonly number[] => TRAITS.find((t) => t.id === id)?.points ?? [];
+  const draw = (tool: ReturnType<typeof mount>["tool"], points: readonly number[], how: CloseReason = "end", dx = 0, dy = 0): void => {
+    const samples: InputSample[] = [];
+    for (let i = 0; i + 1 < points.length; i += 3) samples.push(s((points[i] ?? 0) + dx, (points[i + 1] ?? 0) + dy));
+    tool.begin(1, samples.slice(0, 1));
+    tool.extend(1, samples.slice(1), []);
+    tool.close(1, how);
+  };
+
+  it("OH16 redresser : case cochée, rectangle → une CommitStroke puis un lot (AddShape, Delete, fn)", () => {
+    const { doc, page, runs, lots, tool } = mount();
+    const other = doc.apply({ type: "CommitStroke", page, points: new Float32Array([900, 900, 0.5, 950, 950, 0.5, 990, 990, 0.5]), style: PEN }).ids[0] ?? "";
+    draw(tool, trait("T06"));
+    expect(runs.map((c) => c.type)).toEqual(["CommitStroke"]);
+    expect(lots).toHaveLength(1);
+    const lot = lots[0] ?? [];
+    expect(lot.map((c) => (typeof c === "function" ? "fn" : c.type))).toEqual(["AddShape", "Delete", "fn"]);
+    const add = lot[0];
+    expect(typeof add !== "function" && add?.type === "AddShape" ? add.shape : "autre").toBe("rect");
+    const del = lot[1];
+    expect(typeof del !== "function" && del?.type === "Delete" ? del.ids : []).toHaveLength(1);
+    // Le trait a disparu, la forme a pris son rang (au-dessus du trait d'avant).
+    expect(doc.elementIdsOfKind(page, "stroke")).toEqual([other]);
+    const ids = doc.elementIds(page);
+    expect(ids).toHaveLength(2);
+    expect(ids[0]).toBe(other);
+    expect(doc.element(ids[1] ?? "")?.kind).toBe("shape");
+  });
+
+  it("OH16 redresser : case décochée : une CommitStroke, aucun lot", () => {
+    const { doc, page, runs, lots, tool } = mount({ straighten: false });
+    draw(tool, trait("T06"));
+    expect(runs.map((c) => c.type)).toEqual(["CommitStroke"]);
+    expect(lots).toHaveLength(0);
+    expect(doc.elementIdsOfKind(page, "stroke")).toHaveLength(1);
+  });
+
+  it("OH16 redresser : encre éphémère sans module d'effacement (inkFade \"10\") : trait gardé, aucun lot", () => {
+    const { doc, page, runs, lots, tool } = mount({ inkFade: "10" });
+    draw(tool, trait("T06"));
+    expect(runs.map((c) => c.type)).toEqual(["CommitStroke"]);
+    expect(lots).toHaveLength(0);
+    expect(doc.elementIdsOfKind(page, "stroke")).toHaveLength(1);
+  });
+
+  it("OH16 redresser : zigzag T16 : aucun lot", () => {
+    const { runs, lots, tool } = mount();
+    draw(tool, trait("T16"));
+    expect(runs.map((c) => c.type)).toEqual(["CommitStroke"]);
+    expect(lots).toHaveLength(0);
+  });
+
+  it("OH16 redresser : abort et cancel : aucun lot", () => {
+    const { doc, page, runs, lots, tool } = mount();
+    draw(tool, trait("T06"), "abort");
+    expect(runs).toHaveLength(0);
+    draw(tool, trait("T06"), "cancel");
+    expect(runs.map((c) => c.type)).toEqual(["CommitStroke"]);
+    expect(lots).toHaveLength(0);
+    expect(doc.elementIdsOfKind(page, "stroke")).toHaveLength(1);
+  });
+
+  it("OH16 redresser : trait guidé jamais redressé", () => {
+    const { runs, lots, tool } = mount({ guided: true });
+    draw(tool, trait("T06"));
+    expect(runs.map((c) => c.type)).toEqual(["CommitStroke"]);
+    expect(lots).toHaveLength(0);
+    // Témoin : le même trait, non guidé, est redressé.
+    const free = mount({ guided: false });
+    draw(free.tool, trait("T06"));
+    expect(free.lots).toHaveLength(1);
+  });
+
+  it("OH16 redresser : trait dans une case (refuse \"cell\" accepté) : aucun lot", () => {
+    for (const refuse of [undefined, "cell"] as const) {
+      const { doc, page, runs, lots, tool } = mount(refuse ? { refuse } : {});
+      doc.apply({ type: "AddTable", page, x: 0, y: 0, cols: 1, rows: 1, colWidth: 600, rowHeight: 400, color: "#000000", size: 36 });
+      draw(tool, trait("T06"));
+      expect(runs[0]).toHaveProperty("cell");
+      expect(runs).toHaveLength(refuse ? 2 : 1);
+      expect(lots).toHaveLength(0);
+      expect(doc.elementIdsOfKind(page, "stroke")).toHaveLength(1);
+    }
+  });
+
+  it("OH16 redresser : rond T25 de 30 px au zoom 1 : aucun lot", () => {
+    const { runs, lots, tool } = mount();
+    draw(tool, trait("T25"));
+    expect(runs.map((c) => c.type)).toEqual(["CommitStroke"]);
+    expect(lots).toHaveLength(0);
   });
 });

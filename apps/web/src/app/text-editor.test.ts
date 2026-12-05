@@ -8,7 +8,8 @@ import type { InputSample } from "../engine/input/sampler";
 import { createTextTool, type TextEditSession, type TextTool } from "../engine/tools/text";
 import type { ToolContext } from "../engine/tools/tool";
 import { isEditable } from "../platform/paste";
-import { textFont } from "../engine/text-layout";
+import { layoutRich, richBoxHeight, textFont } from "../engine/text-layout";
+import { plainSpans } from "../core/rich-text";
 import { readSelection, readText, renderSpans, setSelection } from "./rich-dom";
 import { createTextEditor, cssMatrix, editorMatrix, editorMove, formatKey, historyKey, plainPaste, TEXT_EDITOR_ID, type TextEditorEvents } from "./text-editor";
 
@@ -725,5 +726,40 @@ describe("OH46 (M2) : zone de saisie et rangée de symboles", () => {
     off();
     editor.open(session, IDENTITY);
     expect(got).toHaveLength(2);
+  });
+});
+
+describe("OH16 fit : zone d'une note", () => {
+  it("OH16 fit : séance de note, 8 lignes insérées : fontSize 19px ; sans fit : 48px gardé", () => {
+    const parent = document.createElement("div");
+    document.body.append(parent);
+    parents.push(parent);
+    const editor = createTextEditor(parent, () => null, (s) => s.length * 10);
+    editor.open({ ...session, size: 24, boxWidth: 190, fit: { w: 190, h: 190 } }, IDENTITY);
+    editor.insertText("1\n2\n3\n4\n5\n6\n7\n8");
+    expect(editor.element.style.fontSize).toBe("19px");
+    editor.close();
+    editor.open(session, IDENTITY);
+    editor.insertText("1\n2\n3\n4\n5\n6\n7\n8");
+    expect(editor.element.style.fontSize).toBe("48px");
+  });
+
+  it("OH16 : 12 lignes tapées dans une note de 200 : la zone, replacée à chaque frappe, reste dans la boîte intérieure", () => {
+    const parent = document.createElement("div");
+    document.body.append(parent);
+    parents.push(parent);
+    const meas = (t: string): number => t.length * 10;
+    const editor = createTextEditor(parent, () => null, meas);
+    // Note de 200 : boîte intérieure de 5 à 195 ; zone vide de 30 (24 × 1,25), centrée sur 100.
+    editor.open({ ...session, size: 24, boxWidth: 190, initial: "", spans: [], matrix: [1, 0, 0, 1, 5, 85], fit: { w: 190, h: 190 } }, IDENTITY);
+    for (let i = 1; i <= 12; i++) {
+      editor.insertText(`L${i}${i < 12 ? "\n" : ""}`);
+      const f = Number(/matrix\(([^)]*)\)/.exec(editor.element.style.transform)![1]!.split(",")[5]);
+      const size = parseFloat(editor.element.style.fontSize);
+      const h = richBoxHeight(layoutRich(plainSpans(editor.value()), { size }, 190, meas));
+      expect(f).toBeGreaterThanOrEqual(5 - 1e-6);
+      expect(f + h).toBeLessThanOrEqual(195 + 1e-6);
+      expect(f + h / 2).toBeCloseTo(100, 5);
+    }
   });
 });

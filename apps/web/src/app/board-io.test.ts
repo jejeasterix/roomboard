@@ -286,6 +286,17 @@ describe("board-io : copie au format (C13, D18)", () => {
     expect(text.m.slice(0, 4).map((n) => Math.round(n * 1000) / 1000)).toEqual(shape.m.slice(0, 4).map((n) => Math.round(n * 1000) / 1000));
   });
 
+  it("note : texte réduit exporté", async () => {
+    const draft = realCore.blank();
+    const pid = draft.pageIds()[0]!;
+    const id = draft.apply({ type: "AddShape", page: pid, shape: "rect", x0: 0, y0: 0, x1: 200, y1: 200, style: { color: "#713f12", width: 2 }, fill: "#fef08a" }).ids[0]!;
+    draft.apply({ type: "SetShapeLabel", id, label: "1\n2\n3\n4\n5\n6\n7\n8" });
+    const r = await boardListOf(draft, createAssetStore(fakeHasher), "iwb");
+    const text = decodeBoardList(r.list.ops, r.list.texts)[0]!.objects[1] as Text;
+    expect(text.size).toBe(19);
+    expect(text.boxHeight).toBeLessThanOrEqual(190);
+  });
+
   it("texte de forme d'un rectangle 200 x 100 étiré ×2 : exporté sans l'échelle, boîte de 390 (C5, constat 2)", async () => {
     const draft = realCore.blank();
     const pid = draft.pageIds()[0]!;
