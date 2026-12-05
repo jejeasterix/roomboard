@@ -28,7 +28,7 @@ Aucune automatique pour l'instant. Essais manuels : ENI avec Jérôme, Mac, PC (
 
 ## Interdits
 ```interdits
-toujours :: \bgit\s+push\b.*(--force|-f\b) :: jamais de push forcé
+toujours :: \bgit(?:\s+(?:-[Pp](?=\s)|-[Cc]\s+(?:"[^"]*"|'[^']*'|[^\s"']\S*)|--[\w-]+(?:=\S+)?))*\s+push\b(?:[^|;&\n]|[\\\x60]\r?\n)*(\s--force|\s-[A-Za-z0-9]*f[A-Za-z0-9]*(?![\w-])|\s["']?\+\S) :: jamais de push forcé
 toujours :: \bgit\s+add\s+(-A|--all|\.)(\s|$) :: ajouter les fichiers un par un
 toujours :: \bgit\s+commit\b.*\s-a\b :: pas de commit -a
 toujours :: \bgh\s+repo\s+edit\b.*--visibility :: la visibilité du dépôt ne change pas sans Jérôme
