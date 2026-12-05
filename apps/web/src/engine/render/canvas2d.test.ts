@@ -326,6 +326,22 @@ const RICH: TextElement = {
   },
 };
 
+describe("Canvas2DRenderer — note (OH16, T4)", () => {
+  const LONG = "1\n2\n3\n4\n5\n6\n7\n8";
+  const view = (color: string): ElementView => ({ id: "n", kind: "shape", transform: [1, 0, 0, 1, 0, 0], style: { color, width: 2 }, shape: { shape: "rect", w: 200, h: 200, fill: "#fef08a", label: LONG } });
+  const fontOf = (v: ElementView): string | undefined => {
+    const scene = new FakeCtx();
+    new Canvas2DRenderer(asCtx(scene), null, { element: () => v, outline: () => null }).drawScene({ id: "p", elementIds: [v.id] }, IDENTITY, new Set());
+    return scene.texts.find((t) => t.text === "1")?.font;
+  };
+  it("note : texte réduit", () => {
+    expect(fontOf(view("#713f12"))).toMatch(/^19px/);
+  });
+  it("rectangle ordinaire : 24", () => {
+    expect(fontOf(view("#000000"))).toMatch(/^24px/);
+  });
+});
+
 describe("Canvas2DRenderer — C7 (texte par segments)", () => {
   const draw = (view: ElementView): FakeCtx => {
     const scene = new FakeCtx();
