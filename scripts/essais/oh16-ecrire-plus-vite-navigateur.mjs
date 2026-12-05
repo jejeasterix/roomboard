@@ -215,7 +215,7 @@ try {
       await view(page, "note-texte-reduit");
       const n1 = await elementCount(page);
       check(!(await page.locator("#texte-edition").isVisible()) && n1 === n0 + 1, "S2 : Échap termine l'écriture, la note reste posée");
-      check((await page.locator("[data-object-bar]").count()) > 0, "S2 : après Échap, la note est choisie (barre de l'élément)");
+      check((await page.locator("[data-object-bar]:not([hidden])").count()) > 0, "S2 : après Échap, la note est choisie (barre de l'élément)");
       await page.keyboard.press("Control+z");
       await frames(page);
       const u1 = await elementCount(page);
