@@ -203,7 +203,7 @@ if [ "$(uname -s)" = Linux ] && command -v flock >/dev/null; then
 fi
 # La garde ne joue que sous --e2e et avant la règle de charge : la passe ordinaire sous verrou hérité (`flock … bash scripts/verifier.sh`) est inchangée.
 grep -q 'regle_charge_e2e_refuser_verrou_herite' scripts/verifier.sh || ko "verifier.sh n'appelle pas regle_charge_e2e_refuser_verrou_herite"
-[ "$(grep -n 'regle_charge_e2e_refuser_verrou_herite' scripts/verifier.sh | head -1 | cut -d: -f1)" -lt "$(grep -n '^regle_de_charge$' scripts/verifier.sh | cut -d: -f1)" ] || ko "le refus du verrou hérité doit précéder regle_de_charge"
+[ "$(grep -n 'regle_charge_e2e_refuser_verrou_herite' scripts/verifier.sh | head -1 | cut -d: -f1)" -lt "$(grep -n '^\(muet \)\?regle_de_charge$' scripts/verifier.sh | cut -d: -f1)" ] || ko "le refus du verrou hérité doit précéder regle_de_charge"
 grep -qF '[ "$E2E" != 1 ] || regle_charge_e2e_refuser_verrou_herite || exit 4' scripts/verifier.sh || ko "le refus du verrou hérité doit être conditionné à --e2e"
 [ "$fail" -eq 0 ] && echo "verifier-e2e.test.sh : OK"
 exit "$fail"

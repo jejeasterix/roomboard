@@ -59,6 +59,9 @@ jobs:
           cache: verifier
 
       - name: bash scripts/verifier.sh
+        # OJ21 : le journal de la CI est celui de GitHub ; sortie complète, sans le mode court des ouvriers.
+        env:
+          VERIFIER_COMPLET: '1'
         run: bash scripts/verifier.sh
 
   e2e:
@@ -106,4 +109,7 @@ jobs:
           echo "PLAYWRIGHT_MODULE=$RUNNER_TEMP/pw/node_modules/playwright/index.mjs" >> "$GITHUB_ENV"
 
       - name: bash scripts/verifier.sh --e2e
+        # OJ21 : le journal de la CI est celui de GitHub ; sortie complète, sans le mode court des ouvriers.
+        env:
+          VERIFIER_COMPLET: '1'
         run: bash scripts/verifier.sh --e2e

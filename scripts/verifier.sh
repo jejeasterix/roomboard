@@ -4,14 +4,51 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# Sortie courte (OJ21, ligne 437) : le journal complet de chaque commande va dans un seul fichier ; à l'écran, une ligne par
+# étape (« verifier.sh : <étape> OK »), et la fin de la sortie (30 lignes) seulement d'une étape qui échoue, avec les numéros de
+# ligne du journal. Le code de sortie est celui de la commande en échec. --complet (ou VERIFIER_COMPLET=1) : sortie en direct,
+# comme avant, sans journal. VERIFIER_JOURNAL=<chemin> : journal à cet endroit (sinon un fichier de mktemp).
+# --- sortie courte (OJ21) ---
+JOURNAL_COURT='' # chemin du journal ; vide = mode complet (la sortie des commandes reste à l'écran)
+journaliser() { # lance la commande, stdout et stderr dans l'ordre au journal ; pose J_DEBUT et J_FIN (lignes du journal) ; rend son code
+  local code=0
+  J_DEBUT=$(($(wc -l < "$JOURNAL_COURT") + 1))
+  "$@" >>"$JOURNAL_COURT" 2>&1 || code=$?
+  J_FIN=$(wc -l < "$JOURNAL_COURT")
+  return "$code"
+}
+montrer_echec() { # $1 : nom, $2 : code ; dit l'échec et rend les 30 dernières lignes de la sortie de la commande
+  echo "verifier.sh : $1 ÉCHEC (code $2), journal lignes $J_DEBUT à $J_FIN : $JOURNAL_COURT" >&2
+  if [ "$J_FIN" -ge "$J_DEBUT" ]; then sed -n "${J_DEBUT},${J_FIN}p" "$JOURNAL_COURT" | tail -n 30 >&2; fi
+}
+etape() { # $1 : nom, puis `--` et la commande ; une ligne si elle réussit, sa fin si elle échoue (code rendu tel quel)
+  local nom=$1 code=0
+  shift 2
+  if [ -z "$JOURNAL_COURT" ]; then "$@"; return; fi
+  journaliser "$@" || code=$?
+  if [ "$code" -eq 0 ]; then echo "verifier.sh : $nom OK"; else montrer_echec "$nom" "$code"; fi
+  return "$code"
+}
+muet() { # la sortie standard de la commande va au journal en mode court (les erreurs restent à l'écran)
+  if [ -z "$JOURNAL_COURT" ]; then "$@"; else "$@" >>"$JOURNAL_COURT"; fi
+}
+# --- fin de la sortie courte ---
+
 # --e2e : joue aussi les essais Playwright (Chromium, VM) ; sans lui, aucun navigateur n'est lancé.
 E2E=0
+COMPLET=${VERIFIER_COMPLET:-0}
 for a in "$@"; do
   case "$a" in
     --e2e) E2E=1 ;;
+    --complet) COMPLET=1 ;;
     *) echo "verifier.sh : option inconnue $a" >&2; exit 2 ;;
   esac
 done
+if [ "$COMPLET" != 1 ]; then
+  JOURNAL_COURT=${VERIFIER_JOURNAL:-$(mktemp)}
+  : > "$JOURNAL_COURT"
+  echo "verifier.sh : journal complet : $JOURNAL_COURT"
+fi
 
 # Règle de charge de la VM (OG87, OG98, OH23, OH33, OH38) : charge sur 5 min sous 16 attendue d'abord, sans verrou ni billet ;
 # puis file par ordre d'arrivée et verrou roomboard-build-1 ou -2.lock, ou -3.lock si les deux sont pris et que la charge
@@ -21,60 +58,62 @@ done
 source scripts/regle-charge.sh
 # Ligne 376 : --e2e sous un verrou de build hérité est refusé tout de suite (code 4), avec la commande à relancer sans verrou.
 [ "$E2E" != 1 ] || regle_charge_e2e_refuser_verrou_herite || exit 4
-regle_de_charge
+muet regle_de_charge
 
 WASM_OUT=apps/web/src/wasm
 FORMATS_OUT=apps/web/src/wasm-formats
 
-cargo fmt --all --check
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
+etape "cargo fmt" -- cargo fmt --all --check
+etape "cargo clippy (workspace)" -- cargo clippy --workspace --all-targets -- -D warnings
+etape "cargo test (workspace)" -- cargo test --workspace
 # Le cœur seul, sans la fonctionnalité `zone` que `roomboard-wasm` active (resolver 2 l'unifie dans le workspace).
-cargo clippy -p roomboard-core --all-targets -- -D warnings
-cargo test -p roomboard-core
+etape "cargo clippy (cœur)" -- cargo clippy -p roomboard-core --all-targets -- -D warnings
+etape "cargo test (cœur)" -- cargo test -p roomboard-core
 
-bash scripts/tests/controle-wasm-bindgen.test.sh
-bash scripts/controle-wasm-bindgen.sh Cargo.lock
+etape "test contrôle wasm-bindgen" -- bash scripts/tests/controle-wasm-bindgen.test.sh
+etape "contrôle wasm-bindgen" -- bash scripts/controle-wasm-bindgen.sh Cargo.lock
 # Les trois dernières compilations Rust (OH33) : modules Wasm, puis binaire de conversion Office (cli-lot4, D53, D55), construit
 # AVANT `pnpm -r test` (les tests de la CLI le lancent). Après elles, le verrou est rendu : le reste n'est plus du Rust.
-cargo build -p roomboard-wasm --target wasm32-unknown-unknown --release
-cargo build -p roomboard-formats-wasm --target wasm32-unknown-unknown --release
-cargo build -p roomboard-shell --bin roomboard-office
-regle_charge_rendre
+etape "cargo build wasm" -- cargo build -p roomboard-wasm --target wasm32-unknown-unknown --release
+etape "cargo build formats" -- cargo build -p roomboard-formats-wasm --target wasm32-unknown-unknown --release
+etape "cargo build office" -- cargo build -p roomboard-shell --bin roomboard-office
+muet regle_charge_rendre
 
-bash scripts/tests/controle-hors-ligne.test.sh
-bash scripts/tests/verifier-e2e.test.sh
-bash scripts/tests/regle-charge.test.sh
-bash scripts/tests/controle-icones.test.sh
-bash scripts/tests/coque-csp.test.sh
-node --test scripts/tests/avis.test.mjs
-node --test scripts/tests/nettete.test.mjs
-node --test scripts/tests/ssim.test.mjs
-node --test scripts/tests/mesure-charge.test.mjs
-node --test scripts/tests/oi77-comptage.test.mjs
+etape "test contrôle hors ligne" -- bash scripts/tests/controle-hors-ligne.test.sh
+etape "test verifier e2e" -- bash scripts/tests/verifier-e2e.test.sh
+etape "test verifier court" -- bash scripts/tests/verifier-court.test.sh
+etape "test règle de charge" -- bash scripts/tests/regle-charge.test.sh
+etape "test contrôle icônes" -- bash scripts/tests/controle-icones.test.sh
+etape "test coque CSP" -- bash scripts/tests/coque-csp.test.sh
+etape "test avis" -- node --test scripts/tests/avis.test.mjs
+etape "test netteté" -- node --test scripts/tests/nettete.test.mjs
+etape "test ssim" -- node --test scripts/tests/ssim.test.mjs
+etape "test mesure de charge" -- node --test scripts/tests/mesure-charge.test.mjs
+etape "test comptage OI77" -- node --test scripts/tests/oi77-comptage.test.mjs
 rm -rf "$WASM_OUT"
 # --remove-name-section : ~510 Ko de noms de fonctions en moins (OD55, docs/essais/taille-wasm.md).
-wasm-bindgen --target web --remove-name-section --out-dir "$WASM_OUT" \
+etape "wasm-bindgen (principal)" -- wasm-bindgen --target web --remove-name-section --out-dir "$WASM_OUT" \
   target/wasm32-unknown-unknown/release/roomboard_wasm.wasm
 # Second module (R8, R9) : conteneur avec assets, chargé par la page au premier besoin ; 3 Mio au plus.
 rm -rf "$FORMATS_OUT"
-wasm-bindgen --target web --remove-name-section --out-dir "$FORMATS_OUT" \
+etape "wasm-bindgen (formats)" -- wasm-bindgen --target web --remove-name-section --out-dir "$FORMATS_OUT" \
   target/wasm32-unknown-unknown/release/roomboard_formats_wasm.wasm
 
-pnpm install --frozen-lockfile
+etape "pnpm install" -- pnpm install --frozen-lockfile
 # Marge du module formats (OE71, docs/essais/taille-wasm.md) : wasm-opt -Oz du paquet npm `binaryen` (Apache-2.0),
 # après wasm-bindgen, comme le fait wasm-pack ; la colle JS reste celle de wasm-bindgen.
-pnpm exec wasm-opt -Oz "$FORMATS_OUT/roomboard_formats_wasm_bg.wasm" -o "$FORMATS_OUT/roomboard_formats_wasm_bg.wasm"
+etape "wasm-opt (formats)" -- pnpm exec wasm-opt -Oz "$FORMATS_OUT/roomboard_formats_wasm_bg.wasm" -o "$FORMATS_OUT/roomboard_formats_wasm_bg.wasm"
 # OG23 (docs/essais/taille-wasm.md, § OG23) : le module principal passe par le même wasm-opt -Oz. Après OG12, OG23 et
 # OG26, il dépassait le plafond H2-13 (1 598 137 o) ; -Oz le ramène à 1 456 551 o. Le plafond ne change pas.
-pnpm exec wasm-opt -Oz "$WASM_OUT/roomboard_wasm_bg.wasm" -o "$WASM_OUT/roomboard_wasm_bg.wasm"
+etape "wasm-opt (principal)" -- pnpm exec wasm-opt -Oz "$WASM_OUT/roomboard_wasm_bg.wasm" -o "$WASM_OUT/roomboard_wasm_bg.wasm"
 # Licences des dépendances (U39, R21) : après pnpm install, sur le node_modules réel.
-bash scripts/tests/controle-licences.test.sh
-node scripts/controle-licences.mjs
+etape "test contrôle licences" -- bash scripts/tests/controle-licences.test.sh
+etape "contrôle licences" -- node scripts/controle-licences.mjs
 # Contrat du vrai module (D33) : exigé ici, il échoue au lieu de se sauter si le .wasm manque. cli-partage (D10) : 3 workers vitest par processus, sauf valeur donnée.
-node --test scripts/tests/vitest-cli-externe.test.mjs # après pnpm install : lit vite et vitest de apps/cli
-ROOMBOARD_WASM_REQUIRED=1 VITEST_MAX_WORKERS="${VITEST_MAX_WORKERS:-3}" pnpm -r test
-pnpm --filter @roomboard/web build
+etape "test vitest CLI externe" -- node --test scripts/tests/vitest-cli-externe.test.mjs # après pnpm install : lit vite et vitest de apps/cli
+tests_pnpm() { ROOMBOARD_WASM_REQUIRED=1 VITEST_MAX_WORKERS="${VITEST_MAX_WORKERS:-3}" pnpm -r test; }
+etape "pnpm -r test" -- tests_pnpm
+etape "vite build (web)" -- pnpm --filter @roomboard/web build
 
 # Taille du module que la page charge (H2-13) : l'asset émis par vite, copie de la sortie de wasm-bindgen.
 mapfile -t wasm_page < <(find apps/web/dist/assets -name 'roomboard_wasm_bg*.wasm')
@@ -106,16 +145,16 @@ fi
 # aucun navigateur. Après les modules Wasm et pnpm install ; un module absent fait échouer l'essai.
 # cli-lot4 (D53, D55) : binaire de conversion Office lu par la CLI dans target/debug/ (construit plus haut, avant les
 # tests Vitest qui le lancent).
-pnpm --filter @roomboard/cli build
-node scripts/essais/cli-essai.mjs
+etape "build CLI" -- pnpm --filter @roomboard/cli build
+etape "essai CLI" -- node scripts/essais/cli-essai.mjs
 
 # Hors ligne (cadrage D27) : aucun hôte distant dans l'application construite, CSP stricte de la coque.
-node scripts/controle-hors-ligne.mjs apps/web/dist apps/desktop/src-tauri/tauri.conf.json
+etape "contrôle hors ligne" -- node scripts/controle-hors-ligne.mjs apps/web/dist apps/desktop/src-tauri/tauri.conf.json
 # Icônes de l'installeur (OD47) : chaque fichier de bundle.icon existe, dont un .ico (bundle Windows).
-node scripts/controle-icones.mjs apps/desktop/src-tauri/tauri.conf.json
+etape "contrôle icônes" -- node scripts/controle-icones.mjs apps/desktop/src-tauri/tauri.conf.json
 
 # Banc du stylet (cadrage D29) : un seul fichier HTML, aucune ressource externe (ouvrable en file://).
-pnpm --filter @roomboard/web build:proto
+etape "build proto stylet" -- pnpm --filter @roomboard/web build:proto
 proto=apps/web/dist-proto/proto-stylet.html
 if [ "$(find apps/web/dist-proto -type f | wc -l)" -ne 1 ] || [ ! -f "$proto" ]; then
   echo "verifier.sh : dist-proto doit contenir le seul fichier $proto" >&2
@@ -137,11 +176,11 @@ essai_mesure() {
     return 0
   fi
   local code=0
-  node "$@" || code=$?
+  essai_node "$@" || code=$?
   if [ "$code" -eq 3 ]; then
     echo "verifier.sh : NON CONCLUANT (code 3) : $1 n'a pas pu mesurer sous une charge au-dessus de 6 ; ce n'est ni un vert ni un rouge, relancer charge revenue sous 6" >&2
   fi
-  [ "$code" -ne 0 ] || echo "$1 : OK"
+  [ "$code" -ne 0 ] || [ -n "${JOURNAL_COURT:-}" ] || echo "$1 : OK"
   return "$code"
 }
 
@@ -152,6 +191,16 @@ essai_mesure() {
 # ROOMBOARD_E2E_SEULS (OJ15-R) : noms d'essais (`oi82-activites-navigateur.mjs …`), posé par l'entrée `essais` de ci.yml lancé à
 # la main ; seuls ceux-là sont joués, les autres passent sans un mot. Vide ou absent (VM, PR, main) : tous les essais.
 # DERNIER_ESSAI (vert, rouge, saute) : la ligne « … : OK » qui suit un essai (essai_ok) ne s'affiche qu'après un vert.
+# OJ21 : en mode court (JOURNAL_COURT posé), la sortie d'un essai va au journal ; un essai rouge montre sa fin (30 lignes) et les
+# lignes du journal, un vert ne dit rien (ni sa ligne « … : OK », ni celles d'essai_ok) ; le bloc rend « verifier.sh : e2e OK ».
+# Sans JOURNAL_COURT (--complet, ou fonctions reprises par un test), la sortie reste directe.
+essai_node() {
+  if [ -z "${JOURNAL_COURT:-}" ]; then node "$@"; return; fi
+  local code=0
+  journaliser node "$@" || code=$?
+  if [ "$code" -ne 0 ]; then montrer_echec "essai $1" "$code"; fi
+  return "$code"
+}
 ESSAIS_ROUGES=''
 DERNIER_ESSAI=''
 essai_choisi() {
@@ -159,7 +208,7 @@ essai_choisi() {
   [ -z "${ROOMBOARD_E2E_SEULS:-}" ] || [[ " ${ROOMBOARD_E2E_SEULS} " == *" ${1##*/} "* ]]
 }
 essai_ok() {
-  if [ "$DERNIER_ESSAI" = vert ]; then echo "$1 : OK"; fi
+  if [ "$DERNIER_ESSAI" = vert ] && [ -z "${JOURNAL_COURT:-}" ]; then echo "$1 : OK"; fi
 }
 essai() {
   essai_choisi "$1" || return 0
@@ -169,11 +218,11 @@ essai() {
   fi
   DERNIER_ESSAI=vert
   local code=0
-  node "$@" || code=$?
+  essai_node "$@" || code=$?
   if [ "$code" -ne 0 ] && [ "${ROOMBOARD_E2E_REJOUER:-}" = 1 ]; then
     echo "verifier.sh : REJOUÉ (ROOMBOARD_E2E_REJOUER=1) : $1 a rendu $code au premier passage" >&2
     code=0
-    node "$@" || code=$?
+    essai_node "$@" || code=$?
     local dit="rouge au premier passage, vert au second"
     if [ "$code" -ne 0 ]; then
       ESSAIS_ROUGES+=" $*"
@@ -190,7 +239,7 @@ essai() {
 if [ "$E2E" = 1 ]; then
   # Départ des e2e (ligne 356) : charge sur 5 min sous 6 et au plus un autre `verifier.sh --e2e`, relues toutes les 30 s, 40 min au plus ;
   # refus en code 4 avec la charge et le nombre d'e2e vus. Heure et charge au départ rendues. Réglages : scripts/regle-charge.sh.
-  regle_charge_e2e_attendre || exit 4
+  muet regle_charge_e2e_attendre || exit 4
   # Aucune option de capture : un verifier.sh --e2e ne réécrit jamais une capture commitée.
   essai scripts/essais/s2-navigateur.mjs
   essai scripts/essais/s2-navigateur.mjs --lot3b
