@@ -1798,6 +1798,9 @@ export function createEngine(deps: EngineDeps): Engine {
     camera: () => camera,
     run,
     runAll,
+    runItems: runAll,
+    // OH16 (P3) : `guides` est lu à l'appel ; `guidedTool.close` ferme l'outil avant `endGuide`.
+    guided: (pointerId) => guides.has(pointerId),
     isWebAsset: (asset) => (deps.web?.peek(asset) ?? null) !== null,
     shift: () => shiftHeld || touchShift,
     alt: () => altHeld,

@@ -214,7 +214,7 @@ describe("createEngine", () => {
     const doc = realCore.blank();
     const engine = createEngine({ doc, renderer: new FakeRenderer(), frames: new Frames(), tools: { pen: createPenTool, eraser: (ctx) => createEraserTool(ctx) } });
     engine.resize(1280, 720, 1);
-    engine.setItemStyle({ straighten: true } as Partial<ItemStyle>);
+    engine.setItemStyle({ straighten: true });
     const page = engine.state().page;
     const cam = engine.camera();
     const pts = TRAITS.find((t) => t.id === "T06")?.points ?? [];

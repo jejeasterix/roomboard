@@ -10,6 +10,7 @@ import type { InputSample } from "../input/sampler";
 import type { FormatAction, FormatState } from "../rich-edit";
 import type { CellRef, NavMove, TableAction, TableCellState } from "../table-geom";
 import type { SolidSpec } from "../maths/solids";
+import type { RunItem } from "../straighten";
 import type { EditOverlay } from "../render/overlay";
 import type { LiveLayer } from "../render/renderer";
 
@@ -25,6 +26,11 @@ export interface ToolContext {
   /** OG41 (D5) : plusieurs commandes, une seule étape d'annulation (T37, `Engine.runAll`) ; null si la liste est vide ou
    *  si le cœur refuse. Le moteur le fournit ; la gomme l'exige (aucun repli en commandes séparées). */
   runAll?(cmds: readonly Command[]): Change | null;
+  /** OH16 : le même lot (`Engine.runAll`), dont une commande peut être une fonction des ids que la commande d'avant vient
+   *  de créer (`Restack` de la forme qui remplace un trait). Membre à part : `runAll` reste un lot de `Command`. */
+  runItems?(cmds: readonly RunItem[]): Change | null;
+  /** OH16 (P3, D17) : le geste `pointerId` est guidé par un instrument (règle, compas) ; absent : jamais guidé. */
+  guided?(pointerId: number): boolean;
   /** OI69 : l'asset est un élément web (page ou bloc de code) : le pot n'y remplit jamais de pixels ; absent : non. */
   isWebAsset?(asset: string): boolean;
   /** Maj tenue (CL4-12) ; absent = jamais tenue. */

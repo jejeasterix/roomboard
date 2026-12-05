@@ -414,7 +414,7 @@ describe("OH12 : stylo éphémère (module d'effacement, DA-3)", () => {
 
 describe("OH16 redresser", () => {
   type Opts = { straighten?: boolean; inkFade?: InkFade; guided?: boolean; refuse?: "cell"; zoom?: number };
-  /** Montage du describe : `run` et `runAll` notés ; `runAll` résout les fonctions comme `play` (T1) ; zoom 1 : écran = monde. */
+  /** Montage du describe : `run` et `runItems` notés ; `runItems` résout les fonctions comme `play` (T1) ; zoom 1 : écran = monde. */
   function mount(o: Opts = {}) {
     const doc = realCore.blank();
     const page = doc.pageIds()[0] ?? "";
@@ -428,7 +428,7 @@ describe("OH16 redresser", () => {
         runs.push(c);
         return o.refuse === "cell" && c.type === "CommitStroke" && c.cell !== undefined ? null : doc.apply(c);
       },
-      runAll: (items) => {
+      runItems: (items) => {
         lots.push([...items]);
         let created: readonly string[] = [];
         let last = null;
