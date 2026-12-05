@@ -128,6 +128,17 @@ export const pressed = async (page, key, value) => {
 };
 export async function useTool(page, mode, id) {
   await press(page, mode, item(id));
+  // OJ50 : le toucher n'est pas le changement d'outil. Sous charge, le clic du bouton arrive plus de deux images après lui ;
+  // un geste lancé alors part avec l'ancien outil (un cadre à la souris dessinait un rectangle). L'état du bouton vient de
+  // l'outil du moteur : on l'attend avant de continuer.
+  await page.waitForFunction(
+    (sel) => {
+      const b = document.querySelector(sel);
+      return b === null || !b.hasAttribute("aria-pressed") || b.getAttribute("aria-pressed") === "true";
+    },
+    item(id),
+    { timeout: 15000 },
+  );
 }
 /** Pixel RGBA (px CSS de la scène) : capture de 1 × 1, décodée dans la page. */
 export async function pixelAt(page, x, y) {
