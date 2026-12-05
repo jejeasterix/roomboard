@@ -53,6 +53,17 @@ export const POLICES: readonly { readonly base: string; readonly family: string;
 export function pdfDiapos(lib: PdfDrawLib, png: Uint8Array): Promise<Uint8Array>;
 /** Une page, six polices citées non incluses. */
 export function pdfPolices(lib: PdfDrawLib): Promise<Uint8Array>;
+/** OJ38 : mise en page de `pdfTitresAlignes` (points PDF, repère haut-gauche). */
+export const TITRES_ALIGNES: {
+  readonly w: number;
+  readonly h: number;
+  readonly margin: number;
+  readonly centre: { readonly text: string; readonly top: number; readonly size: number; readonly below: string };
+  readonly droite: { readonly text: string; readonly top: number; readonly size: number; readonly below: string };
+  readonly ligne: { readonly text: string; readonly top: number; readonly size: number; readonly below: string };
+};
+/** OJ38 : page A4 : titre centré, titre à droite, ligne à gauche, un paragraphe sous chacun. */
+export function pdfTitresAlignes(lib: PdfDrawLib): Promise<Uint8Array>;
 export const POLICES_LARGEURS: readonly { readonly base: string; readonly family: string; readonly fichier: string; readonly size: number; readonly text: string }[];
 /** OH1 (D38) : une page, six polices citées non incluses, Widths des faces livrées. */
 export function pdfPolicesLargeurs(lib: PdfDrawLib, faces: Readonly<Record<string, Uint8Array>>): Promise<Uint8Array>;
