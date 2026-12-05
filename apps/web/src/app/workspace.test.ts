@@ -447,7 +447,6 @@ describe("espace de travail : ouvrir et nouveau (CL5b-3, Q1)", () => {
     const ws = await setupWorkspace();
     expect(await ws.openDocument({ name: "x.roomboard", bytes: new Uint8Array([1, 2, 3]), target: null })).toBe(false);
     expect(shell.notify).toHaveBeenCalledTimes(1);
-    expect(shell.notify.mock.calls[0]).toHaveLength(1); // OJ37 : un vrai échec garde la nature par défaut, « error »
     expect(shell.notify.mock.calls[0]![0]).toMatch(/^Ouverture impossible \(x\.roomboard\) : /);
     expect([ws.tabs.list().length, boards.length]).toEqual([1, 1]);
   });

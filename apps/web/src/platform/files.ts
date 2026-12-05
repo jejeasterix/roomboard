@@ -121,7 +121,7 @@ export interface FileHost {
 
 /**
  * Nature d'un avis (OF6) : `info` pour un succès (« envoyé au tableau », « PDF exporté »), `warning` pour un succès avec
- * réserves (« ouvert avec des avertissements », OJ37), `error` pour un échec, une limite ou une perte. Sans nature : `error`,
+ * réserves à l'ouverture (« ouvert avec des avertissements », OJ37 ; la copie enregistrée avec avertissements reste `error`), `error` pour un échec, une limite ou une perte. Sans nature : `error`,
  * le cas de presque tous les avis. La coque en tire l'icône de la boîte.
  */
 export type NoticeKind = "info" | "warning" | "error";
