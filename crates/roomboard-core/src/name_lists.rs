@@ -138,7 +138,7 @@ fn copy_map<T: ReadTxn>(
         .filter(|(k, _)| Some(*k) != skip)
         .map(|(k, v)| (k.to_string(), v))
         .collect();
-    entries.sort_by(|a, b| a.0.cmp(&b.0));
+    crate::order::sort_stable_by(&mut entries, |a, b| a.0.cmp(&b.0));
     for (k, v) in entries {
         match v {
             Out::YMap(m) => {
