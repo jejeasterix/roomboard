@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { realCore } from "../test-support/real-core";
 import type { CoreDocument, ElementView, Matrix, TableData } from "../core/api";
 import { plainSpans } from "../core/rich-text";
-import { acceptsDrop, contentBounds, frenchNumber, parseLabels, sortedRows, destOf, keepsMerges, movedOrder, anchorOf, cellAt, cellContaining, cellContent, cellGrips, cellHeight, cellInnerBox, cellOf, cellRect, cellTextFrame, edgeAt, expandRange, linkedBoxes, isCovered, mergeAt, mergeRanges, rangeCells, rangeRect, requiredSizes, rowHeightsFor, naturalWidth, step, tableAt, TABLE_PADDING } from "./table-geom";
+import { acceptsDrop, contentBounds, frenchNumber, parseLabels, sortedRows, destOf, keepsMerges, movedOrder, anchorOf, cellAt, cellContaining, cellContent, cellGrips, cellHeight, cellInnerBox, cellInset, cellLook, cellOf, cellRect, cellTextFrame, edgeAt, expandRange, linkedBoxes, isCovered, mergeAt, mergeRanges, rangeCells, rangeRect, requiredSizes, rowHeightsFor, naturalWidth, step, tableAt, TABLE_PADDING } from "./table-geom";
 import { layoutRich, richBoxHeight, type Measure } from "./text-layout";
 
 /** 10 unités par caractère à toute taille. */
@@ -70,6 +70,31 @@ describe("géométrie des cellules (C10a, DAC6)", () => {
     expect(cellOf(T, { id: "t", row: "r9", col: "c2" })).toBeNull();
     expect(cellContent(T, "r2", "c1")).toEqual({ text: "Lundi", spans: plainSpans("Lundi"), fill: "#fef08a", shade: null });
     expect(cellContent(T, "r1", "c1")).toEqual({ text: "", spans: plainSpans(""), fill: null, shade: null });
+  });
+
+  it("OJ39 : cellContent, cellInset, cellLook lisent la première case de mêmes ids ; ids inconnus ou absents : valeurs par défaut", () => {
+    const twice: TableData = {
+      ...T,
+      cells: [
+        { row: "r2", col: "c1", text: "un", fill: null, shade: null, spans: plainSpans("un"), ha: "center", inset: { left: 3, top: 4 } },
+        { row: "r2", col: "c1", text: "deux", fill: "#ff0000", shade: null, spans: plainSpans("deux"), ha: "right" },
+        { row: "r1", col: "c2", text: "z", fill: null, shade: null, spans: plainSpans("z"), va: "bottom" },
+      ],
+    };
+    expect(cellContent(twice, "r2", "c1").text).toBe("un");
+    expect(cellInset(twice, at(1, 0))).toEqual({ left: 3, top: 4 });
+    expect(cellLook(twice, "r2", "c1").ha).toBe("center");
+    expect(cellLook(twice, "r1", "c2").va).toBe("bottom");
+    expect(cellContent(twice, "r9", "c1").text).toBe("");
+    expect(cellLook(twice, "r1", "c1")).toEqual({ ha: "left", va: "top", border: null, open: false });
+    // Deux lectures d'une même liste de cases, puis d'une liste neuve : toujours la bonne case.
+    expect(cellContent({ ...twice, cells: [twice.cells[2]!] }, "r2", "c1").text).toBe("");
+  });
+
+  it("OJ39 : cellTextFrame avec la boîte déjà calculée rend le même cadre que sans elle", () => {
+    const t: TableData = { ...T, cells: [{ row: "r2", col: "c1", text: "Lundi", fill: null, shade: null, spans: plainSpans("Lundi"), va: "middle" }] };
+    const c = at(1, 0);
+    expect(cellTextFrame(t, c, 45, cellInnerBox(t, c))).toEqual(cellTextFrame(t, c, 45));
   });
 
   it("cellHeight : même mise en lignes que le dessin (layoutRich, B1), plus deux marges (T5)", () => {
