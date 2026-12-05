@@ -1061,7 +1061,7 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-check input { flex: none; appearance: none; box-sizing: border-box; inline-size: 28px; block-size: 28px; margin: 0; border: 1.5px solid var(--rf-gray-300); border-radius: var(--rf-radius-md); background: var(--rf-white) center / 20px 20px no-repeat; cursor: pointer; }
 .rb-check input:checked { border-color: var(--rf-violet-600); background-color: var(--rf-violet-600); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23fff' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.5 10.5l3.5 3.5 7.5-8'/%3E%3C/svg%3E"); }
 .rb-check input:focus-visible { outline: 3px solid var(--rf-violet-400); outline-offset: 2px; }
-.rb-options .rb-radios[data-edit="noteColor"] .rb-radio { display: flex; align-items: center; justify-content: center; gap: 6px; min-block-size: var(--rb-btn-m); }
+.rb-options .rb-radios[data-edit="noteColor"] .rb-radio { --note-dot: transparent; display: flex; align-items: center; justify-content: center; gap: 6px; min-block-size: var(--rb-btn-m); }
 .rb-options .rb-radios[data-edit="noteColor"] .rb-radio::before { content: ""; flex: none; inline-size: 16px; block-size: 16px; border-radius: 50%; border: 1px solid var(--rf-gray-300); background: var(--note-dot); }
 /* OH16 : les quatre teintes de note en deux colonnes, mot entier (jamais coupé lettre à lettre). */
 .rb-options [data-option="noteColor"] .rb-radios[data-look="segment"] { display: grid; grid-auto-flow: row; grid-template-columns: repeat(2, 1fr); gap: 4px; }

@@ -319,6 +319,38 @@ describe("createEngine", () => {
       expect(engine.state().selection).toEqual([shape.id]);
     });
 
+    it("OH16 convert : « Glisser une copie » du trait passe à la forme posée", () => {
+      const { doc, engine, page, trait } = convertSetup();
+      const round = trait("T01");
+      doc.apply({ type: "SetStyle", ids: [round], patch: { dragCopy: true } });
+      engine.select([round]);
+      expect(engine.convertToShapes()).toBe(1);
+      const shape = doc.element(doc.elementIds(page)[0] ?? "");
+      expect(shape?.kind).toBe("shape");
+      expect(shape?.look?.dragCopy).toBe(true);
+    });
+
+    it("OH16 convert : Alt+Maj+F tenue (repeat) ne relance pas la conversion", () => {
+      const { doc, engine, page, trait } = convertSetup();
+      const round = trait("T01");
+      engine.select([round]);
+      const version = doc.version();
+      engine.key(key("Ï", { altKey: true, shiftKey: true, code: "KeyF", repeat: true }));
+      expect(doc.version()).toBe(version);
+      expect(doc.element(doc.elementIds(page)[0] ?? "")?.kind).toBe("stroke");
+    });
+
+    it("OH16 convert : un rond agrandi ×2 (matrice d'échelle) donne une forme d'épaisseur double", () => {
+      const { doc, engine, page, trait } = convertSetup();
+      const round = trait("T01");
+      doc.apply({ type: "Transform", ids: [round], matrix: [2, 0, 0, 2, 0, 0] });
+      engine.select([round]);
+      expect(engine.convertToShapes()).toBe(1);
+      const shape = doc.element(doc.elementIds(page)[0] ?? "");
+      if (shape?.kind !== "shape") throw new Error("forme absente");
+      expect(shape.style.width).toBeCloseTo(PEN.width * 2, 3);
+    });
+
     // Choix T3 : un trait d'un groupe, logé dans une case ou porteur d'un lien reste tel quel (le groupe se couperait, la
     // case ou le lien se perdraient), avec un message juste : jamais « Aucune forme reconnue » pour un carré reconnu.
     it("OH16 convert : groupe, case, lien gardés", () => {
