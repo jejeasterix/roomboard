@@ -59,12 +59,14 @@ export async function loadPlaywright() {
   return pw;
 }
 
-/** OJ36 : `page.waitForEvent("filechooser")` arme l'interception du sélecteur de fichier par un message sans réponse
- *  (`setFileChooserInterceptedNoReply`), alors que l'appui sur Ctrl+O part par un autre chemin (`Input.dispatchKeyEvent`) et
- *  peut arriver avant lui sous charge. Le sélecteur natif s'ouvre alors, sans écran il s'annule aussitôt (évènement `cancel`
- *  de la page), et l'attente finit en délai dépassé (constaté : `personnalisation-1a`, `c3-groupes`, environ 1 passe sur 10
- *  sous charge). Un écouteur vide posé dès la création de chaque page arme l'interception bien avant tout appui ; les
- *  `waitForEvent` des essais reçoivent le même évènement comme avant. */
+/** OJ36 : `page.waitForEvent("filechooser")` arme l'interception du sélecteur de fichier par un message dont Playwright
+ *  n'attend pas la réponse (`updateSubscription`, Playwright 1.65), alors que l'appui sur Ctrl+O part par un autre chemin
+ *  (`Input.dispatchKeyEvent`) et peut arriver avant lui sous charge. Le sélecteur natif s'ouvre alors, sans écran il s'annule
+ *  aussitôt (évènement `cancel` de la page), et l'attente finit en délai dépassé (constaté : `personnalisation-1a`,
+ *  `c3-groupes`, environ 1 passe sur 10 sous charge). Un écouteur vide posé dès la création de chaque page arme l'interception
+ *  bien avant tout appui ; les `waitForEvent` des essais reçoivent le même évènement qu'avant. Conséquence : l'interception est
+ *  toujours active, un essai ne voit plus l'évènement `cancel` natif (aucun ne le teste). Le jeu sur `browser.newPage` est
+ *  redondant en 1.65 (il passe par `newContext`), gardé pour les autres versions du cache npx. */
 function armerSelecteurFichier(chromium) {
   const aucun = () => {};
   const armer = (ctx) => ctx.on("page", (page) => page.on("filechooser", aucun));
