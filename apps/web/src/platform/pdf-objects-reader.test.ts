@@ -188,7 +188,23 @@ describe("client du Worker et parité processus (OG99, DA1, DA2)", () => {
   it("pdf.js reçoit useWorkerFetch false : dans un Worker il lirait `document` (essai navigateur OG99 T11)", () => {
     expect(PDF_OBJECTS_OPTIONS.useWorkerFetch).toBe(false);
   });
-  it("OJ42 : pdf.js décode les JPEG par le navigateur seulement si ce Worker a `ImageDecoder` et une toile hors écran (sinon son décodeur JavaScript, comme avant)", () => {
-    expect(PDF_OBJECTS_OPTIONS.isImageDecoderSupported).toBe(typeof ImageDecoder !== "undefined" && typeof OffscreenCanvas !== "undefined");
+  it("OJ42 : pdf.js décode les JPEG par le navigateur seulement si ce Worker a `ImageDecoder` et une toile hors écran", async () => {
+    const options = async (): Promise<unknown> => {
+      vi.resetModules();
+      return (await import("./pdf-objects-reader")).PDF_OBJECTS_OPTIONS.isImageDecoderSupported;
+    };
+    try {
+      vi.stubGlobal("ImageDecoder", class {});
+      vi.stubGlobal("OffscreenCanvas", class {});
+      expect(await options()).toBe(true);
+      vi.stubGlobal("OffscreenCanvas", undefined);
+      expect(await options()).toBe(false);
+      vi.stubGlobal("OffscreenCanvas", class {});
+      vi.stubGlobal("ImageDecoder", undefined);
+      expect(await options()).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.resetModules();
+    }
   });
 });

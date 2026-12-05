@@ -36,8 +36,8 @@ export interface PdfBoardPixels {
   readonly h: number;
   readonly channels: 1 | 3 | 4;
   readonly data: Uint8Array;
-  /** OJ42 : PNG déjà écrit (ou en cours) par le navigateur pour ces pixels, posé tel quel ; undefined : `encodePng`. */
-  readonly png?: Promise<Uint8Array | undefined>;
+  /** OJ42 : écrit le PNG de ces pixels par le navigateur, posé tel quel ; absent ou undefined rendu : `encodePng`. */
+  readonly png?: () => Promise<Uint8Array | undefined>;
 }
 export interface PdfBoardPage {
   readonly page: BoardListPage;
@@ -414,6 +414,6 @@ export function pdfPageToBoard(p: PdfPageObjects, index: number, find: (p: PdfPa
  *  La compression native se fait hors du fil du Worker : la page suivante s'extrait pendant ce temps. */
 export async function encodeBoardImages(pixels: readonly PdfBoardPixels[]): Promise<PdfBoardImage[]> {
   const images: PdfBoardImage[] = [];
-  for (const im of pixels) images.push({ path: im.path, bytes: (await im.png) ?? (await encodePng(im.w, im.h, im.channels, im.data)) });
+  for (const im of pixels) images.push({ path: im.path, bytes: (await im.png?.()) ?? (await encodePng(im.w, im.h, im.channels, im.data)) });
   return images;
 }

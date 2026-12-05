@@ -19,9 +19,10 @@ import { encryptedInfo, PDF_ENCRYPTED_MESSAGE, PdfEncryptedError, type PdfjsDocu
 
 export const PDF_OBJECTS_IDLE_MS = 60_000;
 export const PDF_OBJECTS_FAILED_MESSAGE = "lecture du PDF interrompue";
-/** D6 : polices et images lues sans DOM (aucune police chargée, aucune toile hors écran). OJ42 : les JPEG sont décodés par le
- *  navigateur (`ImageDecoder`, hors du fil de pdf.js) quand le Worker l'offre avec une toile hors écran pour lire le cadre ;
- *  sinon (Safari sans `ImageDecoder`, Node de la CLI, JPEG CMJN ou trop grand) pdf.js garde son décodeur en JavaScript. */
+/** D6 : polices lues sans DOM (aucune police chargée). OJ42 : les JPEG DeviceRGB sont décodés par le navigateur
+ *  (`ImageDecoder`, hors du fil de pdf.js, profil de couleur intégré appliqué comme dans la vue de la page) quand le Worker
+ *  l'offre avec une toile hors écran pour lire le cadre ; sinon (Safari sans `ImageDecoder`, Node de la CLI) et pour les JPEG
+ *  en gris, CMJN, à masque ou redimensionnés, pdf.js garde son décodeur en JavaScript, comme avant. */
 export const PDF_OBJECTS_OPTIONS: Readonly<Record<string, unknown>> = Object.freeze({
   fontExtraProperties: true,
   disableFontFace: true,
