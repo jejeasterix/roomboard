@@ -53,7 +53,38 @@ export async function loadPlaywright() {
     for (const d of readdirSync(npx)) candidates.push(join(npx, d, "node_modules", "playwright", "index.mjs"));
   }
   const found = candidates.find((c) => existsSync(c));
-  return found ? import(pathToFileURL(found).href) : null;
+  if (!found) return null;
+  const pw = await import(pathToFileURL(found).href);
+  armerSelecteurFichier(pw.chromium);
+  return pw;
+}
+
+/** OJ36 : `page.waitForEvent("filechooser")` arme l'interception du sélecteur de fichier par un message sans réponse
+ *  (`setFileChooserInterceptedNoReply`), alors que l'appui sur Ctrl+O part par un autre chemin (`Input.dispatchKeyEvent`) et
+ *  peut arriver avant lui sous charge. Le sélecteur natif s'ouvre alors, sans écran il s'annule aussitôt (évènement `cancel`
+ *  de la page), et l'attente finit en délai dépassé (constaté : `personnalisation-1a`, `c3-groupes`, environ 1 passe sur 10
+ *  sous charge). Un écouteur vide posé dès la création de chaque page arme l'interception bien avant tout appui ; les
+ *  `waitForEvent` des essais reçoivent le même évènement comme avant. */
+function armerSelecteurFichier(chromium) {
+  const aucun = () => {};
+  const armer = (ctx) => ctx.on("page", (page) => page.on("filechooser", aucun));
+  const lancer = chromium.launch.bind(chromium);
+  chromium.launch = async (...a) => {
+    const browser = await lancer(...a);
+    const nouveauContexte = browser.newContext.bind(browser);
+    browser.newContext = async (...b) => {
+      const ctx = await nouveauContexte(...b);
+      armer(ctx);
+      return ctx;
+    };
+    const nouvellePage = browser.newPage.bind(browser);
+    browser.newPage = async (...b) => {
+      const page = await nouvellePage(...b);
+      page.on("filechooser", aucun);
+      return page;
+    };
+    return browser;
+  };
 }
 
 /** `headers` : en-têtes ajoutés à chaque réponse 200 (ex. la CSP de la coque). `dist` : dossier servi (défaut
