@@ -7,7 +7,7 @@ import { realCore } from "../test-support/real-core";
 import { paramsOf, turnShown } from "../core/image-params";
 import type { FrameLoopDeps } from "../proto/frame-loop";
 import { fitFor, fitWidth, screenToWorld, worldToScreen, type Camera } from "./camera";
-import { createEngine, ENGINE_FRAME_HISTORY, pageShortcut, scrollShortcut, WHEEL_ZOOM_SPEED, type EngineDeps, type SolidHooks, type ToolFactories } from "./engine";
+import { createEngine, ENGINE_FRAME_HISTORY, KEPT_STROKE_MESSAGE, NO_SHAPE_MESSAGE, pageShortcut, scrollShortcut, WHEEL_ZOOM_SPEED, type EngineDeps, type SolidHooks, type ToolFactories } from "./engine";
 import { DEFAULT_ITEM_STYLE, type InkFade, type ItemStyle } from "./item-style";
 import type { CloseReason } from "./input/gesture";
 import type { KeyLike } from "./input/keys";
@@ -242,6 +242,139 @@ describe("createEngine", () => {
     expect(kinds()).toEqual(["stroke"]);
     engine.undo();
     expect(kinds()).toEqual([]);
+  });
+
+  describe("OH16 Convertir en forme", () => {
+    const ALT_SHIFT_F = key("Ï", { altKey: true, shiftKey: true, code: "KeyF" });
+    function convertSetup() {
+      const doc = realCore.blank();
+      const engine = createEngine({ doc, renderer: new FakeRenderer(), frames: new Frames(), tools: { pen: createPenTool, eraser: (ctx) => createEraserTool(ctx) } });
+      engine.resize(1280, 720, 1);
+      const page = engine.state().page;
+      const trait = (id: string, dx = 0): string => {
+        const pts = [...(TRAITS.find((t) => t.id === id)?.points ?? [])];
+        for (let i = 0; i < pts.length; i += 3) pts[i] = (pts[i] ?? 0) + dx;
+        return doc.apply({ type: "CommitStroke", page, points: new Float32Array(pts), style: PEN }).ids[0] ?? "";
+      };
+      const text = (): string =>
+        doc.apply({ type: "SetText", page, id: null, x: 900, y: 600, content: "Texte", color: "#000000", size: 36, boxWidth: 200, boxHeight: 50 }).ids[0] ?? "";
+      return { doc, engine, page, trait, text };
+    }
+
+    it("OH16 S4 : deux traits (rond T01, triangle T09) et un texte entre eux, choisis ensemble : une étape, ellipse et ligne fermée aux rangs des traits, texte à sa place ; un Ctrl+Z rend les deux traits", () => {
+      const { doc, engine, page, trait, text } = convertSetup();
+      const round = trait("T01");
+      const words = text();
+      const tri = trait("T09");
+      const before = doc.elementIds(page);
+      expect(before).toEqual([round, words, tri]);
+      engine.select([round, tri]);
+      expect(engine.state().toShape).toBe(true);
+      expect(engine.convertToShapes()).toBe(2);
+      const after = doc.elementIds(page);
+      expect(after).toHaveLength(3);
+      // Rangs gardés : la forme du rond en bas, le texte au milieu, la forme du triangle en haut.
+      expect(after[1]).toBe(words);
+      const low = doc.element(after[0] ?? "");
+      const high = doc.element(after[2] ?? "");
+      expect(low?.kind === "shape" ? low.shape.shape : low?.kind).toBe("ellipse");
+      expect(high?.kind).toBe("shape");
+      expect(high?.kind === "shape" ? high.shape.shape : "").not.toBe("ellipse");
+      expect(doc.elementIdsOfKind(page, "stroke")).toEqual([]);
+      expect(engine.state().error).toBeNull();
+      // Une seule étape : un annuler rend les deux traits, avec leurs ids, à leurs rangs.
+      engine.undo();
+      expect(doc.elementIds(page)).toEqual(before);
+    });
+
+    it("OH16 S4 : spirale T17 choisie : Alt+Maj+F garde le trait, message « Aucune forme reconnue : le trait reste un trait. », toShape faux", () => {
+      const { doc, engine, page, trait } = convertSetup();
+      const spiral = trait("T17");
+      engine.select([spiral]);
+      expect(engine.state().toShape).toBe(false);
+      const version = doc.version();
+      expect(engine.key(ALT_SHIFT_F)).toBe(true);
+      expect(doc.version()).toBe(version);
+      expect(doc.elementIds(page)).toEqual([spiral]);
+      expect(doc.element(spiral)?.kind).toBe("stroke");
+      expect(NO_SHAPE_MESSAGE).toBe("Aucune forme reconnue : le trait reste un trait.");
+      expect(engine.state().error).toBe(NO_SHAPE_MESSAGE);
+    });
+
+    it("OH16 S4 : carré tracé choisi : Alt+Maj+F : rectangle carré au même rang, sélection = la forme", () => {
+      const { doc, engine, page, trait, text } = convertSetup();
+      const square = trait("T05");
+      const words = text();
+      engine.select([square]);
+      expect(engine.key(ALT_SHIFT_F)).toBe(true);
+      const after = doc.elementIds(page);
+      expect(after).toHaveLength(2);
+      expect(after[1]).toBe(words);
+      const shape = doc.element(after[0] ?? "");
+      if (shape?.kind !== "shape") throw new Error("forme absente");
+      expect(shape.shape.shape).toBe("rect");
+      const b = doc.bounds([shape.id]);
+      if (b === null) throw new Error("boîte absente");
+      expect(Math.abs((b.maxX - b.minX) - (b.maxY - b.minY))).toBeLessThan(1);
+      expect(engine.selection()).toEqual([shape.id]);
+    });
+
+    // Choix T3 : un trait d'un groupe, logé dans une case ou porteur d'un lien reste tel quel (le groupe se couperait, la
+    // case ou le lien se perdraient), avec un message juste : jamais « Aucune forme reconnue » pour un carré reconnu.
+    it("OH16 convert : groupe, case, lien gardés", () => {
+      const grouped = convertSetup();
+      const a = grouped.trait("T05");
+      const b = grouped.trait("T05", 600);
+      grouped.doc.apply({ type: "Group", ids: [a, b] });
+      grouped.engine.select([a, b]);
+      expect(grouped.engine.state().toShape).toBe(false);
+      let version = grouped.doc.version();
+      expect(grouped.engine.key(ALT_SHIFT_F)).toBe(true);
+      expect(grouped.doc.version()).toBe(version);
+      expect(grouped.doc.element(a)?.group).toBeDefined();
+      expect(grouped.doc.element(b)?.group).toEqual(grouped.doc.element(a)?.group);
+      expect(grouped.engine.state().error).toBe(KEPT_STROKE_MESSAGE);
+      expect(KEPT_STROKE_MESSAGE).not.toBe(NO_SHAPE_MESSAGE);
+
+      const celled = convertSetup();
+      const table = celled.doc.apply({ type: "AddTable", page: celled.page, x: 0, y: 0, cols: 1, rows: 1, colWidth: 1900, rowHeight: 1000, color: "#000000", size: 36 }).ids[0] ?? "";
+      const tv = celled.doc.element(table);
+      if (tv?.kind !== "table") throw new Error("tableau absent");
+      const inCell = celled.trait("T05");
+      celled.doc.apply({ type: "PlaceInCell", ids: [inCell], matrix: [1, 0, 0, 1, 0, 0], cell: [table, tv.table.rows[0]!.id, tv.table.cols[0]!.id], sizes: [] });
+      expect(celled.doc.element(inCell)?.cell).toBeDefined();
+      celled.engine.select([inCell]);
+      expect(celled.engine.state().toShape).toBe(false);
+      version = celled.doc.version();
+      expect(celled.engine.key(ALT_SHIFT_F)).toBe(true);
+      expect(celled.doc.version()).toBe(version);
+      expect(celled.doc.element(inCell)?.cell).toBeDefined();
+      expect(celled.engine.state().error).toBe(KEPT_STROKE_MESSAGE);
+
+      const linked = convertSetup();
+      const withLink = linked.trait("T05");
+      linked.doc.apply({ type: "SetStyle", ids: [withLink], patch: { link: "https://exemple.fr/" } });
+      expect(linked.doc.element(withLink)?.look?.link).toBe("https://exemple.fr/");
+      linked.engine.select([withLink]);
+      expect(linked.engine.state().toShape).toBe(false);
+      version = linked.doc.version();
+      expect(linked.engine.key(ALT_SHIFT_F)).toBe(true);
+      expect(linked.doc.version()).toBe(version);
+      expect(linked.doc.element(withLink)?.kind).toBe("stroke");
+      expect(linked.engine.state().error).toBe(KEPT_STROKE_MESSAGE);
+    });
+
+    it("OH16 toShape : faux avec un rectangle dans la sélection", () => {
+      const { doc, engine, page, trait } = convertSetup();
+      const square = trait("T05");
+      const rect = doc.apply({ type: "AddShape", page, shape: "rect", x0: 1400, y0: 100, x1: 1600, y1: 300, style: PEN, fill: null }).ids[0] ?? "";
+      engine.select([square]);
+      expect(engine.state().toShape).toBe(true);
+      engine.select([square, rect]);
+      expect(engine.state().toShape).toBe(false);
+      engine.select([]);
+      expect(engine.state().toShape).toBe(false);
+    });
   });
 
   it("OG41 gomme : un appui dans le vide n'écrit rien, ni version ni étape d'annulation (D38)", () => {
