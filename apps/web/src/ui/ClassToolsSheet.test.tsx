@@ -13,9 +13,9 @@ function setup() {
 }
 afterEach(cleanup);
 describe("planche « Outils de classe » (OH12, O1)", () => {
-  it("seize vignettes (OH17 : Photo avant le Cadre ; OH14 : le temps ; OH13 : Rideau, Projecteur, Loupe ; OH15 : Dés, Tirage au sort ; OI69 : Page web, Bloc de code ; OH16 : Note avant le Cadre ; OI68 : Cadre en fin), libellés et sous-texte, focus sur la première", () => {
+  it("seize vignettes (OH17 : Photo avant la Note ; OH14 : le temps ; OH13 : Rideau, Projecteur, Loupe ; OH15 : Dés, Tirage au sort ; OI69 : Page web, Bloc de code ; OH16 : Note avant le Cadre ; OI68 : Cadre en fin), libellés et sous-texte, focus sur la première", () => {
     const { tiles } = setup();
-    expect(tiles.map((t) => t.dataset["classTool"])).toEqual(["laser", "ephemeral-pen", "present", "timer", "stopwatch", "clock", "curtain", "spotlight", "magnifier", "dice", "name-draw", "web-page", "code-block", "sticky-note", "photo", "frame"]);
+    expect(tiles.map((t) => t.dataset["classTool"])).toEqual(["laser", "ephemeral-pen", "present", "timer", "stopwatch", "clock", "curtain", "spotlight", "magnifier", "dice", "name-draw", "web-page", "code-block", "photo", "sticky-note", "frame"]);
     expect(tiles[1]!.textContent).toContain("Stylo éphémère");
     expect(tiles[1]!.textContent).toContain("l'encre qui s'efface seule");
     expect(document.activeElement).toBe(tiles[0]);
