@@ -9,13 +9,19 @@ import { render } from "solid-js/web";
 import { specOf, type BoardSession } from "../app/board-session";
 import { PDF_PAGE_KIND, type GridView, type ImageData, type PageLayout } from "../core/api";
 import { stampOf } from "../app/my-backgrounds";
-import { appShortcut, calculatorKey, coverKey, gridKey, instrumentKey, textKey } from "../engine/input/keys";
+import { appShortcut, calculatorKey, coverKey, gridKey, instrumentKey, photoKey, textKey } from "../engine/input/keys";
 import { CalculatorLayer } from "./CalculatorLayer";
 import { placeCalculation } from "../calculator/place";
 import type { Calculator } from "../core/calculator";
 import { createInstrumentHost } from "../app/instrument-host";
 import { createCoverHost } from "../app/cover-host";
 import { CoverLayer } from "./CoverLayer";
+import { PhotoLayer, type PhotoDestination } from "./PhotoLayer";
+import { takePhoto } from "../trace/photo-take";
+import { browserExportCanvas } from "../app/pdf-overlay";
+import { writeImage } from "../platform/clipboard";
+import type { PhotoFrame } from "../trace/photo";
+import { pageLayoutOf } from "../engine/page";
 import { InstrumentBar } from "./InstrumentBar";
 import { AngleLayer } from "./AngleLayer";
 import { InstrumentLayer } from "./InstrumentLayer";
@@ -438,6 +444,18 @@ export function App(props: AppProps): JSX.Element {
   };
   // OH13 (#27, #31) : rideau et projecteur dans le document, loupe de la séance, par onglet.
   const covers = createCoverHost();
+  /** OH17 (O18) : Photo d'une zone ouverte, au doigt (sans cadre) ou par la touche (cadre sur la vue entière). */
+  const [photoHow, setPhotoHow] = createSignal<"touch" | "key" | null>(null);
+  const closePhoto = (): void => {
+    setPhotoHow(null);
+    focusStage(props.stages);
+  };
+  /** Vignette (`touch`) ou touche (`key`) : ouvre la Photo, ou la range si elle est ouverte. */
+  const togglePhoto = (how: "touch" | "key"): void =>
+    leaveEditor(() => {
+      if (photoHow() === null) setPhotoHow(how);
+      else closePhoto();
+    });
   const [classTab, setClassTab] = createSignal<ClassTab>("classe");
   const board = () => {
     tick();
@@ -861,6 +879,10 @@ export function App(props: AppProps): JSX.Element {
       cover: (kind) => {
         if (!annotating()) leaveEditor(() => covers.toggle(board(), kind));
       },
+      // OH17 (O18) : la vignette « Photo » ouvre la couche, ou la range si elle est ouverte.
+      photo: () => {
+        if (!annotating()) togglePhoto("touch");
+      },
       ...(ann === undefined ? {} : { annotation: ann.control }),
     },
     shownProfile,
@@ -888,6 +910,35 @@ export function App(props: AppProps): JSX.Element {
       { defer: true },
     ),
   );
+  /** OH17 (O18) : photo du cadre vers sa destination (onglet actif), puis la couche se range et l'App dit le résultat. */
+  const photoTake = async (dest: PhotoDestination, frame: PhotoFrame): Promise<void> => {
+    const tab = ws.active();
+    const b = tab.board;
+    const said = await takePhoto(dest, frame, {
+      camera: () => b.engine.camera(),
+      page: () => b.engine.state().page,
+      image: async (w, h, paint) => {
+        const c = browserExportCanvas(w, h);
+        try {
+          return paint(c.ctx) ? new Blob([(await c.png()) as BlobPart], { type: "image/png" }) : null;
+        } finally {
+          c.release();
+        }
+      },
+      paint: (ctx, rect, scale) => b.engine.paintMagnified(ctx, rect, scale),
+      putAsset: (blob) => tab.assets.put(blob),
+      run: (cmd) => b.engine.run(cmd),
+      layout: () => {
+        const v = b.doc.page(b.engine.state().page);
+        return v === null ? null : pageLayoutOf(v);
+      },
+      showPage: (id) => void b.engine.showPage(id),
+      select: (ids) => b.engine.select(ids),
+      copy: (image) => writeImage(navigator, image),
+    });
+    closePhoto();
+    showToast({ text: said });
+  };
   const remote = ann === undefined ? local : ann.remote(local);
   /** P21 : en annotation, la barre parle à `annotate` ; sinon au moteur local. */
   const pick = (): ToolbarHost => (annotating() ? remote : local);
@@ -1056,6 +1107,12 @@ export function App(props: AppProps): JSX.Element {
       if (cov !== null) {
         e.preventDefault();
         if (!e.repeat) host.runAction(cov);
+        return;
+      }
+      // OH17 (O18) : Alt+Maj+P ouvre la Photo, cadre sur la vue entière (hors champ, hors annotation) ; ouverte, la range.
+      if (!annotating() && photoKey(key)) {
+        e.preventDefault();
+        if (!e.repeat) togglePhoto("key");
         return;
       }
       // OI77 (D11) : Alt+Maj+L lit l'image sélectionnée seule, sinon la page (hors champ, hors annotation).
@@ -1337,6 +1394,18 @@ export function App(props: AppProps): JSX.Element {
               presenting={presenting}
               obstacles={() => [...islands(), ...popoverRects(), ...(presenting() ? presentObstacles() : [])]}
             />
+            {/* OH17 (O18) : Photo d'une zone, au-dessus des caches ; rien n'est écrit avant un choix. */}
+            <Show when={photoHow()} keyed>
+              {(how) => (
+                <PhotoLayer
+                  how={how}
+                  stage={() => board().stage}
+                  mount={props.stages}
+                  take={photoTake}
+                  close={closePhoto}
+                />
+              )}
+            </Show>
             <InstrumentLayer
               engine={() => board().engine}
               doc={() => board().doc}
