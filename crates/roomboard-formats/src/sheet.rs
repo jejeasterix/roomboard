@@ -1209,6 +1209,24 @@ mod tests {
         }
     }
 
+    /// OJ69 (RUSTSEC-2026-0628) : le cas de l'avis. Dans `tableur.xls`, la position de chaque feuille (champ `lbPlyPos`
+    /// de l'enregistrement BoundSheet8, 0x0085) est remplacée par une valeur au-delà du flux : `calamine` 0.38 paniquait
+    /// (« range start index 2147483647 out of range »), 0.39 refuse le fichier.
+    #[test]
+    fn xls_with_a_sheet_position_past_the_stream_is_refused() {
+        let mut b = std::fs::read(fixtures("tableur.xls")).expect("tableur.xls");
+        let mut patched = 0;
+        for i in 0..b.len() - 8 {
+            let len = usize::from(u16::from_le_bytes([b[i + 2], b[i + 3]]));
+            if b[i..i + 2] == [0x85, 0x00] && (10..=40).contains(&len) {
+                b[i + 4..i + 8].copy_from_slice(&0x7FFF_FFFFu32.to_le_bytes());
+                patched += 1;
+            }
+        }
+        assert_eq!(patched, 3, "trois feuilles dans tableur.xls");
+        assert!(read_book(&b).is_err());
+    }
+
     /// OG92 (relecture) : case vide stylée à gauche de la première valeur (coin d'un emploi du temps) ou à gauche de la
     /// fenêtre ouverte : son fond est gardé.
     #[test]

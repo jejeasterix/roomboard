@@ -541,3 +541,14 @@ Pire écart : +0,2 % (médiane de `hit_test`), sous le seuil de 3 % d'OG35. Les 
 ### Où reste la place (module principal avec les noms gardés, code 1 414 306 o)
 
 `Document::apply` 135 Ko, pont `element` 35 Ko (sérialisation de tout `Element`), `FloatOverlay::overlay` 26 Ko, `cmd_fill` 23 Ko. Les tris des crates tierces (`i_overlay` 16 instances non stables, `yrs` une dizaine de stables) pèsent environ 100 Ko et ne se touchent pas depuis notre code. Reste de nos tris : ceux de `zone.rs` (chemin chaud du pot), laissés.
+
+## OJ69 (`calamine` 0.38.0 vers 0.39.0, RUSTSEC-2026-0628, 2026-12-06)
+
+Départ : `main` f34c71ac. Mesure comme `scripts/verifier.sh` : `cargo build --release`, `wasm-bindgen --remove-name-section`, `wasm-opt -Oz`. Aucun plafond ni réglage changé.
+
+| module | avant | après | écart | plafond |
+|---|---|---|---|---|
+| principal | 1 531 346 o | 1 531 346 o | 0 (ne contient pas `calamine`) | 1 572 864 o |
+| formats | 2 969 858 o | 3 036 853 o | +66 995 o | 3 145 728 o (3 Mio) |
+
+Le surcroît du module `formats` vient des lecteurs `.xls` et `.ods` renforcés par 0.39 et de `cfb` 0.16 (lecteur de conteneur `.xls`). Marge restante : 108 875 o.
