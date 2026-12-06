@@ -19,6 +19,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { inflateSync } from "node:zlib";
 import { DIST, Echec, dropFile, frames, gitSha, inkIn, item, loadPlaywright, ROOT, rgbPng, serve, sha256, stageBox, stageMouse, TAB, VIEWPORT, zipEntries } from "./commun.mjs";
+import { useTool } from "./gestes.mjs";
 import { fringes, pixelsOf } from "./nettete.mjs";
 
 const LABEL = "personnalisation-2-retours";
@@ -153,9 +154,6 @@ const pressed = async (page, key, value) => {
   const el = page.locator(opt(key, value)).first();
   return ((await el.getAttribute("aria-pressed")) ?? (await el.getAttribute("aria-checked"))) === "true";
 };
-async function useTool(page, mode, id) {
-  await press(page, mode, item(id));
-}
 const pickerOpen = (page) => page.locator("[data-color-picker]").first().isVisible().catch(() => false);
 /** Ouvre le sélecteur de la section de couleur `key` (bouton « Autres couleurs »), s'il n'est pas déjà ouvert. */
 async function openPicker(page, mode, key) {

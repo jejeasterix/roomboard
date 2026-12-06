@@ -30,7 +30,7 @@ Un bloc qui contient une adresse `rbbloc://localhost/autre` : réponse 404.
 ## 3. Limites connues (à constater, pas à corriger ici)
 
 - WebRTC : `new RTCPeerConnection()` depuis un cadre `about:blank` n'est pas couvert par la politique du bloc (hors lot, comme H1-8).
-- Boucle infinie dans un bloc : sous WebKit (Mac, Linux), elle peut figer la fenêtre. Noter si « Arrêter » reste utilisable.
+- Boucle infinie dans un bloc (OJ41) : la page hôte coupe le programme au bout de 700 ms (garde de durée) ; la fenêtre peut se figer moins d'une seconde, puis la bande dit « Ce programme tournait trop longtemps : arrêté » avec « Relancer ». Noter, sous WebKit (Mac, Linux), le temps de gel réel et si « Relancer » répond ensuite.
 - `frame-ancestors` de l'application elle-même : hors lot.
 
 ## Résultat
