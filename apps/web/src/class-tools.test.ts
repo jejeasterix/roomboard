@@ -7,9 +7,9 @@ import { ACTION_ICONS, ICONS, TOOL_ICONS } from "./ui/icons";
 const items = (tab: "classe" | "maths") => classToolsOf(tab).map((c) => c.item);
 
 describe("registre des outils de classe (OH12, DA-1)", () => {
-  it("quinze outils, dans l'ordre de la planche (OH14 : le temps après Présenter ; OH13 : Rideau, Projecteur, Loupe à la suite ; OH15 : Dés, Tirage au sort ; OI69 : Page web, Bloc de code ; OH16 : Note avant le Cadre ; OI68 : Cadre en fin)", () => {
-    expect(items("classe").map((i) => i.id)).toEqual(["laser", "ephemeral-pen", "present", "timer", "stopwatch", "clock", "curtain", "spotlight", "magnifier", "dice", "name-draw", "web-page", "code-block", "sticky-note", "frame"]);
-    expect(items("classe").map((i) => i.label)).toEqual(["Pointeur laser", "Stylo éphémère", "Présenter", "Minuteur", "Chronomètre", "Horloge", "Rideau", "Projecteur", "Loupe", "Dés", "Tirage au sort", "Page web", "Bloc de code", "Note", "Cadre"]);
+  it("seize outils, dans l'ordre de la planche (OH14 : le temps après Présenter ; OH13 : Rideau, Projecteur, Loupe à la suite ; OH15 : Dés, Tirage au sort ; OI69 : Page web, Bloc de code ; OH16 : Note avant le Cadre ; OH17 : Photo avant la Note ; OI68 : Cadre en fin)", () => {
+    expect(items("classe").map((i) => i.id)).toEqual(["laser", "ephemeral-pen", "present", "timer", "stopwatch", "clock", "curtain", "spotlight", "magnifier", "dice", "name-draw", "web-page", "code-block", "photo", "sticky-note", "frame"]);
+    expect(items("classe").map((i) => i.label)).toEqual(["Pointeur laser", "Stylo éphémère", "Présenter", "Minuteur", "Chronomètre", "Horloge", "Rideau", "Projecteur", "Loupe", "Dés", "Tirage au sort", "Page web", "Bloc de code", "Photo", "Note", "Cadre"]);
     expect(CLASS_TOOLS.find((c) => c.item.id === "ephemeral-pen")?.hint).toBe("l'encre qui s'efface seule");
   });
   it("OH14 : Minuteur, Chronomètre, Horloge ouvrent la même fenêtre sur leur onglet", () => {
@@ -55,7 +55,7 @@ describe("OI68 : le Cadre dans les outils de classe", () => {
   it("OI68 le Cadre est la dernière vignette de l'onglet Classe ; aucune vignette d'avant ne change de place", () => {
     const ids = items("classe").map((i) => i.id);
     expect(ids.at(-1)).toBe("frame");
-    expect(ids.filter((id) => id !== "frame")).toEqual(["laser", "ephemeral-pen", "present", "timer", "stopwatch", "clock", "curtain", "spotlight", "magnifier", "dice", "name-draw", "web-page", "code-block", "sticky-note"]);
+    expect(ids.filter((id) => id !== "frame")).toEqual(["laser", "ephemeral-pen", "present", "timer", "stopwatch", "clock", "curtain", "spotlight", "magnifier", "dice", "name-draw", "web-page", "code-block", "photo", "sticky-note"]);
     expect(ids[3]).toBe("timer");
     expect(ids.indexOf("name-draw")).toBe(10);
     expect(items("classe").at(-1)).toMatchObject({ kind: "tool", tool: "frame", label: "Cadre" });
@@ -64,10 +64,10 @@ describe("OI68 : le Cadre dans les outils de classe", () => {
 });
 
 describe("OH16 : la Note dans les outils de classe", () => {
-  it("OH16 : Note juste avant le Cadre, quinze vignettes, aucune vignette d'avant ne bouge", () => {
+  it("OH16 : Note juste avant le Cadre (OH17 : la Photo juste avant la Note), seize vignettes, aucune vignette d'avant ne bouge", () => {
     const ids = items("classe").map((i) => i.id);
-    expect(ids).toHaveLength(15);
-    expect(ids.slice(-2)).toEqual(["sticky-note", "frame"]);
+    expect(ids).toHaveLength(16); // OH17 : + Photo, juste avant la Note
+    expect(ids.slice(-3)).toEqual(["photo", "sticky-note", "frame"]);
     expect(ids.slice(0, 13)).toEqual(["laser", "ephemeral-pen", "present", "timer", "stopwatch", "clock", "curtain", "spotlight", "magnifier", "dice", "name-draw", "web-page", "code-block"]);
     expect(items("classe").at(-2)).toMatchObject({ kind: "tool", tool: "sticky-note", label: "Note" });
     expect(items("maths").some((i) => i.id === "sticky-note")).toBe(false);
@@ -95,5 +95,18 @@ describe("OH45 : onglet « Maths » du registre", () => {
     ACTIONS["name-draw"]!({ chance } as unknown as HostTargets);
     expect(chance.mock.calls).toEqual([["dice"], ["draw"]]);
     expect(() => ACTIONS["dice"]!({} as unknown as HostTargets)).not.toThrow();
+  });
+});
+
+describe("OH17 : Photo dans les outils de classe", () => {
+  it("Photo : icône Lucide, indice en mots de tous les jours, gestionnaire branché ; Enregistrer n'est pas livré (essai réel)", () => {
+    expect(ACTION_TABLE["photo"]?.label).toBe("Photo");
+    expect(ACTION_ICONS["photo"]).toBe("camera");
+    expect(CLASS_TOOLS.find((c) => c.item.id === "photo")?.hint).toBe("une partie de la page en image");
+    const photo = vi.fn();
+    ACTIONS["photo"]!({ photo } as unknown as HostTargets);
+    expect(photo).toHaveBeenCalledTimes(1);
+    expect(() => ACTIONS["photo"]!({} as HostTargets)).not.toThrow();
+    expect(Object.hasOwn(ACTION_TABLE, "record")).toBe(false);
   });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ARRANGE_HOWS } from "../../core/arrange";
-import { noteKey, calculatorKey, coverKey, instrumentKey, appShortcut, arrangeKey, cellKey, gridKey, enterAction, rotateKey, editAction, inEditable, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, navKey, nudgeKey, objectKey, orderKey, pageKey, tableKey, toolKey, toShapeKey, TOOL_KEYS, objectMenuKey, type KeyLike } from "./keys";
+import { noteKey, calculatorKey, coverKey, instrumentKey, appShortcut, arrangeKey, cellKey, gridKey, enterAction, rotateKey, editAction, inEditable, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, navKey, nudgeKey, objectKey, orderKey, pageKey, tableKey, toolKey, toShapeKey, photoKey, TOOL_KEYS, objectMenuKey, type KeyLike } from "./keys";
 
 const k = (key: string, mods: Partial<Omit<KeyLike, "key">> = {}): KeyLike => ({
   key,
@@ -701,5 +701,19 @@ describe("noteKey (OH16)", () => {
     expect(noteKey(k("N", { shiftKey: true, altKey: true }))).toBe(false);
     expect(noteKey(k("N", { shiftKey: true, isComposing: true }))).toBe(false);
     expect(noteKey(k("N", { shiftKey: true, target: { tagName: "INPUT" } }))).toBe(false);
+  });
+});
+
+describe("photoKey (OH17)", () => {
+  it("OH17 photoKey : Alt+Maj+P par code (Option+Maj+P macOS) ; Alt+P reste au projecteur ; jamais avec Ctrl ou Cmd, en composition, dans un champ", () => {
+    expect(photoKey(k("P", { altKey: true, shiftKey: true, code: "KeyP" }))).toBe(true);
+    expect(photoKey(k("∏", { altKey: true, shiftKey: true, code: "KeyP" }))).toBe(true);
+    expect(photoKey(k("π", { altKey: true, code: "KeyP" }))).toBe(false);
+    expect(coverKey(k("P", { altKey: true, shiftKey: true, code: "KeyP" }), false)).toBeNull();
+    expect(photoKey(k("P", { shiftKey: true, code: "KeyP" }))).toBe(false);
+    expect(photoKey(k("P", { altKey: true, shiftKey: true, ctrlKey: true, code: "KeyP" }))).toBe(false);
+    expect(photoKey(k("P", { altKey: true, shiftKey: true, metaKey: true, code: "KeyP" }))).toBe(false);
+    expect(photoKey(k("P", { altKey: true, shiftKey: true, code: "KeyP", isComposing: true }))).toBe(false);
+    expect(photoKey(k("P", { altKey: true, shiftKey: true, code: "KeyP", target: { tagName: "INPUT" } }))).toBe(false);
   });
 });
