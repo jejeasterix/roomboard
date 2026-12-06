@@ -38,7 +38,7 @@ function onControl(t: unknown): boolean {
 /** OH45 (#33), OH15, OH14 (#13) : focus sur un instrument posé, dans une fenêtre du hasard (Dés, Tirage au sort) ou
  *  dans la fenêtre du temps : leurs touches leur restent (flèches, Espace, Entrée, Échap…). Lu aussi par le Tab de la
  *  petite barre (PresentLayer). */
-export const KEEPS_OWN_KEYS = "[data-instrument], [data-class-window], [data-time-window], [data-photo]";
+export const KEEPS_OWN_KEYS = "[data-instrument], [data-class-window], [data-time-window], [data-record], [data-photo]";
 function keepsOwnKeys(t: unknown): boolean {
   const closest = (t as { closest?: unknown } | null)?.closest;
   // Un sélecteur à la fois : le même texte que KEEPS_OWN_KEYS, sans dépendre de la liste séparée par une virgule.

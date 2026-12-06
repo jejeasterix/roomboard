@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- OJ61 (O19) : « Avec le micro » de « Enregistrer ». Tauri fusionne ce fichier dans l'Info.plist de l'app macOS. Seule
+     permission ajoutée : le micro, demandé au moment où l'on choisit « Avec le micro », jamais la caméra. -->
+<plist version="1.0">
+<dict>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>RoomBoard utilise le micro seulement quand vous enregistrez le tableau en vidéo avec « Avec le micro ». Le son reste sur cet ordinateur.</string>
+</dict>
+</plist>

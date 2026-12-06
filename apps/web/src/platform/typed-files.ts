@@ -53,21 +53,34 @@ export const UBZ_TYPE: FileType = {
   accept: UBZ_EXTENSION,
 };
 
+/** OJ61 (O19) : vidéo du tableau écrite par « Arrêter » (web : téléchargement ; coque : boîte native filtrée). Le filtre
+ *  dit « Vidéo », jamais le nom du format. */
+export const VIDEO_TYPE: FileType = {
+  extension: ".webm",
+  mime: "video/webm",
+  filter: { name: "Vidéo", extensions: ["webm"] },
+  accept: ".webm,video/webm",
+};
+
 export interface TypedFiles {
   /** null : boîte annulée. Lève si la lecture échoue. */
   pick(): Promise<{ readonly name: string; readonly bytes: Uint8Array } | null>;
-  /** faux : boîte annulée. Lève si l'écriture échoue. */
-  save(name: string, bytes: Uint8Array): Promise<boolean>;
+  /** faux : boîte annulée. Lève si l'écriture échoue. Un Blob (OJ61, vidéo) part tel quel au téléchargement web. */
+  save(name: string, data: Uint8Array | Blob): Promise<boolean>;
 }
 
-export function createWebTypedFiles(deps: Pick<FallbackDeps, "pickFile" | "download">, type: FileType): TypedFiles {
+const bytesOf = async (data: Uint8Array | Blob): Promise<Uint8Array> => (data instanceof Uint8Array ? data : new Uint8Array(await data.arrayBuffer()));
+
+export function createWebTypedFiles(deps: Pick<FallbackDeps, "pickFile" | "download" | "downloadBlob">, type: FileType): TypedFiles {
   return {
     async pick() {
       const f = await deps.pickFile(type.accept);
       return f === null ? null : { name: f.name, bytes: f.bytes };
     },
-    async save(name, bytes) {
-      deps.download(name, bytes, type.mime);
+    async save(name, data) {
+      if (data instanceof Uint8Array) deps.download(name, data, type.mime);
+      else if (deps.downloadBlob !== undefined) deps.downloadBlob(name, data);
+      else deps.download(name, await bytesOf(data), type.mime);
       return true;
     },
   };
@@ -80,10 +93,10 @@ export function createTauriTypedFiles(dialog: Pick<TauriDialog, "open" | "save">
       if (path === null) return null;
       return { name: baseName(path), bytes: await fs.readFile(path) };
     },
-    async save(name, bytes) {
+    async save(name, data) {
       const path = await dialog.save({ defaultPath: name, filters: [type.filter] });
       if (path === null) return false;
-      await fs.writeFile(path, bytes);
+      await fs.writeFile(path, await bytesOf(data));
       return true;
     },
   };

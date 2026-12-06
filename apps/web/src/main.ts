@@ -56,7 +56,8 @@ import { createPdfObjectsReader, type PdfObjectsUrls } from "./platform/pdf-obje
 import { createSheetReader, type WorkerLike } from "./platform/sheet-reader";
 import { createIdbPendingStore, createUnavailablePendingStore } from "./platform/pending";
 import { createTauriProfileFiles, createWebProfileFiles } from "./platform/profile-files";
-import { createTauriTypedFiles, createWebTypedFiles, IWB_TYPE, PDF_TYPE, RBITEM_TYPE, RBPACK_TYPE, UBZ_TYPE } from "./platform/typed-files";
+import { createTauriTypedFiles, createWebTypedFiles, IWB_TYPE, PDF_TYPE, RBITEM_TYPE, RBPACK_TYPE, UBZ_TYPE, VIDEO_TYPE } from "./platform/typed-files";
+import { browserRecordEnv, probeRecording } from "./trace/recording";
 import { createBoardCodec } from "./platform/board-reader";
 import { createFontLoader } from "./platform/font-loader";
 import { browserKeyValue, createProfileStore } from "./profile-store";
@@ -162,6 +163,16 @@ async function start(): Promise<void> {
     ports === null ? createWebTypedFiles(browserFallbackDeps(document, URL), IWB_TYPE) : createTauriTypedFiles(ports.dialog, ports.fs, IWB_TYPE);
   const ubzFiles =
     ports === null ? createWebTypedFiles(browserFallbackDeps(document, URL), UBZ_TYPE) : createTauriTypedFiles(ports.dialog, ports.fs, UBZ_TYPE);
+  // OJ61 (O19) : vidéo du tableau ; web : téléchargement, coque : boîte native. Aucun envoi hors de la machine.
+  const recordEnv = browserRecordEnv(window);
+  const record =
+    recordEnv === null
+      ? undefined
+      : {
+          env: recordEnv,
+          files: ports === null ? createWebTypedFiles(browserFallbackDeps(document, URL), VIDEO_TYPE) : createTauriTypedFiles(ports.dialog, ports.fs, VIDEO_TYPE),
+          probe: () => probeRecording(recordEnv),
+        };
   const decodeBitmap = async (blob: Blob) => (await decodeImage(blob, kindOfMime(blob.type) ?? "png")).bitmap;
   // Superposition PNG (lot b) ; T13 la garde en repli du producteur vectoriel. `doc` est la copie de l'export.
   const pngOverlay = (tab: TabSession, doc: CoreDocument) =>
@@ -617,6 +628,7 @@ async function start(): Promise<void> {
     device,
     sidebar,
     calculator: createWasmCalculator(wasm),
+    ...(record === undefined ? {} : { record }),
     present: { fullscreen: ports === null ? webFullscreen(document) : tauriFullscreen(ports.win), f5: ipc !== null },
     ...(ctl === null || windows === null
       ? {}

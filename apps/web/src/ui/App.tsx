@@ -9,7 +9,7 @@ import { render } from "solid-js/web";
 import { specOf, type BoardSession } from "../app/board-session";
 import { PDF_PAGE_KIND, type GridView, type ImageData, type PageLayout } from "../core/api";
 import { stampOf } from "../app/my-backgrounds";
-import { appShortcut, calculatorKey, coverKey, gridKey, instrumentKey, photoKey, textKey } from "../engine/input/keys";
+import { appShortcut, calculatorKey, coverKey, gridKey, instrumentKey, photoKey, recordKey, textKey } from "../engine/input/keys";
 import { CalculatorLayer } from "./CalculatorLayer";
 import { placeCalculation } from "../calculator/place";
 import type { Calculator } from "../core/calculator";
@@ -17,6 +17,8 @@ import { createInstrumentHost } from "../app/instrument-host";
 import { createCoverHost } from "../app/cover-host";
 import { CoverLayer } from "./CoverLayer";
 import { PhotoLayer, type PhotoDestination } from "./PhotoLayer";
+import { RecordBar } from "./RecordBar";
+import { RECORD_SAID, recordName, startRecording, type RecordEnv } from "../trace/recording";
 import { takePhoto } from "../trace/photo-take";
 import { browserExportCanvas } from "../app/pdf-overlay";
 import { writeImage } from "../platform/clipboard";
@@ -157,9 +159,16 @@ export interface AppProps {
   readonly present?: { readonly fullscreen: FullscreenPort; readonly f5: boolean };
   /** OH46 (M3) : calculatrice (lecteur d'expressions du cœur) ; absente (tests anciens) : l'action n'ouvre rien. */
   readonly calculator?: Calculator;
+  /** OJ61 (O19) : enregistrer le tableau en vidéo ; `probe` dit si le moteur enregistre vraiment (essai d'une fraction de
+   *  seconde, au démarrage) ; absent, ou essai refusé : « Enregistrer » ne s'affiche pas. */
+  readonly record?: { readonly env: RecordEnv; readonly files: TypedFiles; probe(): Promise<boolean> };
 }
 
 type Panel = "settings" | "profiles" | "editor" | "grid" | "image" | "library" | "backgrounds" | "help" | "class-tools" | "web" | "code" | "activity";
+
+/** OJ61 : vignettes cachées de la boîte « Outils de classe » selon l'essai du moteur. */
+const RECORD_HIDDEN: ReadonlySet<string> = new Set(["record"]);
+const NONE_HIDDEN: ReadonlySet<string> = new Set();
 
 export function App(props: AppProps): JSX.Element {
   const ws = props.workspace;
@@ -449,6 +458,28 @@ export function App(props: AppProps): JSX.Element {
   const closePhoto = (): void => {
     setPhotoHow(null);
     focusStage(props.stages);
+  };
+  /** OJ61 (O19) : barre d'enregistrement montée, par la vignette (`touch`) ou par la touche (`key`, départ tout de suite).
+   *  « Enregistrer » se montre tant que l'essai du démarrage n'a pas dit non (il dure une fraction de seconde). */
+  const [recordHow, setRecordHow] = createSignal<"touch" | "key" | null>(null);
+  const [recordSound, setRecordSound] = createSignal(false);
+  const [recordOk, setRecordOk] = createSignal(props.record !== undefined);
+  void props.record?.probe().then(setRecordOk, () => setRecordOk(false));
+  const hiddenTools = (): ReadonlySet<string> => (recordOk() ? NONE_HIDDEN : RECORD_HIDDEN);
+  /** Lance ou arrête, posée par la barre montée. */
+  let recordToggle: (() => void) | null = null;
+  const closeRecord = (): void => {
+    setRecordHow(null);
+    recordToggle = null;
+    focusStage(props.stages);
+  };
+  /** Vignette : montre la barre (déjà montrée : le focus y va). Touche : montre la barre et lance, ou arrête si elle tourne. */
+  const openRecord = (how: "touch" | "key"): void => {
+    // Moteur qui refuse : la vignette est cachée ; un bouton de profil ou la touche le disent en mots simples.
+    if (!recordOk()) return void showToast({ text: RECORD_SAID.unavailable });
+    if (recordHow() === null) leaveEditor(() => setRecordHow(how));
+    else if (how === "key") recordToggle?.();
+    else props.stages.querySelector<HTMLElement>("[data-record] button:not([disabled])")?.focus();
   };
   /** Vignette (`touch`) ou touche (`key`) : ouvre la Photo, ou la range si elle est ouverte. */
   const togglePhoto = (how: "touch" | "key"): void =>
@@ -883,6 +914,10 @@ export function App(props: AppProps): JSX.Element {
       photo: () => {
         if (!annotating()) togglePhoto("touch");
       },
+      // OJ61 (O19) : la vignette « Enregistrer » montre la barre rouge.
+      record: () => {
+        if (!annotating()) openRecord("touch");
+      },
       ...(ann === undefined ? {} : { annotation: ann.control }),
     },
     shownProfile,
@@ -1113,6 +1148,12 @@ export function App(props: AppProps): JSX.Element {
       if (!annotating() && photoKey(key)) {
         e.preventDefault();
         if (!e.repeat) togglePhoto("key");
+        return;
+      }
+      // OJ61 (O19) : Alt+Maj+E lance l'enregistrement (barre montrée), puis l'arrête (hors champ, hors annotation).
+      if (!annotating() && recordKey(key)) {
+        e.preventDefault();
+        if (!e.repeat) openRecord("key");
         return;
       }
       // OI77 (D11) : Alt+Maj+L lit l'image sélectionnée seule, sinon la page (hors champ, hors annotation).
@@ -1496,6 +1537,25 @@ export function App(props: AppProps): JSX.Element {
         onTopFree={setPopTop}
       />
       <Toasts />
+      {/* OJ61 (O19) : barre rouge de l'enregistrement, posée dans .rb-stages ; hors du bloc de l'annotation, pour qu'un
+          passage en annotation n'arrête pas une vidéo en cours. */}
+      <Show when={props.record !== undefined ? recordHow() : null} keyed>
+        {(how) => (
+          <RecordBar
+            mount={props.stages}
+            auto={how === "key"}
+            sound={recordSound}
+            setSound={setRecordSound}
+            start={(sound) => startRecording(props.record!.env, { sound })}
+            save={(video) => props.record!.files.save(recordName(new Date()), video)}
+            say={(text) => showToast({ text })}
+            close={closeRecord}
+            leave={() => focusStage(props.stages)}
+            bind={(toggle) => (recordToggle = toggle)}
+            guard={(pending) => props.shell.guardClose(pending, RECORD_SAID.closeWarning)}
+          />
+        )}
+      </Show>
       <Show when={panel() === "class-tools"}>
         <ClassToolsSheet
           view={view}
@@ -1503,6 +1563,7 @@ export function App(props: AppProps): JSX.Element {
           anchor={classToolsButton}
           initialTab={classTab()}
           onTab={setClassTab}
+          hidden={hiddenTools}
           close={(refocus) => {
             const a = classToolsButton();
             setPanel(null);

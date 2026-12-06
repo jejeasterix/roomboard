@@ -93,7 +93,7 @@ describe("présentation — corrections de la relecture (T9)", () => {
       expect(presentKey(key("PageDown", inner) as unknown as KeyLike, true, false)).toBe("next");
       expect(presentKey(key("PageUp", inner) as unknown as KeyLike, true, false)).toBe("prev");
       expect(presentKey(key("ArrowRight", document.body) as unknown as KeyLike, true, false)).toBe("next");
-      expect(KEEPS_OWN_KEYS).toBe("[data-instrument], [data-class-window], [data-time-window], [data-photo]"); // OH17 : + la Photo
+      expect(KEEPS_OWN_KEYS).toBe("[data-instrument], [data-class-window], [data-time-window], [data-record], [data-photo]"); // OH17 : + la Photo (dernière : essai PhotoLayer) ; OJ61 : + la barre d'enregistrement (Espace y met en pause)
     } finally {
       w.remove();
     }

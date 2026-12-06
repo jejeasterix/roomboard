@@ -216,6 +216,8 @@ export const ACTION_TABLE: Readonly<Record<ActionId, { readonly label: string }>
   magnifier: { label: "Loupe" },
   // OH17 (O18) : Photo d'une zone, onglet Classe de la boîte.
   photo: { label: "Photo" },
+  // OJ61 (O19) : Enregistrer le tableau en vidéo, onglet Classe de la boîte.
+  record: { label: "Enregistrer" },
 });
 
 /** Boutons de structure du tableau (C10a, DAC4 ; C10b, F15), dans l'ordre de la rangée contextuelle. */

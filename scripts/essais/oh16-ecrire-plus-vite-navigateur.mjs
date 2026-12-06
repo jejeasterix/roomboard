@@ -153,7 +153,7 @@ try {
       await page.waitForSelector("[data-class-tools]");
       const tiles = await page.locator("[data-class-tool]").count();
       lire("vignettes", tiles);
-      check(tiles === 16, "S1 : seize vignettes dans « Classe » (la Photo d'OH17, la Note, puis le Cadre)");
+      check(tiles === 17, "S1 : dix-sept vignettes dans « Classe » (la Photo d'OH17, Enregistrer d'OJ61, la Note, puis le Cadre)");
       const ids = await page.$$eval("[data-class-tool]", (els) => els.map((e) => e.getAttribute("data-class-tool")));
       const at = ids.indexOf("sticky-note");
       check(at >= 0 && ids[at + 1] === "frame", `S1 : « Note » juste avant « Cadre » (${ids.slice(Math.max(0, at - 1), at + 2).join(", ")})`);

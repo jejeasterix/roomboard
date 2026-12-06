@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { cleanup, fireEvent, render } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HelpPanel } from "./HelpPanel";
-import { ACTIVITY_GESTURES, PHOTO_GESTURES, BAR_GESTURES, CHANCE_GESTURES, WEB_GESTURES, COVER_GESTURES, FRAME_GESTURES, GRID_GESTURES, INSTRUMENT_GESTURES, MATHS_GESTURES, SHORTCUTS, SIDE_BAR_GESTURES, TIME_GESTURES, WRITE_GESTURES } from "./shortcuts";
+import { ACTIVITY_GESTURES, PHOTO_GESTURES, RECORD_GESTURES, BAR_GESTURES, CHANCE_GESTURES, WEB_GESTURES, COVER_GESTURES, FRAME_GESTURES, GRID_GESTURES, INSTRUMENT_GESTURES, MATHS_GESTURES, SHORTCUTS, SIDE_BAR_GESTURES, TIME_GESTURES, WRITE_GESTURES } from "./shortcuts";
 
 afterEach(cleanup);
 
@@ -23,7 +23,7 @@ describe("HelpPanel", () => {
     const groups = [...container.querySelectorAll("[data-group]")].map((g) => g.getAttribute("data-group"));
     // OH45 (#31), OH46, OH14 (#30), OH15 (#22) : les sections de gestes suivent les groupes de la table, dans l'ordre de la planche ;
     // OH13 : « Rideau, projecteur et loupe » à la suite (l'Aide ajoute, ne réordonne pas).
-    expect(groups).toEqual([...new Set(SHORTCUTS.map((s) => s.group)), "Instruments", "Maths", "Le temps", "Le hasard", "Rideau, projecteur et loupe", "Barre des pages", "Pages web et blocs de code", "Note et formes", "Cadres", "Photo", "Activités"]); // OH17 : « Photo » avant Activités
+    expect(groups).toEqual([...new Set(SHORTCUTS.map((s) => s.group)), "Instruments", "Maths", "Le temps", "Le hasard", "Rideau, projecteur et loupe", "Barre des pages", "Pages web et blocs de code", "Note et formes", "Cadres", "Enregistrer en vidéo", "Photo", "Activités"]); // OH17 : « Photo » avant Activités
   });
   it("OH16 : section « Note et formes » : une ligne par geste, doigt puis clavier, Maj+N et Alt+Maj+F écrits", () => {
     render(() => <HelpPanel close={() => undefined} />);
@@ -105,7 +105,7 @@ describe("HelpPanel", () => {
   it("fusions OH14 × OH15 × OH46 × OH13 : les quatre lots dans la même Aide, une ligne par geste, ids distincts dans toute l'Aide", () => {
     const { container } = render(() => <HelpPanel close={() => undefined} />);
     const ids = [...container.querySelectorAll("[data-gesture-id]")].map((r) => r.getAttribute("data-gesture-id"));
-    expect(ids).toHaveLength(GRID_GESTURES.length + INSTRUMENT_GESTURES.length + MATHS_GESTURES.length + CHANCE_GESTURES.length + TIME_GESTURES.length + COVER_GESTURES.length + BAR_GESTURES.length + SIDE_BAR_GESTURES.length + WEB_GESTURES.length + FRAME_GESTURES.length + WRITE_GESTURES.length + ACTIVITY_GESTURES.length + PHOTO_GESTURES.length);
+    expect(ids).toHaveLength(GRID_GESTURES.length + INSTRUMENT_GESTURES.length + MATHS_GESTURES.length + CHANCE_GESTURES.length + TIME_GESTURES.length + COVER_GESTURES.length + BAR_GESTURES.length + SIDE_BAR_GESTURES.length + WEB_GESTURES.length + FRAME_GESTURES.length + WRITE_GESTURES.length + ACTIVITY_GESTURES.length + PHOTO_GESTURES.length + RECORD_GESTURES.length);
     expect(new Set(ids).size).toBe(ids.length);
   });
   it("bouton Fermer ≥ 44 px (classe de cible tactile) ferme", () => {
@@ -179,5 +179,13 @@ describe("HelpPanel", () => {
     expect(sec.querySelector("h3")!.textContent).toBe("Activités");
     expect(sec.querySelectorAll("[data-gesture-id]")).toHaveLength(ACTIVITY_GESTURES.length);
     expect(sec.textContent).toContain("Modifier l'activité");
+  });
+  it("OJ61 : section « Enregistrer en vidéo » juste avant la Photo, une ligne par geste", () => {
+    render(() => <HelpPanel close={() => undefined} />);
+    const groups = [...document.querySelectorAll<HTMLElement>(".rb-help-group")].map((g) => g.dataset["group"] ?? "");
+    expect(groups.at(-3)).toBe("Enregistrer en vidéo");
+    const sec = document.querySelector('[data-group="Enregistrer en vidéo"]')!;
+    expect(sec.querySelectorAll("[data-gesture-id]")).toHaveLength(RECORD_GESTURES.length);
+    expect(sec.textContent).toContain("Avec le micro");
   });
 });
