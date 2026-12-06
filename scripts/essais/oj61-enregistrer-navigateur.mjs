@@ -47,6 +47,11 @@ const waitPhase = (page, p) => page.waitForFunction(([s, v]) => document.querySe
 });
 const focusedChoice = (page) => page.evaluate(() => document.activeElement?.getAttribute("data-record-choice") ?? document.activeElement?.tagName ?? "");
 const wait = (page, ms) => page.waitForTimeout(ms);
+/** Page masquée ou visible, comme quand la fenêtre passe derrière une autre. */
+const setVisibility = (page, v) => page.evaluate((state) => {
+  Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
+  document.dispatchEvent(new Event("visibilitychange"));
+}, v);
 /** Deux traits au Crayon (doigt), à enregistrer. */
 async function ink(page, cdp, st, dy = 0) {
   await page.keyboard.press("7");
@@ -205,10 +210,10 @@ try {
     await wait(page, 800);
     await page.keyboard.press("Space");
     await waitPhase(page, "paused");
-    check(true, "S2 : Espace met en pause");
+    console.log("ok — S2 : Espace met en pause");
     await page.keyboard.press("Space");
     await waitPhase(page, "recording");
-    check(true, "S2 : Espace reprend");
+    console.log("ok — S2 : Espace reprend");
     await wait(page, 800);
     const v = await download(page, () => page.keyboard.press("Alt+Shift+E"), "s2.webm");
     await page.locator(BAR).waitFor({ state: "detached", timeout: 10000 });
@@ -230,18 +235,12 @@ try {
     await page.keyboard.press("Alt+Shift+E");
     await waitPhase(page, "recording");
     await wait(page, 800);
-    await page.evaluate(() => {
-      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
-      document.dispatchEvent(new Event("visibilitychange"));
-    });
+    await setVisibility(page, "hidden");
     await waitPhase(page, "paused");
     const note = (await page.locator(".rb-record-note").textContent()) ?? "";
     lire("phrase", note);
     check(note.includes("En pause : la fenêtre a été cachée."), "S3 : page cachée : pause seule, dite en mots simples");
-    await page.evaluate(() => {
-      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" });
-      document.dispatchEvent(new Event("visibilitychange"));
-    });
+    await setVisibility(page, "visible");
     await shot(page, "apres-pause-fenetre-cachee");
     check((await phase(page)) === "paused", "S3 : revenue visible, la vidéo attend « Reprendre »");
     await tap(page, '[data-record-choice="pause"]');

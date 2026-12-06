@@ -22,8 +22,10 @@ export const RECORD_SAID = Object.freeze({
 
 /** Morceaux livrés par le moteur toutes les secondes : une coupure tardive ne perd pas tout. */
 const SLICE_MS = 1000;
-/** Images par seconde de la toile tierce. */
+/** Images par seconde de la toile tierce ; la boucle n'en recopie pas plus, quel que soit l'écran (60 à 144 Hz). */
 const FPS = 30;
+/** Écart minimal entre deux recopies (ms), un peu sous 1000 / FPS pour ne pas sauter une image sur deux à 60 Hz. */
+const FRAME_MS = 1000 / FPS - 2;
 /** Grand côté de la vidéo, au plus (px) : une scène 2x ferait des fichiers lourds sans rien montrer de plus en classe. */
 const MAX_SIDE = 1920;
 /** Débit visé : un tableau change peu d'une image à l'autre. */
@@ -50,7 +52,8 @@ export interface RecordEnv {
   canvas(w: number, h: number): HTMLCanvasElement;
   capture(canvas: HTMLCanvasElement, fps: number): MediaStream;
   combine(tracks: readonly MediaStreamTrack[]): MediaStream;
-  frame(cb: () => void): number;
+  /** `requestAnimationFrame` : `cb` reçoit l'heure de l'image (ms). */
+  frame(cb: (t?: number) => void): number;
   cancelFrame(id: number): void;
   recorder(stream: MediaStream, type: string, bps: number): RecorderLike;
   supported(type: string): boolean;
@@ -112,20 +115,25 @@ function composer(env: RecordEnv, w: number, h: number): { readonly canvas: HTML
   const ctx = canvas.getContext("2d");
   let id = 0;
   let on = true;
-  const paint = (): void => {
-    if (!on) return;
+  let last = Number.NEGATIVE_INFINITY;
+  const draw = (): void => {
     const { scene, live } = env.sources();
-    if (ctx !== null) {
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = "#ffffff";
-      ctx.fillRect(0, 0, w, h);
-      if (scene !== null) ctx.drawImage(scene, 0, 0, w, h);
-      if (live !== null) {
-        const o = Number.parseFloat(live.style?.opacity ?? "");
-        ctx.globalAlpha = Number.isFinite(o) ? o : 1;
-        ctx.drawImage(live, 0, 0, w, h);
-        ctx.globalAlpha = 1;
-      }
+    if (ctx === null) return;
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, w, h);
+    if (scene !== null) ctx.drawImage(scene, 0, 0, w, h);
+    if (live !== null) {
+      const o = Number.parseFloat(live.style?.opacity ?? "");
+      ctx.globalAlpha = Number.isFinite(o) ? o : 1;
+      ctx.drawImage(live, 0, 0, w, h);
+    }
+  };
+  const paint = (t?: number): void => {
+    if (!on) return;
+    if (t === undefined || t - last >= FRAME_MS) {
+      if (t !== undefined) last = t;
+      draw();
     }
     id = env.frame(paint);
   };
@@ -152,7 +160,8 @@ export async function startRecording(env: RecordEnv, opts: { readonly sound: boo
       note = RECORD_SAID.noMic;
     }
   }
-  const sound = mic !== null && mic.getAudioTracks().length > 0;
+  const audio = mic?.getAudioTracks() ?? [];
+  const sound = audio.length > 0;
   const type = recordType((t) => env.supported(t), sound);
   const release: (() => void)[] = [];
   const stopTracks = (s: MediaStream): void => s.getTracks().forEach((t) => t.stop());
@@ -166,12 +175,10 @@ export async function startRecording(env: RecordEnv, opts: { readonly sound: boo
   const comp = composer(env, size.w, size.h);
   release.push(() => comp.stop());
   let rec: RecorderLike;
-  let stream: MediaStream;
   try {
     const video = env.capture(comp.canvas, FPS);
     release.push(() => stopTracks(video));
-    stream = sound ? env.combine([...video.getTracks(), ...mic!.getAudioTracks()]) : video;
-    rec = env.recorder(stream, type, VIDEO_BPS);
+    rec = env.recorder(sound ? env.combine([...video.getTracks(), ...audio]) : video, type, VIDEO_BPS);
     rec.start(SLICE_MS);
   } catch {
     return fail();
@@ -186,6 +193,11 @@ export async function startRecording(env: RecordEnv, opts: { readonly sound: boo
   let state: RecordingState = "recording";
   let banked = 0;
   let since = env.now();
+  /** Passe à `stopped` en comptant la dernière tranche enregistrée. */
+  const settle = (): void => {
+    if (state === "recording") banked += env.now() - since;
+    state = "stopped";
+  };
   // Écouteur posé dès le départ : un moteur qui s'arrête seul (erreur de l'encodeur) rend quand même la vidéo, et tout
   // est libéré (micro, boucle d'images).
   const ended = new Promise<Blob>((ok) => {
@@ -193,15 +205,13 @@ export async function startRecording(env: RecordEnv, opts: { readonly sound: boo
       for (const r of release) r();
       release.length = 0;
       if (state !== "stopped") {
-        if (state === "recording") banked += env.now() - since;
-        state = "stopped";
+        settle();
         note = RECORD_SAID.interrupted;
         changed();
       }
       ok(new Blob(chunks, { type: rec.mimeType || type }));
     };
   });
-  rec.onerror = () => undefined;
   const pause = (why: string | null): void => {
     if (state !== "recording" || rec.state !== "recording") return;
     rec.pause();
@@ -210,8 +220,7 @@ export async function startRecording(env: RecordEnv, opts: { readonly sound: boo
     note = why ?? note;
     changed();
   };
-  const offHidden = env.onHidden(() => pause(RECORD_SAID.hidden));
-  release.push(offHidden);
+  release.push(env.onHidden(() => pause(RECORD_SAID.hidden)));
   const recording: Recording = {
     state: () => state,
     elapsed: () => banked + (state === "recording" ? env.now() - since : 0),
@@ -227,8 +236,7 @@ export async function startRecording(env: RecordEnv, opts: { readonly sound: boo
     },
     stop: () => {
       if (state === "stopped") return ended;
-      if (state === "recording") banked += env.now() - since;
-      state = "stopped";
+      settle();
       if (rec.state !== "inactive") rec.stop();
       changed();
       return ended;

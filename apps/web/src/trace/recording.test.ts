@@ -56,7 +56,7 @@ const fakeStream = (tracks: FakeTrack[]): MediaStream => ({ getTracks: () => tra
 function env(over: Partial<RecordEnv> & { readonly fail?: string } = {}) {
   const drawn: string[] = [];
   const recorders: FakeRecorder[] = [];
-  const frames: (() => void)[] = [];
+  const frames: ((t?: number) => void)[] = [];
   const hiddenCbs: (() => void)[] = [];
   let hidden = false;
   let t = 1000;
@@ -101,7 +101,7 @@ function env(over: Partial<RecordEnv> & { readonly fail?: string } = {}) {
     drawn,
     recorders,
     videoTrack,
-    tick: () => frames.shift()?.(),
+    tick: (t?: number) => frames.shift()?.(t),
     advance: (ms: number) => (t += ms),
     hide: () => {
       hidden = true;
@@ -150,6 +150,18 @@ describe("startRecording", () => {
     expect(f.drawn).toHaveLength(6);
     expect(f.recorders[0]!.mimeType).toBe("video/webm;codecs=vp8");
     expect(f.recorders[0]!.started).toBe(1000);
+  });
+
+  it("au plus 30 images par seconde : un écran à 120 Hz ne recopie pas quatre fois plus", async () => {
+    const f = env();
+    await startRecording(f.e, { sound: false });
+    expect(f.drawn).toHaveLength(3);
+    f.tick(1000);
+    f.tick(1008);
+    f.tick(1016);
+    f.tick(1024);
+    f.tick(1034);
+    expect(f.drawn).toHaveLength(9);
   });
 
   it("pause, reprise, durée sans la pause, puis un fichier non vide ; tout s'arrête", async () => {

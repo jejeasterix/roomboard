@@ -166,6 +166,10 @@ export interface AppProps {
 
 type Panel = "settings" | "profiles" | "editor" | "grid" | "image" | "library" | "backgrounds" | "help" | "class-tools" | "web" | "code" | "activity";
 
+/** OJ61 : vignettes cachées de la boîte « Outils de classe » selon l'essai du moteur. */
+const RECORD_HIDDEN: ReadonlySet<string> = new Set(["record"]);
+const NONE_HIDDEN: ReadonlySet<string> = new Set();
+
 export function App(props: AppProps): JSX.Element {
   const ws = props.workspace;
   // Onglets et fichiers ne sont pas réactifs : une impulsion relit la liste à chaque changement signalé.
@@ -461,8 +465,6 @@ export function App(props: AppProps): JSX.Element {
   const [recordSound, setRecordSound] = createSignal(false);
   const [recordOk, setRecordOk] = createSignal(props.record !== undefined);
   void props.record?.probe().then(setRecordOk, () => setRecordOk(false));
-  const RECORD_HIDDEN: ReadonlySet<string> = new Set(["record"]);
-  const NONE_HIDDEN: ReadonlySet<string> = new Set();
   const hiddenTools = (): ReadonlySet<string> => (recordOk() ? NONE_HIDDEN : RECORD_HIDDEN);
   /** Lance ou arrête, posée par la barre montée. */
   let recordToggle: (() => void) | null = null;
@@ -1545,7 +1547,7 @@ export function App(props: AppProps): JSX.Element {
             sound={recordSound}
             setSound={setRecordSound}
             start={(sound) => startRecording(props.record!.env, { sound })}
-            save={async (video) => props.record!.files.save(recordName(new Date()), new Uint8Array(await video.arrayBuffer()))}
+            save={(video) => props.record!.files.save(recordName(new Date()), video)}
             say={(text) => showToast({ text })}
             close={closeRecord}
             leave={() => focusStage(props.stages)}

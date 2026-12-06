@@ -59,6 +59,8 @@ export function RecordBar(props: RecordBarProps): JSX.Element {
   let alive = true;
   let root: HTMLDivElement | undefined;
 
+  const running = (): boolean => phase() === "recording" || phase() === "paused";
+  const focusChoice = (id: string): void => root?.querySelector<HTMLButtonElement>(`[data-record-choice="${id}"]`)?.focus();
   const sync = (): void => {
     if (rec === null) return;
     setElapsed(rec.elapsed());
@@ -86,7 +88,7 @@ export function RecordBar(props: RecordBarProps): JSX.Element {
     rec.onChange(sync);
     // Le bouton « Enregistrer » disparaît : parti au clavier, le focus passe à « Pause » (Espace y agit).
     sync();
-    if (byKey) queueMicrotask(() => root?.querySelector<HTMLButtonElement>('[data-record-choice="pause"]')?.focus());
+    if (byKey) queueMicrotask(() => focusChoice("pause"));
     timer = setInterval(() => setElapsed(rec?.elapsed() ?? 0), 500);
   };
   const save = async (): Promise<void> => {
@@ -108,11 +110,11 @@ export function RecordBar(props: RecordBarProps): JSX.Element {
       const doc = root?.ownerDocument;
       const lost = doc !== undefined && (doc.activeElement === null || doc.activeElement === doc.body || root?.contains(doc.activeElement) === true);
       setPhase("unsaved");
-      if (lost) queueMicrotask(() => root?.querySelector<HTMLButtonElement>('[data-record-choice="save"]')?.focus());
+      if (lost) queueMicrotask(() => focusChoice("save"));
     }
   };
   const stop = async (): Promise<void> => {
-    if (rec === null || (phase() !== "recording" && phase() !== "paused")) return;
+    if (rec === null || !running()) return;
     clearInterval(timer);
     setPhase("saving");
     video = await rec.stop();
@@ -142,7 +144,6 @@ export function RecordBar(props: RecordBarProps): JSX.Element {
     if (p === "unsaved") return RECORD_SAID.unsaved;
     return null;
   };
-  const running = (): boolean => phase() === "recording" || phase() === "paused";
   const isSpace = (e: KeyboardEvent): boolean => e.key === " " || e.code === "Space";
   const onKey = (e: KeyboardEvent): void => {
     if (e.key === "Escape") {
@@ -225,7 +226,7 @@ export function RecordBar(props: RecordBarProps): JSX.Element {
   onMount(() => {
     props.mount.appendChild(node);
     if (props.auto) void start();
-    else root?.querySelector<HTMLButtonElement>('[data-record-choice="start"]')?.focus();
+    else focusChoice("start");
   });
   onCleanup(() => {
     unguard?.();

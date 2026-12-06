@@ -45,6 +45,23 @@ describe("PDF_TYPE (C12)", () => {
   });
 });
 
+describe("OJ61 : save d'une vidéo reçue en Blob, sans copie côté web", () => {
+  it("web : le Blob part tel quel au téléchargement (downloadBlob), sans passer par des octets", async () => {
+    const download = vi.fn();
+    const downloadBlob = vi.fn();
+    const video = new Blob([new Uint8Array([1, 2, 3])], { type: "video/webm" });
+    expect(await createWebTypedFiles({ pickFile: vi.fn(), download, downloadBlob }, VIDEO_TYPE).save("Tableau.webm", video)).toBe(true);
+    expect(downloadBlob).toHaveBeenCalledWith("Tableau.webm", video);
+    expect(download).not.toHaveBeenCalled();
+  });
+  it("coque : le Blob est écrit en octets au chemin choisi", async () => {
+    const dialog = { open: vi.fn(async () => null), save: vi.fn(async () => "/home/u/Tableau.webm") };
+    const fs = { readFile: vi.fn(async () => b()), writeFile: vi.fn(async (_p: string, _d: Uint8Array) => undefined) };
+    expect(await createTauriTypedFiles(dialog, fs, VIDEO_TYPE).save("Tableau.webm", new Blob([new Uint8Array([7, 8])]))).toBe(true);
+    expect(fs.writeFile).toHaveBeenCalledWith("/home/u/Tableau.webm", new Uint8Array([7, 8]));
+  });
+});
+
 describe("VIDEO_TYPE (OJ61, O19)", () => {
   it("vidéo du tableau : .webm, video/webm, filtre « Vidéo » en mots simples", () => {
     expect(VIDEO_TYPE).toEqual({ extension: ".webm", mime: "video/webm", filter: { name: "Vidéo", extensions: ["webm"] }, accept: ".webm,video/webm" });
