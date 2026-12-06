@@ -52,26 +52,30 @@ SOFTWARE.
 
 ## Crate `roomboard-formats` (C10b, lecture des classeurs .xlsx)
 
-Crates apportés par `calamine` 0.38 (lecteur `Xlsx`, sans `chrono`) et absents de l'arbre de `roomboard-core`. `zopfli` vient de la feature `deflate` de `zip` qu'exige `calamine` ; inutilisé, éliminé à l'édition des liens.
+Crates apportés par `calamine` 0.39 (lecteurs `Xlsx`, `Xls` et `Ods`, sans `chrono`) et absents de l'arbre de `roomboard-core`. `zopfli` vient de la feature `deflate` de `zip` qu'exige `calamine` ; inutilisé, éliminé à l'édition des liens.
 
 | crate | version | licence | dépôt |
 |---|---|---|---|
 | atoi_simd | 0.18.1 | MIT OR Apache-2.0 | https://github.com/RoDmitry/atoi_simd |
 | byteorder | 1.5.0 | Unlicense OR MIT | https://github.com/BurntSushi/byteorder |
-| calamine | 0.38.0 | MIT | https://github.com/tafia/calamine |
+| calamine | 0.39.0 | MIT | https://github.com/tafia/calamine |
+| cfb | 0.16.0 | MIT | https://github.com/mdsteele/rust-cfb |
 | codepage | 0.1.3 | Apache-2.0 OR MIT | https://github.com/hsivonen/codepage |
 | core_detect | 1.0.0 | MIT/Apache-2.0 | https://github.com/thomcc/core_detect |
 | debug_unsafe | 0.1.4 | MIT OR Apache-2.0 | https://github.com/RoDmitry/debug_unsafe |
 | encoding_rs | 0.8.44 | (Apache-2.0 OR MIT) AND BSD-3-Clause | https://github.com/hsivonen/encoding_rs |
 | fast-float2 | 0.2.4 | MIT OR Apache-2.0 | https://github.com/Alexhuszagh/fast-float-rust |
+| fnv | 1.0.7 | Apache-2.0 / MIT | https://github.com/servo/rust-fnv |
 | log | 0.4.35 | MIT OR Apache-2.0 | https://github.com/rust-lang/log |
 | multiversion_no_op | 1.0.0 | Apache-2.0 OR MIT | https://github.com/hsivonen/multiversion_no_op |
 | quick-xml | 0.42.0 | MIT | https://github.com/tafia/quick-xml |
 | simd-adler32 | 0.3.10 | MIT | https://github.com/mcountryman/simd-adler32 |
 | simdutf8 | 0.1.5 | MIT OR Apache-2.0 | https://github.com/rusticstuff/simdutf8 |
+| uuid | 1.29.3 | Apache-2.0 OR MIT | https://github.com/uuid-rs/uuid |
+| web-time | 1.1.0 | MIT OR Apache-2.0 | https://github.com/daxpedda/web-time |
 | zopfli | 0.8.4 | Apache-2.0 | https://github.com/zopfli-rs/zopfli |
 
-## Texte de licence : calamine 0.38.0 (MIT)
+## Texte de licence : calamine 0.39.0 (MIT)
 
 ```text
 The MIT License (MIT)
@@ -97,6 +101,32 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
+```
+
+## Texte de licence : cfb 0.16.0 (MIT)
+
+```text
+MIT License
+
+Copyright (c) 2017 Matthew D. Steele
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 ```
 
 ## Texte de licence : quick-xml 0.42.0 (MIT)
