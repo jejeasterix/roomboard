@@ -25,6 +25,12 @@ import { FALSE_MARK, boardWithWeb } from "./fabriques/web.mjs";
 const LABEL = "OI69 integration";
 const CLI = join(ROOT, "apps", "cli", "dist", "roomboard.mjs");
 const HOST = "/bloc-hote.html";
+/** Délai de l'export PDF « sans réseau » de S5 (OJ52). Après `setOffline`, le Worker et le Wasm de l'écriture vectorielle, servis par
+ *  le banc 127.0.0.1, ne se chargent plus : l'application rend alors l'export en images (« superposition vectorielle impossible »,
+ *  avis de console) et pdf-lib décode et recompresse les images : calcul pur, ~4 s sur la VM au repos, 25 à 28 s avec le processeur
+ *  ralenti 6 fois, 33 à 38 s ralenti 8 fois. Le délai par défaut de Playwright (30 s) échouait 1 passe sur 8 à ×6 et 10 sur 10 à
+ *  ×8. L'export « chaud » (en ligne, vectoriel, moins de 1,5 s au repos) garde le délai par défaut. */
+const EXPORT_PDF_MS = 120_000;
 const LOAD_TIMEOUT_MS = 10_000; // délai de web-frames.ts (H2-4), recopié : jamais raccourci ici
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const argv = process.argv.slice(2);
@@ -1013,7 +1019,7 @@ async function s5(browser, base) {
     check((await webRows(p2)).some((r) => r.state === "actif" && r.type === "code"), `S5 : sans réseau, le bloc déjà monté reste actif (${await attrOf(p2, "data-web")})`);
 
     // Export par l'application, sans réseau.
-    const dl2 = p2.waitForEvent("download");
+    const dl2 = p2.waitForEvent("download", { timeout: EXPORT_PDF_MS });
     await clickItem(p2, "export-pdf");
     const appPdf = join(dir, "app.pdf");
     await (await dl2).saveAs(appPdf);
