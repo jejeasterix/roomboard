@@ -39,6 +39,9 @@ export const CLASS_TOOLS: readonly ClassTool[] = Object.freeze([
   // OH17 : Photo (chapitre 5, lot F, O18), juste avant la Note : la Note reste juste avant le Cadre (essai OH16), le Cadre
   // reste le dernier (OI68), les treize premières vignettes ne bougent pas.
   { item: action("photo"), hint: "une partie de la page en image" },
+  // OJ61 : Enregistrer (chapitre 5, lot F, O19), à côté de la Photo ; cachée si le moteur n'enregistre pas (essai au
+  // démarrage, `probeRecording`). Le Cadre reste le dernier, la Note juste avant lui.
+  { item: action("record"), hint: "le tableau en vidéo" },
   { item: tool("sticky-note") },
   // OI68 (D18) : le Cadre, dernière vignette de l'onglet Classe. Juste après Présenter, il décalait la grille clavier
   // (3 colonnes) que suivent les essais : ↓ depuis la première vignette = Minuteur (OH14 S2), Tirage au sort atteint
@@ -64,8 +67,9 @@ export const CLASS_TOOLS: readonly ClassTool[] = Object.freeze([
   { item: tool("solids"), tab: "maths" },
 ]);
 
-export function classToolsOf(tab: ClassTab): readonly ClassTool[] {
-  return CLASS_TOOLS.filter((c) => (c.tab ?? "classe") === tab);
+/** Vignettes de l'onglet ; `hidden` : ids que la machine ne sait pas faire (OJ61 : « Enregistrer » si le moteur refuse). */
+export function classToolsOf(tab: ClassTab, hidden?: ReadonlySet<string>): readonly ClassTool[] {
+  return CLASS_TOOLS.filter((c) => (c.tab ?? "classe") === tab && hidden?.has(c.item.id) !== true);
 }
 
 /** Délai que pose « Stylo éphémère » : le réglage en cours s'il s'efface, sinon le dernier choisi, sinon « 10 ». */

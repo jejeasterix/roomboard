@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ARRANGE_HOWS } from "../../core/arrange";
-import { noteKey, calculatorKey, coverKey, instrumentKey, appShortcut, arrangeKey, cellKey, gridKey, enterAction, rotateKey, editAction, inEditable, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, navKey, nudgeKey, objectKey, orderKey, pageKey, tableKey, toolKey, toShapeKey, photoKey, TOOL_KEYS, objectMenuKey, type KeyLike } from "./keys";
+import { noteKey, calculatorKey, coverKey, instrumentKey, appShortcut, arrangeKey, cellKey, gridKey, enterAction, rotateKey, editAction, inEditable, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, navKey, nudgeKey, objectKey, orderKey, pageKey, tableKey, toolKey, toShapeKey, photoKey, recordKey, TOOL_KEYS, objectMenuKey, type KeyLike } from "./keys";
 
 const k = (key: string, mods: Partial<Omit<KeyLike, "key">> = {}): KeyLike => ({
   key,
@@ -715,5 +715,19 @@ describe("photoKey (OH17)", () => {
     expect(photoKey(k("P", { altKey: true, shiftKey: true, metaKey: true, code: "KeyP" }))).toBe(false);
     expect(photoKey(k("P", { altKey: true, shiftKey: true, code: "KeyP", isComposing: true }))).toBe(false);
     expect(photoKey(k("P", { altKey: true, shiftKey: true, code: "KeyP", target: { tagName: "INPUT" } }))).toBe(false);
+  });
+});
+
+describe("recordKey (OJ61)", () => {
+  it("OJ61 recordKey : Alt+Maj+E par code (Option+Maj+E macOS) ; Alt+E reste à l'en-tête du tableau ; jamais avec Ctrl ou Cmd, en composition, dans un champ", () => {
+    expect(recordKey(k("E", { altKey: true, shiftKey: true, code: "KeyE" }))).toBe(true);
+    expect(recordKey(k("´", { altKey: true, shiftKey: true, code: "KeyE" }))).toBe(true);
+    expect(recordKey(k("e", { altKey: true, code: "KeyE" }))).toBe(false);
+    expect(tableKey(k("E", { altKey: true, shiftKey: true, code: "KeyE" }))).toBeNull();
+    expect(recordKey(k("E", { shiftKey: true, code: "KeyE" }))).toBe(false);
+    expect(recordKey(k("E", { altKey: true, shiftKey: true, ctrlKey: true, code: "KeyE" }))).toBe(false);
+    expect(recordKey(k("E", { altKey: true, shiftKey: true, metaKey: true, code: "KeyE" }))).toBe(false);
+    expect(recordKey(k("E", { altKey: true, shiftKey: true, code: "KeyE", isComposing: true }))).toBe(false);
+    expect(recordKey(k("E", { altKey: true, shiftKey: true, code: "KeyE", target: { tagName: "INPUT" } }))).toBe(false);
   });
 });

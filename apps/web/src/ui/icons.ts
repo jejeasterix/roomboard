@@ -290,6 +290,10 @@ export const ICONS: Readonly<Record<string, IconNode>> = Object.freeze({
   "flashlight": [["path", { d: "M12 13v1" }], ["path", { d: "M17 2a1 1 0 0 1 1 1v4a3 3 0 0 1-.6 1.8l-.6.8A4 4 0 0 0 16 12v8a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2v-8a4 4 0 0 0-.8-2.4l-.6-.8A3 3 0 0 1 6 7V3a1 1 0 0 1 1-1z" }], ["path", { d: "M6 6h12" }]],
   "zoom-in": [["circle", { cx: "11", cy: "11", r: "8" }], ["path", { d: "m21 21-4.35-4.35" }], ["path", { d: "M11 8v6" }], ["path", { d: "M8 11h6" }]],
   // OH17 : Lucide (7981a0798a, lus par gh api) : camera (Photo) ; image-plus (Sur cette page) est déjà plus haut.
+  // OJ61 : Lucide (7981a0798a, lus par gh api) : video (Enregistrer), mic et mic-off (Avec le micro, choisi ou non) ; square (Arrêter) est déjà plus bas.
+  "video": [["path", { d: "m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5" }], ["rect", { x: "2", y: "6", width: "14", height: "12", rx: "2" }]],
+  "mic": [["path", { d: "M12 19v3" }], ["path", { d: "M19 10v2a7 7 0 0 1-14 0v-2" }], ["rect", { x: "9", y: "2", width: "6", height: "13", rx: "3" }]],
+  "mic-off": [["path", { d: "M12 19v3" }], ["path", { d: "M15 9.34V5a3 3 0 0 0-5.68-1.33" }], ["path", { d: "M16.95 16.95A7 7 0 0 1 5 12v-2" }], ["path", { d: "M18.89 13.23A7 7 0 0 0 19 12v-2" }], ["path", { d: "m2 2 20 20" }], ["path", { d: "M9 9v3a3 3 0 0 0 5.12 2.12" }]],
   "camera": [["path", { d: "M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z" }], ["circle", { cx: "12", cy: "13", r: "3" }]],
   // OI69 : élément web. Lucide (lucide-react, lus tels quels, trait 1,5 par la feuille de style) : globe, code-xml, square, grip-horizontal, id-card.
   "globe": [["circle", { cx: "12", cy: "12", r: "10" }], ["path", { d: "M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" }], ["path", { d: "M2 12h20" }]],
@@ -380,6 +384,8 @@ export const ACTION_ICONS: Readonly<Record<ActionId, string>> = Object.freeze({
   magnifier: "zoom-in",
   // OH17 : Photo.
   photo: "camera",
+  // OJ61 : Enregistrer.
+  record: "video",
   library: "library",
   backgrounds: "wallpaper",
   "desktop-annotation": "annotate",

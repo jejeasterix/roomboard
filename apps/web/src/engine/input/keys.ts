@@ -376,3 +376,10 @@ export function photoKey(e: KeyLike): boolean {
   if (e.isComposing || e.ctrlKey || e.metaKey || !e.altKey || !e.shiftKey || inEditable(e.target)) return false;
   return e.code === "KeyP";
 }
+
+/** OJ61 (O19) : Alt+Maj+E lance l'enregistrement du tableau en vidéo, puis l'arrête ; lettre lue par `code` (Option+Maj+E
+ *  donne « ´ » sous macOS) ; mêmes refus que `photoKey`. Alt+E reste à l'en-tête du tableau (`tableKey`, qui ne lit E sans Maj). */
+export function recordKey(e: KeyLike): boolean {
+  if (e.isComposing || e.ctrlKey || e.metaKey || !e.altKey || !e.shiftKey || inEditable(e.target)) return false;
+  return e.code === "KeyE";
+}

@@ -740,6 +740,7 @@ recopiés dans `apps/web/src/ui/icons.ts`.
 - Le hasard (OH15) : `dices` (Dés), `shuffle` (Tirage au sort), lues au même commit `7981a0798a` par `gh api`, recopiées telles quelles.
 - Rideau, projecteur et loupe (OH13) : `blinds` (Rideau), `flashlight` (Projecteur), lues au même commit `7981a0798a` par `gh api`, recopiées telles quelles ; `zoom-in` (Loupe), du même commit, ses deux `line` écrites en `path` de même tracé.
 - Photo (OH17) : `camera` (Photo), lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
+- Enregistrer (OJ61) : `video` (Enregistrer), `mic` et `mic-off` (Avec le micro), lues au même commit `7981a0798a` par `gh api`, recopiées telles quelles ; `square` (Arrêter), `pause` et `play` existaient déjà.
 - Voir en réalité augmentée (OJ10) : `view`, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
 
 - Panneau d'options du tableau (personnalisation-3 suite, DS10), lus au même commit `7981a0798a` par `gh api`, recopiés tels quels, noms RoomBoard

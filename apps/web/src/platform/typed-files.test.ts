@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createTauriTypedFiles, createWebTypedFiles, IWB_TYPE, PDF_TYPE, UBZ_TYPE, type FileType } from "./typed-files";
+import { createTauriTypedFiles, createWebTypedFiles, IWB_TYPE, PDF_TYPE, UBZ_TYPE, VIDEO_TYPE, type FileType } from "./typed-files";
 
 const T: FileType = { extension: ".rbitem", mime: "application/x-roomboard-item", filter: { name: "Élément RoomBoard", extensions: ["rbitem"] }, accept: ".rbitem,application/x-roomboard-item" };
 const b = (...x: number[]) => new Uint8Array(x);
@@ -42,6 +42,12 @@ describe("fichiers typés (DAZ4)", () => {
 describe("PDF_TYPE (C12)", () => {
   it("PDF exporté : .pdf, application/pdf, filtre « Document PDF » (PF19)", () => {
     expect(PDF_TYPE).toEqual({ extension: ".pdf", mime: "application/pdf", filter: { name: "Document PDF", extensions: ["pdf"] }, accept: ".pdf,application/pdf" });
+  });
+});
+
+describe("VIDEO_TYPE (OJ61, O19)", () => {
+  it("vidéo du tableau : .webm, video/webm, filtre « Vidéo » en mots simples", () => {
+    expect(VIDEO_TYPE).toEqual({ extension: ".webm", mime: "video/webm", filter: { name: "Vidéo", extensions: ["webm"] }, accept: ".webm,video/webm" });
   });
 });
 

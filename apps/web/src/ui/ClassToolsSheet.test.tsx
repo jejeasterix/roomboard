@@ -13,9 +13,9 @@ function setup() {
 }
 afterEach(cleanup);
 describe("planche « Outils de classe » (OH12, O1)", () => {
-  it("seize vignettes (OH17 : Photo avant la Note ; OH14 : le temps ; OH13 : Rideau, Projecteur, Loupe ; OH15 : Dés, Tirage au sort ; OI69 : Page web, Bloc de code ; OH16 : Note avant le Cadre ; OI68 : Cadre en fin), libellés et sous-texte, focus sur la première", () => {
+  it("dix-sept vignettes (OH17 : Photo avant la Note ; OJ61 : Enregistrer après la Photo ; OH14 : le temps ; OH13 : Rideau, Projecteur, Loupe ; OH15 : Dés, Tirage au sort ; OI69 : Page web, Bloc de code ; OH16 : Note avant le Cadre ; OI68 : Cadre en fin), libellés et sous-texte, focus sur la première", () => {
     const { tiles } = setup();
-    expect(tiles.map((t) => t.dataset["classTool"])).toEqual(["laser", "ephemeral-pen", "present", "timer", "stopwatch", "clock", "curtain", "spotlight", "magnifier", "dice", "name-draw", "web-page", "code-block", "photo", "sticky-note", "frame"]);
+    expect(tiles.map((t) => t.dataset["classTool"])).toEqual(["laser", "ephemeral-pen", "present", "timer", "stopwatch", "clock", "curtain", "spotlight", "magnifier", "dice", "name-draw", "web-page", "code-block", "photo", "record", "sticky-note", "frame"]);
     expect(tiles[1]!.textContent).toContain("Stylo éphémère");
     expect(tiles[1]!.textContent).toContain("l'encre qui s'efface seule");
     expect(document.activeElement).toBe(tiles[0]);
@@ -37,7 +37,7 @@ describe("planche « Outils de classe » (OH12, O1)", () => {
     fireEvent.keyDown(document.activeElement!, { key: "Home" });
     expect(document.activeElement).toBe(tiles[0]);
     fireEvent.keyDown(document.activeElement!, { key: "End" });
-    expect(document.activeElement).toBe(tiles[15]); // OH14, OH13, OH15, OI69, OH16, OH17 et OI68 : seize vignettes dans l'onglet Classe
+    expect(document.activeElement).toBe(tiles[16]); // OH14, OH13, OH15, OI69, OH16, OH17, OJ61 et OI68 : dix-sept vignettes dans l'onglet Classe
   });
   it("OI68 le Cadre ne décale pas la grille clavier : ↓ depuis la première, Minuteur (OH14 S2) ; dix →, Tirage au sort (OH15 S4) ; Fin, Cadre", () => {
     setup();
@@ -84,11 +84,11 @@ describe("planche « Outils de classe » : onglets (OH45, DA-5)", () => {
     const tiles = () => [...document.querySelectorAll<HTMLButtonElement>("[data-class-tool]")];
     return { host, close, onTab, tabs, tiles };
   }
-  it("OH45 : onglets « Classe » et « Maths », ouverture sur Classe, seize vignettes (OH14, OH13, OH15, OI69, OH16, OH17, OI68)", () => {
+  it("OH45 : onglets « Classe » et « Maths », ouverture sur Classe, dix-sept vignettes (OH14, OH13, OH15, OI69, OH16, OH17, OJ61, OI68)", () => {
     const { tabs, tiles } = setupTabs();
     expect(tabs().map((t) => [t.textContent, t.getAttribute("aria-selected")])).toEqual([["Classe", "true"], ["Maths", "false"]]);
     expect(document.querySelector("[role='tablist']")).not.toBeNull();
-    expect(tiles()).toHaveLength(16);
+    expect(tiles()).toHaveLength(17);
   });
   it("OH45 : toucher « Maths » : cinq vignettes Règle, Équerre, Rapporteur, Compas, Calculatrice ; toucher Règle pose la règle", () => {
     const { tabs, tiles, onTab, host, close } = setupTabs();
@@ -129,5 +129,16 @@ describe("planche « Outils de classe » : rideau, projecteur, loupe (OH13, #31)
     render(() => <ClassToolsSheet view={covered} host={host} anchor={() => null} close={vi.fn()} />);
     expect(document.querySelector('[data-class-tool="curtain"]')!.getAttribute("aria-pressed")).toBe("true");
     expect(document.querySelector('[data-class-tool="spotlight"]')!.getAttribute("aria-pressed")).toBe("false");
+  });
+});
+
+describe("OJ61 : vignettes cachées", () => {
+  it("le moteur refuse d'enregistrer : « Enregistrer » ne s'affiche pas, les autres vignettes gardent leur ordre", () => {
+    const host = { setTool: vi.fn(), runAction: vi.fn() };
+    render(() => <ClassToolsSheet view={view} host={host} anchor={() => null} close={vi.fn()} hidden={() => new Set(["record"])} />);
+    const ids = [...document.querySelectorAll<HTMLButtonElement>("[data-class-tool]")].map((t) => t.dataset["classTool"]);
+    expect(ids).toHaveLength(16);
+    expect(ids).not.toContain("record");
+    expect(ids.slice(-3)).toEqual(["photo", "sticky-note", "frame"]);
   });
 });

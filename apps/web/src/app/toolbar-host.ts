@@ -68,6 +68,8 @@ export interface HostTargets {
   cover?(kind: CoverKind): void;
   /** OH17 (O18) : lance ou range la Photo d'une zone ; absent : sans effet. */
   photo?(): void;
+  /** OJ61 (O19) : montre la barre d'enregistrement (déjà montrée : le focus y va) ; absent : sans effet. */
+  record?(): void;
   /** OG69 (G4) : bascule la dernière grille utilisée sur la page montrée ; absent : sans effet. */
   toggleGrid?(): void;
   /** T8 : barre latérale (onglet Pages ou Calques) ; branché par T10, absent : sans effet. */
@@ -172,6 +174,8 @@ export const ACTIONS: Readonly<Record<string, (t: HostTargets) => void>> = {
   magnifier: (t) => t.cover?.("magnifier"),
   // OH17 : Photo d'une zone (O18).
   photo: (t) => t.photo?.(),
+  // OJ61 : Enregistrer le tableau en vidéo (O19).
+  record: (t) => t.record?.(),
   "file-new": file("new"),
   "file-open": file("open"),
   "file-import": file("import"),

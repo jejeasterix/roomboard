@@ -134,6 +134,8 @@ export const SHORTCUTS: readonly Shortcut[] = Object.freeze([
   s("magnifier", "Outils", "Loupe", "Alt+L"),
   // OH17 (O18) : cadre sur la vue entière ; lue par `photoKey` (App).
   s("photo", "Outils", "Photo d'une zone", "Alt+Maj+P"),
+  // OJ61 (O19) : lance l'enregistrement, puis l'arrête ; lue par `recordKey` (App).
+  s("record", "Outils", "Enregistrer le tableau en vidéo", "Alt+Maj+E"),
   s("ephemeral-pen", "Outils", "Stylo éphémère", "P, puis Tab vers le panneau"),
   s("palm-eraser", "Outils", "Gomme automatique à la paume", "Ctrl+Maj+H"),
   s("present", "Présenter", "Présenter", "Ctrl+Maj+Entrée, F5 dans l'application"),
@@ -284,6 +286,16 @@ export const PHOTO_GESTURES: readonly GridGesture[] = Object.freeze([
   { id: "photo-copy", label: "Copier", touch: "Toucher « Copier », puis coller ailleurs", keys: "Tab jusqu'au bouton, puis Entrée" },
   { id: "photo-leave", label: "Ranger la Photo", touch: "Toucher « Fermer »", keys: "Échap" },
 ]);
+/** OJ61 (O19) : enregistrer le tableau en vidéo, montré par l'Aide sous « Enregistrer en vidéo ». */
+export const RECORD_GESTURES: readonly GridGesture[] = Object.freeze([
+  { id: "record-open", label: "Montrer la barre d'enregistrement", touch: "Outils de classe, « Enregistrer »", keys: "Ctrl+Maj+O, flèches jusqu'à « Enregistrer », puis Entrée" },
+  { id: "record-mic", label: "Avec le micro", touch: "Toucher « Avec le micro » avant de lancer", keys: "Tab jusqu'au bouton, puis Espace" },
+  { id: "record-start", label: "Lancer l'enregistrement", touch: "Toucher « Enregistrer » dans la barre rouge", keys: "Alt+Maj+E" },
+  { id: "record-pause", label: "Pause, puis reprendre", touch: "Toucher « Pause », puis « Reprendre »", keys: "Espace quand la barre est choisie" },
+  { id: "record-stop", label: "Arrêter et garder la vidéo", touch: "Toucher « Arrêter »", keys: "Alt+Maj+E" },
+  { id: "record-leave", label: "Ranger la barre sans enregistrer", touch: "Toucher « Fermer »", keys: "Échap" },
+]);
+
 /** OH13 (#34) : gestes du rideau, du projecteur et de la loupe, doigt puis clavier ; même forme que `GRID_GESTURES`.
  *  Hors de `SHORTCUTS` (sauf l'ouverture) : ces touches n'agissent que sur l'outil qui a le focus. */
 export const COVER_GESTURES: readonly GridGesture[] = Object.freeze([

@@ -181,6 +181,8 @@ grep -q "scripts/essais/oh15-le-hasard-navigateur.mjs" scripts/verifier.sh || ko
 grep -q "scripts/essais/oh16-ecrire-plus-vite-navigateur.mjs" scripts/verifier.sh || ko "oh16-ecrire-plus-vite-navigateur absent de verifier.sh"
 # OH17 (Photo d'une zone) : ligne à part en fin du bloc --e2e, comme OH16.
 grep -q "scripts/essais/oh17-photo-navigateur.mjs" scripts/verifier.sh || ko "oh17-photo-navigateur absent de verifier.sh"
+# OJ61 (Enregistrer le tableau en vidéo) : ligne à part en fin du bloc --e2e, comme OH17.
+grep -q "scripts/essais/oj61-enregistrer-navigateur.mjs" scripts/verifier.sh || ko "oj61-enregistrer-navigateur absent de verifier.sh"
 # OH14 (le temps) : ligne à part, comme OH12 et OH45.
 grep -q "scripts/essais/oh14-le-temps-navigateur.mjs" scripts/verifier.sh || ko "oh14-le-temps-navigateur absent de verifier.sh"
 # Ligne 376 : `verifier.sh --e2e` lancé sous un verrou de build hérité (`flock …-N.lock bash scripts/verifier.sh --e2e`) tiendrait ce verrou pendant l'attente du départ

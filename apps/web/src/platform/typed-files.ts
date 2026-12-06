@@ -53,6 +53,15 @@ export const UBZ_TYPE: FileType = {
   accept: UBZ_EXTENSION,
 };
 
+/** OJ61 (O19) : vidéo du tableau écrite par « Arrêter » (web : téléchargement ; coque : boîte native filtrée). Le filtre
+ *  dit « Vidéo », jamais le nom du format. */
+export const VIDEO_TYPE: FileType = {
+  extension: ".webm",
+  mime: "video/webm",
+  filter: { name: "Vidéo", extensions: ["webm"] },
+  accept: ".webm,video/webm",
+};
+
 export interface TypedFiles {
   /** null : boîte annulée. Lève si la lecture échoue. */
   pick(): Promise<{ readonly name: string; readonly bytes: Uint8Array } | null>;

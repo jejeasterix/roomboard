@@ -18,6 +18,8 @@ export interface ClassToolsSheetProps {
   /** OH45 (#25) : onglet montré à l'ouverture (le dernier de la séance, tenu par l'App) ; absent : « Classe ». */
   readonly initialTab?: ClassTab;
   onTab?(tab: ClassTab): void;
+  /** OJ61 : ids des vignettes à ne pas montrer (« Enregistrer » quand le moteur refuse) ; absent : toutes. */
+  readonly hidden?: Accessor<ReadonlySet<string>>;
 }
 
 export function gridMove(i: number, key: string, n: number, cols = SHEET_COLS): number | null {
@@ -32,7 +34,7 @@ export function gridMove(i: number, key: string, n: number, cols = SHEET_COLS): 
 export function ClassToolsSheet(props: ClassToolsSheetProps): JSX.Element {
   let root: HTMLDivElement | undefined;
   const [tab, setTab] = createSignal<ClassTab>(props.initialTab ?? "classe");
-  const tools = () => classToolsOf(tab());
+  const tools = () => classToolsOf(tab(), props.hidden?.());
   const tiles = (): HTMLButtonElement[] => [...(root?.querySelectorAll<HTMLButtonElement>("[data-class-tool]") ?? [])];
   const tabButtons = (): HTMLButtonElement[] => [...(root?.querySelectorAll<HTMLButtonElement>("[data-class-tab]") ?? [])];
   const launch = (i: number): void => {
