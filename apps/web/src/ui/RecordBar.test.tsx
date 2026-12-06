@@ -10,7 +10,7 @@ function fakeRecording(note: string | null = null) {
   let n = note;
   const cbs: (() => void)[] = [];
   const blob = new Blob([new Uint8Array([1, 2, 3])], { type: "video/webm" });
-  const r: Recording & { hide(): void } = {
+  const r: Recording & { hide(): void; die(): void } = {
     state: () => state,
     elapsed: () => 12_000,
     note: () => n,
@@ -29,6 +29,11 @@ function fakeRecording(note: string | null = null) {
     }),
     onChange: (cb) => {
       cbs.push(cb);
+    },
+    die: () => {
+      state = "stopped";
+      n = RECORD_SAID.interrupted;
+      cbs.forEach((c) => c());
     },
     hide: () => {
       state = "paused";
@@ -51,13 +56,19 @@ function setup(o: { readonly auto?: boolean; readonly start?: (sound: boolean) =
   const close = vi.fn();
   const leave = vi.fn();
   let toggle: (() => void) | undefined;
+  const guards: (() => boolean)[] = [];
+  const unguard = vi.fn();
+  const guard = vi.fn((pending: () => boolean) => {
+    guards.push(pending);
+    return unguard;
+  });
   const [sound, setSound] = createSignal(false);
   render(() => (
-    <RecordBar mount={mount} auto={o.auto ?? false} sound={sound} setSound={setSound} start={start} save={save} say={say} close={close} leave={leave} bind={(t) => (toggle = t)} />
+    <RecordBar mount={mount} auto={o.auto ?? false} sound={sound} setSound={setSound} start={start} save={save} say={say} close={close} leave={leave} bind={(t) => (toggle = t)} guard={guard} />
   ));
   const bar = () => mount.querySelector<HTMLElement>("[data-record]")!;
   const button = (label: string) => [...bar().querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.trim() === label || b.getAttribute("aria-label") === label);
-  return { mount, rec, start, save, say, close, leave, bar, button, sound, toggle: () => toggle!() };
+  return { mount, rec, start, save, say, close, leave, bar, button, sound, toggle: () => toggle!(), pending: () => guards[0]!(), unguard };
 }
 
 afterEach(() => {
@@ -194,6 +205,51 @@ describe("RecordBar (OJ61, O19)", () => {
     fireEvent.keyDown(u.button(RECORD_LABELS.stop)!, { key: "Escape" });
     expect(u.leave).toHaveBeenCalledTimes(1);
     expect(u.rec.r.stop).not.toHaveBeenCalled();
+  });
+
+  it("moteur arrêté seul : la vidéo gardée part quand même à l'enregistrement", async () => {
+    const t = setup();
+    fireEvent.click(t.button(RECORD_LABELS.start)!);
+    await flush();
+    t.rec.r.die();
+    await flush();
+    expect(t.rec.r.stop).toHaveBeenCalled();
+    expect(t.save).toHaveBeenCalledWith(t.rec.blob);
+    expect(t.close).toHaveBeenCalledTimes(1);
+  });
+
+  it("fermer la fenêtre : garde tenue tant qu'une vidéo est en cours ou pas encore enregistrée, levée au démontage", async () => {
+    const t = setup({ save: async () => false });
+    expect(t.pending()).toBe(false);
+    fireEvent.click(t.button(RECORD_LABELS.start)!);
+    await flush();
+    expect(t.pending()).toBe(true);
+    fireEvent.click(t.button(RECORD_LABELS.stop)!);
+    await flush();
+    expect(t.bar().dataset["phase"]).toBe("unsaved");
+    expect(t.pending()).toBe(true);
+    cleanup();
+    expect(t.unguard).toHaveBeenCalledTimes(1);
+  });
+
+  it("boîte annulée après un arrêt au clavier : le focus va à « Enregistrer la vidéo »", async () => {
+    const t = setup({ save: async () => false });
+    fireEvent.click(t.button(RECORD_LABELS.start)!);
+    await flush();
+    t.button(RECORD_LABELS.stop)!.focus();
+    fireEvent.click(t.button(RECORD_LABELS.stop)!);
+    await flush();
+    await flush();
+    expect(document.activeElement).toBe(t.button(RECORD_LABELS.saveAgain));
+  });
+
+  it("annonces : la phrase est annoncée, la durée ne l'est pas à chaque seconde", async () => {
+    const rec = fakeRecording(RECORD_SAID.noMic);
+    const t = setup({ start: async () => ({ ok: true, recording: rec.r }) });
+    fireEvent.click(t.button(RECORD_LABELS.start)!);
+    await flush();
+    expect(t.bar().querySelector(".rb-record-status")!.getAttribute("role")).toBeNull();
+    expect(t.bar().querySelector(".rb-record-note")!.getAttribute("role")).toBe("status");
   });
 
   it("libellés en mots de tous les jours, aucun terme technique", () => {

@@ -18,7 +18,7 @@ import { createCoverHost } from "../app/cover-host";
 import { CoverLayer } from "./CoverLayer";
 import { PhotoLayer, type PhotoDestination } from "./PhotoLayer";
 import { RecordBar } from "./RecordBar";
-import { recordName, startRecording, type RecordEnv } from "../trace/recording";
+import { RECORD_SAID, recordName, startRecording, type RecordEnv } from "../trace/recording";
 import { takePhoto } from "../trace/photo-take";
 import { browserExportCanvas } from "../app/pdf-overlay";
 import { writeImage } from "../platform/clipboard";
@@ -473,7 +473,8 @@ export function App(props: AppProps): JSX.Element {
   };
   /** Vignette : montre la barre (déjà montrée : le focus y va). Touche : montre la barre et lance, ou arrête si elle tourne. */
   const openRecord = (how: "touch" | "key"): void => {
-    if (!recordOk()) return;
+    // Moteur qui refuse : la vignette est cachée ; un bouton de profil ou la touche le disent en mots simples.
+    if (!recordOk()) return void showToast({ text: RECORD_SAID.unavailable });
     if (recordHow() === null) leaveEditor(() => setRecordHow(how));
     else if (how === "key") recordToggle?.();
     else props.stages.querySelector<HTMLElement>("[data-record] button:not([disabled])")?.focus();
@@ -1549,6 +1550,7 @@ export function App(props: AppProps): JSX.Element {
             close={closeRecord}
             leave={() => focusStage(props.stages)}
             bind={(toggle) => (recordToggle = toggle)}
+            guard={(pending) => props.shell.guardClose(pending, RECORD_SAID.closeWarning)}
           />
         )}
       </Show>

@@ -15,6 +15,9 @@ export const RECORD_SAID = Object.freeze({
   saveFailed: "La vidéo n'a pas pu être enregistrée.",
   unsaved: "La vidéo n'est pas encore enregistrée.",
   dropped: "Vidéo jetée.",
+  unavailable: "L'enregistrement en vidéo n'est pas possible sur cet ordinateur.",
+  interrupted: "L'enregistrement s'est arrêté seul : la vidéo est gardée jusque-là.",
+  closeWarning: "Une vidéo du tableau n'est pas encore enregistrée. Fermer quand même ? Elle sera perdue.",
 });
 
 /** Morceaux livrés par le moteur toutes les secondes : une coupure tardive ne perd pas tout. */
@@ -183,8 +186,24 @@ export async function startRecording(env: RecordEnv, opts: { readonly sound: boo
   let state: RecordingState = "recording";
   let banked = 0;
   let since = env.now();
+  // Écouteur posé dès le départ : un moteur qui s'arrête seul (erreur de l'encodeur) rend quand même la vidéo, et tout
+  // est libéré (micro, boucle d'images).
+  const ended = new Promise<Blob>((ok) => {
+    rec.onstop = () => {
+      for (const r of release) r();
+      release.length = 0;
+      if (state !== "stopped") {
+        if (state === "recording") banked += env.now() - since;
+        state = "stopped";
+        note = RECORD_SAID.interrupted;
+        changed();
+      }
+      ok(new Blob(chunks, { type: rec.mimeType || type }));
+    };
+  });
+  rec.onerror = () => undefined;
   const pause = (why: string | null): void => {
-    if (state !== "recording") return;
+    if (state !== "recording" || rec.state !== "recording") return;
     rec.pause();
     banked += env.now() - since;
     state = "paused";
@@ -199,7 +218,7 @@ export async function startRecording(env: RecordEnv, opts: { readonly sound: boo
     note: () => note,
     pause: () => pause(null),
     resume: () => {
-      if (state !== "paused") return;
+      if (state !== "paused" || rec.state !== "paused") return;
       rec.resume();
       since = env.now();
       state = "recording";
@@ -207,18 +226,12 @@ export async function startRecording(env: RecordEnv, opts: { readonly sound: boo
       changed();
     },
     stop: () => {
+      if (state === "stopped") return ended;
       if (state === "recording") banked += env.now() - since;
       state = "stopped";
-      const done = new Promise<Blob>((ok) => {
-        rec.onstop = () => {
-          for (const r of release) r();
-          release.length = 0;
-          ok(new Blob(chunks, { type: rec.mimeType || type }));
-        };
-      });
       if (rec.state !== "inactive") rec.stop();
       changed();
-      return done;
+      return ended;
     },
     onChange: (cb) => {
       listeners.push(cb);
@@ -230,6 +243,8 @@ export async function startRecording(env: RecordEnv, opts: { readonly sound: boo
 /** Essai du démarrage : le moteur enregistre-t-il vraiment une petite toile pendant une fraction de seconde ? Un moteur
  *  qui annonce le WebM puis refuse au démarrage (WebKitGTK sans GStreamer, OH17) rend faux. */
 export async function probeRecording(env: RecordEnv): Promise<boolean> {
+  // Page masquée : le moteur peut ne livrer aucune image ; l'essai ne conclut pas et « Enregistrer » reste montré.
+  if (env.hidden()) return true;
   const type = recordType((t) => env.supported(t), false);
   if (type === null) return false;
   const canvas = env.canvas(16, 16);

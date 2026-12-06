@@ -1089,6 +1089,8 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
    la scène sont recopiées). Fond --rf-danger-text (5,44:1 avec le blanc), boutons à icône et texte, cibles de 48 px ;
    le bouton principal (Enregistrer, Arrêter, Enregistrer la vidéo) en blanc plein. Jetons de docs/design/charte.md. */
 .rb-record { position: absolute; z-index: 36; inset-block-end: var(--rf-space-md); inset-inline-start: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: var(--rf-space-xs); padding: var(--rf-space-xs); border-radius: var(--rf-radius-xl); background: var(--rf-danger-text); color: var(--rf-white); box-shadow: var(--rf-shadow-hover); max-inline-size: calc(100% - 2 * var(--rf-space-md)); -webkit-user-select: none; user-select: none; touch-action: manipulation; }
+/* Présenter : la barre de présentation tient le bas ; la barre rouge passe en haut, au-dessus du balayage (z 30). */
+.rb-layout[data-mode="present"] .rb-record { inset-block-end: auto; inset-block-start: var(--rf-space-md); }
 .rb-record-row { display: flex; align-items: center; gap: var(--rf-space-xs); }
 .rb-record-dot { inline-size: 10px; block-size: 10px; margin-inline: var(--rf-space-sm) var(--rf-space-xs); border-radius: 50%; background: var(--rf-white); flex: none; }
 .rb-record[data-phase="recording"] .rb-record-dot { animation: rb-record-blink 1.2s ease-in-out infinite; }

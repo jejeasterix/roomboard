@@ -44,6 +44,9 @@ export interface RecordBarProps {
   leave(): void;
   /** Reçoit l'action de la touche de l'App : lancer, ou arrêter. */
   bind(toggle: () => void): void;
+  /** Garde de fermeture de la fenêtre (`ShellPort.guardClose`) : vraie tant qu'une vidéo est en cours ou pas encore
+   *  enregistrée ; rend la fonction qui la lève. Absente : aucune garde. */
+  guard?(pending: () => boolean): () => void;
 }
 
 export function RecordBar(props: RecordBarProps): JSX.Element {
@@ -62,6 +65,8 @@ export function RecordBar(props: RecordBarProps): JSX.Element {
     setNote(rec.note());
     const s = rec.state();
     if (s === "recording" || s === "paused") setPhase(s);
+    // Le moteur s'est arrêté seul : la vidéo gardée jusque-là part à l'enregistrement, comme après « Arrêter ».
+    else if (running()) void stop();
   };
   /** `byKey` : départ par Entrée ou Espace sur le bouton ; le focus suit alors sur « Pause ». Au doigt, rien ne bouge. */
   const start = async (byKey = false): Promise<void> => {
@@ -98,7 +103,13 @@ export function RecordBar(props: RecordBarProps): JSX.Element {
       video = null;
       props.say(RECORD_SAID.saved);
       props.close();
-    } else setPhase("unsaved");
+    } else {
+      // Le bouton touché a disparu : sans focus dans la page, il va à « Enregistrer la vidéo ».
+      const doc = root?.ownerDocument;
+      const lost = doc !== undefined && (doc.activeElement === null || doc.activeElement === doc.body || root?.contains(doc.activeElement) === true);
+      setPhase("unsaved");
+      if (lost) queueMicrotask(() => root?.querySelector<HTMLButtonElement>('[data-record-choice="save"]')?.focus());
+    }
   };
   const stop = async (): Promise<void> => {
     if (rec === null || (phase() !== "recording" && phase() !== "paused")) return;
@@ -169,7 +180,8 @@ export function RecordBar(props: RecordBarProps): JSX.Element {
     >
       <div class="rb-record-row">
         <span class="rb-record-dot" aria-hidden="true" />
-        <Show when={status()}>{(s) => <span class="rb-record-status" role="status">{s()}</span>}</Show>
+        {/* La durée change chaque seconde : pas de région annoncée ici ; la phrase, elle, est annoncée (plus bas). */}
+        <Show when={status()}>{(s) => <span class="rb-record-status">{s()}</span>}</Show>
         {/* Boutons fixes, montrés selon l'étape : « Pause » et « Reprendre » sont un seul bouton, le focus y reste. */}
         <Show when={phase() === "ready" || phase() === "starting"}>
           <button type="button" class="rb-record-choice" data-record-choice="mic" aria-pressed={props.sound() ? "true" : "false"} disabled={phase() === "starting"} onClick={() => props.setSound(!props.sound())}>
@@ -205,16 +217,18 @@ export function RecordBar(props: RecordBarProps): JSX.Element {
           </button>
         </Show>
       </div>
-      <Show when={note()}>{(n) => <p class="rb-record-note">{n()}</p>}</Show>
+      <Show when={note()}>{(n) => <p class="rb-record-note" role="status">{n()}</p>}</Show>
     </div>
   ) as HTMLDivElement;
 
+  const unguard = props.guard?.(() => phase() !== "ready");
   onMount(() => {
     props.mount.appendChild(node);
     if (props.auto) void start();
     else root?.querySelector<HTMLButtonElement>('[data-record-choice="start"]')?.focus();
   });
   onCleanup(() => {
+    unguard?.();
     alive = false;
     clearInterval(timer);
     // Barre retirée en plein enregistrement : tout s'arrête, rien ne reste ouvert (micro compris).

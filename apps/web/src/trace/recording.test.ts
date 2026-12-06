@@ -33,6 +33,13 @@ class FakeRecorder implements RecorderLike {
   resume(): void {
     this.state = "recording";
   }
+  /** Le moteur s'arrête seul (erreur de l'encodeur) : `error`, puis les données, puis `stop`. */
+  die(): void {
+    this.state = "inactive";
+    this.onerror?.(new Event("error"));
+    this.ondataavailable?.({ data: new Blob([new Uint8Array([9, 9])]) });
+    this.onstop?.();
+  }
   stop(): void {
     this.state = "inactive";
     queueMicrotask(() => {
@@ -181,6 +188,23 @@ describe("startRecording", () => {
     expect(r.recording.note()).toBeNull();
   });
 
+  it("moteur arrêté seul : l'état passe à « stopped », la phrase le dit, stop() rend la vidéo et libère tout", async () => {
+    const f = env();
+    const r = await startRecording(f.e, { sound: false });
+    if (!r.ok) throw new Error("refus");
+    const seen = vi.fn();
+    r.recording.onChange(seen);
+    f.recorders[0]!.die();
+    expect(r.recording.state()).toBe("stopped");
+    expect(r.recording.note()).toBe(RECORD_SAID.interrupted);
+    expect(seen).toHaveBeenCalled();
+    expect(() => r.recording.pause()).not.toThrow();
+    const blob = await r.recording.stop();
+    expect(blob.size).toBe(2);
+    expect(f.videoTrack.stopped).toBe(true);
+    expect(f.hiddenCbs).toHaveLength(0);
+  });
+
   it("page déjà masquée au départ : refus en mots simples", async () => {
     const f = env({ hidden: () => true });
     expect(await startRecording(f.e, { sound: false })).toEqual({ ok: false, said: RECORD_SAID.hiddenStart });
@@ -226,5 +250,8 @@ describe("probeRecording", () => {
     expect(await probeRecording(env({ supported: () => false }).e)).toBe(false);
     expect(await probeRecording(env({ fail: "start" }).e)).toBe(false);
     expect(await probeRecording(env({ fail: "empty" }).e)).toBe(false);
+  });
+  it("page masquée au démarrage : l'essai ne conclut pas, « Enregistrer » reste montré", async () => {
+    expect(await probeRecording(env({ hidden: () => true, fail: "start" }).e)).toBe(true);
   });
 });

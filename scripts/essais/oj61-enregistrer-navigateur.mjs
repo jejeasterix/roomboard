@@ -7,6 +7,7 @@
 // S2 clavier : Ctrl+Maj+O, flèches, Entrée (barre prête), Entrée (départ), Espace (pause et reprise), Alt+Maj+E (arrêt) ;
 //    puis Alt+Maj+E depuis le tableau lance tout de suite, Alt+Maj+E arrête.
 // S3 page cachée : l'enregistrement se met en pause seul et le dit en mots simples ; « Reprendre », puis « Arrêter ».
+// S4 Présenter : la barre rouge passe en haut, sans couvrir la barre de présentation ; Alt+Maj+E l'arrête.
 // `--captures <dossier>` (ou OJ61_CAPTURES) : captures 2x. Code de sortie : 0 réussi, 1 échec, 2 outil absent.
 // Usage : node scripts/essais/oj61-enregistrer-navigateur.mjs [--dist <build>] [--captures <dossier>] [--seulement S1,S2]
 import { spawnSync } from "node:child_process";
@@ -248,6 +249,26 @@ try {
     await wait(page, 800);
     const v = await download(page, () => tap(page, '[data-record-choice="stop"]'), "s3.webm");
     await analyse(page, v, "S3");
+  });
+  // S4 : en Présenter, la barre rouge ne couvre pas la barre de présentation.
+  await once("S4", async ({ page, cdp }) => {
+    const st = await stageBox(page);
+    await ink(page, cdp, st);
+    await page.keyboard.press("Alt+Shift+E");
+    await waitPhase(page, "recording");
+    await page.keyboard.press("Control+Shift+Enter");
+    await page.locator(".rb-present-bar").waitFor({ state: "visible", timeout: 10000 });
+    await frames(page);
+    const a = await page.locator(BAR).boundingBox();
+    const b = await page.locator(".rb-present-bar").boundingBox();
+    lire("barre rouge (y)", `${Math.round(a.y)}..${Math.round(a.y + a.height)}`);
+    lire("barre de présentation (y)", `${Math.round(b.y)}..${Math.round(b.y + b.height)}`);
+    const apart = a.y + a.height <= b.y || b.y + b.height <= a.y || a.x + a.width <= b.x || b.x + b.width <= a.x;
+    check(apart, "S4 : en Présenter, les deux barres ne se couvrent pas");
+    await shot(page, "apres-enregistrement-en-presenter");
+    await wait(page, 800);
+    const v = await download(page, () => page.keyboard.press("Alt+Shift+E"), "s4.webm");
+    await analyse(page, v, "S4");
   });
 } catch (e) {
   failed = true;
