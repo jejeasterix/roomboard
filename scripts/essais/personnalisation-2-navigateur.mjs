@@ -19,6 +19,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { clickItem, DIST, Echec, foldOptions, frames, gitSha, item, keysText, loadPlaywright, openMenuOf, openOptionSections, ROOT, serve, stageBox, VIEWPORT } from "./commun.mjs";
+import { useTool } from "./gestes.mjs";
 import { edgeRow, fringes, hex, pixelsOf } from "./nettete.mjs";
 
 const LABEL = "personnalisation-2";
@@ -151,9 +152,6 @@ async function setOpacity(page, mode, target) {
     await frames(page);
   }
   check(Number(await input.inputValue()) === target, `transparence réglée à ${target} (${mode})`);
-}
-async function useTool(page, mode, id) {
-  await press(page, mode, item(id));
 }
 /** Empreinte (SHA-256) des pixels d'un rectangle de la scène, en px de la scène : captures de page, tout composé. */
 async function fingerprint(page, [x0, y0, x1, y1]) {
