@@ -66,6 +66,8 @@ export interface HostTargets {
   timeWindow?(tab: TimeTab): void;
   /** OH13 (#31) : pose ou retire le rideau, le projecteur ou la loupe de la page montrée ; absent : sans effet. */
   cover?(kind: CoverKind): void;
+  /** OH17 (O18) : lance ou range la Photo d'une zone ; absent : sans effet. */
+  photo?(): void;
   /** OG69 (G4) : bascule la dernière grille utilisée sur la page montrée ; absent : sans effet. */
   toggleGrid?(): void;
   /** T8 : barre latérale (onglet Pages ou Calques) ; branché par T10, absent : sans effet. */
@@ -168,6 +170,8 @@ export const ACTIONS: Readonly<Record<string, (t: HostTargets) => void>> = {
   curtain: (t) => t.cover?.("curtain"),
   spotlight: (t) => t.cover?.("spotlight"),
   magnifier: (t) => t.cover?.("magnifier"),
+  // OH17 : Photo d'une zone (O18).
+  photo: (t) => t.photo?.(),
   "file-new": file("new"),
   "file-open": file("open"),
   "file-import": file("import"),

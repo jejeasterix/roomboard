@@ -214,6 +214,8 @@ export const ACTION_TABLE: Readonly<Record<ActionId, { readonly label: string }>
   curtain: { label: "Rideau" },
   spotlight: { label: "Projecteur" },
   magnifier: { label: "Loupe" },
+  // OH17 (O18) : Photo d'une zone, onglet Classe de la boîte.
+  photo: { label: "Photo" },
 });
 
 /** Boutons de structure du tableau (C10a, DAC4 ; C10b, F15), dans l'ordre de la rangée contextuelle. */
