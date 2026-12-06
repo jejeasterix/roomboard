@@ -1224,7 +1224,10 @@ mod tests {
             }
         }
         assert_eq!(patched, 3, "trois feuilles dans tableur.xls");
-        assert!(read_book(&b).is_err());
+        assert!(
+            matches!(read_book(&b), Err(SheetError::Unreadable(m)) if m.contains("lbPlyPos")),
+            "refus attendu, par la position de feuille"
+        );
     }
 
     /// OG92 (relecture) : case vide stylée à gauche de la première valeur (coin d'un emploi du temps) ou à gauche de la

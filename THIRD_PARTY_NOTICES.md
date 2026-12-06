@@ -71,6 +71,7 @@ Crates apportés par `calamine` 0.39 (lecteurs `Xlsx`, `Xls` et `Ods`, sans `chr
 | quick-xml | 0.42.0 | MIT | https://github.com/tafia/quick-xml |
 | simd-adler32 | 0.3.10 | MIT | https://github.com/mcountryman/simd-adler32 |
 | simdutf8 | 0.1.5 | MIT OR Apache-2.0 | https://github.com/rusticstuff/simdutf8 |
+| uuid | 1.29.3 | Apache-2.0 OR MIT | https://github.com/uuid-rs/uuid |
 | web-time | 1.1.0 | MIT OR Apache-2.0 | https://github.com/daxpedda/web-time |
 | zopfli | 0.8.4 | Apache-2.0 | https://github.com/zopfli-rs/zopfli |
 
