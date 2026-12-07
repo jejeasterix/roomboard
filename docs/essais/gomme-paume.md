@@ -68,8 +68,8 @@ Causes possibles, non vérifiées sans l'écran :
 3. **Relevé.** Ouvrir Réglages, section « Relevé des touchers ». Noter les lignes (photo de l'écran) : un doigt, un pouce
    à plat, une paume, un poing. Elles servent à caler le seuil de 80 px.
 4. **Gomme d'objet.** Dessiner un trait et un rectangle. Choisir la Gomme : une rangée apparaît sous la barre. Toucher
-   « Gommer l'objet entier » (carré barré), puis passer sur le trait et le rectangle. Attendu : les deux disparaissent
-   en entier. Ctrl+Z (ou Annuler) les rend. Au clavier : Maj+E passe de « partie » à « objet entier ».
+   « Gommer en entier » (carré barré), puis passer sur le trait et le rectangle. Attendu : les deux disparaissent
+   en entier. Ctrl+Z (ou Annuler) les rend. Au clavier : Maj+E passe de « une partie » à « en entier ».
 5. **Effacer la page.** Dans la même rangée, toucher « Effacer toute la page » (corbeille). Attendu : la page est vide,
    l'avis « Page effacée. » avec un bouton « Annuler » qui rend tout. Au clavier : Ctrl+Maj+X.
 6. **Annotation du bureau.** Refaire 4 et 5 en annotation du bureau. Attendu : même effet (l'avis n'y est pas montré ;

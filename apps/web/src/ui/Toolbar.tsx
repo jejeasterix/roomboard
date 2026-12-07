@@ -328,7 +328,7 @@ function MagnetRow(props: { view: Accessor<ToolbarView>; host: ToolbarHost }): J
 }
 
 /** OJ85 (déc. 7, 10, 11) : textes de la rangée Gomme (mots de tous les jours). */
-export const ERASER_ROW_LABELS = Object.freeze({ part: "Gommer une partie", whole: "Gommer l'objet entier", clear: "Effacer toute la page" });
+export const ERASER_ROW_LABELS = Object.freeze({ part: "Gommer une partie", whole: "Gommer en entier", clear: "Effacer toute la page" });
 
 /** OJ85 (déc. 7, 8, 10) : rangée Gomme, gomme active : partie ou objet entier (un seul enfoncé), puis Effacer toute la page
  *  (grisé sur une page vide). Cibles de 48 px au moins (`rb.css`). */

@@ -106,7 +106,7 @@ function settle(p: Promise<void> | undefined): void {
 export const PAGE_CLEARED_TEXT = "Page effacée.";
 export const PAGE_CLEARED_UNDO = "Annuler";
 /** OJ85 (déc. 9) : avis de Maj+E. */
-export const ERASER_MODE_TEXT = Object.freeze({ part: "Gomme : partie", whole: "Gomme : objet entier" });
+export const ERASER_MODE_TEXT = Object.freeze({ part: "Gomme : une partie", whole: "Gomme : en entier" });
 
 /** OJ85 (déc. 4) : choisit la gomme et son mode. */
 const eraserMode = (whole: boolean) => (t: HostTargets): void => {

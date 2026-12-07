@@ -139,7 +139,7 @@ export const SHORTCUTS: readonly Shortcut[] = Object.freeze([
   s("ephemeral-pen", "Outils", "Stylo éphémère", "P, puis Tab vers le panneau"),
   s("palm-eraser", "Outils", "Gomme automatique à la paume", "Ctrl+Maj+H"),
   // OJ85 (déc. 9) : rangée Gomme ; Maj+E lue par `eraserModeKey`, Ctrl+Maj+X par `appShortcut` (App).
-  s("eraser-switch", "Outils", "Gomme : partie ou objet entier", "Maj+E"),
+  s("eraser-switch", "Outils", "Gomme : une partie ou en entier", "Maj+E"),
   s("page-clear", "Outils", "Effacer toute la page", "Ctrl+Maj+X"),
   s("present", "Présenter", "Présenter", "Ctrl+Maj+Entrée, F5 dans l'application"),
   s("present-next", "Présenter", "Page suivante", "→, ↓, Espace, Pg suiv"),

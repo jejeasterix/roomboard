@@ -727,11 +727,11 @@ describe("Toolbar — rangée Formes (OG33 lot 2b)", () => {
 
 describe("Toolbar — rangée Gomme (OJ85, déc. 7, 8, 10)", () => {
   const row = (c: HTMLElement) => [...c.querySelectorAll("[data-eraser-row] button")].map((b) => b.getAttribute("aria-label"));
-  it("gomme active : « Gommer une partie », « Gommer l'objet entier », « Effacer toute la page » ; autre outil : absente", () => {
+  it("gomme active : « Gommer une partie », « Gommer en entier », « Effacer toute la page » ; autre outil : absente", () => {
     const { container, setV, host } = setup();
     expect(row(container)).toEqual([]);
     setV({ ...VIEW, tool: "eraser", elementCount: 3 });
-    expect(row(container)).toEqual(["Gommer une partie", "Gommer l'objet entier", "Effacer toute la page"]);
+    expect(row(container)).toEqual(["Gommer une partie", "Gommer en entier", "Effacer toute la page"]);
     const part = container.querySelector<HTMLButtonElement>('[data-eraser-mode="part"]')!;
     const whole = container.querySelector<HTMLButtonElement>('[data-eraser-mode="whole"]')!;
     expect([part.getAttribute("aria-pressed"), whole.getAttribute("aria-pressed")]).toEqual(["true", "false"]);

@@ -149,7 +149,7 @@ try {
     check((await page.locator('[data-section="releve-touchers"] [data-toucher]').count()) === 0, "S3 : Vider le relevé le vide");
     await clickItem(page, "settings");
 
-    // S4 — gomme « objet entier » (déc. 4, 5, 7) : un trait et un rectangle, la gomme, « Gommer l'objet entier », un passage.
+    // S4 — gomme « objet entier » (déc. 4, 5, 7) : un trait et un rectangle, la gomme, « Gommer en entier », un passage.
     await fresh();
     await page.keyboard.press("7");
     await mouseLine(450, 300, 1000, 300);
@@ -164,12 +164,12 @@ try {
     await page.keyboard.press("e");
     await page.waitForSelector(`${ROW} [data-eraser-mode="whole"]`, { timeout: 15000 });
     const labels = await page.$$eval(`${ROW} button`, (l) => l.map((b) => b.getAttribute("aria-label")));
-    check(JSON.stringify(labels) === JSON.stringify(["Gommer une partie", "Gommer l'objet entier", "Effacer toute la page"]), `S4 : rangée Gomme (${labels.join(", ")})`);
+    check(JSON.stringify(labels) === JSON.stringify(["Gommer une partie", "Gommer en entier", "Effacer toute la page"]), `S4 : rangée Gomme (${labels.join(", ")})`);
     const sizes = await page.$$eval(`${ROW} button`, (l) => l.map((b) => [b.getBoundingClientRect().width, b.getBoundingClientRect().height]));
     check(sizes.every(([w, h]) => w >= 48 && h >= 48), `S4 : cibles de 48 px au moins (${JSON.stringify(sizes)})`);
     await barShot("apres-barre-gomme-partie.png");
     await page.click(`${ROW} [data-eraser-mode="whole"]`);
-    check((await page.getAttribute(`${ROW} [data-eraser-mode="whole"]`, "aria-pressed")) === "true", "S4 : « Gommer l'objet entier » enfoncé");
+    check((await page.getAttribute(`${ROW} [data-eraser-mode="whole"]`, "aria-pressed")) === "true", "S4 : « Gommer en entier » enfoncé");
     await barShot("apres-barre-gomme-objet.png");
     await mouseLine(700, 250, 700, 480);
     await waitElements(1);
@@ -178,7 +178,7 @@ try {
     await waitElements(3);
     check(true, "S4 : Ctrl+Z rend le trait et le rectangle (une étape)");
     await page.keyboard.press("Shift+E");
-    check((await toastText()) === "Gomme : partie", "S4 : Maj+E, avis « Gomme : partie »");
+    check((await toastText()) === "Gomme : une partie", "S4 : Maj+E, avis « Gomme : une partie »");
     check((await page.getAttribute(`${ROW} [data-eraser-mode="part"]`, "aria-pressed")) === "true", "S4 : Maj+E revient à « Gommer une partie »");
     await mouseLine(700, 250, 700, 340);
     check((await elements()) === 4, "S4 : en partie, le trait est coupé en deux (4 éléments)");
