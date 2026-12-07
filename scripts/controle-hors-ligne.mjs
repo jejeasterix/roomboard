@@ -21,6 +21,7 @@ export const NON_FETCHED_HOSTS = new Map([
   ["www.xfa.org", "espaces de noms XFA comparés comme chaînes par pdf.js (C12), jamais chargés"],
   ["scripts.sil.org", "adresse de la licence SIL OFL citée dans les OFL.txt des polices livrées (OH1, D9), jamais chargée"],
   ["cdn.jsdelivr.net", "adresses par défaut de tesseract.js (Worker, cœur) citées dans son code ; jamais chargées : worker, cœur et langues sont donnés en chemins locaux explicites sous reconnaissance/ (OI77, D5) ; l'essai navigateur coupe toute requête hors de 127.0.0.1"],
+  ["web.dev", "adresse d'un guide (« cross-origin-isolation-guide ») citée dans un message d'avertissement d'onnxruntime-web (OJ83), jamais chargée"],
   ["openfontlicense.org", "adresse de la licence SIL OFL citée dans les OFL.txt des polices livrées (OH1, D9), jamais chargée"],
 ]);
 /** Hôtes de pages web que l'utilisateur peut cadrer (web-sites.ts : EMBEDDABLE, REFUSING, REWRITE), chargés seulement dans un cadre qu'il pose. */

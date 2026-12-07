@@ -466,3 +466,145 @@ describe("panneau de retouche (OJ9) : filtres, forme", () => {
     for (const row of container.querySelectorAll(".rb-imgedit-range")) expect(row.querySelector(".rb-icon, .rb-imgedit-gap")).not.toBeNull();
   });
 });
+
+describe("section Fond (OJ83, D9, D11-D15)", () => {
+  function fond(etat: "" | "calcul" | "pret" = "") {
+    const listeners = new Set<() => void>();
+    let e: string = etat;
+    let busy = etat === "calcul";
+    let msg: string | null = null;
+    const f = {
+      retirer: vi.fn(() => {
+        e = "calcul";
+        busy = true;
+        msg = "Je retire le fond…";
+        for (const l of listeners) l();
+      }),
+      peindre: vi.fn(),
+      arreter: vi.fn(() => {
+        e = "arret";
+        busy = false;
+        msg = "Arrêté. La photo n'a pas changé.";
+        for (const l of listeners) l();
+      }),
+      etat: () => e,
+      message: () => msg,
+      occupe: () => busy,
+      onChange: (cb: () => void) => (listeners.add(cb), () => void listeners.delete(cb)),
+    };
+    return f;
+  }
+  function brushEdit() {
+    const base = fakeEdit();
+    let mode: "idle" | "crop" | "pick" | "brush" = "idle";
+    let spec: { mode: string; taillePx: number } | null = null;
+    const edit = {
+      ...base,
+      /** Comme le moteur : un état publié (impulsion `tick`) à chaque changement de mode. */
+      notify: (): void => undefined,
+      mode: () => mode,
+      brush: vi.fn((b: { mode: "garder" | "retirer"; taillePx: number } | null, _onTrait?: (t: unknown) => void) => {
+        spec = b;
+        mode = b === null ? "idle" : "brush";
+        edit.notify();
+      }),
+      brushMove: vi.fn(() => mode === "brush"),
+      brushPress: vi.fn(() => mode === "brush"),
+      brushAbort: vi.fn(),
+      spec: () => spec,
+    };
+    return edit;
+  }
+  function monte(f = fond(), edit = brushEdit(), image: ImageData = { asset: A, w: 200, h: 150 }) {
+    const [img] = createSignal<ImageData | null>(image);
+    const [tick, setTick] = createSignal(0);
+    edit.notify = () => setTick((n) => n + 1);
+    const r = render(() => <ImagePanel image={img} version={() => 0} tick={tick} edit={edit} close={vi.fn()} fond={f} />);
+    const q = (sel: string) => r.container.querySelector<HTMLElement>(sel);
+    const key = (target: Element, k: string) => fireEvent.keyDown(target, { key: k });
+    return { ...r, f, edit, q, key, setTick };
+  }
+
+  it("le bouton « Retirer le fond » est en tête du panneau, en mots simples", () => {
+    const { q, container } = monte();
+    const sec = container.querySelectorAll("section")[0]!;
+    expect(sec.getAttribute("aria-label")).toBe("Fond");
+    expect(q('[data-image-action="remove-background"]')!.textContent).toContain("Retirer le fond");
+    expect(container.textContent).not.toMatch(/modèle|ONNX|masque|segmentation/i);
+  });
+  it("sans `fond` (anciens montages) : aucune section Fond", () => {
+    const { container } = setup();
+    expect(container.querySelector('[aria-label="Fond"]')).toBeNull();
+  });
+  it("toucher « Retirer le fond » lance le calcul ; l'attente montre un texte et « Arrêter », qui reçoit le focus", async () => {
+    const { q, f } = monte();
+    fireEvent.click(q('[data-image-action="remove-background"]')!);
+    expect(f.retirer).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(q('[data-image-action="remove-background-stop"]')).not.toBeNull());
+    expect(q('[role="status"]')!.textContent).toContain("Je retire le fond…");
+    expect(document.activeElement).toBe(q('[data-image-action="remove-background-stop"]'));
+  });
+  it("Échap dans le panneau pendant le calcul l'arrête ; hors calcul, Échap passe (le moteur la garde)", async () => {
+    const { q, f, key, container } = monte();
+    const ev = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    container.querySelector(".rb-imgedit")!.dispatchEvent(ev);
+    expect(ev.defaultPrevented).toBe(false);
+    fireEvent.click(q('[data-image-action="remove-background"]')!);
+    await vi.waitFor(() => expect(q('[data-image-action="remove-background-stop"]')).not.toBeNull());
+    key(q('[data-image-action="remove-background-stop"]')!, "Escape");
+    expect(f.arreter).toHaveBeenCalledTimes(1);
+  });
+  it("après un détourage : « Garder » et « Retirer » arment le pinceau avec la taille choisie ; G et R au clavier", async () => {
+    const { q, edit, key } = monte(fond("pret"), brushEdit(), { asset: A, w: 200, h: 150, sourceAsset: "cd".repeat(32) });
+    fireEvent.click(q('[data-image-action="brush-remove"]')!);
+    expect(edit.brush).toHaveBeenLastCalledWith({ mode: "retirer", taillePx: 40 }, expect.any(Function));
+    const size = q('[data-image-input="brush-size"]') as HTMLInputElement;
+    size.value = "80";
+    fireEvent.input(size);
+    expect(edit.brush).toHaveBeenLastCalledWith({ mode: "retirer", taillePx: 80 }, expect.any(Function));
+    key(q('[data-image-action="brush-keep"]')!, "g");
+    expect(edit.brush).toHaveBeenLastCalledWith({ mode: "garder", taillePx: 80 }, expect.any(Function));
+    key(q('[data-image-action="brush-keep"]')!, "r");
+    expect(edit.brush).toHaveBeenLastCalledWith({ mode: "retirer", taillePx: 80 }, expect.any(Function));
+  });
+  it("le trait rendu par le moteur part au contrôleur", () => {
+    const { q, edit, f } = monte(fond("pret"), brushEdit(), { asset: A, w: 200, h: 150, sourceAsset: "cd".repeat(32) });
+    fireEvent.click(q('[data-image-action="brush-keep"]')!);
+    const onTrait = edit.brush.mock.calls.at(-1)![1] as (t: unknown) => void;
+    onTrait({ mode: "garder", rayon: 3, points: [1, 2] });
+    expect(f.peindre).toHaveBeenCalledWith({ mode: "garder", rayon: 3, points: [1, 2] });
+  });
+  it("pinceau armé : flèches et P vont au pinceau ; hors pinceau, ces touches et G, R passent (tableau)", () => {
+    const { q, edit, container } = monte(fond("pret"), brushEdit(), { asset: A, w: 200, h: 150, sourceAsset: "cd".repeat(32) });
+    const panel = container.querySelector(".rb-imgedit")!;
+    const send = (k: string): boolean => {
+      const ev = new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true });
+      panel.dispatchEvent(ev);
+      return ev.defaultPrevented;
+    };
+    expect(send("ArrowRight")).toBe(false);
+    expect(send("p")).toBe(false);
+    fireEvent.click(q('[data-image-action="brush-remove"]')!);
+    expect(send("ArrowRight")).toBe(true);
+    expect(edit.brushMove).toHaveBeenLastCalledWith(1, 0);
+    expect(send("ArrowUp")).toBe(true);
+    expect(edit.brushMove).toHaveBeenLastCalledWith(0, -1);
+    expect(send("p")).toBe(true);
+    expect(edit.brushPress).toHaveBeenCalled();
+  });
+  it("sans détourage ni photo modifiée : pas de pinceau, G et R passent au tableau", () => {
+    const { q, container } = monte();
+    expect(q('[data-image-action="brush-keep"]')).toBeNull();
+    const ev = new KeyboardEvent("keydown", { key: "g", bubbles: true, cancelable: true });
+    container.querySelector(".rb-imgedit")!.dispatchEvent(ev);
+    expect(ev.defaultPrevented).toBe(false);
+  });
+  it("flèches sur la réglette ou sur une vignette de filtre : jamais au pinceau", () => {
+    const { q, edit } = monte(fond("pret"), brushEdit(), { asset: A, w: 200, h: 150, sourceAsset: "cd".repeat(32) });
+    fireEvent.click(q('[data-image-action="brush-remove"]')!);
+    edit.brushMove.mockClear();
+    fireEvent.keyDown(q('[data-image-input="brush-size"]')!, { key: "ArrowRight" });
+    fireEvent.keyDown(q('[data-image-filter="bw"]')!, { key: "ArrowRight" });
+    expect(edit.brushMove).not.toHaveBeenCalled();
+  });
+});

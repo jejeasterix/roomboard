@@ -243,6 +243,8 @@ async function start(): Promise<void> {
   // Pixels des images (C5, I18, DAI3) : un Worker par onglet, avec sa propre instance du module `formats`.
   // vocabulaire : chemin d'un fichier du code, jamais montré
   const spawnPixelWorker = (): WorkerLike => asWorkerLike(new Worker(new URL("./platform/pixel-worker.ts", import.meta.url), { type: "module" }));
+  // OJ83 (D3) : Worker du détourage, créé au premier « Retirer le fond » (moteur et modèle chargés par lui, à la demande).
+  const spawnDetourageWorker = (): WorkerLike => asWorkerLike(new Worker(new URL("./detourage/detourage-worker.ts", import.meta.url), { type: "module" }));
   // OJ9 : cuisson des réglages de pixels pour l'export (PNG et PDF), par un lanceur à part (Worker créé au premier travail,
   // arrêté après `PIXEL_IDLE_MS` d'inactivité) ; SVG : bitmap décodé par la page et transféré (le Worker n'a pas de DOM).
   const exportPixels = createPixelRunner(spawnPixelWorker);
@@ -259,7 +261,7 @@ async function start(): Promise<void> {
   let editBlock: (id: string) => void = () => undefined;
   const shared: SessionShared = {
     onWebEdit: (id) => editBlock(id),
-    container: stages, settings, parsed, support: detectSupport(), measure, fonts: fontLoader, coreVersion: core.version(), pdf, pixels: spawnPixelWorker, modelView,
+    container: stages, settings, parsed, support: detectSupport(), measure, fonts: fontLoader, coreVersion: core.version(), pdf, pixels: spawnPixelWorker, detourage: spawnDetourageWorker, modelView,
     // OI68 (D29) : gabarit des cadres du cœur de l'onglet.
     frameTemplate: () => frameTemplateFor(core),
     ...(ports === null ? {} : { mediaUrl: ports.assetUrl }),

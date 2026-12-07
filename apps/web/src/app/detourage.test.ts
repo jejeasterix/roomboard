@@ -1,0 +1,197 @@
+import { describe, expect, it, vi } from "vitest";
+import type { AssetRef, Change, Command, ElementView, ImageData } from "../core/api";
+import type { DetourageRunner, ImageSource, JobPinceau, ResultatPng } from "../detourage/lanceur";
+import type { PixelBakeJob } from "../platform/pixel-runner";
+import { createDetourage, MESSAGES, type DetourageDeps } from "./detourage";
+
+const A = "ab".repeat(32);
+const flush = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
+const bmp = () => ({ width: 4, height: 2, close: vi.fn() }) as unknown as ImageBitmap & { close: ReturnType<typeof vi.fn> };
+const resultat = (change = 5): ResultatPng => ({ png: new Blob([new Uint8Array([9])], { type: "image/png" }), bitmap: bmp(), change });
+
+/** Même monde que le test du pot (`image-fill.test.ts`) : une image « img », `run` écrit comme le cœur. */
+function world(image: Partial<ImageData> = {}, mime = "image/jpeg") {
+  let version = 1;
+  let img: ImageData = { asset: A, w: 4, h: 2, ...image };
+  const metas = new Map<string, AssetRef>([[A, { id: A, name: "photo.jpg", mime, size: 3 }]]);
+  const blobs = new Map<string, Blob>([[A, new Blob([new Uint8Array([1])], { type: mime })]]);
+  const writes: Command[] = [];
+  const doc: DetourageDeps["doc"] = {
+    element: (id) => (id === "img" ? ({ id, kind: "image", transform: [1, 0, 0, 1, 0, 0], image: img } as ElementView) : null),
+    asset: (id) => metas.get(id) ?? null,
+    version: () => version,
+  };
+  const run = (c: Command): Change | null => {
+    writes.push(c);
+    if (c.type === "Fill" && c.target.kind === "image") {
+      img = { asset: c.target.asset.id, w: img.w, h: img.h, sourceAsset: img.sourceAsset ?? img.asset };
+      metas.set(c.target.asset.id, c.target.asset);
+    }
+    version++;
+    return { pages: ["p"], ids: ["img"], removed: [], full: false, version };
+  };
+  let n = 0;
+  const put = vi.fn(async (b: Blob): Promise<string> => {
+    const id = String(++n).repeat(64);
+    blobs.set(id, b);
+    return id;
+  });
+  const calls: { kind: "detourer" | "peindre"; source?: ImageSource; job?: JobPinceau; ok: (r: ResultatPng) => void; ko: (e: Error) => void; etape?: (e: "chargement" | "calcul") => void }[] = [];
+  const runner: DetourageRunner = {
+    detourer: vi.fn((source: ImageSource, _sortie: string, o: { onEtape(e: "chargement" | "calcul"): void }) => new Promise<ResultatPng>((ok, ko) => calls.push({ kind: "detourer", source, ok, ko, etape: o.onEtape }))),
+    peindre: vi.fn((job: JobPinceau) => new Promise<ResultatPng>((ok, ko) => calls.push({ kind: "peindre", job, ok, ko }))),
+    arreter: vi.fn(() => {
+      const c = calls.at(-1);
+      c?.ko(new DOMException("x", "AbortError"));
+    }),
+    dispose: vi.fn(),
+  };
+  const bakes: PixelBakeJob[] = [];
+  const bake = { bake: vi.fn(async (_slot: string, job: PixelBakeJob) => (bakes.push(job), new Blob([new Uint8Array([4])], { type: "image/png" }))) };
+  const images = { adopt: vi.fn() };
+  const spawn = vi.fn(() => runner);
+  const deps: DetourageDeps = { doc, assets: { put, get: (id) => blobs.get(id) }, images, runner: spawn, bake, onState: vi.fn() };
+  return { deps, run, writes, calls, put, images, spawn, bakes, runner, foreign: () => void version++, image: () => img };
+}
+
+describe("contrôleur du détourage (OJ83, D2, D9, D10)", () => {
+  it("aucun Worker tant qu'on ne demande rien", () => {
+    const w = world();
+    createDetourage(w.deps);
+    expect(w.spawn).not.toHaveBeenCalled();
+  });
+  it("retirer le fond : étapes, PNG au magasin, une écriture Fill (couleur null), bitmap adopté, original en sourceAsset", async () => {
+    const w = world();
+    const d = createDetourage(w.deps);
+    const p = d.retirerFond("img", "p", w.run);
+    await flush();
+    expect(d.etat()).toBe("chargement");
+    w.calls[0]!.etape!("chargement");
+    w.calls[0]!.etape!("calcul");
+    expect(d.etat()).toBe("calcul");
+    expect(d.message()).toBe(MESSAGES.calcul);
+    expect(w.calls[0]!.source!.cle).toBe(A);
+    const r = resultat();
+    w.calls[0]!.ok(r);
+    await p;
+    expect(w.writes).toHaveLength(1);
+    expect(w.writes[0]).toMatchObject({ type: "Fill", page: "p", color: null, target: { kind: "image", id: "img", asset: { mime: "image/png", name: "photo.png" } } });
+    expect(w.images.adopt).toHaveBeenCalledWith("1".repeat(64), r.bitmap);
+    expect(w.image().sourceAsset).toBe(A);
+    expect(d.etat()).toBe("pret");
+    expect(d.message()).toBe(MESSAGES.pret);
+  });
+  it("réglages de pixels présents : la base est cuite d'abord (luminosité, contraste, couleur transparente ; jamais les effets)", async () => {
+    const w = world({ brightness: 20, effects: { filter: "bw" } });
+    const d = createDetourage(w.deps);
+    const p = d.retirerFond("img", "p", w.run);
+    await flush();
+    expect(w.bakes).toHaveLength(1);
+    expect(w.bakes[0]).toMatchObject({ brightness: 20, size: [4, 2] });
+    expect(w.bakes[0]!.effects).toBeUndefined();
+    expect(w.calls[0]!.source!.cle).not.toBe(A);
+    w.calls[0]!.ok(resultat());
+    await p;
+    expect(w.writes).toHaveLength(1);
+  });
+  it("document changé pendant le calcul : rien n'est écrit, bitmap fermé, état abandon", async () => {
+    const w = world();
+    const d = createDetourage(w.deps);
+    const p = d.retirerFond("img", "p", w.run);
+    await flush();
+    w.foreign();
+    const r = resultat();
+    w.calls[0]!.ok(r);
+    await p;
+    expect(w.writes).toHaveLength(0);
+    expect(r.bitmap.close).toHaveBeenCalled();
+    expect(d.etat()).toBe("abandon");
+  });
+  it("Arrêter : aucun écrit, état arret, message rassurant", async () => {
+    const w = world();
+    const d = createDetourage(w.deps);
+    const p = d.retirerFond("img", "p", w.run);
+    await flush();
+    d.arreter();
+    await p;
+    expect(w.runner.arreter).toHaveBeenCalled();
+    expect(w.writes).toHaveLength(0);
+    expect(d.etat()).toBe("arret");
+    expect(d.message()).toBe(MESSAGES.arret);
+  });
+  it("dessin vectoriel (SVG) refusé sans calcul", async () => {
+    const w = world({}, "image/svg+xml");
+    const d = createDetourage(w.deps);
+    await d.retirerFond("img", "p", w.run);
+    expect(w.calls).toHaveLength(0);
+    expect(d.etat()).toBe("refus");
+    expect(d.message()).toBe(MESSAGES.svg);
+  });
+  it("aucun fond trouvé (change 0) : aucune étape", async () => {
+    const w = world();
+    const d = createDetourage(w.deps);
+    const p = d.retirerFond("img", "p", w.run);
+    await flush();
+    w.calls[0]!.ok(resultat(0));
+    await p;
+    expect(w.writes).toHaveLength(0);
+    expect(d.message()).toBe(MESSAGES.rien);
+  });
+  it("échec du calcul : message simple, aucune étape", async () => {
+    const w = world();
+    const d = createDetourage(w.deps);
+    const p = d.retirerFond("img", "p", w.run);
+    await flush();
+    w.calls[0]!.ko(new Error("boum"));
+    await p;
+    expect(w.writes).toHaveLength(0);
+    expect(d.etat()).toBe("echec");
+    expect(d.message()).toBe(MESSAGES.echec);
+  });
+  it("pinceau après un détourage : cible = clé du résultat gardé, base = pixels d'avant ; une étape par trait", async () => {
+    const w = world();
+    const d = createDetourage(w.deps);
+    const p = d.retirerFond("img", "p", w.run);
+    await flush();
+    w.calls[0]!.ok(resultat());
+    await p;
+    const sortie = (w.runner.detourer as ReturnType<typeof vi.fn>).mock.calls[0]![1] as string;
+    const q = d.peindre("img", "p", { mode: "garder", rayon: 3, points: [1, 1] }, w.run);
+    await flush();
+    const job = w.calls[1]!.job!;
+    expect(job.cible.cle).toBe(sortie);
+    expect(job.base?.cle).toBe(A);
+    expect(job.trait.mode).toBe("garder");
+    w.calls[1]!.ok(resultat(3));
+    await q;
+    expect(w.writes).toHaveLength(2);
+    expect(w.image().sourceAsset).toBe(A);
+  });
+  it("pinceau hors séance (fichier rouvert) : base = sourceAsset", async () => {
+    const S = "cd".repeat(32);
+    const w = world({ sourceAsset: S });
+    const d = createDetourage(w.deps);
+    const q = d.peindre("img", "p", { mode: "garder", rayon: 3, points: [1, 1] }, w.run);
+    await flush();
+    expect(w.calls[0]!.job!.base).toBeNull(); // blob de sourceAsset absent du magasin de ce faux : pas de base
+    w.calls[0]!.ok(resultat(0));
+    await q;
+    expect(w.writes).toHaveLength(0); // aucun pixel changé : aucune étape
+  });
+  it("traits rapprochés : mis en file, joués dans l'ordre, chacun sur le résultat du précédent", async () => {
+    const w = world();
+    const d = createDetourage(w.deps);
+    const a = d.peindre("img", "p", { mode: "retirer", rayon: 3, points: [1, 1] }, w.run);
+    const b = d.peindre("img", "p", { mode: "retirer", rayon: 3, points: [2, 1] }, w.run);
+    await flush();
+    expect(w.calls).toHaveLength(1);
+    w.calls[0]!.ok(resultat(2));
+    await a;
+    await flush();
+    expect(w.calls).toHaveLength(2);
+    expect(w.calls[1]!.job!.cible.cle).not.toBe(A);
+    w.calls[1]!.ok(resultat(2));
+    await b;
+    expect(w.writes).toHaveLength(2);
+  });
+});

@@ -9,6 +9,7 @@ import type { ImageData, ImageEffects, ImageFilter, ImageParams } from "../core/
 import { applyColorEffects } from "../core/image-effects";
 import { clean, flipShown, paramsOf, turnShown } from "../core/image-params";
 import type { ImageEdit } from "../engine/tools/image-edit";
+import type { Trait } from "../detourage/pixels";
 import { Icon, IconButton, LabelButton } from "./IconButton";
 import { panelKeyDown } from "./panel-keys";
 import { OPEN_COLOR } from "./open-color";
@@ -91,6 +92,21 @@ export function pixelParams(d: PixelDraft): ImageParams {
   });
 }
 
+/** OJ83 (D9) : taille du pinceau par défaut, bornes de la réglette (diamètre en px d'écran). */
+export const BRUSH_SIZE = { min: 10, max: 120, step: 2, initial: 40 } as const;
+
+/** OJ83 : le détourage vu par le panneau (contrôleur d'onglet lié à l'image et à sa page par `App.tsx`). */
+export interface FondPanel {
+  retirer(): void;
+  peindre(t: Trait): void;
+  arreter(): void;
+  /** État du contrôleur (`EtatDetourage`) ; "" : rien fait. */
+  etat(): string;
+  message(): string | null;
+  occupe(): boolean;
+  onChange(cb: () => void): () => void;
+}
+
 export interface ImagePanelProps {
   /** Image du document, relue à chaque état (réactive) ; null : image disparue. */
   readonly image: Accessor<ImageData | null>;
@@ -100,6 +116,8 @@ export interface ImagePanelProps {
   readonly tick: Accessor<unknown>;
   readonly edit: ImageEdit;
   close(): void;
+  /** OJ83 : section « Fond » (retirer le fond, pinceau) ; absent : pas de section. */
+  readonly fond?: FondPanel;
   /** Joué une fois au montage : `crop` ouvre le rognage, `background` arme la pipette en mode « Depuis le point touché ». */
   readonly start?: "crop" | "background";
 }
@@ -218,20 +236,115 @@ export function ImagePanel(props: ImagePanelProps): JSX.Element {
   /** Curseur d'un réglage : icône (Réglages seulement), libellé, valeur lue ; curseur de la Transparence du panneau d'options. */
   const range = (key: "brightness" | "contrast" | "tolerance" | "soft", label: string, icon: string | null, min: number): JSX.Element =>
     fxRange(key, label, icon, min, 100, 1, () => draft()[key], (v) => setPixels({ ...draft(), [key]: v }));
-  // OG34 : raccourcis du panneau (focus dedans) ; Échap reste celui du moteur (rognage, pipette).
+  // OJ83 (D7, D9, D12) : détourage et pinceau. `fondTick` relit l'état du contrôleur à chaque changement.
+  const [fondTick, setFondTick] = createSignal(0);
+  onMount(() => {
+    const off = props.fond?.onChange(() => setFondTick((n) => n + 1));
+    if (off !== undefined) onCleanup(off);
+  });
+  const fondEtat = createMemo(() => (fondTick(), props.fond?.etat() ?? ""));
+  const occupe = createMemo(() => (fondTick(), props.fond?.occupe() === true));
+  const fondMessage = createMemo(() => (fondTick(), props.fond?.message() ?? null));
+  const [brushChoice, setBrushChoice] = createSignal<Trait["mode"] | null>(null);
+  const [brushSize, setBrushSize] = createSignal<number>(BRUSH_SIZE.initial);
+  /** Pinceau proposé : sur une photo déjà retouchée (son original est gardé, par exemple après un détourage), ou quand
+   *  le calcul fini invite à corriger (« rien trouvé », échec) ; jamais pendant un calcul. */
+  const pinceauOffert = createMemo(() => props.fond !== undefined && !occupe() && (props.image()?.sourceAsset !== undefined || fondEtat() === "pret" || fondEtat() === "echec"));
+  /** Mode du pinceau montré : seulement s'il est vraiment armé dans le moteur (Échap le désarme). */
+  const brushOn = (): Trait["mode"] | null => (mode() === "brush" ? brushChoice() : null);
+  const arm = (m: Trait["mode"] | null, size = brushSize()): void => {
+    setBrushChoice(m);
+    props.edit.brush?.(m === null ? null : { mode: m, taillePx: size }, (t) => props.fond?.peindre(t));
+  };
+  const toggleBrush = (m: Trait["mode"]): boolean => {
+    if (!pinceauOffert()) return false;
+    arm(brushOn() === m ? null : m);
+    return true;
+  };
+  let stopButton: HTMLButtonElement | undefined;
+  let removeButton: HTMLButtonElement | undefined;
+  // Focus : « Arrêter » pendant le calcul (Échap, Entrée l'atteignent) ; rendu à « Retirer le fond » s'il était sur « Arrêter ».
+  createEffect(
+    on(occupe, (busy, was) => {
+      if (busy) queueMicrotask(() => stopButton?.focus());
+      else if (was === true && (document.activeElement === null || document.activeElement === document.body)) removeButton?.focus();
+    }),
+  );
+  // OG34 : raccourcis du panneau (focus dedans) ; Échap reste celui du moteur (rognage, pipette), sauf pendant un calcul
+  // du fond (OJ83 : il l'arrête). G, R, P : seulement quand le pinceau a un sens ; sinon la touche passe (tableau).
   const onKeyDown = panelKeyDown({
     i: () => (mode() === "pick" ? disarm() : pipette()),
     "mod+enter": () => (mode() === "crop" ? void props.edit.finishCrop(true) : apply()),
+    escape: () => (occupe() ? (props.fond?.arreter(), true) : false),
+    g: () => toggleBrush("garder"),
+    r: () => toggleBrush("retirer"),
+    p: () => (brushOn() !== null ? (props.edit.brushPress?.() ?? false) : false),
   });
+  /** OJ83 (D12) : flèches = curseur du pinceau, hors réglette, liste et vignettes (qui gardent leurs flèches). */
+  const ARROWS: Readonly<Record<string, readonly [number, number]>> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+  const panelKeys = (e: KeyboardEvent): void => {
+    const d = ARROWS[e.key];
+    if (d !== undefined && brushOn() !== null && !e.defaultPrevented && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+      const t = e.target;
+      const own = t instanceof HTMLInputElement || t instanceof HTMLSelectElement || (t instanceof HTMLElement && t.hasAttribute("data-image-filter"));
+      if (!own && props.edit.brushMove?.(d[0], d[1]) === true) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+    }
+    onKeyDown(e);
+  };
   const geo = (action: string, label: string, icon: string, next: (p: ImageParams) => ImageParams): JSX.Element => (
     <IconButton icon={icon} label={label} attrs={{ "data-image-action": action, class: "rb-opt-btn" }} onPress={() => geometry(next)} />
   );
   return (
-    <div id="image-retouche" class="rb-imgedit" role="group" aria-label="Retouche de l'image" onKeyDown={onKeyDown}>
+    <div id="image-retouche" class="rb-imgedit" role="group" aria-label="Retouche de l'image" onKeyDown={panelKeys}>
       <div class="rb-imgedit-head">
         <h2>Retouche de l'image</h2>
         <IconButton icon="close" label="Fermer" attrs={{ "data-image-action": "close", class: "rb-opt-btn" }} onPress={() => props.close()} />
       </div>
+      <Show when={props.fond}>
+        {(f) => (
+          <section class="rb-imgedit-sec rb-imgedit-fond" aria-label="Fond" data-fond={fondEtat()}>
+            <h3 class="rb-imgedit-h">Fond</h3>
+            <Show
+              when={occupe()}
+              fallback={
+                <button ref={removeButton} type="button" class="rb-opt-wide" data-image-action="remove-background" onClick={() => {
+                  arm(null);
+                  f().retirer();
+                }}>
+                  <Icon name="wand-sparkles" />
+                  <span class="rb-opt-wide-label">Retirer le fond</span>
+                </button>
+              }
+            >
+              <button ref={stopButton} type="button" class="rb-opt-wide" data-image-action="remove-background-stop" aria-keyshortcuts="Escape" onClick={() => f().arreter()}>
+                <Icon name="square" />
+                <span class="rb-opt-wide-label">Arrêter</span>
+              </button>
+            </Show>
+            <Show when={occupe()}>
+              <div class="rb-imgedit-attente" aria-hidden="true">
+                <span class="rb-imgedit-barre" />
+              </div>
+            </Show>
+            <p class="rb-imgedit-note" role="status" aria-live="polite" data-empty={fondMessage() === null ? "" : undefined}>{fondMessage() ?? ""}</p>
+            <Show when={pinceauOffert()}>
+              <p class="rb-imgedit-sub">Corriger au pinceau</p>
+              <div class="rb-imgedit-brush" role="group" aria-label="Corriger au pinceau">
+                <LabelButton icon="brush" label="Garder" look="toggle" keys="G" pressed={brushOn() === "garder"} attrs={{ "data-image-action": "brush-keep" }} onPress={() => toggleBrush("garder")} />
+                <LabelButton icon="eraser" label="Retirer" look="toggle" keys="R" pressed={brushOn() === "retirer"} attrs={{ "data-image-action": "brush-remove" }} onPress={() => toggleBrush("retirer")} />
+              </div>
+              {fxRange("brush-size", "Taille du pinceau", null, BRUSH_SIZE.min, BRUSH_SIZE.max, BRUSH_SIZE.step, brushSize, (v) => {
+                setBrushSize(v);
+                if (brushOn() !== null) arm(brushOn(), v);
+              })}
+            </Show>
+          </section>
+        )}
+      </Show>
       <section class="rb-imgedit-sec" aria-label="Géométrie">
         <h3 class="rb-imgedit-h">Géométrie</h3>
         <Show

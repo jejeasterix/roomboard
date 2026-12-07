@@ -12,7 +12,8 @@ import { screenToWorld } from "../camera";
 import type { InputSample } from "../input/sampler";
 import type { ImagePreview } from "../render/renderer";
 import { HANDLE_GRAB_PX, hitHandle, type HandleId } from "./handles";
-import { NO_LIVE, type GestureTool, type ToolContext } from "./tool";
+import { NO_LIVE, type GestureTool, type LivePart, type ToolContext } from "./tool";
+import type { Trait } from "../../detourage/pixels";
 
 export interface ImageEdit {
   readonly id: string;
@@ -33,11 +34,23 @@ export interface ImageEdit {
   restore(): boolean;
   /** Image réduite (carré de `size` px, recadrée au centre) pour les vignettes de filtre ; null tant que le bitmap n'est pas prêt. */
   thumbnail?(size: number): globalThis.ImageData | null;
-  mode(): "idle" | "crop" | "pick";
+  mode(): "idle" | "crop" | "pick" | "brush";
+  /** OJ83 (D7) : arme le pinceau du fond (null : désarmé) ; chaque trait fini part par `onTrait`, en pixels de la photo.
+   *  Facultatif ici (les faux des essais du panneau d'avant OJ83 ne l'ont pas) ; toujours présent dans la séance. */
+  brush?(b: BrushSpec | null, onTrait?: (t: Trait) => void): void;
+  /** OJ83 (D12) : flèches, curseur du pinceau déplacé de (dx, dy) pas d'écran ; faux hors pinceau. */
+  brushMove?(dx: number, dy: number): boolean;
+  /** OJ83 (D12) : P, pose le pinceau au curseur, ou le lève (le trait part) ; faux hors pinceau. */
+  brushPress?(): boolean;
   /** Vrai si l'écriture de la version `v` vient d'une retouche géométrique de cette séance (I27, I31). */
   keepsDraft(v: number): boolean;
   close(): void;
 }
+
+/** OJ83 (D7) : pinceau du fond ; taille = diamètre en pixels d'écran. */
+export interface BrushSpec { readonly mode: Trait["mode"]; readonly taillePx: number }
+/** Pas du curseur clavier du pinceau, en pixels d'écran (D12). */
+export const BRUSH_STEP_PX = 12;
 
 export interface PickedPoint { readonly color: string; readonly x: number; readonly y: number }
 
@@ -57,6 +70,11 @@ export interface ImageEditSession extends ImageEdit {
   readonly gesture: GestureTool;
   /** Échap pendant un mode : en sort sans écrire. */
   cancelMode(): void;
+  brush(b: BrushSpec | null, onTrait?: (t: Trait) => void): void;
+  brushMove(dx: number, dy: number): boolean;
+  brushPress(): boolean;
+  /** OJ83 : abandonne le trait en cours sans rien rendre, le pinceau reste armé (Ctrl+Z, Ctrl+Y). */
+  brushAbort(): void;
   /** Le document a changé (version `v`) : si l'écriture n'est pas une retouche géométrique de la séance, le brouillon est jeté (I31). */
   changed(v: number): void;
 }
@@ -95,6 +113,10 @@ export function createImageEdit(deps: ImageEditDeps): ImageEditSession {
   let writing = false;
   let open = true;
   const own = new Set<number>();
+  // OJ83 (D7, D12) : pinceau armé, trait en cours (monde, puis pixels de la photo) et curseur clavier (monde).
+  let brush: { readonly spec: BrushSpec; readonly onTrait: (t: Trait) => void } | null = null;
+  let stroke: { world: number[]; source: number[]; readonly keyboard: boolean } | null = null;
+  let cursor: [number, number] | null = null;
 
   const current = (): ImageElement | null => {
     const el = ctx.doc.element(id);
@@ -137,10 +159,59 @@ export function createImageEdit(deps: ImageEditDeps): ImageEditSession {
     return k > 0 ? HANDLE_GRAB_PX / k : HANDLE_GRAB_PX;
   };
 
+  /** Pixel source sous le point monde ; `clamp` : ramené dans l'image. */
+  const sourceAt = (wx: number, wy: number, clamp: boolean): [number, number] | null => {
+    const el = current();
+    return el === null ? null : sourcePixelAt(el.transform, el.image, wx, wy, clamp);
+  };
+  /** Rayon du pinceau : en unités monde (aperçu) et en pixels de la photo (trait). */
+  const radius = (): { world: number; source: number } => {
+    const el = current();
+    const zoom = ctx.camera().zoom;
+    const half = (brush?.spec.taillePx ?? 0) / 2;
+    const k = el === null ? zoom : screenScale(zoom, el.transform);
+    return { world: half / zoom, source: k > 0 ? half / k : half };
+  };
+  const addPoint = (wx: number, wy: number): void => {
+    if (stroke === null) return;
+    const px = sourceAt(wx, wy, true);
+    if (px === null) return;
+    stroke.world.push(wx, wy);
+    stroke.source.push(px[0], px[1]);
+  };
+  /** Trait fini : rendu à l'appelant ; `send` faux : abandonné. */
+  function endStroke(send: boolean): void {
+    const st = stroke;
+    stroke = null;
+    if (send && st !== null && brush !== null && st.source.length >= 2) brush.onTrait({ mode: brush.spec.mode, rayon: radius().source, points: st.source });
+    ctx.requestFrame?.();
+  }
+  /** Centre de l'image affichée, en monde : départ du curseur clavier. */
+  const centre = (): [number, number] | null => {
+    const el = current();
+    if (el === null) return null;
+    const [bw, bh] = displaySize(el.image);
+    return applyMatrix(el.transform, bw / 2, bh / 2);
+  };
+  const brushLive = (): LivePart => {
+    const r = radius().world;
+    const path = stroke !== null ? stroke.world : cursor !== null ? [...cursor] : null;
+    return path === null || path.length === 0 ? NO_LIVE : { strokes: [], erasers: [{ path: new Float32Array(path), radius: r, mode: "partial" }], hidden: NO_LIVE.hidden };
+  };
+
   const gesture: GestureTool = {
     begin(_pointerId, samples) {
       const s = samples[0];
       if (s === undefined) return;
+      if (brush !== null) {
+        const [wx, wy] = screenToWorld(ctx.camera(), s.x, s.y);
+        // Un appui hors de l'image n'ouvre aucun trait (D7).
+        if (sourceAt(wx, wy, false) === null) return;
+        stroke = { world: [], source: [], keyboard: false };
+        addPoint(wx, wy);
+        ctx.requestFrame?.();
+        return;
+      }
       if (picking !== null) {
         const el = current();
         if (el === null) return;
@@ -163,6 +234,11 @@ export function createImageEdit(deps: ImageEditDeps): ImageEditSession {
       else if (p[0] >= f.x0 && p[0] <= f.x1 && p[1] >= f.y0 && p[1] <= f.y1) drag = { handle: "move", start: p, from: f };
     },
     extend(_pointerId, samples) {
+      if (stroke !== null && !stroke.keyboard) {
+        for (const p of samples) addPoint(...screenToWorld(ctx.camera(), p.x, p.y));
+        ctx.requestFrame?.();
+        return;
+      }
       const s = samples[samples.length - 1];
       if (drag === null || crop === null || s === undefined) return;
       const p = local(s, crop.matrix);
@@ -172,11 +248,12 @@ export function createImageEdit(deps: ImageEditDeps): ImageEditSession {
       refresh();
     },
     frame() {},
-    close() {
+    close(_pointerId, how) {
       drag = null;
+      if (stroke !== null && !stroke.keyboard) endStroke(how === "end");
     },
-    live: () => NO_LIVE,
-    active: () => drag !== null,
+    live: () => (brush !== null ? brushLive() : NO_LIVE),
+    active: () => drag !== null || (stroke !== null && !stroke.keyboard),
   };
 
   const session: ImageEditSession = {
@@ -195,6 +272,7 @@ export function createImageEdit(deps: ImageEditDeps): ImageEditSession {
         return Promise.resolve(null);
       }
       if (crop !== null || current() === null) return Promise.resolve(null);
+      if (brush !== null) session.brush(null);
       const armed = new Promise<PickedPoint | null>((resolve) => (picking = resolve));
       ctx.stateChanged?.();
       return armed;
@@ -203,6 +281,7 @@ export function createImageEdit(deps: ImageEditDeps): ImageEditSession {
       const el = current();
       if (el === null || crop !== null) return;
       disarm();
+      if (brush !== null) session.brush(null);
       const geom = uncropped(paramsOf(el.image));
       const full: ImageData = { asset: el.image.asset, w: el.image.w, h: el.image.h, ...geom };
       crop = { full, matrix: placeAfter(el.transform, el.image, geom), frame: frameOf(full, cropOf(el.image)) };
@@ -246,7 +325,45 @@ export function createImageEdit(deps: ImageEditDeps): ImageEditSession {
       const el = current();
       return el === null ? null : (deps.thumbnail?.(el.image.asset, size) ?? null);
     },
-    mode: () => (crop !== null ? "crop" : picking !== null ? "pick" : "idle"),
+    mode: () => (crop !== null ? "crop" : picking !== null ? "pick" : brush !== null ? "brush" : "idle"),
+    brush(b, onTrait) {
+      endStroke(false);
+      cursor = null;
+      if (b === null || onTrait === undefined) brush = null;
+      else {
+        if (crop !== null) session.finishCrop(false);
+        disarm();
+        brush = { spec: b, onTrait };
+      }
+      ctx.stateChanged?.();
+      ctx.requestFrame?.();
+    },
+    brushMove(dx, dy) {
+      if (brush === null) return false;
+      const c = cursor ?? centre();
+      if (c === null) return false;
+      const k = BRUSH_STEP_PX / ctx.camera().zoom;
+      cursor = [c[0] + dx * k, c[1] + dy * k];
+      if (stroke?.keyboard === true) addPoint(...cursor);
+      ctx.requestFrame?.();
+      return true;
+    },
+    brushPress() {
+      if (brush === null) return false;
+      if (stroke?.keyboard === true) {
+        endStroke(true);
+        return true;
+      }
+      cursor ??= centre();
+      if (cursor === null) return false;
+      stroke = { world: [], source: [], keyboard: true };
+      addPoint(...cursor);
+      ctx.requestFrame?.();
+      return true;
+    },
+    brushAbort() {
+      endStroke(false);
+    },
     keepsDraft: (v) => writing || own.has(v),
     changed(v) {
       if (!open || writing || own.has(v)) return;
@@ -255,6 +372,7 @@ export function createImageEdit(deps: ImageEditDeps): ImageEditSession {
     },
     cancelMode() {
       if (crop !== null) session.finishCrop(false);
+      else if (brush !== null) session.brush(null);
       else disarm();
     },
     close() {
@@ -263,6 +381,9 @@ export function createImageEdit(deps: ImageEditDeps): ImageEditSession {
       disarm();
       crop = null;
       drag = null;
+      brush = null;
+      stroke = null;
+      cursor = null;
       pixelDraft = null;
       deps.setPreview(null);
       ctx.requestFrame?.();

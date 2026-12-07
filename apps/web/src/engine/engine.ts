@@ -2018,7 +2018,9 @@ export function createEngine(deps: EngineDeps): Engine {
     // OH71 : la poignée d'origine et le curseur du Point ne se peignent qu'avec l'outil Point.
     // OH48 (R4) : le curseur et l'aperçu de l'outil Maths ne se peignent qu'avec une de ses sortes.
     const shown = toolList.filter((t) => (t !== pointTool || tool === "point") && (t !== mathsTool || isMathsTool(tool)));
-    const all = solidPinch === null ? shown : [...shown, pinchPreview];
+    const withSolid = solidPinch === null ? shown : [...shown, pinchPreview];
+    // OJ83 (D7) : le trait du pinceau du fond (et son curseur clavier) se peint pendant le mode pinceau.
+    const all = imageEdit !== null && imageEdit.mode() === "brush" ? [...withSolid, imageEdit.gesture] : withSolid;
     return lineEditor === null ? all : [...all.filter((t) => t !== selectTool), lineEditor];
   }
 
@@ -2835,7 +2837,9 @@ export function createEngine(deps: EngineDeps): Engine {
           return true;
         }
         if (action === "undo" || action === "redo") {
-          imageEdit.cancelMode();
+          // OJ83 : en mode pinceau, seul le trait en cours est abandonné ; le pinceau reste armé.
+          if (imageEdit.mode() === "brush") imageEdit.brushAbort();
+          else imageEdit.cancelMode();
           history(action);
           return true;
         }
