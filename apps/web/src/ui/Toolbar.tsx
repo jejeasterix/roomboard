@@ -340,7 +340,7 @@ function EraserRow(props: { view: Accessor<ToolbarView>; host: ToolbarHost }): J
       <span class="rb-eraser-row" data-eraser-row>
         <IconButton icon="eraser" label={ERASER_ROW_LABELS.part} pressed={!whole()} shortcut={buttonShortcut("eraser-switch")} attrs={{ "data-eraser-mode": "part" }} onPress={() => props.host.runAction("eraser-part")} />
         <IconButton icon="square-x" label={ERASER_ROW_LABELS.whole} pressed={whole()} shortcut={buttonShortcut("eraser-switch")} attrs={{ "data-eraser-mode": "whole" }} onPress={() => props.host.runAction("eraser-whole")} />
-        <IconButton icon="trash-2" label={ERASER_ROW_LABELS.clear} disabled={props.view().elementCount === 0} shortcut={buttonShortcut("page-clear")} attrs={{ "data-eraser-clear": "" }} onPress={() => props.host.runAction("page-clear")} />
+        <IconButton icon="trash-2" label={ERASER_ROW_LABELS.clear} disabled={itemState(tableItem("page-clear"), props.view()).disabled} shortcut={buttonShortcut("page-clear")} attrs={{ "data-eraser-clear": "" }} onPress={() => props.host.runAction("page-clear")} />
       </span>
     </Show>
   );

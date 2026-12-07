@@ -89,6 +89,20 @@ describe("gomme « objet entier » (OJ85, déc. 4, 5)", () => {
     expect(t.doc.elementIds(t.page)).toEqual([other]);
   });
 
+  it("tableau et remplissage du pot : jamais effacés, même en objet entier (D4 d'OG41) ; l'image posée dessus l'est", () => {
+    const t = setup(IDENTITY, true, { on: true });
+    const table = t.add({ type: "AddTable", page: t.page, x: 100, y: 200, cols: 3, rows: 3, colWidth: 100, rowHeight: 64, color: "#000000", size: 36 });
+    const img = t.image(210, 270, 60, 40);
+    const zone = t.rect(500, 150, 700, 250, "#facc15");
+    const raw = t.doc.elementIdsOfKind.bind(t.doc);
+    t.doc.elementIdsOfKind = (p: string, k: string): readonly string[] => (k === "fill" ? [zone] : raw(p, k));
+    sweep(t.tool(), [[90, 230], [410, 390]]);
+    sweep(t.tool(), [[550, 200], [650, 200]], 64, 2);
+    expect(deleted(t.alls)).toEqual([img]);
+    expect(t.doc.element(table)?.kind).toBe("table");
+    expect(t.doc.element(zone)).not.toBeNull();
+  });
+
   it("le mode est lu au début du geste ; rien touché : rien d'écrit ; mode partie : inchangé", () => {
     const whole = { on: true };
     const t = setup(IDENTITY, true, whole);

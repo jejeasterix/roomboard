@@ -514,6 +514,12 @@ describe("gomme automatique à la surface de contact (OG25)", () => {
     expect(why({ on: () => false })).toEqual({ why: "off" });
     expect(why({ toTools: false })).toEqual({ why: "retouch" });
     expect(why({}, true)).toEqual({ why: "late" });
+    // Relecture : une paume posée avec la Sélection qui bouge après la fenêtre garde sa vraie raison.
+    const held = createTouchLog();
+    const c = palmSetup({ tool: "select", touchLog: held });
+    c.router.handle(touch("start", 1, 100, 100, 0, 140));
+    c.router.handle(touch("move", 1, 100, 140, 400, 140));
+    expect(held.entries()[0]?.refusal).toEqual({ why: "tool", tool: "select" });
     expect(why({})).toBeUndefined();
   });
 

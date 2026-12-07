@@ -21,10 +21,11 @@ describe("relevé des touchers (OJ85, déc. 3)", () => {
     expect(log.entries()).toHaveLength(5);
   });
 
-  it("raison d'un refus, effacée si la gomme s'ouvre ensuite ; un identifiant réutilisé ouvre une ligne neuve", () => {
+  it("raison d'un refus : la première est gardée (celle de la pose), effacée si la gomme s'ouvre ensuite ; un identifiant réutilisé ouvre une ligne neuve", () => {
     const log = createTouchLog();
     log.start(1, 120, 120);
     log.refuse(1, { why: "tool", tool: "select" });
+    log.refuse(1, { why: "late" });
     expect(log.entries()[0]?.refusal).toEqual({ why: "tool", tool: "select" });
     log.eraser(1);
     expect(log.entries()[0]?.refusal).toBeUndefined();

@@ -210,7 +210,8 @@ export const ACTIONS: Readonly<Record<string, (t: HostTargets) => void>> = {
       action: {
         label: PAGE_CLEARED_UNDO,
         run: () => {
-          if (t.engine().state().version === after) t.engine().undo();
+          // Le moteur de l'effacement, pas l'onglet montré à l'appui (relecture).
+          if (e.state().version === after) e.undo();
         },
       },
     });

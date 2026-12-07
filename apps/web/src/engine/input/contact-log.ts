@@ -77,7 +77,8 @@ export function createTouchLog(max: number = TOUCH_LOG_MAX): TouchLog {
     },
     refuse(id, refusal) {
       edit(id, (r) => {
-        if (r.eraser || JSON.stringify(r.refusal) === JSON.stringify(refusal)) return false;
+        // La première raison est celle de la pose : un mouvement après la fenêtre dirait toujours « trop tard ».
+        if (r.eraser || r.refusal !== undefined) return false;
         r.refusal = refusal;
         return true;
       });
