@@ -521,3 +521,13 @@ describe("OK16 (M15) : Aide, groupe Maths", () => {
     expect(MATHS_GESTURES.find((g) => g.id === "curve-list")!.keys).toContain("Tab");
   });
 });
+
+describe("OK16 (M16) : Aide, groupe Maths", () => {
+  it("Diagramme et Barres ou camembert, doigt puis clavier", () => {
+    const chart = MATHS_GESTURES.find((g) => g.id === "chart")!;
+    expect(chart.label).toBe("Diagramme");
+    expect(chart.touch).toContain("« Diagramme »");
+    expect(chart.keys).toContain("Maj+F10");
+    expect(MATHS_GESTURES.find((g) => g.id === "chart-type")!.label).toBe("Barres ou camembert");
+  });
+});

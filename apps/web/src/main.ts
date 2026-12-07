@@ -268,6 +268,8 @@ async function start(): Promise<void> {
     container: stages, settings, parsed, support: detectSupport(), measure, fonts: fontLoader, coreVersion: core.version(), pdf, pixels: spawnPixelWorker, detourage: spawnDetourageWorker, modelView,
     // OI68 (D29) : gabarit des cadres du cœur de l'onglet.
     frameTemplate: () => frameTemplateFor(core),
+    // OK16 (M15) : lecteur à variable, pour refaire les courbes quand le repère change.
+    calculator: createWasmCalculator(wasm),
     ...(ports === null ? {} : { mediaUrl: ports.assetUrl }),
     pageMode: () => active.profile().behavior.pageMode,
     // T18 (déc. 38) : lien d'un élément, ouvert par la coque (onglet `noopener` en web, commande `open_link` de roomboard-shell dans la coque).

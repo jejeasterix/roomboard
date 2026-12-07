@@ -14,6 +14,9 @@ import { GAP } from "../ui/island-place";
 import { BAR_ISLAND, watchIslands } from "./island-watch";
 import { createPageScrollbar } from "./page-scrollbar";
 import { createEngine, type Engine, type EngineState } from "../engine/engine";
+import { createChartLinks } from "../charts/chart-links";
+import type { Calculator } from "../core/calculator";
+import { createCurveFollow } from "../curves/curve-tool";
 import { createWebIndex, type WebIndex } from "../web/web-index";
 import { isActivityOrWebAssetName } from "../activities/asset-names";
 import { activityEntry } from "../activities/activity-entry";
@@ -95,6 +98,8 @@ import { createTablePicker } from "./table-picker";
 import { createTextEditor, TEXT_EDITOR_ID, type TextEditor, type TextEditorEvents } from "./text-editor";
 
 export interface SessionShared {
+  /** OK16 (M15) : lecteur d'expressions ; absent : les courbes ne suivent pas le repère (annotation, tests). */
+  readonly calculator?: Calculator;
   /** Conteneur des scènes (case centrale de la grille, T95) ; les zones de texte y sont aussi, hors des scènes (CL4-2). */
   readonly container: HTMLElement;
   readonly settings: SettingsStore;
@@ -499,9 +504,15 @@ async function buildBoardSession(
   undo.push(() => choice.release());
   const webIndex = createWebIndex({ blob: (id) => assets.get(id), secret: sharedSecret, activity: (png) => activityEntry(png, sharedModelCode()) });
   let playRef: (id: string) => boolean = () => false;
+  // OK16 (M16) : diagrammes liés aux tableaux, lus à chaque page montrée ; le moteur les refait dans le lot qui change le tableau.
+  const charts = createChartLinks({ doc, assets });
+  // OK16 (M15) : courbes refaites dans le lot qui change le repère de leur page.
+  const curves = shared.calculator === undefined ? undefined : createCurveFollow({ doc, calc: shared.calculator, measure: shared.measure });
   const engine = createEngine({
     doc,
     web: webIndex,
+    charts,
+    ...(curves === undefined ? {} : { curves }),
     play: (id) => playRef(id),
     ...(shared.pageMode === undefined ? {} : { pageMode: shared.pageMode }),
     renderer: choice.renderer,
@@ -1621,6 +1632,16 @@ async function buildBoardSession(
   let scrollShown = "";
   mark(engine.state());
   undo.push(engine.onState(mark));
+  let chartsPage = "";
+  const preloadCharts = (s: { readonly page: string; readonly version: number }): void => {
+    const key = `${s.page}|${s.version}`;
+    if (key === chartsPage) return;
+    chartsPage = key;
+    charts.preload(s.page);
+    curves?.look(s.page);
+  };
+  preloadCharts(engine.state());
+  undo.push(engine.onState(preloadCharts));
   remark = () => mark(engine.state());
   const markEchelons = (): void => {
     stage.dataset["echelons"] = echelonsTag(effective());

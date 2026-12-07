@@ -79,3 +79,23 @@ describe("encodePng (OG99, D11)", () => {
     expect(raw.subarray((w * 3 + 1) * 5 + 1, (w * 3 + 1) * 6)).toEqual(data.subarray(w * 3 * 5, w * 3 * 6));
   });
 });
+
+describe("encodePngSync (OK16, DA-2)", () => {
+  it("mêmes octets que encodePng sans CompressionStream (fflate niveau 6)", async () => {
+    const { encodePngSync } = await import("./png-encode");
+    const w = 7, h = 5;
+    const data = Uint8Array.from({ length: w * h * 4 }, (_, i) => (i % 4 === 3 ? 255 : (i * 13) & 255));
+    const saved = globalThis.CompressionStream;
+    // @ts-expect-error retrait volontaire pour forcer le repli fflate
+    delete globalThis.CompressionStream;
+    try {
+      expect(encodePngSync(w, h, 4, data)).toEqual(await encodePng(w, h, 4, data));
+    } finally {
+      globalThis.CompressionStream = saved;
+    }
+  });
+  it("refuse une taille invalide comme encodePng", async () => {
+    const { encodePngSync } = await import("./png-encode");
+    expect(() => encodePngSync(0, 1, 3, new Uint8Array(3))).toThrow(/taille invalide/);
+  });
+});

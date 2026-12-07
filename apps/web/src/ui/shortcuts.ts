@@ -240,6 +240,9 @@ export const MATHS_GESTURES: readonly GridGesture[] = Object.freeze([
   // OK16 (M15) : courbes de fonctions, doigt puis clavier.
   { id: "curve", label: "Courbe", touch: "Outils de classe, onglet Maths, « Courbe » : écrire, par exemple 2x + 1 (touches x, ², √, parenthèses), puis « Tracer » ; sans repère, il est posé", keys: "Ctrl+Maj+O, onglet Maths, « Courbe », Entrée ; le champ prend le clavier, Entrée trace" },
   { id: "curve-list", label: "Modifier, masquer ou effacer une courbe", touch: "Dans le panneau « Courbes », toucher la courbe pour la modifier, l'œil pour la masquer, la corbeille pour l'effacer", keys: "Tab jusqu'à la courbe suivante, Entrée ; Échap ferme le panneau" },
+  // OK16 (M16) : diagramme depuis un tableau, doigt puis clavier.
+  { id: "chart", label: "Diagramme", touch: "Choisir le tableau, toucher « Diagramme » : des barres se posent à côté et suivent les nombres du tableau", keys: "Tableau choisi : Maj+F10 (ou Menu), Entrée" },
+  { id: "chart-type", label: "Barres ou camembert", touch: "Choisir le diagramme, toucher « Barres » ou « Camembert »", keys: "Maj+F10, flèches jusqu'au bouton, Entrée" },
 ]);
 
 /** OH14 (#30) : gestes de la fenêtre du temps, doigt puis clavier ; même forme que `INSTRUMENT_GESTURES`. Hors de
