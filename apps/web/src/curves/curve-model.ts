@@ -134,5 +134,5 @@ export function replaceCurveCommands(doc: Pick<CoreDocument, "elementIds">, page
     made.push(...created);
     return typeof c === "function" ? c(created) : c;
   });
-  return { ok: true, cmds: [{ type: "Delete", ids: old.ids }, ...track, () => ({ type: "Restack", ids: [...new Set(made)], to: Number.isFinite(rank) ? rank : 0 })] };
+  return { ok: true, cmds: [{ type: "Delete", ids: old.ids }, ...track, () => ({ type: "Restack", ids: [...new Set(made)].filter((id) => !old.ids.includes(id)), to: Number.isFinite(rank) ? rank : 0 })] };
 }

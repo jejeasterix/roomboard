@@ -423,3 +423,9 @@ export function templateOf(d: GridDraft, s: GridScale): GridTemplate | null {
 export function geoplanGrid(cur: GridView | null, s: GridScale): GridView | null {
   return toGrid(withSnap(withTemplate(draftOf(cur), GEOPLAN, s), true));
 }
+
+/** OK16 (M15) : grille « Repère » pour une page d'échelle `s` (origine au centre), comme le modèle de la galerie ; posée par
+ *  un seul `SetGrid`, dans le lot de la première courbe d'une page qui n'a pas de repère. */
+export function repereGrid(cur: GridView | null, s: GridScale): GridView | null {
+  return toGrid(withTemplate(draftOf(cur), GRID_TEMPLATES.find((t) => t.axes === true)!, s));
+}
