@@ -7,9 +7,9 @@
 // Lancé par scripts/verifier.sh --e2e. Code de sortie : 0 réussi, 1 échec, 2 outil absent.
 // Usage : node scripts/essais/oj83-detourage-navigateur.mjs [--captures]
 // (--captures : docs/design/captures/detourage/*.png, en 2x : section au repos, attente, pinceau, tableau après détourage).
-import { existsSync, mkdirSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { DIST, Echec, ROOT, VIEWPORT, coqueCsp, dropFile, frames, gitSha, inkIn, item, loadPlaywright, rgbPng, serve, stageMouse } from "./commun.mjs";
+import { DIST, Echec, VIEWPORT, coqueCsp, dossierCaptures, dropFile, frames, gitSha, inkIn, item, loadPlaywright, rgbPng, serve, stageMouse } from "./commun.mjs";
 
 const LABEL = "OJ83 retirer le fond";
 const FIXED = new Date("2026-12-07T08:00:00.000Z");
@@ -35,7 +35,7 @@ const photo = () =>
     return [128 + n, 132 + n, 126 + n];
   });
 
-async function scenario(page, url, { captures }) {
+async function scenario(page, url) {
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
   page.on("console", (m) => {
@@ -92,11 +92,10 @@ async function scenario(page, url, { captures }) {
     await page.click(`[data-image-action="${id}"]`);
     await fr();
   };
-  /** Capture du panneau (ou de toute la fenêtre : `page`). */
+  /** Capture du panneau (ou de toute la fenêtre : `whole`), à chaque passage (OJ11) : `docs/…` avec `--captures`, sinon
+   *  un dossier temporaire. */
+  const dir = dossierCaptures("docs", "design", "captures", "detourage");
   const shot = async (name, whole = false) => {
-    if (!captures) return;
-    const dir = join(ROOT, "docs", "design", "captures", "detourage");
-    mkdirSync(dir, { recursive: true });
     await fr();
     const panel = whole ? null : await page.$("#image-retouche");
     const path = join(dir, name);
@@ -250,7 +249,7 @@ async function main() {
     });
     const page = await context.newPage();
     await page.clock.setFixedTime(FIXED);
-    await scenario(page, `http://127.0.0.1:${port}/?fichiers=repli`, { captures });
+    await scenario(page, `http://127.0.0.1:${port}/?fichiers=repli`);
     if (external.length > 0) throw new Echec(`requêtes hors de 127.0.0.1 : ${external.join(", ")}`);
     console.log(`${LABEL} : OK`);
     return 0;

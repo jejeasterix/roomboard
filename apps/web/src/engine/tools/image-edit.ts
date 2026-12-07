@@ -49,6 +49,14 @@ export interface ImageEdit {
 
 /** OJ83 (D7) : pinceau du fond ; taille = diamètre en pixels d'écran. */
 export interface BrushSpec { readonly mode: Trait["mode"]; readonly taillePx: number }
+/** Aperçu de « Garder » : violet clair de la charte (`--rf-violet-400`), disques à 16 côtés. */
+const BRUSH_KEEP_COLOR = "#8B6FEF";
+const BRUSH_DISC_SIDES = 16;
+/** Cercle unité de l'aperçu, calculé une fois (x, y à la suite). */
+const UNIT_DISC = Float32Array.from({ length: 2 * BRUSH_DISC_SIDES }, (_, j) => {
+  const a = (2 * Math.PI * (j >> 1)) / BRUSH_DISC_SIDES;
+  return j % 2 === 0 ? Math.cos(a) : Math.sin(a);
+});
 /** Pas du curseur clavier du pinceau, en pixels d'écran (D12). */
 export const BRUSH_STEP_PX = 12;
 
@@ -159,11 +167,13 @@ export function createImageEdit(deps: ImageEditDeps): ImageEditSession {
     return k > 0 ? HANDLE_GRAB_PX / k : HANDLE_GRAB_PX;
   };
 
-  /** Pixel source sous le point monde ; `clamp` : ramené dans l'image. */
-  const sourceAt = (wx: number, wy: number, clamp: boolean): [number, number] | null => {
+  /** Vrai si le point monde tombe sur l'image (départ d'un trait). */
+  const onImage = (wx: number, wy: number): boolean => {
     const el = current();
-    return el === null ? null : sourcePixelAt(el.transform, el.image, wx, wy, clamp);
+    return el !== null && sourcePixelAt(el.transform, el.image, wx, wy, false) !== null;
   };
+  /** Trait au doigt, au stylet ou à la souris en cours (le trait clavier n'est pas un geste). */
+  const pointerStroke = (): boolean => stroke !== null && !stroke.keyboard;
   /** Rayon du pinceau : en unités monde (aperçu) et en pixels de la photo (trait). */
   const radius = (): { world: number; source: number } => {
     const el = current();
@@ -172,10 +182,22 @@ export function createImageEdit(deps: ImageEditDeps): ImageEditSession {
     const k = el === null ? zoom : screenScale(zoom, el.transform);
     return { world: half / zoom, source: k > 0 ? half / k : half };
   };
+  /** Point de la photo sous le point monde, sans bornage : un trait qui déborde garde son vrai chemin (le calcul du
+   *  pinceau borne lui-même à la photo) ; jamais ramené sur le bord, où il effacerait une bande non touchée. */
+  const sourcePoint = (wx: number, wy: number): [number, number] | null => {
+    const el = current();
+    const inv = el === null ? null : invertMatrix(el.transform);
+    if (el === null || inv === null) return null;
+    const [sx, sy] = displayToSource(el.image, ...applyMatrix(inv, wx, wy));
+    return [Math.floor(sx), Math.floor(sy)];
+  };
+  /** Ajoute un point au trait ; un point à moins d'un quart de rayon du précédent n'ajoute rien (aperçu et calcul). */
   const addPoint = (wx: number, wy: number): void => {
     if (stroke === null) return;
-    const px = sourceAt(wx, wy, true);
+    const px = sourcePoint(wx, wy);
     if (px === null) return;
+    const n = stroke.source.length;
+    if (n >= 2 && Math.hypot(px[0] - stroke.source[n - 2]!, px[1] - stroke.source[n - 1]!) < Math.max(1, radius().source / 4)) return;
     stroke.world.push(wx, wy);
     stroke.source.push(px[0], px[1]);
   };
@@ -193,10 +215,30 @@ export function createImageEdit(deps: ImageEditDeps): ImageEditSession {
     const [bw, bh] = displaySize(el.image);
     return applyMatrix(el.transform, bw / 2, bh / 2);
   };
+  /** Aperçu : « Retirer » comme un passage de gomme (la page se montre) ; « Garder » en tracé plein violet clair, disques
+   *  aux points et bandes entre eux (la gomme peindrait la couleur de la page et ferait croire à un effacement). */
   const brushLive = (): LivePart => {
     const r = radius().world;
     const path = stroke !== null ? stroke.world : cursor !== null ? [...cursor] : null;
-    return path === null || path.length === 0 ? NO_LIVE : { strokes: [], erasers: [{ path: new Float32Array(path), radius: r, mode: "partial" }], hidden: NO_LIVE.hidden };
+    if (path === null || path.length === 0) return NO_LIVE;
+    if (brush?.spec.mode !== "garder") return { strokes: [], erasers: [{ path: new Float32Array(path), radius: r, mode: "partial" }], hidden: NO_LIVE.hidden };
+    const strokes: { outline: Float32Array; color: string }[] = [];
+    for (let i = 0; i + 1 < path.length; i += 2) {
+      const x = path[i]!, y = path[i + 1]!;
+      const disque = new Float32Array(2 * BRUSH_DISC_SIDES);
+      for (let j = 0; j < disque.length; j += 2) {
+        disque[j] = x + r * UNIT_DISC[j]!;
+        disque[j + 1] = y + r * UNIT_DISC[j + 1]!;
+      }
+      strokes.push({ outline: disque, color: BRUSH_KEEP_COLOR });
+      if (i + 3 < path.length) {
+        const x2 = path[i + 2]!, y2 = path[i + 3]!, l = Math.hypot(x2 - x, y2 - y);
+        if (l === 0) continue;
+        const nx = (-(y2 - y) / l) * r, ny = ((x2 - x) / l) * r;
+        strokes.push({ outline: new Float32Array([x + nx, y + ny, x2 + nx, y2 + ny, x2 - nx, y2 - ny, x - nx, y - ny]), color: BRUSH_KEEP_COLOR });
+      }
+    }
+    return { strokes, erasers: [], hidden: NO_LIVE.hidden };
   };
 
   const gesture: GestureTool = {
@@ -206,7 +248,7 @@ export function createImageEdit(deps: ImageEditDeps): ImageEditSession {
       if (brush !== null) {
         const [wx, wy] = screenToWorld(ctx.camera(), s.x, s.y);
         // Un appui hors de l'image n'ouvre aucun trait (D7).
-        if (sourceAt(wx, wy, false) === null) return;
+        if (!onImage(wx, wy)) return;
         stroke = { world: [], source: [], keyboard: false };
         addPoint(wx, wy);
         ctx.requestFrame?.();
@@ -234,7 +276,7 @@ export function createImageEdit(deps: ImageEditDeps): ImageEditSession {
       else if (p[0] >= f.x0 && p[0] <= f.x1 && p[1] >= f.y0 && p[1] <= f.y1) drag = { handle: "move", start: p, from: f };
     },
     extend(_pointerId, samples) {
-      if (stroke !== null && !stroke.keyboard) {
+      if (pointerStroke()) {
         for (const p of samples) addPoint(...screenToWorld(ctx.camera(), p.x, p.y));
         ctx.requestFrame?.();
         return;
@@ -250,10 +292,10 @@ export function createImageEdit(deps: ImageEditDeps): ImageEditSession {
     frame() {},
     close(_pointerId, how) {
       drag = null;
-      if (stroke !== null && !stroke.keyboard) endStroke(how === "end");
+      if (pointerStroke()) endStroke(how === "end");
     },
     live: () => (brush !== null ? brushLive() : NO_LIVE),
-    active: () => drag !== null || (stroke !== null && !stroke.keyboard),
+    active: () => drag !== null || pointerStroke(),
   };
 
   const session: ImageEditSession = {
@@ -327,6 +369,12 @@ export function createImageEdit(deps: ImageEditDeps): ImageEditSession {
     },
     mode: () => (crop !== null ? "crop" : picking !== null ? "pick" : brush !== null ? "brush" : "idle"),
     brush(b, onTrait) {
+      // Même mode, autre taille (réglette) : le trait clavier posé et le curseur sont gardés.
+      if (b !== null && onTrait !== undefined && brush !== null && brush.spec.mode === b.mode) {
+        brush = { spec: b, onTrait };
+        ctx.requestFrame?.();
+        return;
+      }
       endStroke(false);
       cursor = null;
       if (b === null || onTrait === undefined) brush = null;

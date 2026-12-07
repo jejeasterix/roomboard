@@ -599,6 +599,19 @@ describe("section Fond (OJ83, D9, D11-D15)", () => {
     container.querySelector(".rb-imgedit")!.dispatchEvent(ev);
     expect(ev.defaultPrevented).toBe(false);
   });
+  it("un trait en calcul n'est pas l'attente de « Retirer le fond » : bascules gardées, focus inchangé, G pris", () => {
+    const f = fond("pret");
+    let e = "pinceau";
+    const f2 = { ...f, etat: () => e, occupe: () => e === "pinceau" };
+    const { q, edit } = monte(f2, brushEdit(), { asset: A, w: 200, h: 150, sourceAsset: "cd".repeat(32) });
+    fireEvent.click(q('[data-image-action="brush-remove"]')!);
+    expect(q('[data-image-action="brush-keep"]')).not.toBeNull();
+    expect(q('[data-image-action="remove-background-stop"]')).toBeNull();
+    expect(document.activeElement).not.toBe(q('[data-image-action="remove-background-stop"]'));
+    fireEvent.keyDown(q('[data-image-action="brush-keep"]')!, { key: "g" });
+    expect(edit.brush).toHaveBeenLastCalledWith({ mode: "garder", taillePx: 40 }, expect.any(Function));
+    e = "pret";
+  });
   it("flèches sur la réglette ou sur une vignette de filtre : jamais au pinceau", () => {
     const { q, edit } = monte(fond("pret"), brushEdit(), { asset: A, w: 200, h: 150, sourceAsset: "cd".repeat(32) });
     fireEvent.click(q('[data-image-action="brush-remove"]')!);

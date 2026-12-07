@@ -13,6 +13,8 @@ import type { DetourageRunner, ImageSource, ResultatPng } from "../detourage/lan
 import type { Trait } from "../detourage/pixels";
 import { kindOfMime } from "../platform/image-import";
 import type { PixelBakeRunner } from "../platform/pixel-runner";
+import { pixelsOf } from "../core/image-params";
+import { messageOf } from "../platform/messages";
 import { pngName } from "./image-fill";
 
 /** `#stage[data-detourage]` : "" rien fait ; calcul en route (`chargement`, `calcul`, `pinceau`) ; fin. */
@@ -22,7 +24,6 @@ export type EtatDetourage = "" | "chargement" | "calcul" | "pinceau" | "pret" | 
 export const MESSAGES = {
   chargement: "Je prépare l'outil…",
   calcul: "Je retire le fond…",
-  pinceau: "Je corrige…",
   pret: "Fond retiré. Corrige au pinceau si besoin.",
   arret: "Arrêté. La photo n'a pas changé.",
   abandon: "La photo a changé pendant le calcul : rien n'a été modifié.",
@@ -67,7 +68,12 @@ export interface Detourage {
 interface Base { readonly source: ImageSource; readonly assets: Set<string> }
 
 const estAnnulation = (e: unknown): boolean => e instanceof DOMException && e.name === "AbortError";
-const aCuire = (i: ImageData): boolean => i.brightness !== undefined || i.contrast !== undefined || i.transparent !== undefined;
+/** Réglages que `Fill` retire et que la base doit donc porter cuits (luminosité, contraste, couleur transparente) ; jamais
+ *  les effets, que `Fill` garde (`BAKED` de `image.rs`). */
+const aCuireDe = (i: ImageData): Omit<ReturnType<typeof pixelsOf>, "effects"> => {
+  const { effects: _effets, ...reste } = pixelsOf(i);
+  return reste;
+};
 
 export function createDetourage(deps: DetourageDeps): Detourage {
   let runner: DetourageRunner | undefined;
@@ -106,6 +112,16 @@ export function createDetourage(deps: DetourageDeps): Detourage {
     return blob === undefined ? null : { cle: cles.get(asset) ?? asset, blob };
   };
 
+  const echec = (quoi: string, e: unknown, m: string): void => {
+    console.warn(`RoomBoard : ${quoi} (${messageOf(e)})`);
+    set("echec", m);
+  };
+  /** Fin d'un calcul en erreur : « Arrêter » (déjà compté dans la génération) se dit, onglet ouvert ; un calcul périmé se tait. */
+  const conclureErreur = (e: unknown, valable: () => boolean, quoi: string, m: string): void => {
+    if (estAnnulation(e)) return disposed ? undefined : set("arret", MESSAGES.arret);
+    if (valable()) echec(quoi, e, m);
+  };
+
   /** Met `travail` en file ; il reçoit un test « encore valable » (génération inchangée, onglet ouvert). */
   function enFile(travail: (valable: () => boolean) => Promise<void>): Promise<void> {
     const g = generation;
@@ -115,47 +131,52 @@ export function createDetourage(deps: DetourageDeps): Detourage {
     return p;
   }
 
-  /** PNG au magasin puis `Fill`, jeton vérifié à chaque étape ; rend vrai si écrit. */
+  /** PNG au magasin puis `Fill`, jeton vérifié à chaque étape ; rend vrai si écrit. Le bitmap est adopté par le cache
+   *  après une écriture réussie, fermé dans tous les autres cas. */
   async function ecrire(id: string, page: string, jeton: number, r: ResultatPng, run: Run, base: Base | null, sortie: string): Promise<boolean> {
     const perime = (): boolean => deps.doc.version() !== jeton;
-    if (perime()) {
-      r.bitmap.close();
-      set("abandon", MESSAGES.abandon);
-      return false;
+    let adopte = false;
+    try {
+      if (perime()) return (set("abandon", MESSAGES.abandon), false);
+      let assetId: string;
+      try {
+        assetId = await deps.assets.put(r.png);
+      } catch (e) {
+        if (!disposed) echec("photo non rangée", e, MESSAGES.echec);
+        return false;
+      }
+      const avant = imageDe(id);
+      if (disposed || perime() || avant === null) return (disposed || set("abandon", MESSAGES.abandon), false);
+      const name = pngName(deps.doc.asset(avant.asset)?.name ?? "image");
+      const change = run({ type: "Fill", page, target: { kind: "image", id, asset: { id: assetId, name, mime: "image/png", size: r.png.size } }, color: null });
+      // Refus du cœur (message déjà dans l'état par le moteur) ou même asset : aucune étape.
+      if (change === null) return (set("refus", MESSAGES.echec), false);
+      if (change.ids.length === 0) return false;
+      deps.images.adopt(assetId, r.bitmap);
+      adopte = true;
+      cles.set(assetId, sortie);
+      base?.assets.add(assetId);
+      return true;
+    } finally {
+      if (!adopte) r.bitmap.close();
     }
-    const assetId = await deps.assets.put(r.png);
-    const avant = imageDe(id);
-    if (disposed || perime() || avant === null) {
-      r.bitmap.close();
-      if (!disposed) set("abandon", MESSAGES.abandon);
-      return false;
-    }
-    const name = pngName(deps.doc.asset(avant.asset)?.name ?? "image");
-    const change = run({ type: "Fill", page, target: { kind: "image", id, asset: { id: assetId, name, mime: "image/png", size: r.png.size } }, color: null });
-    if (change === null || change.ids.length === 0) {
-      r.bitmap.close();
-      return false;
-    }
-    deps.images.adopt(assetId, r.bitmap);
-    cles.set(assetId, sortie);
-    base?.assets.add(assetId);
-    return true;
   }
+  /** Base connue de l'image `id`, seulement si l'asset courant en descend (D8). */
+  const baseDe = (id: string, asset: string): Base | null => {
+    const b = bases.get(id);
+    return b !== undefined && b.assets.has(asset) ? b : null;
+  };
 
   /** Pixels d'avant le détourage : l'asset, ou sa version cuite s'il porte des réglages de pixels. */
   async function preparerBase(i: ImageData): Promise<ImageSource | null> {
+    const cuire = aCuireDe(i);
+    // Rien à cuire : l'asset tel quel, sous la clé des pixels que le Worker garde peut-être déjà (aucun redécodage).
+    if (Object.keys(cuire).length === 0) return source(i.asset);
     const blob = deps.assets.get(i.asset);
     if (blob === undefined) return null;
-    if (!aCuire(i)) return { cle: i.asset, blob };
     if (deps.bake === undefined) throw new Error("cuisson indisponible");
     const kind = kindOfMime(mimeDe(i.asset)) ?? "png";
-    const cuit = await deps.bake.bake("detourage", {
-      source: async () => ({ blob, kind }),
-      size: [i.w, i.h],
-      ...(i.brightness === undefined ? {} : { brightness: i.brightness }),
-      ...(i.contrast === undefined ? {} : { contrast: i.contrast }),
-      ...(i.transparent === undefined ? {} : { transparent: i.transparent }),
-    });
+    const cuit = await deps.bake.bake("detourage", { source: async () => ({ blob, kind }), size: [i.w, i.h], ...cuire });
     return cuit === null ? null : { cle: `cuit:${i.asset}:${++n}`, blob: cuit };
   }
 
@@ -182,27 +203,22 @@ export function createDetourage(deps: DetourageDeps): Detourage {
           const jeton = deps.doc.version();
           set("chargement", MESSAGES.chargement);
           let res: ResultatPng;
-          let base: Base | null = null;
+          let base: Base;
           const sortie = `r${++n}`;
           try {
             const src = await preparerBase(i);
             if (src === null) return set("refus", MESSAGES.absente);
-            base = { source: src, assets: new Set([i.asset]) };
+            // « Arrêter » pendant la cuisson : le lanceur n'avait rien en cours ; aucun calcul ne part.
+            if (!valable()) return disposed ? undefined : set("arret", MESSAGES.arret);
+            // Second détourage d'une image qui descend déjà d'une base : « Garder » rend toujours la photo d'origine (D8).
+            base = baseDe(id, i.asset) ?? { source: src, assets: new Set([i.asset]) };
             res = await r.detourer(src, sortie, { onEtape: (e) => set(e, MESSAGES[e]) });
           } catch (e) {
-            // « Arrêter » a déjà fait monter la génération : l'arrêt se dit quand même (onglet ouvert).
-            if (estAnnulation(e)) return disposed ? undefined : set("arret", MESSAGES.arret);
-            if (!valable()) return;
-            console.warn(`RoomBoard : fond non retiré (${e instanceof Error ? e.message : String(e)})`);
-            return set("echec", MESSAGES.echec);
+            return conclureErreur(e, valable, "fond non retiré", MESSAGES.echec);
           }
-          if (!valable()) {
+          if (!valable() || res.change === 0) {
             res.bitmap.close();
-            return;
-          }
-          if (res.change === 0) {
-            res.bitmap.close();
-            return set("pret", MESSAGES.rien);
+            return valable() ? set("pret", MESSAGES.rien) : undefined;
           }
           if (await ecrire(id, page, jeton, res, run, base, sortie)) {
             bases.set(id, base);
@@ -220,21 +236,19 @@ export function createDetourage(deps: DetourageDeps): Detourage {
           if (i === null || r === undefined) return;
           const courant = source(i.asset);
           if (courant === null) return;
-          const connue = bases.get(id);
-          const base = connue !== undefined && connue.assets.has(i.asset) ? connue : null;
-          const repli = i.sourceAsset === undefined ? null : source(i.sourceAsset);
+          const base = baseDe(id, i.asset);
+          // « Retirer » n'a pas besoin des pixels d'avant : rien n'est envoyé ni décodé pour lui.
+          const garder = trait.mode === "garder";
+          const repli = !garder || i.sourceAsset === undefined ? null : source(i.sourceAsset);
           const jeton = deps.doc.version();
           const sortie = `t${++n}`;
-          set("pinceau", MESSAGES.pinceau);
+          // Un trait n'a pas d'attente visible (D9 vaut pour « Retirer le fond ») : aucune phrase.
+          set("pinceau", null);
           let res: ResultatPng;
           try {
-            res = await r.peindre({ cible: courant, base: base?.source ?? repli, sortie, trait });
+            res = await r.peindre({ cible: courant, base: garder ? (base?.source ?? repli) : null, sortie, trait });
           } catch (e) {
-            // « Arrêter » a déjà fait monter la génération : l'arrêt se dit quand même (onglet ouvert).
-            if (estAnnulation(e)) return disposed ? undefined : set("arret", MESSAGES.arret);
-            if (!valable()) return;
-            console.warn(`RoomBoard : trait non appliqué (${e instanceof Error ? e.message : String(e)})`);
-            return set("echec", MESSAGES.echecPinceau);
+            return conclureErreur(e, valable, "trait non appliqué", MESSAGES.echecPinceau);
           }
           if (!valable() || res.change === 0) {
             res.bitmap.close();

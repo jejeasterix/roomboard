@@ -243,7 +243,8 @@ export function ImagePanel(props: ImagePanelProps): JSX.Element {
     if (off !== undefined) onCleanup(off);
   });
   const fondEtat = createMemo(() => (fondTick(), props.fond?.etat() ?? ""));
-  const occupe = createMemo(() => (fondTick(), props.fond?.occupe() === true));
+  /** Attente de « Retirer le fond » (D9) : un trait du pinceau en calcul n'en est pas une (bascules, focus et touches gardés). */
+  const occupe = createMemo(() => (fondTick(), props.fond?.occupe() === true && fondEtat() !== "pinceau"));
   const fondMessage = createMemo(() => (fondTick(), props.fond?.message() ?? null));
   const [brushChoice, setBrushChoice] = createSignal<Trait["mode"] | null>(null);
   const [brushSize, setBrushSize] = createSignal<number>(BRUSH_SIZE.initial);
@@ -330,7 +331,7 @@ export function ImagePanel(props: ImagePanelProps): JSX.Element {
                 <span class="rb-imgedit-barre" />
               </div>
             </Show>
-            <p class="rb-imgedit-note" role="status" aria-live="polite" data-empty={fondMessage() === null ? "" : undefined}>{fondMessage() ?? ""}</p>
+            <p class="rb-imgedit-note" classList={{ "rb-sr": fondMessage() === null }} role="status" aria-live="polite">{fondMessage() ?? ""}</p>
             <Show when={pinceauOffert()}>
               <p class="rb-imgedit-sub">Corriger au pinceau</p>
               <div class="rb-imgedit-brush" role="group" aria-label="Corriger au pinceau">

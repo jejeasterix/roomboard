@@ -69,15 +69,17 @@ export function preparerEntree(rgba: Uint8ClampedArray, w: number, h: number): F
 
 /**
  * Sortie du modèle (sw × sh, une valeur par point) → alpha de la photo (w × h), en place : normalisée min-max, agrandie en
- * bilinéaire, multipliée par l'alpha d'origine. Sortie plate (rien de saillant) : la photo reste entière.
+ * bilinéaire, multipliée par l'alpha d'origine. Sortie plate (rien de saillant) : la photo reste entière. Rend le
+ * nombre de pixels dont l'alpha a baissé.
  */
-export function appliquerFond(rgba: Uint8ClampedArray, w: number, h: number, sortie: Float32Array, sw: number, sh: number): void {
+export function appliquerFond(rgba: Uint8ClampedArray, w: number, h: number, sortie: Float32Array, sw: number, sh: number): number {
   let mn = Infinity, mx = -Infinity;
   for (const v of sortie) {
     if (v < mn) mn = v;
     if (v > mx) mx = v;
   }
-  if (!(mx - mn > 1e-6)) return;
+  if (!(mx - mn > 1e-6)) return 0;
+  let n = 0;
   const r = 1 / (mx - mn);
   const xs = new Int32Array(w), xf = new Float32Array(w);
   for (let x = 0; x < w; x++) {
@@ -94,9 +96,14 @@ export function appliquerFond(rgba: Uint8ClampedArray, w: number, h: number, sor
       const bas = sortie[y1 * sw + x0]! * (1 - wx) + sortie[y1 * sw + x1]! * wx;
       const m = Math.min(1, Math.max(0, ((haut * (1 - wy) + bas * wy) - mn) * r));
       const p = (y * w + x) * 4 + 3;
-      rgba[p] = Math.round(rgba[p]! * m);
+      const a = Math.round(rgba[p]! * m);
+      if (a !== rgba[p]) {
+        rgba[p] = a;
+        n++;
+      }
     }
   }
+  return n;
 }
 
 /**

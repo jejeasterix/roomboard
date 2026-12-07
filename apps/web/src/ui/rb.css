@@ -791,7 +791,6 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 @keyframes rb-imgedit-attente { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
 @media (prefers-reduced-motion: reduce) { .rb-imgedit-barre { inline-size: 100%; animation: none; opacity: 0.6; } }
 .rb-imgedit-note { margin: 0; padding: 0 8px; color: var(--rf-gray-800); }
-.rb-imgedit-note[data-empty] { display: none; }
 .rb-imgedit-sub { margin: 8px 0 0; padding: 0 8px; color: var(--rf-text-muted-aa); }
 .rb-imgedit .rb-opt-primary .rb-opt-wide-label { color: inherit; }
 .rb-imgedit button:focus-visible, .rb-imgedit input:focus-visible, .rb-imgedit select:focus-visible { outline: 2px solid var(--rf-violet-600); outline-offset: -2px; }

@@ -3,7 +3,7 @@
 // depuis les fichiers livrés avec l'application (aucun réseau). Les pixels décodés sont gardés par clé (trois au plus) :
 // un trait du pinceau ne redécode pas la photo. Rend `{ id, png, bitmap, change }` ou `{ id, error }`, et `{ id, etape }`.
 // Aucun test ne résout ce fichier (navigateur et moteur) : l'essai `scripts/essais/oj83-detourage-navigateur.mjs` le joue.
-import { decodeImage, DISPLAY_MAX, ImageTooLargeError, type DecodePorts } from "../platform/image-decode";
+import { decodeImage, DISPLAY_MAX, fittedSize, ImageTooLargeError, type DecodePorts } from "../platform/image-decode";
 import { pixelErrorMessage } from "../platform/pixel-runner";
 import type { ImageSource, MessageDetourage } from "./lanceur";
 import { appliquerFond, COTE, peindreTrait, preparerEntree } from "./pixels";
@@ -39,7 +39,7 @@ async function charger(fils: number): Promise<Moteur> {
 }
 
 interface Pixels { readonly px: Uint8ClampedArray; readonly w: number; readonly h: number }
-/** Pixels décodés par clé, du plus ancien au plus récent ; trois au plus (base, courant, dernier résultat). */
+/** Pixels décodés par clé, du moins au plus récemment servis ; trois au plus (base, courant, dernier résultat). */
 const gardes = new Map<string, Pixels>();
 const garder = (cle: string, p: Pixels): void => {
   gardes.delete(cle);
@@ -49,7 +49,10 @@ const garder = (cle: string, p: Pixels): void => {
 
 async function pixelsDe(src: ImageSource): Promise<Pixels> {
   const deja = gardes.get(src.cle);
-  if (deja !== undefined) return deja;
+  if (deja !== undefined) {
+    garder(src.cle, deja); // remonte en tête : la base relue à chaque « Garder » n'est pas évincée
+    return deja;
+  }
   let bitmap: ImageBitmap;
   try {
     bitmap = (await decodeImage(src.blob, "png", Infinity, ports)).bitmap;
@@ -73,8 +76,12 @@ async function pixelsDe(src: ImageSource): Promise<Pixels> {
 async function rendre(id: number, sortie: string, p: Pixels, change: number): Promise<void> {
   const canvas = new OffscreenCanvas(p.w, p.h);
   canvas.getContext("2d")!.putImageData(new ImageData(p.px as Uint8ClampedArray<ArrayBuffer>, p.w, p.h), 0, 0);
-  const png = await canvas.convertToBlob({ type: "image/png" });
-  const bitmap = (await decodeImage(png, "png", DISPLAY_MAX, ports)).bitmap;
+  // Copie d'affichage prise sur la toile (aucun redécodage du PNG), réduite comme `decodeImage` au-delà de DISPLAY_MAX.
+  const vue = fittedSize(p.w, p.h, DISPLAY_MAX);
+  const [png, bitmap] = await Promise.all([
+    canvas.convertToBlob({ type: "image/png" }),
+    createImageBitmap(canvas, vue.w === p.w && vue.h === p.h ? {} : { resizeWidth: vue.w, resizeHeight: vue.h, resizeQuality: "high" }),
+  ]);
   garder(sortie, p);
   self.postMessage({ id, png, bitmap, change }, { transfer: [bitmap] });
 }
@@ -86,25 +93,18 @@ async function detourer(d: Extract<MessageDetourage, { type: "detourer" }>): Pro
     // Un échec de chargement n'est pas gardé : la demande suivante réessaie.
     moteur.catch(() => (moteur = null));
   }
-  const m = await moteur;
-  const src = await pixelsDe(d.source);
+  // Chargement du moteur et décodage de la photo en même temps (indépendants).
+  const [m, src] = await Promise.all([moteur, pixelsDe(d.source)]);
   self.postMessage({ id: d.id, etape: "calcul" });
   const entree = new m.ort.Tensor("float32", preparerEntree(src.px, src.w, src.h), [1, 3, COTE, COTE]);
   const sorties = await m.session.run({ [m.session.inputNames[0]!]: entree });
   const t = sorties[m.session.outputNames[0]!]!;
   const dims = t.dims;
   const px = new Uint8ClampedArray(src.px);
-  const avant = compterOpaques(px);
-  appliquerFond(px, src.w, src.h, t.data as Float32Array, dims[dims.length - 1]!, dims[dims.length - 2]!);
+  const change = appliquerFond(px, src.w, src.h, t.data as Float32Array, dims[dims.length - 1]!, dims[dims.length - 2]!);
   for (const v of Object.values(sorties)) v.dispose();
-  await rendre(d.id, d.sortie, { px, w: src.w, h: src.h }, avant - compterOpaques(px));
+  await rendre(d.id, d.sortie, { px, w: src.w, h: src.h }, change);
 }
-
-const compterOpaques = (px: Uint8ClampedArray): number => {
-  let n = 0;
-  for (let i = 3; i < px.length; i += 4) if (px[i] === 255) n++;
-  return n;
-};
 
 async function peindre(d: Extract<MessageDetourage, { type: "peindre" }>): Promise<void> {
   const cible = await pixelsDe(d.cible);

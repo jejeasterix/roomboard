@@ -195,3 +195,75 @@ describe("contrôleur du détourage (OJ83, D2, D9, D10)", () => {
     expect(w.writes).toHaveLength(2);
   });
 });
+
+describe("contrôleur du détourage : correctifs de la relecture (OJ83)", () => {
+  it("Arrêter pendant la cuisson : aucun calcul ne part, état arret", async () => {
+    const w = world({ brightness: 20 });
+    let finir!: (b: Blob) => void;
+    w.deps.bake!.bake = vi.fn(() => new Promise<Blob>((ok) => (finir = ok)));
+    const d = createDetourage(w.deps);
+    const p = d.retirerFond("img", "p", w.run);
+    await flush();
+    d.arreter();
+    finir(new Blob([new Uint8Array([4])], { type: "image/png" }));
+    await p;
+    expect(w.calls).toHaveLength(0);
+    expect(d.etat()).toBe("arret");
+    expect(d.occupe()).toBe(false);
+  });
+  it("second « Retirer le fond » : la base de « Garder » reste la photo d'origine", async () => {
+    const w = world();
+    const d = createDetourage(w.deps);
+    const a = d.retirerFond("img", "p", w.run);
+    await flush();
+    w.calls[0]!.ok(resultat());
+    await a;
+    const b = d.retirerFond("img", "p", w.run);
+    await flush();
+    w.calls[1]!.ok(resultat());
+    await b;
+    const q = d.peindre("img", "p", { mode: "garder", rayon: 3, points: [1, 1] }, w.run);
+    await flush();
+    expect(w.calls[2]!.job!.base?.cle).toBe(A);
+    w.calls[2]!.ok(resultat(0));
+    await q;
+  });
+  it("hors séance, avec l'original au magasin : base = sourceAsset ; « Retirer » n'envoie aucune base", async () => {
+    const S = "cd".repeat(32);
+    const w = world({ sourceAsset: S });
+    (w.deps as { assets: DetourageDeps["assets"] }).assets = { put: w.put, get: (id) => (id === S ? new Blob([new Uint8Array([2])], { type: "image/png" }) : id === A ? new Blob([new Uint8Array([1])]) : undefined) };
+    const d = createDetourage(w.deps);
+    const q = d.peindre("img", "p", { mode: "garder", rayon: 3, points: [1, 1] }, w.run);
+    await flush();
+    expect(w.calls[0]!.job!.base?.cle).toBe(S);
+    w.calls[0]!.ok(resultat(0));
+    await q;
+    const r = d.peindre("img", "p", { mode: "retirer", rayon: 3, points: [1, 1] }, w.run);
+    await flush();
+    expect(w.calls[1]!.job!.base).toBeNull();
+    w.calls[1]!.ok(resultat(0));
+    await r;
+  });
+  it("un trait ne passe pas par l'attente de « Retirer le fond » (aucune phrase)", async () => {
+    const w = world();
+    const d = createDetourage(w.deps);
+    const q = d.peindre("img", "p", { mode: "retirer", rayon: 3, points: [1, 1] }, w.run);
+    await flush();
+    expect(d.etat()).toBe("pinceau");
+    expect(d.message()).toBeNull();
+    w.calls[0]!.ok(resultat(0));
+    await q;
+  });
+  it("magasin en échec : bitmap fermé, état echec", async () => {
+    const w = world();
+    (w.deps as { assets: DetourageDeps["assets"] }).assets = { put: vi.fn(async () => Promise.reject(new Error("plein"))), get: (id) => (id === A ? new Blob([new Uint8Array([1])]) : undefined) };
+    const d = createDetourage(w.deps);
+    const p = d.retirerFond("img", "p", w.run);
+    await flush();
+    const r = resultat();
+    w.calls[0]!.ok(r);
+    await p;
+    expect(r.bitmap.close).toHaveBeenCalled();
+    expect(d.etat()).toBe("echec");
+  });
+});

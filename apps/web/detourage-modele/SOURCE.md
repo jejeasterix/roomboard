@@ -12,5 +12,5 @@ les publie hors de son dépôt Apache-2.0) ; leurs images d'entraînement (DUTS)
 conditions visent « non-commercial research and educational purposes ». Étude : `docs/etudes/oi89-detourage-automatique.md`
 (§ 1) ; avis complet dans `THIRD_PARTY_NOTICES.md`.
 
-Le fichier est copié tel quel sous `detourage/` dans l'application construite (plugin `detourageAssets` de
-`apps/web/vite.config.ts`), avec le moteur d'`onnxruntime-web` : aucun téléchargement à l'exécution.
+Le Worker du détourage le cite par `new URL(…, import.meta.url)` : vite le copie tel quel dans l'application construite
+(`dist/assets/u2netp-*.onnx`), à côté du moteur d'`onnxruntime-web` : aucun téléchargement à l'exécution.

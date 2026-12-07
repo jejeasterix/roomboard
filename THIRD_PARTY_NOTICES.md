@@ -916,7 +916,8 @@ Texte de la licence MIT d'onnxruntime : « Copyright (c) Microsoft Corporation. 
 npm ne porte pas de fichier `LICENSE` ; licence déclarée dans son `package.json`). Le moteur WASM est compilé avec des
 bibliothèques que le paquet ne déclare pas. Relevé par `strings` sur `ort-wasm-simd-threaded.wasm` (1.31.1) : Protocol
 Buffers (`google/protobuf`, BSD-3-Clause), Abseil (`absl`, Apache-2.0), Eigen (MPL-2.0), FlatBuffers (Apache-2.0), ONNX
-(`onnx/`, Apache-2.0), nlohmann/json (MIT), SafeInt (MIT), RE2 (BSD-3-Clause), XNNPACK (BSD-3-Clause). Aucune chaîne
+(`onnx/`, Apache-2.0), nlohmann/json (MIT), SafeInt (MIT), RE2 (BSD-3-Clause), XNNPACK (BSD-3-Clause). Eigen (MPL-2.0)
+est livré sous forme compilée ; sa source est disponible à https://gitlab.com/libeigen/eigen (MPL-2.0, § 3.2). Aucune chaîne
 « GPL » ni « GNU ». Le fichier d'avis du dépôt amont (`ThirdPartyNotices.txt`) n'a pas pu être relu le 2026-12-07 : le
 dépôt `github.com/Microsoft/onnxruntime` répondait 404 ce jour-là ; à relire.
 

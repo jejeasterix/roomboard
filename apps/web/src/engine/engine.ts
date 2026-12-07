@@ -2019,8 +2019,8 @@ export function createEngine(deps: EngineDeps): Engine {
     // OH48 (R4) : le curseur et l'aperçu de l'outil Maths ne se peignent qu'avec une de ses sortes.
     const shown = toolList.filter((t) => (t !== pointTool || tool === "point") && (t !== mathsTool || isMathsTool(tool)));
     const withSolid = solidPinch === null ? shown : [...shown, pinchPreview];
-    // OJ83 (D7) : le trait du pinceau du fond (et son curseur clavier) se peint pendant le mode pinceau.
-    const all = imageEdit !== null && imageEdit.mode() === "brush" ? [...withSolid, imageEdit.gesture] : withSolid;
+    // OJ83 (D7) : la retouche peint son aperçu (trait et curseur du pinceau ; rien hors du mode pinceau).
+    const all = imageEdit !== null ? [...withSolid, imageEdit.gesture] : withSolid;
     return lineEditor === null ? all : [...all.filter((t) => t !== selectTool), lineEditor];
   }
 
