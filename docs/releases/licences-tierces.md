@@ -1,6 +1,6 @@
-# Licences des composants tiers livrés (RoomBoard 0.1.2, Windows)
+# Licences des composants tiers livrés (RoomBoard 0.1.3, Windows)
 
-Relevé du 2026-11-30, tête `537dee06`, complété le 2026-12-04 pour la 0.1.2 (section « Ajouté pour la 0.1.2 », en fin de fichier). Il couvre ce que contiennent les installeurs NSIS et MSI de Tauri 2 : binaire de la coque, deux modules Wasm, application web, polices. Les composants du projet (`roomboard-*`, licence PolyForm-Shield-1.0.0) ne sont pas listés.
+Relevé du 2026-11-30, tête `537dee06`, complété le 2026-12-04 pour la 0.1.2 et le 2026-12-07 pour la 0.1.3 (sections « Ajouté pour… », en fin de fichier). Il couvre ce que contiennent les installeurs NSIS et MSI de Tauri 2 : binaire de la coque, deux modules Wasm, application web, polices. Les composants du projet (`roomboard-*`, licence PolyForm-Shield-1.0.0) ne sont pas listés.
 
 ## À signaler (résumé)
 
@@ -3297,3 +3297,45 @@ zlib (licence zlib). Aucune GPL, LGPL ni AGPL.
 
 Données de langue (`apps/web/reconnaissance-langues/`, jeu `tessdata_fast`, `fra` et `eng`) : Apache-2.0, texte dans
 `apps/web/reconnaissance-langues/LICENSE`, origine et empreintes dans `SOURCE.md`.
+
+## Ajouté pour la 0.1.3 : retirer le fond d'une photo (OJ83)
+
+Le Worker du détourage (`apps/web/src/detourage/detourage-worker.ts`) est créé au premier « Retirer le fond », jamais au
+démarrage ; il charge alors le moteur `onnxruntime-web` et le fichier `u2netp.onnx`, tous deux livrés avec l'application
+(émis par vite à côté du Worker : `dist/assets/ort-wasm-simd-threaded-*.wasm`, `dist/assets/u2netp-*.onnx`). Rien n'est
+téléchargé à l'exécution.
+
+| paquet | version | licence | dépôt | livré ? |
+|---|---|---|---|---|
+| onnxruntime-web | 1.31.1 | MIT | https://github.com/Microsoft/onnxruntime | oui (`ort.wasm.bundle.min.mjs` et `ort-wasm-simd-threaded.wasm`) |
+| onnxruntime-common | 1.31.1 | MIT | https://github.com/Microsoft/onnxruntime | oui (inclus dans le précédent) |
+| flatbuffers | 25.9.23 | Apache-2.0 | https://github.com/google/flatbuffers | non (dépendance déclarée, absente du code livré) |
+| guid-typescript | 1.0.9 | ISC | https://github.com/NicolasDeveloper/guid-typescript | non |
+| long | 5.3.2 | Apache-2.0 | https://github.com/dcodeIO/long.js | non |
+| platform | 1.3.6 | MIT | https://github.com/bestiejs/platform.js | non |
+| protobufjs (et `@protobufjs/*`) | 7.6.6 | BSD-3-Clause | https://github.com/protobufjs/protobuf.js | non ; son `postinstall` n'est pas exécuté (`allowBuilds` de `pnpm-workspace.yaml`) |
+
+Texte de la licence MIT d'onnxruntime : « Copyright (c) Microsoft Corporation. » suivi du texte MIT standard (le paquet
+npm ne porte pas de fichier `LICENSE` ; licence déclarée dans son `package.json`). Le moteur WASM est compilé avec des
+bibliothèques que le paquet ne déclare pas. Relevé par `strings` sur `ort-wasm-simd-threaded.wasm` (1.31.1) : Protocol
+Buffers (`google/protobuf`, BSD-3-Clause), Abseil (`absl`, Apache-2.0), Eigen (MPL-2.0), FlatBuffers (Apache-2.0), ONNX
+(`onnx/`, Apache-2.0), nlohmann/json (MIT), SafeInt (MIT), RE2 (BSD-3-Clause), XNNPACK (BSD-3-Clause). Eigen (MPL-2.0)
+est livré sous forme compilée ; sa source est disponible à https://gitlab.com/libeigen/eigen (MPL-2.0, § 3.2). Aucune chaîne
+« GPL » ni « GNU ». Le fichier d'avis du dépôt amont (`ThirdPartyNotices.txt`) n'a pas pu être relu le 2026-12-07 : le
+dépôt `github.com/Microsoft/onnxruntime` répondait 404 ce jour-là ; à relire.
+
+**`u2netp.onnx`** (`apps/web/detourage-modele/`, origine et empreinte dans `SOURCE.md`) : poids de U²-Net (version
+petite), Xuebin Qin et al., convertis en ONNX par `rembg` (Daniel Gatis, code MIT). Code du réseau sous Apache-2.0
+(https://github.com/xuebinqin/U-2-Net). **Réserve, acceptée par Jérôme le 2026-12-07** (« Le détourage d'une photo (PR
+168, en brouillon) : on le construit », en réponse à la recommandation « `u2netp`, réserve de licence moyenne ») : les
+poids n'ont pas de licence écrite propre (publiés par l'auteur hors de son dépôt Apache-2.0) ; leurs images
+d'entraînement (DUTS) viennent d'ImageNet, dont les conditions visent « non-commercial research and educational
+purposes ». Aucune clause écrite n'interdit leur usage dans un produit ; ce n'est pas une certitude juridique. Étude et
+sources : `docs/etudes/oi89-detourage-automatique.md` (§ 1).
+
+Repris de `THIRD_PARTY_NOTICES.md` le 2026-12-07 (différence de `pnpm-lock.yaml` entre `v0.1.2` et `0c0686a1` : seul `onnxruntime-web` entre, avec ses dépendances).
+
+### Autres changements depuis la 0.1.2
+
+- Lecture des classeurs Excel (module Rust des formats, PR 205) : `calamine` passe de 0.38.0 à 0.39.0 (MIT, Copyright (c) 2016 Johann Tuffe) ; il tire `cfb` 0.16.0 (MIT, Copyright (c) 2017 Matthew D. Steele), `fnv` 1.0.7 et `web-time` 1.1.0, déjà listés plus haut sous leurs licences. Les lignes `calamine 0.38.0` et `cfb 0.14.0` du tableau principal ne sont plus celles du module des formats.
+- Icônes : `square-x`, `brush`, `camera`, `video`, `mic`, `mic-off`, `view` de Lucide (ISC), recopiées telles quelles (voir `THIRD_PARTY_NOTICES.md`).
