@@ -1969,7 +1969,7 @@ describe("OG41 : barre d'objet montée", () => {
   });
 
   it("OH46 (H14) : la place de la calculatrice est oubliée à toute fermeture (N comme Échap)", () => {
-    const { stages } = renderApp({ calculator: { evaluate: () => ({ ok: false, error: "incomplete" }) } });
+    const { stages } = renderApp({ calculator: { evaluate: () => ({ ok: false, error: "incomplete" }), evaluateAt: () => ({ ok: false, error: "incomplete" }) } });
     stages.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1000, height: 800, right: 1000, bottom: 800, x: 0, y: 0, toJSON: () => ({}) });
     const press = (init: KeyboardEventInit): void => void window.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init }));
     const left = (): string => stages.querySelector<HTMLElement>("[data-calculator]")!.style.left;
@@ -1984,7 +1984,7 @@ describe("OG41 : barre d'objet montée", () => {
     expect(left()).toBe(first);
   });
   it("OJ7 : chaque appui sur « Calculatrice » en ouvre une neuve, décalée, avec son propre calcul ; fermer l'une ne ferme qu'elle", () => {
-    const { stages } = renderApp({ calculator: { evaluate: () => ({ ok: false, error: "incomplete" }) } });
+    const { stages } = renderApp({ calculator: { evaluate: () => ({ ok: false, error: "incomplete" }), evaluateAt: () => ({ ok: false, error: "incomplete" }) } });
     stages.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1000, height: 800, right: 1000, bottom: 800, x: 0, y: 0, toJSON: () => ({}) });
     // OJ7-R2 : la case et chaque calculatrice (288 × 640) ont une taille ; happy-dom n'en mesure aucune.
     Object.defineProperty(stages, "clientWidth", { value: 1000 });
