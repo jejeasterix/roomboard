@@ -47,7 +47,7 @@ Retour de Jérôme après la 0.1.2 sous Windows : « je n'ai pas vu que la paume
 Ce qui change dans la version suivante :
 - **Trois doigts serrés gomment même si l'écran ne donne pas la taille du toucher.** Avant, sur un écran qui ne la
   donne pas, ni la paume ni les trois doigts ne pouvaient gommer (déc. 11 d'OG25, renversée).
-- **Relevé des touchers** : Réglages, section « Relevé des touchers ». Il montre les 5 derniers touchers : la taille
+- **Relevé des touchers** : Réglages, section « Stylet et doigt », partie « Relevé des touchers ». Il montre les 5 derniers touchers : la taille
   lue en px, « gomme » si la gomme s'est ouverte, « annulé par l'écran » si Windows a annulé le toucher, ou pourquoi
   une grande surface n'a pas gommé (outil, taille atteinte trop tard, autre geste en cours, gomme coupée).
 - **Gomme d'objet** et **Effacer toute la page** : dans la rangée qui apparaît sous la barre quand la Gomme est choisie.
@@ -65,7 +65,7 @@ Causes possibles, non vérifiées sans l'écran :
    Attendu : un anneau violet, le trait coupé.
 2. **Trois doigts.** Poser trois doigts serrés sur un trait et glisser. Attendu : le trait coupé. Si Windows change de
    fenêtre ou montre le bureau : couper « Gestes tactiles à trois et quatre doigts » dans les Paramètres, puis refaire.
-3. **Relevé.** Ouvrir Réglages, section « Relevé des touchers ». Noter les lignes (photo de l'écran) : un doigt, un pouce
+3. **Relevé.** Ouvrir Réglages, section « Stylet et doigt », partie « Relevé des touchers ». Noter les lignes (photo de l'écran) : un doigt, un pouce
    à plat, une paume, un poing. Elles servent à caler le seuil de 80 px.
 4. **Gomme d'objet.** Dessiner un trait et un rectangle. Choisir la Gomme : une rangée apparaît sous la barre. Toucher
    « Gommer en entier » (carré barré), puis passer sur le trait et le rectangle. Attendu : les deux disparaissent

@@ -89,12 +89,14 @@ export function touchLine(e: TouchEntry): string {
   return parts.join(" · ");
 }
 
-/** OJ85 (déc. 3) : section du relevé, sous l'interrupteur de la paume ; suit le relevé tant que le panneau est ouvert. */
+/** OJ85 (déc. 3) : relevé, dans la section « Stylet et doigt », sous l'interrupteur de la paume (pas une section à lui :
+ *  la liste des sections du panneau reste celle d'OG39) ; suit le relevé tant que le panneau est ouvert. */
 function TouchReadout(props: { log: TouchLog }): JSX.Element {
   const [rows, setRows] = createSignal(props.log.entries());
   onCleanup(props.log.subscribe(() => setRows(props.log.entries())));
   return (
-    <Section id="releve-touchers" icon="ruler" title={TOUCH_LOG_TEXT.title}>
+    <div class="rb-set-sub" data-section="releve-touchers">
+      <h4 class="rb-set-subh">{TOUCH_LOG_TEXT.title}</h4>
       <Show when={rows().length === 0}>
         <p class="rb-set-hint">{TOUCH_LOG_TEXT.empty}</p>
       </Show>
@@ -108,7 +110,7 @@ function TouchReadout(props: { log: TouchLog }): JSX.Element {
           <span>{TOUCH_LOG_TEXT.clear}</span>
         </button>
       </Show>
-    </Section>
+    </div>
   );
 }
 
@@ -238,8 +240,8 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
         <Show when={palmDevice}>
           {(dev) => <SwitchRow reglage="gomme-paume" on={palmOn()} labels={PALM_ERASER_LABELS} toggle={() => void dev().setPalmEraser(!dev().palmEraser())} />}
         </Show>
+        <Show when={props.touchLog}>{(log) => <TouchReadout log={log()} />}</Show>
       </Section>
-      <Show when={props.touchLog}>{(log) => <TouchReadout log={log()} />}</Show>
       <Show when={palmDevice}>
         {(dev) => (
           <Section id="texte" icon="scan-text" title="Lecture du texte">
