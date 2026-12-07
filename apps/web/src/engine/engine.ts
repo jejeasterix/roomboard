@@ -98,6 +98,8 @@ export interface EngineState {
   readonly fillColor?: string | null;
   /** Tolérance du pot sur une image (C6b, B10), entier de 0 à 100 ; facultative comme fillColor (le moteur la publie). */
   readonly fillTolerance?: number;
+  /** OJ85 (déc. 4) : gomme « objet entier » (vrai) ou « partie » (faux) ; facultatif comme fillTolerance (le moteur le publie). */
+  readonly eraserWhole?: boolean;
   /** OH47 (#9) : côtés et sorte de triangle du Polygone ; facultatif comme fillColor (le moteur le publie). */
   readonly polygon?: PolygonOpts;
   /** OI68 (T4) : cadres de la page montrée, dans l'ordre des diapos ; facultatif (le moteur le publie). */
@@ -558,6 +560,8 @@ export interface Engine {
   setFillColor(color: string | null): void;
   /** Tolérance du pot (C6b, B10) : arrondie, bornée à 0-100 ; non finie : ignorée. */
   setFillTolerance(t: number): void;
+  /** OJ85 (déc. 4) : gomme « objet entier » (vrai) ou « partie » (faux), lue au début de chaque geste de la gomme. */
+  setEraserWhole(on: boolean): void;
   /** OH47 (#9) : options du Polygone ; côtés bornés de 3 à 12 (`clampSides`). */
   setPolygon(o: PolygonOpts): void;
   /** OI68 (T4, D19) : pose un cadre A4 au centre de la vue (à droite des cadres si le centre est pris), un lot
@@ -741,6 +745,7 @@ export function createEngine(deps: EngineDeps): Engine {
   const itemListeners = new Set<(s: ItemStyle) => void>();
   let fillColor: string | null = DEFAULT_FILL_COLOR;
   let fillTolerance = DEFAULT_FILL_TOLERANCE;
+  let eraserWhole = false;
   let polygon: PolygonOpts = DEFAULT_POLYGON;
   let maths: MathsOpts = DEFAULT_MATHS;
   /** OH49 (#4) : sorte posée par l'outil Solides, état de séance. */
@@ -1153,6 +1158,7 @@ export function createEngine(deps: EngineDeps): Engine {
       textFormat: tool === "text" ? textTool.formatState() : tool === "table" ? tableTool.formatState() : null,
       fillColor,
       fillTolerance,
+      eraserWhole,
       polygon,
       frames: slideFrames(doc, pageId),
       ...frameFlags(sel),
@@ -1888,6 +1894,7 @@ export function createEngine(deps: EngineDeps): Engine {
     camera: () => camera,
     run,
     runAll,
+    eraserWhole: () => eraserWhole,
     runItems: runAll,
     // OH16 (P3) : `guides` est lu à l'appel ; `guidedTool.close` ferme l'outil avant `endGuide`.
     guided: (pointerId) => guides.has(pointerId),
@@ -3242,6 +3249,10 @@ export function createEngine(deps: EngineDeps): Engine {
     },
     setElastic(c) {
       elastic = c;
+      emit();
+    },
+    setEraserWhole(on) {
+      eraserWhole = on === true;
       emit();
     },
     setFillTolerance(t) {

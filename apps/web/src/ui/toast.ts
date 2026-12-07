@@ -11,6 +11,8 @@ export interface ToastMessage {
   readonly tone?: "info";
   /** OH1 (D16) : lignes suivantes, une par police, en bloc sous `text`. */
   readonly lines?: readonly string[];
+  /** OJ85 (déc. 8) : bouton de l'avis (« Annuler ») ; un appui le lance et ferme l'avis. */
+  readonly action?: { readonly label: string; run(): void };
 }
 
 export const TOAST_MS = 4000;

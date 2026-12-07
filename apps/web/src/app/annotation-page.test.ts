@@ -393,11 +393,15 @@ describe("viewOf : style courant (OG11 T9)", () => {
     } as unknown as EngineState;
     const v = viewOf(s);
     expect(v.itemStyle).toEqual(itemStyle);
-    expect(Object.keys(v).sort()).toEqual(["canRedo", "canUndo", "itemStyle", "pageCount", "pageIndex", "pageLayout", "pageMode", "textFormat", "tool"]);
+    expect(Object.keys(v).sort()).toEqual(["canRedo", "canUndo", "elementCount", "itemStyle", "pageCount", "pageIndex", "pageLayout", "pageMode", "textFormat", "tool"]);
   });
 });
 
 describe("viewOf", () => {
+  it("OJ85 (déc. 4, 8) : viewOf porte le mode de la gomme et le nombre d'objets de la page (bouton Effacer grisé)", () => {
+    const v = viewOf({ tool: "eraser", canUndo: false, canRedo: false, pageIndex: 0, pageCount: 1, pageMode: "page", pageLayout: "portrait", textFormat: null, elementCount: 0, eraserWhole: true } as never);
+    expect(v).toMatchObject({ eraserWhole: true, elementCount: 0 });
+  });
   it("viewOf projette pageMode, pageLayout", () => {
     const v = viewOf({ tool: "pen", canUndo: false, canRedo: false, pageIndex: 0, pageCount: 1, pageMode: "page", pageLayout: "portrait", textFormat: null } as never);
     expect(v).toMatchObject({ pageMode: "page", pageLayout: "portrait" });

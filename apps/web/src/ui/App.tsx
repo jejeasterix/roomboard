@@ -888,6 +888,8 @@ export function App(props: AppProps): JSX.Element {
       recognizeText: () => recognizeText(),
       pageElementIds: () => ws.active().board.doc.elementIds(ws.active().board.engine.state().page),
       confirm: (m) => props.shell.confirm(m),
+      // OJ85 (déc. 8, 9) : « Page effacée. » et son bouton Annuler, mode de la gomme.
+      notify: (m) => showToast(m),
       exportBoard: (format) => void ws.exportBoard(format),
       editOriginal: () => void ws.editOriginal(),
       selection: (a) => ws.selection(a),

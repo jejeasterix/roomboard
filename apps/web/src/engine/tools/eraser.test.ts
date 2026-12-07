@@ -21,7 +21,7 @@ const vline = (x: number, y0: number, y1: number): Float32Array => {
   return new Float32Array(a);
 };
 
-function setup(cam: Camera = IDENTITY, withRunAll = true) {
+function setup(cam: Camera = IDENTITY, withRunAll = true, whole?: { on: boolean }) {
   const doc: CoreDocument = realCore.blank();
   const page = doc.pageIds()[0] ?? "";
   const alls: Command[][] = [];
@@ -49,6 +49,7 @@ function setup(cam: Camera = IDENTITY, withRunAll = true) {
     camera: () => cam,
     run: (c) => doc.apply(c),
     ...(withRunAll ? { runAll } : {}),
+    ...(whole ? { eraserWhole: () => whole.on } : {}),
   };
   const add = (c: Command): string => doc.apply(c).ids[0] ?? "";
   const stroke = (pts: Float32Array): string => add({ type: "CommitStroke", page, points: pts, style: PEN });
@@ -66,6 +67,43 @@ function sweep(tool: ReturnType<typeof createEraserTool>, pts: readonly [number,
   tool.close(id, "end");
 }
 const deleted = (alls: Command[][]): string[] => alls.flatMap((cs) => cs.flatMap((c) => (c.type === "Delete" ? [...c.ids] : [])));
+
+describe("gomme « objet entier » (OJ85, déc. 4, 5)", () => {
+  it("un trait et un rectangle touchés : effacés entiers, un seul Delete, aucun Erase ; aperçu sans coupe, objets masqués", () => {
+    const whole = { on: true };
+    const t = setup(IDENTITY, true, whole);
+    const line = t.stroke(hline(100));
+    const box = t.rect(280, 180, 320, 220, "#ff0000");
+    const other = t.stroke(hline(400));
+    const tool = t.tool();
+    tool.begin(1, [s(300, 80)]);
+    tool.extend(1, [s(300, 100), s(300, 200)], []);
+    for (let i = 0; i < 64; i++) tool.frame();
+    const live = tool.live();
+    expect(live.erasers.map((e) => e.mode)).toEqual(["object"]);
+    expect([...live.hidden].sort()).toEqual([line, box].sort());
+    tool.close(1, "end");
+    expect(t.alls).toHaveLength(1);
+    expect(t.alls[0]!.map((c) => c.type)).toEqual(["Delete"]);
+    expect(deleted(t.alls).sort()).toEqual([line, box].sort());
+    expect(t.doc.elementIds(t.page)).toEqual([other]);
+  });
+
+  it("le mode est lu au début du geste ; rien touché : rien d'écrit ; mode partie : inchangé", () => {
+    const whole = { on: true };
+    const t = setup(IDENTITY, true, whole);
+    t.stroke(hline(100));
+    const tool = t.tool();
+    tool.begin(1, [s(300, 600)]);
+    whole.on = false;
+    tool.extend(1, [s(310, 600)], []);
+    for (let i = 0; i < 8; i++) tool.frame();
+    tool.close(1, "end");
+    expect(t.alls).toEqual([]);
+    sweep(tool, [[300, 80], [300, 120]]);
+    expect(t.alls[0]!.map((c) => c.type)).toEqual(["Erase"]);
+  });
+});
 
 describe("createEraserTool (OG41 : une seule gomme, D2-D8)", () => {
   it("trait touché : coupé, jamais entier (D2, effet de bord 1)", () => {

@@ -258,6 +258,18 @@ describe("hôte de barre distant (P21)", () => {
     expect(sent).toEqual([]);
     expect(l.calls).toEqual([]);
   });
+  it("OJ85 (déc. 4, 8) : la rangée Gomme et Effacer la page sont rejouées dans la fenêtre d'annotation", () => {
+    const sent: AnnotationCommand[] = [];
+    const l = local();
+    const h = createRemoteToolbarHost((m) => sent.push(m), l, ANNOTATION_REMOTE_ACTIONS);
+    for (const id of ["eraser-part", "eraser-whole", "page-clear"]) h.runAction(id);
+    expect(sent).toEqual([
+      { kind: "runAction", id: "eraser-part" },
+      { kind: "runAction", id: "eraser-whole" },
+      { kind: "runAction", id: "page-clear" },
+    ]);
+    expect(l.calls).toEqual([]);
+  });
   it("outils, préréglages, pot, format et actions transmises → send ; actions de la principale → local ; autres ignorées", () => {
     const sent: AnnotationCommand[] = [];
     const l = local();
