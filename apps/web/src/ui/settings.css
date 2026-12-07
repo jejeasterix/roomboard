@@ -40,6 +40,8 @@
 .rb-set-input { flex: 1 1 auto; min-inline-size: 0; block-size: var(--rb-btn-m); box-sizing: border-box; padding: 0 12px; border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-lg); background: var(--rf-white); font: inherit; color: var(--rf-navy-500); }
 .rb-set-input:focus-visible, .rb-set-site-btn:focus-visible { outline: 2px solid var(--rf-violet-600); outline-offset: 1px; }
 .rb-set-site-btn { flex: none; inline-size: 120px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: flex-start; gap: 6px; min-block-size: var(--rb-btn-m); min-inline-size: var(--rb-btn-m); padding: 0 12px; border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-lg); background: var(--rf-white); color: var(--rf-navy-500); font: inherit; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+/* OJ85 (déc. 3) : « Vider le relevé », largeur de son texte, cible de 48 px. */
+.rb-set-site-btn.rb-set-wide { inline-size: auto; margin: 4px 8px 0; }
 .rb-set-site-btn:hover { background: var(--rf-gray-50); }
 .rb-set-site-btn:active { background: var(--rf-gray-300); }
 .rb-set-error { color: var(--rf-danger-text); }

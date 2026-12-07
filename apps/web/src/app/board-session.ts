@@ -25,6 +25,7 @@ import { sharedSecret } from "../web/web-mark";
 import type { ItemStyle } from "../engine/item-style";
 import { createMiddlePan } from "../engine/input/middle-pan";
 import { type PredictionSource, withPrediction } from "../engine/input/predict";
+import { windowTouchLog } from "../engine/input/contact-log";
 import { createRouter, SECOND_FINGER_MS, type RouterOptions } from "../engine/input/router";
 import { createSampler, type InputSample, type Sampler, type SamplerOptions } from "../engine/input/sampler";
 import type { Support } from "../engine/input/stats";
@@ -611,6 +612,8 @@ async function buildBoardSession(
       scale: (k) => engine.previewSolidScale(k),
       end: (commit) => void engine.endSolidScale(commit),
     },
+    // OJ85 (déc. 3) : relevé des touchers de la fenêtre (panneau Réglages).
+    touchLog: windowTouchLog(),
   });
   undo.push(() => sampler.dispose());
   sampler.onGesture((g) => router.handle(g));

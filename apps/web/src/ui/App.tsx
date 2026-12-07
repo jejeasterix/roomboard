@@ -9,6 +9,7 @@ import { render } from "solid-js/web";
 import { specOf, type BoardSession } from "../app/board-session";
 import { PDF_PAGE_KIND, type Change, type Command, type GridView, type ImageData, type PageLayout } from "../core/api";
 import { stampOf } from "../app/my-backgrounds";
+import { windowTouchLog } from "../engine/input/contact-log";
 import { appShortcut, calculatorKey, coverKey, gridKey, instrumentKey, photoKey, recordKey, textKey } from "../engine/input/keys";
 import { CalculatorLayer } from "./CalculatorLayer";
 import { placeCalculation } from "../calculator/place";
@@ -1627,6 +1628,7 @@ export function App(props: AppProps): JSX.Element {
             confirm={(m) => props.shell.confirm(m)}
             {...(props.device !== undefined && props.active.capabilities().desktopAnnotation ? { device: props.device } : {})}
             palmEraser={optionSettings}
+            touchLog={windowTouchLog()}
             onResetBars={resetBars}
           />
         </div>

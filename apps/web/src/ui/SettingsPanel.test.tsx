@@ -8,7 +8,8 @@ import { createSettingsStore, DEFAULT_SETTINGS, SETTING_KEYS, type EffectiveEche
 import type { RendererDiagnostics } from "../engine/render/select";
 import { createDeviceSettings, WEB_SITES_KEY, type DeviceSettings } from "../device-settings";
 import { ICON_VIEWBOX, ICONS } from "./icons";
-import { FRAME_LABELS, PALM_ERASER_LABELS, RELOAD_DIRTY_MESSAGE, SettingsPanel } from "./SettingsPanel";
+import { createTouchLog, type TouchLog } from "../engine/input/contact-log";
+import { FRAME_LABELS, PALM_ERASER_LABELS, RELOAD_DIRTY_MESSAGE, SettingsPanel, TOUCH_LOG_TEXT } from "./SettingsPanel";
 
 afterEach(cleanup);
 
@@ -16,7 +17,7 @@ const flush = () => new Promise<void>((r) => setTimeout(r, 0));
 const EFF: EffectiveEchelons = { prediction: false, inkTrail: "off", webgl: "off" };
 const DIAG: RendererDiagnostics = { webgl: "on", lost: false, badColors: [] };
 
-function setup(over: { dirty?: boolean; answer?: boolean; diag?: RendererDiagnostics; notes?: string[]; device?: DeviceSettings; palmEraser?: DeviceSettings } = {}) {
+function setup(over: { dirty?: boolean; answer?: boolean; diag?: RendererDiagnostics; notes?: string[]; device?: DeviceSettings; palmEraser?: DeviceSettings; touchLog?: TouchLog } = {}) {
   const store = createSettingsStore(DEFAULT_SETTINGS);
   const navigate = vi.fn();
   const confirm = vi.fn(async (_m: string) => over.answer ?? true);
@@ -35,6 +36,7 @@ function setup(over: { dirty?: boolean; answer?: boolean; diag?: RendererDiagnos
       onResetBars={onResetBars}
       {...(over.device ? { device: over.device } : {})}
       {...(over.palmEraser ? { palmEraser: over.palmEraser } : {})}
+      {...(over.touchLog ? { touchLog: over.touchLog } : {})}
     />
   ));
   const btn = (k: string) => r.container.querySelector<HTMLButtonElement>(`button[data-reglage=${k}]`)!;
@@ -42,6 +44,39 @@ function setup(over: { dirty?: boolean; answer?: boolean; diag?: RendererDiagnos
 }
 
 describe("SettingsPanel (T92)", () => {
+  it("OJ85 (déc. 3) : relevé des touchers — vide, puis une ligne par toucher, en mots simples, et Vider", () => {
+    const touchLog = createTouchLog();
+    const { r } = setup({ touchLog });
+    const sec = () => r.container.querySelector<HTMLElement>('[data-section="releve-touchers"]')!;
+    expect(sec().textContent).toContain(TOUCH_LOG_TEXT.empty);
+    expect(sec().textContent).toContain("La paume gomme à partir de 80 px, ou avec trois doigts serrés.");
+    touchLog.start(1, 33.6, 30.2);
+    touchLog.end(1, false);
+    touchLog.start(2, 0, 0);
+    touchLog.start(3, 140, 120);
+    touchLog.eraser(3);
+    touchLog.end(3, true);
+    touchLog.start(4, 130, 130);
+    touchLog.refuse(4, { why: "tool", tool: "select" });
+    touchLog.start(5, 120, 120);
+    touchLog.refuse(5, { why: "late" });
+    const lines = () => [...sec().querySelectorAll("[data-toucher]")].map((li) => li.textContent);
+    expect(lines()).toEqual([
+      "120 × 120 px · pas de gomme : taille atteinte trop tard",
+      "130 × 130 px · pas de gomme avec l'outil Sélection",
+      "140 × 120 px · gomme · annulé par l'écran",
+      "l'écran ne donne pas la taille",
+      "34 × 30 px",
+    ]);
+    fireEvent.click(sec().querySelector("button[data-reglage=releve-vider]")!);
+    expect(lines()).toEqual([]);
+    expect(touchLog.entries()).toEqual([]);
+  });
+  it("OJ85 : sans relevé, aucune section", () => {
+    const { r } = setup();
+    expect(r.container.querySelector('[data-section="releve-touchers"]')).toBeNull();
+  });
+
   it("section Barres et rangée Remettre les barres à leur place", () => {
     const { r, onResetBars } = setup();
     const sec = r.container.querySelector('[data-section="barres"]')!;
