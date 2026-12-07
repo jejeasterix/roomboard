@@ -65,6 +65,8 @@ export const CLASS_TOOLS: readonly ClassTool[] = Object.freeze([
   { item: tool("money"), tab: "maths" },
   // OH49 : Solides (chapitre 6, lot D).
   { item: tool("solids"), tab: "maths" },
+  // OK16 (M15) : Courbe (chapitre 6, lot E), en fin d'onglet : aucune vignette d'avant ne change de place.
+  { item: action("curve"), tab: "maths" },
 ]);
 
 /** Vignettes de l'onglet ; `hidden` : ids que la machine ne sait pas faire (OJ61 : « Enregistrer » si le moteur refuse). */

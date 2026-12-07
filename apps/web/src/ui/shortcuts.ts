@@ -237,6 +237,9 @@ export const MATHS_GESTURES: readonly GridGesture[] = Object.freeze([
   { id: "solid-unfold", label: "Déplier, Replier", touch: "« Déplier » dans le panneau du cube ou du pavé ; « Replier » quand il est déplié", keys: "D, dans le panneau du solide (Tab jusqu'au panneau)" },
   { id: "solid-unfold-step", label: "Déplier pas à pas", touch: "Glisser la réglette « Dépliage » du panneau, de 0 à 100 %", keys: "← →, dans le panneau : un pas de 25 %" },
   { id: "solid-net", label: "Patron à imprimer", touch: "« Patron à imprimer » dans le panneau : une page de plus, à taille réelle ; « Languettes » ajoute les languettes de collage", keys: "Tab jusqu'au bouton, Entrée" },
+  // OK16 (M15) : courbes de fonctions, doigt puis clavier.
+  { id: "curve", label: "Courbe", touch: "Outils de classe, onglet Maths, « Courbe » : écrire, par exemple 2x + 1 (touches x, ², √, parenthèses), puis « Tracer » ; sans repère, il est posé", keys: "Ctrl+Maj+O, onglet Maths, « Courbe », Entrée ; le champ prend le clavier, Entrée trace" },
+  { id: "curve-list", label: "Modifier, masquer ou effacer une courbe", touch: "Dans le panneau « Courbes », toucher la courbe pour la modifier, l'œil pour la masquer, la corbeille pour l'effacer", keys: "Tab jusqu'à la courbe suivante, Entrée ; Échap ferme le panneau" },
 ]);
 
 /** OH14 (#30) : gestes de la fenêtre du temps, doigt puis clavier ; même forme que `INSTRUMENT_GESTURES`. Hors de

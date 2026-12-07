@@ -118,6 +118,9 @@ import { Toasts } from "./Toasts";
 import { installTouchTap } from "./touch-tap";
 import { clearToast, showNotice, showToast } from "./toast";
 import "./rb.css";
+import { CurveLayer } from "./CurveLayer";
+import { curvesOf, nextCurve } from "../curves/curve-model";
+import { removeCurve, setCurveHidden, traceCurve, type CurveBoard } from "../curves/curve-tool";
 
 /** C11a (P21) : annotation de bureau ; absente (web, tests anciens) : tableau seul. */
 export interface AnnotationUi {
@@ -390,6 +393,16 @@ export function App(props: AppProps): JSX.Element {
       return;
     }
     setCalcs((l) => [...l, { id: ++calcId, slot: freeRank(l.map((c) => c.slot)), at: null }]);
+  };
+  // OK16 (M15) : panneau « Courbes » (un seul), sur la page montrée de l'onglet actif.
+  const [curvesOpen, setCurvesOpen] = createSignal(false);
+  const curveBoard = (): CurveBoard => {
+    const b = ws.active().board;
+    return { doc: b.doc, engine: b.engine, measure: b.measure };
+  };
+  const pageCurves = () => {
+    const s = state();
+    return curvesOf(ws.active().board.doc, s.page);
   };
   /** OJ7-R2 : « Calculatrice 2 » dès que deux sont ouvertes (ou que son rang n'est pas le premier) ; sinon rien. */
   const calcRank = (c: CalcWin): number | undefined => shownRank(c.slot, calcs().length);
@@ -912,6 +925,9 @@ export function App(props: AppProps): JSX.Element {
       },
       calculator: () => {
         if (!annotating()) leaveEditor(openCalc);
+      },
+      curve: () => {
+        if (!annotating() && props.calculator !== undefined) leaveEditor(() => setCurvesOpen((o) => !o));
       },
       // OH47 (#30) : planche du Géoplan (un SetGrid, une étape ; même grille : aucune), puis Tracé en Élastique.
       geoboard: () => {
@@ -1525,6 +1541,21 @@ export function App(props: AppProps): JSX.Element {
                 />
               )}
             </For>
+          </Show>
+          {/* OK16 (M15) : panneau « Courbes », calque de .rb-stages ; trace dans le repère de la page montrée. */}
+          <Show when={!annotating() && curvesOpen() && props.calculator !== undefined}>
+            <CurveLayer
+              mount={props.stages}
+              curves={pageCurves}
+              nextName={() => nextCurve(pageCurves()).name}
+              trace={(input, editing) => traceCurve(curveBoard(), props.calculator!, input, editing)}
+              hide={(c, hidden) => setCurveHidden(curveBoard(), c, hidden)}
+              remove={(c) => removeCurve(curveBoard(), c)}
+              close={(refocus) => {
+                setCurvesOpen(false);
+                if (refocus) focusStage(props.stages);
+              }}
+            />
           </Show>
           {/* OH15 (DA-5) : fenêtres du hasard dans .rb-stages ; aucune en annotation ; gardées au changement de page ;
               une séance par onglet (place et tirés de l'onglet). */}
