@@ -10,7 +10,7 @@ import { specOf, type BoardSession } from "../app/board-session";
 import { PDF_PAGE_KIND, type Change, type Command, type GridView, type ImageData, type PageLayout } from "../core/api";
 import { stampOf } from "../app/my-backgrounds";
 import { windowTouchLog } from "../engine/input/contact-log";
-import { appShortcut, calculatorKey, coverKey, gridKey, instrumentKey, photoKey, recordKey, textKey } from "../engine/input/keys";
+import { appShortcut, calculatorKey, eraserModeKey, coverKey, gridKey, instrumentKey, photoKey, recordKey, textKey } from "../engine/input/keys";
 import { CalculatorLayer } from "./CalculatorLayer";
 import { placeCalculation } from "../calculator/place";
 import type { Calculator } from "../core/calculator";
@@ -1205,6 +1205,17 @@ export function App(props: AppProps): JSX.Element {
       if (action === "present") {
         e.preventDefault();
         if (!e.repeat) host.runAction("present");
+        return;
+      }
+      // OJ85 (déc. 9) : Ctrl+Maj+X efface la page ; Maj+E choisit la Gomme et passe de « partie » à « objet entier ».
+      if (action === "page-clear") {
+        e.preventDefault();
+        if (!e.repeat) host.runAction("page-clear");
+        return;
+      }
+      if (!annotating() && eraserModeKey(key)) {
+        e.preventDefault();
+        if (!e.repeat) host.runAction("eraser-switch");
         return;
       }
       if (props.backgrounds === undefined || action !== "backgrounds") return;

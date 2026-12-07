@@ -306,6 +306,8 @@ export const ICONS: Readonly<Record<string, IconNode>> = Object.freeze({
   "list-checks": [["path", { d: "m3 17 2 2 4-4" }], ["path", { d: "m3 7 2 2 4-4" }], ["path", { d: "M13 6h8" }], ["path", { d: "M13 12h8" }], ["path", { d: "M13 18h8" }]],
   "check-check": [["path", { d: "M18 6 7 17l-5-5" }], ["path", { d: "m22 10-7.5 7.5L13 16" }]],
   "square-plus": [["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2" }], ["path", { d: "M8 12h8" }], ["path", { d: "M12 8v8" }]],
+  // OJ85 (déc. 11) : « Gommer l'objet entier ». Lucide (square-x), lu tel quel.
+  "square-x": [["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2", ry: "2" }], ["path", { d: "m15 9-6 6" }], ["path", { d: "m9 9 6 6" }]],
 });
 
 /** Outil → icône (§ 2 bis). */

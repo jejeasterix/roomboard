@@ -16,6 +16,8 @@ export interface ToastMessage {
 }
 
 export const TOAST_MS = 4000;
+/** OJ85 (déc. 8) : un avis à bouton (« Annuler ») reste plus longtemps : le temps d'aller le toucher. */
+export const TOAST_ACTION_MS = 8000;
 /** OH1 (D16, H1-4) : lignes de police montrées au plus, avant la ligne de reste. */
 export const TOAST_MAX_LINES = 3;
 /** OH1 (D16) : durée ajoutée par ligne au-delà de la première. */
@@ -44,7 +46,7 @@ const stop = (): void => {
 };
 
 /** Montre `m` pendant `ms` (copie : un avis identique remonte le bandeau). */
-export function showToast(m: ToastMessage, ms: number = TOAST_MS): void {
+export function showToast(m: ToastMessage, ms: number = m.action === undefined ? TOAST_MS : TOAST_ACTION_MS): void {
   stop();
   setCurrent({ ...m });
   timer = setTimeout(() => {

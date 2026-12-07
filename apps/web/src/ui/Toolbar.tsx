@@ -327,6 +327,25 @@ function MagnetRow(props: { view: Accessor<ToolbarView>; host: ToolbarHost }): J
   );
 }
 
+/** OJ85 (déc. 7, 10, 11) : textes de la rangée Gomme (mots de tous les jours). */
+export const ERASER_ROW_LABELS = Object.freeze({ part: "Gommer une partie", whole: "Gommer l'objet entier", clear: "Effacer toute la page" });
+
+/** OJ85 (déc. 7, 8, 10) : rangée Gomme, gomme active : partie ou objet entier (un seul enfoncé), puis Effacer toute la page
+ *  (grisé sur une page vide). Cibles de 48 px au moins (`rb.css`). */
+function EraserRow(props: { view: Accessor<ToolbarView>; host: ToolbarHost }): JSX.Element {
+  const whole = (): boolean => props.view().eraserWhole === true;
+  return (
+    <Show when={props.view().tool === "eraser"}>
+      <span class="rb-sep" role="separator" data-eraser-sep />
+      <span class="rb-eraser-row" data-eraser-row>
+        <IconButton icon="eraser" label={ERASER_ROW_LABELS.part} pressed={!whole()} shortcut={buttonShortcut("eraser-switch")} attrs={{ "data-eraser-mode": "part" }} onPress={() => props.host.runAction("eraser-part")} />
+        <IconButton icon="square-x" label={ERASER_ROW_LABELS.whole} pressed={whole()} shortcut={buttonShortcut("eraser-switch")} attrs={{ "data-eraser-mode": "whole" }} onPress={() => props.host.runAction("eraser-whole")} />
+        <IconButton icon="trash-2" label={ERASER_ROW_LABELS.clear} disabled={props.view().elementCount === 0} shortcut={buttonShortcut("page-clear")} attrs={{ "data-eraser-clear": "" }} onPress={() => props.host.runAction("page-clear")} />
+      </span>
+    </Show>
+  );
+}
+
 /** Action fabriquée pour l'état des boutons du tableau : même table `ACTION_STATE` qu'une action de profil. */
 const tableItem = (id: string): ToolItem => ({ id, kind: "action", action: id, label: ACTION_TABLE[id]?.label ?? id, requires: [], rest: {} });
 
@@ -424,6 +443,7 @@ export function Toolbar(props: ToolbarProps): JSX.Element {
         <PresetRow presets={() => props.presets?.() ?? {}} view={props.view} host={props.host} />
       </Show>
       <MagnetRow view={props.view} host={props.host} />
+      <EraserRow view={props.view} host={props.host} />
       <TableActionRow view={props.view} host={props.host} />
       <SelectionRow view={props.view} host={props.host} />
       <FormatRow view={props.view} act={(a) => props.host.textFormat(a)} />

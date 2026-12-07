@@ -916,7 +916,7 @@ async function s8(browser, base, mode, tmp) {
     await page.keyboard.press("Escape");
     await page.waitForSelector('[data-panel="aide"]', { state: "hidden", timeout: 15000 });
   }
-  // 4. Effacer la page : confirmation (acceptée par l'essai), page vide, Ctrl+Z rend les objets.
+  // 4. Effacer la page : OJ85 (déc. 8) sans confirmation, avis « Page effacée. », page vide, Ctrl+Z rend les objets.
   const n0 = Number(await attr(page, "data-elements"));
   const dialogs0 = dialogs.length;
   const clearOff = async () => ((await page.locator(item("page-clear")).count()) > 0 ? page.locator(item("page-clear")).isDisabled() : null);
@@ -927,7 +927,9 @@ async function s8(browser, base, mode, tmp) {
     await press(page, mode, item("page-clear"));
   }
   await waitAttr(page, "data-elements", "0");
-  check(dialogs.length - dialogs0 === 1, `S8.4 : Effacer demande exactement une confirmation (${dialogs.length - dialogs0})`);
+  check(dialogs.length - dialogs0 === 0, `S8.4 (OJ85) : Effacer ne demande aucune confirmation (${dialogs.length - dialogs0})`);
+  const avis = ((await page.locator(".rb-toast [data-toast-text]").textContent({ timeout: 15000 })) ?? "").trim();
+  check(avis === "Page effacée.", `S8.4 (OJ85) : l'avis dit « Page effacée. » (${avis})`);
   const clearOffVide = await clearOff();
   lire("Effacer la page grisé : page pleine / page vide", `${clearOffAvant} / ${clearOffVide}`);
   check(clearOffAvant === false && clearOffVide === true, `S8.4 : Effacer la page est actif sur une page pleine, grisé sur une page vide (${clearOffAvant}/${clearOffVide})`);

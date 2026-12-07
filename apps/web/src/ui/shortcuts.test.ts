@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { formatKey } from "../app/text-editor";
 import { isSymbolsKey } from "./math-symbols";
-import { textKey, calculatorKey, coverKey, instrumentKey, appShortcut, arrangeKey, cellKey, gridKey, rotateKey, editAction, enterAction, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, navKey, nudgeKey, objectKey, orderKey, pageKey, tableKey, toolKey, toShapeKey, noteKey, photoKey, recordKey, objectMenuKey, type KeyLike } from "../engine/input/keys";
+import { textKey, calculatorKey, coverKey, instrumentKey, appShortcut, arrangeKey, cellKey, gridKey, rotateKey, editAction, enterAction, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, navKey, nudgeKey, objectKey, orderKey, pageKey, tableKey, toolKey, toShapeKey, noteKey, photoKey, recordKey, objectMenuKey, type KeyLike, eraserModeKey } from "../engine/input/keys";
 import { fileCommandOf } from "../platform/controller";
 import { ACTIVITY_GESTURES, PHOTO_GESTURES, RECORD_GESTURES, WRITE_GESTURES, BAR_GESTURES, CHANCE_GESTURES, WEB_GESTURES, COVER_GESTURES, FRAME_GESTURES, INSTRUMENT_GESTURES, MATHS_GESTURES, SHORTCUTS, TIME_GESTURES, ariaShortcut, buttonShortcut, isHelpKey, macKeys, shortcutText, toolShortcut } from "./shortcuts";
 
@@ -22,7 +22,7 @@ const EXPECT: Readonly<Record<string, readonly [string, string]>> = {
   nudge: ["nudge", "-1,0"], pipette: ["picker", "i"],
   backgrounds: ["app", "backgrounds"], "page-prev": ["page", "prev"], "page-next": ["page", "next"], "page-number": ["page", "sidebar-pages"],
   "line-edit": ["lineEdit", "Enter"], "text-edit": ["enter", "Enter"], "linked-node": ["linked", "right"], "flow-nav": ["nav", "right"], "no-binding": ["ctrlHeld", "Control"],
-  "palm-eraser": ["app", "palm-eraser"], "object-bar": ["objectMenu", "F10"],
+  "palm-eraser": ["app", "palm-eraser"], "eraser-switch": ["eraserMode", "true"], "page-clear": ["app", "page-clear"], "object-bar": ["objectMenu", "F10"],
   "class-tools": ["app", "class-tools"], present: ["app", "present"], "tool-laser": ["tool", "laser"],
   "ephemeral-pen": ["doc", "P"], "present-next": ["doc", "→"], "present-prev": ["doc", "←"], "present-bar": ["doc", "Tab"], "present-exit": ["doc", "Échap"],
   "grid-toggle": ["grid", "grid-toggle"], grid: ["grid", "grid"], magnet: ["grid", "magnet"],
@@ -72,6 +72,7 @@ describe("shortcuts", () => {
       else if (by === "app") expect(appShortcut(e), s.id).toBe(value);
       else if (by === "textKey") expect(textKey(e), s.id).toBe(value);
       else if (by === "note") expect(String(noteKey(e)), s.id).toBe(value);
+      else if (by === "eraserMode") expect(String(eraserModeKey(e)), s.id).toBe(value);
       else if (by === "toShape") expect(String(toShapeKey(e)), s.id).toBe(value);
       else if (by === "photo") expect(String(photoKey(e)), s.id).toBe(value);
       else if (by === "record") expect(String(recordKey(e)), s.id).toBe(value);
