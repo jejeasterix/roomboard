@@ -1,0 +1,143 @@
+// OJ81 : un trait écrit au-dessus de la scène se peint seul sur la scène déjà peinte, au lieu de la scène entière
+// (fond, fond PDF, images, tous les traits). Mêmes opérations que la scène entière pour ce trait ; scène entière dès
+// que quoi que ce soit d'autre a changé.
+import { describe, expect, it } from "vitest";
+import type { Change, ElementView } from "../../core/api";
+import { IDENTITY } from "../camera";
+import { Canvas2DRenderer } from "./canvas2d";
+import { asCtx, FakeCtx } from "./fake-ctx";
+import { EMPTY_OVERLAY } from "./overlay";
+import type { PageView, SceneSource } from "./renderer";
+
+const fakePath = (): Path2D => ({ moveTo() {}, lineTo() {}, closePath() {} }) as unknown as Path2D;
+const square = new Float32Array([0, 0, 10, 0, 10, 10, 0, 10]);
+const stroke = (id: string, extra: Partial<ElementView> = {}): ElementView =>
+  ({ id, kind: "stroke", transform: [1, 0, 0, 1, 5, 6], style: { color: "#112233", width: 4 }, ...extra }) as ElementView;
+
+function make(views: Record<string, ElementView>) {
+  const src: SceneSource = { element: (id) => views[id] ?? null, outline: () => square };
+  const scene = new FakeCtx();
+  const r = new Canvas2DRenderer(asCtx(scene), asCtx(new FakeCtx()), src, { makePath: fakePath });
+  r.resize(200, 100, 2);
+  return { r, scene, views };
+}
+
+const added = (...ids: string[]): Change => ({ pages: ["p"], ids, removed: [], full: false, version: 2 });
+const page = (...ids: string[]): PageView => ({ id: "p", elementIds: ids });
+const cam = { zoom: 2, tx: 10, ty: -4 };
+
+/** Journal d'un seul `drawScene`. */
+function draw(c: ReturnType<typeof make>, p: PageView, camera = cam, hidden: ReadonlySet<string> = new Set(), overlay = EMPTY_OVERLAY): string[] {
+  c.scene.log.length = 0;
+  c.r.drawScene(p, camera, hidden, overlay);
+  return [...c.scene.log];
+}
+const full = (log: readonly string[]): boolean => log.some((l) => l.startsWith("fillRect"));
+
+describe("Canvas2DRenderer — trait ajouté peint seul (OJ81)", () => {
+  it("un trait écrit au-dessus : seul ce trait est peint, aux opérations de la scène entière", () => {
+    const c = make({ a: stroke("a"), b: stroke("b") });
+    draw(c, page("a"));
+    c.r.invalidate(added("b"));
+    const fast = draw(c, page("a", "b"));
+    expect(full(fast)).toBe(false);
+    expect(fast.filter((l) => l.startsWith("fill "))).toEqual(["fill #112233"]);
+    // Référence : la scène entière des deux traits ; ses dernières opérations sont celles du trait b, sous la même vue.
+    const ref = make({ a: stroke("a"), b: stroke("b") });
+    const whole = draw(ref, page("a", "b"));
+    expect(whole.slice(-fast.length + 1)).toEqual(fast.slice(1));
+    // Vue du trait : celle de la scène entière (zoom 2 au dpr 2 → 4 ; translation 10, -4 → 20, -8).
+    expect(fast[0]).toBe("setTransform 4,0,0,4,20,-8");
+    expect(whole).toContain(fast[0]);
+  });
+
+  it("deux écritures de suite : chacune peinte seule ; la scène suivante sans écriture est entière", () => {
+    const c = make({ a: stroke("a"), b: stroke("b"), d: stroke("d") });
+    draw(c, page("a"));
+    c.r.invalidate(added("b"));
+    expect(full(draw(c, page("a", "b")))).toBe(false);
+    c.r.invalidate(added("d"));
+    expect(full(draw(c, page("a", "b", "d")))).toBe(false);
+    expect(full(draw(c, page("a", "b", "d")))).toBe(true);
+  });
+
+  it("deux traits écrits avant la même image : peints tous deux, dans l'ordre", () => {
+    const c = make({ a: stroke("a"), b: stroke("b", { style: { color: "#aa0000", width: 4 } } as Partial<ElementView>), d: stroke("d") });
+    draw(c, page("a"));
+    c.r.invalidate(added("b"));
+    c.r.invalidate(added("d"));
+    expect(draw(c, page("a", "b", "d")).filter((l) => l.startsWith("fill "))).toEqual(["fill #aa0000", "fill #112233"]);
+  });
+
+  it.each([
+    ["la vue a bougé", (c: ReturnType<typeof make>) => draw(c, page("a", "b"), { ...cam, tx: 11 })],
+    ["un élément est masqué", (c: ReturnType<typeof make>) => draw(c, page("a", "b"), cam, new Set(["a"]))],
+    ["un habillage d'édition est montré", (c: ReturnType<typeof make>) => draw(c, page("a", "b"), cam, new Set(), { ...EMPTY_OVERLAY, band: { x0: 0, y0: 0, x1: 5, y1: 5 } })],
+    ["autre page", (c: ReturnType<typeof make>) => draw(c, { id: "q", elementIds: ["a", "b"] })],
+    ["autre fond de page", (c: ReturnType<typeof make>) => draw(c, { ...page("a", "b"), background: "#ffeedd" })],
+    ["nouvelle taille", (c: ReturnType<typeof make>) => (c.r.resize(300, 100, 2), draw(c, page("a", "b")))],
+    ["un redessin entier est demandé", (c: ReturnType<typeof make>) => (c.r.repaint(), draw(c, page("a", "b")))],
+    ["aperçu d'image", (c: ReturnType<typeof make>) => (c.r.setImagePreview(null), draw(c, page("a", "b")))],
+    ["aperçu de grille", (c: ReturnType<typeof make>) => (c.r.setGridPreview(null), draw(c, page("a", "b")))],
+  ])("scène entière quand %s", (_why, act) => {
+    const c = make({ a: stroke("a"), b: stroke("b") });
+    draw(c, page("a"));
+    c.r.invalidate(added("b"));
+    expect(full(act(c))).toBe(true);
+  });
+
+  it.each([
+    ["l'écriture touche un élément déjà peint", { pages: ["p"], ids: ["a", "b"], removed: [], full: false, version: 2 }],
+    ["l'écriture retire un élément", { pages: ["p"], ids: ["b"], removed: ["x"], full: false, version: 2 }],
+    ["l'écriture est entière", { pages: ["p"], ids: ["b"], removed: [], full: true, version: 2 }],
+    ["l'écriture ne nomme aucun élément", { pages: ["p"], ids: [], removed: [], full: false, version: 2 }],
+  ] as const)("scène entière quand %s", (_why, change) => {
+    const c = make({ a: stroke("a"), b: stroke("b") });
+    draw(c, page("a"));
+    c.r.invalidate(added("b"));
+    c.r.invalidate(change);
+    expect(full(draw(c, page("a", "b")))).toBe(true);
+  });
+
+  it("scène entière quand l'élément neuf n'est pas le dernier peint (inséré dessous)", () => {
+    const c = make({ a: stroke("a"), b: stroke("b") });
+    draw(c, page("a"));
+    c.r.invalidate(added("b"));
+    expect(full(draw(c, page("b", "a")))).toBe(true);
+  });
+
+  it("scène entière quand l'élément paru n'a pas été écrit (aucun Change)", () => {
+    const c = make({ a: stroke("a"), b: stroke("b") });
+    draw(c, page("a"));
+    expect(full(draw(c, page("a", "b")))).toBe(true);
+  });
+
+  it("scène entière quand l'élément neuf n'est pas un trait, ou porte un lien", () => {
+    for (const neuf of [{ id: "b", kind: "fill", transform: [1, 0, 0, 1, 0, 0], fill: { color: "#00ff00" } } as unknown as ElementView, stroke("b", { look: { link: "https://exemple.fr" } } as Partial<ElementView>)]) {
+      const c = make({ a: stroke("a"), b: neuf });
+      draw(c, page("a"));
+      c.r.invalidate(added("b"));
+      expect(full(draw(c, page("a", "b")))).toBe(true);
+    }
+  });
+
+  it("scène entière quand quelque chose est peint au-dessus des éléments (grille au-dessus)", () => {
+    const c = make({ a: stroke("a"), b: stroke("b") });
+    const grid = { visible: true, snap: false, above: true, levels: [] } as unknown as PageView["grid"];
+    draw(c, { ...page("a"), grid });
+    c.r.invalidate(added("b"));
+    expect(full(draw(c, { ...page("a", "b"), grid }))).toBe(true);
+  });
+
+  it("export : toujours la scène entière", () => {
+    const views = { a: stroke("a"), b: stroke("b") };
+    const scene = new FakeCtx();
+    const r = new Canvas2DRenderer(asCtx(scene), null, { element: (id) => views[id as "a"] ?? null, outline: () => square }, { makePath: fakePath, forExport: true });
+    r.resize(200, 100, 2);
+    r.drawScene(page("a"), IDENTITY, new Set());
+    r.invalidate(added("b"));
+    scene.log.length = 0;
+    r.drawScene(page("a", "b"), IDENTITY, new Set());
+    expect(full(scene.log)).toBe(true);
+  });
+});
