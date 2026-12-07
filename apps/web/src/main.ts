@@ -16,6 +16,7 @@ import { createAssetStore } from "./core/asset-store";
 import { createMyBackgrounds, probeImage } from "./app/my-backgrounds";
 import { fetchPackFiles, sourceThumbnail } from "./app/backgrounds-apply";
 import type { ThumbDeps } from "./app/thumbnail";
+import { createTouchLog } from "./engine/input/contact-log";
 import { createBoardSession, createSharedItemStyle, type SessionShared } from "./app/board-session";
 import { pageShortcut, scrollShortcut } from "./engine/engine";
 import { browserExportCanvas, createPngOverlay, overlayScale, type BakeImage } from "./app/pdf-overlay";
@@ -259,7 +260,10 @@ async function start(): Promise<void> {
   const spawnZipWorker = (): WorkerLike => asWorkerLike(new Worker(new URL("./platform/zip-worker.ts", import.meta.url), { type: "module" }));
   // OI69 (T8) : « Modifier » d'un bloc (double toucher du titre) ; le workspace n'existe qu'après les sessions.
   let editBlock: (id: string) => void = () => undefined;
+  // OJ85 (déc. 3) : un relevé des touchers pour la fenêtre, écrit par chaque session, lu par le panneau Réglages.
+  const touchLog = createTouchLog();
   const shared: SessionShared = {
+    touchLog,
     onWebEdit: (id) => editBlock(id),
     container: stages, settings, parsed, support: detectSupport(), measure, fonts: fontLoader, coreVersion: core.version(), pdf, pixels: spawnPixelWorker, detourage: spawnDetourageWorker, modelView,
     // OI68 (D29) : gabarit des cadres du cœur de l'onglet.
@@ -616,6 +620,7 @@ async function start(): Promise<void> {
   const note = workspace.active().board.choice.note;
   mountApp(root, {
     workspace,
+    touchLog,
     pdfChoice,
     bindScanReader: (f) => { readScan = f; },
     active,

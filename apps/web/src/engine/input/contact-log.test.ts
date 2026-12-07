@@ -13,9 +13,9 @@ describe("relevé des touchers (OJ85, déc. 3)", () => {
     log.eraser(3);
     log.end(3, true);
     expect(log.entries()).toEqual([
-      { width: 120, height: 110, sized: true, eraser: true, cancelled: true, done: true },
-      { width: 0, height: 0, sized: false, eraser: false, cancelled: false, done: true },
-      { width: 34, height: 28, sized: true, eraser: false, cancelled: false, done: true },
+      { width: 120, height: 110, eraser: true, cancelled: true },
+      { width: 0, height: 0, eraser: false, cancelled: false },
+      { width: 34, height: 28, eraser: false, cancelled: false },
     ]);
     for (let i = 10; i < 20; i++) log.start(i, 10, 10);
     expect(log.entries()).toHaveLength(5);

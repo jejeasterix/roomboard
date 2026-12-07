@@ -356,6 +356,10 @@ export function createRouter(opts: RouterOptions, deps: RouterDeps): Router {
       (t.role === "draw" || t.role === "pan" || t.role === "pinch" || t.role === "ignored") &&
       isLargeContact({ width: t.w, height: t.h })
     ) {
+      // OJ85 (déc. 3) : hors réglage ou hors fenêtre, rien ne bascule ; le relevé garde la raison (la première seule).
+      if (opts.autoEraser !== true) deps.touchLog?.refuse(g.pointerId, { why: "off" });
+      else if (s.t - t.startT > DETECT_MS) deps.touchLog?.refuse(g.pointerId, { why: "late" });
+      else {
       // OG25 : un contact qui s'élargit dans sa fenêtre bascule ; la gomme part de sa position nouvelle (H10).
       const px = t.x;
       const py = t.y;
@@ -364,6 +368,7 @@ export function createRouter(opts: RouterOptions, deps: RouterDeps): Router {
       if (tryPalm(g.pointerId, t, s.t)) return;
       t.x = px;
       t.y = py;
+      }
     }
     if (t.role === "draw") {
       deps.gestures.extend(g.pointerId, g.samples, g.predicted);

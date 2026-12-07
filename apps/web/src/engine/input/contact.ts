@@ -40,6 +40,9 @@ export function contactGeometry(width?: number, height?: number): ContactGeometr
   return w <= 1 && h <= 1 ? null : { width: w, height: h };
 }
 
+/** Le contact porte une taille (W3C : 1 × 1 sans taille ; Windows : 0 × 0). */
+export const hasGeometry = (g: ContactGeometry): boolean => g.width > 1 || g.height > 1;
+
 /** Contact large : D = max(largeur, hauteur) ≥ LARGE_CONTACT_PX (déc. 6, 7). */
 export function isLargeContact(g: ContactGeometry | null): boolean {
   return g !== null && Math.max(g.width, g.height) >= LARGE_CONTACT_PX;

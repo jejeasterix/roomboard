@@ -10,7 +10,7 @@ function setup(_over: Record<string, never> = {}, profile: Profile = BUILTIN_PRO
     addPage: vi.fn(() => true), nextOrAdd: vi.fn(() => true), duplicatePage: vi.fn(() => true), removePage: vi.fn(() => true), nextPage: vi.fn(() => true), prevPage: vi.fn(() => true),
     fitPage: vi.fn(), bringToFront: vi.fn(() => true), sendToBack: vi.fn(() => true), deleteElements: vi.fn(), tableAction: vi.fn(), tableFill: vi.fn(), textFormat: vi.fn(), state: vi.fn((): Record<string, unknown> => ({})), wrapInFrame: vi.fn(() => "f"), unwrapFromFrame: vi.fn(() => true), openFrameName: vi.fn(() => true),
   };
-  const t = { engine: () => engine, runFile: vi.fn(), importFiles: vi.fn(), toggle: vi.fn(), toggleSidebar: vi.fn(), insertPages: vi.fn(), resetBars: vi.fn(), exportPdf: vi.fn(), selection: vi.fn(), pageElementIds: vi.fn(() => ["a", "b"]), confirm: vi.fn(async () => true) } as unknown as HostTargets;
+  const t = { engine: () => engine, runFile: vi.fn(), importFiles: vi.fn(), toggle: vi.fn(), toggleSidebar: vi.fn(), insertPages: vi.fn(), resetBars: vi.fn(), exportPdf: vi.fn(), selection: vi.fn(), pageElementIds: vi.fn(() => ["a", "b"]) } as unknown as HostTargets;
   const host = createLocalToolbarHost(t, () => profile);
   return { engine, t, host };
 }
@@ -48,7 +48,6 @@ describe("ToolbarHost local", () => {
     let version = 7;
     engine.state.mockImplementation(() => ({ version }));
     ACTIONS["page-clear"]!(tt);
-    expect(t.confirm).not.toHaveBeenCalled();
     expect(engine.deleteElements).toHaveBeenCalledWith(["a", "b"]);
     expect(notify).toHaveBeenCalledTimes(1);
     const m = notify.mock.calls[0]![0] as ToastMessage;
@@ -72,7 +71,6 @@ describe("ToolbarHost local", () => {
     const notify = vi.fn();
     (t.pageElementIds as ReturnType<typeof vi.fn>).mockReturnValue([]);
     ACTIONS["page-clear"]!({ ...t, notify } as HostTargets);
-    expect(t.confirm).not.toHaveBeenCalled();
     expect(engine.deleteElements).not.toHaveBeenCalled();
     expect(notify).not.toHaveBeenCalled();
   });

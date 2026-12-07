@@ -51,8 +51,6 @@ export interface HostTargets {
   /** OJ85 (déc. 8, 9) : avis non modal (« Page effacée. », mode de la gomme) ; absent (annotation, où les avis sont
    *  masqués) : rien. */
   notify?(m: ToastMessage): void;
-  /** Question oui / non (shell) ; absent : refus. */
-  confirm(message: string): Promise<boolean>;
   runFile(cmd: FileCommand): void;
   importFiles(files: readonly DroppedFile[], at?: Point | null): void;
   toggle(panel: "settings" | "profiles" | "grid" | "image" | "library" | "backgrounds" | "help" | "class-tools" | "web" | "code"): void;
@@ -112,8 +110,8 @@ export const ERASER_MODE_TEXT = Object.freeze({ part: "Gomme : partie", whole: "
 
 /** OJ85 (déc. 4) : choisit la gomme et son mode. */
 const eraserMode = (whole: boolean) => (t: HostTargets): void => {
-  t.engine().setTool("eraser");
   t.engine().setEraserWhole(whole);
+  t.engine().setTool("eraser");
 };
 
 const file = (cmd: FileCommand) => (t: HostTargets): void => t.runFile(cmd);

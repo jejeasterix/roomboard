@@ -334,17 +334,21 @@ export const ERASER_ROW_LABELS = Object.freeze({ part: "Gommer une partie", whol
  *  (grisé sur une page vide). Cibles de 48 px au moins (`rb.css`). */
 function EraserRow(props: { view: Accessor<ToolbarView>; host: ToolbarHost }): JSX.Element {
   const whole = (): boolean => props.view().eraserWhole === true;
+  const clear = createMemo(() => itemState(CLEAR_ITEM, props.view()).disabled);
   return (
     <Show when={props.view().tool === "eraser"}>
       <span class="rb-sep" role="separator" data-eraser-sep />
       <span class="rb-eraser-row" data-eraser-row>
         <IconButton icon="eraser" label={ERASER_ROW_LABELS.part} pressed={!whole()} shortcut={buttonShortcut("eraser-switch")} attrs={{ "data-eraser-mode": "part" }} onPress={() => props.host.runAction("eraser-part")} />
         <IconButton icon="square-x" label={ERASER_ROW_LABELS.whole} pressed={whole()} shortcut={buttonShortcut("eraser-switch")} attrs={{ "data-eraser-mode": "whole" }} onPress={() => props.host.runAction("eraser-whole")} />
-        <IconButton icon="trash-2" label={ERASER_ROW_LABELS.clear} disabled={itemState(tableItem("page-clear"), props.view()).disabled} shortcut={buttonShortcut("page-clear")} attrs={{ "data-eraser-clear": "" }} onPress={() => props.host.runAction("page-clear")} />
+        <IconButton icon="trash-2" label={ERASER_ROW_LABELS.clear} disabled={clear()} shortcut={buttonShortcut("page-clear")} attrs={{ "data-eraser-clear": "" }} onPress={() => props.host.runAction("page-clear")} />
       </span>
     </Show>
   );
 }
+
+/** OJ85 : « Effacer toute la page » de la rangée Gomme, même règle d'état que l'action de profil. */
+const CLEAR_ITEM: ToolItem = { id: "page-clear", kind: "action", action: "page-clear", label: ERASER_ROW_LABELS.clear, requires: [], rest: {} };
 
 /** Action fabriquée pour l'état des boutons du tableau : même table `ACTION_STATE` qu'une action de profil. */
 const tableItem = (id: string): ToolItem => ({ id, kind: "action", action: id, label: ACTION_TABLE[id]?.label ?? id, requires: [], rest: {} });

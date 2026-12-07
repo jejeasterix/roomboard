@@ -157,7 +157,7 @@ export function createEraserTool(ctx: ToolContext, radiusPx: number = ERASER_RAD
   return {
     begin(pointerId, samples) {
       const page = ctx.page();
-      const whole = ctx.eraserWhole?.() === true;
+      const whole = ctx.eraserWhole?.() ?? false;
       const ids = candidates(page, whole);
       const p: Pass = {
         page,

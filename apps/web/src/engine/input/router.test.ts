@@ -499,8 +499,8 @@ describe("gomme automatique à la surface de contact (OG25)", () => {
     a.router.handle(touch("start", 2, 300, 100, 100, 20));
     a.router.handle(touch("end", 2, 0, 0, 120));
     expect(touchLog.entries()).toEqual([
-      { width: 20, height: 20, sized: true, eraser: false, cancelled: false, done: true },
-      { width: 140, height: 120, sized: true, eraser: true, cancelled: true, done: true },
+      { width: 20, height: 20, eraser: false, cancelled: false },
+      { width: 140, height: 120, eraser: true, cancelled: true },
     ]);
     const why = (o: Parameters<typeof palmSetup>[0], late = false) => {
       const log = createTouchLog();

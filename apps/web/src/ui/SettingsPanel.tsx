@@ -1,6 +1,6 @@
 import { createEffect, createSignal, For, onCleanup, Show, type Accessor, type JSX } from "solid-js";
 import type { DeviceSettings } from "../device-settings";
-import { LARGE_CONTACT_PX } from "../engine/input/contact";
+import { hasGeometry, LARGE_CONTACT_PX } from "../engine/input/contact";
 import type { TouchEntry, TouchLog, TouchRefusal } from "../engine/input/contact-log";
 import { TOOL_TABLE } from "../toolbar";
 import type { RendererDiagnostics } from "../engine/render/select";
@@ -76,11 +76,12 @@ const REFUSAL_WORDS: Readonly<Record<Exclude<TouchRefusal["why"], "tool">, strin
   retouch: "pas de gomme : retouche d'image en cours",
 };
 
-const toolName = (choice: string): string => Object.values(TOOL_TABLE).find((t) => t.choice === choice)?.label ?? choice;
+const TOOL_NAMES: ReadonlyMap<string, string> = new Map(Object.values(TOOL_TABLE).map((t) => [t.choice, t.label]));
+const toolName = (choice: string): string => TOOL_NAMES.get(choice) ?? choice;
 
 /** Une ligne du relevé : taille (ou son absence), puis gomme, annulation, raison d'un refus. */
 export function touchLine(e: TouchEntry): string {
-  const parts = [e.sized ? `${Math.round(e.width)} × ${Math.round(e.height)} px` : TOUCH_LOG_TEXT.unsized];
+  const parts = [hasGeometry(e) ? `${Math.round(e.width)} × ${Math.round(e.height)} px` : TOUCH_LOG_TEXT.unsized];
   if (e.eraser) parts.push(TOUCH_LOG_TEXT.eraser);
   if (e.cancelled) parts.push(TOUCH_LOG_TEXT.cancelled);
   const r = e.refusal;

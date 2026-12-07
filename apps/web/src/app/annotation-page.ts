@@ -71,7 +71,7 @@ export function viewOf(s: EngineState): AnnotationView {
     ...(s.fillTolerance === undefined ? {} : { fillTolerance: s.fillTolerance }),
     // OJ85 (déc. 4, 8) : mode de la gomme et objets de la page (rangée Gomme de la barre principale).
     ...(s.eraserWhole === undefined ? {} : { eraserWhole: s.eraserWhole }),
-    ...(s.elementCount === undefined ? {} : { elementCount: s.elementCount }),
+    elementCount: s.elementCount,
     ...(s.itemStyle === undefined ? {} : { itemStyle: s.itemStyle }),
   };
 }
@@ -154,7 +154,6 @@ export function createAnnotationPage(d: AnnotationPageDeps): AnnotationPage {
     insertPages: () => undefined,
     // OJ85 (déc. 8) : « Effacer la page » rejoué ici (`ANNOTATION_REMOTE_ACTIONS`).
     pageElementIds: () => (board === null ? [] : board.doc.elementIds(board.engine.state().page)),
-    confirm: async () => false,
     selection: () => undefined,
   };
   const host = createLocalToolbarHost(targets, () => profile);

@@ -9,7 +9,7 @@ import { render } from "solid-js/web";
 import { specOf, type BoardSession } from "../app/board-session";
 import { PDF_PAGE_KIND, type Change, type Command, type GridView, type ImageData, type PageLayout } from "../core/api";
 import { stampOf } from "../app/my-backgrounds";
-import { windowTouchLog } from "../engine/input/contact-log";
+import type { TouchLog } from "../engine/input/contact-log";
 import { appShortcut, calculatorKey, eraserModeKey, coverKey, gridKey, instrumentKey, photoKey, recordKey, textKey } from "../engine/input/keys";
 import { CalculatorLayer } from "./CalculatorLayer";
 import { placeCalculation } from "../calculator/place";
@@ -150,6 +150,8 @@ export interface AppProps {
   /** design-l4 (L4-14) : réglages de l'appareil ; donnés au panneau Réglages seulement avec la capacité d'annotation
    *  (H10) ; absents (tests anciens) : aucun bouton du cadre. */
   readonly device?: DeviceSettings;
+  /** OJ85 (déc. 3) : relevé des touchers de la fenêtre, montré dans le panneau Réglages ; absent : aucune section. */
+  readonly touchLog?: TouchLog;
   /** personnalisation-1a (décision 25) : l'application y pose `toggle` ; l'amorce le branche sur Ctrl+Maj+P (`pageShortcut`). */
   readonly sidebar?: { toggle?: (tab: "pages" | "calques") => void };
   /** OG99 (D22) : choix du mode d'import d'un PDF ; la boîte est montée tant qu'une question attend ; absent : jamais. */
@@ -887,7 +889,6 @@ export function App(props: AppProps): JSX.Element {
       exportPdf: (whole) => void (whole === true ? ws.exportPdf({ wholePages: true }) : ws.exportPdf()),
       recognizeText: () => recognizeText(),
       pageElementIds: () => ws.active().board.doc.elementIds(ws.active().board.engine.state().page),
-      confirm: (m) => props.shell.confirm(m),
       // OJ85 (déc. 8, 9) : « Page effacée. » et son bouton Annuler, mode de la gomme.
       notify: (m) => showToast(m),
       exportBoard: (format) => void ws.exportBoard(format),
@@ -1641,7 +1642,7 @@ export function App(props: AppProps): JSX.Element {
             confirm={(m) => props.shell.confirm(m)}
             {...(props.device !== undefined && props.active.capabilities().desktopAnnotation ? { device: props.device } : {})}
             palmEraser={optionSettings}
-            touchLog={windowTouchLog()}
+            {...(props.touchLog === undefined ? {} : { touchLog: props.touchLog })}
             onResetBars={resetBars}
           />
         </div>

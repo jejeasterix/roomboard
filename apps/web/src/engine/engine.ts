@@ -3252,7 +3252,8 @@ export function createEngine(deps: EngineDeps): Engine {
       emit();
     },
     setEraserWhole(on) {
-      eraserWhole = on === true;
+      if (eraserWhole === on) return;
+      eraserWhole = on;
       emit();
     },
     setFillTolerance(t) {

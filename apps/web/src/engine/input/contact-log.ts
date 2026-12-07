@@ -9,14 +9,12 @@ export type TouchRefusal =
   | { readonly why: "tool"; readonly tool: string }
   | { readonly why: "late" | "busy" | "off" | "retouch" };
 
+/** Taille sans géométrie : 1 × 1 (W3C) ou 0 × 0 (Windows), voir `hasGeometry` (contact.ts). */
 export interface TouchEntry {
   readonly width: number;
   readonly height: number;
-  /** Faux : l'écran ne donne pas la taille (1 × 1 ou 0 × 0). */
-  readonly sized: boolean;
   readonly eraser: boolean;
   readonly cancelled: boolean;
-  readonly done: boolean;
   readonly refusal?: TouchRefusal;
 }
 
@@ -24,9 +22,10 @@ export interface TouchLog {
   start(id: number, width: number, height: number): void;
   grow(id: number, width: number, height: number): void;
   eraser(id: number): void;
+  /** La première raison est gardée : celle de la pose (un mouvement après la fenêtre dirait toujours « trop tard »). */
   refuse(id: number, r: TouchRefusal): void;
   end(id: number, cancelled: boolean): void;
-  /** Le plus récent d'abord. */
+  /** Le plus récent d'abord ; une ligne changée est remplacée, les autres gardent leur référence. */
   entries(): readonly TouchEntry[];
   clear(): void;
   subscribe(fn: () => void): () => void;
@@ -34,79 +33,55 @@ export interface TouchLog {
 
 export const TOUCH_LOG_MAX = 5;
 
-type Row = { -readonly [K in keyof TouchEntry]: TouchEntry[K] };
-
-const sizedOf = (w: number, h: number): boolean => w > 1 || h > 1;
-
 export function createTouchLog(max: number = TOUCH_LOG_MAX): TouchLog {
-  let rows: Row[] = [];
+  let rows: TouchEntry[] = [];
   /** Ligne en cours de chaque identifiant de pointeur (un identifiant réutilisé ouvre une ligne neuve). */
-  const live = new Map<number, Row>();
+  const live = new Map<number, TouchEntry>();
   const fns = new Set<() => void>();
-  const tell = (): void => {
+  const put = (id: number, from: TouchEntry, to: TouchEntry): void => {
+    live.set(id, to);
+    const i = rows.indexOf(from);
+    if (i >= 0) rows = rows.map((r, k) => (k === i ? to : r));
     for (const fn of fns) fn();
-  };
-  /** `f` rend vrai s'il a changé la ligne : seuls les changements préviennent (un toucher bouge à chaque image). */
-  const edit = (id: number, f: (r: Row) => boolean): void => {
-    const r = live.get(id);
-    if (r !== undefined && f(r)) tell();
   };
   return {
     start(id, width, height) {
-      const r: Row = { width, height, sized: sizedOf(width, height), eraser: false, cancelled: false, done: false };
+      const r: TouchEntry = { width, height, eraser: false, cancelled: false };
       live.set(id, r);
-      rows = [r, ...rows].slice(0, max);
-      tell();
+      rows = [r, ...rows.slice(0, max - 1)];
+      for (const fn of fns) fn();
     },
     grow(id, width, height) {
-      edit(id, (r) => {
-        if (!(width > r.width) && !(height > r.height)) return false;
-        r.width = Math.max(r.width, width);
-        r.height = Math.max(r.height, height);
-        r.sized = sizedOf(r.width, r.height);
-        return true;
-      });
+      const r = live.get(id);
+      if (r === undefined || (!(width > r.width) && !(height > r.height))) return;
+      put(id, r, { ...r, width: Math.max(r.width, width), height: Math.max(r.height, height) });
     },
     eraser(id) {
-      edit(id, (r) => {
-        if (r.eraser) return false;
-        r.eraser = true;
-        delete r.refusal;
-        return true;
-      });
+      const r = live.get(id);
+      if (r === undefined || r.eraser) return;
+      const { refusal: _, ...rest } = r;
+      put(id, r, { ...rest, eraser: true });
     },
     refuse(id, refusal) {
-      edit(id, (r) => {
-        // La première raison est celle de la pose : un mouvement après la fenêtre dirait toujours « trop tard ».
-        if (r.eraser || r.refusal !== undefined) return false;
-        r.refusal = refusal;
-        return true;
-      });
+      const r = live.get(id);
+      if (r === undefined || r.eraser || r.refusal !== undefined) return;
+      put(id, r, { ...r, refusal });
     },
     end(id, cancelled) {
-      edit(id, (r) => {
-        r.done = true;
-        r.cancelled = cancelled;
-        return true;
-      });
+      const r = live.get(id);
+      if (r === undefined) return;
+      if (r.cancelled !== cancelled) put(id, r, { ...r, cancelled });
       live.delete(id);
     },
-    entries: () => rows.map((r) => ({ ...r })),
+    entries: () => rows,
     clear() {
       rows = [];
       live.clear();
-      tell();
+      for (const fn of fns) fn();
     },
     subscribe(fn) {
       fns.add(fn);
       return () => fns.delete(fn);
     },
   };
-}
-
-let windowLog: TouchLog | null = null;
-/** Relevé unique de la fenêtre : écrit par chaque session (routeur), lu par le panneau Réglages. */
-export function windowTouchLog(): TouchLog {
-  windowLog ??= createTouchLog();
-  return windowLog;
 }

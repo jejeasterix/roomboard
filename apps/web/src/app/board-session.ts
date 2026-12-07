@@ -25,7 +25,7 @@ import { sharedSecret } from "../web/web-mark";
 import type { ItemStyle } from "../engine/item-style";
 import { createMiddlePan } from "../engine/input/middle-pan";
 import { type PredictionSource, withPrediction } from "../engine/input/predict";
-import { windowTouchLog } from "../engine/input/contact-log";
+import type { TouchLog } from "../engine/input/contact-log";
 import { createRouter, SECOND_FINGER_MS, type RouterOptions } from "../engine/input/router";
 import { createSampler, type InputSample, type Sampler, type SamplerOptions } from "../engine/input/sampler";
 import type { Support } from "../engine/input/stats";
@@ -133,6 +133,8 @@ export interface SessionShared {
   /** OG25 (déc. 25, 30) : gomme automatique à la paume (réglage de l'appareil, ou reçu par la fenêtre d'annotation), lue
    *  à chaque pose de contact ; absent : active. */
   readonly palmEraser?: () => boolean;
+  /** OJ85 (déc. 3) : relevé des touchers de la fenêtre, lu par le panneau Réglages ; absent : rien n'est relevé. */
+  readonly touchLog?: TouchLog;
   /** OJ41 (T14 d'OI69) : sites autorisés pour les pages web (Réglages de l'appareil) ; absent ou vide : tout permis. */
   readonly webSites?: () => readonly string[];
   /** OJ41 : changements des réglages de l'appareil ; le calque des pages web relit alors la liste de sites. */
@@ -613,7 +615,7 @@ async function buildBoardSession(
       end: (commit) => void engine.endSolidScale(commit),
     },
     // OJ85 (déc. 3) : relevé des touchers de la fenêtre (panneau Réglages).
-    touchLog: windowTouchLog(),
+    ...(shared.touchLog === undefined ? {} : { touchLog: shared.touchLog }),
   });
   undo.push(() => sampler.dispose());
   sampler.onGesture((g) => router.handle(g));
