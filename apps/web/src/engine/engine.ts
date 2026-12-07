@@ -3066,6 +3066,8 @@ export function createEngine(deps: EngineDeps): Engine {
       requestScene();
     },
     redraw() {
+      // OJ81 : demandé hors du document (bitmap, tuile, média) : jamais la peinture d'un trait seul.
+      renderer.repaint?.();
       requestScene();
       for (const cb of redrawListeners) cb();
     },

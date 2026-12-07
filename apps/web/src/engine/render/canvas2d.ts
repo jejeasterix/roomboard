@@ -29,7 +29,7 @@ import { GridLinesCache } from "./grid-cache";
 import { paintAxes } from "./axes-paint";
 import { MIN_DOT_PX, MIN_GRID_PX, paintGrid } from "./grid-paint";
 import { axesOf } from "../repere";
-import { EMPTY_OVERLAY, type EditOverlay } from "./overlay";
+import { EMPTY_OVERLAY, isEmptyOverlay, type EditOverlay } from "./overlay";
 import { TRACE_RING_COLOR, paintTrace } from "./trace-paint";
 /** OG73 (D34) : rayon de l'anneau de la poignée d'origine (px d'écran) ; fond blanc voilé, violet voilé au glisser. */
 const ORIGIN_RING_PX = 12;
@@ -161,6 +161,14 @@ export const PEN_HALF_WIDTH = 2;
 
 /** OG73 : ensemble de cases coloriées (peint à part, sous la grille). */
 const isCellSet = (el: ElementView): boolean => el.kind === "fill" && el.fill.cells === true;
+
+/** OJ81 : ce qui, hors éléments, fixe les pixels d'une scène (page, fonds, grille, cadre, vue). */
+function sceneKey(page: PageView, camera: Camera): string {
+  return JSON.stringify([page.id, page.background ?? null, page.backdrop ?? null, page.grid ?? null, page.width ?? null, page.height ?? null, page.mode ?? null, camera.zoom, camera.tx, camera.ty]);
+}
+
+/** OJ81 : trait qu'on peut peindre seul au-dessus d'une scène : ni badge de lien ni badge de copie (peints après tous les éléments). */
+const appendableStroke = (el: ElementView | null): el is ElementView => el !== null && el.kind === "stroke" && el.look?.link === undefined && el.look?.dragCopy !== true;
 
 export const SELECTION_COLOR = "#1e3a8a";
 export const BAND_FILL = "rgba(30, 58, 138, 0.08)";
@@ -625,6 +633,13 @@ export class Canvas2DRenderer implements Renderer {
   /** OI68 (DA2) : centres des boîtes des éléments, relus du document seulement quand sa version change. */
   private centres: { version: number; byId: Map<string, readonly [number, number] | null> } | null = null;
   private readonly fonts: FontGate | null;
+  /**
+   * OJ81 : dernière scène peinte en entier, quand rien n'y est peint au-dessus des éléments (ni habillage, ni grille au-dessus,
+   * ni badge, ni cadre de diapositive) ; null sinon. Un trait écrit ensuite au-dessus s'y peint seul (`appendStrokes`).
+   */
+  private painted: { readonly key: string; readonly ids: Set<string> } | null = null;
+  /** OJ81 : ids écrits depuis la dernière scène (tous neufs tant que `painted` tient). */
+  private fresh = new Set<string>();
 
   constructor(
     private readonly scene: CanvasRenderingContext2D,
@@ -660,6 +675,7 @@ export class Canvas2DRenderer implements Renderer {
     this.sx = width > 0 ? w / width : dpr;
     this.sy = height > 0 ? h / height : dpr;
     this.gridCache.clear();
+    this.painted = null;
   }
 
   colorAt(x: number, y: number): string | null {
@@ -673,6 +689,9 @@ export class Canvas2DRenderer implements Renderer {
   }
 
   drawScene(page: PageView, camera: Camera, hidden: ReadonlySet<string>, overlay: EditOverlay = EMPTY_OVERLAY): void {
+    if (this.appendStrokes(page, camera, hidden, overlay)) return;
+    // Scène en cours : tant qu'elle n'est pas finie, aucun trait ne s'y peint seul (une exception la laisserait à moitié peinte).
+    this.painted = null;
     const ctx = this.scene;
     this.images?.beginScene?.(); // `data-pixels` ne compte que les images de cette scène (I33)
     this.zoom = camera.zoom;
@@ -730,6 +749,49 @@ export class Canvas2DRenderer implements Renderer {
     this.paintFrameChrome(ctx, frames, overlay, camera);
     this.paintFrameMask(ctx, overlay, camera);
     this.images?.endScene?.();
+    // OJ81 : rien n'est peint au-dessus des éléments → un trait écrit ensuite pourra s'y peindre seul.
+    const above = grid?.above === true || (page.grid ?? this.source.page?.(page.id)?.grid ?? null)?.above === true;
+    const bare = frames.length === 0 && linked.length === 0 && copyable.length === 0 && !above && hidden.size === 0;
+    const clean = !this.forExport && this.gridPreview === null && this.imagePreview === null && isEmptyOverlay(overlay);
+    this.painted = bare && clean ? { key: sceneKey(page, camera), ids: new Set(page.elementIds) } : null;
+    this.fresh.clear();
+  }
+
+  /**
+   * OJ81 : traits écrits depuis la dernière scène, peints seuls au-dessus d'elle, sans repeindre le reste (fond, fond PDF,
+   * images, tous les traits : jusqu'à 150 ms au relâché d'un trait sur un tableau chargé et zoomé). Mêmes opérations que la
+   * scène entière pour ces traits, qui y seraient peints en dernier. Faux (scène entière) dès que quoi que ce soit d'autre
+   * a pu changer : vue, page, fonds, grille, masqués, habillage, taille, aperçus, redessin demandé, autre écriture.
+   */
+  private appendStrokes(page: PageView, camera: Camera, hidden: ReadonlySet<string>, overlay: EditOverlay): boolean {
+    const last = this.painted;
+    const fresh = this.fresh;
+    if (last === null || fresh.size === 0 || hidden.size > 0) return false;
+    const ids = page.elementIds;
+    // Les ids de la scène (un Set garde l'ordre d'insertion), puis les neufs, en dernier.
+    if (ids.length !== last.ids.size + fresh.size) return false;
+    let i = 0;
+    for (const id of last.ids) if (ids[i++] !== id) return false;
+    if (!isEmptyOverlay(overlay) || sceneKey(page, camera) !== last.key) return false;
+    const views: ElementView[] = [];
+    for (; i < ids.length; i++) {
+      const id = ids[i] ?? "";
+      const el = fresh.has(id) ? this.source.element(id) : null;
+      if (!appendableStroke(el)) return false;
+      views.push(el);
+    }
+    this.setView(this.scene, camera);
+    for (const el of views) {
+      this.paintElement(this.scene, el, null);
+      last.ids.add(el.id);
+    }
+    fresh.clear();
+    return true;
+  }
+
+  /** OJ81 : la prochaine scène est peinte en entier (bitmap, tuile, image de média ou police arrivés hors du document). */
+  repaint(): void {
+    this.painted = null;
   }
 
   /** T18 (déc. 38) : badge des éléments liés, en px CSS au pixel de l'appareil, au-dessus du chrome ; jamais à l'export. */
@@ -1386,6 +1448,9 @@ export class Canvas2DRenderer implements Renderer {
   }
 
   invalidate(change: Change): void {
+    // OJ81 : seuls des éléments neufs gardent possible la peinture d'un trait seul (`appendStrokes`).
+    if (change.full || change.removed.length > 0 || change.ids.length === 0 || change.ids.some((id) => this.painted?.ids.has(id) === true)) this.painted = null;
+    for (const id of change.ids) this.fresh.add(id);
     if (change.removed.length > 0) this.images?.forget?.(change.removed);
     this.gridCache.invalidate(change);
     if (change.full) {
@@ -1409,11 +1474,13 @@ export class Canvas2DRenderer implements Renderer {
 
   setGridPreview(p: GridPreview | null): void {
     this.gridPreview = p;
+    this.painted = null;
     this.gridCache.clear();
   }
 
   setImagePreview(p: ImagePreview | null): void {
     this.imagePreview = p;
+    this.painted = null;
   }
 
   /** Lignes que le cache demande : celles de l'aperçu sur sa page (DAE1), sinon celles du document. */

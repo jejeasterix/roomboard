@@ -93,6 +93,10 @@ class FakeRenderer implements Renderer {
   invalidate(change: Change): void {
     this.changes.push(change);
   }
+  repaints = 0;
+  repaint(): void {
+    this.repaints++;
+  }
   readonly previews: (GridPreview | null)[] = [];
   setGridPreview(p: GridPreview | null): void {
     this.previews.push(p);
@@ -6527,5 +6531,26 @@ describe("OH16 note choisie : changer de teinte", () => {
     engine.select([a, plain]);
     engine.setItemStyle({ noteColor: "vert" });
     expect(read(plain)).toEqual([null, "#000000"]);
+  });
+});
+
+describe("OJ81 : trait écrit, scène peinte seulement pour lui", () => {
+  it("un trait écrit au relâché : Change d'un seul id neuf, rien de retiré ni d'entier (contrat de `appendStrokes`)", () => {
+    const { engine, renderer, frames } = setup();
+    engine.setTool("pen");
+    engine.sink.begin(1, "pen", [sample], "pen");
+    frames.tick();
+    engine.sink.close(1, "end");
+    const c = renderer.changes.at(-1);
+    expect(c?.ids.length).toBe(1);
+    expect(c?.removed).toEqual([]);
+    expect(c?.full).toBe(false);
+    expect(renderer.repaints).toBe(0);
+  });
+
+  it("redraw (bitmap, tuile, média arrivés) : la prochaine scène est entière", () => {
+    const { engine, renderer } = setup();
+    engine.redraw();
+    expect(renderer.repaints).toBe(1);
   });
 });
