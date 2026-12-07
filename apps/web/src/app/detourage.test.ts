@@ -295,3 +295,29 @@ describe("contrôleur du détourage : tour 2 de la relecture (OJ83)", () => {
     expect(d.message()).toBe(MESSAGES.echecPinceau);
   });
 });
+
+describe("contrôleur du détourage : base suivie après un réglage (OJ83, relecture)", () => {
+  it("détourage, réglage, deux traits « Garder » : le second lit la base cuite par le premier, jamais l'original brut", async () => {
+    const w = world();
+    const d = createDetourage(w.deps);
+    const a = d.retirerFond("img", "p", w.run);
+    await flush();
+    w.calls[0]!.ok(resultat());
+    await a;
+    // Réglage posé après le détourage (Appliquer) : le document porte brightness 30.
+    const img = w.image() as { brightness?: number };
+    img.brightness = 30;
+    const t1 = d.peindre("img", "p", { mode: "garder", rayon: 3, points: [1, 1] }, w.run);
+    await flush();
+    const base1 = w.calls[1]!.job!.base!.cle;
+    expect(base1).not.toBe(A);
+    w.calls[1]!.ok(resultat(2)); // écrit : Fill retire brightness (faux du cœur)
+    await t1;
+    expect((w.image() as { brightness?: number }).brightness).toBeUndefined();
+    const t2 = d.peindre("img", "p", { mode: "garder", rayon: 3, points: [2, 2] }, w.run);
+    await flush();
+    expect(w.calls[2]!.job!.base!.cle).toBe(base1);
+    w.calls[2]!.ok(resultat(0));
+    await t2;
+  });
+});

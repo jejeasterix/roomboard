@@ -65,7 +65,9 @@ export interface Detourage {
 }
 
 /** Pixels d'avant le détourage d'une image, et les assets qui en descendent (résultat, traits). */
-interface Base { readonly source: ImageSource; readonly assets: Set<string> }
+/** `source` suit les réglages cuits : après une écriture (qui les retire du document), elle est remplacée par sa version
+ *  cuite, pour qu'un « Garder » suivant rende la photo telle qu'on la voit. */
+interface Base { source: ImageSource; readonly assets: Set<string> }
 
 const estAnnulation = (e: unknown): boolean => e instanceof DOMException && e.name === "AbortError";
 /** Réglages que `Fill` retire et que la base doit donc porter cuits (luminosité, contraste, couleur transparente) ; jamais
@@ -209,14 +211,18 @@ export function createDetourage(deps: DetourageDeps): Detourage {
           set("chargement", MESSAGES.chargement);
           let res: ResultatPng;
           let base: Base;
+          let baseCuite: ImageSource | null = null;
           const sortie = `r${++n}`;
           try {
             const src = await preparerBase(i);
             if (src === null) return set("refus", MESSAGES.absente);
             // « Arrêter » pendant la cuisson : le lanceur n'avait rien en cours ; aucun calcul ne part.
             if (!valable()) return disposed ? undefined : set("arret", MESSAGES.arret);
-            // Second détourage d'une image qui descend déjà d'une base : « Garder » rend toujours la photo d'origine (D8).
-            base = baseDe(id, i.asset) ?? { source: src, assets: new Set([i.asset]) };
+            // Second détourage d'une image qui descend déjà d'une base : « Garder » rend toujours la photo d'origine (D8),
+            // avec les réglages que cette écriture va cuire.
+            const connue = baseDe(id, i.asset);
+            base = connue ?? { source: src, assets: new Set([i.asset]) };
+            baseCuite = connue === null ? null : await cuire(connue.source, i, "detourage-base");
             res = await r.detourer(src, sortie, { onEtape: (e) => set(e, MESSAGES[e]) });
           } catch (e) {
             return conclureErreur(e, valable, "fond non retiré", MESSAGES.echec);
@@ -226,6 +232,7 @@ export function createDetourage(deps: DetourageDeps): Detourage {
             return valable() ? set("pret", MESSAGES.rien) : undefined;
           }
           if (await ecrire(id, page, jeton, res, run, base, sortie, MESSAGES.echec)) {
+            if (baseCuite !== null) base.source = baseCuite;
             bases.set(id, base);
             set("pret", MESSAGES.pret);
           }
@@ -247,6 +254,7 @@ export function createDetourage(deps: DetourageDeps): Detourage {
           const repli = !garder || i.sourceAsset === undefined ? null : source(i.sourceAsset);
           const jeton = deps.doc.version();
           const sortie = `t${++n}`;
+          let baseCuite: ImageSource | null = null;
           // Un trait n'a pas d'attente visible (D9 vaut pour « Retirer le fond ») : aucune phrase.
           set("pinceau", null);
           let res: ResultatPng;
@@ -254,8 +262,9 @@ export function createDetourage(deps: DetourageDeps): Detourage {
             // `Fill` retirera luminosité, contraste et couleur transparente : la cible et la base les portent cuits, sinon
             // le trait les effacerait de toute la photo.
             const courant = await cuire(brut, i, "detourage-cible");
-            const avant = garder ? (base?.source ?? repli) : null;
-            const fond = avant === null ? null : await cuire(avant, i, "detourage-base");
+            // La base connue est cuite même pour « Retirer » : l'écriture retire les réglages, la base doit les garder.
+            baseCuite = base === null ? null : await cuire(base.source, i, "detourage-base");
+            const fond = !garder ? null : base !== null ? baseCuite : repli === null ? null : await cuire(repli, i, "detourage-base");
             if (courant === null) return;
             if (!valable()) return disposed ? undefined : set("arret", MESSAGES.arret);
             res = await r.peindre({ cible: courant, base: fond, sortie, trait });
@@ -267,7 +276,10 @@ export function createDetourage(deps: DetourageDeps): Detourage {
             if (valable()) set("pret", null);
             return;
           }
-          if (await ecrire(id, page, jeton, res, run, base, sortie, MESSAGES.echecPinceau)) set("pret", null);
+          if (await ecrire(id, page, jeton, res, run, base, sortie, MESSAGES.echecPinceau)) {
+            if (base !== null && baseCuite !== null) base.source = baseCuite;
+            set("pret", null);
+          }
         }),
       );
     },
