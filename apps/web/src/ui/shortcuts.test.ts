@@ -511,3 +511,13 @@ describe("OJ61 : Enregistrer dans la table et l'Aide", () => {
     expect(/webm|overlay|flux|stream|canvas|toile|MediaRecorder|codec/i.test(text)).toBe(false);
   });
 });
+
+describe("OK16 (M15) : Aide, groupe Maths", () => {
+  it("Courbe et sa liste, doigt puis clavier", () => {
+    const c = MATHS_GESTURES.find((g) => g.id === "curve")!;
+    expect(c.label).toBe("Courbe");
+    expect(c.touch).toContain("« Tracer »");
+    expect(c.keys).toContain("Entrée trace");
+    expect(MATHS_GESTURES.find((g) => g.id === "curve-list")!.keys).toContain("Tab");
+  });
+});
