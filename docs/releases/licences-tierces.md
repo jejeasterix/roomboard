@@ -3337,5 +3337,5 @@ Repris de `THIRD_PARTY_NOTICES.md` le 2026-12-07 (différence de `pnpm-lock.yaml
 
 ### Autres changements depuis la 0.1.2
 
-- Lecture des classeurs Excel (module Rust des formats, PR 205) : `calamine` passe de 0.38.0 à 0.39.0 (MIT, Copyright (c) 2016 Johann Tuffe) ; il tire `cfb` 0.16.0 (MIT, Copyright (c) 2017 Matthew D. Steele), `fnv` 1.0.7 et `web-time` 1.1.0, déjà listés plus haut sous leurs licences. Les lignes `calamine 0.38.0` et `cfb 0.14.0` du tableau principal ne sont plus celles du module des formats.
-- Icônes : `square-x`, `brush`, `camera`, `video`, `mic`, `mic-off`, `view` de Lucide (ISC), recopiées telles quelles (voir `THIRD_PARTY_NOTICES.md`).
+- Lecture des classeurs Excel (module Rust des formats, PR 205) : `calamine` passe de 0.38.0 à 0.39.0 (MIT, Copyright (c) 2016 Johann Tuffe). Il tire `cfb` 0.16.0 (MIT, Copyright (c) 2017 Matthew D. Steele), `uuid` 1.29.3 (Apache-2.0 OR MIT, même copyright que `uuid` 1.29.2 plus haut), `fnv` 1.0.7 et `web-time` 1.1.0 (déjà listés plus haut sous leurs licences). La ligne `calamine 0.38.0` du tableau principal n'est plus celle du module des formats ; `cfb` 0.14.0 reste livré avec la coque.
+- Icônes Lucide (ISC), recopiées telles quelles (voir `THIRD_PARTY_NOTICES.md`) : `shapes`, `sticky-note`, `camera`, `video`, `mic`, `mic-off`, `brush`, `square-x`.
