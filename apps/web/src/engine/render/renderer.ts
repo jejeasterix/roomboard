@@ -97,6 +97,9 @@ export interface Renderer {
   resize(width: number, height: number, dpr: number): void;
   /** Oublie les chemins en cache des éléments touchés (`full` : tous). */
   invalidate(change: Change): void;
+  /** OJ81 : la prochaine scène est peinte en entier (arrivée hors du document : bitmap, tuile, image de média). Facultative :
+   *  un rendu qui repeint toujours la scène entière n'en a pas besoin. */
+  repaint?(): void;
   /** OG23 (pipette de scène) : couleur `#rrggbb` (minuscules) affichée au point (x, y) en px CSS de la scène ; null si
    *  transparent ou hors du tampon. Facultative : `WebGL2LiveRenderer` relaie celle de la scène Canvas 2D ; un rendu sans lecture de pixel n'en a pas. */
   colorAt?(x: number, y: number): string | null;

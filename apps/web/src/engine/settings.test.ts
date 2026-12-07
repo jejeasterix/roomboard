@@ -137,7 +137,7 @@ describe("réglages du moteur (lot 3b)", () => {
     expect(echelonsTag(OFF)).toBe("2:off,3:off,4:off");
     expect(echelonsTag({ prediction: true, inkTrail: "absent", webgl: "repli" })).toBe("2:on,3:absent,4:repli");
     const s = DEFAULT_SETTINGS;
-    expect(settingLabel("prediction", s, OFF)).toBe("É2 prédiction : auto (native, bornée)");
+    expect(settingLabel("prediction", s, OFF)).toBe("É2 prédiction : auto (native bornée, sinon TS)");
     expect(settingLabel("prediction", s, { ...OFF, prediction: true })).toBe("É2 prédiction : auto (TS)");
     expect(settingLabel("prediction", { ...s, prediction: "on" }, { ...OFF, prediction: true })).toBe("É2 prédiction : TS");
     expect(settingLabel("prediction", { ...s, prediction: "off" }, OFF)).toBe("É2 prédiction : aucune (native comprise)");
