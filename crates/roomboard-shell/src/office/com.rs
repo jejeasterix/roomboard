@@ -51,7 +51,7 @@ impl App {
 
     fn of(input: &Path) -> Option<App> {
         match office_extension(input)?.as_str() {
-            "docx" | "doc" | "odt" => Some(App::Word),
+            "docx" | "doc" | "odt" | "rtf" => Some(App::Word),
             "xlsx" | "xlsm" | "xls" | "ods" => Some(App::Excel),
             "pptx" | "ppt" | "odp" => Some(App::PowerPoint),
             _ => None,

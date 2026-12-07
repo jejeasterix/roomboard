@@ -9,7 +9,7 @@ const HANDLER_IDS = new Set(["roomboard", "rbitem", "rbpack", "pdf", "iwb", "ubz
 describe("FORMAT_LOTS (D9)", () => {
   it("OH69 (D23), OI75 : fichiers Office convertis (Word, PowerPoint, .xls, .ods) : note `--pdf editable` ; .xlsx et .xlsm (lecteur sheet) sans elle", () => {
     const notes = (ext: string): string => formatRows().find((r) => r.ext === ext)?.notes.join(" ") ?? "";
-    for (const ext of [".docx", ".doc", ".odt", ".pptx", ".ppt", ".odp", ".ods", ".xls"]) {
+    for (const ext of [".docx", ".doc", ".odt", ".rtf", ".pptx", ".ppt", ".odp", ".ods", ".xls"]) {
       expect(notes(ext), ext).toContain("--pdf editable");
       expect(notes(ext), ext).toContain("roomboard-office");
     }

@@ -110,6 +110,10 @@ export function isSheetName(name: string): boolean {
 export const CFB_MAGIC: readonly number[] = Object.freeze([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
 export const hasCfbMagic = (head: Uint8Array): boolean => head.length >= CFB_MAGIC.length && CFB_MAGIC.every((b, i) => head[i] === b);
 
+/** OK17 : en-tête d'un document RTF, `{\rtf` ; ce n'est ni un ZIP ni un CFB. */
+export const RTF_MAGIC: readonly number[] = Object.freeze([0x7b, 0x5c, 0x72, 0x74, 0x66]);
+export const hasRtfMagic = (head: Uint8Array): boolean => head.length >= RTF_MAGIC.length && RTF_MAGIC.every((b, i) => head[i] === b);
+
 /** OG92 : nom de classeur ET en-tête attendu : CFB pour `.xls`, ZIP pour les autres. */
 export function isSheetFile(head: Uint8Array, name: string): boolean {
   if (!isSheetName(name)) return false;

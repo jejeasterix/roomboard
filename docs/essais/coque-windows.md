@@ -116,6 +116,8 @@ puis `soffice --headless --convert-to docx|doc|odt word.fodt`, joints à la fich
 | OH69-3 | sur une page de `word.roomboard` importé en modifiable : « Modifier dans l'application d'origine » | avis « cette page n'est pas liée à un fichier Word, Excel ou PowerPoint » ; rien ne s'ouvre |
 | OH69-4 | déposer `word.docx`, choisir « Garder la page telle quelle », puis « Modifier dans l'application d'origine » | Word (ou Writer) ouvre la copie de `word.docx` |
 | OH69-5 | Importer `cours.docx` puis `diapos.pptx` par la boîte (☰ → Importer, fichiers choisis dans la boîte, non déposés) | pour chacun, boîte « Comment importer ce document ? » (OI75 : aussi pour une présentation et un tableur) |
+| OK17-1 | LibreOffice installé : déposer `word.rtf` (fabriqué sur la VM par `soffice --headless --convert-to rtf word.fodt`), puis un `.rtf` enregistré par Word | boîte « Comment importer ce document ? », « Pouvoir modifier le texte et les images » choisi : onglet `word.roomboard` aux textes et images modifiables, titres en gras, liste numérotée 1 à 4 ; « Garder la page telle quelle » : fonds figés |
+| OK17-2 | Office seul (Word, COM) : même geste avec le `.rtf` écrit par Word | même boîte, même résultat ; aucune fenêtre Word visible |
 | OI75-1 | déposer `diapos.pptx` puis `notes.xlsx`, garder « Pouvoir modifier le texte et les images », « Importer » ; toucher un texte et le glisser ; ouvrir la barre Pages | onglets sans fond figé ; le texte se sélectionne et se déplace ; chaque miniature montre sa page |
 | OI75-2 | déposer `diapos.pptx`, « Garder la page telle quelle » ; ouvrir la barre Pages | la miniature de chaque page montre la diapositive (plus de vignette blanche) |
 

@@ -181,3 +181,26 @@ nice -n 19 node suite.mjs derniere.png clic:44,81 clic:110,249 …   # pilote Pl
 
 Arrêt : fenêtre fermée par son ✕, puis `broadwayd` arrêté par son PID. Writer reste vivant (PID 3920310 `oosplash`, 3920332 `soffice.bin`) : la coque l'a détaché (parent 1), et la garde `garde-arret` refuse de l'arrêter (« parent disparu, propriétaire inconnu »). Il vient pourtant de l'essai : son chemin contient `3900752`, le PID de la coque, et aucun `soffice` ne tournait avant l'essai. Son arrêt est laissé à l'orchestrateur ou au pilote.
 <!-- /coque -->
+
+<!-- ok17 -->
+## OK17 : lot RTF (base cf0dfa68 + OK17, mesure sur l'arbre de travail du commit de6d9a4f, 2026-12-07, coque simulée, vrai LibreOffice, `--libreoffice --captures`)
+
+Le `.rtf` entre par la voie de `.docx`, `.doc` et `.odt` : conversion en PDF par LibreOffice (ou Word par COM sous Windows), puis lecture modifiable. Aucun lecteur nouveau, aucune dépendance. Corpus : `word.fodt` d'OH69 converti en `word.rtf` par `soffice --convert-to rtf` (titres, gras, couleurs, liste numérotée, image). Fichier écrit par Word : `~/.cache/tmp/OK17-annexe/word.rtf` n'a pas été déposé, donc non mesuré (reste).
+
+| fichier | pages | SSIM par page | moyenne | plus basse | éléments par page | conversion (ms) | dépôt → onglet prêt (ms) | dépôt → boîte (ms) | Importer → prêt (ms) | conversion + dépôt → prêt (ms) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| word.rtf | 2 | 0,931 ; 0,995 | 0,963 | 0,931 | 10 ; 5 | 819 | 1903 | 908 | 955 | 1903 |
+
+Seuil d'OH69 : 0,963 ≥ 0,76. Un texte et une image modifiables dans le fichier enregistré ; aucun fond `pdf-page` en mode modifiable. Mesures sur la même passe : word.docx 0,994, word.doc 0,994, word.odt 0,995. La page 1 du RTF est plus basse que celle du docx (0,931 contre 0,993) ; cause non cherchée, elle reste loin du seuil. Capture : `docs/design/captures/imports-word/rtf-modifiable.png`.
+
+### Défauts de `craft-rtf` relevés par OH36, sur cette voie
+
+C'est LibreOffice qui lit le RTF, pas `craft-rtf` : les trois défauts ne se reproduisent pas sur le corpus (capture).
+- Titres sans gras ni bonne taille : non vu. Le titre est en gras et plus grand que le titre 2 (vert).
+- Listes renumérotées : non vu. La liste garde 1, 2, 3, 4.
+- Image d'une forme ignorée : non mesuré. Le corpus a une image ancrée, pas une forme remplie d'une image.
+
+### Tailles Wasm
+
+Aucun fichier des crates Wasm n'est touché. Avant et après : principal 1 504 687 o, formats 3 036 853 o (construits aux étapes de `verifier.sh`, sur la base `cf0dfa68` ; `git diff origin/main -- crates/roomboard-core crates/roomboard-formats crates/roomboard-wasm crates/roomboard-formats-wasm` est vide).
+<!-- /ok17 -->

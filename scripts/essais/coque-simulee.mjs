@@ -24,7 +24,7 @@ export const K8_NOTICE = "Bibliothèque : dossier Documents introuvable";
 /** `host-tauri.ts:83` : nom de l'original, encodé en pourcentage. */
 const NAME_HEADER = "x-roomboard-name";
 /** office.rs:21-23 (`OFFICE_EXTENSIONS`) : extensions que `convert_office` accepte. */
-const OFFICE_EXTENSIONS = ["docx", "doc", "odt", "xlsx", "xlsm", "xls", "ods", "pptx", "ppt", "odp"];
+const OFFICE_EXTENSIONS = ["docx", "doc", "odt", "xlsx", "xlsm", "xls", "ods", "pptx", "ppt", "odp", "rtf"];
 /** api path.js:58 : `BaseDirectory.Document`. */
 const DOCUMENT_DIR = 6;
 
