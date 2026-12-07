@@ -66,8 +66,8 @@ opt-level = "z"
 opt-level = "z"
 
 # OJ82 : la couche de pont (`roomboard-wasm` : conversions serde-wasm-bindgen, colle des exports) n'est pas un chemin
-# chaud : en `z` elle rend 26 659 o au module principal, sans écart de vitesse mesurable au banc. `roomboard-core` et
-# `yrs` (stylet, collision, pot sur zone, lecture du document) restent au réglage du profil : en `z`, le banc ralentit
-# jusqu'à 44 %. Mesures : docs/essais/taille-wasm.md, section OJ82. Retour arrière : retirer ce bloc.
+# chaud : en `z` elle rend 26 659 o au module principal, pour un écart de vitesse au plus de +1,9 % au banc (du bruit).
+# `roomboard-core` reste au réglage du profil : en `z`, le banc ralentit de 7 à 44 % (OJ82) ; `yrs` aussi : +29 % à la
+# lecture en `z` (OG28). Mesures : docs/essais/taille-wasm.md, section OJ82. Retour arrière : retirer ce bloc.
 [profile.release.package.roomboard-wasm]
 opt-level = "z"

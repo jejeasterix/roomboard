@@ -569,7 +569,7 @@ vitesse au banc (tableau des pistes plus bas). Aucun plafond ne bouge ; `opt-lev
 
 ### Gardé : `[profile.release.package.roomboard-wasm] opt-level = "z"` (−26 659 o)
 
-`roomboard-wasm` est la couche de pont : conversions `serde-wasm-bindgen`, colle des 135 exports, aucun calcul. Les types
+`roomboard-wasm` est la couche de pont : conversions `serde-wasm-bindgen`, colle des exports, aucun calcul. Les types
 génériques de `serde` et de `serde-wasm-bindgen` y sont instanciés, donc le réglage de cette crate s'applique à eux.
 Gain : 1 531 346 o → 1 504 687 o. Aucun fichier Rust n'est touché ; retour arrière : retirer le bloc de `Cargo.toml`.
 
@@ -587,7 +587,9 @@ un écart de ±0,7 %) :
 | `erase` × 5 puis `undo` × 5 | 76,7 | 78,0 | +1,8 % | +1,8 % |
 | `fill_zone` S6 puis `undo` | 23,9 | 23,3 | −2,6 % | −0,8 % |
 
-Pire écart : +1,9 % (minimum de `commit_stroke`), des deux signes selon l'essai : du bruit.
+Pire écart : +1,9 % (minimum de `commit_stroke` ; `erase` +1,8 % en médiane et en minimum), des deux signes selon l'essai,
+sous le seuil de 3 % d'OG35 et à peine au-dessus de l'écart de deux modules identiques (±0,7 %) : la couche de pont
+(`change_js` y passe en `z`) ne coûte au plus que quelques pour cent d'un appel de commande, jamais un calcul du cœur.
 
 ### Où va la place (module principal, noms gardés, code 1 411 571 o avant OJ82)
 
@@ -620,7 +622,7 @@ Un réglage est écarté dès qu'un essai du banc ralentit de plus de 3 % (seuil
 | piste | module (o) | gain (o) | vitesse | pourquoi écartée |
 |---|---:|---:|---|---|
 | `-C no-vectorize-loops -C no-vectorize-slp`, déroulage coupé | 1 531 346 | 0 | — | octet pour octet identique : le profil `s` ne vectorise pas |
-| `z` sur `zip`, `zlib-rs`, `flate2`, `crc32fast`, `serde_json`, `serde-wasm-bindgen`, `wasm-bindgen`, `js-sys`, `serde`, `smallvec` (sur OJ82) | 1 503 807 | 880 | — | négligeable : leurs types génériques sont instanciés dans le cœur |
+| `z` sur `zip`, `zlib-rs`, `flate2`, `crc32fast`, `serde_json`, `serde-wasm-bindgen`, `wasm-bindgen`, `js-sys`, `serde`, `smallvec` (sur OJ82) | 1 503 807 | 880 | — | négligeable : les génériques de `serde-wasm-bindgen`, `wasm-bindgen`, `js-sys` et `serde` sont déjà instanciés dans le pont (déjà en `z`) ; ceux de `zip`, `flate2` et `serde_json` le sont dans le cœur (en `s`) |
 | crate `roomboard-zipio` (lecture et écriture du zip, instanciées en `z`) | 1 501 015 | 3 672 (sur OJ82) | non mesurée | trop peu pour une crate de plus et une API de `format` déplacée |
 | crate `roomboard-overlay` (`FloatOverlay` instancié en `z`, cœur en `s`) | 1 508 016 | 23 330 (sur le départ) | `fill_zone` +21,5 % | le pot sur zone ralentit |
 | `z` sur `roomboard-core` | 1 397 950 | 106 737 (sur OJ82) | `StrokeBuilder` +6,7 %, `hit_test` +10,6 %, `element` + `outline` +18,7 %, `erase` +9,8 %, `fill_zone` +43,7 % | chemins chauds du stylet, de la collision et du pot |
@@ -642,5 +644,5 @@ Les lignes à `-inline-threshold` demandent un `.cargo/config.toml` (le drapeau 
   (ligne à 1 488 026 o : +16 Ko de marge de plus que OJ82), au prix de +1 à +3 % sur le stylet, la collision et le pot ;
   la ligne `-inlinehint-threshold=200` passe la cible (+66 888 o) au prix de +3 à +4 %. Décision à prendre avec le propriétaire
   de la vitesse du stylet (OJ81).
-- `i_overlay` : 189 Ko retenus sous `cmd_fill`, dont 76 Ko de tris génériques ; seule une autre bibliothèque ou un
+- `i_overlay` : 189 Ko retenus sous `cmd_fill` (dont 147 Ko dans `FloatOverlay::overlay` et 76 Ko de tris génériques répartis dans le module) ; seule une autre bibliothèque ou un
   `opt-level = "z"` qui ralentit le pot (+21 %) les réduit.
