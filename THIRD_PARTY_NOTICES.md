@@ -772,6 +772,7 @@ recopiés dans `apps/web/src/ui/icons.ts`.
 - Photo (OH17) : `camera` (Photo), lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
 - Enregistrer (OJ61) : `video` (Enregistrer), `mic` et `mic-off` (Avec le micro), lues au même commit `7981a0798a` par `gh api`, recopiées telles quelles ; `square` (Arrêter), `pause` et `play` existaient déjà.
 - Voir en réalité augmentée (OJ10) : `view`, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
+- Pinceau « Garder » du fond (OJ83) : `brush`, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
 
 - Panneau d'options du tableau (personnalisation-3 suite, DS10), lus au même commit `7981a0798a` par `gh api`, recopiés tels quels, noms RoomBoard
   identiques aux noms Lucide : `move-horizontal` (Ajuster au contenu, la même que celle d'OG34), `ban` (Aucune bordure),
@@ -893,3 +894,38 @@ zlib (licence zlib). Aucune GPL, LGPL ni AGPL.
 
 Données de langue (`apps/web/reconnaissance-langues/`, jeu `tessdata_fast`, `fra` et `eng`) : Apache-2.0, texte dans
 `apps/web/reconnaissance-langues/LICENSE`, origine et empreintes dans `SOURCE.md`.
+
+## Retirer le fond d'une photo (OJ83)
+
+Le Worker du détourage (`apps/web/src/detourage/detourage-worker.ts`) est créé au premier « Retirer le fond », jamais au
+démarrage ; il charge alors le moteur `onnxruntime-web` et le fichier `u2netp.onnx`, tous deux livrés avec l'application
+(émis par vite à côté du Worker : `dist/assets/ort-wasm-simd-threaded-*.wasm`, `dist/assets/u2netp-*.onnx`). Rien n'est
+téléchargé à l'exécution.
+
+| paquet | version | licence | dépôt | livré ? |
+|---|---|---|---|---|
+| onnxruntime-web | 1.31.1 | MIT | https://github.com/Microsoft/onnxruntime | oui (`ort.wasm.bundle.min.mjs` et `ort-wasm-simd-threaded.wasm`) |
+| onnxruntime-common | 1.31.1 | MIT | https://github.com/Microsoft/onnxruntime | oui (inclus dans le précédent) |
+| flatbuffers | 25.9.23 | Apache-2.0 | https://github.com/google/flatbuffers | non (dépendance déclarée, absente du code livré) |
+| guid-typescript | 1.0.9 | ISC | https://github.com/NicolasDeveloper/guid-typescript | non |
+| long | 5.3.2 | Apache-2.0 | https://github.com/dcodeIO/long.js | non |
+| platform | 1.3.6 | MIT | https://github.com/bestiejs/platform.js | non |
+| protobufjs (et `@protobufjs/*`) | 7.6.6 | BSD-3-Clause | https://github.com/protobufjs/protobuf.js | non ; son `postinstall` n'est pas exécuté (`allowBuilds` de `pnpm-workspace.yaml`) |
+
+Texte de la licence MIT d'onnxruntime : « Copyright (c) Microsoft Corporation. » suivi du texte MIT standard (le paquet
+npm ne porte pas de fichier `LICENSE` ; licence déclarée dans son `package.json`). Le moteur WASM est compilé avec des
+bibliothèques que le paquet ne déclare pas. Relevé par `strings` sur `ort-wasm-simd-threaded.wasm` (1.31.1) : Protocol
+Buffers (`google/protobuf`, BSD-3-Clause), Abseil (`absl`, Apache-2.0), Eigen (MPL-2.0), FlatBuffers (Apache-2.0), ONNX
+(`onnx/`, Apache-2.0), nlohmann/json (MIT), SafeInt (MIT), RE2 (BSD-3-Clause), XNNPACK (BSD-3-Clause). Eigen (MPL-2.0)
+est livré sous forme compilée ; sa source est disponible à https://gitlab.com/libeigen/eigen (MPL-2.0, § 3.2). Aucune chaîne
+« GPL » ni « GNU ». Le fichier d'avis du dépôt amont (`ThirdPartyNotices.txt`) n'a pas pu être relu le 2026-12-07 : le
+dépôt `github.com/Microsoft/onnxruntime` répondait 404 ce jour-là ; à relire.
+
+**`u2netp.onnx`** (`apps/web/detourage-modele/`, origine et empreinte dans `SOURCE.md`) : poids de U²-Net (version
+petite), Xuebin Qin et al., convertis en ONNX par `rembg` (Daniel Gatis, code MIT). Code du réseau sous Apache-2.0
+(https://github.com/xuebinqin/U-2-Net). **Réserve, acceptée par Jérôme le 2026-12-07** (« Le détourage d'une photo (PR
+168, en brouillon) : on le construit », en réponse à la recommandation « `u2netp`, réserve de licence moyenne ») : les
+poids n'ont pas de licence écrite propre (publiés par l'auteur hors de son dépôt Apache-2.0) ; leurs images
+d'entraînement (DUTS) viennent d'ImageNet, dont les conditions visent « non-commercial research and educational
+purposes ». Aucune clause écrite n'interdit leur usage dans un produit ; ce n'est pas une certitude juridique. Étude et
+sources : `docs/etudes/oi89-detourage-automatique.md` (§ 1).

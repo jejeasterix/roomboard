@@ -81,6 +81,8 @@ import type { TableTool, TraceTool } from "../engine/tools/tool";
 import type { AppBenchDeps } from "./banc";
 import { lookTag } from "./backgrounds-apply";
 import { createFillQueue } from "./image-fill";
+import { createDetourage, type Detourage } from "./detourage";
+import { createDetourageRunner } from "../detourage/lanceur";
 import { createZoneMarks } from "./zone-marks";
 import { stageTags } from "./stage-tags";
 import { createEraserRing } from "./eraser-ring";
@@ -105,6 +107,8 @@ export interface SessionShared {
   readonly decode?: BitmapDecoder;
   /** C5 (I18, DAI3) : lanceur du Worker de pixels de l'onglet ; absent : aucun calcul, images brutes. */
   readonly pixels?: () => WorkerLike;
+  /** OJ83 (D3) : Worker du détourage, créé au premier « Retirer le fond » ; absent : détourage indisponible. */
+  readonly detourage?: () => WorkerLike;
   /** C12 (DAPF1) : moteur PDF des fonds `pdf-page` ; absent : fond en « page PDF illisible ». */
   readonly pdf?: PdfEngine;
   /** C14 (S5) : URL lisible par la page d'un fichier vidéo lié (`convertFileSrc` dans la coque) ; absent : liens illisibles. */
@@ -194,6 +198,8 @@ export interface BoardSession {
   readonly measure: Measure;
   /** Lecteurs de média de l'onglet (C14) : un par élément lu, créé au premier geste. */
   readonly media: MediaPlayers;
+  /** OJ83 : détourage de l'onglet (retirer le fond, pinceau), un calcul à la fois ; état dans `#stage[data-detourage]`. */
+  readonly detourage: Detourage;
   /** Le seul élément sélectionné, s'il est un média hors groupe ; sinon null. */
   selectedMedia(): MediaElement | null;
   /** État du lecteur de l'élément ; sans lecteur, `echec` si sa source est déjà connue illisible (R8, M31), sinon null. */
@@ -354,6 +360,17 @@ async function buildBoardSession(
     onState: () => remark(),
   });
   undo.push(() => fillQueue.dispose());
+  // OJ83 (D2, D3) : mêmes magasin et cache que le pot ; Worker propre créé à la demande ; cuisson par le lanceur de pixels.
+  const spawnDetourage = shared.detourage;
+  const detourage = createDetourage({
+    doc,
+    assets,
+    images,
+    runner: () => (spawnDetourage === undefined ? undefined : createDetourageRunner(spawnDetourage)),
+    ...(runner === undefined ? {} : { bake: runner }),
+    onState: () => remark(),
+  });
+  undo.push(() => detourage.dispose());
   // C8 (Q18) : durée du pot de zone (`performance.measure("pot-zone")`), cellules, nombre de `fill` (data-zones…).
   const zoneMarks = createZoneMarks(doc, undefined, undefined, () => remark());
   // Échelon 4 : WebGL2 pour le canvas d'interaction si demandé, sinon (ou s'il manque) Canvas 2D.
@@ -1578,6 +1595,7 @@ async function buildBoardSession(
     stage.dataset["pixels"] = tags.pixels;
     stage.dataset["image"] = tags.image;
     stage.dataset["pot"] = tags.pot;
+    stage.dataset["detourage"] = detourage.etat();
     stage.dataset["zones"] = tags.zones;
     stage.dataset["zoneMs"] = tags.zoneMs;
     stage.dataset["frames"] = tags.frames;
@@ -1698,6 +1716,7 @@ async function buildBoardSession(
     trail,
     measure,
     media: players,
+    detourage,
     selectedMedia,
     mediaState,
     models,

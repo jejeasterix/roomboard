@@ -4,10 +4,10 @@
  * scène avec l'îlot des onglets et `#etat` (L2-5, L2-14) ; la scène (`main.rb-stages`) n'occupe que sa case. Panneaux
  * passagers (réglages, grille, image, bibliothèque, profils) au-dessus des îlots.
  */
-import { createComputed, createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show, type Accessor, type JSX } from "solid-js";
+import { createComputed, createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show, untrack, type Accessor, type JSX } from "solid-js";
 import { render } from "solid-js/web";
 import { specOf, type BoardSession } from "../app/board-session";
-import { PDF_PAGE_KIND, type GridView, type ImageData, type PageLayout } from "../core/api";
+import { PDF_PAGE_KIND, type Change, type Command, type GridView, type ImageData, type PageLayout } from "../core/api";
 import { stampOf } from "../app/my-backgrounds";
 import { appShortcut, calculatorKey, coverKey, gridKey, instrumentKey, photoKey, recordKey, textKey } from "../engine/input/keys";
 import { CalculatorLayer } from "./CalculatorLayer";
@@ -100,7 +100,7 @@ import { blocHostUrlFor } from "../app/web-frames";
 import { type CodeBlock } from "../web/web-file";
 import { FOCUS_TOOLS, focusStage, watchStageFocus } from "./stage-focus";
 import { isHelpKey } from "./shortcuts";
-import { ImagePanel } from "./ImagePanel";
+import { ImagePanel, type FondPanel } from "./ImagePanel";
 import { LibraryPanel, type SharedFolder } from "./LibraryPanel";
 import type { ResourceLibrary } from "../app/library";
 import type { TypedFiles } from "../platform/typed-files";
@@ -713,7 +713,26 @@ export function App(props: AppProps): JSX.Element {
       const el = b.doc.element(id);
       return el?.kind === "image" ? el.image : null;
     };
-    return <ImagePanel image={image} version={() => state().version} tick={state} edit={edit} {...(imageStart() !== null ? { start: imageStart()! } : {})} close={() => setPanel(null)} />;
+    // OJ83 : le détourage de l'onglet, lié à cette image et à la page montrée à l'ouverture (le panneau se ferme si elle change).
+    // Lu sans suivre l'état : relire `state()` ici remonterait le panneau (et fermerait la séance) à chaque état publié.
+    const page = untrack(state).page;
+    const run = (c: Command): Change | null => b.engine.run(c);
+    // Une séance sans détourage (faux des essais d'avant OJ83) : pas de section « Fond ».
+    const d = b.detourage as BoardSession["detourage"] | undefined;
+    const fond: FondPanel | undefined =
+      d === undefined
+        ? undefined
+        : {
+            retirer: () => void d.retirerFond(id, page, run),
+            peindre: (t) => void d.peindre(id, page, t, run),
+            arreter: () => d.arreter(),
+            // L'état et la phrase du contrôleur d'onglet ne valent que pour l'image de son dernier calcul.
+            etat: () => (d.cible() === id ? d.etat() : ""),
+            message: () => (d.cible() === id ? d.message() : null),
+            occupe: () => d.cible() === id && d.occupe(),
+            onChange: (cb) => d.onChange(cb),
+          };
+    return <ImagePanel image={image} version={() => state().version} tick={state} edit={edit} {...(fond === undefined ? {} : { fond })} {...(imageStart() !== null ? { start: imageStart()! } : {})} close={() => setPanel(null)} />;
   };
 
   // C11a : état de l'annotation et vue de barre venue de `annotate`.
