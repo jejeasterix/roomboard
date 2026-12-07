@@ -51,7 +51,7 @@ function world(image: Partial<ImageData> = {}, mime = "image/jpeg") {
   const images = { adopt: vi.fn() };
   const spawn = vi.fn(() => runner);
   const deps: DetourageDeps = { doc, assets: { put, get: (id) => blobs.get(id) }, images, runner: spawn, bake, onState: vi.fn() };
-  return { deps, run, writes, calls, put, images, spawn, bakes, runner, foreign: () => void version++, image: () => img };
+  return { deps, run, writes, calls, put, images, spawn, bakes, runner, foreign: () => void version++, image: () => img, setImage: (i: ImageData) => void ((img = i), version++) };
 }
 
 describe("contrôleur du détourage (OJ83, D2, D9, D10)", () => {
@@ -317,6 +317,33 @@ describe("contrôleur du détourage : base suivie après un réglage (OJ83, rele
     const t2 = d.peindre("img", "p", { mode: "garder", rayon: 3, points: [2, 2] }, w.run);
     await flush();
     expect(w.calls[2]!.job!.base!.cle).toBe(base1);
+    w.calls[2]!.ok(resultat(0));
+    await t2;
+  });
+});
+
+describe("contrôleur du détourage : base et annulation (OJ83, relecture)", () => {
+  it("réglage, trait « Garder », Ctrl+Z, trait « Garder » : la base n'est cuite qu'une fois", async () => {
+    const w = world();
+    const d = createDetourage(w.deps);
+    const a = d.retirerFond("img", "p", w.run);
+    await flush();
+    w.calls[0]!.ok(resultat());
+    await a;
+    const apresDetourage = { ...w.image(), brightness: 30 };
+    (w.image() as { brightness?: number }).brightness = 30;
+    const t1 = d.peindre("img", "p", { mode: "garder", rayon: 3, points: [1, 1] }, w.run);
+    await flush();
+    w.calls[1]!.ok(resultat(2));
+    await t1;
+    // Ctrl+Z (faux) : l'asset d'avant le trait et le réglage reviennent.
+    w.setImage(apresDetourage);
+    const cuissons = w.bakes.length;
+    const t2 = d.peindre("img", "p", { mode: "garder", rayon: 3, points: [2, 2] }, w.run);
+    await flush();
+    const cle = w.calls[2]!.job!.base!.cle;
+    expect(cle.match(/cuit:/g)).toHaveLength(1);
+    expect(w.bakes.length - cuissons).toBe(2); // cible et base, chacune une fois
     w.calls[2]!.ok(resultat(0));
     await t2;
   });

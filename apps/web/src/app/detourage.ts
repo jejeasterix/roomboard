@@ -65,9 +65,10 @@ export interface Detourage {
 }
 
 /** Pixels d'avant le détourage d'une image, et les assets qui en descendent (résultat, traits). */
-/** `source` suit les réglages cuits : après une écriture (qui les retire du document), elle est remplacée par sa version
- *  cuite, pour qu'un « Garder » suivant rende la photo telle qu'on la voit. */
-interface Base { source: ImageSource; readonly assets: Set<string> }
+/** Pixels d'avant le détourage, un jeu par asset qui en descend : celui qui va avec l'état du document où cet asset est
+ *  courant (sans les réglages que ce document porte encore ; `cuire` les ajoute au moment du trait). Ctrl+Z ramène un
+ *  asset connu, donc aussi sa base : un réglage n'est jamais cuit deux fois. */
+interface Base { readonly sources: Map<string, ImageSource> }
 
 const estAnnulation = (e: unknown): boolean => e instanceof DOMException && e.name === "AbortError";
 /** Réglages que `Fill` retire et que la base doit donc porter cuits (luminosité, contraste, couleur transparente) ; jamais
@@ -135,7 +136,7 @@ export function createDetourage(deps: DetourageDeps): Detourage {
 
   /** PNG au magasin puis `Fill`, jeton vérifié à chaque étape ; rend vrai si écrit. Le bitmap est adopté par le cache
    *  après une écriture réussie, fermé dans tous les autres cas. */
-  async function ecrire(id: string, page: string, jeton: number, r: ResultatPng, run: Run, base: Base | null, sortie: string, rate: string): Promise<boolean> {
+  async function ecrire(id: string, page: string, jeton: number, r: ResultatPng, run: Run, base: Base | null, baseApres: ImageSource, sortie: string, rate: string): Promise<boolean> {
     const perime = (): boolean => deps.doc.version() !== jeton;
     let adopte = false;
     try {
@@ -157,16 +158,17 @@ export function createDetourage(deps: DetourageDeps): Detourage {
       deps.images.adopt(assetId, r.bitmap);
       adopte = true;
       cles.set(assetId, sortie);
-      base?.assets.add(assetId);
+      if (base !== null) base.sources.set(assetId, baseApres);
       return true;
     } finally {
       if (!adopte) r.bitmap.close();
     }
   }
-  /** Base connue de l'image `id`, seulement si l'asset courant en descend (D8). */
-  const baseDe = (id: string, asset: string): Base | null => {
-    const b = bases.get(id);
-    return b !== undefined && b.assets.has(asset) ? b : null;
+  /** Base connue de l'image `id` et sa source pour l'asset courant, seulement si cet asset en descend (D8). */
+  const baseDe = (id: string, asset: string): { readonly base: Base; readonly source: ImageSource } | null => {
+    const base = bases.get(id);
+    const src = base?.sources.get(asset);
+    return base === undefined || src === undefined ? null : { base, source: src };
   };
 
   /** Pixels d'avant le détourage : l'asset, ou sa version cuite s'il porte des réglages de pixels. */
@@ -211,7 +213,7 @@ export function createDetourage(deps: DetourageDeps): Detourage {
           set("chargement", MESSAGES.chargement);
           let res: ResultatPng;
           let base: Base;
-          let baseCuite: ImageSource | null = null;
+          let baseApres: ImageSource;
           const sortie = `r${++n}`;
           try {
             const src = await preparerBase(i);
@@ -221,8 +223,10 @@ export function createDetourage(deps: DetourageDeps): Detourage {
             // Second détourage d'une image qui descend déjà d'une base : « Garder » rend toujours la photo d'origine (D8),
             // avec les réglages que cette écriture va cuire.
             const connue = baseDe(id, i.asset);
-            base = connue ?? { source: src, assets: new Set([i.asset]) };
-            baseCuite = connue === null ? null : await cuire(connue.source, i, "detourage-base");
+            const brut = source(i.asset);
+            base = connue?.base ?? { sources: new Map(brut === null ? [] : [[i.asset, brut]]) };
+            // Après l'écriture, le document n'a plus de réglages : la base de l'asset écrit les porte cuits.
+            baseApres = connue === null ? src : ((await cuire(connue.source, i, "detourage-base")) ?? connue.source);
             res = await r.detourer(src, sortie, { onEtape: (e) => set(e, MESSAGES[e]) });
           } catch (e) {
             return conclureErreur(e, valable, "fond non retiré", MESSAGES.echec);
@@ -231,8 +235,7 @@ export function createDetourage(deps: DetourageDeps): Detourage {
             res.bitmap.close();
             return valable() ? set("pret", MESSAGES.rien) : undefined;
           }
-          if (await ecrire(id, page, jeton, res, run, base, sortie, MESSAGES.echec)) {
-            if (baseCuite !== null) base.source = baseCuite;
+          if (await ecrire(id, page, jeton, res, run, base, baseApres, sortie, MESSAGES.echec)) {
             bases.set(id, base);
             set("pret", MESSAGES.pret);
           }
@@ -248,7 +251,7 @@ export function createDetourage(deps: DetourageDeps): Detourage {
           if (i === null || r === undefined) return;
           const brut = source(i.asset);
           if (brut === null) return;
-          const base = baseDe(id, i.asset);
+          const connue = baseDe(id, i.asset);
           // « Retirer » n'a pas besoin des pixels d'avant : rien n'est envoyé ni décodé pour lui.
           const garder = trait.mode === "garder";
           const repli = !garder || i.sourceAsset === undefined ? null : source(i.sourceAsset);
@@ -263,8 +266,8 @@ export function createDetourage(deps: DetourageDeps): Detourage {
             // le trait les effacerait de toute la photo.
             const courant = await cuire(brut, i, "detourage-cible");
             // La base connue est cuite même pour « Retirer » : l'écriture retire les réglages, la base doit les garder.
-            baseCuite = base === null ? null : await cuire(base.source, i, "detourage-base");
-            const fond = !garder ? null : base !== null ? baseCuite : repli === null ? null : await cuire(repli, i, "detourage-base");
+            baseCuite = connue === null ? null : await cuire(connue.source, i, "detourage-base");
+            const fond = !garder ? null : connue !== null ? baseCuite : repli === null ? null : await cuire(repli, i, "detourage-base");
             if (courant === null) return;
             if (!valable()) return disposed ? undefined : set("arret", MESSAGES.arret);
             res = await r.peindre({ cible: courant, base: fond, sortie, trait });
@@ -276,10 +279,7 @@ export function createDetourage(deps: DetourageDeps): Detourage {
             if (valable()) set("pret", null);
             return;
           }
-          if (await ecrire(id, page, jeton, res, run, base, sortie, MESSAGES.echecPinceau)) {
-            if (base !== null && baseCuite !== null) base.source = baseCuite;
-            set("pret", null);
-          }
+          if (await ecrire(id, page, jeton, res, run, connue?.base ?? null, baseCuite ?? connue?.source ?? brut, sortie, MESSAGES.echecPinceau)) set("pret", null);
         }),
       );
     },
