@@ -35,7 +35,7 @@ import { solidUsdz } from "../engine/maths/usdz";
 import { webChime, type ChimePort } from "../platform/chime";
 import type { TimeTab } from "../time/time-tab";
 import { TimeWindow, TIME_LABEL, TIME_WINDOW_MIN, TIME_WINDOW_SIZE } from "./TimeWindow";
-import { fitWindow, freeRank, optionsIn, placeNext, placeOrFold, shownRank, startRect, zonesIn, type WindowLimits, type WindowRect } from "./tool-window";
+import { clearOfOptions, fitWindow, freeRank, optionsIn, placeNext, placeOrFold, shownRank, startRect, zonesIn, type WindowLimits, type WindowRect } from "./tool-window";
 import { ephemeralFade, type ClassTab } from "../class-tools";
 import type { FadeDelay } from "../engine/fading-ink";
 import { webFullscreen, type FullscreenPort } from "../platform/fullscreen";
@@ -90,6 +90,7 @@ import { HelpPanel } from "./HelpPanel";
 import { WebPageSheet } from "./WebPageSheet";
 import { CodeBlockEditor } from "./CodeBlockEditor";
 import { ActivityEditor } from "./ActivityEditor";
+import { ACTIVITY_MIN_SHARE, ACTIVITY_W } from "../activities/activity-place";
 import { activityBlock } from "../activities/activity-entry";
 import { sharedModelCode } from "../activities/model-code";
 import { CATALOG, modelOf } from "../activities/catalog";
@@ -427,6 +428,13 @@ export function App(props: AppProps): JSX.Element {
     const { placed, fold } = placeOrFold(place, zonesIn(props.stages), () => (foldOptions === undefined ? null : optionsIn(props.stages)));
     if (fold) foldOptions?.();
     return placed;
+  };
+  /** OK15 : une activité neuve se pose à droite du panneau d'options déplié (son titre reste lisible) ; faute de place (820 px),
+   *  le panneau se replie. Rend les px écran à laisser libres à gauche. */
+  const clearOptions = (): number => {
+    const { left, fold } = clearOfOptions(foldOptions === undefined ? null : optionsIn(props.stages), props.stages.clientWidth, ACTIVITY_W * ACTIVITY_MIN_SHARE);
+    if (fold) foldOptions?.();
+    return left;
   };
   const arrangeFixed = (self: HTMLElement, size: Box): Point => {
     const area = { w: props.stages.clientWidth, h: props.stages.clientHeight };
@@ -1810,7 +1818,7 @@ export function App(props: AppProps): JSX.Element {
           }}
           place={(a) => {
             setPanel(null);
-            void ws.placeActivity(a, null);
+            void ws.placeActivity(a, null, clearOptions());
           }}
           save={(a) => {
             const target = activityTarget();
@@ -1843,7 +1851,7 @@ export function App(props: AppProps): JSX.Element {
                     if (d === null || d.etat !== "connue") throw new Error("activité illisible");
                     const board = ws.active().board;
                     const [x, y] = anchorOf(board.stage.getBoundingClientRect(), board.engine.camera(), at);
-                    await ws.placeActivity(d.activity, at === null ? null : { x, y });
+                    await ws.placeActivity(d.activity, at === null ? null : { x, y }, at === null ? clearOptions() : 0);
                     return;
                   }
                   await ws.insertResource(await lib().library.read(entry), entry.name, at);

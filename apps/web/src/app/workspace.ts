@@ -242,8 +242,9 @@ export interface Workspace {
   codeBlockOf(id: string): { readonly block: CodeBlock; readonly trusted: boolean } | null;
   /** OI69 (T8) : demande d'édition d'un bloc (« Modifier », double toucher du titre) ; rend l'arrêt de l'écoute. */
   onBlockEdit(cb: (id: string) => void): () => void;
-  /** OI82 : pose une activité (au centre de la vue, ou centrée au point du tableau `at`) sans la sélectionner ; faux si refusée. */
-  placeActivity(a: Activity, at: Point | null): Promise<boolean>;
+  /** OI82 : pose une activité (au centre de la vue, ou centrée au point du tableau `at`) sans la sélectionner ; faux si refusée.
+   *  `clearLeft` (OK15) : px écran laissés libres à gauche (panneau d'options déplié), en plus de la barre latérale. */
+  placeActivity(a: Activity, at: Point | null, clearLeft?: number): Promise<boolean>;
   /** OI82 : remplace l'activité `id` par `a`, même place, même rang (une étape d'annulation). */
   saveActivity(id: string, a: Activity): Promise<boolean>;
   /** OI82 : l'activité connue de l'image `id` ; null pour une inconnue, une illisible ou toute autre image. */
@@ -416,11 +417,11 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
   };
   /** Partie du tableau (monde) laissée libre par les îlots : on retire le haut (barres d'outils), le bas (barre de vue et
    * bande de l'activité, posée sous la boîte) et la gauche (barre latérale) ; la pose reste dans cette partie. */
-  const viewBoundsOf = (t: TabSession) => {
+  const viewBoundsOf = (t: TabSession, clearLeft = 0) => {
     const cam = t.board.engine.camera();
     const w = t.board.stage.clientWidth;
     const h = t.board.stage.clientHeight;
-    const [x0, y0] = screenToWorld(cam, Math.min(ISLAND_LEFT, w / 4), Math.min(ISLAND_TOP, h / 4));
+    const [x0, y0] = screenToWorld(cam, Math.max(Math.min(ISLAND_LEFT, w / 4), clearLeft), Math.min(ISLAND_TOP, h / 4));
     const [x1, y1] = screenToWorld(cam, w, h - Math.min(ISLAND_BOTTOM, h / 4));
     return { x0, y0, x1, y1 };
   };
@@ -1050,13 +1051,17 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       const next = await replaceWeb(webDeps(t), id, b, trust);
       return next !== null;
     },
-    async placeActivity(a, at) {
+    async placeActivity(a, at, clearLeft = 0) {
       const t = tabs.active()?.session;
       if (t === undefined) return false;
       const cam = t.board.engine.camera();
       const [cx, cy] = at === null ? screenToWorld(cam, t.board.stage.clientWidth / 2, t.board.stage.clientHeight / 2) : [at.x, at.y];
       const k = cam.zoom > 0 ? cam.zoom : 1;
-      const box = activityBox({ x: cx, y: cy }, { w: t.board.stage.clientWidth, h: t.board.stage.clientHeight }, k, pageBoundsOf(t), viewBoundsOf(t));
+      const page = pageBoundsOf(t);
+      const view = viewBoundsOf(t, clearLeft);
+      const box = activityBox({ x: cx, y: cy }, { w: t.board.stage.clientWidth, h: t.board.stage.clientHeight }, k, page, view);
+      // OK15 : sans page bornée (Infini), `activityBox` ignore la vue ; seule la place du panneau d'options décale le cadre.
+      if (page === null && clearLeft > 0 && box.matrix[4] < view.x0) box.matrix = [box.matrix[0], box.matrix[1], box.matrix[2], box.matrix[3], view.x0, box.matrix[5]];
       const id = await placeActivityCarrier(activityDeps(t), t.board.engine.state().page, a, box.matrix, box.w, box.h);
       return id !== null;
     },

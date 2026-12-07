@@ -245,7 +245,7 @@ describe("IMPORT_TYPES : filtre « Importer » (Z10)", () => {
       "audio/*": [".m4a", ".mp3", ".wav", ".ogg", ".oga"],
       "application/octet-stream": [".glb", ".gltf", ".obj", ".mtl", ".stl", ".ply", ".bin"],
       "application/zip": [".zip"],
-      "application/vnd.ms-office": [".docx", ".odt", ".xlsx", ".xlsm", ".ods", ".pptx", ".odp", ".doc", ".xls", ".ppt"],
+      "application/vnd.ms-office": [".docx", ".odt", ".xlsx", ".xlsm", ".ods", ".pptx", ".odp", ".doc", ".xls", ".ppt", ".rtf"],
     });
   });
 

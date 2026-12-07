@@ -93,6 +93,20 @@ describeWasm("S1 — Office converti, puis chemin PDF (convert, state)", () => {
     expect(s.assets.some((a: Json) => a.name === "cours.docx")).toBe(false);
     cleanAfter(cache);
   });
+  itReal("OK17 (D24 (4) d'OH69) — convert cours.rtf --pdf editable : un texte « RoomBoard cours », aucun fond pdf-page, aucun original", SLOW, async () => {
+    const { dir, cache, env } = scratch();
+    const out = join(dir, "cours.roomboard");
+    const cv = memoryIO([], env);
+    expect(await main(["convert", join(FIX, "cours.rtf"), out, "--pdf", "editable"], cv)).toBe(0);
+    expect(cv.json()[0]).toMatchObject({ file: out, from: join(FIX, "cours.rtf") });
+    const st = memoryIO();
+    expect(await main(["state", out], st)).toBe(0);
+    const s = st.json()[0];
+    expect(s.pages.every((p: Json) => p.page.backdrop === null)).toBe(true);
+    expect(s.pages.flatMap((p: Json) => p.elements).some((e: Json) => e.kind === "text" && String(e.text.content).includes("RoomBoard cours"))).toBe(true);
+    expect(s.assets.some((a: Json) => a.name === "cours.rtf")).toBe(false);
+    cleanAfter(cache);
+  });
   itReal("OI75 — convert diapos.pptx --pdf editable : deux pages sans fond pdf-page, des textes modifiables, aucun original", SLOW, async () => {
     const { dir, cache, env } = scratch();
     const out = join(dir, "diapos.roomboard");

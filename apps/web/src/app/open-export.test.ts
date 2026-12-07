@@ -155,8 +155,8 @@ describe("openPdfDocument : document Word converti (OH69, D2, D7, D8, D14 à D17
   const backdrop = (r: { doc: CoreDocument }) => r.doc.page(r.doc.pageIds()[0]!)?.backdrop ?? null;
 
   it("OH69 (D7) : isWordConverted et editableOffered : original et nom Word ; PDF déposé ; autre Office", () => {
-    expect([isWordConverted({ name: "cours.docx", original: DOCX }), isWordConverted({ name: "COURS.ODT", original: DOCX }), isWordConverted({ name: "cours.docx" }), isWordConverted({ name: "diapos.pptx", original: DOCX })]).toEqual([true, true, false, false]);
-    expect([editableOffered({ name: "a.pdf" }), editableOffered({ name: "x.docx" }), editableOffered({ name: "cours.doc", original: DOCX }), editableOffered({ name: "diapos.pptx", original: DOCX }), editableOffered({ name: "notes.xlsx", original: DOCX })]).toEqual([true, true, true, true, true]);
+    expect([isWordConverted({ name: "cours.docx", original: DOCX }), isWordConverted({ name: "COURS.ODT", original: DOCX }), isWordConverted({ name: "cours.docx" }), isWordConverted({ name: "diapos.pptx", original: DOCX }), isWordConverted({ name: "rapport.RTF", original: DOCX })]).toEqual([true, true, false, false, false]);
+    expect([editableOffered({ name: "a.pdf" }), editableOffered({ name: "x.docx" }), editableOffered({ name: "cours.doc", original: DOCX }), editableOffered({ name: "rapport.rtf", original: DOCX }), editableOffered({ name: "diapos.pptx", original: DOCX }), editableOffered({ name: "notes.xlsx", original: DOCX })]).toEqual([true, true, true, true, true, true]);
     // OI75 : tout fichier Office converti (original et nom Office) ; un PDF nommé .pptx sans original n'en est pas un.
     expect([isOfficeConverted({ name: "diapos.pptx", original: DOCX }), isOfficeConverted({ name: "NOTES.XLSX", original: DOCX }), isOfficeConverted({ name: "cours.docx", original: DOCX }), isOfficeConverted({ name: "diapos.pptx" }), isOfficeConverted({ name: "a.pdf", original: DOCX })]).toEqual([true, true, true, false, false]);
   });

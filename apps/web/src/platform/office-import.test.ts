@@ -38,14 +38,14 @@ describe("office-import (C16)", () => {
     ]);
     expect(originalChangedMessage("cours.docx")).toBe("cours.docx a été modifié. Le réimporter dans un nouvel onglet ?");
     expect(OFFICE_MAX_BYTES).toBe(SHEET_MAX_BYTES);
-    expect([...OFFICE_EXTENSIONS].sort()).toEqual([".doc", ".docx", ".odp", ".ods", ".odt", ".ppt", ".pptx", ".xls", ".xlsm", ".xlsx"]);
+    expect([...OFFICE_EXTENSIONS].sort()).toEqual([".doc", ".docx", ".odp", ".ods", ".odt", ".ppt", ".pptx", ".rtf", ".xls", ".xlsm", ".xlsx"]);
   });
 
-  it("OH69 (D8) : WORD_EXTENSIONS, isWordName : .docx, .doc, .odt seulement, casse ignorée", () => {
+  it("OH69 (D8), OK17 : WORD_EXTENSIONS, isWordName : .docx, .doc, .odt seulement (le RTF n'a pas de polices lisibles comme un ZIP), casse ignorée", () => {
     expect([...WORD_EXTENSIONS]).toEqual([".docx", ".doc", ".odt"]);
     expect(Object.isFrozen(WORD_EXTENSIONS)).toBe(true);
     expect(["cours.docx", "COURS.DOCX", "Cours 3.Doc", "a.odt"].map(isWordName)).toEqual([true, true, true, true]);
-    expect(["diapos.pptx", "notes.xlsx", "x.ods", "y.odp", "z.ppt", "w.xls", "cours.pdf", "docx", "cours.docx.pdf"].map(isWordName)).toEqual([false, false, false, false, false, false, false, false, false]);
+    expect(["diapos.pptx", "notes.xlsx", "x.ods", "y.odp", "z.ppt", "w.xls", "cours.pdf", "docx", "cours.docx.pdf", "Note.RTF"].map(isWordName)).toEqual([false, false, false, false, false, false, false, false, false, false]);
   });
 
   it("isOfficeFile : extension ET en-tête, casse ignorée (O2, Review Focus 1)", () => {
@@ -58,6 +58,14 @@ describe("office-import (C16)", () => {
     expect(isOfficeFile(PK, ".docx")).toBe(false);
     expect(hasCfbMagic(CFB.subarray(0, 7))).toBe(false);
     expect([isOfficeName("a.ODP"), isOfficeName("a.pdf")]).toEqual([true, false]);
+  });
+
+  it("OK17 : .rtf exige l'en-tête « {\\rtf » (ni ZIP ni CFB) ; un ZIP ou un CFB nommé .rtf, et un RTF nommé .docx, sont refusés", () => {
+    const RTF = new TextEncoder().encode("{\\rtf1\\ansi\\deff0 x");
+    expect(isOfficeFile(RTF, "rapport.rtf")).toBe(true);
+    expect(isOfficeFile(RTF, "RAPPORT.RTF")).toBe(true);
+    expect([isOfficeFile(PK, "rapport.rtf"), isOfficeFile(CFB, "rapport.rtf"), isOfficeFile(RTF, "rapport.docx"), isOfficeFile(RTF, "vieux.doc"), isOfficeFile(RTF.subarray(0, 4), "rapport.rtf")]).toEqual([false, false, false, false, false]);
+    expect([isOfficeName("a.rtf"), officeMimeOf("a.RTF"), officeStemOf("Rapport 2.rtf")]).toEqual([true, "application/rtf", "Rapport 2"]);
   });
 
   it("officeMimeOf et officeStemOf (O16)", () => {
