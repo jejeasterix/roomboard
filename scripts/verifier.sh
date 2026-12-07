@@ -369,6 +369,8 @@ if [ "$E2E" = 1 ]; then
   essai_ok "OI96 poignée de Pages à droite"
   essai scripts/essais/gomme-trait-epais-navigateur.mjs
   essai scripts/essais/gomme-paume-navigateur.mjs
+  # OJ85 : relevé des touchers, gomme « objet entier », effacer toute la page (S2 à S5 du cadrage).
+  essai scripts/essais/oj85-gomme-navigateur.mjs
   essai scripts/essais/gomme-objets-navigateur.mjs
   essai scripts/essais/gomme-h18-navigateur.mjs
   essai scripts/essais/barre-objet-navigateur.mjs

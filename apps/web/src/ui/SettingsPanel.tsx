@@ -1,5 +1,8 @@
 import { createEffect, createSignal, For, onCleanup, Show, type Accessor, type JSX } from "solid-js";
 import type { DeviceSettings } from "../device-settings";
+import { hasGeometry, LARGE_CONTACT_PX } from "../engine/input/contact";
+import type { TouchEntry, TouchLog, TouchRefusal } from "../engine/input/contact-log";
+import { TOOL_TABLE } from "../toolbar";
 import type { RendererDiagnostics } from "../engine/render/select";
 import {
   cycleSetting,
@@ -40,6 +43,8 @@ export interface SettingsPanelProps {
   readonly device?: DeviceSettings;
   /** OG25 (déc. 26) : réglage de la gomme automatique à la paume, sur toutes les plateformes ; absent : aucun bouton. */
   readonly palmEraser?: DeviceSettings;
+  /** OJ85 (déc. 3) : relevé des derniers touchers de la fenêtre ; absent : aucune section. */
+  readonly touchLog?: TouchLog;
   /** OI61 (D6) : remet les barres et le panneau d'options à leur place de départ ; n'écrit ni le profil ni le fichier. */
   readonly onResetBars: () => void;
 }
@@ -52,6 +57,62 @@ export const SITES_TEXT = Object.freeze({
   bad: "Cette adresse n'est pas celle d'un site.",
   twice: "Ce site est déjà dans la liste.",
 });
+
+/** OJ85 (déc. 3) : mots du relevé des touchers (décision du 28/11 : aucun terme technique). */
+export const TOUCH_LOG_TEXT = Object.freeze({
+  title: "Relevé des touchers",
+  empty: "Touchez l'écran avec un doigt, puis posez la paume à plat : la taille lue s'affiche ici.",
+  rule: `La paume gomme à partir de ${LARGE_CONTACT_PX} px, ou avec trois doigts serrés.`,
+  unsized: "l'écran ne donne pas la taille",
+  eraser: "gomme",
+  cancelled: "annulé par l'écran",
+  clear: "Vider le relevé",
+});
+
+const REFUSAL_WORDS: Readonly<Record<Exclude<TouchRefusal["why"], "tool">, string>> = {
+  late: "pas de gomme : taille atteinte trop tard",
+  busy: "pas de gomme : un autre geste était en cours",
+  off: "pas de gomme : gomme à la paume coupée",
+  retouch: "pas de gomme : retouche d'image en cours",
+};
+
+const TOOL_NAMES: ReadonlyMap<string, string> = new Map(Object.values(TOOL_TABLE).map((t) => [t.choice, t.label]));
+const toolName = (choice: string): string => TOOL_NAMES.get(choice) ?? choice;
+
+/** Une ligne du relevé : taille (ou son absence), puis gomme, annulation, raison d'un refus. */
+export function touchLine(e: TouchEntry): string {
+  const parts = [hasGeometry(e) ? `${Math.round(e.width)} × ${Math.round(e.height)} px` : TOUCH_LOG_TEXT.unsized];
+  if (e.eraser) parts.push(TOUCH_LOG_TEXT.eraser);
+  if (e.cancelled) parts.push(TOUCH_LOG_TEXT.cancelled);
+  const r = e.refusal;
+  if (r !== undefined) parts.push(r.why === "tool" ? `pas de gomme avec l'outil ${toolName(r.tool)}` : REFUSAL_WORDS[r.why]);
+  return parts.join(" · ");
+}
+
+/** OJ85 (déc. 3) : relevé, dans la section « Stylet et doigt », sous l'interrupteur de la paume (pas une section à lui :
+ *  la liste des sections du panneau reste celle d'OG39) ; suit le relevé tant que le panneau est ouvert. */
+function TouchReadout(props: { log: TouchLog }): JSX.Element {
+  const [rows, setRows] = createSignal(props.log.entries());
+  onCleanup(props.log.subscribe(() => setRows(props.log.entries())));
+  return (
+    <div class="rb-set-sub" data-section="releve-touchers">
+      <h4 class="rb-set-subh">{TOUCH_LOG_TEXT.title}</h4>
+      <Show when={rows().length === 0}>
+        <p class="rb-set-hint">{TOUCH_LOG_TEXT.empty}</p>
+      </Show>
+      <p class="rb-set-hint">{TOUCH_LOG_TEXT.rule}</p>
+      <ul class="rb-set-touches" aria-live="polite">
+        <For each={rows()}>{(e) => <li data-toucher>{touchLine(e)}</li>}</For>
+      </ul>
+      <Show when={rows().length > 0}>
+        <button type="button" class="rb-set-site-btn rb-set-wide" data-reglage="releve-vider" onClick={() => props.log.clear()}>
+          <Icon name="trash-2" />
+          <span>{TOUCH_LOG_TEXT.clear}</span>
+        </button>
+      </Show>
+    </div>
+  );
+}
 
 const WEBGL_WORDS = { on: "actif", off: "coupé", repli: "repli Canvas 2D" } as const;
 
@@ -179,6 +240,7 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
         <Show when={palmDevice}>
           {(dev) => <SwitchRow reglage="gomme-paume" on={palmOn()} labels={PALM_ERASER_LABELS} toggle={() => void dev().setPalmEraser(!dev().palmEraser())} />}
         </Show>
+        <Show when={props.touchLog}>{(log) => <TouchReadout log={log()} />}</Show>
       </Section>
       <Show when={palmDevice}>
         {(dev) => (

@@ -28,6 +28,8 @@ export interface ToolbarView {
   readonly pageCount: number;
   /** Objets de la page montrée ; absent : inconnu (« Effacer la page » reste actif). */
   readonly elementCount?: number;
+  /** OJ85 (déc. 4) : gomme « objet entier » ; absent : partie. */
+  readonly eraserWhole?: boolean;
   /** T8 : mode lu et disposition de la page montrée ; absents : page paysage. */
   readonly pageMode?: "page" | "infinite";
   readonly pageLayout?: "landscape" | "portrait" | "four-three" | "infinite";

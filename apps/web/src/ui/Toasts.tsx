@@ -1,6 +1,6 @@
 import { For, Show, onMount, type JSX } from "solid-js";
 import { Icon } from "./IconButton";
-import { currentToast, type ToastMessage } from "./toast";
+import { clearToast, currentToast, type ToastMessage } from "./toast";
 
 /** Icône de la pastille (Lucide check, maquette 02 `i-check`). */
 const TOAST_ICON = "check";
@@ -35,6 +35,21 @@ function Toast(props: { message: ToastMessage }): JSX.Element {
         </Show>
         <For each={props.message.lines ?? []}>{(line) => <span data-toast-line>{line}</span>}</For>
       </span>
+      <Show when={props.message.action}>
+        {(a) => (
+          <button
+            type="button"
+            class="rb-toast-action"
+            data-toast-action
+            onClick={() => {
+              clearToast();
+              a().run();
+            }}
+          >
+            {a().label}
+          </button>
+        )}
+      </Show>
     </div>
   );
 }

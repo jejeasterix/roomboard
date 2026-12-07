@@ -26,6 +26,8 @@ export interface ToolContext {
   /** OG41 (D5) : plusieurs commandes, une seule étape d'annulation (T37, `Engine.runAll`) ; null si la liste est vide ou
    *  si le cœur refuse. Le moteur le fournit ; la gomme l'exige (aucun repli en commandes séparées). */
   runAll?(cmds: readonly Command[]): Change | null;
+  /** OJ85 (déc. 4) : gomme « objet entier », lue au début de chaque geste de la gomme ; absent : partie. */
+  eraserWhole?(): boolean;
   /** OH16 : le même lot (`Engine.runAll`), dont une commande peut être une fonction des ids que la commande d'avant vient
    *  de créer (`Restack` de la forme qui remplace un trait). Membre à part : `runAll` reste un lot de `Command`. */
   runItems?(cmds: readonly RunItem[]): Change | null;

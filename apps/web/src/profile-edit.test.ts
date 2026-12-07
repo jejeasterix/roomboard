@@ -288,7 +288,8 @@ describe("profile-edit : design-l3 (L3-14, L3-17, L3-20, L3-32)", () => {
   it("design-l3 L3-17 : barre d'annotation : outils absents et actions qui agissent en annotation, rien d'autre", () => {
     const entries = catalog(DEFAUT, "annotation");
     expect(entries.filter((e) => e.kind === "tool").map((e) => e.ref)).toEqual(["hand", "select", "diamond", "ellipse", "line", "trace", "table", "fill", "point", "polygon", "sticky-note", "frame", "times-table", "number-line", "fractions", "base-ten", "money", "solids"]);
-    expect(entries.filter((e) => e.kind === "action").map((e) => e.ref)).toEqual(["redo"]);
+    // OJ85 (déc. 8) : « Effacer la page » agit en annotation (rejouée dans `annotate`), donc proposée à cette barre.
+    expect(entries.filter((e) => e.kind === "action").map((e) => e.ref)).toEqual(["redo", "page-clear"]);
   });
 
   it("design-l3 L3-17 : barre pages : ni outils ni actions propres à l'annotation ; l'entrée « Annotation du bureau » reste", () => {

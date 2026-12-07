@@ -214,6 +214,30 @@ describe("createEngine", () => {
     expect(doc.element(rect)).toBeNull();
   });
 
+  it("OJ85 (déc. 4) : gomme « objet entier » — état publié, lu par la gomme ; un annuler rend le trait entier", () => {
+    const doc = realCore.blank();
+    const engine = createEngine({ doc, renderer: new FakeRenderer(), frames: new Frames(), tools: { pen: (ctx) => fakeTool("pen", [], ctx), eraser: (ctx) => createEraserTool(ctx) } });
+    engine.resize(1280, 720, 1);
+    expect(engine.state().eraserWhole).toBe(false);
+    engine.setEraserWhole(true);
+    expect(engine.state().eraserWhole).toBe(true);
+    const page = engine.state().page;
+    const line = engine.run({ type: "CommitStroke", page, points: new Float32Array([100, 150, 0.5, 400, 150, 0.5, 700, 150, 0.5]), style: PEN })?.ids[0] ?? "";
+    const cam = engine.camera();
+    const at = (x: number, y: number): InputSample => {
+      const [sx, sy] = worldToScreen(cam, x, y);
+      return { x: sx, y: sy, pressure: 0.5, tiltX: 0, tiltY: 0, t: 0 };
+    };
+    engine.sink.begin(1, "eraser", [at(400, 100)]);
+    engine.sink.extend(1, [at(400, 200)], []);
+    engine.sink.close(1, "end");
+    expect(doc.elementIds(page)).toEqual([]);
+    engine.undo();
+    expect(doc.elementIds(page)).toEqual([line]);
+    engine.setEraserWhole(false);
+    expect(engine.state().eraserWhole).toBe(false);
+  });
+
   it("OH16 S3 : Stylo réel, case cochée, rectangle tracé : rectangle ; Ctrl+Z : le trait revient ; Ctrl+Y : le rectangle ; second Ctrl+Z : rien", () => {
     const doc = realCore.blank();
     const engine = createEngine({ doc, renderer: new FakeRenderer(), frames: new Frames(), tools: { pen: createPenTool, eraser: (ctx) => createEraserTool(ctx) } });

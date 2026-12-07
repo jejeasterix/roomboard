@@ -59,6 +59,10 @@
 /* Bouton à icône ou pastille (design-l1, L1-4 à L1-6) : carré de --rb-btn, icône centrée ; l'emporte (0,2,1) sur les
    boutons resserrés des rangées contextuelles (0,2,0) et des barres horizontales (0,1,1). */
 .rb-bar button.rb-ib { display: inline-grid; place-items: center; inline-size: var(--rb-btn); block-size: var(--rb-btn); padding: 0; flex: none; }
+/* OJ85 (déc. 10) : rangée Gomme, sans boîte à elle (les boutons restent des enfants de la barre) ; cibles de 48 px au moins,
+   même dans une barre de taille « s ». */
+.rb-eraser-row { display: contents; }
+.rb-bar .rb-eraser-row > button.rb-ib { inline-size: max(48px, var(--rb-btn)); block-size: max(48px, var(--rb-btn)); }
 .rb-bar button.rb-ib .rb-swatch { inline-size: var(--rb-icon); block-size: var(--rb-icon); }
 .rb-icon { display: block; flex: none; inline-size: var(--rb-icon); block-size: var(--rb-icon); }
 /* design-l4 (L4-8, L4-7 bis) : commande segmentée Dessin / Souris, deux boutons accolés sur un fond commun ; empilée dans une barre verticale. */
@@ -196,6 +200,11 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-toast { display: flex; align-items: center; gap: 12px; padding: 12px 16px; background: var(--rf-white); border-radius: var(--rf-radius-xl); box-shadow: 0 0 0 1px var(--rf-gray-300), var(--rf-shadow-hover); font-size: 16px; color: var(--rf-gray-800); white-space: nowrap; box-sizing: border-box; }
 .rb-toast-ok { display: grid; place-items: center; flex: none; inline-size: 32px; block-size: 32px; border-radius: 50%; background: var(--rf-success); color: var(--rf-white); }
 .rb-toast b { font-weight: 600; color: var(--rf-violet-700); }
+/* OJ85 (déc. 8) : bouton de l'avis (« Annuler ») : seul point cliquable du bandeau, cible de 48 px. */
+.rb-toast-action { pointer-events: auto; flex: none; min-block-size: 48px; min-inline-size: 48px; padding: 0 16px; border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-lg); background: var(--rf-white); color: var(--rf-violet-700); font: inherit; font-weight: 600; cursor: pointer; touch-action: manipulation; }
+.rb-toast-action:hover { background: var(--rf-gray-50); }
+.rb-toast-action:active { background: var(--rf-gray-300); }
+.rb-toast-action:focus-visible { outline: 2px solid var(--rf-violet-600); outline-offset: 1px; }
 /* OH1 (D16, D32) : variante info du bandeau (polices remplacées) : pastille --rf-gray-100, icône text en --rf-gray-800,
    une ligne par police en bloc, 560 px au plus avec retour. */
 .rb-toast[data-tone="info"] { align-items: flex-start; white-space: normal; max-inline-size: 560px; }

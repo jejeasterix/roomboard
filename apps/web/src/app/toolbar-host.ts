@@ -1,3 +1,4 @@
+import type { ToastMessage } from "../ui/toast";
 import type { TimeTab } from "../time/time-tab";
 import type { FormatAction } from "../engine/rich-edit";
 import type { Engine } from "../engine/engine";
@@ -44,11 +45,12 @@ export interface HostTargets {
     send?(to: SendTarget): Promise<void>;
     pointer?(mode: PointerMode): Promise<void>;
   };
-  engine(): Pick<Engine, "setTool" | "state" | "undo" | "redo" | "addPage" | "nextOrAdd" | "duplicatePage" | "removePage" | "nextPage" | "prevPage" | "fitPage" | "setPenStyle" | "setFillColor" | "setFillTolerance" | "tableAction" | "tableFill" | "textFormat" | "bringToFront" | "sendToBack" | "deleteElements" | "toggleMagnet" | "mirrorSelection" | "setSelectionHidden" | "wrapInFrame" | "unwrapFromFrame" | "openFrameName">;
+  engine(): Pick<Engine, "setTool" | "state" | "undo" | "redo" | "addPage" | "nextOrAdd" | "duplicatePage" | "removePage" | "nextPage" | "prevPage" | "fitPage" | "setPenStyle" | "setFillColor" | "setFillTolerance" | "setEraserWhole" | "tableAction" | "tableFill" | "textFormat" | "bringToFront" | "sendToBack" | "deleteElements" | "toggleMagnet" | "mirrorSelection" | "setSelectionHidden" | "wrapInFrame" | "unwrapFromFrame" | "openFrameName">;
   /** « Effacer la page » : identifiants des objets de la page montrée. */
   pageElementIds(): readonly string[];
-  /** Question oui / non (shell) ; absent : refus. */
-  confirm(message: string): Promise<boolean>;
+  /** OJ85 (déc. 8, 9) : avis non modal (« Page effacée. », mode de la gomme) ; absent (annotation, où les avis sont
+   *  masqués) : rien. */
+  notify?(m: ToastMessage): void;
   runFile(cmd: FileCommand): void;
   importFiles(files: readonly DroppedFile[], at?: Point | null): void;
   toggle(panel: "settings" | "profiles" | "grid" | "image" | "library" | "backgrounds" | "help" | "class-tools" | "web" | "code"): void;
@@ -100,7 +102,17 @@ function settle(p: Promise<void> | undefined): void {
   });
 }
 
-export const PAGE_CLEAR_MESSAGE = "Effacer tout le contenu de la page ? Ctrl+Z le rétablit.";
+/** OJ85 (déc. 8) : avis de l'effacement de la page ; son bouton « Annuler » rend tout. */
+export const PAGE_CLEARED_TEXT = "Page effacée.";
+export const PAGE_CLEARED_UNDO = "Annuler";
+/** OJ85 (déc. 9) : avis de Maj+E. */
+export const ERASER_MODE_TEXT = Object.freeze({ part: "Gomme : une partie", whole: "Gomme : en entier" });
+
+/** OJ85 (déc. 4) : choisit la gomme et son mode. */
+const eraserMode = (whole: boolean) => (t: HostTargets): void => {
+  t.engine().setEraserWhole(whole);
+  t.engine().setTool("eraser");
+};
 
 const file = (cmd: FileCommand) => (t: HostTargets): void => t.runFile(cmd);
 
@@ -184,15 +196,31 @@ export const ACTIONS: Readonly<Record<string, (t: HostTargets) => void>> = {
   settings: (t) => t.toggle("settings"),
   "bars-reset": (t) => t.resetBars?.(),
   help: (t) => t.toggle("help"),
+  // OJ85 (déc. 8) : sans question ; une étape ; l'avis « Annuler » ne défait que si rien n'a suivi l'effacement.
   "page-clear": (t) => {
     const ids = [...t.pageElementIds()];
     if (ids.length === 0) return;
-    t.confirm(PAGE_CLEAR_MESSAGE).then(
-      (yes) => {
-        if (yes) t.engine().deleteElements(ids);
+    const e = t.engine();
+    e.deleteElements(ids);
+    const after = e.state().version;
+    t.notify?.({
+      text: PAGE_CLEARED_TEXT,
+      action: {
+        label: PAGE_CLEARED_UNDO,
+        run: () => {
+          // Le moteur de l'effacement, pas l'onglet montré à l'appui (relecture).
+          if (e.state().version === after) e.undo();
+        },
       },
-      (e: unknown) => console.warn(`RoomBoard : effacement de la page abandonné (${messageOf(e)})`),
-    );
+    });
+  },
+  // OJ85 (déc. 4, 9) : rangée Gomme (partie, objet entier) et Maj+E.
+  "eraser-part": eraserMode(false),
+  "eraser-whole": eraserMode(true),
+  "eraser-switch": (t) => {
+    const whole = t.engine().state().eraserWhole !== true;
+    eraserMode(whole)(t);
+    t.notify?.({ text: whole ? ERASER_MODE_TEXT.whole : ERASER_MODE_TEXT.part });
   },
   profiles: (t) => t.toggle("profiles"),
   grid: (t) => t.toggle("grid"),

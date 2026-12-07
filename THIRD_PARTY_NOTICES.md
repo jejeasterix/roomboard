@@ -773,6 +773,7 @@ recopiés dans `apps/web/src/ui/icons.ts`.
 - Enregistrer (OJ61) : `video` (Enregistrer), `mic` et `mic-off` (Avec le micro), lues au même commit `7981a0798a` par `gh api`, recopiées telles quelles ; `square` (Arrêter), `pause` et `play` existaient déjà.
 - Voir en réalité augmentée (OJ10) : `view`, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
 - Pinceau « Garder » du fond (OJ83) : `brush`, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
+- Gomme « objet entier » (OJ85) : `square-x`, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
 
 - Panneau d'options du tableau (personnalisation-3 suite, DS10), lus au même commit `7981a0798a` par `gh api`, recopiés tels quels, noms RoomBoard
   identiques aux noms Lucide : `move-horizontal` (Ajuster au contenu, la même que celle d'OG34), `ban` (Aucune bordure),

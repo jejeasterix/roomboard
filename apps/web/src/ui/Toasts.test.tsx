@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, render } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { clearToast, showNotice, showToast, TOAST_LINE_MS, TOAST_MS } from "./toast";
+import { clearToast, showNotice, showToast, TOAST_ACTION_MS, TOAST_LINE_MS, TOAST_MS } from "./toast";
 import { Toasts } from "./Toasts";
 
 afterEach(() => {
@@ -116,5 +116,25 @@ describe("bandeau (Toasts, design-l4, L4-16)", () => {
     showToast({ text: "Envoyé au tableau :", strong: "page 2" });
     const t = container.querySelector(".rb-toast")!;
     expect([t.getAttribute("data-tone"), t.querySelectorAll("[data-toast-line]").length, t.querySelector(".rb-toast-ok svg.rb-icon")?.getAttribute("data-icon")]).toEqual([null, 0, "check"]);
+  });
+});
+
+describe("bouton de l'avis (OJ85, déc. 8)", () => {
+  it("un bouton « Annuler » : un appui lance l'action et ferme l'avis ; l'avis à bouton dure TOAST_ACTION_MS", () => {
+    vi.useFakeTimers();
+    const run = vi.fn();
+    const { container } = render(() => <Toasts />);
+    showToast({ text: "Page effacée.", action: { label: "Annuler", run } });
+    const b = container.querySelector<HTMLButtonElement>(".rb-toast button[data-toast-action]")!;
+    expect(b.textContent).toBe("Annuler");
+    vi.advanceTimersByTime(TOAST_MS + 100);
+    expect(container.querySelector(".rb-toast")).not.toBeNull();
+    b.click();
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(container.querySelector(".rb-toast")).toBeNull();
+    showToast({ text: "Page effacée.", action: { label: "Annuler", run } });
+    vi.advanceTimersByTime(TOAST_ACTION_MS + 1);
+    expect(container.querySelector(".rb-toast")).toBeNull();
+    vi.useRealTimers();
   });
 });

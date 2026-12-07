@@ -135,6 +135,7 @@ grep -q "scripts/essais/imports-lot5-navigateur.mjs" scripts/verifier.sh || ko "
 grep -q "scripts/essais/personnalisation-2-retours-navigateur.mjs" scripts/verifier.sh || ko "personnalisation-2-retours-navigateur absent de verifier.sh"
 # OG25 gomme automatique à la paume : ligne à part, comme OG20.
 grep -q "scripts/essais/gomme-paume-navigateur.mjs" scripts/verifier.sh || ko "gomme-paume-navigateur absent de verifier.sh"
+grep -q "scripts/essais/oj85-gomme-navigateur.mjs" scripts/verifier.sh || ko "oj85-gomme-navigateur absent de verifier.sh"
 # OG41 gomme unique (objets entiers, tableau épargné) : ligne à part, comme OG25.
 grep -q "scripts/essais/gomme-objets-navigateur.mjs" scripts/verifier.sh || ko "gomme-objets-navigateur absent de verifier.sh"
 grep -q "scripts/essais/gomme-h18-navigateur.mjs" scripts/verifier.sh || ko "gomme-h18-navigateur absent de verifier.sh"

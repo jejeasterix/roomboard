@@ -797,7 +797,7 @@ const ANNOTATION_ACTION: ActionId = "desktop-annotation";
 const ANNOTATION_POINTER_ACTION: ActionId = "annotation-pointer";
 const ANNOTATION_SCREEN_ACTION: ActionId = "annotation-screen";
 /** C11a (P20) : actions rejouées dans `annotate` (outils, préréglages, pot et format y vont par leurs méthodes de l'hôte). */
-export const ANNOTATION_REMOTE_ACTIONS: ReadonlySet<ActionId> = new Set(["undo", "redo"]);
+export const ANNOTATION_REMOTE_ACTIONS: ReadonlySet<ActionId> = new Set(["undo", "redo", "eraser-part", "eraser-whole", "page-clear"]); // OJ85 (déc. 4, 8) : rangée Gomme et Effacer la page
 /** C11b (P5, P16, P29) : figer le bureau, envoyer au tableau, envoyer dans un nouvel onglet ; masquées en mode tableau. */
 const ANNOTATION_FREEZE_ACTION: ActionId = "annotation-freeze";
 const ANNOTATION_SEND_ACTION: ActionId = "annotation-send";

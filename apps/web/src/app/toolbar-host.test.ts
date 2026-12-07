@@ -1,15 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
 import { ACTION_TABLE, type Profile } from "../toolbar";
 import { BUILTIN_PROFILES } from "../toolbar-profiles";
-import { ACTIONS, createLocalToolbarHost, type HostTargets } from "./toolbar-host";
+import type { ToastMessage } from "../ui/toast";
+import { ACTIONS, createLocalToolbarHost, ERASER_MODE_TEXT, PAGE_CLEARED_TEXT, type HostTargets } from "./toolbar-host";
 
 function setup(_over: Record<string, never> = {}, profile: Profile = BUILTIN_PROFILES[0]!) {
   const engine = {
-    setTool: vi.fn(), setPenStyle: vi.fn(), setFillColor: vi.fn(), setFillTolerance: vi.fn(), undo: vi.fn(), redo: vi.fn(),
+    setTool: vi.fn(), setPenStyle: vi.fn(), setFillColor: vi.fn(), setFillTolerance: vi.fn(), setEraserWhole: vi.fn(), undo: vi.fn(), redo: vi.fn(),
     addPage: vi.fn(() => true), nextOrAdd: vi.fn(() => true), duplicatePage: vi.fn(() => true), removePage: vi.fn(() => true), nextPage: vi.fn(() => true), prevPage: vi.fn(() => true),
-    fitPage: vi.fn(), bringToFront: vi.fn(() => true), sendToBack: vi.fn(() => true), deleteElements: vi.fn(), tableAction: vi.fn(), tableFill: vi.fn(), textFormat: vi.fn(), state: vi.fn(() => ({})), wrapInFrame: vi.fn(() => "f"), unwrapFromFrame: vi.fn(() => true), openFrameName: vi.fn(() => true),
+    fitPage: vi.fn(), bringToFront: vi.fn(() => true), sendToBack: vi.fn(() => true), deleteElements: vi.fn(), tableAction: vi.fn(), tableFill: vi.fn(), textFormat: vi.fn(), state: vi.fn((): Record<string, unknown> => ({})), wrapInFrame: vi.fn(() => "f"), unwrapFromFrame: vi.fn(() => true), openFrameName: vi.fn(() => true),
   };
-  const t = { engine: () => engine, runFile: vi.fn(), importFiles: vi.fn(), toggle: vi.fn(), toggleSidebar: vi.fn(), insertPages: vi.fn(), resetBars: vi.fn(), exportPdf: vi.fn(), selection: vi.fn(), pageElementIds: vi.fn(() => ["a", "b"]), confirm: vi.fn(async () => true) } as unknown as HostTargets;
+  const t = { engine: () => engine, runFile: vi.fn(), importFiles: vi.fn(), toggle: vi.fn(), toggleSidebar: vi.fn(), insertPages: vi.fn(), resetBars: vi.fn(), exportPdf: vi.fn(), selection: vi.fn(), pageElementIds: vi.fn(() => ["a", "b"]) } as unknown as HostTargets;
   const host = createLocalToolbarHost(t, () => profile);
   return { engine, t, host };
 }
@@ -40,28 +41,57 @@ describe("ToolbarHost local", () => {
     host.runAction("help");
     expect(t.toggle).toHaveBeenCalledWith("help");
   });
-  it("page-clear confirme : un Delete des ids de la page", async () => {
+  it("OJ85 (déc. 8) : page-clear sans question : un Delete des ids de la page, l'avis « Page effacée. » et son bouton Annuler", () => {
     const { t, engine } = setup();
-    ACTIONS["page-clear"]!(t);
-    await vi.waitFor(() => expect(engine.deleteElements).toHaveBeenCalledWith(["a", "b"]));
-    expect(t.confirm).toHaveBeenCalledWith("Effacer tout le contenu de la page ? Ctrl+Z le rétablit.");
-    expect(engine.deleteElements).toHaveBeenCalledTimes(1);
+    const notify = vi.fn();
+    const tt = { ...t, notify } as HostTargets;
+    let version = 7;
+    engine.state.mockImplementation(() => ({ version }));
+    ACTIONS["page-clear"]!(tt);
+    expect(engine.deleteElements).toHaveBeenCalledWith(["a", "b"]);
+    expect(notify).toHaveBeenCalledTimes(1);
+    const m = notify.mock.calls[0]![0] as ToastMessage;
+    expect(m.text).toBe(PAGE_CLEARED_TEXT);
+    expect(m.action?.label).toBe("Annuler");
+    m.action!.run();
+    expect(engine.undo).toHaveBeenCalledTimes(1);
   });
-  it("page-clear refusé : rien", async () => {
+  it("OJ85 (déc. 8) : Annuler de l'avis ne défait rien si une autre étape a suivi l'effacement", () => {
     const { t, engine } = setup();
-    (t.confirm as ReturnType<typeof vi.fn>).mockResolvedValueOnce(false);
-    ACTIONS["page-clear"]!(t);
-    await vi.waitFor(() => expect(t.confirm).toHaveBeenCalled());
-    await Promise.resolve();
-    expect(engine.deleteElements).not.toHaveBeenCalled();
+    const notify = vi.fn();
+    let version = 7;
+    engine.state.mockImplementation(() => ({ version }));
+    ACTIONS["page-clear"]!({ ...t, notify } as HostTargets);
+    version = 9;
+    (notify.mock.calls[0]![0] as ToastMessage).action!.run();
+    expect(engine.undo).not.toHaveBeenCalled();
   });
-  it("page-clear sur page vide : rien, sans question", async () => {
+  it("page-clear sur page vide : rien, ni question ni avis", () => {
     const { t, engine } = setup();
+    const notify = vi.fn();
     (t.pageElementIds as ReturnType<typeof vi.fn>).mockReturnValue([]);
-    ACTIONS["page-clear"]!(t);
-    await Promise.resolve();
-    expect(t.confirm).not.toHaveBeenCalled();
+    ACTIONS["page-clear"]!({ ...t, notify } as HostTargets);
     expect(engine.deleteElements).not.toHaveBeenCalled();
+    expect(notify).not.toHaveBeenCalled();
+  });
+  it("OJ85 (déc. 4, 9) : eraser-part, eraser-whole choisissent la gomme et son mode ; eraser-switch passe de l'un à l'autre avec un avis", () => {
+    const { t, engine } = setup();
+    const notify = vi.fn();
+    const tt = { ...t, notify } as HostTargets;
+    ACTIONS["eraser-whole"]!(tt);
+    expect(engine.setTool).toHaveBeenLastCalledWith("eraser");
+    expect(engine.setEraserWhole).toHaveBeenLastCalledWith(true);
+    ACTIONS["eraser-part"]!(tt);
+    expect(engine.setEraserWhole).toHaveBeenLastCalledWith(false);
+    expect(notify).not.toHaveBeenCalled();
+    engine.state.mockImplementation(() => ({ eraserWhole: false }));
+    ACTIONS["eraser-switch"]!(tt);
+    expect(engine.setEraserWhole).toHaveBeenLastCalledWith(true);
+    expect(notify).toHaveBeenLastCalledWith({ text: ERASER_MODE_TEXT.whole });
+    engine.state.mockImplementation(() => ({ eraserWhole: true }));
+    ACTIONS["eraser-switch"]!(tt);
+    expect(engine.setEraserWhole).toHaveBeenLastCalledWith(false);
+    expect(notify).toHaveBeenLastCalledWith({ text: ERASER_MODE_TEXT.part });
   });
   it('imagePanel → toggle("image") (C5, I25)', () => {
     const { host, t } = setup();

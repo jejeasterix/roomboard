@@ -225,7 +225,7 @@ export function pageKey(e: KeyLike): PageKey | null {
   return null;
 }
 
-export type AppShortcut = "backgrounds" | "palm-eraser" | "class-tools" | "present";
+export type AppShortcut = "backgrounds" | "palm-eraser" | "class-tools" | "present" | "page-clear";
 
 /** personnalisation-1b (Q28) : raccourcis de l'application, écoutés par `App.tsx` (jamais par le moteur) : Ctrl+Maj+F
  *  (Cmd+Maj+F sous macOS) ouvre ou ferme la fenêtre des fonds ; OG25 : Ctrl+Maj+H (Cmd+Maj+H) coupe ou rallume la gomme
@@ -239,7 +239,16 @@ export function appShortcut(e: KeyLike): AppShortcut | null {
   // OH12 (#10, #27) : Ctrl/⌘+Maj+O ouvre la boîte « Outils de classe » ; Ctrl/⌘+Maj+Entrée lance la présentation.
   if (key === "o") return "class-tools";
   if (key === "enter") return "present";
+  // OJ85 (déc. 9) : Ctrl/⌘+Maj+X efface la page (Ctrl+Maj+Suppr et ⌘⇧⌫ sont « Effacer les données de navigation »).
+  if (key === "x") return "page-clear";
   return null;
+}
+
+/** OJ85 (déc. 9) : Maj+E choisit la Gomme et passe de « partie » à « objet entier » ; Maj seule (E seule reste à
+ *  `toolKey`), hors IME et hors champ. */
+export function eraserModeKey(e: KeyLike): boolean {
+  if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey || !e.shiftKey || inEditable(e.target)) return false;
+  return e.key.toLowerCase() === "e";
 }
 
 export type GridShortcut = "grid-toggle" | "grid" | "magnet";

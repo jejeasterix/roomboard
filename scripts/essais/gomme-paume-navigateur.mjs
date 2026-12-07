@@ -312,7 +312,7 @@ try {
   await frames(page);
   check((await elements()) === 1, "S5 : stylet large, un trait neuf");
 
-  // S6 — appareil sans géométrie dessine (1 × 1, puis 0 × 0) ; trois doigts serrés à 1 × 1 ne gomment pas.
+  // S6 — appareil sans géométrie dessine (1 × 1, puis 0 × 0) ; OJ85 (déc. 1) : trois doigts serrés à 1 × 1 gomment.
   await fresh();
   await send([down(61, 450, 300, { w: 1 }), ...line(61, 450, 300, 600, 300, { w: 1 })]);
   check((await ring()) === null, "S6 : toucher à 1 × 1 (défaut W3C), aucun anneau");
@@ -321,15 +321,15 @@ try {
   await frames(page);
   check((await elements()) === 2, "S6 : 1 × 1 puis 0 × 0 (Windows), deux traits neufs");
   await send([
-    down(63, 670, 250, { w: 1 }),
-    { ...down(64, 700, 250, { w: 1 }), wait: 40 },
-    { ...down(65, 730, 250, { w: 1 }), wait: 40 },
-    ...trio(63, [670, 700, 730], 250, 330, 1),
+    down(63, 570, 250, { w: 1 }),
+    { ...down(64, 600, 250, { w: 1 }), wait: 40 },
+    { ...down(65, 630, 250, { w: 1 }), wait: 40 },
+    ...trio(63, [570, 600, 630], 250, 330, 1),
   ]);
-  check((await ring()) === null, "S6 : trois doigts serrés à 1 × 1, aucun anneau");
-  await send([...trio(63, [670, 700, 730], 330, 420, 1), up(63, 670, 420), up(64, 700, 420), up(65, 730, 420)]);
+  check((await ring()) !== null, "S6 (OJ85, déc. 1) : trois doigts serrés à 1 × 1, un anneau");
+  await send([...trio(63, [570, 600, 630], 330, 420, 1), up(63, 570, 420), up(64, 600, 420), up(65, 630, 420)]);
   await frames(page);
-  check((await elements()) === 2, "S6 : trois doigts sans géométrie, aucun trait coupé");
+  check((await elements()) === 4, `S6 (OJ85, déc. 1) : trois doigts sans géométrie coupent les deux traits, aucun trait neuf (${await elements()} éléments)`);
 
   // S7 — annulation en une étape.
   await fresh();

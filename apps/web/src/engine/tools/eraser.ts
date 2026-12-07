@@ -13,6 +13,8 @@
  * Aperçu sans écriture : traînée partielle, objets touchés masqués (D6) ; au relâché, une seule écriture
  * `runAll([Erase, Delete])`, une étape (D5) ; "cancel" et "abort" n'écrivent rien. Rayon constant à l'écran (HL3-1) ;
  * `resize` (OG25, paume) l'agrandit et relance la sonde des objets depuis le début (D7).
+ * OJ85 (déc. 4, 5) : en « objet entier » (`ctx.eraserWhole`, lu au début du geste), le trait aussi est un candidat
+ * entier : une seule commande `Delete` au relâché, aucun `Erase`, aperçu sans coupe (`mode: "object"`).
  */
 import type { Bounds, Change, Command } from "../../core/api";
 import { screenToWorld } from "../camera";
@@ -28,11 +30,15 @@ export const ERASER_PROBES_PER_FRAME = 8;
 export const ERASER_BOUNDS_PER_FRAME = 4;
 /** Genres bruts jamais effacés en entier : l'encre (coupée par `Erase`), le tableau, le remplissage du pot. */
 const NEVER_WHOLE: readonly string[] = ["stroke", "table", "fill"];
+/** OJ85 (déc. 5) : en « objet entier », seuls le tableau et le remplissage du pot restent hors d'atteinte (D4 d'OG41). */
+const NEVER_WHOLE_OBJECT: readonly string[] = ["table", "fill"];
 /** Pas minimal du cœur (`sample_path`, ink/hit.rs:126). */
 const MIN_STEP = 0.25;
 
 interface Pass {
   readonly page: string;
+  /** OJ85 : gomme « objet entier » pour tout le geste. */
+  readonly whole: boolean;
   radius: number;
   /** Paires x, y monde. */
   readonly path: number[];
@@ -54,9 +60,9 @@ export function createEraserTool(ctx: ToolContext, radiusPx: number = ERASER_RAD
   const passes = new Map<number, Pass>();
 
   /** Candidats de la page, sans boîte : aucun `bounds` au premier contact (D8). */
-  const candidates = (page: string): string[] => {
+  const candidates = (page: string, whole: boolean): string[] => {
     const skip = new Set<string>();
-    for (const k of NEVER_WHOLE) for (const id of ctx.doc.elementIdsOfKind(page, k)) skip.add(id);
+    for (const k of whole ? NEVER_WHOLE_OBJECT : NEVER_WHOLE) for (const id of ctx.doc.elementIdsOfKind(page, k)) skip.add(id);
     return ctx.doc.elementIds(page).filter((id) => !skip.has(id));
   };
 
@@ -143,17 +149,19 @@ export function createEraserTool(ctx: ToolContext, radiusPx: number = ERASER_RAD
     probe(p, Number.POSITIVE_INFINITY);
     const present = new Set(ctx.doc.elementIds(p.page));
     const ids = [...p.hits].filter((id) => present.has(id));
-    const cmds: Command[] = [{ type: "Erase", page: p.page, path: new Float32Array(p.path), radius: p.radius, mode: "partial" }];
+    const cmds: Command[] = p.whole ? [] : [{ type: "Erase", page: p.page, path: new Float32Array(p.path), radius: p.radius, mode: "partial" }];
     if (ids.length > 0) cmds.push({ type: "Delete", ids });
-    return runAll(cmds);
+    return cmds.length === 0 ? null : runAll(cmds);
   };
 
   return {
     begin(pointerId, samples) {
       const page = ctx.page();
-      const ids = candidates(page);
+      const whole = ctx.eraserWhole?.() ?? false;
+      const ids = candidates(page, whole);
       const p: Pass = {
         page,
+        whole,
         radius: radiusPx / ctx.camera().zoom,
         path: [],
         boxes: new Map<string, Bounds | null>(ids.map((id) => [id, null])),
@@ -201,7 +209,7 @@ export function createEraserTool(ctx: ToolContext, radiusPx: number = ERASER_RAD
       const erasers: EraserPreview[] = [];
       const hidden = new Set<string>();
       for (const p of passes.values()) {
-        erasers.push({ path: new Float32Array(p.path), radius: p.radius, mode: "partial" });
+        erasers.push({ path: new Float32Array(p.path), radius: p.radius, mode: p.whole ? "object" : "partial" });
         for (const id of p.hits) hidden.add(id);
       }
       return { strokes: [], erasers, hidden };
