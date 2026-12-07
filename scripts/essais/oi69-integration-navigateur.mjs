@@ -597,7 +597,7 @@ async function s3Mode(ctx, base, mode, dir) {
 
   // Fin de partie lue.
   await fr.evaluate(() => window.roomboard.finDePartie({ score: 3, total: 5 }));
-  await until(async () => (await page.locator(`${BAND} >> text=Score : 3 / 5`).count()) > 0, 5000, `${who} : bande « Score : 3 / 5 »`);
+  await until(async () => (await page.locator(`${BAND} >> text=Score : 3 sur 5`).count()) > 0, 5000, `${who} : bande « Score : 3 sur 5 »`);
   const row = (await webRows(page))[0];
   check(row.result && row.result.score === 3 && row.result.total === 5, `${who} : data-web porte result ${JSON.stringify(row.result)}`);
 

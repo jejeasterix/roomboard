@@ -169,7 +169,7 @@ const isCode = (r: Rec): r is Rec & { content: CodeBlock } => r.content.type ===
 const pageOf = (r: Rec): WebPage => r.content as WebPage;
 const number = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 });
 const scoreText = (x: FinResult | null): string =>
-  x === null ? "" : x.score === undefined ? "Partie terminée" : `Score : ${number.format(x.score)}` + (x.total === undefined ? "" : ` / ${number.format(x.total)}`);
+  x === null ? "" : x.score === undefined ? "Partie terminée" : `Score : ${number.format(x.score)}` + (x.total === undefined ? "" : ` sur ${number.format(x.total)}`);
 const codeKeyOf = (c: CodeBlock, active: boolean): string => JSON.stringify([c.html, c.css, c.js, active]);
 const settingsKeyOf = (c: CodeBlock): string => JSON.stringify(c.settings);
 const MODELS = [QUIZ, VRAI_FAUX, CARTES];

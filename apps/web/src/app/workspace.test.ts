@@ -1179,6 +1179,23 @@ describe("espace de travail — C3", () => {
     expect(second![3]).toEqual([1, 0, 0, 1, 20, 0]);
     expect(first![2]).toBe(QUIZ_A);
   });
+  it("OK15 : placeActivity en Infini garde `clearLeft` libre à gauche (le panneau d'options ne couvre pas le titre)", async () => {
+    const ws = await setupWorkspace();
+    const tab = ws.active();
+    const page = tab.board.doc.page.bind(tab.board.doc);
+    tab.board.doc.page = (id) => {
+      const p = page(id);
+      return p === null ? null : { ...p, mode: "infinite" };
+    };
+    vi.mocked(placeActivity).mockClear();
+    vi.mocked(placeActivity).mockResolvedValue("a1");
+    await ws.placeActivity(QUIZ_A, null);
+    await ws.placeActivity(QUIZ_A, null, 372);
+    const [libre, degage] = vi.mocked(placeActivity).mock.calls;
+    expect(libre![3][4]).toBeLessThan(372);
+    expect(degage![3][4]).toBe(372);
+    expect(degage![3][5]).toBe(libre![3][5]);
+  });
   it("OI82 : copie en bloc de code, original intact", async () => {
     const ws = await setupWorkspace();
     vi.mocked(sharedModelCode).mockReturnValue(async () => ({ css: "c{}", js: "moteur();" }));
