@@ -93,13 +93,13 @@ function TouchReadout(props: { log: TouchLog }): JSX.Element {
   const [rows, setRows] = createSignal(props.log.entries());
   onCleanup(props.log.subscribe(() => setRows(props.log.entries())));
   return (
-    <Section id="releve-touchers" icon="hand" title={TOUCH_LOG_TEXT.title}>
+    <Section id="releve-touchers" icon="ruler" title={TOUCH_LOG_TEXT.title}>
       <Show when={rows().length === 0}>
         <p class="rb-set-hint">{TOUCH_LOG_TEXT.empty}</p>
       </Show>
       <p class="rb-set-hint">{TOUCH_LOG_TEXT.rule}</p>
-      <ul class="rb-set-sites" aria-live="polite">
-        <For each={rows()}>{(e) => <li class="rb-set-site" data-toucher>{touchLine(e)}</li>}</For>
+      <ul class="rb-set-touches" aria-live="polite">
+        <For each={rows()}>{(e) => <li data-toucher>{touchLine(e)}</li>}</For>
       </ul>
       <Show when={rows().length > 0}>
         <button type="button" class="rb-set-site-btn rb-set-wide" data-reglage="releve-vider" onClick={() => props.log.clear()}>
