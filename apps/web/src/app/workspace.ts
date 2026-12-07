@@ -1057,7 +1057,11 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       const cam = t.board.engine.camera();
       const [cx, cy] = at === null ? screenToWorld(cam, t.board.stage.clientWidth / 2, t.board.stage.clientHeight / 2) : [at.x, at.y];
       const k = cam.zoom > 0 ? cam.zoom : 1;
-      const box = activityBox({ x: cx, y: cy }, { w: t.board.stage.clientWidth, h: t.board.stage.clientHeight }, k, pageBoundsOf(t), viewBoundsOf(t, clearLeft));
+      const page = pageBoundsOf(t);
+      const view = viewBoundsOf(t, clearLeft);
+      const box = activityBox({ x: cx, y: cy }, { w: t.board.stage.clientWidth, h: t.board.stage.clientHeight }, k, page, view);
+      // OK15 : sans page bornée (Infini), `activityBox` ignore la vue ; seule la place du panneau d'options décale le cadre.
+      if (page === null && clearLeft > 0 && box.matrix[4] < view.x0) box.matrix = [box.matrix[0], box.matrix[1], box.matrix[2], box.matrix[3], view.x0, box.matrix[5]];
       const id = await placeActivityCarrier(activityDeps(t), t.board.engine.state().page, a, box.matrix, box.w, box.h);
       return id !== null;
     },
