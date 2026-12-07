@@ -84,7 +84,7 @@ export const AUDIO_EXTENSIONS = ["m4a", "mp3", "wav", "ogg", "oga"] as const;
 export const MODEL3D_EXTENSIONS = ["glb", "gltf", "obj", "mtl", "stl", "ply", "bin", "zip"] as const;
 /** OG90 : documents Office (C16), source unique d'`OFFICE_EXTENSIONS` (`office-import.ts`) ; coque : convertis en pages,
  *  web : refus « exportez en PDF », `.xlsx` et `.xlsm` au classeur. */
-export const OFFICE_IMPORT_EXTENSIONS = ["docx", "odt", "xlsx", "xlsm", "ods", "pptx", "odp", "doc", "xls", "ppt"] as const;
+export const OFFICE_IMPORT_EXTENSIONS = ["docx", "odt", "xlsx", "xlsm", "ods", "pptx", "odp", "doc", "xls", "ppt", "rtf"] as const;
 export const IMPORT_EXTENSIONS = [
   "roomboard",
   "rbitem",

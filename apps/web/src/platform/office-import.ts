@@ -1,19 +1,21 @@
 /**
  * Documents Office (C16, O1 à O4, O14, O25) : `office` (coque : conversion en PDF par LibreOffice ou Microsoft Office,
  * puis ouverture comme un PDF, l'original gardé) et `office-web` (web, iPad : « exportez en PDF depuis Office »). Reconnus
- * par l'extension ET l'en-tête : ZIP pour OOXML et ODF, CFB pour `.doc`, `.xls`, `.ppt` (U23). Placés avant `sheet` dans
+ * par l'extension ET l'en-tête : ZIP pour OOXML et ODF, CFB pour `.doc`, `.xls`, `.ppt` (U23), `{\rtf` pour `.rtf` (OK17). Placés avant `sheet` dans
  * le registre : sur le web, les classeurs (`.xlsx`, `.xlsm`, `.ods`, `.xls`, `isSheetName`, OG92) restent au classeur
  * (C10b) ; dans la coque, ils sont convertis, avec repli sur le classeur sans convertisseur ou sans chemin.
  */
 import { OFFICE_IMPORT_EXTENSIONS, type DroppedFile } from "./files";
-import { CFB_MAGIC, hasCfbMagic, hasExtension, hasZipMagic, isSheetName, SHEET_MAX_BYTES, type ImportContext, type ImportHandler, type ImportOutcome } from "./import-handler";
+import { CFB_MAGIC, hasCfbMagic, hasExtension, hasRtfMagic, hasZipMagic, isSheetName, SHEET_MAX_BYTES, type ImportContext, type ImportHandler, type ImportOutcome } from "./import-handler";
 
 export { CFB_MAGIC, hasCfbMagic };
 
 /** Extensions du filtre « Importer » (`files.ts`, OG90), point compris : une seule liste. */
 export const OFFICE_EXTENSIONS: readonly string[] = Object.freeze(OFFICE_IMPORT_EXTENSIONS.map((e) => `.${e}`));
 export const OFFICE_CFB_EXTENSIONS: readonly string[] = Object.freeze([".doc", ".xls", ".ppt"]);
-export const OFFICE_ZIP_EXTENSIONS: readonly string[] = Object.freeze(OFFICE_EXTENSIONS.filter((e) => !OFFICE_CFB_EXTENSIONS.includes(e)));
+/** OK17 : le RTF a son propre en-tête (`{\rtf`). */
+export const OFFICE_RTF_EXTENSIONS: readonly string[] = Object.freeze([".rtf"]);
+export const OFFICE_ZIP_EXTENSIONS: readonly string[] = Object.freeze(OFFICE_EXTENSIONS.filter((e) => !OFFICE_CFB_EXTENSIONS.includes(e) && !OFFICE_RTF_EXTENSIONS.includes(e)));
 /** Plafond de tout fichier Office (O14) : 100 Mio, la valeur de `SHEET_MAX_BYTES`. */
 export const OFFICE_MAX_BYTES = SHEET_MAX_BYTES;
 
@@ -47,7 +49,7 @@ const extensionOf = (name: string): string | undefined => OFFICE_EXTENSIONS.find
 
 export const isOfficeName = (name: string): boolean => extensionOf(name) !== undefined;
 
-/** OH69 (D8) : documents Word (avis des polices remplacées). OI75 : tout fichier Office converti se lit désormais en
+/** OH69 (D8) : documents Word (avis des polices remplacées). OK17 : `.rtf` n'y est pas — l'avis lit le `.docx` comme un ZIP, ce que le RTF n'est pas. OI75 : tout fichier Office converti se lit désormais en
  *  éléments modifiables (`isOfficeConverted`, open-export.ts). */
 export const WORD_EXTENSIONS: readonly string[] = Object.freeze([".docx", ".doc", ".odt"]);
 
@@ -59,6 +61,7 @@ export const isWordName = (name: string): boolean => WORD_EXTENSIONS.some((e) =>
 export function isOfficeFile(head: Uint8Array, name: string): boolean {
   if (OFFICE_ZIP_EXTENSIONS.some((e) => hasExtension(name, e))) return hasZipMagic(head);
   if (OFFICE_CFB_EXTENSIONS.some((e) => hasExtension(name, e))) return hasCfbMagic(head);
+  if (OFFICE_RTF_EXTENSIONS.some((e) => hasExtension(name, e))) return hasRtfMagic(head);
   return false;
 }
 
@@ -66,6 +69,7 @@ const MIMES: Readonly<Record<string, string>> = Object.freeze({
   ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   ".doc": "application/msword",
   ".odt": "application/vnd.oasis.opendocument.text",
+  ".rtf": "application/rtf",
   ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   ".xlsm": "application/vnd.ms-excel.sheet.macroEnabled.12",
   ".xls": "application/vnd.ms-excel",

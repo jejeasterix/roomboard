@@ -152,6 +152,14 @@ export function optionsIn(host: Element): { readonly panel: WindowRect; readonly
   const h = Math.ceil(grip.height) + Math.ceil(toggle.height) + 3 * FOLD_PAD;
   return { panel, folded: { x: panel.x, y: panel.y, w, h } };
 }
+/** OK15 : bord gauche (px de la case) que l'activité neuve laisse au panneau d'options déplié, pour que le panneau ne couvre pas
+ *  son titre. Moins de `need` px de large à droite du panneau : le panneau se replie (`fold` vrai, à l'appelant de le replier)
+ *  et rien n'est laissé. Pas de panneau déplié : rien. */
+export function clearOfOptions(options: { readonly panel: WindowRect } | null, areaW: number, need: number): { readonly left: number; readonly fold: boolean } {
+  if (options === null) return { left: 0, fold: false };
+  const left = options.panel.x + options.panel.w + GAP;
+  return areaW - left >= need ? { left, fold: false } : { left: 0, fold: true };
+}
 /** OJ7-R4 : règle quand la place manque (petit écran : 1 280 × 800, 820 px). La fenêtre neuve se pose d'abord hors des zones
  *  (`place(zones)`) ; si elle couvre quand même le panneau d'options déplié, le panneau se replie (`fold` vrai : à l'appelant de
  *  le replier, comme un appui sur « Replier les options ») et la fenêtre se pose hors du panneau replié (s'il y serait encore couvert, rien ne se replie). Le repli vaut pour la séance,

@@ -19,11 +19,12 @@ pub mod com;
 
 /// Extensions prises (O1), sans point, comparées sans tenir compte de la casse.
 pub const OFFICE_EXTENSIONS: &[&str] = &[
-    "docx", "doc", "odt", "xlsx", "xlsm", "xls", "ods", "pptx", "ppt", "odp",
+    "docx", "doc", "odt", "xlsx", "xlsm", "xls", "ods", "pptx", "ppt", "odp", "rtf",
 ];
-/// Extensions dont le fichier est un ZIP (OOXML, ODF) ; les autres (`doc`, `xls`, `ppt`) sont des CFB (O2).
+/// Extensions dont le fichier est un ZIP (OOXML, ODF) ; `rtf` commence par `{\rtf` (OK17) ; les autres (`doc`, `xls`, `ppt`) sont des CFB (O2).
 pub const ZIP_EXTENSIONS: &[&str] = &["docx", "odt", "xlsx", "xlsm", "ods", "pptx", "odp"];
 pub const ZIP_MAGIC: [u8; 4] = [0x50, 0x4b, 0x03, 0x04];
+pub const RTF_MAGIC: &[u8] = b"{\\rtf";
 pub const CFB_MAGIC: [u8; 8] = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
 /// Délai d'une conversion (O11, U35).
 pub const CONVERT_TIMEOUT: Duration = Duration::from_secs(120);
@@ -92,10 +93,12 @@ pub fn office_extension(path: &Path) -> Option<String> {
     OFFICE_EXTENSIONS.contains(&e.as_str()).then_some(e)
 }
 
-/// Vrai si `head` porte l'en-tête attendu pour l'extension `ext` (O2) : ZIP pour OOXML et ODF, CFB sinon.
+/// Vrai si `head` porte l'en-tête attendu pour l'extension `ext` (O2) : ZIP pour OOXML et ODF, `{\rtf` pour RTF (OK17), CFB sinon.
 pub fn has_office_magic(ext: &str, head: &[u8]) -> bool {
     if ZIP_EXTENSIONS.contains(&ext) {
         head.starts_with(&ZIP_MAGIC)
+    } else if ext == "rtf" {
+        head.starts_with(RTF_MAGIC)
     } else {
         head.starts_with(&CFB_MAGIC)
     }
@@ -754,11 +757,22 @@ mod tests {
         assert!(has_office_magic("doc", &CFB_MAGIC));
         assert!(!has_office_magic("xls", b"PK\x03\x04"));
         assert!(!has_office_magic("docx", b"PK"));
+        // OK17 : un RTF commence par `{\rtf`, ce n'est ni un ZIP ni un CFB.
+        assert!(has_office_magic("rtf", b"{\\rtf1\\ansi x"));
+        assert!(!has_office_magic("rtf", b"PK\x03\x04"));
+        assert!(!has_office_magic("rtf", &CFB_MAGIC));
+        assert!(!has_office_magic("rtf", b"{\\rt"));
+        assert!(!has_office_magic("docx", b"{\\rtf1"));
+        assert!(!has_office_magic("doc", b"{\\rtf1"));
+        assert_eq!(
+            office_extension(Path::new("Rapport.RTF")).as_deref(),
+            Some("rtf")
+        );
         let mut all: Vec<&str> = OFFICE_EXTENSIONS.to_vec();
         all.sort_unstable();
         assert_eq!(
             all,
-            ["doc", "docx", "odp", "ods", "odt", "ppt", "pptx", "xls", "xlsm", "xlsx"]
+            ["doc", "docx", "odp", "ods", "odt", "ppt", "pptx", "rtf", "xls", "xlsm", "xlsx"]
         );
     }
 

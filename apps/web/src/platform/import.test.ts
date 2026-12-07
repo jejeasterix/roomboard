@@ -1117,14 +1117,15 @@ describe("importFiles : tableaux .iwb et .ubz (C13, D4, D5)", () => {
 describe("registre C16 : documents Office (O2, O3, O4, S3)", () => {
   const PK = new Uint8Array([0x50, 0x4b, 3, 4, 9]);
   const CFB = new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0]);
+  const RTF = new TextEncoder().encode("{\\rtf1\\ansi x");
   const G: TableGrid = { rows: 1, cols: 1, cells: ["a"], merges: [], sourceRows: 1, sourceCols: 1, cutCells: false };
 
-  it("web : .docx, .pptx, .odt, .odp, .doc, .ppt → « <nom> : exportez en PDF depuis Office », rien d'ouvert ni d'inséré ; .xlsx, .ods, .xls → tableau (S3, OG92)", async () => {
+  it("web : .docx, .pptx, .odt, .odp, .doc, .ppt, .rtf → « <nom> : exportez en PDF depuis Office », rien d'ouvert ni d'inséré ; .xlsx, .ods, .xls → tableau (S3, OG92)", async () => {
     const t = fakeTarget();
     const openDocument = vi.fn(async () => true);
     const notify = vi.fn(async (_m: string) => undefined);
     const readSheet = vi.fn(async (_b: Blob) => G);
-    const office = [file("cours.docx", PK), file("diapos.pptx", PK), file("a.odt", PK), file("b.odp", PK), file("vieux.doc", CFB), file("vieux.ppt", CFB)];
+    const office = [file("cours.docx", PK), file("diapos.pptx", PK), file("a.odt", PK), file("b.odp", PK), file("vieux.doc", CFB), file("vieux.ppt", CFB), file("rapport.rtf", RTF)];
     const sheets = [file("valeurs.xlsx", PK), file("c.ods", PK), file("vieux.xls", CFB)];
     const r = await createImporter({ openDocument, notify, target: () => t.target, readSheet }).importFiles([...office, ...sheets], null);
     expect(r).toEqual({ opened: [], inserted: sheets.map((f) => f.name), refused: [], failed: office.map((f) => f.name) });

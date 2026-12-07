@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { clearOfZones, fitWindow, freeRank, moveWindow, placeBeside, placeBesideOrCascade, placeNext, placeOrFold, readableBand, READABLE_END, READABLE_TOP, resizeWindow, RIGID_CASCADE_STEP, shownRank, SIDE_GAP, startRect, WINDOW_CASCADE_STEP, type WindowLimits, type WindowRect } from "./tool-window";
+import { clearOfOptions, clearOfZones, fitWindow, freeRank, moveWindow, placeBeside, placeBesideOrCascade, placeNext, placeOrFold, readableBand, READABLE_END, READABLE_TOP, resizeWindow, RIGID_CASCADE_STEP, shownRank, SIDE_GAP, startRect, WINDOW_CASCADE_STEP, type WindowLimits, type WindowRect } from "./tool-window";
+import { GAP } from "./island-place";
 
 const LIM: WindowLimits = { min: { w: 384, h: 520 }, area: { w: 1280, h: 800 } };
 const R = { x: 848, y: 88, w: 416, h: 560 };
@@ -458,5 +459,22 @@ describe("OJ7-R4 : la place manque sur petit écran : le panneau d'options se re
   it("panneau déjà replié (aucun panneau déplié lu) : la place ordinaire", () => {
     const place = (avoid: readonly WindowRect[]) => placeNext([], calc, { x: 0, y: 0 }, { min: calc, area: { w: 820, h: 1180 } }, { rigid: true, avoid });
     expect(placeOrFold(place, [folded], () => null).fold).toBe(false);
+  });
+});
+
+describe("OK15 : une activité neuve se pose à droite du panneau d'options, ou le panneau se replie", () => {
+  const panel: WindowRect = { x: 80, y: 80, w: 284, h: 720 };
+  it("sans panneau déplié : rien à laisser", () => {
+    expect(clearOfOptions(null, 820, 480)).toEqual({ left: 0, fold: false });
+  });
+  it("1 600 px : la place à droite du panneau (bord + écart) suffit, le panneau reste", () => {
+    expect(clearOfOptions({ panel }, 1600, 480)).toEqual({ left: 364 + GAP, fold: false });
+  });
+  it("820 px : moins de 480 px à droite du panneau, il se replie et rien n'est laissé", () => {
+    expect(clearOfOptions({ panel }, 820, 480)).toEqual({ left: 0, fold: true });
+  });
+  it("juste assez de place : le panneau reste", () => {
+    expect(clearOfOptions({ panel }, 364 + GAP + 480, 480).fold).toBe(false);
+    expect(clearOfOptions({ panel }, 364 + GAP + 479, 480).fold).toBe(true);
   });
 });
