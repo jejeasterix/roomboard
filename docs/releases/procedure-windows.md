@@ -29,14 +29,14 @@ Noter le SHA complet affiché : c'est `<sha>` dans toute la suite. Il ne change 
 ## 3. Clone propre, sur ce SHA
 
 ```powershell
-$work = "$env:TEMP\roomboard-release-0.1.2"
+$work = "$env:TEMP\roomboard-release-0.1.3"
 git clone https://github.com/jejeasterix/roomboard.git $work
 Set-Location $work
 git checkout --detach <sha>
 git status --porcelain
 ```
 
-Attendu : `git status --porcelain` n'affiche rien. Vérifier la version, qui doit être `0.1.2` aux quatre endroits :
+Attendu : `git status --porcelain` n'affiche rien. Vérifier la version, qui doit être `0.1.3` aux quatre endroits :
 
 ```powershell
 Select-String -Path apps\desktop\src-tauri\tauri.conf.json, apps\desktop\package.json, apps\web\package.json -Pattern '"version"'
@@ -55,7 +55,7 @@ Le script, depuis la racine du clone :
 2. refuse une CLI `wasm-bindgen` différente de `Cargo.lock`, avec la commande d'installation ;
 3. affiche les versions de `rustc`, `node`, `pnpm` et `wasm-bindgen` ;
 4. lance, avec `CARGO_BUILD_JOBS=2`, les commandes de `docs/essais/coque-windows.md` § 2, dans le même ordre (`pnpm install --frozen-lockfile`, les deux modules Wasm, les deux `wasm-opt -Oz`, `pnpm --filter @roomboard/desktop tauri build`) ;
-5. trouve un seul installeur de chaque sorte sous `apps\desktop\src-tauri\target\release\bundle\` : `nsis\RoomBoard_0.1.2_*-setup.exe` et `msi\RoomBoard_0.1.2_*.msi` ;
+5. trouve un seul installeur de chaque sorte sous `apps\desktop\src-tauri\target\release\bundle\` : `nsis\RoomBoard_0.1.3_*-setup.exe` et `msi\RoomBoard_0.1.3_*.msi` ;
 6. recrée `dist-release\` avec les deux installeurs et `licences-tierces.md`, puis écrit `dist-release\SHA256SUMS.txt` (format de `sha256sum`) ;
 7. affiche les chemins, les tailles et les sommes.
 
@@ -68,7 +68,7 @@ Garder toute la sortie du script : elle va dans le rapport (§ 8).
 ```powershell
 Remove-Item dist-release -Recurse -Force -ErrorAction Ignore
 New-Item -ItemType Directory dist-release
-Copy-Item apps\desktop\src-tauri\target\release\bundle\nsis\RoomBoard_0.1.2_*-setup.exe, apps\desktop\src-tauri\target\release\bundle\msi\RoomBoard_0.1.2_*.msi, docs\releases\licences-tierces.md dist-release\
+Copy-Item apps\desktop\src-tauri\target\release\bundle\nsis\RoomBoard_0.1.3_*-setup.exe, apps\desktop\src-tauri\target\release\bundle\msi\RoomBoard_0.1.3_*.msi, docs\releases\licences-tierces.md dist-release\
 $sums = Get-ChildItem dist-release -File | Get-FileHash -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" }
 [IO.File]::WriteAllText("$work\dist-release\SHA256SUMS.txt", (($sums -join "`n") + "`n"))
 ```
@@ -84,16 +84,16 @@ Get-ChildItem dist-release -Include *.exe, *.msi -Recurse | ForEach-Object { Set
 
 | # | geste | attendu |
 |---|---|---|
-| R1 | double-clic sur `dist-release\RoomBoard_0.1.2_x64-setup.exe` | « Windows a protégé votre ordinateur » (installeur non signé) ; « Informations complémentaires », puis « Exécuter quand même » : l'installation se lance |
+| R1 | double-clic sur `dist-release\RoomBoard_0.1.3_x64-setup.exe` | « Windows a protégé votre ordinateur » (installeur non signé) ; « Informations complémentaires », puis « Exécuter quand même » : l'installation se lance |
 | R2 | finir l'installation, lancer RoomBoard depuis le menu Démarrer | la fenêtre `RoomBoard` s'ouvre, on trace un trait au stylet ou à la souris |
-| R3 | Ctrl+S, enregistrer `Documents\release-0.1.2.roomboard`, fermer | fichier écrit |
-| R4 | double-clic sur `release-0.1.2.roomboard` dans l'Explorateur | RoomBoard s'ouvre sur le fichier, le trait est là |
+| R3 | Ctrl+S, enregistrer `Documents\release-0.1.3.roomboard`, fermer | fichier écrit |
+| R4 | double-clic sur `release-0.1.3.roomboard` dans l'Explorateur | RoomBoard s'ouvre sur le fichier, le trait est là |
 | R5 | Paramètres → Applications → RoomBoard → Désinstaller | RoomBoard disparaît du menu Démarrer ; le `.roomboard` reste dans Documents |
-| R6 | même chose avec `RoomBoard_0.1.2_x64_en-US.msi` (nom exact : celui de `dist-release\`) | mêmes résultats que R1 à R5 ; le MSI installe pour toute la machine : une demande d'élévation (compte administrateur) est attendue |
+| R6 | même chose avec `RoomBoard_0.1.3_x64_en-US.msi` (nom exact : celui de `dist-release\`) | mêmes résultats que R1 à R5 ; le MSI installe pour toute la machine : une demande d'élévation (compte administrateur) est attendue |
 
 Les deux installeurs sont en anglais (`tauri.conf.json` ne fixe pas de langue) : ce n'est pas un écart. Si le temps le permet : les gestes de `docs/essais/coque-windows.md` § 3 et § 6 sur la version installée.
 
-Rapporter chaque geste : conforme / écart (une ligne). Capture : `release-0.1.2-smartscreen.png` (R1).
+Rapporter chaque geste : conforme / écart (une ligne). Capture : `release-0.1.3-smartscreen.png` (R1).
 Un écart à R1, R2 ou R4 arrête la procédure : pas de brouillon, rapport à Jérôme.
 
 ## 6. Brouillon de release
@@ -101,13 +101,13 @@ Un écart à R1, R2 ou R4 arrête la procédure : pas de brouillon, rapport à J
 Depuis la racine du clone :
 
 ```powershell
-gh release create v0.1.2 --repo jejeasterix/roomboard --draft --target <sha> --title "RoomBoard 0.1.2" --notes-file docs/releases/v0.1.2.md (Get-ChildItem dist-release -File).FullName
+gh release create v0.1.3 --repo jejeasterix/roomboard --draft --target <sha> --title "RoomBoard 0.1.3" --notes-file docs/releases/v0.1.3.md (Get-ChildItem dist-release -File).FullName
 ```
 
-Un brouillon ne crée pas encore le tag `v0.1.2` : GitHub le crée sur `<sha>` à la publication. Vérifier :
+Un brouillon ne crée pas encore le tag `v0.1.3` : GitHub le crée sur `<sha>` à la publication. Vérifier :
 
 ```powershell
-gh release view v0.1.2 --repo jejeasterix/roomboard --json isDraft,targetCommitish,assets --jq '{isDraft, targetCommitish, assets: [.assets[].name]}'
+gh release view v0.1.3 --repo jejeasterix/roomboard --json isDraft,targetCommitish,assets --jq '{isDraft, targetCommitish, assets: [.assets[].name]}'
 ```
 
 Attendu : `isDraft` vaut `true`, `targetCommitish` vaut `<sha>`, quatre fichiers (deux installeurs, `licences-tierces.md`, `SHA256SUMS.txt`).
@@ -119,12 +119,12 @@ La demande de go porte une section `## Preuve` : la sortie du script (sommes com
 Au go, cité mot pour mot :
 
 ```powershell
-gh release edit v0.1.2 --repo jejeasterix/roomboard --draft=false
+gh release edit v0.1.3 --repo jejeasterix/roomboard --draft=false
 ```
 
-Cette commande est publique : la release et le tag `v0.1.2` deviennent visibles de tous. Vérifier ensuite `gh release view v0.1.2 --repo jejeasterix/roomboard --json isDraft` : `false`.
+Cette commande est publique : la release et le tag `v0.1.3` deviennent visibles de tous. Vérifier ensuite `gh release view v0.1.3 --repo jejeasterix/roomboard --json isDraft` : `false`.
 
-Repli avant publication : `gh release delete v0.1.2 --repo jejeasterix/roomboard` supprime le brouillon (aucun tag n'existe encore). Après publication, ne rien supprimer sans décision de Jérôme.
+Repli avant publication : `gh release delete v0.1.3 --repo jejeasterix/roomboard` supprime le brouillon (aucun tag n'existe encore). Après publication, ne rien supprimer sans décision de Jérôme.
 
 ## 8. Rapport et ménage
 
