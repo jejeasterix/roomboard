@@ -13,9 +13,12 @@ const TEXT = "#333333";
 const MUTED = "#6B7280";
 const HEADING = "#182946";
 const FONT = "system-ui, sans-serif";
-/** Taille de la boîte posée (unités de la page) et échelle de l'image (2x, 2 048 points au plus). */
-export const CHART_W = 480;
-export const CHART_H = 320;
+/** Boîte posée (unités de la page) : 1,5 fois la maquette de 480 de large, pour des étiquettes lisibles à côté du texte
+ *  d'un tableau ; image à 2 fois la boîte, 2 048 points au plus. */
+export const CHART_W = 720;
+export const CHART_H = 480;
+/** Largeur de la maquette (unités du dessin) : tailles de texte et marges y sont fixes, la boîte la met à l'échelle. */
+const DESIGN_W = 480;
 const SCALE = 2;
 const MAX_SIDE = 2048;
 export const EMPTY_TEXT = "Aucun nombre dans le tableau";
@@ -200,14 +203,15 @@ export function paintChart(ctx: CanvasRenderingContext2D, spec: ChartSpec, w: nu
   else paintPie(ctx, spec, area, s);
 }
 
-/** PNG porteur (DA-1, DA-2) : carte à 2x et bloc `iTXt`, sans attente. */
+/** PNG porteur (DA-1, DA-2) : carte à 2x de la boîte `w` × `h` (unités de la page) et bloc `iTXt`, sans attente. */
 export function chartPng(spec: ChartSpec, w = CHART_W, h = CHART_H): Uint8Array {
-  const s = Math.min(SCALE, MAX_SIDE / Math.max(w, h));
-  const pw = Math.max(1, Math.round(w * s));
-  const ph = Math.max(1, Math.round(h * s));
+  const k = Math.min(SCALE, MAX_SIDE / Math.max(w, h));
+  const pw = Math.max(1, Math.round(w * k));
+  const ph = Math.max(1, Math.round(h * k));
+  const dh = (DESIGN_W * h) / w;
   const { ctx, read } = makeCanvas(pw, ph);
-  ctx.scale(pw / w, ph / h);
-  paintChart(ctx, spec, w, h, s);
+  ctx.scale(pw / DESIGN_W, ph / dh);
+  paintChart(ctx, spec, DESIGN_W, dh, pw / DESIGN_W);
   const img = read();
   return withPngText(encodePngSync(pw, ph, 4, new Uint8Array(img.data.buffer, img.data.byteOffset, img.data.byteLength)), CHART_KEY, encodeChart(spec));
 }

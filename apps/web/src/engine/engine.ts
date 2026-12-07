@@ -17,7 +17,7 @@ import { mirrorPlan, planRotateAbout, splitCellGuests, type ArrangeHow, type Arr
 import { cornersOf, vertexAngles, type AngleMark } from "./tools/angles";
 import { hasAxisLines, mirrorMembers } from "./tools/mirror";
 import { stepTarget, wholeUnits } from "../app/layer-list";
-import { noteKey, arrangeKey, rotateKey, cellKey, nudgeKey, toolKey, editAction, enterAction, inEditable, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, navKey, objectKey, orderKey, pageKey, scrollKey, tableKey, toShapeKey, type KeyLike, type LinkDir } from "./input/keys";
+import { objectMenuKey, noteKey, arrangeKey, rotateKey, cellKey, nudgeKey, toolKey, editAction, enterAction, inEditable, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, navKey, objectKey, orderKey, pageKey, scrollKey, tableKey, toShapeKey, type KeyLike, type LinkDir } from "./input/keys";
 import { DEFAULT_ITEM_STYLE, mergeItemStyle, type ItemStyle } from "./item-style";
 import { elbowedOf, LINE_HEIGHT_NEUTRAL, opacityOf, type LookPatch } from "../core/look";
 import { penLook } from "./tools/pen";
@@ -2794,6 +2794,13 @@ export function createEngine(deps: EngineDeps): Engine {
         if (mathsTool.key(e)) return true;
       }
       // OH48 (#15, DA-4) : flèches et Espace de l'outil Tableau, saisie fermée, avant l'espace de déplacement.
+      // OK16 (M16) : Maj+F10 ou Menu sur la case active, saisie fermée : le tableau devient la sélection, puis la barre de
+      // l'élément prend la même touche (« Diagramme » en tête) ; la touche n'est pas prise ici.
+      if (tool === "table" && objectMenuKey(e)) {
+        const cell = tableTool.cell();
+        if (cell !== null) engine.select([cell.id]);
+        return false;
+      }
       if (tool === "table" && tableTool.key?.(e) === true) return true;
       // OG73 (D25) : flèches, Entrée et Échap du mode Axe, avant l'espace de déplacement et les flèches de la sélection.
       if (tool === "select" && selectTool.mirroring?.() === true && selectTool.mirrorKey?.(e) === true) return true;
