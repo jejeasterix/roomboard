@@ -1,3 +1,4 @@
+import type { ChartType } from "../charts/chart-file";
 import { TABLE_MAX_LINES } from "../core/api";
 import type { CoverFlags } from "../app/cover-host";
 import type { InkFade } from "../engine/item-style";
@@ -53,7 +54,7 @@ export interface ToolbarView {
   readonly selectionWeb?: { readonly id: string; readonly type: "page" | "code" | "activite"; readonly trusted: boolean; readonly modele?: string } | null;
   /** OK16 (M16) : tableau choisi seul (« Diagramme ») ; diagramme choisi seul et son type (« Barres », « Camembert »). */
   readonly selectionTable?: string | null;
-  readonly selectionChart?: { readonly id: string; readonly type: "barres" | "camembert" } | null;
+  readonly selectionChart?: { readonly id: string; readonly type: ChartType } | null;
   /** OG73 (D24, D26, D23) : « Symétrique » permis ; « Cacher » permis ; tout est caché (« Montrer ») ; mode Axe ouvert. */
   readonly mirrorable?: boolean;
   readonly hideable?: boolean;

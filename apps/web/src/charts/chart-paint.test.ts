@@ -7,6 +7,7 @@ describe("niceTicks (OK16)", () => {
     expect(niceTicks(0, 13)).toEqual([0, 5, 10, 15]);
     expect(niceTicks(-12, 30)).toEqual([-20, -10, 0, 10, 20, 30]);
     expect(niceTicks(0, 0)).toEqual([0, 1]);
+    expect(niceTicks(0, Infinity)).toEqual([0, 1]);
     expect(niceTicks(0, 0.7)).toEqual([0, 0.2, 0.4, 0.6, 0.8]);
     expect(niceTicks(0, 1024.5)).toEqual([0, 250, 500, 750, 1000, 1250]);
   });

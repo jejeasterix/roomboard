@@ -25,10 +25,12 @@ function read(count: number, at: (i: number, k: 0 | 1) => string): ChartData {
   const hasTitle = head !== "" && frenchNumber(head) === null;
   const noms: string[] = [];
   const valeurs: number[] = [];
-  for (let i = hasTitle ? 1 : 0, rank = 1; i < count && valeurs.length < MAX_CATEGORIES; i++, rank++) {
+  const first = hasTitle ? 1 : 0;
+  for (let i = first; i < count && valeurs.length < MAX_CATEGORIES; i++) {
     const n = frenchNumber(at(i, 1));
-    if (n === null) continue;
-    noms.push(at(i, 0) || String(rank));
+    // Un nombre de plus de 308 chiffres vaut Infinity : sauté comme un texte (relecture OK16, constat 2).
+    if (n === null || !Number.isFinite(n)) continue;
+    noms.push(at(i, 0) || String(i - first + 1));
     valeurs.push(n);
   }
   return { titre: hasTitle ? head : "", noms, valeurs };

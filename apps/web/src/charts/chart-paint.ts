@@ -3,15 +3,16 @@
 // titre #182946, traits fins calés sur les points de l'image à 2x (§ 10).
 import { encodePngSync } from "../platform/png-encode";
 import { withPngText } from "../platform/png-text";
-import { makeCanvas } from "../web/web-card";
+import { cardSize } from "../activities/activity-card";
+import { CARD_HEADING, CARD_STROKE, CARD_TEXT, makeCanvas } from "../web/web-card";
 import { CHART_KEY, encodeChart, type ChartSpec } from "./chart-file";
 
 export const BAR_COLOR = "#6044EB";
 export const PIE_COLORS: readonly string[] = Object.freeze(["#6044EB", "#2D7DD2", "#27AE60", "#EAB308", "#E74C3C", "#182946", "#E08585", "#888888"]);
-const LINE = "#E0E0E8";
-const TEXT = "#333333";
+const LINE = CARD_STROKE;
+const TEXT = CARD_TEXT;
 const MUTED = "#6B7280";
-const HEADING = "#182946";
+const HEADING = CARD_HEADING;
 const FONT = "system-ui, sans-serif";
 /** Boîte posée (unités de la page) : 1,5 fois la maquette de 480 de large, pour des étiquettes lisibles à côté du texte
  *  d'un tableau ; image à 2 fois la boîte, 2 048 points au plus. */
@@ -19,8 +20,6 @@ export const CHART_W = 720;
 export const CHART_H = 480;
 /** Largeur de la maquette (unités du dessin) : tailles de texte et marges y sont fixes, la boîte la met à l'échelle. */
 const DESIGN_W = 480;
-const SCALE = 2;
-const MAX_SIDE = 2048;
 export const EMPTY_TEXT = "Aucun nombre dans le tableau";
 
 export interface Rect { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
@@ -30,7 +29,7 @@ const NICE = [1, 2, 2.5, 5];
 export function niceTicks(min: number, max: number): number[] {
   const lo = Math.min(0, min);
   const hi = Math.max(0, max);
-  if (hi - lo <= 0) return [0, 1];
+  if (!(hi - lo > 0) || !Number.isFinite(hi - lo)) return [0, 1];
   let p = 10 ** Math.floor(Math.log10((hi - lo) / 5));
   for (;;) {
     for (const n of NICE) {
@@ -45,8 +44,7 @@ export function niceTicks(min: number, max: number): number[] {
 
 export interface BarLayout { readonly ticks: readonly number[]; readonly zeroY: number; readonly bars: readonly Rect[]; readonly slot: number; yOf(v: number): number }
 
-export function barLayout(values: readonly number[], plot: Rect): BarLayout {
-  const ticks = niceTicks(Math.min(...values, 0), Math.max(...values, 0));
+export function barLayout(values: readonly number[], plot: Rect, ticks = niceTicks(Math.min(...values, 0), Math.max(...values, 0))): BarLayout {
   const lo = ticks[0]!;
   const hi = ticks[ticks.length - 1]!;
   const yOf = (v: number): number => plot.y + plot.h - ((v - lo) / (hi - lo)) * plot.h;
@@ -101,7 +99,7 @@ function paintBars(ctx: CanvasRenderingContext2D, spec: ChartSpec, area: Rect, s
   const ticks = niceTicks(Math.min(...spec.valeurs, 0), Math.max(...spec.valeurs, 0));
   const left = Math.max(...ticks.map((t) => ctx.measureText(number.format(t)).width)) + 10;
   const plot = { x: area.x + left, y: area.y + 18, w: area.w - left, h: area.h - 18 - 24 };
-  const l = barLayout(spec.valeurs, plot);
+  const l = barLayout(spec.valeurs, plot, ticks);
   ctx.textAlign = "right";
   ctx.textBaseline = "middle";
   for (const t of l.ticks) {
@@ -205,9 +203,7 @@ export function paintChart(ctx: CanvasRenderingContext2D, spec: ChartSpec, w: nu
 
 /** PNG porteur (DA-1, DA-2) : carte à 2x de la boîte `w` × `h` (unités de la page) et bloc `iTXt`, sans attente. */
 export function chartPng(spec: ChartSpec, w = CHART_W, h = CHART_H): Uint8Array {
-  const k = Math.min(SCALE, MAX_SIDE / Math.max(w, h));
-  const pw = Math.max(1, Math.round(w * k));
-  const ph = Math.max(1, Math.round(h * k));
+  const { pw, ph } = cardSize(w, h);
   const dh = (DESIGN_W * h) / w;
   const { ctx, read } = makeCanvas(pw, ph);
   ctx.scale(pw / DESIGN_W, ph / dh);

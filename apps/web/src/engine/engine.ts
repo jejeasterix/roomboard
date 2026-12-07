@@ -53,7 +53,7 @@ import { NO_LIVE, type FillTool, type FrameTool, type GestureTool, type LeaveRea
 import { latticeOf, near, step as gridStep, type Dir, type Lattice, type Pt } from "./tools/grid-walk";
 import { magnetOn, magnetPoint } from "./tools/magnet";
 import type { ChartLinks } from "../charts/chart-links";
-import type { ChartType } from "../charts/chart-file";
+import { CHART_ASSET_NAME, type ChartType } from "../charts/chart-file";
 
 /** OG73 (D26) : genres que « Cacher » ne prend pas (tableau, média, objet 3D). */
 const UNHIDEABLE: ReadonlySet<string> = new Set(["table", "media", "model3d"]);
@@ -1138,6 +1138,13 @@ export function createEngine(deps: EngineDeps): Engine {
     return { id, type: entry.content.type, trusted: entry.trusted };
   }
 
+  /** OK16 : image dont l'asset s'appelle `diagramme.png` (lu ou pas encore) : jamais « Image » ni pixels remplis. */
+  const isChartAsset = (asset: string): boolean => doc.asset(asset)?.name === CHART_ASSET_NAME;
+  function chartImage(id: string): boolean {
+    const el = doc.element(id);
+    return el?.kind === "image" && isChartAsset(el.image.asset);
+  }
+
   /** OK16 : image seule choisie qui est un diagramme ; octets pas encore lus : lecture lancée, état renvoyé à son arrivée. */
   function selectionChartOf(sel: readonly string[]): { id: string; type: ChartType } | null {
     const el = sel.length === 1 ? doc.element(sel[0]!) : null;
@@ -1146,7 +1153,7 @@ export function createEngine(deps: EngineDeps): Engine {
   }
 
   /** OK16 : lot de commandes du diagramme, puis l'image posée devient la sélection. */
-  function runChart(cmds: ReturnType<ChartLinks["create"]>): boolean {
+  function runChart(cmds: readonly Command[]): boolean {
     const change = runAll(cmds);
     const made = change?.ids.filter((id) => !change.removed.includes(id) && doc.element(id)?.kind === "image") ?? [];
     if (made.length === 0) return false;
@@ -1177,7 +1184,7 @@ export function createEngine(deps: EngineDeps): Engine {
       selectionBounds: selectTool.selection().length > 0 ? frameAwareBounds(doc)(selectTool.selection()) : null,
       selectionUnits: units.units,
       selectionGrouped: units.grouped,
-      selectionImage: sel.length === 1 && doc.element(sel[0] ?? "")?.kind === "image" && web === null && chart === null ? (sel[0] ?? null) : null,
+      selectionImage: sel.length === 1 && doc.element(sel[0] ?? "")?.kind === "image" && web === null && !chartImage(sel[0]!) ? (sel[0] ?? null) : null,
       selectionWeb: web,
       selectionTable: sel.length === 1 && doc.element(sel[0] ?? "")?.kind === "table" ? (sel[0] ?? null) : null,
       selectionChart: chart,
@@ -1756,7 +1763,13 @@ export function createEngine(deps: EngineDeps): Engine {
 
   /** OK16 (DA-2) : les diagrammes dont le tableau vient de changer sont refaits dans le même lot (Ctrl+Z défait les deux). */
   function follow(change: Change): Change {
-    const cmds = deps.charts?.follow(change) ?? [];
+    let cmds: readonly Command[] = [];
+    try {
+      cmds = deps.charts?.follow(change) ?? [];
+    } catch {
+      // Dessin impossible (relecture OK16, constat 5) : l'écriture du tableau reste, le diagramme garde son image.
+      return change;
+    }
     if (cmds.length === 0) return change;
     const t: Tally = { steps: 0 };
     try {
@@ -1947,7 +1960,8 @@ export function createEngine(deps: EngineDeps): Engine {
     runItems: runAll,
     // OH16 (P3) : `guides` est lu à l'appel ; `guidedTool.close` ferme l'outil avant `endGuide`.
     guided: (pointerId) => guides.has(pointerId),
-    isWebAsset: (asset) => (deps.web?.peek(asset) ?? null) !== null,
+    // OK16 (relecture, constat 7) : un diagramme se traite comme un élément web : le pot colore le fond de la page.
+    isWebAsset: (asset) => (deps.web?.peek(asset) ?? null) !== null || isChartAsset(asset),
     shift: () => shiftHeld || touchShift,
     alt: () => altHeld,
     requestFrame: requestScene,

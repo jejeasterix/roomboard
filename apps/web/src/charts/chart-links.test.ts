@@ -13,7 +13,7 @@ describe("createChartLinks · index (OK16)", () => {
     const png = withPngText(encodePngSync(1, 1, 3, new Uint8Array(3)), CHART_KEY, encodeChart(spec));
     const id = await assets.put(new Blob([png as BlobPart]));
     const names: Record<string, string> = { [id]: "diagramme.png", other: "photo.png" };
-    const doc = { asset: (a: string) => (names[a] ? { id: a, name: names[a]!, mime: "image/png", size: 1 } : null), element: () => null, elementIds: () => [] };
+    const doc = { asset: (a: string) => (names[a] ? { id: a, name: names[a]!, mime: "image/png", size: 1 } : null), element: () => null, elementIdsOfKind: () => [] };
     const links = createChartLinks({ doc: doc as never, assets });
     let calls = 0;
     const arrived = new Promise<void>((done) => links.onChange(() => { calls++; done(); }));

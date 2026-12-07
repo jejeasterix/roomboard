@@ -39,6 +39,9 @@ describe("chartData (OK16, DA-4)", () => {
     expect(chartData(table([["a", "b"], ["c", "d"]])).valeurs).toEqual([]);
     expect(chartData(table([["Nom"], ["Lou"]])).valeurs).toEqual([]);
   });
+  it("nombre trop grand (Infinity) : sauté comme un texte (relecture, constat 2)", () => {
+    expect(chartData(table([["N", "V"], ["a", "1".padEnd(400, "0")], ["b", "2"]])).valeurs).toEqual([2]);
+  });
   it(`${MAX_CATEGORIES} catégories au plus`, () => {
     const grid = [["N", "V"], ...Array.from({ length: 40 }, (_, i) => [`n${i}`, String(i)])];
     expect(chartData(table(grid)).valeurs).toHaveLength(MAX_CATEGORIES);

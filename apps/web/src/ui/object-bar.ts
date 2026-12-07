@@ -4,7 +4,7 @@
 import type { SelectionAction, ToolbarHost } from "../app/toolbar-host";
 import type { ToolbarView } from "./item-state";
 
-export type ObjectActionId = SelectionAction | "chart" | "chart-bars" | "chart-pie" | "image" | "recognize-text" | "source-cover" | "layer-front" | "layer-back" | "frame-wrap" | "frame-unwrap" | "frame-rename" | "frame-present";
+export type ObjectActionId = SelectionAction | "image" | "recognize-text" | "source-cover" | "layer-front" | "layer-back" | "frame-wrap" | "frame-unwrap" | "frame-rename" | "frame-present";
 export interface ObjectAction {
   readonly id: ObjectActionId;
   readonly label: string;

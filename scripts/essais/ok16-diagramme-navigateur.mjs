@@ -7,7 +7,7 @@
 // S3 : « Camembert » sur le diagramme : même place ; secteurs et légende.
 // S4 : au clavier seul : Ctrl+A, Maj+F10, Entrée pose le diagramme ; Maj+F10, flèches jusqu'à « Camembert », Entrée.
 // S5 : enregistrer, rouvrir : le diagramme est là et suit encore ; export PDF : le diagramme est dans la page.
-// S6 : iPad 820 px : S1 au doigt, cibles de 48 px au moins.
+// S6 : iPad 820 px : S1 au doigt ; cibles de la barre de l'élément de 44 px (bouton de 36 + halo de 4, dessin commun).
 // Oracle des nombres : le bloc `iTXt` `roomboard-diagramme` du PNG lu dans le fichier enregistré (`assets/<sha>.png`).
 // Captures 2x dans un dossier temporaire, ou dans docs/design/captures/diagramme/ avec --captures.
 // Usage : node scripts/essais/ok16-diagramme-navigateur.mjs [--dist <build>] [--captures]
@@ -16,8 +16,8 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DIST, Echec, clickItem, coqueCsp, dossierCaptures, frames, item, loadPlaywright, serve, stageBox, zipEntries } from "./commun.mjs";
-import { BIN, newPage, readState, tapAt } from "./gestes.mjs";
+import { DIST, Echec, clickItem, coqueCsp, dossierCaptures, frames, loadPlaywright, serve, stageBox, zipEntries } from "./commun.mjs";
+import { BIN, attr, newPage, readState, tapAt, useTool as useToolBy, waitAttr } from "./gestes.mjs";
 
 const LABEL = "OK16 diagramme";
 const SHOTS = dossierCaptures("docs", "design", "captures", "diagramme");
@@ -42,7 +42,6 @@ async function until(fn, ms, what) {
 
 const CELLS = [["Couleur", "Élèves"], ["Rouge", "5"], ["Bleu", "8"], ["Vert", "3"]];
 const BAR = (id) => `[data-object-bar] [data-selection-action="${id}"]`;
-const attr = (page, n) => page.getAttribute("#stage", n);
 const camera = async (page) => {
   const [zoom, tx, ty] = ((await attr(page, "data-camera")) ?? "").split(",").map(Number);
   return { zoom, tx, ty };
@@ -50,11 +49,13 @@ const camera = async (page) => {
 const visible = (page, sel) => page.locator(sel).first().isVisible().catch(() => false);
 const pressedOf = (page, sel) => page.locator(sel).first().getAttribute("aria-pressed");
 
-/** Spécifications des diagrammes d'un fichier enregistré (bloc `iTXt` des PNG `assets/`). */
+/** Spécifications des diagrammes d'un fichier enregistré : bloc `iTXt` de l'image courante de chaque élément image
+ *  (`assets/<sha>.png`) ; l'image d'avant le premier suivi, gardée comme original, n'est pas lue. */
 function chartsIn(file) {
   const out = [];
+  const shown = new Set(readState(file).filter((e) => e.kind === "image").map((e) => e.image.asset));
   for (const [name, buf] of zipEntries(readFileSync(file))) {
-    if (!name.startsWith("assets/") || !name.endsWith(".png")) continue;
+    if (!name.startsWith("assets/") || !shown.has(name.slice(7).replace(/\.png$/, ""))) continue;
     for (let at = 8; at + 12 <= buf.length; ) {
       const len = buf.readUInt32BE(at);
       const type = buf.toString("latin1", at + 4, at + 8);
@@ -95,10 +96,7 @@ async function tap(page, sel) {
   await frames(page);
   return b;
 }
-async function useTool(page, id) {
-  await tap(page, item(id));
-  await until(async () => (await attr(page, "data-tool")) === id, 15000, `outil ${id}`);
-}
+const useTool = (page, id) => useToolBy(page, "doigt", id);
 
 /** Tableau 2 × 4 saisi au doigt (outil Tableau, grille de choix, Tab entre les cases) ; rend le point écran d'une case. */
 async function typeTable(page, tag) {
@@ -109,18 +107,18 @@ async function typeTable(page, tag) {
   await tapAt(page, ...at);
   await page.waitForSelector(".rb-table-picker:not([hidden])", { timeout: 5000 });
   await tap(page, 'button[aria-label="2 colonnes, 4 lignes"]');
-  await until(async () => (await attr(page, "data-table")) === "2x4@0,0", 15000, "saisie de la première case");
+  await waitAttr(page, "data-table", "2x4@0,0");
   const flat = CELLS.flat();
   for (const [i, text] of flat.entries()) {
     await page.keyboard.type(text);
     if (i < flat.length - 1) {
       await page.keyboard.press("Tab");
-      await until(async () => (await attr(page, "data-table")) === `2x4@${Math.floor((i + 1) / 2)},${(i + 1) % 2}`, 15000, `case ${i + 1}`);
+      await waitAttr(page, "data-table", `2x4@${Math.floor((i + 1) / 2)},${(i + 1) % 2}`);
     }
   }
   await page.keyboard.press("Escape");
   await frames(page);
-  check(tag, true, "tableau « Couleur / Élèves » saisi au doigt et au clavier de l'appareil (Tab entre les cases)");
+  check(tag, (await attr(page, "data-table")) === "2x4@3,1", "tableau « Couleur / Élèves » saisi au doigt et au clavier de l'appareil (Tab entre les cases)");
   return at;
 }
 
@@ -136,7 +134,6 @@ async function selectTable(page, at, tag) {
 async function s1(env, tag) {
   const { page } = env;
   const at = await typeTable(page, tag);
-  env.at = at;
   await selectTable(page, at, tag);
   const b = await tap(page, BAR("chart"));
   // Cible = bouton + halo de 4 px (`.rb-object-bar > button.rb-ib::before`, inset -4px), commun à toute la barre de l'élément.
@@ -168,20 +165,23 @@ async function cellPoint(page, file, r, c) {
   return [stage.x + x * cam.zoom + cam.tx, stage.y + y * cam.zoom + cam.ty];
 }
 
-async function s2(env, tag) {
-  const { page, tmp } = env;
-  const ref = await saveAs(page, tmp, `${env.nom}-s2-ref.roomboard`);
-  const p = await cellPoint(page, ref, 2, 1);
+/** Outil Tableau, toucher la case (r, c), tout remplacer par `text`, Échap ; la scène reprend le clavier. */
+async function editCell(page, file, r, c, text) {
+  const p = await cellPoint(page, file, r, c);
   await useTool(page, "table");
   await tapAt(page, ...p);
-  await until(async () => (await attr(page, "data-table")) === "2x4@2,1", 10000, "case « 8 » active");
-  await page.keyboard.press("Enter").catch(() => undefined);
-  await frames(page);
+  await waitAttr(page, "data-table", `2x4@${r},${c}`);
+  await page.keyboard.press("Enter");
   await page.keyboard.press("ControlOrMeta+a");
-  await page.keyboard.type("12");
+  await page.keyboard.type(text);
   await page.keyboard.press("Escape");
   await frames(page);
   await focusStage(page);
+}
+
+async function s2(env, tag) {
+  const { page, tmp } = env;
+  await editCell(page, await saveAs(page, tmp, `${env.nom}-s2-ref.roomboard`), 2, 1, "12");
   const after = chartsIn(await saveAs(page, tmp, `${env.nom}-s2-12.roomboard`));
   check(tag, after.length === 1 && JSON.stringify(after[0].valeurs) === "[5,12,3]", `« 8 » devient « 12 » : la barre de Bleu suit (${JSON.stringify(after.map((c) => c.valeurs))})`);
   await page.screenshot({ path: join(SHOTS, `${env.nom}-2-barre-suit.png`) });
@@ -254,19 +254,10 @@ async function s5(env, tag, file) {
   await (await chooser).setFiles(file);
   await until(async () => (await page.locator('[role="tab"][data-tab]').count()) === n + 1, 15000, "fichier rouvert dans un onglet");
   await frames(page);
-  await wait(300);
   const again = await saveAs(page, tmp, `${env.nom}-s5-rouvert.roomboard`);
-  check(tag, chartsIn(again).length === 1 && chartsIn(again)[0].type === "camembert", "rouvert : le diagramme est là, en camembert");
-  const p = await cellPoint(page, again, 3, 1);
-  await useTool(page, "table");
-  await tapAt(page, ...p);
-  await until(async () => (await attr(page, "data-table")) === "2x4@3,1", 10000, "case « 3 » active");
-  await page.keyboard.press("Enter").catch(() => undefined);
-  await page.keyboard.press("ControlOrMeta+a");
-  await page.keyboard.type("6");
-  await page.keyboard.press("Escape");
-  await frames(page);
-  await focusStage(page);
+  const reopened = chartsIn(again);
+  check(tag, reopened.length === 1 && reopened[0].type === "camembert", "rouvert : le diagramme est là, en camembert");
+  await editCell(page, again, 3, 1, "6");
   const followed = await saveAs(page, tmp, `${env.nom}-s5-suit.roomboard`);
   check(tag, JSON.stringify(chartsIn(followed)[0]?.valeurs) === "[5,12,6]", "après réouverture, le diagramme suit encore le tableau (Vert 3 → 6)");
   await s5Pdf(env, tag, followed);
@@ -281,7 +272,7 @@ async function s4(env, tag) {
   check(tag, focused === "chart", "case du tableau active, Maj+F10 choisit le tableau et met le focus sur « Diagramme »");
   await page.keyboard.press("Enter");
   await until(async () => (await pressedOf(page, BAR("chart-bars"))) === "true", 10000, "« Barres » pressé au clavier");
-  check(tag, true, "Entrée pose le diagramme en barres et le choisit");
+  check(tag, (await pressedOf(page, BAR("chart-pie"))) === "false", "Entrée pose le diagramme en barres et le choisit");
   await focusStage(page);
   await page.keyboard.press("Shift+F10");
   for (let k = 0; k < 16; k++) {
@@ -290,7 +281,7 @@ async function s4(env, tag) {
   }
   await page.keyboard.press("Enter");
   await until(async () => (await pressedOf(page, BAR("chart-pie"))) === "true", 10000, "« Camembert » pressé au clavier");
-  check(tag, true, "Maj+F10, flèches jusqu'à « Camembert », Entrée : le diagramme devient un camembert");
+  check(tag, (await pressedOf(page, BAR("chart-bars"))) === "false", "Maj+F10, flèches jusqu'à « Camembert », Entrée : le diagramme devient un camembert");
   await page.keyboard.press("ControlOrMeta+z");
   await frames(page);
   await focusStage(page);
@@ -298,16 +289,18 @@ async function s4(env, tag) {
   check(tag, back.length === 1 && back[0].type === "barres", "Ctrl+Z ramène les barres");
 }
 
+/** Tailles des boutons visibles de la barre de l'élément. */
+const barButtonSizes = (page) => page.$$eval("[data-object-bar] [data-selection-action]", (els) => els.filter((e) => e.offsetParent !== null).map((e) => ({ w: e.getBoundingClientRect().width, h: e.getBoundingClientRect().height })));
+
 async function passe(browser, base, nom, size, tmp) {
   const env = { ...(await newPage(browser, base, { scale: 2, size })), nom, tmp };
   const tag = `S1-S5 ${nom}`;
   try {
     await s1(env, nom === "ipad" ? "S6 ipad" : tag);
     if (nom === "ipad") {
-      const bars = await page2Sizes(env.page);
+      const bars = await barButtonSizes(env.page);
       check("S6 ipad", bars.every((b) => b.w + 8 >= 44 && b.h + 8 >= 44), `cibles de la barre de l'élément (bouton + halo) : ${bars.length} boutons de 44 px au moins`);
     } else {
-      // Un tableau seul, gardé avant le diagramme, pour S4.
       await s2(env, tag);
       const file = await s3(env, tag);
       await s5(env, tag, file);
@@ -318,7 +311,6 @@ async function passe(browser, base, nom, size, tmp) {
     await env.ctx.close();
   }
 }
-const page2Sizes = (page) => page.$$eval("[data-object-bar] [data-selection-action]", (els) => els.filter((e) => e.offsetParent !== null).map((e) => ({ w: e.getBoundingClientRect().width, h: e.getBoundingClientRect().height })));
 
 async function passeClavier(browser, base, tmp) {
   const env = { ...(await newPage(browser, base, { scale: 2 })), nom: "clavier", tmp };

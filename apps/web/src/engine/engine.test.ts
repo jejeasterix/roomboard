@@ -6637,6 +6637,21 @@ describe("OK16 · diagramme lié à un tableau (M16, DA-2)", () => {
     expect(specOf(chartIds()[0]!)?.valeurs).toEqual([5, 12]);
   });
 
+  it("le diagramme suivi garde son id, son groupe et son aspect (relecture, constat 1) ; le pot ne le repeint pas", () => {
+    const { engine, table, cell, chartIds, specOf, doc } = chartSetup();
+    engine.select([table]);
+    engine.makeChart();
+    const id = chartIds()[0]!;
+    engine.run({ type: "Group", ids: [table, id] });
+    engine.run({ type: "SetStyle", ids: [id], patch: { opacity: 50 } } as unknown as Command);
+    const group = doc.element(id)?.group;
+    cell(2, 1, "12");
+    expect(chartIds()).toEqual([id]);
+    expect(specOf(id)?.valeurs).toEqual([5, 12]);
+    expect(doc.element(id)?.group).toEqual(group);
+    expect(doc.element(id)?.look).toMatchObject({ opacity: 50 });
+  });
+
   it("écriture sans effet sur les nombres (déplacer le tableau) : aucun nouveau PNG", () => {
     const { engine, table, chartIds, pngs } = chartSetup();
     engine.select([table]);
