@@ -49,7 +49,7 @@ describe("pinceau du fond (OJ83, D7, D12)", () => {
     expect(edit.gesture.active()).toBe(true);
     edit.gesture.extend(1, [s(60, 40)], []);
     edit.gesture.close(1, "end");
-    expect(traits).toEqual([{ mode: "retirer", rayon: 10, points: [10, 10, 30, 20] }]);
+    expect(traits).toEqual([{ mode: "retirer", rayon: 10, points: [10, 10, 30, 20], cadre: [0, 0, 200, 100] }]);
     expect(edit.mode()).toBe("brush"); // le pinceau reste armé
   });
   it("aperçu de « Retirer » : le trait en cours est peint comme un passage de gomme (monde)", () => {
@@ -124,5 +124,20 @@ describe("pinceau du fond : correctifs de la relecture (OJ83)", () => {
     const live = edit.gesture.live();
     expect(live.erasers).toHaveLength(0);
     expect(live.strokes.length).toBeGreaterThan(0);
+  });
+});
+
+describe("pinceau du fond : tour 2 de la relecture (OJ83)", () => {
+  it("gros pinceau au clavier : chaque pas de flèche compte ; le trait porte le cadre du rognage", () => {
+    const el = { kind: "image", id: "i", transform: [1, 0, 0, 1, 0, 0], image: { asset: "a", w: 200, h: 100, crop: [10, 0, 180, 100] } } as unknown as ImageElement;
+    const ctx = { doc: { element: () => el }, camera: () => ({ zoom: 1, tx: 0, ty: 0 }), run: vi.fn(), stateChanged: vi.fn(), requestFrame: vi.fn() };
+    const edit = createImageEdit({ ctx: ctx as never, id: "i", setPreview: vi.fn(), colorAt: () => null, closed: vi.fn() });
+    const traits: { points: number[]; cadre?: number[] }[] = [];
+    edit.brush({ mode: "retirer", taillePx: 120 }, (t) => void traits.push(t as never));
+    edit.brushPress();
+    edit.brushMove(1, 0);
+    edit.brushPress();
+    expect(traits[0]!.points).toHaveLength(4);
+    expect(traits[0]!.cadre).toEqual([10, 0, 190, 100]);
   });
 });

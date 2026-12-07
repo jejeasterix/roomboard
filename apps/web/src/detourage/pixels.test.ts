@@ -92,3 +92,19 @@ describe("peindreTrait (OJ83, D7)", () => {
     expect(peindreTrait(px, null, 10, 10, { mode: "retirer", rayon: 2, points: [5, 5] })).toBe(0);
   });
 });
+
+describe("comptes et rognage (OJ83, relecture)", () => {
+  it("appliquerFond rend le nombre de pixels dont l'alpha a baissé (0 : rien de retiré)", () => {
+    const px = unie(4, 4, [0, 0, 0, 255]);
+    const sortie = new Float32Array(16).fill(1);
+    sortie[0] = 0;
+    expect(appliquerFond(px, 4, 4, sortie, 4, 4)).toBeGreaterThan(0);
+    expect(appliquerFond(unie(4, 4, [0, 0, 0, 255]), 4, 4, new Float32Array(16).fill(0.5), 4, 4)).toBe(0);
+  });
+  it("un trait borné au cadre du rognage ne touche rien au-dehors", () => {
+    const px = unie(20, 10, [0, 0, 0, 255]);
+    peindreTrait(px, null, 20, 10, { mode: "retirer", rayon: 2, points: [8, 5, 14, 5], cadre: [0, 0, 10, 10] });
+    expect(alpha(px, 20, 9, 5)).toBe(0);
+    expect(alpha(px, 20, 11, 5)).toBe(255);
+  });
+});

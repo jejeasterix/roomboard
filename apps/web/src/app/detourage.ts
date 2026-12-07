@@ -133,7 +133,7 @@ export function createDetourage(deps: DetourageDeps): Detourage {
 
   /** PNG au magasin puis `Fill`, jeton vérifié à chaque étape ; rend vrai si écrit. Le bitmap est adopté par le cache
    *  après une écriture réussie, fermé dans tous les autres cas. */
-  async function ecrire(id: string, page: string, jeton: number, r: ResultatPng, run: Run, base: Base | null, sortie: string): Promise<boolean> {
+  async function ecrire(id: string, page: string, jeton: number, r: ResultatPng, run: Run, base: Base | null, sortie: string, rate: string): Promise<boolean> {
     const perime = (): boolean => deps.doc.version() !== jeton;
     let adopte = false;
     try {
@@ -142,7 +142,7 @@ export function createDetourage(deps: DetourageDeps): Detourage {
       try {
         assetId = await deps.assets.put(r.png);
       } catch (e) {
-        if (!disposed) echec("photo non rangée", e, MESSAGES.echec);
+        if (!disposed) echec("photo non rangée", e, rate);
         return false;
       }
       const avant = imageDe(id);
@@ -150,7 +150,7 @@ export function createDetourage(deps: DetourageDeps): Detourage {
       const name = pngName(deps.doc.asset(avant.asset)?.name ?? "image");
       const change = run({ type: "Fill", page, target: { kind: "image", id, asset: { id: assetId, name, mime: "image/png", size: r.png.size } }, color: null });
       // Refus du cœur (message déjà dans l'état par le moteur) ou même asset : aucune étape.
-      if (change === null) return (set("refus", MESSAGES.echec), false);
+      if (change === null) return (set("refus", rate), false);
       if (change.ids.length === 0) return false;
       deps.images.adopt(assetId, r.bitmap);
       adopte = true;
@@ -168,16 +168,21 @@ export function createDetourage(deps: DetourageDeps): Detourage {
   };
 
   /** Pixels d'avant le détourage : l'asset, ou sa version cuite s'il porte des réglages de pixels. */
-  async function preparerBase(i: ImageData): Promise<ImageSource | null> {
-    const cuire = aCuireDe(i);
-    // Rien à cuire : l'asset tel quel, sous la clé des pixels que le Worker garde peut-être déjà (aucun redécodage).
-    if (Object.keys(cuire).length === 0) return source(i.asset);
-    const blob = deps.assets.get(i.asset);
-    if (blob === undefined) return null;
+  /** Pixels de `src` avec les réglages que `Fill` retirera (ceux de l'image `i`) : sans réglage, `src` tel quel (sous la
+   *  clé des pixels que le Worker garde peut-être déjà, aucun redécodage) ; sinon cuits par le Worker de pixels. */
+  async function cuire(src: ImageSource, i: ImageData, slot: string): Promise<ImageSource | null> {
+    const reglages = aCuireDe(i);
+    if (Object.keys(reglages).length === 0) return src;
     if (deps.bake === undefined) throw new Error("cuisson indisponible");
-    const kind = kindOfMime(mimeDe(i.asset)) ?? "png";
-    const cuit = await deps.bake.bake("detourage", { source: async () => ({ blob, kind }), size: [i.w, i.h], ...cuire });
-    return cuit === null ? null : { cle: `cuit:${i.asset}:${++n}`, blob: cuit };
+    const kind = kindOfMime(src.blob.type) ?? "png";
+    const cuit = await deps.bake.bake(slot, { source: async () => ({ blob: src.blob, kind }), size: [i.w, i.h], ...reglages });
+    return cuit === null ? null : { cle: `cuit:${src.cle}:${++n}`, blob: cuit };
+  }
+  /** Pixels d'avant le détourage : l'asset, cuit s'il porte des réglages de pixels. */
+  async function preparerBase(i: ImageData): Promise<ImageSource | null> {
+    const src = source(i.asset);
+    if (src === null) return null;
+    return cuire({ ...src, blob: src.blob.type === "" ? new Blob([src.blob], { type: mimeDe(i.asset) }) : src.blob }, i, "detourage");
   }
 
   async function avecCalcul<T>(f: () => Promise<T>): Promise<T> {
@@ -220,7 +225,7 @@ export function createDetourage(deps: DetourageDeps): Detourage {
             res.bitmap.close();
             return valable() ? set("pret", MESSAGES.rien) : undefined;
           }
-          if (await ecrire(id, page, jeton, res, run, base, sortie)) {
+          if (await ecrire(id, page, jeton, res, run, base, sortie, MESSAGES.echec)) {
             bases.set(id, base);
             set("pret", MESSAGES.pret);
           }
@@ -234,8 +239,8 @@ export function createDetourage(deps: DetourageDeps): Detourage {
           const i = imageDe(id);
           const r = lanceur();
           if (i === null || r === undefined) return;
-          const courant = source(i.asset);
-          if (courant === null) return;
+          const brut = source(i.asset);
+          if (brut === null) return;
           const base = baseDe(id, i.asset);
           // « Retirer » n'a pas besoin des pixels d'avant : rien n'est envoyé ni décodé pour lui.
           const garder = trait.mode === "garder";
@@ -246,7 +251,14 @@ export function createDetourage(deps: DetourageDeps): Detourage {
           set("pinceau", null);
           let res: ResultatPng;
           try {
-            res = await r.peindre({ cible: courant, base: garder ? (base?.source ?? repli) : null, sortie, trait });
+            // `Fill` retirera luminosité, contraste et couleur transparente : la cible et la base les portent cuits, sinon
+            // le trait les effacerait de toute la photo.
+            const courant = await cuire(brut, i, "detourage-cible");
+            const avant = garder ? (base?.source ?? repli) : null;
+            const fond = avant === null ? null : await cuire(avant, i, "detourage-base");
+            if (courant === null) return;
+            if (!valable()) return disposed ? undefined : set("arret", MESSAGES.arret);
+            res = await r.peindre({ cible: courant, base: fond, sortie, trait });
           } catch (e) {
             return conclureErreur(e, valable, "trait non appliqué", MESSAGES.echecPinceau);
           }
@@ -255,7 +267,7 @@ export function createDetourage(deps: DetourageDeps): Detourage {
             if (valable()) set("pret", null);
             return;
           }
-          if (await ecrire(id, page, jeton, res, run, base, sortie)) set("pret", null);
+          if (await ecrire(id, page, jeton, res, run, base, sortie, MESSAGES.echecPinceau)) set("pret", null);
         }),
       );
     },

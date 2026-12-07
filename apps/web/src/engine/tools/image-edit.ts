@@ -191,13 +191,14 @@ export function createImageEdit(deps: ImageEditDeps): ImageEditSession {
     const [sx, sy] = displayToSource(el.image, ...applyMatrix(inv, wx, wy));
     return [Math.floor(sx), Math.floor(sy)];
   };
-  /** Ajoute un point au trait ; un point à moins d'un quart de rayon du précédent n'ajoute rien (aperçu et calcul). */
+  /** Ajoute un point au trait ; au pointeur, un point à moins d'un quart de rayon du précédent n'ajoute rien (aperçu et
+   *  calcul) ; au clavier, chaque pas de flèche compte. */
   const addPoint = (wx: number, wy: number): void => {
     if (stroke === null) return;
     const px = sourcePoint(wx, wy);
     if (px === null) return;
     const n = stroke.source.length;
-    if (n >= 2 && Math.hypot(px[0] - stroke.source[n - 2]!, px[1] - stroke.source[n - 1]!) < Math.max(1, radius().source / 4)) return;
+    if (!stroke.keyboard && n >= 2 && Math.hypot(px[0] - stroke.source[n - 2]!, px[1] - stroke.source[n - 1]!) < Math.max(1, radius().source / 4)) return;
     stroke.world.push(wx, wy);
     stroke.source.push(px[0], px[1]);
   };
@@ -205,7 +206,12 @@ export function createImageEdit(deps: ImageEditDeps): ImageEditSession {
   function endStroke(send: boolean): void {
     const st = stroke;
     stroke = null;
-    if (send && st !== null && brush !== null && st.source.length >= 2) brush.onTrait({ mode: brush.spec.mode, rayon: radius().source, points: st.source });
+    const el = current();
+    if (send && st !== null && brush !== null && el !== null && st.source.length >= 2) {
+      // Le trait ne peint que la partie visible (rognage) : un débord ne touche pas les pixels cachés.
+      const [cx, cy, cw, ch] = cropOf(el.image);
+      brush.onTrait({ mode: brush.spec.mode, rayon: radius().source, points: st.source, cadre: [cx, cy, cx + cw, cy + ch] });
+    }
     ctx.requestFrame?.();
   }
   /** Centre de l'image affichée, en monde : départ du curseur clavier. */

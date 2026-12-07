@@ -267,3 +267,31 @@ describe("contrôleur du détourage : correctifs de la relecture (OJ83)", () => 
     expect(d.etat()).toBe("echec");
   });
 });
+
+describe("contrôleur du détourage : tour 2 de la relecture (OJ83)", () => {
+  it("un trait sur une photo réglée cuit la cible et la base (Fill retire les réglages : rien ne doit se perdre)", async () => {
+    const S = "cd".repeat(32);
+    const w = world({ sourceAsset: S, brightness: 30 });
+    (w.deps as { assets: DetourageDeps["assets"] }).assets = { put: w.put, get: (id) => (id === S || id === A ? new Blob([new Uint8Array([1])], { type: "image/png" }) : undefined) };
+    const d = createDetourage(w.deps);
+    const q = d.peindre("img", "p", { mode: "garder", rayon: 3, points: [1, 1] }, w.run);
+    await flush();
+    expect(w.bakes).toHaveLength(2);
+    expect(w.bakes.every((b) => b.brightness === 30 && b.effects === undefined)).toBe(true);
+    const job = w.calls[0]!.job!;
+    expect(job.cible.cle).not.toBe(A);
+    expect(job.base?.cle).not.toBe(S);
+    w.calls[0]!.ok(resultat(0));
+    await q;
+  });
+  it("trait : un échec d'écriture dit le message du pinceau", async () => {
+    const w = world();
+    (w.deps as { assets: DetourageDeps["assets"] }).assets = { put: vi.fn(async () => Promise.reject(new Error("plein"))), get: (id) => (id === A ? new Blob([new Uint8Array([1])]) : undefined) };
+    const d = createDetourage(w.deps);
+    const q = d.peindre("img", "p", { mode: "retirer", rayon: 3, points: [1, 1] }, w.run);
+    await flush();
+    w.calls[0]!.ok(resultat(2));
+    await q;
+    expect(d.message()).toBe(MESSAGES.echecPinceau);
+  });
+});
