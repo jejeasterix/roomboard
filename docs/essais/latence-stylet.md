@@ -13,7 +13,8 @@ trait sur l'écran ». Cadrage et décisions : `docs/plans/oj81-latence-stylet-c
    mais rend des listes vides (possible dans WebView2, non vérifié), la prédiction de l'application prend le relais
    jusqu'au premier point prédit du navigateur.
 
-Rien ne change à l'écran : aucun texte, aucun bouton.
+À l'écran, seul le libellé du réglage « É2 prédiction » change : « auto (native bornée, sinon TS) ». Aucun texte ni bouton
+neuf.
 
 ## Mesures (VM, Chromium headless, application construite)
 
@@ -28,6 +29,10 @@ pas de l'application.
 
 ### Écriture : le début de chaque lettre
 
+Les passes de diagnostic du matin (même banc, autre charge de la VM) donnaient, avant, sur le zoomé : 36 % d'images
+> 25 ms, pose → premier dessin max 56 ms, gels de 58 à 150 ms. Ordre de grandeur constant ; les chiffres ci-dessous
+viennent d'une même paire de passes, avant puis après.
+
 | tableau | mesure | avant | après |
 |---|---|---|---|
 | vide | pose → premier dessin, p50 / max | 9,6 / 17,8 ms | 7,8 / 17,8 ms |
@@ -41,6 +46,10 @@ pas de l'application.
 | tous | pixels de la scène = scène entière | oui | oui |
 
 ### Ligne : la pointe pendant le trait
+
+Une passe de chaque côté, VM chargée : les écarts de ce tableau (sauf les images longues du zoomé) sont du même ordre
+que la variation d'une passe à l'autre. Aucun des deux changements n'agit pendant un trait quand le navigateur donne
+ses points prédits : ce tableau montre que le chemin pendant le trait était déjà court, pas un gain.
 
 « Écart pointe » : position du stylet moins pointe dessinée, au moment du dessin, en ms (écart / vitesse) ; négatif =
 la pointe dessinée est devant le stylet (points prédits).

@@ -101,6 +101,17 @@ describe("withPrediction (échelon 2 derrière le réglage)", () => {
     expect(calls.map((c) => c.predicted.length)).toEqual([1, 0, 0]);
   });
 
+  it("OJ81 : prédits natifs reçus pour le doigt : le stylet garde l'extrapolation tant qu'il n'en reçoit pas", () => {
+    const { sink, calls } = spy();
+    const g = withPrediction(sink, () => "native");
+    g.begin(1, "pen", [s(0, 0, 0)], "touch");
+    g.extend(1, [s(10, 0, 10)], [s(14, 0, 11)]);
+    g.close(1, "end");
+    g.begin(2, "pen", [s(0, 50, 20)], "pen");
+    g.extend(2, [s(10, 50, 30)], []);
+    expect(calls[1]?.predicted.length).toBe(2);
+  });
+
   it("OJ81 : souris : jamais de prédit, extrapolation comprise", () => {
     const { sink, calls } = spy();
     const g = withPrediction(sink, () => "native");

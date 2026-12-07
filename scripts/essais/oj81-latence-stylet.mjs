@@ -46,8 +46,8 @@ const VIEW = { width: 1280, height: 900 };
 /** Application servie (défaut apps/web/dist ; --dist <dossier> : un build « avant » gardé ailleurs). */
 const DIST_DIR = opt("--dist", DIST);
 
-/** Sondes de la page (avant tout script de l'application). */
-function probes() {
+/** Sondes de la page (avant tout script de l'application) ; `detail` : temps de drawImage et redessins de scène en plus. */
+function probes(detail) {
   const w = window;
   const S = (w.__oj81 = { downs: [], ups: [], scene: [], on: false, events: [], draws: [], rafs: [], loaf: [], cur: null, cross: null });
   const getContext = HTMLCanvasElement.prototype.getContext;
@@ -58,7 +58,7 @@ function probes() {
   const P = CanvasRenderingContext2D.prototype;
   const clear = P.clearRect;
   P.clearRect = function (...a) {
-    if (this.canvas.__live) S.cur = { m: null, k: 1, x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity, n: 0 };
+    if (this.canvas.__live) S.cur = { m: null, k: 1, x1: -Infinity, y0: Infinity, y1: -Infinity, n: 0 };
     return clear.apply(this, a);
   };
   const track = (ctx, x, y) => {
@@ -72,7 +72,6 @@ function probes() {
     const sx = (c.m.a * x + c.m.c * y + c.m.e) / c.k;
     const sy = (c.m.b * x + c.m.d * y + c.m.f) / c.k;
     c.n++;
-    if (sx < c.x0) c.x0 = sx;
     if (sx > c.x1) c.x1 = sx;
     if (sy < c.y0) c.y0 = sy;
     if (sy > c.y1) c.y1 = sy;
@@ -84,9 +83,9 @@ function probes() {
       return f.call(this, x, y);
     };
   }
-  const drawImage = P.drawImage;
   S.di = new Map();
-  P.drawImage = function (...a) {
+  const drawImage = P.drawImage;
+  if (detail) P.drawImage = function (...a) {
     const t = performance.now();
     const r = drawImage.apply(this, a);
     if (S.on) {
@@ -101,7 +100,7 @@ function probes() {
   };
   const fill = P.fill;
   P.fill = function (...a) {
-    if (!this.canvas.__live && S.on && this.canvas.isConnected) {
+    if (detail && !this.canvas.__live && S.on && this.canvas.isConnected) {
       const now = performance.now();
       const last = S.scene[S.scene.length - 1];
       if (!last || now - last.t > 4) S.scene.push({ t: now, n: 1 });
@@ -110,7 +109,7 @@ function probes() {
     const r = fill.apply(this, a);
     if (this.canvas.__live && S.on && S.cur && S.cur.n > 2) {
       const c = S.cur;
-      S.draws.push({ t: performance.now(), x1: c.x1, x0: c.x0, y0: c.y0, y1: c.y1 });
+      S.draws.push({ t: performance.now(), x1: c.x1, y0: c.y0, y1: c.y1 });
     }
     return r;
   };
@@ -146,13 +145,14 @@ function probes() {
   try {
     new PerformanceObserver((l) => {
       if (!S.on) return;
-      for (const e of l.getEntries()) S.loaf.push({ t: e.startTime, d: e.duration, block: e.blockingDuration ?? 0 });
+      for (const e of l.getEntries()) S.loaf.push({ t: e.startTime, d: e.duration });
     }).observe({ type: "long-animation-frame", buffered: false });
   } catch {
     // long-animation-frame absent : aucune image longue relevée
   }
 }
 
+/** Quantile au rang le plus proche (`p` de 0 à 1 ; 1 = maximum) ; null sans valeur. */
 const q = (xs, p) => {
   if (xs.length === 0) return null;
   const s = [...xs].sort((a, b) => a - b);
@@ -211,6 +211,13 @@ function analyse(raw) {
     held.push(d.t - events[i].t);
   }
   return { v: v * 1000, delays, gaps, gapsMs, held, draws: draws.filter((d) => steady(d.t)).length, samples: events.length, hz: (events.length - 1) / ((t1 - t0) / 1000) };
+}
+
+/** Capture 2x de la zone `clip` (px CSS) dans `SHOTS/<nom>.png`. */
+async function shoot(cdp, clip, name) {
+  const { data } = await cdp.send("Page.captureScreenshot", { format: "png", fromSurface: true, clip: { ...clip, scale: 2 } });
+  mkdirSync(SHOTS, { recursive: true });
+  writeFileSync(join(SHOTS, `${name}.png`), Buffer.from(data, "base64"));
 }
 
 async function wait(ms) {
@@ -301,12 +308,8 @@ async function measureWriting(page, cdp, name) {
     const col = i % 8;
     const row = Math.floor(i / 8);
     // Capture : début de la 10e lettre (le relâché de la 9e vient d'écrire son trait).
-    const shoot = SHOTS && i === 9 ? async () => {
-      const { data } = await cdp.send("Page.captureScreenshot", { format: "png", fromSurface: true, clip: { x: 200, y: 660, width: 1040, height: 130, scale: 2 } });
-      mkdirSync(SHOTS, { recursive: true });
-      writeFileSync(join(SHOTS, `${name}-ecriture.png`), Buffer.from(data, "base64"));
-    } : undefined;
-    await penStroke(cdp, box, { x0: 260 + col * 115, y: 700 + row * 50, len: LEN, speed: W_SPEED, hz: HZ, onMid: shoot, midAt: 0.35 });
+    const onMid = SHOTS && i === 9 ? () => shoot(cdp, { x: 200, y: 660, width: 1040, height: 130 }, `${name}-ecriture`) : undefined;
+    await penStroke(cdp, box, { x0: 260 + col * 115, y: 700 + row * 50, len: LEN, speed: W_SPEED, hz: HZ, onMid, midAt: 0.35 });
     await wait(GAP);
   }
   await frames(page);
@@ -342,7 +345,7 @@ async function measureWriting(page, cdp, name) {
   const hash = () => page.$eval("#scene", (c) => {
     const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
     let h = 2166136261;
-    for (let i = 0; i < d.length; i += 7) h = Math.imul(h ^ d[i], 16777619);
+    for (let i = 0; i < d.length; i++) h = Math.imul(h ^ d[i], 16777619);
     return h >>> 0;
   });
   const before = await hash();
@@ -358,15 +361,15 @@ async function measureWriting(page, cdp, name) {
     mode: "ecriture",
     pixels_identiques_scene_entiere: before === after,
     traits: raw.downs.length,
-    retard_evenement_dessin_ms: { p50: r1(q(all, 0.5)), p95: r1(q(all, 0.95)), max: r1(all.length ? Math.max(...all) : null), n: all.length },
-    retard_100_premieres_ms: { p50: r1(q(head, 0.5)), p95: r1(q(head, 0.95)), max: r1(head.length ? Math.max(...head) : null), n: head.length },
-    pose_premier_dessin_ms: { p50: r1(q(firsts, 0.5)), p95: r1(q(firsts, 0.95)), max: r1(firsts.length ? Math.max(...firsts) : null) },
+    retard_evenement_dessin_ms: { p50: r1(q(all, 0.5)), p95: r1(q(all, 0.95)), max: r1(q(all, 1)), n: all.length },
+    retard_100_premieres_ms: { p50: r1(q(head, 0.5)), p95: r1(q(head, 0.95)), max: r1(q(head, 1)), n: head.length },
+    pose_premier_dessin_ms: { p50: r1(q(firsts, 0.5)), p95: r1(q(firsts, 0.95)), max: r1(q(firsts, 1)) },
     images: {
       intervalle_p95: r1(q(intervals, 0.95)),
-      intervalle_max: r1(intervals.length ? Math.max(...intervals) : null),
+      intervalle_max: r1(q(intervals, 1)),
       part_sup_25ms: r1((intervals.filter((d) => d > 25).length / Math.max(1, intervals.length)) * 100),
       longues: raw.loaf.length,
-      longue_max_ms: r1(raw.loaf.length ? Math.max(...raw.loaf.map((l) => l.d)) : null),
+      longue_max_ms: r1(q(raw.loaf.map((l) => l.d), 1)),
     },
   };
 }
@@ -374,7 +377,6 @@ async function measureWriting(page, cdp, name) {
 async function measureBoard(page, cdp, name, prof) {
   const box = await stageBox(page, 600);
   const results = [];
-  let cpu = null;
   await prof.start();
   for (let s = 0; s < STROKES; s++) {
     const y = 140 + s * 110;
@@ -387,12 +389,8 @@ async function measureBoard(page, cdp, name, prof) {
       S.scene = [];
       S.on = true;
     });
-    const shoot = SHOTS && s === 1 ? async () => {
-      const { data } = await cdp.send("Page.captureScreenshot", { format: "png", fromSurface: true, clip: { x: 100, y: y - 60, width: 1140, height: 120, scale: 2 } });
-      mkdirSync(SHOTS, { recursive: true });
-      writeFileSync(join(SHOTS, `${name}.png`), Buffer.from(data, "base64"));
-    } : undefined;
-    await penStroke(cdp, box, { x0: 160, y, len: 1000, speed: SPEED, hz: HZ, onMid: shoot });
+    const onMid = SHOTS && s === 1 ? () => shoot(cdp, { x: 100, y: y - 60, width: 1140, height: 120 }, name) : undefined;
+    await penStroke(cdp, box, { x0: 160, y, len: 1000, speed: SPEED, hz: HZ, onMid });
     await frames(page);
     const raw = await page.evaluate(() => {
       const S = window.__oj81;
@@ -406,7 +404,7 @@ async function measureBoard(page, cdp, name, prof) {
     if (process.env.OJ81_DETAIL) console.log(name, s, "images > 25 ms (début relatif au 1er échantillon, durée) :", JSON.stringify(longs), "loaf :", JSON.stringify(raw.loaf.map((l) => ({ at: Math.round(l.t - t0), d: Math.round(l.d) }))), "scène :", JSON.stringify(raw.scene.map((c) => ({ at: Math.round(c.t - t0), n: c.n }))));
     results.push({ ...a, intervals, loaf: raw.loaf });
   }
-  cpu = await prof.stop();
+  const cpu = await prof.stop();
   const all = (k) => results.flatMap((r) => r[k]);
   const intervals = all("intervals");
   const loaf = all("loaf");
@@ -423,12 +421,12 @@ async function measureBoard(page, cdp, name, prof) {
       dessins: results.reduce((n, r) => n + r.draws, 0),
       intervalle_p50: r1(q(intervals, 0.5)),
       intervalle_p95: r1(q(intervals, 0.95)),
-      intervalle_max: r1(intervals.length ? Math.max(...intervals) : null),
+      intervalle_max: r1(q(intervals, 1)),
       part_sup_25ms: r1((intervals.filter((d) => d > 25).length / Math.max(1, intervals.length)) * 100),
       longues: loaf.length,
-      longue_max_ms: r1(loaf.length ? Math.max(...loaf.map((l) => l.d)) : null),
+      longue_max_ms: r1(q(loaf.map((l) => l.d), 1)),
     },
-    cpu_ms: cpu === null ? null : { wasm_par_trait: r1(cpu.wasm / results.length), wasm_par_image: r1(cpu.wasm / Math.max(1, results.reduce((n, r) => n + r.draws, 0))), js_par_trait: r1(cpu.js / results.length), parts: cpu.parts },
+    cpu_ms: { wasm_par_trait: r1(cpu.wasm / results.length), wasm_par_image: r1(cpu.wasm / Math.max(1, results.reduce((n, r) => n + r.draws, 0))), js_par_trait: r1(cpu.js / results.length), parts: cpu.parts },
   };
 }
 
@@ -479,7 +477,7 @@ async function main() {
       const page = await ctx.newPage();
       const errors = [];
       page.on("pageerror", (e) => errors.push(String(e)));
-      await ctx.addInitScript(probes);
+      await ctx.addInitScript(probes, Boolean(process.env.OJ81_DETAIL));
       if (NO_PREDICTED) await ctx.addInitScript(() => { PointerEvent.prototype.getPredictedEvents = () => []; });
       await foldOptions(page);
       const cdp = await ctx.newCDPSession(page);

@@ -16,7 +16,8 @@ d'interaction, sans toucher au code). Chiffres complets : `docs/essais/latence-s
   pointe est 5 ms derrière le stylet sans prédiction, et 15 à 20 ms **devant** avec les prédits natifs. Le cœur Wasm
   coûte 0,2 ms par image. Rien à gagner sur le lissage (streamline 0,3 : un tiers d'échantillon de retard).
 - Au relâché d'un trait, la scène entière est repeinte (fond, fond PDF, photo, tous les traits). Tableau chargé : gel
-  de 58 à 97 ms ; zoomé : jusqu'à 150 ms. En écriture (traits courts enchaînés), ce gel tombe sur le début du trait
+  de 58 à 97 ms ; zoomé : jusqu'à 150 ms (passes de diagnostic ; la paire de passes avant/après de l'essai donne le
+  même ordre de grandeur). En écriture (traits courts enchaînés), ce gel tombe sur le début du trait
   suivant : tableau zoomé, pose → premier dessin 30 ms (p50), 56 ms (max), 36 % des images au-delà de 25 ms.
   Le coût est sur la scène : 675 `drawImage` (photo, tuiles PDF) pour 24 relâchés, 1 434 ms.
 
@@ -32,8 +33,9 @@ d'interaction, sans toucher au code). Chiffres complets : `docs/essais/latence-s
 - **D2 (hypothèse WebView2, garde)** : la prédiction « auto » choisissait les prédits natifs dès que la méthode
   `getPredictedEvents` existe. Si WebView2 la fournit mais rend des listes vides, le trait n'a aucune avance. Désormais,
   tant qu'aucun prédit natif n'est arrivé, la prédiction linéaire (celle de WebKit, bornée à 48 px) prend le relais ; dès
-  le premier prédit natif, natifs seulement. Coût nul là où les natifs arrivent (Chromium : premier échantillons d'un
-  premier trait seulement). Pas de nouvel échelon allumé : c'est l'intention écrite de « auto » (settings.ts).
+  le premier prédit natif, natifs seulement. Suivi par type de pointeur (stylet, doigt) : des prédits reçus au doigt ne coupent pas le
+  relais du stylet. Coût nul là où les natifs arrivent (Chromium : premiers échantillons d'un premier trait
+  seulement). Le libellé du réglage le dit : « auto (native bornée, sinon TS) ». Pas de nouvel échelon allumé : c'est l'intention écrite de « auto » (settings.ts).
 - **D3 (écarté, mesuré)** : dessiner dans le gestionnaire d'événement (`pointerrawupdate`) plutôt qu'à l'image. Au
   dessin, le dernier échantillon n'a que 3 ms (p50) ; gain ≤ 3 ms dans la page, au prix de 4 calculs de contour et 4
   remplissages par image à 240 Hz, et sans prédits natifs (Chromium n'en donne pas sous `pointerrawupdate`).

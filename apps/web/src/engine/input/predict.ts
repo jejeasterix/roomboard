@@ -136,7 +136,7 @@ export function guardNative(
  * Décore un GestureSink : `source()` est lue à chaque `extend` (réglage à chaud) ; le type de pointeur vient de `begin`
  * (souris : aucun prédit, quelle que soit la source). OJ81 : `native` extrapole tant que le navigateur n'a donné aucun
  * prédit natif depuis la création (méthode `getPredictedEvents` présente mais listes vides : pointe sans aucune avance) ;
- * dès le premier prédit natif reçu, natifs seulement.
+ * dès le premier prédit natif reçu pour ce type de pointeur (stylet, doigt), natifs seulement pour lui.
  */
 export function withPrediction(
   sink: GestureSink,
@@ -144,8 +144,9 @@ export function withPrediction(
   o: PredictOptions = DEFAULT_PREDICT,
 ): GestureSink {
   const histories = new Map<number, InputSample[]>();
-  const mice = new Set<number>();
-  let nativeSeen = false;
+  /** OJ81 : types de pointeur pour lesquels le navigateur a déjà donné des prédits natifs. */
+  const nativeSeen = new Set<string>();
+  const types = new Map<number, string>();
   const remember = (pointerId: number, samples: readonly InputSample[]): InputSample[] => {
     const h = histories.get(pointerId) ?? [];
     for (const smp of samples) {
@@ -158,8 +159,7 @@ export function withPrediction(
   return {
     begin(pointerId, tool, samples, pointerType) {
       histories.delete(pointerId);
-      if (pointerType === "mouse") mice.add(pointerId);
-      else mice.delete(pointerId);
+      types.set(pointerId, pointerType ?? "");
       remember(pointerId, samples);
       sink.begin(pointerId, tool, samples, pointerType);
     },
@@ -167,16 +167,17 @@ export function withPrediction(
       const h = remember(pointerId, samples);
       const src = source();
       let ahead: readonly InputSample[] = [];
-      if (samples.length > 0 && !mice.has(pointerId)) {
-        if (predicted.length > 0) nativeSeen = true;
-        if (src === "linear" || (src === "native" && !nativeSeen)) ahead = predictLinear(h, o);
+      const type = types.get(pointerId) ?? "";
+      if (samples.length > 0 && type !== "mouse") {
+        if (predicted.length > 0) nativeSeen.add(type);
+        if (src === "linear" || (src === "native" && !nativeSeen.has(type))) ahead = predictLinear(h, o);
         else if (src === "native") ahead = guardNative(h, predicted, o.windowMs);
       }
       sink.extend(pointerId, samples, ahead);
     },
     close(pointerId, how) {
       histories.delete(pointerId);
-      mice.delete(pointerId);
+      types.delete(pointerId);
       sink.close(pointerId, how);
     },
     resize(pointerId, radiusPx) {

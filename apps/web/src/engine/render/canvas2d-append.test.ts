@@ -140,4 +140,53 @@ describe("Canvas2DRenderer — trait ajouté peint seul (OJ81)", () => {
     r.drawScene(page("a", "b"), IDENTITY, new Set());
     expect(full(scene.log)).toBe(true);
   });
+
+  it.each([
+    ["un élément y était masqué", (c: ReturnType<typeof make>) => draw(c, page("a"), cam, new Set(["a"]))],
+    ["un habillage d'édition y était peint", (c: ReturnType<typeof make>) => draw(c, page("a"), cam, new Set(), { ...EMPTY_OVERLAY, band: { x0: 0, y0: 0, x1: 5, y1: 5 } })],
+  ])("scène entière quand, dans la scène de base, %s", (_why, base) => {
+    const c = make({ a: stroke("a"), b: stroke("b") });
+    base(c);
+    c.r.invalidate(added("b"));
+    expect(full(draw(c, page("a", "b")))).toBe(true);
+  });
+
+  it("scène entière quand la scène de base porte un badge (élément lié ou copiable)", () => {
+    for (const look of [{ link: "https://exemple.fr" }, { dragCopy: true }]) {
+      const c = make({ a: stroke("a", { look } as Partial<ElementView>), b: stroke("b") });
+      draw(c, page("a"));
+      c.r.invalidate(added("b"));
+      expect(full(draw(c, page("a", "b")))).toBe(true);
+    }
+  });
+
+  it("scène entière quand le trait neuf est copiable (badge peint au-dessus de tout)", () => {
+    const c = make({ a: stroke("a"), b: stroke("b", { look: { dragCopy: true } } as Partial<ElementView>) });
+    draw(c, page("a"));
+    c.r.invalidate(added("b"));
+    expect(full(draw(c, page("a", "b")))).toBe(true);
+  });
+
+  it("scène entière interrompue : le trait suivant ne se peint pas sur une toile à moitié peinte", () => {
+    const views: Record<string, ElementView> = { a: stroke("a"), b: stroke("b") };
+    let fail = false;
+    const scene = new FakeCtx();
+    const src: SceneSource = {
+      element: (id) => {
+        if (fail) throw new Error("lecture impossible");
+        return views[id] ?? null;
+      },
+      outline: () => square,
+    };
+    const r = new Canvas2DRenderer(asCtx(scene), null, src, { makePath: fakePath });
+    r.resize(200, 100, 2);
+    r.drawScene(page("a"), cam, new Set());
+    fail = true;
+    expect(() => r.drawScene(page("a"), cam, new Set())).toThrow();
+    fail = false;
+    r.invalidate(added("b"));
+    scene.log.length = 0;
+    r.drawScene(page("a", "b"), cam, new Set());
+    expect(full(scene.log)).toBe(true);
+  });
 });
