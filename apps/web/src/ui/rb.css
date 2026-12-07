@@ -1013,6 +1013,28 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-calculator .rb-calculator-place:not(:disabled):hover { background: var(--rf-violet-700); }
 .rb-calculator .rb-calculator-place:focus-visible { outline: 2px solid var(--rf-navy-500); outline-offset: 2px; }
 .rb-calculator .rb-calculator-place:disabled { background: var(--rf-gray-50); color: var(--rf-gray-500); cursor: default; }
+/* OK16 (M15) : panneau « Courbes », même îlot que la calculatrice ; cibles de 48 px, traits de la charte. */
+.rb-curves { position: absolute; z-index: 5; inset-block-start: 16px; inset-inline-end: 16px; inline-size: 320px; display: flex; flex-direction: column; gap: 8px; padding: 8px; background: var(--rf-white); border-radius: var(--rf-radius-xl); box-shadow: 0 0 0 1px var(--rf-gray-300), var(--rf-shadow-hover); }
+.rb-curves button { border: none; border-radius: var(--rf-radius-lg); background: transparent; color: var(--rf-navy-500); font: inherit; cursor: pointer; }
+.rb-curves button:focus-visible { outline: 2px solid var(--rf-violet-600); outline-offset: -2px; }
+.rb-curves-head { display: flex; align-items: center; gap: 4px; }
+.rb-curves-title { flex: 1; padding: 0 var(--rb-pad); font-size: 16px; font-weight: 600; color: var(--rf-gray-800); }
+.rb-curves-close { min-inline-size: var(--rb-btn-m); min-block-size: var(--rb-btn-m); }
+.rb-curves-field { display: flex; align-items: center; gap: 8px; padding: 0 8px; min-block-size: var(--rb-btn-m); border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-lg); font-size: 18px; color: var(--rf-gray-800); }
+.rb-curves-field:focus-within { border-color: var(--rf-violet-600); }
+.rb-curves-field input { flex: 1; min-inline-size: 0; min-block-size: 44px; border: none; outline: none; font: inherit; color: inherit; background: transparent; }
+.rb-curves-keys { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+.rb-curves [data-curve-key] { min-block-size: var(--rb-btn-m); font-size: 20px; background: var(--rf-gray-100); }
+.rb-curves .rb-curves-trace { min-block-size: var(--rb-btn-m); padding: 0 var(--rb-pad); background: var(--rf-violet-600); color: var(--rf-white); font-weight: 600; }
+.rb-curves .rb-curves-trace:hover { background: var(--rf-violet-700); }
+.rb-curves-message { min-block-size: 1em; font-size: 14px; color: var(--rf-danger-text, #C0392B); }
+.rb-curves-message:empty { display: none; }
+.rb-curves-list { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.rb-curves-list li { display: flex; align-items: center; gap: 4px; }
+.rb-curves-list li[data-hidden] .rb-curves-name { color: var(--rf-text-muted-aa, #6B7280); }
+.rb-curves-list li > button { min-inline-size: var(--rb-btn-m); min-block-size: var(--rb-btn-m); }
+.rb-curves .rb-curves-name { flex: 1; display: flex; align-items: center; gap: 8px; padding: 0 8px; text-align: start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rf-gray-800); }
+.rb-curves-dot { flex: none; inline-size: 12px; block-size: 12px; border-radius: 50%; }
 
 /* OH13 (#3, #26) : ombre du projecteur (sans appui), zone éclairée (glisser dedans), poignée ronde, barre (forme, Ombre, Ranger). */
 .rb-cover-shade { position: absolute; inset: 0 auto auto 0; z-index: 1; pointer-events: none; }
