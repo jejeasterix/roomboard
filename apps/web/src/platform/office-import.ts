@@ -49,9 +49,9 @@ const extensionOf = (name: string): string | undefined => OFFICE_EXTENSIONS.find
 
 export const isOfficeName = (name: string): boolean => extensionOf(name) !== undefined;
 
-/** OH69 (D8) : documents Word (avis des polices remplacées). OI75 : tout fichier Office converti se lit désormais en
+/** OH69 (D8) : documents Word (avis des polices remplacées). OK17 : `.rtf` n'y est pas — l'avis lit le `.docx` comme un ZIP, ce que le RTF n'est pas. OI75 : tout fichier Office converti se lit désormais en
  *  éléments modifiables (`isOfficeConverted`, open-export.ts). */
-export const WORD_EXTENSIONS: readonly string[] = Object.freeze([".docx", ".doc", ".odt", ".rtf"]);
+export const WORD_EXTENSIONS: readonly string[] = Object.freeze([".docx", ".doc", ".odt"]);
 
 /** OH69 (D8) : extension Word, casse ignorée. Le nom seul ne fait pas un Word : `isWordConverted` (open-export.ts) exige
  *  aussi l'original (un PDF nommé `x.docx` reste un PDF). */

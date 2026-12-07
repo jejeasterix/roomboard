@@ -122,7 +122,7 @@ impl Originals {
         self.files.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// Écrit `<racine>/<id>/<nom assaini>` (O20) : nom sûr, extension Office, en-tête ZIP ou CFB, 100 Mio au plus ;
+    /// Écrit `<racine>/<id>/<nom assaini>` (O20) : nom sûr, extension Office, en-tête ZIP, CFB ou `{\rtf`, 100 Mio au plus ;
     /// racine privée ; marque Internet sous Windows (mode protégé d'Office, HO1-7). Rend l'id et le chemin.
     pub fn write(&self, name: &str, bytes: &[u8]) -> Result<(String, PathBuf), ConvertError> {
         let safe = safe_name(name).ok_or(ConvertError::NotOffice)?;

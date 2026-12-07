@@ -183,7 +183,7 @@ Arrêt : fenêtre fermée par son ✕, puis `broadwayd` arrêté par son PID. Wr
 <!-- /coque -->
 
 <!-- ok17 -->
-## OK17 : lot RTF (sha cf0dfa68, 2026-12-07, coque simulée, vrai LibreOffice, `--libreoffice --captures`)
+## OK17 : lot RTF (base cf0dfa68 + OK17, mesure sur l'arbre de travail du commit de6d9a4f, 2026-12-07, coque simulée, vrai LibreOffice, `--libreoffice --captures`)
 
 Le `.rtf` entre par la voie de `.docx`, `.doc` et `.odt` : conversion en PDF par LibreOffice (ou Word par COM sous Windows), puis lecture modifiable. Aucun lecteur nouveau, aucune dépendance. Corpus : `word.fodt` d'OH69 converti en `word.rtf` par `soffice --convert-to rtf` (titres, gras, couleurs, liste numérotée, image). Fichier écrit par Word : `~/.cache/tmp/OK17-annexe/word.rtf` n'a pas été déposé, donc non mesuré (reste).
 

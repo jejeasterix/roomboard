@@ -41,11 +41,11 @@ describe("office-import (C16)", () => {
     expect([...OFFICE_EXTENSIONS].sort()).toEqual([".doc", ".docx", ".odp", ".ods", ".odt", ".ppt", ".pptx", ".rtf", ".xls", ".xlsm", ".xlsx"]);
   });
 
-  it("OH69 (D8), OK17 : WORD_EXTENSIONS, isWordName : .docx, .doc, .odt, .rtf seulement, casse ignorée", () => {
-    expect([...WORD_EXTENSIONS]).toEqual([".docx", ".doc", ".odt", ".rtf"]);
+  it("OH69 (D8), OK17 : WORD_EXTENSIONS, isWordName : .docx, .doc, .odt seulement (le RTF n'a pas de polices lisibles comme un ZIP), casse ignorée", () => {
+    expect([...WORD_EXTENSIONS]).toEqual([".docx", ".doc", ".odt"]);
     expect(Object.isFrozen(WORD_EXTENSIONS)).toBe(true);
-    expect(["cours.docx", "COURS.DOCX", "Cours 3.Doc", "a.odt", "Note.RTF"].map(isWordName)).toEqual([true, true, true, true, true]);
-    expect(["diapos.pptx", "notes.xlsx", "x.ods", "y.odp", "z.ppt", "w.xls", "cours.pdf", "docx", "cours.docx.pdf"].map(isWordName)).toEqual([false, false, false, false, false, false, false, false, false]);
+    expect(["cours.docx", "COURS.DOCX", "Cours 3.Doc", "a.odt"].map(isWordName)).toEqual([true, true, true, true]);
+    expect(["diapos.pptx", "notes.xlsx", "x.ods", "y.odp", "z.ppt", "w.xls", "cours.pdf", "docx", "cours.docx.pdf", "Note.RTF"].map(isWordName)).toEqual([false, false, false, false, false, false, false, false, false, false]);
   });
 
   it("isOfficeFile : extension ET en-tête, casse ignorée (O2, Review Focus 1)", () => {
