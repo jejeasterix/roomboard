@@ -14,6 +14,7 @@ import { GAP } from "../ui/island-place";
 import { BAR_ISLAND, watchIslands } from "./island-watch";
 import { createPageScrollbar } from "./page-scrollbar";
 import { createEngine, type Engine, type EngineState } from "../engine/engine";
+import { createChartLinks } from "../charts/chart-links";
 import { createWebIndex, type WebIndex } from "../web/web-index";
 import { isActivityOrWebAssetName } from "../activities/asset-names";
 import { activityEntry } from "../activities/activity-entry";
@@ -499,9 +500,12 @@ async function buildBoardSession(
   undo.push(() => choice.release());
   const webIndex = createWebIndex({ blob: (id) => assets.get(id), secret: sharedSecret, activity: (png) => activityEntry(png, sharedModelCode()) });
   let playRef: (id: string) => boolean = () => false;
+  // OK16 (M16) : diagrammes liés aux tableaux, lus à chaque page montrée ; le moteur les refait dans le lot qui change le tableau.
+  const charts = createChartLinks({ doc, assets });
   const engine = createEngine({
     doc,
     web: webIndex,
+    charts,
     play: (id) => playRef(id),
     ...(shared.pageMode === undefined ? {} : { pageMode: shared.pageMode }),
     renderer: choice.renderer,
@@ -1621,6 +1625,15 @@ async function buildBoardSession(
   let scrollShown = "";
   mark(engine.state());
   undo.push(engine.onState(mark));
+  let chartsPage = "";
+  const preloadCharts = (s: { readonly page: string; readonly version: number }): void => {
+    const key = `${s.page}|${s.version}`;
+    if (key === chartsPage) return;
+    chartsPage = key;
+    charts.preload(s.page);
+  };
+  preloadCharts(engine.state());
+  undo.push(engine.onState(preloadCharts));
   remark = () => mark(engine.state());
   const markEchelons = (): void => {
     stage.dataset["echelons"] = echelonsTag(effective());

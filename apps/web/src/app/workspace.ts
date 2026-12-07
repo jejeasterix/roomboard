@@ -1273,6 +1273,10 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
         },
         duplicate: () => void engine.duplicateSelection(),
         delete: () => void engine.deleteSelection(),
+        // OK16 (M16) : diagramme du tableau choisi, puis son type.
+        chart: () => void engine.makeChart(),
+        "chart-bars": () => void engine.setChartType("barres"),
+        "chart-pie": () => void engine.setChartType("camembert"),
       };
       actions[a]();
     },

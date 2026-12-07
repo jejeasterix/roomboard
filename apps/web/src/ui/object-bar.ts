@@ -17,6 +17,8 @@ export interface ObjectAction {
 }
 const a = (id: ObjectActionId, label: string, icon: string, shortcut: string | null, more = false): ObjectAction => Object.freeze({ id, label, icon, shortcut, more });
 export const OBJECT_ACTIONS: readonly ObjectAction[] = Object.freeze([
+  // OK16 (M16) : en tête pour un tableau choisi seul : Maj+F10 (ou Menu) puis Entrée pose le diagramme.
+  a("chart", "Diagramme", "chart-column-big", null),
   a("duplicate", "Dupliquer", "copy-plus", "duplicate"),
   a("copy", "Copier", "copy", "copy"),
   a("paste", "Coller", "clipboard-paste", "paste"),
@@ -36,6 +38,9 @@ export const OBJECT_ACTIONS: readonly ObjectAction[] = Object.freeze([
   a("edit-block", "Modifier", "code-xml", null),
   // OI82 : modifier une activité connue (la barre ne change que par ces données).
   a("edit-activity", "Modifier l'activité", "pen-line", null),
+  // OK16 (M16) : type du diagramme choisi seul, pressé selon le type.
+  a("chart-bars", "Barres", "chart-column-big", null),
+  a("chart-pie", "Camembert", "chart-pie", null),
   a("mirror", "Symétrique", "flip-horizontal", null),
   a("hide", "Cacher", "eye-off", null),
   // OH48 (#14) : cases ombrées d'un tableau seul choisi (table de multiplication ou tout tableau ombré).
@@ -72,6 +77,9 @@ const SHOWN: Readonly<Record<ObjectActionId, (v: ToolbarView) => boolean>> = {
   "frame-unwrap": (v) => some(v) && v.inFrame === true,
   "frame-rename": (v) => some(v) && v.frameSelected === true,
   "frame-present": (v) => some(v) && v.frameSelected === true,
+  chart: (v) => some(v) && !!v.selectionTable,
+  "chart-bars": (v) => some(v) && !!v.selectionChart,
+  "chart-pie": (v) => some(v) && !!v.selectionChart,
   image: (v) => some(v) && !!v.selectionImage && (v.selectionWeb ?? null) === null,
   // Élément web : le moteur met déjà `selectionImage` à null (engine.test.ts, « selectionWeb rempli et selectionImage nul »).
   "recognize-text": (v) => some(v) && !!v.selectionImage,
@@ -112,6 +120,8 @@ export interface ObjectActionLook {
 }
 const LOOK: Readonly<Partial<Record<ObjectActionId, (a: ObjectAction, v: ToolbarView) => ObjectActionLook>>> = {
   mirror: (a, v) => ({ label: a.label, icon: a.icon, pressed: v.mirroring === true }),
+  "chart-bars": (a, v) => ({ label: a.label, icon: a.icon, pressed: v.selectionChart?.type === "barres" }),
+  "chart-pie": (a, v) => ({ label: a.label, icon: a.icon, pressed: v.selectionChart?.type === "camembert" }),
   "group-blocks": (a, v) => ({ label: v.blocksGroup === "hundred" ? "Faire une centaine" : a.label, icon: a.icon, pressed: null }),
   angles: (a, v) => ({ label: a.label, icon: a.icon, pressed: v.anglesShown === true }),
   "rotation-center": (a, v) => ({ label: a.label, icon: a.icon, pressed: v.centering === true }),
@@ -125,6 +135,9 @@ export function objectActionLook(a: ObjectAction, v: ToolbarView): ObjectActionL
 
 type Host = Pick<ToolbarHost, "selection" | "runAction" | "imagePanel" | "recognizeText" | "toggleSourceCover">;
 const PLAY: Readonly<Record<ObjectActionId, (h: Host) => void>> = {
+  chart: (h) => h.selection("chart"),
+  "chart-bars": (h) => h.selection("chart-bars"),
+  "chart-pie": (h) => h.selection("chart-pie"),
   duplicate: (h) => h.selection("duplicate"),
   copy: (h) => h.selection("copy"),
   paste: (h) => h.selection("paste"),

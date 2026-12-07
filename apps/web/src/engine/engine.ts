@@ -17,7 +17,7 @@ import { mirrorPlan, planRotateAbout, splitCellGuests, type ArrangeHow, type Arr
 import { cornersOf, vertexAngles, type AngleMark } from "./tools/angles";
 import { hasAxisLines, mirrorMembers } from "./tools/mirror";
 import { stepTarget, wholeUnits } from "../app/layer-list";
-import { noteKey, arrangeKey, rotateKey, cellKey, nudgeKey, toolKey, editAction, enterAction, inEditable, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, navKey, objectKey, orderKey, pageKey, scrollKey, tableKey, toShapeKey, type KeyLike, type LinkDir } from "./input/keys";
+import { objectMenuKey, noteKey, arrangeKey, rotateKey, cellKey, nudgeKey, toolKey, editAction, enterAction, inEditable, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, navKey, objectKey, orderKey, pageKey, scrollKey, tableKey, toShapeKey, type KeyLike, type LinkDir } from "./input/keys";
 import { DEFAULT_ITEM_STYLE, mergeItemStyle, type ItemStyle } from "./item-style";
 import { elbowedOf, LINE_HEIGHT_NEUTRAL, opacityOf, type LookPatch } from "../core/look";
 import { penLook } from "./tools/pen";
@@ -52,6 +52,8 @@ import { a4FitSize, a4Size, addFrame, carriedIds, frameAt, frameAwareBounds, fra
 import { NO_LIVE, type FillTool, type FrameTool, type GestureTool, type LeaveReason, type LivePart, type MathsTool, type NoteTool, type PointTool, type PolygonTool, type SelectionTool, type SolidsTool, type TableTool, type ToolContext, type TraceTool } from "./tools/tool";
 import { latticeOf, near, step as gridStep, type Dir, type Lattice, type Pt } from "./tools/grid-walk";
 import { magnetOn, magnetPoint } from "./tools/magnet";
+import type { ChartLinks } from "../charts/chart-links";
+import { CHART_ASSET_NAME, type ChartType } from "../charts/chart-file";
 
 /** OG73 (D26) : genres que « Cacher » ne prend pas (tableau, média, objet 3D). */
 const UNHIDEABLE: ReadonlySet<string> = new Set(["table", "media", "model3d"]);
@@ -85,6 +87,9 @@ export interface EngineState {
   readonly selectionImage?: string | null;
   /** OI69 : la sélection seule est un élément web (page ou bloc de code) ; `trusted` : marque vérifiée. Facultatif comme `selectionImage`. */
   readonly selectionWeb?: SelectionWeb | null;
+  /** OK16 (M16) : tableau choisi seul (« Diagramme ») ; diagramme choisi seul (« Barres », « Camembert »). Facultatifs comme `selectionImage`. */
+  readonly selectionTable?: string | null;
+  readonly selectionChart?: { readonly id: string; readonly type: ChartType } | null;
   /** Cellule active de l'outil Tableau (C10a) : rangs et taille du tableau ; null sans cellule active. */
   readonly tableCell: TableCellState | null;
   /** C10b (F29) : zones fusionnées et cellules ombrées de tous les tableaux de la page montrée, quel que soit l'outil. */
@@ -245,6 +250,8 @@ export interface EngineDeps {
   readonly openLink?: (url: string) => void;
   /** OI69 : index des éléments web du document ; absent : aucune image n'est reconnue comme élément web. */
   readonly web?: Pick<WebIndex, "peek" | "load" | "onChange">;
+  /** OK16 (M16, DA-2) : diagrammes liés aux tableaux ; absent : aucun diagramme ne suit son tableau. */
+  readonly charts?: ChartLinks;
   /** OI82 (D19) : Entrée sur une activité seule choisie la joue ; vrai : touche prise, faux : comportement d'avant. */
   readonly play?: (id: string) => boolean;
   /** OH12 (#23) : le stylo peut s'effacer seul ; absent = faux (annotation du bureau : l'encre dure toujours). */
@@ -357,6 +364,10 @@ export interface Engine {
   runAll(cmds: readonly (Command | ((created: readonly string[]) => Command))[]): Change | null;
   /** Lot 2 (calques) : outil Sélection, sélection = `ids` de la page montrée (les inconnus sont ignorés) ; [] la vide. */
   select(ids: readonly string[]): void;
+  /** OK16 (M16) : diagramme en barres posé à droite du tableau choisi seul, puis choisi ; une étape ; faux sans tableau seul. */
+  makeChart(): boolean;
+  /** OK16 (M16) : le diagramme choisi seul change de type, même place, une étape ; faux sans effet. */
+  setChartType(type: ChartType): boolean;
   /** Lot 2 : bloc `ids` au rang `to` de la pile (0 = arrière-plan) ; une étape ; faux si refusé ou sans effet. */
   restack(ids: readonly string[], to: number): boolean;
   /** Lot 2 : la sélection (groupes entiers) au premier plan ; faux sans sélection ou déjà en haut. */
@@ -1127,12 +1138,36 @@ export function createEngine(deps: EngineDeps): Engine {
     return { id, type: entry.content.type, trusted: entry.trusted };
   }
 
+  /** OK16 : image dont l'asset s'appelle `diagramme.png` (lu ou pas encore) : jamais « Image » ni pixels remplis. */
+  const isChartAsset = (asset: string): boolean => doc.asset(asset)?.name === CHART_ASSET_NAME;
+  function chartImage(id: string): boolean {
+    const el = doc.element(id);
+    return el?.kind === "image" && isChartAsset(el.image.asset);
+  }
+
+  /** OK16 : image seule choisie qui est un diagramme ; octets pas encore lus : lecture lancée, état renvoyé à son arrivée. */
+  function selectionChartOf(sel: readonly string[]): { id: string; type: ChartType } | null {
+    const el = sel.length === 1 ? doc.element(sel[0]!) : null;
+    const spec = el?.kind === "image" ? deps.charts?.peek(el.image.asset) : null;
+    return spec ? { id: sel[0]!, type: spec.type } : null;
+  }
+
+  /** OK16 : lot de commandes du diagramme, puis l'image posée devient la sélection. */
+  function runChart(cmds: readonly Command[]): boolean {
+    const change = runAll(cmds);
+    const made = change?.ids.filter((id) => !change.removed.includes(id) && doc.element(id)?.kind === "image") ?? [];
+    if (made.length === 0) return false;
+    engine.select(made);
+    return true;
+  }
+
   function state(): EngineState {
     const ids = doc.pageIds();
     const sel = selectTool.selection();
     const pageView = doc.page(pageId);
     const units = sel.length === 0 ? { units: 0, grouped: false } : selectionUnits(sel, selectedViews());
     const web = selectionWebOf(sel);
+    const chart = selectionChartOf(sel);
     return {
       tool,
       // OG71 (D17) : tracé ouvert, le bouton Annuler retire le dernier point : il reste actif sur un document vide.
@@ -1149,8 +1184,10 @@ export function createEngine(deps: EngineDeps): Engine {
       selectionBounds: selectTool.selection().length > 0 ? frameAwareBounds(doc)(selectTool.selection()) : null,
       selectionUnits: units.units,
       selectionGrouped: units.grouped,
-      selectionImage: sel.length === 1 && doc.element(sel[0] ?? "")?.kind === "image" && web === null ? (sel[0] ?? null) : null,
+      selectionImage: sel.length === 1 && doc.element(sel[0] ?? "")?.kind === "image" && web === null && !chartImage(sel[0]!) ? (sel[0] ?? null) : null,
       selectionWeb: web,
+      selectionTable: sel.length === 1 && doc.element(sel[0] ?? "")?.kind === "table" ? (sel[0] ?? null) : null,
+      selectionChart: chart,
       tableCell: tableTool.cellState(),
       tableMerges: tableCounts().merges,
       tableShades: tableCounts().shades,
@@ -1384,6 +1421,7 @@ export function createEngine(deps: EngineDeps): Engine {
   }
 
   deps.web?.onChange(() => emit());
+  deps.charts?.onChange(() => emit());
   const redrawListeners = new Set<() => void>();
   function requestScene(): void {
     sceneDirty = true;
@@ -1450,7 +1488,7 @@ export function createEngine(deps: EngineDeps): Engine {
     const v0 = doc.version();
     let change: Change;
     try {
-      change = write();
+      change = follow(write());
     } catch (e) {
       trackSteps(v0);
       // Un lot refusé au milieu garde ses écritures déjà faites : la scène est rafraîchie comme après une écriture réussie.
@@ -1699,23 +1737,47 @@ export function createEngine(deps: EngineDeps): Engine {
   function runAll(cmds: readonly (Command | ((created: readonly string[]) => Command))[]): Change | null {
     if (cmds.length === 0) return null;
     return commit(() => {
-      let total: Change | null = null;
-      let width = 0;
+      const t: Tally = { steps: 0 };
       try {
-        let created: readonly string[] = [];
-        for (const item of cmds) {
-          const cmd = typeof item === "function" ? item(created) : item;
-          const before = doc.version();
-          const change = doc.apply(cmd);
-          if (change.ids.length > 0) created = change.ids;
-          if (doc.version() !== before) width++;
-          total = total === null ? change : mergeChange(total, change);
-        }
+        return applyEach(cmds, t) ?? NO_CHANGE;
       } finally {
-        lotWidth = Math.max(1, width);
+        lotWidth = Math.max(1, t.steps);
       }
-      return total ?? NO_CHANGE;
     }, false);
+  }
+
+  /** Commandes appliquées l'une après l'autre, étapes comptées dans `t` ; changement réuni, null sans commande. */
+  function applyEach(cmds: readonly (Command | ((created: readonly string[]) => Command))[], t: Tally): Change | null {
+    let total: Change | null = null;
+    let created: readonly string[] = [];
+    for (const item of cmds) {
+      const cmd = typeof item === "function" ? item(created) : item;
+      const before = doc.version();
+      const change = doc.apply(cmd);
+      if (change.ids.length > 0) created = change.ids;
+      if (doc.version() !== before) t.steps++;
+      total = total === null ? change : mergeChange(total, change);
+    }
+    return total;
+  }
+
+  /** OK16 (DA-2) : les diagrammes dont le tableau vient de changer sont refaits dans le même lot (Ctrl+Z défait les deux). */
+  function follow(change: Change): Change {
+    let cmds: readonly Command[] = [];
+    try {
+      cmds = deps.charts?.follow(change) ?? [];
+    } catch {
+      // Dessin impossible (relecture OK16, constat 5) : l'écriture du tableau reste, le diagramme garde son image.
+      return change;
+    }
+    if (cmds.length === 0) return change;
+    const t: Tally = { steps: 0 };
+    try {
+      const more = applyEach(cmds, t);
+      return more === null ? change : mergeChange(change, more);
+    } finally {
+      lotWidth += t.steps;
+    }
   }
 
   /** Étapes à défaire ou refaire d'un geste : la largeur du lot au sommet, 1 si la pile ne correspond plus au document. */
@@ -1898,7 +1960,8 @@ export function createEngine(deps: EngineDeps): Engine {
     runItems: runAll,
     // OH16 (P3) : `guides` est lu à l'appel ; `guidedTool.close` ferme l'outil avant `endGuide`.
     guided: (pointerId) => guides.has(pointerId),
-    isWebAsset: (asset) => (deps.web?.peek(asset) ?? null) !== null,
+    // OK16 (relecture, constat 7) : un diagramme se traite comme un élément web : le pot colore le fond de la page.
+    isWebAsset: (asset) => (deps.web?.peek(asset) ?? null) !== null || isChartAsset(asset),
     shift: () => shiftHeld || touchShift,
     alt: () => altHeld,
     requestFrame: requestScene,
@@ -2636,6 +2699,16 @@ export function createEngine(deps: EngineDeps): Engine {
     bringToFront,
     sendToBack,
     reorder,
+    makeChart() {
+      const sel = selectTool.selection();
+      const id = sel.length === 1 ? sel[0]! : "";
+      const b = deps.charts !== undefined && doc.element(id)?.kind === "table" ? doc.bounds([id]) : null;
+      return b !== null && runChart(deps.charts!.create(id, pageId, "barres", [b.x1 + 24, b.y0]));
+    },
+    setChartType(type) {
+      const chart = selectionChartOf(selectTool.selection());
+      return chart !== null && runChart(deps.charts!.retype(chart.id, pageId, type));
+    },
     select(ids) {
       engine.setTool("select");
       const present = new Set(doc.elementIds(pageId));
@@ -2735,6 +2808,13 @@ export function createEngine(deps: EngineDeps): Engine {
         if (mathsTool.key(e)) return true;
       }
       // OH48 (#15, DA-4) : flèches et Espace de l'outil Tableau, saisie fermée, avant l'espace de déplacement.
+      // OK16 (M16) : Maj+F10 ou Menu sur la case active, saisie fermée : le tableau devient la sélection, puis la barre de
+      // l'élément prend la même touche (« Diagramme » en tête) ; la touche n'est pas prise ici.
+      if (tool === "table" && objectMenuKey(e)) {
+        const cell = tableTool.cell();
+        if (cell !== null) engine.select([cell.id]);
+        return false;
+      }
       if (tool === "table" && tableTool.key?.(e) === true) return true;
       // OG73 (D25) : flèches, Entrée et Échap du mode Axe, avant l'espace de déplacement et les flèches de la sélection.
       if (tool === "select" && selectTool.mirroring?.() === true && selectTool.mirrorKey?.(e) === true) return true;
