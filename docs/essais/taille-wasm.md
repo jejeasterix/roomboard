@@ -552,3 +552,97 @@ Départ : `main` f34c71ac. Mesure comme `scripts/verifier.sh` : `cargo build --r
 | formats | 2 969 858 o | 3 036 853 o | +66 995 o | 3 145 728 o (3 Mio) |
 
 Le surcroît du module `formats` vient des lecteurs `.xls` et `.ods` renforcés par 0.39 et de `cfb` 0.16 (lecteur de conteneur `.xls`). Marge restante : 108 875 o.
+
+## OJ82 (marge du module principal : `roomboard-wasm` en `z`, 2026-12-07)
+
+Cible : regagner au moins 60 Ko de marge, sans changer de comportement ni de vitesse. Départ : `main` 5bc79a69.
+Mesure : comme `scripts/verifier.sh` (`cargo build -p roomboard-wasm --target wasm32-unknown-unknown --release`,
+`wasm-bindgen --target web --remove-name-section`, `wasm-opt -Oz`), un dossier de build par réglage, `CARGO_BUILD_JOBS=2`.
+
+| module | avant (`main` 5bc79a69) | après OJ82 | écart | plafond | marge |
+|---|---:|---:|---:|---:|---:|
+| principal | 1 531 346 o | 1 504 687 o | −26 659 o | 1 572 864 o | 41 518 o → 68 177 o |
+| formats | 3 036 853 o | 3 036 853 o | 0 | 3 145 728 o | 108 875 o (inchangé : `roomboard-formats-wasm` ne dépend pas de `roomboard-wasm`) |
+
+**Cible non tenue : +26 659 o de marge pour 60 Ko visés (écart 33 Ko).** Les 33 Ko restants se trouvent, mais tous coûtent de la
+vitesse au banc (tableau des pistes plus bas). Aucun plafond ne bouge ; `opt-level = "z"` n'est pas posé sur le cœur.
+
+### Gardé : `[profile.release.package.roomboard-wasm] opt-level = "z"` (−26 659 o)
+
+`roomboard-wasm` est la couche de pont : conversions `serde-wasm-bindgen`, colle des exports, aucun calcul. Les types
+génériques de `serde` et de `serde-wasm-bindgen` y sont instanciés, donc le réglage de cette crate s'applique à eux.
+Gain : 1 531 346 o → 1 504 687 o. Aucun fichier Rust n'est touché ; retour arrière : retirer le bloc de `Cargo.toml`.
+
+Banc de vitesse (script hors dépôt, `initSync` comme les tests du vrai module ; les deux modules, après `-Oz`, tournent en
+alternance dans le même processus, 21 passages, médianes en ms ; charge de la VM 6 à 7 ; deux modules identiques donnent
+un écart de ±0,7 %) :
+
+| essai | `main` | OJ82 | écart (médiane) | écart (minimum) |
+|---|---:|---:|---:|---:|
+| `StrokeBuilder`, 2 000 traits de 120 points, `push` par 4 points | 486,7 | 482,1 | −0,9 % | −1,2 % |
+| `commit_stroke` × 1 500 puis `save` | 76,8 | 76,5 | −0,4 % | +1,9 % |
+| `load` (5 fois) | 88,0 | 88,6 | +0,6 % | +0,5 % |
+| `hit_test` + `ids_in_rect` × 100 | 1 017,8 | 1 026,0 | +0,8 % | +1,2 % |
+| `element` + `outline` × 1 500 | 68,7 | 67,1 | −2,2 % | +0,6 % |
+| `erase` × 5 puis `undo` × 5 | 76,7 | 78,0 | +1,8 % | +1,8 % |
+| `fill_zone` S6 puis `undo` | 23,9 | 23,3 | −2,6 % | −0,8 % |
+
+Pire écart : +1,9 % (minimum de `commit_stroke` ; `erase` +1,8 % en médiane et en minimum), des deux signes selon l'essai,
+sous le seuil de 3 % d'OG35 et à peine au-dessus de l'écart de deux modules identiques (±0,7 %) : la couche de pont
+(`change_js` y passe en `z`) ne coûte au plus que quelques pour cent d'un appel de commande, jamais un calcul du cœur.
+
+### Où va la place (module principal, noms gardés, code 1 411 571 o avant OJ82)
+
+`twiggy` est absent de la VM : décompte par deux scripts hors dépôt (taille de chaque fonction lue dans la section `name`,
+arbre de domination tiré de `wasm-opt --print-call-graph`). Les dix plus gros postes, taille retenue (la fonction et ce
+qu'elle seule fait vivre) :
+
+| poste | retenu (o) | propre (o) |
+|---|---:|---:|
+| `Document::apply` (toutes les commandes) | 447 360 | 135 496 |
+| dont `cmd_fill` (pot sur zone) | 188 782 | 23 091 |
+| dont `FloatOverlay::overlay` (`i_overlay`) | 147 253 | 26 299 |
+| `format::open` (lecture du zip, manifeste) | 90 234 | 10 593 |
+| `TransactionMut::commit` (`yrs`) | 43 824 | 19 216 |
+| export `document_element` | 40 657 | 35 450 |
+| `join_sorted_holes` (`i_overlay`) | 33 154 | 8 466 |
+| `Update::merge_updates` (`yrs`) | 20 433 | 5 501 |
+| `TransactionMut::apply_update` (`yrs`) | 19 796 | 11 229 |
+| `Update::decode` (`yrs`) | 18 409 | 6 919 |
+
+Par crate : `roomboard_core` 403 986, `core` 193 680 (dont 134 139 de tris génériques : `i_overlay` 76 544 en 90 instances,
+`yrs` 36 410 en 50 instances, notre code 8 564), `yrs` 187 114, `alloc` 73 434, `zip` 68 213, `hashbrown` 39 563, `i_overlay`
+39 485, `zlib_rs` 31 615, `serde_json` 25 921. Section de données : 108 350 o (trois plus gros segments : 19 447 o de tables, 17 821 o de chaînes
+d'erreur, 11 925 o de messages et de positions de paniques). Les tris de notre code ont déjà été regroupés par OG35 et OJ40.
+
+### Pistes essayées et écartées (module principal, contre 1 531 346 o)
+
+Un réglage est écarté dès qu'un essai du banc ralentit de plus de 3 % (seuil d'OG35). Écart de vitesse : le pire, en médiane.
+
+| piste | module (o) | gain (o) | vitesse | pourquoi écartée |
+|---|---:|---:|---|---|
+| `-C no-vectorize-loops -C no-vectorize-slp`, déroulage coupé | 1 531 346 | 0 | — | octet pour octet identique : le profil `s` ne vectorise pas |
+| `z` sur `zip`, `zlib-rs`, `flate2`, `crc32fast`, `serde_json`, `serde-wasm-bindgen`, `wasm-bindgen`, `js-sys`, `serde`, `smallvec` (sur OJ82) | 1 503 807 | 880 | — | négligeable : les génériques de `serde-wasm-bindgen`, `wasm-bindgen`, `js-sys` et `serde` sont déjà instanciés dans le pont (déjà en `z`) ; ceux de `zip`, `flate2` et `serde_json` le sont dans le cœur (en `s`) |
+| crate `roomboard-zipio` (lecture et écriture du zip, instanciées en `z`) | 1 501 015 | 3 672 (sur OJ82) | non mesurée | trop peu pour une crate de plus et une API de `format` déplacée |
+| crate `roomboard-overlay` (`FloatOverlay` instancié en `z`, cœur en `s`) | 1 508 016 | 23 330 (sur le départ) | `fill_zone` +21,5 % | le pot sur zone ralentit |
+| `z` sur `roomboard-core` | 1 397 950 | 106 737 (sur OJ82) | `StrokeBuilder` +6,7 %, `hit_test` +10,6 %, `element` + `outline` +18,7 %, `erase` +9,8 %, `fill_zone` +43,7 % | chemins chauds du stylet, de la collision et du pot |
+| `z` sur le cœur, module d'encre `ink` sorti dans sa crate `roomboard-ink` (reste en `s`) | 1 400 392 | 130 954 | `hit_test` +15,1 %, `element` + `outline` +23,1 %, `erase` +4,7 %, `fill_zone` +43,3 %, `StrokeBuilder` +2,5 % | la lecture de `yrs` dans les boucles de `hit_test` et d'`element` perd son inlining ; le profil est plat (`Map::get`, `get_last`, `is_deleted`, hachage), aucune fonction seule à protéger |
+| idem, avec `-C llvm-args=-inline-threshold=50` | 1 455 015 | 76 331 | `fill_zone` +12,8 %, `hit_test` +2,7 %, `StrokeBuilder` +0,8 % | le pot sur zone ralentit |
+| idem, plus `FloatOverlay` instancié dans une crate `roomboard-overlay` en `s` | 1 488 026 | 43 320 | 21 passages : `StrokeBuilder` +2,3 %, `hit_test` +1,7 % (minimum +3,0 %), `fill_zone` +1,5 % (minimum +2,5 %), `erase` +1,3 % | trois crates de plus, un fichier `.cargo/config.toml` qui touche aussi `roomboard-formats-wasm`, et un ralentissement faible mais réel du stylet, que la correction de latence (OJ81) vise |
+| idem avec `-inline-threshold=40` / `30` | 1 473 110 / 1 466 070 | 58 236 / 65 276 | `commit_stroke` +5,7 % / `load` +10,9 % | `yrs` perd son inlining |
+| idem avec `-inline-threshold=50 -inlinehint-threshold=250` / `200` / `150` | 1 482 792 / 1 464 458 / 1 453 258 | 48 554 / 66 888 / 78 088 | à 250 : `hit_test` +4,1 % (minimum +5,6 %) ; à 200 : `hit_test` +3,9 % (+2,9 %), `erase` +2,5 % ; à 150 : `hit_test` +3,5 %, `erase` +4,8 % | `hit_test` et `erase` ralentissent de 3 à 5 % |
+| `z` sur tout le profil avec `-inline-threshold=50` | 1 413 978 | 117 368 | +5,6 % à +14,5 % sur six essais | tout ralentit |
+| crate `roomboard-overlay` en `z` avec `-inline-threshold=50` | 1 465 867 | 22 159 (sur la ligne à 1 488 026) | `fill_zone` +10,8 % | le pot sur zone ralentit |
+
+Les lignes à `-inline-threshold` demandent un `.cargo/config.toml` (le drapeau est global, il vaudrait aussi pour le module
+`formats`, non benché ici) ; aucun workflow ne peut être modifié, et le seul endroit commun aux sites de build
+(`verifier.sh`, `build-desktop.yml`, recettes de l'installeur) est ce fichier.
+
+### Où reste la place
+
+- Les 33 Ko manquants : le meilleur compromis mesuré est `-inline-threshold=50` avec le cœur en `z` et l'encre dans sa crate
+  (ligne à 1 488 026 o : +16 Ko de marge de plus que OJ82), au prix de +1 à +3 % sur le stylet, la collision et le pot ;
+  la ligne `-inlinehint-threshold=200` passe la cible (+66 888 o) au prix de +3 à +4 %. Décision à prendre avec le propriétaire
+  de la vitesse du stylet (OJ81).
+- `i_overlay` : 189 Ko retenus sous `cmd_fill` (dont 147 Ko dans `FloatOverlay::overlay` et 76 Ko de tris génériques répartis dans le module) ; seule une autre bibliothèque ou un
+  `opt-level = "z"` qui ralentit le pot (+21 %) les réduit.
