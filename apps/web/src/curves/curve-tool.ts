@@ -9,6 +9,7 @@ import { gridScaleOf, repereGrid } from "../grid-edit";
 import { curveCommands, curvesOf, labelBox, nextCurve, readCurveInput, replaceCurveCommands, type Curve, type CurveCommand, type CurveEnv } from "./curve-model";
 
 export const EMPTY_CURVE = "Écrivez une expression en x, par exemple 2x + 1.";
+export const OUTSIDE_CURVE = "Cette courbe ne passe pas dans la page : déplacez l'origine ou changez le pas du repère.";
 
 export interface CurveBoard {
   readonly doc: Pick<CoreDocument, "page" | "element" | "elementIds">;
@@ -67,7 +68,7 @@ export function traceCurve(b: CurveBoard, calc: Calculator, input: string, editi
     hidden: old?.hidden ?? false,
   };
   const r = old === null ? curveCommands(page, spec, env) : replaceCurveCommands(b.doc, page, old, spec, env);
-  if (!r.ok) return calcMessage(r) || EMPTY_CURVE;
+  if (!r.ok) return r.error === "outside" ? OUTSIDE_CURVE : calcMessage({ error: r.error, ...(r.sign === undefined ? {} : { sign: r.sign }) }) || EMPTY_CURVE;
   const change = b.engine.runAll([...pre, ...r.cmds]);
   const made = curvesOf(b.doc, page).find((c) => change?.ids.includes(c.label));
   if (made !== undefined) b.engine.select(made.ids);
@@ -104,14 +105,16 @@ export function createCurveFollow(deps: { readonly doc: Pick<CoreDocument, "page
         const key = keyOf(page);
         const before = seen.get(page);
         seen.set(page, key);
-        // Repère posé (avant : aucun) : les courbes du lot viennent d'être tracées pour lui.
-        if (before === undefined || before === "" || before === key || key === "") continue;
+        // Repère inchangé ou retiré : rien à refaire. Repère posé ou remis (avant : aucun, ou page jamais vue) : les courbes
+        // sont refaites dans le repère d'arrivée (celles du lot qui vient de le poser sont refaites à l'identique).
+        if (before === key || key === "") continue;
         const view = deps.doc.page(page);
         const env = curveEnvOf(view, view?.grid ?? null, deps.calc, deps.measure);
         if (env === null) continue;
         const all = curvesOf(deps.doc, page);
         for (const c of all) {
           const r = replaceCurveCommands(deps.doc, page, c, { name: c.name, color: c.color, expr: c.expr, hidden: c.hidden }, { ...env, avoid: boxesOf(deps.doc, all.filter((o) => o !== c)) });
+          // Hors de la page dans le nouveau repère : la courbe garde ses lignes (rien n'est effacé).
           if (r.ok) out.push(...r.cmds);
         }
       }

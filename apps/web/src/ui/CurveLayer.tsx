@@ -1,7 +1,7 @@
 // OK16 (M15) : panneau « Courbes », calque DOM de `.rb-stages` comme la calculatrice. Doigt d'abord : boutons de 48 px
 // (x, ², √, ( ), Tracer, Modifier, Masquer, Effacer) ; clavier ensuite : le champ prend le clavier, Entrée trace, Tab
 // passe aux courbes de la page, Échap ferme. Le panneau ne touche pas au document : il appelle `trace`, `hide`, `remove`.
-import { For, Show, createSignal, onCleanup, type JSX } from "solid-js";
+import { For, Index, Show, createSignal, onCleanup, type JSX } from "solid-js";
 import type { Curve } from "../curves/curve-model";
 import { Icon } from "./IconButton";
 
@@ -108,23 +108,24 @@ export function CurveLayer(props: CurveLayerProps): JSX.Element {
         {message()}
       </div>
       <Show when={props.curves().length > 0}>
+        {/* Index, pas For : chaque écriture relit des courbes neuves ; les rangées restent, le focus clavier aussi. */}
         <ul class="rb-curves-list" data-curve-list>
-          <For each={props.curves()}>
+          <Index each={props.curves()}>
             {(c) => (
-              <li data-curve={c.name} data-hidden={c.hidden ? "1" : undefined}>
-                <button type="button" class="rb-curves-name" data-curve-edit aria-label={`${MODIFY_LABEL} ${c.name}(x) = ${c.expr}`} onClick={() => modify(c)}>
-                  <span class="rb-curves-dot" style={{ background: c.color }} aria-hidden="true" />
-                  {`${c.name}(x) = ${c.expr}`}
+              <li data-curve={c().name} data-hidden={c().hidden ? "1" : undefined}>
+                <button type="button" class="rb-curves-name" data-curve-edit aria-label={`${MODIFY_LABEL} ${c().name}(x) = ${c().expr}`} onClick={() => modify(c())}>
+                  <span class="rb-curves-dot" style={{ background: c().color }} aria-hidden="true" />
+                  {`${c().name}(x) = ${c().expr}`}
                 </button>
-                <button type="button" data-curve-hide aria-label={c.hidden ? `Afficher ${c.name}` : `Masquer ${c.name}`} aria-pressed={c.hidden} onClick={() => props.hide(c, !c.hidden)}>
-                  <Icon name={c.hidden ? "eye" : "eye-off"} />
+                <button type="button" data-curve-hide aria-label={c().hidden ? `Afficher ${c().name}` : `Masquer ${c().name}`} aria-pressed={c().hidden} onClick={() => props.hide(c(), !c().hidden)}>
+                  <Icon name={c().hidden ? "eye" : "eye-off"} />
                 </button>
-                <button type="button" data-curve-remove aria-label={`Effacer ${c.name}`} onClick={() => props.remove(c)}>
+                <button type="button" data-curve-remove aria-label={`Effacer ${c().name}`} onClick={() => props.remove(c())}>
                   <Icon name="trash" />
                 </button>
               </li>
             )}
-          </For>
+          </Index>
         </ul>
       </Show>
     </div>

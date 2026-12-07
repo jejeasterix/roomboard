@@ -4,7 +4,7 @@ import { createWasmCalculator } from "../core/calculator";
 import { axesOf, withOrigin } from "../engine/repere";
 import { realCore, realWasm } from "../test-support/real-core";
 import { curvesOf, type CurveCommand } from "./curve-model";
-import { createCurveFollow, EMPTY_CURVE, removeCurve, setCurveHidden, traceCurve, type CurveBoard } from "./curve-tool";
+import { createCurveFollow, EMPTY_CURVE, OUTSIDE_CURVE, removeCurve, setCurveHidden, traceCurve, type CurveBoard } from "./curve-tool";
 
 const calc = createWasmCalculator(realWasm);
 const measure = (t: string, size: number) => t.length * size * 0.5;
@@ -109,5 +109,20 @@ describe("plusieurs courbes refaites ensemble (OK16, M15)", () => {
     expect(() => b.engine.runAll([{ type: "SetGrid", page, grid: withOrigin(grid, a.originX + a.spacingX, a.originY) }])).not.toThrow();
     const after = curvesOf(b.doc, page);
     expect(after.map((c) => c.name).sort()).toEqual(["f", "g", "h", "k"]);
+  });
+});
+
+describe("courbe hors de la page (relecture M15)", () => {
+  it("tracer : message clair, rien n'est posé ; suivi : la courbe garde ses lignes", () => {
+    const b = board();
+    const page = b.doc.pageIds()[0]!;
+    expect(traceCurve(b, calc, "x² + 100", null)).toBe(OUTSIDE_CURVE);
+    expect(curvesOf(b.doc, page)).toEqual([]);
+    traceCurve(b, calc, "3", null);
+    const before = curvesOf(b.doc, page)[0]!;
+    const grid = b.doc.page(page)!.grid!;
+    const a = axesOf(grid)!;
+    b.engine.runAll([{ type: "SetGrid", page, grid: withOrigin(grid, a.originX, a.originY + 20 * a.spacingY) }]);
+    expect(curvesOf(b.doc, page)[0]!.ids).toEqual(before.ids);
   });
 });

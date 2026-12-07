@@ -15,14 +15,14 @@ const F: Curve = { label: "t1", ids: ["t1", "l1"], name: "f", expr: "2x + 1", co
 function setup(list: readonly Curve[] = [], result: string | null = null) {
   const mount = document.createElement("div");
   document.body.append(mount);
-  const [curves] = createSignal(list);
+  const [curves, setCurves] = createSignal(list);
   const trace = vi.fn((_i: string, _e: string | null) => result);
   const hide = vi.fn();
   const remove = vi.fn();
   const close = vi.fn();
   render(() => <CurveLayer mount={mount} curves={curves} nextName={() => "g"} trace={trace} hide={hide} remove={remove} close={close} />);
   const input = mount.querySelector<HTMLInputElement>("[data-curve-input]")!;
-  return { mount, input, trace, hide, remove, close };
+  return { mount, input, trace, hide, remove, close, setCurves };
 }
 
 describe("panneau « Courbes » (OK16, M15)", () => {
@@ -61,5 +61,17 @@ describe("panneau « Courbes » (OK16, M15)", () => {
     expect(remove).toHaveBeenCalledWith(F);
     fireEvent.keyDown(input, { key: "Escape" });
     expect(close).toHaveBeenCalledWith(true);
+  });
+});
+
+describe("panneau « Courbes » : focus (relecture M15)", () => {
+  it("Masquer au clavier : la liste relue (courbes neuves) garde la rangée et le focus", () => {
+    const { mount, setCurves } = setup([F]);
+    const eye = mount.querySelector<HTMLButtonElement>("[data-curve-hide]")!;
+    eye.focus();
+    setCurves([{ ...F, hidden: true }]);
+    expect(mount.querySelector("[data-curve-hide]")).toBe(eye);
+    expect(document.activeElement).toBe(eye);
+    expect(eye.getAttribute("aria-label")).toBe("Afficher f");
   });
 });

@@ -329,8 +329,8 @@ fn without_name(src: &str) -> Result<&str, ExprError> {
         return Ok(src);
     };
     let name: Vec<char> = lhs.chars().filter(|c| !c.is_whitespace()).collect();
-    let function = name.len() == 4 && name[0].is_ascii_lowercase() && name[1..] == ['(', 'x', ')'];
-    if name == ['y'] || function {
+    let function = name.len() == 4 && name[0].is_ascii_alphabetic() && name[1..] == ['(', 'x', ')'];
+    if name == ['y'] || name == ['Y'] || function {
         Ok(rhs)
     } else {
         Err(ExprError::UnknownSign('='))
@@ -512,6 +512,8 @@ mod tests {
         assert!(same(&at("f(x) = 2x + 1", &[1.0]), &[3.0]));
         assert!(same(&at("y = x²", &[3.0]), &[9.0]));
         assert!(same(&at("g (x)=x", &[5.0]), &[5.0]));
+        assert!(same(&at("F(x) = x", &[5.0]), &[5.0]));
+        assert!(same(&at("Y = 2x", &[1.0]), &[2.0]));
         assert_eq!(
             evaluate_at("z = x", &[1.0]),
             Err(ExprError::UnknownSign('='))

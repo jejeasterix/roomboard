@@ -1765,13 +1765,16 @@ export function createEngine(deps: EngineDeps): Engine {
 
   /** OK16 (DA-2) : les diagrammes dont le tableau vient de changer sont refaits dans le même lot (Ctrl+Z défait les deux). */
   function follow(change: Change): Change {
-    let cmds: readonly (Command | ((created: readonly string[]) => Command))[] = [];
-    try {
-      cmds = [...(deps.charts?.follow(change) ?? []), ...(deps.curves?.follow(change) ?? [])];
-    } catch {
-      // Dessin impossible (relecture OK16, constat 5) : l'écriture du tableau reste, le diagramme garde son image.
-      return change;
-    }
+    // Dessin ou tracé impossible (relecture OK16) : l'écriture reste, le diagramme ou la courbe garde ce qu'il avait ;
+    // l'un n'empêche pas l'autre.
+    const part = (f: () => readonly (Command | ((created: readonly string[]) => Command))[] | undefined) => {
+      try {
+        return f() ?? [];
+      } catch {
+        return [];
+      }
+    };
+    const cmds = [...part(() => deps.charts?.follow(change)), ...part(() => deps.curves?.follow(change))];
     if (cmds.length === 0) return change;
     const t: Tally = { steps: 0 };
     try {

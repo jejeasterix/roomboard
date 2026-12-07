@@ -92,3 +92,25 @@ describe("texte de la courbe (OK16, M15)", () => {
     expect(overlap).toBe(false);
   });
 });
+
+describe("relecture M15 (OK16)", () => {
+  it("aucun point dans la page : « outside », aucune commande (le cœur refuserait un groupe d'un texte seul)", () => {
+    expect(curveCommands("p", { name: "f", color: "#000000", expr: "x² + 100", hidden: false }, env)).toEqual({ ok: false, error: "outside" });
+  });
+  it("courbe groupée avec une autre ligne : reconnue par son groupe intérieur, la ligne voisine n'en fait pas partie", () => {
+    const doc = realCore.blank();
+    const page = doc.pageIds()[0]!;
+    const r = curveCommands(page, { name: "f", color: CURVE_COLORS[0]!, expr: "x", hidden: false }, env);
+    if (r.ok) apply(doc, r.cmds);
+    const tangent = doc.apply({ type: "AddShape", page, shape: "line", x0: 0, y0: 0, x1: 100, y1: 100, style: { color: "#000000", width: 2 }, fill: null }).ids[0]!;
+    const c = curvesOf(doc, page)[0]!;
+    doc.apply({ type: "Group", ids: [...c.ids, tangent] });
+    const again = curvesOf(doc, page);
+    expect(again).toHaveLength(1);
+    expect(again[0]!.ids).not.toContain(tangent);
+  });
+  it("« F(x) = » et « Y = » acceptés", () => {
+    expect(readCurveInput("F(x) = x")).toEqual({ name: "f", expr: "x" });
+    expect(readCurveInput("Y = 2")).toEqual({ name: null, expr: "2" });
+  });
+});

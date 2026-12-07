@@ -13,7 +13,7 @@ const NAMES = "fghkmpqrstuvw";
 export const CURVE_WIDTH = 3;
 export const LABEL_SIZE = 28;
 const LABEL = /^([a-z])\(x\) = (.+)$/s;
-const INPUT_NAME = /^\s*(?:([a-z])\s*\(\s*x\s*\)|y)\s*=\s*/;
+const INPUT_NAME = /^\s*(?:([a-zA-Z])\s*\(\s*x\s*\)|[yY])\s*=\s*/;
 
 export type CurveCommand = Command | ((created: readonly string[]) => Command);
 export interface Curve {
@@ -40,7 +40,7 @@ export interface CurveEnv {
 /** Saisie lue : nom donné (« g(x) = … ») ou null, expression sans le préfixe. */
 export function readCurveInput(src: string): { name: string | null; expr: string } {
   const m = INPUT_NAME.exec(src);
-  return { name: m?.[1] ?? null, expr: (m === null ? src : src.slice(m[0].length)).trim() };
+  return { name: m?.[1]?.toLowerCase() ?? null, expr: (m === null ? src : src.slice(m[0].length)).trim() };
 }
 
 /** Boîte (page) du texte d'une courbe. */
@@ -51,23 +51,23 @@ export function labelBox(doc: Pick<CoreDocument, "element">, c: Curve): Bounds |
   return { x0, y0, x1: x0 + el.text.boxWidth, y1: y0 + el.text.boxHeight };
 }
 
-/** Courbes de la page, dans l'ordre de leur texte. */
+/** Courbes de la page, dans l'ordre de leur texte. Le groupe d'une courbe est le plus intérieur de son texte : groupée
+ *  avec d'autres éléments (une tangente, un point), elle reste reconnue et ses voisins ne sont pas pris pour ses lignes. */
 export function curvesOf(doc: Pick<CoreDocument, "element" | "elementIds">, page: string): Curve[] {
   const ids = doc.elementIds(page);
   const groups = new Map<string, string[]>();
   for (const id of ids) {
-    const g = doc.element(id)?.group?.[0];
-    if (g !== undefined) groups.set(g, [...(groups.get(g) ?? []), id]);
+    for (const g of doc.element(id)?.group ?? []) groups.set(g, [...(groups.get(g) ?? []), id]);
   }
   const out: Curve[] = [];
   for (const id of ids) {
     const el = doc.element(id);
-    const g = el?.group?.[0];
+    const g = el?.group?.at(-1);
     if (el?.kind !== "text" || g === undefined) continue;
     const m = LABEL.exec(el.text.content);
     const members = groups.get(g) ?? [];
     const lines = members.filter((x) => x !== id);
-    if (m === null || !lines.every((x) => { const e = doc.element(x); return e?.kind === "shape" && e.shape.shape === "line"; })) continue;
+    if (m === null || lines.length === 0 || !lines.every((x) => { const e = doc.element(x); return e?.kind === "shape" && e.shape.shape === "line" && e.group?.at(-1) === g; })) continue;
     out.push({ label: id, ids: members, name: m[1]!, expr: m[2]!, color: el.style.color, hidden: (el.look?.opacity ?? 100) === 0 });
   }
   return out;
@@ -100,13 +100,18 @@ function collecting(cmds: readonly Command[], tail: (made: readonly string[]) =>
 }
 
 /** Commandes qui posent une courbe (lignes, texte, groupe ; cachée si `hidden`) ; erreur d'écriture du cœur sinon. */
-export function curveCommands(page: string, spec: CurveSpec, env: CurveEnv): { ok: true; cmds: CurveCommand[] } | { ok: false; error: ExprErrorCode; sign?: string } {
+export type CurvePlan = { ok: true; cmds: CurveCommand[] } | { ok: false; error: ExprErrorCode | "outside"; sign?: string };
+
+/** Commandes qui posent une courbe ; erreur d'écriture du cœur, ou `outside` : aucun point dans la page (le groupe d'un
+ *  texte seul serait refusé par le cœur). */
+export function curveCommands(page: string, spec: CurveSpec, env: CurveEnv): CurvePlan {
   const check = env.evaluate(spec.expr, new Float64Array(0));
   if (!check.ok) return { ok: false, error: check.error, ...(check.sign === undefined ? {} : { sign: check.sign }) };
   const pieces = sampleCurve((xs) => {
     const r = env.evaluate(spec.expr, xs);
     return r.ok ? r.values : new Float64Array(xs.length).fill(NaN);
   }, env.axes, env.clip);
+  if (pieces.length === 0) return { ok: false, error: "outside" };
   const style = { color: spec.color, width: CURVE_WIDTH };
   const lines: Command[] = pieces.map((p) => ({
     type: "AddShape", page, shape: "line", x0: p[0]!, y0: p[1]!, x1: p[p.length - 2]!, y1: p[p.length - 1]!, style, fill: null, points: p.slice(2, -2),
@@ -129,25 +134,28 @@ function labelAt(pieces: readonly number[][], env: CurveEnv, w: number, h: numbe
   const right = ends.reduce<readonly [number, number] | null>((best, e) => (best === null || e[0] > best[0] ? e : best), null);
   const [px, py] = right ?? [env.axes.originX + 8, env.axes.originY - 8];
   const x = Math.min(Math.max(env.clip.x0 + 8, px - w - 8), env.clip.x1 - w - 8);
-  let y = Math.min(Math.max(env.clip.y0 + 8, py - h - 8), env.clip.y1 - h - 8);
+  const y0 = Math.min(Math.max(env.clip.y0 + 8, py - h - 8), env.clip.y1 - h - 8);
+  let y = y0;
   const hit = (b: Bounds): boolean => x < b.x1 && x + w > b.x0 && y < b.y1 && y + h > b.y0;
   for (let k = 0; k < 64; k++) {
     const b = (env.avoid ?? []).find(hit);
     if (b === undefined) break;
     y = b.y1 + 4;
   }
-  return [x, y];
+  // Poussé hors de la page : le texte reste à sa place première (mieux vaut chevaucher que sortir du cadre).
+  return [x, y + h + 8 > env.clip.y1 ? y0 : y];
 }
 
 /** Courbe refaite : suppression, pose, puis le groupe revient au rang de l'ancienne ; une étape (lot du moteur). */
-export function replaceCurveCommands(doc: Pick<CoreDocument, "elementIds">, page: string, old: Curve, spec: CurveSpec, env: CurveEnv): { ok: true; cmds: CurveCommand[] } | { ok: false; error: ExprErrorCode; sign?: string } {
+export function replaceCurveCommands(doc: Pick<CoreDocument, "elementIds">, page: string, old: Curve, spec: CurveSpec, env: CurveEnv): CurvePlan {
   const r = curveCommands(page, spec, env);
   if (!r.ok) return r;
   // Rang lu au moment du lot (plusieurs courbes refaites ensemble déplacent les rangs), borné à la pile restante.
   let rank = 0;
   const made: string[] = [];
-  const track: CurveCommand[] = r.cmds.map((c) => (created) => {
-    made.push(...created);
+  // Le premier suit `Delete`, qui ne crée rien : ce qu'il voit vient d'avant le lot de cette courbe.
+  const track: CurveCommand[] = r.cmds.map((c, i) => (created) => {
+    if (i > 0) made.push(...created);
     return typeof c === "function" ? c(created) : c;
   });
   const remove: CurveCommand = () => {
