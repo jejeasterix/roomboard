@@ -2541,6 +2541,7 @@ describe("espace de travail : Office (C16)", () => {
     ]);
     return { index: 0, ops: d.ops, texts: d.texts, images: [{ path: "images/p1-a.png", bytes: PNG_1PX }], fonts: [], visibleChars: 15, ms: 2 };
   };
+  const RTF_BYTES = new TextEncoder().encode("{\\rtf1\\ansi cours") as Uint8Array<ArrayBuffer>;
   const wordEditable = () => ({
     extract: vi.fn(async (_b: Uint8Array) => ({ kind: "pages" as const, total: 1, pages: [wordPart()] })),
     installed: () => true,
@@ -2573,6 +2574,32 @@ describe("espace de travail : Office (C16)", () => {
     const arg = openOriginal.mock.calls[0]![0];
     expect(arg.name).toBe("cours.docx");
     expect(Array.from(new Uint8Array(await arg.blob.arrayBuffer()))).toEqual(Array.from(DOCX));
+  });
+  it("OK17 (D24 d'OH69) (1) : cours.rtf déposé dans la coque : question (« cours.rtf », word: true) ; « editable » : onglet cours.roomboard, un texte et une image, aucun fond, aucun original", async () => {
+    const askPdfMode = vi.fn(async (_n: string, _w?: boolean) => "editable" as const);
+    const editable = wordEditable();
+    const ws = await setupWorkspace({ kind: "tauri", pdf: engine(1), convertOffice: converting(), askPdfMode, editable });
+    const r = await ws.importFiles([office("cours.rtf", RTF_BYTES)], null);
+    expect([r.opened, askPdfMode.mock.calls]).toEqual([["cours.rtf"], [["cours.rtf", true]]]);
+    const tab = ws.active();
+    const doc = tab.board.doc;
+    const page = doc.pageIds()[0]!;
+    expect([tab.files.name(), doc.page(page)?.backdrop ?? null, doc.elementIdsOfKind(page, "text").length, doc.elementIdsOfKind(page, "image").length]).toEqual(["cours.roomboard", null, 1, 1]);
+    expect(doc.citedAssets().some((a) => a.name === "cours.rtf")).toBe(false);
+    expect(shell.notify).not.toHaveBeenCalled();
+  });
+  it("OK17 (D24 d'OH69) (2), S3 : même dépôt, « page » : fonds pdf-page, rien d'extrait ; « Modifier dans l'application d'origine » envoie cours.rtf et ses octets", async () => {
+    const openOriginal = vi.fn(async (_f: { readonly name: string; readonly blob: Blob }) => undefined);
+    const editable = wordEditable();
+    const ws = await setupWorkspace({ kind: "tauri", pdf: engine(), convertOffice: converting(), askPdfMode: async () => "page", editable, openOriginal });
+    await ws.importFiles([office("cours.rtf", RTF_BYTES)], null);
+    const doc = ws.active().board.doc;
+    expect(doc.pageIds().map((id) => doc.page(id)?.backdrop?.kind)).toEqual(["pdf-page", "pdf-page"]);
+    expect(editable.extract).not.toHaveBeenCalled();
+    expect(await ws.editOriginal()).toBe(true);
+    const arg = openOriginal.mock.calls[0]![0];
+    expect(arg.name).toBe("cours.rtf");
+    expect(Array.from(new Uint8Array(await arg.blob.arrayBuffer()))).toEqual(Array.from(RTF_BYTES));
   });
   it("OH69 D10, S3 : page modifiable d'un Word : « Modifier dans l'application d'origine » dit l'avis, rien envoyé", async () => {
     const openOriginal = vi.fn(async () => undefined);

@@ -6,7 +6,7 @@
 // LibreOffice — S1 boîte « Comment importer ce document ? », titre réécrit, photo glissée, enregistré, rouvert ; S3 page
 // modifiable sans original, « Garder la page telle quelle » puis « Modifier dans l'application d'origine », Échap ; S4
 // document fait d'images, .pptx avec la boîte « document » et lu en éléments modifiables (OI75), PDF nommé x.docx.
-// --libreoffice : word.fodt (og58-corpus.py) converti en .docx, .doc, .odt dans ~/.cache/tmp/oh69-corpus/, puis par le vrai
+// --libreoffice : word.fodt (og58-corpus.py) converti en .docx, .doc, .odt, .rtf (OK17) dans ~/.cache/tmp/oh69-corpus/, puis par le vrai
 // roomboard-office ; S1 sur word.docx ; S2 : SSIM de chaque page en modifiable contre la même page en « Garder la page
 // telle quelle » (même caméra « Ajuster la page », îlots masqués, prise 2x réduite à 960 de large, D26), éléments par
 // page, temps (D29) ; moyenne ≥ 0,76 par fichier du corpus (D27). --avant : voie d'aujourd'hui (le PDF converti déposé,
@@ -154,12 +154,12 @@ function fabriquerCorpus(tmp) {
   writeFileSync(png, solidPng(400, 300, [40, 120, 200]));
   const py = spawnSync("python3", ["-I", join(ROOT, "scripts", "essais", "fabriques", "og58-corpus.py"), CORPUS, png], { encoding: "utf8" });
   if (py.status !== 0) throw new Echec(`og58-corpus.py : code ${py.status} ; ${py.stderr}`);
-  for (const fmt of ["docx", "doc", "odt"]) {
+  for (const fmt of ["docx", "doc", "odt", "rtf"]) {
     const lo = spawnSync("nice", ["-n", "19", "soffice", `-env:UserInstallation=file://${join(tmp, "lo")}`, "--headless", "--convert-to", fmt, "--outdir", CORPUS, join(CORPUS, "word.fodt")], { encoding: "utf8", timeout: 1_200_000 });
     if (lo.error || lo.signal) tuerProfil(join(tmp, "lo"));
     if (lo.status !== 0 || !existsSync(join(CORPUS, `word.${fmt}`))) throw new Echec(`LibreOffice (${fmt}) : code ${lo.status} ; ${lo.stderr}`);
   }
-  return ["docx", "doc", "odt"].map((e) => join(CORPUS, `word.${e}`));
+  return ["docx", "doc", "odt", "rtf"].map((e) => join(CORPUS, `word.${e}`));
 }
 
 async function shot(page, name) {

@@ -294,6 +294,7 @@ mod tests {
             ("vieux.doc", &b"PK\x03\x04"[..]),
             ("CON.docx", &b"PK\x03\x04"[..]),
             ("cours.docx.exe", &b"PK\x03\x04"[..]),
+            ("rapport.rtf", &b"PK\x03\x04"[..]),
         ] {
             assert_eq!(
                 o.write(name, bytes).err(),
@@ -307,6 +308,11 @@ mod tests {
         assert_eq!(o.path_of(&id), Some(path));
         assert_eq!(o.name_of(&id).as_deref(), Some("a_.._cours.docx"));
         assert_eq!(o.path_of("../x"), None);
+        // OK17 : un RTF (en-tête `{\rtf`) est gardé comme original.
+        let (_, rtf) = o
+            .write("rapport.rtf", b"{\\rtf1\\ansi x")
+            .expect("rtf écrit");
+        assert_eq!(fs::read(&rtf).unwrap(), b"{\\rtf1\\ansi x");
     }
 
     /// O9, O20 : `originaux/` créé en 0700 ; une racine en lien symbolique est refusée, rien n'est écrit dans sa cible.
