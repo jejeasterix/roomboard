@@ -29,6 +29,8 @@ import { BASE_TEN, BLOCK_COLORS, blockKind } from "./maths/base-ten";
 import { cellLook } from "./table-geom";
 import { DEFAULT_MATHS, unitsOf, type BlockKind, type MathsOpts, type MathsToolId } from "./maths/kind";
 import { DEFAULT_ELASTIC } from "./elastic";
+import { createChartLinks } from "../charts/chart-links";
+import { createAssetStore } from "../core/asset-store";
 import { defaultSolid, type SolidKind, type SolidSpec } from "./maths/solids";
 import { createLaserTool } from "./tools/laser";
 import { createPenTool } from "./tools/pen";
@@ -151,7 +153,7 @@ function fakeTool(name: "pen" | "eraser", log: string[], ctx: ToolContext): Fake
   };
 }
 
-function setup(extra: Pick<EngineDeps, "fitTop" | "pageMode"> = {}) {
+function setup(extra: Pick<EngineDeps, "fitTop" | "pageMode" | "charts"> = {}) {
   const doc = realCore.blank();
   const frames = new Frames();
   const renderer = new FakeRenderer();
@@ -6576,5 +6578,91 @@ describe("OJ81 : trait écrit, scène peinte seulement pour lui", () => {
     const { engine, renderer } = setup();
     engine.redraw();
     expect(renderer.repaints).toBe(1);
+  });
+});
+
+describe("OK16 · diagramme lié à un tableau (M16, DA-2)", () => {
+  function chartSetup() {
+    const doc0 = realCore.blank();
+    const assets = createAssetStore();
+    let pngs = 0;
+    const charts = createChartLinks({ doc: doc0, assets, png: (spec) => { pngs++; return new TextEncoder().encode(JSON.stringify(spec)); } });
+    const doc = doc0;
+    const frames = new Frames();
+    const engine = createEngine({ doc, renderer: new FakeRenderer(), frames, tools: { pen: (ctx) => fakeTool("pen", [], ctx), eraser: (ctx) => fakeTool("eraser", [], ctx), select: (ctx) => createSelectTool(ctx) }, charts });
+    engine.resize(1280, 720, 1);
+    const page = engine.state().page;
+    const table = engine.run({ type: "AddTable", page, x: 100, y: 200, cols: 2, rows: 3, colWidth: 100, rowHeight: 40, color: "#000000", size: 16 })?.ids[0] ?? "";
+    const el = doc.element(table);
+    const t = el?.kind === "table" ? el.table : null;
+    const cell = (r: number, c: number, content: string) => engine.run({ type: "SetTableCell", id: table, row: t!.rows[r]!.id, col: t!.cols[c]!.id, content });
+    [["Couleur", "Élèves"], ["Rouge", "5"], ["Bleu", "8"]].forEach((line, r) => line.forEach((text, c) => cell(r, c, text)));
+    const chartIds = () => doc.elementIds(page).filter((id) => doc.element(id)?.kind === "image");
+    const specOf = (id: string) => {
+      const e = doc.element(id);
+      return e?.kind === "image" ? charts.peek(e.image.asset) : undefined;
+    };
+    return { doc, engine, page, table, cell, chartIds, specOf, pngs: () => pngs };
+  }
+
+  it("tableau choisi seul : selectionTable ; « Diagramme » pose des barres à droite, choisies", () => {
+    const { engine, table, chartIds, specOf, doc } = chartSetup();
+    engine.select([table]);
+    expect(engine.state().selection).toEqual([table]);
+    expect(engine.state().selectionTable).toBe(table);
+    expect(engine.makeChart()).toBe(true);
+    const [id] = chartIds();
+    expect(specOf(id!)).toMatchObject({ table, type: "barres", titre: "Élèves", noms: ["Rouge", "Bleu"], valeurs: [5, 8] });
+    expect(engine.state().selection).toEqual([id]);
+    expect(engine.state().selectionChart).toEqual({ id, type: "barres" });
+    expect(engine.state().selectionImage).toBeNull();
+    const e = doc.element(id!);
+    expect(e?.transform[4]).toBe(100 + 200 + 24);
+    expect(e?.transform[5]).toBe(200);
+  });
+
+  it("changer un nombre : le diagramme suit dans la même étape ; Ctrl+Z ramène les deux, Rétablir aussi", () => {
+    const { engine, table, cell, chartIds, specOf } = chartSetup();
+    engine.select([table]);
+    engine.makeChart();
+    cell(2, 1, "12");
+    expect(chartIds()).toHaveLength(1);
+    expect(specOf(chartIds()[0]!)?.valeurs).toEqual([5, 12]);
+    engine.undo();
+    expect(specOf(chartIds()[0]!)?.valeurs).toEqual([5, 8]);
+    engine.undo();
+    expect(chartIds()).toHaveLength(0);
+    engine.redo();
+    engine.redo();
+    expect(specOf(chartIds()[0]!)?.valeurs).toEqual([5, 12]);
+  });
+
+  it("écriture sans effet sur les nombres (déplacer le tableau) : aucun nouveau PNG", () => {
+    const { engine, table, chartIds, pngs } = chartSetup();
+    engine.select([table]);
+    engine.makeChart();
+    const id = chartIds()[0];
+    const before = pngs();
+    engine.run({ type: "Transform", ids: [table], matrix: [1, 0, 0, 1, 10, 0] } as unknown as Command);
+    expect(pngs()).toBe(before);
+    expect(chartIds()[0]).toBe(id);
+  });
+
+  it("Camembert : même place, une étape ; tableau effacé : le diagramme reste, figé", () => {
+    const { engine, table, chartIds, specOf, doc, cell } = chartSetup();
+    engine.select([table]);
+    engine.makeChart();
+    const first = chartIds()[0]!;
+    const m = doc.element(first)?.transform;
+    expect(engine.setChartType("camembert")).toBe(true);
+    const second = chartIds()[0]!;
+    expect(specOf(second)?.type).toBe("camembert");
+    expect(doc.element(second)?.transform).toEqual(m);
+    expect(engine.state().selectionChart).toEqual({ id: second, type: "camembert" });
+    engine.undo();
+    expect(specOf(chartIds()[0]!)?.type).toBe("barres");
+    engine.run({ type: "Delete", ids: [table] });
+    expect(chartIds()).toHaveLength(1);
+    expect(() => cell(1, 1, "3")).not.toThrow();
   });
 });
