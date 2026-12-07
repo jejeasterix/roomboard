@@ -1,6 +1,7 @@
 /**
  * OG25 (cadrage gomme-surface-contact, A3) : seuils et calculs purs de la gomme automatique à la surface de contact.
- * Px CSS de la scène. Sans géométrie (W3C : 1 × 1 ; Windows : 0 × 0), rien ne bascule : la détection échoue du côté sûr.
+ * Px CSS de la scène. Sans géométrie (W3C : 1 × 1 ; Windows : 0 × 0), un contact seul ne bascule pas ; trois contacts
+ * serrés basculent quand même (OJ85, déc. 1 : un écran qui ne donne pas la taille ne gommait jamais).
  * TS pur : ni DOM, ni moteur ; le routeur garde l'état des contacts et appelle ces fonctions.
  */
 
@@ -44,12 +45,10 @@ export function isLargeContact(g: ContactGeometry | null): boolean {
   return g !== null && Math.max(g.width, g.height) >= LARGE_CONTACT_PX;
 }
 
-const hasGeometry = (b: ContactBox): boolean => b.width > 1 || b.height > 1;
-
-/** CLUSTER_COUNT contacts ou plus dont les centres tiennent dans une boîte de CLUSTER_PX de côté, au moins un avec
- *  géométrie (déc. 9, 11). */
+/** CLUSTER_COUNT contacts ou plus dont les centres tiennent dans une boîte de CLUSTER_PX de côté (déc. 9) ; OJ85 (déc. 1) :
+ *  avec ou sans géométrie (renverse la déc. 11 d'OG25). */
 export function isTightCluster(boxes: readonly ContactBox[]): boolean {
-  if (boxes.length < CLUSTER_COUNT || !boxes.some(hasGeometry)) return false;
+  if (boxes.length < CLUSTER_COUNT) return false;
   const xs = boxes.map((b) => b.x);
   const ys = boxes.map((b) => b.y);
   return Math.max(...xs) - Math.min(...xs) <= CLUSTER_PX && Math.max(...ys) - Math.min(...ys) <= CLUSTER_PX;

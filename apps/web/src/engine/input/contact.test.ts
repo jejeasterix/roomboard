@@ -41,14 +41,16 @@ describe("contact (OG25, A3)", () => {
     expect(isLargeContact({ width: 20, height: 140 })).toBe(true);
   });
 
-  it("OG25 contact : isTightCluster — trois centres dans 160 px, au moins une géométrie", () => {
+  it("OG25 contact : isTightCluster — trois centres dans 160 px ; OJ85 (déc. 1) : sans géométrie aussi", () => {
     expect(isTightCluster([box(100, 100, 24), box(130, 100, 24), box(160, 100, 24)])).toBe(true);
     expect(isTightCluster([box(100, 100, 24), box(130, 100, 24)])).toBe(false);
     expect(isTightCluster([box(100, 100, 24), box(500, 100, 24), box(900, 100, 24)])).toBe(false);
     expect(isTightCluster([box(0, 0, 24), box(80, 0, 24), box(160, 160, 24)])).toBe(true);
     expect(isTightCluster([box(0, 0, 24), box(80, 0, 24), box(161, 0, 24)])).toBe(false);
-    expect(isTightCluster([box(0, 0), box(30, 0), box(60, 0)])).toBe(false);
+    expect(isTightCluster([box(0, 0), box(30, 0), box(60, 0)])).toBe(true);
     expect(isTightCluster([box(0, 0), box(30, 0, 24), box(60, 0)])).toBe(true);
+    expect(isTightCluster([box(0, 0), box(200, 0), box(60, 0)])).toBe(false);
+    expect(isTightCluster([box(0, 0), box(30, 0)])).toBe(false);
   });
 
   it("OG25 contact : eraserCircle — centre de la boîte englobante, rayon = moitié du plus grand côté, borné à [24, 160]", () => {

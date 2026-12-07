@@ -8,6 +8,7 @@
  * la taille du contact (seuils et calculs : `contact.ts`), sous un identifiant de geste négatif ; l'outil courant ne
  * change jamais (A1). Un geste établi n'est jamais interrompu ; un stylet posé ferme la gomme sans rien écrire.
  */
+import type { TouchLog, TouchRefusal } from "./contact-log";
 import { DETECT_MS, eraserCircle, isLargeContact, isTightCluster, joinsCluster, type ContactBox } from "./contact";
 import type { CloseReason, DrawTool, GestureSink, ToolChoice, ViewSink } from "./gesture";
 import { MATHS_TOOL_IDS } from "../maths/kind";
@@ -56,6 +57,8 @@ export interface RouterDeps {
   /** OH49 (#6) : un pincement dont les deux appuis sont dans la boîte du solide choisi seul change sa taille ; absent :
    *  tout pincement est le zoom de la page. */
   readonly solid?: SolidPinch;
+  /** OJ85 (déc. 3) : relevé des touchers (taille, gomme, annulation, raison d'un refus) ; absent : rien n'est relevé. */
+  readonly touchLog?: TouchLog;
 }
 
 export interface Router {
@@ -203,14 +206,21 @@ export function createRouter(opts: RouterOptions, deps: RouterDeps): Router {
    * jusqu'à son lever, la vue ne bouge plus (règle 5) ; un ignoré le reste (déc. 12).
    */
   const tryPalm = (triggerId: number, trigger: Track, now: number): boolean => {
-    if (opts.autoEraser !== true || palm !== null || trigger.pointerType !== "touch" || now - trigger.startT > DETECT_MS) return false;
+    if (palm !== null || trigger.pointerType !== "touch") return false;
+    // OJ85 (déc. 3) : un toucher large qui ne gomme pas dit pourquoi au relevé.
+    const refuse = (r: TouchRefusal): false => {
+      if (isLargeContact({ width: trigger.w, height: trigger.h })) deps.touchLog?.refuse(triggerId, r);
+      return false;
+    };
+    if (opts.autoEraser !== true) return refuse({ why: "off" });
+    if (now - trigger.startT > DETECT_MS) return refuse({ why: "late" });
     const group: [number, Track][] = [[triggerId, trigger]];
     const near = boxOf(trigger);
     for (const [id, t] of tracks) {
       if (id === triggerId || t.pointerType !== "touch") continue;
       const live = t.role === "draw" || t.role === "pan" || t.role === "pinch";
       // Un geste établi, où qu'il soit, empêche la bascule (déc. 13, 32).
-      if (live && now - t.startT > DETECT_MS) return false;
+      if (live && now - t.startT > DETECT_MS) return refuse({ why: "busy" });
       // Un contact à plus de CLUSTER_PX du déclencheur garde son geste (revue T10) : il n'entre pas dans la gomme.
       if ((live || (t.role === "ignored" && now - t.startT <= DETECT_MS)) && joinsCluster([near], boxOf(t))) group.push([id, t]);
     }
@@ -220,10 +230,11 @@ export function createRouter(opts: RouterOptions, deps: RouterDeps): Router {
     }
     let first = trigger;
     for (const [, t] of group) if (t.startT < first.startT) first = t;
-    if (first.held || !SWITCHABLE.has(first.choice)) return false;
+    if (first.held) return refuse({ why: "tool", tool: "hand" });
+    if (!SWITCHABLE.has(first.choice)) return refuse({ why: "tool", tool: first.choice });
     const boxes = group.map(([, t]) => boxOf(t));
     if (!group.some(([, t]) => isLargeContact({ width: t.w, height: t.h })) && !isTightCluster(boxes)) return false;
-    if (deps.gesturesToTools?.() === false) return false;
+    if (deps.gesturesToTools?.() === false) return refuse({ why: "retouch" });
     const id = nextPalmId--;
     const aborted = group.some(([, t]) => t.role === "draw");
     for (const [pid, t] of group) {
@@ -232,6 +243,7 @@ export function createRouter(opts: RouterOptions, deps: RouterDeps): Router {
       t.role = "palm";
       t.panX = 0;
       t.panY = 0;
+      deps.touchLog?.eraser(pid);
     }
     // OG12 × OG25 (A-1, A-2) : la paume gagne sur le doigt tardif, Maj retombe avant la gomme ; un trait hors du groupe
     // garde son geste et son Maj, sauf le doigt tardif entré dans la gomme.
@@ -268,6 +280,7 @@ export function createRouter(opts: RouterOptions, deps: RouterDeps): Router {
       panY: 0,
     };
     tracks.set(g.pointerId, track);
+    if (g.pointerType === "touch") deps.touchLog?.start(g.pointerId, track.w, track.h);
     if (g.pointerType === "pen") {
       seenPen = true;
       closePalm("abort"); // OG25 (déc. 15) : une main posée pour écrire n'est pas une gomme
@@ -287,6 +300,7 @@ export function createRouter(opts: RouterOptions, deps: RouterDeps): Router {
       if (joinsCluster(memberBoxes(), boxOf(track))) {
         track.role = "palm";
         palm.members.add(g.pointerId);
+        deps.touchLog?.eraser(g.pointerId);
         follow(s.t);
       }
       return;
@@ -328,6 +342,7 @@ export function createRouter(opts: RouterOptions, deps: RouterDeps): Router {
     if (g.contact) {
       t.w = g.contact.width;
       t.h = g.contact.height;
+      if (t.pointerType === "touch") deps.touchLog?.grow(g.pointerId, t.w, t.h);
     }
     if (t.role === "palm") {
       t.x = s.x;
@@ -338,8 +353,6 @@ export function createRouter(opts: RouterOptions, deps: RouterDeps): Router {
     if (
       palm === null &&
       t.pointerType === "touch" &&
-      opts.autoEraser === true &&
-      s.t - t.startT <= DETECT_MS &&
       (t.role === "draw" || t.role === "pan" || t.role === "pinch" || t.role === "ignored") &&
       isLargeContact({ width: t.w, height: t.h })
     ) {
@@ -388,6 +401,7 @@ export function createRouter(opts: RouterOptions, deps: RouterDeps): Router {
     const t = tracks.get(g.pointerId);
     if (!t) return;
     tracks.delete(g.pointerId);
+    if (t.pointerType === "touch") deps.touchLog?.end(g.pointerId, g.kind === "cancel");
     if (t.late && --lateCount === 0) deps.modifier?.(false);
     if (t.role === "palm") {
       if (palm === null) return;

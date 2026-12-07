@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DrawTool, GestureSink, ToolChoice, ViewSink } from "./gesture";
+import { createTouchLog, type TouchLog } from "./contact-log";
 import { createRouter, DEFAULT_ROUTER_OPTIONS, SECOND_FINGER_MS, type RouterOptions, type SolidPinch } from "./router";
 import type { GestureEvent, GestureKind, InputSample } from "./sampler";
 
@@ -390,7 +391,7 @@ describe("OG12 : doigt tardif = Maj (n° 29)", () => {
 
 describe("gomme automatique à la surface de contact (OG25)", () => {
   /** `unset` : `autoEraser` absent des options (défaut d'aujourd'hui) ; sinon accesseur sur `on`. */
-  function palmSetup(o: { tool?: ToolChoice; held?: boolean; toTools?: boolean; on?: () => boolean; unset?: boolean } = {}) {
+  function palmSetup(o: { tool?: ToolChoice; held?: boolean; toTools?: boolean; on?: () => boolean; unset?: boolean; touchLog?: TouchLog } = {}) {
     const log: string[] = [];
     const rings: string[] = [];
     const gestures: GestureSink = {
@@ -420,6 +421,7 @@ describe("gomme automatique à la surface de contact (OG25)", () => {
       ring: (c) => rings.push(c === null ? "null" : `${c.x},${c.y},${c.radius}`),
       gestures,
       view,
+      ...(o.touchLog ? { touchLog: o.touchLog } : {}),
     });
     return { router, log, rings };
   }
@@ -488,14 +490,41 @@ describe("gomme automatique à la surface de contact (OG25)", () => {
     expect(rings).toEqual([]);
   });
 
-  it("OG25 S6 : sans géométrie, trois doigts serrés gardent le comportement d'aujourd'hui (déc. 11)", () => {
+  it("OJ85 (déc. 3) : le relevé note la taille, la gomme, l'annulation et la raison d'un refus", () => {
+    const touchLog = createTouchLog();
+    const a = palmSetup({ touchLog });
+    a.router.handle(touch("start", 1, 100, 100, 0, 30));
+    a.router.handle(touch("move", 1, 100, 110, 40, 140, 120));
+    a.router.handle(touch("cancel", 1, 0, 0, 60));
+    a.router.handle(touch("start", 2, 300, 100, 100, 20));
+    a.router.handle(touch("end", 2, 0, 0, 120));
+    expect(touchLog.entries()).toEqual([
+      { width: 20, height: 20, sized: true, eraser: false, cancelled: false, done: true },
+      { width: 140, height: 120, sized: true, eraser: true, cancelled: true, done: true },
+    ]);
+    const why = (o: Parameters<typeof palmSetup>[0], late = false) => {
+      const log = createTouchLog();
+      const b = palmSetup({ ...o, touchLog: log });
+      b.router.handle(touch("start", 1, 100, 100, 0, late ? 30 : 140));
+      if (late) b.router.handle(touch("move", 1, 100, 110, 400, 140));
+      return log.entries()[0]?.refusal;
+    };
+    expect(why({ tool: "select" })).toEqual({ why: "tool", tool: "select" });
+    expect(why({ held: true })).toEqual({ why: "tool", tool: "hand" });
+    expect(why({ on: () => false })).toEqual({ why: "off" });
+    expect(why({ toTools: false })).toEqual({ why: "retouch" });
+    expect(why({}, true)).toEqual({ why: "late" });
+    expect(why({})).toBeUndefined();
+  });
+
+  it("OJ85 (déc. 1) : sans géométrie, trois doigts serrés gomment aussi (renverse la déc. 11 d'OG25)", () => {
     const { router, log, rings } = palmSetup();
     router.handle(touch("start", 1, 0, 0, 0));
     router.handle(touch("start", 2, 30, 0, 40));
     router.handle(touch("start", 3, 60, 0, 80));
-    expect(log).toEqual(["begin 1 pen 1", "close 1 abort"]);
-    expect(rings).toEqual([]);
-    expect(router.roleOf(3)).toBeNull();
+    expect(log).toEqual(["begin 1 pen 1", "close 1 abort", "begin -1 eraser 1", "resize -1 30"]);
+    expect(rings).toEqual(["30,0,30"]);
+    expect([router.roleOf(1), router.roleOf(2), router.roleOf(3)]).toEqual(["erase", "erase", "erase"]);
   });
 
   it("OG25 S3 : trois doigts serrés gomment ; trois doigts éloignés ou tardifs gardent le pincement (effet de bord 1)", () => {
