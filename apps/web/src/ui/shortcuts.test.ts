@@ -511,3 +511,13 @@ describe("OJ61 : Enregistrer dans la table et l'Aide", () => {
     expect(/webm|overlay|flux|stream|canvas|toile|MediaRecorder|codec/i.test(text)).toBe(false);
   });
 });
+
+describe("OK16 (M16) : Aide, groupe Maths", () => {
+  it("Diagramme et Barres ou camembert, doigt puis clavier", () => {
+    const chart = MATHS_GESTURES.find((g) => g.id === "chart")!;
+    expect(chart.label).toBe("Diagramme");
+    expect(chart.touch).toContain("« Diagramme »");
+    expect(chart.keys).toContain("Maj+F10");
+    expect(MATHS_GESTURES.find((g) => g.id === "chart-type")!.label).toBe("Barres ou camembert");
+  });
+});

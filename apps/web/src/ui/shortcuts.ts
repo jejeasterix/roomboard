@@ -237,6 +237,9 @@ export const MATHS_GESTURES: readonly GridGesture[] = Object.freeze([
   { id: "solid-unfold", label: "Déplier, Replier", touch: "« Déplier » dans le panneau du cube ou du pavé ; « Replier » quand il est déplié", keys: "D, dans le panneau du solide (Tab jusqu'au panneau)" },
   { id: "solid-unfold-step", label: "Déplier pas à pas", touch: "Glisser la réglette « Dépliage » du panneau, de 0 à 100 %", keys: "← →, dans le panneau : un pas de 25 %" },
   { id: "solid-net", label: "Patron à imprimer", touch: "« Patron à imprimer » dans le panneau : une page de plus, à taille réelle ; « Languettes » ajoute les languettes de collage", keys: "Tab jusqu'au bouton, Entrée" },
+  // OK16 (M16) : diagramme depuis un tableau, doigt puis clavier.
+  { id: "chart", label: "Diagramme", touch: "Choisir le tableau, toucher « Diagramme » : des barres se posent à côté et suivent les nombres du tableau", keys: "Tableau choisi : Maj+F10 (ou Menu), Entrée" },
+  { id: "chart-type", label: "Barres ou camembert", touch: "Choisir le diagramme, toucher « Barres » ou « Camembert »", keys: "Maj+F10, flèches jusqu'au bouton, Entrée" },
 ]);
 
 /** OH14 (#30) : gestes de la fenêtre du temps, doigt puis clavier ; même forme que `INSTRUMENT_GESTURES`. Hors de
