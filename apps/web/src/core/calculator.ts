@@ -19,11 +19,18 @@ export type CalcResult =
 
 export interface Calculator {
   evaluate(src: string): CalcResult;
+  /** OK16 (M15) : valeurs en `x` de chaque abscisse (NaN : impossible, une coupure) ; « f(x) = » ou « y = » facultatif. */
+  evaluateAt(src: string, xs: Float64Array): CurveResult;
 }
+
+export type CurveResult =
+  | { readonly ok: true; readonly values: Float64Array }
+  | { readonly ok: false; readonly error: ExprErrorCode; readonly sign?: string };
 
 /** Part du module Wasm lue par le port (`roomboard-wasm`, `evaluate_expression`). */
 export interface ExprModule {
   evaluate_expression(src: string): number;
+  evaluate_expression_at(src: string, xs: Float64Array): Float64Array;
 }
 
 const PLAIN: ReadonlySet<string> = new Set([
@@ -55,6 +62,13 @@ export function createWasmCalculator(mod: ExprModule): Calculator {
     evaluate(src) {
       try {
         return { ok: true, value: mod.evaluate_expression(src) };
+      } catch (e) {
+        return readExprError(e);
+      }
+    },
+    evaluateAt(src, xs) {
+      try {
+        return { ok: true, values: mod.evaluate_expression_at(src, xs) };
       } catch (e) {
         return readExprError(e);
       }
