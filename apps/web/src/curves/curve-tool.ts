@@ -1,6 +1,6 @@
 // OK16 (M15) : ce que l'outil « Courbe » fait sur la page montrée : tracer (et poser le repère s'il manque, même étape),
 // modifier, masquer, effacer ; et refaire les courbes quand le repère de la page change. Une étape d'annulation par geste.
-import type { Bounds, Change, Command, CoreDocument, GridView } from "../core/api";
+import type { Bounds, Change, Command, CoreDocument, GridLevel, GridView } from "../core/api";
 import { calcMessage, type Calculator } from "../core/calculator";
 import { pageFrame, PAGE_HEIGHT, PAGE_WIDTH } from "../engine/page";
 import { axesOf } from "../engine/repere";
@@ -23,18 +23,15 @@ export interface CurveBoard {
 }
 
 /** Bande tracée : le cadre de la page ; en Infini, deux pages de large et de haut autour de l'origine. */
-function clipOf(grid: GridView, page: ReturnType<CoreDocument["page"]>): Bounds | null {
-  const axes = axesOf(grid);
-  if (axes === null || page === null) return null;
+function clipOf(axes: GridLevel, page: NonNullable<ReturnType<CoreDocument["page"]>>): Bounds {
   return pageFrame(page) ?? { x0: axes.originX - PAGE_WIDTH, y0: axes.originY - PAGE_HEIGHT, x1: axes.originX + PAGE_WIDTH, y1: axes.originY + PAGE_HEIGHT };
 }
 
 /** Repère et bande d'une page dont la grille est `grid` ; null sans repère. */
 export function curveEnvOf(page: ReturnType<CoreDocument["page"]>, grid: GridView | null, calc: Calculator, measure: Measure): CurveEnv | null {
   const axes = axesOf(grid);
-  const clip = grid === null ? null : clipOf(grid, page);
-  if (axes === null || clip === null) return null;
-  return { evaluate: (src, xs) => calc.evaluateAt(src, xs), axes, clip, measure };
+  if (axes === null || page === null) return null;
+  return { evaluate: (src, xs) => calc.evaluateAt(src, xs), axes, clip: clipOf(axes, page), measure };
 }
 
 /** Courbes de la page montrée. */
@@ -113,7 +110,7 @@ export function createCurveFollow(deps: { readonly doc: Pick<CoreDocument, "page
         if (env === null) continue;
         const all = curvesOf(deps.doc, page);
         for (const c of all) {
-          const r = replaceCurveCommands(deps.doc, page, c, { name: c.name, color: c.color, expr: c.expr, hidden: c.hidden }, { ...env, avoid: boxesOf(deps.doc, all.filter((o) => o !== c)) });
+          const r = replaceCurveCommands(deps.doc, page, c, c, { ...env, avoid: boxesOf(deps.doc, all.filter((o) => o !== c)) });
           // Hors de la page dans le nouveau repère : la courbe garde ses lignes (rien n'est effacé).
           if (r.ok) out.push(...r.cmds);
         }

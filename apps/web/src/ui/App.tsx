@@ -400,10 +400,11 @@ export function App(props: AppProps): JSX.Element {
     const b = ws.active().board;
     return { doc: b.doc, engine: b.engine, measure: b.measure };
   };
-  const pageCurves = () => {
+  /** Relues une fois par version du document (le panneau les lit plusieurs fois par état). */
+  const pageCurves = createMemo(() => {
     const s = state();
     return curvesOf(ws.active().board.doc, s.page);
-  };
+  }, undefined, { equals: (a, b) => a.length === b.length && a.every((c, i) => c.label === b[i]!.label && c.hidden === b[i]!.hidden && c.expr === b[i]!.expr) });
   /** OJ7-R2 : « Calculatrice 2 » dès que deux sont ouvertes (ou que son rang n'est pas le premier) ; sinon rien. */
   const calcRank = (c: CalcWin): number | undefined => shownRank(c.slot, calcs().length);
   /** OJ7-R2 : place d'une fenêtre à taille fixe (calculatrice, dés, tirage) : coin haut droit comme le temps, puis à côté de l'une

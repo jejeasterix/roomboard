@@ -5,10 +5,11 @@
 import type { Bounds, Command, CoreDocument } from "../core/api";
 import type { CurveResult, ExprErrorCode } from "../core/calculator";
 import type { Measure } from "../engine/text-layout";
+import { PIE_COLORS } from "../charts/chart-paint";
 import { sampleCurve, type Axes } from "./curve-sample";
 
-/** Couleurs de la charte, dans l'ordre des courbes posées (`docs/design/charte.md`). */
-export const CURVE_COLORS: readonly string[] = Object.freeze(["#6044EB", "#2D7DD2", "#27AE60", "#E74C3C", "#182946", "#EAB308"]);
+/** Couleurs de la charte, dans l'ordre des courbes posées : les six premières du camembert (M16). */
+export const CURVE_COLORS: readonly string[] = Object.freeze(PIE_COLORS.slice(0, 6));
 const NAMES = "fghkmpqrstuvw";
 export const CURVE_WIDTH = 3;
 export const LABEL_SIZE = 28;
@@ -55,19 +56,23 @@ export function labelBox(doc: Pick<CoreDocument, "element">, c: Curve): Bounds |
  *  avec d'autres éléments (une tangente, un point), elle reste reconnue et ses voisins ne sont pas pris pour ses lignes. */
 export function curvesOf(doc: Pick<CoreDocument, "element" | "elementIds">, page: string): Curve[] {
   const ids = doc.elementIds(page);
+  const views = new Map(ids.map((id) => [id, doc.element(id)] as const));
   const groups = new Map<string, string[]>();
-  for (const id of ids) {
-    for (const g of doc.element(id)?.group ?? []) groups.set(g, [...(groups.get(g) ?? []), id]);
+  for (const [id, el] of views) {
+    for (const g of el?.group ?? []) {
+      const list = groups.get(g);
+      if (list === undefined) groups.set(g, [id]);
+      else list.push(id);
+    }
   }
   const out: Curve[] = [];
-  for (const id of ids) {
-    const el = doc.element(id);
+  for (const [id, el] of views) {
     const g = el?.group?.at(-1);
     if (el?.kind !== "text" || g === undefined) continue;
     const m = LABEL.exec(el.text.content);
     const members = groups.get(g) ?? [];
     const lines = members.filter((x) => x !== id);
-    if (m === null || lines.length === 0 || !lines.every((x) => { const e = doc.element(x); return e?.kind === "shape" && e.shape.shape === "line" && e.group?.at(-1) === g; })) continue;
+    if (m === null || lines.length === 0 || !lines.every((x) => { const e = views.get(x); return e?.kind === "shape" && e.shape.shape === "line" && e.group?.at(-1) === g; })) continue;
     out.push({ label: id, ids: members, name: m[1]!, expr: m[2]!, color: el.style.color, hidden: (el.look?.opacity ?? 100) === 0 });
   }
   return out;
@@ -82,21 +87,14 @@ export function nextCurve(curves: readonly Curve[]): { name: string; color: stri
 
 export const curveLabel = (name: string, expr: string): string => `${name}(x) = ${expr}`;
 
-/** Ajoute à `made` les ids créés par chaque commande, puis rend `tail(made)` en fin de lot. */
-function collecting(cmds: readonly Command[], tail: (made: readonly string[]) => readonly Command[]): CurveCommand[] {
+/** Lot de commandes dont chacune ajoute à `made` les ids créés par la précédente ; les fins lisent `made` complet. */
+function collecting(cmds: readonly Command[], ends: readonly ((made: readonly string[]) => Command)[]): CurveCommand[] {
   const made: string[] = [];
-  const wrapped: CurveCommand[] = cmds.map((c, i) => (created) => {
-    if (i > 0) made.push(...created);
-    return c;
-  });
-  let rest: readonly Command[] | null = null;
-  const after = (k: number): CurveCommand => (created) => {
-    if (k === 0) made.push(...created);
-    rest ??= tail(made);
-    return rest[k]!;
+  const step = (i: number) => (created: readonly string[]) => {
+    if (i > 0 && i <= cmds.length) made.push(...created);
+    return i < cmds.length ? cmds[i]! : ends[i - cmds.length]!(made);
   };
-  // Les commandes de fin sont connues seulement après le lot : leur nombre est celui de `tail` sur une liste vide.
-  return [...wrapped, ...tail([]).map((_, k) => after(k))];
+  return Array.from({ length: cmds.length + ends.length }, (_, i) => step(i));
 }
 
 /** Commandes qui posent une courbe (lignes, texte, groupe ; cachée si `hidden`) ; erreur d'écriture du cœur sinon. */
@@ -104,7 +102,7 @@ export type CurvePlan = { ok: true; cmds: CurveCommand[] } | { ok: false; error:
 
 /** Commandes qui posent une courbe ; erreur d'écriture du cœur, ou `outside` : aucun point dans la page (le groupe d'un
  *  texte seul serait refusé par le cœur). */
-export function curveCommands(page: string, spec: CurveSpec, env: CurveEnv): CurvePlan {
+export function curveCommands(page: string, spec: CurveSpec, env: CurveEnv, ends: readonly ((made: readonly string[]) => Command)[] = []): CurvePlan {
   const check = env.evaluate(spec.expr, new Float64Array(0));
   if (!check.ok) return { ok: false, error: check.error, ...(check.sign === undefined ? {} : { sign: check.sign }) };
   const pieces = sampleCurve((xs) => {
@@ -121,18 +119,18 @@ export function curveCommands(page: string, spec: CurveSpec, env: CurveEnv): Cur
   const boxHeight = Math.ceil(LABEL_SIZE * 1.4);
   const [x, y] = labelAt(pieces, env, boxWidth, boxHeight);
   const text: Command = { type: "SetText", page, id: null, x, y, content, color: spec.color, size: LABEL_SIZE, boxWidth, boxHeight };
-  const cmds = collecting([...lines, text], (made) => [
-    { type: "Group", ids: made },
-    ...(spec.hidden ? [{ type: "SetStyle", ids: made, patch: { opacity: 0 } } as Command] : []),
+  const cmds = collecting([...lines, text], [
+    (made) => ({ type: "Group", ids: [...made] }),
+    ...(spec.hidden ? [(made: readonly string[]): Command => ({ type: "SetStyle", ids: [...made], patch: { opacity: 0 } })] : []),
+    ...ends,
   ]);
   return { ok: true, cmds };
 }
 
-/** Texte au-dessus du bout droit le plus haut de la courbe, gardé dans la bande ; sans morceau : près de l'origine. */
+/** Texte au-dessus du bout droit de la courbe, gardé dans la bande. */
 function labelAt(pieces: readonly number[][], env: CurveEnv, w: number, h: number): [number, number] {
-  const ends = pieces.map((p) => [p[p.length - 2]!, p[p.length - 1]!] as const);
-  const right = ends.reduce<readonly [number, number] | null>((best, e) => (best === null || e[0] > best[0] ? e : best), null);
-  const [px, py] = right ?? [env.axes.originX + 8, env.axes.originY - 8];
+  // Bout droit le plus à droite (`curveCommands` ne vient ici qu'avec au moins un morceau).
+  const [px, py] = pieces.map((p) => [p[p.length - 2]!, p[p.length - 1]!] as const).reduce((best, e) => (e[0] > best[0] ? e : best));
   const x = Math.min(Math.max(env.clip.x0 + 8, px - w - 8), env.clip.x1 - w - 8);
   const y0 = Math.min(Math.max(env.clip.y0 + 8, py - h - 8), env.clip.y1 - h - 8);
   let y = y0;
@@ -146,26 +144,16 @@ function labelAt(pieces: readonly number[][], env: CurveEnv, w: number, h: numbe
   return [x, y + h + 8 > env.clip.y1 ? y0 : y];
 }
 
-/** Courbe refaite : suppression, pose, puis le groupe revient au rang de l'ancienne ; une étape (lot du moteur). */
+/** Courbe refaite : suppression, pose, puis le groupe revient au rang de l'ancienne ; une étape (lot du moteur). Rang lu au
+ *  moment du lot (plusieurs courbes refaites ensemble déplacent les rangs), borné à la pile restante. */
 export function replaceCurveCommands(doc: Pick<CoreDocument, "elementIds">, page: string, old: Curve, spec: CurveSpec, env: CurveEnv): CurvePlan {
-  const r = curveCommands(page, spec, env);
-  if (!r.ok) return r;
-  // Rang lu au moment du lot (plusieurs courbes refaites ensemble déplacent les rangs), borné à la pile restante.
   let rank = 0;
-  const made: string[] = [];
-  // Le premier suit `Delete`, qui ne crée rien : ce qu'il voit vient d'avant le lot de cette courbe.
-  const track: CurveCommand[] = r.cmds.map((c, i) => (created) => {
-    if (i > 0) made.push(...created);
-    return typeof c === "function" ? c(created) : c;
-  });
+  const r = curveCommands(page, spec, env, [(made) => ({ type: "Restack", ids: [...made], to: Math.max(0, Math.min(rank, doc.elementIds(page).length - made.length)) })]);
+  if (!r.ok) return r;
   const remove: CurveCommand = () => {
     const order = doc.elementIds(page);
     rank = Math.min(...old.ids.map((id) => order.indexOf(id)).filter((i) => i >= 0), order.length);
     return { type: "Delete", ids: old.ids };
   };
-  const restack: CurveCommand = () => {
-    const ids = [...new Set(made)].filter((id) => !old.ids.includes(id));
-    return { type: "Restack", ids, to: Math.max(0, Math.min(rank, doc.elementIds(page).length - ids.length)) };
-  };
-  return { ok: true, cmds: [remove, ...track, restack] };
+  return { ok: true, cmds: [remove, ...r.cmds] };
 }

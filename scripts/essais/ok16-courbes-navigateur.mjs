@@ -19,7 +19,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DIST, Echec, clickItem, coqueCsp, dossierCaptures, frames, item, loadPlaywright, serve, stageBox } from "./commun.mjs";
-import { BIN, attr, newPage, press, readState, tapAt, touchDrag } from "./gestes.mjs";
+import { BIN, attr, newPage, press, tapAt, touchDrag } from "./gestes.mjs";
 
 const LABEL = "OK16 courbes";
 const SHOTS = dossierCaptures("docs", "design", "captures", "courbes");
@@ -47,7 +47,7 @@ function stateOf(file) {
   const r = spawnSync("node", [BIN, "state", file], { encoding: "utf8" });
   if (r.status !== 0) throw new Echec(`roomboard state : code ${r.status} ${r.stderr}`);
   const page = JSON.parse(r.stdout.split("\n").find((l) => l !== "")).pages[0];
-  const els = readState(file);
+  const els = page.elements;
   const axes = page.page.grid?.levels?.find((l) => l.kind === "axes") ?? null;
   const curves = els.filter((e) => e.kind === "text" && /^[a-z]\(x\) = /.test(e.text.content)).map((t) => ({
     label: t.text.content,
@@ -222,14 +222,12 @@ async function s5(env, tag, file) {
   const m = /^P6\s+(\d+)\s+(\d+)\s+255\s/.exec(buf.subarray(0, 40).toString("latin1"));
   const [w, h] = [Number(m[1]), Number(m[2])];
   const data = buf.subarray(m[0].length);
-  const k = w / s.width;
   const want = s.curves.map((c) => [parseInt(c.color.slice(1, 3), 16), parseInt(c.color.slice(3, 5), 16), parseInt(c.color.slice(5, 7), 16)]);
   const hits = want.map(() => 0);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const i = (y * w + x) * 3;
     want.forEach((c, j) => { if (Math.abs(data[i] - c[0]) < 30 && Math.abs(data[i + 1] - c[1]) < 30 && Math.abs(data[i + 2] - c[2]) < 30) hits[j]++; });
   }
-  void k;
   check(tag, hits.every((n) => n > 20), `export PDF : chaque courbe est dans la page (${hits.join(", ")} points de sa couleur)`);
 }
 
