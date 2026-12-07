@@ -538,11 +538,11 @@ describe("calque des cadres : bloc de code", () => {
     expect(oracle(r)[0]!.state).toBe("actif");
   });
 
-  it("Score : 3 / 5 dans la bande et l'oracle", () => {
+  it("Score : 3 sur 5 dans la bande et l'oracle", () => {
     const r = rig([{ id: "c1", content: code() }]);
     const w = handshake(iframes(r)[0]!);
     post({ rb: 1, type: "fin", score: 3, total: 5 }, w);
-    expect(band(r, "c1").textContent).toContain("Score : 3 / 5");
+    expect(band(r, "c1").textContent).toContain("Score : 3 sur 5");
     expect(r.frames.lastResult("c1")).toEqual({ score: 3, total: 5 });
     expect((oracle(r)[0] as unknown as { result: unknown }).result).toEqual({ score: 3, total: 5 });
   });
@@ -569,7 +569,7 @@ describe("calque des cadres : bloc de code", () => {
     r.frames.hide();
     r.frames.show();
     expect(r.frames.lastResult("c1")).toEqual({ score: 3, total: 5 });
-    expect(band(r, "c1").textContent).toContain("Score : 3 / 5");
+    expect(band(r, "c1").textContent).toContain("Score : 3 sur 5");
   });
 
   it("réglages changés : même cadre, message reglages ; code changé : cadre recréé", () => {

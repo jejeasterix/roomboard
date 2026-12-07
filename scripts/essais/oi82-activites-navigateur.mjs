@@ -336,8 +336,8 @@ async function s2(env, { souris = false, captures = true } = {}) {
   }
   await until(async () => (await f.locator(".rb-act-score").textContent()) === "3 sur 5", 5000, "score final");
   check(tag, (await f.locator(".rb-act-score").textContent()) === "3 sur 5", "fin de partie : le jeu dit « 3 sur 5 »");
-  await until(async () => (await page.locator("#stage .rb-web-score").first().textContent()) === "Score : 3 / 5", 5000, "bande du tableau");
-  check(tag, (await page.locator("#stage .rb-web-score").first().textContent()) === "Score : 3 / 5", "la bande du tableau dit « Score : 3 / 5 »");
+  await until(async () => (await page.locator("#stage .rb-web-score").first().textContent()) === "Score : 3 sur 5", 5000, "bande du tableau");
+  check(tag, (await page.locator("#stage .rb-web-score").first().textContent()) === "Score : 3 sur 5", "la bande du tableau dit « Score : 3 sur 5 »");
   if (captures) await shot(page, nom, "6-score");
   // Recommencer : la partie repart de zéro.
   await tapIn(page, f.locator('[data-act="recommencer"]'));
