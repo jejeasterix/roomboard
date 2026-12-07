@@ -322,6 +322,7 @@ if [ "$E2E" = 1 ]; then
   essai scripts/essais/c14-media-navigateur.mjs
   essai_ok "C14 média"
   essai scripts/essais/c6b-pot-image-navigateur.mjs
+  essai scripts/essais/oj83-detourage-navigateur.mjs
   essai scripts/essais/c15-3d-navigateur.mjs
   essai_ok "C15 3D"
   essai_mesure scripts/essais/c8-pot-zones-navigateur.mjs

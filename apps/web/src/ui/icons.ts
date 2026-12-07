@@ -242,6 +242,8 @@ export const ICONS: Readonly<Record<string, IconNode>> = Object.freeze({
   "contrast": [["circle", { cx: "12", cy: "12", r: "10" }], ["path", { d: "M12 18a6 6 0 0 0 0-12v12z" }]],
   // OH12 (Lucide @7981a0798a, lus par gh api) : boîte « Outils de classe », pointeur laser, Présenter.
   "toolbox": [["path", { d: "M16 12v4" }], ["path", { d: "M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2 2v2" }], ["path", { d: "M17 6a2 2 0 011.414.586l3 3A2 2 0 0122 11v8a2 2 0 01-2 2H4a2 2 0 01-2-2v-8a2 2 0 01.586-1.414l3-3A2 2 0 017 6z" }], ["path", { d: "M2 14h20" }], ["path", { d: "M8 12v4" }]],
+  // OJ83 : Lucide brush (ISC), lue au commit 7981a0798a par `gh api`, recopiée telle quelle : pinceau « Garder » du fond.
+  "brush": [["path", { d: "m11 10 3 3" }], ["path", { d: "M6.5 21A3.5 3.5 0 1 0 3 17.5a2.62 2.62 0 0 1-.708 1.792A1 1 0 0 0 3 21z" }], ["path", { d: "M9.969 17.031 21.378 5.624a1 1 0 0 0-3.002-3.002L6.967 14.031" }]],
   "wand-sparkles": [["path", { d: "m21.64 3.64-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72" }], ["path", { d: "m14 7 3 3" }], ["path", { d: "M5 6v4" }], ["path", { d: "M19 14v4" }], ["path", { d: "M10 2v2" }], ["path", { d: "M7 8H3" }], ["path", { d: "M21 16h-4" }], ["path", { d: "M11 3H9" }]],
   "presentation": [["path", { d: "M2 3h20" }], ["path", { d: "M21 3v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V3" }], ["path", { d: "m7 21 5-5 5 5" }]],
   // OH12 (#36) : dessinée pour RoomBoard — tracé `pen` de Lucide et trois tirets décroissants (l'encre qui s'efface).

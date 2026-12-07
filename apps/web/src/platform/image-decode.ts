@@ -36,7 +36,7 @@ export class ImageTooLargeError extends Error {
 }
 
 /** Côté le plus long ramené à `max` (jamais agrandi), au moins 1 px. */
-function fittedSize(w: number, h: number, max: number): { readonly w: number; readonly h: number } {
+export function fittedSize(w: number, h: number, max: number): { readonly w: number; readonly h: number } {
   const k = Math.min(1, max / Math.max(w, h));
   return { w: Math.max(1, Math.round(w * k)), h: Math.max(1, Math.round(h * k)) };
 }

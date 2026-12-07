@@ -1,0 +1,6 @@
+"RES {"model":"u2netp","reqThreads":1,"isolated":true,"gpu":true,"cores":8,"ort":"1.31.1","load":571,"inf":3050,"eff":1}"
+"RES {"model":"u2netp","reqThreads":4,"isolated":true,"gpu":true,"cores":8,"ort":"1.31.1","load":381,"inf":790,"eff":4}"
+"RES {"model":"modnet","reqThreads":1,"isolated":true,"gpu":true,"cores":8,"ort":"1.31.1","load":764,"inf":1800,"eff":1}"
+"RES {"model":"modnet","reqThreads":4,"isolated":true,"gpu":true,"cores":8,"ort":"1.31.1","load":767,"inf":655,"eff":4}"
+"RES {"model":"u2netp","reqThreads":4,"isolated":false,"gpu":true,"cores":8,"ort":"1.31.1","load":565,"inf":3046,"eff":1}"
+"RES {"model":"modnet","reqThreads":4,"isolated":false,"gpu":true,"cores":8,"ort":"1.31.1","load":698,"inf":1820,"eff":1}"

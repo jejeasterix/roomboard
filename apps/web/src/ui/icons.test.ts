@@ -83,6 +83,7 @@ const OG71_ICONS = ["waypoints"];
 /** OI77 : icône de « Reconnaître le texte » (barre d'objet). */
 const OI77_ICONS = ["scan-text"];
 const OJ10_ICONS = ["view"]; // « Voir en réalité augmentée »
+const OJ83_ICONS = ["brush"]; // pinceau « Garder » du fond
 /** OI61 (T2) : poignée d'un îlot vertical et chevron de Replier à droite (Lucide grip-horizontal, chevron-right). */
 const OI61_ICONS = ["grip-horizontal", "chevron-right"];
 const OG34_ICONS = ["play", "pause", "repeat", "volume-2", "arrow-right-to-line", "arrow-left-to-line", "move-horizontal", "rotate-3d", "scan", "sun", "contrast", "rotate-ccw"];
@@ -141,10 +142,10 @@ describe("icons (design-l1, L1-1 à L1-3)", () => {
     expect(TOOL_ICONS.eraser).toBe("eraser");
     expect(NOTICE).not.toContain("`eraser-part`");
   });
-  it("ICONS : 211 icônes, exactement celles qu'attribuent les tables, les états, la zone de dépôt, le bandeau, le panneau des profils, les îlots, les lots 1 et 2 de personnalisation-1a, la fenêtre des fonds et le panneau d'options (OG11, lien T18), OG12 (9 icônes de lignes), OG34 et la suite du Tableau (move-horizontal partagée, arrow-down-a-z et arrow-down-z-a du tri), OG69 (aimant), OG72 (moins du pas), OG73 (eye et eye-off de la barre d'objet), OG91 (justifié), OH45 (4 instruments), OH72 (écran 4:3), OH46 (calculatrice), OH14 (le temps), OH15 (shuffle, commune aux deux lots, comptée une fois), OH47 (pentagon, grip-dots, locate-fixed, copy-check), OH13 (rideau, projecteur, loupe), OI77 (scan-text), OI69 (page web, bloc de code, image de secours), OH49 (box), vue éclatée (move), OI68 (frame), OJ10 (view), OH16 (sticky-note), OH17 (camera), OJ61 (video, mic, mic-off)", () => {
-    const used = new Set([...TRACE_ICONS, ...OI61_ICONS, ...Object.values(TOOL_ICONS), ...Object.values(ACTION_ICONS), "pen-line", "move", "reset", "check", "drop", ...Object.keys(PANEL_ICONS), ...Object.keys(ISLAND_ICONS), ...Object.keys(LOT1), ...Object.keys(LOT2), ...DIALOG_ICONS, ...OPTION_ICONS, ...OG12_ICONS, ...OG34_ICONS, ...TABLE_SUITE_ICONS, ...OG69_ICONS, ...OBJECT_BAR_ICONS, ...OG72_ICONS, ...OG73_ICONS, ...OG91_ICONS, ...OH72_ICONS, ...OH14_ICONS, ...OH15_ICONS, ...OH47_ICONS, ...OH48_ICONS, ...OI77_ICONS, ...OJ10_ICONS, ...OI69_ICONS, ...OI82_ICONS]);
+  it("ICONS : 212 icônes, exactement celles qu'attribuent les tables, les états, la zone de dépôt, le bandeau, le panneau des profils, les îlots, les lots 1 et 2 de personnalisation-1a, la fenêtre des fonds et le panneau d'options (OG11, lien T18), OG12 (9 icônes de lignes), OG34 et la suite du Tableau (move-horizontal partagée, arrow-down-a-z et arrow-down-z-a du tri), OG69 (aimant), OG72 (moins du pas), OG73 (eye et eye-off de la barre d'objet), OG91 (justifié), OH45 (4 instruments), OH72 (écran 4:3), OH46 (calculatrice), OH14 (le temps), OH15 (shuffle, commune aux deux lots, comptée une fois), OH47 (pentagon, grip-dots, locate-fixed, copy-check), OH13 (rideau, projecteur, loupe), OI77 (scan-text), OI69 (page web, bloc de code, image de secours), OH49 (box), vue éclatée (move), OI68 (frame), OJ10 (view), OH16 (sticky-note), OH17 (camera), OJ61 (video, mic, mic-off), OJ83 (brush)", () => {
+    const used = new Set([...TRACE_ICONS, ...OI61_ICONS, ...Object.values(TOOL_ICONS), ...Object.values(ACTION_ICONS), "pen-line", "move", "reset", "check", "drop", ...Object.keys(PANEL_ICONS), ...Object.keys(ISLAND_ICONS), ...Object.keys(LOT1), ...Object.keys(LOT2), ...DIALOG_ICONS, ...OPTION_ICONS, ...OG12_ICONS, ...OG34_ICONS, ...TABLE_SUITE_ICONS, ...OG69_ICONS, ...OBJECT_BAR_ICONS, ...OG72_ICONS, ...OG73_ICONS, ...OG91_ICONS, ...OH72_ICONS, ...OH14_ICONS, ...OH15_ICONS, ...OH47_ICONS, ...OH48_ICONS, ...OI77_ICONS, ...OJ10_ICONS, ...OI69_ICONS, ...OI82_ICONS, ...OJ83_ICONS]);
     expect(Object.keys(ICONS).sort()).toEqual([...used].sort());
-    expect(Object.keys(ICONS)).toHaveLength(211); // OH17 : + camera ; OJ61 : + video, mic, mic-off
+    expect(Object.keys(ICONS)).toHaveLength(212); // OH17 : + camera ; OJ61 : + video, mic, mic-off ; OJ83 : + brush
   });
   it("OH45 (#32) : ruler, triangle-right, drafting-compass recopiées de Lucide (7981a0798a), rapporteur dessiné, nommées dans la notice", () => {
     expect([ACTION_ICONS["ruler"], ACTION_ICONS["set-square"], ACTION_ICONS["protractor"], ACTION_ICONS["compass"]]).toEqual(["ruler", "triangle-right", "protractor", "drafting-compass"]);
@@ -176,6 +177,11 @@ describe("icons (design-l1, L1-1 à L1-3)", () => {
     expect([ACTION_ICONS["curtain"], ACTION_ICONS["spotlight"], ACTION_ICONS["magnifier"]]).toEqual(["blinds", "flashlight", "zoom-in"]);
     for (const n of ["blinds", "flashlight", "zoom-in"]) expect(Object.hasOwn(ICONS, n), n).toBe(true);
     for (const n of ["blinds", "flashlight"]) expect(NOTICE).toContain(`\`${n}\``);
+  });
+  it("OJ83 : brush recopiée de Lucide (7981a0798a), nommée dans la notice", () => {
+    expect(ICONS["brush"]).toHaveLength(3);
+    expect(ICONS["brush"]![0]).toEqual(["path", { d: "m11 10 3 3" }]);
+    expect(NOTICE).toContain("`brush`");
   });
   it("OJ10 : view recopiée de Lucide (7981a0798a), nommée dans la notice", () => {
     expect(ICONS["view"]).toHaveLength(4);

@@ -212,7 +212,8 @@ export function settingLabel(key: SettingKey, s: EngineSettings, e: EffectiveEch
       // e.prediction : prédiction TS effective ; en auto sans elle, ce sont les prédits natifs bornés (OF73).
       if (s.prediction === "off") return "É2 prédiction : aucune (native comprise)";
       if (s.prediction === "on") return "É2 prédiction : TS";
-      return `É2 prédiction : auto (${e.prediction ? "TS" : "native, bornée"})`;
+      // OJ81 : en native, la prédiction TS tient tant que le navigateur ne donne aucun point prédit (`withPrediction`).
+      return `É2 prédiction : auto (${e.prediction ? "TS" : "native bornée, sinon TS"})`;
     case "inkTrail":
       return `É3 traînée : ${INK_LABELS[e.inkTrail]}`;
     case "webgl":
