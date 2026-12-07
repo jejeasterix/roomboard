@@ -134,7 +134,9 @@ export function guardNative(
 
 /**
  * Décore un GestureSink : `source()` est lue à chaque `extend` (réglage à chaud) ; le type de pointeur vient de `begin`
- * (souris : aucun prédit, quelle que soit la source).
+ * (souris : aucun prédit, quelle que soit la source). OJ81 : `native` extrapole tant que le navigateur n'a donné aucun
+ * prédit natif depuis la création (méthode `getPredictedEvents` présente mais listes vides : pointe sans aucune avance) ;
+ * dès le premier prédit natif reçu, natifs seulement.
  */
 export function withPrediction(
   sink: GestureSink,
@@ -143,6 +145,7 @@ export function withPrediction(
 ): GestureSink {
   const histories = new Map<number, InputSample[]>();
   const mice = new Set<number>();
+  let nativeSeen = false;
   const remember = (pointerId: number, samples: readonly InputSample[]): InputSample[] => {
     const h = histories.get(pointerId) ?? [];
     for (const smp of samples) {
@@ -165,7 +168,8 @@ export function withPrediction(
       const src = source();
       let ahead: readonly InputSample[] = [];
       if (samples.length > 0 && !mice.has(pointerId)) {
-        if (src === "linear") ahead = predictLinear(h, o);
+        if (predicted.length > 0) nativeSeen = true;
+        if (src === "linear" || (src === "native" && !nativeSeen)) ahead = predictLinear(h, o);
         else if (src === "native") ahead = guardNative(h, predicted, o.windowMs);
       }
       sink.extend(pointerId, samples, ahead);
