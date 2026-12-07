@@ -417,6 +417,9 @@ if [ "$E2E" = 1 ]; then
   # OK16 (M16) : diagramme depuis un tableau, au doigt, au clavier et sur iPad.
   essai scripts/essais/ok16-diagramme-navigateur.mjs
   essai_ok "OK16 diagramme"
+  # OK16 (M15) : traceur de courbes, au doigt, au clavier et sur iPad.
+  essai scripts/essais/ok16-courbes-navigateur.mjs
+  essai_ok "OK16 courbes"
   if [ -n "$ESSAIS_ROUGES" ]; then
     echo "verifier.sh : e2e ROUGE (ROOMBOARD_E2E_REJOUER=1), rouges après rejeu :$ESSAIS_ROUGES" >&2
     exit 1

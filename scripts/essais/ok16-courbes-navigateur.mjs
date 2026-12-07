@@ -150,6 +150,10 @@ async function s1s2(env, tag) {
 async function s3(env, tag) {
   const { page, cdp, tmp } = env;
   await tapSel(page, "[data-curves-close]");
+  // La poignée d'origine se montre avec l'outil Point (OH71) : rangée « Lignes », « Point ».
+  await press(page, "doigt", item("line"));
+  await tapSel(page, '[data-shape-choice="point"]');
+  await until(async () => (await attr(page, "data-tool")) === "point", 10000, "outil Point");
   const { originX: ox, originY: oy, spacingX: sp } = env.axes;
   const [zoom, tx, ty] = ((await attr(page, "data-camera")) ?? "").split(",").map(Number);
   const box = await stageBox(page, 0);
@@ -161,6 +165,8 @@ async function s3(env, tag) {
   await frames(page);
   let s = stateOf(await saveAs(page, tmp, `${env.nom}-s3.roomboard`));
   check(tag, Math.abs(s.axes.originX - (ox + sp)) < 1e-6, "la poignée d'origine glissée d'une case à droite");
+  const etat = (await page.locator("#etat").textContent()) ?? "";
+  check(tag, etat === "", `aucun refus du moteur en refaisant les courbes (« ${etat} »)`);
   const line = s.curves.find((c) => c.label === "f(x) = 2x + 1").lines[0];
   const ok = linePoints(line).every(([X, Y]) => Math.abs((s.axes.originY - Y) / sp - (2 * ((X - s.axes.originX) / sp) + 1)) < 0.01);
   check(tag, ok && s.curves.length === 4, "les courbes sont refaites dans le nouveau repère (y = 2x + 1 vérifiée par chaque point)");
@@ -257,6 +263,8 @@ async function passe(browser, base, nom, size, tmp) {
       const file = await s4(env, tag);
       await s5(env, tag, file);
     }
+    const etat = (await env.page.locator("#etat").textContent()) ?? "";
+    check(nom, etat === "", `aucun refus du moteur affiché (« ${etat} »)`);
     env.dialogs = env.dialogs.filter((d) => !/^PDF exporté/.test(d)); // message attendu de l'export en mode repli
     check(nom, env.errors.length === 0 && env.dialogs.length === 0, `aucune erreur de page, aucune boîte de dialogue ${env.errors.concat(env.dialogs).slice(0, 3).join(" ; ")}`);
   } finally {

@@ -6,7 +6,7 @@ import { pageFrame, PAGE_HEIGHT, PAGE_WIDTH } from "../engine/page";
 import { axesOf } from "../engine/repere";
 import type { Measure } from "../engine/text-layout";
 import { gridScaleOf, repereGrid } from "../grid-edit";
-import { curveCommands, curvesOf, nextCurve, readCurveInput, replaceCurveCommands, type Curve, type CurveCommand, type CurveEnv } from "./curve-model";
+import { curveCommands, curvesOf, labelBox, nextCurve, readCurveInput, replaceCurveCommands, type Curve, type CurveCommand, type CurveEnv } from "./curve-model";
 
 export const EMPTY_CURVE = "Écrivez une expression en x, par exemple 2x + 1.";
 
@@ -53,11 +53,12 @@ export function traceCurve(b: CurveBoard, calc: Calculator, input: string, editi
     grid = repereGrid(grid, gridScaleOf(view));
     if (grid !== null) pre.push({ type: "SetGrid", page, grid });
   }
-  const env = curveEnvOf(view, grid, calc, b.measure);
-  if (env === null) return null;
+  const base = curveEnvOf(view, grid, calc, b.measure);
+  if (base === null) return null;
   const curves = curvesOf(b.doc, page);
   const old = curves.find((c) => c.label === editing) ?? null;
   const others = curves.filter((c) => c !== old);
+  const env = { ...base, avoid: boxesOf(b.doc, others) };
   const next = nextCurve(others);
   const spec = {
     name: old?.name ?? (name !== null && !others.some((c) => c.name === name) ? name : next.name),
@@ -72,6 +73,8 @@ export function traceCurve(b: CurveBoard, calc: Calculator, input: string, editi
   if (made !== undefined) b.engine.select(made.ids);
   return null;
 }
+
+const boxesOf = (doc: Pick<CoreDocument, "element">, cs: readonly Curve[]) => cs.flatMap((c) => labelBox(doc, c) ?? []);
 
 export function setCurveHidden(b: CurveBoard, c: Curve, hidden: boolean): void {
   b.engine.run({ type: "SetStyle", ids: c.ids, patch: { opacity: hidden ? 0 : 100 } });
@@ -106,8 +109,9 @@ export function createCurveFollow(deps: { readonly doc: Pick<CoreDocument, "page
         const view = deps.doc.page(page);
         const env = curveEnvOf(view, view?.grid ?? null, deps.calc, deps.measure);
         if (env === null) continue;
-        for (const c of curvesOf(deps.doc, page)) {
-          const r = replaceCurveCommands(deps.doc, page, c, { name: c.name, color: c.color, expr: c.expr, hidden: c.hidden }, env);
+        const all = curvesOf(deps.doc, page);
+        for (const c of all) {
+          const r = replaceCurveCommands(deps.doc, page, c, { name: c.name, color: c.color, expr: c.expr, hidden: c.hidden }, { ...env, avoid: boxesOf(deps.doc, all.filter((o) => o !== c)) });
           if (r.ok) out.push(...r.cmds);
         }
       }

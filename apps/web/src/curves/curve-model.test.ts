@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Command, CoreDocument } from "../core/api";
 import { createWasmCalculator } from "../core/calculator";
 import { realCore, realWasm } from "../test-support/real-core";
-import { CURVE_COLORS, curveCommands, curvesOf, nextCurve, readCurveInput, replaceCurveCommands, type CurveEnv } from "./curve-model";
+import { CURVE_COLORS, curveCommands, curvesOf, labelBox, nextCurve, readCurveInput, replaceCurveCommands, type CurveEnv } from "./curve-model";
 
 type Cmd = Command | ((created: readonly string[]) => Command);
 /** Applique un lot comme `runAll` du moteur (fonction = commande qui lit les ids créés juste avant). */
@@ -74,5 +74,21 @@ describe("modèle des courbes (OK16, M15)", () => {
     expect(order[0]).toBe(below);
     expect(order.at(-1)).toBe(above);
     expect(before.ids.some((id) => doc.element(id) !== null)).toBe(false);
+  });
+});
+
+describe("texte de la courbe (OK16, M15)", () => {
+  it("descend sous le texte d'une autre courbe plutôt que de le chevaucher", () => {
+    const doc = realCore.blank();
+    const page = doc.pageIds()[0]!;
+    const a = curveCommands(page, { name: "f", color: CURVE_COLORS[0]!, expr: "2x + 1", hidden: false }, env);
+    if (a.ok) apply(doc, a.cmds);
+    const f = curvesOf(doc, page)[0]!;
+    const fb = labelBox(doc, f)!;
+    const b = curveCommands(page, { name: "g", color: CURVE_COLORS[1]!, expr: "x² − 3", hidden: false }, { ...env, avoid: [fb] });
+    if (b.ok) apply(doc, b.cmds);
+    const gb = labelBox(doc, curvesOf(doc, page).find((c) => c.name === "g")!)!;
+    const overlap = gb.x0 < fb.x1 && gb.x1 > fb.x0 && gb.y0 < fb.y1 && gb.y1 > fb.y0;
+    expect(overlap).toBe(false);
   });
 });

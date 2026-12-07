@@ -98,3 +98,16 @@ describe("outil Courbe (OK16, M15)", () => {
     expect(b.doc.hitTest(page, a.originX - 120, a.originY, 3)).toBe(line!.id);
   });
 });
+
+describe("plusieurs courbes refaites ensemble (OK16, M15)", () => {
+  it("origine déplacée avec quatre courbes : aucun refus du cœur, quatre courbes refaites", () => {
+    const b = board();
+    const page = b.doc.pageIds()[0]!;
+    for (const t of ["2x + 1", "x² − 3", "1/x", "√x"]) expect(traceCurve(b, calc, t, null)).toBeNull();
+    const grid = b.doc.page(page)!.grid!;
+    const a = axesOf(grid)!;
+    expect(() => b.engine.runAll([{ type: "SetGrid", page, grid: withOrigin(grid, a.originX + a.spacingX, a.originY) }])).not.toThrow();
+    const after = curvesOf(b.doc, page);
+    expect(after.map((c) => c.name).sort()).toEqual(["f", "g", "h", "k"]);
+  });
+});

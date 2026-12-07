@@ -33,12 +33,22 @@ export interface CurveEnv {
   /** Bande tracée : le cadre de la page (Infini : deux pages autour de l'origine). */
   readonly clip: Bounds;
   readonly measure: Measure;
+  /** Boîtes des textes des autres courbes : le texte posé descend sous elles plutôt que de les chevaucher. */
+  readonly avoid?: readonly Bounds[];
 }
 
 /** Saisie lue : nom donné (« g(x) = … ») ou null, expression sans le préfixe. */
 export function readCurveInput(src: string): { name: string | null; expr: string } {
   const m = INPUT_NAME.exec(src);
   return { name: m?.[1] ?? null, expr: (m === null ? src : src.slice(m[0].length)).trim() };
+}
+
+/** Boîte (page) du texte d'une courbe. */
+export function labelBox(doc: Pick<CoreDocument, "element">, c: Curve): Bounds | null {
+  const el = doc.element(c.label);
+  if (el?.kind !== "text") return null;
+  const [x0, y0] = [el.transform[4], el.transform[5]];
+  return { x0, y0, x1: x0 + el.text.boxWidth, y1: y0 + el.text.boxHeight };
 }
 
 /** Courbes de la page, dans l'ordre de leur texte. */
@@ -119,7 +129,13 @@ function labelAt(pieces: readonly number[][], env: CurveEnv, w: number, h: numbe
   const right = ends.reduce<readonly [number, number] | null>((best, e) => (best === null || e[0] > best[0] ? e : best), null);
   const [px, py] = right ?? [env.axes.originX + 8, env.axes.originY - 8];
   const x = Math.min(Math.max(env.clip.x0 + 8, px - w - 8), env.clip.x1 - w - 8);
-  const y = Math.min(Math.max(env.clip.y0 + 8, py - h - 8), env.clip.y1 - h - 8);
+  let y = Math.min(Math.max(env.clip.y0 + 8, py - h - 8), env.clip.y1 - h - 8);
+  const hit = (b: Bounds): boolean => x < b.x1 && x + w > b.x0 && y < b.y1 && y + h > b.y0;
+  for (let k = 0; k < 64; k++) {
+    const b = (env.avoid ?? []).find(hit);
+    if (b === undefined) break;
+    y = b.y1 + 4;
+  }
   return [x, y];
 }
 
@@ -127,12 +143,21 @@ function labelAt(pieces: readonly number[][], env: CurveEnv, w: number, h: numbe
 export function replaceCurveCommands(doc: Pick<CoreDocument, "elementIds">, page: string, old: Curve, spec: CurveSpec, env: CurveEnv): { ok: true; cmds: CurveCommand[] } | { ok: false; error: ExprErrorCode; sign?: string } {
   const r = curveCommands(page, spec, env);
   if (!r.ok) return r;
-  const order = doc.elementIds(page);
-  const rank = Math.min(...old.ids.map((id) => order.indexOf(id)).filter((i) => i >= 0));
+  // Rang lu au moment du lot (plusieurs courbes refaites ensemble déplacent les rangs), borné à la pile restante.
+  let rank = 0;
   const made: string[] = [];
   const track: CurveCommand[] = r.cmds.map((c) => (created) => {
     made.push(...created);
     return typeof c === "function" ? c(created) : c;
   });
-  return { ok: true, cmds: [{ type: "Delete", ids: old.ids }, ...track, () => ({ type: "Restack", ids: [...new Set(made)].filter((id) => !old.ids.includes(id)), to: Number.isFinite(rank) ? rank : 0 })] };
+  const remove: CurveCommand = () => {
+    const order = doc.elementIds(page);
+    rank = Math.min(...old.ids.map((id) => order.indexOf(id)).filter((i) => i >= 0), order.length);
+    return { type: "Delete", ids: old.ids };
+  };
+  const restack: CurveCommand = () => {
+    const ids = [...new Set(made)].filter((id) => !old.ids.includes(id));
+    return { type: "Restack", ids, to: Math.max(0, Math.min(rank, doc.elementIds(page).length - ids.length)) };
+  };
+  return { ok: true, cmds: [remove, ...track, restack] };
 }
