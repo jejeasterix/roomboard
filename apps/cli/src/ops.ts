@@ -12,7 +12,7 @@ import { CliError } from "./contract";
 export const COMMAND_TYPES = [
   "AddPage", "RemovePage", "SetPageMode", "MovePage", "DuplicatePage", "Restack", "Arrange",
   "CommitStroke", "Erase", "Delete", "AddShape", "SetText", "Transform", "AddImage", "AddMedia",
-  "SetMedia", "AddModel3d", "SetModel3dView", "SetBackdrop", "FormatText", "SetGrid", "ApplyBackground", "ApplyGrid", "AddTable", "SetTableCell",
+  "SetMedia", "AddModel3d", "SetModel3dView", "SetBackdrop", "FormatText", "SetGrid", "SetZoneGrid", "ApplyBackground", "ApplyGrid", "AddTable", "SetTableCell",
   "InsertTableLine", "RemoveTableLine", "SetTableSizes", "SetTableFill", "MergeTableCells", "SplitTableCell",
   "SetTableShade", "ImportTable", "PlaceInCell", "SetTableLineSizes", "SetTableOptions", "SetCellImage", "SetTableLook", "ReorderTableLines", "Fill", "SetImageParams", "Group", "Ungroup", "SetStyle",
   "SetLinePoints", "AddLinked", "ShapeToPolygon", "Rotate", "SetShapeLabel", "SetNameLists", "SetCurtain", "SetSpotlight",
