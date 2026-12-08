@@ -134,6 +134,21 @@ describe("zone quadrillée : pose et quadrillage (une étape)", () => {
     expect(s.log[3]).toEqual({ type: "SetZoneGrid", id: "nouveau", grid: g });
     expect(await replaceZoneGrid(s.deps, "absent", g)).toBeNull();
   });
+  it("m2 : l'aspect de l'image (transparence, lien) suit la zone redessinée, dans la même étape", async () => {
+    const s = setup();
+    const look = { opacity: 40, link: "https://exemple.fr/" };
+    const deps: ZoneDeps = { ...s.deps, element: (id) => (id !== "vieux" ? null : { page: "p1", el: { kind: "image", id, transform: [1, 0, 0, 1, 0, 0], image: { asset: "x", w: 10, h: 10 }, look } as ImageElement }) };
+    await replaceZoneGrid(deps, "vieux", zoneGrid(zoneTemplate("pointe"), DEFAULT_SCALE));
+    expect(s.steps).toEqual([5]);
+    expect(s.log.at(-1)).toEqual({ type: "SetStyle", ids: ["nouveau"], patch: { opacity: 40, link: "https://exemple.fr/" } });
+  });
+  it("M3 : la zone retirée pendant l'attente : rien d'écrit, jamais une copie", async () => {
+    const s = setup();
+    let reads = 0;
+    const deps: ZoneDeps = { ...s.deps, element: (id) => (reads++ === 0 ? s.deps.element(id) : null) };
+    expect(await replaceZoneGrid(deps, "vieux", zoneGrid(zoneTemplate("pointe"), DEFAULT_SCALE))).toBeNull();
+    expect(s.steps).toEqual([]);
+  });
   it("isZone : image qui porte une grille", () => {
     const img = { kind: "image", id: "i", transform: [1, 0, 0, 1, 0, 0], image: { asset: "x", w: 1, h: 1 } } as ImageElement;
     expect(isZone(img)).toBe(false);

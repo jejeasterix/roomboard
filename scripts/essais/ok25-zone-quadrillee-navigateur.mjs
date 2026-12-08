@@ -10,7 +10,7 @@
 // S4 : grille de page « Petits carreaux » : dehors, ses nœuds ; dedans, ceux de la zone.
 // S5 : enregistrer, rouvrir : zone identique ; export PDF : les lignes de la zone sont dans la page.
 // iPad : la zone posée depuis la boîte de la grille (« Zone quadrillée »), cibles de 48 px.
-// Clavier : Ctrl+Maj+O, Maths, « Zone quadrillée », Entrée : zone de 8 × 5 cases au centre ; flèche dans « Quadrillage » :
+// Clavier : Ctrl+Maj+O, Maths, « Zone quadrillée », Entrée : zone de 8 × 5 cases au centre ; flèche puis Entrée dans « Quadrillage » :
 //      Seyès ; Ctrl+Z, puis Ctrl+Z encore : la zone disparaît.
 // Oracle : l'état du fichier enregistré (`roomboard state`) : image qui porte `zone`, formes `rect`.
 // Captures 2x dans un dossier temporaire, ou dans docs/design/captures/zone-quadrillee/ avec --captures.
@@ -320,9 +320,10 @@ async function passeClavier(browser, base, tmp) {
     await radio.waitFor({ state: "visible", timeout: 10000 });
     await radio.focus();
     await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("Enter");
     await until(async () => zonesOf(readState(await saveAs(page, tmp, "clavier-w.roomboard")))[0]?.kind === "seyes", 10000, "flèche : Seyès");
     const focus = await until(() => page.evaluate(() => document.activeElement?.getAttribute("data-choice") ?? null), 5000, "focus rendu à la galerie");
-    check(tag, focus === "seyes", "flèche → dans « Quadrillage » : Seyès, le focus reste sur le modèle choisi");
+    check(tag, focus === "seyes", "flèche → puis Entrée dans « Quadrillage » : Seyès, le focus reste sur le modèle choisi");
     await page.screenshot({ path: join(SHOTS, "clavier-1-seyes.png") });
     await focusStage(page);
     await page.keyboard.press("ControlOrMeta+z");

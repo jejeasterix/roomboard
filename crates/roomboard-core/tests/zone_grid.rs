@@ -341,3 +341,45 @@ fn zone_lines_stay_inside_the_zone() {
     .expect("lignes");
     assert_eq!(scaled.levels[0].segments.len(), segs.len());
 }
+
+/// M2 de la relecture : zone tournée de 30° puis étirée deux fois le long de l'axe x de la page (matrice cisaillée). Le
+/// centre est dedans, et il s'aimante au nœud du repère de la zone le plus proche.
+#[test]
+fn snap_inside_rotated_then_stretched_zone() {
+    let (mut d, p) = doc();
+    let (c, s) = (30f64.to_radians().cos(), 30f64.to_radians().sin());
+    let m = [2.0 * c, s, -2.0 * s, c, 600.0, 200.0];
+    let id = image(&mut d, &p, 400.0, 300.0, m);
+    d.apply(Command::SetZoneGrid {
+        id,
+        grid: Some(grid_of("squares", 40.0)),
+    })
+    .expect("zone");
+    let at = |u: f64, v: f64| (m[0] * u + m[2] * v + m[4], m[1] * u + m[3] * v + m[5]);
+    let (sx, sy) = (m[0].hypot(m[1]), m[2].hypot(m[3]));
+    // Point local (300, 150) de l'image : repère (300·sx, 150·sy), nœud le plus proche, ramené sur la page.
+    let node = |v: f64| (v / 40.0).round() * 40.0;
+    let want = at(node(300.0 * sx) / sx, node(150.0 * sy) / sy);
+    let got = d
+        .snap_point(&p, at(300.0, 150.0).0, at(300.0, 150.0).1)
+        .expect("dedans, aimanté");
+    assert!(near(got, want), "{got:?} ≠ {want:?}");
+}
+
+/// M1 de la relecture : une zone cachée (« Cacher », opacité 0) n'aimante plus ; montrée, de nouveau.
+#[test]
+fn hidden_zone_does_not_snap() {
+    let (mut d, p) = doc();
+    let id = zone(&mut d, &p);
+    d.apply(Command::SetStyle {
+        ids: vec![id.clone()],
+        patch: roomboard_core::style::StylePatch {
+            opacity: Some(0.0),
+            ..Default::default()
+        },
+    })
+    .expect("cachée");
+    assert_eq!(d.snap_point(&p, 158.0, 183.0), None);
+    assert!(d.undo());
+    assert_eq!(d.snap_point(&p, 158.0, 183.0), Some((140.0, 180.0)));
+}

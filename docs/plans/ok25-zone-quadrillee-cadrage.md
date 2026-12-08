@@ -44,9 +44,10 @@ n'agit qu'à l'intérieur ; la grille de page garde son aimant dehors (fiche C8 
 | D15 | Modèles admis | Les modèles de `GRID_TEMPLATES` sauf **Repère** (ses axes sont propres à la page, C4). Aimant toujours allumé dans une zone (Seyès et Portée compris). Modèle par défaut : « Grands carreaux 1 cm ». | `grid-edit.ts:387` | oui |
 | D16 | Pose au clavier | Outil choisi, **Entrée** pose une zone de 8 × 5 cases du modèle au centre de la vue ; les flèches la déplacent (sélection) ; Échap rend l'outil Sélection. | patron Cadre (`frame.ts:79`), polygone | oui |
 | D17 | PNG de repli | Dessiné à la pose et à chaque changement de quadrillage (`replaceCarrier`, même rang, une étape), à la taille en pixels de l'image ; nom d'asset `zone-quadrillee.png`. Un redimensionnement ne le redessine pas : une version d'avant montre alors le quadrillage étiré (limite écrite, rien de perdu). | P2 ; `web-place.ts:49` | oui |
+| D21 | Zone cachée | « Cacher » (opacité 0) la cache à l'écran et dans le PDF, et elle n'aimante plus ; une transparence partielle vaut pour le fond, les lignes et le bord. Changer de quadrillage garde transparence, lien et copie au glisser. | relecture M1, m2 | oui |
 | D19 | Fond de la zone | La zone se peint sur la couleur de la page : la grille de page ne transparaît pas dedans, où son aimant ne joue pas (D5). Le PNG de repli reste transparent. | essai navigateur (capture `bureau-5`) | oui |
 | D20 | Bord | Un trait au bord de la zone, couleur et épaisseur de son premier niveau, calé sur les pixels : on voit où elle s'arrête (bords droit et bas hors ligne, D10). Aussi dans le PNG de repli. | capture `bureau-5` | oui |
-| D18 | Outils de grille dans une zone | C1 (Tracé sur grille, polygone, formes) : passe par `snapPoint`, donc aimanté par la zone dès ce lot. C6 (copier en glissant) et flèches aimantées : par `snapDelta`, idem. C3 (mesure en cases), C4 (repère), C7 (symétrie) et C2 (pot en cases) lisent la grille de page : restes. | `magnet.ts:20`, `select.ts:371`, `engine.ts:1093` | oui |
+| D18 | Outils de grille dans une zone | Suivent la zone dès ce lot : formes, polygone et tout outil qui passe par `snapPoint` (`magnet.ts:20`), déplacement au doigt par `snapDelta` (`select.ts:371`). Ne la suivent pas encore (M4 de la relecture : ils ne s'allument que sur la maille de la **page**) : C1 Tracé sur grille (`trace.ts`, `node-cursor.ts`), flèches aimantées et Ctrl+D (`magnetAnchor`), C3 mesure en cases, C4 repère, C7 symétrie, C2 pot en cases. Restes écrits. | relecture M4 ; `node-cursor.ts:28-33`, `engine.ts:1079` | oui |
 
 ## 3. Carte d'impact
 
@@ -95,7 +96,7 @@ Niveau 2 : D16 (8 × 5 cases), D15 (Repère exclu).
 
 ## 7. Hors périmètre
 
-Import `.flipchart` d'une grille de zone (D14) ; C2, C3, C4, C7 dans une zone (D18) ; redessin du PNG de repli au
+Import `.flipchart` d'une grille de zone (D14) ; C1 Tracé sur grille, flèches aimantées, C2, C3, C4, C7 dans une zone (D18) ; redessin du PNG de repli au
 redimensionnement (D17) ; réglage fin (pas, couleur) d'une zone hors modèles.
 
 ## 8. Portes immédiates

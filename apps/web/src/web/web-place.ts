@@ -49,6 +49,8 @@ export async function replaceCarrier(d: CarrierDeps, id: string, make: (w: numbe
   if (old === null) return null;
   const rank = d.rank(id);
   const add = await addCommand(d, old.page, await make(old.el.image.w, old.el.image.h), old.el.transform, old.el.image.w, old.el.image.h);
+  // OK25 (M3 de la relecture) : l'élément a pu être remplacé ou retiré pendant l'attente : rien d'écrit (jamais une copie).
+  if (d.element(id) === null) return null;
   const ids = d.runAll([{ type: "Delete", ids: [id] }, add, (created) => ({ type: "Restack", ids: created, to: rank }), ...extra]);
   return ids[0] ?? null;
 }

@@ -189,7 +189,7 @@ function GridSwitch(props: { readonly name: string; readonly label: string; read
 
 /** OG72 (G6) : galerie, groupe de choix exclusif à deux dimensions (flèches gauche et droite : voisin ; haut et bas :
  *  rangée), un seul arrêt de tabulation. */
-export function TemplateGallery(props: { readonly value: string | null; choose(t: GridTemplate): void; readonly templates?: readonly GridTemplate[]; readonly columns?: number; readonly label?: string }): JSX.Element {
+export function TemplateGallery(props: { readonly value: string | null; choose(t: GridTemplate): void; readonly templates?: readonly GridTemplate[]; readonly columns?: number; readonly label?: string; readonly arrowsMoveOnly?: boolean }): JSX.Element {
   let group: HTMLDivElement | undefined;
   // OK25 (D13) : la zone quadrillée reprend la galerie, avec ses modèles et ses colonnes (panneau d'options plus étroit).
   const list = (): readonly GridTemplate[] => props.templates ?? GRID_TEMPLATES;
@@ -200,6 +200,13 @@ export function TemplateGallery(props: { readonly value: string | null; choose(t
     e.preventDefault();
     const n = list().length;
     const rank = (i + move[e.key]! + n) % n;
+    // OK25 (M3 de la relecture) : dans la galerie d'une zone, chaque choix est une étape (zone redessinée) : les flèches
+    // ne font que déplacer le focus, Entrée ou Espace choisit ; une touche tenue ne choisit rien.
+    if (props.arrowsMoveOnly === true) {
+      group?.querySelectorAll<HTMLElement>('[role="radio"]')[rank]?.focus();
+      return;
+    }
+    if (e.repeat) return;
     props.choose(list()[rank]!);
     queueMicrotask(() => group?.querySelectorAll<HTMLElement>('[role="radio"]')[rank]?.focus());
   };

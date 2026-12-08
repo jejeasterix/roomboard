@@ -16,7 +16,7 @@ export const GRID_GESTURES: readonly GridGesture[] = Object.freeze([
   Object.freeze({ id: "point", label: "Point", touch: "Outil Point : toucher un nœud ; glisser l'origine pour la déplacer", keys: "Flèches pour choisir le nœud, Entrée pose le point, Maj+Entrée pose l'origine" }),
   // OK25 (D13, D16) : zone quadrillée, posée au doigt ou au clavier ; son quadrillage dans le panneau d'options.
   Object.freeze({ id: "grid-zone", label: "Zone quadrillée", touch: "Outils de classe, onglet Maths, « Zone quadrillée » (ou Grille, « Zone quadrillée »), puis glisser un rectangle ; l'aimant ne joue que dedans", keys: "Outil choisi : Entrée pose une zone de 8 × 5 cases au centre ; flèches pour la déplacer" }),
-  Object.freeze({ id: "grid-zone-pattern", label: "Quadrillage d'une zone", touch: "Choisir la zone, puis un modèle dans « Quadrillage » du panneau d'options", keys: "Tab jusqu'au panneau, puis flèches" }),
+  Object.freeze({ id: "grid-zone-pattern", label: "Quadrillage d'une zone", touch: "Choisir la zone, puis un modèle dans « Quadrillage » du panneau d'options", keys: "Tab jusqu'au panneau, flèches jusqu'au modèle, Entrée" }),
 ]);
 export const SHORTCUTS: readonly Shortcut[] = Object.freeze([
   s("file-new", "Fichier", "Nouveau", "Ctrl+N"),

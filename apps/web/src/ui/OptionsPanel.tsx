@@ -907,7 +907,7 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
       };
       return (
         <div class="rb-zone-gallery" data-section="zone-grid">
-          <TemplateGallery templates={ZONE_TEMPLATES} columns={3} label={LABEL.zoneGrid} value={value()}
+          <TemplateGallery templates={ZONE_TEMPLATES} columns={3} label={LABEL.zoneGrid} value={value()} arrowsMoveOnly
             choose={(t) => {
               if (zone() === null) return props.engine().setZoneTemplate(t.id);
               // La zone change d'id (une étape, même rang) : le focus clavier revient au modèle choisi.

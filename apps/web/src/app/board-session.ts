@@ -1005,13 +1005,21 @@ async function buildBoardSession(
     engine.setTool("select");
     engine.select([id]);
   };
+  /** M3 de la relecture : un seul changement de quadrillage à la fois (le suivant lirait l'id déjà remplacé). */
+  let zoneBusy = false;
   const applyZoneTemplate = async (template: string): Promise<void> => {
+    if (zoneBusy) return;
     const sel = engine.state().selection;
     const el = sel.length === 1 ? doc.element(sel[0]!) : null;
     if (!isZone(el)) return;
     const g = zoneGrid(zoneTemplate(template), gridScaleOf(doc.page(engine.state().page)));
-    const id = await replaceZoneGrid({ ...webPlace, doc }, el.id, g);
-    if (id !== null && !disposed) engine.select([id]);
+    zoneBusy = true;
+    try {
+      const id = await replaceZoneGrid({ ...webPlace, doc }, el.id, g);
+      if (id !== null && !disposed) engine.select([id]);
+    } finally {
+      zoneBusy = false;
+    }
   };
   const poseSolid = async (kind: SolidKind, at: readonly [number, number]): Promise<string | null> => {
     if ((await usableView()) === null) {

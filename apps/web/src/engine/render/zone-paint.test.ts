@@ -47,6 +47,16 @@ describe("zone-paint (OK25)", () => {
     expect(zoneEdge({ ...g, visible: false }, [1, 0, 0, 1, 0, 0], 1, 1)).toBeNull();
     expect(zoneEdge(G, [1, 0, 0, 1, 0, 0], 1, 1)).toBeNull();
   });
+  it("M1 : zone cachée (opacité 0) : rien de peint ; à 50 % : lignes à demi-alpha", () => {
+    const { ctx, ops } = fakeCtx();
+    paintZone(ctx, { ...zone([1, 0, 0, 1, 0, 0]), look: { opacity: 0 } }, null, { camera: IDENTITY, sx: 1, sy: 1, dpr: 1, fill: "#ffffff" }, new ZoneLinesCache(() => LINES));
+    expect(ops).toEqual([]);
+    const seen: number[] = [];
+    const rec = new Proxy({}, { get: (_t, k) => (k === "stroke" ? () => void 0 : typeof k === "string" && k !== "globalAlpha" ? () => void 0 : undefined), set: (_t, k, v) => { if (k === "globalAlpha") seen.push(v as number); return true; } }) as unknown as CanvasRenderingContext2D;
+    paintZone(rec, { ...zone([1, 0, 0, 1, 0, 0]), look: { opacity: 50 } }, null, { camera: IDENTITY, sx: 1, sy: 1, dpr: 1, fill: "#ffffff" }, new ZoneLinesCache(() => LINES));
+    expect(seen.every((a) => a <= 0.5)).toBe(true);
+    expect(seen.length).toBeGreaterThan(0);
+  });
   it("grille invisible (lignes nulles) : le fond seul", () => {
     const { ctx, ops } = fakeCtx();
     paintZone(ctx, zone([1, 0, 0, 1, 0, 0]), null, { camera: IDENTITY, sx: 1, sy: 1, dpr: 1, fill: "#ffffff" }, new ZoneLinesCache(() => null));

@@ -7,6 +7,7 @@
 import type { GridLines, GridView, Matrix } from "../../core/api";
 import { zoneEdge, type ZoneElement } from "../../grid-zone";
 import { displaySize } from "../../core/image-params";
+import { opacityOf } from "../../core/look";
 import { composeMatrix } from "../../core/shapes";
 import type { Camera } from "../camera";
 import { MIN_DOT_PX, MIN_GRID_PX, paintGrid } from "./grid-paint";
@@ -41,15 +42,20 @@ export class ZoneLinesCache {
 }
 
 export function paintZone(ctx: CanvasRenderingContext2D, el: ZoneElement, pre: Matrix | null, view: ZonePaintView, cache: ZoneLinesCache): void {
+  // M1 de la relecture : « Cacher » (opacité 0) cache la zone ; une opacité partielle vaut pour le fond et les lignes.
+  const k = opacityOf(el.look) / 100;
+  if (k <= 0) return;
   const m = pre === null ? el.transform : composeMatrix(pre, el.transform);
   const [w, h] = displaySize(el.image);
   ctx.save();
   ctx.transform(m[0], m[1], m[2], m[3], m[4], m[5]);
+  ctx.globalAlpha = k;
   ctx.fillStyle = view.fill;
   ctx.fillRect(0, 0, w, h);
   ctx.restore();
+  const faded = (l: GridLines): GridLines => (k === 1 ? l : { ...l, levels: l.levels.map((v) => ({ ...v, alpha: v.alpha * k })) });
   const lines = cache.get(el.zone, m, w, h, view.camera.zoom);
-  if (lines !== null) paintGrid(ctx, lines, view.camera, view.sx, view.sy, view.dpr);
+  if (lines !== null) paintGrid(ctx, faded(lines), view.camera, view.sx, view.sy, view.dpr);
   const edge = zoneEdge(el.zone, m, w, h);
-  if (edge !== null) paintGrid(ctx, edge, view.camera, view.sx, view.sy, view.dpr);
+  if (edge !== null) paintGrid(ctx, faded(edge), view.camera, view.sx, view.sy, view.dpr);
 }

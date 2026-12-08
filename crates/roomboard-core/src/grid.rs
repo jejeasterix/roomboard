@@ -613,33 +613,37 @@ pub fn lines(
     })
 }
 
-/// Repère d'une zone quadrillée (OK25, D4, DA-2) : origine `o` au coin haut gauche de l'image, axes unitaires `u`, `v` tirés
-/// de sa matrice (échelle retirée), boîte `w` × `h` en unités de page. La grille s'y lit en unités de page : agrandir la
-/// zone change sa boîte, jamais ses cases ; tourner ou retourner la zone tourne ses lignes et son aimant. Matrice sans
-/// cisaillement (celles du cœur) : `u` et `v` sont orthogonaux.
+/// Repère d'une zone quadrillée (OK25, D4, DA-2) : la boîte locale de l'image (`bw` × `bh`), placée par sa matrice
+/// `m`, mise à l'échelle de la page sur chaque axe (`sx`, `sy`, longueurs des colonnes de `m`) : repère de `w` × `h`
+/// unités de page où la grille se lit en unités de page. Agrandir la zone change sa boîte, jamais ses cases ; tourner ou
+/// retourner la zone tourne ses lignes et son aimant. Une matrice cisaillée (zone tournée puis étirée le long d'un axe de
+/// la page) est inversée exactement : lignes, bord et aimant suivent le même parallélogramme.
 #[derive(Debug, Clone, Copy)]
 pub struct ZoneFrame {
-    o: (f64, f64),
-    u: (f64, f64),
-    v: (f64, f64),
+    m: [f64; 6],
+    sx: f64,
+    sy: f64,
     w: f64,
     h: f64,
 }
 
 impl ZoneFrame {
-    /// Repère de l'image de boîte locale `bw` × `bh` placée par `m` ; `None` si une échelle est nulle ou non finie.
+    /// Repère de l'image de boîte locale `bw` × `bh` placée par `m` ; `None` si `m` n'est pas inversible ou non finie.
     pub fn new(m: &[f64; 6], bw: f64, bh: f64) -> Option<ZoneFrame> {
         let (sx, sy) = (m[0].hypot(m[1]), m[2].hypot(m[3]));
         let f = ZoneFrame {
-            o: (m[4], m[5]),
-            u: (m[0] / sx, m[1] / sx),
-            v: (m[2] / sy, m[3] / sy),
+            m: *m,
+            sx,
+            sy,
             w: bw * sx,
             h: bh * sy,
         };
-        let ok = [sx, sy, f.w, f.h].into_iter().all(finite_positive)
-            && f.o.0.is_finite()
-            && f.o.1.is_finite();
+        let det = m[0] * m[3] - m[1] * m[2];
+        let ok = [sx, sy, f.w, f.h, det.abs()]
+            .into_iter()
+            .all(finite_positive)
+            && m[4].is_finite()
+            && m[5].is_finite();
         ok.then_some(f)
     }
 
@@ -652,16 +656,21 @@ impl ZoneFrame {
         }
     }
 
+    /// Point de page → repère de la zone : inverse de `m`, puis échelle de la page.
     fn local(&self, (x, y): (f64, f64)) -> (f64, f64) {
-        let (dx, dy) = (x - self.o.0, y - self.o.1);
-        (dx * self.u.0 + dy * self.u.1, dx * self.v.0 + dy * self.v.1)
+        let [a, b, c, d, e, f] = self.m;
+        let det = a * d - b * c;
+        let (dx, dy) = (x - e, y - f);
+        (
+            (d * dx - c * dy) / det * self.sx,
+            (a * dy - b * dx) / det * self.sy,
+        )
     }
 
     fn page(&self, (x, y): (f64, f64)) -> (f64, f64) {
-        (
-            self.o.0 + x * self.u.0 + y * self.v.0,
-            self.o.1 + x * self.u.1 + y * self.v.1,
-        )
+        let [a, b, c, d, e, f] = self.m;
+        let (u, v) = (x / self.sx, y / self.sy);
+        (a * u + c * v + e, b * u + d * v + f)
     }
 
     /// Point dans la zone, bords compris.

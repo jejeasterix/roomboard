@@ -158,5 +158,9 @@ export function replaceZoneGrid(d: ZoneDeps, id: string, g: GridView): Promise<s
   const old = d.element(id);
   if (old === null) return Promise.resolve(null);
   const m = old.el.transform;
-  return replaceCarrier(d, id, (w, h) => Promise.resolve(carrier(d, g, m, w, h)), [setGrid(g)]);
+  // m2 de la relecture : l'aspect de l'image (transparence, lien, copie au glisser) suit la zone redessinée.
+  const l = old.el.look;
+  const patch = { ...(l?.opacity !== undefined ? { opacity: l.opacity } : {}), ...(l?.link !== undefined ? { link: l.link } : {}), ...(l?.dragCopy === true ? { dragCopy: true } : {}) };
+  const keep: WebCommand[] = Object.keys(patch).length === 0 ? [] : [(created) => ({ type: "SetStyle", ids: created.slice(0, 1), patch })];
+  return replaceCarrier(d, id, (w, h) => Promise.resolve(carrier(d, g, m, w, h)), [setGrid(g), ...keep]);
 }

@@ -65,7 +65,14 @@ pub struct Document {
     places: RefCell<Option<ElementPlaces>>,
     /// Vecteur d'état des recherches précédentes et leur nombre : l'index n'est relevé qu'à la `PLACES_AFTER`-ième.
     places_state: RefCell<Option<(StateVector, u32)>>,
+    /// OK25 (m1) : zones quadrillées de la dernière page lue, pour la version du document.
+    zones_cache: RefCell<Option<ZonesCache>>,
 }
+
+/// Zone quadrillée d'une page (OK25) : id de l'image, grille, repère.
+type PageZone = (String, GridView, grid::ZoneFrame);
+/// Zones d'une page (id de page, version du document, zones).
+type ZonesCache = (String, u64, Rc<Vec<PageZone>>);
 
 /// Recherches sur un même état avant le relevé de l'index (OH29). Un relevé coûte un parcours complet ; trois parcours
 /// arrêtés au premier trouvé en coûtent en moyenne un et demi : une commande qui lit deux ou trois éléments garde le
@@ -168,6 +175,7 @@ impl Document {
             element_scans: Cell::new(0),
             places: RefCell::new(None),
             places_state: RefCell::new(None),
+            zones_cache: RefCell::new(None),
         }
     }
 
@@ -905,19 +913,26 @@ impl Document {
         Some((grid::read(&txn, &m)?, clip))
     }
 
-    /// Zones quadrillées de la page (OK25, D5), de la plus haute à la plus basse ; `skip` : ids écartés (zones déplacées).
-    fn zones(&self, page: &str, skip: &[String]) -> Vec<(GridView, grid::ZoneFrame)> {
+    /// Zones quadrillées de la page (OK25, D5), de la plus haute à la plus basse, avec leur id. Une zone cachée
+    /// (opacité 0, « Cacher ») n'aimante pas. Relevées une fois par page et par version du document (m1 de la relecture :
+    /// `snap_point` est appelé à chaque mouvement du pointeur).
+    fn zones(&self, page: &str) -> Rc<Vec<PageZone>> {
+        // Clé : la version du document, jamais le vecteur d'état, qu'une annulation (suppressions seules) ne change pas.
+        if let Some((p, v, z)) = self.zones_cache.borrow().as_ref() {
+            if p == page && *v == self.version {
+                return Rc::clone(z);
+            }
+        }
         let txn = self.doc.transact();
-        let Some(els) = self.page_elements(&txn, page) else {
-            return Vec::new();
-        };
         let mut out = Vec::new();
-        for o in els.iter(&txn) {
+        for o in self
+            .page_elements(&txn, page)
+            .iter()
+            .flat_map(|els| els.iter(&txn))
+        {
             let Out::YMap(e) = o else { continue };
             if out_string(e.get(&txn, "kind")).as_deref() != Some("image")
-                || skip
-                    .iter()
-                    .any(|s| out_string(e.get(&txn, "id")).as_deref() == Some(s))
+                || out_f64(e.get(&txn, "opacity")) == Some(0.0)
             {
                 continue;
             }
@@ -929,45 +944,51 @@ impl Document {
             };
             let (bw, bh) = i.display_size();
             if let Some(f) = grid::ZoneFrame::new(&t, bw, bh) {
-                out.push((g, f));
+                out.push((out_string(e.get(&txn, "id")).unwrap_or_default(), g, f));
             }
         }
         out.reverse();
-        out
+        let z = Rc::new(out);
+        *self.zones_cache.borrow_mut() = Some((page.to_string(), self.version, Rc::clone(&z)));
+        z
     }
 
     /// Point aimanté (G6, OK25 D5) : la zone la plus haute qui contient le point gagne (son aimant seul, borné à elle) ;
     /// hors de toute zone, la grille de la page. `None` sans grille, magnétisme coupé ou aucun niveau qui accroche.
     fn snap_at(
         &self,
-        zones: &[(GridView, grid::ZoneFrame)],
+        zones: &[PageZone],
+        skip: &[String],
         page: Option<&(GridView, Option<Bounds>)>,
         p: (f64, f64),
     ) -> Option<(f64, f64)> {
-        match zones.iter().find(|(_, f)| f.contains(p)) {
-            Some((g, f)) => f.snap(g, p),
+        match zones
+            .iter()
+            .find(|(id, _, f)| !skip.contains(id) && f.contains(p))
+        {
+            Some((_, g, f)) => f.snap(g, p),
             None => page.and_then(|(g, clip)| grid::snap_point(g, *clip, p)),
         }
     }
 
     /// Point aimanté de la page (G6) et de ses zones quadrillées (OK25) ; `None` sans aimant qui accroche.
     pub fn snap_point(&self, page: &str, x: f64, y: f64) -> Option<(f64, f64)> {
-        let zones = self.zones(page, &[]);
-        self.snap_at(&zones, self.page_grid(page).as_ref(), (x, y))
+        let zones = self.zones(page);
+        self.snap_at(&zones, &[], self.page_grid(page).as_ref(), (x, y))
     }
 
     /// Déplacement aimanté (G7), toujours calculé depuis le déplacement brut ; brut sans aimant ou sans boîte. Chaque
     /// candidat est aimanté là où il tombe ; les zones déplacées sont écartées (OK25, D6).
     pub fn snap_delta(&self, page: &str, ids: &[String], dx: f64, dy: f64) -> (f64, f64) {
         let pg = self.page_grid(page);
-        let zones = self.zones(page, ids);
-        if pg.is_none() && zones.is_empty() {
+        let zones = self.zones(page);
+        if pg.is_none() && zones.iter().all(|(id, _, _)| ids.contains(id)) {
             return (dx, dy);
         }
         let Some(b) = self.snap_box(ids) else {
             return (dx, dy);
         };
-        grid::snap_delta_with(b, (dx, dy), |c| self.snap_at(&zones, pg.as_ref(), c))
+        grid::snap_delta_with(b, (dx, dy), |c| self.snap_at(&zones, ids, pg.as_ref(), c))
     }
 
     /// Lignes visibles d'une grille non enregistrée sur la page (C9 éditeur, DAE1) : même `grid::lines` que la grille
