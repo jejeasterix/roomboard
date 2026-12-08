@@ -36,6 +36,7 @@ import { createLaserTool } from "./tools/laser";
 import { createPenTool } from "./tools/pen";
 import { TRAITS } from "./straighten-traits";
 import { createSelectTool } from "./tools/select";
+import { createGridZoneTool } from "./tools/grid-zone";
 import { moveHandlePoint } from "./tools/handles";
 import { createNoteTool, createShapeTool } from "./tools/shape";
 import { worldPoints } from "./tools/line-points";
@@ -2304,6 +2305,40 @@ describe("moteur — C5 (retouche d'image)", () => {
     drag([50, 50], [500, 300], 3);
     expect(engine.state().selection).toHaveLength(2);
     expect(engine.state().selectionImage).toBeNull();
+  });
+  describe("OK25 zone quadrillée", () => {
+    function zoneEngine() {
+      const doc = realCore.blank();
+      const placed: [string, unknown][] = [];
+      const tools: ToolFactories = { pen: (ctx) => fakeTool("pen", [], ctx), eraser: (ctx) => fakeTool("eraser", [], ctx), select: (ctx) => createSelectTool(ctx), gridZone: (ctx) => createGridZoneTool(ctx) };
+      const engine = createEngine({ doc, renderer: new FakeRenderer(), frames: new Frames(), tools, zones: { place: (t, at) => void placed.push([t, at]) } });
+      return { engine, doc, placed };
+    }
+    it("modèle de séance : « Grands carreaux » d'abord, un id connu change, un inconnu est ignoré", () => {
+      const { engine } = zoneEngine();
+      expect(engine.state().zoneTemplate).toBe("grands-carreaux");
+      engine.setZoneTemplate("pointe");
+      expect(engine.state().zoneTemplate).toBe("pointe");
+      engine.setZoneTemplate("repere");
+      engine.setZoneTemplate("inconnu");
+      expect(engine.state().zoneTemplate).toBe("pointe");
+    });
+    it("Entrée de l'outil : une zone du modèle choisi, au centre de la vue", () => {
+      const { engine, placed } = zoneEngine();
+      engine.setTool("grid-zone");
+      engine.setZoneTemplate("seyes");
+      expect(engine.key(key("Enter"))).toBe(true);
+      expect(placed).toHaveLength(1);
+      expect(placed[0]![0]).toBe("seyes");
+    });
+    it("zone choisie seule : ni « Image » ni « Reconnaître le texte » (selectionImage nul)", () => {
+      const { engine, doc } = zoneEngine();
+      const page = engine.state().page;
+      const id = doc.apply({ type: "AddImage", page, asset: ASSET, w: 200, h: 150, matrix: [1, 0, 0, 1, 100, 100] }).ids[0] ?? "";
+      doc.apply({ type: "SetZoneGrid", id, grid: { visible: true, snap: true, above: false, levels: [{ kind: "dots", spacingX: 20, spacingY: 20, originX: 0, originY: 0, color: "#94a3b8", line: "solid", lineWidth: 1, snap: true, visible: true }] } });
+      engine.select([id]);
+      expect(engine.state().selectionImage).toBeNull();
+    });
   });
   describe("OI69 élément web", () => {
     const content = { v: 1, type: "page", url: "https://exemple.fr/", title: "" } as const;

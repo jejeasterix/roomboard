@@ -67,6 +67,8 @@ export const CLASS_TOOLS: readonly ClassTool[] = Object.freeze([
   { item: tool("solids"), tab: "maths" },
   // OK16 (M15) : Courbe (chapitre 6, lot E), en fin d'onglet : aucune vignette d'avant ne change de place.
   { item: action("curve"), tab: "maths" },
+  // OK25 (D13) : Zone quadrillée, après la Courbe : aucune vignette d'avant ne change de place.
+  { item: tool("grid-zone"), tab: "maths", hint: "un quadrillage sur une partie de la page" },
 ]);
 
 /** Vignettes de l'onglet ; `hidden` : ids que la machine ne sait pas faire (OJ61 : « Enregistrer » si le moteur refuse). */

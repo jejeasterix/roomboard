@@ -458,6 +458,13 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 /* « Réglages fins » : bouton de 48 px qui déplie le reste du panneau. */
 .rb-grid-disclosure { display: flex; align-items: center; justify-content: space-between; min-block-size: 48px; padding: 0 var(--rf-space-sm); border: 0; border-block-start: 1px solid var(--rf-gray-300); border-radius: 0; background: transparent; color: var(--rf-navy-500); font: inherit; font-size: 15px; font-weight: 500; cursor: pointer; touch-action: manipulation; }
 .rb-grid-disclosure:hover { background: var(--rf-gray-50); }
+/* OK25 (D13) : « Zone quadrillée » sous la galerie : même rangée de 48 px que « Réglages fins », icône d'abord. */
+.rb-grid-zone { justify-content: flex-start; gap: var(--rf-space-sm); text-align: start; }
+/* OK25 (D13) : galerie du Quadrillage dans le panneau d'options (3 colonnes de 88 px). */
+.rb-zone-gallery .rb-grid-gallery[data-columns="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px var(--rf-space-xs); justify-content: stretch; }
+.rb-zone-gallery .rb-grid-tile { inline-size: auto; min-inline-size: 0; }
+.rb-zone-gallery .rb-grid-art { inline-size: 100%; block-size: auto; max-inline-size: 88px; }
+.rb-zone-gallery .rb-grid-tile-label, .rb-zone-gallery .rb-grid-tile-hint { max-inline-size: 100%; }
 .rb-grid-fine { display: grid; gap: 12px; }
 /* OG72 (G7) : pas entre − et + de 48 px ; l'unité suit le champ. */
 .rb-grid-step { display: grid; min-inline-size: 0; }
@@ -1082,7 +1089,7 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-act-quit[hidden] { display: none; }
 @media print { .rb-act-quit { display: none; } }
 /* OH49 (#4) : vignettes des solides, cibles de 64 px ; section « Solide ». */
-.rb-solid-thumbs { display: flex; flex-wrap: wrap; gap: var(--rf-space-xs, 4px); }
+.rb-solid-thumbs { display: flex; flex-wrap: wrap; gap: var(--rf-space-xs); }
 .rb-solid-thumb { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; box-sizing: border-box; min-inline-size: 64px; min-block-size: 64px; padding: 4px 2px; touch-action: manipulation; border: 0; border-radius: var(--rf-radius-lg); background: transparent; color: var(--rf-navy-500); cursor: pointer; }
 .rb-solid-thumb-label { color: var(--rf-gray-800); font: inherit; font-size: 13px; line-height: 16px; }
 .rb-solid-thumb:focus-visible { outline: 2px solid var(--rf-violet-600); outline-offset: 2px; }

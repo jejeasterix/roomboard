@@ -155,6 +155,12 @@ pub enum Command {
         page: String,
         grid: Option<GridInput>,
     },
+    /// OK25 (D3) : grille d'une zone quadrillée, portée par une image ; `None` la retire (image ordinaire). Remplacée en
+    /// bloc, une étape ; même grille : aucune (D38).
+    SetZoneGrid {
+        id: String,
+        grid: Option<GridInput>,
+    },
     /// OH13 (#5, #6) : rideau de la page ; `None` retire. Hors annulation (racine `covers`, transaction sans origine).
     SetCurtain {
         page: String,
@@ -1024,6 +1030,7 @@ impl Document {
                 box_height,
             } => self.cmd_format_text(&id, (start, len), &attrs, box_height),
             Command::SetGrid { page, grid } => self.cmd_set_grid(&page, grid.as_ref()),
+            Command::SetZoneGrid { id, grid } => self.cmd_set_zone_grid(&id, grid.as_ref()),
             Command::SetCurtain { page, curtain } => {
                 self.cmd_set_cover(&page, crate::cover::Cover::Curtain(curtain.as_ref()))
             }
@@ -2380,25 +2387,61 @@ impl Document {
         if let Some(g) = input {
             grid::validate(g)?;
         }
-        let (page_map, current) = {
+        let page_map = {
             let txn = self.read();
-            let (_, m) = self
-                .find_page(&txn, page)
-                .ok_or_else(|| CommandError::UnknownPage(page.to_string()))?;
-            let current = grid::read(&txn, &m);
-            (m, current)
+            self.find_page(&txn, page)
+                .ok_or_else(|| CommandError::UnknownPage(page.to_string()))?
+                .1
         };
+        Ok(self.write_grid_on(
+            &page_map,
+            input,
+            Change {
+                pages: vec![page.to_string()],
+                ..Default::default()
+            },
+        ))
+    }
+
+    /// Grille de `map` (page, ou image d'une zone OK25) remplacée en bloc, une transaction `"local"` ; même valeur
+    /// (comparée sur la vue) : aucune transaction (D38). Grille déjà validée par l'appelant.
+    fn write_grid_on(&mut self, map: &MapRef, input: Option<&GridInput>, change: Change) -> Change {
+        let current = grid::read(&self.read(), map);
         if current.as_ref() == input {
-            return Ok(self.unchanged());
+            return self.unchanged();
         }
         {
             let mut txn = self.transact_local();
-            grid::write(&mut txn, &page_map, input);
+            grid::write(&mut txn, map, input);
         }
-        Ok(self.done(Change {
-            pages: vec![page.to_string()],
-            ..Default::default()
-        }))
+        self.done(change)
+    }
+
+    /// OK25 (D3) : grille d'une zone, comme `cmd_set_grid` sur une page : validée (`BadGrid`), image seule
+    /// (`UnknownElement` sinon), même valeur : aucune transaction (D38).
+    fn cmd_set_zone_grid(
+        &mut self,
+        id: &str,
+        input: Option<&GridInput>,
+    ) -> Result<Change, CommandError> {
+        if let Some(g) = input {
+            grid::validate(g)?;
+        }
+        let found = {
+            let txn = self.read();
+            self.find_element(&txn, id)
+                .filter(|f| out_string(f.element.get(&txn, "kind")).as_deref() == Some("image"))
+                .ok_or_else(|| CommandError::UnknownElement(id.to_string()))?
+        };
+        Ok(self.write_grid_on(
+            &found.element,
+            input,
+            Change {
+                pages: vec![found.page_id.clone()],
+                ids: vec![id.to_string()],
+                ..Default::default()
+            },
+        ))
     }
 
     /// OH13 (#5, DA-2) : rideau ou projecteur, un seul chemin pour les deux (taille du module). Validé (`BadCover`),

@@ -1003,6 +1003,30 @@ try {
     );
     console.log("ok — OG73 (L4) : SetGrid avec axes, relu, export .pdf");
   }
+  // OK25 : zone quadrillée — AddImage puis SetZoneGrid ($1), `state` : `zone` relue ; undo la retire, redo la remet.
+  {
+    const f = join(dir, "zone.roomboard");
+    const asset = { id: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", name: "zone-quadrillee.png", mime: "image/png", size: 3 };
+    const lv = { kind: "squares", spacingX: 40, spacingY: 40, originX: 0, originY: 0, color: "#94a3b8", line: "solid", lineWidth: 1, snap: true, visible: true };
+    const grid = { visible: true, snap: true, above: false, levels: [lv] };
+    const r = cli(["run", "--new", "--out", f, "--ops", "-"], lignesOps(
+      { type: "AddImage", page: "$page:0", asset, w: 400, h: 300, matrix: [1, 0, 0, 1, 100, 100] },
+      { type: "SetZoneGrid", id: "$1", grid },
+      { op: "state" },
+      { op: "undo" },
+      { op: "state" },
+      { op: "redo" },
+    ));
+    const zoneDe = (i) => (r.lignes[i]?.state?.pages?.[0]?.elements ?? []).find((e) => e.kind === "image")?.zone;
+    const relu = (etat(f).pages[0].elements ?? []).find((e) => e.kind === "image")?.zone;
+    // Image sans octets (empreinte seule) : l'export PDF d'une zone est joué par l'essai navigateur OK25.
+    verifie(
+      "OK25 : SetZoneGrid, state relit la zone, undo la retire, redo la remet, enregistrée",
+      r.code === 0 && zoneDe(2)?.levels?.[0]?.kind === "squares" && zoneDe(4) === undefined && relu?.levels?.[0]?.spacingX === 40,
+      `${r.brut} ${JSON.stringify(relu)}`,
+    );
+    console.log("ok — OK25 : SetZoneGrid, state, undo, redo, enregistrée");
+  }
   // OH15 (#24) : SetNameLists, state compte sans nommer, --names nomme, refus BadNames (code 1), ligne sans lists (code 2).
   {
     const f = join(dir, "hasard.roomboard");

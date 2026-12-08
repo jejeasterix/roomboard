@@ -38,6 +38,9 @@ import { MAX_PARTS, MIN_PARTS } from "../engine/maths/fractions";
 import { MONEY_VALUES, moneyIndex } from "../engine/maths/money";
 import { SOLID_KINDS, SOLID_LABELS } from "../engine/maths/solids";
 import { SolidThumb } from "./SolidThumb";
+import { TemplateGallery } from "./GridPanel";
+import { DEFAULT_ZONE_TEMPLATE, isZone, ZONE_TEMPLATES, zoneTemplateOf, type ZoneElement } from "../grid-zone";
+import { DEFAULT_SCALE, type GridScale } from "../grid-edit";
 import { intervals, LINE_MAX, LINE_MIN, MAX_INTERVALS, minorAllowed, STEPS, stepLabel, valueText } from "../engine/maths/number-line";
 import {
   DISTRIBUTE_MIN_UNITS, FONTS, admitsDragCopy, TEXT_SIZES, STROKES, WIDTH_OPTIONS, appliesTo, backgroundPicks, disabledIn, formValue, sectionOpen, sectionsFor, showsPanel, strokePicks, BLOCK_CHOICES, ELASTIC_PICKS, FRACTION_SHAPES, NUMBER_CHOICES, SQUARE_LABEL, TIMES_MODES, TRIANGLE_CHOICES, type OptionKey, type Pick,
@@ -77,6 +80,9 @@ export interface OptionsPanelProps {
   /** OH49 (#10) : corps de la section « Solide » ; `isSolid` : l'objet choisi seul est un solide (donc pas « Modèle 3D »). */
   readonly solid?: () => JSX.Element;
   readonly isSolid?: () => boolean;
+  /** OK25 (D12, D13) : quadrillage de la zone choisie seule, par id de modèle (une étape) ; échelle de la page montrée. */
+  readonly zoneGrid?: (template: string) => Promise<void>;
+  readonly gridScale?: () => GridScale;
   /** OI61 D9 : Entrée ou Échap sur la poignée : fin du déplacement, focus rendu à la scène (comme les barres). */
   onDone?(): void;
 }
@@ -124,6 +130,7 @@ const LABEL: Readonly<Record<OptionKey, string>> = {
   media: "Média",
   model3d: "Modèle 3D",
   solids: "Solides",
+  zoneGrid: "Quadrillage",
   solid: "Solide",
   layers: "Disposition",
   align: "Aligner",
@@ -887,6 +894,31 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
         </For>
       </div>
     ),
+    // OK25 (D12, D13) : modèles du Créateur ; outil : modèle de la prochaine zone ; zone choisie seule : son quadrillage.
+    zoneGrid: () => {
+      const zone = (): ZoneElement | null => {
+        const t = targets()[0];
+        return targets().length === 1 && isZone(t) ? t : null;
+      };
+      const value = (): string | null => {
+        const z = zone();
+        if (z === null) return props.state().zoneTemplate ?? DEFAULT_ZONE_TEMPLATE;
+        return zoneTemplateOf(z.zone, props.gridScale?.() ?? DEFAULT_SCALE)?.id ?? null;
+      };
+      return (
+        <div class="rb-zone-gallery" data-section="zone-grid">
+          <TemplateGallery templates={ZONE_TEMPLATES} columns={3} label={LABEL.zoneGrid} value={value()} arrowsMoveOnly
+            choose={(t) => {
+              if (zone() === null) return props.engine().setZoneTemplate(t.id);
+              // La zone change d'id (une étape, même rang) : le focus clavier revient au modèle choisi.
+              const keep = document.activeElement?.closest('[data-section="zone-grid"]') != null;
+              void props.zoneGrid?.(t.id).then(() => {
+                if (keep) queueMicrotask(() => document.querySelector<HTMLElement>(`[data-section="zone-grid"] [data-choice="${t.id}"]`)?.focus());
+              });
+            }} />
+        </div>
+      );
+    },
     actions: () => (
       <>
       <Show when={showEditPoints() || showRemovePoint()}>

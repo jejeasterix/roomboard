@@ -290,7 +290,9 @@ export function toElementView(v: unknown): ElementView | null {
         throw new Error(ELEMENT);
       }
       // C6b (B12) : `sourceAsset` absent quand le cœur ne l'envoie pas (Option::None), recopié sinon.
-      return { ...base, kind, image: { asset, w, h, ...(sourceAsset !== undefined ? { sourceAsset } : {}), ...toImageParams(i) } };
+      // OK25 (D2) : `zone` absent pour une image ordinaire.
+      const zone = toGridView(v["zone"]);
+      return { ...base, kind, image: { asset, w, h, ...(sourceAsset !== undefined ? { sourceAsset } : {}), ...toImageParams(i) }, ...(zone === null ? {} : { zone }) };
     }
     case "media": {
       const m = v["media"];
@@ -793,6 +795,10 @@ class WasmCoreDocument implements CoreDocument {
         if (g === null) return toChange(this.d.clear_grid(cmd.page));
         return toChange(this.d.set_grid(cmd.page, ...gridArgs(g)));
       }
+      case "SetZoneGrid": {
+        const [visible, snap, above, kinds, colors, lines, nums] = gridArgs(cmd.grid ?? NO_GRID);
+        return toChange(this.d.set_zone_grid(cmd.id, cmd.grid !== null, visible, snap, above, kinds, colors, lines, nums));
+      }
       case "SetCurtain": {
         // OI81-L3 : bord absent (null, ou clé absente d'une ligne brute) : bit de présence à 0 ; bord présent transmis
         // tel quel (`asNumber`), le cœur refuse un bord non fini (`validate_curtain`, BadCover).
@@ -1026,6 +1032,9 @@ class WasmCoreDocument implements CoreDocument {
   gridLinesOf(page: string, grid: GridView, r: Bounds, minStep: number, minDotStep: number): GridLines | null {
     const view = new Float64Array([r.x0, r.y0, r.x1, r.y1, minStep, minDotStep]);
     return toGridLines(this.d.grid_lines_of(page, ...gridArgs(grid), view));
+  }
+  zoneLines(grid: GridView, m: Matrix, w: number, h: number, minStep: number, minDotStep: number): GridLines | null {
+    return toGridLines(this.d.zone_lines(...gridArgs(grid), new Float64Array([...m, w, h, minStep, minDotStep])));
   }
 }
 

@@ -161,7 +161,7 @@ describe("tool-options OG23 (T2) : accordéon, pression, disposition", () => {
     expect(sectionOpen("strokeStyle", { strokeStyle: true })).toBe(true);
     expect(sectionOpen("background", { background: false })).toBe(false);
     expect(sectionOpen("strokeStyle", { strokeStyle: "oui" } as never)).toBe(false);
-    expect([...OPEN_BY_DEFAULT].sort()).toEqual(["background", "baseTen", "elastic", "fractions", "frameA4", "image", "ink", "media", "model3d", "money", "noteColor", "numberLine", "polygonSides", "solid", "solids", "straighten", "strokeColor", "strokeWidth", "tableAlign", "tableBorder", "timesTable"]);
+    expect([...OPEN_BY_DEFAULT].sort()).toEqual(["background", "baseTen", "elastic", "fractions", "frameA4", "image", "ink", "media", "model3d", "money", "noteColor", "numberLine", "polygonSides", "solid", "solids", "straighten", "strokeColor", "strokeWidth", "tableAlign", "tableBorder", "timesTable", "zoneGrid"]);
   });
   it("pressure : stylo et trait seulement", () => {
     expect(sectionsFor("pen", [], false)).toEqual(["strokeColor", "strokeWidth", "pressure", "ink", "straighten", "opacity"]);

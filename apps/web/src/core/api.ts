@@ -222,6 +222,8 @@ export type Command =
     }
   /** grid null : retire la grille ; même grille : aucune étape (D38) ; remplacée en bloc, une étape (G5). */
   | { readonly type: "SetGrid"; readonly page: string; readonly grid: GridInput | null }
+  /** OK25 (D3) : grille d'une zone quadrillée (image `id`) ; null la retire. Une étape ; même grille : aucune. */
+  | { readonly type: "SetZoneGrid"; readonly id: string; readonly grid: GridInput | null }
   /** OH13 (#5, #6) : rideau de la page ; null retire ; même valeur : aucune écriture ; jamais une étape d'annulation. */
   | { readonly type: "SetCurtain"; readonly page: string; readonly curtain: CurtainView | null }
   /** OH13 (#5, #6) : projecteur de la page ; null retire ; jamais une étape d'annulation. */
@@ -528,7 +530,9 @@ export interface StrokeElement extends ElementBase { readonly kind: "stroke"; re
 export interface ShapeElement extends ElementBase { readonly kind: "shape"; readonly style: StrokeStyle; readonly shape: ShapeData }
 export interface TextElement extends ElementBase { readonly kind: "text"; readonly style: StrokeStyle; readonly text: TextData }
 /** Image (U5) : boîte locale (0, 0)-(w, h), taille source en pixels. */
-export interface ImageElement extends ElementBase { readonly kind: "image"; readonly image: ImageData }
+/** OK25 (D1, D2) : `zone` présent pour une zone quadrillée (image qui porte une grille, en unités de page, origine au coin
+ *  haut gauche de l'image). */
+export interface ImageElement extends ElementBase { readonly kind: "image"; readonly image: ImageData; readonly zone?: GridView }
 /** Média (C14) : boîte locale (0, 0)-(w, h) ; mal formé : élément unknown, sourceKind "media". */
 export interface MediaElement extends ElementBase { readonly kind: "media"; readonly media: MediaData }
 /** Objet 3D (C15) : boîte locale (0, 0)-(w, h) ; mal formé : élément unknown, sourceKind "model3d". */
@@ -642,6 +646,9 @@ export interface CoreDocument {
   /** Lignes d'une grille non enregistrée sur la page (C9 éditeur, DAE1) : même calcul que gridLines ; null si la page est
    *  inconnue ou la grille invisible. Rien n'est écrit. */
   gridLinesOf(page: string, grid: GridView, rect: Bounds, minStep: number, minDotStep: number): GridLines | null;
+  /** OK25 (D7) : lignes d'une zone quadrillée (grille `grid`, image de boîte locale `w` × `h` placée par `matrix`), en unités
+   *  de page ; null si la grille est invisible. Rien n'est lu du document. */
+  zoneLines(grid: GridView, matrix: Matrix, w: number, h: number, minStep: number, minDotStep: number): GridLines | null;
   /** C3 (Z5) : document neuf d'une page qui porte une recopie des éléments `ids` de `page` (ids neufs, aucune étape). */
   extract(page: string, ids: readonly string[]): CoreDocument;
   /** C3 : éléments de la première page de `src` en haut de `page`, translatés ; une étape ; source vide : aucune. */

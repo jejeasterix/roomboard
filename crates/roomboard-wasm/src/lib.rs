@@ -1524,6 +1524,64 @@ impl Document {
         }
     }
 
+    /// OK25 (D3) : grille d'une zone quadrillée (image `id`) ; `grid` faux : retirée (image ordinaire). Arguments de grille
+    /// comme `set_grid`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn set_zone_grid(
+        &mut self,
+        id: &str,
+        grid: bool,
+        visible: bool,
+        snap: bool,
+        above: bool,
+        kinds: Vec<String>,
+        colors: Vec<String>,
+        lines: Vec<String>,
+        nums: &[f64],
+    ) -> Result<JsValue, JsError> {
+        let grid = if grid {
+            Some(grid_input(visible, snap, above, kinds, colors, lines, nums).map_err(cmd_err)?)
+        } else {
+            None
+        };
+        change_js(self.run(Command::SetZoneGrid {
+            id: id.to_string(),
+            grid,
+        }))
+    }
+
+    /// OK25 (D7) : lignes d'une zone quadrillée en unités de page ; arguments de grille comme `set_grid`, `view` = matrice
+    /// (6 nombres), `bw`, `bh` (boîte locale de l'image), `min_step`, `min_dot_step` (autre longueur : `BadGrid`). `null` :
+    /// grille invisible ou matrice sans échelle. Rien n'est lu du document.
+    #[allow(clippy::too_many_arguments)]
+    pub fn zone_lines(
+        &self,
+        visible: bool,
+        snap: bool,
+        above: bool,
+        kinds: Vec<String>,
+        colors: Vec<String>,
+        lines: Vec<String>,
+        nums: &[f64],
+        view: &[f64],
+    ) -> Result<JsValue, JsError> {
+        let grid = grid_input(visible, snap, above, kinds, colors, lines, nums).map_err(cmd_err)?;
+        let [a, b, c, d, e, f, bw, bh, step, dot] = view else {
+            return Err(cmd_err(CommandError::BadGrid));
+        };
+        match roomboard_core::grid::zone_lines(
+            &grid,
+            &[*a, *b, *c, *d, *e, *f],
+            *bw,
+            *bh,
+            *step,
+            *dot,
+        ) {
+            Some(g) => to_js(&g),
+            None => Ok(JsValue::NULL),
+        }
+    }
+
     /// Lignes d'une grille non enregistrée (C9 éditeur, DAE1) : même calcul que `grid_lines` ; `nums` comme `set_grid`,
     /// `view` = `x0, y0, x1, y1, min_step, min_dot_step` (autre longueur : `BadGrid`). `null` : page inconnue ou grille
     /// invisible. Rien n'est écrit.

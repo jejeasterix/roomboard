@@ -147,7 +147,7 @@ describe("icons (design-l1, L1-1 à L1-3)", () => {
   it("ICONS : 212 icônes, exactement celles qu'attribuent les tables, les états, la zone de dépôt, le bandeau, le panneau des profils, les îlots, les lots 1 et 2 de personnalisation-1a, la fenêtre des fonds et le panneau d'options (OG11, lien T18), OG12 (9 icônes de lignes), OG34 et la suite du Tableau (move-horizontal partagée, arrow-down-a-z et arrow-down-z-a du tri), OG69 (aimant), OG72 (moins du pas), OG73 (eye et eye-off de la barre d'objet), OG91 (justifié), OH45 (4 instruments), OH72 (écran 4:3), OH46 (calculatrice), OH14 (le temps), OH15 (shuffle, commune aux deux lots, comptée une fois), OH47 (pentagon, grip-dots, locate-fixed, copy-check), OH13 (rideau, projecteur, loupe), OI77 (scan-text), OI69 (page web, bloc de code, image de secours), OH49 (box), vue éclatée (move), OI68 (frame), OJ10 (view), OH16 (sticky-note), OH17 (camera), OJ61 (video, mic, mic-off), OJ83 (brush), OJ85 (square-x)", () => {
     const used = new Set([...TRACE_ICONS, ...OI61_ICONS, ...Object.values(TOOL_ICONS), ...Object.values(ACTION_ICONS), "pen-line", "move", "reset", "check", "drop", ...Object.keys(PANEL_ICONS), ...Object.keys(ISLAND_ICONS), ...Object.keys(LOT1), ...Object.keys(LOT2), ...DIALOG_ICONS, ...OPTION_ICONS, ...OG12_ICONS, ...OG34_ICONS, ...TABLE_SUITE_ICONS, ...OG69_ICONS, ...OBJECT_BAR_ICONS, ...OG72_ICONS, ...OG73_ICONS, ...OG91_ICONS, ...OH72_ICONS, ...OH14_ICONS, ...OH15_ICONS, ...OH47_ICONS, ...OH48_ICONS, ...OI77_ICONS, ...OJ10_ICONS, ...OI69_ICONS, ...OI82_ICONS, ...OJ83_ICONS, ...OJ85_ICONS, ...OK16_ICONS]);
     expect(Object.keys(ICONS).sort()).toEqual([...used].sort());
-    expect(Object.keys(ICONS)).toHaveLength(215); // OH17 : + camera ; OJ61 : + video, mic, mic-off ; OJ83 : + brush ; OJ85 : + square-x ; OK16 : + chart-column-big, chart-spline
+    expect(Object.keys(ICONS)).toHaveLength(216); // OK25 : + grid-2x2 ; OH17 : + camera ; OJ61 : + video, mic, mic-off ; OJ83 : + brush ; OJ85 : + square-x ; OK16 : + chart-column-big, chart-spline
   });
   it("OH45 (#32) : ruler, triangle-right, drafting-compass recopiées de Lucide (7981a0798a), rapporteur dessiné, nommées dans la notice", () => {
     expect([ACTION_ICONS["ruler"], ACTION_ICONS["set-square"], ACTION_ICONS["protractor"], ACTION_ICONS["compass"]]).toEqual(["ruler", "triangle-right", "protractor", "drafting-compass"]);
@@ -243,7 +243,7 @@ describe("icons (design-l1, L1-1 à L1-3)", () => {
     expect(Object.keys(TOOL_ICONS).sort()).toEqual(Object.keys(TOOL_TABLE).sort());
     expect(Object.keys(ACTION_ICONS).sort()).toEqual(Object.keys(ACTION_TABLE).sort());
     for (const name of [...Object.values(TOOL_ICONS), ...Object.values(ACTION_ICONS)]) expect(Object.hasOwn(ICONS, name), name).toBe(true);
-    expect(Object.keys(TOOL_ICONS)).toHaveLength(24); // OH49 : + Solides ; OI68 : + Cadre ; OH16 : + Note
+    expect(Object.keys(TOOL_ICONS)).toHaveLength(25); // OK25 : + Zone quadrillée ; OH49 : + Solides ; OI68 : + Cadre ; OH16 : + Note
     expect(Object.keys(ACTION_ICONS)).toHaveLength(68); // OK16 : + Courbe ; OJ61 : + Enregistrer ; OH17 : + Photo ; OI68 : + Exporter en PDF (pages entières) ; OI69 : + Page web, Bloc de code ; OI77 : + Reconnaître le texte ; OI61 : + Remettre les barres ; OH47 : + Géoplan ; OH46 : + Calculatrice ; OH14 : + le temps ; OH15 : + dés, Tirage au sort ; OH13 : + Rideau, Projecteur, Loupe
   });
   it("OG71 (D21) : le Tracé sur grille prend waypoints", () => {

@@ -31,7 +31,7 @@ export async function webAssetBlob(d: WebPlaceDeps, c: WebContent, w: number, h:
 export interface Carrier { blob: Blob; name: string }
 export type CarrierDeps = Pick<WebPlaceDeps, "assets" | "runAll" | "element" | "rank">;
 
-async function addCommand(d: CarrierDeps, page: string, c: Carrier, matrix: Matrix, w: number, h: number): Promise<Command> {
+async function addCommand(d: CarrierDeps, page: string, c: Carrier, matrix: Matrix, w: number, h: number): Promise<Extract<Command, { type: "AddImage" }>> {
   const id = await d.assets.put(c.blob);
   return { type: "AddImage", page, asset: { id, name: c.name, mime: "image/png", size: c.blob.size }, w, h, matrix };
 }
@@ -47,9 +47,13 @@ export async function placeCarrier(d: CarrierDeps, page: string, c: Carrier, mat
 export async function replaceCarrier(d: CarrierDeps, id: string, make: (w: number, h: number) => Promise<Carrier>, extra: readonly WebCommand[] = []): Promise<string | null> {
   const old = d.element(id);
   if (old === null) return null;
-  const rank = d.rank(id);
   const add = await addCommand(d, old.page, await make(old.el.image.w, old.el.image.h), old.el.transform, old.el.image.w, old.el.image.h);
-  const ids = d.runAll([{ type: "Delete", ids: [id] }, add, (created) => ({ type: "Restack", ids: created, to: rank }), ...extra]);
+  // OK25 (M3 de la relecture) : relu après les attentes ; retiré entre-temps : rien d'écrit (jamais une copie) ; déplacé
+  // ou réordonné : sa place et son rang d'à présent.
+  const now = d.element(id);
+  if (now === null) return null;
+  const rank = d.rank(id);
+  const ids = d.runAll([{ type: "Delete", ids: [id] }, { ...add, page: now.page, matrix: now.el.transform }, (created) => ({ type: "Restack", ids: created, to: rank }), ...extra]);
   return ids[0] ?? null;
 }
 

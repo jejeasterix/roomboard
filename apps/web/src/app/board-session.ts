@@ -6,7 +6,7 @@
  * une fois par l'amorce et vont à la session active : la session ne pose que ses écouteurs de scène. `dispose` rend le
  * contexte WebGL2 (`choice.release()`) : `engine.dispose()` n'arrête que la boucle.
  */
-import { SNAPSHOT_MIME, type Change, type Command, type CoreDocument, type Matrix, type PageLayout, type MediaData, type MediaElement, type Model3dElement } from "../core/api";
+import { SNAPSHOT_MIME, type Bounds, type Change, type Command, type CoreDocument, type Matrix, type PageLayout, type MediaData, type MediaElement, type Model3dElement } from "../core/api";
 import { createAssetStore, type AssetStore } from "../core/asset-store";
 import { displaySize } from "../core/image-params";
 import { topBelowIslands, type Camera } from "../engine/camera";
@@ -78,6 +78,10 @@ import { createPointTool } from "../engine/tools/point";
 import { createMathsTool } from "../engine/tools/maths";
 import { createPolygonTool } from "../engine/tools/polygon";
 import { createFrameTool } from "../engine/tools/frame";
+import { createGridZoneTool } from "../engine/tools/grid-zone";
+import { isZone, placeZone, replaceZoneGrid, zoneBox, zoneGrid, zoneTemplate } from "../grid-zone";
+import { gridScaleOf } from "../grid-edit";
+import { pageFrame } from "../engine/page";
 import { createSolidsTool } from "../engine/tools/solids";
 import { createTraceHud } from "../ui/trace-hud";
 import { createTextTool, type TextTool } from "../engine/tools/text";
@@ -236,6 +240,8 @@ export interface BoardSession {
   /** OH49 (#4, #13) : pose la sorte `kind` centrée en `at` (unités de page), une étape, instantané à 2 048, puis la
    *  Sélection la choisit ; rend l'id. Sans WebGL : rien n'est posé, avis `SOLID_NO_WEBGL`, null. */
   poseSolid(kind: SolidKind, at: readonly [number, number]): Promise<string | null>;
+  /** OK25 (D12) : quadrillage de la zone choisie seule au modèle `template` (une étape, même rang), nouvel id choisi. */
+  applyZoneTemplate(template: string): Promise<void>;
   /** OH49 (#10) : « Arêtes cachées » (`hidden`) ou « Couleur des faces » (`colored`) du solide choisi : fichier neuf,
    *  instantané à la vue courante, `engine.replaceElement` (une étape, même rang, même place, même vue), nouvel id choisi. */
   setSolidOption(key: "hidden" | "colored", on: boolean): Promise<void>;
@@ -556,6 +562,7 @@ async function buildBoardSession(
       polygon: (ctx, style, opts) => createPolygonTool(ctx, style, opts),
       note: (ctx, style) => createNoteTool(ctx, style),
       frame: (ctx) => createFrameTool(ctx),
+      gridZone: (ctx) => createGridZoneTool(ctx),
       solids: createSolidsTool,
       // OH48 (DA-1) : une instance pour les cinq outils de maths, mesure des textes de la page.
       maths: (ctx, kind, opts) => createMathsTool(ctx, kind, opts, measure),
@@ -570,6 +577,8 @@ async function buildBoardSession(
       orbit: (id, first) => void orbitSolid(id, first),
       pieceKey: (_id, key) => pieceKey(key),
     },
+    // OK25 (D13, D16) : zone quadrillée posée par la session (image de repli, grille), puis choisie.
+    zones: { place: (template, at) => void placeZoneAt(template, at) },
     ...(shared.itemStyle ? { itemStyle: shared.itemStyle() ?? undefined } : {}),
   });
   // OG11 (déc. 23) : le style courant est gardé sur l'appareil à chaque changement.
@@ -983,6 +992,33 @@ async function buildBoardSession(
       return view.available() ? view : null;
     } catch {
       return null;
+    }
+  };
+  /** OK25 (D13, D16) : rectangle tiré, ou zone de 8 × 5 cases centrée en `at` ; une étape ; la Sélection la choisit. */
+  const placeZoneAt = async (template: string, at: Bounds | readonly [number, number]): Promise<void> => {
+    const page = engine.state().page;
+    const view = doc.page(page);
+    const g = zoneGrid(zoneTemplate(template), gridScaleOf(view));
+    const box = "x0" in at ? at : zoneBox({ x: at[0], y: at[1] }, g, view === null ? null : pageFrame(view));
+    const id = await placeZone({ ...webPlace, doc }, page, g, box);
+    if (id === null || disposed) return;
+    engine.setTool("select");
+    engine.select([id]);
+  };
+  /** M3 de la relecture : un seul changement de quadrillage à la fois (le suivant lirait l'id déjà remplacé). */
+  let zoneBusy = false;
+  const applyZoneTemplate = async (template: string): Promise<void> => {
+    if (zoneBusy) return;
+    const sel = engine.state().selection;
+    const el = sel.length === 1 ? doc.element(sel[0]!) : null;
+    if (!isZone(el)) return;
+    const g = zoneGrid(zoneTemplate(template), gridScaleOf(doc.page(engine.state().page)));
+    zoneBusy = true;
+    try {
+      const id = await replaceZoneGrid({ ...webPlace, doc }, el.id, g);
+      if (id !== null && !disposed) engine.select([id]);
+    } finally {
+      zoneBusy = false;
     }
   };
   const poseSolid = async (kind: SolidKind, at: readonly [number, number]): Promise<string | null> => {
@@ -1756,6 +1792,7 @@ async function buildBoardSession(
     selectedSolid,
     solidLineage,
     poseSolid,
+    applyZoneTemplate,
     setSolidOption,
     setSolidUnfold,
     previewSolidUnfold,

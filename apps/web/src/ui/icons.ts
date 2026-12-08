@@ -264,6 +264,8 @@ export const ICONS: Readonly<Record<string, IconNode>> = Object.freeze({
   "pentagon": [["path", { d: "M10.83 2.38a2 2 0 0 1 2.34 0l8 5.74a2 2 0 0 1 .73 2.25l-3.04 9.26a2 2 0 0 1-1.9 1.37H7.04a2 2 0 0 1-1.9-1.37L2.1 10.37a2 2 0 0 1 .73-2.25z" }]],
   "grip-dots": [["circle", { cx: "12", cy: "5", r: "1" }], ["circle", { cx: "19", cy: "5", r: "1" }], ["circle", { cx: "5", cy: "5", r: "1" }], ["circle", { cx: "12", cy: "12", r: "1" }], ["circle", { cx: "19", cy: "12", r: "1" }], ["circle", { cx: "5", cy: "12", r: "1" }], ["circle", { cx: "12", cy: "19", r: "1" }], ["circle", { cx: "19", cy: "19", r: "1" }], ["circle", { cx: "5", cy: "19", r: "1" }]],
   // OH48 (#1) : Lucide 7981a0798a, recopiée telle quelle (`gh api`).
+  // OK25 (D13) : Zone quadrillée (Lucide grid-2x2).
+  "grid-2x2": [["path", { d: "M12 3v18" }], ["path", { d: "M3 12h18" }], ["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2" }]],
   "grid-3x3": [["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2" }], ["path", { d: "M3 9h18" }], ["path", { d: "M3 15h18" }], ["path", { d: "M9 3v18" }], ["path", { d: "M15 3v18" }]],
   "ruler-dimension-line": [["path", { d: "M10 15v-3" }], ["path", { d: "M14 15v-3" }], ["path", { d: "M18 15v-3" }], ["path", { d: "M2 8V4" }], ["path", { d: "M22 6H2" }], ["path", { d: "M22 8V4" }], ["path", { d: "M6 15v-3" }], ["rect", { x: "2", y: "12", width: "20", height: "8", rx: "2" }]],
   // OK16 (M15) : Lucide 7981a0798a, recopiée telle quelle (`gh api`).
@@ -340,6 +342,7 @@ export const TOOL_ICONS: Readonly<Record<ToolId, string>> = Object.freeze({
   "base-ten": "boxes", // OH48 (#1)
   money: "euro", // OH48 (#1)
   solids: "box", // OH49 (#1)
+  "grid-zone": "grid-2x2", // OK25 (D13)
 });
 
 /** Action → icône (§ 2 bis) ; l'icône d'état (`ItemState.icon`) passe avant (L1-3). */

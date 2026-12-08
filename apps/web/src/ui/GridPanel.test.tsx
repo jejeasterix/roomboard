@@ -388,3 +388,25 @@ describe("GridPanel, OG72 (G6 à G10)", () => {
     expect(mount(null, A4).q("target")).toBeNull();
   });
 });
+
+describe("OK25 : galerie de la zone quadrillée et bouton « Zone quadrillée »", () => {
+  it("M3 : flèches = focus seul (aucun choix) ; Entrée sur le modèle le choisit", async () => {
+    const { TemplateGallery } = await import("./GridPanel");
+    const { ZONE_TEMPLATES } = await import("../grid-zone");
+    const choose = vi.fn();
+    const r = render(() => <TemplateGallery templates={ZONE_TEMPLATES} columns={3} value="grands-carreaux" choose={choose} arrowsMoveOnly />);
+    const radios = r.container.querySelectorAll<HTMLElement>('[role="radio"]');
+    radios[1]!.focus();
+    fireEvent.keyDown(radios[1]!, { key: "ArrowRight" });
+    expect(choose).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(radios[2]);
+    fireEvent.click(radios[2]!);
+    expect(choose).toHaveBeenCalledWith(ZONE_TEMPLATES[2]);
+  });
+  it("« Zone quadrillée » rend le modèle montré", () => {
+    const zone = vi.fn();
+    const r = render(() => <GridPanel initial={null} preview={() => undefined} endPreview={() => undefined} apply={() => null} cancel={() => undefined} zone={zone} />);
+    fireEvent.click(r.container.querySelector('[data-grille="zone"]')!);
+    expect(zone).toHaveBeenCalledTimes(1);
+  });
+});

@@ -214,7 +214,7 @@ try {
   // ---- S1 : la règle au doigt ---------------------------------------------------------------------------------------
   await scenario("S1", DESK, async ({ page, cdp }) => {
     await openBox(page);
-    const tiles = page.locator('[data-class-tool]:not([data-class-tool="calculator"]):not([data-class-tool="polygon"]):not([data-class-tool="geoboard"]):not([data-class-tool="times-table"]):not([data-class-tool="number-line"]):not([data-class-tool="fractions"]):not([data-class-tool="base-ten"]):not([data-class-tool="money"]):not([data-class-tool="solids"]):not([data-class-tool="curve"])');
+    const tiles = page.locator('[data-class-tool]:not([data-class-tool="calculator"]):not([data-class-tool="polygon"]):not([data-class-tool="geoboard"]):not([data-class-tool="times-table"]):not([data-class-tool="number-line"]):not([data-class-tool="fractions"]):not([data-class-tool="base-ten"]):not([data-class-tool="money"]):not([data-class-tool="solids"]):not([data-class-tool="curve"]):not([data-class-tool="grid-zone"])');
     check((await tiles.count()) === 4, "S1 : quatre vignettes dans l'onglet Maths");
     for (let k = 0; k < 4; k++) {
       const b = await tiles.nth(k).boundingBox();
@@ -318,7 +318,7 @@ try {
     const pb = await page.locator("[data-class-tools]").boundingBox();
     lire("planche ipad", `${Math.round(pb.x)},${Math.round(pb.y)} ${Math.round(pb.width)}x${Math.round(pb.height)} dans ${IPAD.width}x${IPAD.height}`);
     check(pb.x >= 0 && pb.y >= 0 && pb.x + pb.width <= IPAD.width && pb.y + pb.height <= IPAD.height, "S1 : la planche entière reste dans la fenêtre à 820 px de large");
-    check((await page.locator('[data-class-tool]:not([data-class-tool="calculator"]):not([data-class-tool="polygon"]):not([data-class-tool="geoboard"]):not([data-class-tool="times-table"]):not([data-class-tool="number-line"]):not([data-class-tool="fractions"]):not([data-class-tool="base-ten"]):not([data-class-tool="money"]):not([data-class-tool="solids"]):not([data-class-tool="curve"])').count()) === 4, "S1 : quatre vignettes sur iPad");
+    check((await page.locator('[data-class-tool]:not([data-class-tool="calculator"]):not([data-class-tool="polygon"]):not([data-class-tool="geoboard"]):not([data-class-tool="times-table"]):not([data-class-tool="number-line"]):not([data-class-tool="fractions"]):not([data-class-tool="base-ten"]):not([data-class-tool="money"]):not([data-class-tool="solids"]):not([data-class-tool="curve"]):not([data-class-tool="grid-zone"])').count()) === 4, "S1 : quatre vignettes sur iPad");
     await shot(page, "boite-maths-ipad");
     await tap(page, '[data-class-tool="ruler"]');
     await page.waitForSelector("[data-instrument]", { timeout: 15000 });
