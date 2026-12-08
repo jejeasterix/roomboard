@@ -155,6 +155,12 @@ pub enum Command {
         page: String,
         grid: Option<GridInput>,
     },
+    /// OK25 (D3) : grille d'une zone quadrillée, portée par une image ; `None` la retire (image ordinaire). Remplacée en
+    /// bloc, une étape ; même grille : aucune (D38).
+    SetZoneGrid {
+        id: String,
+        grid: Option<GridInput>,
+    },
     /// OH13 (#5, #6) : rideau de la page ; `None` retire. Hors annulation (racine `covers`, transaction sans origine).
     SetCurtain {
         page: String,
@@ -1024,6 +1030,7 @@ impl Document {
                 box_height,
             } => self.cmd_format_text(&id, (start, len), &attrs, box_height),
             Command::SetGrid { page, grid } => self.cmd_set_grid(&page, grid.as_ref()),
+            Command::SetZoneGrid { id, grid } => self.cmd_set_zone_grid(&id, grid.as_ref()),
             Command::SetCurtain { page, curtain } => {
                 self.cmd_set_cover(&page, crate::cover::Cover::Curtain(curtain.as_ref()))
             }
@@ -2397,6 +2404,39 @@ impl Document {
         }
         Ok(self.done(Change {
             pages: vec![page.to_string()],
+            ..Default::default()
+        }))
+    }
+
+    /// OK25 (D3) : grille d'une zone, comme `cmd_set_grid` sur une page : validée (`BadGrid`), image seule
+    /// (`UnknownElement` sinon), même valeur : aucune transaction (D38).
+    fn cmd_set_zone_grid(
+        &mut self,
+        id: &str,
+        input: Option<&GridInput>,
+    ) -> Result<Change, CommandError> {
+        if let Some(g) = input {
+            grid::validate(g)?;
+        }
+        let (found, current) = {
+            let txn = self.read();
+            let f = self
+                .find_element(&txn, id)
+                .filter(|f| out_string(f.element.get(&txn, "kind")).as_deref() == Some("image"))
+                .ok_or_else(|| CommandError::UnknownElement(id.to_string()))?;
+            let current = grid::read(&txn, &f.element);
+            (f, current)
+        };
+        if current.as_ref() == input {
+            return Ok(self.unchanged());
+        }
+        {
+            let mut txn = self.transact_local();
+            grid::write(&mut txn, &found.element, input);
+        }
+        Ok(self.done(Change {
+            pages: vec![found.page_id],
+            ids: vec![id.to_string()],
             ..Default::default()
         }))
     }

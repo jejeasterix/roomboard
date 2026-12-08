@@ -476,6 +476,7 @@ impl Document {
                 let (transform, image) = read_image(&txn, e)?;
                 Some(ElementView {
                     image: Some(image),
+                    zone: grid::read(&txn, e),
                     look: look_view(&txn, e),
                     ..ElementView::bare(id, "image", transform)
                 })
@@ -904,21 +905,69 @@ impl Document {
         Some((grid::read(&txn, &m)?, clip))
     }
 
-    /// Point aimanté de la page (G6) ; `None` sans grille, magnétisme coupé ou aucun niveau qui accroche.
-    pub fn snap_point(&self, page: &str, x: f64, y: f64) -> Option<(f64, f64)> {
-        let (g, clip) = self.page_grid(page)?;
-        grid::snap_point(&g, clip, (x, y))
+    /// Zones quadrillées de la page (OK25, D5), de la plus haute à la plus basse ; `skip` : ids écartés (zones déplacées).
+    fn zones(&self, page: &str, skip: &[String]) -> Vec<(GridView, grid::ZoneFrame)> {
+        let txn = self.doc.transact();
+        let Some(els) = self.page_elements(&txn, page) else {
+            return Vec::new();
+        };
+        let mut out = Vec::new();
+        for o in els.iter(&txn) {
+            let Out::YMap(e) = o else { continue };
+            if out_string(e.get(&txn, "kind")).as_deref() != Some("image")
+                || skip
+                    .iter()
+                    .any(|s| out_string(e.get(&txn, "id")).as_deref() == Some(s))
+            {
+                continue;
+            }
+            let Some(g) = grid::read(&txn, &e) else {
+                continue;
+            };
+            let Some((t, i)) = read_image(&txn, &e) else {
+                continue;
+            };
+            let (bw, bh) = i.display_size();
+            if let Some(f) = grid::ZoneFrame::new(&t, bw, bh) {
+                out.push((g, f));
+            }
+        }
+        out.reverse();
+        out
     }
 
-    /// Déplacement aimanté (G7), toujours calculé depuis le déplacement brut ; brut sans grille ou sans boîte.
+    /// Point aimanté (G6, OK25 D5) : la zone la plus haute qui contient le point gagne (son aimant seul, borné à elle) ;
+    /// hors de toute zone, la grille de la page. `None` sans grille, magnétisme coupé ou aucun niveau qui accroche.
+    fn snap_at(
+        &self,
+        zones: &[(GridView, grid::ZoneFrame)],
+        page: Option<&(GridView, Option<Bounds>)>,
+        p: (f64, f64),
+    ) -> Option<(f64, f64)> {
+        match zones.iter().find(|(_, f)| f.contains(p)) {
+            Some((g, f)) => f.snap(g, p),
+            None => page.and_then(|(g, clip)| grid::snap_point(g, *clip, p)),
+        }
+    }
+
+    /// Point aimanté de la page (G6) et de ses zones quadrillées (OK25) ; `None` sans aimant qui accroche.
+    pub fn snap_point(&self, page: &str, x: f64, y: f64) -> Option<(f64, f64)> {
+        let zones = self.zones(page, &[]);
+        self.snap_at(&zones, self.page_grid(page).as_ref(), (x, y))
+    }
+
+    /// Déplacement aimanté (G7), toujours calculé depuis le déplacement brut ; brut sans aimant ou sans boîte. Chaque
+    /// candidat est aimanté là où il tombe ; les zones déplacées sont écartées (OK25, D6).
     pub fn snap_delta(&self, page: &str, ids: &[String], dx: f64, dy: f64) -> (f64, f64) {
-        let Some((g, clip)) = self.page_grid(page) else {
+        let pg = self.page_grid(page);
+        let zones = self.zones(page, ids);
+        if pg.is_none() && zones.is_empty() {
             return (dx, dy);
-        };
+        }
         let Some(b) = self.snap_box(ids) else {
             return (dx, dy);
         };
-        grid::snap_delta(&g, clip, b, (dx, dy))
+        grid::snap_delta_with(b, (dx, dy), |c| self.snap_at(&zones, pg.as_ref(), c))
     }
 
     /// Lignes visibles d'une grille non enregistrée sur la page (C9 éditeur, DAE1) : même `grid::lines` que la grille

@@ -334,11 +334,15 @@ pub fn snap_point(g: &GridView, clip: Option<Bounds>, p: (f64, f64)) -> Option<(
 /// point aimanté `q` est le plus proche (le premier à égalité) et le déplacement rendu est `q − candidat d'origine`,
 /// chaque composante sous `DELTA_EPS` ramenée à 0 : exactement nul quand l'élément revient à sa place, même si ses
 /// coins portent un résidu d'arrondi ; brut sans accroche.
-pub fn snap_delta(
-    g: &GridView,
-    clip: Option<Bounds>,
+pub fn snap_delta(g: &GridView, clip: Option<Bounds>, b: Bounds, d: (f64, f64)) -> (f64, f64) {
+    snap_delta_with(b, d, |c| snap_point(g, clip, c))
+}
+
+/// `snap_delta` dont chaque candidat est aimanté par `snap` (OK25, D6) : la grille de page ou celle de la zone où il tombe.
+pub fn snap_delta_with(
     b: Bounds,
     (dx, dy): (f64, f64),
+    snap: impl Fn((f64, f64)) -> Option<(f64, f64)>,
 ) -> (f64, f64) {
     let (cx, cy) = ((b.x0 + b.x1) / 2.0, (b.y0 + b.y1) / 2.0);
     let mut best: Option<((f64, f64), f64)> = None;
@@ -350,7 +354,7 @@ pub fn snap_delta(
         (cx, cy),
     ] {
         let c = (x + dx, y + dy);
-        let Some(q) = snap_point(g, clip, c) else {
+        let Some(q) = snap(c) else {
             continue;
         };
         let d = dist2(q, c);
@@ -607,6 +611,97 @@ pub fn lines(
         levels,
         skipped,
     })
+}
+
+/// Repère d'une zone quadrillée (OK25, D4, DA-2) : origine `o` au coin haut gauche de l'image, axes unitaires `u`, `v` tirés
+/// de sa matrice (échelle retirée), boîte `w` × `h` en unités de page. La grille s'y lit en unités de page : agrandir la
+/// zone change sa boîte, jamais ses cases ; tourner ou retourner la zone tourne ses lignes et son aimant. Matrice sans
+/// cisaillement (celles du cœur) : `u` et `v` sont orthogonaux.
+#[derive(Debug, Clone, Copy)]
+pub struct ZoneFrame {
+    o: (f64, f64),
+    u: (f64, f64),
+    v: (f64, f64),
+    w: f64,
+    h: f64,
+}
+
+impl ZoneFrame {
+    /// Repère de l'image de boîte locale `bw` × `bh` placée par `m` ; `None` si une échelle est nulle ou non finie.
+    pub fn new(m: &[f64; 6], bw: f64, bh: f64) -> Option<ZoneFrame> {
+        let (sx, sy) = (m[0].hypot(m[1]), m[2].hypot(m[3]));
+        let f = ZoneFrame {
+            o: (m[4], m[5]),
+            u: (m[0] / sx, m[1] / sx),
+            v: (m[2] / sy, m[3] / sy),
+            w: bw * sx,
+            h: bh * sy,
+        };
+        let ok = [sx, sy, f.w, f.h].into_iter().all(finite_positive)
+            && f.o.0.is_finite()
+            && f.o.1.is_finite();
+        ok.then_some(f)
+    }
+
+    fn clip(&self) -> Bounds {
+        Bounds {
+            x0: 0.0,
+            y0: 0.0,
+            x1: self.w,
+            y1: self.h,
+        }
+    }
+
+    fn local(&self, (x, y): (f64, f64)) -> (f64, f64) {
+        let (dx, dy) = (x - self.o.0, y - self.o.1);
+        (dx * self.u.0 + dy * self.u.1, dx * self.v.0 + dy * self.v.1)
+    }
+
+    fn page(&self, (x, y): (f64, f64)) -> (f64, f64) {
+        (
+            self.o.0 + x * self.u.0 + y * self.v.0,
+            self.o.1 + x * self.u.1 + y * self.v.1,
+        )
+    }
+
+    /// Point dans la zone, bords compris.
+    pub fn contains(&self, p: (f64, f64)) -> bool {
+        let (x, y) = self.local(p);
+        let e = EPS * self.w.max(self.h);
+        (-e..=self.w + e).contains(&x) && (-e..=self.h + e).contains(&y)
+    }
+
+    /// Point aimanté par la grille `g` de la zone, borné à la zone (`snap_point` dans son repère).
+    pub fn snap(&self, g: &GridView, p: (f64, f64)) -> Option<(f64, f64)> {
+        snap_point(g, Some(self.clip()), self.local(p)).map(|q| self.page(q))
+    }
+}
+
+/// Lignes d'une zone quadrillée (OK25, D7), en unités de page : `lines` dans le repère de la zone (`ZoneFrame`), toute
+/// la zone, puis replacées sur la page. `min_step` et `min_dot_step` en unités de page, comme pour la grille de page.
+/// `None` : grille invisible ou matrice sans échelle.
+pub fn zone_lines(
+    g: &GridView,
+    m: &[f64; 6],
+    bw: f64,
+    bh: f64,
+    min_step: f64,
+    min_dot_step: f64,
+) -> Option<GridLines> {
+    let f = ZoneFrame::new(m, bw, bh)?;
+    let c = f.clip();
+    let mut out = lines(g, Some(c), c, min_step, min_dot_step)?;
+    let place = |v: &mut Vec<f64>| {
+        for p in v.as_chunks_mut::<2>().0 {
+            let (x, y) = f.page((p[0], p[1]));
+            *p = [x, y];
+        }
+    };
+    for l in &mut out.levels {
+        place(&mut l.segments);
+        place(&mut l.dots);
+    }
+    Some(out)
 }
 
 #[cfg(test)]

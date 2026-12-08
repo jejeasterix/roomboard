@@ -222,6 +222,10 @@ pub struct ElementView {
     /// Zone remplie au pot (C8, Q12) ; absent pour tout autre `kind`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fill: Option<FillView>,
+    /// OK25 (C8 de la grille, D1, D2) : grille d'une zone quadrillée, portée par une image (clé `grid`, lue comme la grille
+    /// de page) ; absent pour tout autre élément.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub zone: Option<crate::grid::GridView>,
     /// Chemin de groupes (C3, Z1), du plus extérieur au plus intérieur ; absent sans groupe lisible.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub group: Option<Vec<String>>,
@@ -251,6 +255,7 @@ impl ElementView {
             media: None,
             model3d: None,
             fill: None,
+            zone: None,
             group: None,
             cell: None,
             look: None,
