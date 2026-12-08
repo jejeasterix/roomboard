@@ -144,6 +144,12 @@ const ART: Readonly<Record<string, () => JSX.Element>> = {
     </For>
   ),
   isometrique: iso,
+  // OK25 : le Géoplan (OH47) n'avait pas de vignette : clous de 6 px tous les 22 px, comme sa grille (points épais).
+  geoplan: () => (
+    <For each={at(22).flatMap((y) => at(22).map((x) => [x, y] as const))}>
+      {([x, y]) => <circle cx={x} cy={y} r="3" fill="currentColor" stroke="none" shape-rendering="geometricPrecision" />}
+    </For>
+  ),
   millimetre: () => [h(fineAt(4.4, 5), 0.4), v(fineAt(4.4, 5), 0.4), h(at(22)), v(at(22))],
   portee: () => h([14, 19, 24, 29, 34, 54, 59, 64, 69, 74].map((y) => y + 0.5)),
   "lignes-cp": () => [h([9, 31, 53, 75].map((y) => y + 0.5), 0.45), h([20, 42, 64, 86].map((y) => y + 0.5))],

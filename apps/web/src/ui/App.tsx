@@ -1468,7 +1468,7 @@ export function App(props: AppProps): JSX.Element {
             openImage={openImage}
             media={() => <Show when={selectedMedia()}>{(m) => <MediaBar media={m().media} controls={mediaControls} />}</Show>}
             isSolid={() => selectedSolid() !== null}
-            zoneGrid={(t) => void board().applyZoneTemplate(t)}
+            zoneGrid={(t) => board().applyZoneTemplate(t)}
             gridScale={() => gridScaleOf(board().doc.page(state().page))}
             solid={() => <Show when={selectedSolid()}>{(s) => <SolidBar spec={s().spec} controls={solidControls} tabs={solidTabs} setTabs={setSolidTabs} piece={pieceChoice} />}</Show>}
             model3d={() => (

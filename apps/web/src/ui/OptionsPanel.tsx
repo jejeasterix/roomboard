@@ -81,7 +81,7 @@ export interface OptionsPanelProps {
   readonly solid?: () => JSX.Element;
   readonly isSolid?: () => boolean;
   /** OK25 (D12, D13) : quadrillage de la zone choisie seule, par id de modèle (une étape) ; échelle de la page montrée. */
-  readonly zoneGrid?: (template: string) => void;
+  readonly zoneGrid?: (template: string) => Promise<void> | void;
   readonly gridScale?: () => GridScale;
   /** OI61 D9 : Entrée ou Échap sur la poignée : fin du déplacement, focus rendu à la scène (comme les barres). */
   onDone?(): void;
@@ -908,7 +908,14 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
       return (
         <div class="rb-zone-gallery" data-section="zone-grid">
           <TemplateGallery templates={ZONE_TEMPLATES} columns={3} label={LABEL.zoneGrid} value={value()}
-            choose={(t) => (zone() === null ? props.engine().setZoneTemplate(t.id) : props.zoneGrid?.(t.id))} />
+            choose={(t) => {
+              if (zone() === null) return props.engine().setZoneTemplate(t.id);
+              // La zone change d'id (une étape, même rang) : le focus clavier revient au modèle choisi.
+              const keep = document.activeElement?.closest('[data-section="zone-grid"]') !== null && document.activeElement !== null;
+              void Promise.resolve(props.zoneGrid?.(t.id)).then(() => {
+                if (keep) queueMicrotask(() => document.querySelector<HTMLElement>(`[data-section="zone-grid"] [data-choice="${t.id}"]`)?.focus());
+              });
+            }} />
         </div>
       );
     },

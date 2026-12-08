@@ -715,7 +715,6 @@ export class Canvas2DRenderer implements Renderer {
       ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
     }
     this.setView(ctx, camera);
-    this.zoneView = { camera, sx: this.sx, sy: this.sy, dpr: this.dpr };
     const rect = this.frame === null ? null : visiblePageRect(camera, this.cssWidth, this.cssHeight, this.frame);
     if (rect && !this.transparent) {
       ctx.fillStyle = this.background;
@@ -723,6 +722,7 @@ export class Canvas2DRenderer implements Renderer {
     }
     // Fond de page (U6, C12 PF14) : sous la grille et sous les éléments (G11).
     const state = page.backdrop ? this.paintBackdrop(ctx, page.backdrop, camera) : "";
+    this.zoneView = { camera, sx: this.sx, sy: this.sy, dpr: this.dpr, fill: this.background };
     this.onBackdrop?.(state);
     const grid = this.gridOf(page.id, camera);
     // OG73 (D13) : vues lues une fois ; les ensembles de cases se peignent d'abord, sous la grille, quel que soit leur rang.
@@ -935,7 +935,7 @@ export class Canvas2DRenderer implements Renderer {
     ctx.clip();
     const grid = this.source.gridLines?.(page.id, rect, MIN_GRID_PX / scale, MIN_DOT_PX / scale) ?? null;
     const outer = this.zoneView;
-    this.zoneView = { camera, sx: 1, sy: 1, dpr: 1 };
+    this.zoneView = { camera, sx: 1, sy: 1, dpr: 1, fill: page.background ?? PAGE_BACKGROUND };
     const views: ElementView[] = [];
     for (const id of page.elementIds) {
       const el = this.source.element(id);

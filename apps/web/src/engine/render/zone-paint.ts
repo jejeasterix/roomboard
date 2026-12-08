@@ -5,7 +5,7 @@
  * (glisser en cours) composée avant la sienne : la zone suit le doigt sans saut au relâché.
  */
 import type { GridLines, GridView, Matrix } from "../../core/api";
-import type { ZoneElement } from "../../grid-zone";
+import { zoneEdge, type ZoneElement } from "../../grid-zone";
 import { displaySize } from "../../core/image-params";
 import { composeMatrix } from "../../core/shapes";
 import type { Camera } from "../camera";
@@ -18,6 +18,8 @@ export interface ZonePaintView {
   readonly sx: number;
   readonly sy: number;
   readonly dpr: number;
+  /** OK25 (D19) : couleur de la page, peinte sous les lignes : la grille de page ne transparaît pas dans la zone. */
+  readonly fill: string;
 }
 
 /** Au-delà, le cache repart de zéro : une page a rarement plus de quelques zones. */
@@ -41,6 +43,13 @@ export class ZoneLinesCache {
 export function paintZone(ctx: CanvasRenderingContext2D, el: ZoneElement, pre: Matrix | null, view: ZonePaintView, cache: ZoneLinesCache): void {
   const m = pre === null ? el.transform : composeMatrix(pre, el.transform);
   const [w, h] = displaySize(el.image);
+  ctx.save();
+  ctx.transform(m[0], m[1], m[2], m[3], m[4], m[5]);
+  ctx.fillStyle = view.fill;
+  ctx.fillRect(0, 0, w, h);
+  ctx.restore();
   const lines = cache.get(el.zone, m, w, h, view.camera.zoom);
   if (lines !== null) paintGrid(ctx, lines, view.camera, view.sx, view.sy, view.dpr);
+  const edge = zoneEdge(el.zone, m, w, h);
+  if (edge !== null) paintGrid(ctx, edge, view.camera, view.sx, view.sy, view.dpr);
 }

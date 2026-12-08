@@ -4,6 +4,7 @@ import type { GridLines, GridView, Matrix } from "../../core/api";
 import type { ZoneElement } from "../../grid-zone";
 import { IDENTITY } from "../camera";
 import { MIN_DOT_PX, MIN_GRID_PX } from "./grid-paint";
+import { zoneEdge } from "../../grid-zone";
 import { paintZone, ZONE_CACHE_MAX, ZoneLinesCache } from "./zone-paint";
 
 const G: GridView = { visible: true, snap: true, above: false, levels: [] };
@@ -12,7 +13,7 @@ const zone = (transform: Matrix): ZoneElement => ({ id: "z", kind: "image", tran
 
 function fakeCtx() {
   const ops: string[] = [];
-  const ctx = new Proxy({}, { get: (_t, k) => (typeof k === "string" && ["save", "restore", "setTransform", "beginPath", "moveTo", "lineTo", "stroke", "fillRect", "setLineDash"].includes(k) ? () => void ops.push(k) : undefined), set: () => true });
+  const ctx = new Proxy({}, { get: (_t, k) => (typeof k === "string" && ["save", "restore", "setTransform", "transform", "beginPath", "moveTo", "lineTo", "stroke", "fillRect", "setLineDash"].includes(k) ? () => void ops.push(k) : undefined), set: () => true });
   return { ctx: ctx as unknown as CanvasRenderingContext2D, ops };
 }
 
@@ -32,13 +33,23 @@ describe("zone-paint (OK25)", () => {
     const seen: Matrix[] = [];
     const cache = new ZoneLinesCache((_g, m) => { seen.push(m); return LINES; });
     const { ctx, ops } = fakeCtx();
-    paintZone(ctx, zone([1, 0, 0, 1, 100, 50]), [1, 0, 0, 1, 7, 3], { camera: IDENTITY, sx: 1, sy: 1, dpr: 1 }, cache);
+    paintZone(ctx, zone([1, 0, 0, 1, 100, 50]), [1, 0, 0, 1, 7, 3], { camera: IDENTITY, sx: 1, sy: 1, dpr: 1, fill: "#ffffff" }, cache);
     expect(seen).toEqual([[1, 0, 0, 1, 107, 53]]);
     expect(ops).toContain("stroke");
+    // D19 : le fond de la zone (couleur de la page) d'abord, puis les lignes.
+    expect(ops.indexOf("fillRect")).toBeLessThan(ops.indexOf("stroke"));
   });
-  it("grille invisible (lignes nulles) : rien de peint", () => {
+  it("bord : quatre côtés de la boîte placée, couleur et épaisseur du premier niveau ; grille invisible : aucun", () => {
+    const g: GridView = { ...G, levels: [{ kind: "squares", spacingX: 10, spacingY: 10, originX: 0, originY: 0, color: "#123456", line: "dashed", lineWidth: 2, snap: true, visible: true }] };
+    const e = zoneEdge(g, [2, 0, 0, 2, 10, 20], 5, 4);
+    expect(e?.levels[0]).toMatchObject({ color: "#123456", line: "solid", lineWidth: 2 });
+    expect(e?.levels[0]?.segments).toEqual([10, 20, 20, 20, 20, 20, 20, 28, 20, 28, 10, 28, 10, 28, 10, 20]);
+    expect(zoneEdge({ ...g, visible: false }, [1, 0, 0, 1, 0, 0], 1, 1)).toBeNull();
+    expect(zoneEdge(G, [1, 0, 0, 1, 0, 0], 1, 1)).toBeNull();
+  });
+  it("grille invisible (lignes nulles) : le fond seul", () => {
     const { ctx, ops } = fakeCtx();
-    paintZone(ctx, zone([1, 0, 0, 1, 0, 0]), null, { camera: IDENTITY, sx: 1, sy: 1, dpr: 1 }, new ZoneLinesCache(() => null));
-    expect(ops).toEqual([]);
+    paintZone(ctx, zone([1, 0, 0, 1, 0, 0]), null, { camera: IDENTITY, sx: 1, sy: 1, dpr: 1, fill: "#ffffff" }, new ZoneLinesCache(() => null));
+    expect(ops.filter((o) => o === "stroke" || o === "lineTo")).toEqual([]);
   });
 });

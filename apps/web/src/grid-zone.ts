@@ -36,7 +36,9 @@ export function zoneGrid(t: GridTemplate, s: GridScale): GridView {
 
 /** Modèle que montre la grille d'une zone (même type, pas, sous-division et couleur), ou null. */
 export function zoneTemplateOf(g: GridView, s: GridScale): GridTemplate | null {
-  const same = (a: GridView, b: GridView): boolean => JSON.stringify(a.levels) === JSON.stringify(b.levels);
+  // Clés triées : le cœur rend les niveaux dans l'ordre de ses champs, pas celui de `toGrid`.
+  const canon = (g: GridView): string => JSON.stringify(g.levels, (_k, v: unknown) => (v !== null && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v));
+  const same = (a: GridView, b: GridView): boolean => canon(a) === canon(b);
   return ZONE_TEMPLATES.find((t) => same(zoneGrid(t, s), g)) ?? null;
 }
 
@@ -116,11 +118,25 @@ export function zonePixels(lines: GridLines | null, matrix: Matrix, w: number, h
   return out;
 }
 
+/** OK25 (D20) : bord de la zone, de la couleur et de l'épaisseur de son premier niveau, calé sur les pixels comme ses
+ *  lignes : on voit où la zone s'arrête, même quand ses bords droit et bas ne tombent pas sur une ligne. Grille invisible
+ *  ou sans niveau : aucun bord. */
+export function zoneEdge(g: GridView, m: Matrix, w: number, h: number): GridLines | null {
+  const head = g.levels[0];
+  if (!g.visible || head === undefined) return null;
+  const p = (x: number, y: number): [number, number] => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
+  const [a, b, c, d] = [p(0, 0), p(w, 0), p(w, h), p(0, h)];
+  return { above: false, levels: [{ color: head.color, line: "solid", alpha: 1, lineWidth: head.lineWidth, segments: [...a, ...b, ...b, ...c, ...c, ...d, ...d, ...a], dots: [] }] };
+}
+
 /** PNG de repli d'une zone : ses lignes, à la taille en pixels de l'image ; familles sous 2 px sautées. */
 export function zonePng(doc: Pick<CoreDocument, "zoneLines">, g: GridView, matrix: Matrix, w: number, h: number): Uint8Array {
   const unit = Math.hypot(matrix[0], matrix[1]);
   const lines = doc.zoneLines(g, matrix, w, h, 2 * unit, 4 * unit);
-  return encodePngSync(w, h, 4, zonePixels(lines, matrix, w, h));
+  // D20 : le bord, comme à l'écran.
+  const edge = zoneEdge(g, matrix, w, h);
+  const all: GridLines | null = lines === null ? edge : { ...lines, levels: [...lines.levels, ...(edge?.levels ?? [])] };
+  return encodePngSync(w, h, 4, zonePixels(all, matrix, w, h));
 }
 
 export type ZoneDeps = CarrierDeps & { readonly doc: Pick<CoreDocument, "zoneLines"> };

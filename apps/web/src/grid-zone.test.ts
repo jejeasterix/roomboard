@@ -62,6 +62,9 @@ describe("zone quadrillée : modèles (D15)", () => {
       expect(g.levels.every((l) => l.originX === 0 && l.originY === 0), t.id).toBe(true);
       expect(g.levels.some((l) => l.snap), t.id).toBe(true);
       expect(zoneTemplateOf(g, DEFAULT_SCALE)?.id).toBe(t.id);
+      // Grille relue du cœur : mêmes valeurs, clés dans un autre ordre.
+      const relu: GridView = { ...g, levels: g.levels.map((l) => Object.fromEntries(Object.entries(l).reverse()) as typeof l) };
+      expect(zoneTemplateOf(relu, DEFAULT_SCALE)?.id, t.id).toBe(t.id);
     }
   });
 });

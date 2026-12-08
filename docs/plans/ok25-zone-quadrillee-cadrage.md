@@ -38,12 +38,14 @@ n'agit qu'à l'intérieur ; la grille de page garde son aimant dehors (fiche C8 
 | D9 | Ce qui suit la zone | **Rien** : la zone se déplace seule. Pour emporter un tracé : « Grouper » (existant). Raison : un trait posé à moitié dedans n'a pas de propriétaire sûr ; le groupe le dit sans ambiguïté. | décision de l'ouvrier | oui |
 | D10 | Redimensionnement | **Libre** (poignées de l'image ; aimantées à la grille de page si elle en a un, G5). Origine en haut à gauche : bords haut et gauche toujours sur une ligne. | D4 | oui |
 | D11 | Rotation | **Gérée** sans poignée neuve : le repère local (D4) suit la matrice ; lignes et aimant tournent avec la zone. | D4 : coût nul | oui |
-| D12 | Barre de l'élément | Zone choisie seule : « Quadrillage » (icône Lucide `grid-3x3`) ouvre la galerie des modèles ; « Image » (réglages d'image) masquée. Copier, dupliquer, coller, grouper, cacher, verrouiller, supprimer, calques : inchangés (P3). | `object-bar.ts:79` | oui |
-| D13 | Place dans l'interface | Outil **« Zone quadrillée »** dans Outils de classe, onglet Maths (patron de l'outil Cadre, `tools/frame.ts`), et bouton « Zone quadrillée » dans la boîte de la grille (Créateur) qui choisit cet outil avec le modèle montré. Panneau de l'outil : galerie des modèles du Créateur. | brief ; `class-tools.ts:49` ; jugé avec `impeccable` | oui |
+| D12 | Zone choisie | Zone choisie seule : section « Quadrillage » du panneau d'options (galerie des modèles, patron de la section « Solide » d'OH49), à la place de « Image » ; « Image » et « Reconnaître le texte » masqués de la barre de l'élément (`selectionImage` nul). Pas de bouton de barre en plus : le panneau d'options s'ouvre déjà sur toute sélection, au clavier par Tab. Copier, dupliquer, coller, grouper, cacher, supprimer, calques : inchangés (P3). Le focus clavier revient au modèle choisi (la zone change d'id). | `tool-options.ts`, `object-bar.ts:83` | oui |
+| D13 | Place dans l'interface | Outil **« Zone quadrillée »** (icône Lucide `grid-2x2`) dans Outils de classe, onglet Maths, en dernier (aucune vignette ne bouge), et bouton « Zone quadrillée : quadriller une partie de la page » (48 px) sous la galerie de la boîte de la grille, qui choisit l'outil avec le modèle montré. Panneau de l'outil : galerie des modèles en 3 colonnes fluides. Pas dans l'outil Rectangle : le Rectangle trace une forme, la zone est un réglage de grille ; la boîte de la grille est l'endroit où l'on cherche un quadrillage. `impeccable detect` : aucun constat sur les ajouts. | brief ; `class-tools.ts` ; `GridPanel.tsx` | oui |
 | D14 | `.flipchart` | Pas d'import en zone : la forme du format est inconnue (P5) ; une grille hors page reste « grille non lue ». | P5 | oui |
 | D15 | Modèles admis | Les modèles de `GRID_TEMPLATES` sauf **Repère** (ses axes sont propres à la page, C4). Aimant toujours allumé dans une zone (Seyès et Portée compris). Modèle par défaut : « Grands carreaux 1 cm ». | `grid-edit.ts:387` | oui |
 | D16 | Pose au clavier | Outil choisi, **Entrée** pose une zone de 8 × 5 cases du modèle au centre de la vue ; les flèches la déplacent (sélection) ; Échap rend l'outil Sélection. | patron Cadre (`frame.ts:79`), polygone | oui |
 | D17 | PNG de repli | Dessiné à la pose et à chaque changement de quadrillage (`replaceCarrier`, même rang, une étape), à la taille en pixels de l'image ; nom d'asset `zone-quadrillee.png`. Un redimensionnement ne le redessine pas : une version d'avant montre alors le quadrillage étiré (limite écrite, rien de perdu). | P2 ; `web-place.ts:49` | oui |
+| D19 | Fond de la zone | La zone se peint sur la couleur de la page : la grille de page ne transparaît pas dedans, où son aimant ne joue pas (D5). Le PNG de repli reste transparent. | essai navigateur (capture `bureau-5`) | oui |
+| D20 | Bord | Un trait au bord de la zone, couleur et épaisseur de son premier niveau, calé sur les pixels : on voit où elle s'arrête (bords droit et bas hors ligne, D10). Aussi dans le PNG de repli. | capture `bureau-5` | oui |
 | D18 | Outils de grille dans une zone | C1 (Tracé sur grille, polygone, formes) : passe par `snapPoint`, donc aimanté par la zone dès ce lot. C6 (copier en glissant) et flèches aimantées : par `snapDelta`, idem. C3 (mesure en cases), C4 (repère), C7 (symétrie) et C2 (pot en cases) lisent la grille de page : restes. | `magnet.ts:20`, `select.ts:371`, `engine.ts:1093` | oui |
 
 ## 3. Carte d'impact
@@ -68,7 +70,7 @@ Modules réutilisés (anti-refactorisation) : `grid::read/write/validate/snap_po
 
 ## 4. Hypothèses à revoir
 
-Niveau 1 (visibles) : D9 (rien ne suit la zone), D11 (rotation gérée), D17 (repli étiré après redimensionnement).
+Niveau 1 (visibles) : D9 (rien ne suit la zone), D11 (rotation gérée), D17 (repli étiré après redimensionnement), D19 (fond opaque).
 Niveau 2 : D16 (8 × 5 cases), D15 (Repère exclu).
 
 ## 5. Décisions d'architecture
