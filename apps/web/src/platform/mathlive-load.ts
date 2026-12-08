@@ -29,15 +29,15 @@ const LAYOUTS = [
     label: "Fractions et racines",
     rows: [
       [
-        { latex: "\\frac{#@}{#?}", label: "a/b", aria: "Fraction" },
-        { latex: "#@^{#?}", label: "x²", aria: "Exposant" },
-        { latex: "#@_{#?}", label: "x₂", aria: "Indice" },
-        { latex: "\\sqrt{#0}", label: "√", aria: "Racine carrée" },
-        { latex: "\\sqrt[#?]{#0}", label: "ⁿ√", aria: "Racine" },
+        { latex: "\\frac{#@}{#?}", label: "a/b" },
+        { latex: "#@^{#?}", label: "x²" },
+        { latex: "#@_{#?}", label: "x₂" },
+        { latex: "\\sqrt{#0}", label: "√" },
+        { latex: "\\sqrt[#?]{#0}", label: "ⁿ√" },
       ],
       [
-        { latex: "\\left(#0\\right)", label: "( )", aria: "Parenthèses" },
-        { latex: "\\begin{cases}#0\\\\#?\\end{cases}", label: "{", aria: "Système" },
+        { latex: "\\left(#0\\right)", label: "( )" },
+        { latex: "\\begin{cases}#0\\\\#?\\end{cases}", label: "{" },
         "[left]",
         "[right]",
         "[backspace]",
@@ -53,6 +53,43 @@ const LAYOUTS = [
     ],
   },
 ];
+
+/** OK51 : nom parlé de chaque touche, lu par le lecteur d'écran et par l'outil de gestes (arbre d'accessibilité). MathLive
+ *  ne pose aucun rôle sur les touches qu'il rend, et son nom par défaut est le LaTeX brut : clé = `data-keycap-value` (le
+ *  LaTeX de la touche) ou `data-command`. */
+const KEY_NAMES: Readonly<Record<string, string>> = {
+  "0": "zéro", "1": "un", "2": "deux", "3": "trois", "4": "quatre", "5": "cinq", "6": "six", "7": "sept", "8": "huit", "9": "neuf",
+  "+": "plus", "−": "moins", "\\times": "fois", "\\div": "divisé par", "=": "égal", "(": "parenthèse ouvrante", ")": "parenthèse fermante",
+  "{,}": "virgule",
+  "\\frac{#@}{#?}": "fraction", "#@^{#?}": "exposant", "#@_{#?}": "indice", "\\sqrt{#0}": "racine carrée", "\\sqrt[#?]{#0}": "racine n-ième",
+  "\\left(#0\\right)": "parenthèses", "\\begin{cases}#0\\\\#?\\end{cases}": "système",
+  "\\pi": "pi", "\\le": "inférieur ou égal", "\\ge": "supérieur ou égal", "\\ne": "différent de", "\\approx": "environ égal",
+  "\\degree": "degré", "\\angle": "angle", "\\parallel": "parallèle", "\\perp": "perpendiculaire", "€": "euro",
+};
+/** Touches du clavier de maths : à caractère (`.MLK__keycap`) ou d'action (flèches, effacer). */
+const KEYS = ".MLK__keycap, .action";
+const COMMAND_NAMES: Readonly<Record<string, string>> = {
+  "performWithFeedback(moveToPreviousChar)": "flèche gauche",
+  "performWithFeedback(moveToNextChar)": "flèche droite",
+  "performWithFeedback(deleteBackward)": "effacer",
+};
+
+/** Donne un rôle et un nom aux touches et aux onglets du clavier de maths ; sans effet sur le rendu, répétable. */
+function nameKeyboard(root: ParentNode): void {
+  for (const key of root.querySelectorAll<HTMLElement>(`.MLK__layer :is(${KEYS})`)) {
+    key.setAttribute("role", "button");
+    const command = key.dataset.command;
+    const name = KEY_NAMES[key.dataset.keycapValue ?? ""] ?? (command ? COMMAND_NAMES[JSON.parse(command) as string] : undefined);
+    if (name !== undefined) key.setAttribute("aria-label", name);
+  }
+  for (const tabs of root.querySelectorAll<HTMLElement>(".MLK__toolbar .left")) {
+    tabs.setAttribute("role", "tablist");
+    for (const tab of tabs.children) {
+      tab.setAttribute("role", "tab");
+      tab.setAttribute("aria-selected", String(tab.classList.contains("selected")));
+    }
+  }
+}
 
 async function base64Of(url: string): Promise<string> {
   const buf = new Uint8Array(await (await fetch(url)).arrayBuffer());
@@ -86,6 +123,14 @@ async function fontsDrawn(img: HTMLImageElement, w: number, h: number, count: nu
     if (performance.now() > until) throw new Error("polices de la formule non chargées");
     await new Promise((ok) => requestAnimationFrame(() => ok(undefined)));
   }
+}
+
+/** MathLive n'active une touche que par `pointerdown` puis `pointerup`. Une activation d'accessibilité (outil de gestes,
+ *  lecteur d'écran) n'envoie qu'un `click` sans pointeur (`detail` 0) : on rejoue alors le couple de pointeur sur la touche. */
+function pressWithoutPointer(e: MouseEvent): void {
+  const key = e.detail === 0 && e.target instanceof Element ? e.target.closest(`.ML__keyboard :is(${KEYS}, .layer-switch)`) : null;
+  if (key === null) return;
+  for (const type of ["pointerdown", "pointerup"]) key.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, isPrimary: true, button: 0, pointerType: "mouse" }));
 }
 
 let pending: Promise<FormulaKit> | null = null;
@@ -135,10 +180,17 @@ async function open(): Promise<FormulaKit> {
     };
     keyboard.addEventListener("geometrychange", changed);
     keyboard.addEventListener("virtual-keyboard-toggle", changed);
+    // MathLive monte le clavier dans le corps de la page, au premier affichage (puis à chaque changement de dispositions).
+    const named = new MutationObserver(() => nameKeyboard(document.body));
+    named.observe(document.body, { childList: true });
+    document.addEventListener("click", pressWithoutPointer, true);
     return {
       value: () => mf.getValue("latex"),
       focus: () => mf.focus(),
-      showKeyboard: () => keyboard.show({ animate: false }),
+      showKeyboard() {
+        keyboard.show({ animate: false });
+        nameKeyboard(document.body);
+      },
       hideKeyboard: () => keyboard.hide({ animate: false }),
       keyboardTop: () => (keyboard.visible ? keyboard.boundingRect.top : null),
       onKeyboard: (cb) => void listeners.add(cb),
@@ -146,6 +198,8 @@ async function open(): Promise<FormulaKit> {
         keyboard.removeEventListener("geometrychange", changed);
         keyboard.removeEventListener("virtual-keyboard-toggle", changed);
         listeners.clear();
+        named.disconnect();
+        document.removeEventListener("click", pressWithoutPointer, true);
         mf.removeEventListener("keydown", noSource, { capture: true });
         keyboard.hide({ animate: false });
         mf.remove();
