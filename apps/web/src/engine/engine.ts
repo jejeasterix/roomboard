@@ -41,6 +41,7 @@ import { SELECT_TOL_PX } from "./tools/select";
 import { clampSides, DEFAULT_POLYGON, polygonSidesKey, stepSides, type PolygonOpts } from "./tools/polygon";
 import { DEFAULT_MATHS, isMathsTool, MATHS_TOOL_IDS, type MathsOpts, type MathsToolId } from "./maths/kind";
 import { SOLID_KINDS, type SolidKind, type SolidSpec } from "./maths/solids";
+import { DEFAULT_ZONE_TEMPLATE, isZone, ZONE_TEMPLATES } from "../grid-zone";
 import { blocksView, breakPlan, groupPlan } from "./maths/base-ten";
 import { shadeCounts } from "./maths/times-table";
 import { MATHS_KINDS, normalizeMaths } from "./maths/registry";
@@ -49,7 +50,7 @@ import { CURSOR_HOME_PX } from "./tools/node-cursor";
 import { inLinkBadge, linkBadgeBox } from "./render/link-badge";
 import { clampCamera, PITCH_LIMIT, type ModelCamera } from "./render/model-frames";
 import { a4FitSize, a4Size, addFrame, carriedIds, frameAt, frameAwareBounds, frameAwareDoc, FRAME_NAME_PX, FRAME_OVERLAP_MESSAGE, frameMembers, frameRectOf, frameStepTo, isFrameView, mergeChanges, overlaps, placeRect, rankAfterFrames, settleInserted, slideFrames, unwrapDelta, wrapRect, type A4Orientation, type SlideFrame, type Tally } from "./frames";
-import { NO_LIVE, type FillTool, type FrameTool, type GestureTool, type LeaveReason, type LivePart, type MathsTool, type NoteTool, type PointTool, type PolygonTool, type SelectionTool, type SolidsTool, type TableTool, type ToolContext, type TraceTool } from "./tools/tool";
+import { NO_LIVE, type FillTool, type FrameTool, type GestureTool, type GridZoneTool, type LeaveReason, type LivePart, type MathsTool, type NoteTool, type PointTool, type PolygonTool, type SelectionTool, type SolidsTool, type TableTool, type ToolContext, type TraceTool } from "./tools/tool";
 import { latticeOf, near, step as gridStep, type Dir, type Lattice, type Pt } from "./tools/grid-walk";
 import { magnetOn, magnetPoint } from "./tools/magnet";
 import type { ChartLinks } from "../charts/chart-links";
@@ -120,6 +121,8 @@ export interface EngineState {
   readonly maths?: MathsOpts;
   /** OH49 (#4) : sorte de solide que pose l'outil Solides ; facultative comme fillColor (le moteur la publie). */
   readonly solidKind?: SolidKind;
+  /** OK25 (D13) : modèle de quadrillage que pose l'outil Zone quadrillée (id de `ZONE_TEMPLATES`). */
+  readonly zoneTemplate?: string;
   /** OH48 (#14) : un tableau seul choisi a au moins une case ombrée ouverte (« Tout cacher ») ou fermée (« Tout montrer »). */
   readonly cellsToHide?: boolean;
   readonly cellsToShow?: boolean;
@@ -225,6 +228,8 @@ export interface ToolFactories {
   maths?(ctx: ToolContext, kind: () => MathsToolId, opts: () => MathsOpts): MathsTool;
   /** OH49 (#4) : outil Solides (pose au toucher, Entrée au centre de la vue) ; absent : outil inerte. */
   solids?(ctx: ToolContext): SolidsTool;
+  /** OK25 (D13) : outil Zone quadrillée ; absent : outil inerte. */
+  gridZone?(ctx: ToolContext): GridZoneTool;
   /** OG73 (D32) : outil Point du Repère (style courant) ; absent : outil inerte. */
   point?(ctx: ToolContext, style: () => ItemStyle): PointTool;
 }
@@ -260,6 +265,8 @@ export interface EngineDeps {
   readonly ephemeralInk?: boolean;
   /** OH49 (DA-1) : crochets des solides (relief fabriqué par le code) tenus par la session ; absent : aucun solide. */
   readonly solids?: SolidHooks;
+  /** OK25 (D13) : pose d'une zone quadrillée du modèle `template`, tenue par la session ; absent : outil inerte. */
+  readonly zones?: { place(template: string, at: Bounds | readonly [number, number]): void };
 }
 
 /** OH49 (DA-1, #3 à #7) : ce que le moteur demande à la session pour les solides. `of` lit l'index sans attendre (null :
@@ -482,6 +489,8 @@ export interface Engine {
   /** OH49 (#4) : sorte de solide que pose l'outil Solides (défaut « cube ») ; une sorte inconnue est ignorée. */
   setSolidKind(k: SolidKind): void;
   solidKind(): SolidKind;
+  /** OK25 (D13) : modèle de la prochaine zone quadrillée ; un id inconnu est ignoré. */
+  setZoneTemplate(id: string): void;
   /** OH49 (#3) : réémet l'état sans rien changer (index des solides lu après coup : le panneau se relit). */
   refresh(): void;
   /** C5 (I24) : message dans l'état (`#etat`), sans écriture. */
@@ -698,6 +707,10 @@ function inertSolids(): SolidsTool {
   return { ...inertTool(), key: () => false };
 }
 
+function inertGridZone(): GridZoneTool {
+  return { ...inertTool(), key: () => false };
+}
+
 function inertMaths(): MathsTool {
   return { ...inertTool(), key: () => false, aim() {} };
 }
@@ -763,6 +776,8 @@ export function createEngine(deps: EngineDeps): Engine {
   let maths: MathsOpts = DEFAULT_MATHS;
   /** OH49 (#4) : sorte posée par l'outil Solides, état de séance. */
   let solidKind: SolidKind = "cube";
+  /** OK25 (D15) : modèle posé par l'outil Zone quadrillée, état de séance. */
+  let zoneTemplate = DEFAULT_ZONE_TEMPLATE;
   let elastic: string | null = null;
   let camera: Camera = IDENTITY;
   /** OH12 (DA-3) : traînée du laser et encre éphémère, hors du document et de l'historique ; vidé au changement de page. */
@@ -1186,7 +1201,8 @@ export function createEngine(deps: EngineDeps): Engine {
       selectionBounds: selectTool.selection().length > 0 ? frameAwareBounds(doc)(selectTool.selection()) : null,
       selectionUnits: units.units,
       selectionGrouped: units.grouped,
-      selectionImage: sel.length === 1 && doc.element(sel[0] ?? "")?.kind === "image" && web === null && !chartImage(sel[0]!) ? (sel[0] ?? null) : null,
+      // OK25 (D12) : une zone quadrillée n'est pas une image à retoucher (ni « Image », ni « Reconnaître le texte »).
+      selectionImage: sel.length === 1 && doc.element(sel[0] ?? "")?.kind === "image" && web === null && !chartImage(sel[0]!) && !isZone(doc.element(sel[0]!)) ? (sel[0] ?? null) : null,
       selectionWeb: web,
       selectionTable: sel.length === 1 && doc.element(sel[0] ?? "")?.kind === "table" ? (sel[0] ?? null) : null,
       selectionChart: chart,
@@ -1204,6 +1220,7 @@ export function createEngine(deps: EngineDeps): Engine {
       frameNaming: frameNameState(),
       maths,
       solidKind,
+      zoneTemplate,
       elastic,
       itemStyle: item,
       linkEditing: linkTarget(),
@@ -2012,6 +2029,7 @@ export function createEngine(deps: EngineDeps): Engine {
     // OH49 (#3, #4) : index des solides et pose, tenus par la session (`deps.solids`).
     solidOf: (id) => deps.solids?.of(id) ?? null,
     poseSolid: (at) => deps.solids?.pose(solidKind, at),
+    placeZone: (at) => deps.zones?.place(zoneTemplate, at),
   };
   /** OH12 : le module d'effacement va au laser, et au stylo seulement si la session le demande (`ephemeralInk`). */
   const fadingCtx: ToolContext = { ...ctx, fading };
@@ -2026,6 +2044,7 @@ export function createEngine(deps: EngineDeps): Engine {
   const polygonTool: PolygonTool = deps.tools.polygon?.(ctx, () => item, () => polygon) ?? inertPolygon();
   const noteTool: NoteTool = deps.tools.note?.(ctx, () => item) ?? inertNote();
   const solidsTool: SolidsTool = deps.tools.solids?.(ctx) ?? inertSolids();
+  const gridZoneTool: GridZoneTool = deps.tools.gridZone?.(ctx) ?? inertGridZone();
   /** OH48 (DA-1) : une instance pour les cinq outils de maths ; la sorte suit l'outil courant. */
   const mathsTool: MathsTool = deps.tools.maths?.(ctx, () => (isMathsTool(tool) ? tool : "times-table"), () => maths) ?? inertMaths();
   /** Style de texte de l'outil Tableau et de l'import : couleur du stylo, taille par défaut ; l'outil Texte a `textToolStyle`. */
@@ -2064,6 +2083,7 @@ export function createEngine(deps: EngineDeps): Engine {
     "sticky-note": noteTool,
     frame: frameTool,
     solids: solidsTool,
+    "grid-zone": gridZoneTool,
     ...(Object.fromEntries(MATHS_TOOL_IDS.map((id) => [id, mathsTool])) as Record<MathsToolId, MathsTool>),
   };
   // OH48 (R4) : l'instance commune aux cinq ids n'est comptée qu'une fois (quittée une fois, peinte une fois).
@@ -2803,6 +2823,8 @@ export function createEngine(deps: EngineDeps): Engine {
       if (tool === "frame" && frameTool.key(e)) return true;
       // OH49 (#4) : Entrée de l'outil Solides (pose au centre de la vue), avant l'espace de déplacement.
       if (tool === "solids" && solidsTool.key(e)) return true;
+      // OK25 (D16) : Entrée de l'outil Zone quadrillée (pose au centre de la vue), avant l'espace de déplacement.
+      if (tool === "grid-zone" && gridZoneTool.key(e)) return true;
       // OH48 (#11, DA-1) : − et + de la sorte, puis les touches de l'outil Maths, avant l'espace de déplacement.
       if (isMathsTool(tool)) {
         const d = polygonSidesKey(e);
@@ -3303,6 +3325,11 @@ export function createEngine(deps: EngineDeps): Engine {
       emit();
     },
     solidKind: () => solidKind,
+    setZoneTemplate(id) {
+      if (id === zoneTemplate || !ZONE_TEMPLATES.some((t) => t.id === id)) return;
+      zoneTemplate = id;
+      emit();
+    },
     refresh() {
       emit();
     },

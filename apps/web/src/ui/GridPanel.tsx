@@ -107,6 +107,9 @@ export interface GridPanelProps {
   /** OG72 (G10) : « Toutes les pages » et « Les nouvelles » ; rend le refus du cœur ou null. Absent : pas de choix,
    *  « Appliquer » vise la page (`apply`). */
   applyTo?(grid: GridView | null, target: Exclude<GridTarget, "page">): string | null;
+  /** OK25 (D13) : « Zone quadrillée » ferme la boîte sans rien écrire et choisit l'outil, avec le modèle montré (id, ou
+   *  null s'il n'en montre aucun). Absent : pas de bouton. */
+  zone?(template: string | null): void;
 }
 
 /** OG72 (G6) : vignettes des modèles, 88 × 88, traits d'un pixel CSS calés sur le demi-pixel (nets en 1x et en 2x) ;
@@ -180,21 +183,24 @@ function GridSwitch(props: { readonly name: string; readonly label: string; read
 
 /** OG72 (G6) : galerie, groupe de choix exclusif à deux dimensions (flèches gauche et droite : voisin ; haut et bas :
  *  rangée), un seul arrêt de tabulation. */
-function TemplateGallery(props: { readonly value: string | null; choose(t: GridTemplate): void }): JSX.Element {
+export function TemplateGallery(props: { readonly value: string | null; choose(t: GridTemplate): void; readonly templates?: readonly GridTemplate[]; readonly columns?: number; readonly label?: string }): JSX.Element {
   let group: HTMLDivElement | undefined;
-  const move: Readonly<Record<string, number>> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -GALLERY_COLUMNS, ArrowDown: GALLERY_COLUMNS };
+  // OK25 (D13) : la zone quadrillée reprend la galerie, avec ses modèles et ses colonnes (panneau d'options plus étroit).
+  const list = (): readonly GridTemplate[] => props.templates ?? GRID_TEMPLATES;
+  const cols = props.columns ?? GALLERY_COLUMNS;
+  const move: Readonly<Record<string, number>> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -cols, ArrowDown: cols };
   const onKey = (e: KeyboardEvent, i: number): void => {
     if (!Object.hasOwn(move, e.key) || e.altKey || e.ctrlKey || e.metaKey) return;
     e.preventDefault();
-    const n = GRID_TEMPLATES.length;
+    const n = list().length;
     const rank = (i + move[e.key]! + n) % n;
-    props.choose(GRID_TEMPLATES[rank]!);
+    props.choose(list()[rank]!);
     queueMicrotask(() => group?.querySelectorAll<HTMLElement>('[role="radio"]')[rank]?.focus());
   };
-  const known = createMemo(() => GRID_TEMPLATES.some((t) => t.id === props.value));
+  const known = createMemo(() => list().some((t) => t.id === props.value));
   return (
-    <div ref={group} class="rb-grid-gallery" role="radiogroup" aria-label="Modèle" data-grille="gallery">
-      <For each={GRID_TEMPLATES}>
+    <div ref={group} class="rb-grid-gallery" role="radiogroup" aria-label={props.label ?? "Modèle"} data-grille="gallery" data-columns={cols}>
+      <For each={list()}>
         {(t, i) => (
           <button
             type="button"
@@ -295,6 +301,14 @@ export function GridPanel(props: GridPanelProps): JSX.Element {
   return (
     <div ref={root} id="grille" class="rb-editor rb-grid" role="group" aria-label="Grille de la page">
       <TemplateGallery value={templateId()} choose={(t) => edit(withTemplate(draft(), t, scale()))} />
+      <Show when={props.zone}>
+        {(zone) => (
+          <button type="button" class="rb-grid-disclosure rb-grid-zone" data-grille="zone" onClick={() => zone()(templateId())}>
+            <Icon name="grid-2x2" />
+            <span>Zone quadrillée : quadriller une partie de la page</span>
+          </button>
+        )}
+      </Show>
       <button
         type="button"
         class="rb-grid-disclosure"

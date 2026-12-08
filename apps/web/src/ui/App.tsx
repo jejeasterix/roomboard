@@ -684,6 +684,11 @@ export function App(props: AppProps): JSX.Element {
       tooFine={(g) => b.engine.gridTooFine(g)}
       onView={(cb) => b.engine.onCamera((c) => cb(c.zoom))}
       cancel={() => setPanel(null)}
+      zone={(t) => {
+        setPanel(null);
+        if (t !== null) b.engine.setZoneTemplate(t);
+        b.engine.setTool("grid-zone");
+      }}
       saveAsBackground={props.backgrounds === undefined ? undefined : (grid) => void saveGridAsBackground(b, grid)}
     />
     );
@@ -1463,6 +1468,8 @@ export function App(props: AppProps): JSX.Element {
             openImage={openImage}
             media={() => <Show when={selectedMedia()}>{(m) => <MediaBar media={m().media} controls={mediaControls} />}</Show>}
             isSolid={() => selectedSolid() !== null}
+            zoneGrid={(t) => void board().applyZoneTemplate(t)}
+            gridScale={() => gridScaleOf(board().doc.page(state().page))}
             solid={() => <Show when={selectedSolid()}>{(s) => <SolidBar spec={s().spec} controls={solidControls} tabs={solidTabs} setTabs={setSolidTabs} piece={pieceChoice} />}</Show>}
             model3d={() => (
               <Show when={selectedSolid() === null ? selectedModel3d() : null}>

@@ -134,6 +134,8 @@ export const TOOL_TABLE: Readonly<Record<ToolId, ToolEntry>> = Object.freeze({
   money: { label: "Monnaie", choice: "money" },
   // OH49 (#1) : Solides (chapitre 6, lot D), onglet « Maths » de la boîte, après Monnaie.
   solids: { label: "Solides", choice: "solids" },
+  // OK25 (D13) : Zone quadrillée (grille limitée à un rectangle), onglet « Maths », après la Courbe.
+  "grid-zone": { label: "Zone quadrillée", choice: "grid-zone" },
 });
 
 /** Actions connues : celles de l'ancienne barre (inventaire du plan du lot 5b), et « Grille » (C9 éditeur). */

@@ -3,6 +3,7 @@
 import type { ElementView } from "../core/api";
 import type { StrokeKind } from "../core/look";
 import { isNote } from "../core/shape-label";
+import { isZone } from "../grid-zone";
 import { isClosedShape } from "../core/shapes";
 import type { ToolChoice } from "../engine/input/gesture"; // gesture.ts:27
 import { ELASTIC_COLORS } from "../engine/elastic";
@@ -12,13 +13,13 @@ import { presetsOf, TABLE_FILLS, type Profile } from "../toolbar";
 import type { RadioOption } from "./RadioChoices";
 
 export type OptionKey =
-  | "timesTable" | "numberLine" | "fractions" | "baseTen" | "money" | "solids" | "frameA4" | "polygonSides" | "elastic" | "strokeColor" | "background" | "fillStyle" | "strokeWidth" | "pressure" | "ink" | "straighten" | "noteColor" | "strokeStyle" | "roughness" | "roundness"
+  | "timesTable" | "numberLine" | "fractions" | "baseTen" | "money" | "solids" | "zoneGrid" | "frameA4" | "polygonSides" | "elastic" | "strokeColor" | "background" | "fillStyle" | "strokeWidth" | "pressure" | "ink" | "straighten" | "noteColor" | "strokeStyle" | "roughness" | "roundness"
   | "font" | "fontSize" | "textAlign" | "lineSpacing" | "paragraphSpacing" | "arrowType" | "arrowheads" | "opacity" | "image" | "media" | "model3d" | "solid" | "layers" | "align" | "transform" | "actions"
   | "tableObjects" | "tableAlign" | "tableBorder" | "tableRows" | "tableAccept";
 export const OPTION_ORDER: readonly OptionKey[] = [
   // OH47 (#8, #34) : Nombre de côtés (Polygone) et Élastique (Tracé), en tête.
   // OH48 (#7) : sections des outils de maths, en tête.
-  "timesTable", "numberLine", "fractions", "baseTen", "money", "solids", "polygonSides", "elastic",
+  "timesTable", "numberLine", "fractions", "baseTen", "money", "solids", "zoneGrid", "polygonSides", "elastic",
   // OI68 (D19) : Cadre A4, section de l'outil Cadre.
   "frameA4",
   "strokeColor", "background", "fillStyle", "strokeWidth", "pressure", "ink", "straighten", "noteColor", "strokeStyle", "roughness", "roundness",
@@ -32,7 +33,7 @@ export const OPTION_ORDER: readonly OptionKey[] = [
   "tableObjects", "tableAlign", "tableBorder", "tableRows", "tableAccept",
 ];
 /** OG23 : sections ouvertes au premier affichage (`image`, `media`, `model3d` : la section propre d'un objet seul). */
-export const OPEN_BY_DEFAULT: ReadonlySet<OptionKey> = new Set<OptionKey>(["timesTable", "numberLine", "fractions", "baseTen", "money", "frameA4", "polygonSides", "elastic", "strokeColor", "background", "strokeWidth", "ink", "straighten", "noteColor", "image", "media", "model3d", "solid", "solids", "tableAlign", "tableBorder"]);
+export const OPEN_BY_DEFAULT: ReadonlySet<OptionKey> = new Set<OptionKey>(["timesTable", "numberLine", "fractions", "baseTen", "money", "frameA4", "polygonSides", "elastic", "strokeColor", "background", "strokeWidth", "ink", "straighten", "noteColor", "image", "media", "model3d", "solid", "solids", "zoneGrid", "tableAlign", "tableBorder"]);
 /** DS10 : sections de l'outil Tableau, montrées avec une case active. */
 export const TABLE_SECTIONS: readonly OptionKey[] = ["tableObjects", "tableAlign", "tableBorder", "tableRows", "tableAccept"];
 /** Section ouverte : l'état gardé sur l'appareil s'il est booléen, sinon le défaut. */
@@ -70,6 +71,7 @@ const BY_TOOL: Readonly<Partial<Record<string, readonly OptionKey[]>>> = {
   "base-ten": ["baseTen"],
   money: ["money"],
   solids: ["solids"],
+  "grid-zone": ["zoneGrid"],
   polygon: ["polygonSides", "strokeColor", "background", "fillStyle", "strokeWidth", "strokeStyle", "roughness", "opacity"],
   arrow: [...FORM.slice(0, 4), "arrowType", "arrowheads", "opacity"],
   text: ["strokeColor", "font", "fontSize", "textAlign", "lineSpacing", "paragraphSpacing", "opacity"],
@@ -100,6 +102,8 @@ export function sectionsFor(tool: ToolChoice, targets: readonly ElementView[], _
   const only = targets.length === 1 ? targets[0]!.kind : null;
   // OH49 (#10) : un solide choisi seul a sa section « Solide », à la place de « Modèle 3D » ; un relief importé garde la sienne.
   if (only === "model3d" && solid) on.add("solid");
+  // OK25 (D12) : une zone quadrillée seule montre son Quadrillage, jamais les réglages d'image.
+  else if (targets.length === 1 && isZone(targets[0])) on.add("zoneGrid");
   else if (only === "image" || only === "media" || only === "model3d") on.add(only);
   if (units >= ALIGN_MIN_UNITS) on.add("align");
   // OH16 : une sélection faite de notes seules : leur teinte (fond et trait ensemble) remplace Arrière-plan, Remplissage et
@@ -173,7 +177,7 @@ export function backgroundPicks(): readonly Pick[] {
     }),
   ];
 }
-const DRAW = new Set(["frame", "pen", "rect", "ellipse", "diamond", "line", "trace", "polygon", "solids", ...MATHS_TOOL_IDS, "point", "arrow", "text", "table", "sticky-note"]);
+const DRAW = new Set(["frame", "grid-zone", "pen", "rect", "ellipse", "diamond", "line", "trace", "polygon", "solids", ...MATHS_TOOL_IDS, "point", "arrow", "text", "table", "sticky-note"]);
 export function showsPanel(tool: ToolChoice, selection: number, annotating: boolean): boolean {
   if (annotating) return false;
   return DRAW.has(tool) || selection > 0;

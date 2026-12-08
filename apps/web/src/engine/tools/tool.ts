@@ -93,6 +93,9 @@ export interface ToolContext {
   /** OH49 (#4) : pose le solide de la sorte choisie centré en `at` (unités de page), puis la Sélection le choisit ;
    *  absent : sans effet. */
   poseSolid?(at: readonly [number, number]): void;
+  /** OK25 (D13, D16) : pose une zone quadrillée du modèle choisi, sur un rectangle (glisser) ou centrée sur un point
+   *  (Entrée) ; tenue par la séance (image de repli et grille, une étape). */
+  placeZone?(at: Bounds | readonly [number, number]): void;
 }
 
 /** Aperçu d'un outil : couche vive, éléments masqués de la scène, calque d'édition (CL4-1). */
@@ -229,6 +232,12 @@ export interface FrameTool extends GestureTool {
 
 /** OH49 (#4) : outil Solides. Un toucher pose la sorte choisie (`ctx.poseSolid`) ; Entrée la pose au centre de la vue. */
 export interface SolidsTool extends GestureTool {
+  /** Entrée (pose au centre de la vue, sans répétition) ; vrai si prise. */
+  key(e: KeyLike): boolean;
+}
+
+/** OK25 (D13) : outil Zone quadrillée. Glisser pose une zone au rectangle ; Entrée la pose au centre de la vue. */
+export interface GridZoneTool extends GestureTool {
   /** Entrée (pose au centre de la vue, sans répétition) ; vrai si prise. */
   key(e: KeyLike): boolean;
 }

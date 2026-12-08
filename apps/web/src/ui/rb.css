@@ -458,6 +458,10 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 /* « Réglages fins » : bouton de 48 px qui déplie le reste du panneau. */
 .rb-grid-disclosure { display: flex; align-items: center; justify-content: space-between; min-block-size: 48px; padding: 0 var(--rf-space-sm); border: 0; border-block-start: 1px solid var(--rf-gray-300); border-radius: 0; background: transparent; color: var(--rf-navy-500); font: inherit; font-size: 15px; font-weight: 500; cursor: pointer; touch-action: manipulation; }
 .rb-grid-disclosure:hover { background: var(--rf-gray-50); }
+/* OK25 (D13) : « Zone quadrillée » sous la galerie : même rangée de 48 px que « Réglages fins », icône d'abord. */
+.rb-grid-zone { justify-content: flex-start; gap: var(--rf-space-sm); text-align: start; }
+/* OK25 (D13) : galerie du Quadrillage dans le panneau d'options (3 colonnes de 88 px). */
+.rb-zone-gallery .rb-grid-gallery[data-columns="3"] { grid-template-columns: repeat(3, 88px); justify-content: start; }
 .rb-grid-fine { display: grid; gap: 12px; }
 /* OG72 (G7) : pas entre − et + de 48 px ; l'unité suit le champ. */
 .rb-grid-step { display: grid; min-inline-size: 0; }
