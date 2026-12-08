@@ -28,6 +28,8 @@ import type { WebHoles } from "./web-holes";
 import { GridLinesCache } from "./grid-cache";
 import { paintAxes } from "./axes-paint";
 import { MIN_DOT_PX, MIN_GRID_PX, paintGrid } from "./grid-paint";
+import { paintZone, ZoneLinesCache, type ZonePaintView } from "./zone-paint";
+import { isZone } from "../../grid-zone";
 import { axesOf } from "../repere";
 import { EMPTY_OVERLAY, isEmptyOverlay, type EditOverlay } from "./overlay";
 import { TRACE_RING_COLOR, paintTrace } from "./trace-paint";
@@ -600,6 +602,9 @@ export class Canvas2DRenderer implements Renderer {
   private readonly gridCache = new GridLinesCache((page, rect, minStep, minDotStep) => this.computeGrid(page, rect, minStep, minDotStep));
   /** Aperçu de l'éditeur de grille (DAE1) : sur sa page, sa grille remplace celle du document ; servi par le même cache. */
   private gridPreview: GridPreview | null = null;
+  /** OK25 (D7) : lignes des zones quadrillées, et vue de la peinture en cours (écran ou export) qu'elles lisent. */
+  private readonly zoneCache = new ZoneLinesCache((g, m, w, h, step, dot) => this.source.zoneLines?.(g, m, w, h, step, dot) ?? null);
+  private zoneView: ZonePaintView | null = null;
   /** Aperçu d'une image (C5, DAI4) : ses réglages et sa matrice remplacent ceux du document pour son élément. */
   private imagePreview: ImagePreview | null = null;
   /** Zoom du dernier `drawScene` : traits du cadre de rognage à 1 px écran. */
@@ -710,6 +715,7 @@ export class Canvas2DRenderer implements Renderer {
       ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
     }
     this.setView(ctx, camera);
+    this.zoneView = { camera, sx: this.sx, sy: this.sy, dpr: this.dpr };
     const rect = this.frame === null ? null : visiblePageRect(camera, this.cssWidth, this.cssHeight, this.frame);
     if (rect && !this.transparent) {
       ctx.fillStyle = this.background;
@@ -928,6 +934,8 @@ export class Canvas2DRenderer implements Renderer {
     ctx.rect(rect.x0, rect.y0, rect.x1 - rect.x0, rect.y1 - rect.y0);
     ctx.clip();
     const grid = this.source.gridLines?.(page.id, rect, MIN_GRID_PX / scale, MIN_DOT_PX / scale) ?? null;
+    const outer = this.zoneView;
+    this.zoneView = { camera, sx: 1, sy: 1, dpr: 1 };
     const views: ElementView[] = [];
     for (const id of page.elementIds) {
       const el = this.source.element(id);
@@ -940,6 +948,7 @@ export class Canvas2DRenderer implements Renderer {
     for (const el of views) if (!isCellSet(el)) this.paintClipped(ctx, el, frames);
     if (grid && grid.above) paintGrid(ctx, grid, camera, 1, 1, 1);
     this.paintAxesOf(ctx, page, true, camera, 1, rect);
+    this.zoneView = outer;
     ctx.restore();
   }
 
@@ -1054,6 +1063,11 @@ export class Canvas2DRenderer implements Renderer {
 
   /** Un élément dans son repère ; `pre` : matrice provisoire posée avant la sienne (fantôme, D38). */
   private paintElement(ctx: CanvasRenderingContext2D, el: ElementView, pre: Matrix | null, opts?: { readonly noLabel?: boolean }): void {
+    // OK25 (D7) : une zone quadrillée se peint par ses lignes, calées sur les pixels ; son image n'est que le repli.
+    if (isZone(el) && this.zoneView !== null) {
+      paintZone(ctx, el, pre, this.zoneView, this.zoneCache);
+      return;
+    }
     const path = el.kind === "stroke" || el.kind === "fill" ? this.pathOf(el.id, el.kind) : null;
     if ((el.kind === "stroke" || el.kind === "fill") && !path) return;
     ctx.save();
