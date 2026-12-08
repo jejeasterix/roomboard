@@ -423,6 +423,9 @@ if [ "$E2E" = 1 ]; then
   # OK25 (C8 de la grille) : zone quadrillée, au doigt (bureau, iPad), au clavier ; aimant, enregistrement, PDF.
   essai scripts/essais/ok25-zone-quadrillee-navigateur.mjs
   essai_ok "OK25 zone quadrillée"
+  # OK61 : sous une boîte modale (import, Fonds), le fond sort de l'arbre d'accessibilité ; Tab reste dans la boîte.
+  essai scripts/essais/ok61-modale-navigateur.mjs
+  essai_ok "OK61 fond inerte"
   if [ -n "$ESSAIS_ROUGES" ]; then
     echo "verifier.sh : e2e ROUGE (ROOMBOARD_E2E_REJOUER=1), rouges après rejeu :$ESSAIS_ROUGES" >&2
     exit 1
