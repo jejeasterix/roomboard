@@ -2387,25 +2387,34 @@ impl Document {
         if let Some(g) = input {
             grid::validate(g)?;
         }
-        let (page_map, current) = {
+        let page_map = {
             let txn = self.read();
-            let (_, m) = self
-                .find_page(&txn, page)
-                .ok_or_else(|| CommandError::UnknownPage(page.to_string()))?;
-            let current = grid::read(&txn, &m);
-            (m, current)
+            self.find_page(&txn, page)
+                .ok_or_else(|| CommandError::UnknownPage(page.to_string()))?
+                .1
         };
+        Ok(self.write_grid_on(
+            &page_map,
+            input,
+            Change {
+                pages: vec![page.to_string()],
+                ..Default::default()
+            },
+        ))
+    }
+
+    /// Grille de `map` (page, ou image d'une zone OK25) remplacée en bloc, une transaction `"local"` ; même valeur
+    /// (comparée sur la vue) : aucune transaction (D38). Grille déjà validée par l'appelant.
+    fn write_grid_on(&mut self, map: &MapRef, input: Option<&GridInput>, change: Change) -> Change {
+        let current = grid::read(&self.read(), map);
         if current.as_ref() == input {
-            return Ok(self.unchanged());
+            return self.unchanged();
         }
         {
             let mut txn = self.transact_local();
-            grid::write(&mut txn, &page_map, input);
+            grid::write(&mut txn, map, input);
         }
-        Ok(self.done(Change {
-            pages: vec![page.to_string()],
-            ..Default::default()
-        }))
+        self.done(change)
     }
 
     /// OK25 (D3) : grille d'une zone, comme `cmd_set_grid` sur une page : validée (`BadGrid`), image seule
@@ -2418,27 +2427,21 @@ impl Document {
         if let Some(g) = input {
             grid::validate(g)?;
         }
-        let (found, current) = {
+        let found = {
             let txn = self.read();
-            let f = self
-                .find_element(&txn, id)
+            self.find_element(&txn, id)
                 .filter(|f| out_string(f.element.get(&txn, "kind")).as_deref() == Some("image"))
-                .ok_or_else(|| CommandError::UnknownElement(id.to_string()))?;
-            let current = grid::read(&txn, &f.element);
-            (f, current)
+                .ok_or_else(|| CommandError::UnknownElement(id.to_string()))?
         };
-        if current.as_ref() == input {
-            return Ok(self.unchanged());
-        }
-        {
-            let mut txn = self.transact_local();
-            grid::write(&mut txn, &found.element, input);
-        }
-        Ok(self.done(Change {
-            pages: vec![found.page_id],
-            ids: vec![id.to_string()],
-            ..Default::default()
-        }))
+        Ok(self.write_grid_on(
+            &found.element,
+            input,
+            Change {
+                pages: vec![found.page_id.clone()],
+                ids: vec![id.to_string()],
+                ..Default::default()
+            },
+        ))
     }
 
     /// OH13 (#5, DA-2) : rideau ou projecteur, un seul chemin pour les deux (taille du module). Validé (`BadCover`),

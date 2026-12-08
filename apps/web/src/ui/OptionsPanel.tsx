@@ -39,7 +39,7 @@ import { MONEY_VALUES, moneyIndex } from "../engine/maths/money";
 import { SOLID_KINDS, SOLID_LABELS } from "../engine/maths/solids";
 import { SolidThumb } from "./SolidThumb";
 import { TemplateGallery } from "./GridPanel";
-import { DEFAULT_ZONE_TEMPLATE, isZone, ZONE_TEMPLATES, zoneTemplateOf } from "../grid-zone";
+import { DEFAULT_ZONE_TEMPLATE, isZone, ZONE_TEMPLATES, zoneTemplateOf, type ZoneElement } from "../grid-zone";
 import { DEFAULT_SCALE, type GridScale } from "../grid-edit";
 import { intervals, LINE_MAX, LINE_MIN, MAX_INTERVALS, minorAllowed, STEPS, stepLabel, valueText } from "../engine/maths/number-line";
 import {
@@ -81,7 +81,7 @@ export interface OptionsPanelProps {
   readonly solid?: () => JSX.Element;
   readonly isSolid?: () => boolean;
   /** OK25 (D12, D13) : quadrillage de la zone choisie seule, par id de modèle (une étape) ; échelle de la page montrée. */
-  readonly zoneGrid?: (template: string) => Promise<void> | void;
+  readonly zoneGrid?: (template: string) => Promise<void>;
   readonly gridScale?: () => GridScale;
   /** OI61 D9 : Entrée ou Échap sur la poignée : fin du déplacement, focus rendu à la scène (comme les barres). */
   onDone?(): void;
@@ -896,13 +896,13 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
     ),
     // OK25 (D12, D13) : modèles du Créateur ; outil : modèle de la prochaine zone ; zone choisie seule : son quadrillage.
     zoneGrid: () => {
-      const zone = (): ElementView | null => {
-        const t = targets();
-        return t.length === 1 && isZone(t[0]) ? t[0]! : null;
+      const zone = (): ZoneElement | null => {
+        const t = targets()[0];
+        return targets().length === 1 && isZone(t) ? t : null;
       };
       const value = (): string | null => {
         const z = zone();
-        if (z === null || !isZone(z)) return props.state().zoneTemplate ?? DEFAULT_ZONE_TEMPLATE;
+        if (z === null) return props.state().zoneTemplate ?? DEFAULT_ZONE_TEMPLATE;
         return zoneTemplateOf(z.zone, props.gridScale?.() ?? DEFAULT_SCALE)?.id ?? null;
       };
       return (
@@ -911,8 +911,8 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
             choose={(t) => {
               if (zone() === null) return props.engine().setZoneTemplate(t.id);
               // La zone change d'id (une étape, même rang) : le focus clavier revient au modèle choisi.
-              const keep = document.activeElement?.closest('[data-section="zone-grid"]') !== null && document.activeElement !== null;
-              void Promise.resolve(props.zoneGrid?.(t.id)).then(() => {
+              const keep = document.activeElement?.closest('[data-section="zone-grid"]') != null;
+              void props.zoneGrid?.(t.id).then(() => {
                 if (keep) queueMicrotask(() => document.querySelector<HTMLElement>(`[data-section="zone-grid"] [data-choice="${t.id}"]`)?.focus());
               });
             }} />

@@ -6,13 +6,13 @@
  */
 import type { Bounds, CoreDocument, ElementView, GridLines, GridView, ImageElement, Matrix } from "./core/api";
 import { invertMatrix, applyMatrix } from "./core/shapes";
-import { draftOf, GRID_TEMPLATES, toGrid, withSnap, withTemplate, type GridScale, type GridTemplate } from "./grid-edit";
-import { encodePngSync } from "./platform/png-encode";
+import { draftOf, GRID_TEMPLATES, templateOf, toGrid, withSnap, withTemplate, type GridScale, type GridTemplate } from "./grid-edit";
+import { encodePng } from "./platform/png-encode";
+import { tryParseColor } from "./engine/render/webgl2";
 import { placeCarrier, replaceCarrier, type Carrier, type CarrierDeps, type WebCommand } from "./web/web-place";
 
 /** Nom de l'asset du PNG de repli (filtre rapide, comme `activite.png`). */
 export const ZONE_ASSET_NAME = "zone-quadrillee.png";
-export const ZONE_LABEL = "Zone quadrillée";
 /** D15 : modèle d'une zone neuve. */
 export const DEFAULT_ZONE_TEMPLATE = "grands-carreaux";
 /** D16 : zone posée au clavier, en cases du modèle, jamais sous `ZONE_MIN` unités de page. */
@@ -34,12 +34,10 @@ export function zoneGrid(t: GridTemplate, s: GridScale): GridView {
   return toGrid(withSnap(withTemplate(draftOf(null), t, s), true))!;
 }
 
-/** Modèle que montre la grille d'une zone (même type, pas, sous-division et couleur), ou null. */
+/** Modèle que montre la grille d'une zone (même règle que le Créateur, `templateOf`), ou null. */
 export function zoneTemplateOf(g: GridView, s: GridScale): GridTemplate | null {
-  // Clés triées : le cœur rend les niveaux dans l'ordre de ses champs, pas celui de `toGrid`.
-  const canon = (g: GridView): string => JSON.stringify(g.levels, (_k, v: unknown) => (v !== null && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v));
-  const same = (a: GridView, b: GridView): boolean => canon(a) === canon(b);
-  return ZONE_TEMPLATES.find((t) => same(zoneGrid(t, s), g)) ?? null;
+  const t = templateOf(draftOf(g), s);
+  return t !== null && ZONE_TEMPLATES.includes(t) ? t : null;
 }
 
 /** Pas de tête de la grille (x, y), pour compter des cases. */
@@ -69,12 +67,10 @@ export function zoneImage(box: Bounds): { readonly w: number; readonly h: number
   return { w, h, matrix: [bw / w, 0, 0, bh / h, box.x0, box.y0] };
 }
 
-/** `#rrggbb` ou `#rrggbbaa` → [r, g, b, a] ; toute autre couleur : noir opaque. */
+/** Couleur d'un niveau en octets [r, g, b, a] (`tryParseColor`, comme l'écran) ; illisible : noir opaque. */
 function rgba(c: string): [number, number, number, number] {
-  const m = /^#([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(c);
-  if (m === null) return [0, 0, 0, 255];
-  const n = Number.parseInt(m[1]!, 16);
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255, m[2] === undefined ? 255 : Number.parseInt(m[2], 16)];
+  const v = tryParseColor(c) ?? [0, 0, 0, 1];
+  return [Math.round(v[0] * 255), Math.round(v[1] * 255), Math.round(v[2] * 255), Math.round(v[3] * 255)];
 }
 
 /**
@@ -124,33 +120,33 @@ export function zonePixels(lines: GridLines | null, matrix: Matrix, w: number, h
 export function zoneEdge(g: GridView, m: Matrix, w: number, h: number): GridLines | null {
   const head = g.levels[0];
   if (!g.visible || head === undefined) return null;
-  const p = (x: number, y: number): [number, number] => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
-  const [a, b, c, d] = [p(0, 0), p(w, 0), p(w, h), p(0, h)];
+  const [a, b, c, d] = [applyMatrix(m, 0, 0), applyMatrix(m, w, 0), applyMatrix(m, w, h), applyMatrix(m, 0, h)];
   return { above: false, levels: [{ color: head.color, line: "solid", alpha: 1, lineWidth: head.lineWidth, segments: [...a, ...b, ...b, ...c, ...c, ...d, ...d, ...a], dots: [] }] };
 }
 
 /** PNG de repli d'une zone : ses lignes, à la taille en pixels de l'image ; familles sous 2 px sautées. */
-export function zonePng(doc: Pick<CoreDocument, "zoneLines">, g: GridView, matrix: Matrix, w: number, h: number): Uint8Array {
+export function zonePng(doc: Pick<CoreDocument, "zoneLines">, g: GridView, matrix: Matrix, w: number, h: number): Promise<Uint8Array> {
   const unit = Math.hypot(matrix[0], matrix[1]);
   const lines = doc.zoneLines(g, matrix, w, h, 2 * unit, 4 * unit);
   // D20 : le bord, comme à l'écran.
   const edge = zoneEdge(g, matrix, w, h);
   const all: GridLines | null = lines === null ? edge : { ...lines, levels: [...lines.levels, ...(edge?.levels ?? [])] };
-  return encodePngSync(w, h, 4, zonePixels(all, matrix, w, h));
+  // Encodage natif hors du fil (`CompressionStream`), repli fflate : la pose est déjà asynchrone.
+  return encodePng(w, h, 4, zonePixels(all, matrix, w, h));
 }
 
 export type ZoneDeps = CarrierDeps & { readonly doc: Pick<CoreDocument, "zoneLines"> };
 
-const carrier = (d: ZoneDeps, g: GridView, matrix: Matrix, w: number, h: number): Carrier => ({
-  blob: new Blob([zonePng(d.doc, g, matrix, w, h) as BlobPart], { type: "image/png" }),
+const carrier = async (d: ZoneDeps, g: GridView, matrix: Matrix, w: number, h: number): Promise<Carrier> => ({
+  blob: new Blob([(await zonePng(d.doc, g, matrix, w, h)) as BlobPart], { type: "image/png" }),
   name: ZONE_ASSET_NAME,
 });
 const setGrid = (g: GridView): WebCommand => (created) => ({ type: "SetZoneGrid", id: created[0] ?? "", grid: g });
 
 /** Pose d'une zone sur `box` (unités de page) : l'image de repli puis sa grille, une étape ; id posé ou null. */
-export function placeZone(d: ZoneDeps, page: string, g: GridView, box: Bounds): Promise<string | null> {
+export async function placeZone(d: ZoneDeps, page: string, g: GridView, box: Bounds): Promise<string | null> {
   const { w, h, matrix } = zoneImage(box);
-  return placeCarrier(d, page, carrier(d, g, matrix, w, h), matrix, w, h, [setGrid(g)]);
+  return placeCarrier(d, page, await carrier(d, g, matrix, w, h), matrix, w, h, [setGrid(g)]);
 }
 
 /** Quadrillage changé (D17) : image redessinée à la même boîte, même rang, et grille, une étape ; nouvel id ou null. */
@@ -162,5 +158,5 @@ export function replaceZoneGrid(d: ZoneDeps, id: string, g: GridView): Promise<s
   const l = old.el.look;
   const patch = { ...(l?.opacity !== undefined ? { opacity: l.opacity } : {}), ...(l?.link !== undefined ? { link: l.link } : {}), ...(l?.dragCopy === true ? { dragCopy: true } : {}) };
   const keep: WebCommand[] = Object.keys(patch).length === 0 ? [] : [(created) => ({ type: "SetStyle", ids: created.slice(0, 1), patch })];
-  return replaceCarrier(d, id, (w, h) => Promise.resolve(carrier(d, g, m, w, h)), [setGrid(g), ...keep]);
+  return replaceCarrier(d, id, (w, h) => carrier(d, g, m, w, h), [setGrid(g), ...keep]);
 }

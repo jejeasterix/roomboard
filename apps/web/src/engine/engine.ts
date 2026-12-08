@@ -1185,6 +1185,7 @@ export function createEngine(deps: EngineDeps): Engine {
     const units = sel.length === 0 ? { units: 0, grouped: false } : selectionUnits(sel, selectedViews());
     const web = selectionWebOf(sel);
     const chart = selectionChartOf(sel);
+    const one = sel.length === 1 ? doc.element(sel[0]!) : null;
     return {
       tool,
       // OG71 (D17) : tracé ouvert, le bouton Annuler retire le dernier point : il reste actif sur un document vide.
@@ -1202,9 +1203,9 @@ export function createEngine(deps: EngineDeps): Engine {
       selectionUnits: units.units,
       selectionGrouped: units.grouped,
       // OK25 (D12) : une zone quadrillée n'est pas une image à retoucher (ni « Image », ni « Reconnaître le texte »).
-      selectionImage: sel.length === 1 && doc.element(sel[0] ?? "")?.kind === "image" && web === null && !chartImage(sel[0]!) && !isZone(doc.element(sel[0]!)) ? (sel[0] ?? null) : null,
+      selectionImage: one?.kind === "image" && web === null && !chartImage(sel[0]!) && !isZone(one) ? (sel[0] ?? null) : null,
       selectionWeb: web,
-      selectionTable: sel.length === 1 && doc.element(sel[0] ?? "")?.kind === "table" ? (sel[0] ?? null) : null,
+      selectionTable: one?.kind === "table" ? (sel[0] ?? null) : null,
       selectionChart: chart,
       tableCell: tableTool.cellState(),
       tableMerges: tableCounts().merges,

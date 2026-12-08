@@ -7,7 +7,7 @@
 use yrs::{Any, Array, ArrayPrelim, In, Map, MapPrelim, MapRef, Out, ReadTxn, TransactionMut};
 
 use crate::commands::CommandError;
-use crate::element::{finite_positive, out_f64, out_string};
+use crate::element::{apply_transform, finite_positive, invert, out_f64, out_string};
 use crate::query::Bounds;
 
 /// Types dessinés et aimantés ; tout autre `kind` est gardé tel quel, ignoré par le rendu et l'accroche (U31, C4).
@@ -621,6 +621,8 @@ pub fn lines(
 #[derive(Debug, Clone, Copy)]
 pub struct ZoneFrame {
     m: [f64; 6],
+    /// Inverse de `m`, calculée une fois (`element::invert`).
+    inv: [f64; 6],
     sx: f64,
     sy: f64,
     w: f64,
@@ -631,19 +633,17 @@ impl ZoneFrame {
     /// Repère de l'image de boîte locale `bw` × `bh` placée par `m` ; `None` si `m` n'est pas inversible ou non finie.
     pub fn new(m: &[f64; 6], bw: f64, bh: f64) -> Option<ZoneFrame> {
         let (sx, sy) = (m[0].hypot(m[1]), m[2].hypot(m[3]));
+        let inv = invert(m)?;
         let f = ZoneFrame {
             m: *m,
+            inv,
             sx,
             sy,
             w: bw * sx,
             h: bh * sy,
         };
-        let det = m[0] * m[3] - m[1] * m[2];
-        let ok = [sx, sy, f.w, f.h, det.abs()]
-            .into_iter()
-            .all(finite_positive)
-            && m[4].is_finite()
-            && m[5].is_finite();
+        let ok = [sx, sy, f.w, f.h].into_iter().all(finite_positive)
+            && inv.iter().all(|v| v.is_finite());
         ok.then_some(f)
     }
 
@@ -658,19 +658,12 @@ impl ZoneFrame {
 
     /// Point de page → repère de la zone : inverse de `m`, puis échelle de la page.
     fn local(&self, (x, y): (f64, f64)) -> (f64, f64) {
-        let [a, b, c, d, e, f] = self.m;
-        let det = a * d - b * c;
-        let (dx, dy) = (x - e, y - f);
-        (
-            (d * dx - c * dy) / det * self.sx,
-            (a * dy - b * dx) / det * self.sy,
-        )
+        let (u, v) = apply_transform(&self.inv, x, y);
+        (u * self.sx, v * self.sy)
     }
 
     fn page(&self, (x, y): (f64, f64)) -> (f64, f64) {
-        let [a, b, c, d, e, f] = self.m;
-        let (u, v) = (x / self.sx, y / self.sy);
-        (a * u + c * v + e, b * u + d * v + f)
+        apply_transform(&self.m, x / self.sx, y / self.sy)
     }
 
     /// Point dans la zone, bords compris.

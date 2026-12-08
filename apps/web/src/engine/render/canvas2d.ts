@@ -945,10 +945,13 @@ export class Canvas2DRenderer implements Renderer {
     if (grid && !grid.above) paintGrid(ctx, grid, camera, 1, 1, 1);
     this.paintAxesOf(ctx, page, false, camera, 1, rect);
     const frames = slideFramesOfViews(views);
-    for (const el of views) if (!isCellSet(el)) this.paintClipped(ctx, el, frames);
+    try {
+      for (const el of views) if (!isCellSet(el)) this.paintClipped(ctx, el, frames);
+    } finally {
+      this.zoneView = outer;
+    }
     if (grid && grid.above) paintGrid(ctx, grid, camera, 1, 1, 1);
     this.paintAxesOf(ctx, page, true, camera, 1, rect);
-    this.zoneView = outer;
     ctx.restore();
   }
 

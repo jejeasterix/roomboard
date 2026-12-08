@@ -200,15 +200,12 @@ export function TemplateGallery(props: { readonly value: string | null; choose(t
     e.preventDefault();
     const n = list().length;
     const rank = (i + move[e.key]! + n) % n;
+    const focusAt = (): void => group?.querySelectorAll<HTMLElement>('[role="radio"]')[rank]?.focus();
     // OK25 (M3 de la relecture) : dans la galerie d'une zone, chaque choix est une étape (zone redessinée) : les flèches
-    // ne font que déplacer le focus, Entrée ou Espace choisit ; une touche tenue ne choisit rien.
-    if (props.arrowsMoveOnly === true) {
-      group?.querySelectorAll<HTMLElement>('[role="radio"]')[rank]?.focus();
-      return;
-    }
-    if (e.repeat) return;
+    // ne font que déplacer le focus, Entrée ou Espace choisit.
+    if (props.arrowsMoveOnly === true) return focusAt();
     props.choose(list()[rank]!);
-    queueMicrotask(() => group?.querySelectorAll<HTMLElement>('[role="radio"]')[rank]?.focus());
+    queueMicrotask(focusAt);
   };
   const known = createMemo(() => list().some((t) => t.id === props.value));
   return (
