@@ -47,6 +47,13 @@ pub fn evaluate_expression(src: &str) -> Result<f64, JsValue> {
     roomboard_core::expr::evaluate(src).map_err(|e| JsValue::from_str(&e.code()))
 }
 
+/// OK16 (M15) : valeurs d'une expression en `x` pour chaque abscisse ; NaN là où la valeur est impossible (coupure) ;
+/// une faute d'écriture rend le code du cœur.
+#[wasm_bindgen]
+pub fn evaluate_expression_at(src: &str, xs: &[f64]) -> Result<Vec<f64>, JsValue> {
+    roomboard_core::expr::evaluate_at(src, xs).map_err(|e| JsValue::from_str(&e.code()))
+}
+
 fn to_js<T: serde::Serialize>(v: &T) -> Result<JsValue, JsError> {
     serde_wasm_bindgen::to_value(v).map_err(ser_err)
 }

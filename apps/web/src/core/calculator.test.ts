@@ -38,9 +38,13 @@ describe("calculator (port du lecteur d'expressions)", () => {
       evaluate_expression: () => {
         throw "div-by-zero";
       },
+      evaluate_expression_at: () => {
+        throw "incomplete";
+      },
     };
     expect(createWasmCalculator(bad).evaluate("1/0")).toEqual({ ok: false, error: "div-by-zero" });
-    const good: ExprModule = { evaluate_expression: () => 20 };
+    expect(createWasmCalculator(bad).evaluateAt("2x +", new Float64Array(1))).toEqual({ ok: false, error: "incomplete" });
+    const good: ExprModule = { evaluate_expression: () => 20, evaluate_expression_at: (_s, xs) => xs };
     expect(createWasmCalculator(good).evaluate("(2+3)*4")).toEqual({ ok: true, value: 20 });
   });
 });

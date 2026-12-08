@@ -262,12 +262,16 @@ async function start(): Promise<void> {
   let editBlock: (id: string) => void = () => undefined;
   // OJ85 (déc. 3) : un relevé des touchers pour la fenêtre, écrit par chaque session, lu par le panneau Réglages.
   const touchLog = createTouchLog();
+  // OH46, OK16 : un seul lecteur d'expressions pour la calculatrice et les courbes.
+  const calculator = createWasmCalculator(wasm);
   const shared: SessionShared = {
     touchLog,
     onWebEdit: (id) => editBlock(id),
     container: stages, settings, parsed, support: detectSupport(), measure, fonts: fontLoader, coreVersion: core.version(), pdf, pixels: spawnPixelWorker, detourage: spawnDetourageWorker, modelView,
     // OI68 (D29) : gabarit des cadres du cœur de l'onglet.
     frameTemplate: () => frameTemplateFor(core),
+    // OK16 (M15) : lecteur à variable, pour refaire les courbes quand le repère change.
+    calculator,
     ...(ports === null ? {} : { mediaUrl: ports.assetUrl }),
     pageMode: () => active.profile().behavior.pageMode,
     // T18 (déc. 38) : lien d'un élément, ouvert par la coque (onglet `noopener` en web, commande `open_link` de roomboard-shell dans la coque).
@@ -634,7 +638,7 @@ async function start(): Promise<void> {
     backgrounds: { mine: myBackgrounds, thumbs: thumbDeps, core, makeAssets: () => createAssetStore(), files: fetchPackFiles(), now: () => new Date() },
     device,
     sidebar,
-    calculator: createWasmCalculator(wasm),
+    calculator,
     ...(record === undefined ? {} : { record }),
     present: { fullscreen: ports === null ? webFullscreen(document) : tauriFullscreen(ports.win), f5: ipc !== null },
     ...(ctl === null || windows === null

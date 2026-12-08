@@ -252,6 +252,8 @@ export interface EngineDeps {
   readonly web?: Pick<WebIndex, "peek" | "load" | "onChange">;
   /** OK16 (M16, DA-2) : diagrammes liés aux tableaux ; absent : aucun diagramme ne suit son tableau. */
   readonly charts?: ChartLinks;
+  /** OK16 (M15) : courbes refaites quand le repère de leur page change ; absent : elles restent telles quelles. */
+  readonly curves?: { follow(change: Change): readonly (Command | ((created: readonly string[]) => Command))[] };
   /** OI82 (D19) : Entrée sur une activité seule choisie la joue ; vrai : touche prise, faux : comportement d'avant. */
   readonly play?: (id: string) => boolean;
   /** OH12 (#23) : le stylo peut s'effacer seul ; absent = faux (annotation du bureau : l'encre dure toujours). */
@@ -1763,13 +1765,16 @@ export function createEngine(deps: EngineDeps): Engine {
 
   /** OK16 (DA-2) : les diagrammes dont le tableau vient de changer sont refaits dans le même lot (Ctrl+Z défait les deux). */
   function follow(change: Change): Change {
-    let cmds: readonly Command[] = [];
-    try {
-      cmds = deps.charts?.follow(change) ?? [];
-    } catch {
-      // Dessin impossible (relecture OK16, constat 5) : l'écriture du tableau reste, le diagramme garde son image.
-      return change;
-    }
+    // Dessin ou tracé impossible (relecture OK16) : l'écriture reste, le diagramme ou la courbe garde ce qu'il avait ;
+    // l'un n'empêche pas l'autre.
+    const part = (f: () => readonly (Command | ((created: readonly string[]) => Command))[] | undefined) => {
+      try {
+        return f() ?? [];
+      } catch {
+        return [];
+      }
+    };
+    const cmds = [...part(() => deps.charts?.follow(change)), ...part(() => deps.curves?.follow(change))];
     if (cmds.length === 0) return change;
     const t: Tally = { steps: 0 };
     try {

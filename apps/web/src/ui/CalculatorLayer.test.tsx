@@ -10,6 +10,7 @@ import { watchStageFocus } from "./stage-focus";
 
 const NNBSP = " ";
 const calc: Calculator = {
+  evaluateAt: () => ({ ok: false, error: "incomplete" }),
   evaluate(src): CalcResult {
     if (src === "12×7") return { ok: true, value: 84 };
     if (src === "(2+3)×4") return { ok: true, value: 20 };

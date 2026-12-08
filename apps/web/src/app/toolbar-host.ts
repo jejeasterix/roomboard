@@ -62,6 +62,8 @@ export interface HostTargets {
   instrument?(kind: InstrumentKind): void;
   /** OH46 (#21) : ouvre ou ferme la calculatrice ; absent (hôte partiel) : sans effet. */
   calculator?(): void;
+  /** OK16 (M15) : ouvre ou ferme le panneau « Courbes ». */
+  curve?(): void;
   /** OH47 (#30) : pose la planche du Géoplan sur la page montrée et choisit le Tracé en Élastique ; absent : sans effet. */
   geoboard?(): void;
   /** OH14 (#3, #5) : ouvre la fenêtre du temps sur l'onglet, ou la montre et lui donne le focus ; absent : sans effet. */
@@ -168,6 +170,8 @@ export const ACTIONS: Readonly<Record<string, (t: HostTargets) => void>> = {
   compass: (t) => t.instrument?.("compass"),
   // OH46 (#21) : calculatrice.
   calculator: (t) => t.calculator?.(),
+  // OK16 (M15) : courbes.
+  curve: (t) => t.curve?.(),
   // OH47 (#30) : Géoplan.
   geoboard: (t) => t.geoboard?.(),
   // OI69 : feuille « Page web » ; « Bloc de code » ouvre l'éditeur (T8).

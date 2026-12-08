@@ -94,8 +94,8 @@ describe("planche « Outils de classe » : onglets (OH45, DA-5)", () => {
     const { tabs, tiles, onTab, host, close } = setupTabs();
     fireEvent.click(tabs()[1]!);
     expect(onTab).toHaveBeenCalledWith("maths");
-    expect(tiles().map((t) => t.dataset["classTool"])).toEqual(["ruler", "set-square", "protractor", "compass", "calculator", "polygon", "geoboard", "times-table", "number-line", "fractions", "base-ten", "money", "solids"]);
-    expect(tiles().map((t) => t.querySelector(".rb-class-tool-label")!.textContent)).toEqual(["Règle", "Équerre", "Rapporteur", "Compas", "Calculatrice", "Polygone", "Géoplan", "Table de multiplication", "Droite graduée", "Fractions", "Blocs de base dix", "Monnaie", "Solides"]);
+    expect(tiles().map((t) => t.dataset["classTool"])).toEqual(["ruler", "set-square", "protractor", "compass", "calculator", "polygon", "geoboard", "times-table", "number-line", "fractions", "base-ten", "money", "solids", "curve"]);
+    expect(tiles().map((t) => t.querySelector(".rb-class-tool-label")!.textContent)).toEqual(["Règle", "Équerre", "Rapporteur", "Compas", "Calculatrice", "Polygone", "Géoplan", "Table de multiplication", "Droite graduée", "Fractions", "Blocs de base dix", "Monnaie", "Solides", "Courbe"]);
     fireEvent.click(tiles()[0]!);
     expect(close).toHaveBeenCalledWith(false);
     expect(host.runAction).toHaveBeenCalledWith("ruler");
@@ -118,7 +118,7 @@ describe("planche « Outils de classe » : onglets (OH45, DA-5)", () => {
   it("OH45 (#25) : l'App rend le dernier onglet de la séance : ouverture sur Maths", () => {
     const { tabs, tiles } = setupTabs("maths");
     expect(tabs()[1]!.getAttribute("aria-selected")).toBe("true");
-    expect(tiles()).toHaveLength(13); // OH49 : Solides
+    expect(tiles()).toHaveLength(14); // OH49 : Solides ; OK16 : Courbe
   });
 });
 

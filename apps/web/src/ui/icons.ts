@@ -266,6 +266,8 @@ export const ICONS: Readonly<Record<string, IconNode>> = Object.freeze({
   // OH48 (#1) : Lucide 7981a0798a, recopiée telle quelle (`gh api`).
   "grid-3x3": [["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2" }], ["path", { d: "M3 9h18" }], ["path", { d: "M3 15h18" }], ["path", { d: "M9 3v18" }], ["path", { d: "M15 3v18" }]],
   "ruler-dimension-line": [["path", { d: "M10 15v-3" }], ["path", { d: "M14 15v-3" }], ["path", { d: "M18 15v-3" }], ["path", { d: "M2 8V4" }], ["path", { d: "M22 6H2" }], ["path", { d: "M22 8V4" }], ["path", { d: "M6 15v-3" }], ["rect", { x: "2", y: "12", width: "20", height: "8", rx: "2" }]],
+  // OK16 (M15) : Lucide 7981a0798a, recopiée telle quelle (`gh api`).
+  "chart-spline": [["path", { d: "M3 3v16a2 2 0 0 0 2 2h16" }], ["path", { d: "M7 16c.5-2 1.5-7 4-7 2 0 2 3 4 3 2.5 0 4.5-5 5-7" }]],
   // OK16 (M16) : Lucide 7981a0798a, recopiée telle quelle (`gh api`).
   "chart-column-big": [["path", { d: "M3 3v16a2 2 0 0 0 2 2h16" }], ["rect", { x: "15", y: "5", width: "4", height: "12", rx: "1" }], ["rect", { x: "7", y: "8", width: "4", height: "9", rx: "1" }]],
   "chart-pie": [["path", { d: "M21 12c.552 0 1.005-.449.95-.998a10 10 0 0 0-8.953-8.951c-.55-.055-.998.398-.998.95v8a1 1 0 0 0 1 1z" }], ["path", { d: "M21.21 15.89A10 10 0 1 1 8 2.83" }]],
@@ -378,6 +380,7 @@ export const ACTION_ICONS: Readonly<Record<ActionId, string>> = Object.freeze({
   protractor: "protractor",
   compass: "drafting-compass",
   calculator: "calculator",
+  curve: "chart-spline", // OK16 (M15)
   "web-page": "globe",
   "code-block": "code-xml",
   geoboard: "grip-dots", // OH47 (#1) : `grip` de Lucide ; le nom `grip` du fichier est pris par la poignée du panneau (design-l3)

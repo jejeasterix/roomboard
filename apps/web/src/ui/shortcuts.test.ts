@@ -512,6 +512,16 @@ describe("OJ61 : Enregistrer dans la table et l'Aide", () => {
   });
 });
 
+describe("OK16 (M15) : Aide, groupe Maths", () => {
+  it("Courbe et sa liste, doigt puis clavier", () => {
+    const c = MATHS_GESTURES.find((g) => g.id === "curve")!;
+    expect(c.label).toBe("Courbe");
+    expect(c.touch).toContain("« Tracer »");
+    expect(c.keys).toContain("Entrée trace");
+    expect(MATHS_GESTURES.find((g) => g.id === "curve-list")!.keys).toContain("Tab");
+  });
+});
+
 describe("OK16 (M16) : Aide, groupe Maths", () => {
   it("Diagramme et Barres ou camembert, doigt puis clavier", () => {
     const chart = MATHS_GESTURES.find((g) => g.id === "chart")!;

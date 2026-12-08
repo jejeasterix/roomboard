@@ -200,6 +200,8 @@ export const ACTION_TABLE: Readonly<Record<ActionId, { readonly label: string }>
   calculator: { label: "Calculatrice" },
   // OH47 (#30) : Géoplan, onglet « Maths » de la boîte ou barre par l'éditeur de profil (tableau seul).
   geoboard: { label: "Géoplan" },
+  // OK16 (M15) : courbes de fonctions dans le repère, onglet « Maths » de la boîte ou barre par l'éditeur de profil.
+  curve: { label: "Courbe" },
   // OI69 : poser une page web (feuille) ou un bloc de code (éditeur, T8), boîte « Outils de classe ».
   "web-page": { label: "Page web" },
   "code-block": { label: "Bloc de code" },
