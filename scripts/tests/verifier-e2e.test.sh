@@ -99,6 +99,9 @@ grep -q "scripts/essais/grille-par-page-navigateur.mjs" scripts/verifier.sh || k
 grep -q "scripts/essais/instruments-navigateur.mjs" scripts/verifier.sh || ko "instruments-navigateur absent de verifier.sh"
 # OH46 M4 (outil Formule) : ligne à part, comme OH45.
 grep -q "scripts/essais/formule-navigateur.mjs" scripts/verifier.sh || ko "formule-navigateur absent de verifier.sh"
+# OK80 (menu Édition dans l'éditeur de formule) : deux lignes, Chromium puis WebKit.
+grep -qx "  node scripts/essais/formule-menu-annuler.mjs" scripts/verifier.sh || ko "formule-menu-annuler (Chromium) absent de verifier.sh"
+grep -q "scripts/essais/formule-menu-annuler.mjs --navigateur webkit" scripts/verifier.sh || ko "formule-menu-annuler (WebKit) absent de verifier.sh"
 # OH46 (écrire les maths) : ligne à part, à la suite de l'essai des instruments.
 grep -q "scripts/essais/ecrire-les-maths-navigateur.mjs" scripts/verifier.sh || ko "ecrire-les-maths-navigateur absent de verifier.sh"
 # OH15 (le hasard) : ligne à part en fin du bloc --e2e, comme OH12 et OH45.

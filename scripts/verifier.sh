@@ -233,6 +233,9 @@ if [ "$E2E" = 1 ]; then
   # OH46 M4 : outil Formule (S7 au doigt hors réseau, S8 au clavier, export PDF), sous la CSP de la coque.
   node scripts/essais/formule-navigateur.mjs
   node scripts/essais/formule-clavier-accessible.mjs
+  # OK80 : Annuler et Rétablir du menu Édition de la coque macOS dans l'éditeur de formule, sous Chromium et WebKit.
+  node scripts/essais/formule-menu-annuler.mjs
+  node scripts/essais/formule-menu-annuler.mjs --navigateur webkit
   echo "formule : OK"
   node scripts/essais/oh15-le-hasard-navigateur.mjs
   echo "OH15 le hasard : OK"

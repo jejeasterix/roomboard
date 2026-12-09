@@ -24,6 +24,26 @@ describe("OK75 : Annuler et Rétablir du menu Édition de la coque macOS", () =>
     expect(d.execNative).not.toHaveBeenCalled();
     expect(d.pageKey).not.toHaveBeenCalled();
   });
+  it("OK80 : le champ de formule est contenteditable et garde le focus quand le menu s'ouvre : son historique, pas l'annuler natif", () => {
+    const executeCommand = vi.fn((_c: HistoryAction) => true);
+    const field = Object.assign(document.createElement("math-field"), { executeCommand });
+    Object.defineProperty(field, "isContentEditable", { value: true }); // happy-dom ne le calcule pas ; MathLive, si
+    const beforeinput = vi.fn();
+    field.addEventListener("beforeinput", beforeinput);
+    const d = { ...setup(field, false), formula: field };
+    runEditCommand("undo", d);
+    runEditCommand("redo", d);
+    expect(executeCommand.mock.calls).toEqual([["undo"], ["redo"]]);
+    expect(beforeinput).not.toHaveBeenCalled();
+    expect(d.execNative).not.toHaveBeenCalled();
+    expect(d.pageKey).not.toHaveBeenCalled();
+  });
+  it("OK80 : éditeur de formule ouvert, focus sur un autre champ de saisie : ce champ, pas la formule", () => {
+    const d = setup(el('<input type="text">'), true);
+    runEditCommand("undo", d);
+    expect(d.execNative).toHaveBeenCalledWith("undo");
+    expect(d.formula?.executeCommand).not.toHaveBeenCalled();
+  });
   it("éditeur de formule ouvert, focus sur une touche du clavier de maths ou sur « Terminé » : la formule, jamais le document", () => {
     for (const active of [el('<div tabindex="-1" class="MLK__keycap"></div>'), el("<button>Terminé</button>"), null]) {
       const d = setup(active, true);
