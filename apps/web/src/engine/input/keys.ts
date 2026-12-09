@@ -22,6 +22,8 @@ export interface KeyLike {
 }
 
 export type KeyAction = "undo" | "redo" | "group" | "ungroup";
+/** Annuler ou rétablir. */
+export type HistoryAction = Extract<KeyAction, "undo" | "redo">;
 
 const EDITABLE = new Set(["INPUT", "TEXTAREA", "SELECT"]);
 
@@ -74,11 +76,14 @@ export function navKey(e: KeyLike): LinkDir | null {
 /** OG12 (n° 19) : touche Ctrl ou Cmd seule (tenue pendant un glisser). */
 export const isCtrlKey = (e: { readonly key: string }): boolean => e.key === "Control" || e.key === "Meta";
 
+/** OK71 : le champ de formule MathLive annule et rétablit lui-même (Ctrl/Cmd+Z) ; la page n'y touche pas. Hors `inEditable` : F5 et les touches de présentation s'y comportent comme avant. */
+const inFormulaField = (t: KeyLike["target"]): boolean => t?.tagName?.toUpperCase() === "MATH-FIELD";
+
 export function keyAction(e: KeyLike): KeyAction | null {
   // Composition IME : la touche appartient à l'IME (D14). Alt Gr = Ctrl+Alt sous Windows : un caractère, pas un raccourci.
   if (e.isComposing || e.altKey) return null;
   if (!(e.ctrlKey || e.metaKey)) return null;
-  if (inEditable(e.target)) return null;
+  if (inEditable(e.target) || inFormulaField(e.target)) return null;
   const key = e.key.toLowerCase();
   if (key === "z") return e.shiftKey ? "redo" : "undo";
   if (key === "y" && !e.shiftKey) return "redo";

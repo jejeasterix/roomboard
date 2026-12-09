@@ -26,7 +26,8 @@ export async function newPage(browser, base, { scale = 1, query = URL_QS, fold =
   if (fold) await foldOptions(page);
   // OG23 (accordéon, déc. 7) : sections ouvertes avant le chargement, comme l'amorce de personnalisation-2-navigateur.mjs.
   await openOptionSections(page);
-  const cdp = await ctx.newCDPSession(page);
+  // CDP : Chromium seulement (OK70 : l'essai du clavier de maths tourne aussi sous WebKit).
+  const cdp = browser.browserType().name() === "chromium" ? await ctx.newCDPSession(page) : null;
   await page.goto(`${base}${query}`);
   await page.waitForSelector('#stage[data-ready="1"]', { timeout: 30000 });
   await frames(page);

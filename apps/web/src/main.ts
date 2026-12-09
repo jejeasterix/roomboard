@@ -34,15 +34,16 @@ import { createModelViewLoader } from "./platform/model-view";
 import { createZipReader, createZipWriter } from "./platform/zip-read";
 import { createWasmCore } from "./core/wasm-core";
 import { createWasmCalculator } from "./core/calculator";
-import { loadMathlive } from "./platform/mathlive-load";
+import { loadMathlive, openFormula } from "./platform/mathlive-load";
 import { keyOf } from "./key-of";
+import { runEditCommand } from "./app/edit-command";
 import { detectSupport } from "./engine/input/support";
 import { createSettingsStore, parseSettings } from "./engine/settings";
 import { measureOrFallback } from "./engine/text-layout";
 import { browserFallbackDeps } from "./platform/host-repli";
 import { createPageCodec } from "./platform/container";
 import { loadFormatsModule } from "./platform/container-load";
-import { convertOffice, launchFiles, linkMedia, loadTauriPorts, officeConverter, onOriginalChanged, onQuitRequested, openOriginal, quitApp, reimportOriginal, relinkMedia, type TauriIpc } from "./platform/host-tauri";
+import { convertOffice, launchFiles, linkMedia, loadTauriPorts, officeConverter, onEditCommand, onOriginalChanged, onQuitRequested, openOriginal, quitApp, reimportOriginal, relinkMedia, type TauriIpc } from "./platform/host-tauri";
 import { prepareHost, startDocument } from "./platform/mount";
 import { browserSystemClipboard, createClipboard, handleCopy } from "./platform/clipboard";
 import { handlePaste } from "./platform/paste";
@@ -468,7 +469,19 @@ async function start(): Promise<void> {
     now: () => new Date().toISOString(),
     newId: () => `t${++tabCount}`,
   });
-  if (ipc !== null) await onQuitRequested(ipc, () => void workspace.quitRequested(() => quitApp(ipc)));
+  // OK75 : Annuler et Rétablir du menu Édition de la coque macOS (champ de saisie, éditeur de formule, sinon document).
+  if (ipc !== null)
+    await Promise.all([
+      onQuitRequested(ipc, () => void workspace.quitRequested(() => quitApp(ipc))),
+      onEditCommand(ipc, (cmd) =>
+        runEditCommand(cmd, {
+          active: document.activeElement,
+          formula: openFormula(),
+          execNative: (c) => void document.execCommand(c),
+          pageKey: (e) => workspace.active().board.engine.key(e),
+        }),
+      ),
+    ]);
 
   // Choix assumé (fiche ENI) : l'espace est pris même quand un bouton de la barre a le focus, donc il n'active plus les
   // boutons ; sans cela, « espace + glisser » casserait après un clic dans la barre. Puis les raccourcis de fichier de
