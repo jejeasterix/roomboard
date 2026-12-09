@@ -612,6 +612,7 @@ function setupLines(pointer: "touch" | "mouse" = "touch") {
   const runs: Command[] = [];
   const edits: string[] = [];
   const texts: string[] = [];
+  const formulas: string[] = [];
   let copie = "";
   vi.spyOn(doc, "bindTarget").mockImplementation((_p, x) => (x < 150 ? HIT_A : x > 350 ? HIT_B : null));
   const ctx: ToolContext = {
@@ -637,11 +638,12 @@ function setupLines(pointer: "touch" | "mouse" = "touch") {
     pointerType: () => pointer,
     editPoints: (id) => { edits.push(id); },
     editText: (id) => { texts.push(id); },
+    editFormula: (id) => { formulas.push(id); },
   };
   const tool = createSelectTool(ctx);
   const add = (shape: "line" | "arrow" | "rect" | "diamond" | "ellipse", x0: number, y0: number, x1: number, y1: number): string =>
     doc.apply({ type: "AddShape", page, shape, x0, y0, x1, y1, style: { color: "#000000", width: 4 }, fill: null }).ids[0] ?? "";
-  return { doc, tool, runs, edits, texts, add, copie: () => copie };
+  return { doc, tool, runs, edits, texts, formulas, add, copie: () => copie };
 }
 
 describe("OG12 : poignées d'extrémité, « + » et double toucher (T8)", () => {
@@ -740,6 +742,36 @@ describe("OG12 : poignées d'extrémité, « + » et double toucher (T8)", () =>
     tool.begin(4, [atT(70, 0, 2200)]);
     tool.close(4, "end");
     expect(edits).toEqual([id]);
+  });
+});
+
+describe("OH46 M4 (#29) : double toucher sur une formule", () => {
+  const formulaAsset = { id: "f".repeat(64), name: "formule.png", mime: "image/png", size: 10 };
+  const photo = { id: "e".repeat(64), name: "photo.png", mime: "image/png", size: 10 };
+  for (const pointer of ["touch", "mouse"] as const) {
+    it(`${pointer} : double appui sur l'image d'une formule : editFormula, aucun déplacement`, () => {
+      const { doc, tool, runs, formulas, texts } = setupLines(pointer);
+      const page = doc.pageIds()[0] ?? "";
+      const id = doc.apply({ type: "AddImage", page, asset: formulaAsset, w: 400, h: 200, matrix: [0.25, 0, 0, 0.25, 100, 200] }).ids[0] ?? "";
+      tool.begin(1, [atT(150, 220, 0)]);
+      tool.close(1, "end");
+      expect(formulas).toEqual([]);
+      tool.begin(2, [atT(152, 221, 200)]);
+      tool.close(2, "end");
+      expect(formulas).toEqual([id]);
+      expect(texts).toEqual([]);
+      expect(runs.filter((r) => r.type === "Transform")).toEqual([]);
+    });
+  }
+  it("double appui sur une image ordinaire : aucun editFormula", () => {
+    const { doc, tool, formulas } = setupLines();
+    const page = doc.pageIds()[0] ?? "";
+    doc.apply({ type: "AddImage", page, asset: photo, w: 400, h: 200, matrix: [0.25, 0, 0, 0.25, 100, 200] });
+    tool.begin(1, [atT(150, 220, 0)]);
+    tool.close(1, "end");
+    tool.begin(2, [atT(152, 221, 200)]);
+    tool.close(2, "end");
+    expect(formulas).toEqual([]);
   });
 });
 

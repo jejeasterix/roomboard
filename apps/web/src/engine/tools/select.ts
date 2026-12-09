@@ -25,6 +25,7 @@ import { AXIS_MESSAGE, AXIS_REACH_PX, AXIS_REACH_TOUCH_PX, axisLinesOf, hasAxisL
 import type { Dir } from "./grid-walk";
 import type { CloseReason } from "../input/gesture";
 import { isDoubleTap, type Tap } from "../input/double-tap";
+import { isFormulaAsset } from "../../formula/formula-file";
 import type { InputSample } from "../input/sampler";
 import { dragCopyOf } from "../../core/look";
 import { BOUND_DRAG_PX, dragLine, linkHandles, linkedCopy, pickHandle, pickLink, pointHandles, worldPoints, type DraggedLine, type PointHit } from "./line-points";
@@ -179,6 +180,13 @@ interface Mirror {
 
 /** OG73 (D23) : lignes candidates lues autour de la sélection, à cette distance (px d'écran). */
 const AXIS_SPAN_PX = 2000;
+
+/** OH46 M4 : image posée par l'outil Formule (asset `formule.png`), hors groupe. */
+function isFormula(view: ElementView | null, doc: ToolContext["doc"]): boolean {
+  if (view?.kind !== "image" || (view.group?.length ?? 0) > 0) return false;
+  const a = doc.asset(view.image.asset);
+  return a !== null && isFormulaAsset(a);
+}
 
 export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: TraceHud, menu?: CellMenu, frameDrop?: FrameDrop): SelectionTool {
   let selection: string[] = [];
@@ -760,6 +768,12 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
         if (id !== null && already && lastTap?.id === id && isDoubleTap(lastTap, cur) && (isNode(view) || view?.kind === "text" || isFrameView(view))) {
           lastTap = null;
           ctx.editText?.(id);
+          return;
+        }
+        // OH46 M4 (#29) : double toucher ou double-clic sur une formule posée : elle se rouvre dans son éditeur.
+        if (id !== null && already && lastTap?.id === id && isDoubleTap(lastTap, cur) && isFormula(view, ctx.doc)) {
+          lastTap = null;
+          ctx.editFormula?.(id);
           return;
         }
         lastTap = id === null ? null : { ...cur, id };

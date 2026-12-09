@@ -63,6 +63,8 @@ export interface ToolContext {
   /** Ouvre le texte de `id` (double toucher ou double-clic de l'outil Sélection) : le texte lui-même (OG90) ou celui
    *  d'une forme (OG33). */
   editText?(id: string): void;
+  /** OH46 M4 (#29) : rouvre la formule `id` (image posée par l'outil Formule) dans son éditeur. */
+  editFormula?(id: string): void;
   /** OG33 : séance de texte de forme fermée. */
   labelDone?(id: string): void;
   /** OG73 : message court pour l'utilisateur (`#etat`), sans écrire ; absent = sans effet. */

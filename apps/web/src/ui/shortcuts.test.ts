@@ -28,7 +28,7 @@ const EXPECT: Readonly<Record<string, readonly [string, string]>> = {
   "grid-toggle": ["grid", "grid-toggle"], grid: ["grid", "grid"], magnet: ["grid", "magnet"],
   ...Object.fromEntries(["select", "rect", "diamond", "ellipse", "arrow", "line", "pen", "text", "eraser", "hand"].flatMap((t) => [[`tool-${t}`, ["tool", t]], ...(t === "hand" ? [] : [[`tool-${t}-num`, ["tool", t]]])])),
   "tool-trace-num": ["tool", "trace"], "tool-polygon": ["tool", "polygon"], "tool-times-table": ["tool", "times-table"],
-  superscript: ["script", "super"], subscript: ["script", "sub"], "math-symbols": ["symbols", "."], calculator: ["calculator", "n"],
+  superscript: ["script", "super"], subscript: ["script", "sub"], "math-symbols": ["symbols", "."], calculator: ["calculator", "n"], "formula-edit": ["enter", "Enter"],
   ruler: ["instrument", "ruler"], "set-square": ["instrument", "set-square"], protractor: ["instrument", "protractor"], compass: ["instrument", "compass"],
   curtain: ["cover", "curtain"], spotlight: ["cover", "spotlight"], magnifier: ["cover", "magnifier"], "recognize-text": ["textKey", "recognize-text"], "source-cover": ["textKey", "source-cover"],
   "cell-place": ["cell", "place"], "cell-unplace": ["cell", "unplace"], "table-fit": ["cell", "fit"], "cell-image": ["cell", "cell-image"],
@@ -158,10 +158,11 @@ describe("shortcuts", () => {
     // OG33 × OG32 lot C : Alt+T / Alt+Maj+T tournent la sélection en outil Sélection et trient le tableau en outil
     // Tableau, case active (`tableKey` passe avant `rotateKey` seulement dans ce cas, engine.ts) : couple écarté aussi.
     // OH12 (#35) : Échap désélectionne hors présentation et quitte la présentation.
+    // OH46 M4 (#29) : Entrée ouvre l'élément choisi : son texte (text-edit) ou sa formule (formula-edit), selon l'élément.
     const byKeys = new Map<string, string[]>();
     for (const s of SHORTCUTS) byKeys.set(String(s.keys), [...(byKeys.get(String(s.keys)) ?? []), s.id]);
     const shared = [...byKeys.values()].filter((ids) => ids.length > 1).map((ids) => [...ids].sort().join(" ↔ "));
-    expect(shared.sort()).toEqual(["back ↔ table-row-down", "escape ↔ present-exit", "front ↔ table-row-up", "rotate-15-ccw ↔ table-sort-desc", "rotate-15-cw ↔ table-sort-asc"]);
+    expect(shared.sort()).toEqual(["back ↔ table-row-down", "escape ↔ present-exit", "formula-edit ↔ text-edit", "front ↔ table-row-up", "rotate-15-ccw ↔ table-sort-desc", "rotate-15-cw ↔ table-sort-asc"]);
   });
   it("OH45 (#31) : table des gestes des instruments : chaque geste a son doigt et sa touche", () => {
     expect(INSTRUMENT_GESTURES.map((g) => g.label)).toEqual(["Poser", "Déplacer", "Tourner", "Rallonger", "Rayon", "Marque", "Tracer", "Bord suivant", "Ranger", "Passer au suivant", "Barre de l'instrument"]);

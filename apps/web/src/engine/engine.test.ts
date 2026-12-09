@@ -6716,3 +6716,61 @@ describe("OK16 · diagramme lié à un tableau (M16, DA-2)", () => {
     expect(() => cell(1, 1, "3")).not.toThrow();
   });
 });
+
+describe("OH46 M4 : outil Formule", () => {
+  const formulaAsset = { id: "f".repeat(64), name: "formule.png", mime: "image/png", size: 10 };
+  function formulaEngine() {
+    const doc = realCore.blank();
+    const asks: unknown[] = [];
+    const tools: ToolFactories = {
+      pen: (ctx) => fakeTool("pen", [], ctx),
+      eraser: (ctx) => fakeTool("eraser", [], ctx),
+      select: (ctx) => createSelectTool(ctx),
+    };
+    const engine = createEngine({ doc, renderer: new FakeRenderer(), frames: new Frames(), tools, formula: (ask) => asks.push(ask) });
+    engine.resize(1280, 720, 1);
+    return { doc, engine, asks, page: engine.state().page };
+  }
+
+  it("un toucher sur la page ouvre l'éditeur au point touché (monde), sans rien écrire", () => {
+    const { engine, asks } = formulaEngine();
+    engine.setTool("formula");
+    expect(engine.state().tool).toBe("formula");
+    const v = engine.state().version;
+    engine.sink.begin(1, "formula", [{ ...sample, x: 400, y: 300 }], "touch");
+    engine.sink.close(1, "end");
+    const [wx, wy] = screenToWorld(engine.camera(), 400, 300);
+    expect(asks).toEqual([{ kind: "new", at: [wx, wy] }]);
+    expect(engine.state().version).toBe(v);
+  });
+
+  it("un glisser n'ouvre rien ; un contact annulé non plus", () => {
+    const { engine, asks } = formulaEngine();
+    engine.setTool("formula");
+    engine.sink.begin(1, "formula", [{ ...sample, x: 400, y: 300 }], "touch");
+    engine.sink.extend(1, [{ ...sample, x: 480, y: 300 }], []);
+    engine.sink.close(1, "end");
+    engine.sink.begin(2, "formula", [{ ...sample, x: 400, y: 300 }], "touch");
+    engine.sink.close(2, "cancel");
+    expect(asks).toEqual([]);
+  });
+
+  it("au clavier : outil Formule, Entrée ouvre l'éditeur au centre de la vue (H15)", () => {
+    const { engine, asks } = formulaEngine();
+    engine.setTool("formula");
+    expect(engine.key(key("Enter"))).toBe(true);
+    const [cx, cy] = screenToWorld(engine.camera(), 640, 360);
+    expect(asks).toEqual([{ kind: "new", at: [cx, cy] }]);
+  });
+
+  it("Entrée sur la formule choisie : elle se rouvre (#29) ; sur une image ordinaire : la touche passe", () => {
+    const { engine, doc, asks, page } = formulaEngine();
+    const f = doc.apply({ type: "AddImage", page, asset: formulaAsset, w: 400, h: 200, matrix: [0.25, 0, 0, 0.25, 100, 100] }).ids[0] ?? "";
+    const photo = doc.apply({ type: "AddImage", page, asset: { ...formulaAsset, id: "e".repeat(64), name: "photo.png" }, w: 40, h: 20, matrix: [1, 0, 0, 1, 500, 100] }).ids[0] ?? "";
+    engine.select([photo]);
+    expect(engine.key(key("Enter"))).toBe(false);
+    engine.select([f]);
+    expect(engine.key(key("Enter"))).toBe(true);
+    expect(asks).toEqual([{ kind: "edit", id: f }]);
+  });
+});

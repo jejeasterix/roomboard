@@ -446,6 +446,28 @@ try {
     verifie("OH46 : le PDF relu contient « H2O »", (relu.texts[0] ?? "").replace(/\s/g, "").includes("H2O"), JSON.stringify(relu.texts));
   }
 
+  // ---- OH46 M4 : formule posée = image `formule.png` qui porte sa source (bloc iTXt), lue par state, exportée en PDF ----
+  {
+    const fo = join(dir, "formule-oh46.roomboard");
+    verifie("OH46 M4 : new formule-oh46.roomboard", cli(["new", fo]).code === 0);
+    const png = solidPng(8, 4, [24, 41, 70]);
+    const body = Buffer.concat([Buffer.from("iTXt"), Buffer.from("roomboard-formule\0\0\0\0\0", "latin1"), Buffer.from(JSON.stringify({ v: 1, source: "\\frac12" }), "utf8")]);
+    const len = Buffer.alloc(4);
+    len.writeUInt32BE(body.length - 4);
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(crc32(body));
+    const ihdrEnd = 8 + 12 + png.readUInt32BE(8);
+    const formulePng = join(dir, "formule.png");
+    writeFileSync(formulePng, Buffer.concat([png.subarray(0, ihdrEnd), len, body, crc, png.subarray(ihdrEnd)]));
+    const im = cli(["import", fo, formulePng]);
+    verifie("OH46 M4 : import formule.png : code 0", im.code === 0, im.brut);
+    const img = etat(fo).pages[0].elements.find((e) => e.kind === "image");
+    verifie("OH46 M4 : state rend `formula` « \\frac12 » sur l'image", img?.formula === "\\frac12", JSON.stringify(img));
+    const pdfFo = join(dir, "formule-oh46.pdf");
+    const exFo = cli(["export", fo, pdfFo]);
+    verifie("OH46 M4 : export en PDF : code 0, stderr vide", exFo.code === 0 && exFo.stderr === "", exFo.brut);
+  }
+
   // ---- cli-partage (cadrage cli-partage, S2, D12) : ouverture par le module partagé, fichiers fabriqués ici ----
   const messageDe = (r) => String(r.err?.error?.message ?? "");
   const abime = join(dir, "abime.iwb");

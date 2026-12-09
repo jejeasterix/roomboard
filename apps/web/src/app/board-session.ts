@@ -6,6 +6,7 @@
  * une fois par l'amorce et vont à la session active : la session ne pose que ses écouteurs de scène. `dispose` rend le
  * contexte WebGL2 (`choice.release()`) : `engine.dispose()` n'arrête que la boucle.
  */
+import { FORMULA_EVENT } from "../formula/kit";
 import { SNAPSHOT_MIME, type Bounds, type Change, type Command, type CoreDocument, type Matrix, type PageLayout, type MediaData, type MediaElement, type Model3dElement } from "../core/api";
 import { createAssetStore, type AssetStore } from "../core/asset-store";
 import { displaySize } from "../core/image-params";
@@ -523,6 +524,8 @@ async function buildBoardSession(
     ...(shared.pageMode === undefined ? {} : { pageMode: shared.pageMode }),
     renderer: choice.renderer,
     ...(shared.openLink === undefined ? {} : { openLink: shared.openLink }),
+    // OH46 M4 : l'outil Formule et la sélection demandent l'éditeur ; l'App l'ouvre (MathLive chargé à ce moment-là).
+    formula: (ask) => stage.dispatchEvent(new CustomEvent(FORMULA_EVENT, { bubbles: true, detail: ask })),
     ...(shared.frameTemplate === undefined ? {} : { frameTemplate: shared.frameTemplate }),
     // OF83 : la page ajustée commence sous les îlots du haut (menu, onglets, barre, profil) et leur rangée contextuelle réservée.
     // T22, OG27 : seuls les îlots de barre réservent le haut ; ni le panneau d'options ni un popover (lien).

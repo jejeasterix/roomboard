@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="fr">
+<head><meta charset="utf-8"><title>Essai MathLive</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 16px; color: #182946; }
+  #ouvrir { min-width: 64px; min-height: 64px; font-size: 20px; }
+  #cadre math-field { font-size: 40px; min-width: 360px; border: 2px solid #6044EB; border-radius: 12px; padding: 8px; }
+  math-field::part(menu-toggle), math-field::part(virtual-keyboard-toggle) { display: none; }
+  body { --keycap-height: 64px; --keycap-max-width: 96px; --keycap-font-size: 24px; }
+  #rendu { display: block; margin-top: 16px; border: 1px dashed #999; }
+</style>
+</head>
+<body>
+<button id="ouvrir" type="button">Ouvrir</button>
+<div id="cadre"></div>
+<img id="rendu" alt="">
+<script type="module" src="./main.js"></script>
+</body>
+</html>

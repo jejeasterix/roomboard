@@ -256,6 +256,8 @@ export const ICONS: Readonly<Record<string, IconNode>> = Object.freeze({
   "protractor": [["path", { d: "M3 17a9 9 0 0 1 18 0Z" }], ["path", { d: "M12 8v3" }], ["path", { d: "m5.6 10.6 2.1 2.1" }], ["path", { d: "m18.4 10.6-2.1 2.1" }]],
   // OH46 (#32) : calculatrice (Lucide 7981a0798a), les `line` en `path`.
   "calculator": [["rect", { width: "16", height: "20", x: "4", y: "2", rx: "2" }], ["path", { d: "M8 6h8" }], ["path", { d: "M16 14v4" }], ["path", { d: "M16 10h.01" }], ["path", { d: "M12 10h.01" }], ["path", { d: "M8 10h.01" }], ["path", { d: "M12 14h.01" }], ["path", { d: "M8 14h.01" }], ["path", { d: "M12 18h.01" }], ["path", { d: "M8 18h.01" }]],
+  // OH46 M4 (Lucide @7981a0798a, lue par gh api) : outil Formule.
+  "radical": [["path", { d: "M3 12h3.28a1 1 0 0 1 .948.684l2.298 7.934a.5.5 0 0 0 .96-.044L13.82 4.771A1 1 0 0 1 14.792 4H21" }]],
   // OH47 (#1) : Lucide 7981a0798a, recopiées telles quelles (`grip` y est nommée `grip-dots` : `grip` est déjà la poignée à six points).
   // OI68 (D18) : tracé Lucide `frame` (quatre lignes), recopié tel quel ; le trait 1,5 vient du rendu.
   // OH16 : tracé Lucide `sticky-note` (commit 7981a0798a), recopié tel quel ; le trait 1,5 vient du rendu.
@@ -333,6 +335,7 @@ export const TOOL_ICONS: Readonly<Record<ToolId, string>> = Object.freeze({
   fill: "fill",
   laser: "wand-sparkles",
   point: "circle-dot", // OG73 (D32)
+  formula: "radical", // OH46 M4
   polygon: "pentagon", // OH47 (#1)
   frame: "frame", // OI68 (D18)
   "sticky-note": "sticky-note", // OH16

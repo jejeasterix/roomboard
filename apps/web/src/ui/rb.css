@@ -855,7 +855,7 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-pdf-dialog button:focus-visible { outline: 2px solid var(--rf-violet-600); outline-offset: 2px; }
 @media (max-width: 560px) { .rb-pdf-dialog .rb-radios[data-look="card"] { grid-template-columns: 1fr; } }
 /* OH12 : outils de classe et Présenter. Planche : îlot blanc rayon 12, filet de la charte, ombre modale, vignettes 120 × 120. */
-.rb-class-tools { position: fixed; top: var(--rb-pop-top, 88px); z-index: 40; display: grid; grid-template-columns: repeat(3, 120px); gap: 8px; box-sizing: content-box; padding: 16px; background: var(--rf-white); border: 1px solid var(--rf-gray-300); border-radius: 12px; box-shadow: var(--rf-shadow-modal); }
+.rb-class-tools { position: fixed; top: var(--rb-pop-top, 88px); z-index: 40; display: grid; grid-template-columns: repeat(3, 120px); gap: 8px; box-sizing: content-box; padding: 16px; max-block-size: calc(100dvh - 34px); overflow-y: auto; background: var(--rf-white); border: 1px solid var(--rf-gray-300); border-radius: 12px; box-shadow: var(--rf-shadow-modal); }
 .rb-class-tool { color: var(--rf-navy-500); inline-size: 120px; block-size: 120px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; box-sizing: border-box; padding: 8px; border: 0; border-radius: 8px; background: transparent; font: inherit; cursor: pointer; touch-action: manipulation; }
 .rb-class-tool:not(:disabled, [aria-pressed="true"]):hover { background: var(--rf-gray-50); }
 .rb-class-tool[aria-pressed="true"] { background: var(--rf-violet-100); color: var(--rf-violet-700); }
@@ -1020,6 +1020,15 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-calculator .rb-calculator-place:not(:disabled):hover { background: var(--rf-violet-700); }
 .rb-calculator .rb-calculator-place:focus-visible { outline: 2px solid var(--rf-navy-500); outline-offset: 2px; }
 .rb-calculator .rb-calculator-place:disabled { background: var(--rf-gray-50); color: var(--rf-gray-500); cursor: default; }
+
+/* OH46 M4 : éditeur de formule (planche M4 de l'étude) : cadre au point touché, case active violette, bouton « Terminé ».
+   Clavier de maths de MathLive (en bas de l'écran) aux couleurs de la charte, touches de 64 px (H16). */
+.rb-formula { position: absolute; z-index: 6; display: flex; align-items: center; gap: 8px; padding: 8px; background: var(--rf-white); border-radius: var(--rf-radius-xl); box-shadow: 0 0 0 2px var(--rf-violet-600), var(--rf-shadow-hover); color: var(--rf-navy-500); }
+.rb-formula-field { min-inline-size: 240px; }
+.rb-formula math-field { display: block; min-block-size: var(--rb-key-l); min-inline-size: 240px; padding: 4px 8px; font-size: 32px; color: var(--rf-navy-500); border: none; outline: none; background: transparent; --primary: var(--rf-violet-600); --selection-background-color: var(--rf-violet-100); --contains-highlight-background-color: var(--rf-violet-100); --caret-color: var(--rf-violet-600); --placeholder-color: var(--rf-violet-600); }
+.rb-formula math-field::part(menu-toggle), .rb-formula math-field::part(virtual-keyboard-toggle) { display: none; }
+.rb-formula-done { min-inline-size: var(--rb-btn-m); min-block-size: var(--rb-btn-m); padding: 0 var(--rb-pad); border: none; border-radius: var(--rf-radius-lg); background: var(--rf-violet-600); color: var(--rf-white); font: inherit; font-weight: 600; }
+body { --keyboard-zindex: 40; --keycap-height: var(--rb-key-l); --keycap-max-width: 96px; --keycap-font-size: 24px; --keycap-small-font-size: 18px; --keyboard-toolbar-font-size: 18px; --keyboard-background: var(--rf-gray-100); --keycap-background: var(--rf-white); --keycap-text: var(--rf-navy-500); --keyboard-toolbar-text-active: var(--rf-violet-600); --keyboard-accent-color: var(--rf-violet-600); --keycap-secondary-background: var(--rf-violet-100); --keycap-secondary-text: var(--rf-violet-700); }
 /* OK16 (M15) : panneau « Courbes », même îlot que la calculatrice ; cibles de 48 px, traits de la charte. */
 .rb-curves { position: absolute; z-index: 5; inset-block-start: 16px; inset-inline-end: 16px; inline-size: 320px; display: flex; flex-direction: column; gap: 8px; padding: 8px; background: var(--rf-white); border-radius: var(--rf-radius-xl); box-shadow: 0 0 0 1px var(--rf-gray-300), var(--rf-shadow-hover); }
 .rb-curves button { border: none; border-radius: var(--rf-radius-lg); background: transparent; color: var(--rf-navy-500); font: inherit; cursor: pointer; }

@@ -172,7 +172,7 @@ const ACTS_IN_ANNOTATION: ReadonlySet<ActionId> = new Set([...ANNOTATION_MAIN_AC
 const PAGE_NAV: ReadonlySet<ActionId> = new Set(["page-prev", "page-next", "page-number"]);
 
 /** OH12 (#15) : outils du tableau seul, jamais proposés à une barre de rôle `annotation` (fenêtre `annotate` sans fabrique laser). */
-const BOARD_ONLY_TOOLS: ReadonlySet<string> = new Set(["laser"]);
+const BOARD_ONLY_TOOLS: ReadonlySet<string> = new Set(["laser", "formula"]); // OH46 M4 : Formule aussi (aucun éditeur en annotation)
 
 type CatalogKind = "annotation" | "shown-in-annotation" | "board";
 /** design-l3 (L3-17) : actions proposées selon la barre (table, ferme le constat `toolbar-profiles.ts:112`). */

@@ -12,6 +12,12 @@ import { stampOf } from "../app/my-backgrounds";
 import type { TouchLog } from "../engine/input/contact-log";
 import { appShortcut, calculatorKey, eraserModeKey, coverKey, gridKey, instrumentKey, photoKey, recordKey, textKey } from "../engine/input/keys";
 import { CalculatorLayer } from "./CalculatorLayer";
+import { FormulaLayer, type FormulaAskView } from "./FormulaLayer";
+import { FORMULA_EVENT, type FormulaKitLoader, type RenderedFormula } from "../formula/kit";
+import { formulaSourceOf } from "../formula/formula-file";
+import { placeFormula } from "../formula/pose";
+import { worldToScreen } from "../engine/camera";
+import type { FormulaAsk } from "../engine/engine";
 import { placeCalculation } from "../calculator/place";
 import type { Calculator } from "../core/calculator";
 import { createInstrumentHost } from "../app/instrument-host";
@@ -166,6 +172,8 @@ export interface AppProps {
   readonly present?: { readonly fullscreen: FullscreenPort; readonly f5: boolean };
   /** OH46 (M3) : calculatrice (lecteur d'expressions du cœur) ; absente (tests anciens) : l'action n'ouvre rien. */
   readonly calculator?: Calculator;
+  /** OH46 M4 : chargeur de MathLive (`platform/mathlive-load.ts`, passé par l'amorce) ; absent : l'outil Formule n'ouvre rien. */
+  readonly formula?: FormulaKitLoader;
   /** OJ61 (O19) : enregistrer le tableau en vidéo ; `probe` dit si le moteur enregistre vraiment (essai d'une fraction de
    *  seconde, au démarrage) ; absent, ou essai refusé : « Enregistrer » ne s'affiche pas. */
   readonly record?: { readonly env: RecordEnv; readonly files: TypedFiles; probe(): Promise<boolean> };
@@ -382,6 +390,8 @@ export function App(props: AppProps): JSX.Element {
   const optionSettings = props.device ?? createDeviceSettings(null);
   // OH45 (DA-6) : instruments d'un onglet, réglages sur le poste ; dernier onglet de la boîte pendant la séance (#25).
   /** OH46 : calculatrice ouverte ; sa place est retenue par onglet (session de tableau) et oubliée à la fermeture (H14). */
+  /** OH46 M4 : éditeur de formule ouvert (demande du moteur, onglet qui l'a faite, place du cadre et source). */
+  const [formulaOpen, setFormulaOpen] = createSignal<{ readonly ask: FormulaAsk; readonly tab: object; readonly view: FormulaAskView } | null>(null);
   // OJ7 : chaque clic sur « Calculatrice » en ouvre une neuve (son état, sa place, sa fermeture), posée à côté des autres fenêtres.
   // OJ7-R2 : `slot` est son rang (le premier libre) : fermer la première ne renumérote pas les autres.
   interface CalcWin { readonly id: number; readonly slot: number; at: Point | null }
@@ -517,6 +527,47 @@ export function App(props: AppProps): JSX.Element {
     tick();
     state();
     return ws.active().board;
+  };
+  // OH46 M4 (#27, #29) : l'outil Formule (toucher la page) ou la sélection (double toucher, Entrée) demandent l'éditeur.
+  // Rouvrir lit la source dans le fichier de l'image (bloc `roomboard-formule`) ; une image sans bloc reste une image.
+  const onFormulaAsk = (e: Event): void => {
+    const ask = (e as CustomEvent<FormulaAsk>).detail;
+    if (props.formula === undefined || annotating() || formulaOpen() !== null) return;
+    const tab = ws.active();
+    const b = tab.board;
+    const m = props.stages.getBoundingClientRect();
+    const s = b.stage.getBoundingClientRect();
+    const toMount = (wx: number, wy: number): { x: number; y: number } => {
+      const [x, y] = worldToScreen(b.engine.camera(), wx, wy);
+      return { x: x + s.left - m.left, y: y + s.top - m.top };
+    };
+    if (ask.kind === "new") {
+      setFormulaOpen({ ask, tab, view: { at: toMount(ask.at[0], ask.at[1]), source: "" } });
+      return;
+    }
+    const el = b.doc.element(ask.id);
+    const blob = el?.kind === "image" ? tab.assets.get(el.image.asset) : undefined;
+    const box = b.doc.bounds([ask.id]);
+    if (blob === undefined || box === null) return;
+    void blob.arrayBuffer().then((buf) => {
+      const source = formulaSourceOf(new Uint8Array(buf));
+      if (source === null || formulaOpen() !== null || ws.active() !== tab) return;
+      setFormulaOpen({ ask, tab, view: { at: toMount((box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2), source } });
+    });
+  };
+  props.stages.addEventListener(FORMULA_EVENT, onFormulaAsk);
+  onCleanup(() => props.stages.removeEventListener(FORMULA_EVENT, onFormulaAsk));
+  /** Fin de l'éditeur : la formule rendue se pose dans l'onglet qui l'a demandée (une étape), le focus revient à la page. */
+  const finishFormula = (rendered: RenderedFormula | null, source: string): void => {
+    const open = formulaOpen();
+    setFormulaOpen(null);
+    focusStage(props.stages);
+    // Rouverte puis fermée sans changement : rien n'est écrit (aucune étape d'annulation).
+    if (open === null || rendered === null || (open.ask.kind === "edit" && source === open.view.source)) return;
+    const tab = ws.active();
+    if (tab !== open.tab) return;
+    const e = tab.board.engine;
+    void placeFormula({ doc: tab.board.doc, page: () => e.state().page, assets: tab.assets, run: (c) => e.run(c), runAll: (c) => e.runAll(c), select: (ids) => e.select(ids) }, rendered, open.ask);
   };
 
   /** Média seul sélectionné de l'onglet actif (C14) ; relu à chaque état du moteur et du changement d'onglet. */
@@ -1532,6 +1583,20 @@ export function App(props: AppProps): JSX.Element {
               obstacles={() => [...islands(), ...popoverRects()]}
               notify={(text) => showToast({ text })}
             />
+          </Show>
+          {/* OH46 M4 : éditeur de formule, calque de .rb-stages ; MathLive chargé à son ouverture seulement. */}
+          <Show when={!annotating() && props.formula !== undefined ? formulaOpen() : null}>
+            {(open) => (
+              <FormulaLayer
+                load={props.formula!}
+                mount={props.stages}
+                ask={open().view}
+                size={board().engine.textStyle().size}
+                color={board().engine.textStyle().color}
+                finish={(r, source) => finishFormula(r, source)}
+                notify={(text) => showToast({ text })}
+              />
+            )}
           </Show>
           {/* OH46 (M3, DA-5) : calculatrice, calque de .rb-stages ; pose un texte ordinaire sur la page ; aucune en annotation. */}
           <Show when={!annotating() && props.calculator !== undefined}>

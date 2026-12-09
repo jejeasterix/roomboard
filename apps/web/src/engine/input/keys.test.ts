@@ -20,6 +20,13 @@ describe("keyAction (D11)", () => {
   it("Cmd+Z annule (macOS)", () => {
     expect(keyAction(k("z", { metaKey: true }))).toBe("undo");
   });
+  it("OK71 : dans le champ de formule (MathLive), Ctrl+Z et Cmd+Z restent au champ, la page n'annule rien ; F5 et Entrée n'y changent pas", () => {
+    expect(inEditable({ tagName: "MATH-FIELD" })).toBe(false);
+    expect(keyAction(k("z", { ctrlKey: true, target: { tagName: "MATH-FIELD" } }))).toBeNull();
+    expect(keyAction(k("z", { metaKey: true, target: { tagName: "MATH-FIELD" } }))).toBeNull();
+    expect(keyAction(k("Z", { metaKey: true, shiftKey: true, target: { tagName: "MATH-FIELD" } }))).toBeNull();
+    expect(keyAction(k("z", { metaKey: true, target: { tagName: "DIV" } }))).toBe("undo");
+  });
   it("Ctrl+Y rétablit", () => {
     expect(keyAction(k("y", { ctrlKey: true }))).toBe("redo");
   });
