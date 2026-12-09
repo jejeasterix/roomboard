@@ -131,25 +131,69 @@ async function fontsDrawn(img: HTMLImageElement, w: number, h: number, count: nu
  *  et `click` de `detail` 1, comme un clic de souris. Chromium et les outils de gestes envoient un `click` seul (`detail` 0).
  *  On rejoue le couple de pointeur sur la touche quand MathLive n'a vu aucun `pointerdown` avant le `click` ; un vrai clic
  *  n'est pas rejoué (OK70, OK75). */
+/** Touche du clavier de maths sous `target` (avec les onglets si `tabs`), sinon null. */
+const keyOf = (target: EventTarget | null, tabs: boolean): Element | null =>
+  target instanceof Element ? target.closest(`.ML__keyboard :is(${KEYS}${tabs ? ", .layer-switch" : ""})`) : null;
 let realPointerDown = false;
-/** `pointerdown` principal (bouton 0) que MathLive a reçu ; le couple rejoué par `pressWithoutPointer` est retiré après coup.
- *  Un clic droit ou un pointeur annulé ne produit aucun `click` : ils ne lèvent rien, ou rabaissent l'état. */
+/** Couple de pointeur rejoué par `pressWithoutPointer` en cours : il ne compte pas comme un pointeur de l'utilisateur. */
+let replaying = false;
+/** `pointerdown` principal (bouton 0) que MathLive a reçu. Un clic droit ou un pointeur annulé ne produit aucun `click` :
+ *  ils ne lèvent rien, ou rabaissent l'état. */
 const notePointer = (e: PointerEvent): void => {
+  if (replaying) return;
   realPointerDown = e.isPrimary && e.button === 0 && e.type === "pointerdown";
+  // OK77 : champ débranché du clavier de maths (focus repris il y a moins de 60 ms) : MathLive perdrait la touche. Il ne voit
+  // pas ce pointerdown ; le `click` qui suit la rejoue au rebranchement (`whenConnected`).
+  if (realPointerDown && current !== null && connected(current) === false && keyOf(e.target, false) !== null) {
+    e.preventDefault(); // comme MathLive : le focus reste au champ
+    e.stopImmediatePropagation();
+    realPointerDown = false;
+  }
 };
 function pressWithoutPointer(e: MouseEvent): void {
   // `detail` 0 : jamais un vrai clic ; sinon un vrai clic (souris, ou AXPress de WebKit depuis octobre 2026) suit un pointerdown.
   const real = e.detail !== 0 && realPointerDown;
   realPointerDown = false; // un seul clic suit un pointeur
-  const key = !real && e.target instanceof Element ? e.target.closest(`.ML__keyboard :is(${KEYS}, .layer-switch)`) : null;
+  const key = real ? null : keyOf(e.target, true);
   if (key === null) return;
-  for (const type of ["pointerdown", "pointerup"]) key.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, isPrimary: true, button: 0, pointerType: "mouse" }));
-  realPointerDown = false; // le couple rejoué ne compte pas pour le clic suivant
+  whenConnected(() => {
+    replaying = true;
+    for (const type of ["pointerdown", "pointerup"]) key.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, isPrimary: true, button: 0, pointerType: "mouse" }));
+    replaying = false;
+  });
 }
 
-/** OK75 : champ de l'éditeur de formule ouvert (un seul à la fois), pour Annuler et Rétablir du menu de la coque. */
-let current: { executeCommand(cmd: "undo" | "redo"): boolean } | null = null;
-export const openFormula = (): typeof current => current;
+/** OK75 : champ de l'éditeur de formule ouvert (un seul à la fois), pour Annuler et Rétablir du menu de la coque et pour
+ *  l'attente de son rebranchement au clavier de maths. */
+type OpenField = HTMLElement & { executeCommand(cmd: "undo" | "redo"): boolean };
+let current: OpenField | null = null;
+export const openFormula = (): OpenField | null => current;
+
+/** OK77 : AXPress (coque macOS) fait perdre puis reprendre le focus au champ 1 à 2 ms avant le `click`. MathLive ne
+ *  rebranche le champ au clavier de maths que 60 ms après un focus (`onFocus`, `setTimeout(60)`, `connectToVirtualKeyboard`) :
+ *  une touche rejouée avant part sans auditeur. Aucun événement ne dit le rebranchement : on lit l'état de MathLive 0.111.4
+ *  (`Mathfield.connectedToVirtualKeyboard`), et l'on rejoue dès qu'il est vrai. État illisible (autre version) ou jamais
+ *  vrai : repli, rejeu au bout de `CONNECT_WAIT_MS`. */
+const CONNECT_WAIT_MS = 200;
+const CONNECT_POLL_MS = 5;
+const connected = (mf: OpenField): boolean | undefined =>
+  (mf as unknown as { _mathfield?: { connectedToVirtualKeyboard?: boolean } })._mathfield?.connectedToVirtualKeyboard;
+/** Rejeux en attente, dans l'ordre des clics : une seule attente les sert tous. */
+const waiting: (() => void)[] = [];
+let waitUntil = 0;
+const ready = (): boolean => current === null || connected(current) === true;
+function whenConnected(run: () => void): void {
+  if (waiting.length === 0 && ready()) return run();
+  if (waiting.length === 0) {
+    waitUntil = performance.now() + CONNECT_WAIT_MS;
+    setTimeout(drain, CONNECT_POLL_MS);
+  }
+  waiting.push(run);
+}
+function drain(): void {
+  if (ready() || performance.now() >= waitUntil) for (const run of waiting.splice(0)) run();
+  else setTimeout(drain, CONNECT_POLL_MS);
+}
 
 let pending: Promise<FormulaKit> | null = null;
 
@@ -193,14 +237,6 @@ async function open(): Promise<FormulaKit> {
       }
     };
     mf.addEventListener("keydown", noSource, { capture: true });
-    // OK75 : fenêtre inactive (outil d'accessibilité au premier plan) : WebKit envoie `blur`, sans élément suivant, à l'élément
-    // qui a le focus, le document ayant déjà perdu le focus (`FocusController::setActivityState`). MathLive se déconnecterait
-    // du clavier de maths : une touche pressée par AXPress dans cette fenêtre se perdait. Le champ garde le focus du document :
-    // il reste connecté. Un focus qui passe à un autre élément (`relatedTarget`) reste à MathLive.
-    const keepOnWindowBlur = (e: FocusEvent): void => {
-      if (!document.hasFocus() && e.relatedTarget === null && e.composedPath().includes(mf)) e.stopImmediatePropagation();
-    };
-    window.addEventListener("blur", keepOnWindowBlur, true);
     const listeners = new Set<() => void>();
     const changed = (): void => {
       for (const cb of listeners) cb();
@@ -233,7 +269,6 @@ async function open(): Promise<FormulaKit> {
         realPointerDown = false;
         document.removeEventListener("click", pressWithoutPointer, true);
         mf.removeEventListener("keydown", noSource, { capture: true });
-        window.removeEventListener("blur", keepOnWindowBlur, true);
         keyboard.hide({ animate: false });
         if (current === mf) current = null;
         mf.remove();

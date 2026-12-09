@@ -113,27 +113,23 @@ try {
     // cible = l'élément touché au centre de la touche s'il est dans la touche, sinon la touche ; `focus()` si elle est
     // focalisable (`HTMLElement::accessKeyAction`) ; puis, jusqu'à octobre 2026, mousedown, mouseup, click (`detail` 0, pointerId
     // -1, pointerType "") ; depuis, pointerdown, mousedown, pointerup, mouseup, click (`detail` 1, souris ; annuler pointerdown
-    // retire mousedown et mouseup). Fenêtre inactive : WebKit envoie d'abord blur et focusout à l'élément qui a le focus, le
-    // document ayant perdu le focus (`FocusController::setActivityState`) : l'outil de gestes presse sans activer la fenêtre.
-    const press = (name, { webkit = "avant", inactive = false } = {}) => page.evaluate(({ n, webkit, inactive }) => {
+    // retire mousedown et mouseup). OK77, coque macOS réelle : AXPress fait perdre puis reprendre le focus au champ 1 à 2 ms
+    // avant le `click` ; MathLive ne rebranche le champ au clavier de maths que 60 ms après ce focus.
+    const press = (name, { webkit = "avant", refocus = false } = {}) => page.evaluate(async ({ n, webkit, refocus }) => {
       const el = [...document.querySelectorAll(".ML__keyboard .MLK__layer.is-visible [role=button]")].find((e) => e.getAttribute("aria-label") === n);
       if (!el) throw new Error(`touche ${n} absente`);
-      if (inactive) {
-        let f = document.activeElement;
-        while (f?.shadowRoot?.activeElement) f = f.shadowRoot.activeElement;
-        const own = Object.getOwnPropertyDescriptor(document, "hasFocus");
-        document.hasFocus = () => false;
-        try {
-          f.dispatchEvent(new FocusEvent("blur", { composed: true }));
-          f.dispatchEvent(new FocusEvent("focusout", { bubbles: true, composed: true }));
-        } finally {
-          if (own) Object.defineProperty(document, "hasFocus", own); else delete document.hasFocus;
-        }
+      if (refocus) {
+        // L'élément qui a le focus est la zone de saisie cachée de MathLive (racine fantôme du champ).
+        const sink = document.querySelector("[data-formula] math-field").shadowRoot.querySelector(".ML__keyboard-sink");
+        sink.blur();
+        sink.focus();
+        await new Promise((ok) => setTimeout(ok, 1));
       }
       const r = el.getBoundingClientRect();
       const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
       const target = hit && el.contains(hit) ? hit : el;
-      if (target.hasAttribute("tabindex")) target.focus();
+      // Au Mac, ce focus() est ce qui fait perdre puis reprendre le focus au champ (variante `refocus`, jouée plus haut).
+      if (!refocus && target.hasAttribute("tabindex")) target.focus();
       const o = { bubbles: true, cancelable: true, composed: true, button: 0 };
       if (webkit === "avant") {
         for (const type of ["mousedown", "mouseup"]) target.dispatchEvent(new MouseEvent(type, { ...o, detail: 0 }));
@@ -147,18 +143,20 @@ try {
         if (!down.defaultPrevented) target.dispatchEvent(new MouseEvent("mouseup", { ...o, detail: 1 }));
         target.dispatchEvent(new PointerEvent("click", p));
       }
-    }, { n: name, webkit, inactive });
+    }, { n: name, webkit, refocus });
     for (const webkit of ["avant", "après"]) {
-      for (const inactive of [false, true]) {
+      for (const refocus of [false, true]) {
         await clearField(page);
         await page.evaluate(() => document.querySelector("[data-formula] math-field").focus());
         await page.waitForTimeout(150); // MathLive se connecte au clavier 60 ms après le focus
         await tab(page, "Nombres").click();
-        await press("un", { webkit, inactive });
+        await press("un", { webkit, refocus });
+        await page.waitForTimeout(250); // rejeu au rebranchement du champ (60 ms après le focus)
         await tab(page, "Fractions et racines").click();
-        await press("fraction", { webkit, inactive });
+        await press("fraction", { webkit, refocus });
+        await page.waitForTimeout(250);
         const v = await fieldValue(page);
-        check(/^\\frac\{1\}/.test(v ?? ""), `AXPress de WebKit (${webkit} octobre 2026${inactive ? ", fenêtre inactive" : ""}) : « un » puis « fraction » posés une fois chacun (${v})`);
+        check(/^\\frac\{1\}\{\\placeholder\{\}\}$/.test(v ?? ""), `AXPress de WebKit (${webkit} octobre 2026${refocus ? ", focus perdu puis repris 1 ms avant" : ""}) : « un » puis « fraction » posés une fois chacun (${v})`);
       }
     }
     // Un clic droit ne produit aucun click et ne doit pas faire sauter l'activation d'accessibilité suivante.
