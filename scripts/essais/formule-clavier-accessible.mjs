@@ -5,7 +5,7 @@
 // pose au clavier de maths puis au clavier physique, la formule se rend en image ; le champ accepte le texte tapé et Entrée.
 // `--captures <dossier>` : capture 2x du clavier et arbre d'accessibilité (`formule-clavier-accessible.*`).
 // Code de sortie : 0 réussi, 1 échec, 2 outil absent.
-// Usage : node scripts/essais/formule-clavier-accessible.mjs [--dist <build>] [--captures <dossier>]
+// Usage : node scripts/essais/formule-clavier-accessible.mjs [--dist <build>] [--captures <dossier>] [--navigateur chromium|webkit]
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Echec, coqueCsp, frames, loadPlaywright, serve } from "./commun.mjs";
@@ -15,12 +15,15 @@ const argv = process.argv.slice(2);
 const flag = (name) => { const i = argv.indexOf(name); return i < 0 ? undefined : argv[i + 1]; };
 const dist = flag("--dist");
 const captures = flag("--captures");
+// OK70 : `--navigateur webkit` rejoue l'essai sous WebKit (la coque macOS) ; Chromium par défaut.
+const engine = flag("--navigateur") ?? "chromium";
+if (!["chromium", "webkit"].includes(engine)) { console.error(`navigateur inconnu : ${engine}`); process.exit(2); }
 const pw = await loadPlaywright();
 if (!pw) { console.error("Playwright absent (cache npx)"); process.exit(2); }
 if (captures) mkdirSync(captures, { recursive: true });
 const server = await serve({ headers: { "content-security-policy": coqueCsp() }, ...(dist ? { dist } : {}) });
 const base = `http://127.0.0.1:${server.address().port}`;
-const browser = await pw.chromium.launch({ args: ["--no-sandbox", "--disable-lcd-text", "--force-color-profile=srgb"] });
+const browser = await pw[engine].launch(engine === "chromium" ? { args: ["--no-sandbox", "--disable-lcd-text", "--force-color-profile=srgb"] } : {});
 let failed = false;
 const check = (cond, msg) => { if (!cond) throw new Echec(`échec — ${msg}`); console.log(`ok — ${msg}`); };
 
@@ -105,6 +108,34 @@ try {
     const v1b = await fieldValue(page);
     check(v1b !== v1, `click sans pointeur : un onglet change, la touche pose son texte (${v1b})`);
 
+    // 2 ter. OK70 : l'activation d'accessibilité de WebKit (macOS, AXPress) envoie mousedown, mouseup, puis click (detail 1), sans
+    // aucun événement de pointeur. La touche « un » (onglet Nombres) puis « fraction » (onglet Fractions et racines) se posent quand même.
+    await page.evaluate(() => document.querySelector("[data-formula] math-field").setValue(""));
+    const press = (name) => page.evaluate((n) => {
+      const el = [...document.querySelectorAll(".ML__keyboard .MLK__layer.is-visible [role=button]")].find((e) => e.getAttribute("aria-label") === n);
+      if (!el) throw new Error(`touche ${n} absente`);
+      for (const type of ["mousedown", "mouseup", "click"]) el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, composed: true, button: 0, detail: 1 }));
+    }, name);
+    await tab(page, "Nombres").click();
+    await press("un");
+    await tab(page, "Fractions et racines").click();
+    await press("fraction");
+    const v2b = await fieldValue(page);
+    check(/^\\frac\{1\}/.test(v2b ?? ""), `souris simulée sans pointeur (AXPress de WebKit) : « un » puis « fraction » posés (${v2b})`);
+    // Un clic droit ne produit aucun click et ne doit pas faire sauter l'activation d'accessibilité suivante.
+    await page.evaluate(() => document.querySelector("[data-formula] math-field").setValue(""));
+    await tab(page, "Nombres").click();
+    await key(page, "un").click({ button: "right" });
+    await press("un");
+    const v2d = await fieldValue(page);
+    check(v2d === "1", `clic droit puis activation sans pointeur : « un » posé (${v2d})`);
+    // Un vrai clic de souris ne pose qu'une fois la touche (le pointeur réel n'est pas rejoué).
+    await page.evaluate(() => document.querySelector("[data-formula] math-field").setValue(""));
+    await tab(page, "Nombres").click();
+    await key(page, "un").click();
+    const v2c = await fieldValue(page);
+    check(v2c === "1", `vrai clic : « un » posé une seule fois (${v2c})`);
+
     // 3. Même formule au clavier physique : texte tapé, puis Entrée (l'éditeur reste ouvert), puis Échap pour la poser.
     await page.evaluate(() => document.querySelector("[data-formula] math-field").setValue(""));
     await page.locator("[data-formula] math-field").focus();
@@ -117,6 +148,18 @@ try {
     console.log(`lu — éditeur_ouvert_après_Entrée=${open}`);
     const v3 = await fieldValue(page);
     check(open === 1 && NE.test(v3 ?? ""), `clavier physique : Entrée laisse l'éditeur ouvert avec sa formule (${v3})`);
+
+    // 3 bis. OK71 : Ctrl+Z (Cmd+Z sous macOS) dans l'éditeur annule la dernière saisie du champ, sans boîte ni undo de la page.
+    // Preuve côté page (⌘Z lu comme « annuler » de l'application) : keys.test.ts ; ici, le geste réel dans le navigateur.
+    const mod = process.platform === "darwin" ? "Meta" : "Control"; // MathLive ne lie Ctrl+Z que hors macOS
+    await page.keyboard.press(`${mod}+z`);
+    const v4 = await fieldValue(page);
+    console.log(`lu — après_Ctrl+Z=${v4} boîtes=${JSON.stringify(s.dialogs)}`);
+    check(s.dialogs.length === 0, `Ctrl+Z dans l'éditeur : aucune boîte (${s.dialogs.join(" | ")})`);
+    check(v4 !== v3 && (v4 ?? "").length < (v3 ?? "").length, `Ctrl+Z dans l'éditeur : la dernière saisie est annulée (${v3} → ${v4})`);
+    check((await page.locator("[data-formula]").count()) === 1, "Ctrl+Z dans l'éditeur : l'éditeur reste ouvert");
+    await page.keyboard.press(`${mod}+Shift+z`);
+    check(await fieldValue(page) === v3, "Ctrl+Maj+Z dans l'éditeur : la saisie revient");
 
     // 4. Rendu : la formule posée est une image avec encre.
     await close(page);
