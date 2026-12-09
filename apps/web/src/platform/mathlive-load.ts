@@ -125,24 +125,31 @@ async function fontsDrawn(img: HTMLImageElement, w: number, h: number, count: nu
   }
 }
 
-/** MathLive n'active une touche que par `pointerdown` puis `pointerup`. Une activation d'accessibilité (outil de gestes,
- *  lecteur d'écran, AXPress de WebKit sous macOS) n'envoie aucun événement de pointeur : un `click` seul (`detail` 0 sous
- *  Chromium) ou précédé de `mousedown` et `mouseup` (`detail` 1 sous WebKit). On rejoue alors le couple de pointeur sur la
- *  touche. Un vrai clic (pointeur vu juste avant) n'est pas rejoué : OK70. */
+/** MathLive n'active une touche que par `pointerdown` puis `pointerup`. L'activation d'accessibilité de WebKit (AXPress sous
+ *  macOS, `AccessibilityObject::press` puis `simulateClick` de WebCore) envoie, jusqu'à octobre 2026, `mousedown`, `mouseup`
+ *  puis `click` de `detail` 0, sans pointeur ; depuis (WebKit 143198e9d6), `pointerdown`, `mousedown`, `pointerup`, `mouseup`
+ *  et `click` de `detail` 1, comme un clic de souris. Chromium et les outils de gestes envoient un `click` seul (`detail` 0).
+ *  On rejoue le couple de pointeur sur la touche quand MathLive n'a vu aucun `pointerdown` avant le `click` ; un vrai clic
+ *  n'est pas rejoué (OK70, OK75). */
 let realPointerDown = false;
-/** `pointerdown` principal de l'utilisateur (`isTrusted`, bouton 0) : celui que rejoue `pressWithoutPointer` ne compte pas.
+/** `pointerdown` principal (bouton 0) que MathLive a reçu ; le couple rejoué par `pressWithoutPointer` est retiré après coup.
  *  Un clic droit ou un pointeur annulé ne produit aucun `click` : ils ne lèvent rien, ou rabaissent l'état. */
 const notePointer = (e: PointerEvent): void => {
-  realPointerDown = e.isTrusted && e.isPrimary && e.button === 0 && e.type === "pointerdown";
+  realPointerDown = e.isPrimary && e.button === 0 && e.type === "pointerdown";
 };
 function pressWithoutPointer(e: MouseEvent): void {
-  // `detail` 0 : jamais un vrai clic (Chromium) ; sinon (WebKit, AXPress, `detail` 1) un vrai clic suit un vrai pointeur.
+  // `detail` 0 : jamais un vrai clic ; sinon un vrai clic (souris, ou AXPress de WebKit depuis octobre 2026) suit un pointerdown.
   const real = e.detail !== 0 && realPointerDown;
   realPointerDown = false; // un seul clic suit un pointeur
   const key = !real && e.target instanceof Element ? e.target.closest(`.ML__keyboard :is(${KEYS}, .layer-switch)`) : null;
   if (key === null) return;
   for (const type of ["pointerdown", "pointerup"]) key.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, isPrimary: true, button: 0, pointerType: "mouse" }));
+  realPointerDown = false; // le couple rejoué ne compte pas pour le clic suivant
 }
+
+/** OK75 : champ de l'éditeur de formule ouvert (un seul à la fois), pour Annuler et Rétablir du menu de la coque. */
+let current: { executeCommand(cmd: "undo" | "redo"): boolean } | null = null;
+export const openFormula = (): typeof current => current;
 
 let pending: Promise<FormulaKit> | null = null;
 
@@ -171,6 +178,7 @@ async function open(): Promise<FormulaKit> {
     mf.mathVirtualKeyboardPolicy = "manual";
     mf.setAttribute("aria-label", "Formule");
     host.append(mf);
+    current = mf;
     // Options lues par le champ monté (« Mathfield not mounted » sinon, essai M4-T0) : ni menu, ni mode source.
     mf.menuItems = [];
     mf.popoverPolicy = "off";
@@ -185,6 +193,14 @@ async function open(): Promise<FormulaKit> {
       }
     };
     mf.addEventListener("keydown", noSource, { capture: true });
+    // OK75 : fenêtre inactive (outil d'accessibilité au premier plan) : WebKit envoie `blur`, sans élément suivant, à l'élément
+    // qui a le focus, le document ayant déjà perdu le focus (`FocusController::setActivityState`). MathLive se déconnecterait
+    // du clavier de maths : une touche pressée par AXPress dans cette fenêtre se perdait. Le champ garde le focus du document :
+    // il reste connecté. Un focus qui passe à un autre élément (`relatedTarget`) reste à MathLive.
+    const keepOnWindowBlur = (e: FocusEvent): void => {
+      if (!document.hasFocus() && e.relatedTarget === null && e.composedPath().includes(mf)) e.stopImmediatePropagation();
+    };
+    window.addEventListener("blur", keepOnWindowBlur, true);
     const listeners = new Set<() => void>();
     const changed = (): void => {
       for (const cb of listeners) cb();
@@ -217,7 +233,9 @@ async function open(): Promise<FormulaKit> {
         realPointerDown = false;
         document.removeEventListener("click", pressWithoutPointer, true);
         mf.removeEventListener("keydown", noSource, { capture: true });
+        window.removeEventListener("blur", keepOnWindowBlur, true);
         keyboard.hide({ animate: false });
+        if (current === mf) current = null;
         mf.remove();
       },
     };
