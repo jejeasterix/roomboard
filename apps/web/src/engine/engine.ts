@@ -3008,7 +3008,6 @@ export function createEngine(deps: EngineDeps): Engine {
         // OH46 M4 (#29) : Entrée sur la formule choisie la rouvre, l'équivalent clavier du double toucher.
         if (sel.length === 1 && deps.formula !== undefined && isFormulaImage(sel[0]!)) {
           deps.formula({ kind: "edit", id: sel[0]! });
-
           return true;
         }
         // OH48 (#15, DA-4) : Entrée sur un tableau seul choisi : outil Tableau, première case ombrée active, saisie fermée.

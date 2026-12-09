@@ -49,7 +49,7 @@ export function ClassToolsSheet(props: ClassToolsSheetProps): JSX.Element {
     const a = props.anchor();
     const pos = a !== null
       ? placeMenu(a.getBoundingClientRect(), { width: r.width, height: r.height }, { width: win.innerWidth, height: win.innerHeight })
-      : { left: Math.round(Math.max(0, (win.innerWidth - r.width) / 2)), top: -1 };
+      : { left: Math.round(Math.max(0, (win.innerWidth - r.width) / 2)), top: Math.max(0, Math.min(88, win.innerHeight - r.height)) }; // sans bouton : sous la barre (88 px), remontée si la planche ne tient pas dessous
     root!.style.left = `${pos.left}px`;
     if (pos.top >= 0) root!.style.top = `${pos.top}px`;
   };
