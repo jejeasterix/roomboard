@@ -11,6 +11,7 @@ import { ENGINE_KEYS } from "../app/table-picker";
 import { ALL_THEMES, ALL_THEMES_LABEL, DEFAULT_SECTION, SECTIONS, type PackBackground, type SectionId } from "../backgrounds/catalog";
 import type { BackgroundSearch, SearchDoc } from "../backgrounds/search";
 import { Icon } from "./IconButton";
+import { inertBehind } from "./modal-inert";
 import { RadioChoices } from "./RadioChoices";
 import "./backgrounds.css";
 
@@ -110,7 +111,10 @@ export function BackgroundsDialog(props: BackgroundsDialogProps): JSX.Element {
     return s === undefined || s.themes.length === 0 ? [] : [{ value: ALL_THEMES, label: ALL_THEMES_LABEL }, ...s.themes.map((t) => ({ value: t.id, label: t.label }))];
   });
   createEffect(on(shown, () => setFocus(0), { defer: true }));
-  onMount(() => queueMicrotask(() => searchField?.focus()));
+  onMount(() => {
+    if (dialog !== undefined) onCleanup(inertBehind(dialog));
+    queueMicrotask(() => searchField?.focus());
+  });
 
   const choose = (c: BackgroundCard, everyPage: boolean): void => {
     if (applied) return; // un double toucher n'applique qu'une fois (une étape, D38)
