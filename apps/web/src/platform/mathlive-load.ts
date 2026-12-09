@@ -126,9 +126,20 @@ async function fontsDrawn(img: HTMLImageElement, w: number, h: number, count: nu
 }
 
 /** MathLive n'active une touche que par `pointerdown` puis `pointerup`. Une activation d'accessibilité (outil de gestes,
- *  lecteur d'écran) n'envoie qu'un `click` sans pointeur (`detail` 0) : on rejoue alors le couple de pointeur sur la touche. */
+ *  lecteur d'écran, AXPress de WebKit sous macOS) n'envoie aucun événement de pointeur : un `click` seul (`detail` 0 sous
+ *  Chromium) ou précédé de `mousedown` et `mouseup` (`detail` 1 sous WebKit). On rejoue alors le couple de pointeur sur la
+ *  touche. Un vrai clic (pointeur vu juste avant) n'est pas rejoué : OK70. */
+let realPointerDown = false;
+/** `pointerdown` principal de l'utilisateur (`isTrusted`, bouton 0) : celui que rejoue `pressWithoutPointer` ne compte pas.
+ *  Un clic droit ou un pointeur annulé ne produit aucun `click` : ils ne lèvent rien, ou rabaissent l'état. */
+const notePointer = (e: PointerEvent): void => {
+  realPointerDown = e.isTrusted && e.isPrimary && e.button === 0 && e.type === "pointerdown";
+};
 function pressWithoutPointer(e: MouseEvent): void {
-  const key = e.detail === 0 && e.target instanceof Element ? e.target.closest(`.ML__keyboard :is(${KEYS}, .layer-switch)`) : null;
+  // `detail` 0 : jamais un vrai clic (Chromium) ; sinon (WebKit, AXPress, `detail` 1) un vrai clic suit un vrai pointeur.
+  const real = e.detail !== 0 && realPointerDown;
+  realPointerDown = false; // un seul clic suit un pointeur
+  const key = !real && e.target instanceof Element ? e.target.closest(`.ML__keyboard :is(${KEYS}, .layer-switch)`) : null;
   if (key === null) return;
   for (const type of ["pointerdown", "pointerup"]) key.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, isPrimary: true, button: 0, pointerType: "mouse" }));
 }
@@ -183,6 +194,8 @@ async function open(): Promise<FormulaKit> {
     // MathLive monte le clavier dans le corps de la page, au premier affichage (puis à chaque changement de dispositions).
     const named = new MutationObserver(() => nameKeyboard(document.body));
     named.observe(document.body, { childList: true });
+    document.addEventListener("pointerdown", notePointer, true);
+    document.addEventListener("pointercancel", notePointer, true);
     document.addEventListener("click", pressWithoutPointer, true);
     return {
       value: () => mf.getValue("latex"),
@@ -199,6 +212,9 @@ async function open(): Promise<FormulaKit> {
         keyboard.removeEventListener("virtual-keyboard-toggle", changed);
         listeners.clear();
         named.disconnect();
+        document.removeEventListener("pointerdown", notePointer, true);
+        document.removeEventListener("pointercancel", notePointer, true);
+        realPointerDown = false;
         document.removeEventListener("click", pressWithoutPointer, true);
         mf.removeEventListener("keydown", noSource, { capture: true });
         keyboard.hide({ animate: false });
