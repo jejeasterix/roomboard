@@ -37,6 +37,7 @@ const TABS = {
 const key = (page, name) => page.locator(".ML__keyboard").getByRole("button", { name, exact: true });
 const tab = (page, name) => page.locator(".ML__keyboard").getByRole("tab", { name, exact: true });
 const fieldValue = (page) => page.evaluate(() => document.querySelector("[data-formula] math-field")?.getValue("latex") ?? null);
+const clearField = (page) => page.evaluate(() => document.querySelector("[data-formula] math-field").setValue(""));
 const NE = /^x\\ne\s*2$/;
 
 async function openEditor(page) {
@@ -108,36 +109,72 @@ try {
     const v1b = await fieldValue(page);
     check(v1b !== v1, `click sans pointeur : un onglet change, la touche pose son texte (${v1b})`);
 
-    // 2 ter. OK70 : l'activation d'accessibilité de WebKit (macOS, AXPress) envoie mousedown, mouseup, puis click (detail 1), sans
-    // aucun événement de pointeur. La touche « un » (onglet Nombres) puis « fraction » (onglet Fractions et racines) se posent quand même.
-    await page.evaluate(() => document.querySelector("[data-formula] math-field").setValue(""));
-    const press = (name) => page.evaluate((n) => {
+    // 2 ter. OK70, OK75 : AXPress de WebKit sous macOS, d'après sa source (`AccessibilityObject::press`, `simulateClick`) :
+    // cible = l'élément touché au centre de la touche s'il est dans la touche, sinon la touche ; `focus()` si elle est
+    // focalisable (`HTMLElement::accessKeyAction`) ; puis, jusqu'à octobre 2026, mousedown, mouseup, click (`detail` 0, pointerId
+    // -1, pointerType "") ; depuis, pointerdown, mousedown, pointerup, mouseup, click (`detail` 1, souris ; annuler pointerdown
+    // retire mousedown et mouseup). OK77, coque macOS réelle : AXPress fait perdre puis reprendre le focus au champ 1 à 2 ms
+    // avant le `click` ; MathLive ne rebranche le champ au clavier de maths que 60 ms après ce focus.
+    const press = (name, { webkit = "avant", refocus = false } = {}) => page.evaluate(async ({ n, webkit, refocus }) => {
       const el = [...document.querySelectorAll(".ML__keyboard .MLK__layer.is-visible [role=button]")].find((e) => e.getAttribute("aria-label") === n);
       if (!el) throw new Error(`touche ${n} absente`);
-      for (const type of ["mousedown", "mouseup", "click"]) el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, composed: true, button: 0, detail: 1 }));
-    }, name);
-    await tab(page, "Nombres").click();
-    await press("un");
-    await tab(page, "Fractions et racines").click();
-    await press("fraction");
-    const v2b = await fieldValue(page);
-    check(/^\\frac\{1\}/.test(v2b ?? ""), `souris simulée sans pointeur (AXPress de WebKit) : « un » puis « fraction » posés (${v2b})`);
+      if (refocus) {
+        // L'élément qui a le focus est la zone de saisie cachée de MathLive (racine fantôme du champ).
+        const sink = document.querySelector("[data-formula] math-field").shadowRoot.querySelector(".ML__keyboard-sink");
+        sink.blur();
+        sink.focus();
+        await new Promise((ok) => setTimeout(ok, 1));
+      }
+      const r = el.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      const target = hit && el.contains(hit) ? hit : el;
+      // Au Mac, ce focus() est ce qui fait perdre puis reprendre le focus au champ (variante `refocus`, jouée plus haut).
+      if (!refocus && target.hasAttribute("tabindex")) target.focus();
+      const o = { bubbles: true, cancelable: true, composed: true, button: 0 };
+      if (webkit === "avant") {
+        for (const type of ["mousedown", "mouseup"]) target.dispatchEvent(new MouseEvent(type, { ...o, detail: 0 }));
+        target.dispatchEvent(new PointerEvent("click", { ...o, detail: 0, pointerId: -1, pointerType: "" }));
+      } else {
+        const p = { ...o, detail: 1, pointerId: 1, pointerType: "mouse", isPrimary: true };
+        const down = new PointerEvent("pointerdown", { ...p, buttons: 1 });
+        target.dispatchEvent(down);
+        if (!down.defaultPrevented) target.dispatchEvent(new MouseEvent("mousedown", { ...o, detail: 1, buttons: 1 }));
+        target.dispatchEvent(new PointerEvent("pointerup", p));
+        if (!down.defaultPrevented) target.dispatchEvent(new MouseEvent("mouseup", { ...o, detail: 1 }));
+        target.dispatchEvent(new PointerEvent("click", p));
+      }
+    }, { n: name, webkit, refocus });
+    for (const webkit of ["avant", "après"]) {
+      for (const refocus of [false, true]) {
+        await clearField(page);
+        await page.evaluate(() => document.querySelector("[data-formula] math-field").focus());
+        await page.waitForTimeout(150); // MathLive se connecte au clavier 60 ms après le focus
+        await tab(page, "Nombres").click();
+        await press("un", { webkit, refocus });
+        await page.waitForTimeout(250); // rejeu au rebranchement du champ (60 ms après le focus)
+        await tab(page, "Fractions et racines").click();
+        await press("fraction", { webkit, refocus });
+        await page.waitForTimeout(250);
+        const v = await fieldValue(page);
+        check(/^\\frac\{1\}\{\\placeholder\{\}\}$/.test(v ?? ""), `AXPress de WebKit (${webkit} octobre 2026${refocus ? ", focus perdu puis repris 1 ms avant" : ""}) : « un » puis « fraction » posés une fois chacun (${v})`);
+      }
+    }
     // Un clic droit ne produit aucun click et ne doit pas faire sauter l'activation d'accessibilité suivante.
-    await page.evaluate(() => document.querySelector("[data-formula] math-field").setValue(""));
+    await clearField(page);
     await tab(page, "Nombres").click();
     await key(page, "un").click({ button: "right" });
     await press("un");
     const v2d = await fieldValue(page);
     check(v2d === "1", `clic droit puis activation sans pointeur : « un » posé (${v2d})`);
     // Un vrai clic de souris ne pose qu'une fois la touche (le pointeur réel n'est pas rejoué).
-    await page.evaluate(() => document.querySelector("[data-formula] math-field").setValue(""));
+    await clearField(page);
     await tab(page, "Nombres").click();
     await key(page, "un").click();
     const v2c = await fieldValue(page);
     check(v2c === "1", `vrai clic : « un » posé une seule fois (${v2c})`);
 
     // 3. Même formule au clavier physique : texte tapé, puis Entrée (l'éditeur reste ouvert), puis Échap pour la poser.
-    await page.evaluate(() => document.querySelector("[data-formula] math-field").setValue(""));
+    await clearField(page);
     await page.locator("[data-formula] math-field").focus();
     await page.keyboard.type("x≠2");
     const v2 = await fieldValue(page);

@@ -22,6 +22,8 @@ export interface KeyLike {
 }
 
 export type KeyAction = "undo" | "redo" | "group" | "ungroup";
+/** Annuler ou rétablir. */
+export type HistoryAction = Extract<KeyAction, "undo" | "redo">;
 
 const EDITABLE = new Set(["INPUT", "TEXTAREA", "SELECT"]);
 

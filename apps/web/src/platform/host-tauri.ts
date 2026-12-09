@@ -3,6 +3,7 @@
  * limitée aux chemins choisis dans la boîte), fermeture interceptée (`onCloseRequested` : la fenêtre se ferme par
  * `destroy()` si le gestionnaire n'appelle pas `preventDefault`). Les paquets Tauri ne sont chargés que dans la coque.
  */
+import type { HistoryAction } from "../engine/input/keys";
 import {
   ensureExtension,
   FILE_FILTER,
@@ -120,6 +121,12 @@ export async function launchFiles(ipc: TauriIpc): Promise<DroppedFile[]> {
   return filesOf(ipc, await ipc.invoke<string[]>("launch_files"));
 }
 export const onQuitRequested = (ipc: TauriIpc, cb: () => void): Promise<() => void> => ipc.listen(QUIT_EVENT, () => cb());
+/** OK75 : « Annuler » ou « Rétablir » choisi dans le menu Édition de la coque macOS (main.rs, `EDIT_EVENT`). */
+const EDIT_EVENT = "roomboard://edit";
+export const onEditCommand = (ipc: TauriIpc, cb: (cmd: HistoryAction) => void): Promise<() => void> =>
+  ipc.listen<string>(EDIT_EVENT, (e) => {
+    if (e.payload === "undo" || e.payload === "redo") cb(e.payload);
+  });
 /** T35 : lien d'élément ouvert par la coque ; schéma contrôlé dans `roomboard_shell::links`, ouverture par la crate `open`. */
 export const openLink = (ipc: TauriIpc, url: string): Promise<void> => ipc.invoke<void>("open_link", { url });
 
