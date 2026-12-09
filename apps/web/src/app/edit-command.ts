@@ -22,7 +22,7 @@ export function runEditCommand(cmd: HistoryAction, d: EditCommandDeps): void {
   const { active } = d;
   // OK80 : le champ de formule (`math-field`) est lui-même `isContentEditable`, et il garde `activeElement` quand le menu
   // fait perdre le focus à la fenêtre : il passerait pour un champ de saisie, dont l'annuler natif ne touche pas MathLive.
-  if (d.formula !== null && (Object.is(active, d.formula) || active === null || !inEditable(active))) d.formula.executeCommand(cmd);
+  if (d.formula !== null && (Object.is(active, d.formula) || !inEditable(active))) d.formula.executeCommand(cmd);
   else if (active !== null && inEditable(active)) {
     const inputType = cmd === "undo" ? "historyUndo" : "historyRedo";
     if (active.dispatchEvent(new InputEvent("beforeinput", { inputType, bubbles: true, cancelable: true, composed: true }))) d.execNative(cmd);
