@@ -16,6 +16,7 @@ use tauri::{AppHandle, DragDropEvent, Emitter, Manager, RunEvent, Runtime, State
 use roomboard_shell::annotation::{self as ann, Rect as AnnRect, RestoreStep};
 use roomboard_shell::capture;
 use roomboard_shell::links;
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_fs::FsExt;
 
@@ -34,6 +35,8 @@ const NAME_HEADER: &str = "x-roomboard-name";
 const ORIGINALS_KEEP: Duration = Duration::from_secs(7 * 24 * 3600);
 #[cfg(target_os = "macos")]
 const QUIT_EVENT: &str = "roomboard://quit-requested";
+/// OK75 : « Annuler » ou « Rétablir » choisi dans le menu Édition (charge `undo` ou `redo`) ; la page décide où il agit.
+const EDIT_EVENT: &str = "roomboard://edit";
 
 #[derive(Clone, Copy, Serialize)]
 struct Point {
@@ -329,6 +332,69 @@ fn on_run_event<R: Runtime>(app: &AppHandle<R>, event: RunEvent) {
     }
 }
 
+/// OK75 : menu macOS explicite, en français. Le menu par défaut de Tauri reliait Undo et Redo au `undo:` natif du WebView,
+/// qui ignore le champ de formule (MathLive) : un outil d'accessibilité qui joue ⌘Z presse cet article de menu (AXPress),
+/// et rien n'était annulé. Annuler et Rétablir sont ici des articles de l'application, transmis à la page (`EDIT_EVENT`) ;
+/// la page les donne au champ de formule, au champ de saisie (annuler natif) ou au document. Le reste garde les articles
+/// prédéfinis (couper, copier, coller natifs ; fermer et quitter passent par les gardes de la page).
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn mac_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
+    let name = app.package_info().name.clone();
+    Menu::with_items(
+        app,
+        &[
+            &Submenu::with_items(
+                app,
+                &name,
+                true,
+                &[
+                    &PredefinedMenuItem::about(app, Some(&format!("À propos de {name}")), None)?,
+                    &PredefinedMenuItem::separator(app)?,
+                    &PredefinedMenuItem::services(app, Some("Services"))?,
+                    &PredefinedMenuItem::separator(app)?,
+                    &PredefinedMenuItem::hide(app, Some(&format!("Masquer {name}")))?,
+                    &PredefinedMenuItem::hide_others(app, Some("Masquer les autres"))?,
+                    &PredefinedMenuItem::separator(app)?,
+                    &PredefinedMenuItem::quit(app, Some(&format!("Quitter {name}")))?,
+                ],
+            )?,
+            &Submenu::with_items(app, "Fichier", true, &[&PredefinedMenuItem::close_window(app, Some("Fermer la fenêtre"))?])?,
+            &Submenu::with_items(
+                app,
+                "Édition",
+                true,
+                &[
+                    &MenuItem::with_id(app, "undo", "Annuler", true, Some("CmdOrCtrl+Z"))?,
+                    &MenuItem::with_id(app, "redo", "Rétablir", true, Some("Shift+CmdOrCtrl+Z"))?,
+                    &PredefinedMenuItem::separator(app)?,
+                    &PredefinedMenuItem::cut(app, Some("Couper"))?,
+                    &PredefinedMenuItem::copy(app, Some("Copier"))?,
+                    &PredefinedMenuItem::paste(app, Some("Coller"))?,
+                    &PredefinedMenuItem::select_all(app, Some("Tout sélectionner"))?,
+                ],
+            )?,
+            &Submenu::with_items(app, "Présentation", true, &[&PredefinedMenuItem::fullscreen(app, Some("Plein écran"))?])?,
+            &Submenu::with_items(
+                app,
+                "Fenêtre",
+                true,
+                &[
+                    &PredefinedMenuItem::minimize(app, Some("Réduire"))?,
+                    &PredefinedMenuItem::maximize(app, Some("Zoom"))?,
+                    &PredefinedMenuItem::separator(app)?,
+                    &PredefinedMenuItem::close_window(app, Some("Fermer"))?,
+                ],
+            )?,
+        ],
+    )
+}
+
+/// Fenêtre d'annotation montrée (C11a), sinon None.
+fn shown_annotate<R: Runtime>(app: &AppHandle<R>) -> Option<tauri::WebviewWindow<R>> {
+    app.get_webview_window(ANNOTATE)
+        .filter(|w| w.is_visible().unwrap_or(false))
+}
+
 /// Linux et Windows : rien ne change (empêcher la sortie laisserait l'application sans fenêtre, CL5b-15).
 #[cfg(not(target_os = "macos"))]
 fn on_run_event<R: Runtime>(_app: &AppHandle<R>, _event: RunEvent) {}
@@ -557,9 +623,7 @@ async fn annotation_capture(
     let size = main.inner_size().map_err(capture_failed)?;
     let center = center_of(pos, size);
     let place = ann::placement(&screens, screen, center, &dock, thickness);
-    let annotate = app
-        .get_webview_window(ANNOTATE)
-        .filter(|w| w.is_visible().unwrap_or(false));
+    let annotate = shown_annotate(&app);
     // Aucun `?` entre cacher et remontrer : un échec de `hide()` n'empêche pas de remontrer les deux fenêtres.
     let hidden = main.hide().and_then(|()| annotate.as_ref().map_or(Ok(()), |w| w.hide()));
     let done = if hidden.is_ok() {
@@ -609,7 +673,10 @@ fn main() {
         .skip(1)
         .filter_map(|a| a.into_string().ok());
     let at_launch = granted.grant(launch_paths(args, ASSOCIATED_EXTENSIONS));
-    let app = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = builder.menu(mac_menu);
+    let app = builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .manage(granted)
@@ -654,6 +721,16 @@ fn main() {
             release_capture,
             open_link
         ])
+        // OK75 : Annuler et Rétablir du menu Édition, vers la fenêtre principale ; rien pendant l'annotation (la fenêtre
+        // `annotate` montrée a sa propre annulation, le document de `main` est caché sous la barre).
+        .on_menu_event(|app, event| {
+            let id = event.id().as_ref();
+            if (id == "undo" || id == "redo") && shown_annotate(app).is_none() {
+                if let Err(e) = app.emit_to(MAIN, EDIT_EVENT, id) {
+                    eprintln!("RoomBoard : commande d'édition non transmise ({e})");
+                }
+            }
+        })
         .on_window_event(|window, event| match event {
             // C11a (P18) : seuls les dépôts de `main` (réduite à la barre en annotation) sont accordés et émis.
             WindowEvent::DragDrop(DragDropEvent::Drop { paths, position }) if window.label() == MAIN => {
