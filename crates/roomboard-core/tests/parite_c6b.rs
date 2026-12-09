@@ -1,6 +1,5 @@
-//! Parité du faux cœur (OE43, reste d'OD91) : `image-c6b-brut.roomboard` porte des images aux champs bruts illisibles ou
-//! neutres, écrits comme une autre version le ferait. Le contrat web (`wasm-core.contract.test.ts`, bloc « parité C6b »)
-//! joue les mêmes commandes sur ce fichier et sur `image-c6b-brut.fake.json` ; ce test-ci fixe le comportement du cœur.
+//! Images aux champs bruts (OE43, reste d'OD91) : `image-c6b-brut.roomboard` porte des images aux champs bruts illisibles ou
+//! neutres, écrits comme une autre version le ferait. Ce test fixe le comportement du cœur sur ce fichier.
 //! - `i1` : luminosité 500 et couleur transparente « blanc » (illisibles, cuites par un remplissage : `BAKED`).
 //! - `i2` : rognage `[0, 0, 0, 5]` et `flipX: "oui"` (illisibles, géométrie gardée par un remplissage).
 //! - `i3` : `sourceAsset: "illisible"` (lu absent, retiré par « Rétablir l'original », remplacé au premier remplissage).

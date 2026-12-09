@@ -358,3 +358,65 @@ describe("C4 : ResourceLibrary", () => {
     expect(names).toEqual(["manifest.json", "items/Sous/b.rbitem", "items/Sous/b.rbitem.png", "items/a.rbitem", "items/a.rbitem.png"]);
   });
 });
+
+describe("OI82 : racine « Activités prêtes » dans l'index", () => {
+  const readyFiles = async () => {
+    const { createReadyLibraryFiles, readyPath } = await import("../activities/ready-files");
+    const { READY_ACTIVITIES } = await import("../activities/ready/catalogue");
+    return { ready: createReadyLibraryFiles(async () => READY_ACTIVITIES), READY_ACTIVITIES, readyPath };
+  };
+  const both = async () => {
+    const { ready, READY_ACTIVITIES, readyPath } = await readyFiles();
+    const mine = createMemoryLibraryFiles("mine");
+    const lib = createResourceLibrary({ files: [mine, ready], zip, now: () => "2026-12-01T08:00:00Z", appVersion: "oi82" });
+    await lib.add("mine", "", res("Doubles perso", { keywords: ["double"], description: "ma version des doubles" }));
+    await lib.refresh();
+    return { lib, READY_ACTIVITIES, readyPath };
+  };
+  it("la racine est nommée et indexée par niveau puis matière, avec le type", async () => {
+    const { ROOT_LABELS } = await import("./library");
+    expect(ROOT_LABELS.ready).toBe("Activités prêtes");
+    const { lib } = await both();
+    expect(lib.roots()).toContain("ready");
+    expect(lib.folder("ready", "").folders).toContain("Cycle 2");
+    expect(lib.folder("ready", "Cycle 2").folders).toContain("Cycle 2/Mathématiques");
+    const items = lib.folder("ready", "Cycle 2/Mathématiques").items;
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({ root: "ready", name: "Quiz : les doubles et les moitiés", model: "quiz", kind: null, thumbnail: null });
+  });
+  it("les niveaux des activités prêtes suivent l'ordre de l'école, de la maternelle au lycée", async () => {
+    const { lib } = await both();
+    expect(lib.folder("ready", "").folders).toEqual(["Maternelle", "Cycle 2", "Cycle 3", "Collège", "Lycée"]);
+  });
+  it("search(q, roots) : seulement les racines données", async () => {
+    const { lib } = await both();
+    expect(lib.search("double", ["ready"]).map((e) => e.root)).toEqual(["ready"]);
+    expect(lib.search("double", ["mine"]).map((e) => e.name)).toEqual(["Doubles perso"]);
+    expect(lib.search("double", ["mine", "ready"])).toHaveLength(2);
+    expect(lib.search("double", [])).toEqual([]);
+  });
+  it("search(q) sans roots : comportement d'avant, toutes les racines", async () => {
+    const { lib } = await both();
+    expect(lib.search("double").map((e) => e.root).sort()).toEqual(["mine", "ready"]);
+    expect(lib.search("")).toEqual([]);
+  });
+  it("la recherche d'une activité prête se fait sur le nom, les mots-clés et la description", async () => {
+    const { lib } = await both();
+    expect(lib.search("physique", ["ready"]).length).toBeGreaterThan(0);
+    expect(lib.search("MOITIÉS", ["ready"]).length).toBeGreaterThan(0);
+  });
+  it("lire une activité prête rend l'activité enregistrée ; retirer est refusé", async () => {
+    const { lib, READY_ACTIVITIES, readyPath } = await both();
+    const e = lib.folder("ready", "Cycle 2/Mathématiques").items[0]!;
+    const { decodeActivity } = await import("../activities/activity-file");
+    const d = decodeActivity(new TextDecoder().decode(await lib.read(e)));
+    expect(d?.etat).toBe("connue");
+    expect(e.path).toBe(readyPath(READY_ACTIVITIES[1]!));
+    await expect(lib.remove("ready", e.path)).rejects.toThrow();
+    expect(lib.folder("ready", "Cycle 2/Mathématiques").items).toHaveLength(1);
+  });
+  it("les ressources d'avant gardent leur forme (pas de champ type d'activité)", async () => {
+    const { lib } = await both();
+    expect("model" in lib.folder("mine", "").items[0]!).toBe(false);
+  });
+});

@@ -14,6 +14,9 @@ export const GRID_GESTURES: readonly GridGesture[] = Object.freeze([
   Object.freeze({ id: "mirror", label: "Symétrique", touch: "Choisir le dessin, toucher « Symétrique » dans la barre de l'élément, puis une ligne de la grille", keys: "Maj+F10, flèches jusqu'à « Symétrique », Entrée, flèches, Entrée" }),
   Object.freeze({ id: "hide", label: "Cacher", touch: "Toucher « Cacher » dans la barre de l'élément, puis « Montrer »", keys: "Maj+F10, flèches jusqu'au bouton, Entrée" }),
   Object.freeze({ id: "point", label: "Point", touch: "Outil Point : toucher un nœud ; glisser l'origine pour la déplacer", keys: "Flèches pour choisir le nœud, Entrée pose le point, Maj+Entrée pose l'origine" }),
+  // OK25 (D13, D16) : zone quadrillée, posée au doigt ou au clavier ; son quadrillage dans le panneau d'options.
+  Object.freeze({ id: "grid-zone", label: "Zone quadrillée", touch: "Outils de classe, onglet Maths, « Zone quadrillée » (ou Grille, « Zone quadrillée »), puis glisser un rectangle ; l'aimant ne joue que dedans", keys: "Outil choisi : Entrée pose une zone de 8 × 5 cases au centre ; flèches pour la déplacer" }),
+  Object.freeze({ id: "grid-zone-pattern", label: "Quadrillage d'une zone", touch: "Choisir la zone, puis un modèle dans « Quadrillage » du panneau d'options", keys: "Tab jusqu'au panneau, flèches jusqu'au modèle, Entrée" }),
 ]);
 export const SHORTCUTS: readonly Shortcut[] = Object.freeze([
   s("file-new", "Fichier", "Nouveau", "Ctrl+N"),
@@ -21,6 +24,9 @@ export const SHORTCUTS: readonly Shortcut[] = Object.freeze([
   s("file-save", "Fichier", "Enregistrer", "Ctrl+S"),
   s("file-save-as", "Fichier", "Enregistrer sous", "Ctrl+Maj+S"),
   s("export-pdf", "Fichier", "Exporter en PDF…", "Ctrl+Maj+E"),
+  // OI77 (D11) : l'image sélectionnée seule, sinon la page montrée ; lue par `textKey` (App).
+  s("recognize-text", "Fichier", "Reconnaître le texte", "Alt+Maj+L"),
+  s("source-cover", "Fichier", "Cacher ou montrer l'image d'origine", "Alt+Maj+O"),
   s("undo", "Édition", "Annuler", "Ctrl+Z"),
   s("redo", "Édition", "Rétablir", "Ctrl+Y"),
   s("copy", "Édition", "Copier", "Ctrl+C"),
@@ -28,6 +34,8 @@ export const SHORTCUTS: readonly Shortcut[] = Object.freeze([
   s("paste", "Édition", "Coller", "Ctrl+V"),
   s("group", "Édition", "Grouper", "Ctrl+G"),
   s("ungroup", "Édition", "Dégrouper", "Ctrl+Maj+G"),
+  // OH16 (S4) : traits choisis convertis en forme ; lue par `toShapeKey` (moteur).
+  s("to-shape", "Édition", "Convertir en forme", "Alt+Maj+F"),
   s("duplicate", "Édition", "Dupliquer", "Ctrl+D"),
   s("delete", "Édition", "Supprimer", "Suppr"),
   s("escape", "Édition", "Désélectionner", "Échap"),
@@ -117,10 +125,27 @@ export const SHORTCUTS: readonly Shortcut[] = Object.freeze([
   s("protractor", "Outils", "Rapporteur", "U"),
   s("compass", "Outils", "Compas", "C"),
   s("calculator", "Outils", "Calculatrice", "N"),
+  // OH47 (#10) : F, lettre seule hors champ (`toolKey`).
+  s("tool-polygon", "Outils", "Polygone", "F"),
+  // OH48 (#10) : X, lettre seule hors champ (`toolKey`).
+  s("tool-times-table", "Outils", "Table de multiplication", "X"),
+  // OH16 : la Note ; Maj+N lue par `noteKey`, puis Entrée pose une note au centre, Échap termine.
+  s("tool-sticky-note", "Outils", "Note", "Maj+N"),
+  // OH13 (#20, #21) : rideau, projecteur, loupe ; lettres par `code` (`coverKey`) ; Ctrl+Maj+R dans l'application seulement.
+  s("curtain", "Outils", "Rideau", "Alt+R, Ctrl+Maj+R dans l'application"),
+  s("spotlight", "Outils", "Projecteur", "Alt+P"),
+  s("magnifier", "Outils", "Loupe", "Alt+L"),
+  // OH17 (O18) : cadre sur la vue entière ; lue par `photoKey` (App).
+  s("photo", "Outils", "Photo d'une zone", "Alt+Maj+P"),
+  // OJ61 (O19) : lance l'enregistrement, puis l'arrête ; lue par `recordKey` (App).
+  s("record", "Outils", "Enregistrer le tableau en vidéo", "Alt+Maj+E"),
   // OH46 M4 (#34) : la Formule n'a pas de lettre (H15) ; Entrée sur la formule choisie la rouvre (`enterAction`).
   s("formula-edit", "Outils", "Modifier une formule", "Entrée"),
   s("ephemeral-pen", "Outils", "Stylo éphémère", "P, puis Tab vers le panneau"),
   s("palm-eraser", "Outils", "Gomme automatique à la paume", "Ctrl+Maj+H"),
+  // OJ85 (déc. 9) : rangée Gomme ; Maj+E lue par `eraserModeKey`, Ctrl+Maj+X par `appShortcut` (App).
+  s("eraser-switch", "Outils", "Gomme : une partie ou en entier", "Maj+E"),
+  s("page-clear", "Outils", "Effacer toute la page", "Ctrl+Maj+X"),
   s("present", "Présenter", "Présenter", "Ctrl+Maj+Entrée, F5 dans l'application"),
   s("present-next", "Présenter", "Page suivante", "→, ↓, Espace, Pg suiv"),
   s("present-prev", "Présenter", "Page précédente", "←, ↑, Pg préc"),
@@ -178,6 +203,51 @@ export const MATHS_GESTURES: readonly GridGesture[] = Object.freeze([
   { id: "close-calculator", label: "Fermer", touch: "Fermer", keys: "Échap" },
   { id: "reset-calculator", label: "Remettre la calculatrice à sa place", touch: "Glisser sa barre", keys: "Début, sur la barre de la calculatrice" },
   { id: "calculator-keys", label: "Touches de calcul", touch: "Les touches de la calculatrice", keys: "Chiffres, + - * /, ( ), %, ^" },
+  // OH47 (#36) : géométrie (chapitre 6, lot B), doigt puis clavier.
+  { id: "polygon", label: "Polygone", touch: "Outils de classe, onglet Maths, « Polygone », puis glisser le premier côté ; triangles isocèle et rectangle : glisser un cadre ; Maj : côté calé sur 15°", keys: "F ; Entrée pose la figure au centre de la vue, puis les flèches la déplacent" },
+  { id: "polygon-sides", label: "Nombre de côtés", touch: "− et + du panneau de l'outil, de 3 à 12 ; à 3 : triangle équilatéral, isocèle ou rectangle", keys: "− et +" },
+  { id: "polygon-edit", label: "Polygone posé", touch: "Il se modifie comme toute ligne fermée : une poignée de côté ne garde pas les côtés égaux", keys: "Maj+F10 ouvre sa barre" },
+  { id: "turn-angle", label: "Angle en tournant", touch: "Glisser la poignée de rotation : la bulle montre l'angle ; Maj : pas de 15°", keys: "Alt+T, Alt+Maj+T (15°) ; Maj+R, Alt+Maj+R (90°)" },
+  { id: "angles", label: "Angles", touch: "Toucher « Angles » dans la barre de l'élément ; encore : masqués", keys: "Maj+F10, flèches jusqu'à « Angles », Entrée" },
+  { id: "rotation-center", label: "Centre de rotation", touch: "Appui long sur la page, « Centre de rotation », ou le bouton de la barre de l'élément ; glisser la marque ; appui long sur elle : « Retirer le centre »", keys: "Maj+F10, « Centre de rotation », Entrée, flèches, Entrée ; Échap retire le centre" },
+  { id: "keep-original", label: "Garder la figure de départ", touch: "Centre posé : toucher le bouton de la barre de l'élément, puis tourner : une copie tournée, l'original reste", keys: "Maj+F10, flèches jusqu'au bouton, Entrée" },
+  { id: "geoboard", label: "Géoplan", touch: "Outils de classe, onglet Maths, « Géoplan » : une planche de clous", keys: "Ctrl+Maj+O, onglet Maths, « Géoplan », Entrée" },
+  { id: "elastic", label: "Élastique", touch: "Toucher les clous clou par clou : chaque segment est droit, oblique compris ; glisser le doigt suit les lignes de points ; toucher le premier clou ferme", keys: "Flèches jusqu'au clou, Espace pose chaque clou ; Entrée ferme l'élastique" },
+  // OH48 (#38) : nombres (chapitre 6, lot C), doigt puis clavier.
+  { id: "times-table", label: "Table de multiplication", touch: "Outils de classe, onglet Maths, « Table de multiplication », puis toucher la page : la table est posée et choisie ; « 10 × 10 » ou « Table de » dans le panneau de l'outil", keys: "X ; − et + : 10 × 10, puis la table de 1 à 10 ; Entrée pose au centre de la vue, puis les flèches la déplacent" },
+  { id: "times-table-cell", label: "Cacher ou montrer une case", touch: "Sélection : toucher une case ombrée ; « Tout cacher » ou « Tout montrer » dans la barre de l'élément", keys: "Entrée sur le tableau choisi, flèches de case en case, Espace ; Maj+F10 pour « Tout cacher »" },
+  { id: "number-line", label: "Droite graduée", touch: "Onglet Maths, « Droite graduée », puis toucher une partie vide de la page ; Début, Fin, Pas, Petites graduations (120 au plus) et Nombres dans le panneau de l'outil", keys: "Entrée pose au centre de la vue ; − et + changent le pas" },
+  { id: "number-line-point", label: "Point sur la droite", touch: "Outil Droite graduée : toucher juste au-dessus de l'axe : un point nommé sur la graduation la plus proche", keys: "← → montrent le curseur puis vont de graduation en graduation ; Entrée pose le point, puis l'outil Sélection est choisi : pour poser un autre point ou montrer le curseur, rechoisir l'outil (onglet Maths, Ctrl+Maj+O) ; Échap cache le curseur" },
+  { id: "number-line-bond", label: "Bond", touch: "Glisser d'une graduation à une autre : une flèche courbe et « +6 » ou « −2 »", keys: "B au départ, flèches, B à l'arrivée ; Échap retire le départ" },
+  { id: "number-line-number", label: "Montrer un nombre", touch: "Outil Droite graduée : toucher un nombre masqué le montre, un nombre montré se cache", keys: "Outil Droite graduée, Tab jusqu'au panneau, « Nombres » : « Affichés » ou « Masqués » (tous les nombres de la droite)" },
+  { id: "fractions", label: "Fractions", touch: "Onglet Maths, « Fractions » : nombre de parts, « Barre » ou « Disque », « Écrire la fraction », puis toucher la page", keys: "Entrée pose la fraction, sous la précédente ; − et + changent le nombre de parts" },
+  { id: "fractions-color", label: "Colorier une part", touch: "Outil Fractions : toucher une part la colorie, encore : elle redevient blanche ; la fraction écrite suit", keys: "← → ↑ ↓ montrent puis déplacent le curseur de part ; Espace ou Entrée colorie ; Échap cache le curseur" },
+  { id: "base-ten", label: "Blocs de base dix", touch: "Onglet Maths, « Blocs de base dix » : « Unité », « Dizaine » ou « Centaine », puis toucher la page à chaque bloc", keys: "− et + changent le bloc ; Entrée pose au centre de la vue" },
+  { id: "base-ten-break", label: "Casser, Faire une dizaine", touch: "Sélection : une dizaine ou une centaine, « Casser » ; dix unités ou dix dizaines, « Faire une dizaine » ou « Faire une centaine »", keys: "Maj+F10, flèches jusqu'au bouton, Entrée" },
+  { id: "money", label: "Monnaie", touch: "Onglet Maths, « Monnaie » : − et + jusqu'à la pièce ou au billet, puis toucher la page ; billets marqués « pour jouer »", keys: "− et + changent la valeur ; Entrée pose au centre de la vue" },
+  { id: "maths-stock", label: "Réserve à copier", touch: "Choisir un bloc ou une pièce, puis « Glisser une copie » dans le panneau d'options : chaque glisser en pose une copie", keys: "Tab jusqu'au panneau, « Glisser une copie », Espace" },
+  // OH49 (#15) : solides (chapitre 6, lot D), doigt puis clavier.
+  { id: "solids", label: "Solides", touch: "Outils de classe, onglet Maths, « Solides » : choisir une vignette, puis toucher la page ; le solide est posé et choisi", keys: "Entrée pose au centre de la vue" },
+  { id: "solid-turn", label: "Tourner", touch: "Un doigt sur le solide choisi le fait tourner", keys: "Flèches : 15° par appui" },
+  { id: "solid-move", label: "Déplacer", touch: "Glisser la poignée « Déplacer » du solide choisi", keys: "Maj+flèches" },
+  { id: "solid-size", label: "Agrandir", touch: "Deux doigts posés sur le solide choisi : l'écarter ou le rapprocher", keys: "+ et −" },
+  { id: "solid-front", label: "Revenir de face", touch: "« Revenir de face » dans le panneau du solide", keys: "0" },
+  { id: "solid-options", label: "Arêtes cachées et Couleur des faces", touch: "« Arêtes cachées » et « Couleur des faces » dans le panneau du solide", keys: "Tab jusqu'au bouton, Entrée" },
+  // Vue éclatée des solides, doigt puis clavier.
+  { id: "solid-explode", label: "Vue éclatée", touch: "« Vue éclatée » dans le panneau du solide : les pièces s'écartent ; encore : elles se referment", keys: "E, dans le panneau du solide (Tab jusqu'au panneau)" },
+  { id: "solid-explode-step", label: "Écarter les pièces", touch: "Glisser la réglette « Écartement » du panneau, de 0 à 100 %", keys: "← →, sur la réglette : un pas de 5 %" },
+  { id: "solid-piece-move", label: "Déplacer une pièce", touch: "Vue éclatée : poser un doigt sur une pièce et glisser (« Déplacer » dans le panneau) ; « Remettre en place » les rend toutes", keys: "P choisit la pièce suivante, flèches : 5 % du rayon par appui, Échap la relâche" },
+  { id: "solid-piece-turn", label: "Tourner une pièce", touch: "Vue éclatée : « Tourner » dans le panneau, puis glisser un doigt sur la pièce", keys: "P puis « Tourner », flèches : 15° par appui" },
+  // OH49 M14 : patron du cube et du pavé.
+  { id: "solid-unfold", label: "Déplier, Replier", touch: "« Déplier » dans le panneau du cube ou du pavé ; « Replier » quand il est déplié", keys: "D, dans le panneau du solide (Tab jusqu'au panneau)" },
+  { id: "solid-unfold-step", label: "Déplier pas à pas", touch: "Glisser la réglette « Dépliage » du panneau, de 0 à 100 %", keys: "← →, dans le panneau : un pas de 25 %" },
+  { id: "solid-net", label: "Patron à imprimer", touch: "« Patron à imprimer » dans le panneau : une page de plus, à taille réelle ; « Languettes » ajoute les languettes de collage", keys: "Tab jusqu'au bouton, Entrée" },
+  // OK16 (M15) : courbes de fonctions, doigt puis clavier.
+  { id: "curve", label: "Courbe", touch: "Outils de classe, onglet Maths, « Courbe » : écrire, par exemple 2x + 1 (touches x, ², √, parenthèses), puis « Tracer » ; sans repère, il est posé", keys: "Ctrl+Maj+O, onglet Maths, « Courbe », Entrée ; le champ prend le clavier, Entrée trace" },
+  { id: "curve-list", label: "Modifier, masquer ou effacer une courbe", touch: "Dans le panneau « Courbes », toucher la courbe pour la modifier, l'œil pour la masquer, la corbeille pour l'effacer", keys: "Tab jusqu'à la courbe suivante, Entrée ; Échap ferme le panneau" },
+  // OK16 (M16) : diagramme depuis un tableau, doigt puis clavier.
+  { id: "chart", label: "Diagramme", touch: "Choisir le tableau, toucher « Diagramme » : des barres se posent à côté et suivent les nombres du tableau", keys: "Tableau choisi : Maj+F10 (ou Menu), Entrée" },
+  { id: "chart-type", label: "Barres ou camembert", touch: "Choisir le diagramme, toucher « Barres » ou « Camembert »", keys: "Maj+F10, flèches jusqu'au bouton, Entrée" },
   // OH46 M4 : éditeur de formule (touches lues par MathLive, Échap et Entrée par l'éditeur et le moteur).
   { id: "formula", label: "Formule", touch: "Outils de classe, onglet Maths, puis toucher la page", keys: "Ctrl+Maj+O, onglet Maths ; puis Entrée : au centre de la vue" },
   { id: "formula-fraction", label: "Fraction", touch: "a/b, onglet « Fractions et racines »", keys: "/" },
@@ -228,6 +298,54 @@ export const CHANCE_GESTURES: readonly GridGesture[] = Object.freeze([
   { id: "chance-close", label: "Fermer", touch: "La croix", keys: "Échap" },
 ]);
 
+/** OH17 (O18) : la Photo d'une zone, montrée par l'Aide sous « Photo ». */
+export const PHOTO_GESTURES: readonly GridGesture[] = Object.freeze([
+  { id: "photo-open", label: "Lancer la Photo", touch: "Outils de classe, « Photo »", keys: "Alt+Maj+P" },
+  { id: "photo-frame", label: "Choisir la zone", touch: "Glisser un cadre sur la zone ; glisser dedans pour le déplacer", keys: "Alt+Maj+P prend toute la vue" },
+  { id: "photo-adjust", label: "Régler le cadre", touch: "Glisser un nouveau cadre", keys: "↑ ↓ ← → pour le déplacer, Maj+flèches pour sa taille" },
+  { id: "photo-here", label: "Sur cette page", touch: "Toucher « Sur cette page »", keys: "Entrée" },
+  { id: "photo-new-page", label: "Sur une nouvelle page", touch: "Toucher « Sur une nouvelle page »", keys: "Tab jusqu'au bouton, puis Entrée" },
+  { id: "photo-copy", label: "Copier", touch: "Toucher « Copier », puis coller ailleurs", keys: "Tab jusqu'au bouton, puis Entrée" },
+  { id: "photo-leave", label: "Ranger la Photo", touch: "Toucher « Fermer »", keys: "Échap" },
+]);
+/** OJ61 (O19) : enregistrer le tableau en vidéo, montré par l'Aide sous « Enregistrer en vidéo ». */
+export const RECORD_GESTURES: readonly GridGesture[] = Object.freeze([
+  { id: "record-open", label: "Montrer la barre d'enregistrement", touch: "Outils de classe, « Enregistrer »", keys: "Ctrl+Maj+O, flèches jusqu'à « Enregistrer », puis Entrée" },
+  { id: "record-mic", label: "Avec le micro", touch: "Toucher « Avec le micro » avant de lancer", keys: "Tab jusqu'au bouton, puis Espace" },
+  { id: "record-start", label: "Lancer l'enregistrement", touch: "Toucher « Enregistrer » dans la barre rouge", keys: "Alt+Maj+E" },
+  { id: "record-pause", label: "Pause, puis reprendre", touch: "Toucher « Pause », puis « Reprendre »", keys: "Espace quand la barre est choisie" },
+  { id: "record-stop", label: "Arrêter et garder la vidéo", touch: "Toucher « Arrêter »", keys: "Alt+Maj+E" },
+  { id: "record-leave", label: "Ranger la barre sans enregistrer", touch: "Toucher « Fermer »", keys: "Échap" },
+]);
+
+/** OH13 (#34) : gestes du rideau, du projecteur et de la loupe, doigt puis clavier ; même forme que `GRID_GESTURES`.
+ *  Hors de `SHORTCUTS` (sauf l'ouverture) : ces touches n'agissent que sur l'outil qui a le focus. */
+export const COVER_GESTURES: readonly GridGesture[] = Object.freeze([
+  { id: "curtain-open", label: "Lancer ou retirer le rideau", touch: "Outils de classe, « Rideau »", keys: "Alt+R" },
+  { id: "curtain-edge", label: "Tirer un bord du rideau", touch: "Glisser une poignée violette, ou le bord lui-même", keys: "Tab pour choisir le bord, puis les flèches (Maj : grand pas)" },
+  { id: "curtain-away", label: "Ranger le rideau", touch: "« Ranger le rideau » dans sa barre", keys: "Échap" },
+  { id: "spot-open", label: "Lancer ou retirer le projecteur", touch: "Outils de classe, « Projecteur »", keys: "Alt+P" },
+  { id: "spot-move", label: "Déplacer la zone éclairée", touch: "Glisser la zone par sa poignée de déplacement", keys: "↑ ↓ ← →, Maj : grand pas" },
+  { id: "spot-size", label: "Agrandir ou réduire", touch: "Glisser sa poignée", keys: "+ −, Ctrl+flèches pour la largeur et la hauteur" },
+  { id: "spot-shape", label: "Rond ou rectangle", touch: "Pastille de forme dans sa barre", keys: "F" },
+  { id: "spot-shade", label: "Ombre", touch: "Curseur « Ombre » dans sa barre", keys: "Maj+F10, puis les flèches" },
+  { id: "loupe-open", label: "Lancer ou fermer la loupe", touch: "Outils de classe, « Loupe »", keys: "Alt+L" },
+  { id: "loupe-move", label: "Déplacer la loupe", touch: "Glisser dedans, ou par sa poignée de déplacement", keys: "↑ ↓ ← →, Maj : grand pas" },
+  { id: "loupe-zoom", label: "Grossir (×2, ×3, ×4)", touch: "Pincer dedans à deux doigts", keys: "+ −" },
+  { id: "loupe-size", label: "Taille de la loupe", touch: "Glisser son bord", keys: "Ctrl+↑ ↓" },
+  { id: "cover-away", label: "Ranger le projecteur ou la loupe", touch: "« Ranger » ou « Fermer »", keys: "Échap" },
+]);
+
+/** OI61 (D23) : gestes des barres, doigt ou souris puis clavier ; même forme que `GRID_GESTURES`. Hors de `SHORTCUTS` :
+ *  ces touches n'agissent que sur la poignée ou le chevron qui a le focus (doublons voulus). */
+export const BAR_GESTURES: readonly GridGesture[] = Object.freeze([
+  { id: "bars-move", label: "Déplacer une barre", touch: "Glisser sa poignée, au doigt ou à la souris ; elle se colle aux bords", keys: "Tab jusqu'à la poignée, flèches 16 px, Maj + flèches 64 px" },
+  { id: "bars-fold", label: "Replier ou déplier une barre", touch: "Toucher le chevron à son bout", keys: "Tab jusqu'au chevron, Entrée ou Espace" },
+  { id: "bars-home", label: "Remettre une barre à sa place", touch: "Toucher deux fois sa poignée", keys: "Début, sur la poignée" },
+  { id: "bars-reset", label: "Remettre les barres à leur place", touch: "Menu ☰, puis « Remettre les barres à leur place » ; ou Réglages, section Barres", keys: "Tab jusqu'à la ligne, Entrée" },
+  { id: "bars-end", label: "Finir le déplacement", touch: "Lâcher la poignée", keys: "Entrée ou Échap" },
+]);
+
 /** « ? » : ouvre l'Aide ; hors champ de saisie, sans Ctrl, Méta ni Alt (Maj admis : « ? » le demande), hors composition. */
 export function isHelpKey(e: Omit<KeyLike, "target"> & { readonly target: unknown }): boolean {
   return e.key === "?" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing && !inEditable(e.target as KeyLike["target"]);
@@ -250,3 +368,72 @@ export function toolShortcut(tool: string | undefined): { readonly text: string;
   const digit = shortcutText(`tool-${tool}-num`, false);
   return digit === null ? { text: letter, aria: letter } : { text: `${letter} ou ${digit}`, aria: `${letter} ${digit}` };
 }
+
+/** OI60 : la poignée de largeur de la barre des pages (bord intérieur de l'îlot). */
+export const SIDE_BAR_GESTURES: readonly GridGesture[] = Object.freeze([
+  { id: "side-width-drag", label: "Régler la largeur de la barre des pages", touch: "Glisser la poignée, sur le bord de la barre", keys: "Tab jusqu'à la poignée, puis ← → (Maj : grand pas)" },
+  { id: "side-width-reset", label: "Remettre la largeur d'origine", touch: "Double appui, ou double clic, sur la poignée", keys: "Début" },
+]);
+
+/** OI69 (DA-10) : gestes des pages web et des blocs de code, doigt puis clavier ; même forme que `GRID_GESTURES`.
+ *  Hors de `SHORTCUTS` : ces touches n'agissent que dans la feuille, l'éditeur ou la bande du cadre. */
+export const WEB_GESTURES: readonly GridGesture[] = Object.freeze([
+  { id: "web-paste", label: "Poser une adresse ou un code d'intégration", touch: "Outils de classe : « Page web », coller ou taper l'adresse ou le code, puis « Poser »", keys: "Ctrl+V sur le tableau ; dans la feuille, Entrée pose, Échap annule" },
+  { id: "web-code-new", label: "Poser un bloc de code", touch: "Outils de classe : « Bloc de code », écrire, puis « Poser »", keys: "Ctrl+Entrée pose ou enregistre, Échap annule" },
+  { id: "web-select", label: "Choisir la page ou le bloc", touch: "Toucher le titre de la bande", keys: "Tab jusqu'au titre de la bande, puis Entrée" },
+  { id: "web-move", label: "Déplacer", touch: "Glisser la poignée de la bande", keys: "Flèches, une fois la page ou le bloc choisi" },
+  { id: "web-menu", label: "Menu de la page ou du bloc", touch: "Appui long sur la bande", keys: "Maj+F10 ou Menu sur le titre de la bande" },
+  { id: "web-edit", label: "Modifier le bloc", touch: "Toucher le titre, puis « Modifier » dans la barre de l'élément", keys: "Maj+F10, flèches jusqu'à « Modifier », Entrée" },
+  { id: "web-editor", label: "Écrire dans l'éditeur", touch: "Toucher une zone du bloc", keys: "Tab passe d'une zone à l'autre, Ctrl+Entrée enregistre, Échap ferme" },
+  { id: "web-open", label: "Ouvrir dans le navigateur", touch: "« Ouvrir dans le navigateur » sur la bande", keys: "Tab jusqu'au bouton, Entrée" },
+  { id: "web-use", label: "Utiliser la page ou le bloc", touch: "« Utiliser la page » ou « Utiliser le bloc » sur la bande", keys: "Tab jusqu'au bouton, Entrée" },
+  { id: "web-back", label: "Revenir au tableau", touch: "Toucher hors du cadre, ou « Revenir au tableau »", keys: "Maj+Tab jusqu'à la bande, puis Échap" },
+  { id: "web-stop", label: "Arrêter, relancer", touch: "« Arrêter » puis « Relancer » sur la bande", keys: "Tab jusqu'au bouton, Entrée" },
+  // vocabulaire : identifiant technique ou directive de sécurité, jamais montré
+  { id: "web-scripts", label: "Bloc reçu d'ailleurs", touch: "« Activer le programme de ce bloc », puis « Oui, activer le programme »", keys: "Tab jusqu'au bouton, Entrée" },
+  { id: "web-card", label: "Si la page reste vide", touch: "« Afficher la carte » sur la bande", keys: "Tab jusqu'au bouton, Entrée" },
+]);
+
+/** OI68 (D34) : gestes des cadres, doigt puis clavier ; même forme que `GRID_GESTURES`. Hors de `SHORTCUTS` : la touche W
+ *  est déjà lue par `toolKey`, les autres n'agissent que sur un cadre choisi. */
+export const FRAME_GESTURES: readonly GridGesture[] = Object.freeze([
+  { id: "frame", label: "Cadre", touch: "Outils de classe, onglet Classe, « Cadre », puis glisser un rectangle", keys: "W" },
+  { id: "frame-a4", label: "Cadre A4", touch: "Dans les options de l'outil Cadre : « Cadre A4 portrait » ou « Cadre A4 paysage »", keys: "Entrée (portrait), Maj+Entrée (paysage)" },
+  { id: "frame-rename", label: "Renommer un cadre", touch: "Choisir le cadre, « Renommer » dans la barre de l'élément, ou toucher deux fois le nom", keys: "Entrée sur le cadre choisi" },
+  { id: "frame-order", label: "Ordre des diapos", touch: "Calques : glisser, ou toucher puis Monter / Descendre", keys: "Ctrl+↑, Ctrl+↓" },
+  { id: "frame-wrap", label: "Mettre dans un cadre", touch: "Choisir les éléments, puis « … » de la barre de l'élément, « Mettre dans un cadre »", keys: "Maj+F10, Tab jusqu'à « … », Entrée, puis « Mettre dans un cadre », Entrée" },
+  { id: "frame-unwrap", label: "Retirer du cadre", touch: "Choisir les éléments, puis « Retirer du cadre » dans la barre de l'élément", keys: "Maj+F10, la barre de l'élément au clavier (Tab), Entrée" },
+  { id: "frame-present", label: "Présenter les cadres", touch: "Choisir un cadre, puis dans la barre du cadre, « Présenter les cadres » ; ensuite glisser vers la gauche ou la droite pour changer de diapo", keys: "Ctrl+Maj+Entrée, F5" },
+]);
+
+/** OH16 : gestes de la Note et des formes, doigt puis clavier ; même forme que `GRID_GESTURES`. Hors de `SHORTCUTS` : Maj+N
+ *  et Alt+Maj+F y ont déjà leur ligne, les autres touches n'agissent que dans l'outil ou son panneau. */
+export const WRITE_GESTURES: readonly GridGesture[] = Object.freeze([
+  { id: "note-tap", label: "Note", touch: "Outils de classe, onglet Classe, « Note », puis toucher la page", keys: "Maj+N, puis Entrée pose une note au centre" },
+  { id: "note-drag", label: "Note à la taille voulue", touch: "Glisser un cadre", keys: "Maj+N puis Entrée pose une note de taille fixe, Échap termine ; la taille se règle au doigt ou à la souris par les poignées" },
+  { id: "note-key", label: "Écrire dans la note", touch: "Toucher deux fois la note, puis écrire", keys: "Entrée sur la note choisie" },
+  { id: "note-color", label: "Couleur de la note", touch: "Panneau de l'outil, une pastille", keys: "Tab jusqu'au panneau, puis flèches" },
+  { id: "straighten", label: "Redresser les formes", touch: "Stylo, cocher « Redresser les formes », puis tracer", keys: "P, Tab jusqu'au panneau, Espace" },
+  { id: "to-shape", label: "Convertir en forme", touch: "Choisir le trait, « Convertir en forme » dans la barre de l'élément", keys: "Alt+Maj+F" },
+]);
+
+/** OI82 (DA-11) : gestes et touches des activités (Quiz, Vrai ou faux, Cartes à retourner), doigt puis clavier ; même forme que
+ *  `GRID_GESTURES`. Hors de `SHORTCUTS` : ces touches n'agissent que dans la feuille de l'activité ou dans l'activité jouée. */
+export const ACTIVITY_GESTURES: readonly GridGesture[] = Object.freeze([
+  { id: "activity-create", label: "Créer une activité", touch: "Bibliothèque, « Créer une activité », puis les quatre étapes de la feuille", keys: "Tab jusqu'à « Créer une activité », Entrée" },
+  { id: "activity-fill", label: "Remplir l'activité", touch: "Toucher une case et écrire ; « Ajouter une ligne » ; coller depuis un tableur dans la première case", keys: "Tab passe à la case suivante, Entrée sur la dernière case ajoute une ligne, Ctrl+V colle" },
+  { id: "activity-place", label: "Poser dans la page", touch: "« Poser dans la page » à la dernière étape", keys: "Ctrl+Entrée pose, Échap ferme la feuille" },
+  { id: "activity-edit", label: "Modifier l'activité", touch: "Toucher deux fois le titre, ou « Modifier l'activité » dans la barre de l'élément", keys: "Maj+F10, flèches jusqu'à « Modifier l'activité », Entrée" },
+  { id: "activity-play", label: "Jouer", touch: "Toucher l'activité : elle est jouable dès qu'elle est posée", keys: "Entrée sur l'activité choisie donne la main au jeu" },
+  { id: "activity-quiz", label: "Quiz : répondre", touch: "Toucher la réponse, puis « Vérifier » ; « Suivant » passe à la question d'après", keys: "1 à 4 choisit la réponse, Entrée vérifie puis passe à la suite" },
+  { id: "activity-true-false", label: "Vrai ou faux : répondre", touch: "Toucher « Vrai » ou « Faux »", keys: "V pour Vrai, F pour Faux" },
+  { id: "activity-cards-flip", label: "Cartes : retourner", touch: "Toucher la carte", keys: "Espace" },
+  { id: "activity-cards-rank", label: "Cartes : « Je savais » ou « À revoir »", touch: "Toucher « Je savais » ou « À revoir » sous la carte retournée", keys: "1 pour « Je savais », 2 pour « À revoir »" },
+  { id: "activity-cards-move", label: "Cartes : suivante, précédente", touch: "Balayer vers la gauche pour la suivante, vers la droite pour la précédente", keys: "→ suivante, ← précédente" },
+  { id: "activity-focus", label: "Passer d'une réponse à l'autre", touch: "Toucher la réponse voulue", keys: "Flèches ← → ↑ ↓ (Cartes : ↑ ↓, car ← → changent de carte), Entrée ou Espace choisit" },
+  { id: "activity-restart", label: "Recommencer, annuler le dernier coup", touch: "« Recommencer » repart du début ; pas de geste pour annuler un seul coup", keys: "R recommence, Ctrl+Z annule le dernier coup" },
+  { id: "activity-solution", label: "Montrer la solution", touch: "« Montrer la solution » dans la barre de l'activité", keys: "Tab jusqu'au bouton, Entrée" },
+  { id: "activity-fullscreen", label: "Plein écran", touch: "« Plein écran » dans la barre de l'activité ; « Quitter le plein écran » du tableau, ou Échap, en sort", keys: "Tab jusqu'au bouton, Entrée ; Échap en sort" },
+  { id: "activity-board", label: "Déplacer ou agrandir le tableau pendant le jeu", touch: "Deux doigts : glisser pour déplacer, écarter ou pincer pour agrandir", keys: "Échap rend la main au tableau, puis ses touches" },
+  { id: "activity-back", label: "Revenir au tableau", touch: "Toucher hors de l'activité", keys: "Échap" },
+]);

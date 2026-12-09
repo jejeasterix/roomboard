@@ -140,7 +140,9 @@ async function scenario(browser, base, tag, size, tmp) {
   await page.waitForSelector('[data-shape-choice="trace"]', { state: "visible", timeout: 15000 });
   const tools = await page.locator('[data-toolbar="outils"]').boundingBox();
   // À 820 px la barre passe sur deux lignes par construction (OG19) : la contrainte ne vaut qu'à 1 280 px.
-  check(tools !== null && (size.width < 1280 || tools.y < 40), `${tag} : l'îlot d'outils ${size.width < 1280 ? "reste visible" : "reste sur la ligne du haut"} avec la rangée « Lignes » (y = ${tools?.y})`);
+  // OI61 D14 bis : au doigt (hasTouch), les poignées de 48 px élargissent la rangée des coins ; à 1 280 px l'îlot d'outils
+  // passe dans la voie suivante (y 80 + 4). Avant : y < 40. Après : ligne du haut ou voie suivante, sur une seule ligne.
+  check(tools !== null && (size.width < 1280 || (tools.y < 40 + 64 && tools.height <= 56)), `${tag} : l'îlot d'outils ${size.width < 1280 ? "reste visible" : "tient sur une ligne, en haut ou dans la voie suivante"} avec la rangée « Lignes » (y = ${tools?.y}, hauteur ${tools?.height})`);
   // OG73 (D32) : le Point du Repère rejoint la rangée « Lignes ».
   const row = await page.$$eval("[data-shape-choice]", (els) => els.map((e) => e.getAttribute("data-shape-choice")).join(","));
   check(row === "line,trace,point", `${tag} : rangée « Lignes » : Ligne, Tracé sur grille et Point (${row})`);

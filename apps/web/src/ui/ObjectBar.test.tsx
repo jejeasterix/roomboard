@@ -72,7 +72,7 @@ describe("ObjectBar (OG41, D18-D27)", () => {
     expect(t.bar().getAttribute("role")).toBe("toolbar");
     expect(t.bar().getAttribute("aria-label")).toBe(OBJECT_BAR_LABEL);
     expect(t.bar().hidden).toBe(false);
-    expect(t.ids()).toEqual(["duplicate", "copy", "image", "delete", "more"]);
+    expect(t.ids()).toEqual(["duplicate", "copy", "image", "rotation-center", "delete", "more"]);
     expect(t.bar().querySelector('[data-selection-action="duplicate"]')?.getAttribute("aria-label")).toBe("Dupliquer");
     expect(t.bar().querySelector('[data-selection-action="duplicate"]')?.getAttribute("aria-keyshortcuts")).toBe("Control+D");
     expect(t.bar().querySelector("[data-object-more]")?.getAttribute("aria-label")).toBe(MORE_LABEL);
@@ -83,7 +83,7 @@ describe("ObjectBar (OG41, D18-D27)", () => {
   it("D18 : icônes seules (aucun libellé visible, aucun bouton grisé), aucun glisser HTML5", () => {
     const t = setup();
     const all = [...t.bar().querySelectorAll<HTMLButtonElement>("[data-object-button]")];
-    expect(all.length).toBe(5);
+    expect(all.length).toBe(6); // OH47 : + Centre de rotation
     for (const b of all) {
       expect(b.querySelector("svg.rb-icon"), b.getAttribute("aria-label") ?? "").not.toBeNull();
       expect(visibleText(b), b.getAttribute("aria-label") ?? "").toBe("");
@@ -103,9 +103,9 @@ describe("ObjectBar (OG41, D18-D27)", () => {
   });
   it("S7 : deux unités : Grouper ; groupe : Dégrouper à sa place", () => {
     const t = setup({ ...BASE, selectionImage: null, selection: ["a", "b"], selectionUnits: 2 });
-    expect(t.ids()).toEqual(["duplicate", "copy", "group", "delete", "more"]);
+    expect(t.ids()).toEqual(["duplicate", "copy", "group", "rotation-center", "delete", "more"]);
     t.setView({ ...BASE, selectionImage: null, selection: ["a", "b"], selectionUnits: 1, selectionGrouped: true });
-    expect(t.ids()).toEqual(["duplicate", "copy", "ungroup", "delete", "more"]);
+    expect(t.ids()).toEqual(["duplicate", "copy", "ungroup", "rotation-center", "delete", "more"]);
   });
   it("S5 : posée 8 px au-dessus du cadre, centrée, px entiers ; suit la caméra, même taille", async () => {
     const t = setup();
@@ -244,7 +244,7 @@ describe("ObjectBar (OG41, D18-D27)", () => {
     const t = setup();
     fireEvent.click(t.bar().querySelector("[data-object-more]")!);
     const rows = [...t.bar().querySelectorAll<HTMLButtonElement>("[data-object-menu] button[role=menuitem]")];
-    expect(rows.map((r) => r.querySelector("span:not([data-shortcut])")?.textContent?.trim())).toEqual(["Premier plan", "Arrière-plan", "Exporter la sélection"]);
+    expect(rows.map((r) => r.querySelector("span:not([data-shortcut])")?.textContent?.trim())).toEqual(["Premier plan", "Arrière-plan", "Exporter la sélection", "Reconnaître le texte"]);
     expect(rows.every((r) => r.querySelector("svg.rb-icon") !== null)).toBe(true);
     fireEvent.click(rows[0]!);
     expect(t.host.runAction).toHaveBeenCalledWith("layer-front");
@@ -434,17 +434,17 @@ describe("OG73 : Symétrique et Cacher dans la barre d'objet (jamais grisés)", 
   const GRID: ObjectBarView = { ...BASE, mirrorable: true, hideable: true };
   it("OG73 : sans grille, Symétrique est absent ; tableau, média ou objet 3D dans la sélection : Cacher absent (pas grisé)", () => {
     const t = setup({ ...BASE, mirrorable: false, hideable: false });
-    expect(t.ids()).toEqual(["duplicate", "copy", "image", "delete", "more"]);
+    expect(t.ids()).toEqual(["duplicate", "copy", "image", "rotation-center", "delete", "more"]);
     expect(t.bar().querySelector('[data-selection-action="mirror"]')).toBeNull();
     expect(t.bar().querySelector('[data-selection-action="hide"]')).toBeNull();
     t.setView({ ...BASE, mirrorable: true, hideable: false });
-    expect(t.ids()).toEqual(["duplicate", "copy", "image", "mirror", "delete", "more"]);
+    expect(t.ids()).toEqual(["duplicate", "copy", "image", "mirror", "rotation-center", "delete", "more"]);
     t.setView({ ...BASE, mirrorable: false, hideable: true });
-    expect(t.ids()).toEqual(["duplicate", "copy", "image", "hide", "delete", "more"]);
+    expect(t.ids()).toEqual(["duplicate", "copy", "image", "hide", "rotation-center", "delete", "more"]);
   });
   it("OG73 : avec une grille et une sélection qui se cache : icônes seules, aria-label Symétrique et Cacher, jamais grisés", () => {
     const t = setup(GRID);
-    expect(t.ids()).toEqual(["duplicate", "copy", "image", "mirror", "hide", "delete", "more"]);
+    expect(t.ids()).toEqual(["duplicate", "copy", "image", "mirror", "hide", "rotation-center", "delete", "more"]);
     const mirror = t.bar().querySelector<HTMLButtonElement>('[data-selection-action="mirror"]')!;
     const hide = t.bar().querySelector<HTMLButtonElement>('[data-selection-action="hide"]')!;
     expect(mirror.getAttribute("aria-label")).toBe("Symétrique");
@@ -461,6 +461,15 @@ describe("OG73 : Symétrique et Cacher dans la barre d'objet (jamais grisés)", 
     t.setView({ ...GRID, mirroring: true, selectionHidden: true });
     expect(t.bar().querySelector('[data-selection-action="mirror"]')?.getAttribute("aria-pressed")).toBe("true");
     expect(t.bar().querySelector('[data-selection-action="hide"]')?.getAttribute("aria-label")).toBe("Montrer");
+  });
+  it("OI77 (D16) : le menu « … » dit « Montrer l'image d'origine » quand le cache est posé, « Cacher… » quand elle est montrée", () => {
+    const t = setup(GRID);
+    t.setView({ ...GRID, sourceCover: "shown" });
+    fireEvent.click(t.bar().querySelector("[data-object-more]")!);
+    const item = (): Element | null => t.bar().querySelector('[data-selection-action="source-cover"]');
+    expect(item()?.textContent).toContain("Montrer l'image d'origine");
+    t.setView({ ...GRID, sourceCover: "hidden" });
+    expect(item()?.textContent).toContain("Cacher l'image d'origine");
   });
   it("OG73 : toucher Symétrique ou Cacher joue host.selection(mirror / hide)", () => {
     const t = setup(GRID);

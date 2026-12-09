@@ -23,6 +23,8 @@ import {
   withTemplate,
   templateOf,
   gridScaleOf,
+  GEOPLAN,
+  geoplanGrid,
   shownStep,
   shownBounds,
   stepBy,
@@ -33,6 +35,8 @@ import {
   DEFAULT_SCALE,
   type GridScale,
   AXES_COLOR,
+  A4_PT,
+  PT_PER_MM,
 } from "./grid-edit";
 import { AXES_KIND } from "./core/api";
 import { axesLevel, axesOf } from "./engine/repere";
@@ -264,9 +268,9 @@ describe("OG72 (G9) : au-dessus des objets, cachée mais aimantée", () => {
 });
 
 describe("OG72 (G6) : galerie de modèles scolaires", () => {
-  it("neuf modèles dans l'ordre de l'annexe ; pas en mm convertis par l'échelle de la page", () => {
+  it("dix modèles dans l'ordre de l'annexe ; pas en mm convertis par l'échelle de la page", () => {
     expect(GRID_TEMPLATES.map((t) => t.label)).toEqual([
-      "Petits carreaux 5 mm", "Grands carreaux 1 cm", "Seyès", "Pointé", "Isométrique", "Millimétré", "Portée", "Lignes d'écriture CP", "Repère",
+      "Petits carreaux 5 mm", "Grands carreaux 1 cm", "Seyès", "Pointé", "Isométrique", "Millimétré", "Portée", "Lignes d'écriture CP", "Repère", "Géoplan",
     ]);
     const seyes = GRID_TEMPLATES[2]!;
     const g = toGrid(withTemplate(draftOf(null), seyes, A4))!;
@@ -297,7 +301,7 @@ describe("OG73 : modèle « Repère » de la galerie", () => {
 
   it("OG73 : withTemplate(repere) puis toGrid : carreaux 1 cm + niveau axes en dernier, origine au centre posée sur un nœud", () => {
     expect(repere).toMatchObject({ label: "Repère", hint: "Deux axes gradués pour placer des points", kind: "squares", mm: 10, sub: 1, axes: true });
-    expect(GRID_TEMPLATES.at(-1)?.id).toBe("repere");
+    expect(GRID_TEMPLATES.at(-2)?.id).toBe("repere");
     const g = toGrid(withTemplate(draftOf(null), repere, S))!;
     expect(g.levels.map((l) => l.kind)).toEqual(["squares", AXES_KIND]);
     expect(g.levels[0]!.spacingX).toBeCloseTo(100, 6);
@@ -346,5 +350,37 @@ describe("OG73 : modèle « Repère » de la galerie", () => {
     const r = toGrid(withTemplate(draftOf(null), repere, S))!;
     expect(subdivisionOf(r)).toBe(1);
     expect(draftOf(withAxes).sub).toBe(10);
+  });
+});
+
+describe("OH47 : modèle « Géoplan » (#28, #29, #30)", () => {
+  it("OH47 Géoplan : après le Repère, points de 20 mm, clous de lineWidth 4, navy, aimant allumé", () => {
+    expect(GRID_TEMPLATES.at(-1)).toBe(GEOPLAN);
+    expect(GEOPLAN).toMatchObject({ id: "geoplan", label: "Géoplan", kind: "dots", mm: 20, sub: 1, color: "#182946", lineWidth: 4 });
+    const g = geoplanGrid(null, DEFAULT_SCALE)!;
+    expect(g.snap).toBe(true);
+    expect(g.levels).toHaveLength(1);
+    expect(g.levels[0]).toMatchObject({ kind: "dots", lineWidth: 4, color: "#182946" });
+    expect(g.levels[0]!.spacingX).toBeCloseTo(20 * DEFAULT_SCALE.perMm, 6);
+    // Écart des clous ≥ 48 px à la page ajustée sur iPad 820 px (#29).
+    expect((820 / 1920) * g.levels[0]!.spacingX).toBeGreaterThanOrEqual(48);
+    expect(templateOf(draftOf(g), DEFAULT_SCALE)?.id).toBe("geoplan");
+  });
+  it("OH47 Géoplan : remplace un Repère (plus d'axes) ; un autre modèle garde l'épaisseur par défaut", () => {
+    const repere = GRID_TEMPLATES.find((t) => t.id === "repere")!;
+    const withAxes = toGrid(withTemplate(draftOf(null), repere, DEFAULT_SCALE))!;
+    expect(axesOf(withAxes)).not.toBeNull();
+    expect(axesOf(geoplanGrid(withAxes, DEFAULT_SCALE))).toBeNull();
+    const pointe = GRID_TEMPLATES.find((t) => t.id === "pointe")!;
+    expect(toGrid(withTemplate(draftOf(null), pointe, DEFAULT_SCALE))!.levels[0]!.lineWidth).toBe(1);
+  });
+});
+
+describe("OI68 constantes A4 exportées", () => {
+  it("OI68 A4_PT et PT_PER_MM : A4 en points (595,28 × 841,89), 72 / 25,4 pt par mm", () => {
+    expect(A4_PT).toEqual([595.28, 841.89]);
+    expect(PT_PER_MM).toBe(72 / 25.4);
+    expect(210 * PT_PER_MM).toBeCloseTo(A4_PT[0], 1);
+    expect(297 * PT_PER_MM).toBeCloseTo(A4_PT[1], 1);
   });
 });

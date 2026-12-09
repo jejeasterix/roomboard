@@ -19,11 +19,12 @@ pub mod com;
 
 /// Extensions prises (O1), sans point, comparées sans tenir compte de la casse.
 pub const OFFICE_EXTENSIONS: &[&str] = &[
-    "docx", "doc", "odt", "xlsx", "xlsm", "xls", "ods", "pptx", "ppt", "odp",
+    "docx", "doc", "odt", "xlsx", "xlsm", "xls", "ods", "pptx", "ppt", "odp", "rtf",
 ];
-/// Extensions dont le fichier est un ZIP (OOXML, ODF) ; les autres (`doc`, `xls`, `ppt`) sont des CFB (O2).
+/// Extensions dont le fichier est un ZIP (OOXML, ODF) ; `rtf` commence par `{\rtf` (OK17) ; les autres (`doc`, `xls`, `ppt`) sont des CFB (O2).
 pub const ZIP_EXTENSIONS: &[&str] = &["docx", "odt", "xlsx", "xlsm", "ods", "pptx", "odp"];
 pub const ZIP_MAGIC: [u8; 4] = [0x50, 0x4b, 0x03, 0x04];
+pub const RTF_MAGIC: &[u8] = b"{\\rtf";
 pub const CFB_MAGIC: [u8; 8] = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
 /// Délai d'une conversion (O11, U35).
 pub const CONVERT_TIMEOUT: Duration = Duration::from_secs(120);
@@ -92,10 +93,12 @@ pub fn office_extension(path: &Path) -> Option<String> {
     OFFICE_EXTENSIONS.contains(&e.as_str()).then_some(e)
 }
 
-/// Vrai si `head` porte l'en-tête attendu pour l'extension `ext` (O2) : ZIP pour OOXML et ODF, CFB sinon.
+/// Vrai si `head` porte l'en-tête attendu pour l'extension `ext` (O2) : ZIP pour OOXML et ODF, `{\rtf` pour RTF (OK17), CFB sinon.
 pub fn has_office_magic(ext: &str, head: &[u8]) -> bool {
     if ZIP_EXTENSIONS.contains(&ext) {
         head.starts_with(&ZIP_MAGIC)
+    } else if ext == "rtf" {
+        head.starts_with(RTF_MAGIC)
     } else {
         head.starts_with(&CFB_MAGIC)
     }
@@ -221,15 +224,16 @@ pub fn find_converter(s: &Search) -> Option<Converter> {
     None
 }
 
-/// URL `file://` d'un chemin (O8, `-env:UserInstallation=`) : séparateurs Windows en `/`, préfixe `\\?\` retiré, tout
-/// octet hors `A-Z a-z 0-9 - . _ ~ / :` encodé en pourcentage.
+/// URL `file://` d'un chemin (O8, `-env:UserInstallation=`) : préfixe `\\?\` retiré par `office_path_text`,
+/// séparateurs Windows en `/`, partage réseau en `file://serveur/partage`, tout octet hors `A-Z a-z 0-9 - . _ ~ / :`
+/// encodé en pourcentage.
 pub fn file_url(path: &Path) -> String {
-    let raw = path.to_string_lossy();
-    let s = raw.strip_prefix(r"\\?\").unwrap_or(&raw).replace('\\', "/");
-    let mut out = String::from("file://");
-    if !s.starts_with('/') {
-        out.push('/');
-    }
+    let plain = office_path_text(path);
+    let (mut out, s) = match plain.strip_prefix(r"\\") {
+        Some(unc) => (String::from("file://"), unc.replace('\\', "/")),
+        None if plain.starts_with('/') => (String::from("file://"), plain),
+        None => (String::from("file:///"), plain.replace('\\', "/")),
+    };
     for b in s.bytes() {
         if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~' | b'/' | b':') {
             out.push(char::from(b));
@@ -240,7 +244,18 @@ pub fn file_url(path: &Path) -> String {
     out
 }
 
-/// Arguments de LibreOffice (O8), en liste ; l'entrée est toujours `<dossier>/source.<ext>` (le nom d'origine n'y
+/// Texte d'un chemin pour Word, Excel et PowerPoint (OI34) : préfixe `\\?\` de `canonicalize` retiré, que COM refuse
+/// (PowerPoint 0x800C000E, Excel 0x800A03EC) ; `\\?\UNC\serveur\partage` redevient `\\serveur\partage`.
+pub fn office_path_text(path: &Path) -> String {
+    let raw = path.to_string_lossy();
+    if let Some(unc) = raw.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{unc}")
+    } else {
+        raw.strip_prefix(r"\\?\").unwrap_or(&raw).to_string()
+    }
+}
+
+/// Arguments de LibreOffice (O8), en liste, chemins sans préfixe `\\?\` (OI34) ; l'entrée est toujours `<dossier>/source.<ext>` (le nom d'origine n'y
 /// arrive jamais).
 pub fn libreoffice_args(input: &Path, outdir: &Path, profile: &Path) -> Vec<OsString> {
     let mut a: Vec<OsString> = [
@@ -261,9 +276,18 @@ pub fn libreoffice_args(input: &Path, outdir: &Path, profile: &Path) -> Vec<OsSt
     a.push(OsString::from("--convert-to"));
     a.push(OsString::from("pdf"));
     a.push(OsString::from("--outdir"));
-    a.push(outdir.as_os_str().to_owned());
-    a.push(input.as_os_str().to_owned());
+    a.push(plain_path(outdir));
+    a.push(plain_path(input));
     a
+}
+
+/// Chemin pour LibreOffice (OI34) : `office_path_text` s'il porte le préfixe `\\?\`, sinon tel quel (un nom non UTF-8
+/// n'est jamais altéré).
+fn plain_path(path: &Path) -> OsString {
+    match path.to_str() {
+        Some(s) if s.starts_with(r"\\?\") => OsString::from(office_path_text(path)),
+        _ => path.as_os_str().to_owned(),
+    }
 }
 
 /// Dossier privé (O9) : créé en 0700 s'il manque (le parent doit exister) ; existant, il doit être un vrai dossier (pas
@@ -733,11 +757,22 @@ mod tests {
         assert!(has_office_magic("doc", &CFB_MAGIC));
         assert!(!has_office_magic("xls", b"PK\x03\x04"));
         assert!(!has_office_magic("docx", b"PK"));
+        // OK17 : un RTF commence par `{\rtf`, ce n'est ni un ZIP ni un CFB.
+        assert!(has_office_magic("rtf", b"{\\rtf1\\ansi x"));
+        assert!(!has_office_magic("rtf", b"PK\x03\x04"));
+        assert!(!has_office_magic("rtf", &CFB_MAGIC));
+        assert!(!has_office_magic("rtf", b"{\\rt"));
+        assert!(!has_office_magic("docx", b"{\\rtf1"));
+        assert!(!has_office_magic("doc", b"{\\rtf1"));
+        assert_eq!(
+            office_extension(Path::new("Rapport.RTF")).as_deref(),
+            Some("rtf")
+        );
         let mut all: Vec<&str> = OFFICE_EXTENSIONS.to_vec();
         all.sort_unstable();
         assert_eq!(
             all,
-            ["doc", "docx", "odp", "ods", "odt", "ppt", "pptx", "xls", "xlsm", "xlsx"]
+            ["doc", "docx", "odp", "ods", "odt", "ppt", "pptx", "rtf", "xls", "xlsm", "xlsx"]
         );
     }
 
@@ -813,6 +848,68 @@ mod tests {
             file_url(Path::new(r"\\?\C:\x\profil")),
             "file:///C:/x/profil"
         );
+    }
+
+    /// OI34 : Office refuse le préfixe `\\?\` ; lecteur et partage réseau rendus en chemin simple, le reste inchangé.
+    #[test]
+    fn office_path_text_drops_verbatim_prefix() {
+        let t = |s: &str| office_path_text(Path::new(s));
+        assert_eq!(t(r"\\?\C:\a\b.pptx"), r"C:\a\b.pptx");
+        assert_eq!(
+            t(r"\\?\UNC\serveur\partage\x.xlsx"),
+            r"\\serveur\partage\x.xlsx"
+        );
+        assert_eq!(t(r"C:\a\b.docx"), r"C:\a\b.docx");
+        assert_eq!(t("/w/1-0/source.docx"), "/w/1-0/source.docx");
+    }
+
+    /// OI34 : partage réseau en URL `file://serveur/partage`, avec ou sans préfixe `\\?\UNC\`.
+    #[test]
+    fn file_url_handles_unc_shares() {
+        assert_eq!(
+            file_url(Path::new(r"\\?\UNC\serveur\partage\a b\profil")),
+            "file://serveur/partage/a%20b/profil"
+        );
+        assert_eq!(
+            file_url(Path::new(r"\\serveur\partage\profil")),
+            "file://serveur/partage/profil"
+        );
+        assert_eq!(file_url(Path::new("//tmp/profil")), "file:////tmp/profil");
+    }
+
+    /// OI34 : LibreOffice reçoit l'entrée et `--outdir` sans préfixe `\\?\` (lecteur et partage réseau).
+    #[test]
+    fn libreoffice_args_drop_verbatim_prefix() {
+        let a = libreoffice_args(
+            Path::new(r"\\?\C:\w\1-0\source.docx"),
+            Path::new(r"\\?\C:\w\1-0"),
+            Path::new(r"\\?\C:\w\1-0\profil"),
+        );
+        let n = a.len();
+        assert_eq!(a[n - 2], OsString::from(r"C:\w\1-0"));
+        assert_eq!(a[n - 1], OsString::from(r"C:\w\1-0\source.docx"));
+        assert!(a.contains(&OsString::from(
+            "-env:UserInstallation=file:///C:/w/1-0/profil"
+        )));
+        let u = libreoffice_args(
+            Path::new(r"\\?\UNC\srv\p\1-0\source.pptx"),
+            Path::new(r"\\?\UNC\srv\p\1-0"),
+            Path::new(r"\\?\UNC\srv\p\1-0\profil"),
+        );
+        assert_eq!(u[n - 2], OsString::from(r"\\srv\p\1-0"));
+        assert_eq!(u[n - 1], OsString::from(r"\\srv\p\1-0\source.pptx"));
+        assert!(u.contains(&OsString::from(
+            "-env:UserInstallation=file://srv/p/1-0/profil"
+        )));
+    }
+
+    /// OI34 : `com.rs`, compilé sous Windows seulement, ne passe un chemin à Office que par `office_path_text`.
+    #[test]
+    fn com_paths_go_through_office_path_text() {
+        let com = include_str!("office/com.rs");
+        assert!(com.contains("text(&office_path_text(p))"));
+        assert!(!com.contains("to_string_lossy"));
+        assert!(!com.contains(".display()"));
     }
 
     /// O8 : liste fixe, le profil en URL, l'entrée en dernier ; aucun nom d'origine (l'entrée est `source.<ext>`).

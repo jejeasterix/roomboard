@@ -95,6 +95,12 @@ pub struct PageView {
     pub grid: Option<GridView>,
     /// `"page"` ou `"infinite"` ; champ `mode` absent ou inconnu : `"page"` (U3).
     pub mode: String,
+    /// OH13 (#9) : rideau de la page (racine `covers`) ; `None` sans champ lisible, clé absente de la vue (C2).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub curtain: Option<crate::cover::Curtain>,
+    /// OH13 (#9) : projecteur de la page (racine `covers`) ; `None` sans champ lisible, clé absente de la vue (C2).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub spotlight: Option<crate::cover::Spotlight>,
 }
 
 /// Fond de page (U6, K6, K9) : valeurs brutes, `rect` calculé par le cœur (DAK4).
@@ -134,6 +140,8 @@ pub struct ImageView {
     pub contrast: i8,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub transparent: Option<TransparentView>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub effects: Option<f64>,
     /// C6b (B12) : asset d'avant le premier remplissage au pot, pour « Rétablir l'original » ; absent sinon (ou illisible, U3).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source_asset: Option<String>,
@@ -155,9 +163,13 @@ impl ImageView {
             brightness: self.brightness,
             contrast: self.contrast,
             transparent: self.transparent.clone(),
+            effects: self.effects.map_or(0, |v| v as u64),
         }
     }
 }
+
+/// `kind` d'un cadre (OI68) : gardé comme inconnu, sans forme pour le cœur (ni toucher, ni boîte, ni mur du pot).
+pub const FRAME_KIND: &str = "frame";
 
 /// Élément d'un `kind` inconnu (U3, K8) : dessiné comme un cadre ; `source_kind` = le `kind` lu.
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
@@ -166,6 +178,9 @@ pub struct UnknownView {
     pub source_kind: String,
     pub w: f64,
     pub h: f64,
+    /// Nom d'un cadre (OI68) : chaîne non vide de la clé `label`, absent sinon.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
 }
 
 /// Élément `fill` (C8, Q12) : couleur et boîte ; les anneaux passent par `Document::fill_rings`, jamais par la vue.
@@ -207,6 +222,10 @@ pub struct ElementView {
     /// Zone remplie au pot (C8, Q12) ; absent pour tout autre `kind`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fill: Option<FillView>,
+    /// OK25 (C8 de la grille, D1, D2) : grille d'une zone quadrillée, portée par une image (clé `grid`, lue comme la grille
+    /// de page) ; absent pour tout autre élément.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub zone: Option<crate::grid::GridView>,
     /// Chemin de groupes (C3, Z1), du plus extérieur au plus intérieur ; absent sans groupe lisible.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub group: Option<Vec<String>>,
@@ -236,6 +255,7 @@ impl ElementView {
             media: None,
             model3d: None,
             fill: None,
+            zone: None,
             group: None,
             cell: None,
             look: None,
@@ -263,6 +283,12 @@ pub struct ShapeView {
     /// OG33 (lot 2b, choix 8) : texte d'un rectangle, d'un losange ou d'une ellipse ; absent : aucun ; jamais vide.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
+    /// OH68 (D3) : dégradé lisible, à plat ; absent : aucun (ou illisible, gardé dans le fichier).
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "crate::gradient::ser_flat"
+    )]
+    pub gradient: Option<Vec<Any>>,
 }
 
 /// OG12 lot 2a (n° 34, U3) : clé `polygon` de premier niveau d'une ligne ; seul `true` la ferme, toute autre valeur se
@@ -309,7 +335,7 @@ pub fn apply_transform(t: &Transform, x: f64, y: f64) -> (f64, f64) {
 
 pub fn invert(t: &Transform) -> Option<Transform> {
     let det = t[0] * t[3] - t[1] * t[2];
-    // NaN explicite : un déterminant NaN (rang 1 à 1e200, inf - inf) est refusé, comme par la fausse liaison.
+    // NaN explicite : un déterminant NaN (rang 1 à 1e200, inf - inf) est refusé.
     if det.is_nan() || det.abs() < 1e-12 {
         return None;
     }
@@ -539,7 +565,7 @@ fn space_kept(v: Option<f64>) -> Option<f64> {
 /// Seule valeur lue de `variability` (OG23) ; absent = pression variable, le neutre.
 pub const VARIABILITY_CONSTANT: &str = "constant";
 
-/// Longueur maximale d'un lien, en caractères (même compte que le faux cœur : points de code).
+/// Longueur maximale d'un lien, en caractères (compté en points de code).
 pub const LINK_MAX_CHARS: usize = 2048;
 
 /// Lien admis (H5) : `http://`, `https://` ou `mailto:`, casse exacte, 2 048 caractères au plus, sans blanc, sans
@@ -760,6 +786,7 @@ pub(crate) fn read_image<T: ReadTxn>(txn: &T, e: &MapRef) -> Option<(Transform, 
             brightness: p.brightness,
             contrast: p.contrast,
             transparent: p.transparent,
+            effects: (p.effects != 0).then_some(p.effects as f64),
             source_asset: out_string(e.get(txn, "sourceAsset")).filter(|a| is_asset_id(a)),
         },
     ))
@@ -785,7 +812,12 @@ pub(crate) fn unknown_view<T: ReadTxn>(txn: &T, e: &MapRef) -> Option<(Transform
     };
     Some((
         out_transform(e.get(txn, "transform")).unwrap_or(IDENTITY),
-        UnknownView { source_kind, w, h },
+        UnknownView {
+            source_kind,
+            w,
+            h,
+            label: crate::label::label_of(txn, e),
+        },
     ))
 }
 
@@ -825,7 +857,7 @@ pub(crate) fn read_backdrop<T: ReadTxn>(txn: &T, page: &MapRef) -> Option<RawBac
     })
 }
 
-/// Indice de page lisible (PF5) : entier ≥ 0 tenant en u32 ; sinon `None`. Même règle que `pageIndexOf` (fausse liaison).
+/// Indice de page lisible (PF5) : entier ≥ 0 tenant en u32 ; sinon `None`.
 pub(crate) fn page_index(v: Option<f64>) -> Option<u32> {
     let v = v?;
     (v.is_finite() && v >= 0.0 && v.fract() == 0.0 && v <= f64::from(u32::MAX)).then_some(v as u32)

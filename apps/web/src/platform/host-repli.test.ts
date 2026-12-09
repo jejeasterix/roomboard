@@ -279,6 +279,6 @@ describe("hôte de repli : save passe la cible choisie (C14)", () => {
 
   it("OG90 : IMPORT_ACCEPT offre les documents Office (.docx … .odp)", () => {
     const accept = IMPORT_ACCEPT.split(",");
-    for (const e of [".docx", ".doc", ".odt", ".xlsx", ".xlsm", ".xls", ".ods", ".pptx", ".ppt", ".odp"]) expect(accept).toContain(e);
+    for (const e of [".docx", ".doc", ".odt", ".xlsx", ".xlsm", ".xls", ".ods", ".pptx", ".ppt", ".odp", ".rtf"]) expect(accept).toContain(e);
   });
 });

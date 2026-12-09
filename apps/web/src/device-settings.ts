@@ -1,6 +1,7 @@
 import { parseItemStyle, type ItemStyle } from "./engine/item-style";
 import { DEFAULT_PREFS, type InstrumentPrefs } from "./instruments/model";
 import type { KeyValue } from "./profile-store";
+import { LANGUE_PAR_DEFAUT, LANGUES, type CodeLangue } from "./reconnaissance/langues";
 
 // Réglages de l'appareil (cadrage design-l4, L4-14, Q4) : gardés sur le poste (stockage local), jamais dans le profil
 // ni dans l'adresse. Patron du dossier partagé de la bibliothèque (`app/library.ts:374`) : `kv` injecté, `null` :
@@ -13,6 +14,23 @@ const FRAME_HIDDEN = "non";
 /** OG25 (déc. 25) : gomme automatique à la paume ; « non » quand elle est coupée ; absente (ou toute autre valeur) : active. */
 export const PALM_ERASER_KEY = "roomboard.gomme.paume";
 const PALM_ERASER_OFF = "non";
+
+/** OI77 (D10) : langue de la lecture du texte (`fra` ou `eng`) ; absente ou inconnue : français. */
+export const TEXT_LANGUAGE_KEY = "roomboard.texte.langue";
+function parseTextLanguage(raw: string | null): CodeLangue {
+  return LANGUES.find((l) => l.code === raw)?.code ?? LANGUE_PAR_DEFAUT;
+}
+
+/** OJ41 (T14 d'OI69) : sites autorisés pour les pages web, JSON `string[]` d'hôtes ; absente ou illisible : liste vide (tout permis). */
+export const WEB_SITES_KEY = "roomboard.pages-web.sites";
+export function readWebSites(kv: KeyValue | null): string[] {
+  try {
+    const v: unknown = JSON.parse(kv?.getItem(WEB_SITES_KEY) ?? "[]");
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && x !== "") : [];
+  } catch {
+    return [];
+  }
+}
 
 /** OG11 (déc. 23) : style courant commun aux outils (`ItemStyle`), JSON ; illisible : style par défaut (null). */
 export const ITEM_STYLE_KEY = "roomboard.style-courant";
@@ -84,6 +102,8 @@ export const islandKey = (profileId: string, barId: string): string => `${ISLAND
 export interface IslandState {
   readonly at: { readonly x: number; readonly y: number } | null;
   readonly collapsed: boolean | null;
+  /** OI61 D5 : orientation gardée d'une barre de boutons ; absente : celle de départ. */
+  readonly orient?: "h" | "v" | null;
 }
 export const NO_ISLAND: IslandState = Object.freeze({ at: null, collapsed: null });
 
@@ -92,7 +112,13 @@ export const SIDEBAR_KEY = "roomboard.laterale";
 export interface SidebarState {
   readonly tab: "pages" | "calques";
   readonly thumb: "s" | "m" | "l";
+  /** OI60 : largeur du contenu de la barre, en px CSS (`SIDEBAR_WIDTH_MIN` à `SIDEBAR_WIDTH_MAX`) ; absente : défaut. */
+  readonly width?: number;
 }
+/** OI60 : bornes et défaut de la largeur de la barre latérale (px CSS). */
+export const SIDEBAR_WIDTH_MIN = 196;
+export const SIDEBAR_WIDTH_DEFAULT = 216;
+export const SIDEBAR_WIDTH_MAX = 480;
 const SIDEBAR_DEFAULT: SidebarState = Object.freeze({ tab: "pages", thumb: "m" });
 const SIDEBAR_TABS: readonly string[] = ["pages", "calques"];
 const SIDEBAR_THUMBS: readonly string[] = ["s", "m", "l"];
@@ -110,7 +136,8 @@ function parseSidebar(raw: string | null): SidebarState {
   const o = v as Record<string, unknown>;
   const tab = typeof o["tab"] === "string" && SIDEBAR_TABS.includes(o["tab"]) ? (o["tab"] as SidebarState["tab"]) : SIDEBAR_DEFAULT.tab;
   const thumb = typeof o["thumb"] === "string" && SIDEBAR_THUMBS.includes(o["thumb"]) ? (o["thumb"] as SidebarState["thumb"]) : SIDEBAR_DEFAULT.thumb;
-  return { tab, thumb };
+  const w = o["width"];
+  return finite(w) && Math.round(w) >= SIDEBAR_WIDTH_MIN && Math.round(w) <= SIDEBAR_WIDTH_MAX ? { tab, thumb, width: Math.round(w) } : { tab, thumb };
 }
 
 const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
@@ -131,15 +158,19 @@ function parseIsland(raw: string | null): IslandState {
   const c = o["collapsed"];
   const at = finite(x) && finite(y) ? { x: Math.round(x), y: Math.round(y) } : null;
   const collapsed = typeof c === "boolean" ? c : null;
-  return at === null && collapsed === null ? NO_ISLAND : { at, collapsed };
+  const orient = o["orient"] === "h" || o["orient"] === "v" ? o["orient"] : null;
+  if (at === null && collapsed === null && orient === null) return NO_ISLAND;
+  return orient === null ? { at, collapsed } : { at, collapsed, orient };
 }
 
 /** JSON à écrire, px entiers ; null : rien à garder (clé retirée). */
 function islandText(s: IslandState): string | null {
-  if (s.at === null && s.collapsed === null) return null;
+  const orient = s.orient === "h" || s.orient === "v" ? s.orient : null;
+  if (s.at === null && s.collapsed === null && orient === null) return null;
   return JSON.stringify({
     ...(s.at !== null ? { x: Math.round(s.at.x), y: Math.round(s.at.y) } : {}),
     ...(s.collapsed !== null ? { collapsed: s.collapsed } : {}),
+    ...(orient !== null ? { orient } : {}),
   });
 }
 
@@ -152,6 +183,10 @@ export interface DeviceSettings {
   palmEraser(): boolean;
   /** Vrai si le choix est gardé sur l'appareil ; faux : mémoire seule. Prévient `onChange` (comme `setFrame`). */
   setPalmEraser(on: boolean): boolean;
+  /** OI77 (D10) : langue de la lecture du texte. */
+  textLanguage(): CodeLangue;
+  /** Vrai si gardé sur l'appareil ; faux : mémoire seule. Prévient `onChange`. */
+  setTextLanguage(l: CodeLangue): boolean;
   /** design-l2 (L2-7) : position et repli de l'îlot `barId` du profil `profileId` ; illisible : NO_ISLAND. */
   island(profileId: string, barId: string): IslandState;
   /** Vrai si gardé sur l'appareil ; faux : mémoire seule. Ne déclenche pas `onChange`. */
@@ -168,6 +203,10 @@ export interface DeviceSettings {
   optionSections(): Sections;
   /** Écrit la seule clé touchée. Vrai si gardé sur l'appareil ; faux : mémoire seule. Ne déclenche pas `onChange`. */
   setOptionSection(key: string, open: boolean): boolean;
+  /** OJ41 (T14 d'OI69) : hôtes des sites autorisés pour les pages web ; liste vide : tout permis. */
+  webSites(): readonly string[];
+  /** Vrai si gardé sur l'appareil ; faux : mémoire seule. Prévient `onChange`. */
+  setWebSites(sites: readonly string[]): boolean;
   /** OH45 (DA-6) : réglages des instruments ; rien ou illisible : défauts. */
   instruments(): InstrumentPrefs;
   /** Gardé en mémoire, puis sur le poste s'il le permet (vrai) ; faux : mémoire seule. Ne déclenche pas `onChange`. */
@@ -199,6 +238,14 @@ function keepFlag(kv: KeyValue | null, key: string, off: string, on: boolean): b
 export function createDeviceSettings(kv: KeyValue | null): DeviceSettings {
   let frame = readFlag(kv, FRAME_KEY, FRAME_HIDDEN);
   let palmEraser = readFlag(kv, PALM_ERASER_KEY, PALM_ERASER_OFF);
+  let textLanguage = ((): CodeLangue => {
+    try {
+      return parseTextLanguage(kv?.getItem(TEXT_LANGUAGE_KEY) ?? null);
+    } catch {
+      return LANGUE_PAR_DEFAUT;
+    }
+  })();
+  let webSites = readWebSites(kv);
   const listeners = new Set<() => void>();
   const islands = new Map<string, IslandState>();
   /** Style courant écrit dans cette séance (gardé même si le stockage refuse) ; undefined : lire le stockage. */
@@ -218,6 +265,21 @@ export function createDeviceSettings(kv: KeyValue | null): DeviceSettings {
     setPalmEraser(on) {
       palmEraser = on;
       const kept = keepFlag(kv, PALM_ERASER_KEY, PALM_ERASER_OFF, on);
+      for (const cb of [...listeners]) cb();
+      return kept;
+    },
+    textLanguage: () => textLanguage,
+    setTextLanguage(l) {
+      textLanguage = parseTextLanguage(l);
+      let kept = false;
+      if (kv !== null) {
+        try {
+          kv.setItem(TEXT_LANGUAGE_KEY, textLanguage);
+          kept = true;
+        } catch {
+          kept = false;
+        }
+      }
       for (const cb of [...listeners]) cb();
       return kept;
     },
@@ -263,6 +325,21 @@ export function createDeviceSettings(kv: KeyValue | null): DeviceSettings {
         return false;
       }
     },
+    webSites() {
+      return webSites;
+    },
+    setWebSites(sites) {
+      webSites = [...sites];
+      for (const cb of [...listeners]) cb();
+      if (kv === null) return false;
+      try {
+        if (webSites.length === 0) kv.removeItem(WEB_SITES_KEY);
+        else kv.setItem(WEB_SITES_KEY, JSON.stringify(webSites));
+        return true;
+      } catch {
+        return false;
+      }
+    },
     instruments() {
       return instruments ?? readInstrumentPrefs(kv);
     },
@@ -279,7 +356,7 @@ export function createDeviceSettings(kv: KeyValue | null): DeviceSettings {
       }
     },
     setSidebar(s) {
-      sidebar = parseSidebar(JSON.stringify({ tab: s.tab, thumb: s.thumb }));
+      sidebar = parseSidebar(JSON.stringify({ tab: s.tab, thumb: s.thumb, width: s.width }));
       try {
         kv?.setItem(SIDEBAR_KEY, JSON.stringify(sidebar));
       } catch {
@@ -318,3 +395,6 @@ export function createDeviceSettings(kv: KeyValue | null): DeviceSettings {
     },
   };
 }
+
+/** Secret de l'installation pour la marque d'origine des éléments web (DA-7) : jamais lu par un cadre, jamais écrit dans un fichier. */
+export const BLOC_SECRET_KEY = "roomboard.bloc.secret";

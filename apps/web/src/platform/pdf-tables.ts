@@ -148,6 +148,7 @@ function collect(p: PdfPageObjects): Candidates {
     b[3] - b[1] <= b[2] - b[0] ? { h: true, pos: (b[1] + b[3]) / 2, a: b[0], b: b[2], color, width } : { h: false, pos: (b[0] + b[2]) / 2, a: b[1], b: b[3], color, width };
   for (let i = 0; i < p.paths.length; i++) {
     const q = p.paths[i]!;
+    if (q.gradient !== undefined || q.pattern === true) continue; // OH68 (D28) : ni tableau, ni bord, ni case
     const next = p.paths[i + 1];
     const a = lonely(q);
     const b = lonely(next);

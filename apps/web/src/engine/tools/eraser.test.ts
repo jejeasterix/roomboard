@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Change, Command, CoreDocument, StrokeStyle } from "../../core/api";
-import { fakeCore } from "../../core/fake-core";
+import { realCore } from "../../test-support/real-core";
 import { IDENTITY, type Camera } from "../camera";
 import type { InputSample } from "../input/sampler";
 import { createEraserTool, ERASER_BOUNDS_PER_FRAME, ERASER_PROBES_PER_FRAME, ERASER_RADIUS_PX } from "./eraser";
@@ -9,8 +9,7 @@ import type { ToolContext } from "./tool";
 const s = (x: number, y: number): InputSample => ({ x, y, pressure: 0.5, tiltX: 0, tiltY: 0, t: 0 });
 const PEN: StrokeStyle = { color: "#000000", width: 4 };
 const ASSET = { id: "ab".repeat(32), name: "a.png", mime: "image/png", size: 3 };
-/** `step` : pas des points ; le faux `hitTest` mesure un trait par ses seuls points (portée tol + demi-largeur,
- *  fake-core.ts:918-929) : un trait que la gomme doit voir sous son centre a un pas ≤ 2. */
+/** `step` : pas des points ; trait en points espacés de `step`, pour régler sa densité dans les essais de la gomme. */
 const hline = (y: number, x0 = 100, x1 = 500, step = 10): Float32Array => {
   const a: number[] = [];
   for (let x = x0; x <= x1; x += step) a.push(x, y, 0.5);
@@ -22,8 +21,8 @@ const vline = (x: number, y0: number, y1: number): Float32Array => {
   return new Float32Array(a);
 };
 
-function setup(cam: Camera = IDENTITY, withRunAll = true) {
-  const doc: CoreDocument = fakeCore.blank();
+function setup(cam: Camera = IDENTITY, withRunAll = true, whole?: { on: boolean }) {
+  const doc: CoreDocument = realCore.blank();
   const page = doc.pageIds()[0] ?? "";
   const alls: Command[][] = [];
   const hits = { n: 0 };
@@ -50,6 +49,7 @@ function setup(cam: Camera = IDENTITY, withRunAll = true) {
     camera: () => cam,
     run: (c) => doc.apply(c),
     ...(withRunAll ? { runAll } : {}),
+    ...(whole ? { eraserWhole: () => whole.on } : {}),
   };
   const add = (c: Command): string => doc.apply(c).ids[0] ?? "";
   const stroke = (pts: Float32Array): string => add({ type: "CommitStroke", page, points: pts, style: PEN });
@@ -68,6 +68,57 @@ function sweep(tool: ReturnType<typeof createEraserTool>, pts: readonly [number,
 }
 const deleted = (alls: Command[][]): string[] => alls.flatMap((cs) => cs.flatMap((c) => (c.type === "Delete" ? [...c.ids] : [])));
 
+describe("gomme « objet entier » (OJ85, déc. 4, 5)", () => {
+  it("un trait et un rectangle touchés : effacés entiers, un seul Delete, aucun Erase ; aperçu sans coupe, objets masqués", () => {
+    const whole = { on: true };
+    const t = setup(IDENTITY, true, whole);
+    const line = t.stroke(hline(100));
+    const box = t.rect(280, 180, 320, 220, "#ff0000");
+    const other = t.stroke(hline(400));
+    const tool = t.tool();
+    tool.begin(1, [s(300, 80)]);
+    tool.extend(1, [s(300, 100), s(300, 200)], []);
+    for (let i = 0; i < 64; i++) tool.frame();
+    const live = tool.live();
+    expect(live.erasers.map((e) => e.mode)).toEqual(["object"]);
+    expect([...live.hidden].sort()).toEqual([line, box].sort());
+    tool.close(1, "end");
+    expect(t.alls).toHaveLength(1);
+    expect(t.alls[0]!.map((c) => c.type)).toEqual(["Delete"]);
+    expect(deleted(t.alls).sort()).toEqual([line, box].sort());
+    expect(t.doc.elementIds(t.page)).toEqual([other]);
+  });
+
+  it("tableau et remplissage du pot : jamais effacés, même en objet entier (D4 d'OG41) ; l'image posée dessus l'est", () => {
+    const t = setup(IDENTITY, true, { on: true });
+    const table = t.add({ type: "AddTable", page: t.page, x: 100, y: 200, cols: 3, rows: 3, colWidth: 100, rowHeight: 64, color: "#000000", size: 36 });
+    const img = t.image(210, 270, 60, 40);
+    const zone = t.rect(500, 150, 700, 250, "#facc15");
+    const raw = t.doc.elementIdsOfKind.bind(t.doc);
+    t.doc.elementIdsOfKind = (p: string, k: string): readonly string[] => (k === "fill" ? [zone] : raw(p, k));
+    sweep(t.tool(), [[90, 230], [410, 390]]);
+    sweep(t.tool(), [[550, 200], [650, 200]], 64, 2);
+    expect(deleted(t.alls)).toEqual([img]);
+    expect(t.doc.element(table)?.kind).toBe("table");
+    expect(t.doc.element(zone)).not.toBeNull();
+  });
+
+  it("le mode est lu au début du geste ; rien touché : rien d'écrit ; mode partie : inchangé", () => {
+    const whole = { on: true };
+    const t = setup(IDENTITY, true, whole);
+    t.stroke(hline(100));
+    const tool = t.tool();
+    tool.begin(1, [s(300, 600)]);
+    whole.on = false;
+    tool.extend(1, [s(310, 600)], []);
+    for (let i = 0; i < 8; i++) tool.frame();
+    tool.close(1, "end");
+    expect(t.alls).toEqual([]);
+    sweep(tool, [[300, 80], [300, 120]]);
+    expect(t.alls[0]!.map((c) => c.type)).toEqual(["Erase"]);
+  });
+});
+
 describe("createEraserTool (OG41 : une seule gomme, D2-D8)", () => {
   it("trait touché : coupé, jamais entier (D2, effet de bord 1)", () => {
     const t = setup();
@@ -76,7 +127,7 @@ describe("createEraserTool (OG41 : une seule gomme, D2-D8)", () => {
     sweep(tool, [[300, 80], [300, 100], [300, 120]]);
     expect(t.alls).toHaveLength(1);
     expect(t.alls[0]).toEqual([{ type: "Erase", page: t.page, path: new Float32Array([300, 80, 300, 100, 300, 120]), radius: ERASER_RADIUS_PX, mode: "partial" }]);
-    // La coupe en morceaux est celle du vrai cœur (le faux retire le trait entier, fake-core.ts:4-7) : prouvée par
+    // La coupe en morceaux est celle du vrai cœur : prouvée par
     // s2-navigateur.mjs et gomme-objets-navigateur.mjs (VM) ; ici, la commande écrite (Erase partiel, chemin, aucun Delete).
   });
 

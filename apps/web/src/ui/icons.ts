@@ -126,12 +126,19 @@ export const ICONS: Readonly<Record<string, IconNode>> = Object.freeze({
   // lucide-icons/lucide@7981a0798a), bouton Menu et Replier de la barre d'outils ; Déplier reprend `down`.
   "menu": [["path", { d: "M4 5h16" }], ["path", { d: "M4 12h16" }], ["path", { d: "M4 19h16" }]],
   "collapse": [["path", { d: "m18 15-6-6-6 6" }]],
+  // OI61 (D7, D13) : Lucide grip-horizontal (poignée d'un îlot vertical) et chevron-right (Replier un îlot à droite),
+  // lucide-icons/lucide@7981a0798a, ISC, recopiées telles quelles ; le trait 1,5 vient du rendu.
+  "grip-horizontal": [["circle", { cx: "12", cy: "9", r: "1" }], ["circle", { cx: "19", cy: "9", r: "1" }], ["circle", { cx: "5", cy: "9", r: "1" }], ["circle", { cx: "12", cy: "15", r: "1" }], ["circle", { cx: "19", cy: "15", r: "1" }], ["circle", { cx: "5", cy: "15", r: "1" }]],
+  "chevron-right": [["path", { d: "m9 18 6-6-6-6" }]],
   // OG11 (panneau d'options) : Lucide @7981a0798a, ISC (copy-plus, trash-2, sliders-horizontal, chevron-left).
   // OG23 (T13) : Lucide @7981a0798a, ISC (crop).
   "crop": [["path", { d: "M6 2v14a2 2 0 0 0 2 2h14" }], ["path", { d: "M18 22V8a2 2 0 0 0-2-2H2" }]],
   // OG41 (barre d'objet) : Lucide @7981a0798a, ISC (group, ungroup, clipboard-paste, ellipsis, image).
   "group": [["path", { d: "M3 7V5c0-1.1.9-2 2-2h2" }], ["path", { d: "M17 3h2c1.1 0 2 .9 2 2v2" }], ["path", { d: "M21 17v2c0 1.1-.9 2-2 2h-2" }], ["path", { d: "M7 21H5c-1.1 0-2-.9-2-2v-2" }], ["rect", { width: "7", height: "5", x: "7", y: "7", rx: "1" }], ["rect", { width: "7", height: "5", x: "10", y: "12", rx: "1" }]],
   "ungroup": [["rect", { x: "11", y: "14", width: "10", height: "7", rx: "2" }], ["rect", { x: "3", y: "3", width: "10", height: "7", rx: "2" }]],
+  // OH48 (#32) : Lucide @7981a0798a, ISC (scissors pour « Casser », merge pour « Faire une dizaine »).
+  "scissors": [["circle", { cx: "6", cy: "6", r: "3" }], ["path", { d: "M8.12 8.12 12 12" }], ["path", { d: "M20 4 8.12 15.88" }], ["circle", { cx: "6", cy: "18", r: "3" }], ["path", { d: "M14.8 14.8 20 20" }]],
+  "merge": [["path", { d: "m8 6 4-4 4 4" }], ["path", { d: "M12 2v10.3a4 4 0 0 1-1.172 2.872L4 22" }], ["path", { d: "m20 22-5-5" }]],
   "clipboard-paste": [["path", { d: "M11 14h10" }], ["path", { d: "M16 4h2a2 2 0 0 1 2 2v1.344" }], ["path", { d: "m17 18 4-4-4-4" }], ["path", { d: "M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 1.793-1.113" }], ["rect", { x: "8", y: "2", width: "8", height: "4", rx: "1" }]],
   "ellipsis": [["circle", { cx: "12", cy: "12", r: "1" }], ["circle", { cx: "19", cy: "12", r: "1" }], ["circle", { cx: "5", cy: "12", r: "1" }]],
   "image": [["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2", ry: "2" }], ["circle", { cx: "9", cy: "9", r: "2" }], ["path", { d: "m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" }]],
@@ -152,6 +159,8 @@ export const ICONS: Readonly<Record<string, IconNode>> = Object.freeze({
   "sloppiness-2": [["path", { d: "M5 19V7a2 2 0 0 1 2-2h12" }], ["path", { d: "M7.5 18.5V9a1.5 1.5 0 0 1 1.5-1.5h10" }], ["path", { d: "M10 18V11.5a1 1 0 0 1 1-1h8" }]],
   // Lucide @7981a0798a, ISC : pipette (OG23, T8).
   "pipette": [["path", { d: "m12 9-8.414 8.414A2 2 0 0 0 3 18.828v1.344a2 2 0 0 1-.586 1.414A2 2 0 0 1 3.828 21h1.344a2 2 0 0 0 1.414-.586L15 12" }], ["path", { d: "m18 9 .4.4a1 1 0 1 1-3 3l-3.8-3.8a1 1 0 1 1 3-3l.4.4 3.4-3.4a1 1 0 1 1 3 3z" }], ["path", { d: "m2 22 .414-.414" }]],
+  // Lucide @7981a0798a, ISC : box.
+  "box": [["path", { d: "M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" }], ["path", { d: "m3.3 7 8.7 5 8.7-5" }], ["path", { d: "M12 22V12" }]],
   // Lucide @7981a0798a, ISC : palette.
   "palette": [["path", { d: "M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z" }], ["circle", { cx: "13.5", cy: "6.5", r: ".5" }], ["circle", { cx: "17.5", cy: "10.5", r: ".5" }], ["circle", { cx: "6.5", cy: "12.5", r: ".5" }], ["circle", { cx: "8.5", cy: "7.5", r: ".5" }]],
   "corner-sharp": [["path", { d: "M6 18V6h12" }]],
@@ -221,12 +230,20 @@ export const ICONS: Readonly<Record<string, IconNode>> = Object.freeze({
   "arrow-right-to-line": [["path", { d: "M17 12H3" }], ["path", { d: "m11 18 6-6-6-6" }], ["path", { d: "M21 5v14" }]],
   "arrow-left-to-line": [["path", { d: "M3 19V5" }], ["path", { d: "m13 6-6 6 6 6" }], ["path", { d: "M7 12h14" }]],
   "move-horizontal": [["path", { d: "m18 8 4 4-4 4" }], ["path", { d: "M2 12h20" }], ["path", { d: "m6 8-4 4 4 4" }]],
+  // Vue éclatée : Lucide `move` (ISC), même source que les autres.
+  "move": [["path", { d: "M12 2v20" }], ["path", { d: "m15 19-3 3-3-3" }], ["path", { d: "m19 9 3 3-3 3" }], ["path", { d: "M2 12h20" }], ["path", { d: "m5 9-3 3 3 3" }], ["path", { d: "m9 5 3-3 3 3" }]],
   "rotate-3d": [["path", { d: "m15.194 13.707 3.814 1.86-1.86 3.814" }], ["path", { d: "M16.47214 7.52786 A 5 10 0 1 0 13 21.79796" }], ["path", { d: "M21.79796 11 A 10 5 0 1 0 19 15.57071" }]],
+  // OI77 : Lucide scan-text (ISC), trait 1,5 comme les autres.
+  "scan-text": [["path", { d: "M3 7V5a2 2 0 0 1 2-2h2" }], ["path", { d: "M17 3h2a2 2 0 0 1 2 2v2" }], ["path", { d: "M21 17v2a2 2 0 0 1-2 2h-2" }], ["path", { d: "M7 21H5a2 2 0 0 1-2-2v-2" }], ["path", { d: "M7 8h8" }], ["path", { d: "M7 12h10" }], ["path", { d: "M7 16h6" }]],
+  // OJ10 : Lucide view (ISC, @7981a0798a), trait 1,5 comme les autres ; le cercle est gardé tel quel.
+  "view": [["path", { d: "M21 17v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2" }], ["path", { d: "M21 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v2" }], ["circle", { cx: "12", cy: "12", r: "1" }], ["path", { d: "M18.944 12.33a1 1 0 0 0 0-.66 7.5 7.5 0 0 0-13.888 0 1 1 0 0 0 0 .66 7.5 7.5 0 0 0 13.888 0" }]],
   "scan": [["path", { d: "M3 7V5a2 2 0 0 1 2-2h2" }], ["path", { d: "M17 3h2a2 2 0 0 1 2 2v2" }], ["path", { d: "M21 17v2a2 2 0 0 1-2 2h-2" }], ["path", { d: "M7 21H5a2 2 0 0 1-2-2v-2" }]],
   "sun": [["circle", { cx: "12", cy: "12", r: "4" }], ["path", { d: "M12 2v2" }], ["path", { d: "M12 20v2" }], ["path", { d: "m4.93 4.93 1.41 1.41" }], ["path", { d: "m17.66 17.66 1.41 1.41" }], ["path", { d: "M2 12h2" }], ["path", { d: "M20 12h2" }], ["path", { d: "m6.34 17.66-1.41 1.41" }], ["path", { d: "m19.07 4.93-1.41 1.41" }]],
   "contrast": [["circle", { cx: "12", cy: "12", r: "10" }], ["path", { d: "M12 18a6 6 0 0 0 0-12v12z" }]],
   // OH12 (Lucide @7981a0798a, lus par gh api) : boîte « Outils de classe », pointeur laser, Présenter.
   "toolbox": [["path", { d: "M16 12v4" }], ["path", { d: "M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2 2v2" }], ["path", { d: "M17 6a2 2 0 011.414.586l3 3A2 2 0 0122 11v8a2 2 0 01-2 2H4a2 2 0 01-2-2v-8a2 2 0 01.586-1.414l3-3A2 2 0 017 6z" }], ["path", { d: "M2 14h20" }], ["path", { d: "M8 12v4" }]],
+  // OJ83 : Lucide brush (ISC), lue au commit 7981a0798a par `gh api`, recopiée telle quelle : pinceau « Garder » du fond.
+  "brush": [["path", { d: "m11 10 3 3" }], ["path", { d: "M6.5 21A3.5 3.5 0 1 0 3 17.5a2.62 2.62 0 0 1-.708 1.792A1 1 0 0 0 3 21z" }], ["path", { d: "M9.969 17.031 21.378 5.624a1 1 0 0 0-3.002-3.002L6.967 14.031" }]],
   "wand-sparkles": [["path", { d: "m21.64 3.64-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72" }], ["path", { d: "m14 7 3 3" }], ["path", { d: "M5 6v4" }], ["path", { d: "M19 14v4" }], ["path", { d: "M10 2v2" }], ["path", { d: "M7 8H3" }], ["path", { d: "M21 16h-4" }], ["path", { d: "M11 3H9" }]],
   "presentation": [["path", { d: "M2 3h20" }], ["path", { d: "M21 3v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V3" }], ["path", { d: "m7 21 5-5 5 5" }]],
   // OH12 (#36) : dessinée pour RoomBoard — tracé `pen` de Lucide et trois tirets décroissants (l'encre qui s'efface).
@@ -241,6 +258,31 @@ export const ICONS: Readonly<Record<string, IconNode>> = Object.freeze({
   // OH46 M4 (Lucide @7981a0798a, lue par gh api) : outil Formule.
   "radical": [["path", { d: "M3 12h3.28a1 1 0 0 1 .948.684l2.298 7.934a.5.5 0 0 0 .96-.044L13.82 4.771A1 1 0 0 1 14.792 4H21" }]],
   "calculator": [["rect", { width: "16", height: "20", x: "4", y: "2", rx: "2" }], ["path", { d: "M8 6h8" }], ["path", { d: "M16 14v4" }], ["path", { d: "M16 10h.01" }], ["path", { d: "M12 10h.01" }], ["path", { d: "M8 10h.01" }], ["path", { d: "M12 14h.01" }], ["path", { d: "M8 14h.01" }], ["path", { d: "M12 18h.01" }], ["path", { d: "M8 18h.01" }]],
+  // OH47 (#1) : Lucide 7981a0798a, recopiées telles quelles (`grip` y est nommée `grip-dots` : `grip` est déjà la poignée à six points).
+  // OI68 (D18) : tracé Lucide `frame` (quatre lignes), recopié tel quel ; le trait 1,5 vient du rendu.
+  // OH16 : tracé Lucide `sticky-note` (commit 7981a0798a), recopié tel quel ; le trait 1,5 vient du rendu.
+  "sticky-note": [["path", { d: "M21 9a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 15 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2z" }], ["path", { d: "M15 3v5a1 1 0 0 0 1 1h5" }]],
+  "frame": [["line", { x1: "22", x2: "2", y1: "6", y2: "6" }], ["line", { x1: "22", x2: "2", y1: "18", y2: "18" }], ["line", { x1: "6", x2: "6", y1: "2", y2: "22" }], ["line", { x1: "18", x2: "18", y1: "2", y2: "22" }]],
+  "pentagon": [["path", { d: "M10.83 2.38a2 2 0 0 1 2.34 0l8 5.74a2 2 0 0 1 .73 2.25l-3.04 9.26a2 2 0 0 1-1.9 1.37H7.04a2 2 0 0 1-1.9-1.37L2.1 10.37a2 2 0 0 1 .73-2.25z" }]],
+  "grip-dots": [["circle", { cx: "12", cy: "5", r: "1" }], ["circle", { cx: "19", cy: "5", r: "1" }], ["circle", { cx: "5", cy: "5", r: "1" }], ["circle", { cx: "12", cy: "12", r: "1" }], ["circle", { cx: "19", cy: "12", r: "1" }], ["circle", { cx: "5", cy: "12", r: "1" }], ["circle", { cx: "12", cy: "19", r: "1" }], ["circle", { cx: "19", cy: "19", r: "1" }], ["circle", { cx: "5", cy: "19", r: "1" }]],
+  // OH48 (#1) : Lucide 7981a0798a, recopiée telle quelle (`gh api`).
+  // OK25 (D13) : Zone quadrillée (Lucide grid-2x2).
+  "grid-2x2": [["path", { d: "M12 3v18" }], ["path", { d: "M3 12h18" }], ["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2" }]],
+  "grid-3x3": [["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2" }], ["path", { d: "M3 9h18" }], ["path", { d: "M3 15h18" }], ["path", { d: "M9 3v18" }], ["path", { d: "M15 3v18" }]],
+  "ruler-dimension-line": [["path", { d: "M10 15v-3" }], ["path", { d: "M14 15v-3" }], ["path", { d: "M18 15v-3" }], ["path", { d: "M2 8V4" }], ["path", { d: "M22 6H2" }], ["path", { d: "M22 8V4" }], ["path", { d: "M6 15v-3" }], ["rect", { x: "2", y: "12", width: "20", height: "8", rx: "2" }]],
+  // OK16 (M15) : Lucide 7981a0798a, recopiée telle quelle (`gh api`).
+  "chart-spline": [["path", { d: "M3 3v16a2 2 0 0 0 2 2h16" }], ["path", { d: "M7 16c.5-2 1.5-7 4-7 2 0 2 3 4 3 2.5 0 4.5-5 5-7" }]],
+  // OK16 (M16) : Lucide 7981a0798a, recopiée telle quelle (`gh api`).
+  "chart-column-big": [["path", { d: "M3 3v16a2 2 0 0 0 2 2h16" }], ["rect", { x: "15", y: "5", width: "4", height: "12", rx: "1" }], ["rect", { x: "7", y: "8", width: "4", height: "9", rx: "1" }]],
+  "chart-pie": [["path", { d: "M21 12c.552 0 1.005-.449.95-.998a10 10 0 0 0-8.953-8.951c-.55-.055-.998.398-.998.95v8a1 1 0 0 0 1 1z" }], ["path", { d: "M21.21 15.89A10 10 0 1 1 8 2.83" }]],
+      "boxes": [["path", { d: "M2.97 12.92A2 2 0 0 0 2 14.63v3.24a2 2 0 0 0 .97 1.71l3 1.8a2 2 0 0 0 2.06 0L12 19v-5.5l-5-3-4.03 2.42Z" }], ["path", { d: "m7 16.5-4.74-2.85" }], ["path", { d: "m7 16.5 5-3" }], ["path", { d: "M7 16.5v5.17" }], ["path", { d: "M12 13.5V19l3.97 2.38a2 2 0 0 0 2.06 0l3-1.8a2 2 0 0 0 .97-1.71v-3.24a2 2 0 0 0-.97-1.71L17 10.5l-5 3Z" }], ["path", { d: "m17 16.5-5-3" }], ["path", { d: "m17 16.5 4.74-2.85" }], ["path", { d: "M17 16.5v5.17" }], ["path", { d: "M7.97 4.42A2 2 0 0 0 7 6.13v4.37l5 3 5-3V6.13a2 2 0 0 0-.97-1.71l-3-1.8a2 2 0 0 0-2.06 0l-3 1.8Z" }], ["path", { d: "M12 8 7.26 5.15" }], ["path", { d: "m12 8 4.74-2.85" }], ["path", { d: "M12 13.5V8" }]],
+      "euro": [["path", { d: "M4 10h12" }], ["path", { d: "M4 14h9" }], ["path", { d: "M19 6a7.7 7.7 0 0 0-5.2-2A7.9 7.9 0 0 0 6 12c0 4.4 3.5 8 7.8 8 2 0 3.8-.8 5.2-2" }]],
+    
+  // OH47 (#22, #27) : Lucide 7981a0798a, les `line` en `path`, le `rect` tel quel.
+  "locate-fixed": [["path", { d: "M2 12h3" }], ["path", { d: "M19 12h3" }], ["path", { d: "M12 2v3" }], ["path", { d: "M12 19v3" }], ["circle", { cx: "12", cy: "12", r: "7" }], ["circle", { cx: "12", cy: "12", r: "3" }]],
+  // OH16 (S4) : Convertir en forme, Lucide au commit 7981a0798a.
+  shapes: [["path", { d: "M8.3 10a.7.7 0 0 1-.626-1.079L11.4 3a.7.7 0 0 1 1.198-.043L16.3 8.9a.7.7 0 0 1-.572 1.1Z" }], ["rect", { x: "3", y: "14", width: "7", height: "7", rx: "1" }], ["circle", { cx: "17.5", cy: "17.5", r: "3.5" }]],
+  "copy-check": [["path", { d: "m12 15 2 2 4-4" }], ["rect", { width: "14", height: "14", x: "8", y: "8", rx: "2", ry: "2" }], ["path", { d: "M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" }]],
   "rotate-ccw": [["path", { d: "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" }], ["path", { d: "M3 3v5h5" }]],
   // OH14 (Lucide @7981a0798a, lus par gh api) : le temps. hourglass (Minuteur), timer (Chronomètre), clock (Horloge),
   // flag (Tour), shuffle (Heure au hasard), move-diagonal-2 (coin d'agrandissement de la fenêtre).
@@ -253,6 +295,27 @@ export const ICONS: Readonly<Record<string, IconNode>> = Object.freeze({
   // OH15 : le hasard. Lucide (7981a0798a) : dices, shuffle, recopiées telles quelles ; shuffle (Tirage au sort) est la
   // même icône que l'« Heure au hasard » d'OH14, déclarée une fois dans le bloc OH14 ci-dessus (fusion OH14 × OH15).
   "dices": [["rect", { width: "12", height: "12", x: "2", y: "10", rx: "2", ry: "2" }], ["path", { d: "m17.92 14 3.5-3.5a2.24 2.24 0 0 0 0-3l-5-4.92a2.24 2.24 0 0 0-3 0L10 6" }], ["path", { d: "M6 18h.01" }], ["path", { d: "M10 14h.01" }], ["path", { d: "M15 6h.01" }], ["path", { d: "M18 9h.01" }]],
+  // OH13 (#32) : Lucide (7981a0798a, lus par gh api) : blinds (rideau), flashlight (projecteur), zoom-in (loupe).
+  "blinds": [["path", { d: "M3 3h18" }], ["path", { d: "M20 7H8" }], ["path", { d: "M20 11H8" }], ["path", { d: "M10 19h10" }], ["path", { d: "M8 15h12" }], ["path", { d: "M4 3v14" }], ["circle", { cx: "4", cy: "19", r: "2" }]],
+  "flashlight": [["path", { d: "M12 13v1" }], ["path", { d: "M17 2a1 1 0 0 1 1 1v4a3 3 0 0 1-.6 1.8l-.6.8A4 4 0 0 0 16 12v8a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2v-8a4 4 0 0 0-.8-2.4l-.6-.8A3 3 0 0 1 6 7V3a1 1 0 0 1 1-1z" }], ["path", { d: "M6 6h12" }]],
+  "zoom-in": [["circle", { cx: "11", cy: "11", r: "8" }], ["path", { d: "m21 21-4.35-4.35" }], ["path", { d: "M11 8v6" }], ["path", { d: "M8 11h6" }]],
+  // OH17 : Lucide (7981a0798a, lus par gh api) : camera (Photo) ; image-plus (Sur cette page) est déjà plus haut.
+  // OJ61 : Lucide (7981a0798a, lus par gh api) : video (Enregistrer), mic et mic-off (Avec le micro, choisi ou non) ; square (Arrêter) est déjà plus bas.
+  "video": [["path", { d: "m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5" }], ["rect", { x: "2", y: "6", width: "14", height: "12", rx: "2" }]],
+  "mic": [["path", { d: "M12 19v3" }], ["path", { d: "M19 10v2a7 7 0 0 1-14 0v-2" }], ["rect", { x: "9", y: "2", width: "6", height: "13", rx: "3" }]],
+  "mic-off": [["path", { d: "M12 19v3" }], ["path", { d: "M15 9.34V5a3 3 0 0 0-5.68-1.33" }], ["path", { d: "M16.95 16.95A7 7 0 0 1 5 12v-2" }], ["path", { d: "M18.89 13.23A7 7 0 0 0 19 12v-2" }], ["path", { d: "m2 2 20 20" }], ["path", { d: "M9 9v3a3 3 0 0 0 5.12 2.12" }]],
+  "camera": [["path", { d: "M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z" }], ["circle", { cx: "12", cy: "13", r: "3" }]],
+  // OI69 : élément web. Lucide (lucide-react, lus tels quels, trait 1,5 par la feuille de style) : globe, code-xml, square, grip-horizontal, id-card.
+  "globe": [["circle", { cx: "12", cy: "12", r: "10" }], ["path", { d: "M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" }], ["path", { d: "M2 12h20" }]],
+  "code-xml": [["path", { d: "m18 16 4-4-4-4" }], ["path", { d: "m6 8-4 4 4 4" }], ["path", { d: "m14.5 4-5 16" }]],
+  "square": [["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2" }]],
+  "id-card": [["path", { d: "M16 10h2" }], ["path", { d: "M16 14h2" }], ["path", { d: "M6.17 15a3 3 0 0 1 5.66 0" }], ["circle", { cx: "9", cy: "11", r: "2" }], ["rect", { x: "2", y: "5", width: "20", height: "14", rx: "2" }]],
+  // OI82 : types d'activité (`list-checks` Quiz, `check-check` Vrai ou faux, `layers` Cartes, déjà présent) et « Créer une activité » (`square-plus`). Lucide, lus tels quels.
+  "list-checks": [["path", { d: "m3 17 2 2 4-4" }], ["path", { d: "m3 7 2 2 4-4" }], ["path", { d: "M13 6h8" }], ["path", { d: "M13 12h8" }], ["path", { d: "M13 18h8" }]],
+  "check-check": [["path", { d: "M18 6 7 17l-5-5" }], ["path", { d: "m22 10-7.5 7.5L13 16" }]],
+  "square-plus": [["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2" }], ["path", { d: "M8 12h8" }], ["path", { d: "M12 8v8" }]],
+  // OJ85 (déc. 11) : « Gommer en entier ». Lucide (square-x), lu tel quel.
+  "square-x": [["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2", ry: "2" }], ["path", { d: "m15 9-6 6" }], ["path", { d: "m9 9 6 6" }]],
 });
 
 /** Outil → icône (§ 2 bis). */
@@ -273,6 +336,16 @@ export const TOOL_ICONS: Readonly<Record<ToolId, string>> = Object.freeze({
   laser: "wand-sparkles",
   point: "circle-dot", // OG73 (D32)
   formula: "radical", // OH46 M4
+  polygon: "pentagon", // OH47 (#1)
+  frame: "frame", // OI68 (D18)
+  "sticky-note": "sticky-note", // OH16
+  "times-table": "grid-3x3", // OH48 (#1)
+  "number-line": "ruler-dimension-line", // OH48 (#1)
+  fractions: "chart-pie", // OH48 (#1)
+  "base-ten": "boxes", // OH48 (#1)
+  money: "euro", // OH48 (#1)
+  solids: "box", // OH49 (#1)
+  "grid-zone": "grid-2x2", // OK25 (D13)
 });
 
 /** Action → icône (§ 2 bis) ; l'icône d'état (`ItemState.icon`) passe avant (L1-3). */
@@ -288,6 +361,8 @@ export const ACTION_ICONS: Readonly<Record<ActionId, string>> = Object.freeze({
   "page-number": "dock-left",
   "edit-original": "square-arrow-up-right-exit",
   "export-pdf": "pdf",
+  "export-pdf-pages": "pdf",
+  "recognize-text": "scan-text", // OI77
   "export-iwb": "export",
   "export-ubz": "export",
   "fit-page": "fit",
@@ -299,6 +374,7 @@ export const ACTION_ICONS: Readonly<Record<ActionId, string>> = Object.freeze({
   settings: "settings",
   help: "circle-help",
   "page-clear": "eraser",
+  "bars-reset": "reset",
   profiles: "profile",
   grid: "grid",
   "grid-toggle": "grid",
@@ -310,9 +386,21 @@ export const ACTION_ICONS: Readonly<Record<ActionId, string>> = Object.freeze({
   protractor: "protractor",
   compass: "drafting-compass",
   calculator: "calculator",
+  curve: "chart-spline", // OK16 (M15)
+  "web-page": "globe",
+  "code-block": "code-xml",
+  geoboard: "grip-dots", // OH47 (#1) : `grip` de Lucide ; le nom `grip` du fichier est pris par la poignée du panneau (design-l3)
   timer: "hourglass",
   stopwatch: "timer",
   clock: "clock",
+  // OH13 (#32) : rideau, projecteur, loupe.
+  curtain: "blinds",
+  spotlight: "flashlight",
+  magnifier: "zoom-in",
+  // OH17 : Photo.
+  photo: "camera",
+  // OJ61 : Enregistrer.
+  record: "video",
   library: "library",
   backgrounds: "wallpaper",
   "desktop-annotation": "annotate",

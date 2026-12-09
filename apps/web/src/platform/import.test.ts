@@ -1117,19 +1117,41 @@ describe("importFiles : tableaux .iwb et .ubz (C13, D4, D5)", () => {
 describe("registre C16 : documents Office (O2, O3, O4, S3)", () => {
   const PK = new Uint8Array([0x50, 0x4b, 3, 4, 9]);
   const CFB = new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0]);
+  const RTF = new TextEncoder().encode("{\\rtf1\\ansi x");
   const G: TableGrid = { rows: 1, cols: 1, cells: ["a"], merges: [], sourceRows: 1, sourceCols: 1, cutCells: false };
 
-  it("web : .docx, .pptx, .odt, .odp, .ods, .doc, .ppt, .xls → « <nom> : exportez en PDF depuis Office », rien d'ouvert ni d'inséré ; .xlsx → tableau (S3)", async () => {
+  it("web : .docx, .pptx, .odt, .odp, .doc, .ppt, .rtf → « <nom> : exportez en PDF depuis Office », rien d'ouvert ni d'inséré ; .xlsx, .ods, .xls → tableau (S3, OG92)", async () => {
     const t = fakeTarget();
     const openDocument = vi.fn(async () => true);
     const notify = vi.fn(async (_m: string) => undefined);
     const readSheet = vi.fn(async (_b: Blob) => G);
-    const office = [file("cours.docx", PK), file("diapos.pptx", PK), file("a.odt", PK), file("b.odp", PK), file("c.ods", PK), file("vieux.doc", CFB), file("vieux.ppt", CFB), file("vieux.xls", CFB)];
-    const r = await createImporter({ openDocument, notify, target: () => t.target, readSheet }).importFiles([...office, file("valeurs.xlsx", PK)], null);
-    expect(r).toEqual({ opened: [], inserted: ["valeurs.xlsx"], refused: [], failed: office.map((f) => f.name) });
+    const office = [file("cours.docx", PK), file("diapos.pptx", PK), file("a.odt", PK), file("b.odp", PK), file("vieux.doc", CFB), file("vieux.ppt", CFB), file("rapport.rtf", RTF)];
+    const sheets = [file("valeurs.xlsx", PK), file("c.ods", PK), file("vieux.xls", CFB)];
+    const r = await createImporter({ openDocument, notify, target: () => t.target, readSheet }).importFiles([...office, ...sheets], null);
+    expect(r).toEqual({ opened: [], inserted: sheets.map((f) => f.name), refused: [], failed: office.map((f) => f.name) });
     expect(notify.mock.calls.map((c) => c[0])).toEqual(office.map((f) => `${f.name} : ${OFFICE_EXPORT_MESSAGE}`));
     expect(openDocument).not.toHaveBeenCalled();
-    expect(t.cmds.map((c) => c.type)).toEqual(["ImportTable"]);
+    expect(t.cmds.map((c) => c.type)).toEqual(["ImportTable", "ImportTable", "ImportTable"]);
+  });
+
+  it("OG92 : .xls exige l'en-tête CFB, .ods l'en-tête ZIP ; sinon refusés (prochaine version)", async () => {
+    const notify = vi.fn(async (_m: string) => undefined);
+    const readSheet = vi.fn(async (_b: Blob) => G);
+    const r = await createImporter({ openDocument: vi.fn(async () => true), notify, target: () => fakeTarget().target, readSheet })
+      .importFiles([file("faux.xls", PK), file("faux.ods", CFB)], null);
+    expect(r.refused).toEqual(["faux.xls", "faux.ods"]);
+    expect(readSheet).not.toHaveBeenCalled();
+  });
+
+  it("OG92 : classeur de deux feuilles : la seconde dans une page neuve après la page active", async () => {
+    const t = fakeTarget();
+    const added: string[] = [];
+    const target = { ...t.target, addPage: (after: string) => (added.push(after), "p-neuve") };
+    const book: TableGrid = { ...G, name: "Notes", next: [{ ...G, name: "Absences" }] };
+    const r = await createImporter({ openDocument: vi.fn(async () => true), notify: vi.fn(async () => undefined), target: () => target, readSheet: async () => book })
+      .importFiles([file("tableur.ods", PK)], null);
+    expect(r.inserted).toEqual(["tableur.ods"]);
+    expect([added, t.cmds.map((c) => (c.type === "ImportTable" ? c.page : c.type))]).toEqual([["p1"], ["p1", "p-neuve"]]);
   });
 
   it("extension Office sans le bon en-tête : refusé comme avant, « prochaine version » (O2)", async () => {

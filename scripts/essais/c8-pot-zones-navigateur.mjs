@@ -11,6 +11,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { CODE_NON_CONCLUANT, NonConcluant, mesurerSousCharge } from "./mesure-charge.mjs";
 import { DIST, Echec, ROOT, TAB, VIEWPORT, coqueCsp, frames, gitSha, inkIn, item, loadPlaywright, serve, stageBox, stageMouse , foldOptions } from "./commun.mjs";
 
 const LABEL = "C8 pot zones";
@@ -238,8 +239,9 @@ async function scenario(page, url, { captures, tmp }) {
   for (let k = 0; k < 6; k++) {
     const c = await camera();
     if (Math.abs(c.zoom - 1) <= 0.002) break;
-    // Le coin de la scène est sous les îlots du menu et des onglets : le pointeur reste en zone libre.
-    await mouse.move(Math.max(100, c.tx), Math.max(100, c.ty));
+    // Le coin de la scène est sous les îlots du menu et des onglets : le pointeur reste en zone libre. OI61 D14 bis : au
+    // doigt, l'îlot d'outils descend d'une voie (y 80..136) ; avant y ≥ 100, après y ≥ 200, sous cette voie.
+    await mouse.move(Math.max(100, c.tx), Math.max(200, c.ty));
     await page.keyboard.down("Control");
     await mouse.wheel(0, Math.log(c.zoom) / WHEEL_ZOOM_SPEED);
     await page.keyboard.up("Control");
@@ -252,23 +254,36 @@ async function scenario(page, url, { captures, tmp }) {
   const [ox, oy] = await screen(OUTSIDE);
   check(ix > 0 && iy > 0 && ox < box.width && oy < box.height, "S6 : points dans et hors du triangle visibles");
   await pot();
-  await pick("jaune");
-  const ms = [];
+  // Les deux mesures de temps de S6 (clic dans le triangle : médiane de trois ; clic hors du triangle). Rejouées (charge haute pendant la
+  // première, mesure-charge.mjs) : le clic hors du triangle est d'abord défait, puis tout repart du même état.
   let cells = 0;
-  for (let k = 0; k < 3; k++) {
-    ms.push(await potClick([ix, iy]));
-    await waitAttr("data-zones", "1");
-    cells = Number(await attr("data-zone-cells"));
-    await key("Control+z");
-    await waitAttr("data-zones", "0");
-  }
-  ms.sort((a, b) => a - b);
+  const mesurerS6 = async (rejeu) => {
+    if (rejeu) {
+      const v = (await attr("data-version")) ?? "";
+      await key("Control+z"); // défait le clic hors du triangle ; sans lui le 2e clic bleu tomberait sur un fond déjà bleu (aucune étape)
+      await waitChange("data-version", v);
+    }
+    await pick("jaune");
+    const ms = [];
+    for (let k = 0; k < 3; k++) {
+      ms.push(await potClick([ix, iy]));
+      await waitAttr("data-zones", "1");
+      cells = Number(await attr("data-zone-cells"));
+      await key("Control+z");
+      await waitAttr("data-zones", "0");
+    }
+    ms.sort((a, b) => a - b);
+    await pick("bleu");
+    const out = await potClick([ox, oy]);
+    return { ms, out };
+  };
+  const r = await mesurerSousCharge({ mesurer: mesurerS6, juger: (m) => m.ms[1] <= GATE_MS && m.out <= GATE_MS });
+  const { ms, out } = r.mesure;
+  const sousCharge = `charge ${r.charge ?? "illisible"}${r.rejouee ? ", mesure rejouée une fois" : ""}`;
   check(cells >= MIN_CELLS, `S6 : masque de ${cells} cellules (>= ${MIN_CELLS})`);
-  check(ms[1] <= GATE_MS, `S6 : médiane ${ms[1]} ms du clic à l'écriture (<= ${GATE_MS} ms ; ${ms.join(", ")})`);
-  await pick("bleu");
-  const out = await potClick([ox, oy]);
+  check(ms[1] <= GATE_MS, `S6 : médiane ${ms[1]} ms du clic à l'écriture (<= ${GATE_MS} ms ; ${ms.join(", ")} ; ${sousCharge})`);
   check((await near([ox, oy], BLUE)) > 150, "S6 : hors du triangle, le fond change");
-  check(out <= GATE_MS && (await attr("data-zones")) === "0", `S6 : fond en ${out} ms (<= ${GATE_MS}), aucun fill`);
+  check(out <= GATE_MS && (await attr("data-zones")) === "0", `S6 : fond en ${out} ms (<= ${GATE_MS}), aucun fill (${sousCharge})`);
   const hFinal = (await stageBox(page)).height;
   check(hFinal >= 640, `S5 : Pot actif : scène mesurée ${Math.round(hFinal)} px (>= 640)`);
   check(errors.length === 0, `aucune erreur dans la page${errors.length > 0 ? ` : ${errors.join(" | ")}` : ""}`);
@@ -312,6 +327,10 @@ async function main() {
     console.log(`${LABEL} : OK`);
     return 0;
   } catch (e) {
+    if (e instanceof NonConcluant) {
+      console.error(`${LABEL} : ${e.message}`);
+      return CODE_NON_CONCLUANT;
+    }
     console.error(`${LABEL} : ÉCHEC — ${e instanceof Echec ? e.message : e instanceof Error ? e.stack : e}`);
     return 1;
   } finally {

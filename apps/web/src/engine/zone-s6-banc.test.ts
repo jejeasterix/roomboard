@@ -1,35 +1,16 @@
-// Banc S6 du pot sur zones fermées (OE23, cadrage restes-od94-porte-s6 Q6) : vrai module Wasm chargé en Node par
-// `initSync` (patron `render/grid-cache.test.ts`) ; sous `ROOMBOARD_WASM_REQUIRED=1`, un `.wasm` absent fait échouer ce
-// fichier au lieu de le sauter. Témoin, pas porte : les durées vont sur la console, aucune n'est assertée (C8 Q18).
+// Banc S6 du pot sur zones fermées (OE23, cadrage restes-od94-porte-s6 Q6) : vrai module Wasm (vrai module chargé par
+// `test-support/real-core.ts` ; un `.wasm` absent fait échouer le fichier). Témoin, pas porte : les durées vont sur la console, aucune n'est assertée (C8 Q18).
 import { describe, expect, it } from "vitest";
 import type { Command, CoreDocument, CoreFactory } from "../core/api";
-import { createWasmCore } from "../core/wasm-core";
+import { realCore, realWasm } from "../test-support/real-core";
 import { createZoneMarks } from "../app/zone-marks";
 import type { FrameLoopDeps } from "../proto/frame-loop";
 import { createEngine, type ToolFactories } from "./engine";
 import type { Renderer } from "./render/renderer";
 import { NO_LIVE, type GestureTool } from "./tools/tool";
 
-interface NodeFs { existsSync(p: URL): boolean; readFileSync(p: URL): Uint8Array }
-const fs = (await import(/* @vite-ignore */ `node:${"fs"}`)) as NodeFs;
-const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
-const wasmFile = new URL("../wasm/roomboard_wasm_bg.wasm", import.meta.url);
-const present = fs.existsSync(wasmFile);
-type WasmJs = typeof import("../wasm/roomboard_wasm");
-async function loadWasm(): Promise<CoreFactory> {
-  const href = new URL("../wasm/roomboard_wasm.js", import.meta.url).href;
-  const mod = (await import(/* @vite-ignore */ href)) as WasmJs;
-  mod.initSync({ module: fs.readFileSync(wasmFile) });
-  return createWasmCore(mod);
-}
-const wasmCore: CoreFactory | null = present ? await loadWasm() : null;
-const need = (): CoreFactory => {
-  if (wasmCore === null) throw new Error("module wasm absent");
-  return wasmCore;
-};
-
-it("le module wasm est présent quand il est exigé (banc S6 sur le vrai cœur)", () => {
-  if (env["ROOMBOARD_WASM_REQUIRED"] === "1") expect(present).toBe(true);
+it("le vrai module wasm est chargé (banc S6 sur le vrai cœur)", () => {
+  expect(realWasm.version()).not.toBe("");
 });
 
 /** Constantes de l'essai C8 (`scripts/essais/c8-pot-zones-navigateur.mjs:17`, `:32-40`), recopiées sans changement (Q1). */
@@ -118,9 +99,9 @@ const NO_FRAMES: FrameLoopDeps = { requestFrame: () => 0, cancelFrame: () => und
 const inert = (): GestureTool => ({ begin() {}, extend() {}, frame() {}, close() {}, live: () => NO_LIVE, active: () => false });
 const TOOLS: ToolFactories = { pen: inert, eraser: inert };
 
-describe.skipIf(wasmCore === null)("banc S6 (OE23, Q6) : vrai module, témoin sans porte", () => {
+describe("banc S6 (OE23, Q6) : vrai module, témoin sans porte", () => {
   it("S6 banc : apply seul, engine.run, fenêtre et hors fenêtre de zone-marks, boucles du pont, empreinte", async () => {
-    const { d, p } = buildS6(need());
+    const { d, p } = buildS6(realCore);
     const ids = d.elementIds(p);
     expect(ids).toHaveLength(303);
     // (a) Commande seule ; le premier clic est le premier calcul de zone du module (mémoire à froid, Q3, Q8).
@@ -214,9 +195,9 @@ describe.skipIf(wasmCore === null)("banc S6 (OE23, Q6) : vrai module, témoin sa
   }, 120_000);
 });
 
-describe.skipIf(wasmCore === null)("non-régression C8 sur S6 (OE23, S2) : vrai module", () => {
+describe("non-régression C8 sur S6 (OE23, S2) : vrai module", () => {
   it("S2 : trois clics posent chacun un fill à trous, chaque annulation le retire en une étape ; empreinte d'afc2d8b", async () => {
-    const { d, p } = buildS6(need());
+    const { d, p } = buildS6(realCore);
     const strokes = d.elementIds(p);
     expect(strokes).toHaveLength(303);
     expect(d.canUndo()).toBe(false);
@@ -240,9 +221,9 @@ describe.skipIf(wasmCore === null)("non-régression C8 sur S6 (OE23, S2) : vrai 
   }, 120_000);
 
   it("S2 : enregistrer puis rouvrir rend le même fill (vue et anneaux)", () => {
-    const { d, p } = buildS6(need());
+    const { d, p } = buildS6(realCore);
     const id = d.apply(zoneAt(p, INSIDE, YELLOW)).ids[0] ?? "";
-    const r = need().load(d.save(FIXED, "essai-c8"));
+    const r = realCore.load(d.save(FIXED, "essai-c8"));
     expect(r.element(id)).toEqual(d.element(id));
     expect(r.fillRings(id)).toEqual(d.fillRings(id));
     expect(r.elementIdsOfKind(p, "fill")).toEqual([id]);
@@ -251,7 +232,7 @@ describe.skipIf(wasmCore === null)("non-régression C8 sur S6 (OE23, S2) : vrai 
   }, 120_000);
 
   it("S2 : un clic hors du triangle change le fond, sans fill", () => {
-    const { d, p } = buildS6(need());
+    const { d, p } = buildS6(realCore);
     const c = d.apply(zoneAt(p, OUTSIDE, BLUE));
     expect(c.ids).toEqual([]);
     expect(d.page(p)?.background).toBe(BLUE);

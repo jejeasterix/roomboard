@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ALL_COMMANDS, COMMAND_TYPES, parseOp, type RefContext } from "./ops";
+import { ALL_COMMANDS, CLI_OPS, COMMAND_TYPES, parseOp, type RefContext } from "./ops";
 import { codeOf } from "./testing";
 import { CliError } from "./contract";
 import { ARRANGE_HOWS } from "../../web/src/core/arrange";
@@ -41,9 +41,16 @@ describe("lecture d'une opération (D6)", () => {
     expect(codeOf(() => parseOp({ type: "CommitStroke", page: "p", points: [1, "a"], style }, ctx()))).toBe("usage");
     expect(codeOf(() => parseOp({ type: "Erase", page: "p", path: "0,0", radius: 4, mode: "object" }, ctx()))).toBe("usage");
   });
-  it("COMMAND_TYPES couvre les 50 commandes de Command, sans doublon (Arrange d'OG23, les quatre du Tableau d'OG26, ShapeToPolygon du lot 2a, les deux du Tableau d'OG32, Rotate et SetShapeLabel d'OG33, ApplyGrid d'OG72, SetNameLists d'OH15 comprises)", () => {
+  it("OH15 et OH13 COMMAND_TYPES couvre les 53 commandes de Command, sans doublon (Arrange d'OG23, les quatre du Tableau d'OG26, ShapeToPolygon du lot 2a, les deux du Tableau d'OG32, Rotate et SetShapeLabel d'OG33, ApplyGrid d'OG72, SetNameLists d'OH15, SetCurtain et SetSpotlight d'OH13, SetZoneGrid d'OK25 comprises)", () => {
     expect(ALL_COMMANDS).toBe(true);
-    expect(new Set(COMMAND_TYPES).size).toBe(50);
+    expect(new Set(COMMAND_TYPES).size).toBe(53);
+  });
+  it("OH13 SetCurtain et SetSpotlight lus (D15) : références de page résolues, valeurs passées telles quelles", () => {
+    const cmd = (o: object) => { const op = parseOp(o, ctx()); return op.kind === "command" ? op.cmd : null; };
+    const curtain = { top: 300, bottom: null, left: null, right: null };
+    expect(cmd({ type: "SetCurtain", page: "$page:0", curtain })).toEqual({ type: "SetCurtain", page: "p0", curtain });
+    const spotlight = { shape: "rect", x: 1, y: 2, w: 3, h: 4, shade: 0.5 };
+    expect(cmd({ type: "SetSpotlight", page: "$page:1", spotlight })).toEqual({ type: "SetSpotlight", page: "p1", spotlight });
   });
   it("COMMAND_TYPES : chaque type une seule fois, la Restack d'OG4 comprise", () => {
     expect(COMMAND_TYPES).toHaveLength(new Set(COMMAND_TYPES).size);
@@ -182,5 +189,14 @@ describe("OH15 : SetNameLists", () => {
       expect(codeOf(() => parseOp(bad, ctx()))).toBe("usage");
     }
     expect(parseOp({ type: "SetNameLists", lists: [{ id: "a", title: "Classe", names: ["Alice"] }] }, ctx()).kind).toBe("command");
+  });
+});
+
+describe("OI68 : opération frame", () => {
+  it("OI68 CLI_OPS contient frame ; ALL_COMMANDS inchangé", () => {
+    expect(CLI_OPS).toContain("frame");
+    expect(ALL_COMMANDS).toBe(true);
+    expect(COMMAND_TYPES).toContain("SetShapeLabel");
+    expect(parseOp('{"op":"frame","page":"$page:1","rect":[0,0,400,300]}', ctx())).toEqual({ kind: "cli", op: "frame", args: { op: "frame", page: "p1", rect: [0, 0, 400, 300] } });
   });
 });

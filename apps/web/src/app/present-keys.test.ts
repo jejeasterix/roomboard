@@ -16,6 +16,9 @@ function engineSpy(inkFade: ItemStyle["inkFade"] = "off") {
     nextPage: vi.fn(() => true),
     prevPage: vi.fn(() => true),
     fitPage: vi.fn(),
+    slideFrames: vi.fn(() => []),
+    fitBounds: vi.fn(),
+    presentFrame: vi.fn(),
     itemStyle: () => style,
     setItemStyle: vi.fn((p: Partial<ItemStyle>) => { style = { ...style, ...p }; }),
     adoptItemStyle: vi.fn((s: ItemStyle) => { style = s; }),
@@ -90,9 +93,19 @@ describe("présentation — corrections de la relecture (T9)", () => {
       expect(presentKey(key("PageDown", inner) as unknown as KeyLike, true, false)).toBe("next");
       expect(presentKey(key("PageUp", inner) as unknown as KeyLike, true, false)).toBe("prev");
       expect(presentKey(key("ArrowRight", document.body) as unknown as KeyLike, true, false)).toBe("next");
-      expect(KEEPS_OWN_KEYS).toBe("[data-instrument], [data-class-window], [data-time-window]");
+      expect(KEEPS_OWN_KEYS).toBe("[data-instrument], [data-class-window], [data-time-window], [data-record], [data-photo]"); // OH17 : + la Photo (dernière : essai PhotoLayer) ; OJ61 : + la barre d'enregistrement (Espace y met en pause)
     } finally {
       w.remove();
     }
+  });
+  it("OH13 (#19) : outil de la couche focalisé : Échap et flèches lui restent ; Pg suiv tourne la page", () => {
+    const ctl = document.createElement("div");
+    ctl.setAttribute("data-cover-ctl", "");
+    document.body.append(ctl);
+    const k = (key: string) => ({ key, code: "", ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, isComposing: false, target: ctl });
+    expect(presentKey(k("Escape"), true, false)).toBeNull();
+    expect(presentKey(k("ArrowRight"), true, false)).toBeNull();
+    expect(presentKey(k("PageDown"), true, false)).toBe("next");
+    ctl.remove();
   });
 });

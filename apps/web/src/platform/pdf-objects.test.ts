@@ -1,8 +1,9 @@
 import * as pdfLib from "pdf-lib";
 import { crc32, deflateSync } from "node:zlib";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { DIAPOS, pdfDiapos, pdfPages, pdfPolices, pdfScan } from "../../../../scripts/essais/fabriques/pdf.mjs";
-import { extractPdfPage, simplifyRing, type PdfjsObjectsPage, type PdfjsOps, type PdfPageObjects, type PdfPath } from "./pdf-objects";
+import { DEGRADES, DIAPOS, pdfDegrades, pdfDiapos, pdfPages, pdfPolices, pdfScan } from "../../../../scripts/essais/fabriques/pdf.mjs";
+import { colorAt } from "../core/gradient";
+import { extractPdfPage, gradientOfIr, paintCodes, simplifyRing, type PdfjsObjectsPage, type PdfjsOps, type PdfPageObjects, type PdfPath } from "./pdf-objects";
 
 const FONTS = new URL("../../node_modules/pdfjs-dist/standard_fonts/", import.meta.url).href;
 function png(w: number, h: number, rgb: readonly [number, number, number]): Uint8Array {
@@ -176,5 +177,233 @@ describe("extraction d'une page PDF (OG99, D8, D9, D11, D12)", () => {
     page.pushOperators(pdfLib.pushGraphicsState(), pdfLib.rectangle(10, 10, 50, 50), pdfLib.clip(), pdfLib.endPath(), pdfLib.popGraphicsState());
     const p = await extract(await d.save(), 1);
     expect([p.clips, p.paths.length]).toEqual([1, 0]);
+  });
+});
+
+describe("OH68 : pile de détourage et peintures (T8, D1a, D21)", () => {
+  const degrades = (): Promise<Uint8Array> => pdfDegrades(pdfLib, png(20, 20, [40, 120, 200]));
+  /** Point (u, v) de l'espace du dégradé mis dans la page par `m`. */
+  const onPage = (m: readonly number[], u: number, v: number): [number, number] => [m[0]! * u + m[2]! * v + m[4]!, m[1]! * u + m[3]! * v + m[5]!];
+  const round = (v: readonly number[]): number[] => v.map((x) => Math.round(x * 100) / 100);
+  const rgb = (c: string): number[] => [1, 3, 5].map((k) => parseInt(c.slice(k, k + 2), 16));
+  const op = (name: string, ...args: Array<number | pdfLib.PDFName>): pdfLib.PDFOperator =>
+    pdfLib.PDFOperator.of(name as pdfLib.PDFOperatorNames, args.map((a) => (typeof a === "number" ? pdfLib.PDFNumber.of(a) : a)));
+
+  it("OH68 : total, edges, codes (T17)", async () => {
+    const d = await pdfLib.PDFDocument.create();
+    const pg = d.addPage([612, 792]);
+    const G = d.context.register(d.context.flateStream("0.5 g 0 0 612 792 re f", { Type: "XObject", Subtype: "Form", BBox: [0, 0, 612, 792], Group: { S: "Transparency", CS: "DeviceRGB" } }));
+    pg.node.newExtGState("GS1", d.context.obj({ Type: "ExtGState", SMask: d.context.obj({ Type: "Mask", S: "Luminosity", G }) }));
+    pg.pushOperators(op("q"), op("gs", pdfLib.PDFName.of("GS1")), op("rg", 1, 0, 0), op("re", 10, 10, 100, 100), op("f"), op("Q"), op("rg", 0, 0, 1), op("re", 200, 200, 50, 50), op("f"));
+    const p = await extract(await d.save(), 1);
+    expect(p.total).toBeGreaterThan(0);
+    expect(p.edges).toHaveLength(2);
+    expect(p.codes?.pathPaints.length).toBeGreaterThan(0);
+  });
+  it("OH68 : détourage par texte (D15d) : mode 7, pile mise à jour à ET, anneau = boîte du tronçon", async () => {
+    const d = await pdfLib.PDFDocument.create();
+    const pg = d.addPage([612, 792]);
+    const font = await d.embedFont(pdfLib.StandardFonts.Helvetica);
+    const F1 = pg.node.newFontDictionary("F1", font.ref);
+    pg.pushOperators(
+      op("q"), op("BT"), op("Tf", F1, 24), op("Tr", 7), op("Td", 100, 700), pdfLib.PDFOperator.of("Tj" as pdfLib.PDFOperatorNames, [font.encodeText("Hello")]), op("ET"),
+      op("rg", 1, 0, 0), op("re", 50, 600, 300, 150), op("f"), op("Q"),
+    );
+    const p = await extract(await d.save(), 1);
+    const k = p.clipPaths.findIndex((c) => c.text !== undefined);
+    expect(k).toBeGreaterThanOrEqual(0);
+    const c = p.clipPaths[k]!;
+    expect(c.text!.map((i) => p.items[i]!.str).join("")).toContain("Hello");
+    expect(c.rings).toHaveLength(1);
+    expect(c.rings[0]).toHaveLength(8);
+    expect(p.paths.at(-1)!.clip).toContain(k);
+  });
+  it("OH68 p1 : rectangle à motif de dégradé : gradient linéaire, m en repère page, couleurs #ff0000 → #0000ff, fill = couleur du milieu", async () => {
+    const p = await extract(await degrades(), 1);
+    const [x, , w] = DEGRADES.rect;
+    const q = p.paths.find((s) => s.gradient?.kind === "linear");
+    expect(q).toBeDefined();
+    const g = q!.gradient!;
+    expect([q!.subpaths[0]?.kind, q!.pattern, g.stops[0]?.color, g.stops.at(-1)?.color]).toEqual(["rect", undefined, "#ff0000", "#0000ff"]);
+    // Motif sans /Matrix, sur la page : axe (x, 0) → (x + w, 0) de l'espace PDF, donc y = hauteur en repère haut-gauche.
+    expect(round([...onPage(g.m, g.x0, g.y0), ...onPage(g.m, g.x1, g.y1)])).toEqual([x, DEGRADES.h, x + w, DEGRADES.h]);
+    expect(q!.fill).toBe(colorAt(g, 0.5));
+    const [r, gg, b] = rgb(q!.fill!);
+    expect([Math.abs(r! - 128) <= 2, gg, Math.abs(b! - 128) <= 2]).toEqual([true, 0, true]);
+  });
+
+  it("OH68 p1 : sh radial sous un cercle : un chemin dont les sous-chemins sont le cercle (ellipse), gradient radial", async () => {
+    const p = await extract(await degrades(), 1);
+    const { cx, cy, r } = DEGRADES.disc;
+    const q = p.paths.find((s) => s.gradient?.kind === "radial");
+    expect(q && [q.subpaths.length, q.subpaths[0]!.kind, q.clip, q.stroke]).toEqual([1, "ellipse", [0], null]);
+    expect(q!.subpaths[0]!.box.map(Math.round)).toEqual([cx - r, DEGRADES.h - cy - r, 2 * r, 2 * r]);
+    const g = q!.gradient!;
+    expect(round([...onPage(g.m, g.x1, g.y1), g.r1 * Math.hypot(g.m[0], g.m[1])])).toEqual([cx, DEGRADES.h - cy, r]);
+    expect([g.stops[0]?.color, q!.fill === colorAt(g, 0.5), p.unsupported.shading, p.clips]).toEqual(["#ffffff", true, 1, 1]);
+  });
+
+  it("OH68 p2 : motif pavé : pattern: true, fill = #ff8800 (première couleur du motif)", async () => {
+    const p = await extract(await degrades(), 2);
+    const q = p.paths.find((s) => s.pattern === true);
+    expect(q && [q.fill, q.gradient, q.subpaths[0]!.kind]).toEqual(["#ff8800", undefined, "rect"]);
+    expect(p.unsupported.pattern).toBe(1);
+  });
+
+  it("OH68 p3 : image : clip = [0], clipPaths[0] un anneau fermé, boîte du cercle ; clips === 1 gardé", async () => {
+    const p = await extract(await degrades(), 3);
+    const [px, py, pw, ph] = DEGRADES.photo;
+    expect([p.images.length, p.images[0]?.clip, p.clipPaths.length, p.clips]).toEqual([1, [0], 1, 1]);
+    const c = p.clipPaths[0]!;
+    expect([c.evenOdd, c.rings.length, c.subpaths.length, c.subpaths[0]?.kind]).toEqual([false, 1, 1, "ellipse"]);
+    expect(c.box.map(Math.round)).toEqual([px, DEGRADES.h - py - ph, pw, ph]);
+    const ring = c.rings[0]!;
+    const n = ring.length;
+    // Anneau fermé sans point de retour ; aplati à 0,25 unité de page : bien plus fin que 8 pas par quart de cercle.
+    expect([Math.hypot(ring[0]! - ring[n - 2]!, ring[1]! - ring[n - 1]!) > 0.01, n / 2 > 4 * 8]).toEqual([true, true]);
+    const ccx = px + pw / 2;
+    const ccy = DEGRADES.h - py - ph / 2;
+    for (let i = 0; i < n; i += 2) expect(Math.abs(Math.hypot(ring[i]! - ccx, ring[i + 1]! - ccy) - pw / 2)).toBeLessThan(0.5);
+  });
+
+  it("OH68 p4 : W* : evenOdd vrai, deux anneaux", async () => {
+    const p = await extract(await degrades(), 4);
+    const [lx, ly, lw, lh] = DEGRADES.logo;
+    expect([p.images[0]?.clip, p.clipPaths.length, p.clipPaths[0]?.evenOdd, p.clipPaths[0]?.rings.map((r) => r.length)]).toEqual([[0], 1, true, [8, 8]]);
+    expect(p.clipPaths[0]!.box.map(Math.round)).toEqual([lx, DEGRADES.h - ly - lh, lw, lh]);
+  });
+
+  it("OH68 D21 : motif de dégradé dans une forme XObject : matrice composée avec la base de la forme", async () => {
+    const d = await pdfLib.PDFDocument.create();
+    const fn = d.context.obj({ FunctionType: 2, Domain: [0, 1], C0: [1, 0, 0], C1: [0, 0, 1], N: 1 });
+    const sh = d.context.register(d.context.obj({ ShadingType: 2, ColorSpace: "DeviceRGB", Coords: [0, 0, 100, 0], Function: fn, Extend: [true, true] }));
+    const pat = d.context.register(d.context.obj({ Type: "Pattern", PatternType: 2, Shading: sh, Matrix: [1, 0, 0, 1, 5, 0] }));
+    // Page 1 : forme de /Matrix [2 0 0 2 10 20] posée sous `1 0 0 1 30 40 cm`, et un `cm` dans la forme avant la peinture.
+    const form = d.context.register(d.context.flateStream("q 1 0 0 1 50 0 cm /Pattern cs /P1 scn 0 0 100 100 re f Q", { Type: "XObject", Subtype: "Form", BBox: [0, 0, 300, 300], Matrix: [2, 0, 0, 2, 10, 20], Resources: { Pattern: { P1: pat } } }));
+    const p1 = d.addPage([612, 792]);
+    p1.node.Resources()!.set(pdfLib.PDFName.of("XObject"), d.context.obj({ X1: form }));
+    p1.pushOperators(op("q"), op("cm", 1, 0, 0, 1, 30, 40), op("Do", pdfLib.PDFName.of("X1")), op("Q"));
+    // Page 2 : même motif sur la page, sous un `cm` : la base est l'identité de la page, jamais le CTM.
+    const p2 = d.addPage([612, 792]);
+    p2.node.Resources()!.set(pdfLib.PDFName.of("Pattern"), d.context.obj({ P1: pat }));
+    p2.pushOperators(op("q"), op("cm", 1, 0, 0, 1, 0, 100), op("cs", pdfLib.PDFName.of("Pattern")), op("scn", pdfLib.PDFName.of("P1")), op("re", 0, 0, 100, 100), op("f"), op("Q"));
+    const bytes = await d.save();
+    const inForm = (await extract(bytes, 1)).paths.find((s) => s.gradient !== undefined);
+    const onPageOnly = (await extract(bytes, 2)).paths.find((s) => s.gradient !== undefined);
+    // Motif → base de la forme (Matrix puis cm de la page : x' = 2x + 40, y' = 2y + 60) → page haut-gauche (y = 792 − y).
+    // Avec le CTM courant (cm de la forme compris), e vaudrait 150 ; sans la base de la forme, [1, 0, 0, -1, 5, 792].
+    expect(inForm && round(inForm.gradient!.m)).toEqual([2, 0, 0, -2, 50, 732]);
+    // Avec le CTM courant, f vaudrait 692.
+    expect(onPageOnly && round(onPageOnly.gradient!.m)).toEqual([1, 0, 0, -1, 5, 792]);
+  });
+
+  it("OH68 : save / restore rendent la pile ; op = indice de l'opération dans fnArray", async () => {
+    const bytes = await rawPage(() => [
+      pdfLib.pushGraphicsState(), pdfLib.rectangle(10, 10, 300, 300), pdfLib.clip(), pdfLib.endPath(),
+      pdfLib.pushGraphicsState(), pdfLib.rectangle(20, 20, 100, 100), pdfLib.clipEvenOdd(), pdfLib.endPath(),
+      fillHex("#ff0000"), pdfLib.rectangle(30, 30, 10, 10), pdfLib.fill(),
+      pdfLib.popGraphicsState(),
+      fillHex("#00ff00"), pdfLib.rectangle(40, 40, 10, 10), pdfLib.fill(),
+      pdfLib.popGraphicsState(),
+      fillHex("#0000ff"), pdfLib.rectangle(50, 50, 10, 10), pdfLib.fill(),
+    ]);
+    const task = pdfjs.getDocument({ data: bytes.slice(), isOffscreenCanvasSupported: false, verbosity: 0, standardFontDataUrl: FONTS });
+    opened.push(task);
+    const pg = (await (await task.promise).getPage(1)) as unknown as PdfjsObjectsPage;
+    const OPS = pdfjs.OPS as unknown as PdfjsOps;
+    const p = await extractPdfPage(pg, OPS);
+    const { fnArray } = await pg.getOperatorList();
+    const byFill = (c: string): PdfPath | undefined => p.paths.find((s) => s.fill === c);
+    expect(["#ff0000", "#00ff00", "#0000ff"].map((c) => byFill(c)?.clip)).toEqual([[0, 1], [0], undefined]);
+    expect([p.clipPaths.length, p.clipPaths.map((c) => c.evenOdd), p.clips]).toEqual([2, [false, true], 2]);
+    expect(p.paths.map((s) => fnArray[s.op])).toEqual(p.paths.map(() => OPS.constructPath));
+    expect(new Set(p.paths.map((s) => s.op)).size).toBe(3);
+    const codes = paintCodes(OPS);
+    expect([codes.path, codes.pathPaints.includes(OPS.fill!), codes.pathPaints.includes(OPS.stroke!), codes.pathPaints.includes(OPS.endPath!)]).toEqual([OPS.constructPath, true, true, false]);
+    expect(["paintImageXObject", "paintInlineImageXObject", "paintImageMaskXObject", "shadingFill", "showText", "showSpacedText", "nextLineShowText", "nextLineSetSpacingShowText", "paintSolidColorImageMask"].every((k) => codes.paints.includes(OPS[k]!))).toBe(true);
+    expect(codes.paints.includes(OPS.constructPath!)).toBe(false);
+  });
+
+  it("OH68 : arrêts « transparent » et non hexadécimaux retirés ; plus de 32 arrêts réduits", () => {
+    const I = [1, 0, 0, 1, 0, 0] as const;
+    const axial = (stops: unknown[]): unknown => ["RadialAxial", "axial", null, stops, [0, 0], [100, 0], null, null];
+    const g = gradientOfIr(axial([[0, "transparent"], [0.001, "#ff0000"], [0.5, "rgb(0, 255, 0)"], [0.999, "#0000ff"], [1, "transparent"]]), I);
+    expect(g && [g.kind, g.m, [g.x0, g.y0, g.x1, g.y1], g.stops]).toEqual(["linear", [...I], [0, 0, 100, 0], [{ offset: 0.001, color: "#ff0000" }, { offset: 0.999, color: "#0000ff" }]]);
+    // Offsets bornés à [0, 1] et rendus croissants.
+    expect(gradientOfIr(axial([[-0.2, "#ff0000"], [0.6, "#00ff00"], [0.4, "#0000ff"], [1.3, "#ffffff"]]), I)?.stops.map((s) => s.offset)).toEqual([0, 0.6, 0.6, 1]);
+    const many = Array.from({ length: 40 }, (_, i) => [i / 39, i % 2 === 1 ? "#000000" : "#ffffff"]);
+    const r = gradientOfIr(["RadialAxial", "radial", null, many, [10, 20], [30, 40], 0, 50], I);
+    expect(r && [r.kind, r.x0, r.y0, r.r0, r.x1, r.y1, r.r1, r.stops.length >= 2 && r.stops.length <= 32]).toEqual(["radial", 10, 20, 0, 30, 40, 50, true]);
+    const single = gradientOfIr(axial([[0.3, "#123456"]]), I);
+    expect(single?.stops.map((s) => s.color)).toEqual(["#123456", "#123456"]);
+    expect([gradientOfIr(axial([[0, "transparent"], [1, "red"]]), I), gradientOfIr(["Mesh", 4, null], I), gradientOfIr(null, I)]).toEqual([null, null, null]);
+  });
+});
+
+describe("OJ42 : image déjà décodée par le navigateur (cadre `bitmap` de pdf.js)", () => {
+  const OPS = { paintImageXObject: 85 } as unknown as PdfjsOps;
+  const pageWith = (img: unknown, reads = 1): PdfjsObjectsPage => ({
+    getViewport: () => ({ width: 100, height: 100, transform: [1, 0, 0, -1, 0, 100] }),
+    getTextContent: async () => ({ items: [], styles: {} }),
+    getOperatorList: async () => ({ fnArray: Array(reads).fill(85), argsArray: Array(reads).fill(["img_1"]) }),
+    objs: { has: () => true, get: () => img },
+    commonObjs: { has: () => false, get: () => null },
+  }) as unknown as PdfjsObjectsPage;
+  const g = globalThis as Record<string, unknown>;
+  const saved = g.OffscreenCanvas;
+  afterAll(() => {
+    g.OffscreenCanvas = saved;
+  });
+  const canvasOf = (rgba: Uint8ClampedArray): void => {
+    g.OffscreenCanvas = class {
+      getContext = () => ({ drawImage: () => undefined, getImageData: () => ({ data: rgba }) });
+      convertToBlob = async () => new Blob([Uint8Array.from([137, 80, 78, 71])]);
+    };
+  };
+  it("pixels opaques : RVB, PNG écrit à la demande par le navigateur ; le cadre reste à pdf.js (jamais fermé ici)", async () => {
+    canvasOf(Uint8ClampedArray.from([1, 2, 3, 255, 4, 5, 6, 255]));
+    let closed = 0;
+    const r = await extractPdfPage(pageWith({ width: 2, height: 1, bitmap: { close: () => closed++ } }), OPS);
+    expect(r.images).toHaveLength(1);
+    expect([r.images[0]!.pxw, r.images[0]!.pxh, r.images[0]!.channels, [...r.images[0]!.data]]).toEqual([2, 1, 3, [1, 2, 3, 4, 5, 6]]);
+    expect([...(await r.images[0]!.png!())!]).toEqual([137, 80, 78, 71]);
+    expect(closed).toBe(0);
+  });
+  it("la même image peinte deux fois (pdf.js rend le même cadre à chaque lecture) : deux images", async () => {
+    canvasOf(Uint8ClampedArray.from([1, 2, 3, 255]));
+    const r = await extractPdfPage(pageWith({ width: 1, height: 1, bitmap: {} }, 2), OPS);
+    expect(r.images.map((i) => [...i.data])).toEqual([[1, 2, 3], [1, 2, 3]]);
+    expect(r.unsupported.imageWithoutData).toBeUndefined();
+  });
+  it("PNG refusé par le navigateur : undefined (l'appelant écrit alors le PNG lui-même)", async () => {
+    g.OffscreenCanvas = class {
+      getContext = () => ({ drawImage: () => undefined, getImageData: () => ({ data: Uint8ClampedArray.from([1, 2, 3, 255]) }) });
+      convertToBlob = async () => {
+        throw new Error("refusé");
+      };
+    };
+    const r = await extractPdfPage(pageWith({ width: 1, height: 1, bitmap: {} }), OPS);
+    expect(await r.images[0]!.png!()).toBeUndefined();
+  });
+  it("pixel translucide : RVBA gardé, sans PNG du navigateur", async () => {
+    canvasOf(Uint8ClampedArray.from([1, 2, 3, 128]));
+    const r = await extractPdfPage(pageWith({ width: 1, height: 1, bitmap: {} }), OPS);
+    expect([r.images[0]!.channels, [...r.images[0]!.data], r.images[0]!.png]).toEqual([4, [1, 2, 3, 128], undefined]);
+  });
+  it("image de plus de 4 millions de pixels : pixels lus, PNG laissé à `encodePng` (mémoire)", async () => {
+    g.OffscreenCanvas = class {
+      getContext = () => ({ drawImage: () => undefined, getImageData: () => ({ data: new Uint8ClampedArray(2001 * 2001 * 4).fill(255) }) });
+    };
+    const r = await extractPdfPage(pageWith({ width: 2001, height: 2001, bitmap: {} }), OPS);
+    expect([r.images[0]!.channels, r.images[0]!.png]).toEqual([3, undefined]);
+  });
+  it("toile illisible : image écartée et comptée, aucune exception", async () => {
+    g.OffscreenCanvas = class {
+      getContext = () => {
+        throw new Error("toile refusée");
+      };
+    };
+    const r = await extractPdfPage(pageWith({ width: 2, height: 1, bitmap: {} }), OPS);
+    expect([r.images.length, r.unsupported.imageWithoutData]).toEqual([0, 1]);
   });
 });

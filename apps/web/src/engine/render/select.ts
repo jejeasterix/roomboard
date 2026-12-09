@@ -60,7 +60,8 @@ export function chooseRenderer(
       release() {},
     };
   }
-  const sceneCtx = scene.getContext("2d", { alpha: false });
+  // OI69 (T12) : un trou de scène laisse voir le cadre web monté dessous ; il faut un canvas qui garde son alpha.
+  const sceneCtx = scene.getContext("2d", { alpha: opts.webHoles !== undefined });
   if (!sceneCtx) throw new Error("canvas 2D indisponible");
   try {
     const renderer = new WebGL2LiveRenderer(new Canvas2DRenderer(sceneCtx, null, source, opts), gl);

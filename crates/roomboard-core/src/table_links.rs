@@ -362,7 +362,7 @@ impl Document {
         // fois. `order` n'est pas borné : doublon par tri d'une copie des références puis voisins comparés, en
         // O(n log n) (G4 : aucun code de hachage neuf).
         let mut sorted: Vec<&String> = order.iter().collect();
-        sorted.sort_unstable();
+        crate::order::sort_stable_by(&mut sorted, |a, b| a.cmp(b));
         let repeated = sorted.windows(2).any(|w| w[0] == w[1]);
         if order.is_empty() || repeated {
             return Err(CommandError::BadTable);
@@ -1845,28 +1845,181 @@ mod tests {
             d.apply(reorder("zz", vec![r[0].clone(), r[0].clone()])),
             Err(CommandError::BadTable)
         );
+        // Doublon non voisin : le tri doit le rapprocher avant la recherche du tableau.
+        assert_eq!(
+            d.apply(reorder(
+                "zz",
+                vec![r[0].clone(), r[1].clone(), r[0].clone()]
+            )),
+            Err(CommandError::BadTable)
+        );
         assert_eq!(
             d.apply(reorder("zz", r)),
             Err(CommandError::UnknownElement("zz".into()))
         );
     }
 
+    // Ligne 376 : un test à seuil de temps passe par la garde de charge des essais navigateur (scripts/essais/mesure-charge.mjs, ligne 356), jamais par un
+    // `assert!(elapsed < …)` nu. Dans le seuil : vert, quelle que soit la charge. Rouge sous CHARGE_MAX (6, charge sur 5 min : 2e champ de /proc/loadavg,
+    // ou du fichier de ROOMBOARD_CHARGE_FICHIER) : rouge. Rouge à 6 ou plus : rejoué UNE fois dès que la charge redescend (relue toutes les 3 s, 30 s au plus),
+    // sinon « NON CONCLUANT » (le test échoue avec ces mots : jamais un vert). Charge illisible (hors Linux) : rouge reste rouge. Aucun seuil de temps relevé.
+    // Fonction dans le test plutôt qu'un test marqué à part : un seul chemin pour `cargo test`, aucun mécanisme de plus à faire jouer par verifier.sh, et la charge se lit
+    // au moment même de la mesure, pas avant un lot.
+    const CHARGE_MAX: f64 = 6.0;
+    const PAS_ATTENTE: std::time::Duration = std::time::Duration::from_secs(3);
+    const ATTENTE_MAX: std::time::Duration = std::time::Duration::from_secs(30);
+
+    fn charge_cinq_min() -> Option<f64> {
+        let chemin =
+            std::env::var("ROOMBOARD_CHARGE_FICHIER").unwrap_or_else(|_| "/proc/loadavg".into());
+        std::fs::read_to_string(chemin)
+            .ok()?
+            .split_whitespace()
+            .nth(1)?
+            .parse()
+            .ok()
+    }
+
+    fn duree_sous_limite(
+        limite: std::time::Duration,
+        mut mesurer: impl FnMut() -> std::time::Duration,
+        mut lire_charge: impl FnMut() -> Option<f64>,
+        mut dormir: impl FnMut(std::time::Duration),
+    ) -> Result<(), String> {
+        let haute = |c: Option<f64>| c.is_some_and(|c| c >= CHARGE_MAX);
+        let jouer = |mesurer: &mut dyn FnMut() -> std::time::Duration,
+                     lire: &mut dyn FnMut() -> Option<f64>| {
+            let avant = lire();
+            let duree = mesurer();
+            let apres = lire();
+            (
+                duree,
+                avant
+                    .into_iter()
+                    .chain(apres)
+                    .fold(None, |m: Option<f64>, c| Some(m.map_or(c, |m| m.max(c)))),
+            )
+        };
+        let (duree, charge) = jouer(&mut mesurer, &mut lire_charge);
+        if duree < limite {
+            return Ok(());
+        }
+        if !haute(charge) {
+            return Err(format!("{duree:?} pour une limite de {limite:?}, charge sur 5 min {charge:?} (sous {CHARGE_MAX}) : rouge"));
+        }
+        let mut attendu = std::time::Duration::ZERO;
+        while haute(lire_charge()) {
+            if attendu >= ATTENTE_MAX {
+                return Err(format!("NON CONCLUANT : {duree:?} pour une limite de {limite:?} sous une charge sur 5 min de {charge:?}, qui ne redescend pas sous {CHARGE_MAX} en {ATTENTE_MAX:?} ; ni vert ni rouge"));
+            }
+            dormir(PAS_ATTENTE);
+            attendu += PAS_ATTENTE;
+        }
+        let (duree, charge) = jouer(&mut mesurer, &mut lire_charge);
+        if duree < limite {
+            Ok(())
+        } else if haute(charge) {
+            Err(format!("NON CONCLUANT : mesure rejouée encore rouge ({duree:?} pour {limite:?}), sous une charge sur 5 min de {charge:?} (≥ {CHARGE_MAX}) ; ni vert ni rouge"))
+        } else {
+            Err(format!("{duree:?} pour une limite de {limite:?}, charge sur 5 min {charge:?} (sous {CHARGE_MAX}) : rouge après un rejeu"))
+        }
+    }
+
+    #[test]
+    fn duree_sous_limite_garde_de_charge() {
+        use std::time::Duration;
+        let (ms, lim) = (Duration::from_millis, Duration::from_millis(100));
+        let charges = |v: Vec<Option<f64>>| {
+            let mut i = 0;
+            move || {
+                let c = v[i.min(v.len() - 1)];
+                i += 1;
+                c
+            }
+        };
+        // Dans le seuil : vert, même sous charge haute.
+        assert!(duree_sous_limite(lim, || ms(5), || Some(20.0), |_| {}).is_ok());
+        // Rouge sous charge basse ou illisible : reste rouge, sans rejeu.
+        for c in [Some(2.0), None] {
+            let mut appels = 0;
+            let r = duree_sous_limite(
+                lim,
+                || {
+                    appels += 1;
+                    ms(500)
+                },
+                move || c,
+                |_| {},
+            );
+            assert!(r.unwrap_err().ends_with(": rouge"));
+            assert_eq!(appels, 1);
+        }
+        // Rouge sous charge haute puis charge revenue : rejoué une fois, vert si le rejeu passe.
+        let mut durees = vec![ms(50), ms(500)];
+        let r = duree_sous_limite(
+            lim,
+            || durees.pop().unwrap(),
+            charges(vec![Some(9.0), Some(9.0), Some(1.0), Some(1.0), Some(1.0)]),
+            |_| {},
+        );
+        assert!(r.is_ok());
+        // Charge qui ne redescend pas : NON CONCLUANT, jamais un vert, et la mesure n'est pas rejouée.
+        let (mut appels, mut dormi) = (0, 0);
+        let r = duree_sous_limite(
+            lim,
+            || {
+                appels += 1;
+                ms(500)
+            },
+            || Some(12.0),
+            |_| dormi += 1,
+        );
+        assert!(r.unwrap_err().starts_with("NON CONCLUANT"));
+        assert_eq!((appels, dormi), (1, 10));
+        // Rejeu encore rouge : charge basse = rouge, charge haute = NON CONCLUANT.
+        let r = duree_sous_limite(
+            lim,
+            || ms(500),
+            charges(vec![Some(9.0), Some(9.0), Some(1.0), Some(1.0), Some(1.0)]),
+            |_| {},
+        );
+        assert!(r.unwrap_err().ends_with("rouge après un rejeu"));
+        let r = duree_sous_limite(
+            lim,
+            || ms(500),
+            charges(vec![Some(9.0), Some(9.0), Some(1.0), Some(8.0), Some(8.0)]),
+            |_| {},
+        );
+        assert!(r.unwrap_err().starts_with("NON CONCLUANT"));
+    }
+
     // C1 : doublon cherché par tri d'une copie des références puis voisins comparés (`windows(2)`), plus en O(n²) :
     // 20 000 ids au long préfixe commun, le doublon en dernier (le pire cas de la recherche linéaire), refusé vite.
     #[test]
     fn reorder_refuses_long_order_with_duplicate_fast() {
-        let mut d = Document::blank();
-        let p = first(&d);
-        let t = table3(&mut d, &p);
-        let mut o: Vec<String> = (0..20_000)
-            .map(|i| format!("{}{i}", "ligne-".repeat(20)))
-            .collect();
-        o[19_999] = o[0].clone();
-        let v = d.version();
-        let start = std::time::Instant::now();
-        assert_eq!(d.apply(reorder(&t, o)), Err(CommandError::BadTable));
-        assert!(start.elapsed() < std::time::Duration::from_secs(2));
-        assert_eq!(d.version(), v);
+        let result = duree_sous_limite(
+            std::time::Duration::from_secs(2),
+            || {
+                let mut d = Document::blank();
+                let p = first(&d);
+                let t = table3(&mut d, &p);
+                let mut o: Vec<String> = (0..20_000)
+                    .map(|i| format!("{}{i}", "ligne-".repeat(20)))
+                    .collect();
+                o[19_999] = o[0].clone();
+                let v = d.version();
+                let start = std::time::Instant::now();
+                assert_eq!(d.apply(reorder(&t, o)), Err(CommandError::BadTable));
+                let elapsed = start.elapsed();
+                assert_eq!(d.version(), v);
+                elapsed
+            },
+            charge_cinq_min,
+            std::thread::sleep,
+        );
+        if let Err(message) = result {
+            panic!("{message}");
+        }
     }
 
     // S11 : une zone coupée est refusée sans écriture ; la zone entière déplacée (même ordre interne) passe.

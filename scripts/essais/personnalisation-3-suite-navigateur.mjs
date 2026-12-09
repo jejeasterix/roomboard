@@ -11,7 +11,10 @@ import { DIST, Echec, ROOT, VIEWPORT, coqueCsp, frames, gitSha, item, loadPlaywr
 const LABEL = "personnalisation-3 suite";
 const FIXED = new Date("2026-11-28T08:00:00.000Z");
 // À droite de l'îlot d'options (x ≥ 440 px), sous la rangée contextuelle de l'îlot d'outils.
-const CLICK = [440, 230];
+// OI61 D14 bis : au doigt, l'îlot d'outils descend d'une voie et sa rangée contextuelle du Tableau occupe y 144..252
+// (mesuré) ; avant [440, 230], ce point tombait sur un de ses boutons. Le point descend juste sous la rangée (y 262) :
+// 64 px plus bas, l'étiquette d'OG79 (620 px plus bas à l'écran) sortait de la fenêtre de 900 px.
+const CLICK = [440, 262];
 const COL = 240;
 const ROW = 64;
 const CAPTURES = join(ROOT, "docs", "design", "captures", "personnalisation-3-tableau");

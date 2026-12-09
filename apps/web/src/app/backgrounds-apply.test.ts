@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Command, CoreDocument } from "../core/api";
 import { createAssetStore } from "../core/asset-store";
-import { fakeCore } from "../core/fake-core";
+import { realCore } from "../test-support/real-core";
 import type { PackBackground } from "../backgrounds/catalog";
 import {
   appliedMessage, applyBackground, backgroundCommand, fetchPackFiles, lookTag, missingPackFile, outsideFrame, pdfKeptMessage,
@@ -47,7 +47,7 @@ const targetOf = (d: CoreDocument) => {
   };
 };
 const threePages = (): CoreDocument => {
-  const d = fakeCore.blank();
+  const d = realCore.blank();
   d.apply({ type: "AddPage", after: d.pageIds()[0]! });
   d.apply({ type: "AddPage", after: d.pageIds()[0]! });
   return d;
@@ -103,7 +103,7 @@ describe("personnalisation-1b : appliquer un fond (Q14, Q26, Q31, DA1)", () => {
   });
 
   it("Review Focus — photo absente du pack : refus lisible, aucune commande", async () => {
-    const d = fakeCore.blank();
+    const d = realCore.blank();
     const { runs } = targetOf(d);
     await expect(resolvePack(mer, filesOf({}))).rejects.toThrow("fond introuvable : photos/mer-1.webp");
     const fetched = fetchPackFiles(async () => new Response(null, { status: 404 }));
@@ -127,9 +127,9 @@ describe("personnalisation-1b : appliquer un fond (Q14, Q26, Q31, DA1)", () => {
   });
 
   it("pdfPagesAmong compte les pages PDF ; outsideFrame voit un objet hors du cadre", () => {
-    const pdf = fakeCore.fromPdfPages({ id: "cd".repeat(32), name: "c.pdf", mime: "application/pdf", size: 1 }, [{ w: 612, h: 792 }, { w: 612, h: 792 }]);
+    const pdf = realCore.fromPdfPages({ id: "cd".repeat(32), name: "c.pdf", mime: "application/pdf", size: 1 }, [{ w: 612, h: 792 }, { w: 612, h: 792 }]);
     expect(pdfPagesAmong(pdf, pdf.pageIds())).toBe(2);
-    const d = fakeCore.blank();
+    const d = realCore.blank();
     const p = d.pageIds()[0]!;
     expect(outsideFrame(d, p)).toBe(false);
     d.apply({ type: "CommitStroke", page: p, points: new Float32Array([100, 100, 0.5, 300, 300, 0.5]), style: { color: "#000000", width: 4 } });
@@ -139,7 +139,7 @@ describe("personnalisation-1b : appliquer un fond (Q14, Q26, Q31, DA1)", () => {
   });
 
   it("lookTag : couleur|grille|fond ; messages des avis", async () => {
-    const d = fakeCore.blank();
+    const d = realCore.blank();
     const p = d.pageIds()[0]!;
     expect(lookTag(null)).toBe("");
     expect(lookTag(d.page(p))).toBe("#ffffff|-|-");
@@ -162,10 +162,18 @@ describe("personnalisation-1b : appliquer un fond (Q14, Q26, Q31, DA1)", () => {
       decode: async () => ({ width: 1, height: 1, close() {} }) as never,
     };
     let freed = 0;
-    const core = { blank: () => { const d = fakeCore.blank(); const free = d.free.bind(d); d.free = () => { freed++; free(); }; return d; } };
+    const core = { blank: () => { const d = realCore.blank(); const free = d.free.bind(d); d.free = () => { freed++; free(); }; return d; } };
     const blob = await sourceThumbnail(core, { color: "#fbf7ec", grid: GRID, image: null }, deps, () => createAssetStore());
     expect(blob?.type).toBe("image/png");
     expect(sizes).toEqual([[1920 * THUMB_SCALE, 1080 * THUMB_SCALE]]);
     expect(freed).toBe(1);
+  });
+
+  it("fetchPackFiles sans missing : message d'avant ; avec missing : le sien", async () => {
+    const miss = async () => new Response(null, { status: 404 });
+    await expect(fetchPackFiles(miss).read("a.webp")).rejects.toThrow("fond introuvable : a.webp");
+    await expect(fetchPackFiles(miss, "./activites/", (f) => `autre : ${f}`).read("a.js")).rejects.toThrow("autre : a.js");
+    const off = async (): Promise<Response> => { throw new TypeError("x"); };
+    await expect(fetchPackFiles(off, "./activites/", (f) => `autre : ${f}`).read("a.js")).rejects.toThrow("autre : a.js");
   });
 });

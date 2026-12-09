@@ -23,7 +23,7 @@ function crcTables(): Uint32Array {
   tables = t;
   return t;
 }
-function crc32(bytes: Uint8Array): number {
+export function crc32(bytes: Uint8Array): number {
   const t = crcTables();
   let c = 0xffffffff;
   let i = 0;
@@ -34,7 +34,7 @@ function crc32(bytes: Uint8Array): number {
   for (; i < bytes.length; i++) c = t[(c ^ bytes[i]!) & 255]! ^ (c >>> 8);
   return (c ^ 0xffffffff) >>> 0;
 }
-function chunk(type: string, data: Uint8Array): Uint8Array {
+export function chunk(type: string, data: Uint8Array): Uint8Array {
   const out = new Uint8Array(12 + data.length);
   const v = new DataView(out.buffer);
   v.setUint32(0, data.length);
@@ -75,17 +75,19 @@ function rows(w: number, h: number, channels: 1 | 3 | 4, data: Uint8Array): { re
   return { raw, channels };
 }
 
-export async function encodePng(w: number, h: number, channels: 1 | 3 | 4, data: Uint8Array): Promise<Uint8Array> {
+function check(w: number, h: number, channels: 1 | 3 | 4, data: Uint8Array): void {
   if (!Number.isInteger(w) || !Number.isInteger(h) || w <= 0 || h <= 0) throw new Error(`image de ${w} × ${h} : taille invalide`);
   if (data.length < w * channels * h) throw new Error(`image de ${w} × ${h} : ${data.length} octets pour ${w * channels * h} attendus`);
-  const r = rows(w, h, channels, data);
+}
+
+function assemble(w: number, h: number, channels: 1 | 3 | 4, idat: Uint8Array): Uint8Array {
   const ihdr = new Uint8Array(13);
   const v = new DataView(ihdr.buffer);
   v.setUint32(0, w);
   v.setUint32(4, h);
   ihdr[8] = 8;
-  ihdr[9] = COLOR_TYPE[r.channels];
-  const parts = [SIGNATURE, chunk("IHDR", ihdr), chunk("IDAT", await deflate(r.raw)), chunk("IEND", new Uint8Array(0))];
+  ihdr[9] = COLOR_TYPE[channels];
+  const parts = [SIGNATURE, chunk("IHDR", ihdr), chunk("IDAT", idat), chunk("IEND", new Uint8Array(0))];
   const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
   let at = 0;
   for (const p of parts) {
@@ -93,4 +95,18 @@ export async function encodePng(w: number, h: number, channels: 1 | 3 | 4, data:
     at += p.length;
   }
   return out;
+}
+
+export async function encodePng(w: number, h: number, channels: 1 | 3 | 4, data: Uint8Array): Promise<Uint8Array> {
+  check(w, h, channels, data);
+  const r = rows(w, h, channels, data);
+  return assemble(w, h, r.channels, await deflate(r.raw));
+}
+
+/** OK16 (DA-2) : même encodage sans attente (fflate niveau 6, octets du repli de `encodePng`), pour un PNG écrit dans
+ *  la même écriture que la commande qui le cite (diagramme d'un tableau). */
+export function encodePngSync(w: number, h: number, channels: 1 | 3 | 4, data: Uint8Array): Uint8Array {
+  check(w, h, channels, data);
+  const r = rows(w, h, channels, data);
+  return assemble(w, h, r.channels, zlibSync(r.raw, { level: 6 }));
 }

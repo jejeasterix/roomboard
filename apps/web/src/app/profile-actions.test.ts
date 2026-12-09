@@ -7,7 +7,7 @@ import type { ProfileFiles } from "../platform/profile-files";
 import { addPreset, setButtonSize, setDock, setHidden, setStartMode } from "../profile-edit";
 import { createProfileStore, PROFILES_KEY, type KeyValue } from "../profile-store";
 import { visibleItems, type Profile, type RuntimeCapabilities } from "../toolbar";
-import { BUILTIN_PROFILES } from "../toolbar-profiles";
+import { BUILTIN_PROFILES, PROFILE_CATALOG } from "../toolbar-profiles";
 import { createActiveProfile } from "../ui/active-profile";
 import { createProfileActions, RESET_ALL_QUESTION } from "./profile-actions";
 
@@ -18,6 +18,8 @@ const SIMPLE = BUILTIN_PROFILES[1]!;
 const withReprise = (raw: string): unknown => {
   const j = JSON.parse(raw);
   j.behavior = { ...j.behavior, pageMode: "landscape" };
+  // OI76 : un profil enregistré porte la version du catalogue.
+  j.catalog = PROFILE_CATALOG;
   const nav = (action: string, label: string) => ({ id: action, kind: "action", action, label });
   const first = j.toolbars.find((b: { role: string }) => b.role === "tools");
   first.groups.push({ id: "pages", items: [nav("page-prev", "Page précédente"), nav("page-number", "Numéro de page"), nav("page-next", "Page suivante")] });

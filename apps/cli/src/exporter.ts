@@ -12,11 +12,10 @@ import { MISSING_EXPORT_MESSAGE, NO_GRID_MESSAGE } from "../../web/src/app/fragm
 import { exportBlocked, exportBoardDocument, exportFailedMessage } from "../../web/src/app/open-export";
 import { writePdfFile, type PdfWritten } from "../../web/src/app/pdf-convert";
 import { PDF_RASTER_MISSING_MESSAGE } from "../../web/src/app/pdf-export";
-import { isSheetName } from "../../web/src/platform/import";
 import { OFFICE_EXTENSIONS } from "../../web/src/platform/office-import";
 import { asCliError, CliError } from "./contract";
 import { sameFile } from "./disk";
-import { extOf, packMessage } from "./formats";
+import { extOf, isCliSheetName, packMessage } from "./formats";
 import { nodeOverlay, NO_RASTER_SUFFIX } from "./pdf-node";
 import type { Session } from "./session";
 import { pageOf } from "./state";
@@ -68,8 +67,9 @@ export async function exportBoardFile(session: Session, to: string): Promise<{ f
 /**
  * D41 : document entier de l'onglet actif en PDF (`writePdfFile`, D36). D39 : PDF d'origine refusé par pdf-lib
  * (`rasterMissing`, la page le rendrait en image) ou superposition en échec : code 1, rien d'écrit ; `cut` : avis.
+ * OI68 (D20-D21) : une page par cadre d'une page à cadres ; `wholePages` (`--pages-entieres`) : la page entière ; avis hors cadres dans `notices`.
  */
-export async function exportPdfFile(session: Session, to: string): Promise<{ file: string; kind: "pdf"; pages: number; annotated: boolean }> {
+export async function exportPdfFile(session: Session, to: string, wholePages = false): Promise<{ file: string; kind: "pdf"; pages: number; annotated: boolean }> {
   checkExportTarget(to);
   const tab = session.active();
   const blocked = exportBlocked(tab.doc, tab.assets);
@@ -83,6 +83,7 @@ export async function exportPdfFile(session: Session, to: string): Promise<{ fil
       loadPdfLib: () => deps.loadPdfLib(),
       overlay: (copy) => nodeOverlay(copy, tab.assets, deps.pdfWriter),
       alive: () => true,
+      ...(wholePages ? { wholePages: true } : {}),
     });
   } catch (e) {
     throw new CliError("command", exportFailedMessage(e));
@@ -95,8 +96,8 @@ export async function exportPdfFile(session: Session, to: string): Promise<{ fil
 }
 
 /** D41 : document entier de l'onglet actif, `.pdf` par `exportPdfFile`, tableau `.iwb .ubz` par `exportBoardFile`. */
-export function exportWhole(session: Session, to: string): Promise<Awaited<ReturnType<typeof exportBoardFile>> | Awaited<ReturnType<typeof exportPdfFile>>> {
-  return isPdfOut(to) ? exportPdfFile(session, to) : exportBoardFile(session, to);
+export function exportWhole(session: Session, to: string, wholePages = false): Promise<Awaited<ReturnType<typeof exportBoardFile>> | Awaited<ReturnType<typeof exportPdfFile>>> {
+  return isPdfOut(to) ? exportPdfFile(session, to, wholePages) : exportBoardFile(session, to);
 }
 
 /** cli-lot4 (D59) : fichiers Office convertis (`.xlsx`, `.xlsm` exclus : tableaux en valeurs, D58), constante importée. */
@@ -108,7 +109,7 @@ const CONVERT_SOURCES: ReadonlySet<string> = new Set([
   ".notebook",
   ".olf",
   ".flipchart",
-  ...OFFICE_EXTENSIONS.filter((e) => !isSheetName(`x${e}`)),
+  ...OFFICE_EXTENSIONS.filter((e) => !isCliSheetName(`x${e}`)),
 ]);
 const CONVERT_TARGETS: ReadonlySet<string> = new Set([".roomboard", ".iwb", ".ubz", ".pdf"]);
 function convertSide(path: string, allowed: ReadonlySet<string>, what: string): void {

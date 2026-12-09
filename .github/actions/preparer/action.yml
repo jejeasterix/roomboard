@@ -1,0 +1,75 @@
+# Préparation commune des workflows de RoomBoard sur une machine de GitHub (OJ15, docs/ci/github-gratuit.md, lignes 1 à 3 et 5) :
+# Node 22, pnpm 12.18.0, Rust stable et cible Wasm, wasm-bindgen-cli à la version de Cargo.lock, caches Cargo et pnpm.
+# wasm-opt vient du paquet npm `binaryen` (pnpm exec wasm-opt dans scripts/verifier.sh) : rien à installer ici.
+# Aucun secret lu ; les caches ne contiennent que des sorties de compilation et des paquets publics.
+name: preparer
+description: Outils de construction de RoomBoard (Node, pnpm, Rust, Wasm, wasm-bindgen) et caches
+inputs:
+  cache:
+    description: Nom du cache Cargo (un par tâche, leurs dossiers target diffèrent)
+    required: true
+  composants:
+    description: Composants rustup en plus de la chaîne minimale
+    required: false
+    default: rustfmt,clippy
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+
+    - name: pnpm 12.18.0 (version de release.yml)
+      shell: bash
+      run: |
+        npm install -g pnpm@12.18.0
+        echo "PNPM_STORE=$(pnpm store path --silent)" >> "$GITHUB_ENV"
+
+    - name: Cache pnpm
+      uses: actions/cache@v4
+      with:
+        path: ${{ env.PNPM_STORE }}
+        key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+        restore-keys: pnpm-${{ runner.os }}-
+
+    - name: Rust stable, cible wasm32-unknown-unknown
+      shell: bash
+      env:
+        COMPOSANTS: ${{ inputs.composants }}
+      run: |
+        rustup toolchain install stable --profile minimal --no-self-update -c "$COMPOSANTS" -t wasm32-unknown-unknown
+        rustup default stable
+        echo "RUSTC_VERSION=$(rustc --version | cut -d' ' -f2)" >> "$GITHUB_ENV"
+        echo "WASM_BINDGEN_VERSION=$(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p')" >> "$GITHUB_ENV"
+
+    - name: Cache Cargo (registre, wasm-bindgen, target)
+      uses: actions/cache@v4
+      with:
+        path: |
+          ~/.cargo/registry/index
+          ~/.cargo/registry/cache
+          ~/.cargo/git/db
+          ~/.cargo/bin/wasm-bindgen
+          ~/.cargo/bin/wasm-bindgen-test-runner
+          ~/.cargo/bin/wasm2es6js
+          target
+          apps/desktop/src-tauri/target
+        key: cargo-${{ inputs.cache }}-${{ runner.os }}-${{ env.RUSTC_VERSION }}-${{ hashFiles('Cargo.lock', 'apps/desktop/src-tauri/Cargo.lock') }}
+        restore-keys: cargo-${{ inputs.cache }}-${{ runner.os }}-${{ env.RUSTC_VERSION }}-
+
+    # scripts/controle-licences.mjs lit `cargo metadata --locked --offline` du workspace et de src-tauri : toutes les crates,
+    # de toutes les plateformes, doivent être dans le registre local (la VM les a déjà ; une machine neuve non).
+    - name: Crates du workspace et de la coque (cargo fetch)
+      shell: bash
+      run: |
+        cargo fetch --locked
+        cargo fetch --locked --manifest-path apps/desktop/src-tauri/Cargo.toml
+
+    - name: wasm-bindgen-cli à la version de Cargo.lock
+      shell: bash
+      run: |
+        test -n "$WASM_BINDGEN_VERSION" || { echo "wasm-bindgen absent de Cargo.lock" >&2; exit 1; }
+        if [ "$(wasm-bindgen --version 2>/dev/null | cut -d' ' -f2)" != "$WASM_BINDGEN_VERSION" ]; then
+          cargo install wasm-bindgen-cli --version "$WASM_BINDGEN_VERSION" --locked --force
+        fi
+        wasm-bindgen --version

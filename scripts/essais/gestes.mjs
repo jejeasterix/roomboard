@@ -10,7 +10,7 @@ export const BIN = join(ROOT, "apps", "cli", "dist", "roomboard.mjs");
 export const OPT = "[data-options]";
 export const VIEWPORT = { width: 1280, height: 900 };
 
-export async function newPage(browser, base, { scale = 1, query = URL_QS, fold = false, size = VIEWPORT } = {}) {
+export async function newPage(browser, base, { scale = 1, query = URL_QS, fold = false, size = VIEWPORT, init } = {}) {
   const ctx = await browser.newContext({ viewport: size, deviceScaleFactor: scale, hasTouch: true, acceptDownloads: true });
   const page = await ctx.newPage();
   const errors = [];
@@ -26,6 +26,8 @@ export async function newPage(browser, base, { scale = 1, query = URL_QS, fold =
   if (fold) await foldOptions(page);
   // OG23 (accordéon, déc. 7) : sections ouvertes avant le chargement, comme l'amorce de personnalisation-2-navigateur.mjs.
   await openOptionSections(page);
+  // OJ10 : script d'init facultatif (simulation de Safari), posé avant le chargement de la page.
+  if (init) await ctx.addInitScript(init);
   // CDP : Chromium seulement (OK70 : l'essai du clavier de maths tourne aussi sous WebKit).
   const cdp = browser.browserType().name() === "chromium" ? await ctx.newCDPSession(page) : null;
   await page.goto(`${base}${query}`);
@@ -127,6 +129,19 @@ export const pressed = async (page, key, value) => {
 };
 export async function useTool(page, mode, id) {
   await press(page, mode, item(id));
+  // OJ50 : le toucher n'est pas le changement d'outil. Sous charge, le clic du bouton arrive plus de deux images après lui ;
+  // un geste lancé alors part avec l'ancien outil (un cadre à la souris dessinait un rectangle). L'état du bouton vient de
+  // l'outil du moteur : on l'attend avant de continuer.
+  await page.waitForFunction(
+    (sel) => {
+      const b = document.querySelector(sel);
+      return b === null || !b.hasAttribute("aria-pressed") || b.getAttribute("aria-pressed") === "true";
+    },
+    item(id),
+    { timeout: 15000 },
+  ).catch(async () => {
+    throw new Echec(`outil « ${id} » : bouton jamais enfoncé, outil actif « ${await attr(page, "data-tool")} »`);
+  });
 }
 /** Pixel RGBA (px CSS de la scène) : capture de 1 × 1, décodée dans la page. */
 export async function pixelAt(page, x, y) {

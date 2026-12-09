@@ -19,6 +19,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { inflateSync } from "node:zlib";
 import { DIST, Echec, dropFile, frames, gitSha, inkIn, item, loadPlaywright, ROOT, rgbPng, serve, sha256, stageBox, stageMouse, TAB, VIEWPORT, zipEntries } from "./commun.mjs";
+import { useTool } from "./gestes.mjs";
 import { fringes, pixelsOf } from "./nettete.mjs";
 
 const LABEL = "personnalisation-2-retours";
@@ -153,9 +154,6 @@ const pressed = async (page, key, value) => {
   const el = page.locator(opt(key, value)).first();
   return ((await el.getAttribute("aria-pressed")) ?? (await el.getAttribute("aria-checked"))) === "true";
 };
-async function useTool(page, mode, id) {
-  await press(page, mode, item(id));
-}
 const pickerOpen = (page) => page.locator("[data-color-picker]").first().isVisible().catch(() => false);
 /** Ouvre le sélecteur de la section de couleur `key` (bouton « Autres couleurs »), s'il n'est pas déjà ouvert. */
 async function openPicker(page, mode, key) {
@@ -490,7 +488,7 @@ async function s3(browser, base, mode, tmp) {
   await useTool(page, mode, "pen");
   const keys = await page.$$eval(`${OPT} [data-option]`, (els) => els.map((e) => e.getAttribute("data-option")));
   lire("S3.sections", keys.join(","));
-  check(keys.join(",") === "strokeColor,strokeWidth,pressure,ink,opacity", "S3.1 : sections Trait, Largeur, Pression, Encre (OH12), Transparence");
+  check(keys.join(",") === "strokeColor,strokeWidth,pressure,ink,straighten,opacity", "S3.1 : sections Trait, Largeur, Pression, Encre (OH12), Formes (OH16), Transparence");
   const segs = await page.$$eval(`${OPT} [data-option="strokeWidth"] [data-option-value]`, (els) => els.map((e) => ({ icon: e.querySelector("svg") !== null, text: (e.textContent ?? "").trim() })));
   lire("S3.largeur", JSON.stringify(segs));
   check(segs.length === 3 && segs.every((x) => x.icon && x.text !== ""), "S3.1 : chaque segment de Largeur a une icône d'épaisseur et un mot");

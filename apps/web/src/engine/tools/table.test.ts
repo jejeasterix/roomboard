@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Command, TableData, TextSpan } from "../../core/api";
-import { fakeCore } from "../../core/fake-core";
+import { realCore } from "../../test-support/real-core";
 import { editSpans, plainSpans } from "../../core/rich-text";
+import type { KeyLike } from "../input/keys";
 import type { FormatAction, FormatState } from "../rich-edit";
 import type { InputSample } from "../input/sampler";
 import { cellHeight, FIT_MAX_WIDTH, TABLE_SHADE_COLOR } from "../table-geom";
@@ -77,7 +78,7 @@ class FakePicker implements TablePicker {
 }
 
 function setup(measure: Measure = narrow) {
-  const doc = fakeCore.blank();
+  const doc = realCore.blank();
   const page = doc.pageIds()[0] ?? "";
   const runs: Command[] = [];
   let changes = 0;
@@ -1498,5 +1499,72 @@ describe("outil Tableau — S13 trier (DS9)", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("OH48 M11 clavier de l'outil Tableau (#15, DA-4)", () => {
+  const k = (key: string, m: Partial<KeyLike> = {}): KeyLike => ({ key, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, isComposing: false, target: null, ...m });
+  const shaded = () => {
+    const s = setup();
+    const id = s.create(100, 200, 3, 3);
+    const t = s.table(id);
+    s.doc.apply({ type: "SetTableShade", id, from: { row: t.rows[1]!.id, col: t.cols[1]!.id }, to: { row: t.rows[2]!.id, col: t.cols[2]!.id }, shade: TABLE_SHADE_COLOR });
+    return { s, id, t };
+  };
+  it("OH48 M11 activate : première case ombrée active, saisie fermée ; sans ombrage : la première case ; autre chose : faux", () => {
+    const { s, id, t } = shaded();
+    expect(s.tool.activate!(id)).toBe(true);
+    expect(s.tool.cell()).toEqual({ id, row: t.rows[1]!.id, col: t.cols[1]!.id });
+    expect(s.tool.formatState()).toBeNull();
+    const plain = s.create(100, 900, 2, 2);
+    expect(s.tool.activate!(plain)).toBe(true);
+    expect(s.tool.cell()).toEqual({ id: plain, row: s.table(plain).rows[0]!.id, col: s.table(plain).cols[0]!.id });
+    expect(s.tool.activate!("absent")).toBe(false);
+  });
+  it("OH48 M11 flèches de case en case, Espace ouvre la case ombrée active (une SetTableLook) ; case non ombrée : Espace non pris", () => {
+    const { s, id, t } = shaded();
+    s.tool.activate!(id);
+    expect(s.tool.key!(k("ArrowDown"))).toBe(true);
+    expect(s.tool.cell()?.row).toBe(t.rows[2]!.id);
+    expect(s.tool.key!(k(" "))).toBe(true);
+    expect(s.last()).toMatchObject({ type: "SetTableLook", id, look: { key: "open", value: true } });
+    expect(s.tool.key!(k("ArrowLeft"))).toBe(true);
+    expect(s.tool.cell()?.col).toBe(t.cols[0]!.id);
+    expect(s.tool.key!(k(" "))).toBe(false);
+  });
+  it("OH48 M11 Espace tenu : la répétition est prise sans rien changer (une seule bascule, comme le Pot, T21)", () => {
+    const { s, id } = shaded();
+    s.tool.activate!(id);
+    s.tool.key!(k("ArrowDown"));
+    expect(s.tool.key!(k(" "))).toBe(true);
+    const n = s.runs.length;
+    expect(s.tool.key!(k(" ", { repeat: true }))).toBe(true);
+    expect(s.tool.key!(k(" ", { repeat: true }))).toBe(true);
+    expect(s.runs.length).toBe(n);
+  });
+  it("OH48 M11 Espace tenu sur une case non ombrée : la touche passe (espace + glisser déplace la vue)", () => {
+    const { s, id } = shaded();
+    s.tool.activate!(id);
+    s.tool.key!(k("ArrowLeft"));
+    expect(s.tool.key!(k(" ", { repeat: true }))).toBe(false);
+  });
+  it("OH48 M11 focus dans un contrôle du panneau : Espace et flèches ne sont pas pris", () => {
+    const { s, id } = shaded();
+    s.tool.activate!(id);
+    const button = { tagName: "BUTTON" };
+    const n = s.runs.length;
+    expect(s.tool.key!(k(" ", { target: button }))).toBe(false);
+    expect(s.tool.key!(k("ArrowDown", { target: button }))).toBe(false);
+    expect(s.runs.length).toBe(n);
+  });
+  it("OH48 M11 clavier : saisie ouverte, flèches et Espace non pris ; avec Alt ou Maj non plus (Review Focus 4)", () => {
+    const s = setup();
+    s.create(100, 200, 2, 2);
+    expect(s.tool.key!(k("ArrowRight"))).toBe(false);
+    expect(s.tool.key!(k(" "))).toBe(false);
+    const { s: s2, id } = shaded();
+    s2.tool.activate!(id);
+    expect(s2.tool.key!(k("ArrowDown", { altKey: true }))).toBe(false);
+    expect(s2.tool.key!(k("ArrowDown", { shiftKey: true }))).toBe(false);
   });
 });

@@ -6,6 +6,7 @@
 import { createSignal, For, Index, onCleanup, type JSX } from "solid-js";
 import { rollDice, type RandomSource } from "../chance/random";
 import { MAX_DICE, MIN_DICE, type ChanceSession } from "../chance/session";
+import type { Box, Point } from "./island-place";
 import { ClassWindow, isControl } from "./ClassWindow";
 import { Icon } from "./IconButton";
 
@@ -13,6 +14,10 @@ export const ROLL_MS = 600;
 
 export interface DiceWindowProps {
   readonly mount: HTMLElement;
+  /** OJ7-R2 : rang montré dans la tête et lu (« Dés 2 ») quand plusieurs fenêtres de la sorte sont ouvertes. */
+  readonly rank?: number;
+  /** OJ7-R2 : place rangée à côté des autres fenêtres ouvertes quand la séance n'en retient aucune. */
+  arrange?(self: HTMLElement, box: Box): Point;
   readonly session: ChanceSession;
   readonly random: RandomSource;
   reducedMotion(): boolean;
@@ -65,7 +70,7 @@ export function DiceWindow(props: DiceWindowProps): JSX.Element {
     return false;
   };
   return (
-    <ClassWindow kind="dice" title="Dés" mount={props.mount} start={s.place("dice")} moved={(p) => s.setPlace("dice", p)} close={props.close} key={key}>
+    <ClassWindow kind="dice" title={props.rank === undefined ? "Dés" : `Dés ${props.rank}`} mount={props.mount} {...(props.arrange === undefined ? {} : { arrange: props.arrange })} start={s.place("dice")} moved={(p) => s.setPlace("dice", p)} close={props.close} key={key}>
       <div class="rb-dice-count">
         <button type="button" data-dice-less aria-label="Un dé de moins" disabled={s.diceCount() <= MIN_DICE} onClick={() => setCount(s.diceCount() - 1)}>
           <Icon name="minus" />

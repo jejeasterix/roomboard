@@ -59,6 +59,10 @@
 /* Bouton à icône ou pastille (design-l1, L1-4 à L1-6) : carré de --rb-btn, icône centrée ; l'emporte (0,2,1) sur les
    boutons resserrés des rangées contextuelles (0,2,0) et des barres horizontales (0,1,1). */
 .rb-bar button.rb-ib { display: inline-grid; place-items: center; inline-size: var(--rb-btn); block-size: var(--rb-btn); padding: 0; flex: none; }
+/* OJ85 (déc. 10) : rangée Gomme, sans boîte à elle (les boutons restent des enfants de la barre) ; cibles de 48 px au moins,
+   même dans une barre de taille « s ». */
+.rb-eraser-row { display: contents; }
+.rb-bar .rb-eraser-row > button.rb-ib { inline-size: max(48px, var(--rb-btn)); block-size: max(48px, var(--rb-btn)); }
 .rb-bar button.rb-ib .rb-swatch { inline-size: var(--rb-icon); block-size: var(--rb-icon); }
 .rb-icon { display: block; flex: none; inline-size: var(--rb-icon); block-size: var(--rb-icon); }
 /* design-l4 (L4-8, L4-7 bis) : commande segmentée Dessin / Souris, deux boutons accolés sur un fond commun ; empilée dans une barre verticale. */
@@ -118,6 +122,7 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-islands:has([data-menu-list]:not([hidden])) { z-index: 4; }
 /* OH14 T8 : le sélecteur de couleur et l'éditeur de lien, ouverts depuis un îlot, passent aussi devant la fenêtre du temps (3). */
 .rb-islands:has(.rb-color-pop, .rb-link-pop) { z-index: 4; }
+.rb-islands:has(.rb-frame-name-pop) { z-index: 4; }
 .rb-corner { position: absolute; display: flex; align-items: flex-start; gap: 8px; max-inline-size: calc(100% - 32px); pointer-events: none; }
 .rb-corner[data-corner="top-start"] { left: 16px; top: 16px; }
 .rb-corner[data-corner="top-end"] { right: 16px; top: 16px; }
@@ -145,6 +150,39 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-island[data-compact="1"] > .rb-bar > button.rb-ib { inline-size: var(--rb-btn-w); min-width: var(--rb-btn-w); }
 .rb-island[data-compact="1"] > .rb-bar > .rb-sep { margin: 0 2px; }
 .rb-island[data-compact="1"] > .rb-island-chrome:not([data-island-grip]) { inline-size: var(--rb-btn-s); }
+/* OI61 (D8, D12 bis, D21) : barres flottantes. Poignée en gris 500, violet au survol ; filet de 1 px entre la barre et
+   le chevron (ombre interne : aucune bordure, aucune taille changée) ; fond blanc opaque, aucun flou. */
+.rb-island-chrome[data-island-grip]:hover { background: var(--rf-gray-50); color: var(--rf-violet-600); }
+.rb-island-chrome[data-island-grip]:active { cursor: grabbing; color: var(--rf-violet-600); }
+.rb-island-chrome[data-island-collapse] { box-shadow: inset 1px 0 0 var(--rf-gray-300); border-radius: 0 var(--rf-radius-lg) var(--rf-radius-lg) 0; }
+.rb-island-chrome[data-island-collapse]:hover { color: var(--rf-violet-600); }
+/* Îlot déplacé d'un coin : sorti du flux, posé par left/top moins l'origine de son groupe (Island.tsx) ; l'îlot saisi ou
+   touché le dernier passe devant les autres. */
+.rb-corner .rb-island[data-moved="1"] { position: absolute; }
+.rb-island[data-front="1"] { z-index: 1; }
+/* OI61 D9 : l'îlot dont le menu ☰ est ouvert passe devant l'îlot touché en dernier, sinon une barre déplacée recouvre la liste. */
+.rb-island:has([data-menu-list]:not([hidden])) { z-index: 2; }
+/* D12 bis : une barre de boutons ne défile jamais, elle se range. Horizontale : en rangées (retour à la ligne) dans la voie
+   que lui laisse max-inline-size. Verticale : en colonnes dans la hauteur de la case moins 2 × 16 px (max-block-size en
+   ligne l'affine). Poignée et chevron restent hors du contenu rangé (flex: none). Pages garde ses miniatures défilantes. */
+.rb-island[data-orient="h"] > .rb-bar { flex-wrap: wrap; overflow: visible; }
+.rb-island[data-orient="v"] { flex-direction: column; align-items: stretch; max-block-size: calc(100% - 32px); }
+.rb-island[data-orient="v"] > .rb-bar { flex-direction: column; flex-wrap: wrap; align-content: flex-start; align-items: stretch; overflow: visible; min-block-size: 0; }
+.rb-island[data-orient="v"] > .rb-island-chrome { inline-size: auto; block-size: var(--rb-btn-s); }
+.rb-island[data-orient="v"] > .rb-island-chrome[data-island-grip] { block-size: 24px; }
+.rb-island[data-orient="v"] > .rb-island-chrome[data-island-collapse] { box-shadow: inset 0 1px 0 var(--rf-gray-300); border-radius: 0 0 var(--rf-radius-lg) var(--rf-radius-lg); }
+.rb-island[data-orient="v"] .rb-sep { align-self: auto; block-size: auto; border-inline-start: 0; border-block-start: 1px solid var(--rf-gray-300); margin: 4px 0; }
+.rb-island[data-orient="v"] .rb-seg { flex-direction: column; }
+.rb-island[data-orient="v"] .rb-drop { inline-size: var(--rb-btn); block-size: 96px; }
+.rb-island[data-orient="h"] { flex-direction: row; align-items: center; }
+.rb-island[data-orient="h"] > .rb-island-chrome { block-size: auto; }
+.rb-island[data-orient="h"] > .rb-island-chrome[data-island-grip] { inline-size: 24px; }
+/* D8 : au doigt, poignée et chevron prennent 48 × 48 px au moins ; à la souris la poignée reste compacte (24 px). La
+   rangée « Remettre les barres à leur place » de Réglages monte à 48 px. */
+@media (any-pointer: coarse) {
+  .rb-island-chrome[data-island-grip], .rb-island-chrome[data-island-collapse] { min-inline-size: 48px; min-block-size: 48px; }
+  button.rb-set-row { min-block-size: 48px; }
+}
 /* L2-13 : rangée contextuelle en îlot séparé sous la barre (posé par Island.tsx), dans [data-toolbar] ; vide : cachée ;
    séparateur de tête masqué. */
 /* OG73 : la rangée passe à la ligne quand la fenêtre est étroite (iPad portrait 820 px : Cacher et Image sortaient de l'écran) ; à 1 280 px elle tient sur une ligne, aspect inchangé. */
@@ -162,6 +200,11 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-toast { display: flex; align-items: center; gap: 12px; padding: 12px 16px; background: var(--rf-white); border-radius: var(--rf-radius-xl); box-shadow: 0 0 0 1px var(--rf-gray-300), var(--rf-shadow-hover); font-size: 16px; color: var(--rf-gray-800); white-space: nowrap; box-sizing: border-box; }
 .rb-toast-ok { display: grid; place-items: center; flex: none; inline-size: 32px; block-size: 32px; border-radius: 50%; background: var(--rf-success); color: var(--rf-white); }
 .rb-toast b { font-weight: 600; color: var(--rf-violet-700); }
+/* OJ85 (déc. 8) : bouton de l'avis (« Annuler ») : seul point cliquable du bandeau, cible de 48 px. */
+.rb-toast-action { pointer-events: auto; flex: none; min-block-size: 48px; min-inline-size: 48px; padding: 0 16px; border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-lg); background: var(--rf-white); color: var(--rf-violet-700); font: inherit; font-weight: 600; cursor: pointer; touch-action: manipulation; }
+.rb-toast-action:hover { background: var(--rf-gray-50); }
+.rb-toast-action:active { background: var(--rf-gray-300); }
+.rb-toast-action:focus-visible { outline: 2px solid var(--rf-violet-600); outline-offset: 1px; }
 /* OH1 (D16, D32) : variante info du bandeau (polices remplacées) : pastille --rf-gray-100, icône text en --rf-gray-800,
    une ligne par police en bloc, 560 px au plus avec retour. */
 .rb-toast[data-tone="info"] { align-items: flex-start; white-space: normal; max-inline-size: 560px; }
@@ -178,25 +221,53 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-popover[data-panel="image"] { justify-self: end; margin: var(--rb-pop-top, 88px) 16px 0 0; }
 /* Panneau de la bibliothèque (C4, D15) : recouvre la scène sur toute sa hauteur, calé à droite. */
 .rb-popover[data-panel="library"] { justify-self: end; align-self: stretch; width: min(360px, 40vw); max-width: 100%; max-height: 100%; margin: 0; border-radius: 0; }
-.rb-library { display: flex; flex-direction: column; gap: 8px; padding: 8px; }
+/* OI82 (constat 2 du jugement design) : boutons et champs du panneau aux jetons de la charte (docs/design/charte.md) :
+   bouton LG 8, cible M 48, trait gris 300, texte navy 500 ; champ de 48 ; focus violet 600 ; texte courant gris 800 ;
+   icônes Lucide à trait 1,5 par le composant Icon. Police : celle de la page (font: inherit), jamais celle des boutons du
+   navigateur. Aucune couleur en dur ; mise en page du panneau inchangée (barres d'outils : OI61, intactes). */
+.rb-library { display: flex; flex-direction: column; gap: 8px; padding: 16px; }
+.rb-library h2 { font-size: 20px; font-weight: 600; color: var(--rf-navy-500); }
+.rb-library h3 { font-size: 16px; font-weight: 600; color: var(--rf-navy-500); }
+.rb-library button { display: inline-flex; align-items: center; justify-content: center; gap: var(--rf-space-sm); box-sizing: border-box; min-block-size: var(--rb-btn-m); min-inline-size: var(--rb-btn-m); padding: 0 var(--rb-pad); border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-lg); background: var(--rf-white); color: var(--rf-navy-500); font: inherit; font-size: 16px; font-weight: 500; line-height: 1.25; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.rb-library button:hover { background: var(--rf-gray-50); }
+.rb-library button[aria-selected="true"] { border-color: var(--rf-violet-600); background: var(--rf-violet-100); color: var(--rf-violet-700); font-weight: 600; }
+.rb-library button:focus-visible { outline: 2px solid var(--rf-violet-600); outline-offset: 2px; }
+.rb-library input { box-sizing: border-box; inline-size: 100%; min-block-size: var(--rb-btn-m); padding: 0 12px; border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-lg); background: var(--rf-white); color: var(--rf-gray-800); font: inherit; font-size: 16px; }
+.rb-library input::placeholder { color: var(--rf-text-muted-aa); opacity: 1; }
+.rb-library input:focus-visible { outline: 2px solid var(--rf-violet-600); outline-offset: 2px; }
+/* Recherche : loupe Lucide à gauche (retrait de 48 px pour le texte), croix d'effacement à droite ; la croix native du navigateur est retirée. */
+.rb-library-search { position: relative; display: grid; }
+.rb-library-search > .rb-icon { position: absolute; inset-block: 0; inset-inline-start: 12px; margin-block: auto; color: var(--rf-navy-500); pointer-events: none; }
+.rb-library input[type="search"] { -webkit-appearance: none; appearance: none; padding-inline-start: var(--rb-btn-m); padding-inline-end: var(--rb-btn-m); }
+.rb-library input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; }
+.rb-library [data-lib="search-clear"] { position: absolute; inset-block-start: 0; inset-inline-end: 0; inline-size: var(--rb-btn-m); block-size: var(--rb-btn-m); padding: 0; border: 0; background: transparent; }
+.rb-library-create-activity { display: inline-flex; flex-direction: row; align-items: center; justify-content: center; gap: 8px; min-height: 48px; }
 .rb-library-head { display: flex; justify-content: space-between; align-items: center; }
-.rb-library-actions, .rb-library-folders { display: flex; flex-wrap: wrap; gap: 4px; }
-.rb-library-form { display: grid; gap: 4px; }
+.rb-library [data-lib="close"] { flex: none; inline-size: var(--rb-btn-m); block-size: var(--rb-btn-m); padding: 0; }
+.rb-library-actions, .rb-library-folders, .rb-library-path { display: flex; flex-wrap: wrap; gap: var(--rf-space-xs); }
+.rb-library-note { font-size: 14px; color: var(--rf-text-muted-aa); }
+.rb-library-form { display: grid; gap: var(--rf-space-sm); }
+.rb-library-form label { display: grid; gap: var(--rf-space-xs); font-size: 14px; font-weight: 500; color: var(--rf-navy-500); }
+.rb-library-tabs { display: flex; gap: var(--rf-space-xs); }
+.rb-library-tab { flex: 1; }
 .rb-library-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }
-.rb-resource { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px; border: 1px solid #d0d5dd; border-radius: 6px; background: #fff; cursor: grab; touch-action: pan-y; user-select: none; }
-.rb-resource:focus-visible { outline: 2px solid #2563eb; }
+.rb-resource { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px; border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-lg); background: var(--rf-white); color: var(--rf-navy-500); cursor: grab; touch-action: pan-y; user-select: none; -webkit-tap-highlight-color: transparent; }
+.rb-resource:focus-visible { outline: 2px solid var(--rf-violet-600); outline-offset: 2px; }
 .rb-thumb { -webkit-user-drag: none; width: 88px; height: 88px; object-fit: contain; pointer-events: none; }
-.rb-badge { width: 88px; height: 88px; display: grid; place-items: center; background: #eef2f7; color: #475467; border-radius: 4px; }
-.rb-resource-name { font-size: 12px; text-align: center; overflow-wrap: anywhere; }
-.rb-resource-folder { font-size: 11px; color: #667085; }
+.rb-badge { width: 88px; height: 88px; display: grid; place-items: center; background: var(--rf-gray-50); color: var(--rf-text-muted-aa); border-radius: var(--rf-radius-sm); }
+.rb-resource-name { font-size: 14px; text-align: center; overflow-wrap: anywhere; }
+.rb-resource-folder { max-inline-size: 100%; font-size: 14px; color: var(--rf-text-muted-aa); text-align: center; overflow-wrap: anywhere; }
 .rb-resource-item { position: relative; display: flex; flex-direction: column; }
-.rb-resource-item > [data-lib="remove"] { position: absolute; top: 2px; right: 2px; }
+/* Retirer : carré de --rb-btn-m dans le coin de la carte (cible de 48 px) ; son trait recouvre celui de la carte. */
+.rb-resource-item > [data-lib="remove"] { position: absolute; inset-block-start: 0; inset-inline-end: 0; inline-size: var(--rb-btn-m); block-size: var(--rb-btn-m); padding: 0; }
 .rb-drag-ghost { position: fixed; left: 0; top: 0; z-index: 1000; pointer-events: none; display: flex; align-items: center; gap: 4px; padding: 4px 8px; background: #fff; border: 1px solid #98a2b3; border-radius: 6px; opacity: 0.9; }
 .rb-drag-ghost img { width: 40px; height: 40px; object-fit: contain; }
 /* Scène (règles d'index.html du lot 4 : sans elles, le navigateur fait défiler ou sélectionne au lieu de tracer). */
 .rb-stages { grid-area: stage; position: relative; overflow: hidden; }
 .rb-stages:focus { outline: none; }  /* T39 : la scène reçoit le focus à la fermeture de l'Aide (tabindex -1), sans cadre */
-.rb-stage { position: absolute; inset: 0; touch-action: none; user-select: none; -webkit-user-select: none; }
+.rb-stage { position: absolute; inset: 0; isolation: isolate; touch-action: none; user-select: none; -webkit-user-select: none; }
+/* OI82 (D21) : une activité en plein écran couvre la scène au-dessus des barres ; le bouton de sortie reste touchable. */
+.rb-stage[data-act-full] { z-index: 100000; }
 .rb-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; pointer-events: none; }
 .rb-stage[hidden] { display: none; }
 /* OG24 : ascenseur d'une page portrait. Seul le curseur prend les pointeurs (le rail laisse dessiner au bord de la page).
@@ -216,9 +287,9 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-pages-count { margin-inline: 0; padding: 0 var(--rb-pad); color: var(--rf-navy-500); font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* Barre latérale (personnalisation-1a, T10) : la barre `pages` en îlot, colonne d'actions, mode, miniatures, taille ;
    cibles de 44 px au moins (--rb-btn-s), valeurs entières, aucun 48 px littéral. Repliée : seul l'en-tête reste visible ;
-   le reste est `hidden`, dans le DOM. Miniature : numéro à gauche, image sur toute la largeur utile de la ligne, l'image ne compte pas dans la largeur du panneau (contain: inline-size : sinon le tampon grandit avec la mesure, le panneau avec le tampon…), la liste ayant --rb-thumb (posé en ligne par la barre) pour largeur minimale,
+   le reste est `hidden`, dans le DOM. Miniature : numéro à gauche, image sur toute la largeur utile de la ligne, l'image ne compte pas dans la largeur du panneau (contain: inline-size : sinon le tampon grandit avec la mesure, le panneau avec le tampon…), --rb-thumb (posé en ligne par la barre) plafonnant la miniature ; la largeur de la barre ne dépend plus d'elle (OI60),
    anneau violet 600 sur la page montrée ; touch-action: none pour que le doigt déplace la miniature au lieu de défiler. */
-.rb-side { flex-direction: column; align-items: stretch; flex-wrap: nowrap; gap: var(--rb-gap); min-block-size: 0; }
+.rb-side { --rb-side-w: 216px; flex-direction: column; align-items: stretch; flex-wrap: nowrap; gap: var(--rb-gap); min-block-size: 0; }
 .rb-island > .rb-side { overflow-x: hidden; overflow-y: auto; }
 .rb-side [hidden] { display: none; }
 .rb-side-tabs { display: flex; gap: 4px; }
@@ -228,8 +299,24 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-side-label { padding: 0 4px; font-size: 13px; font-weight: 600; color: var(--rf-text-muted-aa); }
 .rb-side .rb-radios[data-look="segment"] .rb-radio { min-block-size: var(--rb-btn-s); padding: 0 var(--rf-space-sm); gap: 4px; display: inline-flex; align-items: center; justify-content: center; }
 /* OH72 : quatre modes de page (« Écran 4:3 ») : deux rangées de deux, la barre garde sa largeur ; hauteur des autres segments. */
-.rb-side [data-side-mode] .rb-radios[data-look="segment"] { display: grid; grid-template-columns: 1fr 1fr; }
-.rb-pages-list { --rb-thumb: 220px; min-inline-size: calc(var(--rb-thumb) + 40px); display: flex; flex: 1 1 auto; flex-direction: column; gap: var(--rb-gap); min-block-size: 0; padding: 2px; overflow-x: hidden; overflow-y: auto; }
+.rb-side [data-side-mode] .rb-radios[data-look="segment"] { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.rb-side .rb-radios[data-edit="page-thumb"][data-look="segment"] { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.rb-side .rb-radios[data-look="segment"] .rb-radio { min-inline-size: var(--rb-btn-s); }
+/* OI60 : largeur de la barre (contenu) réglée par la poignée, posée en ligne (--rb-side-w) ; repliée, la bande garde sa taille. */
+.rb-island > .rb-side { inline-size: var(--rb-side-w); box-sizing: border-box; }
+.rb-island > .rb-side[data-folded="1"] { inline-size: auto; }
+/* Poignée de largeur : zone de prise de 28 px : les 4 px de marge de l'îlot plus 24 px vers l'extérieur, aucun contenu de la barre recouvert, trait fin au centre (gris 500 des poignées, violet au survol et pendant la saisie). */
+.rb-side-grip { position: absolute; z-index: 1; inset-block: 0; inline-size: 28px; display: grid; place-items: center; cursor: col-resize; touch-action: none; user-select: none; -webkit-user-select: none; }
+.rb-island[data-anchor="side-start"] .rb-side-grip { inset-inline-end: -24px; }
+.rb-island[data-anchor="side-end"] .rb-side-grip { inset-inline-start: -24px; }
+/* OI96 : côté réel de l'îlot (déplacé à la main compris), posé par Island.tsx ; il prime sur l'ancre. */
+.rb-island[data-side="start"] .rb-side-grip { inset-inline: auto -24px; }
+.rb-island[data-side="end"] .rb-side-grip { inset-inline: -24px auto; }
+.rb-side-grip::before { content: ""; inline-size: 2px; block-size: var(--rb-btn-s); border-radius: 999px; background: var(--rf-gray-500); opacity: 0.6; transition: background-color 120ms ease, opacity 120ms ease; }
+.rb-side-grip:hover::before, .rb-side-grip:active::before { background: var(--rf-violet-600); opacity: 1; }
+.rb-side-grip:focus-visible { outline: 2px solid var(--rf-violet-600); outline-offset: -2px; }
+@media (prefers-reduced-motion: reduce) { .rb-side-grip::before { transition: none; } }
+.rb-pages-list { --rb-thumb: 220px; min-inline-size: 0; display: flex; flex: 1 1 auto; flex-direction: column; gap: var(--rb-gap); min-block-size: 0; padding: 2px; overflow-x: hidden; overflow-y: auto; }
 .rb-side .rb-page-thumb { display: grid; grid-template-columns: 24px minmax(0, 1fr); align-items: start; gap: 4px; flex: none; min-block-size: var(--rb-btn-s); padding: 4px; border-radius: var(--rf-radius-lg); cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; }
 .rb-side .rb-page-thumb[aria-current="page"] { box-shadow: inset 0 0 0 2px var(--rf-violet-600); }
 .rb-side .rb-page-thumb:focus-visible { outline: 2px solid var(--rf-violet-600); outline-offset: 2px; }
@@ -326,6 +413,7 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-trace-actions button:not(:disabled):hover { background: var(--rf-gray-50); }
 .rb-trace-actions button:disabled { color: var(--rf-text-muted-aa); cursor: default; }
 .rb-trace-actions button:focus-visible { outline: 2px solid var(--rf-violet-600); outline-offset: -2px; }
+.rb-trace-bubble { position: absolute; overflow: visible; pointer-events: none; }
 .rb-trace-label { position: absolute; padding: 4px 10px; background: var(--rf-navy-500); color: var(--rf-white); font-size: 14px; font-weight: 500; line-height: 20px; border-radius: var(--rf-radius-md); white-space: nowrap; box-shadow: var(--rf-shadow-card); pointer-events: none; }
 
 /* Menu des profils et éditeur (C1, P20, P22) : cibles d'au moins --rb-btn-m, libellés en clair, éléments inconnus grisés. */
@@ -355,7 +443,7 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 /* OG69 (G2) : panneau de la grille aux jetons de la charte. Cibles de 48 px au doigt (le lot vise 48, la charte 44),
    rayon 8, filet gris 300, Appliquer en violet 600 ; Type en puces, Épaisseur en segments, Magnétisme en interrupteur
    dont le libellé fait partie de la cible. Tailles entières : aucun bord sur une fraction de pixel (§ 10). */
-.rb-grid { inline-size: min(408px, calc(100vw - 64px)); max-block-size: calc(100dvh - 96px); overflow-y: auto; overscroll-behavior: contain; scroll-padding-block-end: 96px; box-sizing: border-box; gap: 12px; padding: var(--rf-space-md); color: var(--rf-gray-800); font-size: 14px; line-height: 20px; }
+.rb-grid { inline-size: min(408px, calc(100vw - 64px)); max-block-size: calc(100dvh - var(--rb-pop-top, 88px) - 16px); overflow-y: auto; overscroll-behavior: contain; scroll-padding-block-end: 144px; box-sizing: border-box; gap: 12px; padding: var(--rf-space-md); color: var(--rf-gray-800); font-size: 14px; line-height: 20px; }
 /* OG72 (G6) : galerie de modèles, vignettes de 88 px en deux rangées de quatre ; anneau violet sans décalage du tracé. */
 .rb-grid-gallery { display: grid; grid-template-columns: repeat(4, 88px); gap: 12px var(--rf-space-sm); justify-content: space-between; }
 .rb-grid-tile { display: grid; gap: 6px; justify-items: center; align-content: start; inline-size: 88px; padding: 0; border: 0; background: transparent; color: var(--rf-navy-500); font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
@@ -370,6 +458,13 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 /* « Réglages fins » : bouton de 48 px qui déplie le reste du panneau. */
 .rb-grid-disclosure { display: flex; align-items: center; justify-content: space-between; min-block-size: 48px; padding: 0 var(--rf-space-sm); border: 0; border-block-start: 1px solid var(--rf-gray-300); border-radius: 0; background: transparent; color: var(--rf-navy-500); font: inherit; font-size: 15px; font-weight: 500; cursor: pointer; touch-action: manipulation; }
 .rb-grid-disclosure:hover { background: var(--rf-gray-50); }
+/* OK25 (D13) : « Zone quadrillée » sous la galerie : même rangée de 48 px que « Réglages fins », icône d'abord. */
+.rb-grid-zone { justify-content: flex-start; gap: var(--rf-space-sm); text-align: start; }
+/* OK25 (D13) : galerie du Quadrillage dans le panneau d'options (3 colonnes de 88 px). */
+.rb-zone-gallery .rb-grid-gallery[data-columns="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px var(--rf-space-xs); justify-content: stretch; }
+.rb-zone-gallery .rb-grid-tile { inline-size: auto; min-inline-size: 0; }
+.rb-zone-gallery .rb-grid-art { inline-size: 100%; block-size: auto; max-inline-size: 88px; }
+.rb-zone-gallery .rb-grid-tile-label, .rb-zone-gallery .rb-grid-tile-hint { max-inline-size: 100%; }
 .rb-grid-fine { display: grid; gap: 12px; }
 /* OG72 (G7) : pas entre − et + de 48 px ; l'unité suit le champ. */
 .rb-grid-step { display: grid; min-inline-size: 0; }
@@ -595,6 +690,16 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-options-sec[data-disabled] { opacity: 0.45; }
 .rb-options .rb-radio:disabled, .rb-options .rb-pick:disabled { cursor: not-allowed; }
 .rb-pick { display: grid; place-items: center; flex: none; inline-size: var(--rb-btn-size); block-size: var(--rb-btn-size); padding: 0; border: 0; border-radius: var(--rf-radius-lg); background: transparent; cursor: pointer; }
+.rb-polygon { display: flex; flex-direction: column; gap: var(--rf-space-sm); }
+.rb-polygon-row { display: flex; align-items: center; gap: var(--rf-space-sm); }
+.rb-polygon-choices { display: flex; flex-direction: column; gap: 4px; }
+.rb-polygon-count { min-inline-size: 2ch; text-align: center; font-weight: 600; color: var(--rf-navy-900); }
+.rb-polygon-shape { color: var(--rf-text-muted-aa); }
+.rb-polygon-step, .rb-polygon-choice { min-width: var(--rb-btn-m); min-height: var(--rb-btn-m); padding: 0 var(--rf-space-md); border: 0; border-radius: var(--rf-radius-lg); background: transparent; color: var(--rf-navy-500); cursor: pointer; }
+.rb-polygon-step:hover, .rb-polygon-choice:hover { background: var(--rf-gray-50); }
+.rb-polygon-step:disabled, .rb-polygon-choice:disabled { cursor: not-allowed; opacity: .4; }
+.rb-polygon-choice[aria-pressed="true"] { background: var(--rf-violet-100); box-shadow: inset 0 0 0 1px var(--rf-violet-600); }
+[data-option="elastic"] .rb-pick { min-width: var(--rb-btn-m); min-height: var(--rb-btn-m); }
 .rb-pick-dot { display: block; inline-size: 24px; block-size: 24px; box-sizing: border-box; border-radius: var(--rf-radius-md); border: 1px solid var(--rf-gray-300); }
 .rb-pick[data-transparent] .rb-pick-dot, .rb-color-transparent .rb-pick-dot { background: repeating-conic-gradient(var(--rf-gray-300) 0 25%, var(--rf-white) 0 50%) 0 0 / 8px 8px; }
 .rb-color-transparent { display: grid; place-items: center; flex: none; inline-size: var(--rb-btn-size, 44px); block-size: var(--rb-btn-size, 44px); padding: 0; border: 0; border-radius: var(--rf-radius-lg); background: transparent; cursor: pointer; }
@@ -643,6 +748,13 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-link-row input { flex: 1; min-inline-size: 0; box-sizing: border-box; min-block-size: 44px; padding: 0 12px; border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-lg); background: var(--rf-white); font: inherit; font-size: 16px; color: var(--rf-navy-500); }
 .rb-link-row input[aria-invalid="true"] { border-color: var(--rf-danger); }
 .rb-link-pop .rb-opt-btn { flex: none; inline-size: max(44px, var(--rb-btn-size, 44px)); block-size: max(44px, var(--rb-btn-size, 44px)); }
+/* OI68 (T7) : îlot du nom d'un cadre, sur le patron de l'îlot du lien ; cibles de 44 px par le jeton. */
+.rb-frame-name-pop { position: absolute; z-index: 30; box-sizing: border-box; display: grid; gap: 4px; padding: 8px; background: var(--rf-white); border-radius: var(--rf-radius-xl); box-shadow: 0 0 0 1px var(--rf-gray-300), var(--rf-shadow-hover); pointer-events: auto; }
+.rb-frame-name-row { display: flex; align-items: center; gap: 8px; }
+.rb-frame-name-ic { display: grid; place-items: center; flex: none; inline-size: 24px; block-size: 24px; color: var(--rf-navy-500); }
+.rb-frame-name-row input { flex: 1; min-inline-size: 0; box-sizing: border-box; min-block-size: var(--rb-btn-s); padding: 0 12px; border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-lg); background: var(--rf-white); font: inherit; font-size: 16px; color: var(--rf-navy-500); }
+.rb-frame-name-pop .rb-opt-btn { display: inline-grid; place-items: center; flex: none; inline-size: var(--rb-btn-s); block-size: var(--rb-btn-s); padding: 0; border: 0; border-radius: var(--rf-radius-lg); background: transparent; color: var(--rf-navy-500); cursor: pointer; }
+.rb-frame-name-pop .rb-opt-btn:hover { background: var(--rf-gray-50); }
 .rb-link-err { margin: 0; padding: 0 4px; font-size: 14px; line-height: 20px; color: var(--rf-danger-text); }
 .rb-link-pop button:focus-visible, .rb-link-pop input:focus-visible { outline: 2px solid var(--rf-violet-600); outline-offset: -2px; }
 .rb-color-pop button:focus-visible, .rb-color-pop input:focus-visible { outline: 2px solid var(--rf-violet-600); outline-offset: -2px; }
@@ -679,30 +791,44 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 /* OG34 : panneau de retouche d'image (C5) au design des îlots : en-tête, trois groupes séparés d'un filet gris 300, boutons
    à icône Lucide de 44 px, curseurs de la Transparence, action principale violette. Netteté (§ 10) : largeur fixe de 320 px,
    marges et hauteurs entières. */
-.rb-imgedit { box-sizing: border-box; inline-size: 320px; max-inline-size: 100%; display: grid; gap: 12px; padding: 12px; color: var(--rf-navy-500); font-size: 14px; line-height: 20px; --rb-btn-size: 44px; }
+.rb-imgedit { box-sizing: border-box; inline-size: 320px; max-inline-size: 100%; display: grid; gap: 12px; padding: 12px; max-block-size: 100%; overflow-y: auto; color: var(--rf-navy-500); font-size: 14px; line-height: 20px; --rb-btn-size: 48px; }
 .rb-imgedit-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-inline-start: 4px; }
 .rb-imgedit-head h2 { margin: 0; font-size: 16px; line-height: 24px; font-weight: 600; color: var(--rf-navy-500); }
 .rb-imgedit-sec, .rb-imgedit-foot { display: grid; gap: 4px; padding-block-start: 12px; border-block-start: 1px solid var(--rf-gray-300); }
 .rb-imgedit-h { margin: 0 0 4px; padding: 0 4px; font-size: 14px; line-height: 20px; font-weight: 500; color: var(--rf-gray-800); }
-.rb-imgedit .rb-opt-btn { display: inline-grid; place-items: center; flex: none; inline-size: 44px; block-size: 44px; padding: 0; border: 0; border-radius: var(--rf-radius-lg); background: transparent; color: var(--rf-navy-500); cursor: pointer; }
+.rb-imgedit .rb-opt-btn { display: inline-grid; place-items: center; flex: none; inline-size: 48px; block-size: 48px; padding: 0; border: 0; border-radius: var(--rf-radius-lg); background: transparent; color: var(--rf-navy-500); cursor: pointer; }
 /* Pipette armée : anneau violet, comme une pastille choisie (`.rb-pick`), plus net que la bascule du panneau d'options. */
 .rb-imgedit .rb-opt-toggle[aria-pressed="true"] { background: var(--rf-violet-100); color: var(--rf-violet-700); box-shadow: inset 0 0 0 1px var(--rf-violet-600); }
 .rb-imgedit .rb-opt-primary { justify-content: center; background: var(--rf-violet-600); color: var(--rf-white); font-weight: 600; }
 .rb-imgedit .rb-opt-primary:hover { background: var(--rf-violet-700); }
+/* OJ83 : section « Fond » : attente (barre indéterminée, accent unique), phrase d'état, sous-titre du pinceau. */
+.rb-imgedit-attente { block-size: 4px; margin: 4px 8px; border-radius: 2px; background: var(--rf-violet-100); overflow: hidden; }
+.rb-imgedit-barre { display: block; inline-size: 40%; block-size: 100%; border-radius: 2px; background: var(--rf-violet-600); animation: rb-imgedit-attente 1.2s ease-in-out infinite; }
+@keyframes rb-imgedit-attente { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+@media (prefers-reduced-motion: reduce) { .rb-imgedit-barre { inline-size: 100%; animation: none; opacity: 0.6; } }
+.rb-imgedit-note { margin: 0; padding: 0 8px; color: var(--rf-gray-800); }
+.rb-imgedit-sub { margin: 8px 0 0; padding: 0 8px; color: var(--rf-text-muted-aa); }
 .rb-imgedit .rb-opt-primary .rb-opt-wide-label { color: inherit; }
 .rb-imgedit button:focus-visible, .rb-imgedit input:focus-visible, .rb-imgedit select:focus-visible { outline: 2px solid var(--rf-violet-600); outline-offset: -2px; }
 .rb-imgedit .rb-opt-primary:focus-visible { outline-offset: 2px; }
 .rb-imgedit-range, .rb-imgedit-field { display: flex; align-items: center; gap: 8px; padding-inline-start: 4px; }
-.rb-imgedit-range > .rb-icon { flex: none; }
-.rb-imgedit-label { flex: none; inline-size: 76px; color: var(--rf-gray-800); }
-.rb-imgedit-range input[type="range"] { flex: 1 1 auto; min-inline-size: 0; block-size: 44px; margin: 0; accent-color: var(--rf-violet-600); }
+.rb-imgedit-range > .rb-icon, .rb-imgedit-range > .rb-imgedit-gap { flex: none; inline-size: var(--rb-icon); block-size: var(--rb-icon); }
+.rb-imgedit-label { flex: none; inline-size: 92px; color: var(--rf-gray-800); }
+.rb-imgedit-range input[type="range"] { flex: 1 1 auto; min-inline-size: 0; block-size: 48px; margin: 0; accent-color: var(--rf-violet-600); }
 .rb-imgedit-range output { flex: none; inline-size: 32px; text-align: end; font-variant-numeric: tabular-nums; color: var(--rf-gray-800); }
+.rb-imgedit-filters { display: flex; flex-wrap: wrap; gap: 4px; }
+.rb-imgedit-filter { display: grid; justify-items: center; align-content: start; gap: 2px; inline-size: 68px; min-inline-size: 48px; min-block-size: 48px; padding: 4px 2px; border: 0; border-radius: var(--rf-radius-lg); background: transparent; color: var(--rf-gray-800); font: inherit; font-size: 12px; line-height: 16px; cursor: pointer; }
+.rb-imgedit-filter:hover { background: var(--rf-gray-50); }
+.rb-imgedit-filter[aria-pressed="true"] { background: var(--rf-violet-100); color: var(--rf-violet-700); box-shadow: inset 0 0 0 1px var(--rf-violet-600); }
+.rb-imgedit-thumb { display: block; inline-size: 56px; block-size: 56px; box-sizing: border-box; border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-md); object-fit: cover; }
+.rb-imgedit-filter-name { max-inline-size: 100%; text-align: center; white-space: normal; overflow-wrap: anywhere; }
+.rb-imgedit-colors { padding-inline-start: 4px; }
 .rb-imgedit-pick { display: flex; align-items: center; gap: 8px; }
 .rb-imgedit-pick .rb-opt-toggle { flex: 1 1 auto; inline-size: auto; }
 .rb-imgedit-swatch { flex: none; inline-size: 24px; block-size: 24px; box-sizing: border-box; margin-inline-end: 10px; border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-md); }
 .rb-imgedit-swatch[data-empty] { background: repeating-conic-gradient(var(--rf-gray-300) 0 25%, var(--rf-white) 0 50%) 0 0 / 8px 8px; }
 .rb-imgedit-select { position: relative; flex: 1 1 auto; min-inline-size: 0; display: flex; align-items: center; }
-.rb-imgedit-select select { inline-size: 100%; block-size: 44px; box-sizing: border-box; padding: 0 36px 0 12px; border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-lg); background: var(--rf-white); font: inherit; font-size: 14px; color: var(--rf-navy-500); text-overflow: ellipsis; appearance: none; -webkit-appearance: none; cursor: pointer; }
+.rb-imgedit-select select { inline-size: 100%; block-size: 48px; box-sizing: border-box; padding: 0 36px 0 12px; border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-lg); background: var(--rf-white); font: inherit; font-size: 14px; color: var(--rf-navy-500); text-overflow: ellipsis; appearance: none; -webkit-appearance: none; cursor: pointer; }
 .rb-imgedit-select > .rb-icon { position: absolute; inset-inline-end: 8px; pointer-events: none; }
 /* OG34 : raccourci d'un bouton large (lettre du panneau), en gris au bout du bouton ; hors du texte du bouton. */
 .rb-opt-wide[data-keys]::after, .rb-opt-toggle[data-keys]::after { content: attr(data-keys); margin-inline-start: auto; padding-inline-start: 8px; font-size: 12px; line-height: 16px; color: var(--rf-text-muted-aa); }
@@ -724,10 +850,12 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-pdf-cancel:hover { background: var(--rf-gray-50); }
 .rb-pdf-import { border: 0; background: var(--rf-violet-600); font-weight: 600; color: var(--rf-white); }
 .rb-pdf-import:hover { background: var(--rf-violet-700); }
+.rb-offer-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--rf-space-sm); }
+.rb-offer-actions button { box-sizing: border-box; min-inline-size: 96px; min-block-size: var(--rb-btn-m); padding: 0 var(--rf-space-md); border-radius: var(--rf-radius-lg); font: inherit; font-size: 15px; cursor: pointer; }
 .rb-pdf-dialog button:focus-visible { outline: 2px solid var(--rf-violet-600); outline-offset: 2px; }
 @media (max-width: 560px) { .rb-pdf-dialog .rb-radios[data-look="card"] { grid-template-columns: 1fr; } }
 /* OH12 : outils de classe et Présenter. Planche : îlot blanc rayon 12, filet de la charte, ombre modale, vignettes 120 × 120. */
-.rb-class-tools { position: fixed; top: var(--rb-pop-top, 88px); z-index: 40; display: grid; grid-template-columns: repeat(3, 120px); gap: 8px; box-sizing: content-box; padding: 16px; background: var(--rf-white); border: 1px solid var(--rf-gray-300); border-radius: 12px; box-shadow: var(--rf-shadow-modal); }
+.rb-class-tools { position: fixed; top: var(--rb-pop-top, 88px); z-index: 40; display: grid; grid-template-columns: repeat(3, 120px); gap: 8px; box-sizing: content-box; padding: 16px; max-block-size: calc(100dvh - 34px); overflow-y: auto; background: var(--rf-white); border: 1px solid var(--rf-gray-300); border-radius: 12px; box-shadow: var(--rf-shadow-modal); }
 .rb-class-tool { color: var(--rf-navy-500); inline-size: 120px; block-size: 120px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; box-sizing: border-box; padding: 8px; border: 0; border-radius: 8px; background: transparent; font: inherit; cursor: pointer; touch-action: manipulation; }
 .rb-class-tool:not(:disabled, [aria-pressed="true"]):hover { background: var(--rf-gray-50); }
 .rb-class-tool[aria-pressed="true"] { background: var(--rf-violet-100); color: var(--rf-violet-700); }
@@ -769,7 +897,8 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-tool-window { position: absolute; display: flex; flex-direction: column; box-sizing: border-box; pointer-events: auto; background: var(--rf-white); border: 1px solid var(--rf-gray-300); border-radius: 12px; box-shadow: var(--rf-shadow-modal); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overflow: hidden; outline: none; }
 .rb-tool-window:focus-within { box-shadow: 0 0 0 2px var(--rf-violet-600), var(--rf-shadow-modal); }
 .rb-tool-window-head { display: flex; align-items: center; gap: 4px; padding: 4px; touch-action: none; cursor: grab; }
-.rb-tool-window-drag { flex: 1; align-self: stretch; }
+.rb-tool-window-drag { flex: 1; min-inline-size: 0; align-self: stretch; display: flex; align-items: center; }
+.rb-tool-window-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rf-gray-800); font-size: 16px; font-weight: 600; user-select: none; -webkit-user-select: none; pointer-events: none; }
 .rb-tool-window-grip, .rb-tool-window-corner { display: grid; place-items: center; inline-size: var(--rb-btn-m); block-size: var(--rb-btn-m); padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--rf-gray-800); cursor: grab; touch-action: none; }
 .rb-tool-window-head [data-window-close] { display: grid; place-items: center; inline-size: var(--rb-btn-m); block-size: var(--rb-btn-m); padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--rf-gray-800); cursor: pointer; }
 /* T8 : la hauteur du coin d'agrandissement est réservée au bas du contenu : aucun bouton ne passe dessous. */
@@ -821,6 +950,24 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-instruments svg { display: block; overflow: visible; }
 .rb-instruments [data-instrument] { outline: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .rb-instruments [data-instrument]:focus-visible .rb-instrument-outline { stroke-width: 3px; }
+/* OH13 (#15, #17, #19, #25, #35) : couche du rideau, du projecteur et de la loupe. Racine sans z-index : ses commandes passent
+   au-dessus du balayage en Présenter. Zone couverte et ombre sans appui (la garde du moteur refuse l'écriture). */
+.rb-covers { position: absolute; inset: 0; pointer-events: none; }
+.rb-cover-curtain { position: absolute; z-index: 1; background: var(--rf-navy-500); pointer-events: none; }
+.rb-cover-edge { position: absolute; z-index: 1; pointer-events: auto; touch-action: none; }
+.rb-cover-edge[data-axis="y"] { cursor: ns-resize; }
+.rb-cover-edge[data-axis="x"] { cursor: ew-resize; }
+.rb-cover-handle { position: absolute; z-index: 1; inline-size: 48px; block-size: 48px; margin: -24px 0 0 -24px; display: grid; place-items: center; pointer-events: auto; touch-action: none; outline: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.rb-cover-handle[data-axis="y"] { cursor: ns-resize; }
+.rb-cover-handle[data-axis="x"] { cursor: ew-resize; }
+.rb-cover-handle::before { content: ""; box-sizing: border-box; inline-size: 48px; block-size: 28px; border-radius: 14px; background: var(--rf-violet-600) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m8 9 4-4 4 4'/%3E%3Cpath d='m8 15 4 4 4-4'/%3E%3C/svg%3E") center / 24px 24px no-repeat; border: 2px solid var(--rf-white); box-shadow: var(--rf-shadow-hover), 0 0 0 1px var(--rf-gray-300); }
+.rb-cover-handle[data-axis="x"]::before { inline-size: 28px; block-size: 48px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 8-4 4 4 4'/%3E%3Cpath d='m15 8 4 4-4 4'/%3E%3C/svg%3E"); }
+.rb-cover-handle:focus-visible::before { box-shadow: 0 0 0 2px var(--rf-white), 0 0 0 4px var(--rf-violet-600); }
+.rb-cover-handle:hover::before { background-color: var(--rf-violet-700); }
+.rb-cover-bar { position: absolute; z-index: 3; border-radius: var(--rf-radius-xl); box-shadow: 0 0 0 1px var(--rf-gray-300), var(--rf-shadow-hover); pointer-events: auto; }
+/* Présenter : les commandes (poignées, barres, « ×n », « Fermer ») montent au-dessus du balayage (z 30) ; le disque de la
+   loupe n'est pas de la classe et reste sous le rideau et l'ombre (#16). */
+.rb-layout[data-mode="present"] .rb-cover-ctl { z-index: 33; }
 .rb-instrument-body { fill: color-mix(in srgb, var(--rf-violet-600) 9%, transparent); stroke: color-mix(in srgb, var(--rf-navy-500) 40%, transparent); stroke-width: 1px; }
 .rb-instrument-tick, .rb-instrument-mark { fill: none; stroke: var(--rf-navy-500); }
 .rb-instrument-mark { stroke-width: 1px; }
@@ -831,6 +978,13 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-instrument-bubble { fill: var(--rf-navy-500); font-family: Inter, sans-serif; font-size: 13px; font-variant-numeric: tabular-nums; paint-order: stroke; stroke: var(--rf-white); stroke-width: 4px; stroke-linejoin: round; }
 .rb-instrument-preview { stroke-linecap: round; stroke-linejoin: round; opacity: 0.6; }
 .rb-help-touch { color: var(--rf-text-muted-aa); }
+/* OI69 (rendu) : « Pages web et blocs de code », gestes longs : une pile (libellé, geste au doigt, touches) à la place de
+   trois colonnes écrasées dans 440 px. */
+.rb-help-group[data-group="Pages web et blocs de code"] li { display: grid; grid-template-columns: minmax(0, 1fr); row-gap: 2px; align-items: start; justify-content: stretch; padding-block: 8px; }
+.rb-help-group[data-group="Pages web et blocs de code"] li > :first-child { font-weight: 600; }
+.rb-help-group[data-group="Pages web et blocs de code"] li > .rb-help-touch::before { content: "Au doigt : "; }
+.rb-help-group[data-group="Pages web et blocs de code"] li > kbd { white-space: normal; overflow-wrap: anywhere; }
+.rb-help-group[data-group="Pages web et blocs de code"] li > kbd::before { content: "Au clavier : "; }
 /* OH46 : groupe Maths, gestes longs : grille à deux colonnes (libellé | geste au doigt, touches dessous), les touches
    passent à la ligne au lieu de déborder. Les autres groupes gardent leur rangée. */
 .rb-help-group[data-group="Maths"] li { display: grid; grid-template-columns: 9em minmax(0, 1fr); grid-template-areas: "label touch" "label keys"; column-gap: 16px; row-gap: 2px; align-items: baseline; padding-block: 6px; }
@@ -853,6 +1007,7 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-calculator button { border: none; border-radius: var(--rf-radius-lg); background: transparent; color: var(--rf-navy-500); }
 .rb-calculator-head { display: flex; gap: 4px; }
 .rb-calculator-grip { flex: 1; min-block-size: var(--rb-btn-m); touch-action: none; cursor: grab; text-align: start; padding: 0 var(--rb-pad); }
+.rb-calculator .rb-calculator-grip { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rf-gray-800); font: inherit; font-size: 16px; font-weight: 600; }  /* OJ7-R2 : même titre que les fenêtres du temps */
 .rb-calculator-close { min-inline-size: var(--rb-btn-m); min-block-size: var(--rb-btn-m); }
 .rb-calculator-display { min-block-size: var(--rb-btn-m); padding: var(--rb-gap); text-align: end; font-variant-numeric: tabular-nums; touch-action: none; user-select: none; -webkit-user-select: none; }
 .rb-calculator-display [data-calc-result] { font-size: 24px; }
@@ -874,3 +1029,141 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-formula math-field::part(menu-toggle), .rb-formula math-field::part(virtual-keyboard-toggle) { display: none; }
 .rb-formula-done { min-inline-size: var(--rb-btn-m); min-block-size: var(--rb-btn-m); padding: 0 var(--rb-pad); border: none; border-radius: var(--rf-radius-lg); background: var(--rf-violet-600); color: var(--rf-white); font: inherit; font-weight: 600; }
 body { --keyboard-zindex: 40; --keycap-height: var(--rb-key-l); --keycap-max-width: 96px; --keycap-font-size: 24px; --keycap-small-font-size: 18px; --keyboard-toolbar-font-size: 18px; --keyboard-background: var(--rf-gray-100); --keycap-background: var(--rf-white); --keycap-text: var(--rf-navy-500); --keyboard-toolbar-text-active: var(--rf-violet-600); --keyboard-accent-color: var(--rf-violet-600); --keycap-secondary-background: var(--rf-violet-100); --keycap-secondary-text: var(--rf-violet-700); }
+/* OK16 (M15) : panneau « Courbes », même îlot que la calculatrice ; cibles de 48 px, traits de la charte. */
+.rb-curves { position: absolute; z-index: 5; inset-block-start: 16px; inset-inline-end: 16px; inline-size: 320px; display: flex; flex-direction: column; gap: 8px; padding: 8px; background: var(--rf-white); border-radius: var(--rf-radius-xl); box-shadow: 0 0 0 1px var(--rf-gray-300), var(--rf-shadow-hover); }
+.rb-curves button { border: none; border-radius: var(--rf-radius-lg); background: transparent; color: var(--rf-navy-500); font: inherit; cursor: pointer; }
+.rb-curves button:focus-visible { outline: 2px solid var(--rf-violet-600); outline-offset: -2px; }
+.rb-curves-head { display: flex; align-items: center; gap: 4px; }
+.rb-curves-title { flex: 1; padding: 0 var(--rb-pad); font-size: 16px; font-weight: 600; color: var(--rf-gray-800); }
+.rb-curves-close { min-inline-size: var(--rb-btn-m); min-block-size: var(--rb-btn-m); }
+.rb-curves-field { display: flex; align-items: center; gap: 8px; padding: 0 8px; min-block-size: var(--rb-btn-m); border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-lg); font-size: 18px; color: var(--rf-gray-800); }
+.rb-curves-field:focus-within { border-color: var(--rf-violet-600); }
+.rb-curves-field input { flex: 1; min-inline-size: 0; min-block-size: 44px; border: none; outline: none; font: inherit; color: inherit; background: transparent; }
+.rb-curves-keys { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+.rb-curves [data-curve-key] { min-block-size: var(--rb-btn-m); font-size: 20px; background: var(--rf-gray-100); }
+.rb-curves .rb-curves-trace { min-block-size: var(--rb-btn-m); padding: 0 var(--rb-pad); background: var(--rf-violet-600); color: var(--rf-white); font-weight: 600; }
+.rb-curves .rb-curves-trace:hover { background: var(--rf-violet-700); }
+.rb-curves-message { min-block-size: 1em; font-size: 14px; color: var(--rf-danger-text, #C0392B); }
+.rb-curves-message:empty { display: none; }
+.rb-curves-list { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.rb-curves-list li { display: flex; align-items: center; gap: 4px; }
+.rb-curves-list li[data-hidden] .rb-curves-name { color: var(--rf-text-muted-aa, #6B7280); }
+.rb-curves-list li > button { min-inline-size: var(--rb-btn-m); min-block-size: var(--rb-btn-m); }
+.rb-curves .rb-curves-name { flex: 1; display: flex; align-items: center; gap: 8px; padding: 0 8px; text-align: start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rf-gray-800); }
+.rb-curves-dot { flex: none; inline-size: 12px; block-size: 12px; border-radius: 50%; }
+
+/* OH13 (#3, #26) : ombre du projecteur (sans appui), zone éclairée (glisser dedans), poignée ronde, barre (forme, Ombre, Ranger). */
+.rb-cover-shade { position: absolute; inset: 0 auto auto 0; z-index: 1; pointer-events: none; }
+/* F1 : la zone éclairée ne prend aucun appui (l'outil actif y agit) ; elle garde le focus et les touches. */
+.rb-cover-spot { position: absolute; z-index: 1; pointer-events: none; outline: none; }
+.rb-cover-spot[data-shape="round"] { border-radius: 50%; }
+.rb-cover-spot:focus-visible { box-shadow: 0 0 0 2px var(--rf-white), 0 0 0 4px var(--rf-violet-600); }
+.rb-cover-handle[data-cover-spot-handle] { cursor: nwse-resize; }
+.rb-cover-handle[data-cover-spot-handle]::before { inline-size: 24px; block-size: 24px; border-radius: 50%; background-image: none; }
+/* F1 : poignée de déplacement du projecteur, Lucide « move » (trait 1,5), cible 48 px de `.rb-cover-handle`. */
+.rb-cover-handle[data-cover-spot-move], .rb-cover-handle[data-cover-loupe-move] { cursor: move; }
+.rb-cover-handle[data-cover-spot-move]::before, .rb-cover-handle[data-cover-loupe-move]::before { inline-size: 40px; block-size: 40px; border-radius: 50%; background-size: 22px 22px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 2v20'/%3E%3Cpath d='m15 19-3 3-3-3'/%3E%3Cpath d='m19 9 3 3-3 3'/%3E%3Cpath d='M2 12h20'/%3E%3Cpath d='m5 9-3 3 3 3'/%3E%3Cpath d='m9 5 3-3 3 3'/%3E%3C/svg%3E"); }
+.rb-cover-shade-label { display: flex; align-items: center; gap: 8px; block-size: 48px; color: var(--rf-navy-500); }
+.rb-cover-shade-range { inline-size: 140px; block-size: 48px; accent-color: var(--rf-violet-600); }
+
+/* OH13 (#27) : loupe, rond grossissant ; anneau violet ; poignée et « Fermer » de 48 px sur l'anneau. */
+.rb-cover-loupe { position: absolute; z-index: 1; border-radius: 50%; overflow: hidden; pointer-events: auto; touch-action: none; cursor: move; box-shadow: 0 0 0 3px #6044EB, 0 4px 16px rgb(0 0 0 / 0.25); outline: none; background: #ffffff; }
+.rb-cover-loupe:focus-visible { box-shadow: 0 0 0 3px #6044EB, 0 0 0 6px #ffffff, 0 0 0 8px #6044EB; }
+.rb-cover-loupe-canvas { display: block; inline-size: 100%; block-size: 100%; pointer-events: none; }
+.rb-cover-loupe-close { position: absolute; z-index: 1; border-radius: var(--rf-radius-xl); box-shadow: 0 0 0 1px var(--rf-gray-300), var(--rf-shadow-hover); pointer-events: auto; }
+.rb-cover-handle[data-cover-loupe-handle] { cursor: nwse-resize; }
+.rb-cover-handle[data-cover-loupe-handle]::before { inline-size: 24px; block-size: 24px; border-radius: 50%; background-image: none; }
+.rb-cover-loupe-zoom { position: absolute; z-index: 1; transform: translate(-50%, -50%); padding: 2px 8px; border-radius: 12px; background: var(--rf-violet-600); color: var(--rf-white); border: 2px solid var(--rf-white); box-shadow: var(--rf-shadow-hover); font: 600 13px/18px Inter, sans-serif; font-variant-numeric: tabular-nums; pointer-events: none; }
+/* OI69 (T5) : calque des cadres de page web, au-dessus des canvas ; au repos un cadre ne prend rien (décision 38), la bande
+   (poignée, titre, actions) est toujours hors de la page, cibles de --rb-btn-m. Jetons de docs/design/charte.md. */
+.rb-web-host { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.rb-web-host iframe { background: var(--rf-white); }
+.rb-web-band { display: flex; flex-wrap: wrap; align-items: center; gap: var(--rb-gap); max-inline-size: 100%; box-sizing: border-box; padding: 0 var(--rf-space-sm); background: var(--rf-white); border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-lg); box-shadow: var(--rf-shadow-card); color: var(--rf-navy-500); touch-action: none; user-select: none; -webkit-user-select: none; }
+.rb-web-band button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; min-inline-size: var(--rb-btn-m); min-block-size: var(--rb-btn-m); padding: 0 var(--rb-gap); border: none; border-radius: var(--rf-radius-lg); background: transparent; color: inherit; font: inherit; font-size: 15px; }
+.rb-web-band button:focus-visible { outline: 2px solid var(--rf-violet-600); outline-offset: -2px; }
+.rb-web-band svg { stroke-width: 1.5; }
+.rb-web-grip { cursor: grab; }
+.rb-web-title { min-inline-size: 0; max-inline-size: 18em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.rb-web-band .rb-web-title { display: block; text-align: start; line-height: var(--rb-btn-m); }
+.rb-web-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--rb-gap); }
+.rb-web-actions button { border: 1px solid var(--rf-gray-300); background: var(--rf-white); font-weight: 500; }
+.rb-web-note { color: var(--rf-danger-text); }
+.rb-web-note:empty { display: none; }
+@media print { .rb-web-band { display: none; } }
+/* OI82 (D21) : en plein écran, la bande de l'activité se cache ; le tableau pose, hors du cadre et au-dessus de lui (FULL_Z + 1),
+   « Quitter le plein écran » en haut à droite, 48 px, toujours atteignable même si le jeu ne répond plus. */
+.rb-web-band[hidden] { display: none; }
+.rb-act-quit { position: fixed; top: calc(env(safe-area-inset-top, 0px) + var(--rb-gap)); right: calc(env(safe-area-inset-right, 0px) + var(--rb-gap)); z-index: 100001; display: inline-flex; align-items: center; justify-content: center; min-inline-size: var(--rb-btn-m); min-block-size: var(--rb-btn-m); padding: 0 var(--rf-space-sm); border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-lg); background: var(--rf-white); color: var(--rf-navy-500); box-shadow: var(--rf-shadow-card); font: inherit; font-size: 15px; font-weight: 600; pointer-events: auto; touch-action: manipulation; cursor: pointer; }
+.rb-act-quit:focus-visible { outline: 2px solid var(--rf-violet-600); outline-offset: 2px; }
+.rb-act-quit[hidden] { display: none; }
+@media print { .rb-act-quit { display: none; } }
+/* OH49 (#4) : vignettes des solides, cibles de 64 px ; section « Solide ». */
+.rb-solid-thumbs { display: flex; flex-wrap: wrap; gap: var(--rf-space-xs); }
+.rb-solid-thumb { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; box-sizing: border-box; min-inline-size: 64px; min-block-size: 64px; padding: 4px 2px; touch-action: manipulation; border: 0; border-radius: var(--rf-radius-lg); background: transparent; color: var(--rf-navy-500); cursor: pointer; }
+.rb-solid-thumb-label { color: var(--rf-gray-800); font: inherit; font-size: 13px; line-height: 16px; }
+.rb-solid-thumb:focus-visible { outline: 2px solid var(--rf-violet-600); outline-offset: 2px; }
+.rb-solid-thumb:hover { background: var(--rf-gray-50); }
+.rb-solid-thumb[aria-pressed="true"] { background: var(--rf-violet-100, #EDE8FD); box-shadow: inset 0 0 0 1.5px var(--rf-violet-600); }
+.rb-solidbar .rb-opt-toggle, .rb-solidbar .rb-opt-wide { min-block-size: 48px; }
+.rb-solidbar .rb-opt-wide:disabled { opacity: .4; cursor: not-allowed; }
+/* OH49 M14 : réglette du dépliage, au doigt (pointeur), 48 px de haut au moins, jamais prise pour un geste de la page. */
+.rb-solidbar .rb-unfold-range { min-block-size: 48px; }
+.rb-solidbar .rb-unfold-range input[type="range"] { block-size: 48px; min-block-size: 48px; touch-action: none; }
+/* OH16 : case « Redresser les formes » (cible >= 48 px, comme .rb-draw-unique) et pastilles de couleur des notes. */
+.rb-check { display: flex; align-items: center; gap: var(--rf-space-sm, 8px); min-block-size: max(48px, var(--rb-btn-m)); font-size: 15px; cursor: pointer; }
+/* OH16 : case dessinée (bord, rayon et accent des contrôles voisins), coche en trait fin de 1,5 ; fond accent une fois cochée. */
+.rb-check input { flex: none; appearance: none; box-sizing: border-box; inline-size: 28px; block-size: 28px; margin: 0; border: 1.5px solid var(--rf-gray-300); border-radius: var(--rf-radius-md); background: var(--rf-white) center / 20px 20px no-repeat; cursor: pointer; }
+.rb-check input:checked { border-color: var(--rf-violet-600); background-color: var(--rf-violet-600); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23fff' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.5 10.5l3.5 3.5 7.5-8'/%3E%3C/svg%3E"); }
+.rb-check input:focus-visible { outline: 3px solid var(--rf-violet-400); outline-offset: 2px; }
+.rb-options .rb-radios[data-edit="noteColor"] .rb-radio { --note-dot: transparent; display: flex; align-items: center; justify-content: center; gap: 6px; min-block-size: var(--rb-btn-m); }
+.rb-options .rb-radios[data-edit="noteColor"] .rb-radio::before { content: ""; flex: none; inline-size: 16px; block-size: 16px; border-radius: 50%; border: 1px solid var(--rf-gray-300); background: var(--note-dot); }
+/* OH16 : les quatre teintes de note en deux colonnes, mot entier (jamais coupé lettre à lettre). */
+.rb-options [data-option="noteColor"] .rb-radios[data-look="segment"] { display: grid; grid-auto-flow: row; grid-template-columns: repeat(2, 1fr); gap: 4px; }
+.rb-options [data-option="noteColor"] .rb-radios[data-look="segment"] .rb-radio { min-inline-size: 0; justify-content: start; }
+.rb-options [data-option="noteColor"] .rb-radios[data-look="segment"] .rb-radio:not(:has(.rb-icon)) .rb-radio-label { white-space: nowrap; overflow-wrap: normal; }
+/* OH17 (O18) : Photo d'une zone. La couche couvre la scène (un glisser y pose le cadre) ; hors du cadre, voile léger ; cadre
+   violet de 2 px, poignée de déplacement par tout le cadre ; barre des choix : boutons à icône et texte, cibles de 48 px.
+   Jetons de docs/design/charte.md. */
+/* Présenter : la couche passe au-dessus du balayage (z 30), comme les commandes des caches. */
+.rb-layout[data-mode="present"] .rb-photo { z-index: 34; }
+.rb-photo { position: absolute; z-index: 20; cursor: crosshair; touch-action: none; outline: none; -webkit-user-select: none; user-select: none; }
+.rb-photo[data-framed="0"] { background: rgb(24 41 70 / 0.18); }
+.rb-photo:focus-visible[data-framed="0"] { box-shadow: inset 0 0 0 3px var(--rf-violet-600); }
+.rb-photo-hint { position: absolute; inset-block-start: var(--rf-space-lg); inset-inline-start: 50%; transform: translateX(-50%); margin: 0; padding: var(--rf-space-sm) var(--rf-space-md); border-radius: var(--rf-radius-xl); background: var(--rf-white); color: var(--rf-navy-500); box-shadow: 0 0 0 1px var(--rf-gray-300), var(--rf-shadow-hover); font: 500 15px/22px var(--rf-font); pointer-events: none; white-space: nowrap; }
+.rb-photo-frame { position: absolute; box-sizing: border-box; border: 2px solid var(--rf-violet-600); box-shadow: 0 0 0 9999px rgb(24 41 70 / 0.18); cursor: move; touch-action: none; outline: none; }
+.rb-photo-frame:focus-visible { border-width: 3px; }
+.rb-photo-bar { position: absolute; z-index: 1; display: flex; gap: var(--rf-space-xs); padding: var(--rf-space-xs); border-radius: var(--rf-radius-xl); box-shadow: 0 0 0 1px var(--rf-gray-300), var(--rf-shadow-hover); cursor: default; white-space: nowrap; }
+.rb-photo-choice { display: inline-flex; align-items: center; gap: var(--rf-space-sm); min-block-size: var(--rb-btn-m); padding: 0 var(--rf-space-md) 0 var(--rf-space-sm); border: 0; border-radius: var(--rf-radius-lg); background: transparent; color: var(--rf-navy-500); font: 500 15px/20px var(--rf-font); cursor: pointer; }
+.rb-photo-choice:hover { background: var(--rf-violet-100); }
+.rb-photo-choice[data-photo-choice="page"]:hover { background: var(--rf-violet-700); }
+.rb-photo-choice:focus-visible { outline: 2px solid var(--rf-violet-600); outline-offset: -2px; }
+.rb-photo-choice[data-photo-choice="page"] { background: var(--rf-violet-600); color: var(--rf-white); }
+.rb-photo-choice[data-photo-choice="page"]:focus-visible { outline-color: var(--rf-navy-500); outline-offset: 2px; }
+/* OJ61 (O19) : barre rouge de l'enregistrement, en bas au centre de la scène (en haut, elle couvrait la barre d'outils) ; jamais dans la vidéo (seules les toiles de
+   la scène sont recopiées). Fond --rf-danger-text (5,44:1 avec le blanc), boutons à icône et texte, cibles de 48 px ;
+   le bouton principal (Enregistrer, Arrêter, Enregistrer la vidéo) en blanc plein. Jetons de docs/design/charte.md. */
+.rb-record { position: absolute; z-index: 36; inset-block-end: var(--rf-space-md); inset-inline-start: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: var(--rf-space-xs); padding: var(--rf-space-xs); border-radius: var(--rf-radius-xl); background: var(--rf-danger-text); color: var(--rf-white); box-shadow: var(--rf-shadow-hover); max-inline-size: calc(100% - 2 * var(--rf-space-md)); -webkit-user-select: none; user-select: none; touch-action: manipulation; }
+/* Présenter : la barre de présentation tient le bas ; la barre rouge passe en haut, au-dessus du balayage (z 30). */
+.rb-layout[data-mode="present"] .rb-record { inset-block-end: auto; inset-block-start: var(--rf-space-md); }
+.rb-record-row { display: flex; align-items: center; gap: var(--rf-space-xs); }
+.rb-record-dot { inline-size: 10px; block-size: 10px; margin-inline: var(--rf-space-sm) var(--rf-space-xs); border-radius: 50%; background: var(--rf-white); flex: none; }
+.rb-record[data-phase="recording"] .rb-record-dot { animation: rb-record-blink 1.2s ease-in-out infinite; }
+.rb-record[data-phase="ready"] .rb-record-dot, .rb-record[data-phase="starting"] .rb-record-dot, .rb-record[data-phase="paused"] .rb-record-dot, .rb-record[data-phase="unsaved"] .rb-record-dot { opacity: 0.5; }
+@keyframes rb-record-blink { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .rb-record[data-phase="recording"] .rb-record-dot { animation: none; } }
+.rb-record-status { min-inline-size: 4.5ch; padding-inline-end: var(--rf-space-sm); font: 600 15px/20px var(--rf-font); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rb-record-choice { display: inline-flex; align-items: center; gap: var(--rf-space-sm); min-block-size: var(--rb-btn-m); min-inline-size: var(--rb-btn-m); justify-content: center; padding: 0 var(--rf-space-md) 0 var(--rf-space-sm); border: 0; border-radius: var(--rf-radius-lg); background: transparent; color: var(--rf-white); font: 500 15px/20px var(--rf-font); white-space: nowrap; cursor: pointer; }
+.rb-record-choice[data-record-choice="close"] { padding: 0; }
+.rb-record { --rb-on-danger-hover: rgb(255 255 255 / 0.14); --rb-on-danger-pressed: rgb(255 255 255 / 0.22); }
+/* Survol seulement pour un pointeur qui survole : au doigt, le fond ne reste pas collé après l'appui. */
+@media (hover: hover) {
+  .rb-record-choice:hover { background: var(--rb-on-danger-hover); }
+  .rb-record-choice[data-main]:hover { background: var(--rf-gray-100); }
+}
+.rb-record-choice[aria-pressed="true"] { background: var(--rb-on-danger-pressed); box-shadow: inset 0 0 0 1.5px var(--rf-white); }
+.rb-record-choice[data-main] { background: var(--rf-white); color: var(--rf-danger-text); }
+/* « Arrêter » : carré plein, jamais lu comme une case à cocher. */
+.rb-record-choice[data-record-choice="stop"] .rb-icon rect { fill: currentColor; }
+.rb-record-choice:focus-visible { outline: 2px solid var(--rf-white); outline-offset: 2px; }
+.rb-record-choice:disabled { opacity: 0.6; cursor: default; }
+.rb-record-note { margin: 0; padding: 0 var(--rf-space-sm) var(--rf-space-xs); font: 500 14px/20px var(--rf-font); inline-size: 0; min-inline-size: 100%; box-sizing: border-box; text-wrap: pretty; }

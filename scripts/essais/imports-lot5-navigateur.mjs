@@ -23,7 +23,7 @@ import { attr, doubleTouch, newPage, saved, waitAttr } from "./gestes.mjs";
 const LABEL = "imports lot 5 OG90";
 const ARGS = ["--no-sandbox", "--disable-lcd-text", "--force-color-profile=srgb"];
 const CAPTURES = join(ROOT, "docs", "design", "captures", "imports");
-const OFFICE = [".docx", ".doc", ".odt", ".xlsx", ".xlsm", ".xls", ".ods", ".pptx", ".ppt", ".odp"];
+const OFFICE = [".docx", ".doc", ".odt", ".xlsx", ".xlsm", ".xls", ".ods", ".pptx", ".ppt", ".odp", ".rtf"];
 const SVG_VIEWBOX = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600"><rect width="800" height="600" fill="#e11d48"/></svg>';
 const RED = [225, 29, 72];
 /** Point du texte posé (px de la scène) et point du double-clic, dans sa boîte. */

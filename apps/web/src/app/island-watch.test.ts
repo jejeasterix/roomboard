@@ -90,3 +90,15 @@ describe("watchIslands (OG27)", () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 });
+
+describe("island-watch : attributs OI61", () => {
+  it("MOVES contient data-orient et data-moved", async () => {
+    const { island, onChange, flush } = setup();
+    island.dataset["orient"] = "v";
+    await flush();
+    expect(onChange).toHaveBeenCalledTimes(1);
+    island.dataset["moved"] = "";
+    await flush();
+    expect(onChange).toHaveBeenCalledTimes(2);
+  });
+});

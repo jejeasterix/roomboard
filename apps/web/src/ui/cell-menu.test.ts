@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from "vitest";
-import { createCellMenu, placeCellMenu } from "./cell-menu";
+import { CENTER_MENU_PX, createCellMenu, placeCellMenu } from "./cell-menu";
 import { ICONS, ICON_VIEWBOX } from "./icons";
 
 describe("menu de case (cell-menu, personnalisation-3 T7)", () => {
@@ -148,5 +148,30 @@ describe("menu de case (cell-menu, personnalisation-3 T7)", () => {
     expect(b?.querySelector("svg path")).not.toBeNull();
     expect(b?.textContent).toContain("Supprimer le tableau");
     menu.destroy();
+  });
+});
+
+describe("OH47 menu du centre (#35b)", () => {
+  it("OH47 menu du centre : size 48 : boutons de 48 px, data-size=\"48\" ; sans size : 44 px comme avant", () => {
+    const m = createCellMenu(document.body);
+    const run = vi.fn();
+    m.open(10, 20, [{ id: "rotation-center", label: "Centre de rotation", run }], { size: CENTER_MENU_PX });
+    const b = m.element.querySelector<HTMLButtonElement>('[data-menu-item="rotation-center"]')!;
+    expect(m.element.dataset["size"]).toBe("48");
+    expect(b.style.minHeight).toBe("48px");
+    expect(b.style.minWidth).toBe("48px");
+    expect(b.textContent).toBe("Centre de rotation");
+    b.click();
+    expect(run).toHaveBeenCalledTimes(1);
+    m.open(10, 20, [{ id: "fit", label: "Ajuster", run: () => {} }]);
+    expect(m.element.dataset["size"]).toBeUndefined();
+    expect(m.element.querySelector<HTMLButtonElement>("button")!.style.minHeight).toBe("44px");
+    m.destroy();
+  });
+  it("OH47 menu du centre : « Retirer le centre »", () => {
+    const m = createCellMenu(document.body);
+    m.open(0, 0, [{ id: "remove-center", label: "Retirer le centre", run: () => {} }], { size: CENTER_MENU_PX });
+    expect(m.element.querySelector('[data-menu-item="remove-center"]')?.textContent).toBe("Retirer le centre");
+    m.destroy();
   });
 });

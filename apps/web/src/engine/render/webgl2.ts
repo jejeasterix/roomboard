@@ -5,7 +5,7 @@
  * éventail en couleur remplirait mal un contour concave (lettres « o », « e », boucles). Queue prédite et aperçu de
  * gomme : segments épais et disques (bouts et jointures ronds).
  */
-import type { Change } from "../../core/api";
+import type { Bounds, Change } from "../../core/api";
 import type { Camera } from "../camera";
 import { PAGE_BACKGROUND, PAGE_HEIGHT, PAGE_WIDTH, SURROUND_COLOR, type PageRect } from "../page";
 import { frameOfView, PEN_HALF_WIDTH } from "./canvas2d";
@@ -275,7 +275,7 @@ export class WebGL2LiveRenderer implements Renderer {
   readonly badColors = new Set<string>();
 
   constructor(
-    private readonly scene: Pick<Renderer, "drawScene" | "invalidate" | "resize" | "setGridPreview" | "setImagePreview" | "colorAt"> & { readonly pageColor?: string },
+    private readonly scene: Pick<Renderer, "drawScene" | "invalidate" | "repaint" | "resize" | "setGridPreview" | "setImagePreview" | "colorAt" | "paintView"> & { readonly pageColor?: string },
     private readonly gl: WebGL2RenderingContext,
   ) {
     this.res = setup(gl);
@@ -308,6 +308,10 @@ export class WebGL2LiveRenderer implements Renderer {
     this.frame = frameOfView(page);
   }
 
+  repaint(): void {
+    this.scene.repaint?.();
+  }
+
   invalidate(change: Change): void {
     this.scene.invalidate(change);
   }
@@ -316,6 +320,10 @@ export class WebGL2LiveRenderer implements Renderer {
     this.scene.setGridPreview(p);
   }
 
+  /** OH13 (T10, loupe) : la page peinte par la scène Canvas 2D (fond PDF compris). */
+  paintView(ctx: CanvasRenderingContext2D, page: PageView, rect: Bounds, scale: number): void {
+    this.scene.paintView?.(ctx, page, rect, scale);
+  }
   /** OG23 (pipette) : la lecture de pixel est celle de la scène Canvas 2D ; sans elle, null. */
   colorAt(x: number, y: number): string | null {
     return this.scene.colorAt?.(x, y) ?? null;

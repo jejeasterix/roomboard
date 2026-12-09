@@ -1,5 +1,6 @@
 import { MAX_JSON_DEPTH, valueTooDeep } from "./json-depth";
 import { parseProfile, serializeProfile, type Profile } from "./toolbar";
+import { upgradeProfile } from "./profile-upgrade";
 import { DEFAULT_PROFILE_ID } from "./toolbar-profiles";
 
 export interface KeyValue {
@@ -92,7 +93,8 @@ export function createProfileStore(kv: KeyValue | null, builtins: readonly Profi
         } else if (saved.some((u) => u.id === r.profile.id)) {
           warnings.push(`profil stocké écarté : ${r.profile.id} en double`);
         } else {
-          saved.push(r.profile);
+          // OI76 : boutons livrés depuis l'écriture du profil, en mémoire ; écrits au prochain « Enregistrer ».
+          saved.push(upgradeProfile(r.profile, builtins));
           warnings.push(...r.warnings);
         }
       }
@@ -119,7 +121,9 @@ export function createProfileStore(kv: KeyValue | null, builtins: readonly Profi
     get: (id) => all().find((p) => p.id === id) ?? null,
     isBuiltin: (id) => builtinIds.has(id),
     hasOverride: (id) => builtinIds.has(id) && copyOf(id) !== undefined,
-    save(p) {
+    save(input) {
+      // OI76 : un profil importé sans marque reçoit les boutons livrés depuis ; la marque est écrite avec lui.
+      const p = upgradeProfile(input, builtins);
       commit(copyOf(p.id) !== undefined ? saved.map((u) => (u.id === p.id ? p : u)) : [...saved, p]);
     },
     remove(id) {

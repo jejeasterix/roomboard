@@ -18,6 +18,7 @@ export interface KeyLike {
     readonly type?: string;
     readonly isContentEditable?: boolean;
     readonly getAttribute?: (name: string) => string | null;
+    readonly closest?: (selector: string) => unknown;
   } | null;
 }
 
@@ -176,6 +177,9 @@ export function enterAction(e: KeyLike): boolean {
   if (e.key !== "Enter" || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.defaultPrevented === true || inEditable(e.target)) return false;
   // OG33 : Entrée sur un contrôle (bouton, radio, case de grille) l'active ; elle n'ouvre rien (comme `nudgeKey`).
   // OG90 : ni une Entrée déjà prise par un contrôle (`defaultPrevented`, carte de la bibliothèque).
+  // OI82 : ni sur un `summary` (« Plus de réglages » s'ouvre à Entrée), ni dans une boîte modale (éditeur d'activité ouvert).
+  if (e.target?.tagName?.toUpperCase() === "SUMMARY") return false;
+  if (e.target?.closest?.('[aria-modal="true"]') != null) return false;
   return !inControl(e.target);
 }
 
@@ -226,7 +230,7 @@ export function pageKey(e: KeyLike): PageKey | null {
   return null;
 }
 
-export type AppShortcut = "backgrounds" | "palm-eraser" | "class-tools" | "present";
+export type AppShortcut = "backgrounds" | "palm-eraser" | "class-tools" | "present" | "page-clear";
 
 /** personnalisation-1b (Q28) : raccourcis de l'application, écoutés par `App.tsx` (jamais par le moteur) : Ctrl+Maj+F
  *  (Cmd+Maj+F sous macOS) ouvre ou ferme la fenêtre des fonds ; OG25 : Ctrl+Maj+H (Cmd+Maj+H) coupe ou rallume la gomme
@@ -240,7 +244,16 @@ export function appShortcut(e: KeyLike): AppShortcut | null {
   // OH12 (#10, #27) : Ctrl/⌘+Maj+O ouvre la boîte « Outils de classe » ; Ctrl/⌘+Maj+Entrée lance la présentation.
   if (key === "o") return "class-tools";
   if (key === "enter") return "present";
+  // OJ85 (déc. 9) : Ctrl/⌘+Maj+X efface la page (Ctrl+Maj+Suppr et ⌘⇧⌫ sont « Effacer les données de navigation »).
+  if (key === "x") return "page-clear";
   return null;
+}
+
+/** OJ85 (déc. 9) : Maj+E choisit la Gomme et passe de « partie » à « objet entier » ; Maj seule (E seule reste à
+ *  `toolKey`), hors IME et hors champ. */
+export function eraserModeKey(e: KeyLike): boolean {
+  if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey || !e.shiftKey || inEditable(e.target)) return false;
+  return e.key.toLowerCase() === "e";
 }
 
 export type GridShortcut = "grid-toggle" | "grid" | "magnet";
@@ -302,11 +315,12 @@ export function nudgeKey(e: KeyLike): { dx: number; dy: number } | null {
   return null;
 }
 
-export type ToolKeyChoice = "select" | "rect" | "diamond" | "ellipse" | "arrow" | "line" | "pen" | "text" | "eraser" | "hand" | "trace" | "laser";
+export type ToolKeyChoice = "select" | "rect" | "diamond" | "ellipse" | "arrow" | "line" | "pen" | "text" | "eraser" | "hand" | "trace" | "laser" | "polygon" | "frame" | "times-table";
 /** Lot 2a (n° 35) : lettres et chiffres d'outil d'Excalidraw (Tools.tsx, MIT) non déjà pris (OH12 : K, le pointeur laser — Excalidraw : K —, sans chiffre) : S et G (sélecteurs de
  *  couleur) restent à OptionsPanel. Touche seule : ni Ctrl, Cmd, Alt ni Maj ; hors IME et hors champ. */
 export const TOOL_KEYS: Readonly<Record<string, ToolKeyChoice>> = {
-  v: "select", r: "rect", d: "diamond", o: "ellipse", a: "arrow", l: "line", p: "pen", t: "text", e: "eraser", h: "hand", k: "laser",
+  v: "select", r: "rect", d: "diamond", o: "ellipse", a: "arrow", l: "line", p: "pen", t: "text", e: "eraser", h: "hand", k: "laser", w: "frame", f: "polygon", x: "times-table", // OI68 (D18) : W, le Cadre ; OH47 (#10, H1-1) : F, « Figure » ; OH48 (#10) : X, « × » ; libres : J Q U C N, S G, M B réservées
+ 
   "1": "select", "2": "rect", "3": "diamond", "4": "ellipse", "5": "arrow", "6": "line", "7": "pen", "8": "text", "9": "trace", "0": "eraser", // OG71 (D18) : 9 choisit le Tracé sur grille
 };
 export function toolKey(e: KeyLike): ToolKeyChoice | null {
@@ -329,4 +343,57 @@ export const CALCULATOR_KEY = "n";
 export function calculatorKey(e: KeyLike): boolean {
   if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || inEditable(e.target)) return false;
   return e.key.toLowerCase() === CALCULATOR_KEY;
+}
+
+/** OH16 : Maj+N choisit l'outil Note ; Maj seule (N seule reste à `calculatorKey`), hors IME et hors champ. */
+const NOTE_KEY = "n";
+export function noteKey(e: KeyLike): boolean {
+  if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey || !e.shiftKey || inEditable(e.target)) return false;
+  return e.key.toLowerCase() === NOTE_KEY;
+}
+
+export type TextShortcut = "recognize-text" | "source-cover";
+/** OI77 (D11) : Alt+Maj+L lit le texte de l'image sélectionnée, sinon de la page. Lettre lue par `code` (Option+L donne un
+ *  signe sous macOS) ; jamais avec Ctrl ni Cmd (AltGr), jamais en composition ni dans un champ de saisie. Alt+L (Loupe)
+ *  reste à `coverKey`, qui refuse Maj. */
+export function textKey(e: KeyLike): TextShortcut | null {
+  if (e.isComposing || e.ctrlKey || e.metaKey || !e.altKey || !e.shiftKey || inEditable(e.target)) return null;
+  if (e.code === "KeyL") return "recognize-text";
+  return e.code === "KeyO" ? "source-cover" : null; // OI77 (D16) : Alt+Maj+O cache ou montre l'image d'origine
+}
+
+/** OH16 (S4) : Alt+Maj+F convertit en forme les traits choisis ; lettre lue par `code` (Option+Maj+F donne « Ï » sous
+ *  macOS) ; jamais avec Ctrl ni Cmd (AltGr), jamais en composition ni dans un champ de saisie. Alt+F reste à `cellKey`,
+ *  qui refuse Maj. */
+export function toShapeKey(e: KeyLike): boolean {
+  if (e.isComposing || e.ctrlKey || e.metaKey || !e.altKey || !e.shiftKey || inEditable(e.target)) return false;
+  return e.code === "KeyF";
+}
+
+export type CoverShortcut = "curtain" | "spotlight" | "magnifier";
+/** OH13 (#20, #21) : Alt+R rideau, Alt+P projecteur, Alt+L loupe, lettres lues par `code` (Option+lettre donne un signe
+ *  sous macOS), sans Ctrl, Cmd ni Maj ; Ctrl+Maj+R (⌘+Maj+R) en plus, dans l'application seulement (`app`) : dans le
+ *  navigateur elle recharge la page et reste au navigateur (même choix qu'OH12 pour F5). Hors champ, hors composition. */
+export function coverKey(e: KeyLike, app: boolean): CoverShortcut | null {
+  if (e.isComposing || inEditable(e.target)) return null;
+  const ctrl = e.ctrlKey || e.metaKey;
+  const code = e.code ?? "";
+  if (e.altKey && !ctrl && !e.shiftKey) return code === "KeyR" ? "curtain" : code === "KeyP" ? "spotlight" : code === "KeyL" ? "magnifier" : null;
+  if (app && ctrl && e.shiftKey && !e.altKey && (code === "KeyR" || e.key.toLowerCase() === "r")) return "curtain";
+  return null;
+}
+
+/** OH17 (O18) : Alt+Maj+P lance la Photo, cadre sur la vue entière ; lettre lue par `code` (Option+Maj+P donne « ∏ » sous
+ *  macOS) ; jamais avec Ctrl ni Cmd (AltGr), jamais en composition ni dans un champ. Alt+P reste au projecteur
+ *  (`coverKey`, qui refuse Maj). */
+export function photoKey(e: KeyLike): boolean {
+  if (e.isComposing || e.ctrlKey || e.metaKey || !e.altKey || !e.shiftKey || inEditable(e.target)) return false;
+  return e.code === "KeyP";
+}
+
+/** OJ61 (O19) : Alt+Maj+E lance l'enregistrement du tableau en vidéo, puis l'arrête ; lettre lue par `code` (Option+Maj+E
+ *  donne « ´ » sous macOS) ; mêmes refus que `photoKey`. Alt+E reste à l'en-tête du tableau (`tableKey`, qui ne lit E sans Maj). */
+export function recordKey(e: KeyLike): boolean {
+  if (e.isComposing || e.ctrlKey || e.metaKey || !e.altKey || !e.shiftKey || inEditable(e.target)) return false;
+  return e.code === "KeyE";
 }

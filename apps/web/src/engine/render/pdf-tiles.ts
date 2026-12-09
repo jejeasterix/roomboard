@@ -6,6 +6,10 @@
  * ouvert au premier besoin (jamais pour une vue vide), détruit à `dispose`. Une instance par onglet, un `paint` par image ; `ready`
  * (branché sur `engine.redraw()`) est appelé à chaque arrivée, comme `image-cache.ts`.
  *
+ * OH13 F1 : deux couloirs, l'écran et la loupe. Chacun a son image en cours et ses rendus (2 au plus) ; un `paint` n'annule
+ * que les rendus de son couloir, jamais ceux de l'autre : la loupe, repeinte à chaque image, ne casse pas le fond de l'écran
+ * (et inversement). Cache et PDF ouverts sont partagés : une tuile rendue pour l'un sert à l'autre.
+ *
  * Éviction (LRU, bitmaps fermés) : une tuile de l'image en cours (visible au palier courant, au dernier `paint`) n'est
  * jamais évincée, et la capacité est max(32, tuiles visibles + 8). Une LRU fixe de 32 serait plus petite que la vue d'un
  * écran 5K (dpr 2, palier 4 : jusqu'à 54 tuiles) : tuile prête, redessin, éviction d'une visible, sans fin, et le fond
@@ -27,6 +31,7 @@ export const TILE_MARGIN = 8;
 export const MAX_RENDERS = 2;
 
 export type TileState = "attente" | "pret" | "echec";
+export type TileLane = "screen" | "loupe";
 /** Ce que le cache lit d'un fond : un `BackdropView` du cœur s'y branche tel quel (PC3). */
 export interface PdfBackdrop {
   readonly asset: string;
@@ -45,7 +50,8 @@ export interface PdfTile {
   readonly world: Bounds;
 }
 export interface PdfTiles {
-  paint(ctx: CanvasRenderingContext2D, backdrop: PdfBackdrop, camera: Camera, view: TileView): TileState;
+  /** `lane` : couloir des rendus (défaut : l'écran). */
+  paint(ctx: CanvasRenderingContext2D, backdrop: PdfBackdrop, camera: Camera, view: TileView, lane?: TileLane): TileState;
   /** Onglet fermé ou désactivé (la session recrée le cache au dessin suivant) : rendus annulés, bitmaps fermés, PDF
    *  détruits, et tout ce qui arrive ensuite est fermé ou détruit aussitôt. */
   dispose(): void;
@@ -94,10 +100,15 @@ export function createPdfTiles(open: (asset: string) => Promise<PdfFile> | null,
   const files = new Map<string, FileEntry>();
   /** Ordre d'insertion = ordre d'usage (LRU) : `take` remet une tuile servie en dernier. */
   const cache = new Map<string, TileBitmap>();
-  const inflight = new Map<string, AbortController>();
   const failed = new Set<string>();
-  /** Tuiles de l'image en cours (palier courant, dernier `paint`) : jamais évincées. */
-  let current: ReadonlySet<string> = NONE;
+  /** Par couloir : tuiles de l'image en cours (palier courant, dernier `paint`, jamais évincées) et rendus en cours. */
+  const lanes: Record<TileLane, { current: ReadonlySet<string>; readonly inflight: Map<string, AbortController> }> = {
+    screen: { current: NONE, inflight: new Map() },
+    loupe: { current: NONE, inflight: new Map() },
+  };
+  const all = Object.values(lanes);
+  const kept = (k: string): boolean => all.some((l) => l.current.has(k));
+  const rendering = (k: string): boolean => all.some((l) => l.inflight.has(k));
   let disposed = false;
 
   const fileFor = (asset: string): FileEntry => {
@@ -139,11 +150,11 @@ export function createPdfTiles(open: (asset: string) => Promise<PdfFile> | null,
   };
   /** Évince les plus anciennes hors de l'image en cours jusqu'à la capacité max(32, visibles + marge). */
   const trim = (): void => {
-    const capacity = Math.max(MAX_TILES, current.size + TILE_MARGIN);
+    const capacity = Math.max(MAX_TILES, lanes.screen.current.size + lanes.loupe.current.size + TILE_MARGIN);
     if (cache.size <= capacity) return;
     for (const [k, b] of cache) {
       if (cache.size <= capacity) break;
-      if (current.has(k)) continue;
+      if (kept(k)) continue;
       b.close?.();
       cache.delete(k);
     }
@@ -152,7 +163,7 @@ export function createPdfTiles(open: (asset: string) => Promise<PdfFile> | null,
     cache.set(key, b);
     trim();
   };
-  const abortExcept = (keys: ReadonlySet<string>): void => {
+  const abortExcept = (inflight: Map<string, AbortController>, keys: ReadonlySet<string>): void => {
     for (const [k, c] of inflight) {
       if (keys.has(k)) continue;
       c.abort();
@@ -162,7 +173,7 @@ export function createPdfTiles(open: (asset: string) => Promise<PdfFile> | null,
   const draw = (ctx: CanvasRenderingContext2D, t: PdfTile, b: TileBitmap): void => {
     ctx.drawImage(b, t.world.x0, t.world.y0, t.world.x1 - t.world.x0, t.world.y1 - t.world.y0);
   };
-  const start = (file: PdfFile, page: number, scale: number, t: PdfTile): void => {
+  const start = (inflight: Map<string, AbortController>, file: PdfFile, page: number, scale: number, t: PdfTile): void => {
     const ctrl = new AbortController();
     inflight.set(t.key, ctrl);
     const settle = (): boolean => {
@@ -187,23 +198,26 @@ export function createPdfTiles(open: (asset: string) => Promise<PdfFile> | null,
     );
   };
   const release = (): void => {
-    current = NONE;
-    for (const c of inflight.values()) c.abort();
-    inflight.clear();
+    for (const l of all) {
+      l.current = NONE;
+      for (const c of l.inflight.values()) c.abort();
+      l.inflight.clear();
+    }
     for (const b of cache.values()) b.close?.();
     cache.clear();
     failed.clear();
     for (const e of files.values()) if (e.state === "ready") e.file.destroy();
     files.clear();
   };
-  const nothing = (state: TileState): TileState => {
-    current = NONE;
-    abortExcept(NONE);
-    return state;
-  };
 
   return {
-    paint(ctx, b, camera, view) {
+    paint(ctx, b, camera, view, which = "screen") {
+      const lane = lanes[which];
+      const nothing = (state: TileState): TileState => {
+        lane.current = NONE;
+        abortExcept(lane.inflight, NONE);
+        return state;
+      };
       const { page, w, rect } = b;
       if (disposed || page === null || w === null || rect === null) return nothing("echec");
       // Vue vide (onglet désactivé, 0 x 0) : ni ouverture de PDF ni dessin, avant même `fileFor`.
@@ -221,8 +235,8 @@ export function createPdfTiles(open: (asset: string) => Promise<PdfFile> | null,
         }
       }
       const wanted = tilesFor(rect, level, visible, prefix);
-      current = new Set(wanted.map((t) => t.key));
-      abortExcept(current);
+      lane.current = new Set(wanted.map((t) => t.key));
+      abortExcept(lane.inflight, lane.current);
       const scale = (level * (rect.x1 - rect.x0)) / w;
       let missing = 0;
       let broken = false;
@@ -237,7 +251,7 @@ export function createPdfTiles(open: (asset: string) => Promise<PdfFile> | null,
           continue;
         }
         missing += 1;
-        if (entry.state === "ready" && !inflight.has(t.key) && inflight.size < MAX_RENDERS) start(entry.file, page, scale, t);
+        if (entry.state === "ready" && !rendering(t.key) && lane.inflight.size < MAX_RENDERS) start(lane.inflight, entry.file, page, scale, t);
       }
       trim();
       return broken ? "echec" : missing > 0 ? "attente" : "pret";

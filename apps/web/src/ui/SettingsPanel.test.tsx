@@ -6,9 +6,10 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createSettingsStore, DEFAULT_SETTINGS, SETTING_KEYS, type EffectiveEchelons } from "../engine/settings";
 import type { RendererDiagnostics } from "../engine/render/select";
-import { createDeviceSettings, type DeviceSettings } from "../device-settings";
+import { createDeviceSettings, WEB_SITES_KEY, type DeviceSettings } from "../device-settings";
 import { ICON_VIEWBOX, ICONS } from "./icons";
-import { FRAME_LABELS, PALM_ERASER_LABELS, RELOAD_DIRTY_MESSAGE, SettingsPanel } from "./SettingsPanel";
+import { createTouchLog, type TouchLog } from "../engine/input/contact-log";
+import { FRAME_LABELS, PALM_ERASER_LABELS, RELOAD_DIRTY_MESSAGE, SettingsPanel, TOUCH_LOG_TEXT } from "./SettingsPanel";
 
 afterEach(cleanup);
 
@@ -16,10 +17,11 @@ const flush = () => new Promise<void>((r) => setTimeout(r, 0));
 const EFF: EffectiveEchelons = { prediction: false, inkTrail: "off", webgl: "off" };
 const DIAG: RendererDiagnostics = { webgl: "on", lost: false, badColors: [] };
 
-function setup(over: { dirty?: boolean; answer?: boolean; diag?: RendererDiagnostics; notes?: string[]; device?: DeviceSettings; palmEraser?: DeviceSettings } = {}) {
+function setup(over: { dirty?: boolean; answer?: boolean; diag?: RendererDiagnostics; notes?: string[]; device?: DeviceSettings; palmEraser?: DeviceSettings; touchLog?: TouchLog } = {}) {
   const store = createSettingsStore(DEFAULT_SETTINGS);
   const navigate = vi.fn();
   const confirm = vi.fn(async (_m: string) => over.answer ?? true);
+  const onResetBars = vi.fn();
   const [diag, setDiag] = createSignal(over.diag ?? DIAG);
   const r = render(() => (
     <SettingsPanel
@@ -31,15 +33,59 @@ function setup(over: { dirty?: boolean; answer?: boolean; diag?: RendererDiagnos
       navigate={navigate}
       anyDirty={() => over.dirty ?? false}
       confirm={confirm}
+      onResetBars={onResetBars}
       {...(over.device ? { device: over.device } : {})}
       {...(over.palmEraser ? { palmEraser: over.palmEraser } : {})}
+      {...(over.touchLog ? { touchLog: over.touchLog } : {})}
     />
   ));
   const btn = (k: string) => r.container.querySelector<HTMLButtonElement>(`button[data-reglage=${k}]`)!;
-  return { store, navigate, confirm, setDiag, r, btn };
+  return { store, navigate, confirm, setDiag, r, btn, onResetBars };
 }
 
 describe("SettingsPanel (T92)", () => {
+  it("OJ85 (déc. 3) : relevé des touchers — vide, puis une ligne par toucher, en mots simples, et Vider", () => {
+    const touchLog = createTouchLog();
+    const { r } = setup({ touchLog });
+    const sec = () => r.container.querySelector<HTMLElement>('[data-section="releve-touchers"]')!;
+    expect(sec().textContent).toContain(TOUCH_LOG_TEXT.empty);
+    expect(sec().textContent).toContain("La paume gomme à partir de 80 px, ou avec trois doigts serrés.");
+    touchLog.start(1, 33.6, 30.2);
+    touchLog.end(1, false);
+    touchLog.start(2, 0, 0);
+    touchLog.start(3, 140, 120);
+    touchLog.eraser(3);
+    touchLog.end(3, true);
+    touchLog.start(4, 130, 130);
+    touchLog.refuse(4, { why: "tool", tool: "select" });
+    touchLog.start(5, 120, 120);
+    touchLog.refuse(5, { why: "late" });
+    const lines = () => [...sec().querySelectorAll("[data-toucher]")].map((li) => li.textContent);
+    expect(lines()).toEqual([
+      "120 × 120 px · pas de gomme : taille atteinte trop tard",
+      "130 × 130 px · pas de gomme avec l'outil Sélection",
+      "140 × 120 px · gomme · annulé par l'écran",
+      "l'écran ne donne pas la taille",
+      "34 × 30 px",
+    ]);
+    fireEvent.click(sec().querySelector("button[data-reglage=releve-vider]")!);
+    expect(lines()).toEqual([]);
+    expect(touchLog.entries()).toEqual([]);
+  });
+  it("OJ85 : sans relevé, aucune section", () => {
+    const { r } = setup();
+    expect(r.container.querySelector('[data-section="releve-touchers"]')).toBeNull();
+  });
+
+  it("section Barres et rangée Remettre les barres à leur place", () => {
+    const { r, onResetBars } = setup();
+    const sec = r.container.querySelector('[data-section="barres"]')!;
+    expect(sec.querySelector("h3")?.textContent).toBe("Barres");
+    const row = sec.querySelector<HTMLButtonElement>('button[data-reglage="barres-reset"]')!;
+    expect(row.textContent).toBe("Remettre les barres à leur place");
+    row.click();
+    expect(onResetBars).toHaveBeenCalledTimes(1);
+  });
   it("groupe étiqueté avec un bouton par réglage", () => {
     const { r, btn } = setup();
     const g = r.container.querySelector("#reglages");
@@ -185,10 +231,10 @@ describe("SettingsPanel : gomme automatique à la paume (OG25, déc. 26)", () =>
 describe("SettingsPanel : design des îlots (OG39)", () => {
   const both = () => setup({ device: createDeviceSettings(null), palmEraser: createDeviceSettings(null) });
 
-  it("OG39 sections : « Stylet et doigt », « Affichage de l'encre », « Annotation », chacune titrée avec une icône Lucide connue", () => {
+  it("OG39 sections : « Stylet et doigt », « Lecture du texte », « Pages web », « Affichage de l'encre », « Annotation », chacune titrée avec une icône Lucide connue", () => {
     const { r } = both();
     const heads = [...r.container.querySelectorAll<HTMLElement>("#reglages .rb-set-h")];
-    expect(heads.map((h) => h.textContent)).toEqual(["Stylet et doigt", "Affichage de l'encre", "Annotation"]);
+    expect(heads.map((h) => h.textContent)).toEqual(["Stylet et doigt", "Lecture du texte", "Pages web", "Affichage de l'encre", "Annotation", "Barres"]);
     for (const h of heads) {
       const icon = h.querySelector("svg.rb-icon")?.getAttribute("data-icon") ?? "";
       expect(Object.hasOwn(ICONS, icon), icon).toBe(true);
@@ -263,5 +309,76 @@ describe("settings.css (OG39)", () => {
     expect(css).toMatch(/\.rb-set-row \{[^}]*min-block-size: 44px/);
     const colors = css.replace(/\/\*.*?\*\//g, "").match(/#[0-9a-fA-F]{3,8}\b/g) ?? [];
     expect(colors).toEqual([]);
+  });
+});
+
+describe("SettingsPanel : langue du texte (OI77, D10)", () => {
+  it("sans réglage d'appareil : aucune liste", () => {
+    const { r } = setup();
+    expect(r.container.querySelector('select[data-reglage="langue-texte"]')).toBeNull();
+  });
+  it("liste « Langue du texte » (Français, Anglais), 48 px ; le choix est gardé", () => {
+    const palmEraser = createDeviceSettings(null);
+    const { r } = setup({ palmEraser });
+    const sel = r.container.querySelector<HTMLSelectElement>('select[data-reglage="langue-texte"]')!;
+    expect(r.container.textContent).toContain("Langue du texte");
+    expect([...sel.options].map((o) => o.textContent)).toEqual(["Français", "Anglais"]);
+    expect(sel.value).toBe("fra");
+    sel.value = "eng";
+    fireEvent.change(sel);
+    expect(palmEraser.textLanguage()).toBe("eng");
+    const css = readFileSync(join(__dirname, "settings.css"), "utf8");
+    expect(css).toMatch(/\.rb-set-select select\s*\{[^}]*block-size:\s*48px/);
+  });
+});
+
+describe("SettingsPanel : sites autorisés (OJ41, T14 d'OI69)", () => {
+  const input = (r: ReturnType<typeof setup>["r"]) => r.container.querySelector<HTMLInputElement>('input[data-reglage="site-nouveau"]')!;
+  const add = (r: ReturnType<typeof setup>["r"], text: string) => {
+    fireEvent.input(input(r), { target: { value: text } });
+    fireEvent.click(r.container.querySelector<HTMLButtonElement>('button[data-reglage="site-ajouter"]')!);
+  };
+  it("sans réglage d'appareil : aucune section Pages web", () => {
+    const { r } = setup();
+    expect(r.container.querySelector('[data-section="pages-web"]')).toBeNull();
+  });
+  it("sites autorisés : ajouter, retirer, enregistré sous la clé", () => {
+    const kv = new Map<string, string>();
+    const device = createDeviceSettings({ getItem: (k) => kv.get(k) ?? null, setItem: (k, v) => void kv.set(k, v), removeItem: (k) => void kv.delete(k) });
+    const { r } = setup({ palmEraser: device });
+    const sec = r.container.querySelector('[data-section="pages-web"]')!;
+    expect(sec.querySelector("h3")?.textContent).toBe("Pages web");
+    expect(sec.textContent).toContain("Aucune liste : toutes les pages web s'affichent.");
+    add(r, "https://www.Wordwall.net/resource/12");
+    add(r, "learningapps.org");
+    expect(device.webSites()).toEqual(["wordwall.net", "learningapps.org"]);
+    expect(kv.get(WEB_SITES_KEY)).toBe(JSON.stringify(["wordwall.net", "learningapps.org"]));
+    expect(input(r).value).toBe("");
+    expect(sec.textContent).not.toContain("Aucune liste");
+    const remove = sec.querySelector<HTMLButtonElement>('button[data-reglage="site-retirer"][data-site="wordwall.net"]')!;
+    expect(remove.getAttribute("aria-label")).toBe("Retirer wordwall.net");
+    fireEvent.click(remove);
+    expect(device.webSites()).toEqual(["learningapps.org"]);
+  });
+  it("un doublon et une adresse illisible ne s'ajoutent pas ; le message le dit", () => {
+    const device = createDeviceSettings(null);
+    const { r } = setup({ palmEraser: device });
+    add(r, "wordwall.net");
+    add(r, "wordwall.net");
+    expect(device.webSites()).toEqual(["wordwall.net"]);
+    add(r, "pas une adresse");
+    expect(device.webSites()).toEqual(["wordwall.net"]);
+    expect(r.container.querySelector('[data-section="pages-web"] [role="alert"]')?.textContent).toContain("adresse");
+  });
+  it("au clavier : Entrée dans le champ ajoute", () => {
+    const device = createDeviceSettings(null);
+    const { r } = setup({ palmEraser: device });
+    fireEvent.input(input(r), { target: { value: "h5p.org" } });
+    fireEvent.keyDown(input(r), { key: "Enter" });
+    expect(device.webSites()).toEqual(["h5p.org"]);
+  });
+  it("liste illisible dans le stockage : liste vide", () => {
+    const device = createDeviceSettings({ getItem: () => "{pas du json", setItem: () => {}, removeItem: () => {} });
+    expect(device.webSites()).toEqual([]);
   });
 });

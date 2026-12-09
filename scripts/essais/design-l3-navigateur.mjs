@@ -15,7 +15,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { clickItem, DIST, Echec, frames, gitSha, item, loadPlaywright, noOverlap, ROOT, serve, VIEWPORT } from "./commun.mjs";
+import { clickItem, DIST, Echec, frames, gitSha, item, islandsOverlapping, loadPlaywright, noOverlap, ROOT, serve, VIEWPORT } from "./commun.mjs";
 import { edgeRow, fringes, hex, pixelsOf } from "./nettete.mjs";
 
 const LABEL = "design L3";
@@ -44,7 +44,8 @@ const VIOLET_700 = hex("#4F35C4");
 const MAQUETTE = join(ROOT, "docs", "design", "maquettes", "03-profils");
 /** Barre d'annotation de `defaut`, dans l'ordre (apps/web/src/toolbar-profiles.ts, `defaultAnnotationBar`). */
 const ANNOTATION_ORDER = ["annotation-pointer", "ann-sep-1", "ann-pen", "ann-eraser", "ann-arrow", "ann-rect", "ann-text", "ann-sep-2", "ann-undo", "annotation-freeze", "annotation-screen", "ann-sep-3", "depot-annotation", "annotation-send", "annotation-send-new", "ann-sep-4", "ann-desktop-annotation"];
-const KEYS = ["format", "schema", "minor", "id", "label", "basedOn", "interface", "toolbars", "presets", "behavior"];
+/** Clés de l'export de cm1 : toutes celles de `PROFILE_KEYS` (apps/web/src/toolbar.ts), facultatives comprises ; `catalog` : OI76. */
+const KEYS = ["format", "schema", "minor", "id", "label", "basedOn", "catalog", "interface", "toolbars", "presets", "behavior"];
 /** Zones comparées à la maquette 03 : sélecteurs de l'application, puis de la maquette (union des boîtes). */
 const ZONES = {
   entete: { app: [".rb-sheet-head", '[data-edit-section="profile"]'], maquette: [".sheet .head", ".sheet .body > section:nth-of-type(1)"] },
@@ -201,7 +202,11 @@ async function s1(browser, base, tmp) {
   await page.click(tile("right"));
   await waitFor(page, `${OUTILS}[data-dock="right"]`);
   const bar = await box(page, OUTILS);
-  check(inside(bar, VIEWPORT) && (await noOverlap(page, OUTILS, PANEL)).apart && (await noOverlap(page, OUTILS)).apart, "S1 : « À droite » avant tout enregistrement : barre d'outils à droite, entière, hors du panneau et de la scène");
+  // OI61 D3 : avant « hors du panneau et de la scène » (la scène était à gauche de la barre) ; après, la barre est entière
+  // dans la fenêtre, posée à son bord droit, hors du panneau, sans recouvrir un autre îlot ; la scène garde la fenêtre.
+  const hitR = await islandsOverlapping(page, OUTILS, { x: bar.x, y: bar.y, w: bar.width, h: bar.height });
+  const stageR = await box(page, "#stage");
+  check(inside(bar, VIEWPORT) && (await noOverlap(page, OUTILS, PANEL)).apart && hitR.length === 0 && stageR.width === VIEWPORT.width && stageR.height === VIEWPORT.height, `S1 : « À droite » avant tout enregistrement : barre d'outils à droite, entière, hors du panneau, sans recouvrir un autre îlot (recouvre : ${hitR.join(",") || "rien"})`);
   await page.click(seg("l"));
   await waitFor(page, `${OUTILS}[data-size="l"]`);
   check((await page.locator(`${OUTILS}[data-dock="right"][data-size="l"]`).count()) === 1, "S1 : « Grands · 64 » : data-size=\"l\" en direct");

@@ -1,13 +1,13 @@
 import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount, type Accessor, type JSX } from "solid-js";
-import { ISLANDS_RESIZED } from "../app/island-watch";
-import { NO_ISLAND, type DeviceSettings } from "../device-settings";
-import type { ButtonSize, Toolbar as Bar } from "../toolbar";
+import { ISLANDS_RESIZED, ISLAND_REMEASURE } from "../app/island-watch";
+import type { ButtonSize, ToolItem, Toolbar as Bar } from "../toolbar";
 import { Icon, TipBubble, tipPointerHandlers } from "./IconButton";
+import { iconFor } from "./icons";
+import { createIslandMotion, type IslandStore } from "./island-motion";
 import {
-  BUTTON_PX, EDGE, GAP, MOVABLE_ROLES, SHEET_W, TABS_MIN, anchorOf, compactOf, isCentered, laneOf, nudge, pixelPad, placeIsland, sheetLane, sideCorners, tabsWidth,
-  beyondObstacles, withContextRow, visibleRects, type Anchor, type Box, type Corners, type Lane, type Point, type Rect,
+  BUTTON_PX, EDGE, GAP, MOVABLE_ROLES, SHEET_W, TABS_MIN, compactOf, isCentered, laneOf, pixelPad, placeIsland, sheetLane, sideCorners, startOf, tabsWidth,
+  beyondObstacles, withContextRow, visibleRects, type Anchor, type Box, type Corners, type Lane, type Orient, type Point, type Rect,
 } from "./island-place";
-import { startPointerGesture } from "./pointer-gesture";
 import { createTip, placeTip } from "./tooltip";
 
 /**
@@ -19,11 +19,16 @@ import { createTip, placeTip } from "./tooltip";
  * L'habillage (fond, rayon, filet, ombre) est porté par la règle `.rb-island` de rb.css ; le style en ligne ne porte que
  * la position et la largeur maximale.
  */
-export type IslandStore = Pick<DeviceSettings, "island" | "setIsland">;
+export type { IslandStore };
 /** Rectangle placé d'un îlot, px de la case ; `moved` : position enregistrée ou glisser en cours. */
 export interface Placed { readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly moved: boolean; readonly ctx?: Rect | null }
 
 export const GRIP_LABEL = "Déplacer la barre (flèches ; Maj : grand pas ; Début : recentrer)";
+/** OI61 D9 bis : libellé de la poignée selon la place de départ (centré : recentrer ; coin ou côté : remettre à sa place). */
+export function gripLabel(start: Anchor | "options"): string {
+  if (start === "options") return "Déplacer les options (flèches ; Maj : grand pas ; Début : remettre à sa place)";
+  return isCentered(start) ? GRIP_LABEL : "Déplacer la barre (flèches ; Maj : grand pas ; Début : remettre à sa place)";
+}
 export const COLLAPSE_LABEL = "Replier la barre";
 export const EXPAND_LABEL = "Déplier la barre";
 const isSide = (anchor: Anchor): boolean => anchor === "side-start" || anchor === "side-end";
@@ -67,7 +72,7 @@ export function padToPixel(el: HTMLElement): () => void {
   );
 }
 
-interface ChromeProps {
+export interface ChromeProps {
   readonly icon: string;
   readonly label: string;
   readonly mark: "data-island-grip" | "data-island-collapse";
@@ -78,9 +83,12 @@ interface ChromeProps {
   onDouble?(): void;
 }
 
+/** Espace seule (ni Ctrl, ni Cmd, ni Alt). */
+const spaceKey = (e: KeyboardEvent): boolean => e.key === " " && !e.ctrlKey && !e.metaKey && !e.altKey;
+
 /** Bouton de chrome d'îlot, hors profil (L2-8) : icône, libellé en `.rb-sr`, infobulle de L1. Frère du contenu de
  *  l'îlot, jamais dedans : il reste visible quand le contenu défile (L2-30 a). */
-function ChromeButton(props: ChromeProps): JSX.Element {
+export function ChromeButton(props: ChromeProps): JSX.Element {
   const tip = createTip();
   const h = tipPointerHandlers(tip);
   const mark = { [props.mark]: "" };
@@ -103,7 +111,22 @@ function ChromeButton(props: ChromeProps): JSX.Element {
         }}
         onPointerUp={h.onPointerUp}
         onPointerCancel={h.onPointerCancel}
-        onKeyDown={(e) => props.onKey?.(e)}
+        onKeyDown={(e) => {
+          // OI61 D9 : comme les en-têtes de section d'`OptionsPanel` : le keydown d'Espace est arrêté ici, sinon la fenêtre le
+          // prend pour le panoramique (`isPanKey`) et l'annule (`preventDefault`), et le bouton ne s'active pas.
+          if (props.onPress !== undefined && spaceKey(e)) {
+            e.preventDefault();
+            e.stopPropagation();
+            return;
+          }
+          props.onKey?.(e);
+        }}
+        onKeyUp={(e) => {
+          // Espace agit au relâcher, comme un bouton natif ; pas de `click` natif en plus.
+          if (props.onPress === undefined || !spaceKey(e)) return;
+          e.preventDefault();
+          props.onPress();
+        }}
         onDblClick={() => props.onDouble?.()}
         onFocus={() => tip.focus()}
         onBlur={() => tip.blur(document.hasFocus())}
@@ -134,23 +157,77 @@ export interface IslandProps {
   /** OG30 : confie l'îlot à l'observateur de taille du calque (`IslandLayer`) ; rend l'arrêt. */
   track?(el: Element): () => void;
   readonly children: (collapsed: Accessor<boolean>, expand: () => void) => JSX.Element;
+  /** OI61 DA-1 : îlot de coin : origine de son groupe, px de la case ; déplacé, il est posé en px de la case moins elle. */
+  readonly origin?: Accessor<Point>;
+  /** OI61 D13 : id de l'outil actif ; le bouton de réouverture prend son icône si la barre le contient. */
+  readonly active?: Accessor<string | null>;
+  /** OI61 D9 : Entrée ou Échap sur la poignée : fin du déplacement, focus rendu à la scène ; absent : la poignée le rend. */
+  onDone?(): void;
 }
 
+/** OI61 D14 : boutons visibles d'une barre (séparateurs et éléments cachés exclus). */
+const shownItems = (bar: Bar): ToolItem[] => bar.groups.flatMap((g) => g.items).filter((i) => i.kind !== "separator" && i.hidden !== true);
+/** OI61 D12 (3) : seules les barres de boutons changent d'orientation (ni Pages, ni le menu). */
+const reorientable = (bar: Bar): boolean => bar.role !== "pages" && bar.role !== "menu";
+const NO_ORIGIN: Point = Object.freeze({ x: 0, y: 0 });
+
 export function Island(props: IslandProps): JSX.Element {
-  const saved = props.movable ? (props.store?.island(props.profileId, props.bar.id) ?? NO_ISLAND) : NO_ISLAND;
-  const [at, setAt] = createSignal<Point | null>(saved.at);
-  const [own, setOwn] = createSignal<boolean | null>(saved.collapsed);
-  const [drag, setDrag] = createSignal<Point | null>(null);
   const [natural, setNatural] = createSignal<Box>(ZERO, { equals: sameBox });
   /** OG19 (H0) : largeur de l'îlot compacté (`data-compact`), mesurée avec la naturelle ; îlot mobile centré seulement. */
   const [compactSize, setCompactSize] = createSignal<Box>(ZERO, { equals: sameBox });
+  /** OI61 D11, D12 bis, D16 : hauteur montrée, `max-inline-size` appliquée : une barre bridée sous sa largeur naturelle
+   *  passe sur plusieurs rangées, plus haute que sa hauteur naturelle (lue sur une rangée). */
+  const [shownH, setShownH] = createSignal(0);
+  /** OI60 × OI61 (S5) : débord de la poignée de largeur (`.rb-side-grip`) hors de l'îlot latéral, px ; compté dans le
+   *  rectangle posé (`onPlaced`) : le panneau d'options et l'îlot latéral voisin se posent après elle, jamais dessus. */
+  const [spill, setSpill] = createSignal(0);
   const compactable = props.movable && isCentered(props.anchor);
-  const collapsed = (): boolean => props.movable && (own() ?? props.bar.collapsed);
-  const positioned = props.movable || isCentered(props.anchor) || isSide(props.anchor);
+  /** OI61 DA-1 : îlot de coin (ni centré ni latéral) : posé par son groupe tant qu'il n'est ni déplacé ni glissé. */
+  const cornerAnchor = !isCentered(props.anchor) && !isSide(props.anchor);
+  /** OI61 D14 : moins de 3 boutons visibles : ni chevron ni repli ; les barres d'outils et Pages gardent le leur (L2-8). */
+  const chevron = props.movable && (MOVABLE_ROLES.has(props.bar.role) || (props.bar.role !== "menu" && shownItems(props.bar).length >= 3));
+  const reorients = props.movable && reorientable(props.bar);
   /** Le panneau des profils ne repousse que l'îlot d'outils (L2-16) ; les autres îlots mobiles restent où ils sont. */
   const sheetLane_ = (): Lane | null => (props.bar.role === "tools" ? props.sheet() : null);
   let el: HTMLDivElement | undefined;
-  let stopDrag: (() => void) | null = null;
+  /** OI61 DA-2 : le seul geste (glisser, clavier, repli, écriture, aimantation, orientation) ; appareil lu une fois. */
+  const motion = createIslandMotion({
+    ...(props.movable && props.store !== undefined ? { store: props.store } : {}),
+    profileId: props.profileId,
+    id: props.bar.id,
+    start: { collapsed: props.bar.collapsed, orient: isSide(props.anchor) ? "v" : "h" },
+    shown: () => shown(),
+    place: (p) => placeIsland(props.anchor, size(), props.area(), p, props.corners()),
+    area: props.area,
+    size: () => size(),
+    locked: () => !props.movable || sheetLane_() !== null,
+    reorients,
+    remeasure: () => measure(),
+    onDone: () => {
+      if (props.onDone !== undefined) props.onDone();
+      else el?.querySelector<HTMLElement>("[data-island-grip]")?.blur();
+    },
+  });
+  const at = motion.at;
+  const drag = motion.drag;
+  /** OI96 : côté figé pendant un glisser de la poignée de largeur (sinon le centre de l'îlot passe le milieu et la poignée
+   *  saute de bord sous le doigt) ; null hors glisser. */
+  const [pinned, setPinned] = createSignal<boolean | null>(null);
+  /** D13, OI96 : îlot déplacé plus près du bord droit (son centre dans la moitié droite), ou ancré à droite tant qu'il
+   *  n'est pas déplacé : son bord intérieur est à gauche (chevron, poignée de largeur, bord droit gardé). */
+  const endSide = (): boolean => {
+    const pin = pinned();
+    if (pin !== null) return pin;
+    const p = pos();
+    const a = props.area();
+    if (p === null || a.w === 0 || (at() === null && drag() === null)) return props.anchor === "side-end";
+    return p.x + size().w / 2 > a.w / 2;
+  };
+  const collapsed = (): boolean => chevron && motion.collapsed();
+  /** Posé par `left` / `top` : centré ou latéral ; îlot de coin seulement déplacé ou glissé (DA-1). */
+  const positioned = (): boolean => !cornerAnchor || (props.movable && (at() !== null || drag() !== null));
+  /** Décalage du repère de pose : l'origine du groupe pour un îlot de coin (DA-1), rien sinon. */
+  const off = (): Point => (cornerAnchor ? (props.origin?.() ?? NO_ORIGIN) : NO_ORIGIN);
 
   /** OG19 (H0) : compacté selon la fenêtre, déplacé ou glissé compris (sinon un cran de flèche lui rendrait sa largeur
    *  naturelle par-dessus les panneaux) ; jamais dans la voie du panneau des profils, qui passe à la ligne. */
@@ -159,22 +236,32 @@ export function Island(props: IslandProps): JSX.Element {
     const area = props.area();
     return area.w > 0 && compactOf(props.anchor, natural(), compactSize(), area, props.corners());
   });
-  /** Taille de l'îlot tel qu'il est montré. */
-  const size = (): Box => (compact() ? compactSize() : natural());
+  /** Taille de l'îlot tel qu'il est montré : largeur naturelle (la voie en dépend, jamais de ce qu'on lui laisse),
+   *  hauteur réelle si l'îlot bridé passe sur plusieurs rangées (bornes, aimantation, îlots posés dessous). */
+  /** Voie latérale, ou barre de boutons rangée à la verticale. */
+  const vertical = (): boolean => isSide(props.anchor) || (reorients && motion.orient() === "v");
+  const size = (): Box => {
+    const s = compact() ? compactSize() : natural();
+    return shownH() > s.h ? { w: s.w, h: shownH() } : s;
+  };
 
   /** Position et largeur maximale, px entiers ; null : îlot de coin, posé par la règle CSS de son groupe. */
   const pos = createMemo((): (Lane & { readonly wrap: boolean }) | null => {
-    if (!positioned) return null;
+    if (!positioned()) return null;
     const area = props.area();
     /** T11 : case pas encore mesurée (ou cachée) : rien de placé, aucun geste. */
     if (area.w === 0 || area.h === 0) return null;
     const s = size();
     const c = props.corners();
     const lane = props.movable ? sheetLane_() : null;
-    if (lane !== null) return { ...lane, wrap: true };
+    if (lane !== null) {
+      // OI61 D12 bis, D16 : une barre verticale dans la voie du panneau reste bornée par la rangée du bas (sinon elle
+      // la recouvre) ; les colonnes qui ne tiennent pas se rangent.
+      return { ...lane, wrap: true, ...(vertical() ? { maxHeight: Math.max(0, Math.floor(area.h - EDGE - ((c.foot ?? 0) > 0 ? (c.foot ?? 0) + GAP : 0) - lane.y)) } : {}) };
+    }
     const full = Math.max(0, area.w - 2 * EDGE);
-    /** Voie latérale : l'îlot déplacé garde une hauteur bornée à la case sous lui. */
-    const tall = (p: Point): { readonly maxHeight?: number } => (isSide(props.anchor) ? { maxHeight: Math.max(0, area.h - EDGE - p.y) } : {});
+    /** Voie latérale, ou barre rangée à la verticale : l'îlot déplacé garde une hauteur bornée à la case sous lui. */
+    const tall = (p: Point): { readonly maxHeight?: number } => (vertical() ? { maxHeight: Math.max(0, area.h - EDGE - p.y) } : {});
     const d = drag();
     if (d !== null) return { ...d, ...tall(d), maxWidth: full, wrap: false };
     const a = at();
@@ -189,6 +276,10 @@ export function Island(props: IslandProps): JSX.Element {
    *  jamais de ce qu'on lui laisse (sinon la voie et la largeur se répondent). */
   const measure = (): void => {
     if (el === undefined) return;
+    const me = el.getBoundingClientRect();
+    const seen = Math.ceil(me.height);
+    const handle = el.querySelector(".rb-side-grip")?.getBoundingClientRect();
+    setSpill(handle === undefined || handle.width <= 0 ? 0 : Math.ceil(Math.max(0, handle.right - me.right, me.left - handle.left)));
     const prev = el.style.getPropertyValue("max-inline-size");
     const was = el.getAttribute("data-compact");
     el.style.setProperty("max-inline-size", "none");
@@ -207,6 +298,7 @@ export function Island(props: IslandProps): JSX.Element {
     else el.style.setProperty("max-inline-size", prev);
     setNatural(n);
     setCompactSize(c);
+    setShownH(seen);
   };
   /** L2-13 : îlot contextuel centré sous la barre, borné à la case, px entiers (`placeTip`) ; coordonnées relatives à
    *  l'îlot, son bloc conteneur. */
@@ -243,6 +335,42 @@ export function Island(props: IslandProps): JSX.Element {
   onMount(() => {
     measure();
     if (el !== undefined && props.track !== undefined) onCleanup(props.track(el));
+    // OI96 : largeur posée par la poignée de largeur (ou la taille des miniatures) : mesure dans la même tâche ; îlot
+    // latéral déplacé à droite : il garde son bord droit, la poignée sur son bord intérieur reste sous le pointeur. Seul
+    // ce geste décale la place gardée (jamais une mesure ordinaire : chargement, colonnes, repli) ; écrite au lâcher.
+    let unsaved = false;
+    const resized = (): void => {
+      const end = isSide(props.anchor) && endSide() && at() !== null;
+      const before = natural().w;
+      measure();
+      const dx = before - natural().w;
+      if (!end || before <= 0 || dx === 0) return;
+      motion.shift(dx, pinned() === null);
+      unsaved = pinned() !== null;
+    };
+    let pointer: number | null = null;
+    const grab = (e: PointerEvent): void => {
+      if (pinned() !== null || !(e.target instanceof Element) || e.target.closest(".rb-side-grip") === null || (e.button ?? 0) > 0) return;
+      pointer = e.pointerId;
+      setPinned(endSide());
+    };
+    const drop = (e: PointerEvent): void => {
+      if (pinned() === null || e.pointerId !== pointer) return;
+      pointer = null;
+      setPinned(null);
+      if (unsaved) motion.save();
+      unsaved = false;
+    };
+    el?.addEventListener(ISLAND_REMEASURE, resized);
+    el?.addEventListener("pointerdown", grab, true);
+    el?.addEventListener("pointerup", drop);
+    el?.addEventListener("pointercancel", drop);
+    onCleanup(() => {
+      el?.removeEventListener(ISLAND_REMEASURE, resized);
+      el?.removeEventListener("pointerdown", grab, true);
+      el?.removeEventListener("pointerup", drop);
+      el?.removeEventListener("pointercancel", drop);
+    });
     let frame = 0;
     const later = (): void => {
       cancelAnimationFrame(frame);
@@ -270,14 +398,46 @@ export function Island(props: IslandProps): JSX.Element {
     onCleanup(() => {
       cancelAnimationFrame(frame);
       ro?.disconnect();
-      stopDrag?.();
       props.onPlaced?.(null);
     });
   });
+  /** OI61 D12 bis : une barre verticale rangée en colonnes (flex en colonne qui retourne à la ligne) garde la largeur
+   *  d'UNE colonne pour son îlot : les colonnes suivantes débordent et recouvrent l'îlot voisin. L'îlot prend donc la
+   *  largeur de toutes ses colonnes (min-inline-size lu sur le débordement), relue quand le contenu ou la taille change. */
+  onMount(() => {
+    const bar = el?.querySelector<HTMLElement>(":scope > .rb-bar");
+    if (el === undefined || bar === null || bar === undefined) return;
+    const fit = (): void => {
+      el!.style.removeProperty("min-inline-size");
+      if (el!.getAttribute("data-orient") !== "v") return;
+      const extra = bar.scrollWidth - bar.clientWidth;
+      if (extra > 0) el!.style.setProperty("min-inline-size", `${Math.ceil(el!.getBoundingClientRect().width + extra)}px`);
+    };
+    fit();
+    if (typeof ResizeObserver !== "function") return;
+    let frame = 0;
+    const later = (): void => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(fit);
+    };
+    const ro = new ResizeObserver(later);
+    ro.observe(el);
+    ro.observe(bar);
+    const mo = typeof MutationObserver === "function" ? new MutationObserver(later) : null;
+    mo?.observe(bar, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "data-size", "class"] });
+    mo?.observe(el, { attributes: true, attributeFilter: ["data-orient"] });
+    onCleanup(() => {
+      cancelAnimationFrame(frame);
+      ro.disconnect();
+      mo?.disconnect();
+    });
+  });
   let remeasure = 0;
+  /** OI61 D11, D16 : largeur laissée à l'îlot ; changée, il peut passer sur plus ou moins de rangées. */
+  const room = createMemo(() => pos()?.maxWidth ?? null);
   createEffect(
     on(
-      () => [props.watch?.(), collapsed()],
+      () => [props.watch?.(), collapsed(), room()],
       () => {
         cancelAnimationFrame(remeasure);
         remeasure = requestAnimationFrame(measure);
@@ -290,56 +450,35 @@ export function Island(props: IslandProps): JSX.Element {
     const p = pos();
     if (p === null) return;
     queueMicrotask(placeContext);
-    props.onPlaced?.({ x: p.x, y: p.y, w: Math.min(size().w, p.maxWidth), h: size().h, moved: at() !== null || drag() !== null, ...(ctxRect() !== null ? { ctx: ctxRect() } : {}) });
+    // OI96 : poignée de largeur à gauche (îlot à droite) : son débord est à gauche de l'îlot.
+    props.onPlaced?.({ x: p.x - (endSide() ? spill() : 0), y: p.y, w: Math.min(size().w, p.maxWidth) + spill(), h: size().h, moved: at() !== null || drag() !== null, ...(ctxRect() !== null ? { ctx: ctxRect() } : {}) });
   });
 
-  const write = (): void => {
-    props.store?.setIsland(props.profileId, props.bar.id, { at: at(), collapsed: own() });
-  };
-  const commit = (p: Point | null): void => {
-    setAt(p);
-    write();
-  };
-  /** L2-9 : glisser la poignée ; écrit au lâcher seulement ; Échap, `pointercancel` : retour au départ. */
-  const startDrag = (e: PointerEvent): void => {
-    const p0 = pos();
-    if (p0 === null || sheetLane_() !== null) return;
-    const x0 = e.clientX;
-    const y0 = e.clientY;
-    stopDrag = startPointerGesture(e, {
-      move: (m) => setDrag(placeIsland(props.anchor, size(), props.area(), { x: p0.x + m.clientX - x0, y: p0.y + m.clientY - y0 }, props.corners())),
-      finish: (u, dragged) => {
-        const d = drag();
-        setDrag(null);
-        stopDrag = null;
-        if (u !== null && dragged && d !== null) commit(d);
-      },
-    });
-  };
-  /** L2-10 : flèches 16 px, Maj 64 px, Début recentre ; la touche traitée ne va pas au moteur. */
-  const onGripKey = (e: KeyboardEvent): void => {
-    if (sheetLane_() !== null) return;
-    if (e.key === "Home") {
-      if (pos() === null) return;
-      e.preventDefault();
-      e.stopPropagation();
-      commit(null);
-      return;
-    }
+  /** Position affichée, px de la case ; îlot de coin dans son groupe : origine du groupe plus son décalage dans le
+   *  groupe (rien n'est remonté pendant le geste, DA-1). */
+  const shown = (): Point | null => {
     const p = pos();
-    const n = p === null ? null : nudge({ x: p.x, y: p.y }, e.key, e.shiftKey);
-    if (n === null) return;
-    e.preventDefault();
-    e.stopPropagation();
-    commit(placeIsland(props.anchor, size(), props.area(), n, props.corners()));
+    if (p !== null) return { x: p.x, y: p.y };
+    const area = props.area();
+    if (!cornerAnchor || area.w === 0 || area.h === 0) return null;
+    const o = props.origin?.() ?? NO_ORIGIN;
+    const group = el?.closest(".rb-corner");
+    if (el === undefined || group === null || group === undefined) return o;
+    const me = el.getBoundingClientRect();
+    const g = group.getBoundingClientRect();
+    return { x: Math.round(o.x + me.left - g.left), y: Math.round(o.y + me.top - g.top) };
   };
-  const toggle = (): void => {
-    setOwn(!collapsed());
-    write();
+  /** D13 : chevron vers le haut (horizontal), vers le bord le plus proche (vertical). */
+  const chevronIcon = (): string => {
+    if (motion.orient() === "h") return "collapse";
+    return endSide() ? "chevron-right" : "chevron-left";
   };
-  /** Déplie l'îlot replié (toucher un onglet de la barre repliée) ; sans effet s'il est déjà déplié. */
-  const expand = (): void => {
-    if (collapsed()) toggle();
+  /** D13 : réouverture à l'icône de l'outil actif s'il est dans la barre, sinon du premier élément visible. */
+  const reopenIcon = (): string => {
+    const items = shownItems(props.bar);
+    const id = props.active?.() ?? null;
+    const item = items.find((i) => i.id === id) ?? items[0];
+    return (item === undefined ? null : iconFor(item)) ?? "down";
   };
 
   return (
@@ -347,7 +486,11 @@ export function Island(props: IslandProps): JSX.Element {
       ref={el}
       class="rb-island"
       data-island={props.bar.id}
-      data-anchor={anchorOf(props.bar)}
+      data-anchor={startOf(props.bar).anchor}
+      data-side={isSide(props.anchor) ? (endSide() ? "end" : "start") : undefined}
+      data-orient={reorients ? motion.orient() : undefined}
+      data-moved={at() !== null || drag() !== null ? "1" : undefined}
+      data-front={motion.front() ? "1" : undefined}
       data-wrap={pos()?.wrap === true ? "1" : undefined}
       data-compact={compact() ? "1" : undefined}
       data-collapsed={collapsed() ? "1" : undefined}
@@ -355,24 +498,31 @@ export function Island(props: IslandProps): JSX.Element {
         pos() === null
           ? undefined
           : {
-              left: `${pos()!.x}px`,
-              top: `${pos()!.y}px`,
+              left: `${pos()!.x - off().x}px`,
+              top: `${pos()!.y - off().y}px`,
               "max-inline-size": `${pos()!.maxWidth}px`,
               ...(pos()!.maxHeight !== undefined ? { "max-block-size": `${pos()!.maxHeight}px` } : {}),
             }
       }
     >
       <Show when={props.movable}>
-        <ChromeButton icon="grip" label={GRIP_LABEL} mark="data-island-grip" onDown={startDrag} onKey={onGripKey} onDouble={() => sheetLane_() === null && commit(null)} />
-      </Show>
-      {props.children(collapsed, expand)}
-      <Show when={props.movable}>
         <ChromeButton
-          icon={collapsed() ? "down" : "collapse"}
+          icon={motion.orient() === "v" ? "grip-horizontal" : "grip"}
+          label={gripLabel(props.anchor)}
+          mark="data-island-grip"
+          onDown={motion.onGripDown}
+          onKey={motion.onGripKey}
+          onDouble={motion.home}
+        />
+      </Show>
+      {props.children(collapsed, motion.expand)}
+      <Show when={chevron}>
+        <ChromeButton
+          icon={collapsed() ? reopenIcon() : chevronIcon()}
           label={collapsed() ? EXPAND_LABEL : COLLAPSE_LABEL}
           mark="data-island-collapse"
           expanded={!collapsed()}
-          onPress={toggle}
+          onPress={motion.toggle}
         />
       </Show>
     </div>
@@ -400,12 +550,29 @@ export interface IslandLayerProps {
   /** T16 (design-l4) : haut libre des panneaux passagers, px de la case : 16 px sous la rangée des coins et sous l'îlot
    *  d'outils qu'elle place (sur la rangée ou descendu sur la voie suivante ; déplacé : non compté). */
   onTopFree?(y: number): void;
+  /** OI61 DA-3 : compteur de remise ; changé, les îlots sont recréés et relisent l'appareil (clé `[profileId, epoch]`). */
+  readonly epoch?: Accessor<number>;
+  /** OI61 D13 : id de l'outil actif, pour le bouton de réouverture des barres repliées. */
+  readonly active?: Accessor<string | null>;
+  /** OI61 D9 : Entrée ou Échap sur une poignée : focus rendu à la scène. */
+  onDone?(): void;
 }
 
 /** Largeur du panneau des profils, lue dans `--rb-sheet-w` (rb.css) ; illisible : `SHEET_W`. */
 function sheetWidth(): number {
   const v = Number.parseInt(getComputedStyle(document.documentElement).getPropertyValue("--rb-sheet-w"), 10);
   return Number.isFinite(v) && v > 0 ? v : SHEET_W;
+}
+
+const sameRect = (a: Rect, b: Rect): boolean => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
+/** OI61 D16 : mêmes coins, îlots de `above` compris (par valeurs). */
+function sameCorners(a: Corners, b: Corners): boolean {
+  const x = a.above ?? [];
+  const y = b.above ?? [];
+  return (
+    a.start === b.start && a.end === b.end && a.band === b.band && a.foot === b.foot && a.beside === b.beside &&
+    x.length === y.length && x.every((r, i) => sameRect(r, y[i]!))
+  );
 }
 
 export function IslandLayer(props: IslandLayerProps): JSX.Element {
@@ -445,15 +612,45 @@ export function IslandLayer(props: IslandLayerProps): JSX.Element {
       return p === null ? rest : { ...rest, [id]: { x: p.x, y: p.y, w: p.w, h: p.h } };
     });
   };
-  /** Îlot posé par `left` / `top` dans le calque : centré, latéral ou mobile ; les autres vont dans leur groupe de coin. */
-  const free = (b: Bar): boolean => isCentered(anchorOf(b)) || isSide(anchorOf(b)) || MOVABLE_ROLES.has(b.role);
-  const byAnchor = (anchor: Anchor) => createMemo(() => props.bars().filter((b) => !free(b) && anchorOf(b) === anchor));
+  /** Îlot posé par `left` / `top` dans le calque : centré, latéral ou mobile ; les autres vont dans leur groupe de coin.
+   *  OI61 D3 : place de départ par `startOf` (une bande `left` va en `side-start`, jamais en coin). */
+  const free = (b: Bar): boolean => {
+    const a = startOf(b).anchor;
+    return isCentered(a) || isSide(a) || MOVABLE_ROLES.has(b.role);
+  };
+  const byAnchor = (anchor: Anchor) => createMemo(() => props.bars().filter((b) => !free(b) && startOf(b).anchor === anchor));
   const starts = byAnchor("top-start");
   const ends = byAnchor("top-end");
   const bottoms = byAnchor("bottom-start");
   /** `design-l4:81` : les îlots latéraux viennent après les centrés dans le DOM, quel que soit l'ordre du profil. */
-  const centered = createMemo(() => props.bars().filter((b) => free(b) && !isSide(anchorOf(b))));
-  const sides = createMemo(() => props.bars().filter((b) => isSide(anchorOf(b))));
+  const centered = createMemo(() => props.bars().filter((b) => free(b) && !isSide(startOf(b).anchor)));
+  /** OI61 D16 : bandes converties (`dock` left / right) d'abord, puis l'ordre du profil (tri stable). */
+  const band = (b: Bar): number => (b.dock === "left" || b.dock === "right" ? 0 : 1);
+  const sides = createMemo(() => props.bars().filter((b) => isSide(startOf(b).anchor)).sort((a, b) => band(a) - band(b)));
+  /** OI61 D16 : îlots latéraux posés (les deux côtés), par id de barre. */
+  const [sideBoxes, setSideBoxes] = createSignal<Readonly<Record<string, Placed>>>({});
+  const placeSideBox = (id: string, p: Placed | null): void => {
+    setSideBoxes((m) => {
+      const { [id]: _old, ...rest } = m;
+      return p === null ? rest : { ...rest, [id]: p };
+    });
+  };
+  /** OI61 D16 : un îlot latéral non déplacé se pose à côté de ceux qui le précèdent sur le même côté, du bord vers
+   *  l'intérieur ; un îlot déplacé ne compte plus. */
+  const besideOf = (bar: Bar, anchor: Anchor): Accessor<number> =>
+    createMemo(() => {
+      const boxes = sideBoxes();
+      let sum = 0;
+      for (const b of sides()) {
+        if (b.id === bar.id) break;
+        const p = boxes[b.id];
+        // OI61 D16 : l'îlot d'outils posé dans la voie du panneau des profils occupe le côté début, quelle que soit sa bande.
+        const at = b.role === "tools" && sheet() !== null ? "side-start" : startOf(b).anchor;
+        if (at !== anchor || p === undefined || p.moved || p.w <= 0) continue;
+        sum += p.w + GAP;
+      }
+      return sum;
+    });
   /** Abscisse de l'îlot des onglets : après les îlots du menu et leur écart. */
   const startX = (): number => EDGE + menuBox().w + (menuBox().w > 0 ? GAP : 0);
   const topCorners = createMemo((): Corners => ({
@@ -465,11 +662,47 @@ export function IslandLayer(props: IslandLayerProps): JSX.Element {
   /** T16 : la voie latérale passe aussi sous l'îlot d'outils qui la surplombe (descendu sur la voie suivante, ou dans la
    *  place du panneau des profils), jamais sous la seule rangée des coins. */
   const sideBase = createMemo((): Corners => ({ start: 0, end: 0, band: topCorners().band, foot: bottomBox().h }));
-  const sideCornersOf = (role: string): Accessor<Corners> =>
-    createMemo(() => {
+  const sideCornersOf = (bar: Bar, anchor: Anchor): Accessor<Corners> => {
+    const beside = besideOf(bar, anchor);
+    return createMemo(() => {
       const t = tools();
-      return sideCorners(sideBase(), role, t === null ? null : { x: t.x, y: t.y, w: t.w, h: t.h });
+      return { ...sideCorners(sideBase(), bar.role, t === null ? null : { x: t.x, y: t.y, w: t.w, h: t.h }), beside: beside() };
     });
+  };
+  /** OI61 D16 : îlots centrés posés, par id de barre. */
+  const [centerBoxes, setCenterBoxes] = createSignal<Readonly<Record<string, Placed>>>({});
+  const placeCenterBox = (id: string, p: Placed | null): void => {
+    setCenterBoxes((m) => {
+      const { [id]: _old, ...rest } = m;
+      return p === null ? rest : { ...rest, [id]: p };
+    });
+  };
+  /** OI61 D16 : au centre, un îlot non déplacé passe dans la voie suivante de ceux qui le précèdent (ordre du profil) sur
+   *  la même ancre : sous eux en haut, au-dessus en bas (`nextLane`, par `Corners.above`), leur rangée contextuelle
+   *  comprise ; un îlot déplacé ne compte plus. Égalité par valeurs : l'îlot placé ne se replace pas sur lui-même. */
+  const centerCornersOf = (bar: Bar, anchor: Anchor): Accessor<Corners> =>
+    createMemo(
+      (): Corners => {
+        const base = anchor.startsWith("top") ? topCorners() : bottomCorners();
+        const boxes = centerBoxes();
+        const above: Rect[] = [];
+        for (const b of centered()) {
+          if (b.id === bar.id) break;
+          const p = boxes[b.id];
+          if (startOf(b).anchor !== anchor || p === undefined || p.moved || p.w <= 0) continue;
+          above.push(...withContextRow({ x: p.x, y: p.y, w: p.w, h: p.h }, p.ctx ?? null));
+        }
+        return above.length === 0 ? base : { ...base, above };
+      },
+      undefined,
+      { equals: sameCorners },
+    );
+  /** OI61 DA-1 : origine de chaque groupe de coin, px de la case ; un îlot de coin déplacé y est posé moins elle. */
+  const originOf = (anchor: Anchor): Accessor<Point> => {
+    if (anchor === "top-end") return () => ({ x: area().w - EDGE - endBox().w, y: EDGE });
+    if (anchor === "bottom-start") return () => ({ x: EDGE, y: area().h - EDGE - bottomBox().h });
+    return () => ({ x: EDGE, y: EDGE });
+  };
   const sheet = createMemo((): Lane | null => (props.sheetOpen() ? sheetLane(area(), sheetWidth(), topCorners().band, BUTTON_PX[props.size()]) : null));
   const topFree = createMemo(() => {
     const t = tools();
@@ -519,31 +752,37 @@ export function IslandLayer(props: IslandLayerProps): JSX.Element {
   });
   /** T11 : les îlots sont recréés à chaque changement de profil (mêmes objets `bar` après « Enregistrer comme
    *  nouveau ») : position et repli relus sur l'appareil du nouveau profil, écrits sous sa clé. */
-  const profile = createMemo(() => [props.profileId()] as const, undefined, { equals: (a, b) => a[0] === b[0] });
+  const profile = createMemo(() => [props.profileId(), props.epoch?.() ?? 0] as const, undefined, { equals: (a, b) => a[0] === b[0] && a[1] === b[1] });
   const islands = (list: Accessor<readonly Bar[]>): JSX.Element => (
     <Show keyed when={profile()}>
       {([id]) => <For each={list()}>{(bar) => island(bar, id)}</For>}
     </Show>
   );
   const island = (bar: Bar, profileId: string): JSX.Element => {
-    const anchor = anchorOf(bar);
-    const movable = MOVABLE_ROLES.has(bar.role);
+    const { anchor } = startOf(bar);
+    const side = isSide(anchor);
     return (
       <Island
         bar={bar}
         anchor={anchor}
-        movable={movable}
+        movable
         profileId={profileId}
         {...(props.store !== undefined ? { store: props.store } : {})}
         area={area}
-        corners={isSide(anchor) ? sideCornersOf(bar.role) : anchor.startsWith("top") ? topCorners : bottomCorners}
+        corners={side ? sideCornersOf(bar, anchor) : isCentered(anchor) ? centerCornersOf(bar, anchor) : anchor.startsWith("top") ? topCorners : bottomCorners}
         sheet={sheet}
-        {...(isSide(anchor) ? {} : { track })}
+        {...(free(bar) ? {} : { origin: originOf(anchor) })}
+        {...(props.active !== undefined ? { active: props.active } : {})}
+        {...(props.onDone !== undefined ? { onDone: () => props.onDone?.() } : {})}
+        {...(side ? {} : { track })}
         {...(props.watch !== undefined ? { watch: props.watch } : {})}
-        {...(bar.role === "tools" || anchor === "side-start"
+        {...(bar.role === "tools" || side || isCentered(anchor)
           ? {
               onPlaced: (p: Placed | null) => {
-                if (bar.role === "tools") setTools(p);
+                // Îlot d'outils latéral (bande convertie) : il ne surplombe rien, la rangée du haut ne le compte pas.
+                if (bar.role === "tools" && !side) setTools(p);
+                if (isCentered(anchor)) placeCenterBox(bar.id, p);
+                if (side) placeSideBox(bar.id, p);
                 if (anchor === "side-start") placeSide(bar.id, p);
               },
             }

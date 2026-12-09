@@ -10,7 +10,7 @@ import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DIST, Echec, ROOT, VIEWPORT, frames, gitSha, item, loadPlaywright, noOverlap, serve } from "./commun.mjs";
+import { DIST, Echec, ROOT, VIEWPORT, frames, gitSha, islandsOverlapping, item, loadPlaywright, serve } from "./commun.mjs";
 
 const LABEL = "C1";
 const FIXTURES = join(ROOT, "apps", "web", "src", "fixtures", "profils");
@@ -101,19 +101,20 @@ async function scenario(page, url, { captures, tmp }) {
   };
   // Chaque bouton de la barre : boîte entière dans la fenêtre, hors de la scène.
   const allVisible = async (bar) => {
-    const stage = await page.locator("#stage").boundingBox();
     const boxes = await page.locator(`${bar} button`).evaluateAll((bs) =>
       bs.map((b) => {
         const r = b.getBoundingClientRect();
         return { x: r.x, y: r.y, w: r.width, h: r.height, id: b.dataset.item ?? b.dataset.preset ?? b.textContent };
       }),
     );
-    const bad = boxes.filter(
-      (r) =>
-        r.x < 0 || r.y < 0 || r.x + r.w > VIEWPORT.width || r.y + r.h > VIEWPORT.height ||
-        (r.x < stage.x + stage.width && r.x + r.w > stage.x && r.y < stage.y + stage.height && r.y + r.h > stage.y),
-    );
-    return { n: boxes.length, bad: bad.map((r) => r.id) };
+    // OI61 D3 : avant, « hors scène » (la scène était à côté de la barre) ; après, la scène est la fenêtre entière et la
+    // barre flotte par-dessus : chaque bouton est entier dans la fenêtre et ne recouvre aucun autre îlot.
+    const bad = [];
+    for (const r of boxes) {
+      const out = r.x < 0 || r.y < 0 || r.x + r.w > VIEWPORT.width || r.y + r.h > VIEWPORT.height;
+      const hh = await islandsOverlapping(page, bar, r); if (out || hh.length > 0) bad.push(r.id);
+    }
+    return { n: boxes.length, bad };
   };
   const presets = () => count(`${OUTILS} button[data-preset]`);
   const BAR = '[data-edit-bar="outils"]';
@@ -158,9 +159,19 @@ async function scenario(page, url, { captures, tmp }) {
   await gone("[data-profile-editor]");
   check((await count(`${OUTILS}[data-dock="left"][data-size="l"]`)) === 1, "enregistré : barre d'outils à gauche, grands boutons");
   check((await count(item("eraser"))) === 0, "enregistré : la gomme est masquée");
-  check((await noOverlap(page, OUTILS)).apart, "la barre à gauche ne recouvre pas la scène");
+  // OI61 D3 : avant « la barre à gauche ne recouvre pas la scène » (la scène était à sa droite) ; après, la scène garde la
+  // fenêtre entière, la barre est entière dans la fenêtre, posée à son bord gauche, et ne recouvre aucun autre îlot.
+  const bb = await page.locator(OUTILS).boundingBox();
+  const stg = await page.locator("#stage").boundingBox();
+  const hit = await islandsOverlapping(page, OUTILS, { x: bb.x, y: bb.y, w: bb.width, h: bb.height });
+  check(
+    stg.x === 0 && stg.y === 0 && stg.width === VIEWPORT.width && stg.height === VIEWPORT.height &&
+      bb.x >= -0.5 && bb.y >= -0.5 && bb.x + bb.width <= VIEWPORT.width + 0.5 && bb.y + bb.height <= VIEWPORT.height + 0.5 &&
+      bb.x <= 24 && hit.length === 0,
+    `la barre à gauche est entière dans la fenêtre, posée à son bord, sans recouvrir un autre îlot (x ${bb.x}, recouvre : ${hit.join(",") || "rien"})`,
+  );
   const vis = await allVisible(OUTILS);
-  check(vis.n > 0 && vis.bad.length === 0, `barre à gauche en l : ${vis.n} boutons tous dans la fenêtre, hors scène${vis.bad.length ? ` (hors : ${vis.bad.join(", ")})` : ""}`);
+  check(vis.n > 0 && vis.bad.length === 0, `barre à gauche en l : ${vis.n} boutons tous entiers dans la fenêtre, sans recouvrir un autre îlot${vis.bad.length ? ` (fautifs : ${vis.bad.join(", ")})` : ""}`);
 
   // 3. S1 : rechargé.
   await page.reload();
@@ -172,7 +183,7 @@ async function scenario(page, url, { captures, tmp }) {
   check((await presets()) === 5, "rechargé : cinq boutons data-preset");
   check((await activeProfile()) === "cm1", "rechargé : cm1 actif");
   const vis2 = await allVisible(OUTILS);
-  check(vis2.n > 0 && vis2.bad.length === 0, `rechargé : ${vis2.n} boutons tous dans la fenêtre, hors scène`);
+  check(vis2.n > 0 && vis2.bad.length === 0, `rechargé : ${vis2.n} boutons tous entiers dans la fenêtre, sans recouvrir un autre îlot${vis2.bad.length ? ` (fautifs : ${vis2.bad.join(", ")})` : ""}`);
   await shot("barre-gauche-l");
 
   // 4. S1 : exporter.

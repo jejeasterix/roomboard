@@ -42,6 +42,8 @@ const clamp = (v: number, max: number): number => Math.min(Math.max(v, 0), max);
 const within = (v: number, max: number): number => clamp(v, Math.max(0, max - 1e-6));
 const sum = (vs: readonly number[]): number => vs.reduce((a, b) => a + b, 0);
 
+/** Le seul prédicat « élément web » du pot. */
+const isWebElement = (asset: string, test?: (asset: string) => boolean): boolean => test?.(asset) === true;
 const background = (page: string, color: string | null): Command => ({ type: "Fill", page, target: { kind: "background" }, color });
 
 /** Mot sous le point, mis en lignes comme le dessin (`canvas2d.ts`, `linesOf`) ; hors mot : texte entier. */
@@ -86,7 +88,7 @@ function tableCommand(page: string, el: TableElement, x: number, y: number, colo
 
 /** Commande du pot au point (x, y) monde de `page`, caméra au `zoom` ; null : aucune étape (« Aucune » sur un contour
  *  ou un trait, D11). */
-export function fillCommand(doc: FillDoc, page: string, x: number, y: number, zoom: number, color: string | null, measure: Measure): Command | ImageFillAt | null {
+export function fillCommand(doc: FillDoc, page: string, x: number, y: number, zoom: number, color: string | null, measure: Measure, isWebAsset?: (asset: string) => boolean): Command | ImageFillAt | null {
   const tol = FILL_HIT_TOL_PX / zoom;
   const id = doc.hitTest(page, x, y, tol);
   const el = id === null ? null : doc.element(id);
@@ -102,6 +104,8 @@ export function fillCommand(doc: FillDoc, page: string, x: number, y: number, zo
   }
   if (el.kind === "text") return textCommand(el, x, y, color, measure);
   if (el.kind === "table") return tableCommand(page, el, x, y, color, measure);
+  // OI69 : un élément web se traite comme un cadre (jamais de pixels remplis) : le pot colore le fond de la page.
+  if (el.kind === "image" && isWebElement(el.image.asset, isWebAsset)) return background(page, color);
   if (el.kind === "image") {
     const seed = sourcePixelAt(el.transform, el.image, x, y, true);
     return seed === null ? background(page, color) : { type: "ImageFill", page, id: el.id, seed, color };

@@ -5,7 +5,7 @@
  * Comportement copié d'Excalidraw (packages/excalidraw/components/Actions.tsx), Copyright (c) 2020 Excalidraw, licence MIT.
  * OG41 (D33) : Dupliquer et Supprimer sont dans la barre d'objet.
  */
-import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount, type Accessor, type JSX } from "solid-js";
+import { For, Show, createEffect, createMemo, createRoot, createSignal, onCleanup, onMount, type Accessor, type JSX } from "solid-js";
 import type { Command, ElementView, TextAttrsPatch } from "../core/api";
 import {
   dragCopyOf, endArrowheadOf, fillStyleOf, opacityOf, roughnessOf, roundnessOf, startArrowheadOf, strokeKindOf, textAlignOf, variabilityOf,
@@ -17,23 +17,41 @@ import type { Engine, EngineState } from "../engine/engine";
 import type { FadeDelay } from "../engine/fading-ink";
 import { DEFAULT_ITEM_STYLE, type ArrowType, type ItemStyle } from "../engine/item-style";
 import type { ButtonSize, Profile } from "../toolbar";
-import { observeBox } from "./Island";
+import { ChromeButton, gripLabel, observeBox } from "./Island";
+import { createIslandMotion, type IslandMotion } from "./island-motion";
 import { objectKey, type KeyLike } from "../engine/input/keys";
 import { ColorPicker } from "./ColorPicker";
+import { FrameNamePopover } from "./FrameNamePopover";
+import { noteColorOf, NOTE_COLORS, type NoteColorId } from "../core/shape-label";
 import { LinkPopover } from "./LinkPopover";
 import { buttonShortcut } from "./shortcuts";
 import type { ArrangeHow } from "../core/arrange";
 import { Icon, IconButton, TipBubble, tipPointerHandlers } from "./IconButton";
 import { createTip } from "./tooltip";
-import { BUTTON_PX, optionsWidth, placeLinkAvoiding, placeOptions, topRowBottom, type Box, type Rect } from "./island-place";
+import { BUTTON_PX, EDGE, optionsWidth, pickerFloor, placeLinkAvoiding, placeOptions, topRowBottom, type Box, type Rect } from "./island-place";
 import { RadioChoices, type RadioOption } from "./RadioChoices";
 import { TableSection, type TableOptionsHost, type TableSectionKey } from "./TableOptions";
+import { MAX_SIDES, MIN_SIDES, stepSides } from "../engine/tools/polygon";
 import type { TableCellState } from "../engine/table-geom";
+import { DEFAULT_MATHS, type MathsOpts, type NumberLineOpts } from "../engine/maths/kind";
+import { MAX_PARTS, MIN_PARTS } from "../engine/maths/fractions";
+import { MONEY_VALUES, moneyIndex } from "../engine/maths/money";
+import { SOLID_KINDS, SOLID_LABELS } from "../engine/maths/solids";
+import { SolidThumb } from "./SolidThumb";
+import { TemplateGallery } from "./GridPanel";
+import { DEFAULT_ZONE_TEMPLATE, isZone, ZONE_TEMPLATES, zoneTemplateOf, type ZoneElement } from "../grid-zone";
+import { DEFAULT_SCALE, type GridScale } from "../grid-edit";
+import { intervals, LINE_MAX, LINE_MIN, MAX_INTERVALS, minorAllowed, STEPS, stepLabel, valueText } from "../engine/maths/number-line";
 import {
-  DISTRIBUTE_MIN_UNITS, FONTS, admitsDragCopy, TEXT_SIZES, STROKES, WIDTH_OPTIONS, appliesTo, backgroundPicks, disabledIn, formValue, sectionOpen, sectionsFor, showsPanel, strokePicks, type OptionKey, type Pick,
+  DISTRIBUTE_MIN_UNITS, FONTS, admitsDragCopy, TEXT_SIZES, STROKES, WIDTH_OPTIONS, appliesTo, backgroundPicks, disabledIn, formValue, sectionOpen, sectionsFor, showsPanel, strokePicks, BLOCK_CHOICES, ELASTIC_PICKS, FRACTION_SHAPES, NUMBER_CHOICES, SQUARE_LABEL, TIMES_MODES, TRIANGLE_CHOICES, type OptionKey, type Pick,
 } from "./tool-options";
 
 export interface OptionsPanelProps {
+  /** OJ7-R4 : reçoit de quoi replier le panneau pour la séance (rien d'écrit dans les réglages ; sans effet s'il l'est déjà) :
+   *  une fenêtre de classe neuve qui n'a pas de place hors de lui le replie. */
+  readonly foldRef?: (fold: () => void) => void;
+  /** OI61 DA-3 : compteur de remise des barres ; consommé par T4 (position gardée du panneau). */
+  readonly epoch?: Accessor<number>;
   readonly engine: Accessor<Engine>;
   readonly state: Accessor<EngineState>;
   /** Élément du document par id (le moteur n'expose pas le document) ; absent ou illisible : null. */
@@ -48,6 +66,8 @@ export interface OptionsPanelProps {
   readonly sideStart: Accessor<Rect | null>;
   /** Îlots qui surplombent le panneau (îlot d'outils descendu) ; absent : aucun. */
   readonly above?: Accessor<readonly Rect[]>;
+  /** OI61 : rectangles fenêtre des îlots visibles (IslandLayer), lus à l'appel : le sélecteur de couleur s'arrête au-dessus. */
+  readonly islands?: () => readonly Rect[];
   /** T33, T34 : vrai quand un panneau passager (Aide, Grille, Réglages, Profils, Image, Bibliothèque, Fonds) est ouvert : le panneau d'options se retire plutôt que de dépasser. */
   readonly hidden?: Accessor<boolean>;
   /** T39 : ouverture sûre d'un lien (`ShellPort.openLink`), pour « Ouvrir le lien » de l'éditeur de lien. */
@@ -57,15 +77,39 @@ export interface OptionsPanelProps {
   /** OG34 : corps des sections Média et Objet 3D (barres de C14 et C15), rendus par l'appelant qui tient leurs commandes. */
   readonly media?: () => JSX.Element;
   readonly model3d?: () => JSX.Element;
+  /** OH49 (#10) : corps de la section « Solide » ; `isSolid` : l'objet choisi seul est un solide (donc pas « Modèle 3D »). */
+  readonly solid?: () => JSX.Element;
+  readonly isSolid?: () => boolean;
+  /** OK25 (D12, D13) : quadrillage de la zone choisie seule, par id de modèle (une étape) ; échelle de la page montrée. */
+  readonly zoneGrid?: (template: string) => Promise<void>;
+  readonly gridScale?: () => GridScale;
+  /** OI61 D9 : Entrée ou Échap sur la poignée : fin du déplacement, focus rendu à la scène (comme les barres). */
+  onDone?(): void;
 }
 
+/** OI68 (D19) : les deux boutons du Cadre A4 ; la touche est Entrée (portrait) ou Maj+Entrée (paysage), écrite dans l'Aide. */
+const A4_CHOICES = [
+  { value: "portrait", icon: "rectangle-vertical", label: "Cadre A4 portrait" },
+  { value: "landscape", icon: "rectangle-horizontal", label: "Cadre A4 paysage" },
+] as const;
+
 const LABEL: Readonly<Record<OptionKey, string>> = {
+  frameA4: "Cadre A4",
+  timesTable: "Table",
+  numberLine: "Droite graduée",
+  fractions: "Fractions",
+  baseTen: "Bloc",
+  money: "Valeur",
+  polygonSides: "Nombre de côtés",
+  elastic: "Élastique",
   strokeColor: "Trait",
   background: "Arrière-plan",
   fillStyle: "Remplissage",
   strokeWidth: "Largeur du contour",
   pressure: "Pression",
   ink: "Encre",
+  straighten: "Formes",
+  noteColor: "Couleur de la note",
   tableObjects: "Éléments",
   tableAlign: "Alignement",
   tableBorder: "Bordures",
@@ -85,6 +129,9 @@ const LABEL: Readonly<Record<OptionKey, string>> = {
   image: "Image",
   media: "Média",
   model3d: "Modèle 3D",
+  solids: "Solides",
+  zoneGrid: "Quadrillage",
+  solid: "Solide",
   layers: "Disposition",
   align: "Aligner",
   transform: "Transformer",
@@ -135,6 +182,7 @@ const ARROW_TYPES: readonly RadioOption<ArrowType>[] = [
   { value: "elbow", label: "Coudée", icon: "arrow-type-elbow" },
 ];
 type InkKeep = "keep" | "fade";
+const NOTE_CHOICES: readonly RadioOption<NoteColorId>[] = NOTE_COLORS.map((c) => ({ value: c.id, label: c.label, dot: c.fill }));
 const INK_KEEP: readonly RadioOption<InkKeep>[] = [{ value: "keep", label: "Reste" }, { value: "fade", label: "S'efface seule" }];
 const INK_FADES: readonly RadioOption<FadeDelay>[] = [
   { value: "3", label: "3 s" }, { value: "10", label: "10 s" }, { value: "30", label: "30 s" }, { value: "next", label: "Au trait suivant" },
@@ -186,6 +234,9 @@ const SUMMARY: Readonly<Partial<Record<OptionKey, readonly RadioOption<string>[]
 /** T18 : taille de l'éditeur de lien (largeur bornée à la zone ; hauteur avec la ligne d'erreur). */
 const LINK_POP_W = 360;
 const LINK_POP_H = 112;
+/** OI68 (T7) : îlot du nom d'un cadre. */
+const FRAME_POP_W = 320;
+const FRAME_POP_H = 64;
 
 /** Une saisie de texte ouverte garde son focus : le bouton ne le prend jamais (comme FormatRow). */
 const keep = (e: Event): void => e.preventDefault();
@@ -206,20 +257,41 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
   const showEditPoints = createMemo(() => lineTarget() && !props.state().lineEditing);
   /** Bouton « Retirer le point » : en édition, au moins un point choisi. */
   const showRemovePoint = createMemo(() => props.state().lineEditing != null && (props.state().linePointsSelected ?? 0) > 0);
-  const off = (k: OptionKey): boolean => disabledIn(k, editing());
+  const off = (k: OptionKey): boolean => k !== "elastic" && disabledIn(k, editing());
   const keys = createMemo((): readonly OptionKey[] =>
     props.hidden?.() !== true && showsPanel(props.state().tool, props.state().selection.length, props.annotating())
-      ? sectionsFor(props.state().tool, targets(), editing(), (props.state().itemStyle ?? DEFAULT_ITEM_STYLE).background, props.state().selectionUnits ?? 0, props.state().tableCell != null)
+      ? sectionsFor(props.state().tool, targets(), editing(), (props.state().itemStyle ?? DEFAULT_ITEM_STYLE).background, props.state().selectionUnits ?? 0, props.state().tableCell != null, props.state().elastic ?? null, props.isSolid?.() === true)
       : []);
-  const saved = (): boolean => props.settings.island(props.profileId(), "options").collapsed === true;
-  // Signal local (les réglages d'appareil ne notifient pas), relu du réglage à chaque profil.
-  const [collapsed, setCollapsed] = createSignal(saved());
-  createEffect(on(props.profileId, () => setCollapsed(saved()), { defer: true }));
-  const toggle = (): void => {
-    const next = !collapsed();
-    props.settings.setIsland(props.profileId(), "options", { at: null, collapsed: next });
-    setCollapsed(next);
-  };
+  // OI61 DA-2 : le geste, le repli et l'écriture sont ceux des autres îlots. L'appareil est relu quand le profil ou
+  // `epoch` (remise des barres) change : le mouvement est refait, il ne lit l'appareil qu'à sa création.
+  const motion: Accessor<IslandMotion> = createMemo((): IslandMotion => {
+    props.profileId();
+    props.epoch?.();
+    const r = createRoot((dispose) => ({
+      dispose,
+      m: createIslandMotion({
+        store: props.settings,
+        profileId: props.profileId(),
+        id: "options",
+        start: { collapsed: false, orient: "v" },
+        shown: () => pos(),
+        place: bound,
+        area: () => (area().h > 0 ? area() : { w: Number.MAX_SAFE_INTEGER, h: Number.MAX_SAFE_INTEGER }),
+        // D10 : aimanté au plus bas permis (`bound`), jamais à la hauteur montrée, qui rapetisse avec y.
+        size: () => ({ w: root?.offsetWidth ?? 0, h: keepH() + FOOT - EDGE }),
+        reorients: false,
+        onDone: () => {
+          if (props.onDone !== undefined) props.onDone();
+          else root?.querySelector<HTMLElement>("[data-island-grip]")?.blur();
+        },
+      }),
+    }));
+    onCleanup(r.dispose);
+    return r.m;
+  });
+  const collapsed = (): boolean => motion().collapsed();
+  const toggle = (): void => motion().toggle();
+  props.foldRef?.(() => motion().fold());
   // OG23 : accordéon. Signal local (les réglages d'appareil ne notifient pas), état gardé par section.
   const [openSections, setOpenSections] = createSignal<Readonly<Partial<Record<string, boolean>>>>(props.settings.optionSections());
   const isOpen = (k: OptionKey): boolean => sectionOpen(k, openSections());
@@ -261,6 +333,8 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
     arrowType: (e) => (e.kind === "shape" && e.shape.shape === "arrow" ? (elbowedOf(e.look) ? "elbow" : roundnessOf(e.look) === "round" ? "round" : "sharp") : undefined),
     opacity: (e) => opacityOf(e.look),
     fillStyle: (e) => fillStyleOf(e.look),
+    // OH16 : teinte d'une note choisie ; hors couple de `NOTE_COLORS` (casse ignorée) : aucune pastille.
+    noteColor: (e) => (e.kind === "shape" ? noteColorOf(e) : undefined),
     textAlign: (e) => textAlignOf(e.look),
     lineSpacing: (e) => (e.kind === "text" ? String(e.look?.lineHeight ?? LINE_HEIGHT_NEUTRAL) : undefined),
     // D21 : avant + après, l'écart vu entre deux paragraphes (un texte importé peut porter les deux).
@@ -281,6 +355,7 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
     arrowType: (s) => s.arrowType,
     opacity: (s) => s.opacity,
     fillStyle: (s) => s.fillStyle,
+    noteColor: (s) => s.noteColor,
     textAlign: (s) => s.textAlign,
     lineSpacing: (s) => String(s.lineHeight),
     paragraphSpacing: (s) => String(s.spaceAfter),
@@ -294,6 +369,7 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
   function value(k: OptionKey): unknown;
   function value(k: "startArrowhead" | "endArrowhead", section: OptionKey): unknown;
   function value(k: ReadKey, section?: OptionKey): unknown {
+    if (k === "elastic") return props.state().elastic ?? "transparent"; // OH47 : état de session du moteur, jamais un réglage de poste
     const sec: OptionKey = section ?? (k as OptionKey); // sans section, `k` en est une (surcharge 1)
     const read = readers[k];
     if (read === undefined) return undefined;
@@ -343,10 +419,42 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
       document.removeEventListener("click", ghost, true);
     });
   });
-  const pos = (): { x: number; y: number } =>
+  /** Place de départ : sous la rangée du haut, à droite de la barre latérale ; ne sert qu'à défaut de position gardée. */
+  const start = (): { x: number; y: number } =>
     placeOptions(area().h > 0 ? area() : { w: 0, h: Number.MAX_SAFE_INTEGER }, props.sideStart(), topRowBottom(btn()), props.above?.() ?? [], optionsWidth(btn()));
+  /** Réserve sous le panneau, au bas de la case (`max-block-size`). */
+  const FOOT = 88;
+  /** OI61 D11 : hauteur que le panneau garde toujours visible : sa hauteur naturelle (`scrollHeight`, bords compris), au
+   *  plus jusqu'au bas de sa première section (la poignée et une section entière) ; jamais `offsetHeight`, qui rapetisse
+   *  avec y (`max-block-size`). */
+  const keepH = (): number => {
+    if (root === undefined) return 0;
+    const border = Math.max(0, root.offsetHeight - root.clientHeight);
+    const natural = root.scrollHeight + border;
+    const sec = root.querySelector<HTMLElement>(".rb-options-sec");
+    if (sec === null) return natural;
+    const pad = Number.parseFloat(getComputedStyle(root).paddingBottom) || 0;
+    return Math.min(natural, sec.offsetTop + sec.offsetHeight + pad + border);
+  };
+  /** OI61 D11 : le panneau entier dans la case en largeur, et au moins `keepH` au-dessus de la réserve du bas ; case non
+   *  mesurée : telle quelle. Sert au geste et à l'affichage d'une position gardée (L2-11 : jamais réécrite ici). */
+  function bound(p: { x: number; y: number }): { x: number; y: number } {
+    const a = area();
+    if (a.h <= 0) return p;
+    const w = root?.offsetWidth ?? 0;
+    return { x: Math.max(EDGE, Math.min(p.x, a.w - w - EDGE)), y: Math.max(EDGE, Math.min(p.y, a.h - FOOT - keepH())) };
+  }
+  /** Position montrée : celle du glisser, sinon la position gardée rebornée à la case (D11, comme `placeIsland` pour les
+   *  barres), sinon la place de départ. */
+  const pos = (): { x: number; y: number } => {
+    const m = motion();
+    const d = m.drag();
+    if (d !== null) return d;
+    const a = m.at();
+    return a === null ? start() : bound(a);
+  };
 
-  const swatch = (k: "strokeColor" | "background", pick: Pick, apply: () => void): JSX.Element => {
+  const swatch = (k: "strokeColor" | "background" | "elastic", pick: Pick, apply: () => void): JSX.Element => {
     const id = pick.color ?? "transparent";
     const tip = createTip();
     let button: HTMLButtonElement | undefined;
@@ -392,12 +500,16 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
   // T31 : hauteur réelle du sélecteur posé (rb-color-pop), mesurée après chaque ouverture ; le haut est borné par elle.
   let pop: HTMLDivElement | undefined;
   const [popH, setPopH] = createSignal(0);
+  const [popW, setPopW] = createSignal(0);
   createEffect(() => {
     picker();
     setPopH(pop?.offsetHeight ?? 0);
+    setPopW(pop?.offsetWidth ?? 0);
   });
   const winH = (): number => (typeof window === "undefined" ? 0 : window.innerHeight);
-  const popTop = (y: number, minTop: number): number => (winH() > 0 && popH() > 0 ? Math.max(minTop, Math.min(Math.round(y), Math.round(winH() - popH() - 8))) : Math.round(y));
+  /** OI61 : bas libre du sélecteur : au-dessus des îlots qu'il croiserait (Historique en bas à gauche), sinon de la fenêtre. */
+  const popFloor = (x: number, minTop: number): number => pickerFloor(x, popW(), minTop, winH(), props.islands?.() ?? []);
+  const popTop = (y: number, minTop: number, x: number): number => (winH() > 0 && popH() > 0 ? Math.max(minTop, Math.min(Math.round(y), Math.round(popFloor(x, minTop) - popH()))) : Math.round(y));
   const onObjectKey = (e: KeyboardEvent): void => {
     const hit = objectKey(e as unknown as KeyLike);
     if (hit !== "stroke-picker" && hit !== "fill-picker") return;
@@ -542,7 +654,103 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
   const tableHost: TableOptionsHost = { act: (a) => props.engine().tableAction(a), look: (l) => props.engine().tableLook(l) };
   const tableCell = (): TableCellState | null => props.state().tableCell ?? null;
   const tableBody = (k: TableSectionKey) => () => <TableSection section={k} cell={tableCell} host={tableHost} picks={strokeChoices} />;
+  /** OH48 (#6, #7) : réglages des outils de maths, écrits par le moteur (`setMaths` borne chaque sorte). */
+  const maths = (): MathsOpts => props.state().maths ?? DEFAULT_MATHS;
+  const setMaths = (o: MathsOpts): void => props.engine().setMaths(o);
+  /** OH48 (#7, #37) : − valeur + de 48 px (classes du Polygone) ; `name` : sélecteur d'essai. */
+  const stepper = (name: string, label: string, text: () => string, canDown: () => boolean, canUp: () => boolean, step: (d: -1 | 1) => void): JSX.Element => (
+    <div class="rb-polygon-row" role="group" aria-label={label}>
+      <button type="button" class="rb-polygon-step" data-maths-step={`${name}:-1`} aria-label={`${label} : moins`} disabled={!canDown()} onPointerDown={keep} onMouseDown={keep} onClick={() => step(-1)}><Icon name="minus" /></button>
+      <span class="rb-polygon-count" data-maths-value={name} aria-live="polite">{text()}</span>
+      <button type="button" class="rb-polygon-step" data-maths-step={`${name}:1`} aria-label={`${label} : plus`} disabled={!canUp()} onPointerDown={keep} onMouseDown={keep} onClick={() => step(1)}><Icon name="plus" /></button>
+    </div>
+  );
+  const polygon = () => props.state().polygon ?? { sides: MIN_SIDES, triangle: "equilateral" as const };
+  const stepBtn = (d: -1 | 1): JSX.Element => (
+    <button type="button" class="rb-polygon-step" data-polygon-step={String(d)} aria-label={d < 0 ? "Moins de côtés" : "Plus de côtés"}
+      disabled={polygon().sides + d < MIN_SIDES || polygon().sides + d > MAX_SIDES} onPointerDown={keep} onMouseDown={keep}
+      onClick={() => props.engine().setPolygon(stepSides(polygon(), d))}>{d < 0 ? "−" : "+"}</button>
+  );
   const bodies: Readonly<Record<OptionKey, () => JSX.Element>> = {
+    frameA4: () => (
+      <div class="rb-frame-a4">
+        <For each={A4_CHOICES}>
+          {(c) => (
+            <IconButton keepFocus icon={c.icon} label={c.label} attrs={{ "data-frame-a4": c.value, class: "rb-opt-btn" }} onPress={() => void props.engine().placeA4(c.value)} />
+          )}
+        </For>
+      </div>
+    ),
+    timesTable: () => (
+      <div class="rb-polygon">
+        <RadioChoices keepFocus name="timesTableMode" label={LABEL.timesTable} look="segment" options={TIMES_MODES} valueAttr="data-option-value"
+          value={maths().timesTable.n === 0 ? "all" : "one"} choose={(v) => setMaths({ ...maths(), timesTable: { n: v === "all" ? 0 : Math.max(1, maths().timesTable.n) } })} />
+        <Show when={maths().timesTable.n > 0}>
+          {stepper("timesTable.n", "Table de", () => String(maths().timesTable.n), () => maths().timesTable.n > 1, () => maths().timesTable.n < 10, (d) => setMaths({ ...maths(), timesTable: { n: maths().timesTable.n + d } }))}
+        </Show>
+      </div>
+    ),
+    numberLine: () => {
+      const l = (): NumberLineOpts => maths().numberLine;
+      const put = (p: Partial<NumberLineOpts>): void => setMaths({ ...maths(), numberLine: { ...l(), ...p } });
+      const at = (): number => STEPS.indexOf(l().step);
+      return (
+        <div class="rb-polygon">
+          <span class="rb-polygon-shape">Début</span>
+          {stepper("numberLine.start", "Début", () => valueText(l().start, null), () => l().start - l().step >= LINE_MIN, () => l().start + l().step < LINE_MAX, (d) => put({ start: l().start + d * l().step }))}
+          <span class="rb-polygon-shape">Fin</span>
+          {stepper("numberLine.end", "Fin", () => valueText(l().end, null), () => intervals(l()) > 1, () => intervals(l()) < MAX_INTERVALS && l().end + l().step <= LINE_MAX, (d) => put({ end: l().end + d * l().step }))}
+          <span class="rb-polygon-shape">Pas</span>
+          {stepper("numberLine.step", "Pas", () => stepLabel(l().step), () => at() > 0, () => at() < STEPS.length - 1, (d) => put({ step: STEPS[at() + d]! }))}
+          <button type="button" class="rb-polygon-choice" data-option-value="minor" aria-pressed={l().minor && minorAllowed(l())} disabled={!minorAllowed(l())}
+            onPointerDown={keep} onMouseDown={keep} onClick={() => put({ minor: !l().minor })}>Petites graduations</button>
+          <RadioChoices keepFocus name="numberLineNumbers" label="Nombres" look="segment" options={NUMBER_CHOICES} valueAttr="data-option-value"
+            value={l().numbers ? "shown" : "hidden"} choose={(v) => put({ numbers: v === "shown" })} />
+        </div>
+      );
+    },
+    fractions: () => {
+      const f = () => maths().fractions;
+      return (
+        <div class="rb-polygon">
+          {stepper("fractions.parts", "Nombre de parts", () => String(f().parts), () => f().parts > MIN_PARTS, () => f().parts < MAX_PARTS, (d) => setMaths({ ...maths(), fractions: { ...f(), parts: f().parts + d } }))}
+          <RadioChoices keepFocus name="fractionShape" label="Forme" look="segment" options={FRACTION_SHAPES} valueAttr="data-option-value"
+            value={f().shape} choose={(v) => setMaths({ ...maths(), fractions: { ...f(), shape: v } })} />
+          <button type="button" class="rb-polygon-choice" data-option-value="write" aria-pressed={f().write}
+            onPointerDown={keep} onMouseDown={keep} onClick={() => setMaths({ ...maths(), fractions: { ...f(), write: !f().write } })}>Écrire la fraction</button>
+        </div>
+      );
+    },
+    baseTen: () => (
+      <RadioChoices keepFocus name="baseTenBlock" label={LABEL.baseTen} look="segment" options={BLOCK_CHOICES} valueAttr="data-option-value"
+        value={maths().baseTen.block} choose={(v) => setMaths({ ...maths(), baseTen: { block: v } })} />
+    ),
+    money: () => {
+      const i = (): number => moneyIndex(maths().money.cents);
+      return stepper("money.cents", "Valeur", () => MONEY_VALUES[i()]!.label, () => i() > 0, () => i() < MONEY_VALUES.length - 1,
+        (d) => setMaths({ ...maths(), money: { cents: MONEY_VALUES[i() + d]!.cents } }));
+    },
+    polygonSides: () => (
+      <div class="rb-polygon">
+        <div class="rb-polygon-row">
+          {stepBtn(-1)}
+          <span class="rb-polygon-count" data-polygon-sides aria-live="polite">{polygon().sides}</span>
+          {stepBtn(1)}
+        </div>
+        <Show when={polygon().sides === 3}>
+          <div class="rb-polygon-choices">
+            <For each={TRIANGLE_CHOICES}>
+              {(c) => (
+                <button type="button" class="rb-polygon-choice" data-option-value={c.value} aria-pressed={polygon().triangle === c.value}
+                  onPointerDown={keep} onMouseDown={keep} onClick={() => props.engine().setPolygon({ ...polygon(), triangle: c.value })}>{c.label}</button>
+              )}
+            </For>
+          </div>
+        </Show>
+        <Show when={polygon().sides === 4}><span class="rb-polygon-shape" data-polygon-shape="square">{SQUARE_LABEL}</span></Show>
+      </div>
+    ),
+    elastic: () => <div class="rb-pick-row"><For each={ELASTIC_PICKS}>{(p) => swatch("elastic", p, () => props.engine().setElastic(p.color))}</For></div>,
     tableObjects: tableBody("tableObjects"), tableAlign: tableBody("tableAlign"), tableBorder: tableBody("tableBorder"), tableRows: tableBody("tableRows"), tableAccept: tableBody("tableAccept"),
     strokeColor: () => colors("strokeColor", strokeChoices, (c) => ({ color: c ?? "#000000" })),
     background: () => colors("background", backgroundPicks, (c) => ({ background: c })),
@@ -636,6 +844,17 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
         </Show>
       </>
     ),
+    // OH16 : « Redresser les formes » (case, Espace la coche) et la couleur des notes (pastilles, flèches).
+    straighten: () => (
+      <label class="rb-check">
+        <input type="checkbox" data-option-value="straighten" checked={cur().straighten} onChange={(e) => write({ straighten: e.currentTarget.checked })} />
+        Redresser les formes
+      </label>
+    ),
+    noteColor: () => (
+      <RadioChoices keepFocus name="noteColor" label={LABEL.noteColor} look="segment" options={NOTE_CHOICES} valueAttr="data-option-value"
+        value={(value("noteColor") as NoteColorId | null) ?? null} choose={(v) => write({ noteColor: v })} />
+    ),
     pressure: () => (
       <RadioChoices keepFocus name="pressure" label={LABEL.pressure} look="segment" options={PRESSURE} valueAttr="data-option-value"
         value={(value("pressure") as "constant" | "variable" | null) ?? null} choose={(v) => write({ variability: v })} />
@@ -660,6 +879,46 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
     ),
     media: () => props.media?.() ?? null,
     model3d: () => props.model3d?.() ?? null,
+    solid: () => props.solid?.() ?? null,
+    // OH49 (#4) : sept vignettes au trait ; un appui choisit la sorte, sans rien poser.
+    solids: () => (
+      <div class="rb-solid-thumbs" role="group" aria-label={LABEL.solids}>
+        <For each={SOLID_KINDS}>
+          {(k) => (
+            <button type="button" class="rb-solid-thumb" data-solid-kind={k} aria-label={SOLID_LABELS[k]} title={SOLID_LABELS[k]}
+              aria-pressed={(props.state().solidKind ?? "cube") === k} onPointerDown={keep} onMouseDown={keep} onClick={() => props.engine().setSolidKind(k)}>
+              <SolidThumb kind={k} />
+              <span class="rb-solid-thumb-label">{SOLID_LABELS[k]}</span>
+            </button>
+          )}
+        </For>
+      </div>
+    ),
+    // OK25 (D12, D13) : modèles du Créateur ; outil : modèle de la prochaine zone ; zone choisie seule : son quadrillage.
+    zoneGrid: () => {
+      const zone = (): ZoneElement | null => {
+        const t = targets()[0];
+        return targets().length === 1 && isZone(t) ? t : null;
+      };
+      const value = (): string | null => {
+        const z = zone();
+        if (z === null) return props.state().zoneTemplate ?? DEFAULT_ZONE_TEMPLATE;
+        return zoneTemplateOf(z.zone, props.gridScale?.() ?? DEFAULT_SCALE)?.id ?? null;
+      };
+      return (
+        <div class="rb-zone-gallery" data-section="zone-grid">
+          <TemplateGallery templates={ZONE_TEMPLATES} columns={3} label={LABEL.zoneGrid} value={value()} arrowsMoveOnly
+            choose={(t) => {
+              if (zone() === null) return props.engine().setZoneTemplate(t.id);
+              // La zone change d'id (une étape, même rang) : le focus clavier revient au modèle choisi.
+              const keep = document.activeElement?.closest('[data-section="zone-grid"]') != null;
+              void props.zoneGrid?.(t.id).then(() => {
+                if (keep) queueMicrotask(() => document.querySelector<HTMLElement>(`[data-section="zone-grid"] [data-choice="${t.id}"]`)?.focus());
+              });
+            }} />
+        </div>
+      );
+    },
     actions: () => (
       <>
       <Show when={showEditPoints() || showRemovePoint()}>
@@ -676,7 +935,10 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
       <div class="rb-pick-row">
         {dragCopyToggle()}
         <Show when={props.state().selection.length === 1}>
-          <IconButton keepFocus icon="link" label="Lien (Ctrl+K)" attrs={{ "data-option-value": "link", class: "rb-opt-btn" }} onPress={() => void props.engine().editLink()} />
+          <IconButton keepFocus icon={null} label="Ajouter un lien (Ctrl+K)" attrs={{ "data-option-value": "link", class: "rb-opt-btn rb-opt-wide" }} onPress={() => void props.engine().editLink()}>
+            <Icon name="link" />
+            <span class="rb-opt-wide-label" aria-hidden="true">Ajouter un lien</span>
+          </IconButton>
         </Show>
       </div>
       </>
@@ -700,6 +962,14 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
     const v = value(k);
     const key = typeof v === "number" || typeof v === "string" ? String(v) : null;
     return opts.find((o) => o.value === key)?.label ?? null;
+  };
+  /** OI68 (T7) : îlot du nom du cadre sous le coin haut gauche du cadre (au-dessus de la bande du nom), dans la zone. */
+  const framePos = (at: { readonly x: number; readonly y: number }): JSX.CSSProperties => {
+    const a = area();
+    const w = a.w > 0 ? Math.min(FRAME_POP_W, a.w - 16) : FRAME_POP_W;
+    const maxX = a.w > 0 ? a.w - w - 8 : Number.MAX_SAFE_INTEGER;
+    const maxY = a.h > 0 ? a.h - FRAME_POP_H - 8 : Number.MAX_SAFE_INTEGER;
+    return { left: `${Math.max(8, Math.min(at.x, maxX))}px`, top: `${Math.max(topRowBottom(btn()), Math.min(at.y + 8, maxY))}px`, width: `${w}px` };
   };
   /** T18 (déc. 38) : éditeur de lien sous l'élément (au-dessus faute de place), bord droit sur celui de la boîte. */
   const linkPos = (): JSX.CSSProperties => {
@@ -733,10 +1003,19 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
         class="rb-island rb-options"
         data-options
         data-collapsed={collapsed() ? "" : undefined}
+        data-front={motion().front() ? "1" : undefined}
         data-picker={picker() !== null ? "" : undefined}
         aria-label="Options de l'outil"
-        style={{ left: `${pos().x}px`, top: `${pos().y}px`, "--rb-btn-size": `${btn()}px`, ...(area().h > 0 ? { "max-block-size": `${Math.max(0, area().h - pos().y - 88)}px` } : {}), ...(collapsed() ? {} : { width: `${optionsWidth(btn())}px` }) }}
+        style={{ left: `${pos().x}px`, top: `${pos().y}px`, "--rb-btn-size": `${btn()}px`, ...(area().h > 0 ? { "max-block-size": `${Math.max(0, area().h - pos().y - FOOT)}px` } : {}), ...(collapsed() ? {} : { width: `${optionsWidth(btn())}px` }) }}
       >
+        <ChromeButton
+          icon="grip-horizontal"
+          label={gripLabel("options")}
+          mark="data-island-grip"
+          onDown={(e) => motion().onGripDown(e)}
+          onKey={(e) => motion().onGripKey(e)}
+          onDouble={() => motion().home()}
+        />
         <IconButton
           icon={collapsed() ? "sliders-horizontal" : "chevron-left"}
           label={collapsed() ? "Options de l'outil" : "Replier les options"}
@@ -773,7 +1052,7 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
         </Show>
         <Show when={picker()} keyed>
           {(p) => (
-            <div ref={pop} class="rb-color-pop" style={{ left: `${p.x}px`, top: `${popTop(p.y, p.minTop)}px`, ...(winH() > 0 ? { "max-block-size": `${winH() - p.minTop - 8}px` } : {}) }}>
+            <div ref={pop} class="rb-color-pop" style={{ left: `${p.x}px`, top: `${popTop(p.y, p.minTop, p.x)}px`, ...(winH() > 0 ? { "max-block-size": `${popFloor(p.x, p.minTop) - p.minTop}px` } : {}) }}>
               <ColorPicker
                 transparent={p.key === "background" || strokeTransparentAllowed()}
                 value={typeof value(p.key) === "string" && value(p.key) !== "transparent" ? (value(p.key) as string) : null}
@@ -795,6 +1074,16 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
           {...(props.openLink === undefined ? {} : { openLink: props.openLink })}
           close={() => props.engine().closeLink()}
           style={linkPos()}
+        />
+      )}
+    </Show>
+    <Show when={props.state().frameNaming ?? null} keyed>
+      {(n) => (
+        <FrameNamePopover
+          value={n.label}
+          submit={(label) => props.engine().renameFrame(n.id, label)}
+          close={() => props.engine().closeFrameName()}
+          style={framePos(n.at)}
         />
       )}
     </Show>

@@ -8,9 +8,10 @@ import { PDF_PAGE_KIND, type BackdropView, type Bounds, type CoreDocument } from
 import type { AssetStore } from "../core/asset-store";
 import { PAGE_BACKGROUND, pageFrame } from "../engine/page";
 import type { BitmapDecoder, ImageSource } from "../engine/render/image-cache";
-import type { BackdropPainter, PageView } from "../engine/render/renderer";
+import type { TileBitmap } from "../engine/render/pdf-port";
+import type { PageView } from "../engine/render/renderer";
 import { pageExportRect } from "./pdf-export";
-import { loadImageSource, type ContentPainter, type ExportCanvas } from "./pdf-overlay";
+import { bakeAll, loadImageSource, type BakeImage, type ContentPainter, type ExportCanvas } from "./pdf-overlay";
 
 export const THUMB_MAX = 128;
 export const GRID_THUMB_WORLD = 320;
@@ -19,6 +20,8 @@ export interface ThumbDeps {
   canvas(w: number, h: number): ExportCanvas;
   painter(ctx: CanvasRenderingContext2D, doc: CoreDocument, images: ImageSource): ContentPainter;
   readonly decode: BitmapDecoder;
+  /** OJ9 : cuisson des réglages de pixels, utilisée par `renderPageImage` seulement (les miniatures restent brutes). */
+  readonly bake?: BakeImage;
 }
 
 export function thumbSize(box: Bounds): { readonly w: number; readonly h: number; readonly scale: number } | null {
@@ -65,7 +68,8 @@ export async function renderPageImage(doc: CoreDocument, assets: AssetStore, pag
   if (page === null) return null;
   const w = Math.max(1, Math.round(page.width * scale));
   const h = Math.max(1, Math.round(page.height * scale));
-  const images = await loadImageSource(doc, assets, deps.decode);
+  const ids = doc.elementIds(pageId);
+  const images = await loadImageSource(doc, assets, deps.decode, await bakeAll(doc, ids, assets, deps.bake));
   const canvas = deps.canvas(w, h);
   try {
     const ctx = canvas.ctx;
@@ -78,7 +82,7 @@ export async function renderPageImage(doc: CoreDocument, assets: AssetStore, pag
       const bmp = images.bitmap(b.asset);
       if (bmp !== null) ctx.drawImage(bmp, b.rect.x0 * scale, b.rect.y0 * scale, (b.rect.x1 - b.rect.x0) * scale, (b.rect.y1 - b.rect.y0) * scale);
     }
-    const view = { id: pageId, elementIds: doc.elementIds(pageId) } satisfies PageView;
+    const view = { id: pageId, elementIds: ids } satisfies PageView;
     deps.painter(ctx, doc, images).paintContent(ctx, view, { x0: 0, y0: 0, x1: page.width, y1: page.height }, scale);
     return new Blob([(await canvas.png()) as BlobPart], { type: "image/png" });
   } finally {
@@ -87,19 +91,47 @@ export async function renderPageImage(doc: CoreDocument, assets: AssetStore, pag
   }
 }
 
-/** Fond de page (PF14) peint une fois, à son rectangle (H16) : bitmap d'un fond `image`, peintre d'un fond `pdf-page`. */
-function paintBackdrop(ctx: CanvasRenderingContext2D, b: BackdropView, images: ImageSource, rect: Bounds, scale: number, size: { readonly w: number; readonly h: number }, painter: BackdropPainter | undefined): void {
+/**
+ * OI75 : page d'un PDF rendue en entier pour une miniature (pdf.js de la page). Le peintre de tuiles de l'écran
+ * (`BackdropPainter`) ne fait que demander ses tuiles : appelé une fois, il rendait « attente » et la miniature restait
+ * sans la page. `scale` : pixels par point ; `w` × `h` : taille du rendu en pixels. Null : PDF absent ou illisible.
+ * OI86 : le bitmap appartient au fournisseur (cache `createThumbPdfPages`) : la miniature le peint sans le fermer.
+ */
+export interface ThumbPdfPages {
+  page(asset: string, index: number, scale: number, w: number, h: number): Promise<TileBitmap | null>;
+}
+
+/** OI75 : rendu attendu d'un fond `pdf-page` pour une miniature de `width` pixels (`scale` : pixels par unité monde).
+ *  OI86 : fond rendu au moins à la largeur de la miniature : sur une page infinie, le contenu posé hors du fond élargit le
+ *  cadre sans changer la clé du cache des fonds ; un fond plus large que le cadre garde sa netteté. `paintBackdrop` le
+ *  met à l'échelle. */
+async function pdfBackdropBitmap(b: BackdropView, width: number, scale: number, pages: ThumbPdfPages | undefined): Promise<TileBitmap | null> {
   const r = b.rect;
-  if (r === null) return;
-  const camera = { zoom: scale, tx: -rect.x0 * scale, ty: -rect.y0 * scale };
+  if (pages === undefined || b.kind !== PDF_PAGE_KIND || r === null || b.page === null || b.w === null || !(b.w > 0) || !(r.x1 > r.x0)) return null;
+  const w = Math.max(width, Math.ceil((r.x1 - r.x0) * scale));
+  const h = Math.max(1, Math.ceil(((r.y1 - r.y0) * w) / (r.x1 - r.x0)));
+  return pages.page(b.asset, b.page, w / b.w, w, h).catch(() => null);
+}
+
+/** OI86 : attend `p`, ou rend null dès que `signal` est annulé (le rendu partagé continue pour la demande suivante). */
+function untilAborted<T>(p: Promise<T | null>, signal: AbortSignal | undefined): Promise<T | null> {
+  if (signal === undefined) return p;
+  return new Promise((ok) => {
+    const stop = (): void => ok(null);
+    signal.addEventListener("abort", stop, { once: true });
+    void p.then(ok, () => ok(null)).finally(() => signal.removeEventListener("abort", stop));
+  });
+}
+
+/** Fond de page (PF14) peint une fois, à son rectangle (H16) : bitmap d'un fond `image`, page rendue d'un fond `pdf-page`
+ *  (`pdfBitmap`, OI75). */
+function paintBackdrop(ctx: CanvasRenderingContext2D, b: BackdropView, images: ImageSource, rect: Bounds, scale: number, pdfBitmap: TileBitmap | null): void {
+  const r = b.rect;
+  const bmp = b.kind === "image" ? images.bitmap(b.asset) : pdfBitmap;
+  if (r === null || !bmp) return;
   ctx.save();
-  ctx.setTransform(scale, 0, 0, scale, camera.tx, camera.ty);
-  if (b.kind === "image") {
-    const bmp = images.bitmap(b.asset);
-    if (bmp) ctx.drawImage(bmp, r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0);
-  } else if (b.kind === PDF_PAGE_KIND) {
-    painter?.paint(ctx, b, camera, { w: size.w, h: size.h, dpr: 1 });
-  }
+  ctx.setTransform(scale, 0, 0, scale, -rect.x0 * scale, -rect.y0 * scale);
+  ctx.drawImage(bmp, r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0);
   ctx.restore();
 }
 
@@ -107,16 +139,20 @@ function paintBackdrop(ctx: CanvasRenderingContext2D, b: BackdropView, images: I
  * Miniature d'une page (DA7), `width` en pixels du tampon (le panneau passe sa largeur CSS × devicePixelRatio : traits
  * nets). Rectangle : Page → son cadre (`pageFrame`) ; Infini → boîte du contenu ∪ fond (`pageExportRect`, règle de
  * l'export PDF) ; page infinie vide → 1920 × 1080 (16:9), fond de page. Même peintre que l'écran (`paintContent`).
+ * OI75 : un fond `pdf-page` est rendu par `pdfPages` quand il est donné (la page de l'espace de travail le donne).
+ * OI86 : `signal` annulé (page modifiée de nouveau) : null, sans attendre le fond ni peindre.
  */
 export async function renderPageThumb(
   doc: CoreDocument,
   assets: AssetStore,
   pageId: string,
   width: number,
-  deps: ThumbDeps & { backdrop?: BackdropPainter },
+  deps: ThumbDeps & { pdfPages?: ThumbPdfPages },
+  signal?: AbortSignal,
 ): Promise<ImageBitmap | Blob | null> {
+  const aborted = (): boolean => signal?.aborted === true;
   const page = doc.page(pageId);
-  if (page === null || !(width > 0)) return null;
+  if (page === null || !(width > 0) || aborted()) return null;
   const ids = doc.elementIds(pageId);
   const frame = pageFrame(page);
   const rect = frame ?? pageExportRect(null, ids.length > 0 ? doc.bounds(ids) : null, page.backdrop?.rect ?? null);
@@ -125,12 +161,17 @@ export async function renderPageThumb(
   const h = Math.max(1, Math.round((rect.y1 - rect.y0) * scale));
   const view: PageView = { id: pageId, elementIds: ids, background: page.background, backdrop: page.backdrop, width: page.width, height: page.height, mode: page.mode };
   const images = await loadImageSource(doc, assets, deps.decode);
+  const pdfBitmap = page.backdrop && !aborted() ? await untilAborted(pdfBackdropBitmap(page.backdrop, w, scale, deps.pdfPages), signal) : null;
+  if (aborted()) {
+    images.dispose();
+    return null;
+  }
   const canvas = deps.canvas(w, h);
   try {
     canvas.ctx.fillStyle = PAGE_BACKGROUND;
     canvas.ctx.fillStyle = page.background || PAGE_BACKGROUND;
     canvas.ctx.fillRect(0, 0, w, h);
-    if (page.backdrop) paintBackdrop(canvas.ctx, page.backdrop, images, rect, scale, { w, h }, deps.backdrop);
+    if (page.backdrop) paintBackdrop(canvas.ctx, page.backdrop, images, rect, scale, pdfBitmap);
     deps.painter(canvas.ctx, doc, images).paintContent(canvas.ctx, view, rect, scale);
     return new Blob([(await canvas.png()) as BlobPart], { type: "image/png" });
   } finally {

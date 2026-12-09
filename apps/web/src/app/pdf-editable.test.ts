@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { CoreDocument, TextSpan } from "../core/api";
 import { createAssetStore } from "../core/asset-store";
-import { fakeCore } from "../core/fake-core";
+import { realCore } from "../test-support/real-core";
 import type { PdfEngine, PdfFile, TileBitmap } from "../engine/render/pdf-port";
 import { encodeBoardList, type BoardListPage, type BoardObject } from "../platform/board-list";
 import type { PdfObjectsResult, PdfPagePart } from "../platform/pdf-objects-reader";
@@ -34,7 +34,7 @@ function fakePdf(pages = 1): PdfEngine & { opened: number } {
 }
 function deps(result: PdfObjectsResult | Error, o: Partial<Omit<EditablePdfDeps, "extract">> & { pdf?: PdfEngine } = {}) {
   return {
-    core: fakeCore,
+    core: realCore,
     pdf: fakePdf(),
     makeAssets: () => createAssetStore(),
     extract: vi.fn(async (_b: Uint8Array): Promise<PdfObjectsResult> => {
@@ -75,6 +75,9 @@ describe("lecture modifiable d'un PDF (OG99, D16 à D18, D24 à D26)", () => {
     const none = await readEditablePdf(file(), deps({ kind: "pages", total: 1, pages: [part(textPage("Myriad Pro"), { fonts: [{ family: "Myriad Pro", genre: null }] })] }));
     expect(spansOf(none.doc)[0]!.attrs.font).toBeUndefined();
     expect(none.warnings).toEqual([boardWarningsMessage("cours.pdf", ["Police Myriad Pro absente : remplacée par la police par défaut."])]);
+  });
+  it("OI77 (D12) : PDF_SCAN_MESSAGE n'annonce plus de bouton à presser (la lecture part d'elle-même)", () => {
+    expect(PDF_SCAN_MESSAGE).toBe("Ce PDF est une image scannée. Il est importé tel quel.");
   });
   it("PDF_SCAN_MESSAGE (D18) : scan → ouvert tel quel par readPdfFile (fond pdf-page), avis du scan en tête", async () => {
     const pdf = fakePdf(2);
@@ -127,6 +130,53 @@ describe("lecture modifiable d'un PDF (OG99, D16 à D18, D24 à D26)", () => {
   it("D5 : flux mal formé → « Ouverture impossible (cours.pdf) : liste de tableau invalide : … »", async () => {
     const broken = { ...part(textPage()), ops: Float32Array.of(99) };
     await expect(readEditablePdf(file(), deps({ kind: "pages", total: 1, pages: [broken] }))).rejects.toThrow(/^Ouverture impossible \(cours\.pdf\) : liste de tableau invalide : /);
+  });
+  it("D19 : sans rendu de zone : forme de remplacement posée, avis « page 1 : 1 motif affiché en couleur unie »", async () => {
+    const zoneImage: BoardObject = { kind: "image", m: [0.5, 0, 0, 0.5, 200, 200], x: 0, y: 0, w: 800, h: 400, path: "zones/p1-z1.png" };
+    const rect: BoardObject = { kind: "shape", shape: "rect", m: ID, x0: 200, y0: 200, x1: 600, y1: 400, color: "#ff8800", width: 1, fill: "#ff8800" };
+    const zone = { page: 1, path: "zones/p1-z1.png", keep: [5], total: 10, edges: [1, 2] as const, box: [100, 100, 200, 100] as const, scale: 4, codes: { path: 91, paints: [85], pathPaints: [22] }, fallback: [rect] };
+    const page: BoardListPage = { background: null, objects: [zoneImage, ...textPage().objects] };
+    const r = await readEditablePdf(file(), deps({ kind: "pages", total: 1, pages: [part(page, { zones: [zone] })] }));
+    const kinds = r.doc.pageIds().flatMap((p) => r.doc.elementIds(p).map((id) => r.doc.element(id)?.kind));
+    expect(kinds).toEqual(["shape", "text"]);
+    expect(r.doc.citedAssets()).toEqual([]);
+    expect(r.warnings).toEqual([boardWarningsMessage("cours.pdf", ["page 1 : 1 motif affiché en couleur unie"])]);
+  });
+  it("D18 : zones rendues : média PNG posé à la place de la forme de remplacement, aucun avis", async () => {
+    const zoneImage: BoardObject = { kind: "image", m: [0.5, 0, 0, 0.5, 200, 200], x: 0, y: 0, w: 800, h: 400, path: "zones/p1-z1.png" };
+    const rect: BoardObject = { kind: "shape", shape: "rect", m: ID, x0: 200, y0: 200, x1: 600, y1: 400, color: "#ff8800", width: 1, fill: "#ff8800" };
+    const zone = { page: 1, path: "zones/p1-z1.png", keep: [5], total: 10, edges: [1, 2] as const, box: [100, 100, 200, 100] as const, scale: 4, codes: { path: 91, paints: [85], pathPaints: [22] }, fallback: [rect] };
+    const page: BoardListPage = { background: null, objects: [zoneImage, ...textPage().objects] };
+    const f = file();
+    const close = vi.fn();
+    const rendered: string[] = [];
+    const zones = vi.fn(async (_pdf: Blob) => ({ render: async (z: { path: string }) => (rendered.push(z.path), new Blob([PNG_1PX as BlobPart], { type: "image/png" })), close }));
+    const r = await readEditablePdf(f, deps({ kind: "pages", total: 1, pages: [part(page, { zones: [zone] })] }, { zones }));
+    const kinds = r.doc.pageIds().flatMap((p) => r.doc.elementIds(p).map((id) => r.doc.element(id)?.kind));
+    expect(kinds).toEqual(["image", "text"]);
+    expect(r.doc.citedAssets()).toHaveLength(1);
+    expect(r.warnings).toEqual([]);
+    expect([zones.mock.calls.map((c) => c[0]), rendered, close.mock.calls.length]).toEqual([[f.blob], ["zones/p1-z1.png"], 1]);
+  });
+  it("D18 : un rendu null : remplacement et avis", async () => {
+    const img = (k: number): BoardObject => ({ kind: "image", m: [0.5, 0, 0, 0.5, 200 * k, 200], x: 0, y: 0, w: 800, h: 400, path: `zones/p1-z${k}.png` });
+    const rect: BoardObject = { kind: "shape", shape: "rect", m: ID, x0: 200, y0: 200, x1: 600, y1: 400, color: "#ff8800", width: 1, fill: "#ff8800" };
+    const zone = (k: number) => ({ page: 1, path: `zones/p1-z${k}.png`, keep: [5], total: 10, edges: [1, 2] as const, box: [100, 100, 200, 100] as const, scale: 4, codes: { path: 91, paints: [85], pathPaints: [22] }, fallback: [rect] });
+    const page: BoardListPage = { background: null, objects: [img(1), img(2), ...textPage().objects] };
+    const close = vi.fn();
+    const zones = async () => ({ render: async (z: { path: string }) => (z.path.endsWith("z2.png") ? null : new Blob([PNG_1PX as BlobPart], { type: "image/png" })), close });
+    const r = await readEditablePdf(file(), deps({ kind: "pages", total: 1, pages: [part(page, { zones: [zone(1), zone(2)] })] }, { zones }));
+    const kinds = r.doc.pageIds().flatMap((p) => r.doc.elementIds(p).map((id) => r.doc.element(id)?.kind));
+    expect(kinds).toEqual(["image", "shape", "text"]);
+    expect(r.doc.citedAssets()).toHaveLength(1);
+    expect(r.warnings).toEqual([boardWarningsMessage("cours.pdf", ["page 1 : 1 motif affiché en couleur unie"])]);
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+  it("D19 : part sans zones : inchangé", async () => {
+    const page: BoardListPage = { background: null, objects: [{ kind: "image", m: ID, x: 0, y: 0, w: 1, h: 1, path: "images/p1-a.png" }] };
+    const r = await readEditablePdf(file(), deps({ kind: "pages", total: 1, pages: [part(page, { images: [{ path: "images/p1-a.png", bytes: PNG_1PX }] })] }));
+    expect(r.doc.citedAssets()).toHaveLength(1);
+    expect(r.warnings).toEqual([]);
   });
   it("images : PNG des parts posés, asset image/png au magasin", async () => {
     const page: BoardListPage = { background: null, objects: [{ kind: "image", m: ID, x: 0, y: 0, w: 1, h: 1, path: "images/p1-a.png" }] };
@@ -216,5 +266,14 @@ describe("OG91 : reflux vérifié d'un paragraphe justifié à l'import (D28, DA
     expect(textOf(withMeasure.doc)).toEqual({ text: "aa bb cc dd ee ff gg", look: { textAlign: "justify", lineHeight: 1.2 }, boxWidth: 80 });
     const without = await readEditablePdf(file(), deps(result));
     expect(textOf(without.doc)).toEqual({ text: "aa bb cc\ndd ee ff\ngg", look: { lineHeight: 1.2 }, boxWidth: 104.8 });
+  });
+  it("OH68 D9 : part avec images/p1-fond.svg : fond image de la page posé (asset image/svg+xml)", async () => {
+    const svg = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080"><rect width="1920" height="1080" fill="#336699"/></svg>');
+    const page: BoardListPage = { ...textPage(), backdrop: "images/p1-fond.svg" };
+    const r = await readEditablePdf(file(), deps({ kind: "pages", total: 1, pages: [part(page, { images: [{ path: "images/p1-fond.svg", bytes: svg }] })] }));
+    const backdrop = r.doc.page(r.doc.pageIds()[0]!)?.backdrop;
+    expect(backdrop?.kind).toBe("image");
+    const asset = r.doc.citedAssets()[0];
+    expect([asset?.mime, r.assets.get(asset?.id ?? "")?.type]).toEqual(["image/svg+xml", "image/svg+xml"]);
   });
 });

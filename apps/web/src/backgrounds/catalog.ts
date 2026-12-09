@@ -55,6 +55,7 @@ export const SECTIONS: readonly Section[] = Object.freeze([
   {
     id: "lessons",
     label: "Modèles de cours",
+    // vocabulaire : nom d'icône ou balise ignorée, jamais montré
     icon: "layout-template",
     themes: [t("organisation", "Organisation"), t("reflexion", "Réflexion"), t("mathematiques", "Mathématiques"), t("ecriture", "Écriture"), t("sport", "Sport")],
   },

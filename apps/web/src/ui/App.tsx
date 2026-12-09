@@ -4,12 +4,13 @@
  * scène avec l'îlot des onglets et `#etat` (L2-5, L2-14) ; la scène (`main.rb-stages`) n'occupe que sa case. Panneaux
  * passagers (réglages, grille, image, bibliothèque, profils) au-dessus des îlots.
  */
-import { createComputed, createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show, type Accessor, type JSX } from "solid-js";
+import { createComputed, createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show, untrack, type Accessor, type JSX } from "solid-js";
 import { render } from "solid-js/web";
 import { specOf, type BoardSession } from "../app/board-session";
-import { PDF_PAGE_KIND, type GridView, type ImageData, type PageLayout } from "../core/api";
+import { PDF_PAGE_KIND, type Change, type Command, type GridView, type ImageData, type PageLayout } from "../core/api";
 import { stampOf } from "../app/my-backgrounds";
-import { appShortcut, calculatorKey, gridKey, instrumentKey } from "../engine/input/keys";
+import type { TouchLog } from "../engine/input/contact-log";
+import { appShortcut, calculatorKey, eraserModeKey, coverKey, gridKey, instrumentKey, photoKey, recordKey, textKey } from "../engine/input/keys";
 import { CalculatorLayer } from "./CalculatorLayer";
 import { FormulaLayer, type FormulaAskView } from "./FormulaLayer";
 import { FORMULA_EVENT, type FormulaKitLoader, type RenderedFormula } from "../formula/kit";
@@ -20,22 +21,36 @@ import type { FormulaAsk } from "../engine/engine";
 import { placeCalculation } from "../calculator/place";
 import type { Calculator } from "../core/calculator";
 import { createInstrumentHost } from "../app/instrument-host";
+import { createCoverHost } from "../app/cover-host";
+import { CoverLayer } from "./CoverLayer";
+import { PhotoLayer, type PhotoDestination } from "./PhotoLayer";
+import { RecordBar } from "./RecordBar";
+import { RECORD_SAID, recordName, startRecording, type RecordEnv } from "../trace/recording";
+import { takePhoto } from "../trace/photo-take";
+import { browserExportCanvas } from "../app/pdf-overlay";
+import { writeImage } from "../platform/clipboard";
+import type { PhotoFrame } from "../trace/photo";
+import { pageLayoutOf } from "../engine/page";
 import { InstrumentBar } from "./InstrumentBar";
+import { AngleLayer } from "./AngleLayer";
 import { InstrumentLayer } from "./InstrumentLayer";
 import { createPresenter } from "../app/present";
-import { createTimeSession } from "../app/time-session";
+import { cascadeRect, createTimeWindows, TIME_WINDOWS_MAX, type TimeWin } from "../app/time-windows";
+import { openAr } from "../platform/ar-view";
+import { solidUsdz } from "../engine/maths/usdz";
 import { webChime, type ChimePort } from "../platform/chime";
 import type { TimeTab } from "../time/time-tab";
-import { TimeWindow, TIME_WINDOW_MIN, TIME_WINDOW_SIZE } from "./TimeWindow";
-import { fitWindow, startRect, type WindowLimits, type WindowRect } from "./tool-window";
+import { TimeWindow, TIME_LABEL, TIME_WINDOW_MIN, TIME_WINDOW_SIZE } from "./TimeWindow";
+import { clearOfOptions, fitWindow, freeRank, optionsIn, placeNext, placeOrFold, shownRank, startRect, zonesIn, type WindowLimits, type WindowRect } from "./tool-window";
 import { ephemeralFade, type ClassTab } from "../class-tools";
 import type { FadeDelay } from "../engine/fading-ink";
 import { webFullscreen, type FullscreenPort } from "../platform/fullscreen";
 import { ClassToolsSheet } from "./ClassToolsSheet";
 import { PresentLayer } from "./PresentLayer";
-import { draftOf, GRID_KIND_LABELS, gridScaleOf, toGrid, withKind } from "../grid-edit";
+import { draftOf, GRID_KIND_LABELS, geoplanGrid, gridScaleOf, toGrid, withKind } from "../grid-edit";
+import { DEFAULT_ELASTIC } from "../engine/elastic";
 import { BackgroundsWindow, GRID_SAVED_MESSAGE, type BackgroundsUi } from "./BackgroundsWindow";
-import { createDeviceSettings, type DeviceSettings } from "../device-settings";
+import { createDeviceSettings, NO_ISLAND, type DeviceSettings } from "../device-settings";
 import type { PdfChoice } from "../app/pdf-choice";
 import { createProfileActions } from "../app/profile-actions";
 import { createLocalToolbarHost, type ToolbarHost } from "../app/toolbar-host";
@@ -53,6 +68,12 @@ import { BUILTIN_PROFILES } from "../toolbar-profiles";
 import type { ActiveProfile } from "./active-profile";
 import { IslandLayer } from "./Island";
 import { ObjectBar } from "./ObjectBar";
+import { LectureTexte } from "./LectureTexte";
+import { basculeCaches, cachesDeLecture } from "../reconnaissance/cache";
+import { createReconnaissance, type SourceLue } from "../app/reconnaitre-texte";
+import { lancerLecture, type DepsPageLue } from "../app/page-lue";
+import { chargerImageLue } from "../app/image-lue";
+import { decodeImage, kindOfMime } from "../platform/image-import";
 import { MathSymbolsRow } from "./MathSymbolsRow";
 import { OptionsPanel } from "./OptionsPanel";
 import { POPOVER_OBSTACLES, visibleRects, type Box, type Rect } from "./island-place";
@@ -60,6 +81,8 @@ import { layoutFor } from "./layout";
 import { MediaBar, type MediaControls } from "./MediaBar";
 import { MenuBar } from "./MenuBar";
 import { Model3dBar, type Model3dControls } from "./Model3dBar";
+import { createUnfoldTarget } from "./unfold-target";
+import { SolidBar, type SolidControls } from "./SolidBar";
 import { NO_WEBGL_MESSAGE } from "../platform/model3d-import";
 import { MODEL3D_FAILED_MESSAGE } from "../platform/model-sessions";
 import { dropTarget, layerRows } from "../app/layer-list";
@@ -70,9 +93,22 @@ import { ProfileEditor } from "./ProfileEditor";
 import { ProfileMenu } from "./ProfileMenu";
 import { GridPanel } from "./GridPanel";
 import { HelpPanel } from "./HelpPanel";
+import { WebPageSheet } from "./WebPageSheet";
+import { CodeBlockEditor } from "./CodeBlockEditor";
+import { ActivityEditor } from "./ActivityEditor";
+import { ACTIVITY_MIN_SHARE, ACTIVITY_W } from "../activities/activity-place";
+import { activityBlock } from "../activities/activity-entry";
+import { sharedModelCode } from "../activities/model-code";
+import { CATALOG, modelOf } from "../activities/catalog";
+import type { ModelCode } from "../activities/model-code";
+import { decodeActivity, type Activity } from "../activities/activity-file";
+import { anchorOf } from "../platform/image-import";
+import { isActivityOrWebAssetName } from "../activities/asset-names";
+import { blocHostUrlFor } from "../app/web-frames";
+import { type CodeBlock } from "../web/web-file";
 import { FOCUS_TOOLS, focusStage, watchStageFocus } from "./stage-focus";
 import { isHelpKey } from "./shortcuts";
-import { ImagePanel } from "./ImagePanel";
+import { ImagePanel, type FondPanel } from "./ImagePanel";
 import { LibraryPanel, type SharedFolder } from "./LibraryPanel";
 import type { ResourceLibrary } from "../app/library";
 import type { TypedFiles } from "../platform/typed-files";
@@ -86,8 +122,12 @@ import { placeText } from "../chance/place";
 import { DiceWindow } from "./DiceWindow";
 import { DrawWindow } from "./DrawWindow";
 import { Toasts } from "./Toasts";
-import { clearToast, showToast } from "./toast";
+import { installTouchTap } from "./touch-tap";
+import { clearToast, showNotice, showToast } from "./toast";
 import "./rb.css";
+import { CurveLayer } from "./CurveLayer";
+import { curvesOf, nextCurve } from "../curves/curve-model";
+import { removeCurve, setCurveHidden, traceCurve, type CurveBoard } from "../curves/curve-tool";
 
 /** C11a (P21) : annotation de bureau ; absente (web, tests anciens) : tableau seul. */
 export interface AnnotationUi {
@@ -120,19 +160,30 @@ export interface AppProps {
   /** design-l4 (L4-14) : réglages de l'appareil ; donnés au panneau Réglages seulement avec la capacité d'annotation
    *  (H10) ; absents (tests anciens) : aucun bouton du cadre. */
   readonly device?: DeviceSettings;
+  /** OJ85 (déc. 3) : relevé des touchers de la fenêtre, montré dans le panneau Réglages ; absent : aucune section. */
+  readonly touchLog?: TouchLog;
   /** personnalisation-1a (décision 25) : l'application y pose `toggle` ; l'amorce le branche sur Ctrl+Maj+P (`pageShortcut`). */
   readonly sidebar?: { toggle?: (tab: "pages" | "calques") => void };
   /** OG99 (D22) : choix du mode d'import d'un PDF ; la boîte est montée tant qu'une question attend ; absent : jamais. */
   readonly pdfChoice?: Pick<PdfChoice, "pending" | "answer">;
+  /** OI77 (D12) : reçoit la lecture de la page montrée, lancée par l'ouverture d'un document scanné choisi « modifiable » ; absent : jamais. */
+  readonly bindScanReader?: (read: () => boolean) => void;
   /** OH12 (DA-4, DA-5) : plein écran et F5 (coque seulement) ; absent : plein écran du navigateur, sans F5. */
   readonly present?: { readonly fullscreen: FullscreenPort; readonly f5: boolean };
   /** OH46 (M3) : calculatrice (lecteur d'expressions du cœur) ; absente (tests anciens) : l'action n'ouvre rien. */
   readonly calculator?: Calculator;
   /** OH46 M4 : chargeur de MathLive (`platform/mathlive-load.ts`, passé par l'amorce) ; absent : l'outil Formule n'ouvre rien. */
   readonly formula?: FormulaKitLoader;
+  /** OJ61 (O19) : enregistrer le tableau en vidéo ; `probe` dit si le moteur enregistre vraiment (essai d'une fraction de
+   *  seconde, au démarrage) ; absent, ou essai refusé : « Enregistrer » ne s'affiche pas. */
+  readonly record?: { readonly env: RecordEnv; readonly files: TypedFiles; probe(): Promise<boolean> };
 }
 
-type Panel = "settings" | "profiles" | "editor" | "grid" | "image" | "library" | "backgrounds" | "help" | "class-tools";
+type Panel = "settings" | "profiles" | "editor" | "grid" | "image" | "library" | "backgrounds" | "help" | "class-tools" | "web" | "code" | "activity";
+
+/** OJ61 : vignettes cachées de la boîte « Outils de classe » selon l'essai du moteur. */
+const RECORD_HIDDEN: ReadonlySet<string> = new Set(["record"]);
+const NONE_HIDDEN: ReadonlySet<string> = new Set();
 
 export function App(props: AppProps): JSX.Element {
   const ws = props.workspace;
@@ -140,6 +191,21 @@ export function App(props: AppProps): JSX.Element {
   const [tick, bump] = createSignal(undefined, { equals: false });
   const [state, setState] = createSignal<EngineState>(ws.active().board.engine.state());
   const [panel, setPanel] = createSignal<Panel | null>(null);
+  /** OI69 (T8) : bloc ouvert dans l'éditeur ; null avec le panneau « code » : bloc neuf. */
+  /** OI82 : activité en cours de modification (null : nouvelle) ; code des types lu avant l'ouverture, pour l'aperçu. */
+  const [activityTarget, setActivityTarget] = createSignal<{ id: string; activity: Activity } | null>(null);
+  const modelCodes = new Map<string, ModelCode>();
+  const loadModelCodes = async (): Promise<void> => {
+    const load = sharedModelCode();
+    await Promise.all(CATALOG.models.map(async (m) => {
+      try { modelCodes.set(m.id, await load(m)); } catch { /* le type sans code : aperçu vide */ }
+    }));
+  };
+  const openActivity = (target: { id: string; activity: Activity } | null): void => {
+    setActivityTarget(target);
+    void loadModelCodes().then(() => leaveEditor(() => setPanel("activity")));
+  };
+  const [codeTarget, setCodeTarget] = createSignal<{ id: string; block: CodeBlock; trusted: boolean } | null>(null);
   /** design-l3 (L3-3, DA-L3-3) : brouillon de l'éditeur montré par la page ; null : le profil enregistré. Rien n'est écrit :
    *  `main.ts`, le magasin et l'annotation lisent toujours le profil actif. */
   const [previewProfile, setPreviewProfile] = createSignal<Profile | null>(null);
@@ -171,7 +237,7 @@ export function App(props: AppProps): JSX.Element {
   const thumbsFor = (t: TabSession): PageThumbs => {
     let c = thumbsOf.get(t);
     if (c === undefined) {
-      c = createPageThumbs((id, w) => ws.pageThumb(t, id, w));
+      c = createPageThumbs((id, w, signal) => ws.pageThumb(t, id, w, signal));
       thumbsOf.set(t, c);
     }
     return c;
@@ -287,8 +353,24 @@ export function App(props: AppProps): JSX.Element {
     ),
   );
   const stopClipboard = ws.onClipboard(() => bump());
+  createEffect(() => {
+    if (panel() !== "code") setCodeTarget(null);
+    if (panel() !== "activity") setActivityTarget(null);
+  });
+  const stopBlockEdit = ws.onBlockEdit?.((id) => {
+    const found = ws.codeBlockOf(id);
+    if (found === null) return;
+    setCodeTarget({ id, ...found });
+    setPanel("code");
+  });
+  const stopActivityEdit = ws.onActivityEdit?.((id) => {
+    const activity = ws.activityOf(id);
+    if (activity !== null) openActivity({ id, activity });
+  });
   onCleanup(() => {
     stopClipboard();
+    stopBlockEdit?.();
+    stopActivityEdit?.();
     stopTabs();
     stopState?.();
     stopMedia?.();
@@ -308,37 +390,138 @@ export function App(props: AppProps): JSX.Element {
   const optionSettings = props.device ?? createDeviceSettings(null);
   // OH45 (DA-6) : instruments d'un onglet, réglages sur le poste ; dernier onglet de la boîte pendant la séance (#25).
   /** OH46 : calculatrice ouverte ; sa place est retenue par onglet (session de tableau) et oubliée à la fermeture (H14). */
-  const [calcOpen, setCalcOpen] = createSignal(false);
   /** OH46 M4 : éditeur de formule ouvert (demande du moteur, onglet qui l'a faite, place du cadre et source). */
   const [formulaOpen, setFormulaOpen] = createSignal<{ readonly ask: FormulaAsk; readonly tab: object; readonly view: FormulaAskView } | null>(null);
-  let calcPlaces = new WeakMap<object, Point>();
-  createEffect(on(calcOpen, (o) => { if (!o) calcPlaces = new WeakMap(); }, { defer: true }));
+  // OJ7 : chaque clic sur « Calculatrice » en ouvre une neuve (son état, sa place, sa fermeture), posée à côté des autres fenêtres.
+  // OJ7-R2 : `slot` est son rang (le premier libre) : fermer la première ne renumérote pas les autres.
+  interface CalcWin { readonly id: number; readonly slot: number; at: Point | null }
+  const CALC_MAX = 8;
+  const [calcs, setCalcs] = createSignal<readonly CalcWin[]>([]);
+  let calcId = 0;
+  const openCalc = (): void => {
+    if (calcs().length >= CALC_MAX) {
+      showToast({ text: `Il y a déjà ${CALC_MAX} calculatrices. Fermez-en une.` });
+      return;
+    }
+    setCalcs((l) => [...l, { id: ++calcId, slot: freeRank(l.map((c) => c.slot)), at: null }]);
+  };
+  // OK16 (M15) : panneau « Courbes » (un seul), sur la page montrée de l'onglet actif.
+  const [curvesOpen, setCurvesOpen] = createSignal(false);
+  const curveBoard = (): CurveBoard => {
+    const b = ws.active().board;
+    return { doc: b.doc, engine: b.engine, measure: b.measure };
+  };
+  /** Relues une fois par version du document (le panneau les lit plusieurs fois par état). */
+  const pageCurves = createMemo(() => {
+    const s = state();
+    return curvesOf(ws.active().board.doc, s.page);
+  }, undefined, { equals: (a, b) => a.length === b.length && a.every((c, i) => c.label === b[i]!.label && c.hidden === b[i]!.hidden && c.expr === b[i]!.expr) });
+  /** OJ7-R2 : « Calculatrice 2 » dès que deux sont ouvertes (ou que son rang n'est pas le premier) ; sinon rien. */
+  const calcRank = (c: CalcWin): number | undefined => shownRank(c.slot, calcs().length);
+  /** OJ7-R2 : place d'une fenêtre à taille fixe (calculatrice, dés, tirage) : coin haut droit comme le temps, puis à côté de l'une
+   *  des fenêtres ouvertes (du temps, calculatrices, hasard), sans en recouvrir aucune ni rien rétrécir (taille réelle mesurée). */
+  const fixedRects = (self: HTMLElement | null): WindowRect[] => {
+    const origin = props.stages.getBoundingClientRect();
+    const out: WindowRect[] = [];
+    for (const e of props.stages.querySelectorAll<HTMLElement>("[data-calculator], [data-class-window]")) {
+      if (e === self) continue;
+      const r = e.getBoundingClientRect();
+      out.push({ x: Math.round(r.left - origin.left), y: Math.round(r.top - origin.top), w: Math.round(r.width), h: Math.round(r.height) });
+    }
+    return out;
+  };
+  /** OJ7-R4 : replie le panneau d'options (posé par lui au montage). */
+  let foldOptions: (() => void) | undefined;
+  /** OJ7-R4 : place d'une fenêtre neuve, hors du panneau d'options et de la rangée des couleurs ; faute de place, le panneau se
+   *  replie et la fenêtre évite le panneau replié (`placeOrFold`). */
+  const placeFolding = <R extends { readonly fresh: WindowRect }>(place: (avoid: readonly WindowRect[]) => R): R => {
+    const { placed, fold } = placeOrFold(place, zonesIn(props.stages), () => (foldOptions === undefined ? null : optionsIn(props.stages)));
+    if (fold) foldOptions?.();
+    return placed;
+  };
+  /** OK15 : une activité neuve se pose à droite du panneau d'options déplié (son titre reste lisible) ; faute de place (820 px),
+   *  le panneau se replie. Rend les px écran à laisser libres à gauche. */
+  const clearOptions = (): number => {
+    const { left, fold } = clearOfOptions(foldOptions === undefined ? null : optionsIn(props.stages), props.stages.clientWidth, ACTIVITY_W * ACTIVITY_MIN_SHARE);
+    if (fold) foldOptions?.();
+    return left;
+  };
+  const arrangeFixed = (self: HTMLElement, size: Box): Point => {
+    const area = { w: props.stages.clientWidth, h: props.stages.clientHeight };
+    const others: WindowRect[] = [...time.list().map((w) => timeShown(w)), ...fixedRects(self)];
+    const home = startRect(area, popTop(), size);
+    const { fresh } = placeFolding((avoid) => placeNext(others, size, home, { min: size, area }, { rigid: true, avoid }));
+    return { x: fresh.x, y: fresh.y };
+  };
   const instruments = createInstrumentHost({ prefs: () => optionSettings.instruments(), savePrefs: (p) => void optionSettings.setInstruments(p) });
   // OH15 (#9, #19) : fenêtres du hasard ; état de séance par onglet (jamais enregistré), ouverture commune aux onglets.
-  const chanceSessions = new WeakMap<BoardSession, ChanceSession>();
-  const chanceOf = (b: BoardSession): ChanceSession => {
-    let s = chanceSessions.get(b);
+  // OJ7 : chaque clic sur « Dés » ou « Tirage au sort » ouvre une fenêtre neuve ; chacune a son état (par onglet) et sa fermeture.
+  interface ChanceWin { readonly id: number; readonly kind: ChanceKind; readonly slot: number; readonly sessions: WeakMap<BoardSession, ChanceSession> }
+  const CHANCE_MAX = 8;
+  let chanceId = 0;
+  const chanceOf = (w: ChanceWin, b: BoardSession): ChanceSession => {
+    let s = w.sessions.get(b);
     if (s === undefined) {
       s = createChanceSession();
-      chanceSessions.set(b, s);
+      w.sessions.set(b, s);
     }
     return s;
   };
-  const [chanceOpen, setChanceOpen] = createSignal<ReadonlySet<ChanceKind>>(new Set());
+  const [chanceWins, setChanceWins] = createSignal<readonly ChanceWin[]>([]);
   const random = cryptoSource();
   const reducedMotion = (): boolean => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
   const openChance = (k: ChanceKind): void => {
-    setChanceOpen((s) => new Set(s).add(k));
-    queueMicrotask(() => document.querySelector<HTMLElement>(`[data-class-window="${k}"]`)?.focus());
+    if (chanceWins().length >= CHANCE_MAX) {
+      showToast({ text: `Il y a déjà ${CHANCE_MAX} fenêtres du hasard. Fermez-en une.` });
+      return;
+    }
+    // OJ7-R2 : la place vient de `arrange` (à côté des autres fenêtres, taille mesurée), à l'ouverture et dans chaque onglet.
+    const w: ChanceWin = { id: ++chanceId, kind: k, slot: freeRank(chanceWins().filter((x) => x.kind === k).map((x) => x.slot)), sessions: new WeakMap() };
+    setChanceWins((l) => [...l, w]);
+    queueMicrotask(() => [...document.querySelectorAll<HTMLElement>(`[data-class-window="${k}"]`)].at(-1)?.focus());
   };
-  const closeChance = (k: ChanceKind, refocus: boolean): void => {
-    setChanceOpen((s) => {
-      const n = new Set(s);
-      n.delete(k);
-      return n;
-    });
+  /** OJ7-R2 : « Dés 2 », « Tirage au sort 2 » dès que deux de la même sorte sont ouvertes (ou que son rang n'est pas le premier). */
+  const chanceRank = (w: ChanceWin): number | undefined => shownRank(w.slot, chanceWins().filter((x) => x.kind === w.kind).length);
+  const closeChance = (w: ChanceWin, refocus: boolean): void => {
+    setChanceWins((l) => l.filter((x) => x !== w));
     if (refocus) document.querySelector<HTMLElement>('button[data-item="class-tools"]')?.focus();
   };
+  // OH13 (#27, #31) : rideau et projecteur dans le document, loupe de la séance, par onglet.
+  const covers = createCoverHost();
+  /** OH17 (O18) : Photo d'une zone ouverte, au doigt (sans cadre) ou par la touche (cadre sur la vue entière). */
+  const [photoHow, setPhotoHow] = createSignal<"touch" | "key" | null>(null);
+  const closePhoto = (): void => {
+    setPhotoHow(null);
+    focusStage(props.stages);
+  };
+  /** OJ61 (O19) : barre d'enregistrement montée, par la vignette (`touch`) ou par la touche (`key`, départ tout de suite).
+   *  « Enregistrer » se montre tant que l'essai du démarrage n'a pas dit non (il dure une fraction de seconde). */
+  const [recordHow, setRecordHow] = createSignal<"touch" | "key" | null>(null);
+  const [recordSound, setRecordSound] = createSignal(false);
+  const [recordOk, setRecordOk] = createSignal(props.record !== undefined);
+  void props.record?.probe().then(setRecordOk, () => setRecordOk(false));
+  const hiddenTools = (): ReadonlySet<string> => (recordOk() ? NONE_HIDDEN : RECORD_HIDDEN);
+  /** Lance ou arrête, posée par la barre montée. */
+  let recordToggle: (() => void) | null = null;
+  const closeRecord = (): void => {
+    setRecordHow(null);
+    recordToggle = null;
+    focusStage(props.stages);
+  };
+  /** Vignette : montre la barre (déjà montrée : le focus y va). Touche : montre la barre et lance, ou arrête si elle tourne. */
+  const openRecord = (how: "touch" | "key"): void => {
+    // Moteur qui refuse : la vignette est cachée ; un bouton de profil ou la touche le disent en mots simples.
+    if (!recordOk()) return void showToast({ text: RECORD_SAID.unavailable });
+    if (recordHow() === null) leaveEditor(() => setRecordHow(how));
+    else if (how === "key") recordToggle?.();
+    else props.stages.querySelector<HTMLElement>("[data-record] button:not([disabled])")?.focus();
+  };
+  /** Vignette (`touch`) ou touche (`key`) : ouvre la Photo, ou la range si elle est ouverte. */
+  const togglePhoto = (how: "touch" | "key"): void =>
+    leaveEditor(() => {
+      if (photoHow() === null) setPhotoHow(how);
+      else closePhoto();
+    });
   const [classTab, setClassTab] = createSignal<ClassTab>("classe");
   const board = () => {
     tick();
@@ -399,6 +582,53 @@ export function App(props: AppProps): JSX.Element {
     state();
     return ws.active().board.selectedModel3d();
   };
+  /** OH49 (#10) : solide seul choisi de l'onglet actif (réglages lus dans l'index de la séance) ; relu comme l'objet 3D. */
+  const selectedSolid = () => {
+    tick();
+    state();
+    return ws.active().board.selectedSolid();
+  };
+  const unfoldTarget = createUnfoldTarget();
+  /** Clé de la cible de dépliage : onglet actif + racine du solide choisi (l'id change à chaque écriture, la racine non). */
+  const unfoldKey = (): string | null => {
+    const s = selectedSolid();
+    return s === null ? null : `${ws.tabs.active()?.id ?? ""}\u0000${ws.active().board.solidLineage(s.id)}`;
+  };
+  /** Dernière bascule de la vue éclatée demandée, pas terminée : le bouton la montre tout de suite (comme `unfoldTarget`). */
+  const [explodeAsk, setExplodeAsk] = createSignal<boolean | null>(null);
+  const solidControls: SolidControls = {
+    toggleHidden: () => { const s = ws.active().board.selectedSolid(); if (s) void ws.active().board.setSolidOption("hidden", !s.spec.hidden); },
+    toggleColored: () => { const s = ws.active().board.selectedSolid(); if (s) void ws.active().board.setSolidOption("colored", !s.spec.colored); },
+    front: () => ws.active().board.solidFront(),
+    unfold: (to) => { const k = unfoldKey(); if (k !== null) void unfoldTarget.track(k, to, ws.active().board.animateSolidUnfold(to)); },
+    requested: () => { const k = unfoldKey(); return k === null ? null : unfoldTarget.current(k); },
+    previewUnfold: (t) => { void ws.active().board.previewSolidUnfold(t); },
+    commitUnfold: (t) => { const k = unfoldKey(); if (k !== null) void unfoldTarget.track(k, t, ws.active().board.setSolidUnfold(t)); },
+    stepUnfold: (d) => { const s = ws.active().board.selectedSolid(); const k = unfoldKey(); if (s && k !== null) void unfoldTarget.step(k, s.spec.unfold ?? 0, d, (t) => ws.active().board.setSolidUnfold(t)); },
+    netPage: (tabs) => { ws.active().board.solidNetPage(tabs); },
+    explodeToggle: () => {
+      const b = ws.active().board;
+      const done = b.explodeToggle();
+      setExplodeAsk(b.explodeRequested());
+      void done.finally(() => setExplodeAsk(b.explodeRequested()));
+    },
+    explodeRequested: () => explodeAsk(),
+    previewExplode: (t) => { void ws.active().board.previewSolidExplode(t); },
+    commitExplode: (t) => { void ws.active().board.setSolidExplode(t); },
+    stepExplode: (d) => { void ws.active().board.stepSolidExplode(d); },
+    nextPiece: () => { void ws.active().board.nextPiece(); },
+    releasePiece: () => { ws.active().board.releasePiece(); },
+    setPieceMode: (m) => { ws.active().board.setPieceMode(m); },
+    resetPieces: () => { void ws.active().board.resetPieces(); },
+    ar: () => { const s = ws.active().board.selectedSolid(); if (s) openAr(solidUsdz(s.spec)); },
+  };
+  /** Pièce choisie de la vue éclatée, relue avec le solide (la séance réémet son état quand le choix change). */
+  const pieceChoice = () => {
+    selectedSolid();
+    return ws.active().board.pieceChoice();
+  };
+  /** M14 : « Languettes » est un réglage de séance (jamais écrit dans le solide), gardé hors du panneau qui se remonte. */
+  const [solidTabs, setSolidTabs] = createSignal(true);
   /** Commandes de la barre 3D : toujours sur la session active et l'objet sélectionné au moment du geste. */
   const model3dControls: Model3dControls = {
     status: () => {
@@ -505,6 +735,11 @@ export function App(props: AppProps): JSX.Element {
       tooFine={(g) => b.engine.gridTooFine(g)}
       onView={(cb) => b.engine.onCamera((c) => cb(c.zoom))}
       cancel={() => setPanel(null)}
+      zone={(t) => {
+        setPanel(null);
+        if (t !== null) b.engine.setZoneTemplate(t);
+        b.engine.setTool("grid-zone");
+      }}
       saveAsBackground={props.backgrounds === undefined ? undefined : (grid) => void saveGridAsBackground(b, grid)}
     />
     );
@@ -559,7 +794,26 @@ export function App(props: AppProps): JSX.Element {
       const el = b.doc.element(id);
       return el?.kind === "image" ? el.image : null;
     };
-    return <ImagePanel image={image} version={() => state().version} tick={state} edit={edit} {...(imageStart() !== null ? { start: imageStart()! } : {})} close={() => setPanel(null)} />;
+    // OJ83 : le détourage de l'onglet, lié à cette image et à la page montrée à l'ouverture (le panneau se ferme si elle change).
+    // Lu sans suivre l'état : relire `state()` ici remonterait le panneau (et fermerait la séance) à chaque état publié.
+    const page = untrack(state).page;
+    const run = (c: Command): Change | null => b.engine.run(c);
+    // Une séance sans détourage (faux des essais d'avant OJ83) : pas de section « Fond ».
+    const d = b.detourage as BoardSession["detourage"] | undefined;
+    const fond: FondPanel | undefined =
+      d === undefined
+        ? undefined
+        : {
+            retirer: () => void d.retirerFond(id, page, run),
+            peindre: (t) => void d.peindre(id, page, t, run),
+            arreter: () => d.arreter(),
+            // L'état et la phrase du contrôleur d'onglet ne valent que pour l'image de son dernier calcul.
+            etat: () => (d.cible() === id ? d.etat() : ""),
+            message: () => (d.cible() === id ? d.message() : null),
+            occupe: () => d.cible() === id && d.occupe(),
+            onChange: (cb) => d.onChange(cb),
+          };
+    return <ImagePanel image={image} version={() => state().version} tick={state} edit={edit} {...(fond === undefined ? {} : { fond })} {...(imageStart() !== null ? { start: imageStart()! } : {})} close={() => setPanel(null)} />;
   };
 
   // C11a : état de l'annotation et vue de barre venue de `annotate`.
@@ -621,7 +875,7 @@ export function App(props: AppProps): JSX.Element {
   // OH14 (DA-3, DA-6) : séance du temps, une par fenêtre de l'application ; elle survit aux pages, aux onglets et à la
   // présentation. La fenêtre n'est pas un panneau (`Panel`) : un panneau ouvert ou la présentation ne la ferment pas.
   let chimePort: ChimePort | null | undefined;
-  const time = createTimeSession({
+  const time = createTimeWindows({
     now: () => performance.now(),
     wallClock: () => new Date(),
     schedule: (ms, fn) => {
@@ -641,29 +895,59 @@ export function App(props: AppProps): JSX.Element {
       }
     },
   });
-  const [timeTab, setTimeTab] = createSignal<TimeTab | null>(null);
-  onCleanup(time.onChange(() => setTimeTab(time.tab())));
-  // T8bis : App démontée, le minuteur planifié de la séance ne lui survit pas.
+  // OJ7 : chaque clic sur Minuteur, Chronomètre ou Horloge ouvre une fenêtre neuve (sa séance, sa place) ; la liste se relit à chaque changement.
+  const [timeWins, setTimeWins] = createSignal<readonly TimeWin[]>(time.list(), { equals: false });
+  const [timeVer, bumpTimeVer] = createSignal(0);
+  onCleanup(
+    time.onChange(() => {
+      setTimeWins([...time.list()]);
+      bumpTimeVer((v) => v + 1);
+    }),
+  );
+  // T8bis : App démontée, aucun minuteur planifié ne lui survit (toutes les séances s'arrêtent).
   onCleanup(() => time.dispose());
+  // OJ7 : les fenêtres du temps s'enregistrent dans chaque fichier écrit et se rouvrent (arrêtées) à l'ouverture.
+  ws.bindWindows({
+    snapshot: () => {
+      const t = time.snapshot();
+      return t.length === 0 ? null : { version: 1, time: t };
+    },
+    restore: (f) => time.restore(f.time),
+  });
+  onCleanup(() => ws.bindWindows(null));
   const [timeArea, setTimeArea] = createSignal<Box>({ w: 0, h: 0 });
-  const [timeRect, setTimeRect] = createSignal<WindowRect | null>(null);
   const timeLimits = (): WindowLimits => ({ min: TIME_WINDOW_MIN, area: timeArea() });
   /** #9 : coin haut droit de la case, sous les îlots (`popTop`). */
   const timeHome = (): WindowRect => fitWindow(startRect(timeArea(), popTop(), TIME_WINDOW_SIZE), timeLimits());
-  const timeShown = (): WindowRect => timeRect() ?? timeHome();
-  /** #5 : ouvre sur l'onglet, ou montre l'onglet et donne le focus, sans rien remettre à zéro ; rien en annotation. */
+  /** Place de départ d'une fenêtre : celle du rang, décalée en cascade de la précédente. */
+  const timeStart = (w: TimeWin): WindowRect => cascadeRect(timeHome(), w.slot, timeLimits());
+  const timeShown = (w: TimeWin): WindowRect => {
+    timeVer();
+    return w.rect === null ? timeStart(w) : fitWindow(w.rect, timeLimits());
+  };
+  /** #5 (OJ7) : ouvre une fenêtre neuve sur l'onglet, avec le focus ; rien en annotation. */
   const openTime = (tab: TimeTab): void => {
     if (annotating()) return;
-    time.open(tab);
-    queueMicrotask(() => props.stages.ownerDocument.querySelector<HTMLElement>("[data-time-window]")?.focus({ preventScroll: true }));
+    if (time.full()) {
+      showToast({ text: `Il y a déjà ${TIME_WINDOWS_MAX} fenêtres du temps. Fermez-en une.` });
+      return;
+    }
+    // La fenêtre neuve se pose à côté de la précédente (rangée suivante, précédente rétrécie sur une case étroite, puis cascade).
+    const lim = timeLimits();
+    const size = fitWindow({ ...timeHome(), ...TIME_WINDOW_SIZE }, lim);
+    const list = time.list();
+    const { fresh, prev } = placeFolding((avoid) => placeNext(list.map((x) => timeShown(x)), size, timeHome(), lim, { obstacles: fixedRects(null), avoid }));
+    const last = list.at(-1);
+    if (prev !== undefined && last !== undefined) time.place(last.id, prev);
+    const w = time.add(tab, fresh);
+    queueMicrotask(() => props.stages.ownerDocument.querySelector<HTMLElement>(`[data-time-window="${w.id}"]`)?.focus({ preventScroll: true }));
   };
   let timeHost: HTMLDivElement | undefined;
   /** #9 : la case mesurée au montage et à chaque changement de taille ; une fenêtre déplacée est rebornée. */
   const measureTime = (): void => {
     if (timeHost === undefined) return;
     setTimeArea({ w: Math.round(timeHost.clientWidth), h: Math.round(timeHost.clientHeight) });
-    const r = timeRect();
-    if (r !== null) setTimeRect(fitWindow(r, timeLimits()));
+    for (const w of time.list()) if (w.rect !== null) time.place(w.id, fitWindow(w.rect, timeLimits()));
   };
   let lastFade: FadeDelay | null = null;
   // Retient le dernier délai choisi au panneau d'options (« Stylo éphémère » le reprend).
@@ -679,17 +963,20 @@ export function App(props: AppProps): JSX.Element {
       // P17 : un dépôt HTML5 sur la zone en annotation va au contrôleur (sortie d'abord) ; sinon l'import ordinaire.
       importFiles: (files, at) => void (ann !== undefined && annotating() ? ann.control.dropOnZone(files, at ?? null) : ws.importFiles(files, at)),
       insertPages: () => void ws.insertPages(),
-      exportPdf: () => void ws.exportPdf(),
+      resetBars: () => resetBars(),
+      exportPdf: (whole) => void (whole === true ? ws.exportPdf({ wholePages: true }) : ws.exportPdf()),
+      recognizeText: () => recognizeText(),
       pageElementIds: () => ws.active().board.doc.elementIds(ws.active().board.engine.state().page),
-      confirm: (m) => props.shell.confirm(m),
+      // OJ85 (déc. 8, 9) : « Page effacée. » et son bouton Annuler, mode de la gomme.
+      notify: (m) => showToast(m),
       exportBoard: (format) => void ws.exportBoard(format),
       editOriginal: () => void ws.editOriginal(),
       selection: (a) => ws.selection(a),
       toggle: (p) => leaveEditor(() => setPanel((cur) => (cur === p ? null : p))),
       toggleGrid,
       toggleSidebar,
-      present: () => {
-        if (!annotating()) leaveEditor(() => presenter.enter());
+      present: (from) => {
+        if (!annotating()) leaveEditor(() => presenter.enter(from));
       },
       ephemeralPen: () => {
         const e = ws.active().board.engine;
@@ -702,11 +989,38 @@ export function App(props: AppProps): JSX.Element {
         if (!annotating()) leaveEditor(() => instruments.pose(ws.active().board, kind));
       },
       calculator: () => {
-        if (!annotating()) leaveEditor(() => setCalcOpen((o) => !o));
+        if (!annotating()) leaveEditor(openCalc);
+      },
+      curve: () => {
+        if (!annotating() && props.calculator !== undefined) leaveEditor(() => setCurvesOpen((o) => !o));
+      },
+      // OH47 (#30) : planche du Géoplan (un SetGrid, une étape ; même grille : aucune), puis Tracé en Élastique.
+      geoboard: () => {
+        if (annotating()) return;
+        leaveEditor(() => {
+          const b = ws.active().board;
+          const page = b.engine.state().page;
+          const view = b.doc.page(page);
+          const grid = geoplanGrid(view?.grid ?? null, gridScaleOf(view));
+          if (grid !== null) b.engine.run({ type: "SetGrid", page, grid });
+          b.engine.setTool("trace");
+          b.engine.setElastic(b.engine.state().elastic ?? DEFAULT_ELASTIC);
+        });
       },
       timeWindow: openTime,
       chance: (kind) => {
         if (!annotating()) leaveEditor(() => openChance(kind));
+      },
+      cover: (kind) => {
+        if (!annotating()) leaveEditor(() => covers.toggle(board(), kind));
+      },
+      // OH17 (O18) : la vignette « Photo » ouvre la couche, ou la range si elle est ouverte.
+      photo: () => {
+        if (!annotating()) togglePhoto("touch");
+      },
+      // OJ61 (O19) : la vignette « Enregistrer » montre la barre rouge.
+      record: () => {
+        if (!annotating()) openRecord("touch");
       },
       ...(ann === undefined ? {} : { annotation: ann.control }),
     },
@@ -735,9 +1049,118 @@ export function App(props: AppProps): JSX.Element {
       { defer: true },
     ),
   );
+  /** OH17 (O18) : photo du cadre vers sa destination (onglet actif), puis la couche se range et l'App dit le résultat. */
+  const photoTake = async (dest: PhotoDestination, frame: PhotoFrame): Promise<void> => {
+    const tab = ws.active();
+    const b = tab.board;
+    const said = await takePhoto(dest, frame, {
+      camera: () => b.engine.camera(),
+      page: () => b.engine.state().page,
+      image: async (w, h, paint) => {
+        const c = browserExportCanvas(w, h);
+        try {
+          return paint(c.ctx) ? new Blob([(await c.png()) as BlobPart], { type: "image/png" }) : null;
+        } finally {
+          c.release();
+        }
+      },
+      paint: (ctx, rect, scale) => b.engine.paintMagnified(ctx, rect, scale),
+      putAsset: (blob) => tab.assets.put(blob),
+      run: (cmd) => b.engine.run(cmd),
+      layout: () => {
+        const v = b.doc.page(b.engine.state().page);
+        return v === null ? null : pageLayoutOf(v);
+      },
+      showPage: (id) => void b.engine.showPage(id),
+      select: (ids) => b.engine.select(ids),
+      copy: (image) => writeImage(navigator, image),
+    });
+    closePhoto();
+    showToast({ text: said });
+  };
   const remote = ann === undefined ? local : ann.remote(local);
   /** P21 : en annotation, la barre parle à `annotate` ; sinon au moteur local. */
   const pick = (): ToolbarHost => (annotating() ? remote : local);
+  const chargerElement = async (tab: TabSession, id: string): Promise<SourceLue | null> => {
+    const el = tab.board.doc.element(id);
+    if (el?.kind !== "image") return null;
+    const s = await chargerImageLue(tab.board.engine.state().page, el.image, el.transform, { assets: tab.assets, decode: (b, k) => decodeImage(b, k) });
+    return s === null ? null : { ...s, idImage: id };
+  };
+  /** OI77 (D16) : cache de l'image d'origine : couleur du fond de la page lue ; rang juste au-dessus de l'image (0 pour le fond). */
+  const caches = (tab: TabSession) => ({
+    fond: (page: string) => tab.board.doc.page(page)?.background ?? "#ffffff",
+    rang: (page: string, id: string | null) => (id === null ? 0 : tab.board.doc.elementIds(page).indexOf(id) + 1),
+  });
+  /** OI77 (D16) : cache ou montre l'image d'origine de la page montrée, en une étape d'annulation. */
+  const toggleSourceCover = (): void => {
+    const tab = ws.active();
+    const c = cachesDeLecture(tab.board.doc, tab.board.engine.state().page);
+    if (c !== null) tab.board.engine.runAll([basculeCaches(c)]);
+  };
+  /** OI77 (D8) : ce qu'il faut pour lire la page montrée de l'onglet actif (son fond, puis ses images). */
+  const pageALire = (tab: TabSession): DepsPageLue => {
+    const page = tab.board.engine.state().page;
+    return {
+      page,
+      backdrop: tab.board.doc.page(page)?.backdrop ?? null,
+      imageIds: tab.board.doc.elementIdsOfKind(page, "image").filter((id) => tab.board.doc.element(id)?.kind === "image"),
+      // OI69 : même critère que les cadres web (`visible`, board-session) : le nom de l'asset de l'image.
+      estWeb: (id) => {
+        const el = tab.board.doc.element(id);
+        const name = tab.board.doc.asset(el?.kind === "image" ? el.image.asset : "")?.name ?? "";
+        return el?.kind === "image" && isActivityOrWebAssetName(name);
+      },
+      rendrePdf: (asset, index, scale, w, h) => ws.pdfPageBitmap(tab, asset, index, scale, w, h) as Promise<SourceLue["image"] | null>,
+      decoderFond: async (asset) => {
+        const blob = tab.assets.get(asset);
+        return blob === undefined ? null : (await decodeImage(blob, kindOfMime(blob.type) ?? "png")).bitmap;
+      },
+      chargerImage: (id) => chargerElement(tab, id),
+    };
+  };
+  /** OI77 (D11) : bouton, raccourci et action de la barre d'objet : l'image sélectionnée seule, sinon la page montrée. */
+  // OJ7 : parcours de la page gardé par (document, page, version) : un glisser republie l'état à chaque pas sans changer
+  // le document ; sans cette mémoire, chaque pas relisait tous les éléments de la page (oh29, 200 éléments).
+  let coverMemo: { doc: unknown; page: string; version: number; value: "shown" | "hidden" | null } | null = null;
+  const sourceCoverState = (): "shown" | "hidden" | null => {
+    if ((state().selection?.length ?? 0) === 0) return null; // la barre d'objet n'existe que pour une sélection
+    // L'état publié (`state()`) et non `engine.state()`, qui recalcule tout l'état du moteur (bornes de la sélection
+    // comprises) : appelé à chaque pas d'un glisser, il coûtait ~13 ms par pas sur 200 éléments (oh29, OJ7).
+    const s = state();
+    const doc = ws.active().board.doc;
+    if (coverMemo !== null && coverMemo.doc === doc && coverMemo.page === s.page && coverMemo.version === s.version) return coverMemo.value;
+    const c = cachesDeLecture(doc, s.page);
+    const value = c === null ? null : c.visible ? "shown" : "hidden";
+    coverMemo = { doc, page: s.page, version: s.version, value };
+    return value;
+  };
+  const recognizeText = (): void => void lancerLecture(reco, state().selectionImage ?? null, () => ws.active(), pageALire);
+  // OI77 (D6 à D11, D15) : lecture du texte d'une image ; `lireTexte` n'est chargé qu'au premier clic.
+  const reco = createReconnaissance({
+    lire: async (image, langue, o) => (await import("../reconnaissance/lire")).lireTexte(image, langue, o),
+    langue: () => optionSettings.textLanguage(),
+    // L'onglet est pris au lancement : changer ou fermer l'onglet pendant la lecture ne déplace pas la pose.
+    cible: () => {
+      const tab = ws.active();
+      return {
+        engine: tab.board.engine,
+        couleur: () => tab.board.engine.textStyle().color,
+        vivant: () => ws.tabs.list().some((t) => t.session === tab),
+        charger: (id) => chargerElement(tab, id),
+        cache: caches(tab),
+      };
+    },
+    say: (text) => showNotice(text),
+  });
+  // OI77 (D12) : la page montrée (jamais la sélection d'un autre onglet) est lue à l'ouverture d'un scan choisi « modifiable ».
+  props.bindScanReader?.(() => {
+    if (reco.etat().enCours) return false; // une autre lecture tourne : celle-ci ne partirait pas
+    void lancerLecture(reco, null, () => ws.active(), pageALire);
+    return true;
+  });
+  const [lecture, setLecture] = createSignal(reco.etat());
+  onCleanup(reco.onChange(() => setLecture(reco.etat())));
   const host: ToolbarHost = {
     setTool: (tool, preset) => {
       pick().setTool(tool, preset);
@@ -752,9 +1175,11 @@ export function App(props: AppProps): JSX.Element {
     textFormat: (a) => pick().textFormat(a),
     selection: (a) => {
       pick().selection(a);
-      if (a === "mirror" && state().mirroring === true) focusStage(props.stages);
+      if ((a === "mirror" && state().mirroring === true) || (a === "rotation-center" && state().centering === true)) focusStage(props.stages);
     },
     imagePanel: () => pick().imagePanel(),
+    recognizeText: () => recognizeText(),
+    toggleSourceCover: () => toggleSourceCover(),
     // Seulement si le contrôleur actif l'a : sinon le segment inactif rejoue l'action (repli de PointerSwitch).
     get pointer() {
       const p = pick().pointer;
@@ -778,6 +1203,8 @@ export function App(props: AppProps): JSX.Element {
   // saisie et hors annotation ; OG25 (déc. 27) : Ctrl+Maj+H coupe ou rallume la gomme automatique à la paume, avec un
   // avis. Écoutés ici, jamais par le moteur.
   onMount(() => onCleanup(watchStageFocus(props.stages)));
+  // OJ7-R4 : un toucher sur un bouton juste après un trait n'est plus perdu (repli quand le navigateur ne donne pas le clic).
+  onMount(() => onCleanup(installTouchTap(props.stages.ownerDocument)));
   onMount(() => {
     measureTime();
     const win = props.stages.ownerDocument.defaultView;
@@ -814,6 +1241,35 @@ export function App(props: AppProps): JSX.Element {
         if (!e.repeat) host.runAction("calculator");
         return;
       }
+      // OH13 (#20, #21) : Alt+R, Alt+P, Alt+L ; Ctrl+Maj+R dans l'application seulement (`present.f5` = application).
+      const cov = annotating() ? null : coverKey(key, props.present?.f5 ?? false);
+      if (cov !== null) {
+        e.preventDefault();
+        if (!e.repeat) host.runAction(cov);
+        return;
+      }
+      // OH17 (O18) : Alt+Maj+P ouvre la Photo, cadre sur la vue entière (hors champ, hors annotation) ; ouverte, la range.
+      if (!annotating() && photoKey(key)) {
+        e.preventDefault();
+        if (!e.repeat) togglePhoto("key");
+        return;
+      }
+      // OJ61 (O19) : Alt+Maj+E lance l'enregistrement (barre montrée), puis l'arrête (hors champ, hors annotation).
+      if (!annotating() && recordKey(key)) {
+        e.preventDefault();
+        if (!e.repeat) openRecord("key");
+        return;
+      }
+      // OI77 (D11) : Alt+Maj+L lit l'image sélectionnée seule, sinon la page (hors champ, hors annotation).
+      const texte = annotating() ? null : textKey(key);
+      if (texte !== null) {
+        e.preventDefault();
+        if (!e.repeat) {
+          if (texte === "source-cover") toggleSourceCover();
+          else host.runAction("recognize-text");
+        }
+        return;
+      }
       const action = annotating() ? null : appShortcut(key);
       if (action === "palm-eraser") {
         e.preventDefault();
@@ -831,6 +1287,17 @@ export function App(props: AppProps): JSX.Element {
       if (action === "present") {
         e.preventDefault();
         if (!e.repeat) host.runAction("present");
+        return;
+      }
+      // OJ85 (déc. 9) : Ctrl+Maj+X efface la page ; Maj+E choisit la Gomme et passe de « partie » à « objet entier ».
+      if (action === "page-clear") {
+        e.preventDefault();
+        if (!e.repeat) host.runAction("page-clear");
+        return;
+      }
+      if (!annotating() && eraserModeKey(key)) {
+        e.preventDefault();
+        if (!e.repeat) host.runAction("eraser-switch");
         return;
       }
       if (props.backgrounds === undefined || action !== "backgrounds") return;
@@ -863,19 +1330,16 @@ export function App(props: AppProps): JSX.Element {
   const size = () => profile().interface.buttonSize;
   /** design-l4 (L4-3) : une barre de rôle `annotation` n'est jamais montrée au tableau, ni ancrée ni flottante. */
   const boardBars = createMemo(() => profile().toolbars.filter((b) => b.role !== ANNOTATION_ROLE));
-  const docked = createMemo(() => boardBars().filter((b) => b.dock !== "floating"));
-  const floating = createMemo(() => boardBars().filter((b) => b.dock === "floating"));
   const firstToolsBar = createMemo(() => profile().toolbars.find((x) => x.role === "tools"));
   /** C11a (P20), design-l4 (L4-2) : en annotation, la seule barre montrée est `annotationBarOf` (barre d'annotation, sinon
    *  première barre `tools`, flottante posée en haut) : la même que `main.ts` mesure pour la bande de la coque. */
   const annotationBar = createMemo((): Bar | null => annotationBarOf(profile()));
   const shownDocked = createMemo((): readonly Bar[] => {
-    if (presenting()) return [];
-    if (!annotating()) return docked();
+    if (presenting() || !annotating()) return [];
     const b = annotationBar();
     return b === null ? [] : [b];
   });
-  const shownFloating = createMemo((): readonly Bar[] => (annotating() || presenting() ? [] : floating()));
+  const shownFloating = createMemo((): readonly Bar[] => (annotating() || presenting() ? [] : boardBars()));
   const grid = createMemo(() => layoutFor(shownDocked()));
 
   /** Vue de la barre (C3) ; C11a : en annotation, celle de `annotate`, avec l'état de l'annotation. */
@@ -884,7 +1348,7 @@ export function App(props: AppProps): JSX.Element {
     const a = annState();
     const base: ToolbarView = a.active
       ? (remoteView() ?? { ...state(), canPaste: false })
-      : { ...state(), canPaste: ws.canPaste(), sidebarOpen: sidebarOpen(), inkFade: state().itemStyle?.inkFade ?? "off", presenting: presenting() };
+      : { ...state(), canPaste: ws.canPaste(), sidebarOpen: sidebarOpen(), inkFade: state().itemStyle?.inkFade ?? "off", presenting: presenting(), covers: covers.flags(board(), state()) };
     return ann === undefined
       ? base
       : {
@@ -894,9 +1358,11 @@ export function App(props: AppProps): JSX.Element {
   };
 
   /** OG41 : vue de la barre d'objet ; sans cadre pendant « Modifier les points » (OG33 : Suppr y retire des points, pas l'objet). */
-  const objectView = () => ({ ...view(), selectionBounds: state().lineEditing != null ? null : state().selectionBounds });
+  const objectView = () => ({ ...view(), selectionBounds: state().lineEditing != null ? null : state().selectionBounds, sourceCover: sourceCoverState() });
   /** OG41 (D20) : rectangles fenêtre des barres flottantes hors des îlots (média, objet 3D), lus à l'appel. */
   const popoverRects = (): readonly Rect[] => visibleRects(props.stages.ownerDocument, POPOVER_OBSTACLES);
+  /** OH13 (#25, #37) : en Présenter, la bande basse et la petite barre, à éviter par les commandes de la couche des caches. */
+  const presentObstacles = (): readonly Rect[] => visibleRects(props.stages.ownerDocument, "[data-present-band], [data-present-bar]");
 
   /** C1 (P18), design-l4 (L4-4) : préréglages dans la barre montrée en annotation, dans la première barre `tools` au tableau. */
   const presetsBarId = createMemo(() => (annotating() ? annotationBar()?.id : firstToolsBar()?.id));
@@ -943,7 +1409,8 @@ export function App(props: AppProps): JSX.Element {
     rows: () => {
       tick();
       state();
-      return layerRows(ws.active().board.doc, state().page);
+      // OH49 (GC3) : un solide porte son nom dans la liste.
+      return layerRows(ws.active().board.doc, state().page, (id) => ws.active().board.solidOf(id));
     },
     selected: () => state().selection ?? [],
     select: (ids) => ws.active().board.engine.select(ids),
@@ -986,6 +1453,14 @@ export function App(props: AppProps): JSX.Element {
     Object.hasOwn(BY_ROLE, bar.role) ? BY_ROLE[bar.role]!(bar, collapsed, expand) : toolbarOf(bar, collapsed);
   /** design-l2 : ce qui change la largeur d'un îlot centré (pages) ou sa rangée contextuelle (outil) : remesure. */
   /** T16 (design-l4) : haut des panneaux passagers (`--rb-pop-top` de rb.css), sous l'îlot d'outils descendu. */
+  const [epoch, setEpoch] = createSignal(0);
+  /** OI61 (D6, D18) : remet à leur place de départ les barres du profil montré et le panneau d'options ; l'appareil seul, jamais le profil. */
+  const resetBars = (): void => {
+    const pid = profile().id;
+    for (const b of profile().toolbars) optionSettings.setIsland(pid, b.id, NO_ISLAND);
+    optionSettings.setIsland(pid, "options", NO_ISLAND);
+    setEpoch((e) => e + 1);
+  };
   const [popTop, setPopTop] = createSignal(88);
   const islandWatch = createMemo(() => `${state().pageCount}|${state().tool}|${state().pageLayout}`);
 
@@ -1015,6 +1490,9 @@ export function App(props: AppProps): JSX.Element {
         }
         status={<p id="etat" role="status">{state().error ?? ""}</p>}
         profileId={() => profile().id}
+        epoch={epoch}
+        active={() => state().tool}
+        onDone={() => focusStage(props.stages)}
         {...(props.device !== undefined ? { store: props.device } : {})}
         size={size}
         sheetOpen={() => panel() === "editor"}
@@ -1022,26 +1500,35 @@ export function App(props: AppProps): JSX.Element {
         extra={(sideStart, above, islands) => (
           <>
           <OptionsPanel
+            foldRef={(fold) => (foldOptions = fold)}
             engine={() => board().engine}
             state={state}
             element={(id) => ws.active().board.doc.element(id)}
             presets={() => profile().presets}
             size={size}
             profileId={() => profile().id}
+            epoch={epoch}
             settings={optionSettings}
             annotating={annotating}
             sideStart={sideStart}
             above={above}
+            islands={islands}
+            onDone={() => focusStage(props.stages)}
             hidden={() => panel() !== null}
             openLink={(url) => props.shell.openLink?.(url)}
             openImage={openImage}
             media={() => <Show when={selectedMedia()}>{(m) => <MediaBar media={m().media} controls={mediaControls} />}</Show>}
+            isSolid={() => selectedSolid() !== null}
+            zoneGrid={(t) => board().applyZoneTemplate(t)}
+            gridScale={() => gridScaleOf(board().doc.page(state().page))}
+            solid={() => <Show when={selectedSolid()}>{(s) => <SolidBar spec={s().spec} controls={solidControls} tabs={solidTabs} setTabs={setSolidTabs} piece={pieceChoice} />}</Show>}
             model3d={() => (
-              <Show when={selectedModel3d()}>
+              <Show when={selectedSolid() === null ? selectedModel3d() : null}>
                 {(m) => <Model3dBar name={ws.active().board.doc.asset(m().model3d.asset)?.name ?? "Modèle 3D"} controls={model3dControls} />}
               </Show>
             )}
           />
+          <LectureTexte etat={lecture} annuler={() => reco.annuler()} />
           {/* OG41 (DA3) : barre d'objet par portail dans .rb-stages, collée à la sélection ; obstacles : les îlots et les barres de média. */}
           <ObjectBar
             view={objectView}
@@ -1055,6 +1542,28 @@ export function App(props: AppProps): JSX.Element {
           <MathSymbolsRow editor={() => board().textEditor} engine={() => board().engine} mount={props.stages} obstacles={() => [...islands(), ...popoverRects()]} />
           {/* OH45 (DA-1) : couche des instruments et barre de l'instrument choisi, dans .rb-stages, au-dessus de #stage ; aucune en annotation. */}
           <Show when={!annotating()}>
+            {/* OH13 (#15, DA-5) : rideau, projecteur et loupe, sous les instruments (montés après) et la barre de l'élément. */}
+            <CoverLayer
+              engine={() => board().engine}
+              doc={() => board().doc}
+              stage={() => board().stage}
+              mount={props.stages}
+              store={() => covers.of(board())}
+              presenting={presenting}
+              obstacles={() => [...islands(), ...popoverRects(), ...(presenting() ? presentObstacles() : [])]}
+            />
+            {/* OH17 (O18) : Photo d'une zone, au-dessus des caches ; rien n'est écrit avant un choix. */}
+            <Show when={photoHow()} keyed>
+              {(how) => (
+                <PhotoLayer
+                  how={how}
+                  stage={() => board().stage}
+                  mount={props.stages}
+                  take={photoTake}
+                  close={closePhoto}
+                />
+              )}
+            </Show>
             <InstrumentLayer
               engine={() => board().engine}
               doc={() => board().doc}
@@ -1064,6 +1573,7 @@ export function App(props: AppProps): JSX.Element {
               penInContact={() => board().sampler.penInContact()}
               notify={(text) => showToast({ text })}
             />
+            <AngleLayer engine={() => board().engine} stage={() => board().stage} mount={props.stages} />
             <InstrumentBar
               engine={() => board().engine}
               doc={() => board().doc}
@@ -1089,15 +1599,41 @@ export function App(props: AppProps): JSX.Element {
             )}
           </Show>
           {/* OH46 (M3, DA-5) : calculatrice, calque de .rb-stages ; pose un texte ordinaire sur la page ; aucune en annotation. */}
-          <Show when={!annotating() && calcOpen() && props.calculator !== undefined}>
-            <CalculatorLayer
-              calculator={props.calculator!}
+          <Show when={!annotating() && props.calculator !== undefined}>
+            <For each={calcs()}>
+              {(c) => (
+                <CalculatorLayer
+                  calculator={props.calculator!}
+                  mount={props.stages}
+                  start={c.at}
+                  {...(calcRank(c) === undefined ? {} : { rank: calcRank(c)! })}
+                  arrange={arrangeFixed}
+                  moved={(p) => {
+                    c.at = p;
+                  }}
+                  placed={(p) => {
+                    c.at = p;
+                  }}
+                  place={(text, at) => placeCalculation(board(), text, at) !== null}
+                  close={(refocus) => {
+                    setCalcs((l) => l.filter((x) => x !== c));
+                    if (refocus) focusStage(props.stages);
+                  }}
+                />
+              )}
+            </For>
+          </Show>
+          {/* OK16 (M15) : panneau « Courbes », calque de .rb-stages ; trace dans le repère de la page montrée. */}
+          <Show when={!annotating() && curvesOpen() && props.calculator !== undefined}>
+            <CurveLayer
               mount={props.stages}
-              start={calcPlaces.get(board()) ?? null}
-              moved={(p) => calcPlaces.set(board(), p)}
-              place={(text, at) => placeCalculation(board(), text, at) !== null}
+              curves={pageCurves}
+              nextName={() => nextCurve(pageCurves()).name}
+              trace={(input, editing) => traceCurve(curveBoard(), props.calculator!, input, editing)}
+              hide={(c, hidden) => setCurveHidden(curveBoard(), c, hidden)}
+              remove={(c) => removeCurve(curveBoard(), c)}
               close={(refocus) => {
-                setCalcOpen(false);
+                setCurvesOpen(false);
                 if (refocus) focusStage(props.stages);
               }}
             />
@@ -1107,31 +1643,38 @@ export function App(props: AppProps): JSX.Element {
           <Show when={annotating() ? undefined : board()} keyed>
             {(b) => (
               <>
-                <Show when={chanceOpen().has("dice")}>
-                  <DiceWindow
-                    mount={props.stages}
-                    session={chanceOf(b)}
-                    random={random}
-                    reducedMotion={reducedMotion}
-                    place={(text) => placeText({ engine: b.engine, stage: b.stage, measure: b.measure }, text)}
-                    close={(r) => closeChance("dice", r)}
-                  />
-                </Show>
-                <Show when={chanceOpen().has("draw")}>
-                  <DrawWindow
-                    mount={props.stages}
-                    session={chanceOf(b)}
-                    random={random}
-                    reducedMotion={reducedMotion}
-                    lists={() => {
-                      state(); // relu à chaque changement du moteur (écriture, annulation)
-                      return b.doc.nameLists();
-                    }}
-                    write={(lists) => b.engine.run({ type: "SetNameLists", lists }) !== null}
-                    confirm={(m) => props.shell.confirm(m)}
-                    close={(r) => closeChance("draw", r)}
-                  />
-                </Show>
+                <For each={chanceWins()}>
+                  {(w) =>
+                    w.kind === "dice" ? (
+                      <DiceWindow
+                        mount={props.stages}
+                        {...(chanceRank(w) === undefined ? {} : { rank: chanceRank(w)! })}
+                        arrange={arrangeFixed}
+                        session={chanceOf(w, b)}
+                        random={random}
+                        reducedMotion={reducedMotion}
+                        place={(text) => placeText({ engine: b.engine, stage: b.stage, measure: b.measure }, text)}
+                        close={(r) => closeChance(w, r)}
+                      />
+                    ) : (
+                      <DrawWindow
+                        mount={props.stages}
+                        {...(chanceRank(w) === undefined ? {} : { rank: chanceRank(w)! })}
+                        arrange={arrangeFixed}
+                        session={chanceOf(w, b)}
+                        random={random}
+                        reducedMotion={reducedMotion}
+                        lists={() => {
+                          state(); // relu à chaque changement du moteur (écriture, annulation)
+                          return b.doc.nameLists();
+                        }}
+                        write={(lists) => b.engine.run({ type: "SetNameLists", lists }) !== null}
+                        confirm={(m) => props.shell.confirm(m)}
+                        close={(r) => closeChance(w, r)}
+                      />
+                    )
+                  }
+                </For>
               </>
             )}
           </Show>
@@ -1140,6 +1683,25 @@ export function App(props: AppProps): JSX.Element {
         onTopFree={setPopTop}
       />
       <Toasts />
+      {/* OJ61 (O19) : barre rouge de l'enregistrement, posée dans .rb-stages ; hors du bloc de l'annotation, pour qu'un
+          passage en annotation n'arrête pas une vidéo en cours. */}
+      <Show when={props.record !== undefined ? recordHow() : null} keyed>
+        {(how) => (
+          <RecordBar
+            mount={props.stages}
+            auto={how === "key"}
+            sound={recordSound}
+            setSound={setRecordSound}
+            start={(sound) => startRecording(props.record!.env, { sound })}
+            save={(video) => props.record!.files.save(recordName(new Date()), video)}
+            say={(text) => showToast({ text })}
+            close={closeRecord}
+            leave={() => focusStage(props.stages)}
+            bind={(toggle) => (recordToggle = toggle)}
+            guard={(pending) => props.shell.guardClose(pending, RECORD_SAID.closeWarning)}
+          />
+        )}
+      </Show>
       <Show when={panel() === "class-tools"}>
         <ClassToolsSheet
           view={view}
@@ -1147,6 +1709,7 @@ export function App(props: AppProps): JSX.Element {
           anchor={classToolsButton}
           initialTab={classTab()}
           onTab={setClassTab}
+          hidden={hiddenTools}
           close={(refocus) => {
             const a = classToolsButton();
             setPanel(null);
@@ -1159,8 +1722,23 @@ export function App(props: AppProps): JSX.Element {
       </Show>
       {/* OH14 (DA-6) : fenêtre du temps, après la petite barre (Tab y entre en présentation) ; cachée en annotation, le temps continue. */}
       <div ref={timeHost} class="rb-time-host" data-time-host>
-        <Show when={timeTab() !== null && !annotating()}>
-          <TimeWindow session={time} stages={props.stages} rect={timeShown} limits={timeLimits} home={timeHome} place={(r) => setTimeRect(r)} />
+        <Show when={!annotating()}>
+          <For each={timeWins()}>
+            {(w) => (
+              <TimeWindow
+                id={w.id}
+                label={w.slot === 0 ? TIME_LABEL : `${TIME_LABEL} ${w.slot + 1}`}
+                {...(timeWins().length > 1 || w.slot !== 0 ? { rank: w.slot + 1 } : {})}
+                session={w.session}
+                stages={props.stages}
+                rect={() => timeShown(w)}
+                limits={timeLimits}
+                home={() => timeStart(w)}
+                place={(r) => time.place(w.id, r)}
+                close={() => time.close(w.id)}
+              />
+            )}
+          </For>
         </Show>
       </div>
       <Show when={panel() === "settings"}>
@@ -1176,6 +1754,8 @@ export function App(props: AppProps): JSX.Element {
             confirm={(m) => props.shell.confirm(m)}
             {...(props.device !== undefined && props.active.capabilities().desktopAnnotation ? { device: props.device } : {})}
             palmEraser={optionSettings}
+            {...(props.touchLog === undefined ? {} : { touchLog: props.touchLog })}
+            onResetBars={resetBars}
           />
         </div>
       </Show>
@@ -1278,6 +1858,52 @@ export function App(props: AppProps): JSX.Element {
           </div>
         )}
       </Show>
+      <Show when={panel() === "code"}>
+        <CodeBlockEditor
+          initial={codeTarget()?.block ?? null}
+          trusted={codeTarget()?.trusted ?? true}
+          blocHostUrl={blocHostUrlFor(globalThis)}
+          onPlace={(b) => {
+            setPanel(null);
+            void ws.placeCodeBlock(b);
+          }}
+          onSave={(b, trust) => {
+            const target = codeTarget();
+            setPanel(null);
+            setCodeTarget(null);
+            if (target !== null) void ws.saveCodeBlock(target.id, b, trust);
+          }}
+          onCancel={() => {
+            setPanel(null);
+            setCodeTarget(null);
+          }}
+        />
+      </Show>
+      <Show when={panel() === "activity"}>
+        <ActivityEditor
+          initial={activityTarget()?.activity ?? null}
+          blocHostUrl={blocHostUrlFor(globalThis)}
+          blockOf={(a) => {
+            const m = modelOf(a.modele);
+            const code = m === null ? undefined : modelCodes.get(m.id);
+            return code === undefined ? null : activityBlock(a, code);
+          }}
+          place={(a) => {
+            setPanel(null);
+            void ws.placeActivity(a, null, clearOptions());
+          }}
+          save={(a) => {
+            const target = activityTarget();
+            setPanel(null);
+            if (target !== null) void ws.saveActivity(target.id, a);
+          }}
+          close={() => setPanel(null)}
+          {...(ws.copyActivityAsCode === undefined ? {} : { copyAsCode: (a: Activity) => void ws.copyActivityAsCode?.(a, activityTarget()?.id ?? null)?.then((ok) => { if (ok) setPanel(null); }) })}
+        />
+      </Show>
+      <Show when={panel() === "web"}>
+        <WebPageSheet place={(text) => ws.addWebPage(text)} close={() => setPanel(null)} />
+      </Show>
       <Show when={panel() === "backgrounds" ? props.backgrounds : undefined}>
         {(ui) => <BackgroundsWindow ui={ui()} host={ws} close={() => setPanel(null)} />}
       </Show>
@@ -1291,6 +1917,15 @@ export function App(props: AppProps): JSX.Element {
               capture={(what) => ws.captureResource(what)}
               place={async (entry, at) => {
                 try {
+                  if (entry.root === "ready") {
+                    // activité prête : lecture seule, posée en copie (jamais la racine modifiée) ; `at` client → monde
+                    const d = decodeActivity(new TextDecoder().decode(await lib().library.read(entry)));
+                    if (d === null || d.etat !== "connue") throw new Error("activité illisible");
+                    const board = ws.active().board;
+                    const [x, y] = anchorOf(board.stage.getBoundingClientRect(), board.engine.camera(), at);
+                    await ws.placeActivity(d.activity, at === null ? null : { x, y }, at === null ? clearOptions() : 0);
+                    return;
+                  }
                   await ws.insertResource(await lib().library.read(entry), entry.name, at);
                 } catch (e) {
                   await ws.say(`${entry.name} : ${e instanceof Error ? e.message : String(e)}`);
@@ -1299,6 +1934,7 @@ export function App(props: AppProps): JSX.Element {
               confirm={(m) => ws.ask(m)}
               say={(m) => ws.say(m)}
               close={() => setPanel(null)}
+              createActivity={() => openActivity(null)}
             />
           </div>
         )}

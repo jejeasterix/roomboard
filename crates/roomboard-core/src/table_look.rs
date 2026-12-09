@@ -127,7 +127,7 @@ pub(crate) fn read_accept(o: Option<Out>) -> Option<Vec<String>> {
         .collect()
 }
 
-/// Valeur admise (contrôle avant la recherche du tableau, comme le faux cœur).
+/// Valeur admise (contrôle avant la recherche du tableau).
 fn check(look: &CellLook) -> Result<(), CommandError> {
     let ok = match look {
         CellLook::Ha(v) => v.as_deref().is_none_or(|x| x == "left" || HA.contains(&x)),

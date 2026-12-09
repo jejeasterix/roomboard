@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ICON_VIEWBOX } from "./icons";
-import { createTraceHud, FINISH_LABEL, REMOVE_LABEL, TRACE_BUTTON_PX, type TraceHudState } from "./trace-hud";
+import { BUBBLE_GAP_TOUCH_PX, createTraceHud, FINISH_LABEL, REMOVE_LABEL, TRACE_BUTTON_PX, type TraceHudState } from "./trace-hud";
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -76,5 +76,34 @@ describe("HUD du Tracé (OG71, D24)", () => {
     expect(label().textContent).toBe("Aire : 6 cases · Périmètre : 12 cases");
     hud.show(STATE);
     expect(label().getAttribute("aria-live")).toBe("off");
+  });
+});
+
+describe("OH47 bulle d'angle (#15)", () => {
+  const big = (): void => {
+    Object.defineProperty(document.body, "clientWidth", { value: 1000, configurable: true });
+    Object.defineProperty(document.body, "clientHeight", { value: 800, configurable: true });
+  };
+  it("OH47 bulle : texte « 30° » de classe rb-instrument-bubble, centrée au-dessus du point à l'écart donné ; boutons et étiquette cachés", () => {
+    big();
+    const hud = createTraceHud(document.body, events());
+    hud.show({ at: null, canFinish: false, canRemove: false, label: null, bubble: { text: "30°", at: [200, 300], gap: BUBBLE_GAP_TOUCH_PX } });
+    const svg = hud.element.querySelector<SVGSVGElement>("[data-trace-bubble]")!;
+    expect(svg.style.display).not.toBe("none");
+    const t = svg.querySelector("text")!;
+    expect(t.getAttribute("class")).toBe("rb-instrument-bubble");
+    expect(t.textContent).toBe("30°");
+    // Largeur 3 × 8 + 8 = 32, hauteur 16 : centre en (200, 300 − 48).
+    expect(svg.style.left).toBe("184px");
+    expect(svg.style.top).toBe("244px");
+    expect(hud.element.querySelector<HTMLElement>(".rb-trace-actions")!.hidden).toBe(true);
+    expect(hud.element.querySelector<HTMLElement>("[data-trace-label]")!.hidden).toBe(true);
+  });
+  it("OH47 bulle : absente ou null : cachée ; un état du Tracé sans bulle la cache", () => {
+    big();
+    const hud = createTraceHud(document.body, events());
+    hud.show({ at: null, canFinish: false, canRemove: false, label: null, bubble: { text: "45°", at: [200, 300], gap: 16 } });
+    hud.show(STATE);
+    expect(hud.element.querySelector<SVGSVGElement>("[data-trace-bubble]")!.style.display).toBe("none");
   });
 });

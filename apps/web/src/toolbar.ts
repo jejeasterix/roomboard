@@ -1,4 +1,5 @@
 import type { ToolChoice } from "./engine/input/gesture";
+import { noteColorById, type NoteColorId } from "./core/shape-label";
 import { MAX_JSON_DEPTH, valueTooDeep } from "./json-depth";
 
 /** Identifiant d'outil : chaîne ouverte, connue par `TOOL_TABLE` (usage § 8 point 3), jamais une union figée. */
@@ -87,6 +88,9 @@ export interface Profile {
   readonly label: string;
   /** Profil livré dont celui-ci dérive, écrit par « Enregistrer comme nouveau » (C1, P3). */
   readonly basedOn?: string;
+  /** OI76 : version du catalogue des profils livrés (`PROFILE_CATALOG`) quand le profil a été écrit ; absente : 0.1.0 ou
+   *  avant. Sert à `upgradeProfile` (`profile-upgrade.ts`) : seuls les boutons livrés depuis reviennent. */
+  readonly catalog?: number;
   readonly interface: { readonly buttonSize: ButtonSize; readonly rest: Rest };
   readonly toolbars: readonly Toolbar[];
   readonly presets: Readonly<Record<ToolId, readonly Preset[]>>;
@@ -116,6 +120,22 @@ export const TOOL_TABLE: Readonly<Record<ToolId, ToolEntry>> = Object.freeze({
   laser: { label: "Pointeur laser", choice: "laser" },
   // OG73 (D32) : Point du Repère, dans la rangée « Lignes », sans touche seule (H2-6).
   point: { label: "Point", choice: "point" },
+  // OH47 (#10) : Polygone (chapitre 6, lot B), onglet « Maths » de la boîte ; touche F.
+  polygon: { label: "Polygone", choice: "polygon" },
+  // OH16 : la Note (post-it), dans les outils de classe, juste avant le Cadre ; Maj+N.
+  "sticky-note": { label: "Note", choice: "sticky-note" },
+  // OI68 (D18) : le Cadre (diapositive), dans les outils de classe ; touche W.
+  frame: { label: "Cadre", choice: "frame" },
+  // OH48 (#1) : outils de maths du lot C (chapitre 6), onglet « Maths » de la boîte ; X choisit la Table de multiplication.
+  "times-table": { label: "Table de multiplication", choice: "times-table" },
+  "number-line": { label: "Droite graduée", choice: "number-line" },
+  fractions: { label: "Fractions", choice: "fractions" },
+  "base-ten": { label: "Blocs de base dix", choice: "base-ten" },
+  money: { label: "Monnaie", choice: "money" },
+  // OH49 (#1) : Solides (chapitre 6, lot D), onglet « Maths » de la boîte, après Monnaie.
+  solids: { label: "Solides", choice: "solids" },
+  // OK25 (D13) : Zone quadrillée (grille limitée à un rectangle), onglet « Maths », après la Courbe.
+  "grid-zone": { label: "Zone quadrillée", choice: "grid-zone" },
   // OH46 M4 (H15) : Formule, onglet « Maths » de la boîte ou barre par l'éditeur de profil (tableau seul), sans lettre.
   formula: { label: "Formule", choice: "formula" },
 });
@@ -133,6 +153,9 @@ export const ACTION_TABLE: Readonly<Record<ActionId, { readonly label: string }>
   "page-duplicate": { label: "Dupliquer la page" },
   "edit-original": { label: "Modifier dans l'application d'origine" },
   "export-pdf": { label: "Exporter en PDF…" },
+  "export-pdf-pages": { label: "Exporter en PDF (pages entières)" },
+  // OI77 (D11) : lit l'image sélectionnée seule, sinon la page montrée.
+  "recognize-text": { label: "Reconnaître le texte" },
   "export-iwb": { label: "Enregistrer une copie au format .iwb…" },
   "export-ubz": { label: "Enregistrer une copie au format .ubz…" },
   "fit-page": { label: "Ajuster la page" },
@@ -144,6 +167,8 @@ export const ACTION_TABLE: Readonly<Record<ActionId, { readonly label: string }>
   settings: { label: "Réglages" },
   help: { label: "Aide" },
   "page-clear": { label: "Effacer la page" },
+  // OI61 (D6) : remet toutes les barres du profil montré et le panneau d'options à leur place de départ ; n'écrit pas le profil.
+  "bars-reset": { label: "Remettre les barres à leur place" },
   profiles: { label: "Profil" },
   grid: { label: "Grille" },
   // OG69 (G4) : bouton Grille de l'îlot de page ; l'appui long ouvre « Grille » (le Créateur).
@@ -177,6 +202,13 @@ export const ACTION_TABLE: Readonly<Record<ActionId, { readonly label: string }>
   compass: { label: "Compas" },
   // OH46 (#21) : calculatrice, onglet « Maths » de la boîte ou barre par l'éditeur de profil (tableau seul).
   calculator: { label: "Calculatrice" },
+  // OH47 (#30) : Géoplan, onglet « Maths » de la boîte ou barre par l'éditeur de profil (tableau seul).
+  geoboard: { label: "Géoplan" },
+  // OK16 (M15) : courbes de fonctions dans le repère, onglet « Maths » de la boîte ou barre par l'éditeur de profil.
+  curve: { label: "Courbe" },
+  // OI69 : poser une page web (feuille) ou un bloc de code (éditeur, T8), boîte « Outils de classe ».
+  "web-page": { label: "Page web" },
+  "code-block": { label: "Bloc de code" },
   // OH14 (#3) : le temps, une seule fenêtre à trois onglets (boîte « Outils de classe », onglet « Classe »).
   timer: { label: "Minuteur" },
   stopwatch: { label: "Chronomètre" },
@@ -184,6 +216,14 @@ export const ACTION_TABLE: Readonly<Record<ActionId, { readonly label: string }>
   // OH15 : le hasard (chapitre 5, lot D), onglet « Classe » de la boîte.
   dice: { label: "Dés" },
   "name-draw": { label: "Tirage au sort" },
+  // OH13 (#31) : rideau, projecteur, loupe (boîte « Outils de classe », onglet Classe).
+  curtain: { label: "Rideau" },
+  spotlight: { label: "Projecteur" },
+  magnifier: { label: "Loupe" },
+  // OH17 (O18) : Photo d'une zone, onglet Classe de la boîte.
+  photo: { label: "Photo" },
+  // OJ61 (O19) : Enregistrer le tableau en vidéo, onglet Classe de la boîte.
+  record: { label: "Enregistrer" },
 });
 
 /** Boutons de structure du tableau (C10a, DAC4 ; C10b, F15), dans l'ordre de la rangée contextuelle. */
@@ -202,13 +242,14 @@ export const TABLE_ACTIONS: readonly ActionId[] = Object.freeze([
 
 /** Pastille de remplissage d'une cellule (T12, HC10-5) ; `color` null : retire le remplissage. */
 export interface TableFill { readonly id: string; readonly label: string; readonly color: string | null }
-/** Aucune, puis cinq teintes claires (le texte noir reste lisible). */
+const noteFill = (id: NoteColorId): string => noteColorById(id)!.fill;
+/** Aucune, puis cinq teintes claires (le texte noir reste lisible) ; quatre sont les fonds de `NOTE_COLORS`. */
 export const TABLE_FILLS: readonly TableFill[] = Object.freeze([
   { id: "aucun", label: "Aucun", color: null },
-  { id: "jaune", label: "Jaune", color: "#fef08a" },
-  { id: "vert", label: "Vert", color: "#bbf7d0" },
-  { id: "bleu", label: "Bleu", color: "#bfdbfe" },
-  { id: "rose", label: "Rose", color: "#fecdd3" },
+  { id: "jaune", label: "Jaune", color: noteFill("jaune") },
+  { id: "vert", label: "Vert", color: noteFill("vert") },
+  { id: "bleu", label: "Bleu", color: noteFill("bleu") },
+  { id: "rose", label: "Rose", color: noteFill("rose") },
   { id: "gris", label: "Gris", color: "#e5e7eb" },
 ]);
 
@@ -276,7 +317,7 @@ interface Ctx {
   readonly seen: Set<string>;
 }
 
-const PROFILE_KEYS = ["format", "schema", "minor", "id", "label", "basedOn", "interface", "toolbars", "presets", "behavior"];
+const PROFILE_KEYS = ["format", "schema", "minor", "id", "label", "basedOn", "catalog", "interface", "toolbars", "presets", "behavior"];
 const INTERFACE_KEYS = ["buttonSize"];
 const BEHAVIOR_KEYS = ["startMode", "pageMode"];
 /** Noms de cases fixes de la grille (`ui/layout.ts`, `layoutFor`) : un identifiant de barre ne peut pas les prendre. */
@@ -597,6 +638,8 @@ export function parseProfile(json: unknown): ParsedProfile {
   const label = nonEmptyField(json, "label", "profil", ctx);
   const basedOn = json.basedOn;
   if (basedOn !== undefined && !isNonEmpty(basedOn)) ctx.errors.push("profil.basedOn : chaîne non vide attendue");
+  const catalog = isVersion(json.catalog, 0) ? json.catalog : undefined;
+  if (json.catalog !== undefined && catalog === undefined) ctx.warnings.push(`profil.catalog : ${show(json.catalog)} ignoré, entier ≥ 0 attendu`);
   const iface = parseInterface(json.interface, ctx);
   const toolbars = ensureProfilesAccess(
     list(json, "toolbars", "profil", ctx)
@@ -615,6 +658,7 @@ export function parseProfile(json: unknown): ParsedProfile {
       id,
       label,
       ...(isNonEmpty(basedOn) ? { basedOn } : {}),
+      ...(catalog !== undefined ? { catalog } : {}),
       interface: iface,
       toolbars,
       presets,
@@ -700,6 +744,7 @@ export function serializeProfile(p: Profile): Record<string, unknown> {
     id: p.id,
     label: p.label,
     ...(p.basedOn !== undefined ? { basedOn: p.basedOn } : {}),
+    ...(p.catalog !== undefined ? { catalog: p.catalog } : {}),
     interface: { ...p.interface.rest, buttonSize: p.interface.buttonSize },
     toolbars: p.toolbars.map((b) => ({
       ...b.rest,
@@ -758,7 +803,7 @@ const ANNOTATION_ACTION: ActionId = "desktop-annotation";
 const ANNOTATION_POINTER_ACTION: ActionId = "annotation-pointer";
 const ANNOTATION_SCREEN_ACTION: ActionId = "annotation-screen";
 /** C11a (P20) : actions rejouées dans `annotate` (outils, préréglages, pot et format y vont par leurs méthodes de l'hôte). */
-export const ANNOTATION_REMOTE_ACTIONS: ReadonlySet<ActionId> = new Set(["undo", "redo"]);
+export const ANNOTATION_REMOTE_ACTIONS: ReadonlySet<ActionId> = new Set(["undo", "redo", "eraser-part", "eraser-whole", "page-clear"]); // OJ85 (déc. 4, 8) : rangée Gomme et Effacer la page
 /** C11b (P5, P16, P29) : figer le bureau, envoyer au tableau, envoyer dans un nouvel onglet ; masquées en mode tableau. */
 const ANNOTATION_FREEZE_ACTION: ActionId = "annotation-freeze";
 const ANNOTATION_SEND_ACTION: ActionId = "annotation-send";

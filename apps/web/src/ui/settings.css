@@ -25,3 +25,29 @@
 .rb-settings #echelons-notes { margin: 0; color: var(--rf-danger-text); }
 .rb-settings #echelons-notes[hidden] { display: none; }
 @media (prefers-reduced-motion: reduce) { .rb-set-knob, .rb-set-knob::after { transition: none; } }
+
+/* OI77 (D10) : liste de la langue du texte ; cible tactile de 48 px (le « select » est un faux natif, comme celui de ImagePanel). */
+.rb-set-select { display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; }
+.rb-set-selectbox { position: relative; display: flex; align-items: center; }
+.rb-set-select select { inline-size: 100%; block-size: 48px; box-sizing: border-box; padding: 0 36px 0 12px; border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-lg); background: var(--rf-white); font: inherit; color: var(--rf-navy-500); appearance: none; -webkit-appearance: none; cursor: pointer; }
+.rb-set-selectbox > .rb-icon { position: absolute; inset-inline-end: 8px; pointer-events: none; }
+
+/* OJ41 (T14 d'OI69) : liste des sites autorisés ; chaque cible tactile fait au moins 48 px (`--rb-btn-m`), Tab puis Entrée. */
+.rb-set-sites { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.rb-set-site { display: flex; align-items: center; gap: var(--rf-space-sm); min-block-size: var(--rb-btn-m); padding: 0 8px; }
+.rb-set-site-name { flex: 1 1 auto; min-inline-size: 0; overflow-wrap: anywhere; color: var(--rf-navy-700); }
+.rb-set-add { display: flex; align-items: center; gap: var(--rf-space-sm); padding: 6px 8px; }
+.rb-set-input { flex: 1 1 auto; min-inline-size: 0; block-size: var(--rb-btn-m); box-sizing: border-box; padding: 0 12px; border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-lg); background: var(--rf-white); font: inherit; color: var(--rf-navy-500); }
+.rb-set-input:focus-visible, .rb-set-site-btn:focus-visible { outline: 2px solid var(--rf-violet-600); outline-offset: 1px; }
+.rb-set-site-btn { flex: none; inline-size: 120px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: flex-start; gap: 6px; min-block-size: var(--rb-btn-m); min-inline-size: var(--rb-btn-m); padding: 0 12px; border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-lg); background: var(--rf-white); color: var(--rf-navy-500); font: inherit; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+/* OJ85 (déc. 3) : « Vider le relevé », largeur de son texte, cible de 48 px. */
+.rb-set-site-btn.rb-set-wide { inline-size: fit-content; justify-self: start; margin: 4px 8px 0; }
+/* OJ85 (déc. 3) : relevé des touchers, sous-partie de « Stylet et doigt » (titre plus discret qu'une section). */
+.rb-set-sub { margin-block-start: var(--rf-space-sm); display: grid; }
+.rb-set-subh { margin: 0; padding: 0 8px; font-size: 14px; line-height: 20px; font-weight: 500; color: var(--rf-gray-800); }
+/* OJ85 (déc. 3) : lignes du relevé, du texte à lire (pas des cibles) : serrées, chiffres alignés. */
+.rb-set-touches { list-style: none; margin: 4px 0 0; padding: 0 8px; display: grid; gap: 4px; font-variant-numeric: tabular-nums; color: var(--rf-navy-700); line-height: 22px; }
+.rb-set-site-btn:hover { background: var(--rf-gray-50); }
+.rb-set-site-btn:active { background: var(--rf-gray-300); }
+.rb-set-error { color: var(--rf-danger-text); }
+.rb-set-error[hidden] { display: none; }

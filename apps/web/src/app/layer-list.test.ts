@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { GridInput } from "../core/api";
-import { fakeCore } from "../core/fake-core";
+import { realCore } from "../test-support/real-core";
 import { TOOL_ICONS } from "../ui/icons";
+import { frameTemplateFor } from "../engine/frame-template";
+import { addFrame } from "../engine/frames";
 import { dropTarget, layerRows, stepTarget } from "./layer-list";
+import { defaultSolid } from "../engine/maths/solids";
 
 const STYLE = { color: "#000000", width: 4 };
 const GRID: GridInput = {
@@ -13,7 +16,7 @@ const GRID: GridInput = {
 };
 
 function scene() {
-  const doc = fakeCore.blank();
+  const doc = realCore.blank();
   const page = doc.pageIds()[0]!;
   const shape = (kind: "rect" | "ellipse", x: number): string =>
     doc.apply({ type: "AddShape", page, shape: kind, x0: x, y0: 0, x1: x + 50, y1: 50, style: STYLE, fill: null }).ids[0]!;
@@ -124,5 +127,41 @@ describe("layerRows — cases coloriées (OG73 T7)", () => {
     };
     const rows = layerRows(doc as never, "p");
     expect(rows.map((r) => r.label)).toContain("Zone remplie");
+  });
+});
+
+describe("OI68 calques : un cadre", () => {
+  it("OI68 un cadre s'appelle « Diapo 1 » ou son nom, icône frame", () => {
+    const { doc, page, shape } = scene();
+    const tpl = frameTemplateFor(realCore);
+    const a = addFrame(doc, tpl, page, "free", { x0: 0, y0: 0, x1: 300, y1: 200 }, { steps: 0 }).id;
+    const b = addFrame(doc, tpl, page, "free", { x0: 400, y0: 0, x1: 700, y1: 200 }, { steps: 0 }).id;
+    shape("rect", 10);
+    doc.apply({ type: "SetShapeLabel", id: b, label: "Fractions" });
+    const rows = layerRows(doc, page);
+    const rowOf = (id: string) => rows.find((r) => r.ids.includes(id))!;
+    expect(rowOf(a).label).toBe("Diapo 1");
+    expect(rowOf(b).label).toBe("Fractions");
+    expect(rowOf(a).icon).toBe("frame");
+    expect(rowOf(a).kind).toBe("frame");
+    expect(rows.find((r) => r.label === "Rectangle")).toBeDefined();
+  });
+});
+
+describe("OH49 liste des calques : un solide porte son nom (GC3)", () => {
+  it("OH49 un solide : « Cube », « Pavé »… ; un relief importé : « Modèle 3D » (inchangé)", () => {
+    const doc = realCore.blank();
+    const page = doc.pageIds()[0] ?? "";
+    const add = (c: string) =>
+      doc.apply({ type: "AddModel3d", page, asset: { id: c.repeat(64), name: "x.glb", mime: "model/gltf-binary", size: 3 }, format: "glb", files: [], w: 480, h: 480, yaw: 0, pitch: 0, snapshot: null, matrix: [1, 0, 0, 1, 0, 0] }).ids[0] ?? "";
+    const cube = add("a");
+    const box = add("b");
+    const other = add("c");
+    const specs = new Map([[cube, defaultSolid("cube")], [box, defaultSolid("cuboid")]]);
+    const rows = layerRows(doc, page, (id) => specs.get(id) ?? null);
+    const label = (id: string) => rows.find((r) => r.ids.includes(id))?.label;
+    expect(label(cube)).toBe("Cube");
+    expect(label(box)).toBe("Pavé");
+    expect(label(other)).toBe("Modèle 3D");
   });
 });

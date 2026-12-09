@@ -250,6 +250,26 @@ describe("hôte de barre distant (P21)", () => {
     const rec = (n: string) => (...a: unknown[]) => void calls.push(`${n} ${JSON.stringify(a)}`);
     return { calls, setTool: rec("setTool"), runAction: rec("runAction"), dropFiles: rec("dropFiles"), setMode: rec("setMode"), tableFill: rec("tableFill"), fillColor: rec("fillColor"), fillTolerance: rec("fillTolerance"), textFormat: rec("textFormat"), selection: rec("selection"), imagePanel: rec("imagePanel") };
   };
+  it("OI77 : « Reconnaître le texte » n'est ni transmis ni rejoué en annotation (le bureau n'a pas de page à lire)", () => {
+    const sent: AnnotationCommand[] = [];
+    const l = local();
+    const h = createRemoteToolbarHost((m) => sent.push(m), l, ANNOTATION_REMOTE_ACTIONS);
+    h.runAction("recognize-text");
+    expect(sent).toEqual([]);
+    expect(l.calls).toEqual([]);
+  });
+  it("OJ85 (déc. 4, 8) : la rangée Gomme et Effacer la page sont rejouées dans la fenêtre d'annotation", () => {
+    const sent: AnnotationCommand[] = [];
+    const l = local();
+    const h = createRemoteToolbarHost((m) => sent.push(m), l, ANNOTATION_REMOTE_ACTIONS);
+    for (const id of ["eraser-part", "eraser-whole", "page-clear"]) h.runAction(id);
+    expect(sent).toEqual([
+      { kind: "runAction", id: "eraser-part" },
+      { kind: "runAction", id: "eraser-whole" },
+      { kind: "runAction", id: "page-clear" },
+    ]);
+    expect(l.calls).toEqual([]);
+  });
   it("outils, préréglages, pot, format et actions transmises → send ; actions de la principale → local ; autres ignorées", () => {
     const sent: AnnotationCommand[] = [];
     const l = local();

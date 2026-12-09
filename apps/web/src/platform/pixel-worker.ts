@@ -13,6 +13,7 @@ import { decodeImage, DISPLAY_MAX, ImageTooLargeError, type DecodePorts, type Im
 import { applyFill, applyPixels, FILL_UNREADABLE_MESSAGE, pixelErrorMessage, type PixelFillSpec, type PixelParams, type PixelSize } from "./pixel-runner";
 
 type AdjustMessage = PixelParams & PixelSize & { readonly id: number; readonly type?: undefined; readonly bitmap: ImageBitmap };
+type BakeMessage = PixelParams & PixelSize & { readonly id: number; readonly type: "bake"; readonly blob?: Blob; readonly kind?: ImageKind; readonly bitmap?: ImageBitmap };
 type FillMessage = PixelParams & PixelFillSpec & { readonly id: number; readonly type: "fill"; readonly blob?: Blob; readonly kind?: ImageKind; readonly bitmap?: ImageBitmap };
 
 /** Ports du Worker : `createImageBitmap` du Worker ; pas de DOM, donc pas de SVG (la page envoie le bitmap du cache). */
@@ -29,7 +30,7 @@ const pixels = async (): Promise<PixelFormatsBinding> => {
 };
 
 /** Original à pleine résolution : bitmap reçu (SVG), sinon `Blob` décodé ; un échec de décodage devient « illisible ». */
-async function original(d: FillMessage): Promise<ImageBitmap> {
+async function original(d: FillMessage | BakeMessage): Promise<ImageBitmap> {
   if (d.bitmap !== undefined) return d.bitmap;
   if (d.blob === undefined || d.kind === undefined) throw new Error(FILL_UNREADABLE_MESSAGE);
   try {
@@ -39,7 +40,8 @@ async function original(d: FillMessage): Promise<ImageBitmap> {
   }
 }
 
-async function fill(mod: PixelFormatsBinding, d: FillMessage): Promise<void> {
+/** Original à pleine résolution dessiné dans une toile, ses pixels réglés (`applyPixels`) ; `px` est la vue sur `img`. */
+async function rasterOf(mod: PixelFormatsBinding, d: FillMessage | BakeMessage) {
   const src = await original(d);
   const w = src.width;
   const h = src.height;
@@ -54,6 +56,11 @@ async function fill(mod: PixelFormatsBinding, d: FillMessage): Promise<void> {
   const img = ctx.getImageData(0, 0, w, h);
   const px = new Uint8Array(img.data.buffer);
   applyPixels(mod, px, w, h, d);
+  return { canvas, ctx, img, px, w, h };
+}
+
+async function fill(mod: PixelFormatsBinding, d: FillMessage): Promise<void> {
+  const { canvas, ctx, img, px, w, h } = await rasterOf(mod, d);
   const changed = applyFill(mod, px, w, h, d);
   if (changed === 0) {
     self.postMessage({ id: d.id, changed: 0 });
@@ -65,11 +72,22 @@ async function fill(mod: PixelFormatsBinding, d: FillMessage): Promise<void> {
   self.postMessage({ id: d.id, changed, png, bitmap }, { transfer: [bitmap] });
 }
 
-self.onmessage = async (e: MessageEvent<AdjustMessage | FillMessage>): Promise<void> => {
+/** Cuisson (OJ9) : original à pleine résolution, pixels réglés (`applyPixels`, effets compris), PNG ; rend `{ id, png }`. */
+async function bake(mod: PixelFormatsBinding, d: BakeMessage): Promise<void> {
+  const { canvas, ctx, img } = await rasterOf(mod, d);
+  ctx.putImageData(img, 0, 0);
+  self.postMessage({ id: d.id, png: await canvas.convertToBlob({ type: "image/png" }) });
+}
+
+self.onmessage = async (e: MessageEvent<AdjustMessage | FillMessage | BakeMessage>): Promise<void> => {
   const d = e.data;
   try {
     loading ??= pixels();
     const mod = await loading;
+    if (d.type === "bake") {
+      await bake(mod, d);
+      return;
+    }
     if (d.type === "fill") {
       await fill(mod, d);
       return;

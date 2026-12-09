@@ -148,7 +148,7 @@ export function createFillTool(ctx: ToolContext, color: () => string | null, mea
         redraw();
         return;
       }
-      const out = fillCommand(ctx.doc, p.page, p.x, p.y, p.zoom, color(), measure);
+      const out = fillCommand(ctx.doc, p.page, p.x, p.y, p.zoom, color(), measure, ctx.isWebAsset);
       if (out === null) return;
       if (queue === undefined) {
         // Sans file (tests du moteur, amorce partielle) : commandes vectorielles seules ; une image ne change pas.

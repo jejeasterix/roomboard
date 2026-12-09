@@ -9,3 +9,4 @@ pub mod flipchart;
 pub mod pdf;
 pub mod pixels;
 pub mod sheet;
+pub mod sheet_cols;

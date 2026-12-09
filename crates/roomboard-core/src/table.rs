@@ -12,7 +12,7 @@
 use std::collections::{HashMap, HashSet};
 
 use yrs::{
-    Any, Array, ArrayPrelim, ArrayRef, GetString, In, Map, MapPrelim, MapRef, Out, ReadTxn,
+    Any, Array, ArrayPrelim, ArrayRef, GetString, In, Map, MapPrelim, MapRef, Out, ReadTxn, Text,
     TextPrelim, TextRef, TransactionMut,
 };
 
@@ -465,6 +465,69 @@ pub(crate) struct NewTableSpec<'a> {
     pub merges: &'a [[u32; 4]],
     pub color: &'a str,
     pub size: f64,
+    /// OG92 : styles de case, rangs contrôlés (dans `cells`, un seul par case).
+    pub looks: &'a [ImportedCellLook],
+}
+
+/// Style d'une case importée (OG92, classeur ; réutilisable par tout import qui porte des cases) : `at` = rang dans
+/// `cells` ; fond de case (`fill`), texte entier en gras, italique, souligné, de couleur `color` ; alignement `ha`
+/// (`center` ou `right`, la gauche ne s'écrit pas).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ImportedCellLook {
+    pub at: u32,
+    pub fill: Option<String>,
+    pub color: Option<String>,
+    pub bold: bool,
+    pub italic: bool,
+    pub underline: bool,
+    pub ha: Option<String>,
+}
+
+impl ImportedCellLook {
+    fn valid(&self, cells: usize) -> bool {
+        (self.at as usize) < cells
+            && self.fill.as_deref().is_none_or(valid_color)
+            && self.color.as_deref().is_none_or(valid_color)
+            && self
+                .ha
+                .as_deref()
+                .is_none_or(|h| crate::table_look::HA.contains(&h))
+    }
+
+    /// Attributs du texte entier (seuls ceux posés ; jamais un défaut écrit).
+    fn text_attrs(&self) -> Vec<rich_text::TextAttr> {
+        use rich_text::TextAttr;
+        let mut out = Vec::new();
+        if self.bold {
+            out.push(TextAttr::Bold(true));
+        }
+        if self.italic {
+            out.push(TextAttr::Italic(true));
+        }
+        if self.underline {
+            out.push(TextAttr::Underline(true));
+        }
+        if let Some(c) = &self.color {
+            out.push(TextAttr::Color(Some(c.clone())));
+        }
+        out
+    }
+}
+
+/// OG92 : drapeaux d'un style de case à plat, du lecteur de classeur (module `formats`) vers la page. Le module
+/// principal reprend `BOLD`, `ITALIC`, `UNDERLINE` et a ses propres bits de présence (`import_bits`, OI81-L3).
+pub mod look_flag_bits {
+    pub const BOLD: u32 = 1;
+    pub const ITALIC: u32 = 2;
+    pub const UNDERLINE: u32 = 4;
+    pub const CENTER: u32 = 8;
+    pub const RIGHT: u32 = 16;
+}
+
+/// Styles d'un import (OG92) : chacun valide, un seul par case.
+fn looks_ok(looks: &[ImportedCellLook], cells: usize) -> bool {
+    let mut seen = HashSet::new();
+    looks.iter().all(|l| l.valid(cells) && seen.insert(l.at))
 }
 
 /// Entrée d'`ImportTable` (F18) : collage HTML ou classeur, déjà mesuré et placé par la page.
@@ -478,6 +541,9 @@ pub(crate) struct ImportedTable<'a> {
     pub merges: &'a [[u32; 4]],
     pub color: &'a str,
     pub size: f64,
+    /// OG92 : une largeur par colonne ; vide : `col_width` partout.
+    pub col_widths: &'a [f64],
+    pub looks: &'a [ImportedCellLook],
 }
 
 /// Fusions d'un import (F18) : au moins 2 cellules, dans le tableau, sans recouvrement.
@@ -755,21 +821,37 @@ impl Document {
                 }
             }
         }
+        let looks: HashMap<usize, &ImportedCellLook> =
+            t.looks.iter().map(|l| (l.at as usize, l)).collect();
         let mut cells: Vec<(String, In)> = Vec::new();
+        // OG92 : cases dont le texte entier reçoit des attributs, posés après l'insertion (même transaction).
+        let mut formatted: Vec<(String, Vec<rich_text::TextAttr>)> = Vec::new();
         for (i, text) in t.cells.iter().enumerate() {
             let span = anchors.get(&i);
-            if covered[i] || (text.is_empty() && span.is_none()) {
+            let look = looks.get(&i).copied();
+            let painted = look.is_some_and(|l| l.fill.is_some() || l.ha.is_some());
+            if covered[i] || (text.is_empty() && span.is_none() && !painted) {
                 continue;
             }
+            let key = cell_key(&row_ids[i / ncols], &col_ids[i % ncols]);
             let mut fields: Vec<(&str, In)> =
                 vec![("text", In::from(TextPrelim::new(text.as_str())))];
             if let Some(&(lr, lc)) = span {
                 fields.push(("span", In::Any(span_any(&row_ids[lr], &col_ids[lc]))));
             }
-            cells.push((
-                cell_key(&row_ids[i / ncols], &col_ids[i % ncols]),
-                In::Map(fields.into_iter().collect::<MapPrelim>()),
-            ));
+            if let Some(l) = look {
+                if let Some(f) = &l.fill {
+                    fields.push(("fill", In::from(f.as_str())));
+                }
+                if let Some(h) = &l.ha {
+                    fields.push(("ha", In::from(h.as_str())));
+                }
+                let attrs = l.text_attrs();
+                if !text.is_empty() && !attrs.is_empty() {
+                    formatted.push((key.clone(), attrs));
+                }
+            }
+            cells.push((key, In::Map(fields.into_iter().collect::<MapPrelim>())));
         }
         let fields: Vec<(&str, In)> = vec![
             ("id", In::from(id.as_str())),
@@ -783,7 +865,17 @@ impl Document {
         ];
         {
             let mut txn = self.transact_local();
-            elements.push_back(&mut txn, fields.into_iter().collect::<MapPrelim>());
+            let table = elements.push_back(&mut txn, fields.into_iter().collect::<MapPrelim>());
+            if let Some(Out::YMap(cells)) = table.get(&txn, "cells") {
+                for (key, attrs) in &formatted {
+                    if let Some(Out::YMap(cell)) = cells.get(&txn, key) {
+                        if let Some(Out::YText(text)) = cell.get(&txn, "text") {
+                            let len = text.len(&txn);
+                            text.format(&mut txn, 0, len, rich_text::patch_attrs(attrs));
+                        }
+                    }
+                }
+            }
         }
         Ok(self.table_done(t.page.to_string(), &id))
     }
@@ -815,6 +907,7 @@ impl Document {
             merges: &[],
             color: t.color,
             size: t.size,
+            looks: &[],
         })
     }
 
@@ -835,19 +928,30 @@ impl Document {
             && valid_matrix(&t.matrix)
             && fits_f32(&t.matrix)
             && fits_f32(&[f64::from(t.cols) * t.col_width, t.row_heights.iter().sum()])
-            && merges_ok(t.merges, rows, t.cols);
+            && merges_ok(t.merges, rows, t.cols)
+            && (t.col_widths.is_empty()
+                || (t.col_widths.len() == t.cols as usize
+                    && t.col_widths.iter().all(|w| finite_positive(*w))
+                    && fits_f32(&[t.col_widths.iter().sum()])))
+            && looks_ok(t.looks, t.cells.len());
         if !valid {
             return Err(CommandError::BadTable);
         }
+        let col_widths = if t.col_widths.is_empty() {
+            vec![t.col_width; t.cols as usize]
+        } else {
+            t.col_widths.to_vec()
+        };
         self.write_table(&NewTableSpec {
             page: t.page,
             matrix: t.matrix,
-            col_widths: vec![t.col_width; t.cols as usize],
+            col_widths,
             row_heights: t.row_heights.to_vec(),
             cells: t.cells,
             merges: t.merges,
             color: t.color,
             size: t.size,
+            looks: t.looks,
         })
     }
 
@@ -862,7 +966,7 @@ impl Document {
         row_height: Option<f64>,
         spans: Option<&[SpanInput]>,
     ) -> Result<Change, CommandError> {
-        // C7b (R7, PC2) : segments contrôlés en premier, sans écriture ; même ordre que `fake-core.ts`.
+        // C7b (R7, PC2) : segments contrôlés en premier, sans écriture.
         if spans.is_some_and(|s| !rich_text::valid_spans(content, s)) {
             return Err(CommandError::BadFormat);
         }
@@ -1723,6 +1827,8 @@ pub(crate) mod tests {
             merges,
             color: "#1d4ed8".into(),
             size: 36.0,
+            col_widths: vec![],
+            looks: vec![],
         })
     }
 
@@ -1801,6 +1907,8 @@ pub(crate) mod tests {
             merges,
             color: color.into(),
             size: 36.0,
+            col_widths: vec![],
+            looks: vec![],
         };
         let w = writes(&d);
         for c in [
@@ -1866,6 +1974,133 @@ pub(crate) mod tests {
             .is_ok());
     }
 
+    fn look(at: u32) -> ImportedCellLook {
+        ImportedCellLook {
+            at,
+            ..Default::default()
+        }
+    }
+
+    /// OG92 : largeurs par colonne, fond, gras, italique, souligné, couleur et alignement de case écrits dans la même
+    /// étape ; un fond sur une case vide écrit la case ; annuler retire le tableau entier.
+    #[test]
+    fn import_table_writes_column_widths_and_cell_looks() {
+        let mut d = Document::blank();
+        let p = d.page_ids()[0].clone();
+        let texts: Vec<String> = ["Titre", "", "a", "b"].map(String::from).to_vec();
+        let c = d
+            .apply(Command::ImportTable {
+                page: p,
+                matrix: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
+                col_width: 240.0,
+                row_heights: vec![64.0, 64.0],
+                cols: 2,
+                cells: texts,
+                merges: vec![],
+                color: "#000000".into(),
+                size: 36.0,
+                col_widths: vec![300.0, 120.0],
+                looks: vec![
+                    ImportedCellLook {
+                        fill: Some("#ffeeaa".into()),
+                        bold: true,
+                        color: Some("#c00000".into()),
+                        ha: Some("center".into()),
+                        ..look(0)
+                    },
+                    ImportedCellLook {
+                        fill: Some("#ddebf7".into()),
+                        ..look(1)
+                    },
+                    ImportedCellLook {
+                        italic: true,
+                        underline: true,
+                        ..look(3)
+                    },
+                ],
+            })
+            .expect("import");
+        let t = d.element(&c.ids[0]).and_then(|v| v.table).expect("tableau");
+        assert_eq!(
+            t.cols.iter().map(|c| c.width).collect::<Vec<_>>(),
+            vec![300.0, 120.0]
+        );
+        let by = |r: usize, k: usize| {
+            t.cells
+                .iter()
+                .find(|x| x.row == t.rows[r].id && x.col == t.cols[k].id)
+                .cloned()
+        };
+        let title = by(0, 0).expect("titre");
+        assert_eq!(title.fill.as_deref(), Some("#ffeeaa"));
+        assert_eq!(title.ha.as_deref(), Some("center"));
+        assert_eq!(title.spans.len(), 1);
+        assert!(title.spans[0].attrs.bold);
+        assert_eq!(title.spans[0].attrs.color.as_deref(), Some("#c00000"));
+        let empty = by(0, 1).expect("case vide au fond écrite");
+        assert_eq!(
+            (empty.text.as_str(), empty.fill.as_deref()),
+            ("", Some("#ddebf7"))
+        );
+        let b = by(1, 1).expect("b");
+        assert!(b.spans[0].attrs.italic && b.spans[0].attrs.underline && !b.spans[0].attrs.bold);
+        assert!(by(1, 0).expect("a").spans[0].attrs == crate::rich_text::SpanAttrs::default());
+        assert!(d.undo());
+        assert!(d.element(&c.ids[0]).is_none(), "une seule étape");
+    }
+
+    /// OG92 : largeurs en nombre faux ou non positives, style hors des cases, couleur ou alignement invalides,
+    /// deux styles pour une case : `BadTable`, aucune transaction.
+    #[test]
+    fn import_table_refuses_bad_widths_and_looks() {
+        let mut d = Document::blank();
+        let p = d.page_ids()[0].clone();
+        let imp = |col_widths: Vec<f64>, looks: Vec<ImportedCellLook>| Command::ImportTable {
+            page: p.clone(),
+            matrix: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
+            col_width: 240.0,
+            row_heights: vec![64.0; 2],
+            cols: 2,
+            cells: vec![String::new(); 4],
+            merges: vec![],
+            color: "#000000".into(),
+            size: 36.0,
+            col_widths,
+            looks,
+        };
+        let w = writes(&d);
+        let bad_fill = ImportedCellLook {
+            fill: Some("pas une couleur".into()),
+            ..look(0)
+        };
+        let bad_color = ImportedCellLook {
+            color: Some("#12".into()),
+            ..look(0)
+        };
+        let bad_ha = ImportedCellLook {
+            ha: Some("left".into()),
+            ..look(0)
+        };
+        for (what, c) in [
+            ("une largeur pour deux colonnes", imp(vec![240.0], vec![])),
+            ("largeur nulle", imp(vec![240.0, 0.0], vec![])),
+            ("largeur NaN", imp(vec![240.0, f64::NAN], vec![])),
+            ("largeur hors f32", imp(vec![240.0, 4e38], vec![])),
+            ("case hors du tableau", imp(vec![], vec![look(4)])),
+            ("fond invalide", imp(vec![], vec![bad_fill])),
+            ("couleur invalide", imp(vec![], vec![bad_color])),
+            ("alignement par défaut écrit", imp(vec![], vec![bad_ha])),
+            (
+                "deux styles pour une case",
+                imp(vec![], vec![look(1), look(1)]),
+            ),
+        ] {
+            assert_eq!(d.apply(c), Err(CommandError::BadTable), "{what}");
+        }
+        assert_eq!(w.since(), 0, "aucune transaction sur un refus");
+        assert!(d.apply(imp(vec![240.0, 96.0], vec![look(1)])).is_ok());
+    }
+
     /// F18, constat T13 : ancre de zone vide : la cellule est écrite pour porter le `span`, la vue liste la fusion.
     #[test]
     fn import_table_keeps_a_merge_whose_anchor_is_empty() {
@@ -1885,7 +2120,7 @@ pub(crate) mod tests {
     }
 
     /// F18, constat T13 : taille non positive, translation `NaN`, matrice hors f32 (1e39), boîte hors f32 (largeur ou
-    /// hauteur totale) : `BadTable` avant la page, aucune transaction ; mêmes cas dans `fake-core.test.ts`.
+    /// hauteur totale) : `BadTable` avant la page, aucune transaction.
     #[test]
     fn import_table_refuses_size_nan_and_out_of_f32() {
         let mut d = Document::blank();
@@ -1901,6 +2136,8 @@ pub(crate) mod tests {
             merges: vec![],
             color: "#000000".into(),
             size,
+            col_widths: vec![],
+            looks: vec![],
         };
         let w = writes(&d);
         for (what, c) in [

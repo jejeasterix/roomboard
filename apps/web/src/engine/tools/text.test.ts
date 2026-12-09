@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Command, TextSpan } from "../../core/api";
 import { editSpans, plainSpans } from "../../core/rich-text";
 import type { FormatAction, FormatState } from "../rich-edit";
-import { fakeCore } from "../../core/fake-core";
+import { realCore } from "../../test-support/real-core";
 import type { Measure, TextSpacing } from "../text-layout";
 import type { TextAlign } from "../../core/look";
 import type { InputSample } from "../input/sampler";
@@ -49,10 +49,11 @@ class FakeHost implements TextEditorHost {
 }
 
 function setup(measure: Measure = narrow, zoom = 1, opacity?: number, labelDone?: (id: string) => void, styleOf?: () => TextStyle) {
-  const doc = fakeCore.blank();
+  const doc = realCore.blank();
   const page = doc.pageIds()[0] ?? "";
   let shown = page;
   const runs: Command[] = [];
+  const lots: (readonly Command[])[] = [];
   let frames = 0;
   let changes = 0;
   const ctx: ToolContext = {
@@ -69,6 +70,13 @@ function setup(measure: Measure = narrow, zoom = 1, opacity?: number, labelDone?
       runs.push(cmd);
       return doc.apply(cmd);
     },
+    // OJ1 : le lot est noté puis joué commande par commande (le moteur en fait une étape, T37).
+    runAll: (cmds) => {
+      lots.push(cmds);
+      let last = null;
+      for (const c of cmds) last = doc.apply(c);
+      return last;
+    },
     ...(labelDone ? { labelDone } : {}),
   };
   const host = new FakeHost();
@@ -81,7 +89,7 @@ function setup(measure: Measure = narrow, zoom = 1, opacity?: number, labelDone?
   const show = (p: string): void => {
     shown = p;
   };
-  return { doc, page, runs, host, tool, click, show, frames: () => frames, changes: () => changes };
+  return { doc, page, runs, lots, host, tool, click, show, frames: () => frames, changes: () => changes };
 }
 
 describe("outil Texte — texte logé (OG79)", () => {
@@ -98,6 +106,99 @@ describe("outil Texte — texte logé (OG79)", () => {
     tool.requestCommit();
     // 9 × 10 = 90, + 36 / 8 → 95 ; sur une ligne (45), pas repliée à 45 de large.
     expect(runs.at(-1)).toMatchObject({ type: "SetText", id, content: "chat noir", boxWidth: 95, boxHeight: 45 });
+  });
+});
+
+describe("outil Texte — texte logé qui change de taille (OJ1)", () => {
+  /** Tableau 2 × 2 (240 × 64), « chat » logé en (0, 0) par la pose d'OG79. */
+  const lodged = () => {
+    const s = setup();
+    const t = s.doc.apply({ type: "AddTable", page: s.page, x: 0, y: 0, cols: 2, rows: 2, colWidth: 240, rowHeight: 64, color: "#000000", size: 36 }).ids[0] ?? "";
+    const table = () => {
+      const v = s.doc.element(t);
+      if (v?.kind !== "table") throw new Error("tableau");
+      return v.table;
+    };
+    const id = s.doc.apply({ type: "SetText", page: s.page, id: null, x: 8, y: 8, content: "chat", color: "#000000", size: 36, boxWidth: 600, boxHeight: 45 }).ids[0] ?? "";
+    s.doc.apply({ type: "PlaceInCell", ids: [id], matrix: [1, 0, 0, 1, 0, 0], cell: [t, table().rows[0]?.id ?? "", table().cols[0]?.id ?? ""], sizes: [], boxWidth: 45 });
+    const edit = (content: string, at: readonly [number, number] = [20, 20]): void => {
+      s.click(at[0], at[1]);
+      s.host.text = content;
+      s.tool.requestCommit();
+    };
+    return { ...s, id, tableId: t, table, edit, heights: () => table().rows.map((r) => r.height) };
+  };
+  it("OJ1 : trois lignes tapées dans le texte logé : sa ligne grandit (3 × 45 + 2 × 8), dans le même lot que le texte", () => {
+    const s = lodged();
+    s.edit("chat\nnoir\nblanc");
+    expect(s.heights()).toEqual([151, 64]);
+    expect(s.lots.at(-1)?.map((c) => c.type)).toEqual(["SetText", "SetTableLineSizes"]);
+  });
+  it("OJ1 : revenu à une ligne, la ligne redescend à 64 ; une hauteur réglée à la main ne baisse pas", () => {
+    const s = lodged();
+    s.edit("chat\nnoir\nblanc");
+    s.edit("chat");
+    expect(s.heights()).toEqual([64, 64]);
+    const r0 = s.table().rows[0]?.id ?? "";
+    s.doc.apply({ type: "SetTableLineSizes", id: s.tableId, cols: [], rows: [[r0, 200]] });
+    s.edit("chat noir");
+    expect(s.heights()).toEqual([200, 64]);
+  });
+  it("OJ1 (relecture) : texte logé sous une image de la même case : la ligne compte son décalage, à l'aller comme au retour", () => {
+    const s = lodged();
+    const r0 = s.table().rows[0]?.id ?? "";
+    const c0 = s.table().cols[0]?.id ?? "";
+    // Image 40 × 40 logée au coin (8, 8) ; le texte descend sous elle (y 52) et la ligne passe à 52 + 45 + 8 = 105.
+    const img = s.doc.apply({ type: "AddImage", page: s.page, asset: { id: "a".repeat(64), name: "x.png", mime: "image/png", size: 1 }, w: 40, h: 40, matrix: [1, 0, 0, 1, 8, 8] }).ids[0] ?? "";
+    s.doc.apply({ type: "PlaceInCell", ids: [img], matrix: [1, 0, 0, 1, 0, 0], cell: [s.tableId, r0, c0], sizes: [] });
+    s.doc.apply({ type: "PlaceInCell", ids: [s.id], matrix: [1, 0, 0, 1, 0, 44], cell: [s.tableId, r0, c0], sizes: [] });
+    s.doc.apply({ type: "SetTableLineSizes", id: s.tableId, cols: [], rows: [[r0, 105]] });
+    s.edit("chat\nnoir\nblanc", [20, 70]);
+    // Bas du texte : 52 + 135 = 187, + 8 de marge.
+    expect(s.heights()).toEqual([195, 64]);
+    s.edit("chat", [20, 70]);
+    expect(s.heights()).toEqual([105, 64]);
+  });
+  it("OJ1 (relecture 2) : image logée sous le texte : revenu à une ligne, la ligne garde la place de l'image", () => {
+    const s = lodged();
+    const r0 = s.table().rows[0]?.id ?? "";
+    const c0 = s.table().cols[0]?.id ?? "";
+    // « chat » au coin (8, 8, bas 53) ; image 40 × 40 dessous (y 57 à 97) ; ligne 97 + 8 = 105.
+    const img = s.doc.apply({ type: "AddImage", page: s.page, asset: { id: "a".repeat(64), name: "x.png", mime: "image/png", size: 1 }, w: 40, h: 40, matrix: [1, 0, 0, 1, 8, 57] }).ids[0] ?? "";
+    s.doc.apply({ type: "PlaceInCell", ids: [img], matrix: [1, 0, 0, 1, 0, 0], cell: [s.tableId, r0, c0], sizes: [[s.tableId, "row", r0, 105]] });
+    s.edit("chat\nnoir\nblanc");
+    s.edit("chat");
+    expect(s.heights()).toEqual([105, 64]);
+  });
+  it("OJ1 (relecture 3) : texte logé dans une zone fusionnée de deux lignes : rien ne change (comme avant OJ1, reste noté)", () => {
+    const s = lodged();
+    const t0 = s.table();
+    s.doc.apply({ type: "MergeTableCells", id: s.tableId, from: { row: t0.rows[0]?.id ?? "", col: t0.cols[0]?.id ?? "" }, to: { row: t0.rows[1]?.id ?? "", col: t0.cols[0]?.id ?? "" } });
+    s.edit("chat\nnoir\nblanc\ngris");
+    expect(s.heights()).toEqual([64, 64]);
+  });
+  it("OJ1 (relecture 3) : zone fusionnée dont la ligne du haut a déjà la place : rien ne grandit", () => {
+    const s = lodged();
+    const t0 = s.table();
+    s.doc.apply({ type: "SetTableLineSizes", id: s.tableId, cols: [], rows: [[t0.rows[0]?.id ?? "", 150]] });
+    s.doc.apply({ type: "MergeTableCells", id: s.tableId, from: { row: t0.rows[0]?.id ?? "", col: t0.cols[0]?.id ?? "" }, to: { row: t0.rows[1]?.id ?? "", col: t0.cols[0]?.id ?? "" } });
+    // Quatre lignes : 196 exigés, la zone fait 150 + 64 = 214.
+    s.edit("chat\nnoir\nblanc\ngris");
+    expect(s.heights()).toEqual([150, 64]);
+  });
+  it("OJ1 (relecture) : texte logé vidé (supprimé) : la ligne revient à la taille sans lui", () => {
+    const s = lodged();
+    // Texte de taille 72 sur deux lignes, ligne laissée à 64 : vidé, il ne doit rien imposer (une ligne vide de 72 en exigerait 106).
+    s.doc.apply({ type: "SetText", page: s.page, id: s.id, x: 8, y: 8, content: "chat\nnoir", color: "#000000", size: 72, boxWidth: 600, boxHeight: 180 });
+    s.edit("");
+    expect(s.doc.element(s.id)).toBeNull();
+    expect(s.heights()).toEqual([64, 64]);
+  });
+  it("OJ1 : un mot plus large que la colonne : la colonne grandit à la pose comme au glisser", () => {
+    const s = lodged();
+    // Ligne de 30 × 10 = 300 (C4 : la ligne, pas la boîte) ; colonne 300 + 2 × 8.
+    s.edit("hippopotame rhinocéros blanc x");
+    expect(s.table().cols.map((c) => c.width)).toEqual([316, 240]);
   });
 });
 
@@ -390,7 +491,7 @@ describe("outil Texte : transparence (OG11 T9b)", () => {
 describe("outil Texte : alignement (T28)", () => {
   const build = (st: { textAlign?: "center" | "right" | "left" }) => {
     const { ctx, runs } = ((): { ctx: ToolContext; runs: Command[] } => {
-      const doc = fakeCore.blank();
+      const doc = realCore.blank();
       const page = doc.pageIds()[0] ?? "";
       const runs: Command[] = [];
       return { runs, ctx: { doc, page: () => page, camera: () => ({ zoom: 1, tx: 0, ty: 0 }), run: (c) => { runs.push(c); return doc.apply(c); } } };
@@ -417,7 +518,7 @@ describe("outil Texte : alignement (T28)", () => {
   });
   it("saisie en cours : l'alignement choisi dans le panneau s'applique", () => {
     let align: "left" | "right" = "left";
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const page = doc.pageIds()[0] ?? "";
     const runs: Command[] = [];
     const ctx: ToolContext = { doc, page: () => page, camera: () => ({ zoom: 1, tx: 0, ty: 0 }), run: (c) => { runs.push(c); return doc.apply(c); } };
@@ -434,7 +535,7 @@ describe("outil Texte : alignement (T28)", () => {
 
 describe("outil Texte : police et taille du style courant (T31)", () => {
   it("texte neuf : la taille du style est celle de la boîte et la police est portée par chaque segment", () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const page = doc.pageIds()[0] ?? "";
     const runs: Command[] = [];
     const ctx: ToolContext = { doc, page: () => page, camera: () => ({ zoom: 1, tx: 0, ty: 0 }), run: (c) => { runs.push(c); return doc.apply(c); } };
@@ -448,7 +549,7 @@ describe("outil Texte : police et taille du style courant (T31)", () => {
     expect(runs[0]).toMatchObject({ type: "SetText", size: 48, spans: [{ text: "Bonjour", attrs: { font: "Georgia" } }] });
   });
   it("police du style absente : aucune police posée sur les segments", () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const page = doc.pageIds()[0] ?? "";
     const runs: Command[] = [];
     const ctx: ToolContext = { doc, page: () => page, camera: () => ({ zoom: 1, tx: 0, ty: 0 }), run: (c) => { runs.push(c); return doc.apply(c); } };
@@ -463,7 +564,7 @@ describe("outil Texte : police et taille du style courant (T31)", () => {
     for (const sp of c.spans ?? []) expect(sp.attrs).not.toHaveProperty("font");
   });
   it("T37 : la police écrite est celle de l'ouverture, pas celle du style à la validation", () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const page = doc.pageIds()[0] ?? "";
     const runs: Command[] = [];
     const ctx: ToolContext = { doc, page: () => page, camera: () => ({ zoom: 1, tx: 0, ty: 0 }), run: (c) => { runs.push(c); return doc.apply(c); } };
@@ -478,7 +579,7 @@ describe("outil Texte : police et taille du style courant (T31)", () => {
     expect(runs[0]).toMatchObject({ type: "SetText", spans: [{ text: "ab", attrs: { font: "Georgia" } }] });
   });
   it("police du style absente : segments inchangés ; segment qui a déjà sa police : gardée", () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const page = doc.pageIds()[0] ?? "";
     const runs: Command[] = [];
     const ctx: ToolContext = { doc, page: () => page, camera: () => ({ zoom: 1, tx: 0, ty: 0 }), run: (c) => { runs.push(c); return doc.apply(c); } };
@@ -543,6 +644,24 @@ describe("texte de forme (OG33 lot 2b, choix 8, 9)", () => {
     const id = doc.apply({ type: "AddShape", page, shape: "line", x0: 0, y0: 0, x1: 200, y1: 0, style: { color: "#000000", width: 4 }, fill: null }).ids[0] ?? "";
     expect(tool.openLabel(id)).toBe(false);
     expect(host.opened).toHaveLength(0);
+  });
+});
+
+describe("OH16 fit : texte de note", () => {
+  it("OH16 fit : note jaune 200 × 200 : séance à fit { w: 190, h: 190 } et taille réduite pour un texte long ; rectangle ordinaire : pas de fit, taille 24", () => {
+    const { doc, page, tool } = setup();
+    const note = doc.apply({ type: "AddShape", page, shape: "rect", x0: 0, y0: 0, x1: 200, y1: 200, style: { color: "#713f12", width: 2 }, fill: "#fef08a" }).ids[0] ?? "";
+    doc.apply({ type: "SetShapeLabel", id: note, label: "1\n2\n3\n4\n5\n6\n7\n8" });
+    expect(tool.openLabel(note)).toBe(true);
+    const s = tool.editing();
+    expect(s?.fit).toEqual({ w: 190, h: 190 });
+    expect(s?.size).toBe(19);
+    tool.requestCommit();
+    const rect = doc.apply({ type: "AddShape", page, shape: "rect", x0: 300, y0: 0, x1: 500, y1: 200, style: { color: "#000000", width: 4 }, fill: null }).ids[0] ?? "";
+    doc.apply({ type: "SetShapeLabel", id: rect, label: "1\n2\n3\n4\n5\n6\n7\n8" });
+    expect(tool.openLabel(rect)).toBe(true);
+    expect(tool.editing()?.fit).toBeUndefined();
+    expect(tool.editing()?.size).toBe(24);
   });
 });
 
@@ -643,13 +762,87 @@ describe("outil Texte — texte d'une ligne qui s'élargit (OH73)", () => {
     expect(tool.editing()?.grow).toBeUndefined();
   });
 
-  it("OH73 : un texte centré ou à droite garde son ancre : il ne s'élargit pas", () => {
+  it("OJ38 : un texte centré s'élargit des deux côtés : son milieu reste, la borne est le bord le plus proche", () => {
+    const { doc, page, host, tool, runs, lots, click } = setup();
+    // Boîte de 60 à x = 100 : milieu 130 ; page de 1920 : le bord le plus proche est à gauche, 2 × 130 = 260 de large au plus.
+    const id = doc.apply({ type: "SetText", page, id: null, x: 100, y: 200, content: "Titre", color: "#000000", size: 36, boxWidth: 60, boxHeight: 45, look: { textAlign: "center" } }).ids[0] ?? "";
+    click(110, 210);
+    expect(tool.editing()).toMatchObject({ id, boxWidth: 60, grow: 260, align: "center" });
+    host.text = "Titre plus long";
+    tool.requestCommit();
+    // 15 × 10 = 150, + 36 / 8 → 155 ; milieu gardé : la boîte recule de 47,5 (130 − 77,5 = 52,5), dans le même lot.
+    expect(lots.at(-1)).toMatchObject([{ type: "SetText", id, boxWidth: 155, boxHeight: 45 }, { type: "Transform", ids: [id], matrix: [1, 0, 0, 1, -47.5, 0] }]);
+    expect(doc.element(id)?.transform[4]).toBe(52.5);
+  });
+
+  it("OJ38 : un texte à droite s'élargit vers la gauche : son bord droit reste, la borne est le bord gauche de la page", () => {
+    const { doc, page, host, tool, lots, click } = setup();
+    // Bord droit à 160 : 160 de large au plus.
+    const id = doc.apply({ type: "SetText", page, id: null, x: 100, y: 200, content: "Titre", color: "#000000", size: 36, boxWidth: 60, boxHeight: 45, look: { textAlign: "right" } }).ids[0] ?? "";
+    click(110, 210);
+    expect(tool.editing()).toMatchObject({ id, boxWidth: 60, grow: 160, align: "right" });
+    host.text = "Titre plus long";
+    tool.requestCommit();
+    expect(lots.at(-1)).toMatchObject([{ type: "SetText", id, boxWidth: 155, boxHeight: 45 }, { type: "Transform", ids: [id], matrix: [1, 0, 0, 1, -95, 0] }]);
+    expect(doc.element(id)?.transform[4]).toBe(5);
+  });
+
+  it("OJ38 : centré ou à droite, un texte qui dépasse la place revient à la ligne et reste dans la page", () => {
     for (const textAlign of ["center", "right"] as const) {
-      const { doc, page, tool, click } = setup();
-      doc.apply({ type: "SetText", page, id: null, x: 100, y: 200, content: "Titre", color: "#000000", size: 36, boxWidth: 60, boxHeight: 45, look: { textAlign } });
+      const { doc, page, host, tool, click } = setup();
+      const id = doc.apply({ type: "SetText", page, id: null, x: 100, y: 200, content: "Titre", color: "#000000", size: 36, boxWidth: 60, boxHeight: 45, look: { textAlign } }).ids[0] ?? "";
       click(110, 210);
-      expect(tool.editing()?.grow, textAlign).toBeUndefined();
+      host.text = "mot ".repeat(60).trim();
+      tool.requestCommit();
+      const el = doc.element(id);
+      const x = el?.transform[4] ?? NaN;
+      expect(x, textAlign).toBeGreaterThanOrEqual(0);
+      expect(x + (el?.kind === "text" ? el.text.boxWidth : Infinity), textAlign).toBeLessThanOrEqual(textAlign === "right" ? 160 : 260);
     }
+  });
+
+  it("OJ38 : un texte centré ou à droite en page infinie s'élargit sans borne, son ancre gardée", () => {
+    const { doc, page, host, tool, click } = setup();
+    doc.apply({ type: "SetPageMode", page, mode: "infinite" });
+    const id = doc.apply({ type: "SetText", page, id: null, x: 100, y: 200, content: "Titre", color: "#000000", size: 36, boxWidth: 60, boxHeight: 45, look: { textAlign: "right" } }).ids[0] ?? "";
+    click(110, 210);
+    expect(tool.editing()?.grow).toBe(Infinity);
+    host.text = "mot ".repeat(60).trim();
+    tool.requestCommit();
+    const el = doc.element(id);
+    expect(el?.kind === "text" ? el.text.boxWidth : null).toBe(2395);
+    expect(doc.element(id)?.transform[4]).toBe(160 - 2395);
+  });
+
+  it("OJ38 : un texte à gauche garde son bord gauche : aucun décalage", () => {
+    const { doc, page, host, tool, lots, click } = setup();
+    doc.apply({ type: "SetText", page, id: null, x: 100, y: 200, content: "Titre", color: "#000000", size: 36, boxWidth: 60, boxHeight: 45 });
+    click(110, 210);
+    host.text = "Titre plus long";
+    tool.requestCommit();
+    expect(lots).toEqual([]);
+  });
+
+  it("OJ38 : l'alignement change pendant la séance : la borne d'élargissement se referme, la boîte reste dans la page", () => {
+    let st: TextStyle = { color: "#000000", size: 36 };
+    const { doc, page, host, tool, click } = setup(narrow, 1, undefined, undefined, () => st);
+    const id = doc.apply({ type: "SetText", page, id: null, x: 50, y: 200, content: "Titre", color: "#000000", size: 36, boxWidth: 60, boxHeight: 45 }).ids[0] ?? "";
+    click(60, 210);
+    expect(tool.editing()?.grow).toBe(1870);
+    doc.apply({ type: "SetStyle", ids: [id], patch: { textAlign: "center" } });
+    tool.restyle?.();
+    expect(tool.editing()?.grow).toBeUndefined();
+    host.text = "Titre bien plus long que la boîte";
+    tool.requestCommit();
+    const el = doc.element(id);
+    expect(el?.transform[4]).toBe(50);
+  });
+
+  it("OJ38 : un texte justifié d'une ligne s'élargit comme un texte à gauche", () => {
+    const { doc, page, tool, click } = setup();
+    doc.apply({ type: "SetText", page, id: null, x: 100, y: 200, content: "Titre", color: "#000000", size: 36, boxWidth: 60, boxHeight: 45, look: { textAlign: "justify" } });
+    click(110, 210);
+    expect(tool.editing()?.grow).toBe(1820);
   });
 
   it("OH73 : page infinie : aucun bord, le texte s'élargit sans borne", () => {

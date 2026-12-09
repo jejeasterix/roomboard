@@ -87,6 +87,18 @@ describe("contrôle des messages (OG99, D7)", () => {
     expect([c.onPart({ sourceName: "worker", targetName: "main", action: "ready", data: null }), c.onPart({ kind: "start", total: 3, pages: 1 }), c.onPart({ kind: "page", part: PART }), c.onPart({ kind: "done" })]).toEqual(["more", "more", "more", "done"]);
     expect(c.result()).toEqual({ kind: "pages", total: 3, pages: [PART] });
   });
+  it("OH68 : part avec zones transmise et contrôlée", () => {
+    const zone = { page: 1, path: "zones/p1-z1.png", keep: [4], total: 10, edges: [1, 2], box: [0, 0, 10, 10], scale: 4, codes: { path: 91, paints: [85], pathPaints: [22] }, fallback: [] };
+    const c = collectPdfObjects();
+    c.onPart({ kind: "start", total: 1, pages: 1 });
+    c.onPart({ kind: "page", part: { ...PART, zones: [zone] } });
+    c.onPart({ kind: "done" });
+    expect(c.result()).toEqual({ kind: "pages", total: 1, pages: [{ ...PART, zones: [zone] }] });
+    const bad = collectPdfObjects();
+    bad.onPart({ kind: "start", total: 1, pages: 1 });
+    expect(() => bad.onPart({ kind: "page", part: { ...PART, zones: [{ path: 3 }] } })).toThrow();
+    expect(() => collectPdfObjects().onPart({ kind: "start", total: 1, pages: 1 }) && undefined).not.toThrow();
+  });
   it("collectPdfObjects : start puis scan → scan", () => {
     const c = collectPdfObjects();
     c.onPart({ kind: "start", total: 2, pages: 2 });
@@ -175,5 +187,24 @@ describe("client du Worker et parité processus (OG99, DA1, DA2)", () => {
   });
   it("pdf.js reçoit useWorkerFetch false : dans un Worker il lirait `document` (essai navigateur OG99 T11)", () => {
     expect(PDF_OBJECTS_OPTIONS.useWorkerFetch).toBe(false);
+  });
+  it("OJ42 : pdf.js décode les JPEG par le navigateur seulement si ce Worker a `ImageDecoder` et une toile hors écran", async () => {
+    const options = async (): Promise<unknown> => {
+      vi.resetModules();
+      return (await import("./pdf-objects-reader")).PDF_OBJECTS_OPTIONS.isImageDecoderSupported;
+    };
+    try {
+      vi.stubGlobal("ImageDecoder", class {});
+      vi.stubGlobal("OffscreenCanvas", class {});
+      expect(await options()).toBe(true);
+      vi.stubGlobal("OffscreenCanvas", undefined);
+      expect(await options()).toBe(false);
+      vi.stubGlobal("OffscreenCanvas", class {});
+      vi.stubGlobal("ImageDecoder", undefined);
+      expect(await options()).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.resetModules();
+    }
   });
 });

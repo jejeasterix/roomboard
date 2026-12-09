@@ -9,20 +9,22 @@
  */
 import { PDF_MAX_PAGES, type TextSpan } from "../core/api";
 import { fontReplacedMessage, pickFont } from "../core/fonts";
-import { BOARD_MAX_OBJECTS, BOARD_OBJECTS_MESSAGE, decodeBoardList, type BoardListPage, type BoardObject } from "../platform/board-list";
+import { BOARD_MAX_OBJECTS, BOARD_OBJECTS_MESSAGE, decodeBoardList, encodeBoardList, type BoardListPage, type BoardObject } from "../platform/board-list";
 import { APP_VERSION, messageOf } from "../platform/controller";
 import { PDF_EXTENSION, ROOMBOARD_EXTENSION } from "../platform/files";
 import { layoutRich, NEUTRAL_SPACING, type Measure } from "../engine/text-layout";
 import { headerDecode } from "../platform/image-import";
 import { openFailedMessage } from "../platform/messages";
 import { TEXT_WIDTH, type PdfFontSeen } from "../platform/pdf-board";
-import type { PdfObjectsResult } from "../platform/pdf-objects-reader";
+import type { PdfObjectsResult, PdfPagePart } from "../platform/pdf-objects-reader";
+import { zoneFallbackMessage } from "../platform/pdf-zones";
 import { PDF_ENCRYPTED_MESSAGE, PdfEncryptedError } from "../platform/pdf-render";
 import { boardObjectCount, boardWarningsMessage, stem } from "./board-files";
 import { buildBoardDocument } from "./board-io";
+import type { PdfZoneRenderer } from "./pdf-zone-render";
 import { PDF_NO_PAGE_MESSAGE, pdfFirstPagesMessage, readPdfFile, type PdfRead, type PdfReadDeps, type PdfSource } from "./pdf-convert";
 
-export const PDF_SCAN_MESSAGE = "Ce PDF est une image scannée : son texte ne peut pas devenir modifiable. Il est importé tel quel.";
+export const PDF_SCAN_MESSAGE = "Ce PDF est une image scannée. Il est importé tel quel.";
 
 export interface EditablePdfDeps {
   /** Extraction (page : Worker `createPdfObjectsReader` ; CLI : `extractPdfObjectsInProcess`) ; PDF chiffré : PdfEncryptedError. */
@@ -37,6 +39,8 @@ export interface EditablePdfDeps {
   measure?(name: string, ms: number): void;
   /** OG91 (D28) : mesure du texte de la page ; absente (CLI, H1-3) : un paragraphe justifié garde ses lignes coupées. */
   readonly measureText?: Measure;
+  /** OH68 (D18) : rendu des zones par le moteur de page (`pdfZoneRenderer`) ; absent (CLI, D19) : formes de remplacement. */
+  zones?(pdf: Blob): Promise<PdfZoneRenderer>;
   now(): string;
 }
 
@@ -104,6 +108,56 @@ export function softenJustified(pages: readonly BoardListPage[], measure: Measur
   return pages.map((p) => ({ ...p, objects: p.objects.map(obj) }));
 }
 
+/** OH68 (D19) : sans rendu de zone, l'image `zones/…` de chaque zone est remplacée par sa forme de remplacement (groupe si
+ *  plusieurs objets), relue par le codec BoardList (objets venus du Worker : validés comme le flux) ; rend le nombre posé.
+ *  Une zone rendue par le moteur de page (`rendered`, T18) garde son image. */
+function zoneFallbacks(pages: BoardListPage[], part: PdfPagePart, left: number, rendered: ReadonlyMap<string, Blob>): number {
+  const zones = (part.zones ?? []).filter((z) => !rendered.has(z.path));
+  if (zones.length === 0) return 0;
+  const by = new Map<string, BoardObject | null>();
+  for (const z of zones) {
+    const data = encodeBoardList([{ background: null, objects: [...z.fallback] }]);
+    const objs = decodeBoardList(data.ops, data.texts, left)[0]?.objects ?? [];
+    by.set(z.path, objs.length === 0 ? null : objs.length === 1 ? objs[0]! : { kind: "group", children: objs });
+  }
+  let n = 0;
+  for (const [k, p] of pages.entries()) {
+    const objects: BoardObject[] = [];
+    for (const o of p.objects) {
+      if (o.kind !== "image" || !by.has(o.path)) {
+        objects.push(o);
+        continue;
+      }
+      n++;
+      const f = by.get(o.path)!;
+      if (f !== null) objects.push(f);
+    }
+    pages[k] = { ...p, objects };
+  }
+  return n;
+}
+
+/** OH68 (D18) : chaque zone rendue par le moteur de page, PNG par chemin ; rendu null, erreur ou moteur absent : rien
+ *  (la zone garde sa forme de remplacement). Le PDF est ouvert une fois, fermé à la fin. */
+async function renderZones(parts: readonly PdfPagePart[], pdf: Blob, deps: EditablePdfDeps): Promise<Map<string, Blob>> {
+  const rendered = new Map<string, Blob>();
+  const zones = parts.flatMap((p) => p.zones ?? []);
+  if (deps.zones === undefined || zones.length === 0) return rendered;
+  let r: PdfZoneRenderer | null = null;
+  try {
+    r = await deps.zones(pdf);
+    for (const z of zones) {
+      const png = await r.render(z);
+      if (png !== null) rendered.set(z.path, png);
+    }
+  } catch {
+    // moteur de page indisponible : les zones non rendues gardent leur forme de remplacement
+  } finally {
+    r?.close();
+  }
+  return rendered;
+}
+
 /** D18 : PDF scanné ouvert tel quel (mode page), avis du scan en tête. */
 async function scanned(file: PdfSource, deps: PdfReadDeps): Promise<PdfRead> {
   const r = await readPdfFile(file, deps);
@@ -127,12 +181,16 @@ export async function readEditablePdf(file: PdfSource, deps: PdfReadDeps & Edita
     if (parts.every((p) => p.visibleChars === 0) && parts.some((p) => p.images.length > 0)) return scanned(file, deps);
     let pages: BoardListPage[];
     let fontLines: string[];
+    const zoneLines: string[] = [];
+    const rendered = await renderZones(parts, file.blob, deps);
     try {
       // Budget du fichier passé part par part, comme `readBoardFile` (`board-convert.ts`, D16 de C13).
       const decoded: BoardListPage[] = [];
       let left = BOARD_MAX_OBJECTS;
       for (const part of parts) {
         const got = decodeBoardList(part.ops, part.texts, left);
+        const fell = zoneFallbacks(got, part, left, rendered);
+        if (fell > 0) zoneLines.push(zoneFallbackMessage(part.index + 1, fell));
         left -= boardObjectCount(got);
         decoded.push(...got);
         deps.measure?.(`pdf-extraction p${part.index + 1}`, part.ms);
@@ -143,7 +201,8 @@ export async function readEditablePdf(file: PdfSource, deps: PdfReadDeps & Edita
       throw failed(name, reason(e));
     }
     const media = new Map<string, Blob>();
-    for (const part of parts) for (const im of part.images) media.set(im.path, new Blob([im.bytes as BlobPart], { type: "image/png" }));
+    for (const part of parts) for (const im of part.images) media.set(im.path, new Blob([im.bytes as BlobPart], { type: im.path.endsWith(".svg") ? "image/svg+xml" : "image/png" }));
+    for (const [path, png] of rendered) media.set(path, png);
     let since = performance.now();
     let posed = 0;
     const yieldPage = async (): Promise<void> => {
@@ -160,7 +219,7 @@ export async function readEditablePdf(file: PdfSource, deps: PdfReadDeps & Edita
     }
     const warnings: string[] = [];
     if (result.total > PDF_MAX_PAGES) warnings.push(pdfFirstPagesMessage(name, result.total));
-    const lines = [...fontLines, ...built.warnings];
+    const lines = [...fontLines, ...zoneLines, ...built.warnings];
     if (lines.length > 0) warnings.push(boardWarningsMessage(name, lines));
     return { doc: built.doc, assets: built.assets, tabName: `${stem(name, PDF_EXTENSION)}${ROOMBOARD_EXTENSION}`, warnings };
   });

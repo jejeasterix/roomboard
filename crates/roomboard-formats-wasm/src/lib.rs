@@ -1,5 +1,5 @@
 //! Liaison wasm-bindgen du second module Wasm (R8, DAR1) : conteneur `.roomboard` (`container::read`, `container::write`,
-//! chargé par la page au premier besoin, R10) et première feuille d'un `.xlsx` (`sheet::read_first_sheet`, C10b, lue
+//! chargé par la page au premier besoin, R10) et feuilles d'un classeur (`sheet::read_book`, C10b, OG92, lues
 //! dans un Worker jetable, DAB4) ; pages vectorielles en PDF (`pdf::write_pages`, C12, PF22, Worker jetable). Chaque
 //! fonction exposée délègue à une fonction `_inner` sans JsValue, seule testée en natif (hors wasm32, tout appel à JS
 //! panique).
@@ -436,49 +436,101 @@ pub fn image_flood_fill(
     image_flood_fill_inner(px, w, h, (x, y), tolerance, paint).map_err(|m| JsError::new(&m))
 }
 
-/// Première feuille d'un classeur (C10b, F23) : grille de textes, fusions en quadruplets, dimensions de la source.
+/// Classeur (C10b, F23, OG92) : feuilles gardées, une courante (la première à l'ouverture, `select` en change) ;
+/// grille de textes, fusions en quadruplets, dimensions de la source, nom, largeurs et styles de la feuille courante.
 #[wasm_bindgen]
 pub struct SheetReader {
-    sheet: roomboard_formats::sheet::Sheet,
+    book: roomboard_formats::sheet::Book,
+    at: usize,
 }
 
+/// Bit de présence d'une couleur dans `looks` (`0x1RRGGBB`) ; 0 : aucune.
+pub const LOOK_COLOR_SET: u32 = 0x0100_0000;
+
 impl SheetReader {
-    /// `sheet::read_first_sheet` ; le message d'erreur est le `Display` de `SheetError`.
+    /// `sheet::read_book` ; le message d'erreur est le `Display` de `SheetError`.
     pub fn open_inner(bytes: &[u8]) -> Result<SheetReader, String> {
-        roomboard_formats::sheet::read_first_sheet(bytes)
-            .map(|sheet| SheetReader { sheet })
+        roomboard_formats::sheet::read_book(bytes)
+            .map(|book| SheetReader { book, at: 0 })
             .map_err(|e| e.to_string())
+    }
+
+    fn sheet(&self) -> &roomboard_formats::sheet::Sheet {
+        &self.book.sheets[self.at]
     }
 }
 
 #[wasm_bindgen]
 impl SheetReader {
-    /// Lève une Error : « la première feuille est vide », « classeur trop gros pour un import en valeurs »,
+    /// Lève une Error : « le classeur est vide », « classeur trop gros pour un import en valeurs »,
     /// « classeur illisible : … ».
     pub fn open(bytes: &[u8]) -> Result<SheetReader, JsError> {
         Self::open_inner(bytes).map_err(|m| JsError::new(&m))
     }
+    /// OG92 : feuilles gardées (au moins une).
+    pub fn count(&self) -> u32 {
+        self.book.sheets.len() as u32
+    }
+    /// OG92 : feuille courante ; un rang hors des feuilles est ramené à la dernière.
+    pub fn select(&mut self, i: u32) {
+        self.at = (i as usize).min(self.book.sheets.len() - 1);
+    }
+    /// OG92 : feuilles visibles du fichier ; vrai si certaines restent non lues (au-delà de `MAX_SHEETS`).
+    pub fn source_sheets(&self) -> u32 {
+        self.book.source_sheets
+    }
+    pub fn cut_sheets(&self) -> bool {
+        self.book.cut_sheets
+    }
+    pub fn name(&self) -> String {
+        self.sheet().name.clone()
+    }
     pub fn rows(&self) -> u32 {
-        self.sheet.rows
+        self.sheet().rows
     }
     pub fn cols(&self) -> u32 {
-        self.sheet.cols
+        self.sheet().cols
     }
     pub fn cells(&self) -> Vec<String> {
-        self.sheet.cells.clone()
+        self.sheet().cells.clone()
     }
     /// `[ligne, colonne, lignes, colonnes]` bout à bout.
     pub fn merges(&self) -> Vec<u32> {
-        self.sheet.merges.iter().flatten().copied().collect()
+        self.sheet().merges.iter().flatten().copied().collect()
     }
     pub fn source_rows(&self) -> u32 {
-        self.sheet.source_rows
+        self.sheet().source_rows
     }
     pub fn source_cols(&self) -> u32 {
-        self.sheet.source_cols
+        self.sheet().source_cols
     }
     pub fn cut_cells(&self) -> bool {
-        self.sheet.cut_cells
+        self.sheet().cut_cells
+    }
+    /// OG92 : largeur de chaque colonne en pixels d'Excel ; vide si non lue.
+    pub fn widths(&self) -> Vec<f64> {
+        self.sheet().widths.clone()
+    }
+    /// OG92 : styles en quadruplets `[rang, drapeaux, fond, couleur]` ; drapeaux : 1 gras, 2 italique, 4 souligné,
+    /// 8 centré, 16 à droite (ceux d'`ImportTable`) ; couleurs `LOOK_COLOR_SET | 0xRRGGBB`, 0 : aucune.
+    pub fn looks(&self) -> Vec<u32> {
+        use roomboard_core::table::look_flag_bits::*;
+        use roomboard_formats::sheet::{ALIGN_CENTER, ALIGN_RIGHT};
+        let color = |c: Option<u32>| c.map_or(0, |v| LOOK_COLOR_SET | v);
+        let bit = |on: bool, b: u32| if on { b } else { 0 };
+        self.sheet()
+            .looks
+            .iter()
+            .flat_map(|l| {
+                let k = l.look;
+                let flags = bit(k.bold, BOLD)
+                    | bit(k.italic, ITALIC)
+                    | bit(k.underline, UNDERLINE)
+                    | bit(k.align == ALIGN_CENTER, CENTER)
+                    | bit(k.align == ALIGN_RIGHT, RIGHT);
+                [l.at, flags, color(k.fill), color(k.color)]
+            })
+            .collect()
     }
 }
 
@@ -656,6 +708,42 @@ mod tests {
             panic!("refus attendu");
         };
         assert!(e.starts_with("classeur illisible"), "{e}");
+    }
+
+    /// OG92 : feuilles de `tableur.xlsx` par `select`, nom, largeurs, styles en quadruplets ; `.xls` en valeurs.
+    #[test]
+    fn sheet_reader_selects_each_sheet_with_its_looks() {
+        let mut r = SheetReader::open_inner(include_bytes!(
+            "../../roomboard-formats/tests/fixtures/tableur.xlsx"
+        ))
+        .expect("lecture");
+        assert_eq!(
+            (r.count(), r.source_sheets(), r.cut_sheets()),
+            (2, 2, false)
+        );
+        assert_eq!((r.name(), r.rows(), r.cols()), ("Notes".to_string(), 5, 3));
+        assert_eq!(r.widths(), vec![159.0, 75.0, 103.0]);
+        let looks = r.looks();
+        assert_eq!(&looks[0..4], &[0, 1 | 8, LOOK_COLOR_SET | 0xddebf7, 0]);
+        r.select(1);
+        assert_eq!(
+            (r.name(), r.cells()[1].clone()),
+            ("Absences".to_string(), "Absences".to_string())
+        );
+        r.select(9);
+        assert_eq!(r.name(), "Absences");
+        let x = SheetReader::open_inner(include_bytes!(
+            "../../roomboard-formats/tests/fixtures/tableur.xls"
+        ))
+        .expect("xls");
+        assert_eq!(
+            (x.count(), x.cells()[0].clone()),
+            (2, "Relevé de notes".to_string())
+        );
+        // En valeurs : seuls les alignements « Standard » des nombres (à droite), ni fond ni gras.
+        assert!(x.looks().as_chunks::<4>().0.iter().all(|[_, f, fill, _]| *f
+            == roomboard_core::table::look_flag_bits::RIGHT
+            && *fill == 0));
     }
 
     /// OG23 (T10) : 3 × 1 blanc, rouge, blanc ; départ (2, 0) : seul le pixel de droite s'efface.

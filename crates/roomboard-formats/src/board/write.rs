@@ -13,6 +13,7 @@ const SVG_NS: &str = "http://www.w3.org/2000/svg";
 const XLINK_NS: &str = "http://www.w3.org/1999/xlink";
 pub const UB_NS: &str = "http://uniboard.mnemis.com/document";
 pub const UB_VERSION: &str = "4.8.0";
+// vocabulaire : nom de fichier ou type technique, jamais montré
 const QT_DOCTYPE: &str = r#"<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.0//EN" "http://www.w3.org/TR/REC-html40/strict.dtd">"#;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -174,6 +175,7 @@ fn span_attrs(sp: &Span) -> String {
 /// `<br />` pour un saut de ligne).
 fn qt_html_of(size: f32, color: Rgb, spans: &[Span]) -> String {
     let mut h = format!(
+        // vocabulaire : nom de fichier ou type technique, jamais montré
         r#"{QT_DOCTYPE}<html><head><meta name="qrichtext" content="1" /></head><body style="font-size:{}px; color:{};"><p>"#,
         num(size),
         hex(color)
@@ -206,6 +208,7 @@ fn qt_html_of(size: f32, color: Rgb, spans: &[Span]) -> String {
             .join("<br />");
         h.push_str(&format!(r#"<span style="{}">{text}</span>"#, st.trim_end()));
     }
+    // vocabulaire : nom de fichier ou type technique, jamais montré
     h.push_str("</p></body></html>");
     h
 }
@@ -272,6 +275,7 @@ impl Out {
                 color,
                 width,
                 fill,
+                gradient: _,
             } => {
                 let id = self.id();
                 let (t, dx, dy) = place(m);
@@ -338,6 +342,7 @@ impl Out {
                 width,
                 fill,
                 points,
+                gradient: _,
             } => {
                 let id = self.id();
                 let (t, dx, dy) = place(m);
@@ -563,6 +568,8 @@ mod tests {
 
     fn one_page(items: Vec<Item>) -> BoardList {
         encode(&[Page {
+            curtain: None,
+            spotlight: None,
             background: None,
             backdrop: None,
             grid: None,
@@ -630,6 +637,7 @@ mod tests {
             color: [0, 0, 0],
             width: 1.0,
             fill: Some([255, 0, 0]),
+            gradient: None,
         }]);
         assert!(write_ubz_pages(&list).expect("ubz")[0].contains(r#"<g id="o1"><rect id="o2""#));
     }
@@ -672,8 +680,11 @@ mod tests {
             color: [0, 0, 0],
             width: 1.0,
             fill: None,
+            gradient: None,
         };
         let page = Page {
+            curtain: None,
+            spotlight: None,
             background: None,
             backdrop: None,
             grid: None,
@@ -696,6 +707,7 @@ mod tests {
             color: [0, 0, 0],
             width: 1.0,
             fill: None,
+            gradient: None,
         }]);
         assert!(write_iwb(&list)
             .expect("iwb")
@@ -849,6 +861,7 @@ mod tests {
             color: [0, 0, 0],
             width: 1.0,
             fill: None,
+            gradient: None,
         };
         let n = crate::board::MAX_OBJECTS;
         let list = one_page((0..=n).map(|_| dot()).collect());
@@ -871,6 +884,7 @@ mod tests {
             color: [0, 0, 0],
             width: 1.0,
             fill: Some([255, 0, 0]),
+            gradient: None,
         };
         let list = one_page(vec![full.clone(), full]);
         let pages = write_ubz_pages(&list).expect("écriture");

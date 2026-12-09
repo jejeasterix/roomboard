@@ -52,26 +52,30 @@ SOFTWARE.
 
 ## Crate `roomboard-formats` (C10b, lecture des classeurs .xlsx)
 
-Crates apportés par `calamine` 0.38 (lecteur `Xlsx`, sans `chrono`) et absents de l'arbre de `roomboard-core`. `zopfli` vient de la feature `deflate` de `zip` qu'exige `calamine` ; inutilisé, éliminé à l'édition des liens.
+Crates apportés par `calamine` 0.39 (lecteurs `Xlsx`, `Xls` et `Ods`, sans `chrono`) et absents de l'arbre de `roomboard-core`. `zopfli` vient de la feature `deflate` de `zip` qu'exige `calamine` ; inutilisé, éliminé à l'édition des liens.
 
 | crate | version | licence | dépôt |
 |---|---|---|---|
 | atoi_simd | 0.18.1 | MIT OR Apache-2.0 | https://github.com/RoDmitry/atoi_simd |
 | byteorder | 1.5.0 | Unlicense OR MIT | https://github.com/BurntSushi/byteorder |
-| calamine | 0.38.0 | MIT | https://github.com/tafia/calamine |
+| calamine | 0.39.0 | MIT | https://github.com/tafia/calamine |
+| cfb | 0.16.0 | MIT | https://github.com/mdsteele/rust-cfb |
 | codepage | 0.1.3 | Apache-2.0 OR MIT | https://github.com/hsivonen/codepage |
 | core_detect | 1.0.0 | MIT/Apache-2.0 | https://github.com/thomcc/core_detect |
 | debug_unsafe | 0.1.4 | MIT OR Apache-2.0 | https://github.com/RoDmitry/debug_unsafe |
 | encoding_rs | 0.8.44 | (Apache-2.0 OR MIT) AND BSD-3-Clause | https://github.com/hsivonen/encoding_rs |
 | fast-float2 | 0.2.4 | MIT OR Apache-2.0 | https://github.com/Alexhuszagh/fast-float-rust |
+| fnv | 1.0.7 | Apache-2.0 / MIT | https://github.com/servo/rust-fnv |
 | log | 0.4.35 | MIT OR Apache-2.0 | https://github.com/rust-lang/log |
 | multiversion_no_op | 1.0.0 | Apache-2.0 OR MIT | https://github.com/hsivonen/multiversion_no_op |
 | quick-xml | 0.42.0 | MIT | https://github.com/tafia/quick-xml |
 | simd-adler32 | 0.3.10 | MIT | https://github.com/mcountryman/simd-adler32 |
 | simdutf8 | 0.1.5 | MIT OR Apache-2.0 | https://github.com/rusticstuff/simdutf8 |
+| uuid | 1.29.3 | Apache-2.0 OR MIT | https://github.com/uuid-rs/uuid |
+| web-time | 1.1.0 | MIT OR Apache-2.0 | https://github.com/daxpedda/web-time |
 | zopfli | 0.8.4 | Apache-2.0 | https://github.com/zopfli-rs/zopfli |
 
-## Texte de licence : calamine 0.38.0 (MIT)
+## Texte de licence : calamine 0.39.0 (MIT)
 
 ```text
 The MIT License (MIT)
@@ -97,6 +101,32 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
+```
+
+## Texte de licence : cfb 0.16.0 (MIT)
+
+```text
+MIT License
+
+Copyright (c) 2017 Matthew D. Steele
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 ```
 
 ## Texte de licence : quick-xml 0.42.0 (MIT)
@@ -381,13 +411,12 @@ référence `f4e5226`, mention MIT en tête de chaque fichier concerné :
   `packages/element/src/utils.ts`) : `crates/roomboard-core/src/linear.rs`, `apps/web/src/core/shapes.ts` ;
 - écart de liaison `getBindingGap`, liaisons et recherche de la cible (`packages/element/src/binding.ts`), suivi, rupture et
   copie des liaisons (`updateBoundElements`, `dragElements.ts`, `fixDuplicatedBindingsAfterDuplication`) :
-  `crates/roomboard-core/src/{linear.rs,copy.rs,element.rs,style.rs}`, `apps/web/src/core/{fake-core.ts,look.ts}`,
+  `crates/roomboard-core/src/{linear.rs,copy.rs,element.rs,style.rs}`, `apps/web/src/core/look.ts`,
   `apps/web/src/engine/item-style.ts` ;
 - éditeur de points `linearElementEditor.ts` (points, milieux, `deletePoints`, double toucher, Maj à 15°) :
   `apps/web/src/engine/tools/line-edit.ts`, `apps/web/src/engine/tools/line-points.ts`,
   `apps/web/src/engine/input/double-tap.ts` ;
-- route simple `getSimpleRoute` de `elbowArrow.ts` (flèche coudée, sans l'algorithme A*) : `crates/roomboard-core/src/linear.rs`,
-  `apps/web/src/core/fake-core.ts` ;
+- route simple `getSimpleRoute` de `elbowArrow.ts` (flèche coudée, sans l'algorithme A*) : `crates/roomboard-core/src/linear.rs` ;
 - objet relié `flowchart.ts` (`createBindingArrow`) : commande `AddLinked` de `crates/roomboard-core/src/linear.rs`,
   poignées et raccourcis `apps/web/src/engine/input/keys.ts`, `apps/web/src/engine/engine.ts`, `apps/web/src/ui/OptionsPanel.tsx`.
 
@@ -482,6 +511,51 @@ de police), texte joint à côté
 BSD-3-Clause (https://opensource.org/licenses/BSD-3-Clause), Zlib (https://opensource.org/licenses/Zlib),
 Unicode-3.0 (https://www.unicode.org/license.txt), BSL-1.0 (https://www.boost.org/LICENSE_1_0.txt), GPL-2.0 avec
 exception de police (`tests/fixtures/LICENSE_LIBERATION`).
+
+Document Word de test `apps/web/src/fixtures/IllustrativeCases.docx` (OI9) : copie inchangée de
+`test-data/document/IllustrativeCases.docx` du dépôt Apache POI
+(https://raw.githubusercontent.com/apache/poi/trunk/test-data/document/IllustrativeCases.docx, SHA-256
+`4c2407d338f02a6ae107eac0b3e925ffb3d37921942ebe88db8660dea0891a00`), licence Apache-2.0
+(https://www.apache.org/licenses/LICENSE-2.0). Avis du projet (`legal/NOTICE` d'Apache POI) :
+
+```text
+Apache POI
+Copyright 2003-2026 The Apache Software Foundation
+
+This product includes software developed at
+The Apache Software Foundation (https://www.apache.org/).
+
+This product contains parts that were originally based on software from BEA.
+Copyright (c) 2000-2003, BEA Systems, <http://www.bea.com/> (dead link),
+which was acquired by Oracle Corporation in 2008.
+<http://www.oracle.com/us/corporate/Acquisitions/bea/index.html>
+<https://en.wikipedia.org/wiki/BEA_Systems>
+Note: The ASF Secretary has on hand a Software Grant Agreement (SGA) from
+BEA Systems, Inc. dated 9 Sep 2003 for XMLBeans signed by their EVP/CFO.
+
+This product contains W3C XML Schema documents. Copyright 2001-2003 (c)
+World Wide Web Consortium (Massachusetts Institute of Technology, European
+Research Consortium for Informatics and Mathematics, Keio University)
+
+This product contains the chunks_parse_cmds.tbl file from the vsdump program.
+Copyright (C) 2006-2007 Valek Filippov (frob@df.ru)
+
+This product contains parts of the eID Applet project
+<http://eid-applet.googlecode.com> and <https://github.com/e-Contract/eid-applet>.
+Copyright (c) 2009-2018
+FedICT (federal ICT department of Belgium), e-Contract.be BVBA (https://www.e-contract.be),
+Bart Hanssens from FedICT
+
+ExceptionUtils is derived from `scala.util.control.NonFatal` in scala-library
+which was released under the Apache 2.0 license.
+
+Copyright (c) 2002-2023 EPFL
+Copyright (c) 2011-2023 Lightbend, Inc.
+
+Scala includes software developed at
+LAMP/EPFL (https://lamp.epfl.ch/) and
+Lightbend, Inc. (https://www.lightbend.com/).
+```
 
 ## Coque Tauri (C14, protocole d'assets)
 
@@ -718,8 +792,27 @@ recopiés dans `apps/web/src/ui/icons.ts`.
 - Instruments de maths (OH45) : `ruler` (Règle), `triangle-right` (Équerre), `drafting-compass` (Compas), lues au même commit `7981a0798a` par `gh api`, recopiées telles quelles ; le Rapporteur est dessiné pour RoomBoard dans la même grille.
 - Calculatrice (OH46) : `calculator`, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
 - Formule (OH46 M4) : `radical`, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
+- Polygone et Géoplan (OH47) : `pentagon` (Polygone), `grip` (Géoplan, nommée `grip-dots` dans RoomBoard : `grip` y est déjà la poignée à six points), lues au même commit `7981a0798a` par `gh api`, recopiées telles quelles.
+- Barre de l'élément (OH47) : `locate-fixed` (Centre de rotation), `copy-check` (Garder la figure de départ), lues au même commit `7981a0798a` par `gh api`, recopiées telles quelles.
+- Table de multiplication (OH48) : `grid-3x3`, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
+- Droite graduée (OH48) : `ruler-dimension-line`, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
+- Blocs de base dix (OH48) : `scissors` (Casser), `merge` (Faire une dizaine), lues au même commit `7981a0798a` par `gh api`, recopiées telles quelles.
+- Convertir en forme (OH16) : `shapes`, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
+- Note (OH16) : `sticky-note`, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
+- Fractions (OH48) : `chart-pie`, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
+- Blocs de base dix (OH48) : `boxes`, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
+- Monnaie (OH48) : `euro`, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
+- Élément web (OI69) : `globe`, `code-xml`, `square`, `grip-horizontal`, `id-card`, lues dans lucide-react (ISC) et recopiées telles quelles ; `external-link`, `play`, `pen-line`, `pointer` existaient déjà.
 - Mode de la page « Écran 4:3 » (OH72) : `monitor`, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
 - Le hasard (OH15) : `dices` (Dés), `shuffle` (Tirage au sort), lues au même commit `7981a0798a` par `gh api`, recopiées telles quelles.
+- Rideau, projecteur et loupe (OH13) : `blinds` (Rideau), `flashlight` (Projecteur), lues au même commit `7981a0798a` par `gh api`, recopiées telles quelles ; `zoom-in` (Loupe), du même commit, ses deux `line` écrites en `path` de même tracé.
+- Photo (OH17) : `camera` (Photo), lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
+- Enregistrer (OJ61) : `video` (Enregistrer), `mic` et `mic-off` (Avec le micro), lues au même commit `7981a0798a` par `gh api`, recopiées telles quelles ; `square` (Arrêter), `pause` et `play` existaient déjà.
+- Voir en réalité augmentée (OJ10) : `view`, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
+- Pinceau « Garder » du fond (OJ83) : `brush`, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
+- Gomme « objet entier » (OJ85) : `square-x`, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
+- Traceur de courbes (OK16, M15) : `chart-spline`, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
+- Diagramme depuis un tableau (OK16, M16) : `chart-column-big`, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
 
 - Panneau d'options du tableau (personnalisation-3 suite, DS10), lus au même commit `7981a0798a` par `gh api`, recopiés tels quels, noms RoomBoard
   identiques aux noms Lucide : `move-horizontal` (Ajuster au contenu, la même que celle d'OG34), `ban` (Aucune bordure),
@@ -801,3 +894,78 @@ Les fichiers d'icône de `apps/desktop/src-tauri/icons/`, leurs sources `docs/de
 `gen.mjs`) et les planches `docs/essais/design-l5-icone-*.png` reprennent l'hexagone et la flèche de l'icône RoomFlow (`roomflow-app-icon.svg`), marque de l'auteur
 (jejeasterix). Ils sont la marque de l'auteur et restent hors de la licence PolyForm Shield 1.0.0 du code (`LICENSE`) : leur
 présence dans ce dépôt n'accorde aucun droit sur la marque. Aucune dépendance n'est ajoutée.
+
+## Lecture du texte des images (OI77)
+
+`tesseract.js` est chargé par import dynamique au premier clic sur « Reconnaître le texte »
+(`apps/web/src/reconnaissance/lire.ts`), jamais au démarrage. Son Worker, son cœur et les données de langue sont copiés
+sous `dist/reconnaissance/` (plugin `reconnaissanceAssets` de `apps/web/vite.config.ts`) ; rien n'est téléchargé à
+l'exécution. Le `postinstall` de `tesseract.js` (`opencollective-postinstall`, simple message) n'est pas exécuté
+(`allowBuilds` de `pnpm-workspace.yaml`).
+
+| paquet | version | licence | dépôt |
+|---|---|---|---|
+| tesseract.js | 7.0.0 | Apache-2.0 | https://github.com/naptha/tesseract.js |
+| tesseract.js-core | 7.0.0 | Apache-2.0 | https://github.com/naptha/tesseract.js-core |
+| bmp-js | 0.1.0 | MIT | https://github.com/shaozilee/bmp-js |
+| idb-keyval | 6.3.0 | Apache-2.0 | https://github.com/jakearchibald/idb-keyval |
+| is-url | 1.2.4 | MIT | https://github.com/segmentio/is-url |
+| node-fetch | 2.7.0 | MIT | https://github.com/node-fetch/node-fetch |
+| whatwg-url, tr46, webidl-conversions | 5.0.0, 0.0.3, 3.0.1 | MIT, MIT, BSD-2-Clause | https://github.com/jsdom/whatwg-url |
+| opencollective-postinstall | 2.0.3 | MIT | https://github.com/opencollective/opencollective-postinstall |
+| regenerator-runtime | 0.13.11 | MIT | https://github.com/facebook/regenerator |
+| wasm-feature-detect | 1.10.1 | Apache-2.0 | https://github.com/GoogleChromeLabs/wasm-feature-detect |
+| zlibjs | 0.3.1 | MIT | https://github.com/imaya/zlib.js |
+
+`dist/reconnaissance/worker.min.js` embarque, sous leurs licences : `buffer` (MIT, Feross Aboukhadijeh), `ieee754`
+(BSD-3-Clause, Feross Aboukhadijeh), `regenerator-runtime` (MIT, Facebook) et `zlib.js` (MIT, imaya) ; son fichier
+`worker.min.js.LICENSE.txt` n'est pas copié, ces mentions le remplacent.
+
+Le cœur `tesseract.js-core` (Wasm, Apache-2.0) est compilé avec Tesseract (Apache-2.0) et des bibliothèques d'image que
+son paquet npm ne déclare pas. Relevé par `strings` sur `tesseract-core-simd-lstm.wasm` et `tesseract-core-lstm.wasm`
+(version 7.0.0) : Leptonica (messages « written by leptonica »), libjpeg (messages « Corrupt JPEG data », « Wrong JPEG
+library version »), libtiff (« TIFFReadDirectory », « LIBTIFF_STRILE_ARRAY_MAX_RESIZE_COUNT »), libwebp (« Invalid WebP
+file »), libpng 1.6.38 (chaîne de version « 1.6.38.git », messages « png_ ») et zlib 1.2.12 (chaîne de version « 1.2.12 »,
+messages « incorrect header check », « invalid stored block lengths »). giflib n'y est pas : seuls les messages
+de Leptonica pour les GIF figurent dans le module, aucun message propre à giflib (« Data is not in GIF format » et
+semblables). Licences de ces bibliothèques, connues de leurs dépôts amont : Leptonica (BSD-2-Clause), libjpeg (licence
+IJG), libtiff (licence libtiff, de type BSD), libwebp (BSD-3-Clause), libpng (libpng/PNG Reference Library License v2) et
+zlib (licence zlib). Aucune GPL, LGPL ni AGPL.
+
+Données de langue (`apps/web/reconnaissance-langues/`, jeu `tessdata_fast`, `fra` et `eng`) : Apache-2.0, texte dans
+`apps/web/reconnaissance-langues/LICENSE`, origine et empreintes dans `SOURCE.md`.
+
+## Retirer le fond d'une photo (OJ83)
+
+Le Worker du détourage (`apps/web/src/detourage/detourage-worker.ts`) est créé au premier « Retirer le fond », jamais au
+démarrage ; il charge alors le moteur `onnxruntime-web` et le fichier `u2netp.onnx`, tous deux livrés avec l'application
+(émis par vite à côté du Worker : `dist/assets/ort-wasm-simd-threaded-*.wasm`, `dist/assets/u2netp-*.onnx`). Rien n'est
+téléchargé à l'exécution.
+
+| paquet | version | licence | dépôt | livré ? |
+|---|---|---|---|---|
+| onnxruntime-web | 1.31.1 | MIT | https://github.com/Microsoft/onnxruntime | oui (`ort.wasm.bundle.min.mjs` et `ort-wasm-simd-threaded.wasm`) |
+| onnxruntime-common | 1.31.1 | MIT | https://github.com/Microsoft/onnxruntime | oui (inclus dans le précédent) |
+| flatbuffers | 25.9.23 | Apache-2.0 | https://github.com/google/flatbuffers | non (dépendance déclarée, absente du code livré) |
+| guid-typescript | 1.0.9 | ISC | https://github.com/NicolasDeveloper/guid-typescript | non |
+| long | 5.3.2 | Apache-2.0 | https://github.com/dcodeIO/long.js | non |
+| platform | 1.3.6 | MIT | https://github.com/bestiejs/platform.js | non |
+| protobufjs (et `@protobufjs/*`) | 7.6.6 | BSD-3-Clause | https://github.com/protobufjs/protobuf.js | non ; son `postinstall` n'est pas exécuté (`allowBuilds` de `pnpm-workspace.yaml`) |
+
+Texte de la licence MIT d'onnxruntime : « Copyright (c) Microsoft Corporation. » suivi du texte MIT standard (le paquet
+npm ne porte pas de fichier `LICENSE` ; licence déclarée dans son `package.json`). Le moteur WASM est compilé avec des
+bibliothèques que le paquet ne déclare pas. Relevé par `strings` sur `ort-wasm-simd-threaded.wasm` (1.31.1) : Protocol
+Buffers (`google/protobuf`, BSD-3-Clause), Abseil (`absl`, Apache-2.0), Eigen (MPL-2.0), FlatBuffers (Apache-2.0), ONNX
+(`onnx/`, Apache-2.0), nlohmann/json (MIT), SafeInt (MIT), RE2 (BSD-3-Clause), XNNPACK (BSD-3-Clause). Eigen (MPL-2.0)
+est livré sous forme compilée ; sa source est disponible à https://gitlab.com/libeigen/eigen (MPL-2.0, § 3.2). Aucune chaîne
+« GPL » ni « GNU ». Le fichier d'avis du dépôt amont (`ThirdPartyNotices.txt`) n'a pas pu être relu le 2026-12-07 : le
+dépôt `github.com/Microsoft/onnxruntime` répondait 404 ce jour-là ; à relire.
+
+**`u2netp.onnx`** (`apps/web/detourage-modele/`, origine et empreinte dans `SOURCE.md`) : poids de U²-Net (version
+petite), Xuebin Qin et al., convertis en ONNX par `rembg` (Daniel Gatis, code MIT). Code du réseau sous Apache-2.0
+(https://github.com/xuebinqin/U-2-Net). **Réserve, acceptée par Jérôme le 2026-12-07** (« Le détourage d'une photo (PR
+168, en brouillon) : on le construit », en réponse à la recommandation « `u2netp`, réserve de licence moyenne ») : les
+poids n'ont pas de licence écrite propre (publiés par l'auteur hors de son dépôt Apache-2.0) ; leurs images
+d'entraînement (DUTS) viennent d'ImageNet, dont les conditions visent « non-commercial research and educational
+purposes ». Aucune clause écrite n'interdit leur usage dans un produit ; ce n'est pas une certitude juridique. Étude et
+sources : `docs/etudes/oi89-detourage-automatique.md` (§ 1).

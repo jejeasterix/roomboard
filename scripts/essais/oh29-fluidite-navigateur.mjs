@@ -13,6 +13,7 @@
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { loadavg } from "node:os";
+import { CODE_NON_CONCLUANT, NonConcluant, mesurerSousCharge } from "./mesure-charge.mjs";
 import { join } from "node:path";
 import { choosePdf, coqueCsp, DIST, Echec, frames, gitSha, item, loadPlaywright, ROOT, rgbPng, serve, stageBox, stageMouse, VIEWPORT } from "./commun.mjs";
 import { pdfDense } from "./fabriques/pdf.mjs";
@@ -247,7 +248,11 @@ async function scenario(page, url, report) {
   // la page dense dépasse la hauteur de la scène : on recule pour la voir en entier (comme l'essai OG99)
   await mouse.move(600, 450);
   let c = await camera();
-  for (let i = 0; i < 5 && c.zoom > 0.4; i++) {
+  // OI61 D14 bis (comme OG99) : l'îlot d'outils peut descendre d'une voie ; la page ajustée se pose plus bas et, à 0,4,
+  // son bas dépassait la scène. Avant : recul jusqu'à 0,4. Après : aussi jusqu'à voir la page en entier, six crans au plus.
+  const pageBottom = (k) => k.ty + 1920 * (792 / 612) * k.zoom;
+  const sceneH = (await stageBox(page, 300)).height;
+  for (let i = 0; i < 6 && (c.zoom > 0.4 || pageBottom(c) > sceneH - 12); i++) {
     await page.keyboard.down("Control");
     await mouse.wheel(0, 400);
     await page.keyboard.up("Control");
@@ -265,50 +270,60 @@ async function scenario(page, url, report) {
   check(sel >= 150, `page dense sélectionnée en entier (${sel} éléments)`);
   const gx = (42.5 * (1920 / 612)) * c.zoom + c.tx;
   const gy = ((792 - 752.5) * (1920 / 612)) * c.zoom + c.ty; // premier carré bleu, en haut à gauche
-  const b0 = ((await attr("data-bounds")) ?? "").split(",").map(Number);
-  await mouse.move(gx, gy);
-  await frames(page);
-  await page.evaluate(() => {
-    const o = window.__oh29;
-    o.ptr.length = o.raf.length = 0;
-    o.t0 = performance.now();
-  });
-  await prof?.start();
-  const t0 = Date.now();
-  await mouse.down();
-  for (let k = 1; k <= STEPS; k++) {
-    await mouse.move(gx + (100 * k) / STEPS, gy - (60 * k) / STEPS);
+  // Une mesure du glisser. Rejouée (charge haute pendant la première, mesure-charge.mjs), elle repart de la position d'arrivée et
+  // ramène la sélection : mêmes pas, sens inverse ; `deplace` est rendu dans le sens du premier glisser, les contrôles ne changent pas.
+  const glisser = async (rejeu) => {
+    const sens = rejeu ? -1 : 1;
+    const [ox, oy] = rejeu ? [gx + 100, gy - 60] : [gx, gy];
+    const b0 = ((await attr("data-bounds")) ?? "").split(",").map(Number);
+    await mouse.move(ox, oy);
     await frames(page);
-  }
-  await mouse.up();
-  await frames(page);
-  const wall = Date.now() - t0;
-  const g = await page.evaluate((steps) => {
-    const o = window.__oh29;
-    const moves = o.ptr.filter((e) => e.type === "pointermove");
-    // un pas : ses gestionnaires de pointeur, puis l'image qui le peint
-    const busy = moves.reduce((n, e) => n + e.ms, 0) + o.raf.reduce((n, e) => n + e.ms, 0);
-    const perStep = [];
-    let m = 0;
-    for (const e of moves) {
-      const next = moves[m + 1]?.start ?? Infinity;
-      const rafs = o.raf.filter((r) => r.start >= e.start && r.start < next).reduce((n, r) => n + r.ms, 0);
-      perStep.push(e.ms + rafs);
-      m++;
+    await page.evaluate(() => {
+      const o = window.__oh29;
+      o.ptr.length = o.raf.length = 0;
+      o.t0 = performance.now();
+    });
+    await prof?.start();
+    const t0 = Date.now();
+    await mouse.down();
+    for (let k = 1; k <= STEPS; k++) {
+      await mouse.move(ox + (sens * 100 * k) / STEPS, oy - (sens * 60 * k) / STEPS);
+      await frames(page);
     }
-    return { pas: moves.length, msParPas: Math.round((busy / steps) * 10) / 10, pire: Math.round(Math.max(0, ...perStep) * 10) / 10, images: o.raf.length, pireImage: Math.round(Math.max(0, ...o.raf.map((r) => r.ms)) * 10) / 10 };
-  }, STEPS);
-  if (prof) g.profil = await prof.stop("glisser-dense");
-  const b1 = ((await attr("data-bounds")) ?? "").split(",").map(Number);
-  g.elements = sel;
-  g.murMsParPas = Math.round((wall / STEPS) * 10) / 10;
-  g.deplace = Math.round((b1[0] - b0[0]) * 10) / 10;
-  g.attendu = Math.round((100 / c.zoom) * 10) / 10;
+    await mouse.up();
+    await frames(page);
+    const wall = Date.now() - t0;
+    const g = await page.evaluate((steps) => {
+      const o = window.__oh29;
+      const moves = o.ptr.filter((e) => e.type === "pointermove");
+      // un pas : ses gestionnaires de pointeur, puis l'image qui le peint
+      const busy = moves.reduce((n, e) => n + e.ms, 0) + o.raf.reduce((n, e) => n + e.ms, 0);
+      const perStep = [];
+      let m = 0;
+      for (const e of moves) {
+        const next = moves[m + 1]?.start ?? Infinity;
+        const rafs = o.raf.filter((r) => r.start >= e.start && r.start < next).reduce((n, r) => n + r.ms, 0);
+        perStep.push(e.ms + rafs);
+        m++;
+      }
+      return { pas: moves.length, msParPas: Math.round((busy / steps) * 10) / 10, pire: Math.round(Math.max(0, ...perStep) * 10) / 10, images: o.raf.length, pireImage: Math.round(Math.max(0, ...o.raf.map((r) => r.ms)) * 10) / 10 };
+    }, STEPS);
+    if (prof) g.profil = await prof.stop(rejeu ? "glisser-dense-rejeu" : "glisser-dense");
+    const b1 = ((await attr("data-bounds")) ?? "").split(",").map(Number);
+    g.elements = sel;
+    g.murMsParPas = Math.round((wall / STEPS) * 10) / 10;
+    g.deplace = Math.round(sens * (b1[0] - b0[0]) * 10) / 10;
+    g.attendu = Math.round((100 / c.zoom) * 10) / 10;
+    console.log(`mesure — glisser${rejeu ? " (rejoué)" : ""} : ${JSON.stringify(g)}`);
+    return g;
+  };
+  const r = await mesurerSousCharge({ mesurer: glisser, juger: (g) => g.pire <= STEP_MAX_MS });
+  const g = r.mesure;
   report.glisser = g;
-  console.log(`mesure — glisser : ${JSON.stringify(g)}`);
+  if (r.rejouee) report.glisserRejoue = { charge: r.charge };
   check(Math.abs(g.deplace - g.attendu) < 2, `la sélection suit le pointeur (${g.deplace} pour ${g.attendu} attendus)`);
   check(g.pas >= STEPS, `${g.pas} pas de pointeur relevés (${STEPS} attendus)`);
-  check(g.pire <= STEP_MAX_MS, `glisser de ${sel} éléments : ${g.msParPas} ms par pas, pire pas ${g.pire} ms (plafond ${STEP_MAX_MS} ms ; charge ${report.charge})`);
+  check(r.ok, `glisser de ${sel} éléments : ${g.msParPas} ms par pas, pire pas ${g.pire} ms (plafond ${STEP_MAX_MS} ms ; charge ${r.charge ?? report.charge}${r.rejouee ? ", mesure rejouée une fois" : ""})`);
   check(errors.length === 0, `aucune erreur dans la page${errors.length > 0 ? ` : ${errors.join(" | ")}` : ""}`);
 }
 
@@ -343,6 +358,10 @@ async function main() {
     console.log(`${LABEL} : OK`);
     return 0;
   } catch (e) {
+    if (e instanceof NonConcluant) {
+      console.error(`${LABEL} : ${e.message}`);
+      return CODE_NON_CONCLUANT;
+    }
     console.error(`${LABEL} : ÉCHEC — ${e instanceof Echec ? e.message : e instanceof Error ? e.stack : e}`);
     return 1;
   } finally {

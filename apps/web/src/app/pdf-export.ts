@@ -5,7 +5,7 @@
  * CropBox en tenant compte de /Rotate ; sans contenu, recopiée telle quelle. Autre page (ou indice au-delà du PDF
  * d'origine, PC7) : page neuve de 842 pt de large, à la proportion de `pageExportRect` (Page : cadre étendu jusqu'au
  * contenu, soit max(1080, bas du contenu) × 842 / 1920 pour la page par défaut ; Infini : boîte du contenu ∪ fond, sinon
- * 1920 × 1080, DA4). La superposition
+ * 1920 × 1080, DA4), peinte de la couleur de la page quand elle n'est pas blanche (OI75). La superposition
  * vient d'un producteur interchangeable : PNG (b, `pdf-overlay.ts`) ou page vectorielle `krilla` (c).
  *
  * Le document n'est lu qu'au départ, avant le premier `await` : l'onglet peut se fermer pendant l'export (`dispose`
@@ -15,18 +15,30 @@
  * Repli (PF20) : un PDF que pdf.js a ouvert mais que `pdf-lib` refuse sort en image de ses pages (rendues par pdf.js,
  * `deps.rasterPage`), l'annotation au-dessus, avec `rasterized` vrai (avis `PDF_RASTER_MESSAGE`) ; jamais ailleurs, le
  * texte et les vecteurs d'origine seraient perdus (U34).
+ *
+ * Cadres (OI68, D20-D22, DA5) : l'export travaille par unités. Une page qui a des cadres (`slideFrames`) donne une unité
+ * par cadre, dans l'ordre des diapos : rectangle = celui du cadre (jamais `pageExportRect`, qui l'étendrait jusqu'au
+ * contenu), page `A4_PT` exacte pour un cadre A4 (jamais tirée de 842 pt de large), sinon 842 pt de large ; l'unité est
+ * la paire (page, cadre), jamais la page seule (couleur et `requestOf` par unité). Page sans cadre, page à fond
+ * `pdf-page` et `deps.wholePages` : une unité par page, comme avant. Élément dont le centre est hors de tout cadre :
+ * `outsideFrames` (avis `PDF_OUTSIDE_FRAMES_MESSAGE`).
  */
 import type { PDFDocument, PDFPage } from "pdf-lib";
-import { PAGE_HEIGHT, PAGE_WIDTH, PDF_PAGE_KIND, type Bounds } from "../core/api";
+import { PAGE_HEIGHT, PAGE_WIDTH, PDF_PAGE_KIND, type Bounds, type ElementView } from "../core/api";
 import type { AssetStore } from "../core/asset-store";
+import { frameMembers, slideFrames, type SlideFrame } from "../engine/frames";
 import { pageFrame, type PageRect } from "../engine/page";
+import { A4_PT } from "../grid-edit";
+import { tryParseColor } from "../engine/render/webgl2";
 
 export const NEW_PAGE_WIDTH = 842;
 export const PDF_CUT_MESSAGE = "du contenu hors des pages PDF n'est pas exporté";
 export const PDF_RASTER_MISSING_MESSAGE = "page d'origine du PDF illisible : page vierge à la place";
 export const PDF_RASTER_MESSAGE = "PDF d'origine non recopié : pages en image";
+/** OI68 (D21) : un élément a son centre hors de tout cadre d'une page exportée par cadres. */
+export const PDF_OUTSIDE_FRAMES_MESSAGE = "du contenu hors des cadres n'est pas exporté";
 
-export type PdfLib = Pick<typeof import("pdf-lib"), "PDFDocument" | "PDFObjectCopier" | "PDFPage" | "degrees">;
+export type PdfLib = Pick<typeof import("pdf-lib"), "PDFDocument" | "PDFObjectCopier" | "PDFPage" | "degrees" | "rgb">;
 
 /** Ce que l'export lit d'un fond et d'un document : un `CoreDocument` s'y branche tel quel. */
 export interface ExportBackdrop {
@@ -46,7 +58,12 @@ export interface ExportSource {
     readonly width?: number;
     readonly height?: number;
     readonly mode?: string;
+    /** OI75 : couleur de la page (`#rrggbb`) ; absente ou blanche : rien n'est peint sous le contenu. */
+    readonly background?: string;
   } | null;
+  /** OI68 (DA5) : cadres de la page (`slideFrames`) ; absents : aucun cadre, export d'avant. */
+  elementIdsOfKind?(page: string, kind: string): readonly string[];
+  element?(id: string): ElementView | null;
 }
 /** Superposition demandée : rectangle monde exporté, boîte vue (points, après /Rotate) où la poser. */
 export interface OverlayRequest {
@@ -72,6 +89,8 @@ export interface ExportDeps {
   alive(): boolean;
   /** Repli seulement, quand `pdf-lib` refuse le PDF d'origine ; null : page absente du PDF (page neuve, PC7). */
   rasterPage(asset: string, index: number): Promise<RasterPage | null>;
+  /** OI68 (D22) : une page PDF par page, cadres compris (« Exporter en PDF (pages entières) ») ; absent : par cadre. */
+  readonly wholePages?: boolean;
 }
 export interface ExportResult {
   readonly bytes: Uint8Array;
@@ -84,6 +103,8 @@ export interface ExportResult {
   readonly rasterized: boolean;
   /** Repli en image sans image pour au moins une page d'origine : page neuve à la place (`PDF_RASTER_MISSING_MESSAGE`). */
   readonly rasterMissing: boolean;
+  /** OI68 (D21) : un élément d'une page exportée par cadres a son centre hors de tout cadre (`PDF_OUTSIDE_FRAMES_MESSAGE`). */
+  readonly outsideFrames: boolean;
 }
 
 export type Quarter = 0 | 90 | 180 | 270;
@@ -122,7 +143,7 @@ export function placement(cropBox: Box4, rotate: number): Placement {
   return { x, y, rotate: 0 };
 }
 
-/** Ce que l'export garde d'une page, lu avant le premier `await`. */
+/** Ce que l'export garde d'une unité (une page, ou un cadre d'une page, OI68), lu avant le premier `await`. */
 interface Snapshot {
   readonly id: string;
   readonly pdf: { readonly asset: string; readonly index: number; readonly rect: Bounds } | null;
@@ -132,6 +153,28 @@ interface Snapshot {
   readonly frame: PageRect | null;
   /** Rectangle du fond, quel qu'en soit le genre ; null sans fond. */
   readonly backdrop: Bounds | null;
+  /** OI75 : couleur de la page peinte sous une page neuve ; null : blanche, transparente ou illisible. */
+  readonly color: PageColor | null;
+  /** OI68 (DA5) : rectangle monde du cadre exporté seul ; null : la page entière (règle d'avant). */
+  readonly frameRect: Bounds | null;
+  /** OI68 (D20) : taille de la page neuve en points, `A4_PT` exact pour un cadre A4 ; null : 842 pt de large. */
+  readonly size: readonly [number, number] | null;
+}
+
+/** OI75 : couleur de page en composantes 0..1 et son opacité (0..1). */
+export interface PageColor {
+  readonly rgb: readonly [number, number, number];
+  readonly opacity: number;
+}
+
+/** OI75 : couleur lue comme à l'écran (`tryParseColor`) ; blanc opaque, transparent, absent ou illisible (nom CSS) :
+ *  null (la page neuve reste celle d'avant). */
+export function pageColorOf(background: string | undefined): PageColor | null {
+  const c = background === undefined ? null : tryParseColor(background);
+  if (c === null) return null;
+  const [r, g, b, a] = c;
+  if (a === 0 || (r === 1 && g === 1 && b === 1 && a === 1)) return null;
+  return { rgb: [r, g, b], opacity: a };
 }
 
 const union = (a: Bounds | null, b: Bounds | null): Bounds | null =>
@@ -150,8 +193,26 @@ export function pageExportRect(frame: PageRect | null, content: Bounds | null, b
 
 const outside = (b: Bounds, r: Bounds): boolean => b.x0 < r.x0 || b.y0 < r.y0 || b.x1 > r.x1 || b.y1 > r.y1;
 
-function snapshot(doc: ExportSource): Snapshot[] {
-  return doc.pageIds().map((id) => {
+/** OI68 : cadres de `page` dans l'ordre des diapos ; source sans `elementIdsOfKind` ou `element` : aucun. */
+function framesOf(doc: ExportSource, page: string): readonly SlideFrame[] {
+  const { elementIdsOfKind, element } = doc;
+  if (elementIdsOfKind === undefined || element === undefined) return [];
+  return slideFrames({ elementIdsOfKind: (p, kind) => elementIdsOfKind.call(doc, p, kind), element: (id) => element.call(doc, id) }, page);
+}
+
+/** OI68 (D21) : un élément (cadre exclu, boîte connue) dont le centre n'est dans aucun cadre (`frameMembers`). */
+function outsideOf(doc: ExportSource, page: string, ids: readonly string[], frames: readonly SlideFrame[]): boolean {
+  const element = doc.element;
+  if (element === undefined) return false;
+  const members = frameMembers({ elementIds: (p) => doc.elementIds(p), element: (id) => element.call(doc, id), bounds: (b) => doc.bounds(b) }, page, frames);
+  const frameIds = new Set(frames.map((f) => f.id));
+  return ids.some((id) => !frameIds.has(id) && !members.has(id) && doc.bounds([id]) !== null);
+}
+
+function snapshot(doc: ExportSource, wholePages: boolean): { readonly units: Snapshot[]; readonly outside: boolean } {
+  const units: Snapshot[] = [];
+  let outside = false;
+  for (const id of doc.pageIds()) {
     const view = doc.page(id);
     const ids = doc.elementIds(id);
     const bounds = ids.length > 0 ? doc.bounds(ids) : null;
@@ -159,12 +220,24 @@ function snapshot(doc: ExportSource): Snapshot[] {
     const pdf = b !== null && b.kind === PDF_PAGE_KIND && b.page !== null && b.rect !== null ? { asset: b.asset, index: b.page, rect: { ...b.rect } } : null;
     const frame = pageFrame({ width: view?.width ?? PAGE_WIDTH, height: view?.height ?? PAGE_HEIGHT, backdrop: b, mode: view?.mode ?? "page" });
     const backdrop = b?.rect ? { ...b.rect } : null;
-    return { id, pdf, bounds: bounds === null ? null : { ...bounds }, content: ids.length > 0 || view?.grid?.visible === true, frame, backdrop };
-  });
+    const whole: Snapshot = { id, pdf, bounds: bounds === null ? null : { ...bounds }, content: ids.length > 0 || view?.grid?.visible === true, frame, backdrop, color: pageColorOf(view?.background), frameRect: null, size: null };
+    // Page à fond `pdf-page` : cadres ignorés (le fond n'est pas dans la superposition, D20).
+    const frames = wholePages || pdf !== null ? [] : framesOf(doc, id);
+    if (frames.length === 0) {
+      units.push(whole);
+      continue;
+    }
+    outside ||= outsideOf(doc, id, ids, frames);
+    for (const f of frames) {
+      const size: readonly [number, number] | null = f.a4 === "portrait" ? A4_PT : f.a4 === "landscape" ? [A4_PT[1], A4_PT[0]] : null;
+      units.push({ ...whole, frameRect: { ...f.rect }, size });
+    }
+  }
+  return { units, outside };
 }
 
 export async function exportPdf(doc: ExportSource, assets: Pick<AssetStore, "get">, deps: ExportDeps): Promise<ExportResult | null> {
-  const snap = snapshot(doc);
+  const { units: snap, outside: outsideFrames } = snapshot(doc, deps.wholePages === true);
   const lib = await deps.loadPdfLib();
   if (!deps.alive()) return null;
 
@@ -263,8 +336,13 @@ export async function exportPdf(doc: ExportSource, assets: Pick<AssetStore, "get
       }
     }
     const kept = page !== null && p.pdf !== null;
-    const rect = kept && p.pdf !== null ? p.pdf.rect : pageExportRect(p.frame, p.bounds, p.backdrop);
-    if (page === null) page = out.addPage([NEW_PAGE_WIDTH, ((rect.y1 - rect.y0) * NEW_PAGE_WIDTH) / (rect.x1 - rect.x0)]);
+    const rect = kept && p.pdf !== null ? p.pdf.rect : (p.frameRect ?? pageExportRect(p.frame, p.bounds, p.backdrop));
+    if (page === null) {
+      const [w, h] = p.size ?? [NEW_PAGE_WIDTH, ((rect.y1 - rect.y0) * NEW_PAGE_WIDTH) / (rect.x1 - rect.x0)];
+      page = out.addPage([w, h]);
+      // OI75 : couleur de la page sous la superposition, comme à l'écran : une image transparente la laisse voir.
+      if (p.color !== null) page.drawRectangle({ x: 0, y: 0, width: w, height: h, color: lib.rgb(...p.color.rgb), ...(p.color.opacity < 1 ? { opacity: p.color.opacity } : {}) });
+    }
     annotated ||= kept;
     cut ||= kept && p.bounds !== null && outside(p.bounds, rect);
     pages.push(page);
@@ -315,5 +393,5 @@ export async function exportPdf(doc: ExportSource, assets: Pick<AssetStore, "get
   }
   const bytes = await out.save({ useObjectStreams: false });
   if (!deps.alive()) return null;
-  return { bytes, pages: pages.length, cut, annotated, rasterized, rasterMissing };
+  return { bytes, pages: pages.length, cut, annotated, rasterized, rasterMissing, outsideFrames };
 }

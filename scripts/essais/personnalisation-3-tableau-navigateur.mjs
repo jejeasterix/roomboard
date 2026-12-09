@@ -14,7 +14,9 @@ import { DIST, Echec, ROOT, VIEWPORT, coqueCsp, dropFile, frames, gitSha, inkIn,
 const LABEL = "personnalisation-3 tableau";
 const FIXED = new Date("2026-11-27T08:00:00.000Z");
 // Même point que C10b : sous la rangée contextuelle de l'îlot d'outils à 1280 px.
-const CLICK = [200, 230];
+// OI61 D14 bis : au doigt, l’îlot d’outils et sa rangée des préréglages descendent de 64 px (voie suivante) ; avant [200, 230],
+// ce point tombait sur un bouton de la rangée. Le tableau se pose 64 px plus bas, sur la scène libre.
+const CLICK = [200, 294];
 const COL = 240;
 const ROW = 64;
 const CAPTURES = join(ROOT, "docs", "design", "captures", "personnalisation-3-tableau");

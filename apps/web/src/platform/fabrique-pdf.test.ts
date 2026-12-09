@@ -3,7 +3,8 @@ import { crc32, deflateSync } from "node:zlib";
 import { PDFDict, PDFDocument, PDFName, PDFStream, StandardFonts } from "pdf-lib";
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { DIAPOS, pdfDense, pdfDiapos, pdfPages, pdfPolices, POLICES_LARGEURS, pdfPolicesLargeurs, pdfScan, readPdf } from "../../../../scripts/essais/fabriques/pdf.mjs";
+import { DEGRADES, DIAPOS, pdfDegrades, pdfDense, pdfDiapos, pdfPages, pdfPolices, POLICES_LARGEURS, pdfPolicesLargeurs, pdfScan, readPdf } from "../../../../scripts/essais/fabriques/pdf.mjs";
+import { extractPdfPage, type PdfjsObjectsPage, type PdfjsOps } from "./pdf-objects";
 import { ttfFace } from "../../../../scripts/essais/fabriques/ttf.mjs";
 
 const FONTS = new URL("../../node_modules/pdfjs-dist/standard_fonts/", import.meta.url).href;
@@ -116,6 +117,28 @@ describe("OH1 T12 : pdfPolicesLargeurs", () => {
     expect(Math.abs(line.width / carlito - 1)).toBeLessThan(0.005);
     const liberation = sum(read("liberation/LiberationSans-Regular.ttf"), cal.text, cal.size);
     expect(liberation).toBeGreaterThanOrEqual(1.03 * (1.06 * carlito + cal.size));
+    await task.destroy();
+  });
+});
+
+describe("OH68 pdfDegrades (T1)", () => {
+  it("OH68 pdfDegrades : 4 pages, dégradé, motif et deux détourages lus par pdf.js", async () => {
+    const bytes = await pdfDegrades(pdfLib, png(64, 64, [200, 80, 40]));
+    const doc = await PDFDocument.load(bytes);
+    expect(doc.getPageCount()).toBe(4);
+    expect(doc.getPage(0).getSize()).toEqual({ width: DEGRADES.w, height: DEGRADES.h });
+    const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+    const task = pdfjs.getDocument({ data: bytes.slice(), fontExtraProperties: true, isOffscreenCanvasSupported: false, verbosity: 0, standardFontDataUrl: FONTS });
+    const pdf = await task.promise;
+    const page = async (n: number) => extractPdfPage((await pdf.getPage(n)) as unknown as PdfjsObjectsPage, pdfjs.OPS as unknown as PdfjsOps);
+    const [p1, p2, p3, p4] = [await page(1), await page(2), await page(3), await page(4)];
+    expect(p1.unsupported["pattern"]).toBeGreaterThanOrEqual(1);
+    expect(p1.unsupported["shading"]).toBeGreaterThanOrEqual(1);
+    expect(p2.unsupported["pattern"]).toBeGreaterThanOrEqual(1);
+    for (const p of [p3, p4]) {
+      expect(p.clips).toBeGreaterThanOrEqual(1);
+      expect(p.images.length).toBe(1);
+    }
     await task.destroy();
   });
 });

@@ -3,10 +3,11 @@
  * Session d'un onglet (T93, CL5b-1, CL5b-2) : une scène, deux canvas, un moteur, une zone de texte par onglet ; un
  * seul jeu d'ids dans la page (celui de la session active) ; `dispose` rend le contexte WebGL2 et vide le DOM.
  */
+import { frameTemplateFor } from "../engine/frame-template";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Camera } from "../engine/camera";
 import { createAssetStore } from "../core/asset-store";
-import { fakeCore } from "../core/fake-core";
+import { realCore } from "../test-support/real-core";
 import { detectSupport } from "../engine/input/support";
 import { FakeGL } from "../engine/render/fake-gl";
 import type { PdfEngine, PdfFile, TileBitmap } from "../engine/render/pdf-port";
@@ -18,9 +19,23 @@ import { createInstrumentHost } from "./instrument-host";
 import { DEFAULT_PREFS } from "../instruments/model";
 import { createBoardSession, createSharedItemStyle, type SessionShared } from "./board-session";
 import { DEFAULT_ITEM_STYLE, type ItemStyle } from "../engine/item-style";
+import { defaultSolid, solidGlb, solidNet, SOLID_NO_WEBGL, UNFOLD_ONLY_NOTE, type SolidSpec } from "../engine/maths/solids";
+import type { ModelViewLoader } from "../platform/model-view";
 import { DEFAULT_MODEL3D_PITCH, DEFAULT_MODEL3D_YAW } from "../core/api";
 import { createModelViewLoader, snapshotSize, type ModelView, type PixelSize } from "../platform/model-view";
+import { encodePng } from "../platform/png-encode";
+import { withPngText } from "../platform/png-text";
+import { ACTIVITY_KEY } from "../activities/activity-file";
+import { createUnfoldTarget } from "../ui/unfold-target";
 import { FILL_ABANDONED_MESSAGE, FILL_NO_RUNNER, fillFailure } from "./image-fill";
+
+// OI81-L2 : happy-dom n'a pas `Path2D`. Le vrai cœur rend un contour de trait que le rendu Canvas2D trace dans un
+// `Path2D` dès qu'une image passe (selon le minutage, sous charge) ; le faux n'en rendait pas. Chemin muet, par fichier.
+globalThis.Path2D ??= class {
+  moveTo(): void {}
+  lineTo(): void {}
+  closePath(): void {}
+} as unknown as typeof Path2D;
 
 /** Caméras reçues par `follow` de chaque zone de texte créée (le module réel, enveloppé). */
 const follows = vi.hoisted(() => [] as Camera[]);
@@ -42,7 +57,8 @@ vi.mock("./text-editor", async (importOriginal) => {
 
 /** Faux contexte 2D : toute méthode est un no-op (happy-dom ne fournit pas de contexte). */
 function fake2d(canvas: HTMLCanvasElement): unknown {
-  const target: Record<string | symbol, unknown> = { canvas };
+  // measureText rend des mesures, comme un vrai contexte (le nom d'un cadre se mesure, OI68).
+  const target: Record<string | symbol, unknown> = { canvas, measureText: (s: string) => ({ width: s.length * 7 }) };
   return new Proxy(target, {
     get: (t, k) => (k in t ? t[k] : k === "then" ? undefined : () => undefined),
     set: (t, k, v) => {
@@ -86,7 +102,7 @@ function sharedWith(parsed: ParsedSettings): SessionShared {
     parsed,
     support: SUPPORT,
     measure: (s, size) => s.length * size * 0.6,
-    coreVersion: "fake-core-1",
+    coreVersion: "core-test-1",
   };
 }
 
@@ -112,7 +128,7 @@ afterEach(() => {
 
 describe("createBoardSession (T93)", () => {
   it("mousedown empêché aussi pour l'outil Tableau (C10a)", async () => {
-    const s = await createBoardSession(fakeCore.blank(), shared);
+    const s = await createBoardSession(realCore.blank(), shared);
     const down = (): boolean => {
       const e = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
       s.stage.dispatchEvent(e);
@@ -125,7 +141,7 @@ describe("createBoardSession (T93)", () => {
   });
 
   it("outil Tableau : grille, saisie, Tab (C10a) — clic dans le vide, 2 × 2 choisi, Tab va à l'outil Tableau", async () => {
-    const s = await createBoardSession(fakeCore.blank(), shared);
+    const s = await createBoardSession(realCore.blank(), shared);
     s.activate();
     s.engine.setTool("table");
     const c = s.engine.camera();
@@ -149,7 +165,7 @@ describe("createBoardSession (T93)", () => {
   });
 
   it("outil Pot (C6a) : un clic dans le vide colore le fond de la page (fabrique branchée, rouge par défaut)", async () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const s = await createBoardSession(doc, shared);
     s.activate();
     s.engine.setTool("fill");
@@ -171,7 +187,7 @@ describe("createBoardSession (T93)", () => {
   };
 
   it("session — texte riche (C7b) : outil Texte, la zone est un contenteditable ; Ctrl+B publie textFormat ; Échap : null", async () => {
-    const s = await createBoardSession(fakeCore.blank(), shared);
+    const s = await createBoardSession(realCore.blank(), shared);
     s.activate();
     s.engine.setTool("text");
     const c = s.engine.camera();
@@ -188,7 +204,7 @@ describe("createBoardSession (T93)", () => {
   });
 
   it("session — texte riche (C7b) : cellule, Ctrl+B puis « Total », Tab : SetTableCell en gras (S1)", async () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const s = await createBoardSession(doc, shared);
     s.activate();
     s.engine.setTool("table");
@@ -218,7 +234,7 @@ describe("createBoardSession (T93)", () => {
       },
     );
     try {
-      await expect(createBoardSession(fakeCore.blank(), shared)).rejects.toThrow("boum");
+      await expect(createBoardSession(realCore.blank(), shared)).rejects.toThrow("boum");
     } finally {
       vi.unstubAllGlobals();
     }
@@ -227,7 +243,7 @@ describe("createBoardSession (T93)", () => {
   });
 
   it("activate pose les ids #stage/#scene/#interaction/#texte-edition ; deactivate les retire et cache la scène", async () => {
-    const s = await createBoardSession(fakeCore.blank(), shared);
+    const s = await createBoardSession(realCore.blank(), shared);
     s.activate();
     expect(document.getElementById("stage")).toBe(s.stage);
     expect(s.stage.hidden).toBe(false);
@@ -244,7 +260,7 @@ describe("createBoardSession (T93)", () => {
   });
 
   it("revue T12 (n° 2) : changer d'onglet pendant un Tracé : HUD caché, tracé terminé ouvert dans son onglet (comme un changement de page) ; « Terminer » n'écrit plus rien", async () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const page = doc.pageIds()[0]!;
     const a = await createBoardSession(doc, shared);
     a.activate();
@@ -259,7 +275,7 @@ describe("createBoardSession (T93)", () => {
     const hud = container.querySelector<HTMLElement>(".rb-trace-hud")!;
     expect(hud.hidden).toBe(false);
     expect(doc.elementIds(page)).toHaveLength(0);
-    const b = await createBoardSession(fakeCore.blank(), shared);
+    const b = await createBoardSession(realCore.blank(), shared);
     a.deactivate();
     b.activate();
     expect(hud.hidden).toBe(true);
@@ -273,10 +289,10 @@ describe("createBoardSession (T93)", () => {
   });
 
   it("deux sessions : un seul #stage, un seul #texte-edition", async () => {
-    const a = await createBoardSession(fakeCore.blank(), shared);
+    const a = await createBoardSession(realCore.blank(), shared);
     a.activate();
     // Une session créée pendant qu'une autre est active ne prend aucun id.
-    const b = await createBoardSession(fakeCore.blank(), shared);
+    const b = await createBoardSession(realCore.blank(), shared);
     b.deactivate();
     for (const id of IDS) expect(document.querySelectorAll(`#${id}`), id).toHaveLength(1);
     expect(document.getElementById("stage")).toBe(a.stage);
@@ -295,7 +311,7 @@ describe("createBoardSession (T93)", () => {
     restore();
     const gl = new FakeGL();
     restore = stubGetContext({ "2d": fake2d, webgl2: () => gl });
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const free = vi.spyOn(doc, "free");
     const on = webglOn();
     const s = await createBoardSession(doc, on);
@@ -313,7 +329,7 @@ describe("createBoardSession (T93)", () => {
   });
 
   it("dispose : le moteur ne publie plus rien, les réglages ne marquent plus la scène", async () => {
-    const s = await createBoardSession(fakeCore.blank(), shared);
+    const s = await createBoardSession(realCore.blank(), shared);
     // Prédiction basculée vers l'état opposé : la marque changerait si l'abonnement survivait.
     const flip = s.effective().prediction ? "off" : "on";
     s.dispose();
@@ -324,7 +340,7 @@ describe("createBoardSession (T93)", () => {
   });
 
   it("la zone de texte suit la caméra (onCamera → follow)", async () => {
-    const s = await createBoardSession(fakeCore.blank(), shared);
+    const s = await createBoardSession(realCore.blank(), shared);
     follows.length = 0;
     s.engine.view.zoomAt(10, 20, 2);
     expect(follows).toHaveLength(1);
@@ -332,7 +348,7 @@ describe("createBoardSession (T93)", () => {
   });
 
   it("attributs data-* de #stage publiés comme avant (elements, version, page, selection, bounds, tool, echelons)", async () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const s = await createBoardSession(doc, shared);
     const check = (): void => {
       const st = s.engine.state();
@@ -343,6 +359,8 @@ describe("createBoardSession (T93)", () => {
       expect(s.stage.dataset["selection"]).toBe(tags.selection);
       expect(s.stage.dataset["bounds"]).toBe(tags.bounds);
       expect(s.stage.dataset["tool"]).toBe(tags.tool);
+      expect(s.stage.dataset["frames"]).toBe(tags.frames);
+      expect(s.stage.dataset["frameRects"]).toBe(tags.frameRects);
     };
     check();
     expect(s.stage.dataset["echelons"]).toBe(echelonsTag(s.effective()));
@@ -353,8 +371,20 @@ describe("createBoardSession (T93)", () => {
     check();
   });
 
+  it("OI68 data-frames et data-frame-rects : un cadre posé publie son nom et sa boîte au dixième", async () => {
+    const s = await createBoardSession(realCore.blank(), { ...shared, frameTemplate: () => frameTemplateFor(realCore) });
+    expect(s.stage.dataset["frames"]).toBe("");
+    expect(s.stage.dataset["frameRects"]).toBe("");
+    expect(s.engine.placeA4("portrait")).not.toBeNull();
+    const tags = stageTags(s.engine.state());
+    expect(tags.frames).toBe("Diapo 1");
+    expect(s.stage.dataset["frames"]).toBe("Diapo 1");
+    expect(s.stage.dataset["frameRects"]).toBe(tags.frameRects);
+    expect(s.stage.dataset["frameRects"]).toMatch(/^-?\d+(\.\d)?,-?\d+(\.\d)?,-?\d+(\.\d)?,-?\d+(\.\d)?$/);
+  });
+
   it("data-camera suit le zoom (zoomAt ×2 → zoom doublé à 3 décimales)", async () => {
-    const s = await createBoardSession(fakeCore.blank(), shared);
+    const s = await createBoardSession(realCore.blank(), shared);
     const z0 = s.engine.camera().zoom;
     s.engine.view.zoomAt(100, 50, 2);
     const c = s.engine.camera();
@@ -369,7 +399,7 @@ describe("createBoardSession (T93)", () => {
     restore();
     const gl = new FakeGL();
     restore = stubGetContext({ "2d": fake2d, webgl2: () => gl });
-    const s = await createBoardSession(fakeCore.blank(), webglOn());
+    const s = await createBoardSession(realCore.blank(), webglOn());
     expect(s.choice.webgl).toBe(true);
     expect(s.stage.dataset["webglPerdu"]).toBeUndefined();
     s.choice.interaction.dispatchEvent(new Event("webglcontextlost"));
@@ -377,7 +407,7 @@ describe("createBoardSession (T93)", () => {
   });
 
   it("bench() : options.inkTrail suit trail.status, echelons = echelonsTag(effective()), coreVersion = shared.coreVersion", async () => {
-    const s = await createBoardSession(fakeCore.blank(), shared);
+    const s = await createBoardSession(realCore.blank(), shared);
     const b = s.bench();
     expect(b.sampler).toBe(s.sampler);
     expect(b.options).toEqual({
@@ -387,7 +417,7 @@ describe("createBoardSession (T93)", () => {
       desynchronized: true,
       inkTrail: s.trail.status === "on",
     });
-    expect(b.coreVersion).toBe("fake-core-1");
+    expect(b.coreVersion).toBe("core-test-1");
     expect(b.echelons()).toBe(echelonsTag(s.effective()));
     expect(b.environment).toEqual({
       userAgent: navigator.userAgent,
@@ -400,7 +430,7 @@ describe("createBoardSession (T93)", () => {
   });
 
   it("mousedown empêché seulement pour l'outil Texte (CL4-2)", async () => {
-    const s = await createBoardSession(fakeCore.blank(), shared);
+    const s = await createBoardSession(realCore.blank(), shared);
     const down = (): boolean => {
       const e = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
       s.stage.dispatchEvent(e);
@@ -422,7 +452,7 @@ describe("createBoardSession (T93)", () => {
         }) as unknown as MediaQueryList,
     );
     try {
-      const s = await createBoardSession(fakeCore.blank(), shared);
+      const s = await createBoardSession(realCore.blank(), shared);
       expect(live.size).toBeGreaterThan(0);
       s.dispose();
       expect(live.size).toBe(0);
@@ -433,7 +463,7 @@ describe("createBoardSession (T93)", () => {
 
   it("aucun écouteur posé sur window", async () => {
     const spy = vi.spyOn(window, "addEventListener");
-    const s = await createBoardSession(fakeCore.blank(), shared);
+    const s = await createBoardSession(realCore.blank(), shared);
     s.activate();
     s.deactivate();
     s.dispose();
@@ -442,7 +472,7 @@ describe("createBoardSession (T93)", () => {
   });
 
   it("deactivate relâche les touches tenues (engine.releaseKeys)", async () => {
-    const s = await createBoardSession(fakeCore.blank(), shared);
+    const s = await createBoardSession(realCore.blank(), shared);
     s.activate();
     const space = { key: " ", ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, isComposing: false, target: null };
     s.engine.key(space);
@@ -452,7 +482,7 @@ describe("createBoardSession (T93)", () => {
   });
 
   it("T9 (M1, #21) : deactivate efface ce qui s'efface seul (laser, encre éphémère)", async () => {
-    const s = await createBoardSession(fakeCore.blank(), shared);
+    const s = await createBoardSession(realCore.blank(), shared);
     s.activate();
     const clear = vi.spyOn(s.engine, "clearFading");
     s.deactivate();
@@ -460,7 +490,7 @@ describe("createBoardSession (T93)", () => {
   });
 
   it("activate ajuste la taille par la case CSS de la scène (clientWidth, clientHeight), pas la fenêtre", async () => {
-    const s = await createBoardSession(fakeCore.blank(), shared);
+    const s = await createBoardSession(realCore.blank(), shared);
     Object.defineProperty(s.stage, "clientWidth", { configurable: true, value: 640 });
     Object.defineProperty(s.stage, "clientHeight", { configurable: true, value: 480 });
     const resize = vi.spyOn(s.engine, "resize");
@@ -469,7 +499,7 @@ describe("createBoardSession (T93)", () => {
   });
 
   it("image du document : décodée depuis le magasin de l'onglet, bitmap fermé à dispose (R12, R16)", async () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const id = "cd".repeat(32);
     doc.apply({ type: "AddImage", page: doc.pageIds()[0]!, asset: { id, name: "a.png", mime: "image/png", size: 3 }, w: 10, h: 10, matrix: [1, 0, 0, 1, 0, 0] });
     const assets = createAssetStore();
@@ -488,7 +518,7 @@ describe("createBoardSession (T93)", () => {
   it("S5 (I24) : module des pixels en échec : image brute, data-pixels=echec, message dans l'état, un seul Worker", async () => {
     vi.stubGlobal("createImageBitmap", vi.fn(async () => ({ width: 10, height: 10, close: vi.fn() })));
     try {
-      const doc = fakeCore.blank();
+      const doc = realCore.blank();
       const page = doc.pageIds()[0]!;
       const asset = "cd".repeat(32);
       const el = doc.apply({ type: "AddImage", page, asset: { id: asset, name: "a.png", mime: "image/png", size: 3 }, w: 10, h: 10, matrix: [1, 0, 0, 1, 0, 0] }).ids[0]!;
@@ -527,7 +557,7 @@ describe("session — fond PDF (C12, PF15)", () => {
     return { engine: { open } satisfies PdfEngine, open, renderTile, close, destroy };
   }
   async function pdfSession(o: { pdf?: PdfEngine; withAsset?: boolean } = {}) {
-    const doc = fakeCore.fromPdfPages(PDF, [{ w: 612, h: 792 }]);
+    const doc = realCore.fromPdfPages(PDF, [{ w: 612, h: 792 }]);
     const assets = createAssetStore();
     if (o.withAsset !== false) assets.adopt(PDF.id, new Blob([new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d])], { type: "application/pdf" }));
     const s = await createBoardSession(doc, { ...shared, ...(o.pdf ? { pdf: o.pdf } : {}) }, assets);
@@ -666,7 +696,7 @@ describe("session — médias (C14)", () => {
     const assets = createAssetStore();
     if (o.blob !== false) assets.adopt(ASSET, new Blob([new Uint8Array([1, 2, 3, 4])], { type: "video/webm" }));
     if (o.linked !== undefined) assets.link(ASSET, o.linked);
-    const s = await createBoardSession(fakeCore.blank(), { ...shared, createVideo: f.createVideo, ...o.extra }, assets);
+    const s = await createBoardSession(realCore.blank(), { ...shared, createVideo: f.createVideo, ...o.extra }, assets);
     Object.defineProperty(s.stage, "clientWidth", { configurable: true, value: 640 });
     Object.defineProperty(s.stage, "clientHeight", { configurable: true, value: 480 });
     s.activate();
@@ -703,7 +733,7 @@ describe("session — médias (C14)", () => {
     });
     const assets = createAssetStore();
     assets.adopt(ASSET, new Blob([new Uint8Array([1, 2, 3, 4])], { type: "audio/ogg" }));
-    const s = await createBoardSession(fakeCore.blank(), { ...shared }, assets);
+    const s = await createBoardSession(realCore.blank(), { ...shared }, assets);
     Object.defineProperty(s.stage, "clientWidth", { configurable: true, value: 640 });
     Object.defineProperty(s.stage, "clientHeight", { configurable: true, value: 480 });
     s.activate();
@@ -914,7 +944,7 @@ describe("session — objets 3D (C15)", () => {
     assets.adopt(MAIN, new Blob([new Uint8Array([103, 108, 84, 70])], { type: "model/gltf-binary" }));
     const snap = o.snapshot === false ? null : { id: SNAP, name: "chaise.glb.png", mime: "image/png", size: 4 };
     if (snap !== null) assets.adopt(SNAP, new Blob([new Uint8Array([137, 80, 78, 71])], { type: "image/png" }));
-    const s = await createBoardSession(fakeCore.blank(), { ...shared, modelView }, assets);
+    const s = await createBoardSession(realCore.blank(), { ...shared, modelView }, assets);
     Object.defineProperty(s.stage, "clientWidth", { configurable: true, value: 640 });
     Object.defineProperty(s.stage, "clientHeight", { configurable: true, value: 480 });
     s.activate();
@@ -1224,7 +1254,7 @@ describe("session — pot sur image (C6b, B13, B21)", () => {
   /** Image 10 × 10 en (0, 0) ; magasin à empreinte fixe ; Worker factice qui garde les messages. */
   async function setup(withPixels = true, hash: () => Promise<string> = async () => NEW) {
     vi.stubGlobal("createImageBitmap", vi.fn(async () => ({ width: 10, height: 10, close: vi.fn() })));
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const page = doc.pageIds()[0]!;
     const el = doc.apply({ type: "AddImage", page, asset: { id: ORIGINAL, name: "a.png", mime: "image/png", size: 3 }, w: 10, h: 10, matrix: [1, 0, 0, 1, 0, 0] }).ids[0]!;
     const assets = createAssetStore(hash);
@@ -1301,8 +1331,8 @@ describe("session — pot sur image (C6b, B13, B21)", () => {
 
   const tick = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
   /** Accès au document à partir de maintenant (le vrai cœur lève sur un document libéré) ; OE23 : listes d'ids comprises. */
-  const watchDoc = (doc: ReturnType<typeof fakeCore.blank>) => {
-    const spies = [vi.spyOn(doc, "version"), vi.spyOn(doc, "element"), vi.spyOn(doc, "apply"), vi.spyOn(doc, "elementIds"), vi.spyOn(doc, "elementIdsOfKind")];
+  const watchDoc = (doc: ReturnType<typeof realCore.blank>) => {
+    const spies = [vi.spyOn(doc, "version"), vi.spyOn(doc, "element"), vi.spyOn(doc, "apply"), vi.spyOn(doc, "elementIds"), vi.spyOn(doc, "elementIdsOfKind"), vi.spyOn(doc, "pageIds")];
     return {
       reset: (): void => spies.forEach((x) => x.mockClear()),
       counts: (): number[] => spies.map((x) => x.mock.calls.length),
@@ -1315,15 +1345,16 @@ describe("session — pot sur image (C6b, B13, B21)", () => {
       click(5, 5);
       await vi.waitFor(() => expect(posted.some((m) => m.type === "fill")).toBe(true), { timeout: 5000 });
       click(6, 6); // en file derrière le calcul : il lirait le document au départ de son calcul
-      const error = s.engine.state().error;
       const access = watchDoc(doc);
+      // Ni message : `engine.state()` relirait le document libéré ; on observe donc l'envoi du message, pas l'état.
+      const report = vi.spyOn(s.engine, "report");
       s.dispose();
       access.reset();
       await tick();
       await tick();
-      expect(access.counts()).toEqual([0, 0, 0, 0, 0]);
+      expect(access.counts()).toEqual([0, 0, 0, 0, 0, 0]);
       expect(s.stage.dataset["pot"]).toBe("attente");
-      expect(s.engine.state().error).toBe(error);
+      expect(report).not.toHaveBeenCalled();
     } finally {
       vi.unstubAllGlobals();
     }
@@ -1346,7 +1377,7 @@ describe("session — pot sur image (C6b, B13, B21)", () => {
       await tick();
       await tick();
       expect(out.close).toHaveBeenCalledTimes(1);
-      expect(access.counts()).toEqual([0, 0, 0, 0, 0]);
+      expect(access.counts()).toEqual([0, 0, 0, 0, 0, 0]);
       expect(s.stage.dataset["pot"]).toBe("attente");
     } finally {
       vi.unstubAllGlobals();
@@ -1372,20 +1403,20 @@ describe("session : style courant (OG11 T9)", () => {
   it("session : style courant passé au moteur, et chaque changement rendu à shared.onItemStyle", async () => {
     const dashed = { ...DEFAULT_ITEM_STYLE, strokeStyle: "dashed" as const };
     const seen: ItemStyle[] = [];
-    const s = await createBoardSession(fakeCore.blank(), { ...shared, itemStyle: () => dashed, onItemStyle: (st) => seen.push(st) });
+    const s = await createBoardSession(realCore.blank(), { ...shared, itemStyle: () => dashed, onItemStyle: (st) => seen.push(st) });
     expect(s.engine.itemStyle().strokeStyle).toBe("dashed");
     s.engine.setItemStyle({ opacity: 40 });
     expect(seen[seen.length - 1]).toMatchObject({ strokeStyle: "dashed", opacity: 40 });
   });
   it("session : style courant absent ou illisible (null) : style par défaut", async () => {
-    const s = await createBoardSession(fakeCore.blank(), { ...shared, itemStyle: () => null });
+    const s = await createBoardSession(realCore.blank(), { ...shared, itemStyle: () => null });
     expect(s.engine.itemStyle()).toEqual(DEFAULT_ITEM_STYLE);
   });
   it("deux onglets : un seul style courant", async () => {
     const written: ItemStyle[] = [];
     const hub = createSharedItemStyle(() => null, (st) => written.push(st));
-    const a = await createBoardSession(fakeCore.blank(), { ...shared, ...hub });
-    const docB = fakeCore.blank();
+    const a = await createBoardSession(realCore.blank(), { ...shared, ...hub });
+    const docB = realCore.blank();
     const b = await createBoardSession(docB, { ...shared, ...hub });
     // A change le style : B le suit sans rien écrire dans son document (la sélection intacte est testée au niveau moteur).
     const version = docB.version();
@@ -1402,14 +1433,18 @@ describe("session : style courant (OG11 T9)", () => {
     expect(a.engine.itemStyle()).toMatchObject({ color: "#1d4ed8", opacity: 40, width: 9 });
     expect(written[written.length - 1]).toMatchObject({ color: "#1d4ed8", opacity: 40, width: 9 });
     a.dispose();
-    b.engine.setItemStyle({ width: 3 });
+    // OI81-L2 : l'onglet fermé ne suit plus le style courant. Avant, A restait abonné et relisait son document libéré
+    // (vrai cœur : « null pointer passed to rust » levé dans le changement de style de B).
+    expect(() => b.engine.setItemStyle({ width: 3 })).not.toThrow();
+    expect(a.engine.itemStyle().width).toBe(9);
+    expect(written[written.length - 1]).toMatchObject({ width: 3 });
     b.dispose();
   });
   it("traînée : style courant", async () => {
     // Le style passé à la traînée suit le moteur (accesseurs), pas le stylo par défaut.
     const trail = await import("../engine/render/trail-style");
     const spy = vi.spyOn(trail, "trailStyleFor");
-    const s = await createBoardSession(fakeCore.blank(), { ...shared });
+    const s = await createBoardSession(realCore.blank(), { ...shared });
     s.engine.setItemStyle({ color: "#1d4ed8", width: 7 });
     const pen = spy.mock.calls[0]?.[1];
     expect(pen).toMatchObject({ color: "#1d4ed8", width: 7 });
@@ -1419,7 +1454,7 @@ describe("session : style courant (OG11 T9)", () => {
   it("OH45 (#11) : traînée : un trait guidé n'a pas le rôle « ink » ; un trait libre le garde", async () => {
     const trail = await import("../engine/render/trail-style");
     const spy = vi.spyOn(trail, "trailStyleFor");
-    const s = await createBoardSession(fakeCore.blank(), { ...shared });
+    const s = await createBoardSession(realCore.blank(), { ...shared });
     const roleOf = spy.mock.calls[0]![0];
     s.activate();
     s.engine.setTool("pen");
@@ -1446,7 +1481,7 @@ describe("session : style courant (OG11 T9)", () => {
 
 describe("session : instruments (OH45)", () => {
   it("OH45 (#6) : un enregistrement ne contient aucun instrument posé", async () => {
-    const s = await createBoardSession(fakeCore.blank(), { ...shared });
+    const s = await createBoardSession(realCore.blank(), { ...shared });
     s.activate();
     const before = s.doc.save("2026-11-29T00:00:00Z", "t");
     const host = createInstrumentHost({ prefs: () => DEFAULT_PREFS, savePrefs: () => undefined });
@@ -1471,7 +1506,7 @@ describe("session : gomme automatique à la paume (OG25)", () => {
   const ringOf = (stage: HTMLElement): HTMLElement | null => stage.querySelector<HTMLElement>(".rb-eraser-ring");
 
   it("OG25 : paume posée puis élargie : anneau au rayon 70, outil courant inchangé ; levée : anneau caché ; dispose : retiré", async () => {
-    const s = await createBoardSession(fakeCore.blank(), { ...shared, palmEraser: () => true });
+    const s = await createBoardSession(realCore.blank(), { ...shared, palmEraser: () => true });
     s.activate();
     expect(ringOf(s.stage)?.hidden).toBe(true);
     pointer(s.stage, "pointerdown", { pointerId: 11, clientX: 300, clientY: 300, width: 30, height: 30, timeStamp: 1000 });
@@ -1486,7 +1521,7 @@ describe("session : gomme automatique à la paume (OG25)", () => {
   });
 
   it("OG25 : réglage coupé (SessionShared.palmEraser faux) : aucune bascule, l'anneau reste caché", async () => {
-    const s = await createBoardSession(fakeCore.blank(), { ...shared, palmEraser: () => false });
+    const s = await createBoardSession(realCore.blank(), { ...shared, palmEraser: () => false });
     s.activate();
     pointer(s.stage, "pointerdown", { pointerId: 12, clientX: 300, clientY: 300, width: 140, height: 120, timeStamp: 2000 });
     pointer(s.stage, "pointermove", { pointerId: 12, clientX: 300, clientY: 340, width: 140, height: 120, timeStamp: 2040 });
@@ -1494,5 +1529,887 @@ describe("session : gomme automatique à la paume (OG25)", () => {
     expect(ringOf(s.stage)?.hidden).toBe(true);
     pointer(s.stage, "pointerup", { pointerId: 12, clientX: 300, clientY: 340, timeStamp: 2080 });
     s.dispose();
+  });
+});
+
+describe("OH49 session : solides (index solidOf, pose, interrupteurs)", () => {
+  function loader(webgl = true): ModelViewLoader & { snaps: Array<{ w: number; h: number }> } {
+    const snaps: Array<{ w: number; h: number }> = [];
+    const view: ModelView = {
+      available: () => webgl,
+      load: async () => ({ missing: [] }),
+      draw: () => null,
+      snapshot: async (_m, _v, px) => {
+        snaps.push(px);
+        return webgl ? new Blob([new Uint8Array([137, 80, 78, 71])], { type: "image/png" }) : null;
+      },
+      release: () => undefined,
+      onLost: () => () => undefined,
+    };
+    return { load: async () => view, peek: () => view, snaps };
+  }
+  const rect = (page: string, x: number) =>
+    ({ type: "AddShape", page, shape: "rect", x0: x, y0: 0, x1: x + 10, y1: 10, style: { color: "#000000", width: 4 }, fill: null }) as const;
+
+  it("OH49 poseSolid : un model3d posé, choisi, outil Sélection, solidOf aussitôt ; instantané à 2 048", async () => {
+    const views = loader();
+    const s = await createBoardSession(realCore.blank(), { ...shared, modelView: views });
+    const page = s.engine.state().page;
+    const id = await s.poseSolid("pyramid", [300, 200]);
+    expect(id).not.toBeNull();
+    expect(s.doc.elementIds(page)).toEqual([id]);
+    expect(s.doc.element(id ?? "")?.kind).toBe("model3d");
+    expect(s.doc.asset(s.doc.element(id ?? "")?.kind === "model3d" ? (s.doc.element(id ?? "") as { model3d: { asset: string } }).model3d.asset : "")?.name).toBe("Pyramide.glb");
+    expect(s.engine.tool()).toBe("select");
+    expect(s.engine.state().selection).toEqual([id]);
+    expect(s.solidOf(id ?? "")?.kind).toBe("pyramid");
+    expect(s.selectedSolid()?.spec.kind).toBe("pyramid");
+    expect(views.snaps.at(-1)).toEqual({ w: 2048, h: 2048 });
+    s.engine.undo();
+    expect(s.doc.elementIds(page)).toEqual([]);
+  });
+
+  it("OH49 document rouvert : solidOf null avant la lecture du fichier, puis la sorte (jamais une valeur périmée)", async () => {
+    const assets = createAssetStore();
+    const doc = realCore.blank();
+    const page = doc.pageIds()[0]!;
+    const blob = new Blob([solidGlb(defaultSolid("cone")) as Uint8Array<ArrayBuffer>], { type: "model/gltf-binary" });
+    const asset = { id: await assets.put(blob), name: "Cône.glb", mime: blob.type, size: blob.size };
+    // Lecture des fichiers tenue ouverte jusqu'à `open()` : l'état « avant décodage » est observable.
+    let open = (): void => undefined;
+    const gate = new Promise<void>((r) => (open = r));
+    const read = Blob.prototype.arrayBuffer;
+    vi.spyOn(Blob.prototype, "arrayBuffer").mockImplementation(function (this: Blob) {
+      return gate.then(() => read.call(this));
+    });
+    const id = doc.apply({ type: "AddModel3d", page, asset, format: "glb", files: [], w: 480, h: 480, yaw: 0.5, pitch: 0.3, snapshot: null, matrix: [1, 0, 0, 1, 0, 0] }).ids[0]!;
+    const other = doc.apply(rect(page, 600)).ids[0]!;
+    const s = await createBoardSession(doc, { ...shared, modelView: loader() }, assets);
+    expect(s.solidOf(id)).toBeNull();
+    expect(s.solidOf(id)).toBeNull();
+    open();
+    await vi.waitFor(() => expect(s.solidOf(id)?.kind).toBe("cone"));
+    expect(s.solidOf(other)).toBeNull();
+  });
+
+  it("OJ39 solidOf : l'élément n'est relu qu'à une nouvelle version du document ou pour un autre id (appelé à chaque image d'un glisser)", async () => {
+    const s = await createBoardSession(realCore.blank(), { ...shared, modelView: loader() });
+    const page = s.engine.state().page;
+    const a = s.engine.run(rect(page, 0))!.ids[0]!;
+    const b = s.engine.run(rect(page, 600))!.ids[0]!;
+    const read = vi.spyOn(s.doc, "element");
+    const reads = (id: string): number => {
+      read.mockClear();
+      for (let i = 0; i < 5; i++) expect(s.solidOf(id)).toBeNull();
+      return read.mock.calls.length;
+    };
+    expect(reads(a)).toBe(1);
+    expect(reads(a)).toBe(0);
+    expect(reads(b)).toBe(1);
+    s.engine.run(rect(page, 1200));
+    expect(reads(b)).toBe(1);
+    // Un solide posé dans la même session est reconnu aussitôt (nouvelle version, nouvelle lecture).
+    const id = (await s.poseSolid("cube", [300, 200]))!;
+    expect(s.solidOf(id)?.kind).toBe("cube");
+    read.mockRestore();
+  });
+
+  it("OH49 setSolidOption(hidden, false) : une étape, même rang, même matrice et vue, nouvel id choisi", async () => {
+    const s = await createBoardSession(realCore.blank(), { ...shared, modelView: loader() });
+    const page = s.engine.state().page;
+    const a = s.engine.run(rect(page, 0))!.ids[0]!;
+    const old = (await s.poseSolid("cube", [300, 200]))!;
+    const c = s.engine.run(rect(page, 600))!.ids[0]!;
+    s.engine.select([old]);
+    const before = s.doc.element(old);
+    await s.setSolidOption("hidden", false);
+    const ids = s.doc.elementIds(page);
+    const next = ids[1]!;
+    expect(ids).toEqual([a, next, c]);
+    expect(next).not.toBe(old);
+    expect(s.solidOf(next)?.hidden).toBe(false);
+    expect(s.engine.state().selection).toEqual([next]);
+    const after = s.doc.element(next);
+    expect(after?.transform).toEqual(before?.transform);
+    expect(after?.kind === "model3d" && before?.kind === "model3d" ? [after.model3d.yaw, after.model3d.pitch] : null).toEqual(
+      before?.kind === "model3d" ? [before.model3d.yaw, before.model3d.pitch] : [],
+    );
+    s.engine.undo();
+    expect(s.doc.elementIds(page)).toEqual([a, old, c]);
+  });
+
+  it("OH49 → → → rapides : la session écrit la dernière vue demandée (+45°), rendus fusionnés, aucune étape en double", async () => {
+    const s = await createBoardSession(realCore.blank(), { ...shared, modelView: loader() });
+    const id = (await s.poseSolid("cube", [300, 200]))!;
+    const yaw = (): number => {
+      const e = s.doc.element(id);
+      return e?.kind === "model3d" ? e.model3d.yaw : NaN;
+    };
+    const y0 = yaw();
+    const arrow = { key: "ArrowRight", ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, isComposing: false, target: null };
+    s.engine.key(arrow);
+    s.engine.key(arrow);
+    s.engine.key(arrow);
+    const want = y0 + (45 * Math.PI) / 180;
+    await vi.waitFor(() => expect(yaw()).toBeCloseTo(want, 6));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(yaw()).toBeCloseTo(want, 6);
+    // Chaque annuler change la vue (pas d'étape en double) et l'on revient au départ en trois au plus.
+    const seen = [yaw()];
+    for (let i = 0; i < 3 && Math.abs(yaw() - y0) > 1e-9; i++) {
+      s.engine.undo();
+      expect(yaw()).not.toBe(seen.at(-1));
+      seen.push(yaw());
+    }
+    expect(yaw()).toBeCloseTo(y0, 9);
+  });
+
+  it("OH49 solidOf lit l'en-tête et le bloc JSON du fichier, jamais le fichier entier", async () => {
+    const assets = createAssetStore();
+    const doc = realCore.blank();
+    const page = doc.pageIds()[0]!;
+    const blob = new Blob([solidGlb(defaultSolid("cube")) as Uint8Array<ArrayBuffer>], { type: "model/gltf-binary" });
+    const asset = { id: await assets.put(blob), name: "Cube.glb", mime: blob.type, size: blob.size };
+    const id = doc.apply({ type: "AddModel3d", page, asset, format: "glb", files: [], w: 480, h: 480, yaw: 0.5, pitch: 0.3, snapshot: null, matrix: [1, 0, 0, 1, 0, 0] }).ids[0]!;
+    const sizes: number[] = [];
+    const read = Blob.prototype.arrayBuffer;
+    vi.spyOn(Blob.prototype, "arrayBuffer").mockImplementation(function (this: Blob) {
+      sizes.push(this.size);
+      return read.call(this);
+    });
+    const s = await createBoardSession(doc, { ...shared, modelView: loader() }, assets);
+    s.solidOf(id);
+    await vi.waitFor(() => expect(s.solidOf(id)?.kind).toBe("cube"));
+    expect(sizes.length).toBeGreaterThan(0);
+    expect(sizes.filter((n) => n >= blob.size)).toEqual([]);
+  });
+
+  it("OH49 sans WebGL : poseSolid ne pose rien et dit SOLID_NO_WEBGL", async () => {
+    const s = await createBoardSession(realCore.blank(), { ...shared, modelView: loader(false) });
+    expect(await s.poseSolid("cube", [0, 0])).toBeNull();
+    expect(s.doc.elementIds(s.engine.state().page)).toEqual([]);
+    expect(s.engine.state().error).toBe(SOLID_NO_WEBGL);
+  });
+});
+
+describe("OH49 M14 session : dépliage et patron", () => {
+  function loader() {
+    const unfolds: number[] = [];
+    // Écriture lente : les `armed` prochains instantanés attendent `release()`.
+    const held: Array<() => void> = [];
+    const gate = { armed: 0, release: (): void => { for (const r of held.splice(0)) r(); } };
+    const view: ModelView = {
+      available: () => true,
+      load: async () => ({ missing: [] }),
+      draw: () => null,
+      snapshot: async () => {
+        if (gate.armed > 0) {
+          gate.armed--;
+          await new Promise<void>((r) => held.push(r));
+        }
+        return new Blob([new Uint8Array([137, 80, 78, 71])], { type: "image/png" });
+      },
+      setUnfold: (_m, t) => { unfolds.push(t); },
+      release: () => undefined,
+      onLost: () => () => undefined,
+    };
+    const l: ModelViewLoader = { load: async () => view, peek: () => view };
+    return { l, unfolds, gate };
+  }
+  const unfoldOf = (s: { solidOf(id: string): { unfold?: number } | null }, id: string): number => s.solidOf(id)?.unfold ?? 0;
+  const setup = async (kind: "cube" | "prism" = "cube") => {
+    // happy-dom n'a pas de mesure de texte : la légende du patron, montrée, en demande une.
+    restore();
+    restore = stubGetContext({
+      "2d": (c) => new Proxy({ canvas: c, measureText: () => ({ width: 8 }) } as Record<string | symbol, unknown>, {
+        get: (t, k) => (k in t ? t[k] : k === "then" ? undefined : () => undefined),
+        set: (t, k, v) => ((t[k] = v), true),
+      }),
+    });
+    const { l, unfolds, gate } = loader();
+    const s = await createBoardSession(realCore.blank(), { ...shared, modelView: l });
+    const id = (await s.poseSolid(kind, [300, 200]))!;
+    return { s, id, unfolds, gate, page: s.engine.state().page };
+  };
+
+  /** rAF piloté à la main : chaque `tick` avance de 40 ms et rend la main aux promesses (aucune attente réelle). */
+  const flush = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
+  const manualFrames = () => {
+    let queue: Array<(t: number) => void> = [];
+    let now = 0;
+    vi.stubGlobal("requestAnimationFrame", (cb: (t: number) => void) => queue.push(cb));
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: false, media: q }));
+    const tick = async (n = 1): Promise<void> => {
+      for (let i = 0; i < n; i++) {
+        const cur = queue;
+        queue = [];
+        now += 40;
+        for (const cb of cur) cb(now);
+        await flush();
+      }
+    };
+    const until = async (p: Promise<void>): Promise<void> => {
+      let over = false;
+      void p.then(() => { over = true; });
+      for (let i = 0; i < 100 && !over; i++) await tick();
+      expect(over).toBe(true);
+    };
+    return { tick, until };
+  };
+
+  it("OH49 M14 setSolidUnfold : une étape, unfold 0,5 relu, même place, même vue, Ctrl+Z replié", async () => {
+    const { s, id, page } = await setup();
+    const before = s.doc.element(id);
+    await s.setSolidUnfold(0.5);
+    const ids = s.doc.elementIds(page);
+    expect(ids).toHaveLength(1);
+    const next = ids[0]!;
+    expect(next).not.toBe(id);
+    expect(unfoldOf(s, next)).toBe(0.5);
+    expect(s.engine.state().selection).toEqual([next]);
+    const after = s.doc.element(next);
+    expect(after?.transform).toEqual(before?.transform);
+    expect(after?.kind === "model3d" && before?.kind === "model3d" ? [after.model3d.yaw, after.model3d.pitch] : null).toEqual(
+      before?.kind === "model3d" ? [before.model3d.yaw, before.model3d.pitch] : [],
+    );
+    s.engine.undo();
+    expect(s.doc.elementIds(page)).toEqual([id]);
+    expect(unfoldOf(s, id)).toBe(0);
+  });
+
+  it("OH49 M14 appuis rapides fusionnés : seul le dernier t s'écrit", async () => {
+    const { s, id, page } = await setup();
+    await Promise.all([s.setSolidUnfold(0.25), s.setSolidUnfold(0.5), s.setSolidUnfold(0.75)]);
+    const next = s.doc.elementIds(page)[0]!;
+    expect(unfoldOf(s, next)).toBe(0.75);
+    s.engine.undo();
+    expect(s.doc.elementIds(page)).toEqual([id]);
+  });
+
+  it("OH49 M14 animateSolidUnfold(1) : une seule étape ; reduced-motion sans aperçu intermédiaire", async () => {
+    const { s, id, unfolds, page } = await setup();
+    let now = 0;
+    vi.stubGlobal("requestAnimationFrame", (cb: (t: number) => void) => setTimeout(() => { now += 40; cb(now); }, 0));
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: false, media: q }));
+    try {
+      await s.animateSolidUnfold(1);
+      expect(unfolds.some((t) => t > 0 && t < 1)).toBe(true);
+      expect(unfoldOf(s, s.doc.elementIds(page)[0]!)).toBe(1);
+      s.engine.undo();
+      expect(s.doc.elementIds(page)).toEqual([id]);
+      unfolds.length = 0;
+      vi.stubGlobal("matchMedia", (q: string) => ({ matches: true, media: q }));
+      s.engine.select([id]);
+      await s.animateSolidUnfold(1);
+      expect(unfolds).toEqual([]);
+      expect(unfoldOf(s, s.doc.elementIds(page)[0]!)).toBe(1);
+      s.engine.undo();
+      expect(s.doc.elementIds(page)).toEqual([id]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("OH49 M14 un pas pendant le repli animé : l'état écrit est celui du pas, une étape par écriture, l'animation n'écrit plus", async () => {
+    const { s, page } = await setup();
+    await s.setSolidUnfold(1); // cube déplié (étape 1)
+    const opened = s.doc.elementIds(page)[0]!;
+    const frames = manualFrames();
+    try {
+      const anim = s.animateSolidUnfold(0); // D : Replier
+      await frames.tick(3);
+      await s.setSolidUnfold(0.25); // → dans les 700 ms
+      await frames.until(anim);
+      const ids = s.doc.elementIds(page);
+      expect(ids).toHaveLength(1);
+      expect(unfoldOf(s, ids[0]!)).toBe(0.25);
+      s.engine.undo(); // une seule étape à défaire pour revenir au cube déplié
+      expect(s.doc.elementIds(page)).toEqual([opened]);
+      expect(unfoldOf(s, opened)).toBe(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("OH49 M14 la réglette tenue pendant l'animation l'arrête : rien n'est écrit à la fin", async () => {
+    const { s, id, page } = await setup();
+    const frames = manualFrames();
+    try {
+      const anim = s.animateSolidUnfold(1);
+      await frames.tick(3);
+      await s.previewSolidUnfold(0.1); // le doigt prend la réglette
+      await frames.until(anim);
+      expect(s.doc.elementIds(page)).toEqual([id]);
+      expect(unfoldOf(s, id)).toBe(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("OH49 M14 la sélection change pendant l'animation : elle s'arrête sans écrire, l'autre solide reste intact", async () => {
+    const { s, id, page } = await setup();
+    const other = (await s.poseSolid("cube", [900, 200]))!; // le second solide est choisi à la pose
+    s.engine.select([id]);
+    const frames = manualFrames();
+    try {
+      const anim = s.animateSolidUnfold(1);
+      await frames.tick(3);
+      s.engine.select([other]);
+      await frames.until(anim);
+      expect(s.doc.elementIds(page)).toEqual([id, other]);
+      expect(unfoldOf(s, id)).toBe(0);
+      expect(unfoldOf(s, other)).toBe(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("OH49 M14 → → → → rapides pendant une écriture lente qui change l'id : quatre pas, dépliage 1 (une cible par lignée)", async () => {
+    const { s, gate, page } = await setup();
+    const target = createUnfoldTarget();
+    // comme App : clé = racine de la lignée du solide choisi, départ = réglage écrit
+    const step = (): void => {
+      const sel = s.selectedSolid()!;
+      void target.step(s.solidLineage(sel.id), sel.spec.unfold ?? 0, 1, (t) => s.setSolidUnfold(t));
+    };
+    gate.armed = 3;
+    step();
+    await flush(); // première écriture lancée, retenue dans l'instantané
+    step();
+    gate.release();
+    await flush(); // l'écriture aboutit : nouvel id
+    step();
+    step();
+    for (let i = 0; i < 6; i++) { gate.release(); await flush(); }
+    const ids = s.doc.elementIds(page);
+    expect(ids).toHaveLength(1);
+    expect(unfoldOf(s, ids[0]!)).toBe(1);
+  });
+
+  it("OH49 M14 une animation lancée pendant une écriture du même solide va au bout et écrit", async () => {
+    const { s, gate, page } = await setup();
+    const frames = manualFrames();
+    try {
+      gate.armed = 1;
+      const opt = s.setSolidOption("colored", true); // écriture lente
+      await flush();
+      const anim = s.animateSolidUnfold(1);
+      await frames.tick(3);
+      gate.release(); // l'écriture aboutit pendant l'animation : nouvel id, même lignée
+      await opt;
+      await frames.until(anim);
+      const ids = s.doc.elementIds(page);
+      expect(ids).toHaveLength(1);
+      expect(unfoldOf(s, ids[0]!)).toBe(1);
+      expect(s.solidOf(ids[0]!)?.colored).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("OH49 M14 un autre solide choisi pendant une écriture du premier arrête toujours l'animation", async () => {
+    const { s, gate, id, page } = await setup();
+    const other = (await s.poseSolid("cube", [900, 200]))!;
+    s.engine.select([id]);
+    const frames = manualFrames();
+    try {
+      gate.armed = 1;
+      const opt = s.setSolidOption("colored", true);
+      await flush();
+      const anim = s.animateSolidUnfold(1);
+      await frames.tick(3);
+      gate.release();
+      await opt;
+      s.engine.select([other]);
+      await frames.until(anim);
+      const ids = s.doc.elementIds(page);
+      expect(ids).toHaveLength(2);
+      for (const i of ids) expect(unfoldOf(s, i)).toBe(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("OH49 M14 Ctrl+Z pendant l'animation : elle s'arrête, ne réécrit pas par-dessus l'annulation", async () => {
+    const { s, id, page } = await setup();
+    await s.setSolidOption("colored", true); // id2, une étape à défaire
+    const frames = manualFrames();
+    try {
+      const anim = s.animateSolidUnfold(1);
+      await frames.tick(3);
+      s.engine.undo();
+      await frames.until(anim);
+      expect(s.doc.elementIds(page)).toEqual([id]);
+      expect(unfoldOf(s, id)).toBe(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("OH49 M14 un prisme ne se déplie pas : rien d'écrit, avis « Seuls le cube et le pavé se déplient. »", async () => {
+    const { s, id, page } = await setup("prism");
+    await s.setSolidUnfold(1);
+    expect(s.doc.elementIds(page)).toEqual([id]);
+    expect(s.engine.state().error).toBe(UNFOLD_ONLY_NOTE);
+  });
+
+  const lines = (s: Awaited<ReturnType<typeof setup>>["s"], pageId: string) =>
+    s.doc.elementIds(pageId).map((i) => s.doc.element(i)!).filter((e) => e.kind === "shape");
+
+  it("OH49 M14 solidNetPage : page paysage après la courante, montrée, une étape, 26 lignes et la légende groupées, arête = 4 × 1920 / 29,7 unités", async () => {
+    const { s, id, page } = await setup();
+    expect(s.solidNetPage(true)).toBe(true);
+    const pages = s.doc.pageIds();
+    expect(pages).toHaveLength(2);
+    expect(pages[0]).toBe(page);
+    expect(s.engine.state().page).toBe(pages[1]);
+    const view = s.doc.page(pages[1]!)!;
+    expect(view.width).toBeGreaterThan(view.height);
+    const els = s.doc.elementIds(pages[1]!).map((i) => s.doc.element(i)!);
+    expect(els).toHaveLength(27);
+    expect(els.filter((e) => e.kind === "text")).toHaveLength(1);
+    expect(els.every((e) => (e.group?.length ?? 0) > 0)).toBe(true);
+    expect(new Set(els.map((e) => e.group?.join())).size).toBe(1);
+    expect(els.filter((e) => e.kind === "shape" && e.look?.strokeStyle === "dashed")).toHaveLength(12);
+    const net = solidNet(s.solidOf(id)!, true)!;
+    expect(net.label).toBe(els.map((e) => (e.kind === "text" ? e.text.content : null)).find((c) => c !== null));
+    s.engine.undo();
+    expect(s.doc.pageIds()).toEqual([page]);
+    s.engine.select([id]);
+    // Sans languettes (arête seule, 19 traits droits) : chaque trait mesure l'arête à l'échelle de la page.
+    expect(s.solidNetPage(false)).toBe(true);
+    const flat = lines(s, s.doc.pageIds()[1]!);
+    expect(flat).toHaveLength(19);
+    for (const e of flat) expect(Math.hypot(e.kind === "shape" ? e.shape.w : 0, e.kind === "shape" ? e.shape.h : 0)).toBeCloseTo((4 * 1920) / 29.7, 1);
+  });
+
+  it("OH49 M14 solidNetPage qui échoue : aucune page de plus, un avis à l'écran", async () => {
+    const { s } = await setup();
+    vi.spyOn(s.engine, "insertPages").mockReturnValue(null);
+    expect(s.solidNetPage(true)).toBe(false);
+    expect(s.doc.pageIds()).toHaveLength(1);
+    expect(s.engine.state().error).toBe("Le patron n'a pas pu être posé.");
+  });
+  it("OH49 M14 solidNetPage sans languettes : 14 + 5 lignes ; prisme choisi : false, rien posé", async () => {
+    const { s, page } = await setup();
+    expect(s.solidNetPage(false)).toBe(true);
+    const els = s.doc.elementIds(s.doc.pageIds()[1]!).map((i) => s.doc.element(i)!);
+    expect(els.filter((e) => e.kind === "shape")).toHaveLength(19);
+    expect(els.filter((e) => e.kind === "shape" && e.look?.strokeStyle === "dashed")).toHaveLength(5);
+    const p = await setup("prism");
+    expect(p.s.solidNetPage(true)).toBe(false);
+    expect(p.s.doc.pageIds()).toEqual([p.page]);
+    expect(page).toBeDefined();
+  });
+});
+
+describe("OI82 activités dans la session", () => {
+  it("visible admet activite.png : une activité inconnue pose son cadre (bande) sur la page", async () => {
+    const base = await encodePng(1, 1, 4, new Uint8Array([1, 2, 3, 255]));
+    const bytes = withPngText(base, ACTIVITY_KEY, JSON.stringify({ v: 1, type: "activite", modele: "futur", version: 1, settings: [] }));
+    const blob = new Blob([bytes as BlobPart], { type: "image/png" });
+    const assets = createAssetStore();
+    const ref = { id: await assets.put(blob), name: "activite.png", mime: "image/png", size: bytes.length };
+    const s = await createBoardSession(realCore.blank(), shared, assets);
+    Object.defineProperty(s.stage, "clientWidth", { configurable: true, value: 640 });
+    Object.defineProperty(s.stage, "clientHeight", { configurable: true, value: 480 });
+    s.activate();
+    const id = s.engine.run({ type: "AddImage", page: s.engine.state().page, asset: ref, w: 400, h: 300, matrix: [1, 0, 0, 1, 10, 10] })!.ids[0]!;
+    s.engine.select([id]);
+    await vi.waitFor(() => expect(s.webIndex.peek(ref.id)?.activity).toEqual({ etat: "inconnue", modele: "futur", version: 1 }));
+    await vi.waitFor(() => expect(container.querySelector(`.rb-web-band[data-id="${id}"]`)).not.toBeNull());
+    expect(s.engine.state().selectionWeb).toEqual({ id, type: "activite", trusted: false, modele: "futur" });
+    s.dispose();
+  });
+});
+
+describe("Vue éclatée de la séance", () => {
+  function loader() {
+    const reshapes: SolidSpec[] = [];
+    const marks: Array<number | null> = [];
+    const view: ModelView = {
+      available: () => true,
+      load: async () => ({ missing: [] }),
+      draw: () => null,
+      snapshot: async () => new Blob([new Uint8Array([137, 80, 78, 71])], { type: "image/png" }),
+      reshape: (_m, spec) => { reshapes.push(spec); },
+      highlightPiece: (_m, i) => { marks.push(i); },
+      release: () => undefined,
+      onLost: () => () => undefined,
+    };
+    const l: ModelViewLoader = { load: async () => view, peek: () => view };
+    return { l, reshapes, marks };
+  }
+  const setup = async (kind: "cube" | "cylinder" = "cube") => {
+    const { l, reshapes, marks } = loader();
+    const s = await createBoardSession(realCore.blank(), { ...shared, modelView: l });
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: true, media: q })); // mouvement réduit : écriture directe
+    const id = (await s.poseSolid(kind, [300, 200]))!;
+    const page = s.engine.state().page;
+    const head = (): string => s.doc.elementIds(page)[0]!;
+    const spec = (): SolidSpec => s.solidOf(head())!;
+    return { s, id, page, reshapes, marks, head, spec };
+  };
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("explodeToggle : allume à 0,5 en une étape, éteint (explode et pieces retirés) en une étape, Ctrl+Z pas à pas", async () => {
+    const { s, id, page, head, spec } = await setup();
+    await s.explodeToggle();
+    expect(s.doc.elementIds(page)).toHaveLength(1);
+    expect(spec().explode).toBe(0.5);
+    const lit = head();
+    await s.movePiece(4, [0.2, 0, 0], [0, 0, 0, 1]);
+    expect(spec().pieces).toHaveLength(1);
+    await s.explodeToggle();
+    expect(spec()).not.toHaveProperty("explode");
+    expect(spec()).not.toHaveProperty("pieces");
+    s.engine.undo();
+    expect(spec().explode).toBe(0.5);
+    expect(spec().pieces).toHaveLength(1);
+    s.engine.undo();
+    expect(head()).toBe(lit);
+    expect(spec().pieces).toBeUndefined();
+    s.engine.undo();
+    expect(head()).toBe(id);
+    expect(spec().explode).toBeUndefined();
+    s.engine.redo();
+    expect(spec().explode).toBe(0.5);
+  });
+
+  it("setSolidExplode : une étape, 0 écrit (vue allumée à 0), pièces gardées ; appuis rapides fusionnés", async () => {
+    const { s, page, spec } = await setup();
+    await s.setSolidExplode(0.3);
+    expect(spec().explode).toBe(0.3);
+    await s.movePiece(1, [0.1, 0, 0], [0, 0, 0, 1]);
+    await s.setSolidExplode(0);
+    expect(spec().explode).toBe(0);
+    expect(spec().pieces).toHaveLength(1);
+    await Promise.all([s.setSolidExplode(0.2), s.setSolidExplode(0.4), s.setSolidExplode(0.6)]);
+    expect(spec().explode).toBe(0.6);
+    expect(s.doc.elementIds(page)).toHaveLength(1);
+    s.engine.undo();
+    expect(spec().explode).toBe(0);
+  });
+
+  it("previewSolidExplode : montre dans la séance sans rien écrire", async () => {
+    const { s, id, reshapes, head } = await setup();
+    const version = s.doc.version();
+    await s.previewSolidExplode(0.8);
+    expect(reshapes.at(-1)?.explode).toBe(0.8);
+    expect(s.doc.version()).toBe(version);
+    expect(head()).toBe(id);
+    await s.setSolidExplode(0.8);
+    expect(s.solidOf(head())?.explode).toBe(0.8);
+  });
+
+  it("stepSolidExplode : pas de 5 %, deux appuis rapprochés font deux pas", async () => {
+    const { s, spec } = await setup();
+    await s.setSolidExplode(0.5);
+    await Promise.all([s.stepSolidExplode(1), s.stepSolidExplode(1)]);
+    expect(spec().explode).toBeCloseTo(0.6, 9);
+    await s.stepSolidExplode(-1);
+    expect(spec().explode).toBeCloseTo(0.55, 9);
+    await Promise.all(Array.from({ length: 30 }, () => s.stepSolidExplode(-1)));
+    expect(spec().explode).toBe(0);
+  });
+
+  it("movePiece : une étape ; aperçu sans écriture ; déplacement borné au cadre ; pièce non bougée non écrite", async () => {
+    const { s, id, reshapes, head, spec } = await setup();
+    await s.setSolidExplode(0.5);
+    const before = head();
+    const version = s.doc.version();
+    await s.previewPiece(4, [0.3, 0, 0], [0, 0, 0, 1]);
+    expect(reshapes.at(-1)?.pieces?.[0]).toEqual({ i: 4, move: [0.3, 0, 0], turn: [0, 0, 0, 1] });
+    expect(s.doc.version()).toBe(version);
+    await s.movePiece(4, [50, 0, 0], [0, 0, 0, 1]);
+    const p = spec().pieces![0]!;
+    expect(p.i).toBe(4);
+    const centre = [0, 0, 0.5 + 0.6 * 0.5 * Math.hypot(1, 1, 1) * 0.5];
+    expect(Math.hypot(...centre.map((c, k) => c + p.move[k]!))).toBeLessThanOrEqual(0.5 * Math.hypot(1, 1, 1) * 1.3 + 1e-6);
+    expect(Math.hypot(...p.move)).toBeGreaterThan(0.1);
+    s.engine.undo();
+    expect(head()).toBe(before);
+    expect(spec().pieces).toBeUndefined();
+    expect(id).not.toBe(before);
+    await s.movePiece(4, [0, 0, 0], [0, 0, 0, 1]);
+    expect(spec().pieces).toBeUndefined();
+  });
+
+  it("resetPieces : retire les pièces en une étape ; rien sans pièce bougée", async () => {
+    const { s, head, spec } = await setup();
+    await s.setSolidExplode(0.5);
+    const lit = head();
+    await s.resetPieces();
+    expect(head()).toBe(lit);
+    await s.movePiece(2, [0.2, 0, 0], [0, 0, 0, 1]);
+    await s.movePiece(3, [0, 0.2, 0], [0, 0, 0, 1]);
+    expect(spec().pieces).toHaveLength(2);
+    await s.resetPieces();
+    expect(spec().pieces).toBeUndefined();
+    expect(spec().explode).toBe(0.5);
+    s.engine.undo();
+    expect(spec().pieces).toHaveLength(2);
+  });
+
+  it("exclusivité : déplier retire l'écartement et les pièces, éclater retire le dépliage, dans la même étape", async () => {
+    const { s, head, spec } = await setup();
+    await s.setSolidExplode(0.5);
+    await s.movePiece(2, [0.2, 0, 0], [0, 0, 0, 1]);
+    await s.setSolidUnfold(0.5);
+    expect(spec().unfold).toBe(0.5);
+    expect(spec()).not.toHaveProperty("explode");
+    expect(spec()).not.toHaveProperty("pieces");
+    s.engine.undo();
+    expect(spec().explode).toBe(0.5);
+    expect(spec()).not.toHaveProperty("unfold");
+    s.engine.undo();
+    s.engine.undo();
+    s.engine.select([head()]); // l'annulation ne garde pas la sélection
+    await s.setSolidUnfold(1);
+    await s.setSolidExplode(0.4);
+    expect(spec().explode).toBe(0.4);
+    expect(spec()).not.toHaveProperty("unfold");
+    expect(head()).toBeTruthy();
+  });
+
+  it("pièce choisie : Pièce suivante fait le tour (nom, surlignage), Échap la relâche, le choix survit aux écritures", async () => {
+    const { s, marks } = await setup("cylinder");
+    expect(s.pieceChoice()).toEqual({ piece: null, name: null, mode: "move" });
+    await s.nextPiece(); // pas de vue éclatée : rien
+    expect(s.pieceChoice().piece).toBeNull();
+    await s.setSolidExplode(0.5);
+    await s.nextPiece();
+    expect(s.pieceChoice()).toMatchObject({ piece: 0, name: "Disque du dessus" });
+    await s.nextPiece();
+    await s.nextPiece();
+    expect(s.pieceChoice().name).toBe("Surface qui s'enroule");
+    await s.nextPiece();
+    expect(s.pieceChoice().piece).toBe(0);
+    expect(marks.at(-1)).toBe(0);
+    await s.movePiece(0, [0, 0.1, 0], [0, 0, 0, 1]);
+    expect(s.pieceChoice().piece).toBe(0);
+    s.releasePiece();
+    expect(s.pieceChoice().piece).toBeNull();
+    await s.solidIdle();
+    expect(marks.at(-1)).toBeNull();
+    s.setPieceMode("turn");
+    expect(s.pieceChoice().mode).toBe("turn");
+  });
+
+  it("flèches : pièce choisie, déplacée de 5 % du rayon ou tournée de 15° ; sans pièce, la touche passe", async () => {
+    const { s, spec } = await setup();
+    await s.setSolidExplode(0.5);
+    expect(s.pieceKey("ArrowRight")).toBe(false);
+    await s.nextPiece();
+    const i = s.pieceChoice().piece!;
+    expect(s.pieceKey("ArrowRight")).toBe(true);
+    expect(s.pieceKey("ArrowRight")).toBe(true);
+    await s.solidIdle();
+    const radius = 0.5 * Math.hypot(1, 1, 1) * 1.3;
+    const m = spec().pieces!.find((p) => p.i === i)!.move;
+    expect(Math.hypot(...m)).toBeCloseTo(2 * 0.05 * radius, 6);
+    s.setPieceMode("turn");
+    expect(s.pieceKey("ArrowDown")).toBe(true);
+    await s.solidIdle();
+    const q = spec().pieces!.find((p) => p.i === i)!.turn;
+    expect(2 * Math.acos(Math.abs(q[3]))).toBeCloseTo((15 * Math.PI) / 180, 6);
+    expect(s.pieceKey("a")).toBe(false);
+  });
+
+  it("prise au doigt : une pièce touchée est choisie, glisser la déplace en aperçu, le relâché écrit une étape, l'annulation n'écrit rien", async () => {
+    const { s, page, reshapes, head, spec } = await setup();
+    await s.setSolidExplode(0.5);
+    const lit = head();
+    const e = s.doc.element(lit)!;
+    expect(e.kind).toBe("model3d");
+    const miss = s.pieceGrab({ x: 0.001, y: 0.001 });
+    expect(miss).toBeNull();
+    const drag = s.pieceGrab({ x: 0.5, y: 0.5 });
+    expect(drag).not.toBeNull();
+    expect(s.pieceChoice().piece).not.toBeNull();
+    const version = s.doc.version();
+    drag!.move(0.05, 0, 20, 0);
+    await s.solidIdle();
+    expect(s.doc.version()).toBe(version);
+    expect(reshapes.at(-1)?.pieces).toHaveLength(1);
+    drag!.cancel();
+    await s.solidIdle();
+    expect(s.doc.version()).toBe(version);
+    const again = s.pieceGrab({ x: 0.5, y: 0.5 })!;
+    again.move(0.05, 0, 20, 0);
+    again.commit();
+    await s.solidIdle();
+    expect(s.doc.elementIds(page)).toHaveLength(1);
+    expect(spec().pieces).toHaveLength(1);
+    expect(Math.hypot(...spec().pieces![0]!.move)).toBeGreaterThan(0);
+    s.engine.undo();
+    expect(head()).toBe(lit);
+    s.engine.select([lit]);
+    // mode « Tourner » : le même geste pivote la pièce
+    s.setPieceMode("turn");
+    const spin = s.pieceGrab({ x: 0.5, y: 0.5 })!;
+    spin.move(0, 0, 60, 0);
+    spin.commit();
+    await s.solidIdle();
+    const p = spec().pieces![0]!;
+    expect(p.move).toEqual([0, 0, 0]);
+    expect(2 * Math.acos(Math.abs(p.turn[3]))).toBeCloseTo((30 * Math.PI) / 180, 6);
+  });
+
+  const flush = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
+  const animated = () => {
+    let queue: Array<(t: number) => void> = [];
+    let now = 0;
+    vi.stubGlobal("requestAnimationFrame", (cb: (t: number) => void) => queue.push(cb));
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: false, media: q }));
+    const tick = async (n = 1): Promise<void> => {
+      for (let i = 0; i < n; i++) {
+        const cur = queue;
+        queue = [];
+        now += 40;
+        for (const cb of cur) cb(now);
+        await flush();
+      }
+    };
+    const until = async (p: Promise<unknown>): Promise<void> => {
+      let over = false;
+      void p.then(() => { over = true; });
+      for (let i = 0; i < 100 && !over; i++) await tick();
+      expect(over).toBe(true);
+    };
+    return { tick, until };
+  };
+
+  it("deuxième appui sur « Vue éclatée » pendant l'animation d'ouverture : il éteint (la demande, pas l'état écrit)", async () => {
+    const { s, spec, reshapes } = await setup();
+    const frames = animated();
+    const a = s.explodeToggle();
+    expect(s.explodeRequested()).toBe(true);
+    await frames.tick(2);
+    expect(spec()).not.toHaveProperty("explode"); // pas encore écrit
+    const b = s.explodeToggle();
+    expect(s.explodeRequested()).toBe(false);
+    await frames.until(Promise.all([a, b]));
+    expect(spec()).not.toHaveProperty("explode");
+    expect(s.explodeRequested()).toBeNull();
+    // Relecture : la vue montrée revient au solide écrit (aucun aperçu fantôme d'écartement minuscule).
+    expect(reshapes.at(-1)).not.toHaveProperty("explode");
+  });
+
+  it("glissé d'une pièce : les aperçus sont fusionnés (un seul rendu pour douze pas tenus d'un trait)", async () => {
+    const { s, reshapes } = await setup();
+    await s.setSolidExplode(0.5);
+    const drag = s.pieceGrab({ x: 0.5, y: 0.5 })!;
+    expect(drag).not.toBeNull();
+    await s.solidIdle();
+    const before = reshapes.length;
+    for (let n = 0; n < 12; n++) drag.move(0.01, 0, 5, 0);
+    await s.solidIdle();
+    expect(reshapes.length - before).toBeLessThanOrEqual(2);
+    expect(reshapes.at(-1)?.pieces).toHaveLength(1);
+    drag.cancel();
+    await s.solidIdle();
+  });
+
+  it("écartement 0 sans pièce bougée : aucune pièce prise (le doigt fait tourner le solide) ; une pièce déjà bougée la rend prenable", async () => {
+    const { s } = await setup();
+    await s.setSolidExplode(0);
+    expect(s.pieceGrab({ x: 0.5, y: 0.5 })).toBeNull();
+    expect(s.pieceChoice().piece).toBeNull();
+    await s.movePiece(4, [0.2, 0, 0], [0, 0, 0, 1]);
+    await s.solidIdle();
+    expect(s.pieceGrab({ x: 0.5, y: 0.5 })).not.toBeNull();
+  });
+});
+
+describe("OI81-R2 : une seule liste de retraits pour dispose et l'échec de la création", () => {
+  /** Abonnements vivants de la session aux objets partagés entre onglets : style courant, réglages, et l'écouteur
+   *  `online` de la fenêtre (posé par les cadres web, retiré par `webFrames.dispose`). */
+  const counted = (): { readonly shared: SessionShared; readonly live: () => { style: number; settings: number; online: number } } => {
+    let style = 0;
+    let settings = 0;
+    let online = 0;
+    const add = window.addEventListener.bind(window);
+    const remove = window.removeEventListener.bind(window);
+    vi.spyOn(window, "addEventListener").mockImplementation((type: string, ...rest: [EventListenerOrEventListenerObject, (boolean | AddEventListenerOptions)?]) => {
+      if (type === "online") online++;
+      add(type, ...rest);
+    });
+    vi.spyOn(window, "removeEventListener").mockImplementation((type: string, ...rest: [EventListenerOrEventListenerObject, (boolean | EventListenerOptions)?]) => {
+      if (type === "online") online--;
+      remove(type, ...rest);
+    });
+    const hub = createSharedItemStyle(() => null, () => undefined);
+    const store = shared.settings;
+    return {
+      shared: {
+        ...shared,
+        ...hub,
+        subscribeItemStyle(cb) {
+          style++;
+          const off = hub.subscribeItemStyle!(cb);
+          return () => {
+            style--;
+            off();
+          };
+        },
+        settings: {
+          ...store,
+          onChange(cb) {
+            settings++;
+            const off = store.onChange(cb);
+            return () => {
+              settings--;
+              off();
+            };
+          },
+        },
+      },
+      live: () => ({ style, settings, online }),
+    };
+  };
+
+  it("onglet fermé après des traits, des changements de style, des annulations et des rétablissements : aucun abonnement partagé ne reste", async () => {
+    const c = counted();
+    const doc = realCore.blank();
+    const page = doc.pageIds()[0]!;
+    const s = await createBoardSession(doc, c.shared);
+    expect(c.live()).toEqual({ style: 1, settings: 1, online: 1 });
+    s.activate();
+    s.engine.setTool("pen");
+    const cam = s.engine.camera();
+    const at = (x: number, y: number, t: number) => ({ x: x * cam.zoom + cam.tx, y: y * cam.zoom + cam.ty, pressure: 0.5, tiltX: 0, tiltY: 0, t });
+    s.engine.sink.begin(1, "pen", [at(100, 100, 0), at(160, 120, 16), at(220, 140, 32)]);
+    s.engine.sink.close(1, "end");
+    expect(doc.elementIds(page)).toHaveLength(1);
+    s.engine.setItemStyle({ opacity: 40 });
+    s.engine.undo();
+    expect(doc.elementIds(page)).toHaveLength(0);
+    s.engine.redo();
+    expect(doc.elementIds(page)).toHaveLength(1);
+    s.engine.setItemStyle({ width: 9 });
+    s.engine.undo();
+    s.dispose();
+    expect(c.live()).toEqual({ style: 0, settings: 0, online: 0 });
+  });
+
+  it("création qui échoue à sa dernière étape : aucun abonnement partagé ne reste, l'erreur est relancée", async () => {
+    const c = counted();
+    const doc = realCore.blank();
+    // Dernière étape de la construction : l'écouteur `webglcontextlost` de la scène (rendu Canvas 2D ici, seul à le poser).
+    // Tout ce que la session pose avant de rendre la session est déjà posé.
+    const add = HTMLCanvasElement.prototype.addEventListener;
+    const spy = vi.spyOn(HTMLCanvasElement.prototype, "addEventListener").mockImplementation(function (this: HTMLCanvasElement, type, ...rest) {
+      if (type === "webglcontextlost") throw new Error("boum");
+      return add.call(this, type, ...rest);
+    });
+    try {
+      await expect(createBoardSession(doc, c.shared)).rejects.toThrow("boum");
+    } finally {
+      spy.mockRestore();
+    }
+    expect(c.live()).toEqual({ style: 0, settings: 0, online: 0 });
+    expect(container.children).toHaveLength(0);
+    doc.free();
   });
 });

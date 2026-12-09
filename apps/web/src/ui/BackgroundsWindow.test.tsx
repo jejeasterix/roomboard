@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Command, CoreDocument } from "../core/api";
 import { createAssetStore } from "../core/asset-store";
-import { fakeCore } from "../core/fake-core";
+import { realCore } from "../test-support/real-core";
 import { OUTSIDE_FRAME_MESSAGE } from "../app/backgrounds-apply";
 import { createMyBackgrounds, probeImage } from "../app/my-backgrounds";
 import type { ExportCanvas } from "../app/pdf-overlay";
@@ -39,10 +39,10 @@ const thumbs: ThumbDeps = {
   decode: async () => ({ width: 1, height: 1, close() {} }) as never,
 };
 
-function setup(doc: CoreDocument = fakeCore.blank(), over: { loadPack?: BackgroundsUi["loadPack"]; thumbs?: ThumbDeps } = {}) {
+function setup(doc: CoreDocument = realCore.blank(), over: { loadPack?: BackgroundsUi["loadPack"]; thumbs?: ThumbDeps } = {}) {
   const files = createMemoryLibraryFiles("backgrounds");
   const mine = createMyBackgrounds(files, { now: () => "2026-11-27T10:00:00.000Z", probe: probeImage, thumbnail: async () => null });
-  const ui: BackgroundsUi = { mine, thumbs: over.thumbs ?? thumbs, core: fakeCore, makeAssets: () => createAssetStore(), files: { read: async (f) => { throw new Error(`fond introuvable : ${f}`); } }, now: () => new Date(2026, 10, 27, 10, 0), loadPack: over.loadPack ?? (async () => PACK) };
+  const ui: BackgroundsUi = { mine, thumbs: over.thumbs ?? thumbs, core: realCore, makeAssets: () => createAssetStore(), files: { read: async (f) => { throw new Error(`fond introuvable : ${f}`); } }, now: () => new Date(2026, 10, 27, 10, 0), loadPack: over.loadPack ?? (async () => PACK) };
   const engine = {
     run: (c: Command) => {
       try {
@@ -90,7 +90,7 @@ describe("personnalisation-1b : enveloppe de la fenêtre des fonds (Q22, Q26, Q3
   });
 
   it("toutes les pages : avis « Fond appliqué à 3 pages » ; pages PDF : avis qu'elles gardent leur page", async () => {
-    const three = fakeCore.blank();
+    const three = realCore.blank();
     three.apply({ type: "AddPage", after: three.pageIds()[0]! });
     three.apply({ type: "AddPage", after: three.pageIds()[0]! });
     const a = setup(three);
@@ -98,7 +98,7 @@ describe("personnalisation-1b : enveloppe de la fenêtre des fonds (Q22, Q26, Q3
     fireEvent.click(document.querySelector<HTMLElement>('button[data-fond="ardoise"]')!);
     await vi.waitFor(() => expect(a.host.say).toHaveBeenCalledWith("Fond appliqué à 3 pages", "info"));
     cleanup();
-    const pdf = fakeCore.fromPdfPages({ id: "cd".repeat(32), name: "c.pdf", mime: "application/pdf", size: 1 }, [{ w: 612, h: 792 }, { w: 612, h: 792 }]);
+    const pdf = realCore.fromPdfPages({ id: "cd".repeat(32), name: "c.pdf", mime: "application/pdf", size: 1 }, [{ w: 612, h: 792 }, { w: 612, h: 792 }]);
     const b = setup(pdf);
     fireEvent.click(await found('button[data-fonds="all"]'));
     fireEvent.click(document.querySelector<HTMLElement>('button[data-fond="ardoise"]')!);
@@ -118,7 +118,7 @@ describe("personnalisation-1b : enveloppe de la fenêtre des fonds (Q22, Q26, Q3
   });
 
   it("« Cette page » : entrée « Page 1 — 27/11 10:00 » ; objet hors du cadre : avis ; « Importer une image… » : boîte puis entrée", async () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const p = doc.pageIds()[0]!;
     doc.apply({ type: "CommitStroke", page: p, points: new Float32Array([100, 1000, 0.5, 300, 1400, 0.5]), style: { color: "#000000", width: 4 } });
     const { mine, host } = setup(doc);
@@ -163,7 +163,7 @@ describe("personnalisation-1b : enveloppe de la fenêtre des fonds (Q22, Q26, Q3
 
   it("T13 : retrait en échec et « Cette page » en échec : un avis, aucune exception", async () => {
     const t = { ...thumbs, canvas: () => { throw new Error("rendu impossible"); } } as ThumbDeps;
-    const { mine, host } = setup(fakeCore.blank(), { thumbs: t });
+    const { mine, host } = setup(realCore.blank(), { thumbs: t });
     await mine.addSource({ color: "#ffffff", grid: null, image: null }, "Blanc", "grid");
     fireEvent.click(await found('[data-edit="fonds-section"] [data-choice="mine"]'));
     fireEvent.click(document.querySelector<HTMLElement>('button[data-fonds="page"]')!);
@@ -176,7 +176,7 @@ describe("personnalisation-1b : enveloppe de la fenêtre des fonds (Q22, Q26, Q3
 
   it("T13 : la dérivation des dépôts n'est posée qu'une fois le pack chargé", async () => {
     let release: (p: readonly PackBackground[]) => void = () => undefined;
-    const { diverters } = setup(fakeCore.blank(), { loadPack: () => new Promise((ok) => (release = ok)) });
+    const { diverters } = setup(realCore.blank(), { loadPack: () => new Promise((ok) => (release = ok)) });
     await new Promise((ok) => setTimeout(ok, 10));
     expect(diverters).toEqual([]);
     release(PACK);
@@ -184,7 +184,7 @@ describe("personnalisation-1b : enveloppe de la fenêtre des fonds (Q22, Q26, Q3
   });
 
   it("T13 : échec du chargement du pack : avis donné à l'utilisateur et fenêtre fermée, plutôt qu'une fenêtre invisible", async () => {
-    const { host, close } = setup(fakeCore.blank(), { loadPack: async () => { throw new Error("import impossible"); } });
+    const { host, close } = setup(realCore.blank(), { loadPack: async () => { throw new Error("import impossible"); } });
     await vi.waitFor(() => expect(host.say).toHaveBeenCalledWith("import impossible"));
     expect(close).toHaveBeenCalledTimes(1);
   });

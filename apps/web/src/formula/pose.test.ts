@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Command } from "../core/api";
-import { fakeCore } from "../core/fake-core";
+import { realCore } from "../test-support/real-core";
 import { FORMULA_ASSET_NAME } from "./formula-file";
 import { placeFormula, type FormulaTarget } from "./pose";
 
 function target() {
-  const doc = fakeCore.blank();
+  const doc = realCore.blank();
   const page = doc.pageIds()[0]!;
   const batches: Command[][] = [];
   const selected: string[][] = [];

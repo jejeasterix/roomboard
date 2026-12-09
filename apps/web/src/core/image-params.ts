@@ -1,18 +1,16 @@
 /**
  * Géométrie d'affichage d'une image retouchée (C5, DAI1, I8-I11) : source → rognage → retournements → quarts de tour
- * (sens horaire). Module pur de la couche `core` (le faux cœur l'importe ; `core` n'importe pas `engine`) ; le cœur Rust
- * ne garde que `display_size` et reçoit la matrice toute faite (`placeAfter`). Aussi le domaine et les neutres (I4, I5),
- * partagés par le faux cœur et le panneau, et la clé des pixels (I19).
+ * (sens horaire). Module pur de la couche `core` (`core` n'importe pas `engine`) ; le cœur Rust
+ * ne garde que `display_size` et reçoit la matrice toute faite (`placeAfter`). Aussi les neutres (I4), lus par le panneau,
+ * et la clé des pixels (I19). Le domaine (I5) reste au cœur (`normalize`, `image.rs`).
  */
-import type { Bounds, ImageData, ImageParams, Matrix, TransparentColor } from "./api";
+import type { Bounds, ImageData, ImageEffects, ImageParams, Matrix } from "./api";
+import { cleanEffects } from "./image-effects";
 import { applyMatrix, composeMatrix, invertMatrix } from "./shapes";
 
 /** Rognage `[x, y, w, h]` en pixels source. */
 export type Crop = readonly [number, number, number, number];
 
-const MAX_INT = 4294967295;
-const HEX6 = /^#[0-9a-f]{6}$/;
-const intIn = (v: unknown, lo: number, hi: number): v is number => typeof v === "number" && Number.isInteger(v) && v >= lo && v <= hi;
 const odd = (p: ImageParams): boolean => ((p.quarterTurns ?? 0) & 1) === 1;
 
 /** Rognage effectif : `crop`, sinon l'image entière. */
@@ -91,8 +89,9 @@ export function orientMatrix(i: ImageData): Matrix {
   return [ux - ox, uy - oy, vx - ox, vy - oy, ox, oy];
 }
 
-/** Neutres retirés (I4) : `false`, 0 et champs absents ne sont pas écrits ; seuls les sept réglages sont gardés. */
+/** Neutres retirés (I4) : `false`, 0 et champs absents ne sont pas écrits ; seuls les huit réglages sont gardés. */
 export function clean(p: ImageParams): ImageParams {
+  const effects = cleanEffects(p.effects);
   return {
     ...(p.crop !== undefined ? { crop: p.crop } : {}),
     ...(p.flipX ? { flipX: true } : {}),
@@ -101,6 +100,7 @@ export function clean(p: ImageParams): ImageParams {
     ...(p.brightness ? { brightness: p.brightness } : {}),
     ...(p.contrast ? { contrast: p.contrast } : {}),
     ...(p.transparent !== undefined ? { transparent: p.transparent } : {}),
+    ...(effects !== undefined ? { effects } : {}),
   };
 }
 
@@ -108,26 +108,20 @@ export function clean(p: ImageParams): ImageParams {
 export const paramsOf = (i: ImageData): ImageParams => clean(i);
 /** Rognage, retournements, quarts de tour. */
 export const geometryOf = (p: ImageParams): ImageParams => clean({ crop: p.crop, flipX: p.flipX, flipY: p.flipY, quarterTurns: p.quarterTurns });
-/** Luminosité, contraste, couleur transparente (calculés dans le Worker). */
-export const pixelsOf = (p: ImageParams): ImageParams => clean({ brightness: p.brightness, contrast: p.contrast, transparent: p.transparent });
+/** Luminosité, contraste, couleur transparente (calculés dans le Worker) et effets (écrits par « Valider »). */
+export const pixelsOf = (p: ImageParams): ImageParams => clean({ brightness: p.brightness, contrast: p.contrast, transparent: p.transparent, effects: p.effects });
 export const isPlainGeometry = (p: ImageParams): boolean => p.crop === undefined && !p.flipX && !p.flipY && !p.quarterTurns;
-export const needsPixels = (p: ImageParams): boolean => p.transparent !== undefined || !!p.brightness || !!p.contrast;
+/** Les effets de pixels (filtre, saturation, flou) passent par le Worker ; coins, ombre et contour se dessinent. */
+export function pixelEffectsOf(e: ImageEffects | undefined): Pick<ImageEffects, "filter" | "amount" | "saturation" | "blur"> | undefined {
+  if (!e?.filter && !e?.saturation && !e?.blur) return undefined;
+  return {
+    ...(e.filter ? { filter: e.filter, amount: e.amount ?? 100 } : {}),
+    ...(e.saturation ? { saturation: e.saturation } : {}),
+    ...(e.blur ? { blur: e.blur } : {}),
+  };
+}
+export const needsPixels = (p: ImageParams): boolean => p.transparent !== undefined || !!p.brightness || !!p.contrast || pixelEffectsOf(p.effects) !== undefined;
 export const isNeutral = (p: ImageParams): boolean => isPlainGeometry(p) && !needsPixels(p);
-
-const canon = (p: ImageParams): string => {
-  const t = p.transparent;
-  return JSON.stringify([
-    p.crop ?? null,
-    p.flipX === true,
-    p.flipY === true,
-    p.quarterTurns ?? 0,
-    p.brightness ?? 0,
-    p.contrast ?? 0,
-    t === undefined ? null : [t.color, t.tolerance, t.soft, t.contiguous, t.x ?? null, t.y ?? null],
-  ]);
-};
-/** Même état (neutres compris) : comparaison du faux cœur (D38). */
-export const sameParams = (a: ImageParams, b: ImageParams): boolean => canon(a) === canon(b);
 
 /** Retourner « tel qu'on le voit » (I11) : avec un nombre impair de quarts de tour, c'est l'autre axe de la source. */
 export function flipShown(p: ImageParams, axis: "h" | "v"): ImageParams {
@@ -189,66 +183,21 @@ export function cropFromDisplay(i: ImageData, b: Bounds): Crop {
   return [x, y, w, h];
 }
 
-/** `transparent_of` du cœur ; départ (OG23, T10) : les deux ou aucun, entiers, `0 ≤ x < w`, `0 ≤ y < h`. */
-function transparentOf(t: unknown, w: number, h: number): TransparentColor | null {
-  if (typeof t !== "object" || t === null) return null;
-  const { color, tolerance, soft, contiguous, x, y } = t as Record<string, unknown>;
-  if (typeof color !== "string" || !HEX6.test(color) || !intIn(tolerance, 0, 100) || !intIn(soft, 0, 100) || typeof contiguous !== "boolean") return null;
-  if (x === undefined && y === undefined) return { color, tolerance, soft, contiguous };
-  if (!intIn(x, 0, w - 1) || !intIn(y, 0, h - 1)) return null;
-  return { color, tolerance, soft, contiguous, x, y };
-}
-
-/** Rognage du domaine (I5) ; "full" = l'image entière (neutre). */
-function cropIn(c: unknown, w: number, h: number): Crop | "full" | null {
-  if (!Array.isArray(c) || c.length !== 4) return null;
-  const [x, y, cw, ch] = c as unknown[];
-  if (!intIn(x, 0, MAX_INT) || !intIn(y, 0, MAX_INT) || !intIn(cw, 1, MAX_INT) || !intIn(ch, 1, MAX_INT)) return null;
-  if (x + cw > w || y + ch > h) return null;
-  return x === 0 && y === 0 && cw === w && ch === h ? "full" : [x, y, cw, ch];
-}
-
-/** Domaine de I5 et neutres retirés (I4) ; null hors domaine. Mêmes règles que `normalize` du cœur (`image.rs`). */
-export function normalizeParams(p: ImageParams, w: number, h: number): ImageParams | null {
-  const raw = p as Readonly<Record<string, unknown>>;
-  let crop: Crop | undefined;
-  if (raw["crop"] !== undefined) {
-    const c = cropIn(raw["crop"], w, h);
-    if (c === null) return null;
-    crop = c === "full" ? undefined : c;
-  }
-  for (const k of ["flipX", "flipY"]) if (raw[k] !== undefined && typeof raw[k] !== "boolean") return null;
-  const q = raw["quarterTurns"] ?? 0;
-  const b = raw["brightness"] ?? 0;
-  const ct = raw["contrast"] ?? 0;
-  if (!intIn(q, 0, 3) || !intIn(b, -100, 100) || !intIn(ct, -100, 100)) return null;
-  let transparent: TransparentColor | undefined;
-  if (raw["transparent"] !== undefined) {
-    const t = transparentOf(raw["transparent"], w, h);
-    if (t === null) return null;
-    transparent = t;
-  }
-  return clean({ crop, flipX: raw["flipX"] === true, flipY: raw["flipY"] === true, quarterTurns: q, brightness: b, contrast: ct, transparent });
-}
-
-const KEYS = ["crop", "flipX", "flipY", "quarterTurns", "brightness", "contrast", "transparent"] as const;
-
-/** Lecture tolérante (U3, I5) : chaque champ est contrôlé seul ; illisible ou hors domaine, il est lu comme absent. */
-export function readParams(raw: Readonly<Record<string, unknown>>, w: number, h: number): ImageParams {
-  let out: ImageParams = {};
-  for (const key of KEYS) {
-    const v = raw[key];
-    if (v === undefined || v === null) continue;
-    const one = normalizeParams({ [key]: v } as ImageParams, w, h);
-    if (one !== null) out = { ...out, ...one };
-  }
-  return out;
-}
-
 /** Clé des pixels d'une image (I19) : asset et réglages calculés par le Worker, rien de la géométrie. */
 export function pixelKey(i: ImageData): string {
   const t = i.transparent;
-  return JSON.stringify([i.asset, t === undefined ? null : [t.color, t.tolerance, t.soft, t.contiguous, t.x ?? null, t.y ?? null], i.brightness ?? 0, i.contrast ?? 0]);
+  const f = pixelEffectsOf(i.effects);
+  return JSON.stringify([i.asset, t === undefined ? null : [t.color, t.tolerance, t.soft, t.contiguous, t.x ?? null, t.y ?? null], i.brightness ?? 0, i.contrast ?? 0, f === undefined ? null : [f.filter ?? null, f.amount ?? null, f.saturation ?? 0, f.blur ?? 0]]);
+}
+
+/** Réglages de pixels d'une image pour le Worker (sans neutres) ; `size` seulement avec la transparence (la pipette). */
+export function pixelJobOf(i: ImageData) {
+  return {
+    ...(i.transparent !== undefined ? { transparent: i.transparent, size: [i.w, i.h] as const } : {}),
+    ...(i.brightness ? { brightness: i.brightness } : {}),
+    ...(i.contrast ? { contrast: i.contrast } : {}),
+    ...(i.effects !== undefined ? { effects: i.effects } : {}),
+  };
 }
 
 /** Échelle écran d'une image : zoom de la caméra par l'échelle de sa matrice (racine du déterminant). */

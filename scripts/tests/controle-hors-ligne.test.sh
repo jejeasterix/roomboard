@@ -170,6 +170,39 @@ cas=$((cas + 1))
 mkdir -p "$tmp/polices-vraies" && cp -r "$tmp/propre/." "$tmp/polices-vraies/" && cp -r "$racine/apps/web/public/fonts" "$tmp/polices-vraies/fonts"
 node "$script" "$tmp/polices-vraies" "$tmp/bonne.json" > "$tmp/out" 2>&1 || echec "cas 32 : licences livrées refusées ($(cat "$tmp/out"))"
 cas=$((cas + 1))
+# 33-37. frame-src (oi69, T2) : `https:` admis dans frame-src seulement ; jamais ailleurs ; jamais un joker.
+conf frame-https "\"script-src\": \"$S $W\", \"frame-src\": \"$S https:\""
+node "$script" "$tmp/propre" "$tmp/frame-https.json" > "$tmp/out" 2>&1 || echec "cas 33 : frame-src https: refusé ($(cat "$tmp/out"))"
+cas=$((cas + 1))
+conf img-https "\"script-src\": \"$S $W\", \"img-src\": \"$S https:\""
+refuse 34 "$tmp/propre" "$tmp/img-https.json" "img-src"
+conf script-https "\"script-src\": \"$S $W https:\""
+refuse 35 "$tmp/propre" "$tmp/script-https.json" "script-src"
+conf frame-joker "\"script-src\": \"$S $W\", \"frame-src\": \"$S *\""
+refuse 36 "$tmp/propre" "$tmp/frame-joker.json" "frame-src"
+mkdir -p "$tmp/cadres" && cp -r "$tmp/propre/." "$tmp/cadres/"
+printf 'const a="https://www.youtube-nocookie.com/embed/x"; const b="https://player.vimeo.com/video/1"; const c="https://wordwall.net/";\n' > "$tmp/cadres/assets/cadres.js"
+node "$script" "$tmp/cadres" "$tmp/bonne.json" > "$tmp/out" 2>&1 || echec "cas 37 : hôtes de FRAMED_HOSTS refusés ($(cat "$tmp/out"))"
+cas=$((cas + 1))
+mkdir -p "$tmp/inconnu" && cp -r "$tmp/propre/." "$tmp/inconnu/"
+printf 'const a="https://www.youtube-nocookie.com/embed/x"; const z="https://inconnu.example.org/x";\n' > "$tmp/inconnu/assets/inconnu.js"
+refuse 38 "$tmp/inconnu" "$tmp/bonne.json" "inconnu.example.org"
+# 39-42. schéma de la page hôte du bloc (oi69, T3) : `rbbloc:` et `http://rbbloc.localhost` admis dans frame-src
+# seulement ; jamais ailleurs.
+conf frame-rbbloc "\"script-src\": \"$S $W\", \"frame-src\": \"$S https: rbbloc: http://rbbloc.localhost\""
+node "$script" "$tmp/propre" "$tmp/frame-rbbloc.json" > "$tmp/out" 2>&1 || echec "cas 39 : frame-src rbbloc: refusé ($(cat "$tmp/out"))"
+cas=$((cas + 1))
+conf img-rbbloc "\"script-src\": \"$S $W\", \"img-src\": \"$S rbbloc:\""
+refuse 40 "$tmp/propre" "$tmp/img-rbbloc.json" "img-src"
+conf connect-rbbloc-hote "\"script-src\": \"$S $W\", \"connect-src\": \"$S http://rbbloc.localhost\""
+refuse 41 "$tmp/propre" "$tmp/connect-rbbloc-hote.json" "rbbloc.localhost"
+conf script-rbbloc "\"script-src\": \"$S $W rbbloc:\""
+refuse 42 "$tmp/propre" "$tmp/script-rbbloc.json" "script-src"
+# 43-44. tout jeton du schéma rbbloc (dont `rbbloc://localhost`, casse comprise) hors de frame-src : refusé.
+conf img-rbbloc-url "\"script-src\": \"$S $W\", \"img-src\": \"$S rbbloc://localhost\""
+refuse 43 "$tmp/propre" "$tmp/img-rbbloc-url.json" "rbbloc://localhost"
+conf connect-rbbloc-url "\"script-src\": \"$S $W\", \"connect-src\": \"$S RBBLOC://localhost/bloc-hote.html\""
+refuse 44 "$tmp/propre" "$tmp/connect-rbbloc-url.json" "connect-src"
 node "$script" "$tmp/propre" "$racine/apps/desktop/src-tauri/tauri.conf.json" > "$tmp/out" 2>&1 || echec "cas 23 : vraie configuration refusée ($(cat "$tmp/out"))"
 cas=$((cas + 1))
 

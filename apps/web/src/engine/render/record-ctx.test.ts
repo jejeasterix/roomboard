@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { fakeCore } from "../../core/fake-core";
-import { Canvas2DRenderer } from "./canvas2d";
+import { realCore } from "../../test-support/real-core";
+import { Canvas2DRenderer, paintGradient } from "./canvas2d";
 import { asCtx, FakeCtx } from "./fake-ctx";
 import { OP, RecordingContext2D, RecordingPath } from "./record-ctx";
 
@@ -130,7 +130,7 @@ describe("contexte enregistreur (C12, DAPF4)", () => {
   });
 
   it("paintContent d'un document (trait, forme remplie, rectangle) : enregistré sans méthode manquante (S5)", () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const p = doc.pageIds()[0] ?? "";
     doc.apply({ type: "CommitStroke", page: p, points: new Float32Array([0, 10, 0.5, 50, 10, 0.5, 90, 40, 0.5]), style: { color: "#000000", width: 4 } });
     doc.apply({ type: "AddShape", page: p, shape: "ellipse", x0: 100, y0: 100, x1: 200, y1: 160, style: { color: "#1d4ed8", width: 4 }, fill: "#fef08a" });
@@ -141,11 +141,11 @@ describe("contexte enregistreur (C12, DAPF4)", () => {
       .paintContent(ctx(r), { id: p, elementIds: doc.elementIds(p) }, { x0: 0, y0: 0, x1: 1920, y1: 1080 }, 842 / 1920);
     const l = r.encode();
     expect(l.drawn).toHaveLength(1);
-    expect(l.drawn[0]).toBeGreaterThanOrEqual(3); // ellipse remplie puis tracée, rectangle tracé (et le trait si la fausse liaison rend son contour)
+    expect(l.drawn[0]).toBeGreaterThanOrEqual(3); // ellipse remplie puis tracée, rectangle tracé (et le trait si le cœur rend son contour)
   });
 
   it("OG73 T17 axes : paintContent d'une page avec axes et cases : enregistré sans méthode manquante", () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const p = doc.pageIds()[0] ?? "";
     doc.apply({ type: "Fill", page: p, target: { kind: "cells", id: null, rings: [[120, 120, 160, 120, 160, 160, 120, 160]] }, color: "#dc2626" });
     const lv = { spacingX: 40, spacingY: 40, originX: 200, originY: 200, color: "#7b68ee", line: "solid", lineWidth: 1, snap: false, visible: true };
@@ -160,7 +160,7 @@ describe("contexte enregistreur (C12, DAPF4)", () => {
   });
 
   it("image rognée (C5) : rognage par clip puis drawImage à 5 arguments, jamais 9 (export vectoriel, C12)", () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const p = doc.pageIds()[0] ?? "";
     const asset = { id: "ab".repeat(32), name: "a.png", mime: "image/png", size: 3 };
     const id = doc.apply({ type: "AddImage", page: p, asset, w: 200, h: 150, matrix: [1, 0, 0, 1, 0, 0] }).ids[0] ?? "";
@@ -208,7 +208,7 @@ describe("peinture transparente (OG23)", () => {
   });
 
   it("OG73 : paintContent d'une page avec grille et cases coloriées : enregistré sans méthode manquante", () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const p = doc.pageIds()[0] ?? "";
     doc.apply({ type: "SetGrid", page: p, grid: { visible: true, snap: false, above: false, levels: [{ kind: "squares", spacingX: 40, spacingY: 40, originX: 0, originY: 0, color: "#7b68ee", line: "solid", lineWidth: 1, snap: false, visible: true }] } });
     doc.apply({ type: "Fill", page: p, target: { kind: "cells", id: null, rings: [[0, 0, 40, 0, 40, 40, 0, 40], [80, 0, 120, 0, 120, 40, 80, 40]] }, color: "#dc2626" });
@@ -222,7 +222,7 @@ describe("peinture transparente (OG23)", () => {
 
 describe("OG91 (D14) export du texte justifié", () => {
   it("OG91 (D14) export d'un texte justifié à interligne 2 : mêmes positions qu'à l'écran", () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const p = doc.pageIds()[0] ?? "";
     doc.apply({ type: "SetText", page: p, id: null, x: 0, y: 0, content: "aa bb cc dd ee", color: "#000000", size: 20, boxWidth: 85, boxHeight: 80, look: { textAlign: "justify", lineHeight: 2 } });
     const r = rec();
@@ -230,5 +230,78 @@ describe("OG91 (D14) export du texte justifié", () => {
     const spy = vi.spyOn(r, "fillText");
     new Canvas2DRenderer(asCtx(new FakeCtx()), null, doc).paintContent(ctx(r), { id: p, elementIds: doc.elementIds(p) }, { x0: 0, y0: 0, x1: 1920, y1: 1080 }, 1);
     expect(spy.mock.calls.map(([t, x, y]) => [t, x, y])).toEqual([["aa", 0, 0], [" ", 20, 0], ["bb", 32.5, 0], [" ", 52.5, 0], ["cc", 65, 0], ["dd ee", 0, 40]]);
+  });
+});
+
+/** Flux témoin G2 (OH68 T7), joué aussi par `pdf.rs` : page 100 × 100, linéaire (0, 0) → (100, 0) rouge → bleu. */
+const G2 = [1, 100, 100, 9, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 100, 0, 0, 2, 0, 255, 0, 0, 1, 1, 0, 0, 255, 1, 0, 5, 0, 0, 0, 1, 100, 0, 1, 100, 100, 1, 0, 100, 3];
+
+describe("OH68 (D24) dégradé à l'export PDF", () => {
+  // Patron écarté : `OP.fill` à la couleur du milieu (l'export perdrait le dégradé) ; ici le flux porte le code 9.
+  it("G2 : rect 100 × 100 rempli d'un linéaire rouge → bleu = flux témoin G2", () => {
+    const r = rec();
+    r.page(100, 100);
+    const g = ctx(r).createLinearGradient(0, 0, 100, 0);
+    g.addColorStop(0, "#ff0000");
+    g.addColorStop(1, "#0000ff");
+    ctx(r).fillStyle = g;
+    r.fillRect(0, 0, 100, 100);
+    expect(Array.from(r.encode().ops)).toEqual(G2);
+    expect(r.encode().drawn).toEqual([1]);
+  });
+
+  it("G2 : globalAlpha 0,5 multiplie l'alpha des arrêts ; fillStyle couleur ensuite : retour à OP.fill", () => {
+    const r = rec();
+    r.page(10, 10);
+    r.globalAlpha = 0.5;
+    const g = ctx(r).createRadialGradient(5, 5, 0, 5, 5, 5);
+    g.addColorStop(0, "rgba(255, 0, 0, 0.5)");
+    g.addColorStop(1, "#0000ff");
+    ctx(r).fillStyle = g;
+    r.fillRect(0, 0, 10, 10);
+    r.fillStyle = "#ff0000";
+    r.fillRect(0, 0, 1, 1);
+    const ops = Array.from(r.encode().ops).slice(3);
+    expect(ops.slice(0, 26)).toEqual([OP.gradient, ...ID, 1, 5, 5, 0, 5, 5, 5, 2, 0, 255, 0, 0, 0.25, 1, 0, 0, 255, 0.5, 0]);
+    expect(ops.slice(26, 40)).toEqual([5, 0, 0, 0, 1, 10, 0, 1, 10, 10, 1, 0, 10, 3]);
+    expect(ops.slice(40, 51)).toEqual([OP.fill, ...ID, 255, 0, 0, 0.5]);
+    expect(r.encode().drawn).toEqual([2]);
+  });
+
+  it("G2 : paintGradient enregistré (découpe, repère cadre × m) : mêmes arrêts et même géométrie que le canvas, état rendu au restore", () => {
+    const r = rec();
+    r.page(200, 100);
+    r.fillStyle = "#00ff00";
+    r.beginPath();
+    r.rect(10, 20, 100, 50);
+    const g: Parameters<typeof paintGradient>[1] = {
+      kind: "linear",
+      m: [1, 0, 0, 1, 0, 0],
+      x0: 0, y0: 0, r0: 0, x1: 1, y1: 0, r1: 0,
+      stops: [{ offset: 0, color: "#ff0000" }, { offset: 0.25, color: "rgba(0, 128, 0, 0.5)" }, { offset: 1, color: "#0000ff" }],
+    };
+    expect(paintGradient(ctx(r), g, [100, 0, 0, 50, 10, 20])).toBe(true);
+    r.fill();
+    const rect = [5, 0, 10, 20, 1, 110, 20, 1, 110, 70, 1, 10, 70, 3];
+    expect(Array.from(r.encode().ops).slice(3)).toEqual([
+      OP.save,
+      OP.clip, ...ID, 0, ...rect,
+      OP.gradient, 100, 0, 0, 50, 10, 20, 0, 0, 0, 0, 1, 0, 0, 3, 0, 255, 0, 0, 1, 0.25, 0, 128, 0, 0.5, 1, 0, 0, 255, 1, 0,
+      5, 0, 0, 0, 1, 1, 0, 1, 1, 1, 1, 0, 1, 3,
+      OP.restore,
+      OP.fill, ...ID, 0, 255, 0, 1, 0, ...rect,
+    ]);
+  });
+});
+
+describe("OH68 : dégradé au trait (limite : couleur du premier arrêt)", () => {
+  it("strokeStyle = dégradé : le trait prend la couleur du premier arrêt, sans lever", () => {
+    const r = rec();
+    r.page(10, 10);
+    const g = ctx(r).createLinearGradient(0, 0, 10, 0);
+    g.addColorStop(0, "#ff0000");
+    g.addColorStop(1, "#0000ff");
+    ctx(r).strokeStyle = g as never;
+    expect(r.strokeStyle).toBe("rgba(255, 0, 0, 1)");
   });
 });

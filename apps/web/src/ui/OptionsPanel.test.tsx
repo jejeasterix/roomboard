@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render } from "@solidjs/testing-library";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { createSignal, type JSX } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ElementView } from "../core/api";
@@ -17,7 +19,7 @@ const presets = builtinProfile("defaut")!.presets;
 function rectEl(id: string, color: string): ElementView {
   return { id, kind: "shape", style: { color, width: 4 }, shape: { shape: "rect", w: 10, h: 10, fill: null } } as unknown as ElementView;
 }
-interface Opts { media?: () => JSX.Element; model3d?: () => JSX.Element; openImage?: (s: "crop" | "background" | null) => void; units?: number; tool: string; selection: ElementView[]; size?: ButtonSize; annotating?: boolean; editing?: boolean; itemStyle?: ItemStyle; hidden?: boolean; lineEditing?: string | null; linePoints?: number; tableCell?: TableCellState }
+interface Opts { onDone?: () => void; media?: () => JSX.Element; model3d?: () => JSX.Element; openImage?: (s: "crop" | "background" | null) => void; units?: number; tool: string; selection: ElementView[]; size?: ButtonSize; annotating?: boolean; editing?: boolean; itemStyle?: ItemStyle; hidden?: boolean; epoch?: () => number; side?: () => { x: number; y: number; w: number; h: number } | null; lineEditing?: string | null; linePoints?: number; tableCell?: TableCellState }
 function mount(o: Opts) {
   const calls: Partial<ItemStyle>[] = [];
   const picks: ((c: string | null) => void)[] = [];
@@ -52,7 +54,9 @@ function mount(o: Opts) {
       settings={settings}
       annotating={() => o.annotating ?? false}
       hidden={() => o.hidden ?? false}
-      sideStart={() => null}
+      sideStart={o.side ?? (() => null)}
+      {...(o.onDone ? { onDone: o.onDone } : {})}
+      {...(o.epoch ? { epoch: o.epoch } : {})}
       {...(o.openImage ? { openImage: o.openImage } : {})}
       {...(o.media ? { media: o.media } : {})}
       {...(o.model3d ? { model3d: o.model3d } : {})}
@@ -84,6 +88,11 @@ describe("OptionsPanel (OG11, T10)", () => {
     expect(container.querySelector('[data-option-value="duplicate"]')).toBeNull();
     expect(container.querySelector('[data-option-value="delete"]')).toBeNull();
     expect(container.querySelector('[data-option="actions"] [data-option-value="link"]')).not.toBeNull();
+  });
+  it("OJ8 : le bouton de lien d'Actions montre un libellé visible (jamais une icône seule)", () => {
+    const { container } = mount({ tool: "select", selection: [rectEl("a", "#000000")] });
+    const b = container.querySelector('[data-option="actions"] [data-option-value="link"]')!;
+    expect(b.querySelector(".rb-opt-wide-label")?.textContent).toBe("Ajouter un lien");
   });
   it("toucher une pastille écrit le style", () => {
     const { container, calls } = mount({ tool: "rect", selection: [] });
@@ -979,5 +988,318 @@ describe("OptionsPanel OG91 : Justifié (T6)", () => {
     expect(bs[3]!.textContent).toContain("Justifié");
     fireEvent.click(bs[3]!);
     expect(calls).toContainEqual({ textAlign: "justify" });
+  });
+});
+
+describe("OH47 OptionsPanel : polygone et élastique", () => {
+  function mountGeo(tool: string, extra: { polygon?: { sides: number; triangle: string }; elastic?: string | null } = {}) {
+    const setPolygon = vi.fn();
+    const setElastic = vi.fn();
+    const engine = { setItemStyle: vi.fn(), setPolygon, setElastic, runAll: vi.fn(() => null), run: vi.fn(() => null), tableAction: vi.fn(), tableLook: vi.fn() };
+    const state = { tool, selection: [], itemStyle: DEFAULT_ITEM_STYLE, selectionUnits: 0, textFormat: null, lineEditing: null, linePointsSelected: 0, tableCell: null, polygon: extra.polygon ?? { sides: 3, triangle: "equilateral" }, elastic: extra.elastic ?? null } as unknown as EngineState;
+    const r = render(() => (
+      <OptionsPanel engine={() => engine as never} state={() => state} element={() => null} presets={() => presets} size={() => "s"}
+        profileId={() => "p"} settings={createDeviceSettings(null)} annotating={() => false} sideStart={() => null} />
+    ));
+    return { ...r, setPolygon, setElastic };
+  }
+  const sec = (c: HTMLElement, k: string) => c.querySelector(`[data-option="${k}"]`) as HTMLElement;
+  it("OH48 réglages − valeur + du panneau : icônes Lucide minus et plus à la place des signes de texte, cibles inchangées", () => {
+    const { container } = mountGeo("number-line");
+    const minus = container.querySelector('[data-maths-step="numberLine.step:-1"]')!;
+    const plus = container.querySelector('[data-maths-step="numberLine.step:1"]')!;
+    expect(minus.querySelector('svg[data-icon="minus"]')).not.toBeNull();
+    expect(plus.querySelector('svg[data-icon="plus"]')).not.toBeNull();
+    expect(minus.textContent).toBe("");
+    expect(minus.getAttribute("aria-label")).toBe("Pas : moins");
+    expect(minus.classList.contains("rb-polygon-step")).toBe(true);
+  });
+  it("OH47 Nombre de côtés : − désactivé à 3, + appelle setPolygon(4), nombre lu « 3 »", () => {
+    const { container, setPolygon } = mountGeo("polygon");
+    const s = sec(container, "polygonSides");
+    expect(s.querySelector("[data-polygon-sides]")!.textContent).toBe("3");
+    expect((s.querySelector('button[data-polygon-step="-1"]') as HTMLButtonElement).disabled).toBe(true);
+    expect(s.querySelector('button[data-polygon-step="-1"]')!.getAttribute("aria-label")).toBe("Moins de côtés");
+    fireEvent.click(s.querySelector('button[data-polygon-step="1"]')!);
+    expect(setPolygon).toHaveBeenCalledWith({ sides: 4, triangle: "equilateral" });
+  });
+  it("OH47 à 3 côtés : trois triangles, l'équilatéral pressé ; toucher « Triangle rectangle » appelle setPolygon", () => {
+    const { container, setPolygon } = mountGeo("polygon");
+    const s = sec(container, "polygonSides");
+    expect([...s.querySelectorAll("[data-option-value]")].map((b) => b.textContent)).toEqual(["Triangle équilatéral", "Triangle isocèle", "Triangle rectangle"]);
+    expect(s.querySelector('[data-option-value="equilateral"]')!.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(s.querySelector('[data-option-value="right"]')!);
+    expect(setPolygon).toHaveBeenCalledWith({ sides: 3, triangle: "right" });
+  });
+  it("OH47 à 4 côtés : « Carré », plus de triangles ; à 12 : + désactivé", () => {
+    const four = mountGeo("polygon", { polygon: { sides: 4, triangle: "equilateral" } });
+    const s4 = sec(four.container, "polygonSides");
+    expect(s4.querySelector('[data-polygon-shape="square"]')!.textContent).toBe("Carré");
+    expect(s4.querySelector("[data-option-value]")).toBeNull();
+    cleanup();
+    const twelve = mountGeo("polygon", { polygon: { sides: 12, triangle: "equilateral" } });
+    const s12 = sec(twelve.container, "polygonSides");
+    expect((s12.querySelector('button[data-polygon-step="1"]') as HTMLButtonElement).disabled).toBe(true);
+    expect(s12.querySelector('[data-polygon-shape="square"]')).toBeNull();
+  });
+  it("OH47 boutons de la section de 48 px au moins", () => {
+    const { container } = mountGeo("polygon");
+    expect(container.querySelectorAll(".rb-polygon-step").length).toBe(2);
+    expect(container.querySelectorAll(".rb-polygon-choice").length).toBe(3);
+    const css = readFileSync(join(__dirname, "rb.css"), "utf8");
+    const rule = /\.rb-polygon-step,\s*\.rb-polygon-choice\s*\{([^}]*)\}/.exec(css);
+    expect(rule).not.toBeNull();
+    expect(rule![1]).toMatch(/min-width:\s*var\(--rb-btn-m\)/);
+    expect(rule![1]).toMatch(/min-height:\s*var\(--rb-btn-m\)/);
+    expect(css).toMatch(/\[data-option="elastic"\]\s*\.rb-pick\s*\{[^}]*min-width:\s*var\(--rb-btn-m\)[^}]*min-height:\s*var\(--rb-btn-m\)/);
+  });
+  it("OH47 Élastique (outil Tracé) : « Sans » et six pastilles nommées ; Vert, Sans ; pastille de l'état pressée", () => {
+    const { container, setElastic } = mountGeo("trace", { elastic: "#2f9e44" });
+    const s = sec(container, "elastic");
+    const picks = [...s.querySelectorAll("[data-option-value]")];
+    expect(picks.map((b) => b.getAttribute("aria-label"))).toEqual(["Sans", "Rouge", "Orange", "Jaune", "Vert", "Bleu", "Violet"]);
+    expect(s.querySelector('[data-option-value="#2f9e44"]')!.getAttribute("aria-pressed")).toBe("true");
+    expect(s.querySelector('[data-option-value="transparent"]')!.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(s.querySelector('[data-option-value="#e03131"]')!);
+    expect(setElastic).toHaveBeenCalledWith("#e03131");
+    fireEvent.click(s.querySelector('[data-option-value="transparent"]')!);
+    expect(setElastic).toHaveBeenCalledWith(null);
+    expect(sec(container, "strokeColor")).toBeNull();
+    expect(sec(container, "strokeWidth")).toBeNull();
+    expect(sec(container, "background")).toBeNull();
+  });
+});
+
+describe("OptionsPanel mobile (OI61 T4)", () => {
+  const ptr = (type: string, x: number, y: number): PointerEvent => new PointerEvent(type, { clientX: x, clientY: y, pointerId: 1, bubbles: true, button: 0 });
+  const grip = (c: HTMLElement): HTMLElement => c.querySelector<HTMLElement>("[data-island-grip]")!;
+  const at = (c: HTMLElement): [string, string] => { const r = c.querySelector<HTMLElement>("[data-options]")!; return [r.style.left, r.style.top]; };
+
+  it("poignée des options : libellé et cible", () => {
+    const { container } = mount({ tool: "rect", selection: [] });
+    expect(grip(container).getAttribute("aria-label")).toBe("Déplacer les options (flèches ; Maj : grand pas ; Début : remettre à sa place)");
+    expect(grip(container).closest("[data-options]")).not.toBeNull();
+  });
+  it("poignée des options : glisser écrit x, y sous options", () => {
+    const { container, settings } = mount({ tool: "rect", selection: [] });
+    fireEvent.click(container.querySelector("[data-options-toggle]")!); // replié : `collapsed` doit rester tel quel
+    const [x0, y0] = at(container).map((v) => Number.parseInt(v, 10)) as [number, number];
+    const g = grip(container);
+    g.dispatchEvent(ptr("pointerdown", 100, 100));
+    g.dispatchEvent(ptr("pointermove", 250, 300));
+    g.dispatchEvent(ptr("pointerup", 250, 300));
+    const s = settings.island("p", "options");
+    expect(s.at).toEqual({ x: x0 + 150, y: y0 + 200 });
+    expect(s.collapsed).toBe(true);
+    expect(at(container)).toEqual([`${x0 + 150}px`, `${y0 + 200}px`]);
+  });
+  it("options déplacé ne suit plus la barre latérale", () => {
+    const [w, setW] = createSignal(100);
+    const { container } = mount({ tool: "rect", selection: [], side: () => ({ x: 0, y: 0, w: w(), h: 300 }) });
+    const g = grip(container);
+    g.dispatchEvent(ptr("pointerdown", 100, 100));
+    g.dispatchEvent(ptr("pointermove", 250, 300));
+    g.dispatchEvent(ptr("pointerup", 250, 300));
+    const moved = at(container);
+    setW(300);
+    expect(at(container)).toEqual(moved);
+  });
+  it("epoch relit l'appareil", () => {
+    const [epoch, setEpoch] = createSignal(0);
+    const { container, settings } = mount({ tool: "rect", selection: [], epoch });
+    const start = at(container);
+    const g = grip(container);
+    g.dispatchEvent(ptr("pointerdown", 100, 100));
+    g.dispatchEvent(ptr("pointermove", 250, 300));
+    g.dispatchEvent(ptr("pointerup", 250, 300));
+    expect(at(container)).not.toEqual(start);
+    settings.setIsland("p", "options", { at: null, collapsed: null });
+    setEpoch(1);
+    expect(at(container)).toEqual(start);
+  });
+  it("replié garde sliders-horizontal et la poignée", () => {
+    const { container } = mount({ tool: "rect", selection: [] });
+    fireEvent.click(container.querySelector("[data-options-toggle]")!);
+    expect(container.querySelector("[data-option]")).toBeNull();
+    expect(container.querySelector("[data-options-toggle] [data-icon='sliders-horizontal'], [data-options-toggle] use")).not.toBeNull();
+    expect(grip(container)).not.toBeNull();
+  });
+  it("poignée des options : flèches 16 px, Maj 64, Début remet à sa place", () => {
+    const { container, settings } = mount({ tool: "rect", selection: [] });
+    const [x0, y0] = at(container).map((v) => Number.parseInt(v, 10)) as [number, number];
+    const g = grip(container);
+    g.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
+    expect(settings.island("p", "options").at).toEqual({ x: x0 + 16, y: y0 });
+    g.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", shiftKey: true, bubbles: true, cancelable: true }));
+    expect(settings.island("p", "options").at).toEqual({ x: x0 + 16, y: y0 + 64 });
+    g.dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true, cancelable: true }));
+    expect(settings.island("p", "options").at).toBeNull();
+    expect(at(container)).toEqual([`${x0}px`, `${y0}px`]);
+  });
+});
+
+describe("OptionsPanel mobile : bornes, clavier et devant (OI61 D9, D11, D17)", () => {
+  const ptr = (type: string, x: number, y: number): PointerEvent => new PointerEvent(type, { clientX: x, clientY: y, pointerId: 1, bubbles: true, button: 0 });
+  const grip = (c: HTMLElement): HTMLElement => c.querySelector<HTMLElement>("[data-island-grip]")!;
+  const panel = (c: HTMLElement): HTMLElement => c.querySelector<HTMLElement>("[data-options]")!;
+  const px = (v: string): number => Number.parseInt(v, 10);
+  /** Panneau de 248 px de large, 400 de haut naturel, bridé par son `max-block-size` (comme le navigateur) ; première
+   *  section à 60 px du haut, haute de 100 : le plancher est 160. */
+  const W = 248;
+  const NAT = 400;
+  const FLOOR = 60 + 100;
+  const KEYS = ["offsetWidth", "offsetHeight", "clientHeight", "scrollHeight", "offsetTop"] as const;
+  let kept: (PropertyDescriptor | undefined)[] = [];
+  function sized(area: { w: number; h: number }): void {
+    kept = KEYS.map((k) => Object.getOwnPropertyDescriptor(HTMLElement.prototype, k));
+    const shown = (el: HTMLElement): number => {
+      const m = px(el.style.getPropertyValue("max-block-size"));
+      return Number.isFinite(m) ? Math.min(NAT, Math.max(0, m)) : NAT;
+    };
+    const def = (k: (typeof KEYS)[number], get: (el: HTMLElement) => number): void => {
+      Object.defineProperty(HTMLElement.prototype, k, { configurable: true, get() { return get(this as HTMLElement); } });
+    };
+    def("offsetWidth", (el) => (el.matches("[data-options]") ? W : 0));
+    def("offsetHeight", (el) => (el.matches("[data-options]") ? shown(el) : el.matches(".rb-options-sec") ? 100 : 0));
+    def("clientHeight", (el) => (el.matches("[data-options]") ? shown(el) : 0));
+    def("scrollHeight", (el) => (el.matches("[data-options]") ? NAT : 0));
+    def("offsetTop", (el) => (el.matches(".rb-options-sec") ? 60 : 0));
+    const real = Element.prototype.getBoundingClientRect;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      if (!this.matches("[data-options]") && this.querySelector("[data-options]") !== null) {
+        return { x: 0, y: 0, left: 0, top: 0, width: area.w, height: area.h, right: area.w, bottom: area.h, toJSON: () => ({}) } as DOMRect;
+      }
+      return real.call(this);
+    });
+  }
+  afterEach(() => {
+    KEYS.forEach((k, i) => {
+      const d = kept[i];
+      if (d) Object.defineProperty(HTMLElement.prototype, k, d);
+      else delete (HTMLElement.prototype as unknown as Record<string, unknown>)[k];
+    });
+    kept = [];
+    vi.restoreAllMocks();
+  });
+
+  it("D11 (discrimine) : position gardée hors de la case (fenêtre rapetissée) : rebornée à l'affichage, jamais réécrite ; la flèche part de la place montrée", () => {
+    sized({ w: 800, h: 600 });
+    const [epoch, setEpoch] = createSignal(0);
+    const { container, settings } = mount({ tool: "rect", selection: [], epoch });
+    settings.setIsland("p", "options", { at: { x: 1024, y: 100 }, collapsed: null });
+    setEpoch(1);
+    expect([panel(container).style.left, panel(container).style.top]).toEqual([`${800 - W - 16}px`, "100px"]);
+    expect(settings.island("p", "options").at).toEqual({ x: 1024, y: 100 });
+    grip(container).dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true }));
+    expect(settings.island("p", "options").at).toEqual({ x: 800 - W - 16 - 16, y: 100 });
+  });
+
+  it("D11 (discrimine) : glissé vers le bas, glisser après glisser, à 800 de haut : jamais sous la poignée et une section entière", () => {
+    sized({ w: 1280, h: 800 });
+    const { container, settings } = mount({ tool: "rect", selection: [] });
+    const g = grip(container);
+    for (let i = 0; i < 6; i++) {
+      g.dispatchEvent(ptr("pointerdown", 100, 100));
+      g.dispatchEvent(ptr("pointermove", 100, 500));
+      g.dispatchEvent(ptr("pointerup", 100, 500));
+    }
+    expect(px(panel(container).style.getPropertyValue("max-block-size"))).toBeGreaterThanOrEqual(FLOOR);
+    expect(px(panel(container).style.top)).toBeLessThanOrEqual(800 - 88 - FLOOR);
+    expect(settings.island("p", "options").at!.y).toBeLessThanOrEqual(800 - 88 - FLOOR);
+  });
+
+  it("D9 (discrimine) : Entrée ou Échap sur la poignée des options : fin, focus rendu à la scène comme pour les barres", () => {
+    const onDone = vi.fn();
+    const { container } = mount({ tool: "rect", selection: [], onDone });
+    const g = grip(container);
+    g.focus();
+    g.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    expect(onDone).toHaveBeenCalledTimes(1);
+    g.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    expect(onDone).toHaveBeenCalledTimes(2);
+  });
+
+  it("D17 (discrimine) : poignée des options appuyée ou prise au clavier : le panneau passe devant (data-front)", () => {
+    const { container } = mount({ tool: "rect", selection: [] });
+    expect(panel(container).hasAttribute("data-front")).toBe(false);
+    const g = grip(container);
+    g.dispatchEvent(ptr("pointerdown", 100, 100));
+    g.dispatchEvent(ptr("pointerup", 100, 100));
+    expect(panel(container).getAttribute("data-front")).toBe("1");
+  });
+});
+
+import { SOLID_KINDS, solidOutline } from "../engine/maths/solids";
+
+describe("OH49 OptionsPanel : vignettes des solides", () => {
+  function mountSolids(kind = "cube") {
+    const setSolidKind = vi.fn();
+    const engine = { setItemStyle: vi.fn(), setSolidKind, runAll: vi.fn(() => null), run: vi.fn(() => null) };
+    const state = { tool: "solids", selection: [], itemStyle: DEFAULT_ITEM_STYLE, selectionUnits: 0, textFormat: null, lineEditing: null, linePointsSelected: 0, tableCell: null, solidKind: kind } as unknown as EngineState;
+    const r = render(() => (
+      <OptionsPanel engine={() => engine as never} state={() => state} element={() => null} presets={() => presets} size={() => "s"}
+        profileId={() => "p"} settings={createDeviceSettings(null)} annotating={() => false} sideStart={() => null} />
+    ));
+    return { ...r, setSolidKind };
+  }
+  it("OH49 sept vignettes nommées, aria-pressed sur la sorte choisie, un appui change la sorte sans poser", () => {
+    const { container, setSolidKind } = mountSolids("cone");
+    const thumbs = [...container.querySelectorAll<HTMLButtonElement>("[data-solid-kind]")];
+    expect(thumbs.map((b) => b.getAttribute("aria-label"))).toEqual(["Cube", "Pavé", "Prisme", "Pyramide", "Cylindre", "Cône", "Sphère"]);
+    expect(thumbs.map((b) => b.getAttribute("aria-pressed"))).toEqual(["false", "false", "false", "false", "false", "true", "false"]);
+    expect(thumbs.every((b) => b.querySelector("svg") !== null && b.classList.contains("rb-solid-thumb"))).toBe(true);
+    fireEvent.click(thumbs[3]!);
+    expect(setSolidKind).toHaveBeenCalledWith("pyramid");
+  });
+  it("OH49 chaque vignette écrit son nom sous le dessin, en texte visible", () => {
+    const { container } = mountSolids();
+    const labels = [...container.querySelectorAll<HTMLElement>("[data-solid-kind] .rb-solid-thumb-label")];
+    expect(labels.map((l) => l.textContent)).toEqual(["Cube", "Pavé", "Prisme", "Pyramide", "Cylindre", "Cône", "Sphère"]);
+  });
+  it("OH49 une vignette dessine les arêtes cachées en pointillés quand le solide en a", () => {
+    const { container } = mountSolids();
+    expect(container.querySelector('[data-solid-kind="cube"] [stroke-dasharray]')).not.toBeNull();
+    for (const k of SOLID_KINDS) expect(container.querySelectorAll(`[data-solid-kind="${k}"] [stroke-dasharray]`)).toHaveLength(solidOutline(k).dashed.length);
+  });
+});
+
+describe("OptionsPanel : écrire plus vite (OH16)", () => {
+  it("OH16 : Stylo : case « Redresser les formes », Espace la coche (setItemStyle straighten vrai)", () => {
+    const { container, calls } = mount({ tool: "pen", selection: [] });
+    const box = container.querySelector('[data-option="straighten"] input[type="checkbox"][data-option-value="straighten"]') as HTMLInputElement;
+    expect(box).not.toBeNull();
+    expect(box.checked).toBe(false);
+    expect(box.closest("label")!.textContent).toContain("Redresser les formes");
+    // Espace sur une case native : le navigateur déclenche un clic ; happy-dom : clic équivalent.
+    fireEvent.keyDown(box, { key: " " });
+    fireEvent.click(box);
+    expect(calls).toContainEqual({ straighten: true });
+  });
+  it("OH16 : outil Note : quatre pastilles Jaune, Rose, Vert, Bleu ; flèche droite choisit Rose (noteColor rose)", () => {
+    const { container, calls } = mount({ tool: "sticky-note", selection: [] });
+    const sec = container.querySelector('[data-option="noteColor"]')!;
+    const pills = [...sec.querySelectorAll("[data-option-value]")];
+    expect(pills.map((p) => p.textContent?.trim())).toEqual(["Jaune", "Rose", "Vert", "Bleu"]);
+    expect(pills[0]!.getAttribute("aria-checked")).toBe("true");
+    fireEvent.keyDown(pills[0]!, { key: "ArrowRight" });
+    expect(calls).toContainEqual({ noteColor: "rose" });
+  });
+  const noteEl = (id: string, fill: string, ink: string): ElementView =>
+    ({ id, kind: "shape", style: { color: ink, width: 2 }, shape: { shape: "rect", w: 10, h: 10, fill } }) as unknown as ElementView;
+  it("OH16 : note choisie (Sélection) : quatre pastilles, Rose cochée, ni Arrière-plan ni Remplissage ; choisir Bleu écrit noteColor bleu", () => {
+    const { container, calls } = mount({ tool: "select", selection: [noteEl("n", "#fecdd3", "#881337")] });
+    const sec = container.querySelector('[data-option="noteColor"]')!;
+    const pills = [...sec.querySelectorAll("[data-option-value]")];
+    expect(pills.map((p) => p.textContent?.trim())).toEqual(["Jaune", "Rose", "Vert", "Bleu"]);
+    expect(pills.map((p) => p.getAttribute("aria-checked"))).toEqual(["false", "true", "false", "false"]);
+    expect(container.querySelector('[data-option="background"]')).toBeNull();
+    expect(container.querySelector('[data-option="fillStyle"]')).toBeNull();
+    fireEvent.click(pills[3]!);
+    expect(calls).toContainEqual({ noteColor: "bleu" });
+  });
+  it("OH16 : deux notes de teintes différentes : aucune pastille cochée", () => {
+    const { container } = mount({ tool: "select", selection: [noteEl("a", "#fecdd3", "#881337"), noteEl("b", "#bbf7d0", "#14532d")] });
+    const pills = [...container.querySelectorAll('[data-option="noteColor"] [data-option-value]')];
+    expect(pills.map((p) => p.getAttribute("aria-checked"))).toEqual(["false", "false", "false", "false"]);
   });
 });

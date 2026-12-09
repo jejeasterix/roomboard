@@ -489,6 +489,7 @@ async fn annotation_enter(
     let annotate = match app.get_webview_window(ANNOTATE) {
         Some(w) => w,
         None => {
+            // vocabulaire : nom de fichier ou type technique, jamais montré
             let builder = WebviewWindowBuilder::new(&app, ANNOTATE, WebviewUrl::App("index.html?fenetre=annotation".into()))
                 .title("RoomBoard — annotation")
                 .transparent(true)
@@ -683,6 +684,21 @@ fn main() {
         .manage(Launch(Mutex::new((strings(&at_launch), false))))
         .manage(SavedGeometry::default())
         // C16 (O9, O23, O24) : racine privée dans le cache de l'application ; restes purgés ; convertisseur cherché une fois.
+        // OI69 (DA-3, DA-5) : page hôte du bloc de code, d'origine opaque (`sandbox allow-scripts` en en-tête), servie
+        // depuis le frontendDist sous `rbbloc://localhost/bloc-hote.html` (Windows, Android : `http://rbbloc.localhost/…`).
+        // Un seul chemin ; tout autre, ou des octets sans la marque de la page (repli de Tauri sur index.html) : 404.
+        .register_uri_scheme_protocol("rbbloc", |ctx, request| {
+            let path = request.uri().path().to_string();
+            // vocabulaire : nom de fichier ou type technique, jamais montré
+            let body = ctx.app_handle().asset_resolver().get("bloc-hote.html".to_string()).map(|a| a.bytes);
+            let r = roomboard_shell::bloc::bloc_response(&path, body);
+            let mut b = tauri::http::Response::builder().status(r.status);
+            for (k, v) in r.headers {
+                b = b.header(k, v);
+            }
+            b.body(std::borrow::Cow::Owned(r.body))
+                .unwrap_or_else(|_| tauri::http::Response::builder().status(500).body(std::borrow::Cow::Owned(Vec::new())).expect("réponse vide"))
+        })
         .setup(|app| {
             let root = app.path().app_cache_dir()?;
             std::fs::create_dir_all(&root)?;

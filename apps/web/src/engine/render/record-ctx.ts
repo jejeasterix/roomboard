@@ -4,7 +4,7 @@
  * (`crates/roomboard-formats/src/pdf.rs`). Couleurs normalisées par un vrai contexte (`real`, couleur illisible =
  * précédente gardée) ; `measureText` délégué. Une méthode absente lève (`TypeError`) : rien n'est perdu en silence.
  */
-export const OP = { page: 1, save: 2, restore: 3, fill: 4, stroke: 5, clip: 6, text: 7, image: 8 } as const;
+export const OP = { page: 1, save: 2, restore: 3, fill: 4, stroke: 5, clip: 6, text: 7, image: 8, gradient: 9 } as const;
 export const SEG = { move: 0, line: 1, cubic: 2, close: 3 } as const;
 
 export interface RecordedList {
@@ -98,9 +98,39 @@ export class RecordingPath {
   }
 }
 
+/** Arrêt enregistré : offset, r, g, b, a (alpha de la couleur ; `globalAlpha` appliqué au remplissage). */
+export type RecordedStop = [number, number, number, number, number];
+/** Arrêts d'un dégradé à l'export : `pdf.rs` refuse moins de 2 ou plus de 32 (core : `GRADIENT_STOPS_MAX`). */
+const STOPS_MAX = 32;
+
+/** `CanvasGradient` imité (OH68 D24, DA7) : `kind` 0 linéaire, 1 radial ; `geo` = x0, y0, r0, x1, y1, r1 (rayons nuls
+ *  au linéaire), lu sous la matrice du remplissage comme au canvas. Arrêts rangés par offset, ordre d'ajout gardé à
+ *  offset égal (règle du canvas) ; offset hors de [0, 1] refusé comme au canvas. */
+export class RecordingGradient {
+  readonly stops: RecordedStop[] = [];
+  constructor(
+    readonly kind: 0 | 1,
+    readonly geo: readonly [number, number, number, number, number, number],
+    private readonly color: (c: string) => string,
+  ) {}
+  addColorStop(offset: number, color: string): void {
+    if (!(offset >= 0 && offset <= 1)) throw new RangeError(`addColorStop : offset ${offset} hors de [0, 1]`);
+    const [r, g, b, a] = rgbaOf(this.color(color));
+    const at = this.stops.findIndex((s) => s[0] > offset);
+    this.stops.splice(at < 0 ? this.stops.length : at, 0, [offset, r, g, b, a]);
+  }
+  /** Comme le canvas : dégradé dégénéré (deux points ou deux cercles confondus), rien n'est peint. */
+  get degenerate(): boolean {
+    const [x0, y0, r0, x1, y1, r1] = this.geo;
+    return x0 === x1 && y0 === y1 && (this.kind === 0 || r0 === r1);
+  }
+}
+
 interface State {
   m: M;
   fill: string;
+  /** Dégradé posé par `fillStyle` (null : couleur `fill`). */
+  grad: RecordingGradient | null;
   stroke: string;
   lineWidth: number;
   lineCap: CanvasLineCap;
@@ -111,7 +141,7 @@ interface State {
   font: string;
   baseline: CanvasTextBaseline;
 }
-const initial = (): State => ({ m: [...IDENTITY], fill: "#000000", stroke: "#000000", lineWidth: 1, lineCap: "butt", lineJoin: "miter", dash: [], dashOffset: 0, alpha: 1, font: "10px sans-serif", baseline: "alphabetic" });
+const initial = (): State => ({ m: [...IDENTITY], fill: "#000000", grad: null, stroke: "#000000", lineWidth: 1, lineCap: "butt", lineJoin: "miter", dash: [], dashOffset: 0, alpha: 1, font: "10px sans-serif", baseline: "alphabetic" });
 
 /** `#rrggbb` ou `rgb[a](r, g, b[, a])` (formes rendues par un canvas) → [r, g, b, a] ; autre : noir. */
 function rgbaOf(c: string): [number, number, number, number] {
@@ -156,10 +186,26 @@ export class RecordingContext2D {
     this.real.fillStyle = v;
     return String(this.real.fillStyle);
   }
-  get fillStyle(): string { return this.st.fill; }
-  set fillStyle(v: string) { this.st.fill = this.color(v, this.st.fill); }
+  get fillStyle(): string | RecordingGradient { return this.st.grad ?? this.st.fill; }
+  set fillStyle(v: string | RecordingGradient) {
+    if (v instanceof RecordingGradient) {
+      this.st.grad = v;
+      return;
+    }
+    this.st.grad = null;
+    this.st.fill = this.color(v, this.st.fill);
+  }
   get strokeStyle(): string { return this.st.stroke; }
-  set strokeStyle(v: string) { this.st.stroke = this.color(v, this.st.stroke); }
+  /** Un dégradé au trait : l'export ne sait pas le tracer (limite OH68, pas de Rust), le trait prend la couleur du
+   *  premier arrêt ; sans arrêt, la couleur précédente reste. */
+  set strokeStyle(v: string | RecordingGradient) {
+    if (v instanceof RecordingGradient) {
+      const first = v.stops[0];
+      if (first !== undefined) this.st.stroke = `rgba(${first[1]}, ${first[2]}, ${first[3]}, ${first[4]})`;
+      return;
+    }
+    this.st.stroke = this.color(v, this.st.stroke);
+  }
   get lineWidth(): number { return this.st.lineWidth; }
   set lineWidth(v: number) { if (Number.isFinite(v) && v > 0) this.st.lineWidth = v; }
   get lineCap(): CanvasLineCap { return this.st.lineCap; }
@@ -184,6 +230,18 @@ export class RecordingContext2D {
     if (s === undefined) return;
     this.st = s;
     this.ops.push(OP.restore);
+  }
+  createLinearGradient(x0: number, y0: number, x1: number, y1: number): RecordingGradient {
+    return this.gradient(0, [x0, y0, 0, x1, y1, 0]);
+  }
+  createRadialGradient(x0: number, y0: number, r0: number, x1: number, y1: number, r1: number): RecordingGradient {
+    if (r0 < 0 || r1 < 0) throw new RangeError(`createRadialGradient : rayon négatif (${r0}, ${r1})`);
+    return this.gradient(1, [x0, y0, r0, x1, y1, r1]);
+  }
+  /** Comme le canvas : coordonnée non finie refusée (le flux n'accepte que des nombres finis). */
+  private gradient(kind: 0 | 1, geo: [number, number, number, number, number, number]): RecordingGradient {
+    if (!geo.every(Number.isFinite)) throw new TypeError(`dégradé : coordonnée non finie (${geo.join(", ")})`);
+    return new RecordingGradient(kind, geo, (c) => this.color(c, "#000000"));
   }
   setTransform(a: number, b: number, c: number, d: number, e: number, f: number): void { this.st.m = [a, b, c, d, e, f]; }
   transform(a: number, b: number, c: number, d: number, e: number, f: number): void { this.st.m = mul(this.st.m, [a, b, c, d, e, f]); }
@@ -211,10 +269,24 @@ export class RecordingContext2D {
     const path = a instanceof RecordingPath ? a : this.path;
     const rule = typeof a === "string" ? a : b;
     if (path.empty) return;
+    if (this.st.grad !== null) return this.fillGradient(this.st.grad, rule, path);
     const paint = this.paint(this.st.fill);
     // OG23 : une peinture d'alpha nul n'enregistre rien (krilla écrirait sinon un opérateur d'opacité 0 au PDF).
     if (paint[3] === 0) return;
     this.ops.push(OP.fill, ...this.st.m, ...paint, rule === "evenodd" ? 1 : 0, ...path.encode());
+    this.count();
+  }
+  /** Code 9 (OH68 D24) : matrice, géométrie et arrêts du dégradé, alpha de chaque arrêt × `globalAlpha`. Sans arrêt ou
+   *  dégénéré : rien, comme le canvas ; un seul arrêt : sa couleur partout (le canvas peint ainsi), en `OP.fill`. */
+  private fillGradient(g: RecordingGradient, rule: CanvasFillRule | undefined, path: RecordingPath): void {
+    const alpha = this.st.alpha;
+    const stops = g.stops.map(([o, r, gg, b, a]): RecordedStop => [o, r, gg, b, a * alpha]);
+    if (g.degenerate || stops.every((s) => s[4] === 0)) return; // OG23 : tout transparent, rien au PDF
+    const evenOdd = rule === "evenodd" ? 1 : 0;
+    const one = stops.length === 1 ? stops[0] : undefined;
+    if (one !== undefined) this.ops.push(OP.fill, ...this.st.m, ...one.slice(1), evenOdd, ...path.encode());
+    else if (stops.length > STOPS_MAX) throw new RangeError(`dégradé de ${stops.length} arrêts : ${STOPS_MAX} au plus à l'export`);
+    else this.ops.push(OP.gradient, ...this.st.m, g.kind, ...g.geo, stops.length, ...stops.flat(), evenOdd, ...path.encode());
     this.count();
   }
   stroke(p?: RecordingPath): void {

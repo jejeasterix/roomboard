@@ -1,12 +1,11 @@
 import { describe, expect, it } from "vitest";
-import type { TextAttrsPatch, TextSpan } from "./api";
-import { cleanPatch, editSpans, editSpansAt, formatSpans, insertedRange, normalSpans, patched, plainSpans, sameSpans, spansText, spliceSpans, utf16Bounds, validColor, validFont, validPatch, validSpans } from "./rich-text";
+import type { TextSpan } from "./api";
+import { cleanPatch, editSpans, editSpansAt, formatSpans, insertedRange, patched, plainSpans, sameSpans, spansText, spliceSpans, validColor, validFont } from "./rich-text";
 
 const plain = (text: string): TextSpan => ({ text, attrs: {} });
 const RED = { color: "#ff0000" } as const;
 const RB = { color: "#ff0000", bold: true } as const;
 const redCat = (): TextSpan[] => [plain("Le "), { text: "chat", attrs: RB }, plain(" noir")];
-const HEX64 = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
 
 describe("rich-text : segments côté page (C7)", () => {
   it("plainSpans : un seul segment sans attribut, même vide", () => {
@@ -50,16 +49,7 @@ describe("rich-text : segments côté page (C7)", () => {
     expect(cleanPatch({ bold: undefined, italic: true, color: null, underline: false })).toStrictEqual({ italic: true, color: null, underline: false });
   });
 
-  it("validPatch : clés et valeurs de T7 et T15", () => {
-    const ok: TextAttrsPatch[] = [{}, { bold: true }, { bold: false, italic: null }, { color: "#ff000080" }, { color: "rebeccapurple" }, { size: 72 }, { size: null }, { font: "Comic Sans MS" }, { font: null }];
-    for (const p of ok) expect(validPatch(p)).toBe(true);
-    const bad: unknown[] = [{ href: "x" }, { bold: "oui" }, { color: "rgb(0,0,0)" }, { color: 5 }, { color: HEX64 }, { size: 0 }, { size: Number.NaN }, { size: 1e39 }, { font: "" }, { font: "a;b" }, { font: HEX64 }];
-    for (const p of bad) expect(validPatch(p as TextAttrsPatch)).toBe(false);
-  });
-
-  it("OH46 : validPatch accepte script super, sub, null ; refuse true, \"haut\"", () => {
-    for (const p of [{ script: "super" }, { script: "sub" }, { script: null }] as const) expect(validPatch(p)).toBe(true);
-    for (const p of [{ script: true }, { script: "haut" }, { script: false }, { script: 1 }]) expect(validPatch(p as unknown as TextAttrsPatch)).toBe(false);
+  it("OH46 : formatSpans pose script super ou sub, null le retire", () => {
     const sub: TextSpan[] = [plain("x"), { text: "2", attrs: { script: "sub" } }];
     expect(formatSpans([plain("x2")], 1, 1, { script: "sub" })).toEqual(sub);
     expect(formatSpans(sub, 1, 1, { script: "super" })).toEqual([plain("x"), { text: "2", attrs: { script: "super" } }]);
@@ -75,12 +65,8 @@ describe("rich-text : segments côté page (C7)", () => {
   it("validColor et validFont : formes de T15 (font compté en points de code)", () => {
     expect([validColor("#f00"), validColor("#ff00"), validColor("re"), validColor("ABC")]).toEqual([true, false, false, true]);
     expect([validFont("é".repeat(48)), validFont("é".repeat(49)), validFont("a\nb"), validFont('a"b')]).toEqual([true, false, false, false]);
-  });
-
-  it("utf16Bounds : entiers dans le texte, jamais au milieu d'une paire de substitution (T6)", () => {
-    const s = "Le 🐱 noir";
-    expect([utf16Bounds(s, 3, 2), utf16Bounds(s, 10, 0), utf16Bounds(s, 5, 5)]).toEqual([true, true, true]);
-    expect([utf16Bounds(s, 4, 1), utf16Bounds(s, 3, 1), utf16Bounds(s, 8, 3), utf16Bounds(s, -1, 1), utf16Bounds(s, 1.5, 1)]).toEqual([false, false, false, false, false]);
+    expect([validColor("#ff000080"), validColor("rebeccapurple"), validColor("rgb(0,0,0)"), validColor(`#${"f".repeat(64)}`)]).toEqual([true, true, false, false]);
+    expect([validFont(""), validFont("a;b")]).toEqual([false, false]);
   });
 
   it("formatSpans : pose, retire par false et null, taille arrondie en f32 comme le cœur", () => {
@@ -133,24 +119,6 @@ describe("rich-text : segments voulus et frappe ancrée (C7b)", () => {
   it("spansText : concaténation", () => {
     expect(spansText(redCat())).toBe("Le chat noir");
     expect(spansText([])).toBe("");
-  });
-
-  it("validSpans : concaténation égale au contenu, valeurs du patch permises (R7)", () => {
-    expect(validSpans("Le chat noir", redCat())).toBe(true);
-    expect(validSpans("", [])).toBe(true);
-    expect(validSpans("Le chat", redCat())).toBe(false);
-    const one = (attrs: unknown): TextSpan[] => [{ text: "x", attrs } as TextSpan];
-    expect(validSpans("x", one({ bold: false, color: null }))).toBe(true);
-    for (const bad of [{ size: 0 }, { size: 1e39 }, { color: 5 }, { href: "y" }, { font: "a;b" }]) expect(validSpans("x", one(bad)), JSON.stringify(bad)).toBe(false);
-    expect(validSpans("x", [null as unknown as TextSpan])).toBe(false);
-    expect(validSpans("x", [{ text: "x" } as unknown as TextSpan])).toBe(false);
-  });
-
-  it("normalSpans : false et null retirés, size en f32, voisins égaux fusionnés, vides retirés (forme de read_spans)", () => {
-    const raw = [plain("Le"), plain(" "), { text: "chat", attrs: { bold: false, size: 0.1 } }, { text: "", attrs: RED }] as unknown as TextSpan[];
-    expect(normalSpans(raw)).toEqual([plain("Le "), { text: "chat", attrs: { size: Math.fround(0.1) } }]);
-    expect(normalSpans([])).toEqual([plain("")]);
-    expect(sameSpans(normalSpans(redCat()), redCat())).toBe(true);
   });
 
   it("patched : exporté ; false et null retirent, size arrondi en f32", () => {

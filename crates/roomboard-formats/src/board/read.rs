@@ -10,8 +10,9 @@ use quick_xml::{Reader, XmlVersion};
 
 use super::qt_html::read_qt_html;
 use super::{
-    apply, compose, encode, rect_of, Align, BoardError, BoardList, Dialect, Item, Mat, Page, Rgb,
-    ShapeKind, Spacing, Span, IDENTITY, MAX_OBJECTS, MAX_PAGES, MAX_POINTS, MAX_SPANS, PAGE_WIDTH,
+    apply, compose, encode, rect_of, Align, BoardError, BoardList, Dialect, Gradient, Item, Mat,
+    Page, Rgb, ShapeKind, Spacing, Span, IDENTITY, MAX_OBJECTS, MAX_PAGES, MAX_POINTS, MAX_SPANS,
+    PAGE_WIDTH,
 };
 use crate::pdf::ASCENT;
 
@@ -61,10 +62,13 @@ enum Sort {
     HtmlObject,
     UnknownObject,
     BackgroundObject,
+    Pattern,
+    Hatch,
+    Gradient,
     Unreadable,
 }
 
-const LABELS: [(Sort, &str, &str); 27] = [
+const LABELS: [(Sort, &str, &str); 30] = [
     (
         Sort::Doctype,
         "déclaration DOCTYPE ignorée",
@@ -80,7 +84,7 @@ const LABELS: [(Sort, &str, &str); 27] = [
         "bloc d'informations du fichier non lu",
         "blocs d'informations du fichier non lus",
     ),
-    (Sort::Script, "script ignoré", "scripts ignorés"),
+    (Sort::Script, "programme ignoré", "programmes ignorés"),
     (Sort::Video, "vidéo non lue", "vidéos non lues"),
     (Sort::Audio, "son non lu", "sons non lus"),
     (
@@ -88,7 +92,11 @@ const LABELS: [(Sort, &str, &str); 27] = [
         "animation Flash non lue",
         "animations Flash non lues",
     ),
-    (Sort::Widget, "widget non lu", "widgets non lus"),
+    (
+        Sort::Widget,
+        "élément interactif non lu",
+        "éléments interactifs non lus",
+    ),
     (
         Sort::Link,
         "lien perdu (contenu lu)",
@@ -134,8 +142,8 @@ const LABELS: [(Sort, &str, &str); 27] = [
     ),
     (
         Sort::HtmlObject,
-        "élément HTML non lu",
-        "éléments HTML non lus",
+        "élément de page web non lu",
+        "éléments de page web non lus",
     ),
     (
         Sort::UnknownObject,
@@ -146,6 +154,21 @@ const LABELS: [(Sort, &str, &str); 27] = [
         Sort::BackgroundObject,
         "élément de fond gardé comme élément",
         "éléments de fond gardés comme éléments",
+    ),
+    (
+        Sort::Pattern,
+        "fond à motif non lu (fond laissé vide)",
+        "fonds à motif non lus (fonds laissés vides)",
+    ),
+    (
+        Sort::Hatch,
+        "hachure rendue par sa couleur moyenne",
+        "hachures rendues par leur couleur moyenne",
+    ),
+    (
+        Sort::Gradient,
+        "dégradé non lu (première couleur gardée)",
+        "dégradés non lus (première couleur gardée)",
     ),
     (
         Sort::Unreadable,
@@ -429,6 +452,8 @@ struct Style {
     font_style: Option<String>,
     text_decoration: Option<String>,
     text_align: Option<String>,
+    /// OI63 : couleur d'un arrêt de dégradé.
+    stop_color: Option<String>,
 }
 
 impl Style {
@@ -446,6 +471,7 @@ impl Style {
             "font-style" => self.font_style = v,
             "text-decoration" => self.text_decoration = v,
             "text-align" => self.text_align = v,
+            "stop-color" => self.stop_color = v,
             _ => {}
         }
     }
@@ -970,6 +996,165 @@ fn collect(
     }
 }
 
+/// OI9 : `fill="url(#id)"` → `id`.
+fn pattern_ref(s: &Style) -> Option<&str> {
+    let v = s
+        .fill
+        .as_deref()?
+        .trim()
+        .strip_prefix("url(")?
+        .strip_suffix(')')?;
+    v.trim().trim_matches(['"', '\'']).strip_prefix('#')
+}
+
+/// OI79 : couleur moyenne d'une hachure SMART (`pattern` vide : `st_hbstyle`, `st_hbfgcolor` pour l'encre,
+/// `st_hbbkcolor` pour le fond). Les styles suivent `HatchStyle` de GDI+ : 6 à 17 sont des trames de 5 à 90 % d'encre
+/// (17, fond noir à pois d'`ia-113`, confirmé par sa vignette) ; les autres sont des traits ou des grilles, comptés à 25 %.
+fn hatch_color(p: &Node) -> Option<Rgb> {
+    let style: u32 = p.attr("st_hbstyle")?.trim().parse().ok()?;
+    let ink = color_of(p.attr("st_hbfgcolor")?)?;
+    let paper = color_of(p.attr("st_hbbkcolor")?)?;
+    // Styles 6 à 17 : 5 à 90 % d'encre ; autres : 25 %.
+    const COVER: [f32; 12] = [
+        0.05, 0.10, 0.20, 0.25, 0.30, 0.40, 0.50, 0.60, 0.70, 0.75, 0.80, 0.90,
+    ];
+    let cover = style
+        .checked_sub(6)
+        .and_then(|i| COVER.get(i as usize))
+        .copied()
+        .unwrap_or(0.25);
+    let mix =
+        |i: usize| (f32::from(ink[i]) * cover + f32::from(paper[i]) * (1.0 - cover)).round() as u8;
+    Some([mix(0), mix(1), mix(2)])
+}
+
+/// OI9 : motifs d'une page SMART, par `id` ; OI63 : dégradés (`linearGradient`, `radialGradient`) aussi, à part.
+fn patterns_of<'a>(
+    n: &'a Node,
+    out: &mut HashMap<&'a str, &'a Node>,
+    gradients: &mut HashMap<&'a str, &'a Node>,
+) {
+    for k in n.nodes() {
+        let map = match k.name.as_str() {
+            "pattern" => &mut *out,
+            "linearGradient" | "radialGradient" => &mut *gradients,
+            _ => {
+                patterns_of(k, out, gradients);
+                continue;
+            }
+        };
+        if let Some(id) = k.attr("id") {
+            map.entry(id).or_insert(k);
+        }
+    }
+}
+
+/// OI63 : épaisseur du contour d'une forme à dégradé sans trait (`GRADIENT_HAIRLINE` de `pdf-board-shapes.ts`).
+const GRADIENT_HAIRLINE: f32 = 0.05;
+
+/// OI63 : dégradé SVG d'une forme `(x, y, w, h)` placée par `m` → `Gradient` du flux (repère du tableau). Unités de la
+/// boîte (défaut) ou de l'espace de la forme (`userSpaceOnUse`, sans `%`), `gradientTransform` lu ; 2 à 32 arrêts,
+/// offsets ramenés dans [0, 1] et croissants. Autre forme : `None` (avis).
+fn gradient_of(n: &Node, m: &Mat, (x, y, w, h): (f32, f32, f32, f32)) -> Option<Gradient> {
+    let user = n.attr("gradientUnits").map(str::trim) == Some("userSpaceOnUse");
+    // En `userSpaceOnUse`, un défaut non nul est un pourcentage de la vue : refusé comme un `%` écrit.
+    let num = |k: &str, default: f32| -> Option<f32> {
+        let Some(v) = n.attr(k) else {
+            return (!user || default == 0.0).then_some(default);
+        };
+        match v.trim().strip_suffix('%') {
+            Some(_) if user => None,
+            Some(pc) => pc.trim().parse::<f32>().ok().map(|p| p / 100.0),
+            None => length(v),
+        }
+        .filter(|v| v.is_finite())
+    };
+    let radial = n.name == "radialGradient";
+    let geo = if radial {
+        let (cx, cy, r) = (num("cx", 0.5)?, num("cy", 0.5)?, num("r", 0.5)?);
+        let fx = n.attr("fx").map_or(Some(cx), |_| num("fx", 0.0))?;
+        let fy = n.attr("fy").map_or(Some(cy), |_| num("fy", 0.0))?;
+        [fx, fy, 0.0, cx, cy, r]
+    } else {
+        [
+            num("x1", 0.0)?,
+            num("y1", 0.0)?,
+            0.0,
+            num("x2", 1.0)?,
+            num("y2", 0.0)?,
+            0.0,
+        ]
+    };
+    if radial && geo[5] <= 0.0 {
+        return None;
+    }
+    let space = if user {
+        *m
+    } else {
+        compose(m, &[w, 0.0, 0.0, h, x, y])
+    };
+    let local = match n.attr("gradientTransform") {
+        None => IDENTITY,
+        Some(t) => parse_transform(t)?,
+    };
+    let mut stops = Vec::new();
+    let mut last = 0.0_f32;
+    for k in n.nodes().filter(|k| k.name == "stop") {
+        let offset = match k.attr("offset").map(str::trim) {
+            None => 0.0,
+            Some(v) => match v.strip_suffix('%') {
+                Some(pc) => pc.trim().parse::<f32>().ok()? / 100.0,
+                None => v.parse::<f32>().ok()?,
+            },
+        };
+        if !offset.is_finite() {
+            return None;
+        }
+        last = offset.clamp(last, 1.0);
+        stops.push((last, stop_color(k)?));
+    }
+    (2..=32).contains(&stops.len()).then(|| Gradient {
+        radial,
+        m: compose(&space, &local),
+        geo,
+        stops,
+    })
+}
+
+/// Couleur d'un arrêt de dégradé : `stop-color` absent : noir (défaut SVG) ; illisible : `None`.
+fn stop_color(k: &Node) -> Option<Rgb> {
+    Style::default()
+        .inherit(k)
+        .stop_color
+        .as_deref()
+        .map_or(Some(BLACK), color_of)
+}
+
+/// OI74 : couleur du premier arrêt d'un dégradé (repli d'un dégradé illisible).
+fn first_stop(n: &Node) -> Option<Rgb> {
+    stop_color(n.nodes().find(|k| k.name == "stop")?)
+}
+
+/// OI74 : boîte `(x, y, w, h)` de points ; aucun point : `None`.
+fn bounds<'p>(pts: impl Iterator<Item = &'p [f32; 2]> + Clone) -> Option<(f32, f32, f32, f32)> {
+    pts.clone().next()?;
+    let (x0, x1) = minmax(pts.clone().map(|p| p[0]));
+    let (y0, y1) = minmax(pts.map(|p| p[1]));
+    Some((x0, y0, x1 - x0, y1 - y0))
+}
+
+/// `outline` ; OI63 : dégradé sans contour écrit : trait très fin de la première couleur (`GRADIENT_HAIRLINE` de
+/// l'import PDF).
+fn gradient_outline(s: &Style, fill: Option<Rgb>, gradient: Option<&Gradient>) -> (Rgb, f32) {
+    let (color, width) = outline(s, fill);
+    if gradient.is_some() && fill == Some(color) && s.stroke.as_deref().is_none_or(|v| v == "none")
+    {
+        (color, GRADIENT_HAIRLINE)
+    } else {
+        (color, width)
+    }
+}
+
 /// SMART : `width` et `height` à `100%` (fond de page, couleur ou image).
 fn full_page(n: &Node) -> bool {
     let full = |k: &str| n.attr(k).map(str::trim) == Some("100%");
@@ -1095,32 +1280,6 @@ fn pressure_stroke(n: &Node, c: &Ctx) -> Option<Item> {
     })
 }
 
-fn ellipse(n: &Node, c: &Ctx) -> Got {
-    let (cx, cy) = (length_attr(n, "cx", 0.0)?, length_attr(n, "cy", 0.0)?);
-    let (rx, ry) = if n.name == "circle" {
-        let r = length_attr(n, "r", 0.0)?;
-        (r, r)
-    } else {
-        (length_attr(n, "rx", 0.0)?, length_attr(n, "ry", 0.0)?)
-    };
-    if rx < 0.0 || ry < 0.0 {
-        return Err(Bad);
-    }
-    let fill = fill_of(&c.style);
-    let (color, width) = outline(&c.style, fill);
-    Ok(Some(Item::Shape {
-        kind: ShapeKind::Ellipse,
-        m: c.m,
-        x0: cx - rx,
-        y0: cy - ry,
-        x1: cx + rx,
-        y1: cy + ry,
-        color,
-        width,
-        fill,
-    }))
-}
-
 /// Éléments connus qui ne dessinent rien : `Some(Some(sorte))` à dire, `Some(None)` muets ; `None` : type inconnu.
 fn ignored(n: &Node, dialect: Dialect) -> Option<Option<Sort>> {
     Some(match n.name.as_str() {
@@ -1131,11 +1290,13 @@ fn ignored(n: &Node, dialect: Dialect) -> Option<Option<Sort>> {
             Sort::Video
         }),
         "audio" => Some(Sort::Audio),
+        // vocabulaire : identifiant technique ou directive de sécurité, jamais montré
         "script" => Some(Sort::Script),
         "ruler" => Some(Sort::Ruler),
         "compass" => Some(Sort::Compass),
         "curtain" => Some(Sort::Curtain),
         "axes" => Some(Sort::Axes),
+        // vocabulaire : nom de balise du fichier lu, jamais montré
         "object" | "embed" | "widget" | "w3cWidget" | "appleWidget" => Some(if is_flash(n) {
             Sort::Flash
         } else {
@@ -1194,7 +1355,13 @@ fn area(ring: &[[f32; 2]]) -> f64 {
 }
 
 /// Rectangle d'axes (`rect_of`) en `Item::Shape` de genre `Rect`, ou `None` si `pts` n'en est pas un.
-fn axis_rect(pts: &[[f32; 2]], m: Mat, color: Rgb, width: f32, fill: Option<Rgb>) -> Option<Item> {
+fn axis_rect(
+    pts: &[[f32; 2]],
+    m: Mat,
+    (color, width): (Rgb, f32),
+    fill: Option<Rgb>,
+    gradient: Option<&Gradient>,
+) -> Option<Item> {
     rect_of(pts).map(|[x0, y0, x1, y1]| Item::Shape {
         kind: ShapeKind::Rect,
         m,
@@ -1205,13 +1372,20 @@ fn axis_rect(pts: &[[f32; 2]], m: Mat, color: Rgb, width: f32, fill: Option<Rgb>
         color,
         width,
         fill,
+        gradient: gradient.cloned(),
     })
 }
 
 /// D9 : contour fermé rempli. Rectangle d'axes (`rect_of`) : même objet qu'un `<rect>` de même style ; contour
 /// dégénéré (moins de 3 sommets distincts, |aire| ≤ 1e-3) : `None`, il reste un trait ; sinon polygone rempli.
-fn filled(pts: &[[f32; 2]], m: Mat, color: Rgb, width: f32, fill: Rgb) -> Option<Item> {
-    if let Some(rect) = axis_rect(pts, m, color, width, Some(fill)) {
+fn filled(
+    pts: &[[f32; 2]],
+    m: Mat,
+    (color, width): (Rgb, f32),
+    fill: Rgb,
+    gradient: Option<&Gradient>,
+) -> Option<Item> {
+    if let Some(rect) = axis_rect(pts, m, (color, width), Some(fill), gradient) {
         return Some(rect);
     }
     let ring = open_ring(pts);
@@ -1224,6 +1398,7 @@ fn filled(pts: &[[f32; 2]], m: Mat, color: Rgb, width: f32, fill: Rgb) -> Option
         width,
         fill: Some(fill),
         points: ring.to_vec(),
+        gradient: gradient.cloned(),
     })
 }
 
@@ -1235,9 +1410,18 @@ struct State<'a> {
     objects: usize,
     /// OG93 : fond image de la page en cours (`.notebook`).
     backdrop: Option<String>,
+    /// OH13 (#13) : rideau de la page en cours.
+    curtain: Option<[Option<f32>; 4]>,
+    /// OI9 : motifs (`pattern id`) de la page en cours (`.notebook`), le premier d'un `id` gagne ; un motif lu est
+    /// retiré : lu une fois par page au plus (coût linéaire, même cité par mille `rect`).
+    patterns: HashMap<&'a str, &'a Node>,
+    /// OI9 : lecture d'un motif en cours (un motif cité depuis un motif n'est pas lu : avis ; une hachure, OI79, si).
+    in_pattern: bool,
+    /// OI63 : dégradés de la page en cours (`.notebook`), par `id`, le premier gagne.
+    gradients: HashMap<&'a str, &'a Node>,
 }
 
-impl State<'_> {
+impl<'a> State<'a> {
     fn count(&mut self) -> Result<(), BoardError> {
         self.objects += 1;
         if self.objects > MAX_OBJECTS {
@@ -1274,7 +1458,37 @@ impl State<'_> {
         x0 <= 2.0 && y0 <= 2.0 && x1 >= PAGE_WIDTH - 2.0 && y1 >= page_h - 2.0
     }
 
-    fn page(&mut self, node: &Node, base: &Style, no: u32) -> Result<Page, BoardError> {
+    /// OH13 (#13) : `ub:curtain` d'OpenBoard (`x`, `y` = centre, `width`, `height`, matrice de scène) → bords du
+    /// rideau ; un bord à 2 unités au plus du bord de page devient « bord de l'écran ». Second rideau, rideau tourné
+    /// ou illisible : avis « rideau non lu ».
+    fn curtain_of(&mut self, n: &Node, c: &Ctx) {
+        let dims = (|| {
+            Some((
+                length_attr(n, "x", 0.0).ok()?,
+                length_attr(n, "y", 0.0).ok()?,
+                length_attr(n, "width", 0.0).ok()?,
+                length_attr(n, "height", 0.0).ok()?,
+            ))
+        })();
+        let turned = c.m[1].abs() > 1e-6 || c.m[2].abs() > 1e-6;
+        let Some((cx, cy, w, h)) = dims.filter(|d| d.2 > 0.0 && d.3 > 0.0) else {
+            self.notes.add(c.no, Sort::Curtain);
+            return;
+        };
+        if turned || self.curtain.is_some() {
+            self.notes.add(c.no, Sort::Curtain);
+            return;
+        }
+        let (ax, ay) = apply(&c.m, cx - w / 2.0, cy - h / 2.0);
+        let (bx, by) = apply(&c.m, cx + w / 2.0, cy + h / 2.0);
+        let (x0, x1, y0, y1) = (ax.min(bx), ax.max(bx), ay.min(by), ay.max(by));
+        let page_h = self.frame.h * PAGE_WIDTH / self.frame.w;
+        let low = |v: f32| if v <= 2.0 { None } else { Some(v) };
+        let high = |v: f32, lim: f32| if v >= lim - 2.0 { None } else { Some(v) };
+        self.curtain = Some([low(y0), high(y1, page_h), low(x0), high(x1, PAGE_WIDTH)]);
+    }
+
+    fn page(&mut self, node: &'a Node, base: &Style, no: u32) -> Result<Page, BoardError> {
         let ctx = Ctx {
             m: self.frame.base(),
             style: base.inherit(node),
@@ -1285,11 +1499,19 @@ impl State<'_> {
         let mut out: Out = Vec::new();
         let mut background = None;
         self.backdrop = None;
+        self.curtain = None;
+        self.patterns.clear();
+        self.gradients.clear();
+        if self.dialect == Dialect::Notebook {
+            patterns_of(node, &mut self.patterns, &mut self.gradients);
+        }
         self.children(node, &ctx, &mut out, &mut background)?;
         for ids in &self.refs.groups {
             group_top(&mut out, ids);
         }
         Ok(Page {
+            curtain: self.curtain.take(),
+            spotlight: None,
             background,
             backdrop: self.backdrop.take(),
             grid: None,
@@ -1357,17 +1579,44 @@ impl State<'_> {
                 return self.children(n, &ctx, out, bg);
             }
             "switch" => return self.children(n, &ctx, out, bg),
+            "rect"
+                if self.dialect == Dialect::Notebook
+                    && pattern_ref(&ctx.style).is_some()
+                    && self.gradient_ref(&ctx).is_none() =>
+            {
+                // OI79 : hachure : un `rect` plein de sa couleur moyenne, avec un avis seulement si elle a rempli une
+                // forme ou le fond (ni `fill-opacity` nul, ni `rect` illisible, ni fond déjà posé).
+                let hatch = pattern_ref(&ctx.style)
+                    .and_then(|id| self.patterns.get(id))
+                    .and_then(|p| hatch_color(p));
+                let Some([r, g, b]) = hatch else {
+                    return self.pattern(&ctx, out, bg);
+                };
+                let mut ctx = ctx;
+                ctx.style.fill = Some(format!("#{r:02x}{g:02x}{b:02x}"));
+                let (first_child, had_bg) = (out.is_empty(), bg.is_some());
+                let got = self.rect(n, &ctx, id.as_deref(), first_child, bg);
+                let painted = matches!(got, Ok(Some(_))) || (!had_bg && bg.is_some());
+                if painted && fill_of(&ctx.style).is_some() {
+                    self.notes.add(ctx.no, Sort::Hatch);
+                }
+                got
+            }
             "rect" => {
                 let first_child = out.is_empty();
                 self.rect(n, &ctx, id.as_deref(), first_child, bg)
             }
-            "circle" | "ellipse" => ellipse(n, &ctx),
+            "circle" | "ellipse" => self.ellipse(n, &ctx),
             "line" => self.line(n, &ctx, id.as_deref()),
             "polyline" | "polygon" => self.poly(n, &ctx),
             "path" => self.path(n, &ctx),
             "text" | "textarea" => self.text(n, &ctx),
             "image" => self.image(n, &ctx, id.as_deref()),
             "foreignObject" => self.foreign(n, &ctx),
+            "curtain" => {
+                self.curtain_of(n, &ctx);
+                Ok(None)
+            }
             _ => {
                 match ignored(n, self.dialect) {
                     Some(Some(sort)) => self.notes.add(c.no, sort),
@@ -1460,6 +1709,43 @@ impl State<'_> {
         Ok(())
     }
 
+    /// OI9 : fond réel d'une page SMART : `rect` rempli par `url(#motif)`. Le contenu du motif se lit comme le calque
+    /// de fond, dans le repère du `rect` (`patternUnits="userSpaceOnUse"`) : une image qui couvre la page devient le
+    /// fond image, le reste des objets à leur place. Motif absent, vide, déjà lu ou cité depuis un motif : avis, fond vide.
+    /// La hachure (OI79) ne passe pas ici : l'aiguillage du `rect` la rend par sa couleur moyenne.
+    fn pattern(&mut self, c: &Ctx, out: &mut Out, bg: &mut Option<Rgb>) -> Result<(), BoardError> {
+        // Cité depuis un motif : avis, sans retirer le motif cité (le fond qui le cite ensuite le garde).
+        let found = pattern_ref(&c.style)
+            .filter(|_| !self.in_pattern)
+            .and_then(|id| self.patterns.remove(id));
+        let Some(p) = found else {
+            self.notes.add(c.no, Sort::Pattern);
+            return Ok(());
+        };
+        let mut style = c.style.clone();
+        style.fill = None;
+        let ctx = Ctx {
+            style,
+            top: true,
+            under: true,
+            ..c.clone()
+        };
+        let seen = |st: &Self, out: &Out, bg: &Option<Rgb>| {
+            let warned = st.notes.counts.get(&(c.no, Sort::Pattern)).copied();
+            (out.len(), st.backdrop.is_some(), bg.is_some(), warned)
+        };
+        let before = seen(self, out, bg);
+        self.in_pattern = true;
+        let read = self.children(p, &ctx, out, bg);
+        self.in_pattern = false;
+        read?;
+        // Rien lu et aucun avis donné en dedans (motif qui se cite) : un seul avis.
+        if before == seen(self, out, bg) {
+            self.notes.add(c.no, Sort::Pattern);
+        }
+        Ok(())
+    }
+
     fn rect(
         &mut self,
         n: &Node,
@@ -1468,28 +1754,47 @@ impl State<'_> {
         first_child: bool,
         bg: &mut Option<Rgb>,
     ) -> Got {
-        if self.dialect == Dialect::Notebook && full_page(n) {
+        let shader = self.painted_gradient(c);
+        let full = full_page(n);
+        if self.dialect == Dialect::Notebook && full && shader.is_none() {
             if bg.is_none() {
                 *bg = fill_of(&c.style);
             }
             return Ok(None);
         }
-        let (x, y, w, h) = (
-            length_attr(n, "x", 0.0)?,
-            length_attr(n, "y", 0.0)?,
-            length_attr(n, "width", 0.0)?,
-            length_attr(n, "height", 0.0)?,
-        );
+        // OI63 : `rect` pleine page à dégradé : la page SMART (`frame`) en forme.
+        let (x, y, w, h) = if shader.is_some() && full {
+            (self.frame.x, self.frame.y, self.frame.w, self.frame.h)
+        } else {
+            (
+                length_attr(n, "x", 0.0)?,
+                length_attr(n, "y", 0.0)?,
+                length_attr(n, "width", 0.0)?,
+                length_attr(n, "height", 0.0)?,
+            )
+        };
         if w < 0.0 || h < 0.0 {
             return Err(Bad);
         }
-        let fill = fill_of(&c.style);
-        let wants_bg = match self.dialect {
-            Dialect::Iwb => id.is_some_and(|i| self.refs.flag(i, "background")),
-            Dialect::Ubz | Dialect::Notebook => {
-                c.top && first_child && bg.is_none() && fill.is_some()
+        let gradient = match shader.map(|g| gradient_of(g, &c.m, (x, y, w, h))) {
+            None => None,
+            Some(Some(g)) => Some(g),
+            Some(None) => {
+                self.notes.add(c.no, Sort::Pattern);
+                return Ok(None);
             }
         };
+        let fill = match &gradient {
+            Some(g) => g.stops.first().map(|s| s.1),
+            None => fill_of(&c.style),
+        };
+        let wants_bg = gradient.is_none()
+            && match self.dialect {
+                Dialect::Iwb => id.is_some_and(|i| self.refs.flag(i, "background")),
+                Dialect::Ubz | Dialect::Notebook => {
+                    c.top && first_child && bg.is_none() && fill.is_some()
+                }
+            };
         if wants_bg {
             if let Some(color) = fill.filter(|_| self.covers(&c.m, x, y, w, h)) {
                 *bg = Some(color);
@@ -1507,7 +1812,7 @@ impl State<'_> {
         } else {
             ShapeKind::Rect
         };
-        let (color, width) = outline(&c.style, fill);
+        let (color, width) = gradient_outline(&c.style, fill, gradient.as_ref());
         Ok(Some(Item::Shape {
             kind,
             m: c.m,
@@ -1518,6 +1823,67 @@ impl State<'_> {
             color,
             width,
             fill,
+            gradient,
+        }))
+    }
+
+    /// OI63 : dégradé cité par `fill="url(#id)"` d'un `.notebook`.
+    fn gradient_ref(&self, c: &Ctx) -> Option<&'a Node> {
+        let id = pattern_ref(&c.style).filter(|_| self.dialect == Dialect::Notebook)?;
+        self.gradients.get(id).copied()
+    }
+
+    /// OI79 : dégradé cité qui remplit vraiment (`fill-opacity` nul : rien à remplir, dégradé ou non). Pas dans
+    /// `gradient_ref` : l'aiguillage du `rect` s'en sert pour séparer dégradé et motif.
+    fn painted_gradient(&self, c: &Ctx) -> Option<&'a Node> {
+        self.gradient_ref(c).filter(|_| fill_of(&c.style).is_some())
+    }
+
+    /// OI74 : remplissage d'une forme SMART de boîte `bbox` (calculée seulement s'il y a un dégradé) : dégradé cité et
+    /// lu, sa première couleur en repli ; dégradé illisible : avis et couleur du premier arrêt (aucune s'il est illisible),
+    /// jamais le noir de `fill_of` ; sinon `fill_of`. Le `rect` garde le repli d'OI63 (avis « fond à motif », rien posé) :
+    /// son dégradé illisible est surtout un fond de page, qu'une couleur inventée masquerait.
+    fn paint(
+        &mut self,
+        c: &Ctx,
+        bbox: impl FnOnce() -> Option<(f32, f32, f32, f32)>,
+    ) -> (Option<Rgb>, Option<Gradient>) {
+        let Some(shader) = self.painted_gradient(c) else {
+            return (fill_of(&c.style), None);
+        };
+        match bbox().and_then(|b| gradient_of(shader, &c.m, b)) {
+            Some(g) => (g.stops.first().map(|s| s.1), Some(g)),
+            None => {
+                self.notes.add(c.no, Sort::Gradient);
+                (first_stop(shader), None)
+            }
+        }
+    }
+
+    fn ellipse(&mut self, n: &Node, c: &Ctx) -> Got {
+        let (cx, cy) = (length_attr(n, "cx", 0.0)?, length_attr(n, "cy", 0.0)?);
+        let (rx, ry) = if n.name == "circle" {
+            let r = length_attr(n, "r", 0.0)?;
+            (r, r)
+        } else {
+            (length_attr(n, "rx", 0.0)?, length_attr(n, "ry", 0.0)?)
+        };
+        if rx < 0.0 || ry < 0.0 {
+            return Err(Bad);
+        }
+        let (fill, gradient) = self.paint(c, || Some((cx - rx, cy - ry, 2.0 * rx, 2.0 * ry)));
+        let (color, width) = gradient_outline(&c.style, fill, gradient.as_ref());
+        Ok(Some(Item::Shape {
+            kind: ShapeKind::Ellipse,
+            m: c.m,
+            x0: cx - rx,
+            y0: cy - ry,
+            x1: cx + rx,
+            y1: cy + ry,
+            color,
+            width,
+            fill,
+            gradient,
         }))
     }
 
@@ -1545,6 +1911,7 @@ impl State<'_> {
             color,
             width,
             fill: None,
+            gradient: None,
         }))
     }
 
@@ -1555,14 +1922,21 @@ impl State<'_> {
             return Err(Bad);
         }
         let pts: &[[f32; 2]] = v.as_chunks::<2>().0;
-        let fill = fill_of(&c.style);
-        let (color, width) = outline(&c.style, fill);
         let closed = n.name == "polygon";
+        // OI74 : `polygon` rempli par `url(#dégradé)` comme un `path` ; `polyline` jamais rempli.
+        let (fill, gradient) = if closed {
+            self.paint(c, || bounds(pts.iter()))
+        } else {
+            (fill_of(&c.style), None)
+        };
         if let Some(f) = fill.filter(|_| closed) {
-            if let Some(item) = filled(pts, c.m, color, width, f) {
+            let edge = gradient_outline(&c.style, fill, gradient.as_ref());
+            if let Some(item) = filled(pts, c.m, edge, f, gradient.as_ref()) {
                 return Ok(Some(item));
             }
         }
+        // Trait (ouvert ou dégénéré) : épaisseur de `outline`, jamais le trait très fin d'une forme à dégradé.
+        let (color, width) = outline(&c.style, fill);
         let mut points: Vec<[f32; 3]> = pts.iter().map(|&[x, y]| [x, y, 1.0]).collect();
         if closed {
             if let Some(&p) = points.first() {
@@ -1585,14 +1959,19 @@ impl State<'_> {
             self.notes.add(c.no, Sort::Arc);
             return Ok(None);
         }
-        let fill = fill_of(&c.style);
+        if read.subs.is_empty() {
+            return Ok(None);
+        }
+        let (fill, gradient) = self.paint(c, || bounds(read.subs.iter().flat_map(|(p, _)| p)));
+        // Forme remplie : trait très fin si dégradé sans contour ; trait (sous-chemin ouvert ou dégénéré) : `outline`.
+        let edge = gradient_outline(&c.style, fill, gradient.as_ref());
         let (color, width) = outline(&c.style, fill);
         let mut items: Vec<Item> = Vec::with_capacity(read.subs.len());
         for (pts, closed) in read.subs {
             if closed {
                 let shape = match fill {
-                    Some(f) => filled(&pts, c.m, color, width, f),
-                    None => axis_rect(&pts, c.m, color, width, None),
+                    Some(f) => filled(&pts, c.m, edge, f, gradient.as_ref()),
+                    None => axis_rect(&pts, c.m, (color, width), None, None),
                 };
                 if let Some(item) = shape {
                     items.push(item);
@@ -2108,6 +2487,10 @@ pub fn read_svg(xml: &[u8], dialect: Dialect, first_page: u32) -> Result<BoardLi
             notes: &mut notes,
             objects: 0,
             backdrop: None,
+            curtain: None,
+            patterns: HashMap::new(),
+            in_pattern: false,
+            gradients: HashMap::new(),
         };
         let mut pages = Vec::with_capacity(total.min(MAX_PAGES));
         for (i, node) in nodes.iter().take(MAX_PAGES).enumerate() {
@@ -2166,7 +2549,8 @@ mod tests {
                     y1: 70.0,
                     color: [0, 0, 0],
                     width: 2.0,
-                    fill: Some([255, 0, 0])
+                    fill: Some([255, 0, 0]),
+                    gradient: None
                 },
                 Item::Shape {
                     kind: ShapeKind::Ellipse,
@@ -2177,7 +2561,8 @@ mod tests {
                     y1: 70.0,
                     color: [0, 0, 255],
                     width: 1.0,
-                    fill: None
+                    fill: None,
+                    gradient: None
                 },
                 Item::Shape {
                     kind: ShapeKind::Arrow,
@@ -2188,7 +2573,8 @@ mod tests {
                     y1: 40.0,
                     color: [0, 128, 0],
                     width: 3.0,
-                    fill: None
+                    fill: None,
+                    gradient: None
                 },
                 Item::Stroke {
                     m: S2,
@@ -2360,14 +2746,14 @@ mod tests {
         assert_eq!(
             l.warnings,
             [
-                "page 1 : 1 script ignoré",
+                "page 1 : 1 programme ignoré",
                 "page 1 : 1 vidéo non lue",
                 "page 1 : 1 son non lu",
                 "page 1 : 1 animation Flash non lue",
                 "page 1 : 1 lien perdu (contenu lu)",
                 "page 1 : 2 images distantes ou hors de l'archive non chargées",
                 "page 1 : 1 image d'un format non lu (EMF, WMF…)",
-                "page 1 : 1 élément HTML non lu",
+                "page 1 : 1 élément de page web non lu",
             ]
             .map(String::from)
         );
@@ -2658,6 +3044,7 @@ mod tests {
             color,
             width,
             fill,
+            gradient: None,
         }
     }
 
@@ -2836,7 +3223,8 @@ mod tests {
                 color: [255, 0, 0],
                 width: 1.0,
                 fill: Some([255, 0, 0]),
-                points: vec![[0.0, 0.0], [10.0, 0.0], [5.0, 5.0]]
+                points: vec![[0.0, 0.0], [10.0, 0.0], [5.0, 5.0]],
+                gradient: None,
             }]
         );
         assert!(warnings.is_empty(), "{warnings:?}");
@@ -2869,6 +3257,7 @@ mod tests {
             width: 1.0,
             fill: Some([255, 0, 0]),
             points: vec![[0.0, 0.0], [10.0, 0.0], [5.0, 5.0]],
+            gradient: None,
         };
         let (pages, warnings) = read(
             &iwb(
@@ -3316,7 +3705,7 @@ mod tests {
             [
                 "1 déclaration DOCTYPE ignorée",
                 "1 entité inconnue ignorée",
-                "page 1 : 1 script ignoré"
+                "page 1 : 1 programme ignoré"
             ]
             .map(String::from)
         );
@@ -3446,6 +3835,462 @@ mod tests {
         assert_eq!(warnings.len(), 1, "{warnings:?}");
     }
 
+    /// OI9 : forme réelle du fond SMART (140 vrais `.notebook`) : `rect` rempli par `url(#motif)`, motif qui contient
+    /// l'image. L'image devient le fond de la page, jamais un rectangle noir plein.
+    #[test]
+    fn notebook_pattern_fill_is_the_page_backdrop() {
+        let body = r##"<g class="protected"><defs><pattern id="TopLeftPattern" patternUnits="userSpaceOnUse" x="0" y="0" width="0" height="0"><g class="group"><image transform="rotate(0.00,400.00,300.00)" x="0.00" y="0.00" width="800.00" height="600.00" xlink:href="images/image1.jpeg"/></g></pattern></defs><rect fill="url(#TopLeftPattern)" stroke="none" x="0" y="0" width="800" height="600"/></g><g class="foreground"><text><tspan><tspan x="1" y="28" font-size="28" fill="#000000">Satire</tspan></tspan></text></g>"##;
+        let (pages, warnings) = nb(body);
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert_eq!(pages[0].backdrop.as_deref(), Some("images/image1.jpeg"));
+        assert_eq!(pages[0].background, None);
+        assert!(
+            matches!(&pages[0].items[..], [Item::Text { .. }]),
+            "{:?}",
+            pages[0].items
+        );
+    }
+
+    /// OI63 : fond SMART réel (131 pages d'OH89, `ia-045`) : `rect` pleine page rempli par `url(#dégradé)`. Il devient une
+    /// forme pleine page à dégradé (repère du tableau), jamais l'avis « fond à motif ».
+    #[test]
+    fn notebook_gradient_rect_is_a_gradient_shape() {
+        let body = r##"<defs><linearGradient id="56" x1="0%" y1="0%" x2="0%" y2="100%" st_lgmode="1"><stop offset="0%" style="stop-color:rgb(125,158,192);stop-opacity:1.000000"/><stop offset="100%" style="stop-color:rgb(192,192,192);stop-opacity:1.000000"/></linearGradient></defs><rect x="0" y="0" width="100%" height="100%" style="fill:url(#56)"/>"##;
+        let (pages, warnings) = nb(body);
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert_eq!(pages[0].background, None);
+        let k = PAGE_WIDTH / 800.0;
+        assert_eq!(
+            pages[0].items,
+            vec![Item::Shape {
+                kind: ShapeKind::Rect,
+                m: [k, 0.0, 0.0, k, 0.0, 0.0],
+                x0: 0.0,
+                y0: 0.0,
+                x1: 800.0,
+                y1: 600.0,
+                color: [125, 158, 192],
+                width: GRADIENT_HAIRLINE,
+                fill: Some([125, 158, 192]),
+                gradient: Some(Gradient {
+                    radial: false,
+                    m: [800.0 * k, 0.0, 0.0, 600.0 * k, 0.0, 0.0],
+                    geo: [0.0, 0.0, 0.0, 0.0, 1.0, 0.0],
+                    stops: vec![(0.0, [125, 158, 192]), (1.0, [192, 192, 192])],
+                }),
+            }]
+        );
+    }
+
+    /// OI79 : `rect` à dégradé avec `fill-opacity` nul : vide (contour seul), comme un `rect` uni ; pleine page : aucun
+    /// fond, aucune forme.
+    #[test]
+    fn notebook_gradient_rect_with_zero_fill_opacity_is_empty() {
+        let defs = r##"<defs><linearGradient id="g"><stop offset="0" stop-color="#ff0000"/><stop offset="1" stop-color="#0000ff"/></linearGradient></defs>"##;
+        let (pages, warnings) = nb(&format!(
+            r##"{defs}<rect x="10" y="20" width="100" height="50" fill="url(#g)" fill-opacity="0" stroke="#000000"/>"##
+        ));
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert!(
+            matches!(
+                &pages[0].items[..],
+                [Item::Shape {
+                    fill: None,
+                    gradient: None,
+                    color: [0, 0, 0],
+                    width: 1.0,
+                    ..
+                }]
+            ),
+            "{:?}",
+            pages[0].items
+        );
+        let (pages, warnings) = nb(&format!(
+            r##"{defs}<rect x="0" y="0" width="100%" height="100%" style="fill:url(#g);fill-opacity:0"/>"##
+        ));
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert!(pages[0].items.is_empty(), "{:?}", pages[0].items);
+        assert_eq!(pages[0].background, None);
+    }
+
+    /// OI63 : `rect` partiel à dégradé radial (attributs par défaut, `stop-color` en attribut), à sa place.
+    #[test]
+    fn notebook_radial_gradient_rect_keeps_its_box() {
+        let body = r##"<defs><radialGradient id="g"><stop offset="0.25" stop-color="#ff0000"/><stop offset="1" stop-color="#0000ff"/></radialGradient></defs><rect x="10" y="20" width="100" height="50" fill="url(#g)" stroke="#000000" stroke-width="2"/>"##;
+        let (pages, warnings) = nb(body);
+        assert!(warnings.is_empty(), "{warnings:?}");
+        let k = PAGE_WIDTH / 800.0;
+        let [Item::Shape {
+            x0,
+            y0,
+            x1,
+            y1,
+            color,
+            fill,
+            gradient: Some(g),
+            ..
+        }] = &pages[0].items[..]
+        else {
+            panic!("{:?}", pages[0].items);
+        };
+        assert_eq!((*x0, *y0, *x1, *y1), (10.0, 20.0, 110.0, 70.0));
+        assert_eq!((*color, *fill), ([0, 0, 0], Some([255, 0, 0])));
+        assert!(g.radial);
+        assert_eq!(g.m, [100.0 * k, 0.0, 0.0, 50.0 * k, 10.0 * k, 20.0 * k]);
+        assert_eq!(g.geo, [0.5, 0.5, 0.0, 0.5, 0.5, 0.5]);
+        assert_eq!(g.stops, vec![(0.25, [255, 0, 0]), (1.0, [0, 0, 255])]);
+    }
+
+    /// OI63 : `userSpaceOnUse` : coordonnées écrites lues dans l'espace de la forme ; `x2` absent (100 % de la vue) :
+    /// avis, jamais un dégradé faux.
+    #[test]
+    fn notebook_user_space_gradient() {
+        let stops =
+            r##"<stop offset="0" stop-color="#ff0000"/><stop offset="1" stop-color="#0000ff"/>"##;
+        let body = format!(
+            r##"<defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="10" y1="0" x2="110" y2="0" gradientTransform="translate(5,0)">{stops}</linearGradient></defs><rect x="10" y="20" width="100" height="50" fill="url(#g)"/>"##
+        );
+        let (pages, warnings) = nb(&body);
+        assert!(warnings.is_empty(), "{warnings:?}");
+        let k = PAGE_WIDTH / 800.0;
+        let [Item::Shape {
+            gradient: Some(g), ..
+        }] = &pages[0].items[..]
+        else {
+            panic!("{:?}", pages[0].items);
+        };
+        assert_eq!(g.m, [k, 0.0, 0.0, k, 5.0 * k, 0.0]);
+        assert_eq!(g.geo, [10.0, 0.0, 0.0, 110.0, 0.0, 0.0]);
+        let body = format!(
+            r##"<defs><linearGradient id="g" gradientUnits="userSpaceOnUse">{stops}</linearGradient></defs><rect x="10" y="20" width="100" height="50" fill="url(#g)"/>"##
+        );
+        let (pages, warnings) = nb(&body);
+        assert!(pages[0].items.is_empty(), "{:?}", pages[0].items);
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+    }
+
+    /// OI63 : dégradé illisible (un seul arrêt) : avis, jamais un rectangle noir.
+    #[test]
+    fn notebook_unreadable_gradient_is_warned() {
+        let body = r##"<defs><linearGradient id="g"><stop offset="0" stop-color="#ff0000"/></linearGradient></defs><rect x="0" y="0" width="100%" height="100%" style="fill:url(#g)"/>"##;
+        let (pages, warnings) = nb(body);
+        assert!(pages[0].items.is_empty(), "{:?}", pages[0].items);
+        assert_eq!(pages[0].background, None);
+        assert_eq!(
+            warnings,
+            vec!["page 1 : 1 fond à motif non lu (fond laissé vide)".to_string()]
+        );
+    }
+
+    /// OI79 : hachure SMART (`pattern` vide, `st_hbstyle`, fichier `ia-113`, style 17 = 90 % d'encre) : le cœur n'a pas
+    /// de motif à pois ; elle devient sa couleur moyenne (fond de page, ou `rect` plein à sa place), avec un avis.
+    /// `fill-opacity` nul : aucun remplissage (contour seul, D9), sans avis ; `rect` illisible ou fond déjà posé : aucun
+    /// avis « hachure ».
+    #[test]
+    fn notebook_hatch_is_its_average_color() {
+        let defs = r##"<defs><pattern class="st_pattern" id="4000003" patternUnits="userSpaceOnUse" x="0" y="0" width="0" height="0" st_hbfgcolor="#000000" st_hbbkcolor="#ffffff" st_hbstyle="17"/></defs>"##;
+        let hatched = vec!["page 1 : 1 hachure rendue par sa couleur moyenne".to_string()];
+        let (pages, warnings) = nb(&format!(
+            r##"{defs}<rect x="0" y="0" width="100%" height="100%" style="fill:url(#4000003)"/>"##
+        ));
+        assert!(pages[0].items.is_empty(), "{:?}", pages[0].items);
+        assert_eq!(pages[0].background, Some([26, 26, 26]));
+        assert_eq!(warnings, hatched);
+        let (pages, warnings) = nb(&format!(
+            r##"<rect x="0" y="0" width="100%" height="100%" fill="#ffffff"/>{defs}<rect x="10" y="20" width="100" height="50" fill="url(#4000003)"/>"##
+        ));
+        assert_eq!(warnings, hatched);
+        assert_eq!(pages[0].background, Some([255, 255, 255]));
+        assert!(
+            matches!(
+                &pages[0].items[..],
+                [Item::Shape {
+                    x0: 10.0,
+                    y0: 20.0,
+                    x1: 110.0,
+                    y1: 70.0,
+                    fill: Some([26, 26, 26]),
+                    gradient: None,
+                    ..
+                }]
+            ),
+            "{:?}",
+            pages[0].items
+        );
+        let (pages, warnings) = nb(&format!(
+            r##"{defs}<rect x="10" y="20" width="100" height="50" fill="url(#4000003)" fill-opacity="0" stroke="#000000"/>"##
+        ));
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert!(
+            matches!(
+                &pages[0].items[..],
+                [Item::Shape {
+                    fill: None,
+                    color: [0, 0, 0],
+                    ..
+                }]
+            ),
+            "{:?}",
+            pages[0].items
+        );
+        for body in [
+            format!(r##"{defs}<rect x="0" y="0" width="-100" height="50" fill="url(#4000003)"/>"##),
+            format!(
+                r##"<rect x="0" y="0" width="100%" height="100%" fill="#ffffff"/>{defs}<rect x="0" y="0" width="100%" height="100%" style="fill:url(#4000003)"/>"##
+            ),
+        ] {
+            let (_, warnings) = nb(&body);
+            assert!(
+                !warnings.iter().any(|w| w.contains("hachure")),
+                "{body} {warnings:?}"
+            );
+        }
+    }
+
+    /// OI74 : `ellipse` SMART remplie par `url(#dégradé)` : forme à dégradé dans sa boîte, jamais noire.
+    #[test]
+    fn notebook_gradient_ellipse_is_a_gradient_shape() {
+        let body = r##"<defs><linearGradient id="g" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0" stop-color="#ff0000"/><stop offset="1" stop-color="#0000ff"/></linearGradient></defs><ellipse cx="60" cy="45" rx="50" ry="25" style="fill:url(#g)"/>"##;
+        let (pages, warnings) = nb(body);
+        assert!(warnings.is_empty(), "{warnings:?}");
+        let k = PAGE_WIDTH / 800.0;
+        assert_eq!(
+            pages[0].items,
+            vec![Item::Shape {
+                kind: ShapeKind::Ellipse,
+                m: [k, 0.0, 0.0, k, 0.0, 0.0],
+                x0: 10.0,
+                y0: 20.0,
+                x1: 110.0,
+                y1: 70.0,
+                color: [255, 0, 0],
+                width: GRADIENT_HAIRLINE,
+                fill: Some([255, 0, 0]),
+                gradient: Some(Gradient {
+                    radial: false,
+                    m: [100.0 * k, 0.0, 0.0, 50.0 * k, 10.0 * k, 20.0 * k],
+                    geo: [0.0, 0.0, 0.0, 1.0, 0.0, 0.0],
+                    stops: vec![(0.0, [255, 0, 0]), (1.0, [0, 0, 255])],
+                }),
+            }]
+        );
+    }
+
+    /// OI74 : `path` SMART rempli par `url(#dégradé)` : polygone à dégradé dans la boîte du chemin entier ; un
+    /// sous-chemin fermé d'axes devient un `rect` à dégradé, avec le même dégradé ; contour écrit gardé.
+    #[test]
+    fn notebook_gradient_path_is_a_gradient_polygon() {
+        let body = r##"<defs><radialGradient id="g"><stop offset="0" stop-color="#00ff00"/><stop offset="1" stop-color="#ffffff"/></radialGradient></defs><path d="M10 20 L110 20 L60 70 z M200 20 L300 20 L300 70 L200 70 z" fill="url(#g)" stroke="#000000" stroke-width="2"/>"##;
+        let (pages, warnings) = nb(body);
+        assert!(warnings.is_empty(), "{warnings:?}");
+        let k = PAGE_WIDTH / 800.0;
+        let g = Gradient {
+            radial: true,
+            m: [290.0 * k, 0.0, 0.0, 50.0 * k, 10.0 * k, 20.0 * k],
+            geo: [0.5, 0.5, 0.0, 0.5, 0.5, 0.5],
+            stops: vec![(0.0, [0, 255, 0]), (1.0, [255, 255, 255])],
+        };
+        let [Item::Group(items)] = &pages[0].items[..] else {
+            panic!("{:?}", pages[0].items);
+        };
+        let [Item::Polygon {
+            color,
+            width,
+            fill,
+            gradient: Some(g1),
+            ..
+        }, Item::Shape {
+            kind: ShapeKind::Rect,
+            fill: f2,
+            gradient: Some(g2),
+            ..
+        }] = &items[..]
+        else {
+            panic!("{items:?}");
+        };
+        assert_eq!((*color, *width, *fill), ([0, 0, 0], 2.0, Some([0, 255, 0])));
+        assert_eq!(*f2, Some([0, 255, 0]));
+        assert_eq!((g1, g2), (&g, &g));
+    }
+
+    /// OI74 : `polygon` SMART rempli par `url(#dégradé)` : polygone à dégradé dans sa boîte, comme un `path`.
+    #[test]
+    fn notebook_gradient_polygon_is_a_gradient_polygon() {
+        let body = r##"<defs><linearGradient id="g"><stop offset="0" stop-color="#ff0000"/><stop offset="1" stop-color="#0000ff"/></linearGradient></defs><polygon points="10,20 110,20 60,70" fill="url(#g)"/>"##;
+        let (pages, warnings) = nb(body);
+        assert!(warnings.is_empty(), "{warnings:?}");
+        let k = PAGE_WIDTH / 800.0;
+        let [Item::Polygon {
+            fill,
+            width,
+            gradient: Some(g),
+            ..
+        }] = &pages[0].items[..]
+        else {
+            panic!("{:?}", pages[0].items);
+        };
+        assert_eq!((*fill, *width), (Some([255, 0, 0]), GRADIENT_HAIRLINE));
+        assert_eq!(g.m, [100.0 * k, 0.0, 0.0, 50.0 * k, 10.0 * k, 20.0 * k]);
+    }
+
+    /// OI74 : sous-chemin ouvert d'un `path` à dégradé : trait de l'épaisseur d'`outline` (1), jamais le trait très fin ;
+    /// `fill-opacity` nul : aucun remplissage ; chemin vide : rien, sans avis.
+    #[test]
+    fn notebook_gradient_path_edges() {
+        let defs = r##"<defs><linearGradient id="g"><stop offset="0" stop-color="#ff0000"/><stop offset="1" stop-color="#0000ff"/></linearGradient></defs>"##;
+        let (pages, warnings) = nb(&format!(
+            r##"{defs}<path d="M10 20 L110 20 L60 70 z M200 20 L300 20" fill="url(#g)"/>"##
+        ));
+        assert!(warnings.is_empty(), "{warnings:?}");
+        let [Item::Group(items)] = &pages[0].items[..] else {
+            panic!("{:?}", pages[0].items);
+        };
+        assert!(
+            matches!(&items[..], [Item::Polygon { width, .. }, Item::Stroke { width: 1.0, color: [255, 0, 0], .. }] if *width == GRADIENT_HAIRLINE),
+            "{items:?}"
+        );
+        let (pages, warnings) = nb(&format!(
+            r##"{defs}<ellipse cx="60" cy="45" rx="50" ry="25" fill="url(#g)" fill-opacity="0" stroke="#000000"/>"##
+        ));
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert!(
+            matches!(
+                &pages[0].items[..],
+                [Item::Shape {
+                    fill: None,
+                    gradient: None,
+                    width: 1.0,
+                    ..
+                }]
+            ),
+            "{:?}",
+            pages[0].items
+        );
+        let (pages, warnings) = nb(&format!(r##"{defs}<path d="" fill="url(#g)"/>"##));
+        assert!(
+            pages[0].items.is_empty() && warnings.is_empty(),
+            "{:?} {warnings:?}",
+            pages[0].items
+        );
+    }
+
+    /// OI74 : dégradé illisible sur `ellipse`, `path` ou `polygon` (un seul arrêt, `userSpaceOnUse` sans coordonnées) : avis, couleur
+    /// du premier arrêt, jamais noir ; sans arrêt lisible : forme sans remplissage.
+    #[test]
+    fn notebook_unreadable_gradient_on_shapes_keeps_first_stop() {
+        let one =
+            r##"<linearGradient id="g"><stop offset="0" stop-color="#ff0000"/></linearGradient>"##;
+        let user = r##"<linearGradient id="g" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ff0000"/><stop offset="1" stop-color="#0000ff"/></linearGradient>"##;
+        for defs in [one, user] {
+            for shape in [
+                r##"<ellipse cx="60" cy="45" rx="50" ry="25" fill="url(#g)"/>"##,
+                r##"<path d="M10 20 L110 20 L60 70 z" fill="url(#g)"/>"##,
+                r##"<polygon points="10,20 110,20 60,70" fill="url(#g)"/>"##,
+            ] {
+                let body = format!("<defs>{defs}</defs>{shape}");
+                let (pages, warnings) = nb(&body);
+                assert_eq!(
+                    warnings,
+                    vec!["page 1 : 1 dégradé non lu (première couleur gardée)".to_string()],
+                    "{body}"
+                );
+                match &pages[0].items[..] {
+                    [Item::Shape {
+                        fill,
+                        gradient: None,
+                        ..
+                    }
+                    | Item::Polygon {
+                        fill,
+                        gradient: None,
+                        ..
+                    }] => assert_eq!(*fill, Some([255, 0, 0]), "{body}"),
+                    other => panic!("{body} {other:?}"),
+                }
+            }
+        }
+        let body = r##"<defs><linearGradient id="g"><stop offset="0" stop-color="bleu?"/></linearGradient></defs><ellipse cx="60" cy="45" rx="50" ry="25" fill="url(#g)" stroke="#000000"/>"##;
+        let (pages, warnings) = nb(body);
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        assert!(
+            matches!(
+                &pages[0].items[..],
+                [Item::Shape {
+                    fill: None,
+                    gradient: None,
+                    color: [0, 0, 0],
+                    ..
+                }]
+            ),
+            "{:?}",
+            pages[0].items
+        );
+    }
+
+    /// OI9 : image du motif plus petite que la page : objet à sa taille et à sa place ; formes du motif : objets.
+    #[test]
+    fn notebook_pattern_content_keeps_its_size_and_place() {
+        let body = r##"<g class="protected"><defs><pattern id="P"><image x="0" y="-1" width="400" height="300" xlink:href="images/a.png"/><path d="M10 10 L50 10 L50 50 z" fill="#ffffff" stroke="#000000"/></pattern></defs><rect fill="url(#P)" x="0" y="0" width="795" height="631"/></g>"##;
+        let (pages, warnings) = nb(body);
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert_eq!(pages[0].backdrop, None);
+        let flat = format!("{:?}", pages[0].items);
+        assert!(flat.contains("images/a.png"), "{flat}");
+        assert!(!flat.contains("Shape { kind: Rect"), "{flat}");
+    }
+
+    /// OI9 : motif absent, vide ou qui se cite lui-même : avis, fond laissé vide, jamais un rectangle noir.
+    #[test]
+    fn notebook_unreadable_pattern_is_warned_never_black() {
+        for body in [
+            r##"<rect fill="url(#absent)" x="0" y="0" width="800" height="600"/>"##,
+            r##"<defs><pattern id="P"></pattern></defs><rect fill="url(#P)" x="0" y="0" width="800" height="600"/>"##,
+            r##"<defs><pattern id="P"><rect fill="url(#P)" x="0" y="0" width="10" height="10"/></pattern></defs><rect fill="url(#P)" x="0" y="0" width="800" height="600"/>"##,
+            r##"<defs><pattern id="P"><desc/></pattern></defs><rect fill="url(#P)" x="0" y="0" width="800" height="600"/>"##,
+        ] {
+            let (pages, warnings) = nb(body);
+            assert!(pages[0].items.is_empty(), "{body} {:?}", pages[0].items);
+            assert_eq!(pages[0].background, None, "{body}");
+            assert_eq!(pages[0].backdrop, None, "{body}");
+            assert_eq!(
+                warnings,
+                vec!["page 1 : 1 fond à motif non lu (fond laissé vide)".to_string()],
+                "{body}"
+            );
+        }
+    }
+
+    /// OI9 (seconde relecture) : un motif Q cité depuis un motif P n'est pas lu là (avis), et reste au fond qui le cite.
+    #[test]
+    fn notebook_pattern_cited_from_a_pattern_stays_for_the_page() {
+        let defs = r##"<defs><pattern id="P"><rect fill="url(#Q)" x="0" y="0" width="10" height="10"/><image x="1" y="1" width="5" height="5" xlink:href="images/p.png"/></pattern><pattern id="Q"><image x="0" y="0" width="800" height="600" xlink:href="images/q.png"/></pattern></defs>"##;
+        let body = format!(
+            r##"{defs}<rect fill="url(#P)" x="0" y="0" width="20" height="20"/><rect fill="url(#Q)" x="0" y="0" width="800" height="600"/>"##
+        );
+        let (pages, warnings) = nb(&body);
+        assert_eq!(pages[0].backdrop.as_deref(), Some("images/q.png"));
+        assert_eq!(
+            warnings,
+            vec!["page 1 : 1 fond à motif non lu (fond laissé vide)".to_string()]
+        );
+    }
+
+    /// OI9 (relecture) : un motif cité par mille `rect` n'est lu qu'une fois par page (coût linéaire) ; les autres
+    /// citations donnent l'avis, jamais un rectangle noir.
+    #[test]
+    fn notebook_pattern_is_read_once_per_page() {
+        let image = r##"<image x="5" y="5" width="10" height="10" xlink:href="images/a.png"/>"##;
+        let rects = r##"<rect fill="url(#P)" x="0" y="0" width="20" height="20"/>"##.repeat(1000);
+        let (pages, warnings) = nb(&format!(
+            r#"<defs><pattern id="P">{image}</pattern></defs>{rects}"#
+        ));
+        assert_eq!(pages[0].items.len(), 1, "{:?}", pages[0].items);
+        assert_eq!(
+            warnings,
+            vec!["page 1 : 999 fonds à motif non lus (fonds laissés vides)".to_string()]
+        );
+    }
+
     /// OG93 : une ligne SMART plus longue que `editwidth` (police de repli plus large) élargit la boîte au lieu d'être
     /// repliée ; centrée, la boîte garde son centre ; à droite, son bord droit.
     #[test]
@@ -3476,5 +4321,62 @@ mod tests {
         let (pages, _) = nb(&format!(r#"<g class="background">{rect}</g>"#));
         assert_eq!(pages[0].background, Some([0x12, 0x34, 0x56]));
         assert!(pages[0].items.is_empty());
+    }
+
+    fn ubz_page(body: &str) -> String {
+        format!(
+            r##"<svg xmlns="http://www.w3.org/2000/svg" xmlns:ub="http://uniboard.mnemis.com/document" viewBox="0 0 1920 1080">{body}</svg>"##
+        )
+    }
+
+    #[test]
+    fn ub_curtain_is_read_as_page_curtain() {
+        let (pages, warnings) = read(
+            &ubz_page(r#"<ub:curtain x="960" y="540" width="1920" height="540"/>"#),
+            Dialect::Ubz,
+            1,
+        );
+        assert_eq!(
+            pages[0].curtain,
+            Some([Some(270.0), Some(810.0), None, None])
+        );
+        assert!(
+            !warnings.iter().any(|w| w.contains("rideau")),
+            "{warnings:?}"
+        );
+    }
+
+    #[test]
+    fn ub_curtain_full_page_has_no_edge() {
+        let (pages, _) = read(
+            &ubz_page(r#"<ub:curtain x="960" y="540" width="1921" height="1081"/>"#),
+            Dialect::Ubz,
+            1,
+        );
+        assert_eq!(pages[0].curtain, Some([None, None, None, None]));
+    }
+
+    #[test]
+    fn ub_curtain_second_one_is_warned() {
+        let body = r#"<ub:curtain x="960" y="540" width="1920" height="540"/><ub:curtain x="100" y="100" width="50" height="50"/>"#;
+        let (pages, warnings) = read(&ubz_page(body), Dialect::Ubz, 1);
+        assert_eq!(
+            pages[0].curtain,
+            Some([Some(270.0), Some(810.0), None, None])
+        );
+        assert_eq!(warnings, vec!["page 1 : 1 rideau non lu".to_string()]);
+    }
+
+    #[test]
+    fn ub_curtain_turned_is_warned() {
+        let (pages, warnings) = read(
+            &ubz_page(
+                r#"<ub:curtain x="960" y="540" width="400" height="300" transform="rotate(10)"/>"#,
+            ),
+            Dialect::Ubz,
+            1,
+        );
+        assert_eq!(pages[0].curtain, None);
+        assert_eq!(warnings, vec!["page 1 : 1 rideau non lu".to_string()]);
     }
 }

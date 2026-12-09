@@ -4,32 +4,62 @@
  * invalidé par `Change`. Échelle exacte tampon / CSS : l'arrondi du tampon ne décale pas l'encre (lot 1, T6c). Lignes de
  * grille gardées par `GridLinesCache` (C9 éditeur, E3).
  */
+import type { TileLane, TileView } from "./pdf-tiles";
 import { PDF_PAGE_KIND } from "../../core/api";
 import { endArrowheadOf, opacityOf, roughnessOf, roundnessOf, startArrowheadOf, strokeKindOf, textAlignOf, type Arrowhead, type Look, type TextAlign } from "../../core/look";
-import type { BackdropView, Bounds, Change, ElementView, GridLines, ImageElement, Matrix, MediaData, Model3dData, ShapeData, StrokeStyle, TableData, TextData } from "../../core/api";
+import type { BackdropView, Bounds, Change, Gradient, ElementView, GridLines, ImageEffects, ImageElement, Matrix, MediaData, Model3dData, ShapeData, ShapeElement, StrokeStyle, TableData, TextData } from "../../core/api";
 import { cropOf, displaySize, isPlainGeometry, orientMatrix, screenScale } from "../../core/image-params";
-import { arrowWings, catmullRom, composeMatrix, flattenPath, isFillable, lineGeomOf, linePath, normalizeShape } from "../../core/shapes";
+import { arrowWings, applyMatrix, catmullRom, composeMatrix, flattenPath, invertMatrix, isFillable, lineGeomOf, linePath, normalizeShape } from "../../core/shapes";
+import { decodeGradient, gradientFrame } from "../../core/gradient";
 import { worldToScreen, type Camera } from "../camera";
 import { PAGE_BACKGROUND, PAGE_HEIGHT, PAGE_WIDTH, SURROUND_COLOR, pageFrame, visibleGridRect, visiblePageRect, type PageRect } from "../page";
-import { faceOf, layoutRich, lineShift, measureWith, richBoxHeight, shownSize, spacingOf, SUB_DROP, SUPER_RISE, textFont, type Measure, type RichLine } from "../text-layout";
+import { faceOf, layoutRich, lineShift, measureWith, richBoxHeight, shownSize, spacingOf, SUB_DROP, SUPER_RISE, TEXT_FONT_FAMILY, textFont, type Measure, type RichLine } from "../text-layout";
 import type { FaceKey } from "../../core/fonts";
-import { LABEL_SIZE, labelMatrix, labelPlacement } from "../../core/shape-label";
+import { isNote, labelMatrix, labelPlacement, labelSizeOf, type LabelBox } from "../../core/shape-label";
 import { plainSpans } from "../../core/rich-text";
 import { cellOf, cellTextFrame } from "../table-geom";
 import { HANDLE_PX, handlesOf } from "../tools/handles";
+import { FRAME_KIND, frameAt, isFrameView, slideFramesOfViews, type SlideFrame } from "../frames";
+import { imageShape, roundedRectPath, shadowBounds, tracePath, type ImageShape } from "./image-shape";
 import type { ImageSource } from "./image-cache";
 import type { MediaFrames } from "./media-frames";
 import type { ModelFrames } from "./model-frames";
+import type { WebHoles } from "./web-holes";
 import { GridLinesCache } from "./grid-cache";
 import { paintAxes } from "./axes-paint";
 import { MIN_DOT_PX, MIN_GRID_PX, paintGrid } from "./grid-paint";
+import { paintZone, ZoneLinesCache, type ZonePaintView } from "./zone-paint";
+import { isZone } from "../../grid-zone";
 import { axesOf } from "../repere";
-import { EMPTY_OVERLAY, type EditOverlay } from "./overlay";
+import { EMPTY_OVERLAY, isEmptyOverlay, type EditOverlay } from "./overlay";
 import { TRACE_RING_COLOR, paintTrace } from "./trace-paint";
 /** OG73 (D34) : rayon de l'anneau de la poignée d'origine (px d'écran) ; fond blanc voilé, violet voilé au glisser. */
 const ORIGIN_RING_PX = 12;
 const ORIGIN_FILL = "rgba(255, 255, 255, 0.6)";
 const ORIGIN_ACTIVE_FILL = "rgba(96, 68, 235, 0.25)";
+/** OG73 (D34) ; OH47 (#23) : anneau de `ORIGIN_RING_PX` px écran (cible de 48 px), plein pendant le glisser ; `cross` :
+ *  croix du centre de rotation, demi-longueur la moitié du rayon. `px` : un pixel d'écran en unités de scène. */
+function paintRingHandle(ctx: CanvasRenderingContext2D, x: number, y: number, active: boolean, cross: boolean, px: number): void {
+  ctx.save();
+  ctx.setLineDash([]);
+  ctx.beginPath();
+  ctx.arc(x, y, ORIGIN_RING_PX * px, 0, Math.PI * 2);
+  ctx.fillStyle = active ? ORIGIN_ACTIVE_FILL : ORIGIN_FILL;
+  ctx.fill();
+  ctx.strokeStyle = TRACE_RING_COLOR;
+  ctx.lineWidth = 2 * px;
+  ctx.stroke();
+  if (cross) {
+    const r = (ORIGIN_RING_PX / 2) * px;
+    ctx.beginPath();
+    ctx.moveTo(x - r, y);
+    ctx.lineTo(x + r, y);
+    ctx.moveTo(x, y - r);
+    ctx.lineTo(x, y + r);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
 import { copyBadgeBox, linkBadgeBox, paintCopyBadge, paintLinkBadge, paintMoveHandle, paintRotateHandle } from "./link-badge";
 import { moveHandlePoint, rotateHandlePoint } from "../tools/handles";
 import type { BackdropPainter, BackdropState, EraserPreview, GridPreview, ImagePreview, LiveLayer, LiveStrokeView, PageView, Renderer, SceneSource } from "./renderer";
@@ -64,6 +94,8 @@ export interface Canvas2DOptions {
   readonly media?: MediaFrames;
   /** C15 (X25) : image du rendu 3D partagé, par élément ; absent (export PDF, vignette) : instantané. */
   readonly models?: ModelFrames;
+  /** OI69 (T12, DA-8) : éléments web vivants au repos, montés sous les canvas ; leur boîte est percée. Absent (export, vignette) : la carte reste dessinée. */
+  readonly webHoles?: WebHoles;
   /** C14 (R7) : nom de l'asset d'un son, pour sa carte ; absent ou null : « Son ». */
   readonly assetName?: (asset: string) => string | null;
   /** C14 (R7) : rendu d'export : le badge « lecture » n'est pas dessiné. */
@@ -132,6 +164,14 @@ export const PEN_HALF_WIDTH = 2;
 /** OG73 : ensemble de cases coloriées (peint à part, sous la grille). */
 const isCellSet = (el: ElementView): boolean => el.kind === "fill" && el.fill.cells === true;
 
+/** OJ81 : ce qui, hors éléments, fixe les pixels d'une scène (page, fonds, grille, cadre, vue). */
+function sceneKey(page: PageView, camera: Camera): string {
+  return JSON.stringify([page.id, page.background ?? null, page.backdrop ?? null, page.grid ?? null, page.width ?? null, page.height ?? null, page.mode ?? null, camera.zoom, camera.tx, camera.ty]);
+}
+
+/** OJ81 : trait qu'on peut peindre seul au-dessus d'une scène : ni badge de lien ni badge de copie (peints après tous les éléments). */
+const appendableStroke = (el: ElementView | null): el is ElementView => el !== null && el.kind === "stroke" && el.look?.link === undefined && el.look?.dragCopy !== true;
+
 export const SELECTION_COLOR = "#1e3a8a";
 export const BAND_FILL = "rgba(30, 58, 138, 0.08)";
 export const HANDLE_FILL = "#ffffff";
@@ -151,6 +191,16 @@ function paintHandles(ctx: CanvasRenderingContext2D, frame: Bounds, px: number):
 /** Cadre d'une image pas encore décodée et d'un élément inconnu (U3, R16). */
 export const PLACEHOLDER_FILL = "#e5e7eb";
 export const PLACEHOLDER_STROKE = "#9ca3af";
+/** OI68 (D14, D15, G13) : habillage d'un cadre, jetons de `docs/design/charte.md` ; peint en px d'écran, jamais à l'export. */
+export const FRAME_EDGE = "#888888"; // --rf-gray-500
+export const FRAME_PICKED = "#6044EB"; // --rf-violet-600
+export const FRAME_MASK = "#F5F5F8"; // --rf-gray-50 : page voilée hors du cadre présenté (D25)
+export const FRAME_NAME_COLOR = "#6B7280"; // --rf-text-muted-aa
+export const FRAME_CLASH = "#E74C3C"; // --rf-danger
+/** Pile des autres textes du canevas (`textFont`) : Inter n'est pas chargée, seule elle retombait sur une police à empattements. */
+export const FRAME_NAME_FONT = `500 14px ${TEXT_FONT_FAMILY}`;
+/** Écart entre le nom et le bord haut du cadre, en px d'écran. */
+const FRAME_NAME_GAP = 6;
 export const UNKNOWN_LABEL = "élément non pris en charge";
 /** Voile hors du cadre de rognage (C5, I28). */
 export const CROP_VEIL = "rgba(15, 23, 42, 0.5)";
@@ -159,6 +209,16 @@ export const BACKDROP_PLACEHOLDER = "#f1f5f9";
 export const BACKDROP_UNREADABLE_LABEL = "page PDF illisible";
 
 /** Cadre gris de la boîte locale (0, 0)-(w, h), avec un libellé pour un élément inconnu. */
+const SHAPES = new WeakMap<ImageEffects, { readonly bw: number; readonly bh: number; readonly shape: ImageShape }>();
+/** `imageShape` mémoïsé par objet d'effets et boîte : rien d'alloué à chaque image dessinée. */
+function shapeOf(e: ImageEffects, bw: number, bh: number): ImageShape {
+  const hit = SHAPES.get(e);
+  if (hit !== undefined && hit.bw === bw && hit.bh === bh) return hit.shape;
+  const shape = imageShape(e, bw, bh);
+  SHAPES.set(e, { bw, bh, shape });
+  return shape;
+}
+
 function paintPlaceholder(ctx: CanvasRenderingContext2D, w: number, h: number, label: string | null): void {
   ctx.fillStyle = PLACEHOLDER_FILL;
   ctx.fillRect(0, 0, w, h);
@@ -398,11 +458,61 @@ export function paintShape(ctx: CanvasRenderingContext2D, s: ShapeData, style: S
     return;
   }
   traceShape(ctx, s, style.width, roundnessOf(look) === "round", look);
-  if (s.fill !== null && isFillable(s)) {
+  const g = s.gradient === undefined || s.fill === null || !isFillable(s) ? null : decodeGradient(s.gradient);
+  if (s.fill !== null && isFillable(s) && (g === null || !paintGradient(ctx, g, gradientFrame(s)))) {
     ctx.fillStyle = s.fill;
     ctx.fill();
   }
-  strokeWith(ctx, style, dash);
+  strokeWith(ctx, style, dash, g !== null && isImportedHairline(g, style) ? gradientStroke(ctx, g, gradientFrame(s)) ?? undefined : undefined);
+}
+
+/** OH68 : une forme à dégradé importée sans contour source porte un contour de la couleur de son premier arrêt (le cœur
+ *  refuse une largeur 0). Ce contour se fond dans le dégradé en étant tracé avec lui ; un contour réel, d'une autre
+ *  couleur, garde la sienne. Limite : un contour source de la couleur exacte du premier arrêt se fond aussi. */
+function isImportedHairline(g: Gradient, style: StrokeStyle): boolean {
+  const first = g.stops[0]?.color;
+  return first !== undefined && first.trim().toLowerCase() === style.color.trim().toLowerCase();
+}
+
+/** Le dégradé en repère local de la forme, pour le trait (le trait se pose hors du `transform` du remplissage, qui
+ *  déformerait la plume) : points et centres passés par boîte × m, rayons × √|det|. Exact au linéaire ; au radial sous
+ *  une boîte non uniforme, approché, sans conséquence sur un contour de largeur minimale. Nul si non peignable. */
+function gradientStroke(ctx: CanvasRenderingContext2D, g: Gradient, frame: Matrix): CanvasGradient | null {
+  if (invertMatrix(g.m) === null || invertMatrix(frame) === null) return null;
+  if (g.kind === "linear" && g.x0 === g.x1 && g.y0 === g.y1) return null;
+  const t = composeMatrix(frame, g.m);
+  const [x0, y0] = applyMatrix(t, g.x0, g.y0);
+  const [x1, y1] = applyMatrix(t, g.x1, g.y1);
+  const k = Math.sqrt(Math.abs(t[0] * t[3] - t[1] * t[2]));
+  return makeGradient(ctx, g, x0, y0, x1, y1, k);
+}
+
+/** Dégradé canvas de `g` pour les points donnés, rayons × `k`, arrêts posés. */
+function makeGradient(ctx: CanvasRenderingContext2D, g: Gradient, x0: number, y0: number, x1: number, y1: number, k: number): CanvasGradient {
+  const grad = g.kind === "linear" ? ctx.createLinearGradient(x0, y0, x1, y1) : ctx.createRadialGradient(x0, y0, g.r0 * k, x1, y1, g.r1 * k);
+  for (const st of g.stops) grad.addColorStop(st.offset, st.color);
+  return grad;
+}
+
+/** OH68 (D22) : remplit le chemin courant d'un dégradé (découpe, repère boîte × m, rectangle couvrant). Faux : rien
+ *  peint (matrice ou boîte non inversible, linéaire de longueur nulle), l'appelant remplit en `fill`. */
+export function paintGradient(ctx: CanvasRenderingContext2D, g: Gradient, frame: Matrix): boolean {
+  const im = invertMatrix(g.m);
+  if (im === null || invertMatrix(frame) === null) return false;
+  if (g.kind === "linear" && g.x0 === g.x1 && g.y0 === g.y1) return false;
+  const cs = ([[0, 0], [1, 0], [0, 1], [1, 1]] as const).map(([u, v]) => applyMatrix(im, u, v));
+  const xs = cs.map((c) => c[0]);
+  const ys = cs.map((c) => c[1]);
+  const t = composeMatrix(frame, g.m);
+  ctx.save();
+  ctx.clip();
+  ctx.transform(t[0], t[1], t[2], t[3], t[4], t[5]);
+  ctx.fillStyle = makeGradient(ctx, g, g.x0, g.y0, g.x1, g.y1, 1);
+  const x0 = Math.min(...xs);
+  const y0 = Math.min(...ys);
+  ctx.fillRect(x0, y0, Math.max(...xs) - x0, Math.max(...ys) - y0);
+  ctx.restore();
+  return true;
 }
 
 /** Opacité d'un aspect (0..100) appliquée au contexte ; 100 (neutre) : aucun appel. */
@@ -411,13 +521,24 @@ function applyOpacity(ctx: CanvasRenderingContext2D, look: Look | undefined): vo
   if (o < 100) ctx.globalAlpha *= Math.max(0, o) / 100;
 }
 
+/** Boîtes de texte d'un tableau déjà calculées (OJ39), par tableau lu : un même tableau lu rend les mêmes boîtes. */
+const textBoxes = new WeakMap<TableData, readonly CellTextBox[]>();
+function boxesOf(t: TableData): readonly CellTextBox[] {
+  let boxes = textBoxes.get(t);
+  if (boxes === undefined) {
+    boxes = cellTextBoxes(t);
+    textBoxes.set(t, boxes);
+  }
+  return boxes;
+}
+
 /** Texte des cases (B1, D15) : chaque boîte découpée à sa boîte intérieure, lignes posées au cadre aligné
  *  (`cellTextFrame`) et décalées par `lineShift` (dans `paintText`). Même peintre pour l'écran, l'image et le PDF. */
 export function paintCellTexts(ctx: CanvasRenderingContext2D, t: TableData, boxes: readonly CellTextBox[], lines: readonly (readonly RichLine[])[]): void {
   boxes.forEach((b, i) => {
     const ls = lines[i] ?? [];
     const at = cellOf(t, b);
-    const f = at === null ? { x: b.x, y: b.y, w: b.w, ha: "left" as const } : cellTextFrame(t, at, richBoxHeight(ls));
+    const f = at === null ? { x: b.x, y: b.y, w: b.w, ha: "left" as const } : cellTextFrame(t, at, richBoxHeight(ls), b);
     ctx.save();
     ctx.beginPath();
     ctx.rect(b.x, b.y, b.w, b.h);
@@ -473,12 +594,17 @@ export class Canvas2DRenderer implements Renderer {
   /** OG33 : lignes du texte de forme, par forme. */
   private readonly labelLines = new Map<string, { readonly key: string; readonly lines: readonly RichLine[] }>();
   private readonly textLines = new Map<string, { readonly key: string; readonly lines: readonly RichLine[] }>();
+  /** Tableaux glissés (fantômes), lus une fois par id jusqu'au prochain `Change`. */
+  private readonly ghostTables = new Map<string, ElementView>();
   /** Lignes du texte des cellules, par tableau (B1) : même cache et même invalidation que `textLines`. */
-  private readonly cellLines = new Map<string, { readonly key: string; readonly lines: readonly (readonly RichLine[])[] }>();
+  private readonly cellLines = new Map<string, { readonly head: string; readonly key: string; readonly boxes: readonly CellTextBox[]; readonly lines: readonly (readonly RichLine[])[] }>();
   /** Lignes de grille gardées (E3) : recalculées sur page, zoom, `resize`, sortie du rectangle gardé ou `Change`. */
   private readonly gridCache = new GridLinesCache((page, rect, minStep, minDotStep) => this.computeGrid(page, rect, minStep, minDotStep));
   /** Aperçu de l'éditeur de grille (DAE1) : sur sa page, sa grille remplace celle du document ; servi par le même cache. */
   private gridPreview: GridPreview | null = null;
+  /** OK25 (D7) : lignes des zones quadrillées, et vue de la peinture en cours (écran ou export) qu'elles lisent. */
+  private readonly zoneCache = new ZoneLinesCache((g, m, w, h, step, dot) => this.source.zoneLines?.(g, m, w, h, step, dot) ?? null);
+  private zoneView: ZonePaintView | null = null;
   /** Aperçu d'une image (C5, DAI4) : ses réglages et sa matrice remplacent ceux du document pour son élément. */
   private imagePreview: ImagePreview | null = null;
   /** Zoom du dernier `drawScene` : traits du cadre de rognage à 1 px écran. */
@@ -487,6 +613,7 @@ export class Canvas2DRenderer implements Renderer {
   private readonly images: ImageSource | null;
   private readonly media: MediaFrames | null;
   private readonly models: ModelFrames | null;
+  private readonly webHoles: WebHoles | null;
   private readonly assetName: ((asset: string) => string | null) | null;
   private readonly forExport: boolean;
   private readonly backdrop: BackdropPainter | null;
@@ -508,7 +635,16 @@ export class Canvas2DRenderer implements Renderer {
   private cssWidth = 0;
   private dpr = 1;
   private readonly transparent: boolean;
+  /** OI68 (DA2) : centres des boîtes des éléments, relus du document seulement quand sa version change. */
+  private centres: { version: number; byId: Map<string, readonly [number, number] | null> } | null = null;
   private readonly fonts: FontGate | null;
+  /**
+   * OJ81 : dernière scène peinte en entier, quand rien n'y est peint au-dessus des éléments (ni habillage, ni grille au-dessus,
+   * ni badge, ni cadre de diapositive) ; null sinon. Un trait écrit ensuite au-dessus s'y peint seul (`appendStrokes`).
+   */
+  private painted: { readonly key: string; readonly ids: Set<string> } | null = null;
+  /** OJ81 : ids écrits depuis la dernière scène (tous neufs tant que `painted` tient). */
+  private fresh = new Set<string>();
 
   constructor(
     private readonly scene: CanvasRenderingContext2D,
@@ -521,6 +657,7 @@ export class Canvas2DRenderer implements Renderer {
     this.images = opts.images ?? null;
     this.media = opts.media ?? null;
     this.models = opts.models ?? null;
+    this.webHoles = opts.forExport === true ? null : (opts.webHoles ?? null);
     this.assetName = opts.assetName ?? null;
     this.forExport = opts.forExport === true;
     this.backdrop = opts.backdrop ?? null;
@@ -543,6 +680,7 @@ export class Canvas2DRenderer implements Renderer {
     this.sx = width > 0 ? w / width : dpr;
     this.sy = height > 0 ? h / height : dpr;
     this.gridCache.clear();
+    this.painted = null;
   }
 
   colorAt(x: number, y: number): string | null {
@@ -556,6 +694,9 @@ export class Canvas2DRenderer implements Renderer {
   }
 
   drawScene(page: PageView, camera: Camera, hidden: ReadonlySet<string>, overlay: EditOverlay = EMPTY_OVERLAY): void {
+    if (this.appendStrokes(page, camera, hidden, overlay)) return;
+    // Scène en cours : tant qu'elle n'est pas finie, aucun trait ne s'y peint seul (une exception la laisserait à moitié peinte).
+    this.painted = null;
     const ctx = this.scene;
     this.images?.beginScene?.(); // `data-pixels` ne compte que les images de cette scène (I33)
     this.zoom = camera.zoom;
@@ -581,6 +722,7 @@ export class Canvas2DRenderer implements Renderer {
     }
     // Fond de page (U6, C12 PF14) : sous la grille et sous les éléments (G11).
     const state = page.backdrop ? this.paintBackdrop(ctx, page.backdrop, camera) : "";
+    this.zoneView = { camera, sx: this.sx, sy: this.sy, dpr: this.dpr, fill: this.background };
     this.onBackdrop?.(state);
     const grid = this.gridOf(page.id, camera);
     // OG73 (D13) : vues lues une fois ; les ensembles de cases se peignent d'abord, sous la grille, quel que soit leur rang.
@@ -596,8 +738,9 @@ export class Canvas2DRenderer implements Renderer {
     this.paintAxesOf(ctx, page, false, camera, this.sx, axesRect);
     const linked: string[] = [];
     const copyable: string[] = [];
+    const frames = slideFramesOfViews(views.map(([, el]) => el));
     for (const [id, el] of views) {
-      if (!isCellSet(el)) this.paintElement(ctx, this.withImagePreview(el), null);
+      if (!isCellSet(el)) this.paintClipped(ctx, this.withImagePreview(el), frames);
       if (el.look?.link !== undefined) linked.push(id);
       if (el.look?.dragCopy === true) copyable.push(id);
     }
@@ -609,7 +752,52 @@ export class Canvas2DRenderer implements Renderer {
     this.paintCopyBadges(ctx, [...new Set([...copyable, ...(overlay.copyBadges ?? [])])], camera);
     this.paintMoveHandle(ctx, overlay, camera);
     this.paintRotateHandle(ctx, overlay, camera);
+    this.paintFrameChrome(ctx, frames, overlay, camera);
+    this.paintFrameMask(ctx, overlay, camera);
     this.images?.endScene?.();
+    // OJ81 : rien n'est peint au-dessus des éléments → un trait écrit ensuite pourra s'y peindre seul.
+    const above = grid?.above === true || (page.grid ?? this.source.page?.(page.id)?.grid ?? null)?.above === true;
+    const bare = frames.length === 0 && linked.length === 0 && copyable.length === 0 && !above && hidden.size === 0;
+    const clean = !this.forExport && this.gridPreview === null && this.imagePreview === null && isEmptyOverlay(overlay);
+    this.painted = bare && clean ? { key: sceneKey(page, camera), ids: new Set(page.elementIds) } : null;
+    this.fresh.clear();
+  }
+
+  /**
+   * OJ81 : traits écrits depuis la dernière scène, peints seuls au-dessus d'elle, sans repeindre le reste (fond, fond PDF,
+   * images, tous les traits : jusqu'à 150 ms au relâché d'un trait sur un tableau chargé et zoomé). Mêmes opérations que la
+   * scène entière pour ces traits, qui y seraient peints en dernier. Faux (scène entière) dès que quoi que ce soit d'autre
+   * a pu changer : vue, page, fonds, grille, masqués, habillage, taille, aperçus, redessin demandé, autre écriture.
+   */
+  private appendStrokes(page: PageView, camera: Camera, hidden: ReadonlySet<string>, overlay: EditOverlay): boolean {
+    const last = this.painted;
+    const fresh = this.fresh;
+    if (last === null || fresh.size === 0 || hidden.size > 0) return false;
+    const ids = page.elementIds;
+    // Les ids de la scène (un Set garde l'ordre d'insertion), puis les neufs, en dernier.
+    if (ids.length !== last.ids.size + fresh.size) return false;
+    let i = 0;
+    for (const id of last.ids) if (ids[i++] !== id) return false;
+    if (!isEmptyOverlay(overlay) || sceneKey(page, camera) !== last.key) return false;
+    const views: ElementView[] = [];
+    for (; i < ids.length; i++) {
+      const id = ids[i] ?? "";
+      const el = fresh.has(id) ? this.source.element(id) : null;
+      if (!appendableStroke(el)) return false;
+      views.push(el);
+    }
+    this.setView(this.scene, camera);
+    for (const el of views) {
+      this.paintElement(this.scene, el, null);
+      last.ids.add(el.id);
+    }
+    fresh.clear();
+    return true;
+  }
+
+  /** OJ81 : la prochaine scène est peinte en entier (bitmap, tuile, image de média ou police arrivés hors du document). */
+  repaint(): void {
+    this.painted = null;
   }
 
   /** T18 (déc. 38) : badge des éléments liés, en px CSS au pixel de l'appareil, au-dessus du chrome ; jamais à l'export. */
@@ -683,7 +871,13 @@ export class Canvas2DRenderer implements Renderer {
 
   /** Placeholder sur `rect`, puis le bitmap d'un fond `image` ou le peintre d'un fond `pdf-page` (PF14) ; un autre genre
    *  (version plus récente) garde le placeholder seul. */
-  private paintBackdrop(ctx: CanvasRenderingContext2D, b: BackdropView, camera: Camera): BackdropState {
+  private paintBackdrop(
+    ctx: CanvasRenderingContext2D,
+    b: BackdropView,
+    camera: Camera,
+    view: TileView = { w: this.cssWidth, h: this.cssHeight, dpr: this.dpr },
+    lane: TileLane = "screen",
+  ): BackdropState {
     const r = b.rect;
     if (r === null) return "echec";
     const w = r.x1 - r.x0;
@@ -697,7 +891,7 @@ export class Canvas2DRenderer implements Renderer {
       return "pret";
     }
     if (b.kind !== PDF_PAGE_KIND) return "";
-    const s = this.backdrop?.paint(ctx, b, camera, { w: this.cssWidth, h: this.cssHeight, dpr: this.dpr }) ?? "echec";
+    const s = this.backdrop?.paint(ctx, b, camera, view, lane) ?? "echec";
     if (s === "echec") {
       ctx.save();
       ctx.font = textFont(32);
@@ -707,6 +901,24 @@ export class Canvas2DRenderer implements Renderer {
       ctx.restore();
     }
     return s;
+  }
+
+  /** OH13 (T10, loupe) : fond de page, fond (image ou PDF) et contenu pour `rect` à l'échelle `scale`, comme l'écran. */
+  paintView(ctx: CanvasRenderingContext2D, page: PageView, rect: Bounds, scale: number): void {
+    const camera: Camera = { zoom: scale, tx: -rect.x0 * scale, ty: -rect.y0 * scale };
+    ctx.save();
+    ctx.setTransform(scale, 0, 0, scale, camera.tx, camera.ty);
+    ctx.beginPath();
+    ctx.rect(rect.x0, rect.y0, rect.x1 - rect.x0, rect.y1 - rect.y0);
+    ctx.clip();
+    ctx.fillStyle = page.background ?? PAGE_BACKGROUND;
+    ctx.fillRect(rect.x0, rect.y0, rect.x1 - rect.x0, rect.y1 - rect.y0);
+    // F1 : `scale` compte déjà le dpr (px de la toile de la loupe par unité) : palier à dpr 1, vue = le seul disque, et le
+    // couloir de la loupe (sa repeinte n'annule pas les rendus de l'écran).
+    const view: TileView = { w: (rect.x1 - rect.x0) * scale, h: (rect.y1 - rect.y0) * scale, dpr: 1 };
+    if (page.backdrop) this.paintBackdrop(ctx, page.backdrop, camera, view, "loupe");
+    ctx.restore();
+    this.paintContent(ctx, page, rect, scale);
   }
 
   /**
@@ -722,6 +934,8 @@ export class Canvas2DRenderer implements Renderer {
     ctx.rect(rect.x0, rect.y0, rect.x1 - rect.x0, rect.y1 - rect.y0);
     ctx.clip();
     const grid = this.source.gridLines?.(page.id, rect, MIN_GRID_PX / scale, MIN_DOT_PX / scale) ?? null;
+    const outer = this.zoneView;
+    this.zoneView = { camera, sx: 1, sy: 1, dpr: 1, fill: page.background ?? PAGE_BACKGROUND };
     const views: ElementView[] = [];
     for (const id of page.elementIds) {
       const el = this.source.element(id);
@@ -730,14 +944,133 @@ export class Canvas2DRenderer implements Renderer {
     for (const el of views) if (isCellSet(el)) this.paintElement(ctx, el, null);
     if (grid && !grid.above) paintGrid(ctx, grid, camera, 1, 1, 1);
     this.paintAxesOf(ctx, page, false, camera, 1, rect);
-    for (const el of views) if (!isCellSet(el)) this.paintElement(ctx, el, null);
+    const frames = slideFramesOfViews(views);
+    try {
+      for (const el of views) if (!isCellSet(el)) this.paintClipped(ctx, el, frames);
+    } finally {
+      this.zoneView = outer;
+    }
     if (grid && grid.above) paintGrid(ctx, grid, camera, 1, 1, 1);
     this.paintAxesOf(ctx, page, true, camera, 1, rect);
     ctx.restore();
   }
 
+  /** OI68 (D14, DA2) : centre de la boîte d'un élément, gardé par version du document ; null sans `bounds` ou sans boîte. */
+  private centreOf(id: string): readonly [number, number] | null {
+    const bounds = this.source.bounds;
+    if (bounds === undefined) return null;
+    const version = this.source.version?.() ?? null;
+    if (version === null) {
+      const b = bounds.call(this.source, [id]);
+      return b === null ? null : [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2];
+    }
+    if (this.centres === null || this.centres.version !== version) this.centres = { version, byId: new Map() };
+    const hit = this.centres.byId.get(id);
+    if (hit !== undefined) return hit;
+    const b = bounds.call(this.source, [id]);
+    const c: readonly [number, number] | null = b === null ? null : [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2];
+    this.centres.byId.set(id, c);
+    return c;
+  }
+
+  /** OI68 (D14) : un élément dont le centre est dans un cadre est peint coupé au rectangle du cadre ; un cadre ne se
+   *  peint pas lui-même (habillage en dernière passe) ; sans cadre dans la page, rendu inchangé (G12). */
+  private paintClipped(ctx: CanvasRenderingContext2D, el: ElementView, frames: readonly SlideFrame[]): void {
+    if (frames.length === 0) return this.paintElement(ctx, el, null);
+    if (isFrameView(el)) return;
+    const c = this.centreOf(el.id);
+    const f = c === null ? null : frameAt(frames, c[0], c[1]);
+    if (f === null) return this.paintElement(ctx, el, null);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(f.rect.x0, f.rect.y0, f.rect.x1 - f.rect.x0, f.rect.y1 - f.rect.y0);
+    ctx.clip();
+    this.paintElement(ctx, el, null);
+    ctx.restore();
+  }
+
+  /** Trait de `lw` px d'écran net : centre posé sur la grille des pixels de l'appareil (impair : demi-pixel). */
+  private snapPx(v: number, lw: number): number {
+    const odd = Math.round(lw * this.dpr) % 2 === 1 ? 0.5 : 0;
+    return (Math.round(v * this.dpr - odd) + odd) / this.dpr;
+  }
+
+  /** OI68 (D14, D15, D36) : bord (1 px d'écran, 2 px choisi ou en refus) et nom de chaque cadre, en dernière passe, en px
+   *  d'écran, donc indépendants du zoom ; jamais à l'export ni pendant la présentation (`framesHidden`). */
+  private paintFrameChrome(ctx: CanvasRenderingContext2D, frames: readonly SlideFrame[], o: EditOverlay, camera: Camera): void {
+    if (this.forExport || o.framesHidden === true) return;
+    if (frames.length === 0 && (o.clash ?? null) === null) return;
+    const picked = new Set(o.picked ?? []);
+    const edge = (r: Bounds, color: string, lw: number): void => {
+      const [x0, y0] = worldToScreen(camera, r.x0, r.y0);
+      const [x1, y1] = worldToScreen(camera, r.x1, r.y1);
+      const a = this.snapPx(x0, lw);
+      const b = this.snapPx(y0, lw);
+      ctx.beginPath();
+      ctx.rect(a, b, this.snapPx(x1, lw) - a, this.snapPx(y1, lw) - b);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = lw;
+      ctx.setLineDash([]);
+      ctx.stroke();
+    };
+    ctx.save();
+    ctx.setTransform(this.sx, 0, 0, this.sy, 0, 0);
+    for (const f of frames) {
+      const isPicked = picked.has(f.id);
+      edge(f.rect, isPicked ? FRAME_PICKED : FRAME_EDGE, isPicked ? 2 : 1);
+      const [x, y] = worldToScreen(camera, f.rect.x0, f.rect.y0);
+      const width = (f.rect.x1 - f.rect.x0) * camera.zoom;
+      ctx.font = FRAME_NAME_FONT;
+      ctx.fillStyle = FRAME_NAME_COLOR;
+      ctx.textBaseline = "bottom";
+      const label = this.fitName(ctx, f.label, width);
+      if (label !== "") ctx.fillText(label, x, y - FRAME_NAME_GAP);
+    }
+    const clash = o.clash ?? null;
+    if (clash !== null) edge(clash, FRAME_CLASH, 2);
+    ctx.restore();
+  }
+
+  /** OI68 (T10, D25) : en présentation, voile `FRAME_MASK` sur tout ce qui est hors du cadre montré, en dernière passe
+   *  (quatre bandes autour du cadre, au pixel d'écran) ; jamais à l'export. */
+  private paintFrameMask(ctx: CanvasRenderingContext2D, o: EditOverlay, camera: Camera): void {
+    const m = o.frameMask ?? null;
+    if (this.forExport || o.framesHidden !== true || m === null) return;
+    const [x0, y0] = worldToScreen(camera, m.x0, m.y0);
+    const [x1, y1] = worldToScreen(camera, m.x1, m.y1);
+    const a = Math.round(x0 * this.dpr) / this.dpr;
+    const b = Math.round(y0 * this.dpr) / this.dpr;
+    const c = Math.round(x1 * this.dpr) / this.dpr;
+    const d = Math.round(y1 * this.dpr) / this.dpr;
+    const W = this.cssWidth;
+    const H = this.cssHeight;
+    ctx.save();
+    ctx.setTransform(this.sx, 0, 0, this.sy, 0, 0);
+    ctx.fillStyle = FRAME_MASK;
+    ctx.fillRect(0, 0, W, Math.max(0, b));
+    ctx.fillRect(0, d, W, Math.max(0, H - d));
+    ctx.fillRect(0, b, Math.max(0, a), Math.max(0, d - b));
+    ctx.fillRect(c, b, Math.max(0, W - c), Math.max(0, d - b));
+    ctx.restore();
+  }
+
+  /** Nom coupé par « … » pour tenir dans `width` px ; vide si rien ne tient. */
+  private fitName(ctx: CanvasRenderingContext2D, name: string, width: number): string {
+    if (ctx.measureText(name).width <= width) return name;
+    for (let n = name.length - 1; n > 0; n--) {
+      const t = `${name.slice(0, n).trimEnd()}…`;
+      if (ctx.measureText(t).width <= width) return t;
+    }
+    return "";
+  }
+
   /** Un élément dans son repère ; `pre` : matrice provisoire posée avant la sienne (fantôme, D38). */
   private paintElement(ctx: CanvasRenderingContext2D, el: ElementView, pre: Matrix | null, opts?: { readonly noLabel?: boolean }): void {
+    // OK25 (D7) : une zone quadrillée se peint par ses lignes, calées sur les pixels ; son image n'est que le repli.
+    if (isZone(el) && this.zoneView !== null) {
+      paintZone(ctx, el, pre, this.zoneView, this.zoneCache);
+      return;
+    }
     const path = el.kind === "stroke" || el.kind === "fill" ? this.pathOf(el.id, el.kind) : null;
     if ((el.kind === "stroke" || el.kind === "fill") && !path) return;
     ctx.save();
@@ -768,11 +1101,12 @@ export class Canvas2DRenderer implements Renderer {
       paintModel3d(ctx, el.model3d, this.models?.frame(el.id) ?? null, this.images, this.assetName?.(el.model3d.asset) ?? null);
     } else if (el.kind === "table") {
       paintTableGrid(ctx, el.table, this.images ?? null);
-      const boxes = cellTextBoxes(el.table);
+      const boxes = boxesOf(el.table);
       const lines = this.cellLinesOf(ctx, el.id, el.table, boxes);
       paintCellTexts(ctx, el.table, boxes, lines);
     } else if (el.kind === "unknown") {
-      paintPlaceholder(ctx, el.unknown.w, el.unknown.h, UNKNOWN_LABEL);
+      // OI68 (D15) : un cadre n'a pas de corps ; son bord et son nom se peignent en dernière passe.
+      if (el.unknown.sourceKind !== FRAME_KIND) paintPlaceholder(ctx, el.unknown.w, el.unknown.h, UNKNOWN_LABEL);
     }
     ctx.restore();
     // OG33 (choix 8) : texte de la forme, centré dans sa boîte ; C5 : hors du repère de la forme, posé sans son échelle
@@ -781,7 +1115,7 @@ export class Canvas2DRenderer implements Renderer {
     if (el.kind === "shape" && el.shape.label !== undefined && opts?.noLabel !== true) {
       const place = labelPlacement(el.shape, pre ? composeMatrix(pre, el.transform) : el.transform);
       if (place !== null) {
-        const lines = this.labelLinesOf(ctx, el.id, el.shape.label, place.box.w);
+        const lines = this.labelLinesOf(ctx, el, el.shape.label, place.box);
         const [a, b, c, d, e, f] = labelMatrix(place, richBoxHeight(lines));
         ctx.save();
         ctx.transform(a, b, c, d, e, f);
@@ -807,7 +1141,43 @@ export class Canvas2DRenderer implements Renderer {
     const p = this.imagePreview;
     const preview = p !== null && p.id === el.id;
     const [bw, bh] = displaySize(i);
+    if (this.webHoles?.live(el.id) === true) {
+      // OI69 (DA-8) : la page vivante est sous ce canvas ; sa boîte est percée, ce qui est dessiné au-dessus reste visible.
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = "destination-out";
+      ctx.fillStyle = "#000000";
+      ctx.fillRect(0, 0, bw, bh);
+      ctx.globalCompositeOperation = "source-over";
+      return;
+    }
     const bmp = (this.images?.bitmapOf?.(el, preview) ?? null) ?? this.images?.bitmap(i.asset) ?? null;
+    // OJ9 : coins, ombre et contour ; sans `effects` (ou avec des effets de pixels seuls) aucune opération de plus.
+    const shape = bmp !== null && i.effects !== undefined ? shapeOf(i.effects, bw, bh) : null;
+    if (shape !== null && shape.shadow.length > 0) {
+      // L'opacité de l'élément (« Cacher », OG73) s'applique aussi à l'ombre.
+      const base = ctx.globalAlpha;
+      ctx.save();
+      // L'ombre ne déborde que hors de la boîte : clip « evenodd » sur (grand rectangle + chemin de la boîte), sinon elle
+      // se verrait à travers les pixels transparents de l'image.
+      ctx.beginPath();
+      tracePath(ctx, shadowBounds(shape.shadow));
+      tracePath(ctx, shape.clip ?? roundedRectPath(0, 0, bw, bh, 0));
+      ctx.clip("evenodd");
+      ctx.fillStyle = "#000000";
+      for (const layer of shape.shadow) {
+        ctx.globalAlpha = base * layer.alpha;
+        ctx.beginPath();
+        tracePath(ctx, layer.path);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+    if (shape?.clip != null) {
+      ctx.save();
+      ctx.beginPath();
+      tracePath(ctx, shape.clip);
+      ctx.clip();
+    }
     if (bmp === null) {
       paintPlaceholder(ctx, bw, bh, null);
     } else if (isPlainGeometry(i)) {
@@ -823,6 +1193,16 @@ export class Canvas2DRenderer implements Renderer {
       ctx.rect(0, 0, cw, ch);
       ctx.clip();
       ctx.drawImage(bmp, -cx, -cy, i.w, i.h);
+      ctx.restore();
+    }
+    if (shape?.clip != null) ctx.restore();
+    if (shape?.outline != null) {
+      ctx.save();
+      ctx.beginPath();
+      tracePath(ctx, shape.outline.path);
+      ctx.strokeStyle = shape.outline.color;
+      ctx.lineWidth = shape.outline.width;
+      ctx.stroke();
       ctx.restore();
     }
     if (p !== null && preview && p.frame !== undefined) this.paintCropFrame(ctx, p.frame, bw, bh, p.matrix);
@@ -868,8 +1248,11 @@ export class Canvas2DRenderer implements Renderer {
       }
       ctx.restore();
     }
+    // OJ39 : un tableau lu une fois par glisser (la lecture du cœur rend ses milliers de cases) ; relu après un `Change`.
+    if (o.ghosts.length === 0) this.ghostTables.clear();
     for (const g of o.ghosts) {
-      const el = this.source.element(g.id);
+      const el = this.ghostTables.get(g.id) ?? this.source.element(g.id);
+      if (el?.kind === "table") this.ghostTables.set(g.id, el);
       if (el) this.paintElement(ctx, this.withImagePreview(el), g.matrix, g.noLabel ? { noLabel: true } : undefined);
     }
     for (const s of o.shapes) {
@@ -878,7 +1261,7 @@ export class Canvas2DRenderer implements Renderer {
       ctx.transform(1, 0, 0, 1, n.tx, n.ty);
       applyOpacity(ctx, s.look);
       const pts = s.points !== undefined && s.points.length > 0 ? s.points.map((v, i) => v - (i % 2 === 0 ? s.x0 : s.y0)) : undefined;
-      paintShape(ctx, { shape: s.shape, w: n.w, h: n.h, fill: s.fill, ...(pts ? { points: pts } : {}), ...(s.polygon ? { polygon: true as const } : {}) }, s.style, s.look, s.seed);
+      paintShape(ctx, { shape: s.shape, w: n.w, h: n.h, fill: s.fill, ...(pts ? { points: pts } : {}), ...(s.polygon ? { polygon: true as const } : {}), ...(s.gradient ? { gradient: s.gradient } : {}) }, s.style, s.look, s.seed);
       ctx.restore();
     }
   }
@@ -985,20 +1368,8 @@ export class Canvas2DRenderer implements Renderer {
       ctx.stroke();
       ctx.restore();
     }
-    if (o.origin) {
-      // OG73 (D34) : poignée d'origine du Repère, anneau de 24 px écran (cible de 48 px) ; pleine pendant le glisser.
-      const { x, y, active } = o.origin;
-      ctx.save();
-      ctx.setLineDash([]);
-      ctx.beginPath();
-      ctx.arc(x, y, ORIGIN_RING_PX * px, 0, Math.PI * 2);
-      ctx.fillStyle = active ? ORIGIN_ACTIVE_FILL : ORIGIN_FILL;
-      ctx.fill();
-      ctx.strokeStyle = TRACE_RING_COLOR;
-      ctx.lineWidth = 2 * px;
-      ctx.stroke();
-      ctx.restore();
-    }
+    if (o.origin) paintRingHandle(ctx, o.origin.x, o.origin.y, o.origin.active, false, px);
+    if (o.center) paintRingHandle(ctx, o.center.x, o.center.y, o.center.active, true, px);
   }
 
   /** OG12 : surlignage de la cible d'accroche (contour à 2 px écran, quatre ancres de 8 px), poignées de points
@@ -1094,6 +1465,9 @@ export class Canvas2DRenderer implements Renderer {
   }
 
   invalidate(change: Change): void {
+    // OJ81 : seuls des éléments neufs gardent possible la peinture d'un trait seul (`appendStrokes`).
+    if (change.full || change.removed.length > 0 || change.ids.length === 0 || change.ids.some((id) => this.painted?.ids.has(id) === true)) this.painted = null;
+    for (const id of change.ids) this.fresh.add(id);
     if (change.removed.length > 0) this.images?.forget?.(change.removed);
     this.gridCache.invalidate(change);
     if (change.full) {
@@ -1102,6 +1476,7 @@ export class Canvas2DRenderer implements Renderer {
       this.textLines.clear();
       this.labelLines.clear();
       this.cellLines.clear();
+      this.ghostTables.clear();
       return;
     }
     for (const id of [...change.ids, ...change.removed]) {
@@ -1110,16 +1485,19 @@ export class Canvas2DRenderer implements Renderer {
       this.textLines.delete(id);
       this.labelLines.delete(id);
       this.cellLines.delete(id);
+      this.ghostTables.delete(id);
     }
   }
 
   setGridPreview(p: GridPreview | null): void {
     this.gridPreview = p;
+    this.painted = null;
     this.gridCache.clear();
   }
 
   setImagePreview(p: ImagePreview | null): void {
     this.imagePreview = p;
+    this.painted = null;
   }
 
   /** Lignes que le cache demande : celles de l'aperçu sur sa page (DAE1), sinon celles du document. */
@@ -1159,24 +1537,30 @@ export class Canvas2DRenderer implements Renderer {
   }
 
   /** OG33 : lignes du texte d'une forme, mises en cache par forme (clé : largeur et texte). */
-  private labelLinesOf(ctx: CanvasRenderingContext2D, id: string, label: string, w: number): readonly RichLine[] {
-    const key = `${this.fontEpoch()}|${w}|${label}`;
-    const cached = this.labelLines.get(id);
+  private labelLinesOf(ctx: CanvasRenderingContext2D, el: ShapeElement, label: string, box: LabelBox): readonly RichLine[] {
+    // OH16 : la taille d'une note dépend de la hauteur de la boîte et de la teinte : pour une note seulement, `cy` entre dans la clé.
+    const note = isNote(el);
+    const key = `${this.fontEpoch()}|${box.w}|${note ? box.cy : ""}|${note}|${label}`;
+    const cached = this.labelLines.get(el.id);
     if (cached && cached.key === key) return cached.lines;
-    const lines = layoutRich(plainSpans(label), { size: LABEL_SIZE }, w, this.measureOf(ctx));
-    this.labelLines.set(id, { key, lines });
+    const measure = this.measureOf(ctx);
+    const lines = layoutRich(plainSpans(label), { size: labelSizeOf(el, label, box, measure) }, box.w, measure);
+    this.labelLines.set(el.id, { key, lines });
     return lines;
   }
 
   /** Lignes de chaque cellule au texte non vide (B1) : `layoutRich` des segments de la cellule (C7b, R17) ; la clé suit
    *  la largeur de chaque boîte, donc la largeur réunie d'une zone fusionnée (C10b). */
   private cellLinesOf(ctx: CanvasRenderingContext2D, id: string, t: TableData, boxes: readonly CellTextBox[]): readonly (readonly RichLine[])[] {
-    const key = `${this.fontEpoch()}|${t.size}|${JSON.stringify(boxes.map((b) => [b.w, b.spans]))}`;
+    const head = `${this.fontEpoch()}|${t.size}|`;
     const cached = this.cellLines.get(id);
+    // OJ39 : les mêmes boîtes (même tableau lu) à la même police et à la même taille : rien n'a pu changer, pas de clé à bâtir.
+    if (cached && cached.boxes === boxes && cached.head === head) return cached.lines;
+    const key = head + JSON.stringify(boxes.map((b) => [b.w, b.spans]));
     if (cached && cached.key === key) return cached.lines;
     const measure = this.measureOf(ctx);
     const lines = boxes.map((b) => layoutRich(b.spans, { size: t.size }, b.w, measure));
-    this.cellLines.set(id, { key, lines });
+    this.cellLines.set(id, { head, key, boxes, lines });
     return lines;
   }
 
@@ -1259,7 +1643,7 @@ export function createCanvas2DRenderer(
   source: SceneSource,
   opts: Canvas2DOptions = {},
 ): Canvas2DRenderer {
-  const sceneCtx = scene.getContext("2d", { alpha: opts.transparent === true });
+  const sceneCtx = scene.getContext("2d", { alpha: opts.transparent === true || opts.webHoles !== undefined });
   const liveCtx = live.getContext("2d", { desynchronized: true });
   if (!sceneCtx || !liveCtx) throw new Error("canvas 2D indisponible");
   return new Canvas2DRenderer(sceneCtx, liveCtx, source, opts);

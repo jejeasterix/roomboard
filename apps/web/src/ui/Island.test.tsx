@@ -3,9 +3,9 @@ import { cleanup, fireEvent, render } from "@solidjs/testing-library";
 import { createSignal, type Accessor } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { IslandState } from "../device-settings";
-import type { Toolbar as Bar } from "../toolbar";
-import { ISLANDS_RESIZED } from "../app/island-watch";
-import { COLLAPSE_LABEL, EXPAND_LABEL, GRIP_LABEL, Island, IslandLayer, type IslandStore } from "./Island";
+import type { ToolItem, Toolbar as Bar } from "../toolbar";
+import { ISLANDS_RESIZED, ISLAND_REMEASURE } from "../app/island-watch";
+import { COLLAPSE_LABEL, EXPAND_LABEL, GRIP_LABEL, Island, IslandLayer, gripLabel, type IslandStore } from "./Island";
 import type { Anchor, Box, Corners, Lane } from "./island-place";
 
 afterEach(() => {
@@ -175,7 +175,7 @@ describe("Island (design-l2 L2-7 à L2-16)", () => {
     const kids = [...island().children];
     expect(kids[0]!.hasAttribute("data-island-grip")).toBe(true);
     expect(kids.at(-1)!.hasAttribute("data-island-collapse")).toBe(true);
-    expect(grip().getAttribute("aria-label")).toBe(GRIP_LABEL);
+    expect(grip().getAttribute("aria-label")).toBe(gripLabel("side-start")); // OI61 D9 bis : côté, « remettre à sa place »
     expect(collapse().getAttribute("aria-label")).toBe(COLLAPSE_LABEL);
     expect([island().getAttribute("data-island"), island().getAttribute("data-anchor")]).toEqual(["pages", "side-start"]);
     expect(pos(island())).toEqual(["16px", "80px"]);
@@ -416,9 +416,9 @@ describe("IslandLayer (design-l2 L2-5, L2-14)", () => {
     }
   });
 
-  it("design-l2 L2-8 (personnalisation-1a) : seules les barres de rôle tools et pages portent poignée et Replier", () => {
+  it("design-l2 L2-8 (personnalisation-1a) : seules les barres de rôle tools et pages portent Replier ; OI61 D1 : chaque barre porte une poignée", () => {
     const { container } = layer(ALL);
-    expect(container.querySelectorAll("[data-island-grip]")).toHaveLength(2);
+    expect(container.querySelectorAll("[data-island-grip]")).toHaveLength(6);
     expect(container.querySelector('[data-island="outils"] [data-island-grip]')).not.toBeNull();
     expect(container.querySelector('[data-island="pages"] [data-island-grip]')).not.toBeNull();
     expect(container.querySelectorAll("[data-island-collapse]")).toHaveLength(2);
@@ -548,5 +548,421 @@ describe("design-l2 T11 : correctifs de fin", () => {
     expect(raf).toHaveBeenCalled();
     unmount();
     expect(caf).toHaveBeenCalledWith(4242);
+  });
+});
+
+describe("OI61 : toutes les barres mobiles (T2)", () => {
+  const rect = (width: number, height: number): DOMRect =>
+    ({ x: 0, y: 0, left: 0, top: 0, width, height, right: width, bottom: height, toJSON: () => ({}) }) as DOMRect;
+  /** Case 1280 × 900 ; largeurs naturelles des îlots nommés, bridées par leur `max-inline-size`. */
+  function sized(widths: Readonly<Record<string, number>> = {}): void {
+    const real = Element.prototype.getBoundingClientRect;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      if (this.classList.contains("rb-islands")) return rect(1280, 900);
+      const id = this.getAttribute("data-island");
+      if (id !== null && Object.hasOwn(widths, id) && this instanceof HTMLElement) {
+        const m = this.style.getPropertyValue("max-inline-size");
+        const w = widths[id]!;
+        return rect(m === "" || m === "none" ? w : Math.min(w, Number.parseInt(m, 10)), 200);
+      }
+      return real.call(this);
+    });
+  }
+  const item = (id: string, icon: string, hidden = false): ToolItem => ({ id, kind: "action", icon, ...(hidden ? { hidden } : {}) }) as ToolItem;
+  const withItems = (b: Bar, ...items: ToolItem[]): Bar => ({ ...b, groups: [{ id: "g", items, rest: {} }] });
+  /** Profil par défaut : menu (1 bouton), outils, Pages, panneaux (2 boutons), historique (4 boutons). */
+  const DEFAULT: readonly Bar[] = [
+    withItems(bar("menu", "menu"), item("menu", "menu")),
+    withItems(bar("outils", "tools"), item("select", "check"), item("pen", "pen-line"), item("eraser", "link")),
+    bar("pages", "pages"),
+    withItems(bar("panneaux", "panels"), item("profiles", "menu"), item("settings", "link")),
+    withItems(bar("historique", "history"), item("undo", "check"), item("redo", "link"), item("a", "menu"), item("b", "pen-line")),
+  ];
+  function layer(o: { bars?: readonly Bar[]; saved?: Record<string, IslandState>; sheetOpen?: boolean } = {}) {
+    const saved: Record<string, IslandState> = { ...(o.saved ?? {}) };
+    const s = { island: vi.fn((_p: string, id: string) => saved[id] ?? { at: null, collapsed: null }), setIsland: vi.fn(() => true) } satisfies IslandStore;
+    const [epoch, setEpoch] = createSignal(0);
+    const r = render(() => (
+      <IslandLayer
+        bars={() => o.bars ?? DEFAULT}
+        render={(b) => <div data-toolbar={b.id} />}
+        head={<div data-tabs />}
+        status={<p id="etat" role="status" />}
+        profileId={() => "defaut"}
+        store={s}
+        size={() => "m"}
+        sheetOpen={() => o.sheetOpen ?? false}
+        epoch={epoch}
+      />
+    ));
+    const at = (id: string): HTMLElement => r.container.querySelector<HTMLElement>(`[data-island="${id}"]`)!;
+    const grip = (id: string): HTMLButtonElement => {
+      const g = at(id).querySelector<HTMLButtonElement>("[data-island-grip]")!;
+      g.setPointerCapture = vi.fn();
+      g.releasePointerCapture = vi.fn();
+      return g;
+    };
+    const icon = (el: Element | null): string | null | undefined => el?.querySelector("svg")?.getAttribute("data-icon");
+    return { ...r, s, saved, setEpoch, at, grip, icon };
+  }
+
+  it("chaque barre du profil par défaut a une poignée", () => {
+    sized();
+    const { container, grip } = layer();
+    expect(container.querySelectorAll("[data-island-grip]")).toHaveLength(5);
+    for (const id of ["outils", "pages", "menu", "panneaux", "historique"]) expect(grip(id), id).not.toBeNull();
+  });
+
+  it("menu à nombreuses lignes : pas de chevron (D14, essai navigateur OI61)", () => {
+    sized();
+    const rows = withItems(bar("menu", "menu"), item("file-new", "file-new"), item("file-open", "file-open"), item("file-save", "file-save"), item("help", "help"));
+    const { at } = layer({ bars: [rows] });
+    expect(at("menu").querySelector("[data-island-grip]")).not.toBeNull();
+    expect(at("menu").querySelector("[data-island-collapse]")).toBeNull();
+  });
+
+  it("chevron : historique oui, menu et panneaux non", () => {
+    sized();
+    const { at, icon } = layer();
+    expect(at("historique").querySelector("[data-island-collapse]")).not.toBeNull();
+    expect(icon(at("historique").querySelector("[data-island-collapse]"))).toBe("collapse");
+    expect(at("historique").querySelector("[data-island-collapse]")).toBe(at("historique").lastElementChild);
+    expect(at("menu").querySelector("[data-island-collapse]")).toBeNull();
+    expect(at("panneaux").querySelector("[data-island-collapse]")).toBeNull();
+  });
+
+  it("réouverture montre l'icône de l'outil actif", () => {
+    const tools = withItems(bar("outils", "tools"), item("select", "check", true), item("pen", "pen-line"), item("eraser", "link"));
+    const [active, setActive] = createSignal<string | null>("eraser");
+    const r = render(() => (
+      <Island bar={tools} anchor="top-center" movable profileId="defaut" store={store()} area={() => MID} corners={() => TOP} sheet={() => null} active={active}>
+        {() => <div data-toolbar="outils" />}
+      </Island>
+    ));
+    const collapse = (): HTMLButtonElement => r.container.querySelector<HTMLButtonElement>("[data-island-collapse]")!;
+    fireEvent.click(collapse());
+    expect(collapse().getAttribute("aria-label")).toBe(EXPAND_LABEL);
+    expect(collapse().querySelector("svg")?.getAttribute("data-icon")).toBe("link");
+    // Outil actif hors de la barre : premier élément visible (le premier est caché).
+    setActive("ailleurs");
+    expect(collapse().querySelector("svg")?.getAttribute("data-icon")).toBe("pen-line");
+  });
+
+  it("D16 (discrimine, au niveau du calque) : deux îlots centrés non déplacés en haut : le second passe sous le premier", () => {
+    sized({ outils: 300, historique: 200 });
+    // « Annuler et vue » passée « En haut » : bande convertie en îlot `top-center`, sur la voie de l'îlot d'outils.
+    const top = { ...DEFAULT[4]!, dock: "top" } as Bar;
+    const { at } = layer({ bars: [DEFAULT[1]!, top] });
+    expect(at("historique").getAttribute("data-anchor")).toBe("top-center");
+    expect(at("outils").style.top).toBe("16px");
+    // Outils : 200 px de haut (mesure factice) ; l'historique passe dessous, avec l'écart de 8.
+    expect(at("historique").style.top).toBe(`${16 + 200 + 8}px`);
+  });
+
+  it("D16 (discrimine, au niveau du calque) : deux îlots centrés non déplacés en bas : le second passe au-dessus du premier", () => {
+    sized({ outils: 300, historique: 200 });
+    const tools = { ...DEFAULT[1]!, anchor: "bottom-center" } as Bar;
+    const bottom = { ...DEFAULT[4]!, dock: "bottom" } as Bar;
+    const { at } = layer({ bars: [tools, bottom] });
+    expect(at("historique").getAttribute("data-anchor")).toBe("bottom-center");
+    expect(at("outils").style.top).toBe(`${900 - 16 - 200}px`);
+    expect(at("historique").style.top).toBe(`${900 - 16 - 200 - 8 - 200}px`);
+  });
+
+  it("D16 : un îlot centré déplacé ne pousse plus le suivant dans la voie suivante", () => {
+    sized({ outils: 300, historique: 200 });
+    const top = { ...DEFAULT[4]!, dock: "top" } as Bar;
+    const { at } = layer({ bars: [DEFAULT[1]!, top], saved: { outils: { at: { x: 490, y: 400 }, collapsed: null } } });
+    expect(at("outils").style.top).toBe("400px");
+    expect(at("historique").style.top).toBe("16px");
+  });
+
+  it("bande left rangée en side-start", () => {
+    sized({ outils: 60, pages: 240 });
+    // Ordre du profil : Pages d'abord ; la bande convertie passe pourtant au bord (D16).
+    const left = { ...withItems(bar("outils", "tools"), item("select", "check"), item("pen", "pen-line"), item("eraser", "link")), dock: "left" } as Bar;
+    const { at, icon } = layer({ bars: [bar("pages", "pages"), left] });
+    expect(at("outils").getAttribute("data-anchor")).toBe("side-start");
+    expect(at("outils").getAttribute("data-orient")).toBe("v");
+    expect(icon(at("outils").querySelector("[data-island-grip]"))).toBe("grip-horizontal");
+    expect(icon(at("outils").querySelector("[data-island-collapse]"))).toBe("chevron-left");
+    expect(at("pages").hasAttribute("data-orient")).toBe(false);
+  });
+
+  it("deux îlots side-start côte à côte", () => {
+    sized({ outils: 60, pages: 240 });
+    const left = { ...withItems(bar("outils", "tools"), item("select", "check"), item("pen", "pen-line"), item("eraser", "link")), dock: "left" } as Bar;
+    const { at } = layer({ bars: [bar("pages", "pages"), left] });
+    expect(at("outils").style.left).toBe("16px");
+    expect(at("pages").style.left).toBe(`${16 + 60 + 8}px`);
+  });
+
+  it("îlot de coin déplacé sort du flux", () => {
+    sized();
+    const { at, grip, s } = layer({ saved: { historique: { at: { x: 300, y: 400 }, collapsed: null } } });
+    // Posé en px de la case moins l'origine de son groupe (bottom-start : {16, 900 − 16 − 0}).
+    expect(at("historique").getAttribute("data-moved")).toBe("1");
+    expect([at("historique").style.left, at("historique").style.top]).toEqual(["284px", `${400 - 884}px`]);
+    expect(at("historique").parentElement?.getAttribute("data-corner")).toBe("bottom-start");
+    // Menu non déplacé : dans son groupe, sans position en ligne ; pendant le glisser, même nœud, hors du flux.
+    const menu = at("menu");
+    expect(menu.hasAttribute("data-moved")).toBe(false);
+    expect(menu.style.left).toBe("");
+    const g = grip("menu");
+    g.dispatchEvent(new PointerEvent("pointerdown", { clientX: 100, clientY: 100, pointerId: 1, bubbles: true, button: 0 }));
+    g.dispatchEvent(new PointerEvent("pointermove", { clientX: 300, clientY: 300, pointerId: 1, bubbles: true, button: 0 }));
+    expect(at("menu")).toBe(menu);
+    expect(menu.getAttribute("data-moved")).toBe("1");
+    expect([menu.style.left, menu.style.top]).toEqual(["200px", "200px"]);
+    expect(menu.parentElement?.classList.contains("rb-corner-menu")).toBe(true);
+    g.dispatchEvent(new PointerEvent("pointerup", { clientX: 300, clientY: 300, pointerId: 1, bubbles: true, button: 0 }));
+    expect(s.setIsland).toHaveBeenLastCalledWith("defaut", "menu", { at: { x: 216, y: 216 }, collapsed: null });
+  });
+
+  it("dernier touché passe devant", () => {
+    sized();
+    const { container, at, grip } = layer();
+    const h = grip("historique");
+    h.dispatchEvent(new PointerEvent("pointerdown", { clientX: 10, clientY: 10, pointerId: 1, bubbles: true, button: 0 }));
+    h.dispatchEvent(new PointerEvent("pointerup", { clientX: 10, clientY: 10, pointerId: 1, bubbles: true, button: 0 }));
+    expect(at("historique").getAttribute("data-front")).toBe("1");
+    fireEvent.keyDown(grip("outils"), { key: "ArrowRight" });
+    expect(at("outils").getAttribute("data-front")).toBe("1");
+    expect(container.querySelectorAll("[data-front]")).toHaveLength(1);
+  });
+
+  it("epoch recrée les îlots", () => {
+    sized();
+    const { at, saved, setEpoch } = layer({ saved: { outils: { at: { x: 40, y: 200 }, collapsed: null } } });
+    expect([at("outils").style.left, at("outils").style.top]).toEqual(["40px", "200px"]);
+    delete saved["outils"];
+    setEpoch(1);
+    expect(at("outils").style.top).toBe("16px");
+    expect(at("outils").style.left).not.toBe("40px");
+  });
+
+  it("panneau des profils ouvert : outils figés, historique mobile", () => {
+    sized();
+    const { grip, s } = layer({ sheetOpen: true });
+    fireEvent.keyDown(grip("outils"), { key: "ArrowRight" });
+    const t = grip("outils");
+    t.dispatchEvent(new PointerEvent("pointerdown", { clientX: 100, clientY: 100, pointerId: 1, bubbles: true, button: 0 }));
+    t.dispatchEvent(new PointerEvent("pointermove", { clientX: 300, clientY: 300, pointerId: 1, bubbles: true, button: 0 }));
+    t.dispatchEvent(new PointerEvent("pointerup", { clientX: 300, clientY: 300, pointerId: 1, bubbles: true, button: 0 }));
+    expect(s.setIsland).not.toHaveBeenCalledWith("defaut", "outils", expect.anything());
+    fireEvent.keyDown(grip("historique"), { key: "ArrowRight" });
+    expect(s.setIsland).toHaveBeenCalledWith("defaut", "historique", expect.objectContaining({ at: { x: 32, y: 884 } }));
+  });
+
+  it("libellé de poignée : coin dit remettre à sa place", () => {
+    const corner = "Déplacer la barre (flèches ; Maj : grand pas ; Début : remettre à sa place)";
+    expect(gripLabel("top-center")).toBe(GRIP_LABEL);
+    expect(gripLabel("bottom-center")).toBe(GRIP_LABEL);
+    expect(gripLabel("top-end")).toBe(corner);
+    expect(gripLabel("side-start")).toBe(corner);
+    expect(gripLabel("options")).toBe("Déplacer les options (flèches ; Maj : grand pas ; Début : remettre à sa place)");
+    sized();
+    const { grip } = layer();
+    expect(grip("historique").getAttribute("aria-label")).toBe(corner);
+    expect(grip("outils").getAttribute("aria-label")).toBe(GRIP_LABEL);
+  });
+
+  it("glisser près du bord gauche : aimanté à 16 (geste partagé, island-motion)", () => {
+    const { island, grip, s } = setup({ saved: { at: { x: 40, y: 200 }, collapsed: null } });
+    const g = grip();
+    g.dispatchEvent(ptr("pointerdown", 100, 100));
+    g.dispatchEvent(ptr("pointermove", 80, 100));
+    expect(pos(island())).toEqual(["16px", "200px"]);
+    expect(island().getAttribute("data-moved")).toBe("1");
+    g.dispatchEvent(ptr("pointerup", 80, 100));
+    // Aimanté au seul bord gauche : la barre de boutons devient verticale (D12), orientation écrite avec la position.
+    expect(s.setIsland).toHaveBeenLastCalledWith("defaut", "outils", { at: { x: 16, y: 200 }, collapsed: null, orient: "v" });
+    expect(island().getAttribute("data-orient")).toBe("v");
+  });
+  it("barre rangée à la verticale hors voie latérale : hauteur bornée à la case sous elle (essai navigateur OI61)", () => {
+    // Sans borne en px, `calc(100% - 32px)` du CSS tombe sur une case sans hauteur et la barre s'écrase à 8 px.
+    const { island } = setup({ saved: { at: { x: 16, y: 200 }, collapsed: null, orient: "v" } });
+    expect(island().getAttribute("data-orient")).toBe("v");
+    expect(island().style.getPropertyValue("max-block-size")).toBe(`${MID.h - 16 - 200}px`);
+  });
+});
+
+describe("OI61 : essai navigateur, hauteur réelle et Espace", () => {
+  const rect = (w: number, h: number): DOMRect => ({ x: 0, y: 0, left: 0, top: 0, width: w, height: h, right: w, bottom: h, toJSON: () => ({}) }) as DOMRect;
+  /** Barre de boutons de `w` × 56 : bridée par son `max-inline-size` sous `w`, elle passe sur deux rangées (108 px),
+   *  comme dans le navigateur ; mesurée `max-inline-size` levée, elle rend sa taille naturelle sur une rangée. */
+  const wrapping = (el: HTMLElement, w: number): DOMRect => {
+    const m = el.style.getPropertyValue("max-inline-size");
+    const max = m === "" || m === "none" ? Infinity : Number.parseInt(m, 10);
+    return max < w ? rect(max, 108) : rect(w, 56);
+  };
+
+  /** Image suivante : la remesure (hauteur montrée) se fait à l'image, comme dans le navigateur. */
+  const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => r()));
+
+  it("D11 × D12 bis (discrimine) : 800 × 600, îlot déplacé passé sur deux rangées : borné avec sa hauteur réelle, bas dans la case", async () => {
+    const real = Element.prototype.getBoundingClientRect;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      if (this instanceof HTMLElement && this.classList.contains("rb-island")) return wrapping(this, 1000);
+      return real.call(this);
+    });
+    const { island, setArea, s } = setup({ saved: { at: { x: 264, y: 728 }, collapsed: null } });
+    setArea({ w: 800, h: 600 });
+    await frame();
+    await frame();
+    // Largeur bornée à 800 − 32 = 768 : deux rangées, 108 px ; le bas reste dans la case (600), pas à 544 + 108 = 652.
+    expect(island().style.getPropertyValue("max-inline-size")).toBe("768px");
+    expect(pos(island())).toEqual(["32px", `${600 - 108}px`]);
+    expect(s.setIsland).not.toHaveBeenCalled();
+  });
+
+  it("D16 (discrimine) : 820 × 1180, outils sur deux rangées dans la voie suivante : Pages se pose sous leur hauteur réelle, sans recouvrir leur poignée", async () => {
+    const real = Element.prototype.getBoundingClientRect;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      if (this.classList.contains("rb-islands")) return rect(820, 1180);
+      if (this.classList.contains("rb-corner-menu")) return rect(56, 56);
+      if (this.matches('.rb-corner[data-corner="top-start"]')) return rect(56 + 8 + 144, 56);
+      if (this.matches('.rb-corner[data-corner="top-end"]')) return rect(108, 56);
+      if (this.matches('.rb-island[data-island="outils"]')) return wrapping(this as HTMLElement, 940);
+      if (this.matches('.rb-island[data-island="pages"]')) return rect(260, 600);
+      return real.call(this);
+    });
+    const onTopFree = vi.fn();
+    const bars = [bar("menu", "menu"), bar("outils", "tools"), bar("panneaux", "panels"), bar("pages", "pages")];
+    const { container } = render(() => (
+      <IslandLayer bars={() => bars} render={(b) => <div data-toolbar={b.id} />} head={<div data-tabs />} status={<p id="etat" role="status" />} profileId={() => "defaut"} size={() => "m"} sheetOpen={() => false} onTopFree={onTopFree} />
+    ));
+    await Promise.resolve();
+    await frame();
+    await frame();
+    const tools = container.querySelector<HTMLElement>('[data-island="outils"]')!;
+    const pages = container.querySelector<HTMLElement>('[data-island="pages"]')!;
+    // Outils : voie suivante (y 80), 788 de large, deux rangées : bas à 188 ; Pages 8 px dessous, pas à 80 + 56 + 8 = 144.
+    expect(pos(tools)).toEqual(["16px", "80px"]);
+    expect(pos(pages)).toEqual(["16px", `${80 + 108 + 8}px`]);
+    expect(onTopFree).toHaveBeenLastCalledWith(80 + 108 + 16);
+  });
+
+  it("D9 (discrimine) : Espace sur le chevron replie (au relâcher, comme un bouton natif) ; la touche ne remonte pas à la fenêtre (panoramique)", () => {
+    const { collapse, island } = setup();
+    const seen = vi.fn();
+    window.addEventListener("keydown", seen);
+    try {
+      const down = new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true });
+      collapse().dispatchEvent(down);
+      expect(seen).not.toHaveBeenCalled();
+      expect(down.defaultPrevented).toBe(true);
+      const up = new KeyboardEvent("keyup", { key: " ", bubbles: true, cancelable: true });
+      collapse().dispatchEvent(up);
+      expect(island().getAttribute("data-collapsed")).toBe("1");
+      // Pas de clic natif en plus : un seul basculement.
+      expect(up.defaultPrevented).toBe(true);
+    } finally {
+      window.removeEventListener("keydown", seen);
+    }
+  });
+  it("OI96 (discrimine) : Pages déplacée dans la moitié droite : poignée côté intérieur (data-side end) ; sa largeur change, elle garde son bord droit, gardé sur l'appareil", () => {
+    let w = 240;
+    const real = Element.prototype.getBoundingClientRect;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      if (this.classList.contains("rb-island")) return { ...rect(w, 600), x: 0, left: 0, right: w } as DOMRect;
+      return real.call(this);
+    });
+    const { island, s } = setup({ b: bar("pages", "pages"), anchor: "side-start", saved: { at: { x: 1000, y: 100 }, collapsed: null } });
+    expect(island().style.left).toBe("1000px");
+    expect(island().getAttribute("data-side")).toBe("end");
+    w = 320;
+    island().dispatchEvent(new Event(ISLAND_REMEASURE));
+    expect(island().style.left).toBe("920px"); // bord droit 1240 gardé
+    expect(s.setIsland).toHaveBeenLastCalledWith("defaut", "pages", { at: { x: 920, y: 100 }, collapsed: null });
+    w = 196;
+    island().dispatchEvent(new Event(ISLAND_REMEASURE));
+    expect(island().style.left).toBe("1044px");
+  });
+  it("OI96 (discrimine, relecture B1 et M1) : une mesure ordinaire (repli, colonnes, chargement) ne décale jamais la place gardée", async () => {
+    let w = 240;
+    const real = Element.prototype.getBoundingClientRect;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      if (this.classList.contains("rb-island")) return { ...rect(w, 600), x: 0, left: 0, right: w } as DOMRect;
+      return real.call(this);
+    });
+    const { island, collapse, s } = setup({ b: bar("pages", "pages"), anchor: "side-start", saved: { at: { x: 1000, y: 100 }, collapsed: null } });
+    w = 48;
+    fireEvent.click(collapse());
+    await new Promise((r) => requestAnimationFrame(r));
+    await new Promise((r) => requestAnimationFrame(r));
+    expect(island().style.left).toBe("1000px");
+    expect(s.setIsland).toHaveBeenLastCalledWith("defaut", "pages", { at: { x: 1000, y: 100 }, collapsed: true });
+  });
+  it("OI96 (discrimine, relecture M1) : pendant un glisser de la poignée de largeur, le côté reste figé ; la place est écrite une fois, au lâcher", () => {
+    let w = 240;
+    const real = Element.prototype.getBoundingClientRect;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      if (this.classList.contains("rb-island")) return { ...rect(w, 600), x: 0, left: 0, right: w } as DOMRect;
+      return real.call(this);
+    });
+    const s = store({ at: { x: 560, y: 100 }, collapsed: null });
+    const b = bar("pages", "pages");
+    const r = render(() => (
+      <Island bar={b} anchor="side-start" movable profileId="defaut" store={s} area={() => MID} corners={() => TOP} sheet={() => null}>
+        {() => (
+          <div data-toolbar="pages">
+            <div class="rb-side-grip" />
+          </div>
+        )}
+      </Island>
+    ));
+    const island = r.container.querySelector<HTMLElement>(".rb-island")!;
+    const handle = r.container.querySelector<HTMLElement>(".rb-side-grip")!;
+    expect(island.getAttribute("data-side")).toBe("end"); // centre 680 > 640
+    handle.dispatchEvent(ptr("pointerdown", 560, 300));
+    w = 400;
+    island.dispatchEvent(new Event(ISLAND_REMEASURE));
+    expect(island.style.left).toBe("400px"); // bord droit 800 gardé ; centre 600 < 640, mais le côté reste figé
+    expect(island.getAttribute("data-side")).toBe("end");
+    expect(s.setIsland).not.toHaveBeenCalled();
+    // Relecture m2 : le lâcher d'un second doigt (autre pointeur) ne défige rien et n'écrit rien.
+    island.dispatchEvent(new PointerEvent("pointerup", { clientX: 10, clientY: 10, pointerId: 2, bubbles: true }));
+    expect(island.getAttribute("data-side")).toBe("end");
+    expect(s.setIsland).not.toHaveBeenCalled();
+    handle.dispatchEvent(ptr("pointerup", 400, 300));
+    expect(s.setIsland).toHaveBeenCalledTimes(1);
+    expect(s.setIsland).toHaveBeenLastCalledWith("defaut", "pages", { at: { x: 400, y: 100 }, collapsed: null });
+    expect(island.getAttribute("data-side")).toBe("start");
+  });
+  it("OI96 : Pages à sa place de départ (gauche) : data-side start, sa largeur change, le bord gauche reste, rien d'écrit", () => {
+    let w = 240;
+    const real = Element.prototype.getBoundingClientRect;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      if (this.classList.contains("rb-island")) return { ...rect(w, 600), x: 0, left: 0, right: w } as DOMRect;
+      return real.call(this);
+    });
+    const { island, s } = setup({ b: bar("pages", "pages"), anchor: "side-start" });
+    const left = island().style.left;
+    expect(island().getAttribute("data-side")).toBe("start");
+    w = 320;
+    island().dispatchEvent(new Event(ISLAND_REMEASURE));
+    expect(island().style.left).toBe(left);
+    expect(s.setIsland).not.toHaveBeenCalled();
+  });
+  it("OI60 × OI61 S5 (discrimine) : Pages dépliée, sa poignée de largeur déborde de 24 px : le rectangle posé la compte (panneau d'options et îlot voisin se posent après elle)", () => {
+    const real = Element.prototype.getBoundingClientRect;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      if (this.classList.contains("rb-island")) return { ...rect(240, 600), x: 16, left: 16, right: 256 } as DOMRect;
+      if (this.classList.contains("rb-side-grip")) return { ...rect(28, 600), x: 252, left: 252, right: 280 } as DOMRect;
+      return real.call(this);
+    });
+    const onPlaced = vi.fn();
+    const b = bar("pages", "pages");
+    render(() => (
+      <Island bar={b} anchor="side-start" movable profileId="defaut" store={store()} area={() => MID} corners={() => TOP} sheet={() => null} onPlaced={onPlaced}>
+        {() => (
+          <div data-toolbar="pages">
+            <div class="rb-side-grip" />
+          </div>
+        )}
+      </Island>
+    ));
+    expect(onPlaced).toHaveBeenLastCalledWith(expect.objectContaining({ w: 240 + 24 }));
   });
 });

@@ -19,6 +19,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { clickItem, DIST, Echec, foldOptions, frames, gitSha, item, keysText, loadPlaywright, openMenuOf, openOptionSections, ROOT, serve, stageBox, VIEWPORT } from "./commun.mjs";
+import { useTool } from "./gestes.mjs";
 import { edgeRow, fringes, hex, pixelsOf } from "./nettete.mjs";
 
 const LABEL = "personnalisation-2";
@@ -151,9 +152,6 @@ async function setOpacity(page, mode, target) {
     await frames(page);
   }
   check(Number(await input.inputValue()) === target, `transparence réglée à ${target} (${mode})`);
-}
-async function useTool(page, mode, id) {
-  await press(page, mode, item(id));
 }
 /** Empreinte (SHA-256) des pixels d'un rectangle de la scène, en px de la scène : captures de page, tout composé. */
 async function fingerprint(page, [x0, y0, x1, y1]) {
@@ -383,8 +381,10 @@ async function s4(browser, base, mode) {
   const open = rows.find((r) => r.id === "file-open");
   lire("[data-shortcut] de file-open", open?.key);
   check(open?.key === keysText("Ctrl+O"), `S4.1 : Ouvrir porte « ${keysText("Ctrl+O")} »`);
-  const tail = ids.slice(-3).join();
-  check(/grid/.test(tail) && /settings/.test(tail) && /profiles/.test(tail), `S4.1 : le menu finit par Grille, Réglages, Profil (${tail})`);
+  // OI61 D6 : « Remettre les barres à leur place » (bars-reset) s'insère entre Réglages et Profil. Avant : trois dernières
+  // lignes. Après : quatre, Grille, Réglages et Profil toujours en fin, plus bars-reset.
+  const tail = ids.slice(-4).join();
+  check(/grid/.test(tail) && /settings/.test(tail) && /bars-reset/.test(tail) && /profiles/.test(tail), `S4.1 : le menu finit par Grille, Réglages, Remettre les barres à leur place, Profil (${tail})`);
   check(!rows.some((r) => /github|discord|thème|langue|recherche/i.test(r.text)), "S4.1 : aucune ligne GitHub, Discord, thème, langue ou recherche");
   if (mode === "doigt") {
     await tapStage(page, 700, 500);
@@ -535,6 +535,11 @@ async function nettete(browser, base) {
   await calage(page, OPT, "panneau d'options", 6);
   const results = [];
   const measure = async (name, sel, mode) => {
+    // OI61 D14 bis : au doigt à 1 280 px, le panneau se pose sous la voie suivante des outils et se borne à la fenêtre ;
+    // une section basse passe alors sous son défilement. Avant : mesurée en place. Après : amenée à l'écran d'abord
+    // (sans effet si elle y est déjà), puis mesurée : la netteté de l'icône reste ce qui est jugé.
+    await page.locator(sel).first().evaluate((e) => e.scrollIntoView({ block: "nearest" }));
+    await frames(page);
     const px = await pixelsOf(page, await iconBox(page, sel));
     const { bg, ink } = await colorsOf(page, sel);
     const b = rgbOf(bg);
@@ -911,7 +916,7 @@ async function s8(browser, base, mode, tmp) {
     await page.keyboard.press("Escape");
     await page.waitForSelector('[data-panel="aide"]', { state: "hidden", timeout: 15000 });
   }
-  // 4. Effacer la page : confirmation (acceptée par l'essai), page vide, Ctrl+Z rend les objets.
+  // 4. Effacer la page : OJ85 (déc. 8) sans confirmation, avis « Page effacée. », page vide, Ctrl+Z rend les objets.
   const n0 = Number(await attr(page, "data-elements"));
   const dialogs0 = dialogs.length;
   const clearOff = async () => ((await page.locator(item("page-clear")).count()) > 0 ? page.locator(item("page-clear")).isDisabled() : null);
@@ -922,7 +927,9 @@ async function s8(browser, base, mode, tmp) {
     await press(page, mode, item("page-clear"));
   }
   await waitAttr(page, "data-elements", "0");
-  check(dialogs.length - dialogs0 === 1, `S8.4 : Effacer demande exactement une confirmation (${dialogs.length - dialogs0})`);
+  check(dialogs.length - dialogs0 === 0, `S8.4 (OJ85) : Effacer ne demande aucune confirmation (${dialogs.length - dialogs0})`);
+  const avis = ((await page.locator(".rb-toast [data-toast-text]").textContent({ timeout: 15000 })) ?? "").trim();
+  check(avis === "Page effacée.", `S8.4 (OJ85) : l'avis dit « Page effacée. » (${avis})`);
   const clearOffVide = await clearOff();
   lire("Effacer la page grisé : page pleine / page vide", `${clearOffAvant} / ${clearOffVide}`);
   check(clearOffAvant === false && clearOffVide === true, `S8.4 : Effacer la page est actif sur une page pleine, grisé sur une page vide (${clearOffAvant}/${clearOffVide})`);

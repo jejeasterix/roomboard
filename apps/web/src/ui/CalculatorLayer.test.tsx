@@ -10,6 +10,7 @@ import { watchStageFocus } from "./stage-focus";
 
 const NNBSP = " ";
 const calc: Calculator = {
+  evaluateAt: () => ({ ok: false, error: "incomplete" }),
   evaluate(src): CalcResult {
     if (src === "12×7") return { ok: true, value: 84 };
     if (src === "(2+3)×4") return { ok: true, value: 20 };
@@ -180,3 +181,44 @@ describe("OH46 : calculatrice", () => {
     expect(seen).toHaveBeenCalled();
   });
 });
+
+describe("OJ7-R2 : repère de rang et place rangée", () => {
+  function mountWith(extra: Record<string, unknown>) {
+    const mount = document.createElement("div");
+    mount.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1000, height: 800, right: 1000, bottom: 800, x: 0, y: 0, toJSON: () => ({}) });
+    document.body.append(mount);
+    const placed = vi.fn();
+    render(() => <CalculatorLayer calculator={calc} mount={mount} start={null} moved={vi.fn()} placed={placed} place={vi.fn(() => true)} close={vi.fn()} {...extra} />);
+    return { mount, placed, root: mount.querySelector<HTMLElement>("[data-calculator]")! };
+  }
+  it("sans rang : « Calculatrice » seul (nom et titre)", () => {
+    const { root, mount } = mountWith({});
+    expect(root.getAttribute("aria-label")).toBe("Calculatrice");
+    expect(mount.querySelector("[data-calc-grip] span")!.textContent).toBe("Calculatrice");
+  });
+  it("rang 2 : « Calculatrice 2 » visible et lu, poignée « Déplacer la calculatrice 2 »", () => {
+    const { root, mount } = mountWith({ rank: 2 });
+    expect(root.getAttribute("aria-label")).toBe("Calculatrice 2");
+    expect(mount.querySelector("[data-calc-grip] span")!.textContent).toBe("Calculatrice 2");
+    expect(mount.querySelector("[data-calc-grip]")!.getAttribute("aria-label")).toBe("Déplacer la calculatrice 2");
+  });
+  it("sans place retenue, la place vient de `arrange` (appelée avec l'élément et sa taille), et est retenue", () => {
+    const arrange = vi.fn((_self: HTMLElement, _box: { w: number; h: number }) => ({ x: 300, y: 40 }));
+    const { root, placed } = mountWith({ arrange });
+    expect(arrange).toHaveBeenCalledTimes(1);
+    expect(arrange.mock.calls[0]![0]).toBe(root);
+    expect(root.style.left).toBe("300px");
+    expect(root.style.top).toBe("40px");
+    expect(placed).toHaveBeenLastCalledWith({ x: 300, y: 40 });
+  });
+  it("une place retenue n'appelle pas `arrange`", () => {
+    const arrange = vi.fn((_self: HTMLElement, _box: { w: number; h: number }) => ({ x: 300, y: 40 }));
+    const mount = document.createElement("div");
+    mount.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1000, height: 800, right: 1000, bottom: 800, x: 0, y: 0, toJSON: () => ({}) });
+    document.body.append(mount);
+    render(() => <CalculatorLayer calculator={calc} mount={mount} start={{ x: 10, y: 20 }} moved={vi.fn()} place={vi.fn(() => true)} close={vi.fn()} arrange={arrange} />);
+    expect(arrange).not.toHaveBeenCalled();
+    expect(mount.querySelector<HTMLElement>("[data-calculator]")!.style.left).toBe("10px");
+  });
+});
+

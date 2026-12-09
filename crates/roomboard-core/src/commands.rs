@@ -155,6 +155,22 @@ pub enum Command {
         page: String,
         grid: Option<GridInput>,
     },
+    /// OK25 (D3) : grille d'une zone quadrillée, portée par une image ; `None` la retire (image ordinaire). Remplacée en
+    /// bloc, une étape ; même grille : aucune (D38).
+    SetZoneGrid {
+        id: String,
+        grid: Option<GridInput>,
+    },
+    /// OH13 (#5, #6) : rideau de la page ; `None` retire. Hors annulation (racine `covers`, transaction sans origine).
+    SetCurtain {
+        page: String,
+        curtain: Option<crate::cover::Curtain>,
+    },
+    /// OH13 (#5, #6) : projecteur de la page ; `None` retire. Hors annulation.
+    SetSpotlight {
+        page: String,
+        spotlight: Option<crate::cover::Spotlight>,
+    },
     /// Aspect complet de N pages (personnalisation-1b, DA1) : couleur, grille et fond image en une étape ; seules les
     /// pages qui changent sont écrites et rendues ; une page à fond `pdf-page` ne reçoit que couleur et grille (Q35).
     ApplyBackground {
@@ -268,6 +284,10 @@ pub enum Command {
         merges: Vec<[u32; 4]>,
         color: String,
         size: f64,
+        /// OG92 : une largeur par colonne (vide : `col_width` partout).
+        col_widths: Vec<f64>,
+        /// OG92 : style de case d'un classeur (fond, texte, alignement), au plus un par case.
+        looks: Vec<crate::table::ImportedCellLook>,
     },
     /// personnalisation-3 (D3) : tailles, suivi des autres objets liés, `matrix` composée sur `ids`, `cell` posé (`Some`)
     /// ou retiré (`None`) ; refus `BadTable` si `ids` contient un tableau ou si la case visée est ombrée (D35, D36) ; une
@@ -468,6 +488,7 @@ pub enum CommandError {
     BadIndex,
     MixedPages,
     BadNames,
+    BadCover,
 }
 
 impl std::fmt::Display for CommandError {
@@ -508,7 +529,7 @@ impl std::fmt::Display for CommandError {
             ),
             CommandError::BadFormat => write!(
                 f,
-                "mise en forme invalide (attributs bold, italic, underline, color, size, font, script aux valeurs permises, plage du texte hors paire de substitution, hauteur finie > 0 attendus)"
+                "mise en forme invalide (attributs bold, italic, underline, color, size, font, exposant ou indice aux valeurs permises, plage du texte hors paire de substitution, hauteur finie > 0 attendus)"
             ),
             CommandError::BadGrid => write!(
                 f,
@@ -545,11 +566,26 @@ impl std::fmt::Display for CommandError {
                 f,
                 "listes de noms invalides (au plus 20 listes de 200 noms, noms non vides d'au plus 80 caractères sans saut de ligne, titres d'au plus 60 caractères, ids non vides et distincts)"
             ),
+            CommandError::BadCover => write!(
+                f,
+                "rideau ou projecteur invalide (bords finis, cadre fini de largeur et hauteur > 0, ombre de 0,3 à 1 attendus)"
+            ),
         }
     }
 }
 
 impl std::error::Error for CommandError {}
+
+/// OI81-L3 : rang reçu en `f64` par la liaison (un `u32` y serait tronqué sans erreur : 0,5 → 0, 2³² + 1 → 1) ;
+/// non entier, négatif ou hors `u32` : `BadIndex`, jugé ici et non par l'appelant. Même règle que
+/// `page_index`, écrite à part : l'appeler coûte 97 o au module principal (mesuré).
+pub fn rank(to: f64) -> Result<u32, CommandError> {
+    if to.fract() == 0.0 && (0.0..=f64::from(u32::MAX)).contains(&to) {
+        Ok(to as u32)
+    } else {
+        Err(CommandError::BadIndex)
+    }
+}
 
 pub(crate) fn read_stroke<T: ReadTxn>(
     txn: &T,
@@ -994,6 +1030,13 @@ impl Document {
                 box_height,
             } => self.cmd_format_text(&id, (start, len), &attrs, box_height),
             Command::SetGrid { page, grid } => self.cmd_set_grid(&page, grid.as_ref()),
+            Command::SetZoneGrid { id, grid } => self.cmd_set_zone_grid(&id, grid.as_ref()),
+            Command::SetCurtain { page, curtain } => {
+                self.cmd_set_cover(&page, crate::cover::Cover::Curtain(curtain.as_ref()))
+            }
+            Command::SetSpotlight { page, spotlight } => {
+                self.cmd_set_cover(&page, crate::cover::Cover::Spotlight(spotlight.as_ref()))
+            }
             Command::ApplyBackground {
                 pages,
                 color,
@@ -1121,6 +1164,8 @@ impl Document {
                 merges,
                 color,
                 size,
+                col_widths,
+                looks,
             } => self.cmd_import_table(&crate::table::ImportedTable {
                 page: &page,
                 matrix,
@@ -1131,6 +1176,8 @@ impl Document {
                 merges: &merges,
                 color: &color,
                 size,
+                col_widths: &col_widths,
+                looks: &looks,
             }),
             Command::Fill {
                 page,
@@ -1562,7 +1609,7 @@ impl Document {
     /// écriture ; boîte neuve vide ou texte inchangé : aucune transaction (CL4-6, D38) ; texte existant vidé : élément
     /// retiré. Comme `cmd_erase` : plan sous une lecture fermée, puis au plus une écriture.
     fn cmd_set_text(&mut self, t: TextInput<'_>) -> Result<Change, CommandError> {
-        // C7b (R7, PC2) : segments contrôlés en premier, sans écriture ; même ordre que `fake-core.ts`.
+        // C7b (R7, PC2) : segments contrôlés en premier, sans écriture.
         if t.spans
             .is_some_and(|s| !rich_text::valid_spans(t.content, s))
         {
@@ -1929,9 +1976,26 @@ impl Document {
     }
 
     /// Recopie de la page juste après elle (ids neufs, champs inconnus gardés) : une étape ; `Change.pages` = [copie].
+    /// OH13 (#10) : l'entrée `covers` est recopiée sous l'id neuf, hors annulation (annuler la copie laisse une entrée
+    /// orpheline, ignorée à la lecture) ; sans entrée, aucune transaction de plus.
     fn cmd_duplicate_page(&mut self, page: &str) -> Result<Change, CommandError> {
         let tmp = self.extract_page(page)?;
-        self.insert_pages(&tmp, page)
+        let mut ch = self.insert_pages(&tmp, page)?;
+        let has_cover = {
+            let txn = self.read();
+            crate::cover::has_entry(&txn, self.covers_ref(), page)
+        };
+        if let Some(copy) = ch.pages.first().cloned().filter(|_| has_cover) {
+            let covers = self.covers_ref().clone();
+            let wrote = {
+                let mut txn = self.transact_untracked();
+                crate::cover::copy_entry(&mut txn, &covers, page, &copy)
+            };
+            if wrote {
+                ch.version = self.bump();
+            }
+        }
+        Ok(ch)
     }
 
     /// Retire les `ids` puis réinsère leurs recopies complètes (`id` et `group` compris, DA2), dans l'ordre de la pile,
@@ -2265,7 +2329,7 @@ impl Document {
         }))
     }
 
-    /// `FormatText` (C7, T7) : contrôles dans l'ordre du cadrage, le même que `fake-core.ts` (patch, `box_height`,
+    /// `FormatText` (C7, T7) : contrôles dans l'ordre du cadrage (patch, `box_height`,
     /// élément, bornes) ; rien ne change (plage vide, mêmes attributs, même hauteur) : aucune transaction (D38) ; sinon
     /// une seule, format puis hauteur. Comme `cmd_set_text` : plan sous une lecture fermée, puis au plus une écriture.
     fn cmd_format_text(
@@ -2323,20 +2387,86 @@ impl Document {
         if let Some(g) = input {
             grid::validate(g)?;
         }
-        let (page_map, current) = {
+        let page_map = {
             let txn = self.read();
-            let (_, m) = self
-                .find_page(&txn, page)
-                .ok_or_else(|| CommandError::UnknownPage(page.to_string()))?;
-            let current = grid::read(&txn, &m);
-            (m, current)
+            self.find_page(&txn, page)
+                .ok_or_else(|| CommandError::UnknownPage(page.to_string()))?
+                .1
         };
+        Ok(self.write_grid_on(
+            &page_map,
+            input,
+            Change {
+                pages: vec![page.to_string()],
+                ..Default::default()
+            },
+        ))
+    }
+
+    /// Grille de `map` (page, ou image d'une zone OK25) remplacée en bloc, une transaction `"local"` ; même valeur
+    /// (comparée sur la vue) : aucune transaction (D38). Grille déjà validée par l'appelant.
+    fn write_grid_on(&mut self, map: &MapRef, input: Option<&GridInput>, change: Change) -> Change {
+        let current = grid::read(&self.read(), map);
         if current.as_ref() == input {
-            return Ok(self.unchanged());
+            return self.unchanged();
         }
         {
             let mut txn = self.transact_local();
-            grid::write(&mut txn, &page_map, input);
+            grid::write(&mut txn, map, input);
+        }
+        self.done(change)
+    }
+
+    /// OK25 (D3) : grille d'une zone, comme `cmd_set_grid` sur une page : validée (`BadGrid`), image seule
+    /// (`UnknownElement` sinon), même valeur : aucune transaction (D38).
+    fn cmd_set_zone_grid(
+        &mut self,
+        id: &str,
+        input: Option<&GridInput>,
+    ) -> Result<Change, CommandError> {
+        if let Some(g) = input {
+            grid::validate(g)?;
+        }
+        let found = {
+            let txn = self.read();
+            self.find_element(&txn, id)
+                .filter(|f| out_string(f.element.get(&txn, "kind")).as_deref() == Some("image"))
+                .ok_or_else(|| CommandError::UnknownElement(id.to_string()))?
+        };
+        Ok(self.write_grid_on(
+            &found.element,
+            input,
+            Change {
+                pages: vec![found.page_id.clone()],
+                ids: vec![id.to_string()],
+                ..Default::default()
+            },
+        ))
+    }
+
+    /// OH13 (#5, DA-2) : rideau ou projecteur, un seul chemin pour les deux (taille du module). Validé (`BadCover`),
+    /// page connue, même valeur : aucune écriture (D38) ; sinon une transaction sans origine sur `covers` (jamais
+    /// d'étape, jamais `pages`), version incrémentée (l'onglet devient modifié, #7). Une valeur de `shape` inconnue, lue
+    /// rond, renvoyée telle quelle : même valeur, aucune écriture, la valeur brute reste (U3).
+    fn cmd_set_cover(
+        &mut self,
+        page: &str,
+        v: crate::cover::Cover,
+    ) -> Result<Change, CommandError> {
+        v.validate()?;
+        let same = {
+            let txn = self.read();
+            self.find_page(&txn, page)
+                .ok_or_else(|| CommandError::UnknownPage(page.to_string()))?;
+            v.is_current(&txn, self.covers_ref(), page)
+        };
+        if same {
+            return Ok(self.unchanged());
+        }
+        {
+            let covers = self.covers_ref().clone();
+            let mut txn = self.transact_untracked();
+            v.write(&mut txn, &covers, page);
         }
         Ok(self.done(Change {
             pages: vec![page.to_string()],
@@ -2353,6 +2483,24 @@ pub(crate) mod tests {
     use super::*;
     use crate::element::{FOUR_THREE_HEIGHT, PORTRAIT_HEIGHT};
     use crate::ink::points::{to_flat, InkPoint};
+
+    /// OI81-L3 : rang venu de la liaison en `f64` ; entier de 0 à `u32::MAX` accepté, -0 lu 0 ; le reste : `BadIndex`.
+    #[test]
+    fn rank_accepts_whole_u32_only() {
+        for v in [0.0, -0.0, 3.0, f64::from(u32::MAX)] {
+            assert_eq!(rank(v), Ok(v as u32), "{v}");
+        }
+        for v in [
+            0.5,
+            -1.0,
+            f64::from(u32::MAX) + 1.0,
+            f64::NAN,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+        ] {
+            assert_eq!(rank(v), Err(CommandError::BadIndex), "{v}");
+        }
+    }
 
     fn pen() -> StrokeStyle {
         StrokeStyle {
@@ -3405,6 +3553,7 @@ pub(crate) mod tests {
                 start: None,
                 end: None,
                 label: None,
+                gradient: None,
             })
         );
         assert!(d.undo());
@@ -3539,6 +3688,7 @@ pub(crate) mod tests {
                 start: None,
                 end: None,
                 label: None,
+                gradient: None,
             })
         );
         let id = d
@@ -3744,7 +3894,7 @@ pub(crate) mod tests {
         assert_eq!(n.since(), 3, "vider : une transaction");
     }
 
-    /// T65 : rang 1 à 1e200 partout, déterminant NaN (inf - inf) ; refusée comme par la fausse liaison.
+    /// T65 : rang 1 à 1e200 partout, déterminant NaN (inf - inf) ; refusée.
     #[test]
     fn rank_one_huge_matrix_is_refused() {
         let mut d = Document::blank();
@@ -4224,7 +4374,7 @@ pub(crate) mod tests {
 
     // --- C7 : texte riche (FormatText, SetText par différence) ---
 
-    const BAD_FORMAT_MESSAGE: &str = "mise en forme invalide (attributs bold, italic, underline, color, size, font, script aux valeurs permises, plage du texte hors paire de substitution, hauteur finie > 0 attendus)";
+    const BAD_FORMAT_MESSAGE: &str = "mise en forme invalide (attributs bold, italic, underline, color, size, font, exposant ou indice aux valeurs permises, plage du texte hors paire de substitution, hauteur finie > 0 attendus)";
 
     fn format_cmd(id: &str, start: u32, len: u32, attrs: Vec<TextAttr>) -> Command {
         Command::FormatText {

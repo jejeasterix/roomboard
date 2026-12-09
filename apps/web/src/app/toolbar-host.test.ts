@@ -1,15 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
 import { ACTION_TABLE, type Profile } from "../toolbar";
 import { BUILTIN_PROFILES } from "../toolbar-profiles";
-import { ACTIONS, createLocalToolbarHost, type HostTargets } from "./toolbar-host";
+import type { ToastMessage } from "../ui/toast";
+import { ACTIONS, createLocalToolbarHost, ERASER_MODE_TEXT, PAGE_CLEARED_TEXT, type HostTargets } from "./toolbar-host";
 
 function setup(_over: Record<string, never> = {}, profile: Profile = BUILTIN_PROFILES[0]!) {
   const engine = {
-    setTool: vi.fn(), setPenStyle: vi.fn(), setFillColor: vi.fn(), setFillTolerance: vi.fn(), undo: vi.fn(), redo: vi.fn(),
+    setTool: vi.fn(), setPenStyle: vi.fn(), setFillColor: vi.fn(), setFillTolerance: vi.fn(), setEraserWhole: vi.fn(), undo: vi.fn(), redo: vi.fn(),
     addPage: vi.fn(() => true), nextOrAdd: vi.fn(() => true), duplicatePage: vi.fn(() => true), removePage: vi.fn(() => true), nextPage: vi.fn(() => true), prevPage: vi.fn(() => true),
-    fitPage: vi.fn(), bringToFront: vi.fn(() => true), sendToBack: vi.fn(() => true), deleteElements: vi.fn(), tableAction: vi.fn(), tableFill: vi.fn(), textFormat: vi.fn(), state: vi.fn(() => ({})),
+    fitPage: vi.fn(), bringToFront: vi.fn(() => true), sendToBack: vi.fn(() => true), deleteElements: vi.fn(), tableAction: vi.fn(), tableFill: vi.fn(), textFormat: vi.fn(), state: vi.fn((): Record<string, unknown> => ({})), wrapInFrame: vi.fn(() => "f"), unwrapFromFrame: vi.fn(() => true), openFrameName: vi.fn(() => true),
   };
-  const t = { engine: () => engine, runFile: vi.fn(), importFiles: vi.fn(), toggle: vi.fn(), toggleSidebar: vi.fn(), insertPages: vi.fn(), exportPdf: vi.fn(), selection: vi.fn(), pageElementIds: vi.fn(() => ["a", "b"]), confirm: vi.fn(async () => true) } as unknown as HostTargets;
+  const t = { engine: () => engine, runFile: vi.fn(), importFiles: vi.fn(), toggle: vi.fn(), toggleSidebar: vi.fn(), insertPages: vi.fn(), resetBars: vi.fn(), exportPdf: vi.fn(), selection: vi.fn(), pageElementIds: vi.fn(() => ["a", "b"]) } as unknown as HostTargets;
   const host = createLocalToolbarHost(t, () => profile);
   return { engine, t, host };
 }
@@ -30,33 +31,67 @@ function setupWithAnnotation(active: boolean) {
 }
 
 describe("ToolbarHost local", () => {
+  it("bars-reset appelle resetBars", () => {
+    const { host, t } = setup();
+    host.runAction("bars-reset");
+    expect(t.resetBars).toHaveBeenCalledTimes(1);
+  });
   it("help → toggle(\"help\")", () => {
     const { host, t } = setup();
     host.runAction("help");
     expect(t.toggle).toHaveBeenCalledWith("help");
   });
-  it("page-clear confirme : un Delete des ids de la page", async () => {
+  it("OJ85 (déc. 8) : page-clear sans question : un Delete des ids de la page, l'avis « Page effacée. » et son bouton Annuler", () => {
     const { t, engine } = setup();
-    ACTIONS["page-clear"]!(t);
-    await vi.waitFor(() => expect(engine.deleteElements).toHaveBeenCalledWith(["a", "b"]));
-    expect(t.confirm).toHaveBeenCalledWith("Effacer tout le contenu de la page ? Ctrl+Z le rétablit.");
-    expect(engine.deleteElements).toHaveBeenCalledTimes(1);
+    const notify = vi.fn();
+    const tt = { ...t, notify } as HostTargets;
+    let version = 7;
+    engine.state.mockImplementation(() => ({ version }));
+    ACTIONS["page-clear"]!(tt);
+    expect(engine.deleteElements).toHaveBeenCalledWith(["a", "b"]);
+    expect(notify).toHaveBeenCalledTimes(1);
+    const m = notify.mock.calls[0]![0] as ToastMessage;
+    expect(m.text).toBe(PAGE_CLEARED_TEXT);
+    expect(m.action?.label).toBe("Annuler");
+    m.action!.run();
+    expect(engine.undo).toHaveBeenCalledTimes(1);
   });
-  it("page-clear refusé : rien", async () => {
+  it("OJ85 (déc. 8) : Annuler de l'avis ne défait rien si une autre étape a suivi l'effacement", () => {
     const { t, engine } = setup();
-    (t.confirm as ReturnType<typeof vi.fn>).mockResolvedValueOnce(false);
-    ACTIONS["page-clear"]!(t);
-    await vi.waitFor(() => expect(t.confirm).toHaveBeenCalled());
-    await Promise.resolve();
-    expect(engine.deleteElements).not.toHaveBeenCalled();
+    const notify = vi.fn();
+    let version = 7;
+    engine.state.mockImplementation(() => ({ version }));
+    ACTIONS["page-clear"]!({ ...t, notify } as HostTargets);
+    version = 9;
+    (notify.mock.calls[0]![0] as ToastMessage).action!.run();
+    expect(engine.undo).not.toHaveBeenCalled();
   });
-  it("page-clear sur page vide : rien, sans question", async () => {
+  it("page-clear sur page vide : rien, ni question ni avis", () => {
     const { t, engine } = setup();
+    const notify = vi.fn();
     (t.pageElementIds as ReturnType<typeof vi.fn>).mockReturnValue([]);
-    ACTIONS["page-clear"]!(t);
-    await Promise.resolve();
-    expect(t.confirm).not.toHaveBeenCalled();
+    ACTIONS["page-clear"]!({ ...t, notify } as HostTargets);
     expect(engine.deleteElements).not.toHaveBeenCalled();
+    expect(notify).not.toHaveBeenCalled();
+  });
+  it("OJ85 (déc. 4, 9) : eraser-part, eraser-whole choisissent la gomme et son mode ; eraser-switch passe de l'un à l'autre avec un avis", () => {
+    const { t, engine } = setup();
+    const notify = vi.fn();
+    const tt = { ...t, notify } as HostTargets;
+    ACTIONS["eraser-whole"]!(tt);
+    expect(engine.setTool).toHaveBeenLastCalledWith("eraser");
+    expect(engine.setEraserWhole).toHaveBeenLastCalledWith(true);
+    ACTIONS["eraser-part"]!(tt);
+    expect(engine.setEraserWhole).toHaveBeenLastCalledWith(false);
+    expect(notify).not.toHaveBeenCalled();
+    engine.state.mockImplementation(() => ({ eraserWhole: false }));
+    ACTIONS["eraser-switch"]!(tt);
+    expect(engine.setEraserWhole).toHaveBeenLastCalledWith(true);
+    expect(notify).toHaveBeenLastCalledWith({ text: ERASER_MODE_TEXT.whole });
+    engine.state.mockImplementation(() => ({ eraserWhole: true }));
+    ACTIONS["eraser-switch"]!(tt);
+    expect(engine.setEraserWhole).toHaveBeenLastCalledWith(false);
+    expect(notify).toHaveBeenLastCalledWith({ text: ERASER_MODE_TEXT.part });
   });
   it('imagePanel → toggle("image") (C5, I25)', () => {
     const { host, t } = setup();
@@ -96,6 +131,17 @@ describe("ToolbarHost local", () => {
     expect(engine.bringToFront).toHaveBeenCalledTimes(1);
     expect(engine.sendToBack).toHaveBeenCalledTimes(1);
     expect(Object.hasOwn(ACTION_TABLE, "layer-front")).toBe(false);
+  });
+  it("OI68 frame-wrap, frame-unwrap, frame-rename → moteur ; hors catalogue", () => {
+    const { host, engine } = setup();
+    host.runAction("frame-wrap");
+    host.runAction("frame-unwrap");
+    host.runAction("frame-rename");
+    expect(engine.wrapInFrame).toHaveBeenCalledTimes(1);
+    expect(engine.unwrapFromFrame).toHaveBeenCalledTimes(1);
+    expect(engine.openFrameName).toHaveBeenCalledTimes(1);
+    // Hors catalogue des barres (comme layer-front) : les libellés vivent dans la barre de l'élément.
+    for (const id of ["frame-wrap", "frame-unwrap", "frame-rename"]) expect(Object.hasOwn(ACTION_TABLE, id), id).toBe(false);
   });
   it("file-save → runFile(save)", () => {
     const { host, t } = setup();
@@ -149,6 +195,14 @@ describe("ToolbarHost local", () => {
     const { host, t } = setup();
     host.runAction("settings"); host.runAction("profiles");
     expect(vi.mocked(t.toggle).mock.calls.map((c) => c[0])).toEqual(["settings", "profiles"]);
+  });
+  it("OH47 : runAction(\"geoboard\") appelle targets.geoboard ; hôte partiel : sans effet", () => {
+    const { host, t } = setup();
+    const geoboard = vi.fn();
+    const full = { ...t, geoboard } as HostTargets;
+    createLocalToolbarHost(full, () => BUILTIN_PROFILES[0]!).runAction("geoboard");
+    expect(geoboard).toHaveBeenCalledTimes(1);
+    expect(() => host.runAction("geoboard")).not.toThrow();
   });
   it("action inconnue → rien", () => {
     const { host, t } = setup();
@@ -340,12 +394,34 @@ describe("hôte de la barre : C3", () => {
   });
 });
 
+describe("barre : Reconnaître le texte (OI77, D11)", () => {
+  it("recognize-text → recognizeText()", () => {
+    const recognizeText = vi.fn();
+    const t = { engine: () => ({}), runFile: vi.fn(), importFiles: vi.fn(), toggle: vi.fn(), insertPages: vi.fn(), selection: vi.fn(), recognizeText } as unknown as HostTargets;
+    createLocalToolbarHost(t, () => BUILTIN_PROFILES[0]!).runAction("recognize-text");
+    expect(recognizeText).toHaveBeenCalledTimes(1);
+    expect(Object.hasOwn(ACTIONS, "recognize-text")).toBe(true);
+  });
+  it("sans recognizeText (hôte partiel) : rien, aucune erreur", () => {
+    const t = { engine: () => ({}), runFile: vi.fn(), importFiles: vi.fn(), toggle: vi.fn(), insertPages: vi.fn(), selection: vi.fn() } as unknown as HostTargets;
+    expect(() => createLocalToolbarHost(t, () => BUILTIN_PROFILES[0]!).runAction("recognize-text")).not.toThrow();
+  });
+});
+
 describe("barre : Exporter en PDF (C12, PF19)", () => {
   it("export-pdf → exportPdf()", () => {
     const { t, host } = setup();
     host.runAction("export-pdf");
     expect(vi.mocked((t as unknown as { exportPdf: () => void }).exportPdf)).toHaveBeenCalledTimes(1);
     expect(Object.hasOwn(ACTIONS, "export-pdf")).toBe(true);
+  });
+  it("OI68 export-pdf-pages → exportPdf(true) ; export-pdf → exportPdf() sans argument (par cadre)", () => {
+    const { t, host } = setup();
+    const exportPdf = vi.mocked((t as unknown as { exportPdf: (whole?: boolean) => void }).exportPdf);
+    host.runAction("export-pdf-pages");
+    host.runAction("export-pdf");
+    expect(exportPdf.mock.calls).toEqual([[true], []]);
+    expect(Object.hasOwn(ACTIONS, "export-pdf-pages")).toBe(true);
   });
   it("sans exportPdf (hôte partiel) : rien, aucune erreur (PC9)", () => {
     const t = { engine: () => ({}), runFile: vi.fn(), importFiles: vi.fn(), toggle: vi.fn(), insertPages: vi.fn(), selection: vi.fn() } as unknown as HostTargets;
@@ -381,6 +457,14 @@ describe("barre : Modifier dans l'application d'origine (C16, O19)", () => {
     const t = { engine: () => ({}), runFile: vi.fn(), importFiles: vi.fn(), toggle: vi.fn(), insertPages: vi.fn(), selection: vi.fn() } as unknown as HostTargets;
     expect(() => createLocalToolbarHost(t, () => BUILTIN_PROFILES[0]!).runAction("edit-original")).not.toThrow();
   });
+  it("OH13 : curtain, spotlight, magnifier vont à cover(kind) ; sans cible, sans effet", () => {
+    const cover = vi.fn();
+    const { t, host } = setup();
+    const withCover = createLocalToolbarHost({ ...t, cover } as HostTargets, () => BUILTIN_PROFILES[0]!);
+    for (const id of ["curtain", "spotlight", "magnifier"]) withCover.runAction(id);
+    expect(cover.mock.calls.map((c) => c[0])).toEqual(["curtain", "spotlight", "magnifier"]);
+    expect(() => { for (const id of ["curtain", "spotlight", "magnifier"]) host.runAction(id); }).not.toThrow();
+  });
 });
 
 describe("OH15 : les Dés", () => {
@@ -393,5 +477,29 @@ describe("OH15 : les Dés", () => {
     const chance = vi.fn();
     ACTIONS["name-draw"]!({ chance } as unknown as HostTargets);
     expect(chance.mock.calls).toEqual([["draw"]]);
+  });
+});
+
+describe("OI68 Présenter les cadres (T10)", () => {
+  const targets = (selection: string[]) => {
+    const present = vi.fn();
+    const t = { engine: () => ({ state: () => ({ selection, frames: [{ id: "f1" }, { id: "f2" }] }) }), present } as unknown as HostTargets;
+    return { t, present };
+  };
+  it("OI68 frame-present : démarre sur le cadre choisi seul", () => {
+    const { t, present } = targets(["f2"]);
+    ACTIONS["frame-present"]!(t);
+    expect(present.mock.calls).toEqual([["f2"]]);
+  });
+  it("OI68 present (F5, Ctrl+Maj+Entrée) : cadre choisi, sinon le premier (aucun id)", () => {
+    const a = targets(["f1"]);
+    ACTIONS["present"]!(a.t);
+    expect(a.present.mock.calls).toEqual([["f1"]]);
+    const b = targets(["x"]);
+    ACTIONS["present"]!(b.t);
+    expect(b.present.mock.calls).toEqual([[undefined]]);
+    const c = targets(["f1", "f2"]);
+    ACTIONS["frame-present"]!(c.t);
+    expect(c.present.mock.calls).toEqual([[undefined]]);
   });
 });

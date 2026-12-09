@@ -137,4 +137,14 @@ describeWasm("session : commande du cœur incomplète", () => {
     expect(err).toMatchObject({ code: "command" });
     expect((err as CliError).message).toMatch(/^AddShape : champ manquant ou mal formé/);
   });
+  it("OH13 SetCurtain : state le montre, undo ne le défait pas, enregistré et relu", async () => {
+    const s = await fresh();
+    const curtain = { top: 300, bottom: null, left: null, right: null };
+    await s.exec(JSON.stringify({ type: "SetCurtain", page: "$page:0", curtain }));
+    const st: Json = await s.exec('{"op":"state"}');
+    expect(st.state.pages[0].page.curtain).toEqual(curtain);
+    expect(st.state.canUndo).toBe(false);
+    expect(((await s.exec('{"op":"undo"}')) as Json).change).toBeNull();
+    await expect(s.exec(JSON.stringify({ type: "SetSpotlight", page: "$page:0", spotlight: { shape: "round", x: 0, y: 0, w: 0, h: 10, shade: 0.75 } }))).rejects.toMatchObject({ code: "command" });
+  });
 });

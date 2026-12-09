@@ -13,12 +13,12 @@ import { basename } from "node:path";
 import type { DroppedFile, Point } from "../../web/src/platform/files";
 import type { TableGrid } from "../../web/src/platform/html-table";
 import { probeSize, type ImageDecoder } from "../../web/src/platform/image-import";
-import { createImporter, isSheetName, type ImportReport } from "../../web/src/platform/import";
+import { createImporter, type ImportReport } from "../../web/src/platform/import";
 import type { SheetFormatsBinding } from "../../web/src/platform/container";
-import { gridOf } from "../../web/src/platform/sheet-reader";
+import { bookOf } from "../../web/src/platform/sheet-reader";
 import { CliError } from "./contract";
 import { readBytes } from "./disk";
-import { extOf, leftAsideReason, packMessage } from "./formats";
+import { extOf, isCliSheetName, leftAsideReason, packMessage } from "./formats";
 import { headerBlocked, nodeMedia } from "./media-node";
 import { nodeModel3d } from "./model3d-node";
 import { checkOffice, convertOfficeFile } from "./office-node";
@@ -53,7 +53,7 @@ export function nodeFile(path: string, bytes: Uint8Array): DroppedFile {
     size: bytes.byteLength,
     mime: "",
     // D58 : un classeur n'a pas de chemin : `officeHandler` le laisse au lecteur `sheet` (valeurs), aucun binaire lancé.
-    ...(isSheetName(name) ? {} : { path }),
+    ...(isCliSheetName(name) ? {} : { path }),
     head: async (n) => bytes.subarray(0, n),
     blob: async () => new Blob([bytes as BlobPart]),
   };
@@ -92,7 +92,7 @@ export const partialMessage = (r: ImportReport): string =>
 async function readSheet(mod: SheetFormatsBinding, blob: Blob): Promise<TableGrid> {
   const reader = mod.SheetReader.open(new Uint8Array(await blob.arrayBuffer()));
   try {
-    return gridOf(reader);
+    return bookOf(reader);
   } finally {
     reader.free();
   }

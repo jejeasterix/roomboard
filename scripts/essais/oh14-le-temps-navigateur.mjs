@@ -126,8 +126,8 @@ async function sharp(page, sel, label, rowAt = 0.5) {
   check(r.intermediate === 0, `${label} : bords en pixels pleins (0 pixel intermédiaire, ${r.runs.length} traits)`);
 }
 
-async function scenario(name, run, { fixed = null } = {}) {
-  const s = await newPage(browser, base, { scale: 2 });
+async function scenario(name, run, { fixed = null, size = null } = {}) {
+  const s = await newPage(browser, base, { scale: 2, ...(size === null ? {} : { size }) });
   try {
     await s.page.addInitScript(() => {
       window.__oscillators = 0;
@@ -172,7 +172,7 @@ try {
     await tap(page, item("class-tools"));
     const ids = await page.locator("[data-class-tool]").evaluateAll((els) => els.map((e) => e.getAttribute("data-class-tool")));
     lire("vignettes de Classe", ids.join(","));
-    check(ids.join(",") === "laser,ephemeral-pen,present,timer,stopwatch,clock,dice,name-draw", "S1 : huit vignettes dans « Classe », le temps après Présenter, le hasard (OH15) en fin");
+    check(ids.join(",") === "laser,ephemeral-pen,present,timer,stopwatch,clock,curtain,spotlight,magnifier,dice,name-draw,web-page,code-block,photo,record,sticky-note,frame", "S1 : dix-sept vignettes dans « Classe », le temps après Présenter, Rideau, Projecteur, Loupe (OH13) à la suite, le hasard (OH15), Page web et Bloc de code (OI69), la Photo (OH17), Enregistrer (OJ61), la Note (OH16), puis le Cadre (OI68) en fin");
     await shot(page, "[data-class-tools]", "planche");
     await sharp(page, '[data-class-tool="timer"]', "S5 : sablier de la vignette Minuteur", 0.85);
     await tap(page, '[data-class-tool="timer"]');
@@ -195,10 +195,11 @@ try {
     check(near(t1, "01:59"), "S1 : « Démarrer », 1,5 s plus tard : 01:59");
     const before = await page.locator(WIN).boundingBox();
     const grip = await center(page, `${WIN} [data-window-grip]`);
-    await dragPage(s, grip, [grip[0] - 200, grip[1]]);
+    // OJ7-R3 : 100 et non 200 : à 200, la fenêtre mordait sur la rangée des couleurs et, lâchée, glissait sous elle.
+    await dragPage(s, grip, [grip[0] - 100, grip[1]]);
     const moved = await page.locator(WIN).boundingBox();
     lire("fenêtre", `${before.x},${before.y} → ${moved.x},${moved.y}`);
-    check(Math.round(before.x - moved.x) === 200 && Math.round(moved.y) === Math.round(before.y), "S1 : poignée glissée de 200 vers la gauche : la fenêtre suit");
+    check(Math.round(before.x - moved.x) === 100 && Math.round(moved.y) === Math.round(before.y), "S1 : poignée glissée de 100 vers la gauche : la fenêtre suit");
     await gripFree(page, "S1 : fenêtre glissée vers l'îlot des couleurs");
     const fontOf = () => page.$eval(DIGITS, (e) => parseFloat(getComputedStyle(e).fontSize));
     const font0 = await fontOf();
@@ -225,7 +226,9 @@ try {
     const { file, elements } = await saved(page, tmp, "s1.roomboard");
     lire("éléments relus par la CLI", elements.length);
     check(elements.length === 0, "S1 : enregistré et relu par la CLI : aucun élément de plus");
-    check(!/Minuteur|stopwatch|data-time/.test(readFileSync(file).toString("latin1")), "S1 : rien du minuteur dans le fichier");
+    // OJ7 : le minuteur s'enregistre désormais dans l'entrée `fenetres.json` (arrêté, avec son reste) ; rien de DOM, et la CLI n'y voit aucun élément.
+    const raw = readFileSync(file).toString("latin1");
+    check(raw.includes("fenetres.dat") && !/data-time|Minuteur/.test(raw), "S1 : le minuteur est dans l'entrée fenetres.dat du fichier, sans trace de l'affichage");
   });
 
   await once("S2", async (s) => {
@@ -264,7 +267,8 @@ try {
     await page.keyboard.press("r");
     await waitAttr(page, "data-tool", "rect");
     check((await digits(page)) === "01:00", "S2 : R choisit le Rectangle, le minuteur ne bouge pas");
-    await viaBox();
+    // OJ7 : « Minuteur » de la boîte ouvrirait une seconde fenêtre ; on rend le focus à la première.
+    await page.locator(WIN).first().focus();
     for (let i = 0; i < 30 && !(await focusIs(page, '[data-time-end="nextPage"]')); i++) await page.keyboard.press("Tab");
     check(await focusIs(page, '[data-time-end="nextPage"]'), "S2 : Tab jusqu'à « Passer à la page suivante »");
     check((await page.isChecked(`${WIN} [data-time-end="sound"]`)) && (await page.isChecked(`${WIN} [data-time-end="blink"]`)), "S2 : Son et Clignoter déjà cochés");
@@ -476,6 +480,102 @@ try {
     await tap(page, `${WIN} [data-time-tab="timer"]`);
     await sharp(page, `${WIN} [data-time-step="1"]`, "S5 : icône de « + » du minuteur", 0.3);
   });
+  // OJ7 : plusieurs fenêtres du temps à la fois, au doigt puis au clavier.
+  await once("S6", async (s) => {
+    const { page } = s;
+    const count = () => page.locator(WIN).count();
+    const nth = (i) => page.locator(WIN).nth(i);
+    const centerOf = async (loc) => { const b = await loc.boundingBox(); if (!b) throw new Echec("échec — élément absent"); return [b.x + b.width / 2, b.y + b.height / 2]; };
+    const another = async (id, n) => {
+      await tap(page, item("class-tools"));
+      await tap(page, `[data-class-tool="${id}"]`);
+      await page.waitForFunction((k) => document.querySelectorAll("[data-time-window]").length === k, n);
+      await frames(page);
+    };
+    await openTool(page, "timer");
+    await tap(page, `${WIN} [data-time-preset="3"]`);
+    await another("timer", 2);
+    await tapAt(page, ...(await centerOf(nth(1).locator("[data-time-go]")))); // la fenêtre neuve est au-dessus : le doigt l'atteint
+    await another("clock", 3);
+    check((await count()) === 3, "S6 : trois clics (Minuteur, Minuteur, Horloge) au doigt : trois fenêtres");
+    check((await nth(0).locator("[data-time-digits]").textContent()).trim() === "03:00" && secondsOf((await nth(1).locator("[data-time-digits]").textContent()).trim()) <= 300, "S6 : chaque minuteur garde son réglage (03:00 et le second en marche)");
+    const boxes = [await nth(0).boundingBox(), await nth(1).boundingBox(), await nth(2).boundingBox()];
+    check(new Set(boxes.map((b) => `${Math.round(b.x)}/${Math.round(b.y)}`)).size === 3, "S6 : les fenêtres sont décalées en cascade");
+    check(await page.evaluate(() => document.activeElement === document.querySelectorAll("[data-time-window]")[2]), "S6 : le focus est dans la fenêtre neuve");
+    await forward(page, 1500);
+    check(near((await nth(1).locator("[data-time-digits]").textContent()).trim(), "04:58") || near((await nth(1).locator("[data-time-digits]").textContent()).trim(), "04:59"), "S6 : le deuxième minuteur marche");
+    check((await nth(0).locator("[data-time-digits]").textContent()).trim() === "03:00", "S6 : le premier n'a pas bougé");
+    const close0 = await centerOf(nth(0).locator("[data-window-close]"));
+    check((await nth(0).locator("[data-window-close]").boundingBox()).height >= 48, "S6 : « Fermer » fait 48 px au moins");
+    await tapAt(page, ...close0);
+    await frames(page);
+    check((await count()) === 2, "S6 : « Fermer » ne ferme que sa fenêtre");
+    // Clavier : fenêtre choisie, Espace arrête le minuteur en marche (celui de la fenêtre seulement).
+    await nth(0).focus();
+    await page.keyboard.press("Space");
+    await frames(page);
+    check((await nth(0).locator("[data-time-go]").textContent()).includes("Démarrer") || (await nth(0).locator("[data-time-go]").textContent()).includes("Reprendre"), "S6 : au clavier, Espace dans la fenêtre choisie agit sur elle seule");
+    check((await nth(1).locator("[data-time-tab=\"clock\"]").getAttribute("aria-selected")) === "true", "S6 : l'autre fenêtre (Horloge) est intacte");
+  });
+  // OJ7 : deux fenêtres du temps, au bureau et sur iPad (820 de large) : côte à côte, sans recouvrement, entières dans la vue,
+  // chacune titrée. La capture précède les contrôles : jouée sur le build de main, elle montre le défaut d'avant.
+  for (const [where, size] of [["bureau", null], ["ipad", { width: 820, height: 1180 }]]) {
+    await once(`S7 ${where}`, async (s) => {
+      const { page } = s;
+      for (const n of [1, 2]) {
+        await tap(page, item("class-tools"));
+        await tap(page, '[data-class-tool="timer"]');
+        await page.waitForFunction((k) => document.querySelectorAll("[data-time-window]").length === k, n);
+        await frames(page);
+      }
+      await shotPage(page, `apres-fenetres-${where}`);
+      const boxes = [await page.locator(WIN).nth(0).boundingBox(), await page.locator(WIN).nth(1).boundingBox()];
+      const [a, b] = boxes;
+      const vw = await page.evaluate(() => window.innerWidth);
+      const vh = await page.evaluate(() => window.innerHeight);
+      lire(`fenêtres ${where} (x,y,l,h)`, boxes.map((r) => [r.x, r.y, r.width, r.height].map(Math.round).join(",")).join(" | "));
+      check(a.x + a.width <= b.x + 0.5 || b.x + b.width <= a.x + 0.5, `S7 ${where} : les deux fenêtres ne se recouvrent pas`);
+      check(boxes.every((r) => r.x >= 0 && r.y >= 0 && r.x + r.width <= vw && r.y + r.height <= vh), `S7 ${where} : les deux fenêtres tiennent entières dans la vue`);
+      const titles = (await page.locator(`${WIN} [data-window-title]`).allTextContents()).map((t) => t.trim());
+      check(titles.join(" / ") === "Minuteur 1 / Minuteur 2", `S7 ${where} : chaque fenêtre montre son titre (lu : ${titles.join(" / ")})`);
+    }, size === null ? {} : { size });
+  }
+  // OJ7-R4 (mineurs de relecture d'OJ7-R3) : la règle de ToolWindow prouvée au navigateur. S8a : un appui simple sur la
+  // poignée, sans glisser, ne déplace pas la fenêtre. S8b : lâchée au doigt sur la rangée des couleurs, la fenêtre du temps
+  // glisse hors d'elle (et hors du panneau d'options), entière dans la case. S8c : au clavier (Maj+flèche), pareil.
+  await once("S8", async (s) => {
+    const { page } = s;
+    await tap(page, item("class-tools"));
+    await tap(page, '[data-class-tool="timer"]');
+    await page.waitForSelector(WIN);
+    await frames(page);
+    const before = await page.locator(WIN).boundingBox();
+    const grip = await center(page, `${WIN} [data-window-grip]`);
+    await tapAt(page, grip[0], grip[1]);
+    await frames(page);
+    const still = await page.locator(WIN).boundingBox();
+    lire("S8a fenêtre après un appui simple", `${Math.round(before.x)},${Math.round(before.y)} → ${Math.round(still.x)},${Math.round(still.y)}`);
+    check(Math.round(still.x) === Math.round(before.x) && Math.round(still.y) === Math.round(before.y), "S8a : un appui simple sur la poignée, sans glisser, ne déplace pas la fenêtre");
+    const zoneHits = () => page.evaluate((sel) => {
+      const r = document.querySelector(sel).getBoundingClientRect();
+      return [...document.querySelectorAll("[data-options], [data-island-context]")].map((e) => e.getBoundingClientRect())
+        .filter((z) => z.width > 0 && r.x < z.right - 0.5 && z.x < r.right - 0.5 && r.y < z.bottom - 0.5 && z.y < r.bottom - 0.5).length;
+    }, WIN);
+    const colors = await page.locator("[data-island-context]").first().boundingBox();
+    check(colors !== null, "S8b : la rangée des couleurs est là");
+    // La poignée lâchée au milieu de la rangée des couleurs : la fenêtre la couvrirait.
+    await dragPage(s, grip, [colors.x + colors.width / 2, colors.y + colors.height / 2]);
+    await frames(page);
+    const dropped = await page.locator(WIN).boundingBox();
+    const st = await page.locator(".rb-stages").boundingBox();
+    lire("S8b fenêtre lâchée sur la rangée des couleurs (x,y,l,h)", [dropped.x, dropped.y, dropped.width, dropped.height].map(Math.round).join(","));
+    check((await zoneHits()) === 0, "S8b : lâchée sur la rangée des couleurs, la fenêtre du temps glisse hors d'elle et du panneau d'options");
+    check(dropped.x >= st.x - 0.5 && dropped.y >= st.y - 0.5 && dropped.x + dropped.width <= st.x + st.width + 0.5 && dropped.y + dropped.height <= st.y + st.height + 0.5, "S8b : elle reste entière dans la case");
+    await page.locator(`${WIN} [data-window-grip]`).focus();
+    for (let i = 0; i < 4; i++) await page.keyboard.press("Shift+ArrowUp");
+    await frames(page);
+    check((await zoneHits()) === 0, "S8c : au clavier (Maj+flèche haut), elle ne se pose pas non plus sur la rangée des couleurs");
+  }, { size: { width: 1440, height: 900 } });
 } catch (e) {
   failed = true;
   console.error(e instanceof Echec ? e.message : e);

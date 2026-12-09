@@ -7,13 +7,14 @@
  * OG89 : polygone (D6, DA2), coins (D11), alignement (D10), portrait (D12), par commandes existantes ; OH72 : page 4:3.
  * Table des codes : `docs/plans/usage-c13-lot1-svg-iwb-ubz-PLAN.md`, « Table des codes du flux BoardList ».
  */
-import { DEFAULT_BACKGROUND, PAGE_WIDTH, type AssetRef, type Change, type Command, type CoreDocument, type CoreFactory, type ElementView, type Matrix, type TextSpan } from "../core/api";
+import { DEFAULT_BACKGROUND, PAGE_WIDTH, type AssetRef, type Change, type Command, type CoreDocument, type Gradient, type CoreFactory, type ElementView, type Matrix, type TextSpan } from "../core/api";
 import type { AssetStore } from "../core/asset-store";
 import { plainSpans } from "../core/rich-text";
-import { LABEL_SIZE, labelMatrix, labelPlacement } from "../core/shape-label";
+import { labelMatrix, labelPlacement, labelSizeOf } from "../core/shape-label";
 import { layoutRich, measureOrFallback, richBoxHeight } from "../engine/text-layout";
 import { insetBottom, TABLE_LINE_WIDTH, TABLE_PADDING } from "../engine/table-geom";
-import { applyMatrix, composeMatrix, flattenPath, isSegment, lineGeomOf, linePath, MAX_INNER_POINTS } from "../core/shapes";
+import { colorAt, encodeGradient, gradientFrame, toUnit } from "../core/gradient";
+import { applyMatrix, composeMatrix, det, flattenPath, isSegment, lineGeomOf, linePath, MAX_INNER_POINTS, scaledWidth } from "../core/shapes";
 import { encodeBoardList, type BoardListData, type BoardListPage, type BoardObject } from "../platform/board-list";
 import { normalBoardPath, type BoardDialect, type BoardPart, type BoardReadOptions, type BoardSourceFormat } from "../platform/board-reader";
 import type { ImageKind } from "../platform/image-decode";
@@ -74,9 +75,6 @@ export function mediaOf(media: ReadonlyMap<string, Blob>, path: string): Blob | 
 
 const finite = (...v: number[]): boolean => v.every((x) => Number.isFinite(x));
 const positive = (x: number): boolean => Number.isFinite(x) && x > 0;
-const det = (m: Matrix): number => m[0] * m[3] - m[1] * m[2];
-/** Épaisseur d'un trait placé par `m` (points mis en monde) : × √|dét|. */
-const scaledWidth = (width: number, m: Matrix): number => width * Math.sqrt(Math.abs(det(m)));
 /** Matrice que le cœur accepte (`valid_matrix` : six nombres finis, |dét| ≥ 1e-12). */
 const validMatrix = (m: Matrix): boolean => finite(...m) && Math.abs(det(m)) >= 1e-12;
 const isIdentity = (m: Matrix): boolean => m[0] === 1 && m[1] === 0 && m[2] === 0 && m[3] === 1 && m[4] === 0 && m[5] === 0;
@@ -126,6 +124,19 @@ function placed(ctx: Ctx, cmd: Command, m: Matrix | null): string[] {
   if (run(ctx, { type: "Transform", ids, matrix: m }) !== null) return ids;
   dropQuietly(ctx, ids);
   return [];
+}
+
+/** OH68 (D27) : dégradé du flux (repère du tableau) ramené au carré unité de la forme posée, puis `SetStyle` (fill = couleur
+ *  à 0,5, repli si le dégradé disparaît). Refus du cœur : forme gardée en couleur unie, comptée illisible (`run`). */
+function applyGradient(ctx: Ctx, id: string, g: Gradient): void {
+  const el = ctx.draft.element(id);
+  if (el?.kind !== "shape") return;
+  const unit = toUnit(g, composeMatrix(el.transform, gradientFrame(el.shape)));
+  if (unit === null) {
+    ctx.notes.skipped++;
+    return;
+  }
+  run(ctx, { type: "SetStyle", ids: [id], patch: { fill: colorAt(g, 0.5), gradient: encodeGradient(unit) } });
 }
 
 /** Image de l'archive lue (type, dimensions) et son asset ; absente : `missing`, illisible : `skipped`, et null. */
@@ -460,7 +471,9 @@ async function place(ctx: Ctx, o: BoardObject): Promise<string[]> {
       const [x1, y1] = at(o.x1, o.y1);
       const style = { color: o.color, width: s === null ? o.width : o.width * s };
       const look = o.round === true && o.shape === "rect" ? { look: { roundness: "round" as const } } : {};
-      return placed(ctx, { type: "AddShape", page: ctx.page, shape: o.shape, x0, y0, x1, y1, style, fill: o.fill, ...look }, s === null ? o.m : null);
+      const ids = placed(ctx, { type: "AddShape", page: ctx.page, shape: o.shape, x0, y0, x1, y1, style, fill: o.fill, ...look }, s === null ? o.m : null);
+      if (o.gradient !== undefined && ids[0] !== undefined) applyGradient(ctx, ids[0], o.gradient);
+      return ids;
     }
     case "stroke": {
       const p = o.points;
@@ -494,8 +507,11 @@ async function place(ctx: Ctx, o: BoardObject): Promise<string[]> {
       const cmd: Command = { type: "SetText", page: ctx.page, id: null, x, y, content, color: o.color, size: o.size * k, boxWidth: o.boxWidth * k, boxHeight: o.boxHeight * k, spans, ...(Object.keys(look).length > 0 ? { look } : {}) };
       return placed(ctx, cmd, s === null ? o.m : null);
     }
-    case "polygon":
-      return placePolygon(ctx, o);
+    case "polygon": {
+      const ids = placePolygon(ctx, o);
+      if (o.gradient !== undefined && ids[0] !== undefined) applyGradient(ctx, ids[0], o.gradient);
+      return ids;
+    }
     case "image":
       return placeImage(ctx, o);
   }
@@ -532,6 +548,10 @@ export async function buildBoardDocument(
       if (p.backdrop !== undefined) await placeBackdrop(ctx, p.backdrop);
       // OG70 (G11) : grille d'un `.flipchart` ; refusée par le cœur : comptée comme objet illisible (D8b).
       if (p.grid !== undefined) run(ctx, { type: "SetGrid", page, grid: p.grid });
+      // OH13 (DA-4) : rideau et projecteur lus, posés sur le brouillon (la copie finale n'a pas d'historique) ; refusés
+      // par le cœur : comptés comme objet illisible (D8b).
+      if (p.curtain !== undefined) run(ctx, { type: "SetCurtain", page, curtain: p.curtain });
+      if (p.spotlight !== undefined) run(ctx, { type: "SetSpotlight", page, spotlight: p.spotlight });
       for (const o of p.objects) await place(ctx, o);
       if (notes.skipped > 0) warnings.push(skippedMessage(i + 1, notes.skipped));
       if (notes.missing > 0) warnings.push(missingImagesMessage(i + 1, notes.missing));
@@ -554,13 +574,14 @@ const EXPORT_LABELS: ReadonlyArray<readonly [string, string, string]> = [
   ["backdrop", "fond PDF non exporté", "fonds PDF non exportés"],
   ["backdropImage", "fond image non exporté", "fonds image non exportés"],
   ["params", "réglage d'image non exporté (image d'origine écrite)", "réglages d'image non exportés (images d'origine écrites)"],
+  ["gradient", "dégradé exporté en couleur unie", "dégradés exportés en couleur unie"],
   ["arrow", "flèche écrite en ligne (.ubz)", "flèches écrites en lignes (.ubz)"],
   ["bent", "flèche à plusieurs points écrite sans pointe", "flèches à plusieurs points écrites sans pointe"],
   ["closedFill", "losange ou forme libre rempli exporté sans fond", "losanges ou formes libres remplis exportés sans fond"],
   ["outside", "élément hors du cadre de la page (à gauche, en haut ou à droite)", "éléments hors du cadre de la page (à gauche, en haut ou à droite)"],
 ];
 const EXT_OF_MIME: Readonly<Record<string, string>> = { "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp", "image/bmp": "bmp", "image/svg+xml": "svg" };
-const PARAM_KEYS = ["crop", "flipX", "flipY", "quarterTurns", "brightness", "contrast", "transparent"] as const;
+const PARAM_KEYS = ["crop", "flipX", "flipY", "quarterTurns", "brightness", "contrast", "transparent", "effects"] as const;
 
 function objectOf(
   doc: CoreDocument,
@@ -581,6 +602,8 @@ function objectOf(
       return { kind: "stroke", m, color: el.style.color, width: el.style.width, points: Array.from(pts) };
     }
     case "shape": {
+      // D25 : le flux écrit la couleur `fill` ; le dégradé n'est pas exporté.
+      if (el.shape.gradient !== undefined) add("gradient");
       const g = lineGeomOf(el.shape, el.look);
       const flatStroke = (pts: ReadonlyArray<readonly [number, number]>): BoardObject => {
         // C4a : la polyligne n'a pas de fond ; un intérieur rempli est perdu, et l'avis le dit.
@@ -711,8 +734,11 @@ export async function boardListOf(doc: CoreDocument, assets: Pick<AssetStore, "g
           const box = place.box;
           // Même mise en page qu'à l'écran (`layoutRich` dans `box.w`) ; sans canevas, mesure de repli (0,6 × taille par caractère).
           const spans = plainSpans(el.shape.label);
-          const boxHeight = richBoxHeight(layoutRich(spans, { size: LABEL_SIZE }, box.w, measureOrFallback(null)));
-          levels.at(-1)!.push({ kind: "text", m: labelMatrix(place, boxHeight), x: 0, y: 0, boxWidth: box.w, boxHeight, size: LABEL_SIZE, color: el.style.color, spans });
+          // D30 : taille réduite d'une note calculée avec la mesure de repli ; celle des autres formats peut différer de l'écran.
+          const measure = measureOrFallback(null);
+          const size = labelSizeOf(el, el.shape.label, box, measure);
+          const boxHeight = richBoxHeight(layoutRich(spans, { size }, box.w, measure));
+          levels.at(-1)!.push({ kind: "text", m: labelMatrix(place, boxHeight), x: 0, y: 0, boxWidth: box.w, boxHeight, size, color: el.style.color, spans });
         }
       }
       if (outsideFrame(o)) add("outside");

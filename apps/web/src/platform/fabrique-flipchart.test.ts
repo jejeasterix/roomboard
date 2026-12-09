@@ -259,6 +259,25 @@ describe("fabrique de .flipchart", () => {
     expect(readIndex(inflate(entry(readContainer(inflate(entry(root, "2003.fpg"))), "2003.in"))).children).toEqual([]);
   });
 
+  it("fabrique : page à outil rideau (OH13, propriétés 13 et 27), rien d'écrit sans presentation", () => {
+    const sheetStream = (page: FabPage): Uint8Array => {
+      const inner = readContainer(inflate(entry(readContainer(makeFlipchart([page], deflate)), "1003.fpg")));
+      const io = inner.entries.find((e) => e.name.endsWith(".io") && objectType(inflate(e)) === 2);
+      if (io === undefined) throw new Error("objet de page absent");
+      return inflate(io);
+    };
+    const has = (hay: Uint8Array, needle: number[]): boolean =>
+      hay.some((_, i) => needle.every((v, j) => hay[i + j] === v));
+    const f64 = (v: number): number[] => [...new Uint8Array(new Float64Array([v]).buffer)];
+    const plain = sheetStream({});
+    const withTool = sheetStream({ presentation: { tools: 1, curtain: 300 } });
+    expect(withTool.length).toBeGreaterThan(plain.length);
+    expect(has(withTool, [2, 0, 1, 0, 0, 0])).toBe(true); // 27 = entier 1
+    expect(has(withTool, [6, 0, ...f64(300)])).toBe(true); // 13 = réel 300
+    expect(has(plain, [6, 0, ...f64(300)])).toBe(false);
+    expect(sheetStream({ presentation: {} })).toEqual(plain);
+  });
+
   it("fabrique : deflate injecté, aucun zlib importé", () => {
     let calls = 0;
     makeFlipchart([STROKE], (bytes) => {

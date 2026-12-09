@@ -5,8 +5,8 @@
 // Par défaut (verifier.sh --e2e, aucune option) : `convert_office` rend un PDF fabriqué (fabriques/pdf.mjs), aucun
 // LibreOffice — S1 boîte « Comment importer ce document ? », titre réécrit, photo glissée, enregistré, rouvert ; S3 page
 // modifiable sans original, « Garder la page telle quelle » puis « Modifier dans l'application d'origine », Échap ; S4
-// document fait d'images, .pptx sans question, PDF nommé x.docx.
-// --libreoffice : word.fodt (og58-corpus.py) converti en .docx, .doc, .odt dans ~/.cache/tmp/oh69-corpus/, puis par le vrai
+// document fait d'images, .pptx avec la boîte « document » et lu en éléments modifiables (OI75), PDF nommé x.docx.
+// --libreoffice : word.fodt (og58-corpus.py) converti en .docx, .doc, .odt, .rtf (OK17) dans ~/.cache/tmp/oh69-corpus/, puis par le vrai
 // roomboard-office ; S1 sur word.docx ; S2 : SSIM de chaque page en modifiable contre la même page en « Garder la page
 // telle quelle » (même caméra « Ajuster la page », îlots masqués, prise 2x réduite à 960 de large, D26), éléments par
 // page, temps (D29) ; moyenne ≥ 0,76 par fichier du corpus (D27). --avant : voie d'aujourd'hui (le PDF converti déposé,
@@ -36,7 +36,9 @@ const DIALOG = '[data-panel="pdf-import"]';
 const WORD_TITLE = "Comment importer ce document ?";
 const PDF_TITLE = "Comment importer ce PDF ?";
 const NOT_LINKED = "cette page n'est pas liée à un fichier Word, Excel ou PowerPoint";
-const WORD_SCAN = "Ce document est fait d'images : son texte ne peut pas devenir modifiable. Il est importé tel quel.";
+const WORD_SCAN = "Ce document est fait d'images. Il est importé tel quel.";
+const OFFER = '[data-panel="text-offer"]';
+const LECTURE = ".rb-lecture-texte";
 const SEUIL = 0.76;
 const VIEWPORT = { width: 1400, height: 1500 };
 const CM = 72 / 2.54;
@@ -152,12 +154,12 @@ function fabriquerCorpus(tmp) {
   writeFileSync(png, solidPng(400, 300, [40, 120, 200]));
   const py = spawnSync("python3", ["-I", join(ROOT, "scripts", "essais", "fabriques", "og58-corpus.py"), CORPUS, png], { encoding: "utf8" });
   if (py.status !== 0) throw new Echec(`og58-corpus.py : code ${py.status} ; ${py.stderr}`);
-  for (const fmt of ["docx", "doc", "odt"]) {
+  for (const fmt of ["docx", "doc", "odt", "rtf"]) {
     const lo = spawnSync("nice", ["-n", "19", "soffice", `-env:UserInstallation=file://${join(tmp, "lo")}`, "--headless", "--convert-to", fmt, "--outdir", CORPUS, join(CORPUS, "word.fodt")], { encoding: "utf8", timeout: 1_200_000 });
     if (lo.error || lo.signal) tuerProfil(join(tmp, "lo"));
     if (lo.status !== 0 || !existsSync(join(CORPUS, `word.${fmt}`))) throw new Echec(`LibreOffice (${fmt}) : code ${lo.status} ; ${lo.stderr}`);
   }
-  return ["docx", "doc", "odt"].map((e) => join(CORPUS, `word.${e}`));
+  return ["docx", "doc", "odt", "rtf"].map((e) => join(CORPUS, `word.${e}`));
 }
 
 async function shot(page, name) {
@@ -369,17 +371,24 @@ async function parDefaut(page, coque, t, { tmp, originals, octets }) {
   await page.tap(`${DIALOG} [data-pdf-action="import"]`);
   await t.waitTabs(n + 1);
   await t.waitAttr("data-fond", "pret");
-  const bulles = await waitToast(page, b2, WORD_SCAN);
-  t.check(coque.messages.length === m2, `S4 : document fait d'images : « ${WORD_SCAN} » en bulle, aucun message de la coque (${bulles.join(" | ")})`);
+  // OI77 (D12 révisé) : la carte « modifiable » lit la page d'elle-même (îlot), sans deuxième question ; la lecture remplace la bulle D15.
+  await page.waitForFunction((sel) => document.querySelector(sel) !== null || document.body.innerText.includes("Aucun texte trouvé"), LECTURE, { timeout: 30000 });
+  await page.waitForSelector(LECTURE, { state: "detached", timeout: 240000 });
+  const bulles = await toastsSince(page, b2);
+  t.check(coque.messages.length === m2 && (await page.locator(OFFER).count()) === 0 && !bulles.some((x) => x.includes(WORD_SCAN)), `S4 : document fait d'images : lecture lancée par la carte, aucune deuxième question, bulle « ${WORD_SCAN} » remplacée, aucun message de la coque (${bulles.join(" | ")})`);
   await clickItem(page, "edit-original");
   await attendre(async () => originals.length === 2, 10000, "open_original de images.docx");
   t.check(originals[1] === "images.docx", "S4 : original gardé : « Modifier dans l'application d'origine » envoie images.docx");
-  // S4 : un .pptx s'ouvre comme avant, sans question.
+  // S4, OI75 (D2 levée) : un .pptx converti a la même boîte « document » ; « Pouvoir modifier » : des éléments, aucun fond.
   n = await t.tabs();
   await coque.deposer([join(FIX, "diapos.pptx")]);
+  await t.dialogue(WORD_TITLE);
+  await page.tap(`${DIALOG} [data-pdf-action="import"]`);
+  await page.waitForSelector(DIALOG, { state: "detached", timeout: 30000 });
   await t.waitTabs(n + 1);
-  t.check((await page.locator(DIALOG).count()) === 0, "S4 : diapos.pptx : aucune question, onglet ouvert");
-  await t.waitAttr("data-fond", "pret");
+  await page.waitForFunction(() => Number(document.querySelector("#stage")?.getAttribute("data-elements")) > 0, null, { timeout: 30000 }).catch(() => undefined);
+  const diapoElements = Number(await t.attr("data-elements"));
+  t.check(diapoElements > 0 && (await t.attr("data-fond")) === "", `OI75 : diapos.pptx : boîte « Comment importer ce document ? », « Importer » : ${diapoElements} éléments modifiables, aucun fond figé`);
   // S4 : un PDF nommé x.docx garde le titre du PDF.
   const x = join(tmp, "x.docx");
   writeFileSync(x, await pdfDiapos(lib, solidPng(200, 150, [40, 120, 200])));

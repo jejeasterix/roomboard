@@ -10,6 +10,8 @@ fn w1_pages() -> Vec<Page> {
     let black = [0, 0, 0];
     vec![
         Page {
+            curtain: None,
+            spotlight: None,
             background: Some(black),
             backdrop: None,
             grid: None,
@@ -26,6 +28,7 @@ fn w1_pages() -> Vec<Page> {
                     color: [255, 0, 0],
                     width: 4.0,
                     fill: Some([0, 0, 255]),
+                    gradient: None,
                 },
                 Item::Stroke {
                     m: IDENTITY,
@@ -77,6 +80,7 @@ fn w1_pages() -> Vec<Page> {
                         color: black,
                         width: 2.0,
                         fill: None,
+                        gradient: None,
                     },
                     Item::Shape {
                         kind: ShapeKind::Arrow,
@@ -88,6 +92,7 @@ fn w1_pages() -> Vec<Page> {
                         color: black,
                         width: 2.0,
                         fill: None,
+                        gradient: None,
                     },
                 ]),
             ],
@@ -115,6 +120,8 @@ fn w2_pages() -> Vec<Page> {
     };
     vec![
         Page {
+            curtain: None,
+            spotlight: None,
             background: None,
             backdrop: None,
             grid: None,
@@ -127,6 +134,7 @@ fn w2_pages() -> Vec<Page> {
                     width: 1.0,
                     fill: Some([255, 0, 0]),
                     points: vec![[0.0, 0.0], [100.0, 0.0], [50.0, 80.0]],
+                    gradient: None,
                 },
                 Item::Shape {
                     kind: ShapeKind::RoundRect,
@@ -138,6 +146,7 @@ fn w2_pages() -> Vec<Page> {
                     color: [0, 0, 255],
                     width: 2.0,
                     fill: None,
+                    gradient: None,
                 },
                 text(100.0, "Titre", Align::Center),
                 text(200.0, "Droite", Align::Right),
@@ -161,6 +170,7 @@ fn canon(it: &Item, ubz: bool) -> Item {
             color,
             width,
             fill,
+            gradient,
         } if tr(&m) => {
             let kind = if ubz && kind == ShapeKind::Arrow {
                 ShapeKind::Line
@@ -177,6 +187,7 @@ fn canon(it: &Item, ubz: bool) -> Item {
                 color,
                 width,
                 fill,
+                gradient,
             }
         }
         Item::Stroke {
@@ -237,12 +248,14 @@ fn canon(it: &Item, ubz: bool) -> Item {
             width,
             fill,
             points,
+            gradient,
         } if tr(&m) => Item::Polygon {
             m: IDENTITY,
             color,
             width,
             fill,
             points: points.iter().map(|p| [p[0] + m[4], p[1] + m[5]]).collect(),
+            gradient,
         },
         Item::Group(items) => Item::Group(items.iter().map(|i| canon(i, ubz)).collect()),
         other => other,
@@ -255,6 +268,8 @@ fn canon_pages(pages: &[Page], ubz: bool) -> Vec<Page> {
     pages
         .iter()
         .map(|p| Page {
+            curtain: None,
+            spotlight: None,
             background: p.background,
             backdrop: p.backdrop.clone(),
             grid: p.grid.clone(),
@@ -290,6 +305,8 @@ fn ubz_copy_reads_back_as_w1_with_arrow_as_line() {
 fn escaped_text_survives_both_formats() {
     let text = "a<b&c\"d'e\nf";
     let pages = vec![Page {
+        curtain: None,
+        spotlight: None,
         background: None,
         backdrop: None,
         grid: None,
@@ -374,8 +391,11 @@ fn ubz_copy_of_a_group_of_quads_is_not_a_pressure_stroke() {
         width: 1.0,
         fill: Some([0, 128, 0]),
         points: vec![[x + 5.0, 0.0], [x + 10.0, 5.0], [x + 5.0, 10.0], [x, 5.0]],
+        gradient: None,
     };
     let pages = vec![Page {
+        curtain: None,
+        spotlight: None,
         background: None,
         backdrop: None,
         grid: None,

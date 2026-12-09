@@ -4,6 +4,7 @@ import { CALC_KEYS, EMPTY_CALC, calcKeyOf, placedText, pressKey, type CalcKey, t
 
 const TABLE: Readonly<Record<string, number>> = { "12×7": 84, "84+1": 85, "5": 5 };
 const calc: Calculator = {
+  evaluateAt: () => ({ ok: false, error: "incomplete" }),
   evaluate(src): CalcResult {
     const v = TABLE[src];
     return v === undefined ? { ok: false, error: "incomplete" } : { ok: true, value: v };

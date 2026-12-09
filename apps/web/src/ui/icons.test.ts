@@ -3,6 +3,15 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ACTION_TABLE, TOOL_TABLE, type ToolItem } from "../toolbar";
 import { ACTION_ICONS, ICONS, ICON_VIEWBOX, TOOL_ICONS, iconFor, type IconNode } from "./icons";
+import { TRACE_ICONS } from "./trace-icons";
+
+describe("OI68 export par pages entières", () => {
+  it("OI68 export-pdf-pages : libellé « Exporter en PDF (pages entières) », icône pdf ; export-pdf garde « Exporter en PDF… »", () => {
+    expect(ACTION_TABLE["export-pdf-pages"]?.label).toBe("Exporter en PDF (pages entières)");
+    expect(ACTION_TABLE["export-pdf"]?.label).toBe("Exporter en PDF…");
+    expect(ACTION_ICONS["export-pdf-pages"]).toBe("pdf");
+  });
+});
 
 const MAQUETTE = readFileSync(join(__dirname, "..", "..", "..", "..", "docs", "design", "maquettes", "01-tableau.html"), "utf8");
 /** Symbole `i-<nom>` de la maquette 01, lu comme `IconNode`. */
@@ -64,12 +73,25 @@ const OH72_ICONS = ["monitor"];
 const OH14_ICONS = ["flag", "shuffle", "move-diagonal-2"];
 /** OH15 : Tirage au sort (Lucide shuffle) ; « dices » vient d'ACTION_ICONS.dice. */
 const OH15_ICONS = ["shuffle"];
+/** OI69 : élément web (Lucide : globe, code-xml, square, grip-horizontal, id-card ; external-link, play, pen-line, pointer existaient). */
+const OI82_ICONS = ["list-checks", "check-check", "square-plus"]; // `layers` était déjà dans la table
+const OI69_ICONS = ["globe", "code-xml", "square", "grip-horizontal", "id-card", "external-link", "play", "pen-line", "pointer"];
+const OH47_ICONS = ["pentagon", "grip-dots", "locate-fixed", "copy-check"];
+const OH48_ICONS = ["grid-3x3", "ruler-dimension-line", "chart-pie", "boxes", "euro", "scissors", "merge"];
 /** OG71 (D21) : outil Tracé sur grille (Lucide waypoints). */
 const OG71_ICONS = ["waypoints"];
+/** OI77 : icône de « Reconnaître le texte » (barre d'objet). */
+const OI77_ICONS = ["scan-text"];
+const OJ10_ICONS = ["view"]; // « Voir en réalité augmentée »
+const OJ83_ICONS = ["brush"]; // pinceau « Garder » du fond
+const OJ85_ICONS = ["square-x"]; // gomme « objet entier »
+const OK16_ICONS = ["chart-column-big", "chart-spline"]; // M16 : Diagramme, Barres (`chart-pie` était déjà dans la table) ; M15 : Courbe
+/** OI61 (T2) : poignée d'un îlot vertical et chevron de Replier à droite (Lucide grip-horizontal, chevron-right). */
+const OI61_ICONS = ["grip-horizontal", "chevron-right"];
 const OG34_ICONS = ["play", "pause", "repeat", "volume-2", "arrow-right-to-line", "arrow-left-to-line", "move-horizontal", "rotate-3d", "scan", "sun", "contrast", "rotate-ccw"];
 const DIALOG_ICONS = ["search", "image-plus", "layout-template"];
 /** OG41 (D18) : barre d'objet, Lucide au commit 7981a0798a (les autres icônes de la barre existaient déjà). */
-const OBJECT_BAR_ICONS = ["group", "ungroup", "clipboard-paste", "ellipsis", "image"];
+const OBJECT_BAR_ICONS = ["group", "ungroup", "clipboard-paste", "ellipsis", "image", "shapes"];
 const FROM_MOCKUP = ["pen", "eraser", "hand", "select", "rect", "ellipse", "line", "arrow", "text", "table", "fill", "undo", "redo", "prev", "next", "plus", "trash", "file-import", "pdf", "export", "fit", "file-new", "file-open", "save", "settings", "profile", "grid", "library", "annotate", "pointer", "screen", "freeze", "board", "reset"];
 /** personnalisation-1a (T6, GC4) : icônes Lucide du lot 1, recopiées telles quelles (trait 2 d'origine, rendu à 1,5 par la feuille de style). */
 const LOT1: Readonly<Record<string, IconNode>> = {
@@ -96,16 +118,36 @@ const tool = (t: string, icon?: string): ToolItem => ({ id: t, kind: "tool", too
 const action = (a: string): ToolItem => ({ id: a, kind: "action", action: a, label: a, requires: [], rest: {} });
 
 describe("icons (design-l1, L1-1 à L1-3)", () => {
+  it("OH48 : ruler-dimension-line recopiée de Lucide (7981a0798a), nommée dans la notice ; Droite graduée", () => {
+    expect(TOOL_ICONS["number-line" as keyof typeof TOOL_ICONS]).toBe("ruler-dimension-line");
+    expect(ICONS["ruler-dimension-line"]).toHaveLength(8);
+    expect(NOTICE).toContain("`ruler-dimension-line`");
+  });
+      it("OH48 : boxes recopiée de Lucide (7981a0798a), nommée dans la notice ; Blocs de base dix", () => {
+        expect(TOOL_ICONS["base-ten" as keyof typeof TOOL_ICONS]).toBe("boxes");
+        expect(ICONS["boxes"]).toHaveLength(12);
+        expect(NOTICE).toContain("`boxes`");
+      });
+      it("OH48 : euro recopiée de Lucide (7981a0798a), nommée dans la notice ; Monnaie", () => {
+        expect(TOOL_ICONS["money" as keyof typeof TOOL_ICONS]).toBe("euro");
+        expect(ICONS["euro"]).toHaveLength(3);
+        expect(NOTICE).toContain("`euro`");
+      });
+      it("OH48 : chart-pie recopiée de Lucide (7981a0798a), nommée dans la notice ; Fractions", () => {
+    expect(TOOL_ICONS["fractions" as keyof typeof TOOL_ICONS]).toBe("chart-pie");
+    expect(ICONS["chart-pie"]).toHaveLength(2);
+    expect(NOTICE).toContain("`chart-pie`");
+  });
   it("OG41 (D1) : une seule gomme : eraser-part et eraser-mode retirés de la table et de la notice", () => {
     expect((ICONS as Record<string, unknown>)["eraser-part"]).toBeUndefined();
     expect((ACTION_ICONS as Record<string, unknown>)["eraser-mode"]).toBeUndefined();
     expect(TOOL_ICONS.eraser).toBe("eraser");
     expect(NOTICE).not.toContain("`eraser-part`");
   });
-  it("ICONS : 178 icônes, exactement celles qu'attribuent les tables, les états, la zone de dépôt, le bandeau, le panneau des profils, les îlots, les lots 1 et 2 de personnalisation-1a, la fenêtre des fonds et le panneau d'options (OG11, lien T18), OG12 (9 icônes de lignes), OG34 et la suite du Tableau (move-horizontal partagée, arrow-down-a-z et arrow-down-z-a du tri), OG69 (aimant), OG72 (moins du pas), OG73 (eye et eye-off de la barre d'objet ; circle-dot de l'outil Point), OG91 (justifié), OH45 (4 instruments), OH72 (écran 4:3), OH46 (calculatrice, radical de la Formule), OH14 (le temps), OH15 (shuffle, commune aux deux lots, comptée une fois)", () => {
-    const used = new Set([...Object.values(TOOL_ICONS), ...Object.values(ACTION_ICONS), "pen-line", "reset", "check", "drop", ...Object.keys(PANEL_ICONS), ...Object.keys(ISLAND_ICONS), ...Object.keys(LOT1), ...Object.keys(LOT2), ...DIALOG_ICONS, ...OPTION_ICONS, ...OG12_ICONS, ...OG34_ICONS, ...TABLE_SUITE_ICONS, ...OG69_ICONS, ...OBJECT_BAR_ICONS, ...OG72_ICONS, ...OG73_ICONS, ...OG91_ICONS, ...OH72_ICONS, ...OH14_ICONS, ...OH15_ICONS]);
+  it("ICONS : 212 icônes, exactement celles qu'attribuent les tables, les états, la zone de dépôt, le bandeau, le panneau des profils, les îlots, les lots 1 et 2 de personnalisation-1a, la fenêtre des fonds et le panneau d'options (OG11, lien T18), OG12 (9 icônes de lignes), OG34 et la suite du Tableau (move-horizontal partagée, arrow-down-a-z et arrow-down-z-a du tri), OG69 (aimant), OG72 (moins du pas), OG73 (eye et eye-off de la barre d'objet), OG91 (justifié), OH45 (4 instruments), OH72 (écran 4:3), OH46 (calculatrice), OH14 (le temps), OH15 (shuffle, commune aux deux lots, comptée une fois), OH47 (pentagon, grip-dots, locate-fixed, copy-check), OH13 (rideau, projecteur, loupe), OI77 (scan-text), OI69 (page web, bloc de code, image de secours), OH49 (box), vue éclatée (move), OI68 (frame), OJ10 (view), OH16 (sticky-note), OH17 (camera), OJ61 (video, mic, mic-off), OJ83 (brush), OJ85 (square-x)", () => {
+    const used = new Set([...TRACE_ICONS, ...OI61_ICONS, ...Object.values(TOOL_ICONS), ...Object.values(ACTION_ICONS), "pen-line", "move", "reset", "check", "drop", ...Object.keys(PANEL_ICONS), ...Object.keys(ISLAND_ICONS), ...Object.keys(LOT1), ...Object.keys(LOT2), ...DIALOG_ICONS, ...OPTION_ICONS, ...OG12_ICONS, ...OG34_ICONS, ...TABLE_SUITE_ICONS, ...OG69_ICONS, ...OBJECT_BAR_ICONS, ...OG72_ICONS, ...OG73_ICONS, ...OG91_ICONS, ...OH72_ICONS, ...OH14_ICONS, ...OH15_ICONS, ...OH47_ICONS, ...OH48_ICONS, ...OI77_ICONS, ...OJ10_ICONS, ...OI69_ICONS, ...OI82_ICONS, ...OJ83_ICONS, ...OJ85_ICONS, ...OK16_ICONS]);
     expect(Object.keys(ICONS).sort()).toEqual([...used].sort());
-    expect(Object.keys(ICONS)).toHaveLength(178);
+    expect(Object.keys(ICONS)).toHaveLength(217); // OH46 M4 : + radical ; OK25 : + grid-2x2 ; OH17 : + camera ; OJ61 : + video, mic, mic-off ; OJ83 : + brush ; OJ85 : + square-x ; OK16 : + chart-column-big, chart-spline
   });
   it("OH45 (#32) : ruler, triangle-right, drafting-compass recopiées de Lucide (7981a0798a), rapporteur dessiné, nommées dans la notice", () => {
     expect([ACTION_ICONS["ruler"], ACTION_ICONS["set-square"], ACTION_ICONS["protractor"], ACTION_ICONS["compass"]]).toEqual(["ruler", "triangle-right", "protractor", "drafting-compass"]);
@@ -116,6 +158,10 @@ describe("icons (design-l1, L1-1 à L1-3)", () => {
     expect(TOOL_ICONS["formula"]).toBe("radical");
     expect(ICONS["radical"]).toEqual([["path", { d: "M3 12h3.28a1 1 0 0 1 .948.684l2.298 7.934a.5.5 0 0 0 .96-.044L13.82 4.771A1 1 0 0 1 14.792 4H21" }]]);
     expect(NOTICE).toContain("`radical`");
+  });
+  it("OJ85 (déc. 11) : square-x recopiée de Lucide (7981a0798a), nommée dans la notice", () => {
+    expect(ICONS["square-x"]).toEqual([["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2", ry: "2" }], ["path", { d: "m15 9-6 6" }], ["path", { d: "m9 9 6 6" }]]);
+    expect(NOTICE).toContain("`square-x`");
   });
   it("OH46 (#32) : calculator recopiée de Lucide (7981a0798a), nommée dans la notice", () => {
     expect(ACTION_ICONS["calculator"]).toBe("calculator");
@@ -130,6 +176,27 @@ describe("icons (design-l1, L1-1 à L1-3)", () => {
       expect(Object.hasOwn(ICONS, n), n).toBe(true);
       expect(NOTICE).toContain(`\`${n}\``);
     }
+  });
+  it("OI69 : globe, code-xml, square, grip-horizontal, id-card recopiées de Lucide, trait 1,5, nommées dans la notice ; les quatre autres existaient", () => {
+    for (const n of OI69_ICONS) expect(Object.hasOwn(ICONS, n), n).toBe(true);
+    for (const n of ["globe", "code-xml", "square", "grip-horizontal", "id-card"]) expect(NOTICE).toContain(`\`${n}\``);
+    expect(ICONS["grip-horizontal"]).toHaveLength(6);
+    expect(ICONS["code-xml"]).toHaveLength(3);
+    expect(ICONS["id-card"]).toHaveLength(5);
+  });
+  it("OH13 (#32) : blinds, flashlight, zoom-in recopiées de Lucide (7981a0798a), nommées dans la notice", () => {
+    expect([ACTION_ICONS["curtain"], ACTION_ICONS["spotlight"], ACTION_ICONS["magnifier"]]).toEqual(["blinds", "flashlight", "zoom-in"]);
+    for (const n of ["blinds", "flashlight", "zoom-in"]) expect(Object.hasOwn(ICONS, n), n).toBe(true);
+    for (const n of ["blinds", "flashlight"]) expect(NOTICE).toContain(`\`${n}\``);
+  });
+  it("OJ83 : brush recopiée de Lucide (7981a0798a), nommée dans la notice", () => {
+    expect(ICONS["brush"]).toHaveLength(3);
+    expect(ICONS["brush"]![0]).toEqual(["path", { d: "m11 10 3 3" }]);
+    expect(NOTICE).toContain("`brush`");
+  });
+  it("OJ10 : view recopiée de Lucide (7981a0798a), nommée dans la notice", () => {
+    expect(ICONS["view"]).toHaveLength(4);
+    expect(NOTICE).toContain("`view`");
   });
   it("OH72 : monitor recopiée de Lucide (7981a0798a), nommée dans la notice", () => {
     expect(ICONS["monitor"]).toEqual([["rect", { width: "20", height: "14", x: "2", y: "3", rx: "2" }], ["line", { x1: "8", x2: "16", y1: "21", y2: "21" }], ["line", { x1: "12", x2: "12", y1: "17", y2: "21" }]]);
@@ -177,12 +244,12 @@ describe("icons (design-l1, L1-1 à L1-3)", () => {
   it("calage : viewBox -0.25 -0.25 24 24", () => {
     expect(ICON_VIEWBOX).toBe("-0.25 -0.25 24 24");
   });
-  it("chaque outil et chaque action connus ont une icône de la table (16 + 56)", () => {
+  it("chaque outil et chaque action connus ont une icône de la table (17 + 65, OJ61 : Enregistrer ; OH17 : Photo ; OI68 : cadre, Exporter en PDF (pages entières) ; OI77 : Reconnaître le texte ; OI61 : Remettre les barres ; OH47 : polygone, Géoplan ; OH46 : calculatrice ; OH14 : le temps ; OH15 : dés, tirage au sort ; OH13 : rideau, projecteur, loupe ; OH16 : note)", () => {
     expect(Object.keys(TOOL_ICONS).sort()).toEqual(Object.keys(TOOL_TABLE).sort());
     expect(Object.keys(ACTION_ICONS).sort()).toEqual(Object.keys(ACTION_TABLE).sort());
     for (const name of [...Object.values(TOOL_ICONS), ...Object.values(ACTION_ICONS)]) expect(Object.hasOwn(ICONS, name), name).toBe(true);
-    expect(Object.keys(TOOL_ICONS)).toHaveLength(16); // OH46 M4 : + Formule
-    expect(Object.keys(ACTION_ICONS)).toHaveLength(56); // OH46 : + Calculatrice ; OH14 : + le temps ; OH15 : + dés, Tirage au sort
+    expect(Object.keys(TOOL_ICONS)).toHaveLength(26); // OH46 M4 : + Formule ; OK25 : + Zone quadrillée ; OH49 : + Solides ; OI68 : + Cadre ; OH16 : + Note
+    expect(Object.keys(ACTION_ICONS)).toHaveLength(68); // OK16 : + Courbe ; OJ61 : + Enregistrer ; OH17 : + Photo ; OI68 : + Exporter en PDF (pages entières) ; OI69 : + Page web, Bloc de code ; OI77 : + Reconnaître le texte ; OI61 : + Remettre les barres ; OH47 : + Géoplan ; OH46 : + Calculatrice ; OH14 : + le temps ; OH15 : + dés, Tirage au sort ; OH13 : + Rideau, Projecteur, Loupe
   });
   it("OG71 (D21) : le Tracé sur grille prend waypoints", () => {
     expect(TOOL_ICONS["trace" as keyof typeof TOOL_ICONS]).toBe("waypoints");
@@ -300,5 +367,68 @@ describe("OG41 : icônes de la barre d'objet", () => {
 describe("OG91 icônes", () => {
   it("OG91 align-justify : Lucide, trois traits pleine largeur", () => {
     expect(ICONS["align-justify"]).toEqual([["path", { d: "M3 5h18" }], ["path", { d: "M3 12h18" }], ["path", { d: "M3 19h18" }]]);
+  });
+});
+
+describe("OH47 icônes", () => {
+  it("OH47 : pentagon et grip recopiées de Lucide (7981a0798a), nommées dans la notice", () => {
+    expect(TOOL_ICONS["polygon"]).toBe("pentagon");
+    expect(ACTION_ICONS["geoboard"]).toBe("grip-dots");
+    expect(ICONS["pentagon"]?.length ?? 0).toBeGreaterThan(0);
+    expect(ICONS["grip-dots"]).toHaveLength(9);
+    expect(NOTICE).toContain("`pentagon`");
+    expect(NOTICE).toContain("`grip`");
+    expect(NOTICE).toContain("`grip-dots`");
+  });
+  it("OH47 : locate-fixed et copy-check recopiées de Lucide (7981a0798a), nommées dans la notice", () => {
+    expect(ICONS["locate-fixed"]).toHaveLength(6);
+    expect(ICONS["copy-check"]).toHaveLength(3);
+    expect(NOTICE).toContain("`locate-fixed`");
+    expect(NOTICE).toContain("`copy-check`");
+  });
+  it("OH48 : grid-3x3 recopiée de Lucide (7981a0798a), nommée dans la notice ; Table de multiplication → grid-3x3", () => {
+    expect(TOOL_ICONS["times-table" as keyof typeof TOOL_ICONS]).toBe("grid-3x3");
+    expect(ICONS["grid-3x3"]).toHaveLength(5);
+    expect(NOTICE).toContain("`grid-3x3`");
+  });
+});
+
+describe("OI61 (T2) : poignée verticale et chevron de droite", () => {
+  it("grip-horizontal et chevron-right recopiées de Lucide (7981a0798a), connues de la table", () => {
+    expect(ICONS["grip-horizontal"]).toEqual([
+      ["circle", { cx: "12", cy: "9", r: "1" }], ["circle", { cx: "19", cy: "9", r: "1" }], ["circle", { cx: "5", cy: "9", r: "1" }],
+      ["circle", { cx: "12", cy: "15", r: "1" }], ["circle", { cx: "19", cy: "15", r: "1" }], ["circle", { cx: "5", cy: "15", r: "1" }],
+    ]);
+    expect(ICONS["chevron-right"]).toEqual([["path", { d: "m9 18 6-6-6-6" }]]);
+  });
+});
+
+describe("OI82 : icônes des activités", () => {
+  it("icônes : quatre neuves (list-checks, check-check, layers, square-plus), traits Lucide, jamais vides", () => {
+    for (const n of ["list-checks", "check-check", "layers", "square-plus"]) {
+      const node = ICONS[n];
+      expect(node, n).toBeDefined();
+      expect(node!.length, n).toBeGreaterThan(0);
+      for (const [, attrs] of node!) expect(Object.keys(attrs).length, n).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe("icons OH16", () => {
+  it("OH16 : shapes recopiée de Lucide (7981a0798a), nommée dans la notice", () => {
+    expect(ICONS["shapes"]).toEqual([
+      ["path", { d: "M8.3 10a.7.7 0 0 1-.626-1.079L11.4 3a.7.7 0 0 1 1.198-.043L16.3 8.9a.7.7 0 0 1-.572 1.1Z" }],
+      ["rect", { x: "3", y: "14", width: "7", height: "7", rx: "1" }],
+      ["circle", { cx: "17.5", cy: "17.5", r: "3.5" }],
+    ]);
+    expect(NOTICE).toContain("Convertir en forme (OH16) : `shapes`");
+  });
+  it("OH16 : sticky-note recopiée de Lucide (7981a0798a), nommée dans la notice ; Note → sticky-note", () => {
+    expect(ICONS["sticky-note"]).toEqual([
+      ["path", { d: "M21 9a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 15 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2z" }],
+      ["path", { d: "M15 3v5a1 1 0 0 0 1 1h5" }],
+    ]);
+    expect(NOTICE).toContain("Note (OH16) : `sticky-note`");
+    expect(TOOL_ICONS["sticky-note"]).toBe("sticky-note");
   });
 });

@@ -18,21 +18,39 @@ export interface DrawnText {
   readonly baseline: string;
 }
 
+/** OH68 (D22) : dégradé du faux contexte, `kind` et arguments de création, arrêts dans l'ordre d'ajout. */
+export class FakeGradient {
+  readonly stops: [number, string][] = [];
+  constructor(readonly kind: "linear" | "radial", readonly args: number[]) {}
+  addColorStop(o: number, c: string): void { this.stops.push([o, c]); }
+}
+
 export class FakeCtx {
   readonly canvas = { width: 0, height: 0 };
   readonly log: string[] = [];
   private readonly browserColors: boolean;
-  private fillValue = "";
+  private fillValue: string | FakeGradient = "";
   constructor(opts: FakeCtxOptions = {}) {
     this.browserColors = opts.browserColors === true;
   }
-  get fillStyle(): string {
+  get fillStyle(): string | FakeGradient {
     return this.fillValue;
   }
-  set fillStyle(c: string) {
-    if (!this.browserColors || readable(c)) this.fillValue = c;
+  set fillStyle(c: string | FakeGradient) {
+    if (typeof c !== "string" || !this.browserColors || readable(c)) this.fillValue = c;
   }
-  strokeStyle = "";
+  private fillLabel(): string {
+    return typeof this.fillValue === "string" ? this.fillValue : `gradient-${this.fillValue.kind}`;
+  }
+  createLinearGradient(x0: number, y0: number, x1: number, y1: number): FakeGradient {
+    this.log.push(`gradient linear ${[x0, y0, x1, y1].join(",")}`);
+    return new FakeGradient("linear", [x0, y0, x1, y1]);
+  }
+  createRadialGradient(x0: number, y0: number, r0: number, x1: number, y1: number, r1: number): FakeGradient {
+    this.log.push(`gradient radial ${[x0, y0, r0, x1, y1, r1].join(",")}`);
+    return new FakeGradient("radial", [x0, y0, r0, x1, y1, r1]);
+  }
+  strokeStyle: string | FakeGradient = "";
   lineWidth = 1;
   lineCap = "butt";
   lineJoin = "miter";
@@ -49,23 +67,24 @@ export class FakeCtx {
   }
   clearRect(): void { this.log.push("clearRect"); }
   readonly rects: number[][] = [];
-  fillRect(x = 0, y = 0, w = 0, h = 0): void { this.rects.push([x, y, w, h]); this.log.push(`fillRect ${this.fillStyle}`); }
+  fillRect(x = 0, y = 0, w = 0, h = 0): void { this.rects.push([x, y, w, h]); this.log.push(`fillRect ${this.fillLabel()}`); }
   beginPath(): void { this.log.push("beginPath"); }
   moveTo(x = 0, y = 0): void { this.log.push("moveTo"); this.path.push(["M", x, y]); }
   lineTo(x = 0, y = 0): void { this.log.push("lineTo"); this.path.push(["L", x, y]); }
+  bezierCurveTo(..._pts: number[]): void { this.log.push("bezierCurveTo"); }
   arcTo(): void { this.log.push("arcTo"); }
   closePath(): void { this.log.push("closePath"); }
   rect(): void { this.log.push("rect"); }
-  clip(): void { this.log.push("clip"); }
-  fill(): void { this.log.push(`fill ${this.fillStyle}`); }
-  stroke(): void { this.log.push(`stroke ${this.strokeStyle} ${this.lineWidth}`); }
+  clip(rule?: string): void { this.log.push(rule === undefined ? "clip" : `clip ${rule}`); }
+  fill(): void { this.log.push(`fill ${this.fillLabel()}`); }
+  stroke(): void { this.log.push(`stroke ${typeof this.strokeStyle === "string" ? this.strokeStyle : `gradient-${this.strokeStyle.kind}`} ${this.lineWidth}`); }
   font = "";
   textBaseline = "alphabetic";
   ellipse(): void { this.log.push("ellipse"); }
   readonly texts: DrawnText[] = [];
   fillText(text: string, x: number, y: number): void {
     this.log.push(`fillText ${text} ${x},${y}`);
-    this.texts.push({ text, x, y, font: this.font, fill: this.fillStyle, baseline: this.textBaseline });
+    this.texts.push({ text, x, y, font: this.font, fill: this.fillLabel(), baseline: this.textBaseline });
   }
   measures = 0;
   measureText(text: string): { width: number } { this.measures++; return { width: text.length * 10 }; }

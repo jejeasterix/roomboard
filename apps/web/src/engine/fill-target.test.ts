@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Change, Command, CoreDocument, TableData, TextSpan } from "../core/api";
-import { fakeCore } from "../core/fake-core";
+import { realCore } from "../test-support/real-core";
 import { fillCommand, type FillDoc, type ImageFillAt } from "./fill-target";
 import type { Measure } from "./text-layout";
 
@@ -22,7 +22,7 @@ const spansOf = (d: CoreDocument, id: string): readonly TextSpan[] => {
 /** Rectangle (100, 100)-(300, 200) ; ligne y = 300 ; texte « Le chat noir » en (500, 100) ; tableau 2 × 2 en
  *  (100, 400), « Lundi matin » en (0, 0) ; trait y = 700 ; tout en noir, épaisseur 4. */
 function setup() {
-  const doc = fakeCore.blank();
+  const doc = realCore.blank();
   const page = doc.pageIds()[0] ?? "";
   const style = { color: "#000000", width: 4 };
   const rect = idOf(doc.apply({ type: "AddShape", page, shape: "rect", x0: 100, y0: 100, x1: 300, y1: 200, style, fill: null }));
@@ -136,7 +136,7 @@ describe("cible du pot (C6a)", () => {
   });
 
   it("OG91 (D15) texte centré : le pot vise le mot dessiné ; interligne 2 : mot de la 2e ligne", () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const page = doc.pageIds()[0] ?? "";
     const a = idOf(doc.apply({ type: "SetText", page, id: null, x: 0, y: 0, content: "aa bb", color: "#000000", size: 20, boxWidth: 200, boxHeight: 25, look: { textAlign: "center" } }));
     // ligne « aa bb » = 50 de large, centrée dans 200 : de 75 à 125 ; « aa » de 75 à 95
@@ -156,7 +156,7 @@ describe("cible du pot (C6a)", () => {
     expect(s.at(550, 148)).toEqual({ type: "FormatText", id: s.text, start: 3, len: 4, attrs: { color: RED } });
   });
 
-  it("mot après un emoji : FormatText accepté par la fausse liaison (bornes UTF-16)", () => {
+  it("mot après un emoji : FormatText accepté par le cœur (bornes UTF-16)", () => {
     const s = setup();
     const id = idOf(s.doc.apply({ type: "SetText", page: s.page, id: null, x: 500, y: 200, content: "😀 été", color: "#000000", size: 36, boxWidth: 600, boxHeight: 45 }));
     const cmd = s.at(545, 210);
@@ -218,6 +218,15 @@ describe("cible du pot (C6a)", () => {
     expect(s.at(750.6, 520.2, null)).toEqual({ type: "ImageFill", page: s.page, id, seed: [50, 20], color: null });
   });
 
+  it("pot sur une image web : fond de la page, jamais ImageFillAt", () => {
+    const s = setup();
+    const asset = "b".repeat(64);
+    s.doc.apply({ type: "AddImage", page: s.page, asset: { id: asset, name: "page-web.png", mime: "image/png", size: 1 }, w: 100, h: 100, matrix: [1, 0, 0, 1, 700, 500] });
+    const web = (x: number, y: number) => fillCommand(s.doc, s.page, x, y, 1, RED, ten, (a) => a === asset);
+    expect(web(750.6, 520.2)).toEqual({ type: "Fill", page: s.page, target: { kind: "background" }, color: RED });
+    expect(web(750.6, 520.2)).not.toHaveProperty("seed");
+  });
+
   it("image : point de la bande de tolérance hors de la boîte ramené dans l'image (B5, HB16)", () => {
     const s = setup();
     const id = idOf(s.doc.apply({ type: "AddImage", page: s.page, asset: { id: "a".repeat(64), name: "x.png", mime: "image/png", size: 1 }, w: 100, h: 100, matrix: [1, 0, 0, 1, 700, 500] }));
@@ -269,17 +278,22 @@ describe("cible du pot (C6a)", () => {
 
   // C8 (Q14) : un `fill` touché (dedans, à plus de 6 px du bord) se recolore ; « Aucune » le supprime en une étape.
   it("C8 : fill sous le pointeur : couleur → inside, « Aucune » → Delete", () => {
-    const file = new TextEncoder().encode(JSON.stringify({
-      now: "2026-11-21T00:00:00Z", appVersion: "0.1.0", assets: {},
-      pages: [{ id: "p1", background: "#ffffff", backdrop: null, elements: [{ id: "f1", kind: "fill", transform: [1, 0, 0, 1, 100, 100], fill: { color: "#facc15", w: 400, h: 400, contours: [[0, 0, 400, 0, 400, 400, 0, 400]] } }] }],
-    }));
-    const doc = fakeCore.load(file);
-    expect(fillCommand(doc, "p1", 300, 300, 1, RED, ten)).toEqual({ type: "Fill", page: "p1", target: { kind: "inside", id: "f1" }, color: RED });
-    expect(fillCommand(doc, "p1", 300, 300, 1, null, ten)).toEqual({ type: "Delete", ids: ["f1"] });
-    expect(fillCommand(doc, "p1", 103, 300, 1, RED, ten)).toEqual({ type: "Fill", page: "p1", target: { kind: "zone", x: 103, y: 300, tol: 2 }, color: RED });
+    // Un `fill` seul sur la page, fait par le cœur : zone fermée par quatre lignes (100 à 500), remplie, puis lignes retirées.
+    const doc = realCore.blank();
+    const p1 = doc.pageIds()[0] ?? "";
+    const style = { color: "#000000", width: 4 };
+    const sides = [[100, 100, 500, 100], [500, 100, 500, 500], [500, 500, 100, 500], [100, 500, 100, 100]] as const;
+    const lines = sides.map(([x0, y0, x1, y1]) => idOf(doc.apply({ type: "AddShape", page: p1, shape: "line", x0, y0, x1, y1, style, fill: null })));
+    const f1 = idOf(doc.apply({ type: "Fill", page: p1, target: { kind: "zone", x: 300, y: 300, tol: 2 }, color: "#facc15" }));
+    doc.apply({ type: "Delete", ids: lines });
+    expect(doc.elementIds(p1)).toEqual([f1]);
+    expect(doc.element(f1)?.kind).toBe("fill");
+    expect(fillCommand(doc, p1, 300, 300, 1, RED, ten)).toEqual({ type: "Fill", page: p1, target: { kind: "inside", id: f1 }, color: RED });
+    expect(fillCommand(doc, p1, 300, 300, 1, null, ten)).toEqual({ type: "Delete", ids: [f1] });
+    expect(fillCommand(doc, p1, 103, 300, 1, RED, ten)).toEqual({ type: "Fill", page: p1, target: { kind: "zone", x: 103, y: 300, tol: 2 }, color: RED });
   });
 
-  // HC6-11 : la fausse liaison ne sait pas créer d'élément inconnu ; une liaison factice en rend un sous le pointeur.
+  // HC6-11 : le cœur ne sait pas créer d'élément inconnu ; une liaison factice en rend un sous le pointeur.
   it("élément de genre inconnu sous le pointeur : fond de la page (D1, HC6-11)", () => {
     const unknown = { id: "u1", kind: "unknown", transform: [1, 0, 0, 1, 0, 0], unknown: { sourceKind: "futur", x: 0, y: 0, w: 10, h: 10 } } as unknown as NonNullable<ReturnType<FillDoc["element"]>>;
     const doc: FillDoc = { hitTest: () => "u1", element: () => unknown, edgeHit: () => false };

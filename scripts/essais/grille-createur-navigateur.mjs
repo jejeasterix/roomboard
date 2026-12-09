@@ -108,7 +108,9 @@ async function after(browser, base) {
   const toggle = item("grid-toggle");
   check((await page.locator(`[data-toolbar="historique"] ${toggle}`).count()) === 1, "G4 : « Afficher la grille » est dans l'îlot « Annuler et vue »");
   const tools = await page.locator('[data-toolbar="outils"]').boundingBox();
-  check(tools !== null && tools.y < 40, `G4 : l'îlot d'outils reste sur la ligne du haut (y = ${tools?.y})`);
+  // OI61 D14 bis : au doigt (hasTouch), les poignées de 48 px élargissent la rangée des coins ; à 1280 l'îlot d'outils passe
+  // dans la voie suivante (y 80 + 4). Avant : y < 40. Après : ligne du haut ou voie suivante, et toujours sur une seule ligne.
+  check(tools !== null && tools.y < 40 + 64 && tools.height <= 56, `G4 : l'îlot d'outils tient sur une ligne, en haut ou dans la voie suivante (y = ${tools?.y}, hauteur ${tools?.height})`);
   const tb = (await center(page, toggle)).b;
   check(tb.width >= 44 && tb.height >= 44, `G4 : bouton Grille de ${tb.width} × ${tb.height} px (≥ 44)`);
   check((await painted()) === 0, "avant : aucune grille dans la zone vide");

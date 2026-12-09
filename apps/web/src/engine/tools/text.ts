@@ -7,11 +7,12 @@
 import type { Command, Matrix, TextElement, TextSpan } from "../../core/api";
 import { lookFrom, textAlignOf, toLook, type Look, type LookPatch, type TextAlign } from "../../core/look";
 import { plainSpans, sameSpans } from "../../core/rich-text";
-import { LABEL_SIZE, labelMatrix, labelPlacement } from "../../core/shape-label";
-import { IDENTITY_MATRIX } from "../../core/shapes";
+import { isNote, labelMatrix, labelPlacement, labelSizeOf, noteInner } from "../../core/shape-label";
+import { IDENTITY_MATRIX, translateMatrix } from "../../core/shapes";
 import type { FormatAction, FormatState } from "../rich-edit";
 import { screenToWorld, type Camera } from "../camera";
-import { DEFAULT_TEXT_BOX_WIDTH, TEXT_LINE_HEIGHT, fittedTextWidth, layoutRich, lineEnd, NEUTRAL_SPACING, richBoxHeight, spacingOf, type Measure, type TextSpacing } from "../text-layout";
+import { anchorFraction, DEFAULT_TEXT_BOX_WIDTH, TEXT_LINE_HEIGHT, fittedTextWidth, layoutRich, lineEnd, NEUTRAL_SPACING, richBoxHeight, spacingOf, type Measure, type TextSpacing } from "../text-layout";
+import { editedCellSizes } from "../table-geom";
 import { EMPTY_OVERLAY } from "../render/overlay";
 import { createCommitGate } from "./commit-gate";
 import { NO_LIVE, type GestureTool, type LivePart, type ToolContext } from "./tool";
@@ -46,7 +47,10 @@ export interface TextEditSession {
   readonly lodged?: boolean;
   /** OH73 : texte libre d'une ligne rouvert (titre d'un PDF importé, boîte serrée sur sa ligne) : largeur la plus grande,
    *  jusqu'au bord droit de la page (Infinity en page infinie). La zone s'élargit avec la frappe au lieu de replier, et ne replie qu'à cette largeur ;
-   *  à la validation, la boîte prend sa ligne la plus longue, jamais moins large qu'avant. */
+   *  à la validation, la boîte prend sa ligne la plus longue, jamais moins large qu'avant.
+   *  OJ38 : texte centré ou à droite : même règle, mais l'ancre reste (le milieu, le bord droit) : la boîte s'élargit des
+   *  deux côtés (borne : le bord de la page le plus proche, deux fois sa distance au milieu) ou vers la gauche (borne : le
+   *  bord gauche de la page) ; à la validation, `x` suit l'élargissement. */
   readonly grow?: number;
   readonly color: string;
   readonly size: number;
@@ -61,6 +65,8 @@ export interface TextEditSession {
   readonly font?: string;
   /** OG91 (D18) : interligne et espaces de la boîte ; absent : neutres. */
   readonly spacing?: TextSpacing;
+  /** OH16 (D26) : séance d'une note : la zone où le texte doit tenir ; la taille suit la frappe, de `size` à `min`. */
+  readonly fit?: { readonly w: number; readonly h: number };
 }
 
 /** Zone de saisie de la page (DOM, T56 ; riche en C7b, R18) : le moteur n'en connaît que ceci. */
@@ -170,8 +176,20 @@ export function createTextTool(ctx: ToolContext, host: TextEditorHost, style: ()
       : s.grow
         ? Math.max(s.boxWidth, fittedTextWidth({ spans, size: s.size, boxWidth: s.grow }, measure) ?? s.grow)
         : s.boxWidth;
+    // OJ38 : texte qui s'élargit, centré ou à droite : le milieu ou le bord droit ne bougent pas (la boîte se décale de la moitié ou de tout l'élargissement).
+    const widened = s.grow === undefined ? 0 : boxWidth - s.boxWidth;
+    const shift = -widened * anchorFraction(s.align);
     const boxHeight = richBoxHeight(layoutRich(spans, { size: s.size }, boxWidth, measure, spacingOf(look0), textAlignOf(look0)));
-    ctx.run({ type: "SetText", page: s.page, id: s.id, x: s.matrix[4], y: s.matrix[5], content, color: s.color, size: s.size, boxWidth, boxHeight, spans, ...(s.id === null && look ? { look } : {}) });
+    const set: Command = { type: "SetText", page: s.page, id: s.id, x: s.matrix[4], y: s.matrix[5], content, color: s.color, size: s.size, boxWidth, boxHeight, spans, ...(s.id === null && look ? { look } : {}) };
+    // OJ1 : texte logé : sa case reprend la taille exigée par le texte édité, dans le même lot (un seul Ctrl+Z).
+    const el = s.lodged && s.id !== null ? ctx.doc.element(s.id) : null;
+    const sizes = el?.kind === "text" ? editedCellSizes(ctx.doc, s.page, el, { ...el.text, content, spans, boxWidth, boxHeight }, measure) : null;
+    // `SetText` ne déplace pas un texte existant : le décalage de l'ancre part dans le même lot (un seul Ctrl+Z).
+    const batch: Command[] = [set];
+    if (sizes !== null) batch.push(sizes);
+    if (shift !== 0 && s.id !== null) batch.push({ type: "Transform", ids: [s.id], matrix: translateMatrix(shift, 0) });
+    if (batch.length > 1 && ctx.runAll !== undefined) ctx.runAll(batch);
+    else ctx.run(set);
   };
 
   const start = (next: TextEditSession, hidden: string | null, cam: Camera): void => {
@@ -183,10 +201,10 @@ export function createTextTool(ctx: ToolContext, host: TextEditorHost, style: ()
   };
 
   /**
-   * OH73 : texte qui s'élargira avec la frappe : libre (hors case), droit, aligné à gauche ou justifié (l'ancre reste le
-   * bord gauche), sans saut de ligne, tenu sur une ligne qui remplit sa boîte (titre d'un PDF importé : boîte de la ligne
+   * OH73 : texte qui s'élargira avec la frappe : libre (hors case), droit, sans saut de ligne (OJ38 : l'ancre reste le bord
+   * gauche, le milieu s'il est centré, le bord droit s'il est à droite), tenu sur une ligne qui remplit sa boîte (titre d'un PDF importé : boîte de la ligne
    * plus 6 % et une taille, `TEXT_WIDTH` de `platform/pdf-board.ts` ; seuil : un dixième et deux tailles, pour qu'une
-   * police remplacée plus étroite passe encore ; un texte posé à la main garde sa boîte d'un clic). Borne : le bord droit de la page ; aucune
+   * police remplacée plus étroite passe encore ; un texte posé à la main garde sa boîte d'un clic). Borne : le bord de la page ; aucune
    * en page infinie.
    */
   const growOf = (page: string, el: TextElement): { grow?: number } => {
@@ -194,10 +212,12 @@ export function createTextTool(ctx: ToolContext, host: TextEditorHost, style: ()
     const view = ctx.doc.page(page);
     const t = el.text;
     const align = textAlignOf(el.look);
-    if (view === null || el.cell !== undefined || a !== 1 || b !== 0 || c !== 0 || d !== 1 || (align !== "left" && align !== "justify") || t.content.includes("\n")) return {};
+    if (view === null || el.cell !== undefined || a !== 1 || b !== 0 || c !== 0 || d !== 1 || t.content.includes("\n")) return {};
     const lines = layoutRich(t.spans, { size: t.size }, t.boxWidth, measure, spacingOf(el.look), align);
     if (lines.length !== 1 || t.boxWidth - lineEnd(lines[0]!) > t.boxWidth / 10 + 2 * t.size) return {};
-    const grow = view.mode === "infinite" ? Infinity : view.width - tx;
+    const middle = tx + t.boxWidth / 2;
+    const room = align === "right" ? tx + t.boxWidth : align === "center" ? 2 * Math.min(middle, view.width - middle) : view.width - tx;
+    const grow = view.mode === "infinite" ? Infinity : room;
     return grow > t.boxWidth ? { grow } : {};
   };
 
@@ -244,8 +264,15 @@ export function createTextTool(ctx: ToolContext, host: TextEditorHost, style: ()
     if (session) gate.request();
     const label = el.shape.label ?? "";
     const spans = plainSpans(label);
-    const height = Math.max(richBoxHeight(layoutRich(spans, { size: LABEL_SIZE }, box.w, measure)), LABEL_SIZE * TEXT_LINE_HEIGHT);
-    session = { page: ctx.page(), id: null, shape: id, matrix: labelMatrix(place, height), boxWidth: box.w, color: el.style.color, size: LABEL_SIZE, initial: label, spans };
+    // OH16 (D26) : une note s'ouvre à sa taille réduite et suit la frappe ; tout autre texte de forme : 24, sans `fit`.
+    const note = isNote(el);
+    const inner = note ? noteInner(box) : null;
+    const size = labelSizeOf(el, label, box, measure);
+    const height = Math.max(richBoxHeight(layoutRich(spans, { size }, box.w, measure)), size * TEXT_LINE_HEIGHT);
+    session = {
+      page: ctx.page(), id: null, shape: id, matrix: labelMatrix(place, height), boxWidth: box.w, color: el.style.color, size, initial: label, spans,
+      ...(inner !== null ? { fit: { w: inner.w, h: inner.h } } : {}),
+    };
     live = { ...NO_LIVE, hidden: new Set([id]), overlay: { ...EMPTY_OVERLAY, ghosts: [{ id, matrix: IDENTITY_MATRIX, noLabel: true }] } };
     gate.reset();
     host.open(session, ctx.camera());
@@ -271,8 +298,10 @@ export function createTextTool(ctx: ToolContext, host: TextEditorHost, style: ()
       const s = session;
       if (s === null || s.shape !== undefined) return;
       const { spacing, align } = styling(layoutOf(s));
-      const { spacing: _s, align: _a, ...rest } = s;
-      session = { ...rest, ...(spacing !== undefined ? { spacing } : {}), ...(align !== undefined ? { align } : {}) };
+      // OJ38 : l'ancre de l'élargissement a été choisie pour l'ancien alignement : un autre alignement referme la borne (la boîte replie comme avant).
+      const { spacing: _s, align: _a, grow: _g, ...rest } = s;
+      const kept = (align ?? "left") === (s.align ?? "left") && s.grow !== undefined ? { grow: s.grow } : {};
+      session = { ...rest, ...kept, ...(spacing !== undefined ? { spacing } : {}), ...(align !== undefined ? { align } : {}) };
       host.restyle?.(spacing ?? NEUTRAL_SPACING, align ?? "left");
     },
     begin(_pointerId, samples) {

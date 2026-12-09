@@ -247,10 +247,10 @@ describe("GridPanel, OG72 (G6 à G10)", () => {
     return { ...r, preview, apply, q };
   }
 
-  it("G6 : galerie de neuf modèles en tête, réglages fins repliés ; toucher = aperçu ; flèches (rangée par haut et bas), Entrée applique", () => {
+  it("G6 : galerie de dix modèles en tête, réglages fins repliés ; toucher = aperçu ; flèches (rangée par haut et bas), Entrée applique", () => {
     const { q, preview, apply } = mount(null, A4);
     const tiles = [...q("gallery").querySelectorAll<HTMLElement>('[role="radio"]')];
-    expect(tiles.map((t) => t.getAttribute("data-choice"))).toEqual(["petits-carreaux", "grands-carreaux", "seyes", "pointe", "isometrique", "millimetre", "portee", "lignes-cp", "repere"]);
+    expect(tiles.map((t) => t.getAttribute("data-choice"))).toEqual(["petits-carreaux", "grands-carreaux", "seyes", "pointe", "isometrique", "millimetre", "portee", "lignes-cp", "repere", "geoplan"]);
     expect(tiles.every((t) => t.querySelector("svg.rb-grid-art")?.getAttribute("width") === "88")).toBe(true);
     expect(q("fine").getAttribute("aria-expanded")).toBe("false");
     expect(q("kind")).toBeNull();
@@ -269,23 +269,24 @@ describe("GridPanel, OG72 (G6 à G10)", () => {
     expect(last(apply)?.levels[1]?.color).toBe("#8f9ad659");
   });
 
-  it("OG73 : 9 tuiles, la dernière « Repère » avec son sous-texte", () => {
+  it("OG73 : 10 tuiles, l'avant-dernière « Repère » avec son sous-texte", () => {
     const { q } = mount(null, A4);
     const tiles = [...q("gallery").querySelectorAll<HTMLElement>('[role="radio"]')];
-    expect(tiles).toHaveLength(9);
-    const r = tiles.at(-1)!;
+    expect(tiles).toHaveLength(10);
+    const r = tiles.at(-2)!;
     expect(r.getAttribute("data-choice")).toBe("repere");
     expect(r.querySelector(".rb-grid-tile-label")?.textContent).toBe("Repère");
     expect(r.querySelector(".rb-grid-tile-hint")?.textContent).toBe("Deux axes gradués pour placer des points");
     expect(r.querySelector("svg.rb-grid-art")?.childElementCount).toBeGreaterThan(0);
-    expect(tiles.slice(0, -1).every((t) => t.querySelector(".rb-grid-tile-hint") === null)).toBe(true);
+    expect(tiles.slice(0, -2).every((t) => t.querySelector(".rb-grid-tile-hint") === null)).toBe(true);
   });
 
   it("OG73 : choisir Repère au clavier (flèches) puis Appliquer : un SetGrid avec le niveau axes", () => {
     const { q, apply } = mount(null, A4);
     const tiles = [...q("gallery").querySelectorAll<HTMLElement>('[role="radio"]')];
-    // Première vignette, flèche gauche : la dernière (Repère).
+    // Première vignette, flèche gauche : la dernière (Géoplan), puis encore une : l'avant-dernière (Repère).
     fireEvent.keyDown(tiles[0]!, { key: "ArrowLeft" });
+    fireEvent.keyDown(tiles[9]!, { key: "ArrowLeft" });
     expect(tiles[8]!.getAttribute("aria-checked")).toBe("true");
     fireEvent.keyDown(tiles[8]!, { key: "Enter" });
     expect(apply).toHaveBeenCalledTimes(1);
@@ -385,5 +386,27 @@ describe("GridPanel, OG72 (G6 à G10)", () => {
     expect(container.querySelector('[data-grille="other-scales"]')).toBeNull();
     unmount();
     expect(mount(null, A4).q("target")).toBeNull();
+  });
+});
+
+describe("OK25 : galerie de la zone quadrillée et bouton « Zone quadrillée »", () => {
+  it("M3 : flèches = focus seul (aucun choix) ; Entrée sur le modèle le choisit", async () => {
+    const { TemplateGallery } = await import("./GridPanel");
+    const { ZONE_TEMPLATES } = await import("../grid-zone");
+    const choose = vi.fn();
+    const r = render(() => <TemplateGallery templates={ZONE_TEMPLATES} columns={3} value="grands-carreaux" choose={choose} arrowsMoveOnly />);
+    const radios = r.container.querySelectorAll<HTMLElement>('[role="radio"]');
+    radios[1]!.focus();
+    fireEvent.keyDown(radios[1]!, { key: "ArrowRight" });
+    expect(choose).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(radios[2]);
+    fireEvent.click(radios[2]!);
+    expect(choose).toHaveBeenCalledWith(ZONE_TEMPLATES[2]);
+  });
+  it("« Zone quadrillée » rend le modèle montré", () => {
+    const zone = vi.fn();
+    const r = render(() => <GridPanel initial={null} preview={() => undefined} endPreview={() => undefined} apply={() => null} cancel={() => undefined} zone={zone} />);
+    fireEvent.click(r.container.querySelector('[data-grille="zone"]')!);
+    expect(zone).toHaveBeenCalledTimes(1);
   });
 });

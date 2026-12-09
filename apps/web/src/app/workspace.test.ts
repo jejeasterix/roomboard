@@ -1,16 +1,18 @@
 // @vitest-environment happy-dom
+import { PDF_SCAN_MESSAGE } from "./pdf-editable";
 import { PDFDocument, StandardFonts } from "pdf-lib";
+import { frameTemplateFor } from "../engine/frame-template";
+import { addFrame } from "../engine/frames";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../platform/html-table", async (importOriginal) => {
   const mod = await importOriginal<typeof import("../platform/html-table")>();
   return { ...mod, tsvGrid: vi.fn(mod.tsvGrid) };
 });
-import type { Command, CoreDocument, CoreFactory } from "../core/api";
+import type { Command, ContainerKind, CoreDocument, CoreFactory } from "../core/api";
 import { createAssetStore } from "../core/asset-store";
 import type { PdfEngine, PdfFile, TileBitmap } from "../engine/render/pdf-port";
 import { createClipboard } from "../platform/clipboard";
-import { fakeCore } from "../core/fake-core";
 import { CodecUnavailableError, type ContainerCodec, type ContainerContents } from "../platform/container";
 import { APP_VERSION, DISCARD_MESSAGE, UNREAD_ASSETS_MESSAGE } from "../platform/controller";
 import type { DropHandler, DroppedFile, FileHost, HostKind, NoticeKind, OpenedFile, SaveTarget } from "../platform/files";
@@ -35,13 +37,36 @@ import { createAnnotationController } from "./annotation";
 import { createFakeAnnotationWindows } from "../platform/annotation-fake";
 import { INK_LOST_MESSAGE, type AnnotationControl, type CapturedImage } from "../platform/annotation-port";
 import { BUILTIN_PROFILES } from "../toolbar-profiles";
-import { createWasmCore, type WasmModule } from "../core/wasm-core";
-import { createPageCodec, type FormatsBinding } from "../platform/container";
+import { realCore } from "../test-support/real-core";
+import { realFormats } from "../test-support/real-formats";
+import { createPageCodec } from "../platform/container";
 import { isShipped, type FaceKey } from "../core/fonts";
 import type { FontLoader } from "../platform/font-loader";
 import { clearToast, currentToast } from "../ui/toast";
 import { CODEC_FALLBACK_MESSAGE, createWorkspace, FONT_WAIT_MS, type TabSession, type Workspace, type WorkspaceDeps } from "./workspace";
 import { linkedMissingMessage, missingOf } from "./container-io";
+
+// Passe-plat : `placeWeb` observé (OI69 : un élément web posé n'est pas sélectionné).
+vi.mock("../web/web-place", async (importOriginal) => {
+  const m = await importOriginal<typeof import("../web/web-place")>();
+  return { ...m, placeWeb: vi.fn(m.placeWeb) };
+});
+import { placeWeb } from "../web/web-place";
+
+// Passe-plat : `placeActivity` et `replaceActivity` observés (OI82 : une activité posée n'est pas sélectionnée).
+vi.mock("../activities/activity-place", async (importOriginal) => {
+  const m = await importOriginal<typeof import("../activities/activity-place")>();
+  return { ...m, placeActivity: vi.fn(m.placeActivity), replaceActivity: vi.fn(m.replaceActivity) };
+});
+import { placeActivity, replaceActivity } from "../activities/activity-place";
+import type { Activity } from "../activities/activity-file";
+
+// Passe-plat : le chargeur du code des types d'activité est remplacé par un faux (copie en bloc de code, OI82).
+vi.mock("../activities/model-code", async (importOriginal) => {
+  const m = await importOriginal<typeof import("../activities/model-code")>();
+  return { ...m, sharedModelCode: vi.fn(m.sharedModelCode) };
+});
+import { missingModelFile, sharedModelCode } from "../activities/model-code";
 
 // Passe-plat : l'importeur reste le vrai ; seul l'appel est observé (C14 : `linkMedia` transmis).
 vi.mock("../platform/import", async (importOriginal) => {
@@ -88,8 +113,13 @@ beforeEach(() => {
   saved = [];
   codec = {
     read: vi.fn<ContainerCodec["read"]>(async (b) => {
-      const ybin = new Uint8Array(await b.arrayBuffer());
-      return { manifest: ybin, ybin, assets: [], warnings: [] }; // le faux cœur lit le type dans le manifeste (C4)
+      // Le vrai cœur exige un vrai manifeste et un vrai `document.ybin` : on les tire du fichier entier, selon son type (C4).
+      const bytes = new Uint8Array(await b.arrayBuffer());
+      const kind = realCore.containerKind(bytes);
+      const d = kind === "fragment" ? realCore.loadFragment(bytes) : kind === "grid" ? realCore.loadGrid(bytes) : realCore.load(bytes);
+      const parts = partsOf(d, kind);
+      d.free();
+      return { ...parts, assets: [], warnings: [] };
     }),
     write: vi.fn<ContainerCodec["write"]>(async () => new Uint8Array([0x50, 0x4b, 1])),
   };
@@ -190,7 +220,7 @@ function undoOn(tab: TabSession): void {
 const strokes = (tab: TabSession): number => tab.board.doc.elementIds(tab.board.doc.pageIds()[0] ?? "").length;
 
 function validBytes(): Uint8Array {
-  return fakeCore.blank().save("2026-11-20T00:00:00Z", "0.1.0");
+  return realCore.blank().save("2026-11-20T00:00:00Z", "0.1.0");
 }
 
 function roomboardFile(path: string, bytes: Uint8Array = validBytes()): DroppedFile {
@@ -218,9 +248,14 @@ function pngHead(w: number, h: number): Uint8Array<ArrayBuffer> {
   return b;
 }
 const NOW = "2026-11-20T00:00:00Z";
+/** Manifeste et `document.ybin` du vrai cœur selon le type du conteneur, comme les rend le codec d'un vrai conteneur. */
+function partsOf(d: CoreDocument, kind: ContainerKind = "document"): { manifest: Uint8Array; ybin: Uint8Array } {
+  const [manifest, ybin] = kind === "fragment" ? d.saveFragmentParts(NOW, "0.1.0", "x") : kind === "grid" ? d.saveGridParts(NOW, "0.1.0", "x") : d.saveParts(NOW, "0.1.0");
+  return { manifest, ybin };
+}
 const ID = "ab".repeat(32);
 function docWithImage(): CoreDocument {
-  const d = fakeCore.blank();
+  const d = realCore.blank();
   d.apply({ type: "AddImage", page: d.pageIds()[0]!, asset: { id: ID, name: "a.png", mime: "image/png", size: 3 }, w: 10, h: 10, matrix: [1, 0, 0, 1, 0, 0] });
   return d;
 }
@@ -258,6 +293,7 @@ interface SetupOptions {
   readonly askPdfMode?: WorkspaceDeps["askPdfMode"];
   readonly editable?: WorkspaceDeps["editable"];
   readonly toast?: WorkspaceDeps["toast"];
+  readonly readScan?: WorkspaceDeps["readScan"];
   readonly pdfFiles?: WorkspaceDeps["pdfFiles"];
   readonly loadPdfLib?: WorkspaceDeps["loadPdfLib"];
   readonly overlay?: WorkspaceDeps["overlay"];
@@ -305,12 +341,12 @@ async function setupWorkspace(o: SetupOptions = {}): Promise<Workspace> {
   };
   let n = 0;
   return createWorkspace({
-    core: o.core ?? fakeCore,
+    core: o.core ?? realCore,
     host,
     kind: host.kind,
     shell,
     codec: o.codec ?? codec,
-    first: o.first ?? { doc: (o.core ?? fakeCore).blank(), opened: null, error: null },
+    first: o.first ?? { doc: (o.core ?? realCore).blank(), opened: null, error: null },
     makeSession: async (doc, _assets) => fakeSession(doc).board,
     makeAssets: () => (o.realHash === true ? createAssetStore() : createAssetStore(fakeHasher)),
     ...(o.pageMode ? { pageMode: o.pageMode } : {}),
@@ -322,6 +358,7 @@ async function setupWorkspace(o: SetupOptions = {}): Promise<Workspace> {
     ...(o.askPdfMode ? { askPdfMode: o.askPdfMode } : {}),
     ...(o.editable ? { editable: o.editable } : {}),
     ...(o.toast ? { toast: o.toast } : {}),
+    ...(o.readScan ? { readScan: o.readScan } : {}),
     ...(o.pdfFiles ? { pdfFiles: o.pdfFiles } : {}),
     ...(o.loadPdfLib ? { loadPdfLib: o.loadPdfLib } : {}),
     ...(o.overlay ? { overlay: o.overlay } : {}),
@@ -355,7 +392,7 @@ describe("espace de travail : ouvrir et nouveau (CL5b-3, Q1)", () => {
     const ws = await setupWorkspace(); // un onglet vierge
     const first = ws.active();
     drawOn(first); // version + 1 : modifié
-    const bytes = fakeCore.blank().save("2026-11-20T00:00:00Z", "0.1.0");
+    const bytes = realCore.blank().save("2026-11-20T00:00:00Z", "0.1.0");
     expect(await ws.openDocument({ name: "Cours.roomboard", bytes, target: null })).toBe(true);
     expect(ws.tabs.list()).toHaveLength(2);
     expect(ws.active()).not.toBe(first);
@@ -395,8 +432,8 @@ describe("espace de travail : ouvrir et nouveau (CL5b-3, Q1)", () => {
   });
 
   it("onglet neuf au mode du profil ; onglet d'annotation sans mode", async () => {
-    const blank = vi.fn((mode?: string) => fakeCore.blank(mode as never));
-    const core = { ...fakeCore, blank } as unknown as typeof fakeCore;
+    const blank = vi.fn((mode?: string) => realCore.blank(mode as never));
+    const core = { ...realCore, blank } as unknown as typeof realCore;
     const ws = await setupWorkspace({ core, pageMode: () => "portrait" });
     blank.mockClear();
     await ws.newBlank();
@@ -460,7 +497,7 @@ describe("espace de travail : marquage #stage par onglet (CL5b-2)", () => {
 
   it("erreur du premier document : data-fichier-erreur sur le premier onglet et message", async () => {
     const error = "Ouverture impossible (faux.roomboard) : ce fichier n'est pas un document RoomBoard";
-    const ws = await setupWorkspace({ first: { doc: fakeCore.blank(), opened: null, error } });
+    const ws = await setupWorkspace({ first: { doc: realCore.blank(), opened: null, error } });
     const first = ws.active();
     expect(first.board.stage.dataset["fichierErreur"]).toBe(error);
     expect(shell.notify).toHaveBeenCalledWith(error);
@@ -469,7 +506,7 @@ describe("espace de travail : marquage #stage par onglet (CL5b-2)", () => {
   });
 
   it("premier document ouvert depuis l'attente : nom repris sur le stage et le titre", async () => {
-    const doc = fakeCore.load(validBytes());
+    const doc = realCore.load(validBytes());
     const ws = await setupWorkspace({
       first: { doc, opened: { name: "cours.roomboard", bytes: validBytes(), target: { kind: "download", name: "cours.roomboard" } }, error: null },
     });
@@ -648,7 +685,7 @@ describe("espace de travail : onglet actif, titre, raccourcis, dispose", () => {
   });
 
   it("titre de la fenêtre : celui de l'onglet actif seulement", async () => {
-    const doc = fakeCore.load(validBytes());
+    const doc = realCore.load(validBytes());
     const ws = await setupWorkspace({
       first: { doc, opened: { name: "cours.roomboard", bytes: validBytes(), target: null }, error: null },
     });
@@ -704,8 +741,7 @@ describe("espace de travail : conteneur, repli et images (R7, R12, R30, S3, S4)"
     const ws = await setupWorkspace();
     const first = ws.active();
     codec.read.mockResolvedValueOnce({
-      manifest: new Uint8Array([1]),
-      ybin: docWithImage().save(NOW, "0.1.0"),
+      ...partsOf(docWithImage()),
       assets: [[ID, new Blob([new Uint8Array([1, 2, 3])])]],
       warnings: ["fichier ignoré : assets/x.png (nom de fichier invalide)", "fichier ignoré : assets/y.png (contenu différent de son empreinte)"],
     } satisfies ContainerContents);
@@ -724,8 +760,7 @@ describe("espace de travail : conteneur, repli et images (R7, R12, R30, S3, S4)"
   it("asset cité à empreinte fausse (ignoré par le conteneur) : enregistrement refusé (HR13 amendée)", async () => {
     const ws = await setupWorkspace();
     codec.read.mockResolvedValueOnce({
-      manifest: new Uint8Array([1]),
-      ybin: docWithImage().save(NOW, "0.1.0"),
+      ...partsOf(docWithImage()),
       assets: [],
       warnings: ["fichier ignoré : assets/x.png (contenu différent de son empreinte)"],
     } satisfies ContainerContents);
@@ -759,7 +794,7 @@ describe("espace de travail : conteneur, repli et images (R7, R12, R30, S3, S4)"
   it("enregistrer avec image : saveParts puis codec.write avec l'empreinte, le type et les octets du magasin", async () => {
     const ws = await setupWorkspace();
     const blob = new Blob([new Uint8Array([1, 2, 3])]);
-    codec.read.mockResolvedValueOnce({ manifest: new Uint8Array([1]), ybin: docWithImage().save(NOW, "0.1.0"), assets: [[ID, blob]], warnings: [] });
+    codec.read.mockResolvedValueOnce({ ...partsOf(docWithImage()), assets: [[ID, blob]], warnings: [] });
     await ws.openDocument({ name: "img.roomboard", bytes: new Uint8Array([9]), target: null });
     expect(await ws.active().files.run("save")).toBe(true);
     const [manifest, ybin, assets] = codec.write.mock.calls[0]!;
@@ -804,8 +839,7 @@ describe("espace de travail : conteneur, repli et images (R7, R12, R30, S3, S4)"
   it("asset ignoré à l'ouverture (trop gros) : avertissement dit, onglet marqué, Enregistrer refusé sans écrire (R30)", async () => {
     const ws = await setupWorkspace();
     codec.read.mockResolvedValueOnce({
-      manifest: new Uint8Array([1]),
-      ybin: docWithImage().save(NOW, "0.1.0"),
+      ...partsOf(docWithImage()),
       assets: [],
       warnings: ["fichier ignoré : assets/x.png (trop gros)"],
     } satisfies ContainerContents);
@@ -974,6 +1008,21 @@ describe("espace de travail — C3", () => {
     expect(ws.canPaste()).toBe(true);
   });
 
+  it("OI68 couper un cadre emporte son contenu : cadre et membres retirés, une étape", async () => {
+    const ws = await setupWorkspace();
+    const tab = ws.active();
+    const doc = tab.board.doc;
+    const page = doc.pageIds()[0]!;
+    const f = addFrame(doc, frameTemplateFor(realCore), page, "free", { x0: 0, y0: 0, x1: 400, y1: 300 }, { steps: 0 }).id;
+    rect(tab, 100);
+    (tab.board.engine as unknown as { select(ids: string[]): void }).select([f]);
+    const v = doc.version();
+    await ws.copySelection(true);
+    expect(doc.elementIds(page)).toHaveLength(0);
+    expect(doc.version()).toBe(v + 1);
+    expect(ws.canPaste()).toBe(true);
+  });
+
   it("Coller (bouton) dans un autre onglet : ids neufs ; second collage décalé", async () => {
     const ws = await setupWorkspace();
     const a = rect(ws.active(), 0);
@@ -1010,7 +1059,7 @@ describe("espace de travail — C3", () => {
 
   it("insérer des pages : boîte FileHost.open, pages après la page montrée", async () => {
     const ws = await setupWorkspace();
-    const src = fakeCore.blank();
+    const src = realCore.blank();
     src.apply({ type: "AddPage", after: src.pageIds()[0]! });
     opening = { name: "/cours/b.roomboard", bytes: src.save(NOW, "0.1.0"), target: { kind: "download", name: "b.roomboard" } };
     expect(await ws.insertPages()).toBe(true);
@@ -1021,10 +1070,9 @@ describe("espace de travail — C3", () => {
 
   it("un .rbitem déposé s'insère dans l'onglet actif ; un .roomboard déposé ouvre un onglet (Q1)", async () => {
     const ws = await setupWorkspace();
-    const s = fakeCore.blank();
+    const s = realCore.blank();
     const frag = s.extract(s.pageIds()[0]!, [s.apply({ type: "AddShape", page: s.pageIds()[0]!, shape: "rect", x0: 0, y0: 0, x1: 10, y1: 10, style: { color: "#000000", width: 4 }, fill: null }).ids[0]!]);
-    const fragBytes = frag.saveFragment(NOW, "0.1.0", "x");
-    codec.read.mockResolvedValueOnce({ manifest: fragBytes, ybin: fragBytes, assets: [], warnings: [] });
+    codec.read.mockResolvedValueOnce({ ...partsOf(frag, "fragment"), assets: [], warnings: [] });
     const r = await ws.importFiles([plainFile("objet.rbitem", new Uint8Array([0x50, 0x4b, 3, 4, 0]))], { x: 10, y: 10 });
     expect(r.inserted).toEqual(["objet.rbitem"]);
     expect(strokes(ws.active())).toBe(1);
@@ -1035,7 +1083,7 @@ describe("espace de travail — C3", () => {
 
   it("un fragment ouvert comme document : message, aucun onglet", async () => {
     const ws = await setupWorkspace();
-    const s = fakeCore.blank();
+    const s = realCore.blank();
     const bytes = s.extract(s.pageIds()[0]!, []).saveFragment(NOW, "0.1.0", "x");
     expect(await ws.openDocument({ name: "x.roomboard", bytes, target: null })).toBe(false);
     expect(ws.tabs.list()).toHaveLength(1);
@@ -1055,7 +1103,7 @@ describe("espace de travail — C3", () => {
   it("insérer des pages : l'onglet cible est celui d'avant la boîte d'ouverture (R3)", async () => {
     const ws = await setupWorkspace();
     const origin = ws.active();
-    const src = fakeCore.blank();
+    const src = realCore.blank();
     src.apply({ type: "AddPage", after: src.pageIds()[0]! });
     host.open = async () => {
       await ws.newBlank(); // l'utilisateur change d'onglet pendant la boîte
@@ -1068,11 +1116,10 @@ describe("espace de travail — C3", () => {
 
   it("deux .rbitem importés sans point : décalés de 24 px (cascade), nom du fichier dans les avis", async () => {
     const ws = await setupWorkspace();
-    const s = fakeCore.blank();
+    const s = realCore.blank();
     const sp = s.pageIds()[0]!;
     const x = s.apply({ type: "AddShape", page: sp, shape: "rect", x0: 0, y0: 0, x1: 10, y1: 10, style: { color: "#000000", width: 4 }, fill: null }).ids[0]!;
-    const ybin = s.extract(sp, [x]).saveFragment(NOW, "0.1.0", "x");
-    codec.read.mockResolvedValue({ manifest: ybin, ybin, assets: [], warnings: [] });
+    codec.read.mockResolvedValue({ ...partsOf(s.extract(sp, [x]), "fragment"), assets: [], warnings: [] });
     const zip = new Uint8Array([0x50, 0x4b, 3, 4, 0]);
     const r = await ws.importFiles([plainFile("a.rbitem", zip), plainFile("b.rbitem", zip)]);
     expect(r.inserted).toEqual(["a.rbitem", "b.rbitem"]);
@@ -1082,20 +1129,174 @@ describe("espace de travail — C3", () => {
     const b1 = tab.board.doc.bounds([ids[1]!])!;
     expect([b1.x0 - b0.x0, b1.y0 - b0.y0]).toEqual([24, 24]);
     // un import n'entame pas la cascade du presse-papiers : le premier collage du même contenu reste au centre
-    const emptyFrag = (() => { const e = fakeCore.blank(); return e.extract(e.pageIds()[0]!, []).saveFragment(NOW, "0.1.0", "x"); })();
-    codec.read.mockResolvedValue({ manifest: emptyFrag, ybin: emptyFrag, assets: [], warnings: [] });
+    const e = realCore.blank();
+    codec.read.mockResolvedValue({ ...partsOf(e.extract(e.pageIds()[0]!, []), "fragment"), assets: [], warnings: [] });
     await ws.importFiles([plainFile("vide.rbitem", zip)]);
     expect(shell.notify.mock.calls.some((c) => String(c[0]).startsWith("vide.rbitem : "))).toBe(true);
   });
 
   it("pasteItems : fragment sans élément → avis et « non pris »", async () => {
     const ws = await setupWorkspace();
-    const e = fakeCore.blank();
+    const e = realCore.blank();
     const bytes = e.extract(e.pageIds()[0]!, []).saveFragment(NOW, "0.1.0", "x");
     expect(await ws.pasteItems(bytes)).toBe(false);
     expect(shell.notify).toHaveBeenCalledTimes(1);
   });
 
+  it("OI69 : un bloc de code ou une page web posés ne sont pas sélectionnés (ils s'ouvrent actifs)", async () => {
+    const ws = await setupWorkspace();
+    vi.mocked(placeWeb).mockResolvedValueOnce("w1").mockResolvedValueOnce("w2");
+    const select = vi.spyOn(ws.active().board.engine, "select");
+    expect(await ws.placeCodeBlock({ v: 1, type: "code", title: "t", html: "<p>a</p>", css: "", js: "" } as never)).toBe(true);
+    expect(await ws.addWebPage("https://exemple.org/page")).toBeNull();
+    expect(select).not.toHaveBeenCalled();
+  });
+  const QUIZ_A: Activity = { v: 1, type: "activite", modele: "quiz", version: 1, settings: [] };
+  /** Pose une image dans le document de l'onglet actif et lui donne `entry` pour entrée d'index web. */
+  function withWebEntry(ws: Workspace, entry: unknown): string {
+    const board = ws.active().board;
+    const page = board.doc.pageIds()[0]!;
+    board.doc.apply({ type: "AddImage", page, asset: { id: ID, name: "activite.png", mime: "image/png", size: 3 }, w: 10, h: 10, matrix: [1, 0, 0, 1, 0, 0] });
+    (board as unknown as { webIndex: unknown }).webIndex = { peek: () => entry };
+    return board.doc.elementIds(page).at(-1)!;
+  }
+  const activityEntry = (a: Activity) => ({
+    content: { v: 1, type: "code", html: "", css: "", js: "", settings: [] },
+    trusted: true,
+    activity: { etat: "connue", modele: a.modele, version: a.version, titre: "t", data: a, code: true },
+  });
+  it("OI82 : placeActivity pose sans sélectionner, au centre de la vue ou au point donné", async () => {
+    const ws = await setupWorkspace();
+    vi.mocked(placeActivity).mockClear();
+    vi.mocked(placeActivity).mockResolvedValueOnce("a1").mockResolvedValueOnce("a2");
+    const select = vi.spyOn(ws.active().board.engine, "select");
+    expect(await ws.placeActivity(QUIZ_A, null)).toBe(true);
+    expect(await ws.placeActivity(QUIZ_A, { x: 500, y: 300 })).toBe(true);
+    expect(select).not.toHaveBeenCalled();
+    const [first, second] = vi.mocked(placeActivity).mock.calls;
+    // pose bornée à la page (T21) : centrée en (0, 0), la boîte déborderait de la page, elle est ramenée à son coin
+    expect(first![3]).toEqual([1, 0, 0, 1, 0, 0]);
+    expect(second![3]).toEqual([1, 0, 0, 1, 20, 0]);
+    expect(first![2]).toBe(QUIZ_A);
+  });
+  it("OK15 : placeActivity en Infini garde `clearLeft` libre à gauche (le panneau d'options ne couvre pas le titre)", async () => {
+    const ws = await setupWorkspace();
+    const tab = ws.active();
+    const page = tab.board.doc.page.bind(tab.board.doc);
+    tab.board.doc.page = (id) => {
+      const p = page(id);
+      return p === null ? null : { ...p, mode: "infinite" };
+    };
+    vi.mocked(placeActivity).mockClear();
+    vi.mocked(placeActivity).mockResolvedValue("a1");
+    await ws.placeActivity(QUIZ_A, null);
+    await ws.placeActivity(QUIZ_A, null, 372);
+    const [libre, degage] = vi.mocked(placeActivity).mock.calls;
+    expect(libre![3][4]).toBeLessThan(372);
+    expect(degage![3][4]).toBe(372);
+    expect(degage![3][5]).toBe(libre![3][5]);
+  });
+  it("OI82 : copie en bloc de code, original intact", async () => {
+    const ws = await setupWorkspace();
+    vi.mocked(sharedModelCode).mockReturnValue(async () => ({ css: "c{}", js: "moteur();" }));
+    vi.mocked(placeWeb).mockClear();
+    vi.mocked(replaceActivity).mockClear();
+    vi.mocked(placeActivity).mockClear();
+    vi.mocked(placeWeb).mockResolvedValueOnce("w7");
+    const a: Activity = { ...QUIZ_A, settings: [{ name: "titre", kind: "texte", value: "Mon quiz" }] };
+    const from = withWebEntry(ws, activityEntry(a));
+    const select = vi.spyOn(ws.active().board.engine, "select");
+    expect(await ws.copyActivityAsCode?.(a, from)).toBe(true);
+    // la copie est choisie (l'original ne l'est pas)
+    expect(select).toHaveBeenCalledWith(["w7"]);
+    expect(placeWeb).toHaveBeenCalledTimes(1);
+    const call = vi.mocked(placeWeb).mock.calls[0]!;
+    expect(call[2]).toEqual({ v: 1, type: "code", html: "", css: "c{}", js: "moteur();", settings: a.settings });
+    // à côté de l'original : boîte de l'élément, décalée de 40
+    expect(call[3]).toEqual([1, 0, 0, 1, 40, 40]);
+    expect([call[4], call[5]]).toEqual([10, 10]);
+    expect(replaceActivity).not.toHaveBeenCalled();
+    expect(placeActivity).not.toHaveBeenCalled();
+    // l'original est resté une activité connue, intacte
+    expect(ws.active().board.doc.elementIds(ws.active().board.doc.pageIds()[0]!)).toContain(from);
+  });
+  it("OI82 : copie en bloc de code sans élément source : boîte de l'activité, centrée", async () => {
+    const ws = await setupWorkspace();
+    vi.mocked(sharedModelCode).mockReturnValue(async () => ({ css: "", js: "j" }));
+    vi.mocked(placeWeb).mockClear();
+    vi.mocked(placeWeb).mockResolvedValueOnce("w8");
+    expect(await ws.copyActivityAsCode?.(QUIZ_A, null)).toBe(true);
+    const call = vi.mocked(placeWeb).mock.calls[0]!;
+    expect(call[2]).toMatchObject({ type: "code", js: "j", settings: [] });
+    expect(call[4]).toBeGreaterThan(0);
+    expect(call[5]).toBeGreaterThan(0);
+  });
+  it("OI82 : code introuvable : faux et message", async () => {
+    const ws = await setupWorkspace();
+    vi.mocked(sharedModelCode).mockReturnValue(async () => {
+      throw new Error(missingModelFile("quiz/1/plateau.js"));
+    });
+    vi.mocked(placeWeb).mockClear();
+    vi.mocked(replaceActivity).mockClear();
+    shell.notify.mockClear();
+    expect(await ws.copyActivityAsCode?.(QUIZ_A, null)).toBe(false);
+    expect(shell.notify).toHaveBeenCalledWith(missingModelFile("quiz/1/plateau.js"));
+    expect(placeWeb).not.toHaveBeenCalled();
+    expect(replaceActivity).not.toHaveBeenCalled();
+  });
+  it("OI82 : placeActivity refusée par la pose : faux", async () => {
+    const ws = await setupWorkspace();
+    vi.mocked(placeActivity).mockResolvedValueOnce(null);
+    expect(await ws.placeActivity(QUIZ_A, null)).toBe(false);
+  });
+  it("OI82 : saveActivity remplace à la même place", async () => {
+    const ws = await setupWorkspace();
+    vi.mocked(replaceActivity).mockClear();
+    vi.mocked(replaceActivity).mockResolvedValueOnce("a3");
+    expect(await ws.saveActivity("a1", QUIZ_A)).toBe(true);
+    expect(vi.mocked(replaceActivity).mock.calls[0]!.slice(1)).toEqual(["a1", QUIZ_A]);
+    vi.mocked(replaceActivity).mockResolvedValueOnce(null);
+    expect(await ws.saveActivity("a1", QUIZ_A)).toBe(false);
+  });
+  it("OI82 : activityOf lit l'activité connue ; codeBlockOf la refuse ; une image ordinaire : null", async () => {
+    const ws = await setupWorkspace();
+    const id = withWebEntry(ws, activityEntry(QUIZ_A));
+    expect(ws.activityOf(id)).toEqual(QUIZ_A);
+    expect(ws.codeBlockOf(id)).toBeNull();
+    expect(ws.activityOf("absent")).toBeNull();
+    const inconnue = withWebEntry(ws, { content: activityEntry(QUIZ_A).content, trusted: false, activity: { etat: "inconnue", modele: "x", version: 9 } });
+    expect(ws.activityOf(inconnue)).toBeNull();
+    const code = withWebEntry(ws, { content: activityEntry(QUIZ_A).content, trusted: true });
+    expect(ws.activityOf(code)).toBeNull();
+    expect(ws.codeBlockOf(code)).not.toBeNull();
+  });
+  it("OI82 : double toucher du titre d'une activité → onActivityEdit, pas onBlockEdit ; un bloc : l'inverse", async () => {
+    const ws = await setupWorkspace();
+    const onActivity = vi.fn();
+    const onBlock = vi.fn();
+    const off = ws.onActivityEdit(onActivity);
+    ws.onBlockEdit(onBlock);
+    const id = withWebEntry(ws, activityEntry(QUIZ_A));
+    ws.requestBlockEdit(id);
+    expect(onActivity).toHaveBeenCalledWith(id);
+    expect(onBlock).not.toHaveBeenCalled();
+    const code = withWebEntry(ws, { content: activityEntry(QUIZ_A).content, trusted: true });
+    ws.requestBlockEdit(code);
+    expect(onBlock).toHaveBeenCalledWith(code);
+    expect(onActivity).toHaveBeenCalledTimes(1);
+    off();
+    ws.requestActivityEdit(id);
+    expect(onActivity).toHaveBeenCalledTimes(1);
+  });
+  it("OI82 : « Modifier l'activité » (selection edit-activity) prévient les écouteurs d'activité", async () => {
+    const ws = await setupWorkspace();
+    const onActivity = vi.fn();
+    ws.onActivityEdit(onActivity);
+    const board = ws.active().board as unknown as { engine: { state: () => unknown } };
+    board.engine.state = () => ({ selection: ["w"], selectionWeb: { id: "w", type: "activite", trusted: true } });
+    ws.selection("edit-activity");
+    expect(onActivity).toHaveBeenCalledWith("w");
+  });
   it("selection(a) : grouper et dégrouper relayés au moteur", async () => {
     const ws = await setupWorkspace();
     ws.selection("group");
@@ -1117,13 +1318,14 @@ describe("espace de travail : PDF (C12)", () => {
   const PNG_1PX = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
   function fakePdf(o: { pages?: number; encrypted?: boolean; fail?: string; size?: (i: number) => { w: number; h: number } } = {}) {
     const destroy = vi.fn();
+    const releasePage = vi.fn((_i: number) => undefined);
     const pageSize = vi.fn(async (i: number) => (o.size ?? (() => ({ w: 612, h: 792 })))(i));
     const open = vi.fn(async (_b: Blob): Promise<PdfFile> => {
       if (o.encrypted === true) throw new PdfEncryptedError();
       if (o.fail !== undefined) throw new Error(o.fail);
-      return { pageCount: o.pages ?? 3, pageSize, renderTile: async () => ({}) as TileBitmap, destroy };
+      return { pageCount: o.pages ?? 3, pageSize, renderTile: async () => ({}) as TileBitmap, destroy, releasePage };
     });
-    return { engine: { open } satisfies PdfEngine, open, destroy, pageSize };
+    return { engine: { open } satisfies PdfEngine, open, destroy, pageSize, releasePage };
   }
   const drop = (name: string, bytes: Uint8Array<ArrayBuffer> = PDF_HEAD, size = bytes.byteLength): DroppedFile => ({
     name, size, mime: "", head: async (n: number) => bytes.slice(0, n), blob: async () => new Blob([bytes]),
@@ -1143,6 +1345,94 @@ describe("espace de travail : PDF (C12)", () => {
   });
   const loadPdfLib = () => import("pdf-lib");
 
+  it("OI75 : miniature d'une page à fond pdf-page : la page PDF est rendue par le moteur et peinte ; PDF détruit à la fermeture de l'onglet", async () => {
+    const pdf = fakePdf({ pages: 1 });
+    const drawn: unknown[] = [];
+    const ctx = { fillStyle: "", fillRect: vi.fn(), save() {}, restore() {}, setTransform: vi.fn(), drawImage: (b: unknown) => void drawn.push(b) } as unknown as CanvasRenderingContext2D;
+    const thumbnail = { canvas: () => ({ ctx, png: async () => new Uint8Array([0x89]), release() {} }), painter: () => ({ paintContent() {} }), decode: async () => ({ width: 1, height: 1, close() {} }) as never };
+    const ws = await setupWorkspace({ pdf: pdf.engine, thumbnail });
+    await ws.importFiles([drop("Cours.pdf")], null);
+    const tab = ws.active();
+    const opened = pdf.open.mock.calls.length;
+    const thumb = await ws.pageThumb(tab, tab.board.doc.pageIds()[0]!, 120);
+    expect(thumb).not.toBeNull();
+    expect(drawn).toHaveLength(1);
+    expect(pdf.open.mock.calls.length).toBe(opened + 1);
+    await ws.pageThumb(tab, tab.board.doc.pageIds()[0]!, 120);
+    expect(pdf.open.mock.calls.length).toBe(opened + 1); // PDF gardé ouvert pour les miniatures suivantes de l'onglet
+    expect(pdf.releasePage.mock.calls).toEqual([[0]]); // page nettoyée après son rendu (mémoire bornée) ; OI86 : la seconde miniature reprend le fond gardé
+    const destroyed = pdf.destroy.mock.calls.length;
+    expect(await ws.close(ws.tabs.active()!.id)).toBe(true);
+    await Promise.resolve();
+    expect(pdf.destroy.mock.calls.length).toBe(destroyed + 1);
+  });
+  it("OI86 : page à fond pdf-page modifiée cinq fois : le fond PDF n'est rendu qu'une fois ; miniature annulée : rien n'est peint", async () => {
+    const pdf = fakePdf({ pages: 1 });
+    const renderTile = vi.fn(async () => ({ width: 1, height: 1, close: vi.fn() }) as unknown as TileBitmap);
+    const engine: PdfEngine = { open: async (b) => ({ ...(await pdf.engine.open(b)), renderTile }) };
+    const painted = vi.fn();
+    const ctx = { fillStyle: "", fillRect: vi.fn(), save() {}, restore() {}, setTransform: vi.fn(), drawImage: vi.fn() } as unknown as CanvasRenderingContext2D;
+    const thumbnail = { canvas: () => ({ ctx, png: async () => new Uint8Array([0x89]), release() {} }), painter: () => ({ paintContent: painted }), decode: async () => ({ width: 1, height: 1, close() {} }) as never };
+    const ws = await setupWorkspace({ pdf: engine, thumbnail });
+    await ws.importFiles([drop("Cours.pdf")], null);
+    const tab = ws.active();
+    const p = tab.board.doc.pageIds()[0]!;
+    for (let i = 0; i < 5; i++) {
+      tab.board.doc.apply({ type: "AddShape", page: p, shape: "rect", x0: i, y0: 0, x1: i + 10, y1: 10, style: { color: "#000000", width: 4 }, fill: null });
+      expect(await ws.pageThumb(tab, p, 120)).not.toBeNull();
+    }
+    expect(renderTile).toHaveBeenCalledTimes(1);
+    const before = painted.mock.calls.length;
+    const stop = new AbortController();
+    stop.abort();
+    expect(await ws.pageThumb(tab, p, 120, stop.signal)).toBeNull();
+    expect(painted.mock.calls.length).toBe(before);
+  });
+  it("OI77 : le rendu de lecture est propre à la lecture : ni annulé par une autre taille, ni gardé dans le cache, bitmap rendu à l'appelant", async () => {
+    const pdf = fakePdf({ pages: 1 });
+    const rendus: { signal: AbortSignal; close: ReturnType<typeof vi.fn> }[] = [];
+    const renderTile = vi.fn(async (_i: number, _s: number, _t: unknown, signal: AbortSignal) => {
+      await new Promise((r) => setTimeout(r, 5));
+      const close = vi.fn();
+      rendus.push({ signal, close });
+      return { width: 1, height: 1, close } as unknown as TileBitmap;
+    });
+    const engine: PdfEngine = { open: async (b) => ({ ...(await pdf.engine.open(b)), renderTile }) };
+    const ws = await setupWorkspace({ pdf: engine });
+    await ws.importFiles([drop("Cours.pdf")], null);
+    const tab = ws.active();
+    const asset = tab.board.doc.page(tab.board.doc.pageIds()[0]!)!.backdrop!.asset;
+    const [a, b] = await Promise.all([ws.pdfPageBitmap(tab, asset, 0, 2, 100, 200), ws.pdfPageBitmap(tab, asset, 0, 1, 50, 100)]);
+    expect(a).not.toBeNull(); // une lecture à une autre taille ne l'annule pas
+    expect(b).not.toBeNull();
+    expect(rendus.every((r) => !r.signal.aborted && r.close.mock.calls.length === 0)).toBe(true);
+    await ws.pdfPageBitmap(tab, asset, 0, 2, 100, 200);
+    expect(renderTile).toHaveBeenCalledTimes(3); // aucun cache : la même taille est rendue de nouveau
+    expect(pdf.releasePage).toHaveBeenCalled(); // pas de page gardée par pdf.js
+  });
+  it("OI75 : onglet fermé pendant le décodage d'une miniature : aucun PDF ouvert pour elle", async () => {
+    const pdf = fakePdf({ pages: 1 });
+    let decoded: () => void = () => undefined;
+    const ctx = { fillStyle: "", fillRect: vi.fn(), save() {}, restore() {}, setTransform: vi.fn(), drawImage: vi.fn() } as unknown as CanvasRenderingContext2D;
+    const thumbnail = {
+      canvas: () => ({ ctx, png: async () => new Uint8Array([0x89]), release() {} }),
+      painter: () => ({ paintContent() {} }),
+      decode: () => new Promise<never>((ok) => (decoded = () => ok({ width: 1, height: 1, close() {} } as never))),
+    };
+    const ws = await setupWorkspace({ pdf: pdf.engine, thumbnail });
+    await ws.importFiles([drop("Cours.pdf")], null);
+    const tab = ws.active();
+    const p = tab.board.doc.pageIds()[0]!;
+    const id = await tab.assets.put(new Blob([new Uint8Array([1, 2, 3])], { type: "image/png" }));
+    tab.board.doc.apply({ type: "AddImage", page: p, asset: { id, name: "a.png", mime: "image/png", size: 3 }, w: 10, h: 10, matrix: [1, 0, 0, 1, 0, 0] });
+    const opened = pdf.open.mock.calls.length;
+    const thumb = ws.pageThumb(tab, p, 120);
+    await vi.waitFor(() => expect(typeof decoded).toBe("function"));
+    expect(await ws.close(ws.tabs.active()!.id)).toBe(true);
+    decoded();
+    await thumb;
+    expect(pdf.open.mock.calls.length).toBe(opened);
+  });
   it("S1 : PDF déposé : nouvel onglet « Cours.roomboard », une page par page, fonds pdf-page, asset dans le magasin, non modifié, rien à annuler ; PdfFile détruit", async () => {
     const pdf = fakePdf({ size: (i) => (i === 1 ? { w: 792, h: 612 } : { w: 612, h: 792 }) });
     const ws = await setupWorkspace({ pdf: pdf.engine });
@@ -1248,6 +1538,22 @@ describe("espace de travail : PDF (C12)", () => {
     expect(name).toBe("Cours annoté.pdf");
     expect((await PDFDocument.load(out)).getPageCount()).toBe(3);
     expect(shell.notify).toHaveBeenCalledWith("PDF exporté (3 pages)", "info"); // OF6 : succès, icône d'information
+  });
+
+  it("OI68 export d'une page à deux cadres : une page par cadre (A4 exact, ordre des diapos), avis hors cadres ; wholePages : la page entière", async () => {
+    const pdfFiles = files();
+    const ws = await setupWorkspace({ pdfFiles, loadPdfLib, overlay: () => producer() });
+    const doc = ws.active().board.doc;
+    const page = doc.pageIds()[0] ?? "";
+    addFrame(doc, frameTemplateFor(realCore), page, "landscape", { x0: 3000, y0: 0, x1: 4188, y1: 840 }, { steps: 0 });
+    addFrame(doc, frameTemplateFor(realCore), page, "portrait", { x0: 0, y0: 0, x1: 840, y1: 1188 }, { steps: 0 });
+    doc.apply({ type: "CommitStroke", page, points: new Float32Array([9000, 100, 0.5, 9100, 100, 0.5]), style: { color: "#000000", width: 4 } });
+    expect(await ws.exportPdf()).toBe(true);
+    expect(await ws.exportPdf({ wholePages: true })).toBe(true);
+    const boxes = async (k: number) => (await PDFDocument.load(pdfFiles.save.mock.calls[k]?.[1] ?? new Uint8Array())).getPages().map((p) => [p.getWidth(), p.getHeight()]);
+    expect(await boxes(0)).toEqual([[841.89, 595.28], [595.28, 841.89]]);
+    expect((await boxes(1)).map(([w]) => w)).toEqual([842]);
+    expect(shell.notify.mock.calls.filter((c) => c[0] === "du contenu hors des cadres n'est pas exporté")).toHaveLength(1);
   });
 
   it("export d'un document sans PDF : « Sans titre.pdf », 1 page, avis au singulier (PF19, PC10)", async () => {
@@ -1406,6 +1712,55 @@ describe("espace de travail : PDF (C12)", () => {
     expect([doc.page(page)?.backdrop ?? null, doc.elementIds(page).length, ws.active().files.name(), editable.extract.mock.calls.length]).toEqual([null, 1, "Cours.roomboard", 1]);
     expect(shell.notify).not.toHaveBeenCalled();
   });
+  describe("OI77 (D12) : un PDF scanné choisi « modifiable » est lu d'elle-même, sans seconde question", () => {
+    const scanDeps = () => ({ ...editableDeps(), extract: vi.fn(async (_b: Uint8Array) => ({ kind: "scan" as const, total: 1 })) });
+    it("carte « modifiable » : la lecture part une fois, après l'ouverture de l'onglet, sans avis ni bouton annoncé", async () => {
+      const toast = vi.fn();
+      const ask = vi.fn(async () => "editable" as const);
+      const seen: string[] = [];
+      let ws: Awaited<ReturnType<typeof setupWorkspace>> | undefined;
+      const readScan = vi.fn(() => void seen.push(ws!.active().files.name()));
+      ws = await setupWorkspace({ pdf: fakePdf().engine, askPdfMode: ask, editable: scanDeps(), toast, readScan });
+      expect(await ws.openPdf({ name: "Scan.pdf", blob: new Blob([PDF_HEAD]) })).toBe(true);
+      expect([ask.mock.calls.length, readScan.mock.calls.length, toast.mock.calls.length]).toEqual([1, 1, 0]);
+      expect(seen).toEqual(["Scan.roomboard"]); // lancée une fois l'onglet du document actif
+    });
+    it("OJ7 : la lecture ne part pas (une autre tourne) : l'avis du scan est gardé", async () => {
+      const toast = vi.fn();
+      const readScan = vi.fn(() => false);
+      const ws = await setupWorkspace({ pdf: fakePdf().engine, askPdfMode: async () => "editable", editable: scanDeps(), toast, readScan });
+      expect(await ws.openPdf({ name: "Scan.pdf", blob: new Blob([PDF_HEAD]) })).toBe(true);
+      expect(readScan).toHaveBeenCalledTimes(1);
+      expect(toast.mock.calls.map((c) => c[0])).toContain(PDF_SCAN_MESSAGE);
+    });
+    it("carte « Garder la page telle quelle » : rien n'est lu", async () => {
+      const readScan = vi.fn();
+      const editable = scanDeps();
+      const ws = await setupWorkspace({ pdf: fakePdf().engine, askPdfMode: async () => "page", editable, readScan });
+      await ws.openPdf({ name: "Scan.pdf", blob: new Blob([PDF_HEAD]) });
+      expect([readScan.mock.calls.length, editable.extract.mock.calls.length]).toEqual([0, 0]);
+    });
+    it("PDF à texte : aucune lecture", async () => {
+      const readScan = vi.fn();
+      const ws = await setupWorkspace({ pdf: fakePdf().engine, askPdfMode: async () => "editable", editable: editableDeps(), readScan });
+      await ws.openPdf({ name: "Cours.pdf", blob: new Blob([PDF_HEAD]) });
+      expect(readScan).not.toHaveBeenCalled();
+    });
+    it("sans lecteur branché (hôte partiel) : l'avis du scan reste dit, sans bouton annoncé", async () => {
+      const toast = vi.fn();
+      const ws = await setupWorkspace({ pdf: fakePdf().engine, askPdfMode: async () => "editable", editable: scanDeps(), toast });
+      await ws.openPdf({ name: "Scan.pdf", blob: new Blob([PDF_HEAD]) });
+      expect(toast.mock.calls.map((c) => c[0])).toEqual([PDF_SCAN_MESSAGE]);
+      expect(PDF_SCAN_MESSAGE).not.toMatch(/bouton|Reconnaître/);
+    });
+    it("une image déposée : aucune question, aucune lecture", async () => {
+      const ask = vi.fn(async () => "editable" as const);
+      const readScan = vi.fn();
+      const ws = await setupWorkspace({ pdf: fakePdf().engine, askPdfMode: ask, editable: scanDeps(), readScan });
+      await ws.importFiles([plainFile("a.png", pngHead(10, 10))], { x: 0, y: 0 });
+      expect([ask.mock.calls.length, readScan.mock.calls.length]).toEqual([0, 0]);
+    });
+  });
   it("OG99 askPdfMode (D21) : « page » : fonds pdf-page comme avant, rien d'extrait", async () => {
     const editable = editableDeps();
     const ws = await setupWorkspace({ pdf: fakePdf().engine, askPdfMode: async () => "page", editable });
@@ -1438,13 +1793,11 @@ describe("espace de travail : PDF (C12)", () => {
     await ws.openLaunched(); // une seule fois
     expect([ws.tabs.list().length, askPdfMode.mock.calls.length]).toEqual([2, 1]);
   });
-  it("OG99 askPdfMode (D21), OH69 (D6) : PDF converti d'un Word (original) : question avec word: true ; converti d'un .pptx : aucune question, mode page", async () => {
+  it("OG99 askPdfMode (D21), OH69 (D6), OI75 : PDF converti d'un Word, d'un .pptx ou d'un .xlsx (original) : question avec word: true ; « page » : fond pdf-page", async () => {
     const askPdfMode = vi.fn(async (_n: string, _w?: boolean) => "page" as const);
     const ws = await setupWorkspace({ pdf: fakePdf().engine, askPdfMode, editable: editableDeps() });
-    expect(await ws.openPdf({ name: "cours.docx", blob: new Blob([PDF_HEAD]), original: new Blob([new Uint8Array([80, 75, 3, 4])]) })).toBe(true);
-    expect(askPdfMode.mock.calls).toEqual([["cours.docx", true]]);
-    expect(await ws.openPdf({ name: "diapos.pptx", blob: new Blob([PDF_HEAD]), original: new Blob([new Uint8Array([80, 75, 3, 4])]) })).toBe(true);
-    expect(askPdfMode.mock.calls).toHaveLength(1);
+    for (const name of ["cours.docx", "diapos.pptx", "notes.xlsx"]) expect(await ws.openPdf({ name, blob: new Blob([PDF_HEAD]), original: new Blob([new Uint8Array([80, 75, 3, 4])]) })).toBe(true);
+    expect(askPdfMode.mock.calls).toEqual([["cours.docx", true], ["diapos.pptx", true], ["notes.xlsx", true]]);
     expect(ws.active().board.doc.page(ws.active().board.doc.pageIds()[0]!)?.backdrop?.kind).toBe("pdf-page");
   });
   it("OG99 askPdfMode (D21) : sans editable : aucune question, mode page", async () => {
@@ -1468,7 +1821,7 @@ describe("espace de travail : médias (C14)", () => {
   const VIDEO_SIZE = 300_000_000;
   const DOC_TARGET: SaveTarget = { kind: "tauri", name: "a.roomboard", path: "/cours/a.roomboard" };
   function docWithLinkedVideo(linked: string): CoreDocument {
-    const d = fakeCore.blank();
+    const d = realCore.blank();
     d.apply({
       type: "AddMedia",
       page: d.pageIds()[0]!,
@@ -1484,7 +1837,7 @@ describe("espace de travail : médias (C14)", () => {
     return d;
   }
   const readsLinked = (linked: string, assets: ContainerContents["assets"] = []): void => {
-    codec.read.mockResolvedValueOnce({ manifest: new Uint8Array([1]), ybin: docWithLinkedVideo(linked).save(NOW, "0.1.0"), assets, warnings: [] });
+    codec.read.mockResolvedValueOnce({ ...partsOf(docWithLinkedVideo(linked)), assets, warnings: [] });
   };
 
   it("enregistrer un document à média lié le laisse non modifié", async () => {
@@ -1497,7 +1850,7 @@ describe("espace de travail : médias (C14)", () => {
     expect(await tab.files.run("save")).toBe(true); // Enregistrer permis : le lié n'est pas un asset absent (R30)
     expect(host.save.mock.calls.map((c) => c[1])).toEqual([DOC_TARGET]);
     const [manifest, ybin, assets] = codec.write.mock.calls[0]!;
-    expect(fakeCore.loadParts(manifest, ybin).linkedAssets()).toEqual([{ id: VID, path: "videos/clip.webm" }]);
+    expect(realCore.loadParts(manifest, ybin).linkedAssets()).toEqual([{ id: VID, path: "videos/clip.webm" }]);
     expect(assets.map((a) => a.id)).not.toContain(VID);
     expect(tab.files.isDirty()).toBe(false);
     expect(tab.board.doc.version()).toBe(version);
@@ -1526,7 +1879,7 @@ describe("espace de travail : médias (C14)", () => {
     });
     expect(await tab.files.run("save")).toBe(true);
     const [manifest, ybin] = codec.write.mock.calls[0]!;
-    expect(fakeCore.loadParts(manifest, ybin).linkedAssets()).toEqual([{ id: VID, path: "../cours/videos/v.mp4" }]);
+    expect(realCore.loadParts(manifest, ybin).linkedAssets()).toEqual([{ id: VID, path: "../cours/videos/v.mp4" }]);
     expect(tab.board.doc.version()).toBe(version);
   });
 
@@ -1742,7 +2095,7 @@ describe("espace de travail : tableaux .iwb et .ubz (C13, D5, D15, D17)", () => 
     expect(b.read.mock.calls[0]![1]).toBe("iwb");
     expect(new TextDecoder().decode(b.read.mock.calls[0]![0][0])).toBe("<iwb/>");
     expect(shell.notify).toHaveBeenCalledTimes(1);
-    expect(shell.notify).toHaveBeenCalledWith("Cours.iwb : ouvert avec 1 avertissement :\n- page 1 : 1 vidéo non lue");
+    expect(shell.notify).toHaveBeenCalledWith("Cours.iwb : ouvert avec 1 avertissement :\n- page 1 : 1 vidéo non lue", "warning");
     expect(await ws.active().files.run("save")).toBe(true);
     expect(host.save.mock.calls[0]?.[1]).toEqual({ kind: "ask", name: "Cours.roomboard" });
   });
@@ -1752,7 +2105,7 @@ describe("espace de travail : tableaux .iwb et .ubz (C13, D5, D15, D17)", () => 
     const b = fakeBoard({ warnings: ["page 1 : 1 élément illisible ignoré"], pages: [dead] });
     const ws = await setupWorkspace({ board: b.ports });
     expect(await ws.openBoard({ name: "Cours.iwb", blob: new Blob([ZIP]), format: "iwb" })).toBe(true);
-    expect(shell.notify).toHaveBeenCalledWith("Cours.iwb : ouvert avec 1 avertissement :\n- page 1 : 2 éléments illisibles ignorés");
+    expect(shell.notify).toHaveBeenCalledWith("Cours.iwb : ouvert avec 1 avertissement :\n- page 1 : 2 éléments illisibles ignorés", "warning");
   });
 
   it("C13 : .iwb XML brut : lu tel quel, sans unzip, aucun avis sans avertissement (S2)", async () => {
@@ -1772,7 +2125,7 @@ describe("espace de travail : tableaux .iwb et .ubz (C13, D5, D15, D17)", () => 
     const files = b.read.mock.calls[0]![0];
     expect([files.length, new TextDecoder().decode(files[0]), new TextDecoder().decode(files[1])]).toEqual([500, "1", "2"]);
     expect(ws.active().board.doc.pageIds()).toHaveLength(500);
-    expect(shell.notify).toHaveBeenCalledWith("OpenBoard.ubz : ouvert avec 1 avertissement :\n- 500 premières pages importées sur 501");
+    expect(shell.notify).toHaveBeenCalledWith("OpenBoard.ubz : ouvert avec 1 avertissement :\n- 500 premières pages importées sur 501", "warning");
   });
 
   it("C13 : fichier endommagé : « Ouverture impossible (abime.iwb) : fichier endommagé : XML mal formé », aucun onglet (S5)", async () => {
@@ -1878,7 +2231,7 @@ describe("espace de travail : tableaux .iwb et .ubz (C13, D5, D15, D17)", () => 
     const b = fakeBoard({ entries: NB(501) });
     const ws = await setupWorkspace({ board: b.ports });
     expect(await ws.openBoard({ name: "gros.notebook", blob: new Blob([ZIP]), format: "notebook" })).toBe(true);
-    expect(shell.notify).toHaveBeenCalledWith("gros.notebook : ouvert avec 1 avertissement :\n- 500 premières pages importées sur 501");
+    expect(shell.notify).toHaveBeenCalledWith("gros.notebook : ouvert avec 1 avertissement :\n- 500 premières pages importées sur 501", "warning");
   });
 
   it("C13 S2 : .olf ouvert par le Worker ZIP", async () => {
@@ -1887,7 +2240,7 @@ describe("espace de travail : tableaux .iwb et .ubz (C13, D5, D15, D17)", () => 
       { kind: "image", m: [1, 0, 0, 1, 0, 0], x: 0, y: 0, w: 10, h: 10, path: "a.png" },
     ] };
     const json = new Blob(["{}"]);
-    const b = fakeBoard({ entries: [{ path: "content.json", blob: json }, { path: "a.png", blob: new Blob(["png"]) }], pages: [page], warnings: ["page 1 : 1 widget non lu"] });
+    const b = fakeBoard({ entries: [{ path: "content.json", blob: json }, { path: "a.png", blob: new Blob(["png"]) }], pages: [page], warnings: ["page 1 : 1 élément interactif non lu"] });
     const ws = await setupWorkspace({ board: b.ports, decode: fakeDecode });
     expect(await ws.openBoard({ name: "cours.olf", blob: new Blob([ZIP]), format: "olf" })).toBe(true);
     expect(b.readOlf).toHaveBeenCalledTimes(1);
@@ -1895,14 +2248,14 @@ describe("espace de travail : tableaux .iwb et .ubz (C13, D5, D15, D17)", () => 
     expect(b.read).not.toHaveBeenCalled();
     const doc = ws.active().board.doc;
     expect(doc.elementIds(doc.pageIds()[0]!)).toHaveLength(2);
-    expect(shell.notify).toHaveBeenCalledWith("cours.olf : ouvert avec 1 avertissement :\n- page 1 : 1 widget non lu");
+    expect(shell.notify).toHaveBeenCalledWith("cours.olf : ouvert avec 1 avertissement :\n- page 1 : 1 élément interactif non lu", "warning");
   });
 
   it("C13 S2 : .olf de 501 pages : avis des 500 premières pages écrit par la page", async () => {
     const b = fakeBoard({ entries: [{ path: "content.json", blob: new Blob(["{}"]) }], olf: async () => ({ ...encodeBoardList([rectPage()]), warnings: [], total: 501 }) });
     const ws = await setupWorkspace({ board: b.ports });
     expect(await ws.openBoard({ name: "gros.olf", blob: new Blob([ZIP]), format: "olf" })).toBe(true);
-    expect(shell.notify).toHaveBeenCalledWith("gros.olf : ouvert avec 1 avertissement :\n- 500 premières pages importées sur 501");
+    expect(shell.notify).toHaveBeenCalledWith("gros.olf : ouvert avec 1 avertissement :\n- 500 premières pages importées sur 501", "warning");
   });
 
   it("C13 N13 : part .olf hors bornes refusée par decodeBoardList", async () => {
@@ -1963,7 +2316,7 @@ describe("espace de travail : tableaux .iwb et .ubz (C13, D5, D15, D17)", () => 
       expect(b.unzip).not.toHaveBeenCalled();
       expect(b.read).not.toHaveBeenCalled();
       expect(shell.notify).toHaveBeenCalledTimes(1);
-      expect(shell.notify).toHaveBeenCalledWith("x.flipchart : ouvert avec 2 avertissements :\n- page 1 : 1 image TIFF non lue\n- page 2 : 1 action non lue");
+      expect(shell.notify).toHaveBeenCalledWith("x.flipchart : ouvert avec 2 avertissements :\n- page 1 : 1 image TIFF non lue\n- page 2 : 1 action non lue", "warning");
     });
 
     it("C13 S4 : images en media, jamais dans le Worker des tableaux", async () => {
@@ -2159,7 +2512,7 @@ describe("espace de travail : Office (C16)", () => {
 
   it("S5, O18 : un .roomboard d'avant C16 (PDF de C12, sans original) s'ouvre comme avant : original null partout", async () => {
     const ws = await setupWorkspace();
-    const c12 = fakeCore.fromPdfPages({ id: "cd".repeat(32), name: "cours.pdf", mime: "application/pdf", size: 9 }, [{ w: 612, h: 792 }, { w: 792, h: 612 }]);
+    const c12 = realCore.fromPdfPages({ id: "cd".repeat(32), name: "cours.pdf", mime: "application/pdf", size: 9 }, [{ w: 612, h: 792 }, { w: 792, h: 612 }]);
     const [manifest, ybin] = c12.saveParts(NOW, "0.1.0");
     codec.read.mockResolvedValueOnce({ manifest, ybin, assets: [], warnings: [] });
     expect(await ws.openDocument({ name: "cours.roomboard", bytes: new Uint8Array([1]), target: null })).toBe(true);
@@ -2205,6 +2558,7 @@ describe("espace de travail : Office (C16)", () => {
     ]);
     return { index: 0, ops: d.ops, texts: d.texts, images: [{ path: "images/p1-a.png", bytes: PNG_1PX }], fonts: [], visibleChars: 15, ms: 2 };
   };
+  const RTF_BYTES = new TextEncoder().encode("{\\rtf1\\ansi cours") as Uint8Array<ArrayBuffer>;
   const wordEditable = () => ({
     extract: vi.fn(async (_b: Uint8Array) => ({ kind: "pages" as const, total: 1, pages: [wordPart()] })),
     installed: () => true,
@@ -2238,6 +2592,32 @@ describe("espace de travail : Office (C16)", () => {
     expect(arg.name).toBe("cours.docx");
     expect(Array.from(new Uint8Array(await arg.blob.arrayBuffer()))).toEqual(Array.from(DOCX));
   });
+  it("OK17 (D24 d'OH69) (1) : cours.rtf déposé dans la coque : question (« cours.rtf », word: true) ; « editable » : onglet cours.roomboard, un texte et une image, aucun fond, aucun original", async () => {
+    const askPdfMode = vi.fn(async (_n: string, _w?: boolean) => "editable" as const);
+    const editable = wordEditable();
+    const ws = await setupWorkspace({ kind: "tauri", pdf: engine(1), convertOffice: converting(), askPdfMode, editable });
+    const r = await ws.importFiles([office("cours.rtf", RTF_BYTES)], null);
+    expect([r.opened, askPdfMode.mock.calls]).toEqual([["cours.rtf"], [["cours.rtf", true]]]);
+    const tab = ws.active();
+    const doc = tab.board.doc;
+    const page = doc.pageIds()[0]!;
+    expect([tab.files.name(), doc.page(page)?.backdrop ?? null, doc.elementIdsOfKind(page, "text").length, doc.elementIdsOfKind(page, "image").length]).toEqual(["cours.roomboard", null, 1, 1]);
+    expect(doc.citedAssets().some((a) => a.name === "cours.rtf")).toBe(false);
+    expect(shell.notify).not.toHaveBeenCalled();
+  });
+  it("OK17 (D24 d'OH69) (2), S3 : même dépôt, « page » : fonds pdf-page, rien d'extrait ; « Modifier dans l'application d'origine » envoie cours.rtf et ses octets", async () => {
+    const openOriginal = vi.fn(async (_f: { readonly name: string; readonly blob: Blob }) => undefined);
+    const editable = wordEditable();
+    const ws = await setupWorkspace({ kind: "tauri", pdf: engine(), convertOffice: converting(), askPdfMode: async () => "page", editable, openOriginal });
+    await ws.importFiles([office("cours.rtf", RTF_BYTES)], null);
+    const doc = ws.active().board.doc;
+    expect(doc.pageIds().map((id) => doc.page(id)?.backdrop?.kind)).toEqual(["pdf-page", "pdf-page"]);
+    expect(editable.extract).not.toHaveBeenCalled();
+    expect(await ws.editOriginal()).toBe(true);
+    const arg = openOriginal.mock.calls[0]![0];
+    expect(arg.name).toBe("cours.rtf");
+    expect(Array.from(new Uint8Array(await arg.blob.arrayBuffer()))).toEqual(Array.from(RTF_BYTES));
+  });
   it("OH69 D10, S3 : page modifiable d'un Word : « Modifier dans l'application d'origine » dit l'avis, rien envoyé", async () => {
     const openOriginal = vi.fn(async () => undefined);
     const ws = await setupWorkspace({ kind: "tauri", pdf: engine(1), convertOffice: converting(), askPdfMode: async () => "editable", editable: wordEditable(), openOriginal });
@@ -2252,12 +2632,22 @@ describe("espace de travail : Office (C16)", () => {
     expect([r.opened, r.failed, ws.tabs.list().length]).toEqual([[], ["cours.docx"], 1]);
     expect(shell.notify).not.toHaveBeenCalled();
   });
-  it("OH69 D2, S4 : diapos.pptx converti : aucune question, rien d'extrait, original sur chaque fond", async () => {
-    const askPdfMode = vi.fn(async () => "editable" as const);
+  it("OI75 : diapos.pptx converti dans la coque : question (« diapos.pptx », word: true) ; « editable » : éléments modifiables, aucun fond, onglet diapos.roomboard", async () => {
+    const askPdfMode = vi.fn(async (_n: string, _w?: boolean) => "editable" as const);
     const editable = wordEditable();
-    const ws = await setupWorkspace({ kind: "tauri", pdf: engine(), convertOffice: converting(), askPdfMode, editable });
+    const ws = await setupWorkspace({ kind: "tauri", pdf: engine(1), convertOffice: converting(), askPdfMode, editable });
+    const r = await ws.importFiles([office("diapos.pptx")], null);
+    expect([r.opened, askPdfMode.mock.calls]).toEqual([["diapos.pptx"], [["diapos.pptx", true]]]);
+    const tab = ws.active();
+    const doc = tab.board.doc;
+    const page = doc.pageIds()[0]!;
+    expect([tab.files.name(), doc.page(page)?.backdrop ?? null, doc.elementIdsOfKind(page, "text").length, doc.elementIdsOfKind(page, "image").length]).toEqual(["diapos.roomboard", null, 1, 1]);
+    expect(shell.notify).not.toHaveBeenCalled();
+  });
+  it("OI75 : diapos.pptx converti, « page » : rien d'extrait, original sur chaque fond (l'import d'avant)", async () => {
+    const editable = wordEditable();
+    const ws = await setupWorkspace({ kind: "tauri", pdf: engine(), convertOffice: converting(), askPdfMode: async () => "page" as const, editable });
     await ws.importFiles([office("diapos.pptx")], null);
-    expect(askPdfMode).not.toHaveBeenCalled();
     expect(editable.extract).not.toHaveBeenCalled();
     expect(originals(ws.active().board.doc).every((id) => id !== null)).toBe(true);
   });
@@ -2326,7 +2716,7 @@ describe("C11a : onglet d'annotation (P3, P4, P13, P17, P25)", () => {
     const target = a.files.target();
     expect(target).not.toBeNull();
     const entry = ws.tabs.list().find((t) => t.kind === "annotation")!;
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     doc.apply({ type: "CommitStroke", page: doc.pageIds()[0]!, points: new Float32Array([0, 10, 0.5, 50, 10, 0.5]), style: { color: "#000000", width: 4 } });
     expect(await ws.replaceAnnotation(doc.save("2026-11-23T00:00:00Z", APP_VERSION))).toBe(true);
     const after = ws.tabs.list().find((t) => t.kind === "annotation")!;
@@ -2370,7 +2760,7 @@ describe("C11a : onglet d'annotation (P3, P4, P13, P17, P25)", () => {
   });
   it("un .roomboard d'avant C11a s'ouvre toujours (GC6)", async () => {
     const ws = await setupWorkspace();
-    const old = fakeCore.blank().save("2026-11-20T00:00:00Z", "0.1.0");
+    const old = realCore.blank().save("2026-11-20T00:00:00Z", "0.1.0");
     expect(await ws.openDocument({ name: "ancien.roomboard", bytes: old, target: null })).toBe(true);
   });
   it("fermeture de l'application en annotation : refusée (divert vrai), sortie, puis quitRequested(quit)", async () => {
@@ -2445,33 +2835,18 @@ describe("C11a : onglet d'annotation (P3, P4, P13, P17, P25)", () => {
   });
 });
 
-// Vrai cœur Wasm et vrai module des formats, chargés en Node comme les contrats (`wasm-core.contract.test.ts`).
-interface NodeFs { existsSync(p: string): boolean; readFileSync(p: string): Uint8Array }
+// Vrai cœur Wasm : vrai module chargé par `test-support/real-core.ts` ; un `.wasm` absent fait échouer le fichier.
+// Vrai module des formats : chargé par `test-support/real-formats.ts` ; un `.wasm` absent fait échouer le fichier.
+interface NodeFs { readFileSync(p: string): Uint8Array }
 const nodeFs = (await import(/* @vite-ignore */ `node:${"fs"}`)) as NodeFs;
-const nodeProc = (globalThis as { process?: { env: Record<string, string | undefined>; cwd(): string } }).process;
-const wasmEnv = nodeProc?.env ?? {};
-const webRoot = nodeProc?.cwd() ?? "."; // vitest tourne depuis `apps/web` ; `import.meta.url` n'est pas un `file:` sous happy-dom
-const coreWasm = `${webRoot}/src/wasm/roomboard_wasm_bg.wasm`;
-const formatsWasm = `${webRoot}/src/wasm-formats/roomboard_formats_wasm_bg.wasm`;
-const realPresent = nodeFs.existsSync(coreWasm) && nodeFs.existsSync(formatsWasm);
-interface RealCore { readonly core: CoreFactory; readonly codec: ContainerCodec }
-async function loadReal(): Promise<RealCore> {
-  const coreMod = (await import(/* @vite-ignore */ `file://${webRoot}/src/wasm/roomboard_wasm.js`)) as WasmModule & { initSync(o: { module: Uint8Array }): unknown };
-  coreMod.initSync({ module: nodeFs.readFileSync(coreWasm) });
-  const fmtMod = (await import(/* @vite-ignore */ `file://${webRoot}/src/wasm-formats/roomboard_formats_wasm.js`)) as FormatsBinding & { initSync(o: { module: Uint8Array }): unknown };
-  fmtMod.initSync({ module: nodeFs.readFileSync(formatsWasm) });
-  return { core: createWasmCore(coreMod), codec: createPageCodec(async () => fmtMod) };
-}
-const real: RealCore | null = realPresent ? await loadReal() : null;
-
-it("C11a : le vrai cœur et le vrai module des formats sont présents quand ils sont exigés", () => {
-  if (wasmEnv["ROOMBOARD_WASM_REQUIRED"] === "1") expect(realPresent).toBe(true);
-});
+const nodeProc = (globalThis as { process?: { cwd(): string } }).process;
+const webRoot = nodeProc?.cwd() ?? "."; // vitest tourne depuis `apps/web` ; `import.meta.url` et `new URL(…)` passent par le `URL` global de happy-dom, qui résout en `http://localhost:3000/…` et non en `file:`
+const real = { codec: createPageCodec(async () => realFormats) };
 
 describe("C11a — aller-retour bout à bout (S4)", () => {
-  /** Ce que `annotate` trace : un trait sur la première page du document reçu, par le cœur donné. */
-  const drawWith = (core: CoreFactory) => async (bytes: Uint8Array): Promise<Uint8Array> => {
-    const d = core.load(bytes);
+  /** Ce que `annotate` trace : un trait sur la première page du document reçu. */
+  const draw = async (bytes: Uint8Array): Promise<Uint8Array> => {
+    const d = realCore.load(bytes);
     d.apply({ type: "CommitStroke", page: d.pageIds()[0]!, points: new Float32Array([0, 10, 0.5, 50, 10, 0.5]), style: { color: "#000000", width: 4 } });
     const out = d.save("2026-11-23T00:00:00Z", APP_VERSION);
     d.free();
@@ -2481,14 +2856,13 @@ describe("C11a — aller-retour bout à bout (S4)", () => {
     o: { mute?: boolean; quit?: () => Promise<void>; real?: boolean; unchanged?: boolean; relinkMedia?: WorkspaceDeps["relinkMedia"] } = {},
   ) {
     let ctl: AnnotationControl | null = null;
-    const rc = o.real === true ? real : null;
     const ws = await setupWorkspace({
       annotation: () => ctl,
       ...(o.quit ? { quit: o.quit } : {}),
-      ...(rc ? { core: rc.core, codec: rc.codec } : {}),
+      ...(o.real === true ? { codec: real.codec } : {}),
       ...(o.relinkMedia ? { kind: "tauri" as const, relinkMedia: o.relinkMedia } : {}),
     });
-    const windows = createFakeAnnotationWindows({ ...(o.unchanged ? {} : { draw: drawWith(rc?.core ?? fakeCore) }), ...(o.mute ? { mute: true } : {}) });
+    const windows = createFakeAnnotationWindows({ ...(o.unchanged ? {} : { draw }), ...(o.mute ? { mute: true } : {}) });
     const c = createAnnotationController<TabSession>({
       windows,
       annotationTab: () => ws.annotationTab(),
@@ -2507,7 +2881,7 @@ describe("C11a — aller-retour bout à bout (S4)", () => {
     return { ws, ctl: c, windows, annTab };
   }
 
-  it.skipIf(real === null)("S4 aller-retour : le trait est là après réouverture", async () => {
+  it("S4 aller-retour : le trait est là après réouverture", async () => {
     const { ws, ctl, annTab } = await wire({ real: true });
     const origin = ws.active();
     await ctl.enter();
@@ -2520,7 +2894,7 @@ describe("C11a — aller-retour bout à bout (S4)", () => {
     expect(await ws.openDocument({ name: "x.roomboard", bytes, target: null })).toBe(true);
     expect(strokes(ws.tabs.list().at(-1)!.session)).toBe(1);
   });
-  it("S4 aller-retour avec le faux cœur : le trait est là après réouverture", async () => {
+  it("S4 aller-retour : le trait est là après réouverture", async () => {
     const { ws, ctl, annTab } = await wire();
     await ctl.enter();
     await ctl.exit();
@@ -2529,9 +2903,9 @@ describe("C11a — aller-retour bout à bout (S4)", () => {
     expect(await ws.openDocument({ name: "x.roomboard", bytes: saved.at(-1)!, target: null })).toBe(true);
     expect(strokes(ws.tabs.list().at(-1)!.session)).toBe(1);
   });
-  it.skipIf(real === null)("un .roomboard d'avant C11a (vrai cœur) s'ouvre toujours (GC6)", async () => {
+  it("un .roomboard d'avant C11a (vrai cœur) s'ouvre toujours (GC6)", async () => {
     const { ws } = await wire({ real: true });
-    const old = real!.core.blank().save("2026-11-20T00:00:00Z", "0.1.0");
+    const old = realCore.blank().save("2026-11-20T00:00:00Z", "0.1.0");
     expect(await ws.openDocument({ name: "ancien.roomboard", bytes: old, target: null })).toBe(true);
   });
   it("enregistré sous x.roomboard, rentrer, tracer, sortir : modifié, Ctrl+S réécrit la même cible", async () => {
@@ -2558,8 +2932,13 @@ describe("C11a — aller-retour bout à bout (S4)", () => {
     async function savedWithLinkedVideo(o: { unchanged?: boolean } = {}) {
       const relinkMedia = vi.fn(async (_p: string, _s: number) => true);
       const w = await wire({ relinkMedia, ...(o.unchanged ? { unchanged: true } : {}) });
-      // Conteneur fidèle : le faux cœur relit le ybin écrit (manifeste = ybin, comme le faux `read`).
-      codec.write.mockImplementation(async (_m, ybin) => ybin);
+      // Conteneur fidèle : le fichier écrit se relit en entier (le `read` simulé le charge par le vrai cœur).
+      codec.write.mockImplementation(async (m, ybin) => {
+        const d = realCore.loadParts(m, ybin);
+        const whole = d.save(NOW, "0.1.0");
+        d.free();
+        return whole;
+      });
       const a = (await w.ws.annotationTab())!;
       a.board.doc.apply({
         type: "AddMedia",
@@ -2589,7 +2968,7 @@ describe("C11a — aller-retour bout à bout (S4)", () => {
       host.save.mockClear();
       expect(await w.annTab().files.run("save")).toBe(true);
       expect(host.save.mock.calls.map((c) => c[1])).toEqual([TARGET]);
-      expect(fakeCore.load(saved.at(-1)!).linkedAssets()).toEqual([{ id: VID, path }]);
+      expect(realCore.load(saved.at(-1)!).linkedAssets()).toEqual([{ id: VID, path }]);
       expect(await w.ws.openDocument({ name: "a.roomboard", bytes: saved.at(-1)!, target: TARGET })).toBe(true);
     }
 
@@ -2631,7 +3010,7 @@ describe("C11a — aller-retour bout à bout (S4)", () => {
         return t;
       });
       expect(await w.annTab().files.run("saveAs")).toBe(true);
-      expect(fakeCore.load(saved.at(-1)!).linkedAssets()).toEqual([{ id: VID, path: "../cours/videos/clip.webm" }]);
+      expect(realCore.load(saved.at(-1)!).linkedAssets()).toEqual([{ id: VID, path: "../cours/videos/clip.webm" }]);
     });
     it("M31 : fichier disparu puis revenu : au second retour, le lien gardé se résout de nouveau, sans avis", async () => {
       const w = await savedWithLinkedVideo();
@@ -2818,8 +3197,8 @@ describe("C11b : envoi au tableau et fond figé (P3, P6 à P14, P17, P31)", () =
     expect(origin.board.doc.page(sent)!.backdrop).toBeNull();
     expect(origin.board.doc.elementIds(sent)).toHaveLength(1);
   });
-  it.skipIf(real === null)("C11b vrai cœur : enregistrer puis rouvrir rend la page envoyée, fond et trait (S1, P31)", async () => {
-    const { ws, origin, originId } = await twoPagesAndInk({ core: real!.core, codec: real!.codec, realHash: true });
+  it("C11b vrai cœur : enregistrer puis rouvrir rend la page envoyée, fond et trait (S1, P31)", async () => {
+    const { ws, origin, originId } = await twoPagesAndInk({ core: realCore, codec: real.codec, realHash: true });
     expect(await ws.sendCapture({ to: "origin", origin: originId, image: IMG, view: null })).toEqual({ to: "origin", page: 2 });
     origin.board.doc.undo();
     expect(pages(origin)).toHaveLength(2); // une étape (vrai cœur)
@@ -2833,11 +3212,11 @@ describe("C11b : envoi au tableau et fond figé (P3, P6 à P14, P17, P31)", () =
     expect(back.board.doc.elementIds(p[1]!)).toHaveLength(1);
     expect(missingOf(back.board.doc, back.assets)).toEqual([]);
   });
-  it.skipIf(real === null)("C11b compatibilité : socle-v1.roomboard s'ouvre ; un document C11a sans fond rend une entrée vivante (P31)", async () => {
-    const ws = await setupWorkspace({ core: real!.core, codec: real!.codec, realHash: true });
+  it("C11b compatibilité : socle-v1.roomboard s'ouvre ; un document C11a sans fond rend une entrée vivante (P31)", async () => {
+    const ws = await setupWorkspace({ core: realCore, codec: real.codec, realHash: true });
     const socle = nodeFs.readFileSync(`${webRoot}/../../crates/roomboard-core/tests/fixtures/socle-v1.roomboard`);
     expect(await ws.openDocument({ name: "socle-v1.roomboard", bytes: new Uint8Array(socle), target: null })).toBe(true);
-    const c11a = real!.core.blank();
+    const c11a = realCore.blank();
     c11a.apply({ type: "CommitStroke", page: c11a.pageIds()[0]!, points: new Float32Array([0, 10, 0.5, 50, 10, 0.5]), style: { color: "#000000", width: 4 } });
     const bytes = c11a.save("2026-11-23T00:00:00Z", APP_VERSION);
     c11a.free();

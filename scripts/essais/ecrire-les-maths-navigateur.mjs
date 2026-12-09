@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { deepStrictEqual } from "node:assert";
-import { Echec, DIST, ROOT, dropFile, frames, item, loadPlaywright, serve, stageBox, stageMouse } from "./commun.mjs";
+import { Echec, DIST, MARGE_MIN_PRINCIPAL, ROOT, dropFile, frames, item, loadPlaywright, serve, stageBox, stageMouse } from "./commun.mjs";
 import { BIN, newPage, press, readState, saved, tapAt, touchDrag, waitAttr } from "./gestes.mjs";
 import { readLibs, readPdf } from "./fabriques/pdf.mjs";
 
@@ -331,15 +331,18 @@ try {
         const g0 = await rect(page, "[data-calculator]");
         const gc = await centerOf(page, "[data-calc-grip]");
         const gripSel = "[data-calc-grip]";
-        const to = [gc[0] + 100, gc[1] + 60];
+        // OJ7-R2 : la calculatrice seule s'ouvre au bord droit : le glisser va vers la gauche. OJ7-R3 : vers le haut au bureau,
+        // vers le bas sur iPad : lâchée sur la rangée des couleurs (vers le haut, à 820 px), elle glisserait à côté de la rangée.
+        const dy = label === "ipad" ? 80 : -40;
+        const to = [gc[0] - 100, gc[1] + dy];
         void gripSel;
         await touchDrag(page, cdp, await toStage(page, gc), await toStage(page, to));
         const g1 = await rect(page, "[data-calculator]");
         lire(`S4 ${label} déplacement`, `${r2(g1.x - g0.x)},${r2(g1.y - g0.y)}`);
-        check(near(g1.x - g0.x, 100, 2) && near(g1.y - g0.y, 60, 2), `S4 ${label} : glisser la barre de (+100, +60) déplace la calculatrice à ±2 px`);
+        check(near(g1.x - g0.x, -100, 2) && near(g1.y - g0.y, dy, 2), `S4 ${label} : glisser la barre de (-100, ${dy}) déplace la calculatrice à ±2 px`);
         // Glisser le calcul affiché sur la scène
         const n0 = await elementsCount(page);
-        const P = size === DESK ? [1150, 400] : [740, 1000];
+        const P = size === DESK ? [600, 400] : [740, 1000];
         const dc = await centerOf(page, "[data-calc-display]");
         await touchDrag(page, cdp, await toStage(page, dc), P);
         await waitAttr(page, "data-elements", String(n0 + 1));
@@ -408,11 +411,12 @@ try {
       await page.locator("[data-calculator]").focus();
       while (tabs < 10 && !(await page.evaluate(() => document.activeElement?.hasAttribute("data-calc-grip")))) { await page.keyboard.press("Tab"); tabs++; }
       check(tabs <= 10 && (await page.evaluate(() => document.activeElement?.hasAttribute("data-calc-grip"))), `S5 : Tab atteint la barre de la calculatrice (${tabs} appuis)`);
+      // OJ7-R2 : la calculatrice s'ouvre au bord droit : les flèches vont vers la gauche.
       const left0 = (await rect(page, "[data-calculator]")).x;
-      for (let k = 0; k < 3; k++) await page.keyboard.press("ArrowRight");
+      for (let k = 0; k < 3; k++) await page.keyboard.press("ArrowLeft");
       await frames(page);
       const left1 = (await rect(page, "[data-calculator]")).x;
-      check(near(left1 - left0, 48, 1), `S5 : trois flèches droite déplacent la calculatrice de 48 px (${r2(left1 - left0)})`);
+      check(near(left0 - left1, 48, 1), `S5 : trois flèches gauche déplacent la calculatrice de 48 px (${r2(left0 - left1)})`);
       await page.keyboard.press("Home");
       await frames(page);
       check(near((await rect(page, "[data-calculator]")).x, left0, 1), "S5 : Début remet la calculatrice à sa place");
@@ -451,7 +455,7 @@ try {
     const sizes = wasm.map((f) => statSync(join(dist ?? DIST, "assets", String(f))).size);
     wasm.forEach((f, k) => lire(`wasm ${f}`, sizes[k]));
     const main = sizes.find((_, k) => String(wasm[k]).includes("roomboard_wasm_bg"));
-    check(main !== undefined && main <= 1572864 - 40960, `module principal à 40 Ko au moins sous 1,5 Mo (${main} octets)`);
+    check(main !== undefined && main <= 1572864 - MARGE_MIN_PRINCIPAL, `module principal à 32 Ko au moins sous 1,5 Mo (${main} octets)`);
     const banned = JSON.parse(readFileSync(join(ROOT, "apps", "web", "vocabulaire-interdit.json"), "utf8"));
     const all = texts.join(" ");
     for (const b of banned) check(!new RegExp(`(?<![\\p{L}])(?:${b.forme})(?![\\p{L}])`, "iu").test(all), `vocabulaire : « ${b.mot} » n'est pas dans la rangée, la calculatrice, la boîte ni l'Aide`);

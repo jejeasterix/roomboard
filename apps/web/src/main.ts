@@ -16,20 +16,24 @@ import { createAssetStore } from "./core/asset-store";
 import { createMyBackgrounds, probeImage } from "./app/my-backgrounds";
 import { fetchPackFiles, sourceThumbnail } from "./app/backgrounds-apply";
 import type { ThumbDeps } from "./app/thumbnail";
+import { createTouchLog } from "./engine/input/contact-log";
 import { createBoardSession, createSharedItemStyle, type SessionShared } from "./app/board-session";
 import { pageShortcut, scrollShortcut } from "./engine/engine";
-import { browserExportCanvas, createPngOverlay, overlayScale } from "./app/pdf-overlay";
+import { browserExportCanvas, createPngOverlay, overlayScale, type BakeImage } from "./app/pdf-overlay";
+import { createPixelRunner } from "./platform/pixel-runner";
 import type { RasterPage } from "./app/pdf-export";
 import { createVectorOverlay, fallbackOverlay, PDF_FONT_FILES, vectorPainter, workerPdfWriter } from "./app/pdf-overlay-vector";
 import { createResourceLibrary, createSharedFolder, importedMessage, mineOrMemory, resourceKindReader } from "./app/library";
 import { createWorkspace, type TabSession } from "./app/workspace";
 import { APP_VERSION, messageOf } from "./platform/controller";
+import { createReadyLibraryFiles } from "./activities/ready-files";
 import { createIdbLibraryFiles, createMemoryLibraryFiles, createTauriLibraryFiles } from "./platform/library-files";
 import type { CoreDocument, CoreFactory } from "./core/api";
+import { frameTemplateFor } from "./engine/frame-template";
 import { Canvas2DRenderer, exportPainterOptions } from "./engine/render/canvas2d";
 import { decodeImage, kindOfMime } from "./platform/image-import";
 import { loadPdfjs, loadPdfLib, PDFJS_BASE } from "./platform/pdf-load";
-import { createPdfEngine } from "./platform/pdf-render";
+import { browserPdfDom, createPdfEngine } from "./platform/pdf-render";
 import { createModelViewLoader } from "./platform/model-view";
 import { createZipReader, createZipWriter } from "./platform/zip-read";
 import { createWasmCore } from "./core/wasm-core";
@@ -37,6 +41,7 @@ import { createWasmCalculator } from "./core/calculator";
 import { loadMathlive, openFormula } from "./platform/mathlive-load";
 import { keyOf } from "./key-of";
 import { runEditCommand } from "./app/edit-command";
+import { createSpacePress } from "./engine/input/space-press";
 import { detectSupport } from "./engine/input/support";
 import { createSettingsStore, parseSettings } from "./engine/settings";
 import { measureOrFallback } from "./engine/text-layout";
@@ -48,12 +53,14 @@ import { prepareHost, startDocument } from "./platform/mount";
 import { browserSystemClipboard, createClipboard, handleCopy } from "./platform/clipboard";
 import { handlePaste } from "./platform/paste";
 import { createPdfChoice } from "./app/pdf-choice";
+import { pdfZoneRenderer } from "./app/pdf-zone-render";
 import { createFontProbe } from "./platform/font-probe";
 import { createPdfObjectsReader, type PdfObjectsUrls } from "./platform/pdf-objects-reader";
 import { createSheetReader, type WorkerLike } from "./platform/sheet-reader";
 import { createIdbPendingStore, createUnavailablePendingStore } from "./platform/pending";
 import { createTauriProfileFiles, createWebProfileFiles } from "./platform/profile-files";
-import { createTauriTypedFiles, createWebTypedFiles, IWB_TYPE, PDF_TYPE, RBITEM_TYPE, RBPACK_TYPE, UBZ_TYPE } from "./platform/typed-files";
+import { createTauriTypedFiles, createWebTypedFiles, IWB_TYPE, PDF_TYPE, RBITEM_TYPE, RBPACK_TYPE, UBZ_TYPE, VIDEO_TYPE } from "./platform/typed-files";
+import { browserRecordEnv, probeRecording } from "./trace/recording";
 import { createBoardCodec } from "./platform/board-reader";
 import { createFontLoader } from "./platform/font-loader";
 import { browserKeyValue, createProfileStore } from "./profile-store";
@@ -159,12 +166,23 @@ async function start(): Promise<void> {
     ports === null ? createWebTypedFiles(browserFallbackDeps(document, URL), IWB_TYPE) : createTauriTypedFiles(ports.dialog, ports.fs, IWB_TYPE);
   const ubzFiles =
     ports === null ? createWebTypedFiles(browserFallbackDeps(document, URL), UBZ_TYPE) : createTauriTypedFiles(ports.dialog, ports.fs, UBZ_TYPE);
+  // OJ61 (O19) : vidéo du tableau ; web : téléchargement, coque : boîte native. Aucun envoi hors de la machine.
+  const recordEnv = browserRecordEnv(window);
+  const record =
+    recordEnv === null
+      ? undefined
+      : {
+          env: recordEnv,
+          files: ports === null ? createWebTypedFiles(browserFallbackDeps(document, URL), VIDEO_TYPE) : createTauriTypedFiles(ports.dialog, ports.fs, VIDEO_TYPE),
+          probe: () => probeRecording(recordEnv),
+        };
   const decodeBitmap = async (blob: Blob) => (await decodeImage(blob, kindOfMime(blob.type) ?? "png")).bitmap;
   // Superposition PNG (lot b) ; T13 la garde en repli du producteur vectoriel. `doc` est la copie de l'export.
   const pngOverlay = (tab: TabSession, doc: CoreDocument) =>
     createPngOverlay({
       doc,
       assets: tab.assets,
+      bake: bakeImage,
       decode: decodeBitmap,
       alive: () => true,
       canvas: browserExportCanvas,
@@ -228,11 +246,34 @@ async function start(): Promise<void> {
   // Pixels des images (C5, I18, DAI3) : un Worker par onglet, avec sa propre instance du module `formats`.
   // vocabulaire : chemin d'un fichier du code, jamais montré
   const spawnPixelWorker = (): WorkerLike => asWorkerLike(new Worker(new URL("./platform/pixel-worker.ts", import.meta.url), { type: "module" }));
+  // OJ83 (D3) : Worker du détourage, créé au premier « Retirer le fond » (moteur et modèle chargés par lui, à la demande).
+  const spawnDetourageWorker = (): WorkerLike => asWorkerLike(new Worker(new URL("./detourage/detourage-worker.ts", import.meta.url), { type: "module" }));
+  // OJ9 : cuisson des réglages de pixels pour l'export (PNG et PDF), par un lanceur à part (Worker créé au premier travail,
+  // arrêté après `PIXEL_IDLE_MS` d'inactivité) ; SVG : bitmap décodé par la page et transféré (le Worker n'a pas de DOM).
+  const exportPixels = createPixelRunner(spawnPixelWorker);
+  let bakeSeq = 0;
+  const bakeImage: BakeImage = (_asset, mime, blob, params) => {
+    const kind = kindOfMime(mime);
+    if (kind === null) return Promise.resolve(null);
+    return exportPixels.bake(String(++bakeSeq), { ...params, source: async () => (kind === "svg" ? { bitmap: await decodeBitmap(blob) } : { blob, kind }) });
+  };
   // Objets 3D (C15, X20, DAX3) : three chargé au premier dépôt 3D ou au premier « Tourner », jamais au démarrage.
   const modelView = createModelViewLoader(async () => (await import("./platform/model-view-three")).createThreeModelView());
   const spawnZipWorker = (): WorkerLike => asWorkerLike(new Worker(new URL("./platform/zip-worker.ts", import.meta.url), { type: "module" }));
+  // OI69 (T8) : « Modifier » d'un bloc (double toucher du titre) ; le workspace n'existe qu'après les sessions.
+  let editBlock: (id: string) => void = () => undefined;
+  // OJ85 (déc. 3) : un relevé des touchers pour la fenêtre, écrit par chaque session, lu par le panneau Réglages.
+  const touchLog = createTouchLog();
+  // OH46, OK16 : un seul lecteur d'expressions pour la calculatrice et les courbes.
+  const calculator = createWasmCalculator(wasm);
   const shared: SessionShared = {
-    container: stages, settings, parsed, support: detectSupport(), measure, fonts: fontLoader, coreVersion: core.version(), pdf, pixels: spawnPixelWorker, modelView,
+    touchLog,
+    onWebEdit: (id) => editBlock(id),
+    container: stages, settings, parsed, support: detectSupport(), measure, fonts: fontLoader, coreVersion: core.version(), pdf, pixels: spawnPixelWorker, detourage: spawnDetourageWorker, modelView,
+    // OI68 (D29) : gabarit des cadres du cœur de l'onglet.
+    frameTemplate: () => frameTemplateFor(core),
+    // OK16 (M15) : lecteur à variable, pour refaire les courbes quand le repère change.
+    calculator,
     ...(ports === null ? {} : { mediaUrl: ports.assetUrl }),
     pageMode: () => active.profile().behavior.pageMode,
     // T18 (déc. 38) : lien d'un élément, ouvert par la coque (onglet `noopener` en web, commande `open_link` de roomboard-shell dans la coque).
@@ -241,6 +282,9 @@ async function start(): Promise<void> {
     ...createSharedItemStyle(() => device.itemStyle(), (s) => void device.setItemStyle(s)),
     // OG25 (déc. 25) : gomme automatique à la paume, réglage de l'appareil lu à chaque pose (`device`, plus bas).
     palmEraser: () => device.palmEraser(),
+    // OJ41 (T14 d'OI69) : sites autorisés des pages web, lus à chaque rendu du calque.
+    webSites: () => device.webSites(),
+    subscribeDevice: (cb) => device.onChange(cb),
   };
 
   // C16 (O24) : capacité `officeConverter` lue de la coque avant le profil (convertisseur cherché une fois au lancement).
@@ -325,6 +369,7 @@ async function start(): Promise<void> {
           createVectorOverlay({
             doc,
             assets: tab.assets,
+            bake: bakeImage,
             alive: () => true,
             measure: vectorMeasure,
             painter: vectorPainter(doc),
@@ -357,7 +402,7 @@ async function start(): Promise<void> {
       : { files: typeof window.indexedDB === "undefined" ? createMemoryLibraryFiles("backgrounds") : createIdbLibraryFiles(window.indexedDB, "backgrounds"), notice: null };
   if (fonds.notice !== null) void prepared.shell.notify(fonds.notice);
   // Vignettes (C4, D12) et rendus de page des fonds : même peintre que la superposition PNG.
-  const thumbDeps: ThumbDeps = { canvas: browserExportCanvas, decode: decodeBitmap, painter: (ctx, doc, images) => new Canvas2DRenderer(ctx, null, doc, exportPainterOptions(images)) };
+  const thumbDeps: ThumbDeps = { canvas: browserExportCanvas, decode: decodeBitmap, bake: bakeImage, painter: (ctx, doc, images) => new Canvas2DRenderer(ctx, null, doc, exportPainterOptions(images)) };
   const myBackgrounds = createMyBackgrounds(fonds.files, {
     now: () => new Date().toISOString(),
     probe: probeImage,
@@ -372,6 +417,8 @@ async function start(): Promise<void> {
     appVersion: APP_VERSION,
     kindOf: resourceKindReader(core, codec),
   });
+  // OI82 (DA-8) : « Activités prêtes », racine en lecture seule livrée avec l'application, catalogue chargé à la demande.
+  library.setRoot(createReadyLibraryFiles(async () => (await import("./activities/ready/catalogue")).READY_ACTIVITIES));
   // K1 (H1-5) : la clé gardée dit « déjà choisi » dès le démarrage ; l'accès se rouvre par la boîte native.
   const sharedFolder = createSharedFolder({
     kv: settingsKv,
@@ -390,8 +437,11 @@ async function start(): Promise<void> {
   const spawnPdfObjectsWorker = (): WorkerLike => asWorkerLike(new Worker(new URL("./platform/pdf-objects-worker.ts", import.meta.url), { type: "module" }));
   const pdfObjects = createPdfObjectsReader(spawnPdfObjectsWorker);
   const pdfjsDir = (name: string): string => new URL(`${PDFJS_BASE}${name}/`, document.baseURI).href;
+  // vocabulaire : nom du dossier des ressources de pdf.js, jamais montré
   const pdfObjectsUrls: PdfObjectsUrls = { cMapUrl: pdfjsDir("cmaps"), standardFontDataUrl: pdfjsDir("standard_fonts"), wasmUrl: pdfjsDir("wasm") };
   const pdfChoice = createPdfChoice();
+  // OI77 (D12) : lecture d'un scan, branchée par l'App une fois montée.
+  let readScan: () => boolean = () => false;
   let annotation: AnnotationControl | null = null;
   const workspace = await createWorkspace({
     // C11a (P17, P18, P25) : contrôleur relu à chaque appel (créé juste après) ; sortie relancée après l'annotation.
@@ -412,6 +462,7 @@ async function start(): Promise<void> {
     pdf,
     fonts: fontLoader,
     askPdfMode: (name: string, word?: boolean) => pdfChoice.ask(name, word),
+    readScan: () => readScan(),
     editable: {
       extract: (bytes: Uint8Array) => pdfObjects.extract(bytes, pdfObjectsUrls),
       // OH1 (D12) : disponible = installée ou livrée : pickFont choisit Carlito même sans Carlito installé.
@@ -420,6 +471,8 @@ async function start(): Promise<void> {
       busy: (run) => markConversion(run),
       measure: (name: string, ms: number) => void performance.measure(name, { start: performance.now() - ms, duration: ms }),
       measureText: measure,
+      // OH68 (D18) : zones de repli rendues par le moteur de page (pdf.js de la page, déjà chargé pour l'aperçu).
+      zones: pdfZoneRenderer(pdf, browserPdfDom),
       now: () => new Date().toISOString(),
     },
     pdfFiles,
@@ -469,6 +522,7 @@ async function start(): Promise<void> {
     now: () => new Date().toISOString(),
     newId: () => `t${++tabCount}`,
   });
+  editBlock = (id) => workspace.requestBlockEdit(id);
   // OK75 : Annuler et Rétablir du menu Édition de la coque macOS (champ de saisie, éditeur de formule, sinon document).
   if (ipc !== null)
     await Promise.all([
@@ -483,9 +537,13 @@ async function start(): Promise<void> {
       ),
     ]);
 
-  // Choix assumé (fiche ENI) : l'espace est pris même quand un bouton de la barre a le focus, donc il n'active plus les
-  // boutons ; sans cela, « espace + glisser » casserait après un clic dans la barre. Puis les raccourcis de fichier de
-  // l'onglet actif (hors composition IME).
+  // Choix assumé (fiche ENI) : l'espace est pris même quand un bouton de la barre a le focus ; sans cela, « espace +
+  // glisser » casserait après un clic dans la barre. OJ7-R2 : un appui bref (sans pointeur) l'active au relâchement,
+  // comme un bouton natif. Puis les raccourcis de fichier de l'onglet actif (hors composition IME).
+  const spacePress = createSpacePress();
+  window.addEventListener("pointerdown", () => spacePress.pointer(), true);
+  // Un glisser commencé avant l'appui d'Espace (bouton du pointeur déjà enfoncé) compte aussi : pas d'activation au relâchement.
+  window.addEventListener("pointermove", (e) => { if (e.buttons !== 0) spacePress.pointer(); }, true);
   const sidebar: { toggle?: (tab: "pages" | "calques") => void } = {};
   window.addEventListener("keydown", (e) => {
     let taken = workspace.active().board.engine.key(keyOf(e));
@@ -495,11 +553,17 @@ async function start(): Promise<void> {
     if (!taken && !e.defaultPrevented && scrollShortcut(keyOf(e), workspace.active().board.engine)) taken = true;
     if (!e.isComposing && workspace.key(e)) taken = true;
     if (taken) e.preventDefault();
+    spacePress.down(keyOf(e), taken && e.key === " " && workspace.active().board.engine.panHeld());
   });
   window.addEventListener("keyup", (e) => {
     if (workspace.active().board.engine.keyUp(keyOf(e))) e.preventDefault();
+    const target = spacePress.up(keyOf(e));
+    if (target !== null && document.activeElement === target) (target as HTMLElement).click();
   });
-  window.addEventListener("blur", () => workspace.active().board.engine.releaseKeys());
+  window.addEventListener("blur", () => {
+    spacePress.cancel();
+    workspace.active().board.engine.releaseKeys();
+  });
   // Copier et couper (C3, Z8) : la sélection de l'onglet actif, hors zone éditable ; sinon la copie native suit.
   for (const [type, cut] of [
     ["copy", false],
@@ -574,7 +638,9 @@ async function start(): Promise<void> {
   const note = workspace.active().board.choice.note;
   mountApp(root, {
     workspace,
+    touchLog,
     pdfChoice,
+    bindScanReader: (f) => { readScan = f; },
     active,
     store,
     settings,
@@ -586,7 +652,8 @@ async function start(): Promise<void> {
     backgrounds: { mine: myBackgrounds, thumbs: thumbDeps, core, makeAssets: () => createAssetStore(), files: fetchPackFiles(), now: () => new Date() },
     device,
     sidebar,
-    calculator: createWasmCalculator(wasm),
+    calculator,
+    ...(record === undefined ? {} : { record }),
     // OH46 M4 : MathLive chargé à l'ouverture de l'éditeur de formule seulement (morceau `mathlive-*.js`).
     formula: loadMathlive,
     present: { fullscreen: ports === null ? webFullscreen(document) : tauriFullscreen(ports.win), f5: ipc !== null },

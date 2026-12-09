@@ -198,7 +198,9 @@ try {
     const box = await stageBox(page);
     const cam = (await page.getAttribute("#stage", "data-camera")).split(",").map(Number);
     const sc = (wx, wy) => [wx * cam[0] + cam[1], wy * cam[0] + cam[2]];
-    const ORIGIN = [200, 200];
+    // OI61 D14 bis : au doigt, la rangée contextuelle du Tableau occupe y 144-252 sous la voie suivante des outils ; avant
+    // (200, 200), après (200, 262), juste sous elle.
+    const ORIGIN = [200, 262];
     const o = [(ORIGIN[0] - cam[1]) / cam[0], (ORIGIN[1] - cam[2]) / cam[0]];
     const cell = (r, c) => sc(o[0] + COL * c + COL / 2, o[1] + ROW * r + ROW / 2);
     await clickItem(page, "table");

@@ -4,11 +4,12 @@
  * (CL5b-3). Une seule garde de fermeture pour la fenêtre, vraie si un onglet au moins est modifié (CL5b-6) ; le titre
  * de la fenêtre est celui de l'onglet actif. Le marquage `#stage[data-fichiers|data-modifie|data-fichier|data-tab]` est
  * tenu sur le stage de chaque onglet : l'id `stage` suivant l'onglet actif (CL5b-2), `#stage` décrit l'onglet montré.
- * OG99 (D21), OH69 (D6, D7) : `openPdf` demande le mode d'import (`askPdfMode`) avant d'ouvrir un PDF déposé ou un document
- * Word converti (`editableOffered`), avec le drapeau `word` ; un autre fichier Office converti, ou sans la dépendance : mode page.
+ * OG99 (D21), OH69 (D6, D7), OI75 : `openPdf` demande le mode d'import (`askPdfMode`) avant d'ouvrir un PDF déposé ou un
+ * fichier Office converti (`editableOffered`), avec le drapeau `word` (boîte « document ») pour un Office ; sans la dépendance : mode page.
  * C13 (D5, D17) : `openBoard` ouvre un `.iwb` ou un `.ubz` dans un nouvel onglet ; `exportBoard` écrit une copie au format.
  */
-import { type CoreDocument, type CoreFactory, type LinkedAsset, type PageLayout } from "../core/api";
+import { type CoreDocument, type CoreFactory, type LinkedAsset, type Matrix, type PageLayout } from "../core/api";
+import { carriedIds } from "../engine/frames";
 import { createAssetStore, type AssetStore } from "../core/asset-store";
 import { NOTHING_TO_SEND_MESSAGE, type AnnotationControl, type CapturedImage, type SendRequest, type SendResult, type SendTarget } from "../platform/annotation-port";
 import type { ContainerCodec } from "../platform/container";
@@ -21,11 +22,23 @@ import {
   type FileController,
   type FileKey,
 } from "../platform/controller";
-import { PAGE_HEIGHT, PAGE_WIDTH, pageFrame } from "../engine/page";
-import type { PdfEngine } from "../engine/render/pdf-port";
+import { PAGE_HEIGHT, PAGE_WIDTH, pageFrame, pageLayoutOf } from "../engine/page";
+import type { PdfEngine, PdfFile, TileBitmap } from "../engine/render/pdf-port";
 import { createClipboard, INTERNAL_ONLY_MESSAGE, NEWER_ITEMS_MESSAGE, TOO_BIG_ITEMS_MESSAGE, type Clipboard, type ItemsRefusal } from "../platform/clipboard";
 import { PDF_EXTENSION, RBITEM_EXTENSION, ROOMBOARD_EXTENSION, type DroppedFile, type FileHost, type HostKind, type Notify, type OpenedFile, type Point, type SaveTarget, type ShellPort } from "../platform/files";
 import { baseName } from "../platform/host-tauri";
+import { screenToWorld } from "../engine/camera";
+import { drawWebCard } from "../web/web-card";
+import { activityBox, placeActivity as placeActivityCarrier, replaceActivity, type ActivityPlaceDeps } from "../activities/activity-place";
+import { drawActivityCard } from "../activities/activity-card";
+import type { Activity } from "../activities/activity-file";
+import { activityBlock } from "../activities/activity-entry";
+import { modelOf } from "../activities/catalog";
+import { missingModelFile, sharedModelCode, type ModelCode } from "../activities/model-code";
+import { DEFAULT_H, DEFAULT_W, MSG_VIDE, readWebInput } from "../web/web-address";
+import { sharedSecret } from "../web/web-mark";
+import { placeWeb, replaceWeb, type WebPlaceDeps } from "../web/web-place";
+import type { CodeBlock } from "../web/web-file";
 import { PASTE_MAX_CHARS, PASTE_TOO_BIG, tableFromHtml, tsvGrid, type TableGrid } from "../platform/html-table";
 import { decodeImage, type ImageDecoder, type ImageTarget } from "../platform/image-import";
 import { createImporter, WEB_MAX_BYTES, type ImportReport } from "../platform/import";
@@ -38,24 +51,28 @@ import { insertTableGrid } from "../platform/table-insert";
 import type { TypedFiles } from "../platform/typed-files";
 import type { BoardSession } from "./board-session";
 import { createContainerIO, missingOf, typed } from "./container-io";
+import { fenetresOf, withFenetres, type WindowsBridge } from "./fenetres-file";
 import { createFragmentOps, SELECTION_NAME, tabSessionView, type InsertOutcome } from "./fragments";
 import { IDENTITY_MATRIX } from "../core/shapes";
 import { capturePage, type PageBackdrop } from "./desktop-page";
 import type { CapturedResource } from "./library";
-import { renderPageThumb, renderThumbnail, type ThumbDeps } from "./thumbnail";
+import { renderPageThumb, renderThumbnail, type ThumbDeps, type ThumbPdfPages } from "./thumbnail";
+import { createThumbPdfPages, type ThumbPdfCache } from "./thumb-pdf-pages";
+import { sharePdfFiles, type PdfOpener } from "../engine/render/pdf-shared";
 import { type OverlayProducer, type PdfLib, type RasterPage } from "./pdf-export";
 import { createTabs, TOO_MANY_TABS, type TabKind, type Tabs } from "./tabs";
 
 import type { SelectionAction } from "./toolbar-host";
 import type { BoardFile } from "./board-convert";
 import { writePdfFile } from "./pdf-convert";
-import type { EditablePdfDeps } from "./pdf-editable";
+import { PDF_SCAN_MESSAGE, type EditablePdfDeps } from "./pdf-editable";
 import type { PdfImportMode } from "./pdf-mode";
 import type { BoardFormat, BoardPorts } from "./board-io";
 import type { FontLoader } from "../platform/font-loader";
 import { fontNoticeToast, showToast } from "../ui/toast";
-import { boardExportName, boardSavedMessage, stem } from "./board-files";
-import { editableOffered, exportBlocked, exportBoardDocument, exportFailedMessage, isWordConverted, openBoardDocument, openFailedMessage, openPdfDocument, type OpenedDocument } from "./open-export";
+import { boardExportName, boardSavedMessage, isOpenedWithWarnings, stem } from "./board-files";
+import { prudentFontAvailable } from "./word-fonts";
+import { editableOffered, exportBlocked, exportBoardDocument, exportFailedMessage, isOfficeConverted, openBoardDocument, openFailedMessage, openPdfDocument, OFFICE_SCAN_MESSAGE, type OpenedDocument } from "./open-export";
 
 export { CODEC_FALLBACK_MESSAGE } from "./container-io";
 export { PDF_NO_PAGE_MESSAGE, pdfFirstPagesMessage } from "./pdf-convert";
@@ -133,6 +150,9 @@ export interface WorkspaceDeps {
   /** OG99 (D21) : mode d'import d'un PDF déposé, importé ou passé au lancement (boîte « Comment importer ce PDF ? ») ;
    *  OH69 (D6) : aussi d'un document Word converti, `word` vrai (boîte « Comment importer ce document ? »).
    *  null : Annuler. Absent (tests, CLI) : mode page, aucune question. */
+  /** OI77 (D12) : lit la page montrée d'un document scanné importé en mode « modifiable » (la carte vaut la lecture, aucune
+   *  autre question) ; lancée une fois l'onglet ouvert, à la place de l'avis du scan. Absent (tests, CLI) : l'avis seul. */
+  readonly readScan?: () => boolean | void;
   askPdfMode?(name: string, word?: boolean): Promise<PdfImportMode | null>;
   /** OG99 (D24, D25) : extraction, sonde des polices, décodeur, attente entre deux pages, marque d'attente et mesures du
    *  mode modifiable ; absent : mode page, aucune question. */
@@ -197,12 +217,45 @@ export interface Workspace {
   /** personnalisation-1b (Q22) : boîte d'ouverture du système (« Importer une image… ») ; annulée : liste vide. */
   pickFiles(): Promise<readonly DroppedFile[]>;
   /** Miniature de la page `pageId` de l'onglet `tab` (DA7), `width` en pixels du tampon ; null sans peintre ou sans page. */
-  pageThumb(tab: TabSession, pageId: string, width: number): Promise<ImageBitmap | Blob | null>;
+  /** OI86 : `signal` annulé (page modifiée de nouveau) : null, sans peindre. */
+  pageThumb(tab: TabSession, pageId: string, width: number, signal?: AbortSignal): Promise<ImageBitmap | Blob | null>;
   /** Tableau HTML collé (C10b, F19) dans l'onglet actif, centre de la vue ; vrai si le collage est pris (tableau posé
    *  ou refusé pour sa taille), faux sans tableau lisible (PC9). */
   pasteTable(html: string): Promise<boolean>;
   /** Point 15 : texte à tabulations collé (sans HTML), même chemin que le HTML ; faux sans grille lisible. */
   pasteText(text: string): Promise<boolean>;
+  /** OI69 : adresse de page ou code d'intégration collé, posé au centre de la vue de l'onglet actif ; faux si le texte n'est
+   *  ni l'un ni l'autre (repli sur les images jointes) ; un refus est dit par `say` et compte pour pris. */
+  pasteWeb(text: string): Promise<boolean>;
+  /** OI69 : feuille « Page web » : pose la page de `text` ; null si posée, sinon le message à montrer dans la feuille. */
+  addWebPage(text: string): Promise<string | null>;
+  /** OI69 : « Ouvrir dans le navigateur » : adresse de la page web sélectionnée, par `ShellPort.openLink` ; faux sinon. */
+  openWebPage(): boolean;
+  /** OI69 (T13) : « Image de secours » : choisit une image (boîte d'ouverture du système) qui remplace la carte de la page web
+   *  sélectionnée, dans la même étape d'annulation ; l'adresse reste dans le bloc `iTXt`. Faux : annulé, pas une image, ou rien à faire. */
+  chooseCardImage(): Promise<boolean>;
+  /** OI69 (T8) : pose un bloc de code au centre de la vue (640 × 400), marqué ; vrai si posé. */
+  placeCodeBlock(b: CodeBlock): Promise<boolean>;
+  /** OI69 (T8) : remplace le bloc `id` (une étape d'annulation) ; `garder` recopie la marque de `b` telle quelle. */
+  saveCodeBlock(id: string, b: CodeBlock, trust: "marquer" | "garder"): Promise<boolean>;
+  /** OI69 (T8) : contenu et marque vérifiée du bloc `id` de l'onglet actif ; null si ce n'est pas un bloc lu. */
+  codeBlockOf(id: string): { readonly block: CodeBlock; readonly trusted: boolean } | null;
+  /** OI69 (T8) : demande d'édition d'un bloc (« Modifier », double toucher du titre) ; rend l'arrêt de l'écoute. */
+  onBlockEdit(cb: (id: string) => void): () => void;
+  /** OI82 : pose une activité (au centre de la vue, ou centrée au point du tableau `at`) sans la sélectionner ; faux si refusée.
+   *  `clearLeft` (OK15) : px écran laissés libres à gauche (panneau d'options déplié), en plus de la barre latérale. */
+  placeActivity(a: Activity, at: Point | null, clearLeft?: number): Promise<boolean>;
+  /** OI82 : remplace l'activité `id` par `a`, même place, même rang (une étape d'annulation). */
+  saveActivity(id: string, a: Activity): Promise<boolean>;
+  /** OI82 : l'activité connue de l'image `id` ; null pour une inconnue, une illisible ou toute autre image. */
+  activityOf(id: string): Activity | null;
+  /** OI82 : écouteurs de « Modifier l'activité » et du double toucher du titre d'une activité. */
+  onActivityEdit(cb: (id: string) => void): () => void;
+  requestActivityEdit(id: string): void;
+  /** OI82 (réalisé par T14) : copie une activité en bloc de code ; absent, « Voir et modifier le code » n'existe pas. */
+  copyActivityAsCode?(a: Activity, from: string | null): Promise<boolean>;
+  /** OI69 (T8) : prévient les écouteurs de `onBlockEdit` (branché sur `SessionShared.onWebEdit`). */
+  requestBlockEdit(id: string): void;
   /** C3 : une sélection existe dans l'onglet actif (écouteurs `copy` et `cut`). */
   hasSelection(): boolean;
   /** C3 (Z8) : copie la sélection ; `cut` : puis la supprime, en une étape. */
@@ -219,7 +272,9 @@ export interface Workspace {
    *  C16 (O16) : `original`, fichier Office converti, gardé comme second asset. */
   openPdf(file: { readonly name: string; readonly blob: Blob; readonly original?: Blob }): Promise<boolean>;
   /** C12 (PF19 à PF21) : « Exporter en PDF… » de l'onglet actif ; faux sans port, refusé, onglet fermé ou boîte annulée. */
-  exportPdf(): Promise<boolean>;
+  exportPdf(opts?: { readonly wholePages?: boolean }): Promise<boolean>;
+  /** OI77 (D8) : page `index` d'un PDF de l'onglet rendue en entier (`scale` pixels par point, `w` × `h` pixels) ; null : PDF absent ou illisible. */
+  pdfPageBitmap(tab: TabSession, asset: string, index: number, scale: number, w: number, h: number): Promise<TileBitmap | null>;
   /** C13 (D5, Q1) : tableau `.iwb` (ZIP ou XML) ou `.ubz` dans un nouvel onglet ; faux si refusé (avis déjà dit). */
   openBoard(file: BoardFile): Promise<boolean>;
   /** C13 (D17, D18) : copie de l'onglet actif au format ; faux sans port, refusé ou boîte annulée. */
@@ -249,6 +304,8 @@ export interface Workspace {
   annotationTab(): Promise<TabSession | null>;
   /** C11a (P4) : document de l'onglet en `.roomboard` (la sorte d'onglet n'est pas écrite, P26). */
   encodeTab(tab: TabSession): Promise<Uint8Array>;
+  /** OJ7 : l'App prête ses fenêtres du temps : enregistrées dans chaque `.roomboard` écrit, rouvertes à l'ouverture. */
+  bindWindows(bridge: WindowsBridge | null): void;
   /** C11a (P4) : document de l'onglet d'annotation remplacé (même place, même id, même cible, « modifié ») ; false si
    *  illisible ou sans onglet d'annotation. */
   replaceAnnotation(bytes: Uint8Array): Promise<boolean>;
@@ -309,6 +366,8 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       console.warn(`RoomBoard : ${a[0]} (boîte indisponible : ${messageOf(e)})`);
     }
   };
+  // OJ37 : un avis d'ouverture « avec avertissements » est un succès avec réserves : nature « warning », jamais l'icône d'erreur.
+  const sayOpened = (n: string): Promise<void> => (isOpenedWithWarnings(n) ? say(n, "warning") : say(n));
   // Collage d'une grille (HTML ou texte tabulé) : la taille est contrôlée avant toute analyse, l'analyse n'a lieu qu'une fois ;
   // vrai si pris (tableau posé ou refusé pour sa taille), faux sans onglet ou sans grille lisible.
   const pasteGrid = async (raw: string, toGrid: (raw: string) => TableGrid | null): Promise<boolean> => {
@@ -322,6 +381,67 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
     if (grid === null) return false;
     await insertTableGrid(imageTarget(t), grid, null, 0, say);
     return true;
+  };
+  /** OI69 : ce que la pose d'un élément web demande à un onglet (une étape d'annulation, jamais `Fill`). */
+  const webDeps = (t: TabSession): WebPlaceDeps => ({
+    assets: t.assets,
+    runAll: (cmds) => {
+      const change = t.board.engine.runAll(cmds);
+      return change === null ? [] : change.ids.filter((id) => !change.removed.includes(id));
+    },
+    element: (id) => {
+      const el = t.board.doc.element(id);
+      const page = t.board.doc.pageIds().find((p) => t.board.doc.elementIds(p).includes(id));
+      return el?.kind === "image" && page !== undefined ? { page, el } : null;
+    },
+    rank: (id) => {
+      const page = t.board.doc.pageIds().find((p) => t.board.doc.elementIds(p).includes(id));
+      return page === undefined ? 0 : t.board.doc.elementIds(page).indexOf(id);
+    },
+    secret: sharedSecret,
+    card: drawWebCard,
+  });
+  /** Marges (px écran) que les îlots prennent sur la vue : haut (barres d'outils et palette), bas (barre de vue et bande de l'activité), gauche (barre latérale). */
+  const ISLAND_TOP = 140;
+  const ISLAND_BOTTOM = 128;
+  const ISLAND_LEFT = 144;
+  const CODE_W = 640;
+  const CODE_H = 400;
+  const blockEditors = new Set<(id: string) => void>();
+  const activityEditors = new Set<(id: string) => void>();
+  /** OI82 : mêmes dépendances que le web, avec la carte de l'activité. */
+  /** Cadre (monde) de la page active, pour borner la pose d'une activité ; null en Infini. */
+  const pageBoundsOf = (t: TabSession) => {
+    const p = t.board.doc.page(t.board.engine.state().page);
+    return p === null ? null : pageFrame(p);
+  };
+  /** Partie du tableau (monde) laissée libre par les îlots : on retire le haut (barres d'outils), le bas (barre de vue et
+   * bande de l'activité, posée sous la boîte) et la gauche (barre latérale) ; la pose reste dans cette partie. */
+  const viewBoundsOf = (t: TabSession, clearLeft = 0) => {
+    const cam = t.board.engine.camera();
+    const w = t.board.stage.clientWidth;
+    const h = t.board.stage.clientHeight;
+    const [x0, y0] = screenToWorld(cam, Math.max(Math.min(ISLAND_LEFT, w / 4), clearLeft), Math.min(ISLAND_TOP, h / 4));
+    const [x1, y1] = screenToWorld(cam, w, h - Math.min(ISLAND_BOTTOM, h / 4));
+    return { x0, y0, x1, y1 };
+  };
+  const activityDeps = (t: TabSession): ActivityPlaceDeps => ({ ...webDeps(t), card: drawActivityCard });
+  const indexEntryOf = (t: TabSession | undefined, id: string) => {
+    const el = t?.board.doc.element(id);
+    return el?.kind === "image" ? t?.board.webIndex.peek(el.image.asset) ?? null : null;
+  };
+  /** OI69 : texte → page posée au centre de la vue ; "vide" : ni adresse ni code ; sinon le refus à dire. */
+  const placeWebText = async (text: string): Promise<"posé" | "vide" | string> => {
+    const t = tabs.active()?.session;
+    if (t === undefined || text.length > PASTE_MAX_CHARS) return "vide";
+    const input = readWebInput(text, parseHtml);
+    if (input === null) return "vide";
+    if (input.kind === "refus") return input.message;
+    const w = input.w ?? DEFAULT_W;
+    const h = input.h ?? DEFAULT_H;
+    const [cx, cy] = screenToWorld(t.board.engine.camera(), t.board.stage.clientWidth / 2, t.board.stage.clientHeight / 2);
+    await placeWeb(webDeps(t), t.board.engine.state().page, { v: 1, type: "page", url: input.url, title: input.title }, [1, 0, 0, 1, cx - w / 2, cy - h / 2], w, h);
+    return "posé";
   };
   const ask = async (message: string): Promise<boolean> => {
     try {
@@ -367,8 +487,36 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
   });
 
   const released = new WeakSet<TabSession>();
+  /** OI75, OI86 : fonds PDF des miniatures de page, un cache par onglet (document partagé avec l'écran par
+   *  `board.openPdf`) ; rendu à la fermeture de l'onglet. */
+  const thumbPdfs = new Map<TabSession, ThumbPdfCache>();
+  /** Ouvreur de l'onglet : le bail partagé avec l'écran, sinon un ouvreur partagé propre à l'onglet (miniatures et lecture). */
+  const pdfOpeners = new Map<TabSession, PdfOpener>();
+  const pdfOpenerOf = (tab: TabSession): PdfOpener | undefined => {
+    const pdf = deps.pdf;
+    if (pdf === undefined) return undefined;
+    let open = pdfOpeners.get(tab);
+    if (open === undefined) {
+      open = tab.board.openPdf ?? sharePdfFiles((asset) => {
+        const blob = tab.assets.get(asset);
+        return blob === undefined ? null : pdf.open(blob);
+      });
+      pdfOpeners.set(tab, open);
+    }
+    return open;
+  };
+  const thumbPdfPages = (tab: TabSession): ThumbPdfPages | undefined => {
+    const open = pdfOpenerOf(tab);
+    if (open === undefined) return undefined;
+    let cache = thumbPdfs.get(tab);
+    if (cache === undefined) thumbPdfs.set(tab, (cache = createThumbPdfPages(open)));
+    return cache;
+  };
   const release = (tab: TabSession): void => {
     released.add(tab);
+    thumbPdfs.get(tab)?.dispose();
+    thumbPdfs.delete(tab);
+    pdfOpeners.delete(tab);
     slots.delete(tab);
     tab.files.dispose();
     tab.board.dispose();
@@ -401,6 +549,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
     }
     return lost;
   };
+  let windows: WindowsBridge | null = null;
   const io = createContainerIO({ core, codec: deps.codec, say, makeAssets, ...(relinkMedia ? { relink } : {}) });
   // Vignette (D29) : une relecture en échec n'est qu'une vignette en moins, dite à la console, jamais par une boîte.
   const thumbIo = createContainerIO({ core, codec: deps.codec, say: async (m) => console.warn(`RoomBoard : vignette non rendue (${m})`), makeAssets });
@@ -424,6 +573,11 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
     measure: () => t.board.measure,
     textStyle: () => t.board.engine.textStyle(),
     run: (cmd) => t.board.engine.run(cmd),
+    // OG92 : page neuve d'une feuille de classeur, au format de la page `after`, sans la montrer.
+    addPage: (after) => {
+      const v = t.board.doc.page(after);
+      return t.board.engine.run({ type: "AddPage", after, ...(v !== null ? { mode: pageLayoutOf(v) } : {}) })?.pages[0] ?? null;
+    },
     // Z10 : le `.rbitem` déposé s'insère dans cet onglet ; refus déjà dit par `fragments`.
     insertFragment: async (rbitem, at, index, name) => (await fragments.insertResource(t, rbitem, baseName(name), at, index)) === "inserted",
   });
@@ -462,7 +616,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
         }, to),
     };
     const files = createFileController({
-      encode: (now, appVersion) => io.encode(board.doc, assets, now, appVersion, { kind: "document" }),
+      encode: async (now, appVersion) => withFenetres(await io.encode(board.doc, assets, now, appVersion, { kind: "document" }), windows?.snapshot() ?? null),
       importFiles: (f) => ws.importFiles(f, null),
       exportPdf: () => ws.exportPdf(),
       saveBlocked: () => (slot.unread || missingOf(board.doc, assets).length > 0 ? UNREAD_ASSETS_MESSAGE : null),
@@ -505,6 +659,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
 
   const readSheet = deps.readSheet;
   const linkMedia = deps.linkMedia;
+  // vocabulaire : nom de fichier ou type technique, jamais montré
   const parseHtml = deps.parseHtml ?? ((s: string) => new DOMParser().parseFromString(s, "text/html"));
   const importPack = deps.importPack;
   const convertOffice = deps.convertOffice;
@@ -572,7 +727,11 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       const read = await io.read(name, file.bytes, "document", docPath);
       const lost = takeLost(docPath, read?.doc);
       if (read === null) return false;
-      return (await addTab(read.doc, { name, target: file.target }, read.assets, read.unread, lost)) !== null;
+      const added = (await addTab(read.doc, { name, target: file.target }, read.assets, read.unread, lost)) !== null;
+      // OJ7 : les fenêtres du temps du fichier se rouvrent (arrêtées) ; un fichier sans elles s'ouvre comme avant.
+      const saved = added && windows !== null ? fenetresOf(file.bytes) : null;
+      if (saved !== null) windows?.restore(saved);
+      return added;
     },
     async openPdf(file) {
       const name = baseName(file.name);
@@ -582,29 +741,61 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
         await say(TOO_MANY_TABS);
         return false;
       }
-      // OG99 (D21), OH69 (D6, D7) : question pour un PDF déposé ou importé et pour un document Word converti
-      // (`editableOffered`, le prédicat d'`openPdfDocument`), avec ses deux ports ; jamais pour un autre fichier Office (D2).
+      // OG99 (D21), OH69 (D6, D7), OI75 : question pour un PDF déposé ou importé et pour tout fichier Office converti
+      // (`editableOffered`, le prédicat d'`openPdfDocument`), avec ses deux ports ; boîte « document » pour un Office.
       const editable = deps.editable;
       const source = { name, original: file.original };
       let mode: PdfImportMode = "page";
       if (editable !== undefined && deps.askPdfMode !== undefined && editableOffered(source)) {
-        const asked = await deps.askPdfMode(name, isWordConverted(source));
+        const asked = await deps.askPdfMode(name, isOfficeConverted(source));
         if (asked === null) return false; // Annuler : compté en échec, sans message (H2-8, OH69 D13)
         mode = asked;
       }
       let opened: OpenedDocument;
       try {
-        opened = await openPdfDocument({ name, blob: file.blob, original: file.original }, { core, pdf, makeAssets, ...(editable === undefined ? {} : { editable }) }, mode);
+        // OI9 : polices d'un Word converti, règle prudente (`prudentFontAvailable`) : la page ne lit pas la liste des
+        // polices de la machine, seulement une sonde par nom.
+        const fonts = deps.fonts;
+        const fontAvailable = fonts === undefined ? undefined : prudentFontAvailable((f) => fonts.available(f));
+        opened = await openPdfDocument({ name, blob: file.blob, original: file.original }, { core, pdf, makeAssets, ...(editable === undefined ? {} : { editable }), ...(fontAvailable === undefined ? {} : { fontAvailable }) }, mode);
       } catch (e) {
         await say(messageOf(e)); // message complet du produit (chiffré, illisible, sans page) : rien à préfixer
         return false;
       }
+      // OI9 : polices du Word remplacées dans le bandeau d'OH1 (3 lignes au plus), puis les avis, ajoutés dessous (OH73).
+      const fontToast = fontNoticeToast(opened.fontNotices ?? []);
+      if (fontToast !== null) showToast(fontToast.message, fontToast.ms);
       // Avant l'onglet, comme avant (D4) ; OH73 : dans la bulle, qui ajoute chaque avis sous le précédent.
       const toast = deps.toast;
-      for (const n of opened.notices) if (toast === undefined) await say(n); else toast(n);
-      return (await addTab(opened.doc, { name: opened.tabName, target: null }, opened.assets)) !== null;
+      // OI77 (D12) : sur la voie scanné, la lecture remplace l'avis.
+      const offer = deps.readScan !== undefined && opened.notices.some((n) => n === PDF_SCAN_MESSAGE || n === OFFICE_SCAN_MESSAGE);
+      const scanNotices = opened.notices.filter((n) => n === PDF_SCAN_MESSAGE || n === OFFICE_SCAN_MESSAGE);
+      for (const n of opened.notices) {
+        if (offer && (n === PDF_SCAN_MESSAGE || n === OFFICE_SCAN_MESSAGE)) continue;
+        if (toast === undefined) await sayOpened(n); else toast(n);
+      }
+      const added = (await addTab(opened.doc, { name: opened.tabName, target: null }, opened.assets)) !== null;
+      // OJ7 : la lecture ne part pas (une autre tourne) : l'avis du scan, retiré plus haut, est redit.
+      if (added && offer && deps.readScan?.() === false) for (const n of scanNotices) if (toast === undefined) await say(n); else toast(n);
+      return added;
     },
-    async exportPdf() {
+    // OI77 : rendu propre à la lecture, hors du cache des miniatures (ni annulé par une miniature d'une autre taille, ni gardé) ;
+    // le bitmap appartient à l'appelant, qui le ferme.
+    async pdfPageBitmap(tab, asset, index, scale, w, h) {
+      const opening = pdfOpenerOf(tab)?.(asset) ?? null;
+      if (opening === null) return null;
+      let file: PdfFile | null = null;
+      try {
+        file = await opening;
+        return await file.renderTile(index, scale, { x: 0, y: 0, w, h }, new AbortController().signal);
+      } catch {
+        return null;
+      } finally {
+        file?.releasePage?.(index);
+        file?.destroy();
+      }
+    },
+    async exportPdf(opts) {
       const { pdfFiles, loadPdfLib, overlay } = deps;
       if (pdfFiles === undefined || loadPdfLib === undefined || overlay === undefined) return false;
       if (exporting) {
@@ -628,6 +819,8 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
           alive: () => !released.has(tab),
           rasterPage: (blob, index) => (deps.rasterPage === undefined ? Promise.resolve(null) : deps.rasterPage(blob, index)),
           rasterClose: () => deps.rasterClose?.(),
+          // OI68 (D22) : « Exporter en PDF (pages entières) » ; absent : une page par cadre.
+          ...(opts?.wholePages === true ? { wholePages: true } : {}),
         });
         if (r === null) return false; // onglet fermé pendant l'export : rien à dire
         for (const n of r.notices) await say(n);
@@ -666,7 +859,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       // OH1 (D16, DA3) : polices remplacées dans le bandeau, sans rien arrêter.
       const fontToast = fontNoticeToast(opened.fontNotices ?? []);
       if (fontToast !== null) showToast(fontToast.message, fontToast.ms);
-      for (const n of opened.notices) await say(n); // après l'onglet, comme avant (D4)
+      for (const n of opened.notices) await sayOpened(n); // après l'onglet, comme avant (D4)
       return true;
     },
     async exportBoard(format) {
@@ -714,6 +907,9 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
         return null;
       }
       return addTab(core.blank(), null, makeAssets(), false, new Map(), { kind: "annotation", activate: false });
+    },
+    bindWindows(bridge) {
+      windows = bridge;
     },
     encodeTab: (tab) => io.encode(tab.board.doc, tab.assets, deps.now(), APP_VERSION, { kind: "document" }),
     async replaceAnnotation(bytes) {
@@ -824,17 +1020,148 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       diverter = h;
     },
     pickFiles: () => host.pick(),
-    async pageThumb(tab, pageId, width) {
+    async pageThumb(tab, pageId, width, signal) {
       const thumb = deps.thumbnail;
       if (thumb === undefined || released.has(tab)) return null;
-      return renderPageThumb(tab.board.doc, tab.assets, pageId, width, thumb);
+      const pdfPages = thumbPdfPages(tab);
+      return renderPageThumb(tab.board.doc, tab.assets, pageId, width, pdfPages === undefined ? thumb : { ...thumb, pdfPages }, signal);
     },
     pasteTable: (html) => pasteGrid(html, (h) => tableFromHtml(h, parseHtml)),
     pasteText: (text) => pasteGrid(text, tsvGrid),
+    async pasteWeb(text) {
+      const r = await placeWebText(text);
+      if (r === "vide") return false;
+      if (r !== "posé") await say(r);
+      return true;
+    },
+    async addWebPage(text) {
+      const r = await placeWebText(text);
+      return r === "posé" ? null : r === "vide" ? MSG_VIDE : r;
+    },
+    async placeCodeBlock(b) {
+      const t = tabs.active()?.session;
+      if (t === undefined) return false;
+      const [cx, cy] = screenToWorld(t.board.engine.camera(), t.board.stage.clientWidth / 2, t.board.stage.clientHeight / 2);
+      const id = await placeWeb(webDeps(t), t.board.engine.state().page, b, [1, 0, 0, 1, cx - CODE_W / 2, cy - CODE_H / 2], CODE_W, CODE_H);
+      return id !== null;
+    },
+    async saveCodeBlock(id, b, trust) {
+      const t = tabs.active()?.session;
+      if (t === undefined) return false;
+      const next = await replaceWeb(webDeps(t), id, b, trust);
+      return next !== null;
+    },
+    async placeActivity(a, at, clearLeft = 0) {
+      const t = tabs.active()?.session;
+      if (t === undefined) return false;
+      const cam = t.board.engine.camera();
+      const [cx, cy] = at === null ? screenToWorld(cam, t.board.stage.clientWidth / 2, t.board.stage.clientHeight / 2) : [at.x, at.y];
+      const k = cam.zoom > 0 ? cam.zoom : 1;
+      const page = pageBoundsOf(t);
+      const view = viewBoundsOf(t, clearLeft);
+      const box = activityBox({ x: cx, y: cy }, { w: t.board.stage.clientWidth, h: t.board.stage.clientHeight }, k, page, view);
+      // OK15 : sans page bornée (Infini), `activityBox` ignore la vue ; seule la place du panneau d'options décale le cadre.
+      if (page === null && clearLeft > 0 && box.matrix[4] < view.x0) box.matrix = [box.matrix[0], box.matrix[1], box.matrix[2], box.matrix[3], view.x0, box.matrix[5]];
+      const id = await placeActivityCarrier(activityDeps(t), t.board.engine.state().page, a, box.matrix, box.w, box.h);
+      return id !== null;
+    },
+    async copyActivityAsCode(a, from) {
+      const t = tabs.active()?.session;
+      if (t === undefined) return false;
+      const m = modelOf(a.modele);
+      let code: ModelCode;
+      try {
+        if (m === null) throw new Error(missingModelFile(a.modele));
+        code = await sharedModelCode()(m);
+      } catch (e) {
+        await say(e instanceof Error ? e.message : missingModelFile(a.modele));
+        return false;
+      }
+      // la copie se pose à côté de l'original (boîte de l'élément décalée de 40) ; sans original : boîte de l'activité au centre
+      const el = from === null ? null : t.board.doc.element(from);
+      let matrix: Matrix;
+      let w: number;
+      let h: number;
+      if (el?.kind === "image") {
+        const [m0, m1, m2, m3, e, f] = el.transform;
+        matrix = [m0, m1, m2, m3, e + 40, f + 40];
+        w = el.image.w;
+        h = el.image.h;
+      } else {
+        const cam = t.board.engine.camera();
+        const k = cam.zoom > 0 ? cam.zoom : 1;
+        const [cx, cy] = screenToWorld(cam, t.board.stage.clientWidth / 2, t.board.stage.clientHeight / 2);
+        ({ matrix, w, h } = activityBox({ x: cx, y: cy }, { w: t.board.stage.clientWidth, h: t.board.stage.clientHeight }, k, pageBoundsOf(t), viewBoundsOf(t)));
+      }
+      const id = await placeWeb(webDeps(t), t.board.engine.state().page, activityBlock(a, code), matrix, w, h);
+      if (id !== null) t.board.engine.select([id]);
+      return id !== null;
+    },
+    async saveActivity(id, a) {
+      const t = tabs.active()?.session;
+      if (t === undefined) return false;
+      return (await replaceActivity(activityDeps(t), id, a)) !== null;
+    },
+    activityOf(id) {
+      const act = indexEntryOf(tabs.active()?.session, id)?.activity;
+      return act?.etat === "connue" ? act.data : null;
+    },
+    onActivityEdit(cb) {
+      activityEditors.add(cb);
+      return () => {
+        activityEditors.delete(cb);
+      };
+    },
+    requestActivityEdit(id) {
+      for (const cb of [...activityEditors]) cb(id);
+    },
+    codeBlockOf(id) {
+      const entry = indexEntryOf(tabs.active()?.session, id);
+      return entry?.content.type === "code" && entry.activity === undefined ? { block: entry.content, trusted: entry.trusted } : null;
+    },
+    onBlockEdit(cb) {
+      blockEditors.add(cb);
+      return () => {
+        blockEditors.delete(cb);
+      };
+    },
+    requestBlockEdit(id) {
+      if (ws.activityOf(id) !== null) return ws.requestActivityEdit(id);
+      for (const cb of [...blockEditors]) cb(id);
+    },
+    openWebPage() {
+      const t = tabs.active()?.session;
+      const sel = t?.board.engine.state().selectionWeb;
+      const el = sel == null ? null : t?.board.doc.element(sel.id);
+      const entry = el?.kind === "image" ? t?.board.webIndex.peek(el.image.asset) : null;
+      if (entry?.content.type !== "page") return false;
+      shell.openLink?.(entry.content.url);
+      return shell.openLink !== undefined;
+    },
+    async chooseCardImage() {
+      const t = tabs.active()?.session;
+      const sel = t?.board.engine.state().selectionWeb;
+      if (t === undefined || sel == null || sel.type !== "page") return false;
+      const el = t.board.doc.element(sel.id);
+      const entry = el?.kind === "image" ? t.board.webIndex.peek(el.image.asset) : null;
+      if (entry?.content.type !== "page") return false;
+      const file = (await host.pick())[0];
+      if (file === undefined || !file.mime.startsWith("image/")) return false;
+      const image = await createImageBitmap(await file.blob());
+      try {
+        const next = await replaceWeb({ ...webDeps(t), card: (c, w, h) => drawWebCard(c, w, h, { image }) }, sel.id, entry.content, "garder");
+        if (next !== null) t.board.engine.select([next]);
+        return next !== null;
+      } finally {
+        image.close();
+      }
+    },
     hasSelection: () => ws.active().board.engine.state().selection.length > 0,
     copySelection(cut) {
       const tab = ws.active();
-      const ids = [...tab.board.engine.state().selection];
+      // OI68 (D8) : couper un cadre retire aussi ses membres (ce que `encodeSelection` emporte).
+      const { page, selection } = tab.board.engine.state();
+      const ids = carriedIds(tab.board.doc, page, selection);
       const bytes = fragments.encodeSelection(tab).then((b) => {
         if (b === null) throw new Error("sélection vide");
         return b;
@@ -924,8 +1251,32 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
         export: () => void ws.exportSelection(),
         mirror: () => void engine.mirrorSelection(),
         hide: () => void engine.setSelectionHidden(engine.state().selectionHidden !== true),
+        angles: () => void engine.toggleAngles(),
+        "rotation-center": () => void engine.centerMode(),
+        "keep-original": () => void engine.setKeepOriginal(engine.state().keepOriginal !== true),
+        "to-shape": () => void engine.convertToShapes(),
+        "remove-center": () => void engine.removeCenter(),
+        "hide-cells": () => void engine.tableShadeAll(false),
+        "show-cells": () => void engine.tableShadeAll(true),
+        "break-blocks": () => void engine.breakBlocks(),
+        "group-blocks": () => void engine.groupBlocks(),
+        "open-page": () => void ws.openWebPage(),
+        "web-card-image": () => void ws.chooseCardImage(),
+        // OI69 (T8) : « Modifier » ouvre l'éditeur du bloc sélectionné.
+        "edit-block": () => {
+          const sel = engine.state().selectionWeb;
+          if (sel?.type === "code") ws.requestBlockEdit(sel.id);
+        },
+        "edit-activity": () => {
+          const sel = engine.state().selectionWeb;
+          if (sel?.type === "activite") ws.requestActivityEdit(sel.id);
+        },
         duplicate: () => void engine.duplicateSelection(),
         delete: () => void engine.deleteSelection(),
+        // OK16 (M16) : diagramme du tableau choisi, puis son type.
+        chart: () => void engine.makeChart(),
+        "chart-bars": () => void engine.setChartType("barres"),
+        "chart-pie": () => void engine.setChartType("camembert"),
       };
       actions[a]();
     },

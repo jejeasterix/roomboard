@@ -10,12 +10,18 @@ export interface TileRect {
   readonly h: number;
 }
 export type TileBitmap = CanvasImageSource & { close?(): void };
+/** OH68 (D18) : filtre d'opérations de pdf.js (`operationsFilter`) ; `list` est la liste vue à cet appel, encore partielle
+ *  pendant le rendu (pdf.js la complète par morceaux) : sa longueur n'est finale qu'après la fin du rendu. */
+export type PdfOpsFilter = (i: number, list: { readonly fnArray: ArrayLike<number>; readonly argsArray: ArrayLike<unknown> }) => boolean;
 export interface PdfFile {
   readonly pageCount: number;
   /** Taille de la page `index` (à partir de 0) en points, après /Rotate et CropBox. */
   pageSize(index: number): Promise<{ readonly w: number; readonly h: number }>;
-  /** Tuile `tile` de la page `index` rendue à `scale` pixels par point ; rejet si `signal` est annulé. */
-  renderTile(index: number, scale: number, tile: TileRect, signal: AbortSignal): Promise<TileBitmap>;
+  /** Tuile `tile` de la page `index` rendue à `scale` pixels par point ; rejet si `signal` est annulé. `filter` (OH68,
+   *  D18) : seules les opérations qu'il garde sont exécutées, fond transparent. */
+  renderTile(index: number, scale: number, tile: TileRect, signal: AbortSignal, filter?: PdfOpsFilter): Promise<TileBitmap>;
+  /** OI75 : page rendue une fois (miniature) : ses opérations et images décodées sont libérées, la page est oubliée. */
+  releasePage?(index: number): void;
   destroy(): void;
 }
 export interface PdfEngine {

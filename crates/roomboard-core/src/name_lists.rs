@@ -67,7 +67,7 @@ fn read_one<T: ReadTxn>(txn: &T, m: &MapRef) -> Option<NameListView> {
     Some(NameListView { id, title, names })
 }
 
-/// `BadNames` : au plus 20 listes de 200 noms ; nom non vide (`is_empty`, comme le faux cœur), d'au plus 80 caractères
+/// `BadNames` : au plus 20 listes de 200 noms ; nom non vide (`is_empty`), d'au plus 80 caractères
 /// (points de code), sans `\n` ni `\r` ; titre d'au plus 60 ; ids non vides et distincts.
 pub fn validate(lists: &[NameListInput]) -> Result<(), CommandError> {
     if lists.len() > MAX_LISTS {
@@ -138,7 +138,7 @@ fn copy_map<T: ReadTxn>(
         .filter(|(k, _)| Some(*k) != skip)
         .map(|(k, v)| (k.to_string(), v))
         .collect();
-    entries.sort_by(|a, b| a.0.cmp(&b.0));
+    crate::order::sort_stable_by(&mut entries, |a, b| a.0.cmp(&b.0));
     for (k, v) in entries {
         match v {
             Out::YMap(m) => {
@@ -260,11 +260,7 @@ mod tests {
     #[test]
     fn validate_refuses_empty_name_but_not_spaces() {
         assert_eq!(validate(&[l("a", &[""])]), Err(CommandError::BadNames));
-        assert_eq!(
-            validate(&[l("a", &[" "])]),
-            Ok(()),
-            "règle is_empty, comme le faux cœur"
-        );
+        assert_eq!(validate(&[l("a", &[" "])]), Ok(()), "règle is_empty");
         assert_eq!(validate(&[l("a", &["a\rb"])]), Err(CommandError::BadNames));
     }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { TableGrid } from "./html-table";
-import { createSheetReader, EMPTY_SHEET_MESSAGE, gridOf, SHEET_TOO_BIG_MESSAGE, SHEET_WORKER_TIMEOUT_MS, WORKER_FAILED_MESSAGE, workerErrorMessage, type WorkerLike } from "./sheet-reader";
+import { bookOf, createSheetReader, EMPTY_SHEET_MESSAGE, gridOf, isTableGrid, LOOK_COLOR_SET, SHEET_TOO_BIG_MESSAGE, SHEET_WORKER_TIMEOUT_MS, WORKER_FAILED_MESSAGE, workerErrorMessage, type WorkerLike } from "./sheet-reader";
 
 class FakeWorker implements WorkerLike {
   onmessage: ((e: { readonly data: unknown }) => void) | null = null;
@@ -69,6 +69,46 @@ describe("lecteur de classeur en Worker (F28)", () => {
     });
     expect(g).toEqual({ rows: 2, cols: 2, cells: ["a", "", "c", "d"], merges: [{ row: 0, col: 0, rows: 1, cols: 2 }], sourceRows: 70, sourceCols: 6, cutCells: true });
     expect(freed).toEqual([]);
+  });
+});
+
+describe("classeur entier (OG92)", () => {
+  /** Liaison d'un classeur de deux feuilles : « Notes » stylée, « Absences » en valeurs. */
+  function twoSheets() {
+    let at = 0;
+    const sheets = [
+      { name: "Notes", cells: ["Titre", "", "a", "b"], merges: [0, 0, 1, 2], widths: [159, 75], looks: [0, 1 | 8, LOOK_COLOR_SET | 0xddebf7, 0, 3, 2 | 4 | 16, 0, LOOK_COLOR_SET | 0xc00000] },
+      { name: "Absences", cells: ["x", "y", "z", "w"], merges: [], widths: [], looks: [] },
+    ];
+    const cur = () => sheets[at] ?? sheets[0]!;
+    return {
+      rows: () => 2, cols: () => 2, cells: () => cur().cells, merges: () => new Uint32Array(cur().merges),
+      source_rows: () => 2, source_cols: () => 2, cut_cells: () => false, free: () => undefined,
+      count: () => sheets.length, select: (i: number) => { at = i; }, name: () => cur().name,
+      widths: () => new Float64Array(cur().widths), looks: () => new Uint32Array(cur().looks), source_sheets: () => 3, cut_sheets: () => true,
+    };
+  }
+
+  it("bookOf : sans feuille laissée de côté, aucun nombre de feuilles (aucun message de troncature)", () => {
+    expect(bookOf({ ...twoSheets(), cut_sheets: () => false }).sourceSheets).toBeUndefined();
+  });
+
+  it("bookOf : première feuille avec nom, largeurs et styles ; feuilles suivantes dans next ; feuilles du fichier comptées", () => {
+    const g = bookOf(twoSheets());
+    expect([g.name, g.widths, g.sourceSheets]).toEqual(["Notes", [159, 75], 3]);
+    expect(g.looks).toEqual([{ at: 0, bold: true, ha: "center", fill: "#ddebf7" }, { at: 3, italic: true, underline: true, ha: "right", color: "#c00000" }]);
+    expect(g.next?.map((n) => [n.name, n.cells, n.widths, n.looks, n.next])).toEqual([["Absences", ["x", "y", "z", "w"], undefined, undefined, undefined]]);
+    expect(isTableGrid(g)).toBe(true);
+  });
+
+  it("isTableGrid : styles, largeurs, noms et feuilles suivantes de forme fausse refusés", () => {
+    for (const bad of [
+      { ...G, name: 3 }, { ...G, widths: [1, Number.NaN] }, { ...G, widths: [1] }, { ...G, looks: [{ at: 2 }] }, { ...G, looks: [{ at: 0, fill: "rouge vif" }] },
+      { ...G, looks: [{ at: 0, ha: "left" }] }, { ...G, looks: [{ at: 0 }, { at: 0, bold: true }] }, { ...G, next: [{ rows: 1 }] }, { ...G, next: [{ ...G, next: [G] }] }, { ...G, sourceSheets: -1 },
+    ]) {
+      expect(isTableGrid(bad), JSON.stringify(bad)).toBe(false);
+    }
+    expect(isTableGrid({ ...G, name: "F", widths: [64, 64], looks: [{ at: 1, bold: true, color: "#00ff00" }], next: [G], sourceSheets: 2 })).toBe(true);
   });
 });
 

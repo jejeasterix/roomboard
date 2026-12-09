@@ -181,8 +181,12 @@ describe("profil de barre (T83, usage § 8)", () => {
     expect(resetPresets(p, "pen", from).toolbars).toEqual(p.toolbars);
   });
 
+  it("OI68 TOOL_TABLE.frame.label === « Cadre »", () => {
+    expect(TOOL_TABLE["frame"]).toEqual({ label: "Cadre", choice: "frame" });
+  });
+
   it("tables : chaque outil du moteur a son entrée ; actions de l'ancienne barre présentes", () => {
-    expect(Object.keys(TOOL_TABLE).sort()).toEqual(["arrow", "diamond", "ellipse", "eraser", "fill", "formula", "hand", "laser", "line", "pen", "point", "rect", "select", "table", "text", "trace"]);
+    expect(Object.keys(TOOL_TABLE).sort()).toEqual(["arrow", "base-ten", "diamond", "ellipse", "eraser", "fill", "formula", "fractions", "frame", "grid-zone", "hand", "laser", "line", "money", "number-line", "pen", "point", "polygon", "rect", "select", "solids", "sticky-note", "table", "text", "times-table", "trace"]);
     for (const a of ["undo", "redo", "page-prev", "page-next", "page-add", "page-remove", "page-insert-file", "fit-page", "file-new", "file-open", "file-save", "file-save-as", "settings", "profiles", "grid"]) {
       expect(ACTION_TABLE[a], a).toBeDefined();
     }
@@ -344,6 +348,12 @@ describe("actions du tableau (C10a)", () => {
       ["rose", "Rose", "#fecdd3"],
       ["gris", "Gris", "#e5e7eb"],
     ]);
+  });
+});
+
+describe("barre : Reconnaître le texte (OI77, D11)", () => {
+  it("ACTION_TABLE : recognize-text « Reconnaître le texte »", () => {
+    expect(ACTION_TABLE["recognize-text"]?.label).toBe("Reconnaître le texte");
   });
 });
 
@@ -684,5 +694,12 @@ describe("OG12 lot 2a : losange", () => {
 describe("OH45 : actions d'instrument", () => {
   it("OH45 (#27) : quatre actions d'instrument, libellés français", () => {
     expect(["ruler", "set-square", "protractor", "compass"].map((id) => ACTION_TABLE[id]?.label)).toEqual(["Règle", "Équerre", "Rapporteur", "Compas"]);
+  });
+});
+
+describe("OI61 : bars-reset", () => {
+  it("bars-reset est une action connue", () => {
+    expect(isKnownItem({ id: "bars-reset", kind: "action", action: "bars-reset", label: "x", requires: [], rest: {} } as never)).toBe(true);
+    expect(ACTION_TABLE["bars-reset"]?.label).toBe("Remettre les barres à leur place");
   });
 });

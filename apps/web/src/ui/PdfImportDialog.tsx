@@ -5,7 +5,7 @@
  * choix (`RadioChoices`), Entrée = Importer (sur « Annuler » ou « Importer », le bouton fait son clic), Échap = Annuler,
  * Tab reste dans la boîte ; ces touches ne remontent pas au moteur, Ctrl et Méta si. Patron : `BackgroundsDialog.tsx`.
  * Composant pur : le choix part par `choose`, l'abandon par `cancel`.
- * OH69 (D11, D12) : `word` (document Word converti) : titre « Comment importer ce document ? », libellés gardés, une
+ * OH69 (D11, D12) : `word` (document Word, PowerPoint ou tableur converti, OI75) : titre « Comment importer ce document ? », libellés gardés, une
  * phrase de plus au détail de « Garder la page telle quelle ».
  */
 import { createSignal, onMount, Show, type JSX } from "solid-js";
@@ -19,7 +19,7 @@ export const PDF_MODE_OPTIONS: readonly RadioOption<PdfImportMode>[] = [
     value: "editable",
     label: "Pouvoir modifier le texte et les images",
     icon: "text",
-    detail: "Le texte, les images et les formes deviennent modifiables. La mise en page peut un peu changer.",
+    detail: "Le texte, les images et les formes deviennent modifiables. La mise en page peut un peu changer. Une page scannée est lue pour en tirer le texte.",
   },
   {
     value: "page",
@@ -43,7 +43,7 @@ const KEPT: ReadonlySet<string> = new Set([...ENGINE_KEYS, "Enter", "Tab"]);
 export interface PdfImportDialogProps {
   /** Nom du PDF, montré sous le titre (plusieurs PDF déposés : une boîte par fichier, D23). */
   readonly name?: string;
-  /** OH69 (D11) : document Word converti : titre et détail du Word ; absent ou faux : boîte du PDF. */
+  /** OH69 (D11) : fichier Office converti (OI75 : Word, PowerPoint, tableur) : titre et détail du document ; absent ou faux : boîte du PDF. */
   readonly word?: boolean;
   choose(mode: PdfImportMode): void;
   cancel(): void;

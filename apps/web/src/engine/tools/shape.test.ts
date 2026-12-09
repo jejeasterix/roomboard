@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Command, ShapeKind } from "../../core/api";
-import { fakeCore } from "../../core/fake-core";
+import { realCore } from "../../test-support/real-core";
 import type { InputSample } from "../input/sampler";
 import { DEFAULT_ITEM_STYLE, type ItemStyle } from "../item-style";
-import { constrainEnd, createShapeTool } from "./shape";
+import { constrainEnd, createNoteTool, createShapeTool, NOTE_MIN_SIDE, NOTE_TAP } from "./shape";
+import { NOTE_COLORS } from "../../core/shape-label";
 import type { ToolContext } from "./tool";
 
 const at = (x: number, y: number): InputSample => ({ x, y, pressure: 0.5, tiltX: 0, tiltY: 0, t: 0 });
@@ -11,13 +12,13 @@ const PEN = { color: "#1e40af", width: 4 };
 
 const HIT_A = { id: "A", fixed: [1, 0.3] as const, onOutline: true, anchors: [[50, 0], [100, 25], [50, 50], [0, 25]] as const };
 const HIT_B = { id: "B", fixed: [0, 0.5] as const, onOutline: true, anchors: [[450, 0], [500, 25], [450, 50], [400, 25]] as const };
-/** Ids des vrais rectangles A et B posés par `setup()` : le faux cœur, comme `checked_binding`, refuse une liaison vers un
+/** Ids des vrais rectangles A et B posés par `setup()` : le cœur, par `checked_binding`, refuse une liaison vers un
  *  objet absent. */
 let idA = "";
 let idB = "";
 
 function setup(zoom = 1) {
-  const doc = fakeCore.blank();
+  const doc = realCore.blank();
   const page = doc.pageIds()[0] ?? "";
   // Cibles réelles des liaisons simulées, aux places que décrivent les ancres de HIT_A et HIT_B.
   const box = (x0: number): string =>
@@ -337,5 +338,53 @@ describe("OG12 : liaison à la création (n° 17 à 19)", () => {
     const t = createShapeTool(k.ctx, "arrow", () => PEN);
     t.hover?.(410, 25);
     expect(t.live().overlay?.bind?.id).toBe(idB);
+  });
+});
+
+describe("OH16 note", () => {
+  it("OH16 note : tap : une note 200 × 200 centrée, fond et trait jaunes, after appelé avec l'id", () => {
+    const { ctx, runs } = setup();
+    const after = vi.fn();
+    const tool = createShapeTool(ctx, "rect", () => ({ color: NOTE_COLORS[0]!.ink, width: 2, background: NOTE_COLORS[0]!.fill }), { tap: NOTE_TAP, after });
+    tool.begin(1, [at(500, 300)]);
+    tool.close(1, "end");
+    const cmd = runs[0];
+    expect(cmd).toMatchObject({ type: "AddShape", shape: "rect", x0: 400, y0: 200, x1: 600, y1: 400, fill: "#fef08a", style: { color: "#713f12", width: 2 } });
+    expect(after).toHaveBeenCalledTimes(1);
+    expect(typeof after.mock.calls[0]?.[0]).toBe("string");
+  });
+  it("OH16 note : glisser 300 × 120 : boîte du glisser ; 20 × 20 de glisser : côté porté à 60", () => {
+    const { ctx, runs } = setup();
+    const tool = createNoteTool(ctx, () => ({ noteColor: "rose" }));
+    tool.begin(1, [at(100, 100)]);
+    tool.extend(1, [at(400, 220)], []);
+    tool.close(1, "end");
+    expect(runs[0]).toMatchObject({ x0: 100, y0: 100, x1: 400, y1: 220, fill: "#fecdd3" });
+    tool.begin(2, [at(100, 100)]);
+    tool.extend(2, [at(80, 120)], []);
+    expect(tool.live().overlay?.shapes?.[0]).toMatchObject({ x0: 100, y0: 100, x1: 100 - NOTE_MIN_SIDE, y1: 100 + NOTE_MIN_SIDE });
+    tool.close(2, "end");
+    expect(runs[1]).toMatchObject({ x0: 100, y0: 100, x1: 40, y1: 160 });
+  });
+  it("OH16 note : Entrée : note au centre de la vue ; sans tap, key rend faux", () => {
+    const { ctx, runs } = setup();
+    const after = vi.fn();
+    const withView: ToolContext = { ...ctx, viewCenter: () => [640, 360] };
+    const note = createShapeTool(withView, "rect", () => PEN, { tap: NOTE_TAP, after });
+    expect(note.key({ key: "Enter", ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, isComposing: false, target: null })).toBe(true);
+    expect(runs[0]).toMatchObject({ type: "AddShape", x0: 540, y0: 260, x1: 740, y1: 460 });
+    expect(after).toHaveBeenCalledTimes(1);
+    const plain = createShapeTool(withView, "rect", () => PEN);
+    expect(plain.key({ key: "Enter", ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, isComposing: false, target: null })).toBe(false);
+    expect(runs).toHaveLength(1);
+    const noView = createShapeTool(ctx, "rect", () => PEN, { tap: NOTE_TAP });
+    expect(noView.key({ key: "Enter", ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, isComposing: false, target: null })).toBe(false);
+  });
+  it("OH16 note : Formes sans option : tap n'écrit rien (inchangé)", () => {
+    const { ctx, runs } = setup();
+    const tool = createShapeTool(ctx, "rect", () => PEN);
+    tool.begin(1, [at(500, 300)]);
+    tool.close(1, "end");
+    expect(runs).toEqual([]);
   });
 });

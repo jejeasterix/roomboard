@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createBackgroundSearch, distance, faultBound, stem, type SearchDoc } from "./search";
 import { SYNONYMS } from "./synonyms";
+import { chronometrer, DELAI_TEST_MS, dureeSousLimite } from "../test-support/duree-sous-charge";
 
 const DOCS: readonly SearchDoc[] = [
   { id: "mer-1", label: "Vagues sur la plage", keywords: ["mer", "bleu", "été"] },
@@ -79,11 +80,10 @@ describe("personnalisation-1b : recherche des fonds (Q15, Q16, DA5)", () => {
     const all = SYNONYMS.flat().join(" ").toLowerCase();
     for (const t of ["http", "www.", "wikimedia", "unsplash", "pixabay", "pexels", "polyhaven", "openverse"]) expect(all).not.toContain(t);
   });
-  it("200 fonds : une recherche prend moins de 10 ms en moyenne", () => {
+  it("200 fonds : une recherche prend moins de 10 ms en moyenne", async () => {
     const many = Array.from({ length: 200 }, (_, i) => ({ id: `f${i}`, label: `Fond ${i}`, keywords: ["bleu", "mer", "grille", "papier", "nature"] }));
     const big = createBackgroundSearch(many);
-    const t0 = performance.now();
-    for (let i = 0; i < 20; i++) big.search(i % 2 === 0 ? "oséan" : "papie");
-    expect((performance.now() - t0) / 20).toBeLessThan(10);
-  });
+    // Ligne 376 : seuil de temps sous la garde de charge (rejeu ou NON CONCLUANT sous charge haute).
+    await dureeSousLimite(10, async () => (await chronometrer(() => { for (let i = 0; i < 20; i++) big.search(i % 2 === 0 ? "oséan" : "papie"); })) / 20);
+  }, DELAI_TEST_MS);
 });

@@ -1,4 +1,6 @@
+import type { ChartType } from "../charts/chart-file";
 import { TABLE_MAX_LINES } from "../core/api";
+import type { CoverFlags } from "../app/cover-host";
 import type { InkFade } from "../engine/item-style";
 import type { FormatState } from "../engine/rich-edit";
 import { rangeSize, type Range, type TableCellState } from "../engine/table-geom";
@@ -18,6 +20,8 @@ export interface AnnotationView {
 }
 
 export interface ToolbarView {
+  /** OH13 (#31) : outils de la couche posés ; absent : aucun. */
+  readonly covers?: CoverFlags;
   readonly tool: string;
   readonly canUndo: boolean;
   readonly canRedo: boolean;
@@ -25,6 +29,8 @@ export interface ToolbarView {
   readonly pageCount: number;
   /** Objets de la page montrée ; absent : inconnu (« Effacer la page » reste actif). */
   readonly elementCount?: number;
+  /** OJ85 (déc. 4) : gomme « objet entier » ; absent : partie. */
+  readonly eraserWhole?: boolean;
   /** T8 : mode lu et disposition de la page montrée ; absents : page paysage. */
   readonly pageMode?: "page" | "infinite";
   readonly pageLayout?: "landscape" | "portrait" | "four-three" | "infinite";
@@ -44,11 +50,36 @@ export interface ToolbarView {
   readonly canPaste?: boolean;
   /** C5 (I25) : id de l'image sélectionnée seule ; absent ou null : aucune (bouton « Image » grisé). */
   readonly selectionImage?: string | null;
+  /** OI69 : la sélection seule est un élément web (page ou bloc de code) ; absent ou null : non. */
+  readonly selectionWeb?: { readonly id: string; readonly type: "page" | "code" | "activite"; readonly trusted: boolean; readonly modele?: string } | null;
+  /** OK16 (M16) : tableau choisi seul (« Diagramme ») ; diagramme choisi seul et son type (« Barres », « Camembert »). */
+  readonly selectionTable?: string | null;
+  readonly selectionChart?: { readonly id: string; readonly type: ChartType } | null;
   /** OG73 (D24, D26, D23) : « Symétrique » permis ; « Cacher » permis ; tout est caché (« Montrer ») ; mode Axe ouvert. */
   readonly mirrorable?: boolean;
   readonly hideable?: boolean;
+  /** OI68 (T7) : un cadre seul est choisi (Renommer) ; des objets sont à mettre dans un cadre ; l'un est dans un cadre. */
+  readonly frameSelected?: boolean;
+  readonly canWrap?: boolean;
+  readonly inFrame?: boolean;
   readonly selectionHidden?: boolean;
+  /** OI77 (D16) : la page montrée porte un cache de lecture : "shown" = l'image d'origine est cachée, "hidden" = elle est montrée ; absent ou null : pas de cache. */
+  readonly sourceCover?: "shown" | "hidden" | null;
   readonly mirroring?: boolean;
+  /** OH47 (#2, #19, #22, #27) : un élément choisi a des sommets ; ses angles sont montrés ; un centre est posé ; mode centre ouvert ; « Garder la figure de départ » allumé. */
+  readonly angleable?: boolean;
+  readonly anglesShown?: boolean;
+  readonly centerPosed?: boolean;
+  readonly centering?: boolean;
+  readonly keepOriginal?: boolean;
+  /** OH16 (S4) : la sélection n'a que des traits et au moins un est reconnu (« Convertir en forme »). */
+  readonly toShape?: boolean;
+  /** OH48 (#14) : un tableau seul choisi a une case ombrée ouverte (« Tout cacher ») ; fermée (« Tout montrer »). */
+  readonly cellsToHide?: boolean;
+  readonly cellsToShow?: boolean;
+  /** OH48 (#32) : « Casser » permis ; « Faire une dizaine » (ten) ou « Faire une centaine » (hundred), null sinon. */
+  readonly blocksBreak?: boolean;
+  readonly blocksGroup?: "ten" | "hundred" | null;
   /** C6b (B10) : tolérance du pot sur une image, 0 à 100 ; absente : 5 (défaut du moteur). */
   readonly fillTolerance?: number;
   /** C11a (P6, P8, P15) : absent (tests, coque sans annotation) : tableau. */
@@ -115,6 +146,10 @@ export const ACTION_STATE: Readonly<Record<string, (v: ToolbarView) => Partial<I
   "table-unshade": (v) => ({ disabled: v.tableCell?.shaded !== true }),
   // OH12 : Présenter enfoncé pendant la présentation (grisé en annotation par offInAnnotation, #34).
   present: (v) => ({ pressed: v.presenting === true }),
+  // OH13 (#31) : vignette appuyée quand l'outil est posé.
+  curtain: (v) => ({ pressed: v.covers?.curtain === true }),
+  spotlight: (v) => ({ pressed: v.covers?.spotlight === true }),
+  magnifier: (v) => ({ pressed: v.covers?.magnifier === true }),
   "ephemeral-pen": (v) => ({ pressed: v.tool === "pen" && inkFading(v) }),
 };
 

@@ -17,6 +17,23 @@ function deepFreeze<T>(value: T): T {
   return value;
 }
 
+/**
+ * OI76 : boutons ajoutés aux profils livrés, par version du catalogue (la case `k` passe de la version `k` à `k + 1`).
+ * Un profil enregistré porte la version de son écriture (`Profile.catalog`) ; à la lecture, `upgradeProfile` lui ajoute
+ * les boutons des versions suivantes que son profil de départ porte et qu'il n'a pas. Ajouter un bouton à un profil
+ * livré : ajouter une case ici, sans toucher aux précédentes. Case 0 : boutons livrés avant la marque, rendus aux
+ * profils écrits sans elle (0.1.0 et 0.1.1).
+ */
+// OI61 : case 1, « Remettre les barres à leur place » au menu ☰ (groupe vue) ; OI77 : case 2, « Reconnaître le texte » au menu ☰ (groupe export).
+// OI68 : case 3, « Exporter en PDF (pages entières) » au menu ☰ et à la barre des pages complète (groupe export).
+export const CATALOG_ADDITIONS: readonly (readonly string[])[] = Object.freeze([
+  Object.freeze(["class-tools"]),
+  Object.freeze(["bars-reset"]),
+  Object.freeze(["recognize-text"]),
+  Object.freeze(["export-pdf-pages"]),
+]);
+export const PROFILE_CATALOG = CATALOG_ADDITIONS.length;
+
 const tool = (id: string, label: string) => ({ id, kind: "tool", tool: id, label });
 const action = (id: string, label: string) => ({ id, kind: "action", action: id, label });
 const sep = (id: string) => ({ id, kind: "separator", label: "" });
@@ -39,6 +56,7 @@ const pagesBar = (full: boolean) => ({
           ? [
               action("page-insert-file", "Insérer des pages…"),
               action("export-pdf", "Exporter en PDF…"),
+              action("export-pdf-pages", "Exporter en PDF (pages entières)"),
               action("export-iwb", "Enregistrer une copie au format .iwb…"),
               action("export-ubz", "Enregistrer une copie au format .ubz…"),
             ]
@@ -61,12 +79,15 @@ const menuBar = () => ({
         sep("sep-5"),
         action("page-insert-file", "Insérer des pages…"),
         action("export-pdf", "Exporter en PDF…"),
+        action("export-pdf-pages", "Exporter en PDF (pages entières)"),
         action("export-iwb", "Enregistrer une copie au format .iwb…"),
         action("export-ubz", "Enregistrer une copie au format .ubz…"),
         { ...action("edit-original", "Modifier dans l'application d'origine"), requires: ["officeConverter"] },
+        // OI77 (D11) : lit l'image sélectionnée, sinon la page ; après les copies pour ne pas décaler les lignes du menu.
+        action("recognize-text", "Reconnaître le texte"),
       ],
     },
-    { id: "vue", items: [sep("sep-6"), action("help", "Aide"), action("page-clear", "Effacer la page"), action("grid", "Grille"), action("settings", "Réglages"), { id: "menu-profiles", kind: "action", action: "profiles", label: "Profil" }] },
+    { id: "vue", items: [sep("sep-6"), action("help", "Aide"), action("page-clear", "Effacer la page"), action("grid", "Grille"), action("settings", "Réglages"), action("bars-reset", "Remettre les barres à leur place"), { id: "menu-profiles", kind: "action", action: "profiles", label: "Profil" }] },
   ],
 });
 
@@ -172,6 +193,7 @@ const defaultToolbars = () => [
 export const DEFAULT_PROFILE_JSON: Readonly<Record<string, unknown>> = deepFreeze({
   format: "roomboard-profile",
   schema: 1,
+  catalog: PROFILE_CATALOG,
   id: DEFAULT_PROFILE_ID,
   label: "Par défaut",
   interface: { buttonSize: "m" },
@@ -183,6 +205,7 @@ export const DEFAULT_PROFILE_JSON: Readonly<Record<string, unknown>> = deepFreez
 export const SIMPLE_PROFILE_JSON: Readonly<Record<string, unknown>> = deepFreeze({
   format: "roomboard-profile",
   schema: 1,
+  catalog: PROFILE_CATALOG,
   id: SIMPLE_PROFILE_ID,
   label: "Simple (grands boutons)",
   interface: { buttonSize: "l" },
@@ -209,6 +232,7 @@ export const SIMPLE_PROFILE_JSON: Readonly<Record<string, unknown>> = deepFreeze
 export const ANNOTATION_PROFILE_JSON: Readonly<Record<string, unknown>> = deepFreeze({
   format: "roomboard-profile",
   schema: 1,
+  catalog: PROFILE_CATALOG,
   id: ANNOTATION_PROFILE_ID,
   label: "Annotation au démarrage",
   interface: { buttonSize: "m" },

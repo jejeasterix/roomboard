@@ -22,8 +22,20 @@ export const NON_FETCHED_HOSTS = new Map([
   ["esm.run", "texte d'un message d'erreur de mathlive (« import … from esm.run », moteur de calcul absent), jamais chargé : aucun import ni fetch vers lui (OH46 M4)"],
   ["www.npmjs.com", "texte d'un message d'erreur de mathlive (lecture à voix haute par AWS, non branchée), jamais chargé (OH46 M4)"],
   ["scripts.sil.org", "adresse de la licence SIL OFL citée dans les OFL.txt des polices livrées (OH1, D9), jamais chargée"],
+  ["cdn.jsdelivr.net", "adresses par défaut de tesseract.js (Worker, cœur) citées dans son code ; jamais chargées : worker, cœur et langues sont donnés en chemins locaux explicites sous reconnaissance/ (OI77, D5) ; l'essai navigateur coupe toute requête hors de 127.0.0.1"],
+  ["web.dev", "adresse d'un guide (« cross-origin-isolation-guide ») citée dans un message d'avertissement d'onnxruntime-web (OJ83), jamais chargée"],
   ["openfontlicense.org", "adresse de la licence SIL OFL citée dans les OFL.txt des polices livrées (OH1, D9), jamais chargée"],
 ]);
+/** Hôtes de pages web que l'utilisateur peut cadrer (web-sites.ts : EMBEDDABLE, REFUSING, REWRITE), chargés seulement dans un cadre qu'il pose. */
+const FRAMED_REASON = "chargé seulement dans un cadre posé par l'utilisateur";
+export const FRAMED_HOSTS = new Map(
+  [
+    "www.youtube-nocookie.com", "player.vimeo.com", "www.youtube.com", "youtube.com", "m.youtube.com", "youtu.be", "vimeo.com",
+    "www.geogebra.org", "learningapps.org", "view.genial.ly", "wordwall.net", "h5p.org", "www.canva.com", "docs.google.com",
+    "www.google.com", "accounts.google.com", "www.facebook.com", "x.com", "twitter.com", "www.instagram.com", "www.linkedin.com",
+    "github.com",
+  ].map((h) => [h, FRAMED_REASON]),
+);
 // Schéma explicite (insensible à la casse) ou `//hôte` sans schéma (précédé ni de « : », ni d'un caractère de mot, ni de « / »).
 const URL_RE = /(?:\b(?:https?|wss?):\/\/|(?<![:\w/])\/\/)([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)/gi;
 const FORBIDDEN_TOKENS = new Set(["*", "http:", "https:", "ws:", "wss:", "'unsafe-eval'"]);
@@ -33,6 +45,8 @@ const SCHEME_TOKENS = new Map([
   ["data:", new Set(["img-src", "font-src", "media-src"])],
   ["blob:", new Set(["img-src", "media-src", "connect-src"])],
   ["asset:", new Set(["media-src"])],
+  ["https:", new Set(["frame-src"])], // pages web cadrées par l'utilisateur (oi69) ; interdit partout ailleurs
+  ["rbbloc:", new Set(["frame-src"])], // page hôte du bloc de code (oi69, T3, bloc.rs) ; interdit partout ailleurs
 ]);
 const SCRIPT_TOKENS = new Set(["'self'", "'wasm-unsafe-eval'"]);
 const isLocalHost = (h) => h === "localhost" || h.endsWith(".localhost") || /^127(?:\.\d{1,3}){3}$/.test(h);
@@ -41,7 +55,7 @@ export function remoteHosts(text) {
   const found = new Set();
   for (const m of text.matchAll(URL_RE)) {
     const host = m[1].toLowerCase();
-    if (isLocalHost(host) || NON_FETCHED_HOSTS.has(host)) continue;
+    if (isLocalHost(host) || NON_FETCHED_HOSTS.has(host) || FRAMED_HOSTS.has(host)) continue;
     found.add(host);
   }
   return [...found].sort();
@@ -84,10 +98,16 @@ export function checkCsp(conf) {
   }
   for (const d of Object.keys(csp)) {
     const list = tokens(d);
-    for (const t of list) if (FORBIDDEN_TOKENS.has(t)) errors.push(`${d} : source interdite ${t}`);
+    const allowed = (t) => SCHEME_TOKENS.get(t)?.has(d) === true;
+    for (const t of list) if (FORBIDDEN_TOKENS.has(t) && !allowed(t)) errors.push(`${d} : source interdite ${t}`);
     for (const t of list) {
-      if (FORBIDDEN_TOKENS.has(t)) continue;
+      if (FORBIDDEN_TOKENS.has(t) && !allowed(t)) continue;
       if (/^'[a-z-]+'$/.test(t)) continue; // mot-clé entre quotes
+      // Tout jeton du schéma de la page hôte du bloc (`rbbloc:`, `rbbloc://localhost`, casse comprise) : frame-src seulement.
+      if (/^rbbloc:/i.test(t) && d !== "frame-src") {
+        errors.push(`${d} : source ${t} non admise ici (frame-src seulement)`);
+        continue;
+      }
       if (SCHEME_TOKENS.has(t)) {
         if (!SCHEME_TOKENS.get(t).has(d)) errors.push(`${d} : schéma ${t} non admis ici`);
         continue;
@@ -96,6 +116,11 @@ export function checkCsp(conf) {
       // Forme Windows et Android de `asset:` : admise dans media-src seulement, comme `asset:`.
       if (host === "asset.localhost" && d !== "media-src") {
         errors.push(`${d} : source ${t} non admise ici (media-src seulement)`);
+        continue;
+      }
+      // Forme Windows et Android de `rbbloc:` (page hôte du bloc, oi69) : admise dans frame-src seulement.
+      if (host === "rbbloc.localhost" && d !== "frame-src") {
+        errors.push(`${d} : source ${t} non admise ici (frame-src seulement)`);
         continue;
       }
       if (isLocalHost(host.replace(/^\*\./, "x."))) continue;

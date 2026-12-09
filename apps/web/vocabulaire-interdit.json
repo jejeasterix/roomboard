@@ -11,5 +11,13 @@
   { "mot": "asset", "forme": "assets?", "raison": "Anglicisme de programmation (ressource d'un projet).", "proposition": "« fichier », « image », « ressource »" },
   { "mot": "payload", "forme": "payloads?", "raison": "Anglicisme de programmation (contenu d'un message).", "proposition": "« contenu », « données »" },
   { "mot": "rendu", "forme": "rendus?", "raison": "Au sens technique (calcul de l'affichage). Le participe passé « rendu impossible » est un faux positif : le dire en dispense.", "proposition": "« affichage », « aperçu », « image obtenue »" },
-  { "mot": "pixel", "forme": "pixels?", "raison": "Unité d'écran : l'utilisateur pense en taille de page ou en centimètres.", "proposition": "« point », ou une taille en centimètres" }
+  { "mot": "pixel", "forme": "pixels?", "raison": "Unité d'écran : l'utilisateur pense en taille de page ou en centimètres.", "proposition": "« point », ou une taille en centimètres" },
+  { "mot": "Tesseract", "forme": "tesseract", "raison": "Nom de la bibliothèque de lecture du texte : un détail de fabrication, pas un mot de l'utilisateur.", "proposition": "« reconnaître le texte »" },
+  { "mot": "Wasm", "forme": "wasm|webassembly", "raison": "Format technique des modules de calcul du navigateur.", "proposition": "ne pas le nommer ; « calcul » ou « module » si besoin" },
+  { "mot": "widget", "forme": "widgets?", "raison": "Anglicisme de programmation (petit programme intégré à une page).", "proposition": "« activité », « élément de page web »" },
+  { "mot": "template", "forme": "templates?", "raison": "Anglicisme de programmation (gabarit).", "proposition": "« type d'activité », « gabarit », « modèle de page » selon le cas" },
+  { "mot": "HTML", "forme": "html", "raison": "Langage de description des pages web, incompréhensible hors du métier.", "proposition": "« page web », « structure de la page »" },
+  { "mot": "script", "forme": "scripts?", "raison": "Terme de programmation (suite d'instructions).", "proposition": "« programme »" },
+  { "mot": "JSON", "forme": "json", "raison": "Format technique d'échange de données.", "proposition": "« données », « fichier de réglages »" },
+  { "mot": "builder", "forme": "builders?", "raison": "Anglicisme de programmation (outil de construction).", "proposition": "« éditeur », « outil de création »" }
 ]

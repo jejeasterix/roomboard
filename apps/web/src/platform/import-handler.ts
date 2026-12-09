@@ -31,6 +31,9 @@ export interface ImageTarget {
   measure(): Measure;
   /** Style de texte du moteur (couleur du stylo, taille par défaut) d'un tableau importé ou collé (F21). */
   textStyle(): { readonly color: string; readonly size: number };
+  /** OG92 : page neuve juste après `after`, au format de la page montrée, sans la montrer ; null si refusé. Absent :
+   *  un classeur n'y pose que sa première feuille. */
+  addPage?(after: string): string | null;
   /** Faux une fois l'onglet fermé (décodage en cours) : plus aucun appel au moteur libéré. */
   alive?(): boolean;
   /** `engine.run` : null si le cœur refuse (message dans l'état du moteur). */
@@ -96,6 +99,24 @@ export const hasZipMagic = (head: Uint8Array): boolean => head.length >= ZIP_MAG
 /** Plafond d'un classeur (F22), aussi dans la coque où `maxBytes` est nul. */
 export const SHEET_MAX_BYTES = 100 * 1024 * 1024;
 
+/** Classeurs lus en tableau (F28, OG92) : `.xlsx` et `.xlsm` avec leurs styles, `.ods` et `.xls` en valeurs. */
+export const SHEET_EXTENSIONS: readonly string[] = Object.freeze([".xlsx", ".xlsm", ".ods", ".xls"]);
+
 export function isSheetName(name: string): boolean {
-  return hasExtension(name, ".xlsx") || hasExtension(name, ".xlsm");
+  return SHEET_EXTENSIONS.some((e) => hasExtension(name, e));
+}
+
+/** En-tête d'un fichier composé (CFB) : `.doc`, `.xls`, `.ppt` (U23) ; repris par le gestionnaire Office. */
+export const CFB_MAGIC: readonly number[] = Object.freeze([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
+export const hasCfbMagic = (head: Uint8Array): boolean => head.length >= CFB_MAGIC.length && CFB_MAGIC.every((b, i) => head[i] === b);
+
+/** OK17 : en-tête d'un document RTF, `{\rtf` ; ce n'est ni un ZIP ni un CFB. */
+export const RTF_MAGIC: readonly number[] = Object.freeze([0x7b, 0x5c, 0x72, 0x74, 0x66]);
+export const hasRtfMagic = (head: Uint8Array): boolean => head.length >= RTF_MAGIC.length && RTF_MAGIC.every((b, i) => head[i] === b);
+
+/** OG92 : nom de classeur ET en-tête attendu : CFB pour `.xls`, ZIP pour les autres. */
+export function isSheetFile(head: Uint8Array, name: string): boolean {
+  if (!isSheetName(name)) return false;
+  if (hasExtension(name, ".xls")) return hasCfbMagic(head);
+  return hasZipMagic(head);
 }

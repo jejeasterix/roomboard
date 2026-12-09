@@ -25,6 +25,8 @@ export interface FallbackDeps {
   /** Plusieurs fichiers (« Importer », R18) ; [] : rien choisi ou annulé. */
   pickFiles(accept: string): Promise<File[]>;
   download(name: string, bytes: Uint8Array, mime: string): void;
+  /** OJ61 : télécharge un Blob tel quel (vidéo du tableau), sans le recopier en octets ; absent : `download`. */
+  downloadBlob?(name: string, blob: Blob): void;
 }
 
 export interface UrlApi {
@@ -120,6 +122,19 @@ export function browserFallbackDeps(
       }
     });
 
+  /** OJ61 : un Blob part tel quel (vidéo du tableau), sans copie en octets. */
+  const downloadBlob = (name: string, blob: Blob): void => {
+    const url = urls.createObjectURL(blob);
+    const a = doc.createElement("a");
+    a.href = url;
+    a.download = name;
+    a.style.display = "none";
+    doc.body.append(a);
+    a.click();
+    a.remove();
+    later(() => urls.revokeObjectURL(url));
+  };
+
   return {
     /**
      * Se règle toujours : `change`, `cancel`, ou, pour les navigateurs sans `cancel` (Safari < 16.4, Firefox < 91,
@@ -136,15 +151,8 @@ export function browserFallbackDeps(
       return (await choose(accept, true)) ?? [];
     },
     download(name: string, bytes: Uint8Array, mime: string): void {
-      const url = urls.createObjectURL(new Blob([bytes.slice()], { type: mime }));
-      const a = doc.createElement("a");
-      a.href = url;
-      a.download = name;
-      a.style.display = "none";
-      doc.body.append(a);
-      a.click();
-      a.remove();
-      later(() => urls.revokeObjectURL(url));
+      downloadBlob(name, new Blob([bytes.slice()], { type: mime }));
     },
+    downloadBlob,
   };
 }

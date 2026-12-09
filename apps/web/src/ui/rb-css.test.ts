@@ -9,6 +9,9 @@ const rule = (sel: string): string =>
   (CSS.replace(/\/\*.*?\*\//g, "").match(/[^{}]+\{[^}]*\}/g) ?? []).find((r) => r.split("{")[0]!.trim() === sel) ?? "";
 
 describe("rb.css (design-l1, L1-6)", () => {
+  it("OI82 : « Créer une activité » de la Bibliothèque mesure 48 px au moins (règle des cibles)", () => {
+    expect(rule(".rb-library-create-activity")).toMatch(/min-height: 48px;/);
+  });
   it("OG99 (point 5 de la relecture) : la carte .rb-radio hérite la police de la page (font: inherit) : sans cela les cartes prennent celle des boutons du navigateur", () => {
     expect(rule('.rb-radios[data-look="card"] .rb-radio')).toContain("font: inherit;");
     expect(rule(".rb-radio")).not.toContain("font: inherit;");
@@ -379,13 +382,13 @@ describe("rb.css (T33)", () => {
     expect(r).toContain("gap: 2px");
     expect(rule(".rb-color-transparent")).not.toContain("margin-block-end");
   });
-  it("OG34 : panneau de retouche d'image et commandes du média au design des îlots, cibles de 44 px", () => {
-    expect(rule(".rb-imgedit")).toMatch(/inline-size: 320px;.*--rb-btn-size: 44px;/);
-    expect(rule(".rb-imgedit .rb-opt-btn")).toMatch(/inline-size: 44px; block-size: 44px;.*border: 0;.*border-radius: var\(--rf-radius-lg\);/);
+  it("OG34 : panneau de retouche d'image et commandes du média au design des îlots, cibles de 44 px (48 px dans le panneau de retouche : tactile d'abord)", () => {
+    expect(rule(".rb-imgedit")).toMatch(/inline-size: 320px;.*--rb-btn-size: 48px;/);
+    expect(rule(".rb-imgedit .rb-opt-btn")).toMatch(/inline-size: 48px; block-size: 48px;.*border: 0;.*border-radius: var\(--rf-radius-lg\);/);
     expect(rule(".rb-options .rb-opt-wide, .rb-options .rb-opt-toggle, .rb-imgedit .rb-opt-wide, .rb-imgedit .rb-opt-toggle, .rb-imgedit .rb-opt-primary")).toContain("min-block-size: max(44px, var(--rb-btn-size));");
     expect(rule(".rb-imgedit .rb-opt-primary")).toMatch(/background: var\(--rf-violet-600\); color: var\(--rf-white\);/);
-    expect(rule(".rb-imgedit-select select")).toMatch(/block-size: 44px;.*border: 1px solid var\(--rf-gray-300\);.*appearance: none;/);
-    expect(rule('.rb-imgedit-range input[type="range"]')).toContain("block-size: 44px;");
+    expect(rule(".rb-imgedit-select select")).toMatch(/block-size: 48px;.*border: 1px solid var\(--rf-gray-300\);.*appearance: none;/);
+    expect(rule('.rb-imgedit-range input[type="range"]')).toContain("block-size: 48px;");
     expect(rule(".rb-mbar .rb-opt-btn")).toContain("min-block-size: 44px;");
     expect(rule(".rb-mbar-pos")).toMatch(/block-size: 44px;.*var\(--rb-trim-start\)/);
     expect(rule(".rb-options .rb-mbar-trim .rb-opt-wide")).toContain("min-block-size: 64px;");
@@ -473,5 +476,160 @@ describe("rb.css — fenêtre du temps (OH14)", () => {
   it("OH14 (#25) : clignotement d'une fois par seconde ; fixe si le mouvement réduit est demandé", () => {
     expect(rule('.rb-tool-window[data-blink="1"]')).toContain("animation: rb-time-blink 1s steps(1, end) infinite;");
     expect(CSS).toMatch(/@media \(prefers-reduced-motion: reduce\) \{ \.rb-tool-window\[data-blink="1"\] \{ animation: none;/);
+  });
+});
+
+describe("rb.css (OI61, barres flottantes)", () => {
+  const bare = CSS.replace(/\/\*.*?\*\//g, "");
+  const rulesOf = (re: RegExp): string[] => (bare.match(/[^{}]+\{[^}]*\}/g) ?? []).filter((r) => re.test(r.split("{")[0]!));
+  const px = (r: string, prop: string): number => Number(new RegExp(`(?:^|[ ;{])${prop}: (\\d+)px`).exec(r)?.[1] ?? 0);
+  it("poignée 48 px sous coarse : poignée et chevron, largeur et hauteur minimales", () => {
+    const i = bare.indexOf("@media (any-pointer: coarse) {");
+    expect(i).toBeGreaterThanOrEqual(0);
+    const body = bare.slice(i, bare.indexOf("} }", i) + 3);
+    const r = (body.match(/[^{}]+\{[^}]*\}/g) ?? []).find((x) => x.includes("[data-island-grip]") && x.includes("[data-island-collapse]"))!;
+    expect(r).toBeDefined();
+    expect(px(r, "min-inline-size")).toBeGreaterThanOrEqual(48);
+    expect(px(r, "min-block-size")).toBeGreaterThanOrEqual(48);
+    expect(rule(".rb-island-chrome[data-island-grip]")).toContain("inline-size: 24px;");
+  });
+  it("data-orient v range en colonnes : wrap, hauteur bornée par la case, jamais de défilement", () => {
+    const isl = rule('.rb-island[data-orient="v"]');
+    expect(isl).toMatch(/max-block-size: calc\(100% - 32px\);/);
+    const bar = rule('.rb-island[data-orient="v"] > .rb-bar');
+    expect(bar).toContain("flex-wrap: wrap;");
+    expect(bar).toContain("flex-direction: column;");
+    expect(bar).toContain("overflow: visible;");
+    expect(rule('.rb-island[data-orient="h"] > .rb-bar')).toMatch(/flex-wrap: wrap;.*overflow: visible;/);
+    for (const r of rulesOf(/data-orient/)) expect(r, r).not.toMatch(/overflow(-[xy])?: (auto|scroll)/);
+  });
+  it("data-moved sort du flux : position absolute, même dans un coin", () => {
+    const r = rulesOf(/\.rb-corner \.rb-island\[data-moved="1"\]\s*$/);
+    expect(r).toHaveLength(1);
+    expect(r[0]).toContain("position: absolute;");
+  });
+  it("data-front passe devant : z-index 1", () => {
+    expect(rule('.rb-island[data-front="1"]')).toContain("z-index: 1;");
+  });
+  it("aucun flou : ni backdrop-filter ni blur dans tout rb.css", () => {
+    expect(bare).not.toMatch(/backdrop-filter|blur\(/);
+  });
+  it("poignée en gris 500, violet au survol ; séparateur de 1 px sans bordure épaisse", () => {
+    expect(rule(".rb-island-chrome[data-island-grip]")).toContain("color: var(--rf-gray-500);");
+    expect(rule(".rb-island-chrome[data-island-grip]:hover")).toContain("color: var(--rf-violet-600);");
+    expect(rule(".rb-island-chrome[data-island-collapse]")).toContain("inset 1px 0 0 var(--rf-gray-300)");
+    for (const r of rulesOf(/rb-island/)) expect(r, r).not.toMatch(/border[a-z-]*: [2-9]px/);
+  });
+  it("OI61 : le panneau Grille garde une rangée amenée à l'écran hors de son pied collé (Appliquer, Annuler : 128 px + écart 12)", () => {
+    expect(rule(".rb-grid")).toContain("scroll-padding-block-end: 144px;");
+  });
+  it("OI61 : le panneau Grille borne sa hauteur sous le haut des panneaux (--rb-pop-top), même îlot d'outils descendu", () => {
+    // Même borne que son conteneur .rb-popover (100% - --rb-pop-top - 16px) : un seul défilement, pied jamais rogné.
+    expect(rule(".rb-grid")).toContain("max-block-size: calc(100dvh - var(--rb-pop-top, 88px) - 16px);");
+  });
+  it("la rangée « Remettre les barres » (rb-set-row) fait 48 px au moins sous coarse", () => {
+    const i = bare.indexOf("@media (any-pointer: coarse) {");
+    expect(bare.slice(i, bare.indexOf("} }", i) + 3)).toMatch(/button\.rb-set-row[^{}]*\{[^}]*min-block-size: 48px;/);
+  });
+});
+
+describe("rb.css (OI82 T21, libellé de la bande)", () => {
+  it("le titre de la bande se coupe à droite par une ellipse : bloc aligné au début, pas un flex centré qui rogne les deux bords", () => {
+    const rule = /\.rb-web-band \.rb-web-title \{([^}]*)\}/.exec(CSS)?.[1] ?? "";
+    expect(rule).toMatch(/display:\s*block/);
+    expect(rule).toMatch(/text-align:\s*start/);
+    expect(rule).toMatch(/line-height:\s*var\(--rb-btn-m\)/);
+  });
+});
+
+describe("rb.css (OI69, relecture adversariale)", () => {
+  it("boutons de la bande des cadres web : font-size 15px après font: inherit (le raccourci placé après l'annulait) ; hauteur au moins --rb-btn-m", () => {
+    const rule = /\.rb-web-band button \{([^}]*)\}/.exec(CSS)![1]!;
+    const decls = rule.split(";").map((d) => d.trim()).filter(Boolean);
+    const font = decls.findIndex((d) => /^font\s*:/.test(d));
+    const size = decls.lastIndexOf("font-size: 15px");
+    expect(size).toBeGreaterThan(-1);
+    expect(size).toBeGreaterThan(font);
+    expect(decls).toContain("min-block-size: var(--rb-btn-m)");
+  });
+});
+
+describe("rb.css (OI82, constat 2 : panneau Bibliothèque aux jetons de la charte)", () => {
+  /** Règles du panneau : conteneur, boutons, champs, cartes, vignettes et pastilles (le fantôme du glisser flotte hors du panneau). */
+  const panelRules = (): string[] =>
+    (CSS.replace(/\/\*.*?\*\//g, "").match(/[^{}]+\{[^}]*\}/g) ?? []).filter((r) => /^\s*\.(rb-library|rb-resource|rb-thumb|rb-badge)/.test(r.split("{")[0]!));
+
+  it("tout bouton du panneau (onglets compris) : cible M, trait gris 300, rayon lg, fond blanc, navy, police de la page, sans halo tactile", () => {
+    const r = rule(".rb-library button");
+    for (const d of [
+      "min-block-size: var(--rb-btn-m);",
+      "min-inline-size: var(--rb-btn-m);",
+      "border: 1px solid var(--rf-gray-300);",
+      "border-radius: var(--rf-radius-lg);",
+      "background: var(--rf-white);",
+      "color: var(--rf-navy-500);",
+      "font: inherit;",
+      "-webkit-tap-highlight-color: transparent;",
+    ]) expect(r, d).toContain(d);
+    expect(rule(".rb-library button:hover")).toContain("background: var(--rf-gray-50);");
+    expect(rule(".rb-library button:focus-visible")).toContain("outline: 2px solid var(--rf-violet-600);");
+  });
+
+  it("tout champ du panneau : 48 px, trait gris 300, rayon lg, fond blanc, texte gris 800, police de la page ; marque de remplissage en texte secondaire AA", () => {
+    const r = rule(".rb-library input");
+    for (const d of [
+      "box-sizing: border-box;",
+      "min-block-size: var(--rb-btn-m);",
+      "border: 1px solid var(--rf-gray-300);",
+      "border-radius: var(--rf-radius-lg);",
+      "background: var(--rf-white);",
+      "color: var(--rf-gray-800);",
+      "font: inherit;",
+    ]) expect(r, d).toContain(d);
+    expect(rule(".rb-library input::placeholder")).toContain("color: var(--rf-text-muted-aa);");
+    expect(rule(".rb-library input:focus-visible")).toContain("outline: 2px solid var(--rf-violet-600);");
+  });
+
+  it("recherche : loupe Lucide à gauche dans le champ (retrait de 48 px), croix d'effacement maison, croix native du navigateur retirée", () => {
+    expect(rule(".rb-library-search")).toContain("position: relative;");
+    expect(rule(".rb-library-search > .rb-icon")).toContain("position: absolute;");
+    expect(rule('.rb-library input[type="search"]')).toContain("padding-inline-start: var(--rb-btn-m);");
+    expect(rule('.rb-library input[type="search"]::-webkit-search-cancel-button')).toContain("-webkit-appearance: none;");
+    expect(rule('.rb-library [data-lib="search-clear"]')).toContain("inline-size: var(--rb-btn-m);");
+  });
+
+  it("onglets : choisi en violet 100 et 700, graisse 600 ; Fermer et retirer : carrés de --rb-btn-m portant une icône", () => {
+    const sel = rule('.rb-library button[aria-selected="true"]');
+    expect(sel).toContain("background: var(--rf-violet-100);");
+    expect(sel).toContain("color: var(--rf-violet-700);");
+    expect(sel).toContain("font-weight: 600;");
+    expect(rule(".rb-library-tab")).toContain("flex: 1;");
+    for (const s of ['.rb-library [data-lib="close"]', ".rb-resource-item > [data-lib=\"remove\"]"]) {
+      expect(rule(s), s).toContain("inline-size: var(--rb-btn-m);");
+      expect(rule(s), s).toContain("block-size: var(--rb-btn-m);");
+      expect(rule(s), s).toContain("padding: 0;");
+    }
+  });
+
+  it("« Créer une activité » : icône et libellé sur une ligne, centrés (l'icône n'est plus collée au-dessus), cible de 48 px", () => {
+    const r = rule(".rb-library-create-activity");
+    expect(r).toContain("flex-direction: row;");
+    expect(r).toContain("align-items: center;");
+    expect(r).toContain("justify-content: center;");
+    expect(r).toMatch(/min-height: 48px;/);
+  });
+
+  it("aucune valeur de couleur en dur dans les règles du panneau : jetons --rf-* seulement", () => {
+    const rules = panelRules();
+    expect(rules.length).toBeGreaterThan(10);
+    for (const r of rules) expect(r, r).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(/i);
+  });
+
+  it("cartes : trait gris 300, rayon lg, fond blanc, focus violet 600 (plus de bleu hors charte)", () => {
+    const r = rule(".rb-resource");
+    expect(r).toContain("border: 1px solid var(--rf-gray-300);");
+    expect(r).toContain("border-radius: var(--rf-radius-lg);");
+    expect(r).toContain("background: var(--rf-white);");
+    expect(rule(".rb-resource:focus-visible")).toContain("outline: 2px solid var(--rf-violet-600);");
   });
 });

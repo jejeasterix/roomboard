@@ -14,7 +14,7 @@ ko() { echo "ECHEC : $1" >&2; fail=1; }
 T=$(mktemp -d)
 pids=()
 trap 'for p in "${pids[@]}"; do kill "$p" 2>/dev/null; done; wait 2>/dev/null; rm -rf "$T"' EXIT
-unset ROOMBOARD_VERROU_TENU CARGO_BUILD_JOBS RUSTC_WRAPPER SCCACHE_SERVER_PORT SCCACHE_DIR SCCACHE_CACHE_SIZE SCCACHE_IDLE_TIMEOUT # verifier.sh les exporte avant cet essai
+unset ROOMBOARD_HORS_VM ROOMBOARD_VERROU_TENU CARGO_BUILD_JOBS RUSTC_WRAPPER SCCACHE_SERVER_PORT SCCACHE_DIR SCCACHE_CACHE_SIZE SCCACHE_IDLE_TIMEOUT # verifier.sh les exporte avant cet essai ; ROOMBOARD_HORS_VM (ci.yml, OJ15) : les essais 1 à 11 jouent la règle de la VM
 export ROOMBOARD_SANS_SCCACHE=1 # OG48 : les essais ci-dessous n'allument jamais le vrai sccache ; l'essai 10 le rallume avec un faux
 export ROOMBOARD_VERROUS="$T/a.lock $T/b.lock" ROOMBOARD_VERROU_3="$T/c.lock" ROOMBOARD_VERROU_4="" ROOMBOARD_CHARGE_FICHIER="$T/loadavg" ROOMBOARD_ATTENTE_S=1
 export ROOMBOARD_FILE="$T/file" ROOMBOARD_FILE_SONDE_S=0.2 ROOMBOARD_FILE_TRANCHE_S=1
@@ -138,7 +138,10 @@ echo "0.50 11.00 1.50 1/100 1" > "$T/loadavg"
 lacher4=$T/lacher4
 ( exec 8>>"$T/e4.lock"; flock 8; while [ ! -e "$lacher4" ]; do sleep 0.2; done ) 9>&- & pids+=($!)
 tenu_par "$T/e4.lock" || ko "fond : e4.lock non pris"
-ROOMBOARD_ATTENTE_S=5 ROOMBOARD_FILE_TRANCHE_S=5 quatre timeout 60 bash scripts/regle-charge.sh true > "$T/sortie4" 2>&1 9>&- & pids+=($!); attendeur4=$!
+# Commande externe directe (pas la fonction `quatre`) : `$!` est alors `timeout` lui-même, et `kill` atteint tout son groupe
+# (le script et son `flock -w`). Lancée par la fonction, `$!` serait un sous-shell : `kill` laissait le reste orphelin.
+ROOMBOARD_ATTENTE_S=5 ROOMBOARD_FILE_TRANCHE_S=5 env ROOMBOARD_VERROUS="$T/e1.lock $T/e2.lock" ROOMBOARD_VERROU_3="$T/e3.lock" ROOMBOARD_VERROU_4="$T/e4.lock" \
+  timeout 60 bash scripts/regle-charge.sh true "attendeur4-$$" > "$T/sortie4" 2>&1 9>&- & pids+=($!); attendeur4=$!
 for _ in $(seq 300); do grep -q "attente de $T/e4.lock" "$T/sortie4" && break; sleep 0.1; done
 grep -q "attente de $T/e4.lock" "$T/sortie4" || ko "charge 11 : pas d'attente sur e4.lock ($(cat "$T/sortie4"))"
 echo "0.50 13.00 1.50 1/100 1" > "$T/loadavg"
@@ -148,6 +151,9 @@ grep -q "$T/e4.lock ouvert, mais charge sur 5 min ≥ 12, rendu" "$T/sortie4" ||
 grep -q "verrou pris ($T/e4.lock)" "$T/sortie4" && ko "charge remontée : entré par e4.lock"
 libre "$T/e4.lock" || ko "charge remontée : e4.lock encore tenu"
 kill "$attendeur4" 2>/dev/null; wait "$attendeur4" 2>/dev/null
+# L'attente arrêtée ne survit pas à `kill` : orpheline, elle reprendrait e4.lock dès la charge redescendue, au hasard du
+# tour, et le cas « 4 hérité » ci-dessous trouverait e4.lock pris (sortie vide).
+pgrep -f "^(timeout 60 )?bash scripts/regle-charge.sh true attendeur4-$$\$" >/dev/null && ko "charge remontée : l'attente arrêtée a survécu ($(pgrep -fa "^(timeout 60 )?bash scripts/regle-charge.sh true attendeur4-$$\$"))"
 echo "0.50 5.00 1.50 1/100 1" > "$T/loadavg"
 out=$(quatre timeout 20 flock -n "$T/e4.lock" bash scripts/regle-charge.sh bash -c 'echo "TENU=$ROOMBOARD_VERROU_TENU"' 2>&1)
 echo "$out" | grep -q "verrou hérité de l'appelant, gardé ($T/e4.lock)" || ko "4 hérité : non reconnu ($out)"
@@ -363,14 +369,14 @@ grep -q 'renice -n 19 -p \$\$' scripts/regle-charge.sh || ko "regle-charge.sh ne
 
 # 7. verifier.sh tient la règle : il la source, aucun -j codé en dur.
 grep -q '^source scripts/regle-charge.sh' scripts/verifier.sh || ko "verifier.sh ne source pas regle-charge.sh"
-grep -q '^regle_de_charge$' scripts/verifier.sh || ko "verifier.sh n'appelle pas regle_de_charge"
+grep -q '^\(muet \)\?regle_de_charge$' scripts/verifier.sh || ko "verifier.sh n'appelle pas regle_de_charge"
 grep -Eq -- '(^|[[:space:]])-j[[:space:]]*[0-9]' scripts/verifier.sh && ko "verifier.sh garde un -j codé en dur"
 # 7 bis (OH33). verifier.sh rend le verrou après la dernière étape Rust : aucune commande cargo ni wasm-pack après, aucune étape pnpm avant.
-rendre=$(grep -n '^regle_charge_rendre$' scripts/verifier.sh | cut -d: -f1)
+rendre=$(grep -n '^\(muet \)\?regle_charge_rendre$' scripts/verifier.sh | cut -d: -f1)
 if [ -z "$rendre" ]; then
   ko "verifier.sh ne rend pas le verrou (regle_charge_rendre)"
 else
-  derniere=$(grep -nE '^(cargo|wasm-pack) ' scripts/verifier.sh | tail -1 | cut -d: -f1)
+  derniere=$(grep -nE '^(etape "[^"]*" -- )?(cargo|wasm-pack) ' scripts/verifier.sh | tail -1 | cut -d: -f1)
   [ "$derniere" -lt "$rendre" ] || ko "verifier.sh : une étape Rust (ligne $derniere) suit le rendu du verrou (ligne $rendre)"
   tail -n +"$((rendre + 1))" scripts/verifier.sh | grep -vE '^[[:space:]]*#' | grep -Eq '\b(cargo|wasm-pack)\b|tauri build' && ko "verifier.sh : une commande cargo, wasm-pack ou tauri suit le rendu du verrou"
   premier_pnpm=$(grep -nE '^[^#]*\bpnpm ' scripts/verifier.sh | head -1 | cut -d: -f1)
@@ -477,6 +483,83 @@ out=$(sc_src "trap 'echo MON_TRAP' EXIT; source scripts/regle-charge.sh; regle_d
 echo "$out" | grep -q MON_TRAP || ko "trap EXIT de l'appelant écrasé ($out)"
 [ "$(grep -c -- '--stop-server' "$T/sccache.log")" -eq 1 ] || ko "trap EXIT de l'appelant : serveur non arrêté par le rendu"
 [ "$(demons)" -eq 0 ] || ko "trap EXIT de l'appelant : serveur resté"
+
+# 11. Garde de départ des e2e (ligne 356) : `regle_charge_e2e_attendre` attend une charge sur 5 min sous 6 ET au plus un autre e2e
+# (ligne de commande exacte, `pgrep -fx`), relit toutes les ROOMBOARD_E2E_PAS_S s, refuse après ROOMBOARD_E2E_ATTENTE_MAX_S s (code 1).
+# La commande comptée est propre à l'essai : les vrais e2e des autres ouvriers ne comptent pas. Un « e2e » de fond = un processus
+# dont la ligne de commande est exactement ROOMBOARD_E2E_COMMANDE (cat sur un tube nommé tenu ouvert par l'essai).
+export ROOMBOARD_E2E_COMMANDE="bash $T/e2e-cmd" ROOMBOARD_E2E_PAS_S=0.2 ROOMBOARD_E2E_ATTENTE_MAX_S=2
+mkfifo "$T/tube"; exec 7<>"$T/tube"
+e2e_fond() { bash -c 'exec -a "$0" cat' "$ROOMBOARD_E2E_COMMANDE" < "$T/tube" > /dev/null 2>&1 & pids+=($!); e2e_pid=$!; sleep 0.3; }
+e2e_garde() { timeout 20 bash -c "source scripts/regle-charge.sh; regle_charge_e2e_attendre" 2>&1; }
+e2e_depart() { echo "$1" | grep -q "départ" ; }
+
+# 11 a. Charge 8,76 (le cas d'OH65) : attente ; la charge retombe à 4 : départ, heure et charge rendues.
+echo "0.50 8.76 1.50 1/100 1" > "$T/loadavg"
+( sleep 1; echo "0.50 4.00 1.50 1/100 1" > "$T/loadavg" ) & pids+=($!)
+out=$(ROOMBOARD_E2E_ATTENTE_MAX_S=10 e2e_garde); rc=$?
+[ "$rc" -eq 0 ] || ko "e2e charge 8,76 : refus alors que la charge est retombée ($rc : $out)"
+echo "$out" | grep -q "charge sur 5 min 8.76" || ko "e2e charge 8,76 : attente non annoncée avec la charge ($out)"
+echo "$out" | grep -qE "départ à [0-9]{2}:[0-9]{2}:[0-9]{2}, charge sur 5 min 4.00" || ko "e2e : heure et charge au départ absentes ($out)"
+wait $! 2>/dev/null
+
+# 11 b. Charge 0,5 mais deux autres e2e (plus anciens) : attente ; l'un finit : départ.
+echo "0.50 0.50 1.50 1/100 1" > "$T/loadavg"
+e2e_fond; premier=$e2e_pid; e2e_fond
+out=$(ROOMBOARD_E2E_ATTENTE_MAX_S=1 e2e_garde); rc=$?
+[ "$rc" -ne 0 ] || ko "e2e : deux autres e2e en cours, la garde a laissé partir ($out)"
+echo "$out" | grep -q "2 autres e2e plus anciens" || ko "e2e : le nombre d'e2e vus n'est pas dit ($out)"
+( sleep 1; kill "$premier" ) & pids+=($!)
+out=$(ROOMBOARD_E2E_ATTENTE_MAX_S=10 e2e_garde); rc=$?
+[ "$rc" -eq 0 ] || ko "e2e : un des deux a fini, la garde refuse encore ($rc : $out)"
+echo "$out" | grep -q "1 autre e2e plus ancien" || ko "e2e : départ avec un autre e2e : « 1 autre e2e » absent ($out)"
+wait $! 2>/dev/null
+for p in "${pids[@]}"; do kill "$p" 2>/dev/null; done
+
+# 11 c. 40 minutes (ici 2 s) passées : refus, code non nul, la charge et le nombre d'e2e vus sont dits.
+echo "0.50 8.76 1.50 1/100 1" > "$T/loadavg"
+out=$(ROOMBOARD_E2E_ATTENTE_MAX_S=1 e2e_garde); rc=$?
+[ "$rc" -ne 0 ] || ko "e2e : charge 8,76 jamais retombée, la garde n'a pas refusé"
+echo "$out" | grep -q "refus" || ko "e2e : message de refus absent ($out)"
+echo "$out" | grep -q "8.76" || ko "e2e : refus sans la charge ($out)"
+echo "$out" | grep -qE "[0-9]+ autres? e2e" || ko "e2e : refus sans le nombre d'e2e vus ($out)"
+
+# 11 d. Seul, la garde ne se compte pas : AUTRES_MAX=0, la ligne de commande du script est la commande comptée, ses sous-shells aussi.
+echo "0.50 0.50 1.50 1/100 1" > "$T/loadavg"
+cat > "$T/e2e-cmd" <<'FIN'
+source scripts/regle-charge.sh
+x=$(echo sous-shell); y=$(regle_charge_e2e_attendre)
+echo "$y"
+FIN
+out=$(ROOMBOARD_E2E_AUTRES_MAX=0 timeout 20 bash "$T/e2e-cmd" 2>&1); rc=$?
+[ "$rc" -eq 0 ] || ko "e2e seul : la garde s'est comptée elle-même ($rc : $out)"
+echo "$out" | grep -q "0 autre e2e plus ancien" || ko "e2e seul : « 0 autre e2e » attendu ($out)"
+
+# 11 e. Un e2e plus récent ne compte pas (sinon trois e2e lancés ensemble s'attendent tous) : le plus ancien part, même avec AUTRES_MAX=0.
+cat > "$T/e2e-cmd" <<'FIN'
+sleep 1
+source scripts/regle-charge.sh
+regle_charge_e2e_attendre
+FIN
+( ROOMBOARD_E2E_AUTRES_MAX=0 timeout 20 bash "$T/e2e-cmd" > "$T/ancien.out" 2>&1; echo $? > "$T/ancien.rc" ) & pids+=($!); ancien=$!
+sleep 0.4; e2e_fond
+wait "$ancien" 2>/dev/null
+[ "$(cat "$T/ancien.rc")" = 0 ] || ko "e2e : le plus ancien attend un e2e plus récent ($(cat "$T/ancien.out"))"
+for p in "${pids[@]}"; do kill "$p" 2>/dev/null; done
+exec 7>&-
+
+# 12. Hors de la VM (OJ15, ROOMBOARD_HORS_VM=1) : charge haute, verrous 1 à 3 tenus, un e2e plus ancien en cours : ni attente,
+# ni verrou, ni nice, CARGO_BUILD_JOBS laissé à cargo ; le départ des e2e part tout de suite. Sans la variable, la même passe attend (essais 1 à 11).
+echo "40.00 40.00 40.00 1/100 1" > "$T/loadavg"
+tenir "$T/a.lock" 30; tenu_par "$T/a.lock"; tenir "$T/b.lock" 30; tenu_par "$T/b.lock"; tenir "$T/c.lock" 30; tenu_par "$T/c.lock"
+n=$(nice) # joué par verifier.sh sur la VM, déjà en nice 19 : « ni nice » = nice de l'appelant inchangé (prouvé à 0 sur GitHub)
+out=$(ROOMBOARD_HORS_VM=1 timeout 5 bash scripts/regle-charge.sh bash -c 'echo "jobs=${CARGO_BUILD_JOBS:-vide} verrou=${ROOMBOARD_VERROU_TENU:-aucun} nice=$(nice)"'); rc=$?
+[ "$rc" -eq 0 ] || ko "hors VM : la passe attend ou échoue (code $rc) : $out"
+echo "$out" | grep -q 'hors de la VM (ROOMBOARD_HORS_VM=1)' || ko "hors VM : message absent ($out)"
+echo "$out" | grep -q "jobs=vide verrou=aucun nice=$n" || ko "hors VM : CARGO_BUILD_JOBS, verrou ou nice posés ($out)"
+out=$(ROOMBOARD_HORS_VM=1 ROOMBOARD_E2E_AUTRES_MAX=0 timeout 5 bash -c 'source scripts/regle-charge.sh; regle_charge_e2e_attendre' 2>&1); rc=$?
+[ "$rc" -eq 0 ] && echo "$out" | grep -q 'e2e au départ sans attente' || ko "hors VM : le départ des e2e attend (code $rc) : $out"
+for p in "${pids[@]}"; do kill "$p" 2>/dev/null; done
 
 [ "$fail" -eq 0 ] && echo "regle-charge.test.sh : OK"
 exit "$fail"

@@ -1,8 +1,13 @@
-import { degrees, PDFDict, PDFDocument, PDFName, PDFObjectCopier, PDFPage, PDFStream, StandardFonts } from "pdf-lib";
+import { decodePDFRawStream, degrees, PDFArray, PDFDict, PDFDocument, PDFName, PDFObjectCopier, PDFPage, PDFRawStream, PDFStream, rgb, StandardFonts } from "pdf-lib";
 import { describe, expect, it, vi } from "vitest";
-import type { Bounds } from "../core/api";
+import type { Bounds, CurtainView, ElementView, SpotlightView } from "../core/api";
+import { realCore } from "../test-support/real-core";
+import { frameTemplateFor } from "../engine/frame-template";
+import { addFrame } from "../engine/frames";
 import {
   exportPdf,
+  pageColorOf,
+  PDF_OUTSIDE_FRAMES_MESSAGE,
   PDF_RASTER_MESSAGE,
   placement,
   viewBox,
@@ -43,6 +48,8 @@ interface FakePage {
   /** DA4 : champs du cadre (`PageView` du cœur) ; absents : 1920 × 1080, Page. */
   readonly mode?: string;
   readonly height?: number;
+  /** OI75 : couleur de la page (`PageView.background`) ; absente : le blanc d'avant. */
+  readonly background?: string;
 }
 function source(pages: readonly FakePage[]): ExportSource {
   const at = (id: string): FakePage | undefined => pages[Number(id.slice(1).split("e")[0])];
@@ -54,7 +61,7 @@ function source(pages: readonly FakePage[]): ExportSource {
       const p = at(id);
       if (p === undefined) return null;
       const backdrop = p.backdrop === undefined || p.backdrop === null ? null : { asset: A, kind: "pdf-page", page: 0, rect: rectOf(612, 792), ...p.backdrop };
-      return { backdrop, grid: p.grid === true ? { visible: true } : null, width: 1920, height: p.height ?? 1080, mode: p.mode ?? "page" };
+      return { backdrop, grid: p.grid === true ? { visible: true } : null, width: 1920, height: p.height ?? 1080, mode: p.mode ?? "page", ...(p.background === undefined ? {} : { background: p.background }) };
     },
   };
 }
@@ -81,7 +88,7 @@ const lib = (o: { refuse?: boolean; damaged?: readonly number[] } = {}): PdfLib 
     return d;
   });
   const PDF = { create: (opts?: Parameters<typeof PDFDocument.create>[0]) => PDFDocument.create(opts), load } as unknown as PdfLib["PDFDocument"];
-  return { PDFDocument: PDF, PDFObjectCopier, PDFPage, degrees, loads: () => load.mock.calls.length };
+  return { PDFDocument: PDF, PDFObjectCopier, PDFPage, degrees, rgb, loads: () => load.mock.calls.length };
 };
 /** Dépendances d'un export : la page d'origine se recopie, jamais en image (patron écarté (2), U34). */
 const deps = (o: { lib?: PdfLib; overlay?: OverlayProducer } & Partial<ExportDeps> = {}): ExportDeps => ({
@@ -192,6 +199,13 @@ describe("export PDF annoté (PF20, PF21)", () => {
     expect((await texts(r.bytes))[1]).toBe("RoomBoard page 2");
   });
 
+  it("OI77 (D16) : page scannée lue (cache + lignes de texte, aucun trait) : la superposition qui recouvre la page d'origine est demandée, une seule image par-dessus", async () => {
+    const seen: OverlayRequest[] = [];
+    const r = await done(exportPdf(source([{ backdrop: { page: 0 }, elements: 4 }]), store({ [A]: await sourcePdf({ pages: 1 }) }), deps({ overlay: pngProducer(seen) })));
+    expect(seen).toEqual([{ pageId: "p0", rect: rectOf(612, 792), box: { w: 612, h: 792 } }]);
+    expect(await xobjects(r.bytes)).toEqual([["/Image"]]);
+  });
+
   it("page tournée de 90° : boîte vue 792 × 612, superposition dans la boîte vue, texte gardé (Review Focus 1)", async () => {
     const seen: OverlayRequest[] = [];
     const doc = source([{ backdrop: { page: 0, rect: rectOf(792, 612) }, elements: 1, bounds: { x0: 10, y0: 10, x1: 20, y1: 20 } }]);
@@ -211,6 +225,29 @@ describe("export PDF annoté (PF20, PF21)", () => {
     ]);
     expect(seen).toEqual([{ pageId: "p1", rect: { x0: 0, y0: 0, x1: 1920, y1: 2000 }, box: { w: 842, h: (2000 * 842) / 1920 } }]);
     expect([r.annotated, r.cut]).toEqual([false, false]);
+  });
+
+  it("OI75 : page neuve de couleur : rectangle plein de la couleur de la page sous la superposition (une image transparente laisse voir la couleur) ; page blanche ou recopiée : rien de plus", async () => {
+    const pdf = await sourcePdf({ pages: 1 });
+    const r = await done(exportPdf(source([{ background: "#1d4ed8", elements: 1 }, { background: "#ffffff", elements: 1 }, {}, { background: "#1d4ed8", backdrop: {} }]), store({ [A]: pdf }), deps()));
+    const out = await PDFDocument.load(r.bytes);
+    const ops = out.getPages().map((pg) => {
+      const c = pg.node.Contents();
+      const streams = c === undefined ? [] : c instanceof PDFArray ? c.asArray().map((x) => out.context.lookup(x)) : [c];
+      return streams.map((x) => (x instanceof PDFRawStream ? new TextDecoder().decode(decodePDFRawStream(x).decode()) : "")).join("\n");
+    });
+    // 0x1d / 255 = 0,114 ; 0x4e / 255 = 0,306 ; 0xd8 / 255 = 0,847 ; rectangle 842 × 473,625 rempli (pdf-lib : m, l, h, f)
+    // avant l'image de la superposition.
+    expect(ops[0]).toMatch(/0\.11\d* 0\.30\d* 0\.84\d* rg[\s\S]*0 0 m\n0 473\.625 l\n842 473\.625 l\n842 0 l\nh\nf\n[\s\S]*Do/);
+    for (const k of [1, 2, 3]) expect(ops[k], `page ${k}`).not.toMatch(/\nh\nf\n/); // aucun rectangle plein
+  });
+
+  it("OI75 : pageColorOf : écritures de l'écran (tryParseColor) ; blanc, transparent, nom CSS, absent : null", () => {
+    expect(pageColorOf("#1d4ed8")).toEqual({ rgb: [0x1d / 255, 0x4e / 255, 0xd8 / 255], opacity: 1 });
+    expect(pageColorOf("#00F")).toEqual({ rgb: [0, 0, 1], opacity: 1 });
+    expect(pageColorOf("#ff000080")).toEqual({ rgb: [1, 0, 0], opacity: 0x80 / 255 });
+    expect(pageColorOf("rgb(255, 0, 0)")).toEqual({ rgb: [1, 0, 0], opacity: 1 });
+    for (const c of ["#ffffff", "#FFF", "#ffffffff", "#12345600", "transparent", "navy", "", undefined]) expect(pageColorOf(c), String(c)).toBeNull();
   });
 
   it("contenu sous la page PDF : cut ; contenu dans la page : pas cut (PF20, Review Focus 4)", async () => {
@@ -419,5 +456,217 @@ describe("rectangle d'une page neuve et cadre de page (DA4, T9)", () => {
       { x0: 0, y0: 0, x1: 1920, y1: 1500 },
       { x0: 0, y0: 0, x1: 1920, y1: 2000 },
     ]);
+  });
+});
+
+describe("export PDF : rideau et projecteur (OH13, #14)", () => {
+  it("OH13 (#14) : une page à rideau et projecteur s'exporte au même PDF, avec les mêmes demandes de dessin, que sans eux", async () => {
+    const curtain: CurtainView = { top: 270, bottom: 810, left: null, right: null };
+    const spotlight: SpotlightView = { shape: "rect", x: 100, y: 50, w: 400, h: 300, shade: 0.6 };
+    const base = source(pdfPages(2, () => ({ elements: 1 })));
+    // Source bâtie comme celle de l'onglet fermé (`:340`) : mêmes fonctions, la vue de page porte en plus rideau et projecteur.
+    const covered: ExportSource = {
+      pageIds: base.pageIds,
+      elementIds: base.elementIds,
+      bounds: base.bounds,
+      page: (id) => {
+        const v = base.page(id);
+        return v === null ? null : Object.assign({}, v, { curtain, spotlight });
+      },
+    };
+    expect(covered.page("p0")).toMatchObject({ curtain, spotlight });
+    const pdf = await sourcePdf({ pages: 2 });
+    const seenBare: OverlayRequest[] = [];
+    const seenCovered: OverlayRequest[] = [];
+    const bare = await done(exportPdf(base, store({ [A]: pdf }), deps({ overlay: pngProducer(seenBare) })));
+    const covers = await done(exportPdf(covered, store({ [A]: pdf }), deps({ overlay: pngProducer(seenCovered) })));
+    expect(seenBare.length).toBeGreaterThan(0);
+    expect(seenCovered).toEqual(seenBare);
+    expect({ ...covers, bytes: null }).toEqual({ ...bare, bytes: null });
+    expect(covers.bytes).toEqual(bare.bytes);
+  });
+});
+
+/** OI68 : cadre d'une fausse page ; `a4` : vue 210 × 297 (ou 297 × 210) mise à l'échelle par `transform`, comme le gabarit. */
+interface FakeFrame {
+  readonly rect: Bounds;
+  readonly a4?: "portrait" | "landscape";
+}
+interface FramedPage {
+  readonly frames?: readonly FakeFrame[];
+  readonly items?: readonly Bounds[];
+  readonly background?: string;
+  /** Fond `pdf-page` (page 0 de l'asset A). */
+  readonly pdf?: boolean;
+}
+/** Document à cadres : cadres d'abord dans la pile (sous le contenu, D6), ordre de la pile = ordre des diapos ; le cœur ne
+ *  rend aucune boîte pour un cadre (D27). */
+function framedSource(pages: readonly FramedPage[]): ExportSource {
+  const at = (id: string): FramedPage | undefined => pages[Number(/^p(\d+)/.exec(id)?.[1] ?? -1)];
+  const frameIds = (page: string): string[] => (at(page)?.frames ?? []).map((_, k) => `${page}f${k}`);
+  const itemIds = (page: string): string[] => (at(page)?.items ?? []).map((_, k) => `${page}i${k}`);
+  const part = (id: string): { frame?: FakeFrame; item?: Bounds } => {
+    const m = /^p\d+([fi])(\d+)$/.exec(id);
+    if (m === null) return {};
+    const k = Number(m[2]);
+    return m[1] === "f" ? { frame: at(id)?.frames?.[k] } : { item: at(id)?.items?.[k] };
+  };
+  return {
+    pageIds: () => pages.map((_, i) => `p${i}`),
+    elementIds: (page) => [...frameIds(page), ...itemIds(page)],
+    elementIdsOfKind: (page, kind) => (kind === "frame" ? frameIds(page) : []),
+    element: (id): ElementView | null => {
+      const { frame: f, item } = part(id);
+      if (item !== undefined) return { id, kind: "unknown", transform: [1, 0, 0, 1, 0, 0], unknown: { sourceKind: "autre", w: 1, h: 1 } };
+      if (f === undefined) return null;
+      const [w, h] = f.a4 === "portrait" ? [210, 297] : f.a4 === "landscape" ? [297, 210] : [f.rect.x1 - f.rect.x0, f.rect.y1 - f.rect.y0];
+      return { id, kind: "unknown", transform: [(f.rect.x1 - f.rect.x0) / w, 0, 0, (f.rect.y1 - f.rect.y0) / h, f.rect.x0, f.rect.y0], unknown: { sourceKind: "frame", w, h } };
+    },
+    bounds: (ids) => {
+      let out: Bounds | null = null;
+      for (const id of ids) {
+        const b = part(id).item;
+        if (b !== undefined) out = out === null ? b : { x0: Math.min(out.x0, b.x0), y0: Math.min(out.y0, b.y0), x1: Math.max(out.x1, b.x1), y1: Math.max(out.y1, b.y1) };
+      }
+      return out;
+    },
+    page: (id) => {
+      const p = at(id);
+      if (p === undefined) return null;
+      const backdrop = p.pdf === true ? { asset: A, kind: "pdf-page", page: 0, rect: rectOf(612, 792) } : null;
+      return { backdrop, grid: null, width: 1920, height: 1080, mode: "page", ...(p.background === undefined ? {} : { background: p.background }) };
+    },
+  };
+}
+/** MediaBox [x, y, largeur, hauteur] de chaque page, relue du PDF produit. */
+async function mediaBoxes(bytes: Uint8Array): Promise<number[][]> {
+  return (await PDFDocument.load(bytes)).getPages().map((p) => {
+    const b = p.getMediaBox();
+    return [b.x, b.y, b.width, b.height];
+  });
+}
+/** Pages relues attendues à 0,01 pt près, coin en (0, 0). */
+function expectPages(got: readonly number[][], want: readonly (readonly [number, number])[]): void {
+  expect(got.length, "nombre de pages").toBe(want.length);
+  for (const [i, w] of want.entries()) {
+    const g = got[i] ?? [];
+    expect([g[0], g[1]], `page ${i + 1} : origine`).toEqual([0, 0]);
+    expect(Math.abs((g[2] ?? NaN) - w[0]), `page ${i + 1} : largeur ${g[2]} au lieu de ${w[0]}`).toBeLessThanOrEqual(0.01);
+    expect(Math.abs((g[3] ?? NaN) - w[1]), `page ${i + 1} : hauteur ${g[3]} au lieu de ${w[1]}`).toBeLessThanOrEqual(0.01);
+  }
+}
+const PORTRAIT: readonly [number, number] = [595.28, 841.89];
+const LANDSCAPE: readonly [number, number] = [841.89, 595.28];
+/** A4 en unités monde (4 par mm) : portrait à gauche, paysage à droite. */
+const A4_LEFT: FakeFrame = { rect: { x0: 0, y0: 0, x1: 840, y1: 1188 }, a4: "portrait" };
+const A4_RIGHT: FakeFrame = { rect: { x0: 3000, y0: 0, x1: 4188, y1: 840 }, a4: "landscape" };
+
+describe("export PDF par cadre (OI68, D20-D22, DA5)", () => {
+  it("OI68 deux cadres A4 : 2 pages, 841,89 × 595,28 puis 595,28 × 841,89 (ordre des diapos, tolérance 0,01)", async () => {
+    // Paysage d'abord dans la pile mais à droite : l'ordre suit les diapos, jamais la position.
+    const r = await done(exportPdf(framedSource([{ frames: [A4_RIGHT, A4_LEFT], items: [{ x0: 100, y0: 100, x1: 200, y1: 1500 }] }]), store({}), deps()));
+    expect(r.pages).toBe(2);
+    expectPages(await mediaBoxes(r.bytes), [LANDSCAPE, PORTRAIT]);
+  });
+
+  it("OI68 cadres posés par addFrame : le document s'exporte tel quel, A4 exact, ordre des diapos", async () => {
+    const doc = realCore.blank();
+    const page = doc.pageIds()[0] ?? "";
+    const tally = { steps: 0 };
+    addFrame(doc, frameTemplateFor(realCore), page, "landscape", A4_RIGHT.rect, tally);
+    addFrame(doc, frameTemplateFor(realCore), page, "portrait", A4_LEFT.rect, tally);
+    const seen: OverlayRequest[] = [];
+    const r = await done(exportPdf(doc, store({}), deps({ overlay: pngProducer(seen) })));
+    expectPages(await mediaBoxes(r.bytes), [LANDSCAPE, PORTRAIT]);
+    expect(seen.map((q) => q.rect)).toEqual([A4_RIGHT.rect, A4_LEFT.rect]);
+    doc.free();
+  });
+
+  it("OI68 cadre A4 étiré sans garder ses proportions : page aux proportions du cadre (842 × 500,15), plus A4", async () => {
+    // Vue 210 × 297 du gabarit portrait, échelles x 2000/210 et y 1188/297 : ce n'est plus un A4.
+    const stretched: FakeFrame = { rect: { x0: 0, y0: 0, x1: 2000, y1: 1188 }, a4: "portrait" };
+    const r = await done(exportPdf(framedSource([{ frames: [stretched], items: [{ x0: 100, y0: 100, x1: 200, y1: 200 }] }]), store({}), deps()));
+    expectPages(await mediaBoxes(r.bytes), [[842, (842 * 1188) / 2000]]);
+  });
+
+  it("OI68 cadre libre 400 × 300 : page 842 × 631,5", async () => {
+    const r = await done(exportPdf(framedSource([{ frames: [{ rect: { x0: 100, y0: 100, x1: 500, y1: 400 } }], items: [{ x0: 150, y0: 150, x1: 250, y1: 250 }] }]), store({}), deps()));
+    expectPages(await mediaBoxes(r.bytes), [[842, 631.5]]);
+  });
+
+  it("OI68 requêtes de superposition : rect = rect de chaque cadre (jamais étendu jusqu'au contenu), une image par page", async () => {
+    const seen: OverlayRequest[] = [];
+    const f0 = { x0: 0, y0: 0, x1: 800, y1: 600 };
+    const f1 = { x0: 1000, y0: 0, x1: 1400, y1: 300 };
+    // Membre de f0 (centre dedans) qui dépasse le bas du cadre : coupé au bord, la page ne s'allonge pas.
+    const doc = framedSource([{ frames: [{ rect: f0 }, { rect: f1 }, A4_RIGHT], items: [{ x0: 100, y0: 400, x1: 300, y1: 2000 }] }]);
+    const r = await done(exportPdf(doc, store({}), deps({ overlay: pngProducer(seen) })));
+    expect(seen).toEqual([
+      { pageId: "p0", rect: f0, box: { w: 842, h: 631.5 } },
+      { pageId: "p0", rect: f1, box: { w: 842, h: 631.5 } },
+      { pageId: "p0", rect: A4_RIGHT.rect, box: { w: LANDSCAPE[0], h: LANDSCAPE[1] } },
+    ]);
+    expect(await xobjects(r.bytes)).toEqual([["/Image"], ["/Image"], ["/Image"]]);
+  });
+
+  it("OI68 couleur de page : peinte à la taille de chaque cadre (clé = page et cadre)", async () => {
+    const r = await done(exportPdf(framedSource([{ background: "#1d4ed8", frames: [A4_LEFT, { rect: { x0: 1000, y0: 0, x1: 1400, y1: 300 } }] }]), store({}), deps()));
+    const out = await PDFDocument.load(r.bytes);
+    const ops = out.getPages().map((pg) => {
+      const c = pg.node.Contents();
+      const streams = c === undefined ? [] : c instanceof PDFArray ? c.asArray().map((x) => out.context.lookup(x)) : [c];
+      return streams.map((x) => (x instanceof PDFRawStream ? new TextDecoder().decode(decodePDFRawStream(x).decode()) : "")).join("\n");
+    });
+    expect(ops[0]).toMatch(/0\.11\d* 0\.30\d* 0\.84\d* rg[\s\S]*0 0 m\n0 841\.89 l\n595\.28 841\.89 l\n595\.28 0 l\nh\nf\n/);
+    expect(ops[1]).toMatch(/0\.11\d* 0\.30\d* 0\.84\d* rg[\s\S]*0 0 m\n0 631\.5 l\n842 631\.5 l\n842 0 l\nh\nf\n/);
+  });
+
+  it("OI68 élément hors des cadres : outsideFrames vrai ; tout dedans : faux", async () => {
+    const frame = { rect: { x0: 0, y0: 0, x1: 400, y1: 300 } };
+    const inside = { x0: 10, y0: 10, x1: 50, y1: 50 };
+    const astride = { x0: 300, y0: 200, x1: 600, y1: 350 }; // centre (450, 275) dehors
+    const member = { x0: 300, y0: 200, x1: 450, y1: 350 }; // centre (375, 275) dedans, dépasse : coupé, pas « hors »
+    const out = await done(exportPdf(framedSource([{ frames: [frame], items: [inside, astride] }]), store({}), deps()));
+    const all = await done(exportPdf(framedSource([{ frames: [frame], items: [inside, member] }]), store({}), deps()));
+    const none = await done(exportPdf(framedSource([{ items: [{ x0: 5000, y0: 5000, x1: 5100, y1: 5100 }] }]), store({}), deps()));
+    expect([out.outsideFrames, all.outsideFrames, none.outsideFrames]).toEqual([true, false, false]);
+    expect(PDF_OUTSIDE_FRAMES_MESSAGE).toBe("du contenu hors des cadres n'est pas exporté");
+  });
+
+  it("OI68 wholePages : 1 page comme avant", async () => {
+    const seen: OverlayRequest[] = [];
+    const doc = framedSource([{ frames: [A4_RIGHT, A4_LEFT], items: [{ x0: 100, y0: 100, x1: 200, y1: 200 }, { x0: 9000, y0: 100, x1: 9100, y1: 200 }] }]);
+    const r = await done(exportPdf(doc, store({}), deps({ overlay: pngProducer(seen), wholePages: true })));
+    expect([r.pages, r.outsideFrames]).toEqual([1, false]);
+    expect(await sizes(r.bytes)).toEqual([[842, 473.625]]);
+    expect(seen).toEqual([{ pageId: "p0", rect: { x0: 0, y0: 0, x1: 1920, y1: 1080 }, box: { w: 842, h: 473.625 } }]);
+  });
+
+  it("OI68 page sans cadre : octets de requêtes et tailles identiques à avant", async () => {
+    const b = { x0: 0, y0: 0, x1: 300, y1: 2000 };
+    const before: OverlayRequest[] = [];
+    const now: OverlayRequest[] = [];
+    const old = await done(exportPdf(source([{}, { elements: 2, bounds: b }]), store({}), deps({ overlay: pngProducer(before) })));
+    const r = await done(exportPdf(framedSource([{}, { items: [b, b] }]), store({}), deps({ overlay: pngProducer(now) })));
+    expect(now).toEqual(before);
+    expect(now).toEqual([{ pageId: "p1", rect: { x0: 0, y0: 0, x1: 1920, y1: 2000 }, box: { w: 842, h: (2000 * 842) / 1920 } }]);
+    expect(await sizes(r.bytes)).toEqual(await sizes(old.bytes));
+    expect(r.bytes).toEqual(old.bytes);
+    expect([r.pages, r.cut, r.annotated, r.outsideFrames, old.outsideFrames]).toEqual([2, false, false, false, false]);
+  });
+
+  it("OI68 page à fond pdf-page : cadres ignorés", async () => {
+    const seen: OverlayRequest[] = [];
+    const doc = framedSource([{ pdf: true, frames: [A4_LEFT, { rect: { x0: 1000, y0: 0, x1: 1400, y1: 300 } }], items: [{ x0: 5000, y0: 100, x1: 5100, y1: 200 }] }]);
+    const r = await done(exportPdf(doc, store({ [A]: await sourcePdf({ pages: 1 }) }), deps({ overlay: pngProducer(seen) })));
+    expect([r.pages, r.annotated, r.outsideFrames]).toEqual([1, true, false]);
+    expect(await sizes(r.bytes)).toEqual([[612, 792]]);
+    expect(seen).toEqual([{ pageId: "p0", rect: rectOf(612, 792), box: { w: 612, h: 792 } }]);
+  });
+
+  it("OI68 document mêlé : pages dans l'ordre du document, cadres dans l'ordre des diapos", async () => {
+    const doc = framedSource([{ items: [{ x0: 0, y0: 0, x1: 10, y1: 10 }] }, { frames: [A4_RIGHT, A4_LEFT] }, { pdf: true, frames: [A4_LEFT] }]);
+    const r = await done(exportPdf(doc, store({ [A]: await sourcePdf({ pages: 1 }) }), deps()));
+    expectPages(await mediaBoxes(r.bytes), [[842, 473.625], LANDSCAPE, PORTRAIT, [612, 792]]);
   });
 });

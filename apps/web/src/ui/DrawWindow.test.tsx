@@ -227,3 +227,23 @@ describe("DrawWindow (relecture OH15 : clavier, saisie gardée, roue)", () => {
 function mountHas(q: (s: string) => Element | null, s: string): boolean {
   return q(s) !== null;
 }
+
+describe("OJ7-R2 : repère de rang et place rangée", () => {
+  it("rang 2 : « Tirage au sort 2 » dans la tête et pour le lecteur d'écran ; place donnée par `arrange` et retenue", () => {
+    const mount = document.createElement("div");
+    document.body.appendChild(mount);
+    Object.defineProperty(mount, "clientWidth", { value: 1000 });
+    Object.defineProperty(mount, "clientHeight", { value: 800 });
+    const session = createChanceSession();
+    const arrange = vi.fn((_self: HTMLElement, _box: { w: number; h: number }) => ({ x: 80, y: 70 }));
+    render(() => (
+      <DrawWindow mount={mount} session={session} random={cycle(0)} reducedMotion={() => true} lists={() => []} write={() => true}
+        confirm={() => Promise.resolve(true)} close={() => undefined} rank={2} arrange={arrange} />
+    ));
+    const root = mount.querySelector<HTMLElement>("[data-class-window='draw']")!;
+    expect(root.getAttribute("aria-label")).toBe("Tirage au sort 2");
+    expect(root.querySelector(".rb-cw-title")!.textContent).toBe("Tirage au sort 2");
+    expect(arrange.mock.calls[0]![0]).toBe(root);
+    expect(session.place("draw")).toEqual({ x: 80, y: 70 });
+  });
+});

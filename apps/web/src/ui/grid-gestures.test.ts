@@ -5,7 +5,7 @@ import { HelpPanel } from "./HelpPanel";
 import { GRID_GESTURES, SHORTCUTS } from "./shortcuts";
 afterEach(cleanup);
 /** Outils du chantier OG73 livrés à ce lot ; L2 à L4 ajoutent leur id ici. */
-const EXPECTED = ["fill-cells", "drag-copy", "mirror", "hide", "point"];
+const EXPECTED = ["fill-cells", "drag-copy", "mirror", "hide", "point", "grid-zone", "grid-zone-pattern"]; // OK25 : zone quadrillée
 describe("Aide — outils de la grille (OG73, D36)", () => {
   it("OG73 T7 : une ligne par outil, geste au doigt et touches non vides, ids uniques, hors de SHORTCUTS", () => {
     expect(GRID_GESTURES.map((g) => g.id)).toEqual(EXPECTED);

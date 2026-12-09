@@ -48,6 +48,8 @@ pub struct StylePatch {
     pub space_before: Option<Option<f64>>,
     /// OG91 : espace après le paragraphe, même domaine que `space_before`.
     pub space_after: Option<Option<f64>>,
+    /// OH68 (D6) : `Some(Some(g))` pose, `Some(None)` retire ; formes remplissables ; `fill` seul le retire.
+    pub gradient: Option<Option<Vec<Any>>>,
 }
 
 /// `Some(Some(x))` non fini ou hors de `[lo, hi]`.
@@ -71,6 +73,9 @@ impl StylePatch {
             return bad;
         }
         if matches!(&self.fill, Some(Some(c)) if !valid_color(c)) {
+            return bad;
+        }
+        if matches!(&self.gradient, Some(Some(g)) if !crate::gradient::valid_gradient(g)) {
             return bad;
         }
         if matches!(&self.stroke_style, Some(Some(s)) if !STROKE_STYLES.contains(&s.as_str())) {
@@ -149,6 +154,16 @@ fn writes_for(
     if let Some(f) = &p.fill {
         if filled {
             w.push(("fill", f.as_deref().map(In::from)));
+        }
+    }
+    if filled {
+        match (&p.gradient, &p.fill) {
+            (Some(g), _) => w.push((
+                "gradient",
+                g.as_ref().map(|g| In::Any(Any::Array(g.clone().into()))),
+            )),
+            (None, Some(_)) => w.push(("gradient", None)),
+            (None, None) => {}
         }
     }
     if let Some(s) = &p.stroke_style {

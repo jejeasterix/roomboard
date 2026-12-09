@@ -43,7 +43,7 @@ describe("profils livrés (T83, CL5b-9)", () => {
   it("design-l2 L2-4 : Grille et Réglages dans le groupe vue du menu de defaut et d'annotation ; absente de simple", () => {
     for (const id of ["defaut", "annotation"]) {
       const vue = builtinProfile(id)!.toolbars.find((b) => b.id === "menu")!.groups.find((g) => g.id === "vue")!;
-      expect(vue.items.slice(1).map((i) => i.id), id).toEqual(["help", "page-clear", "grid", "settings", "menu-profiles"]);
+      expect(vue.items.slice(1).map((i) => i.id), id).toEqual(["help", "page-clear", "grid", "settings", "bars-reset", "menu-profiles"]);
     }
     expect(ids("simple")).not.toContain("grid");
   });
@@ -102,6 +102,7 @@ describe("outil Tableau dans les profils (C10a, T6)", () => {
 describe("barre : Exporter en PDF (C12, PF19) et copies au format (C13, D17) — design-l2 L2-4", () => {
   const tail = [
     expect.objectContaining({ id: "export-pdf", kind: "action", action: "export-pdf", label: "Exporter en PDF…" }),
+    expect.objectContaining({ id: "export-pdf-pages", kind: "action", action: "export-pdf-pages", label: "Exporter en PDF (pages entières)" }),
     expect.objectContaining({ id: "export-iwb", kind: "action", action: "export-iwb", label: "Enregistrer une copie au format .iwb…" }),
     expect.objectContaining({ id: "export-ubz", kind: "action", action: "export-ubz", label: "Enregistrer une copie au format .ubz…" }),
   ];
@@ -109,16 +110,16 @@ describe("barre : Exporter en PDF (C12, PF19) et copies au format (C13, D17) —
     for (const id of ["defaut", "annotation"]) {
       const bars = builtinProfile(id)!.toolbars;
       const exp = bars.find((b) => b.id === "menu")!.groups.find((g) => g.id === "export")!.items;
-      expect(exp.map((i) => i.id), id).toEqual(["sep-5", "page-insert-file", "export-pdf", "export-iwb", "export-ubz", "edit-original"]);
-      expect(exp.slice(2, 5), id).toEqual(tail);
+      expect(exp.map((i) => i.id), id).toEqual(["sep-5", "page-insert-file", "export-pdf", "export-pdf-pages", "export-iwb", "export-ubz", "edit-original", "recognize-text"]);
+      expect(exp.slice(2, 6), id).toEqual(tail);
       const others = bars.filter((b) => b.id !== "menu").flatMap((b) => b.groups.flatMap((g) => g.items));
-      expect(others.some((i) => ["page-insert-file", "export-pdf", "export-iwb", "export-ubz"].includes(i.id)), id).toBe(false);
+      expect(others.some((i) => ["page-insert-file", "export-pdf", "export-pdf-pages", "export-iwb", "export-ubz"].includes(i.id)), id).toBe(false);
     }
   });
   it("simple : en fin de la barre des pages, flottante", () => {
     const pages = builtinProfile("simple")!.toolbars.find((b) => b.role === "pages")!;
     expect(pages.dock).toBe("floating");
-    expect(pages.groups.flatMap((g) => g.items).slice(-3)).toEqual(tail);
+    expect(pages.groups.flatMap((g) => g.items).slice(-4)).toEqual(tail);
   });
 });
 
@@ -236,7 +237,7 @@ describe("design-l2 : profils fournis en îlots (L2-2 à L2-4)", () => {
     }
   });
   it("design-l2 L2-4 : menu, historique, panneaux et pages de defaut", () => {
-    expect(flat("defaut", "menu")).toEqual(["file-new", "file-open", "file-import", "file-save", "file-save-as", "sep-5", "page-insert-file", "export-pdf", "export-iwb", "export-ubz", "edit-original", "sep-6", "help", "page-clear", "grid", "settings", "menu-profiles"]);
+    expect(flat("defaut", "menu")).toEqual(["file-new", "file-open", "file-import", "file-save", "file-save-as", "sep-5", "page-insert-file", "export-pdf", "export-pdf-pages", "export-iwb", "export-ubz", "edit-original", "recognize-text", "sep-6", "help", "page-clear", "grid", "settings", "bars-reset", "menu-profiles"]);
     // OG69 (G4) : « Afficher la grille » à côté d'« Ajuster la page ».
     expect(flat("defaut", "historique")).toEqual(["undo", "redo", "fit-page", "grid-toggle", "sep-classe", "class-tools"]);
     expect(flat("defaut", "panneaux")).toEqual(["library", "profiles"]);
@@ -244,7 +245,7 @@ describe("design-l2 : profils fournis en îlots (L2-2 à L2-4)", () => {
   });
   it("design-l2 L2-4, H1 : simple : outils et pages inchangés, pages en îlot", () => {
     expect(flat("simple", "outils")).toEqual(["pen", "eraser", "hand", "sep-1", "undo", "redo", "sep-2", "fit-page", "profiles", "settings", "backgrounds", "desktop-annotation", "class-tools", "page-prev", "page-number", "page-next"]);
-    expect(flat("simple", "pages")).toEqual(["page-add", "page-duplicate", "page-remove", "page-insert-file", "export-pdf", "export-iwb", "export-ubz"]);
+    expect(flat("simple", "pages")).toEqual(["page-add", "page-duplicate", "page-remove", "page-insert-file", "export-pdf", "export-pdf-pages", "export-iwb", "export-ubz"]);
   });
   it("design-l2 L2-3 : rôles tools, menu, history, panels, pages, annotation ; ids uniques dans le profil", () => {
     const d = builtinProfile("defaut")!;
@@ -267,7 +268,7 @@ describe("design-l2 : profils fournis en îlots (L2-2 à L2-4)", () => {
   it("menu livré : Profil en dernier", () => {
     const menu = builtinProfile("defaut")!.toolbars.find((b) => b.role === MENU_ROLE)!;
     const vue = menu.groups.find((g) => g.id === "vue")!;
-    expect(vue.items.map((i) => i.id)).toEqual(["sep-6", "help", "page-clear", "grid", "settings", "menu-profiles"]);
+    expect(vue.items.map((i) => i.id)).toEqual(["sep-6", "help", "page-clear", "grid", "settings", "bars-reset", "menu-profiles"]);
     expect(vue.items.at(-1)!.action).toBe("profiles");
   });
 });
@@ -299,5 +300,12 @@ describe("personnalisation-1a T2 : navigation en barre d'outils, barre des pages
       const navCount = r.profile.toolbars.flatMap((b) => b.groups.flatMap((g) => g.items)).filter((i) => i.action === "page-number").length;
       expect(navCount, String(json.id)).toBe(1);
     }
+  });
+});
+
+describe("OI61 : menu vue", () => {
+  it("menu vue du profil par défaut contient bars-reset", () => {
+    const vue = builtinProfile("defaut")!.toolbars.find((b) => b.id === "menu")!.groups.find((g) => g.id === "vue")!;
+    expect(vue.items.some((i) => i.kind === "action" && i.action === "bars-reset")).toBe(true);
   });
 });

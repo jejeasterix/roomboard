@@ -1,11 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Bounds, Change, Command, ElementView, StrokeStyle } from "../core/api";
+import { rotationMatrix } from "../core/arrange";
+import { BAD_COVER_MESSAGE } from "../core/api";
 import type { Look, TextAlign } from "../core/look";
-import { fakeCore } from "../core/fake-core";
+import { realCore } from "../test-support/real-core";
 import { paramsOf, turnShown } from "../core/image-params";
 import type { FrameLoopDeps } from "../proto/frame-loop";
 import { fitFor, fitWidth, screenToWorld, worldToScreen, type Camera } from "./camera";
-import { createEngine, ENGINE_FRAME_HISTORY, pageShortcut, scrollShortcut, WHEEL_ZOOM_SPEED, type EngineDeps, type ToolFactories } from "./engine";
+import { createEngine, ENGINE_FRAME_HISTORY, KEPT_STROKE_MESSAGE, NO_SHAPE_MESSAGE, pageShortcut, scrollShortcut, WHEEL_ZOOM_SPEED, type EngineDeps, type SolidHooks, type ToolFactories } from "./engine";
 import { DEFAULT_ITEM_STYLE, type InkFade, type ItemStyle } from "./item-style";
 import type { CloseReason } from "./input/gesture";
 import type { KeyLike } from "./input/keys";
@@ -19,10 +21,24 @@ import { stageTags } from "../app/stage-tags";
 import { createEraserTool } from "./tools/eraser";
 import { createFillTool } from "./tools/fill";
 import { createPointTool } from "./tools/point";
+import type { PolygonOpts } from "./tools/polygon";
+import type { MathsTool, PolygonTool } from "./tools/tool";
+import { shadeCounts, TIMES_TABLE } from "./maths/times-table";
+import { composeInsert } from "./tools/compose";
+import { BASE_TEN, BLOCK_COLORS, blockKind } from "./maths/base-ten";
+import { cellLook } from "./table-geom";
+import { DEFAULT_MATHS, unitsOf, type BlockKind, type MathsOpts, type MathsToolId } from "./maths/kind";
+import { DEFAULT_ELASTIC } from "./elastic";
+import { createChartLinks } from "../charts/chart-links";
+import { createAssetStore } from "../core/asset-store";
+import { defaultSolid, type SolidKind, type SolidSpec } from "./maths/solids";
 import { createLaserTool } from "./tools/laser";
 import { createPenTool } from "./tools/pen";
+import { TRAITS } from "./straighten-traits";
 import { createSelectTool } from "./tools/select";
-import { createShapeTool } from "./tools/shape";
+import { createGridZoneTool } from "./tools/grid-zone";
+import { moveHandlePoint } from "./tools/handles";
+import { createNoteTool, createShapeTool } from "./tools/shape";
 import { worldPoints } from "./tools/line-points";
 import type { TableCellState } from "./table-geom";
 import { createTableTool, type TablePicker } from "./tools/table";
@@ -33,6 +49,7 @@ import { NO_LIVE, type GestureTool, type TableTool, type ToolContext } from "./t
 import { DEFAULT_PREFS } from "../instruments/model";
 import { createInstrumentStore } from "../instruments/store";
 import { scaleOf } from "../instruments/units";
+import type { ActivityRef } from "../activities/activity-file";
 
 class Frames implements FrameLoopDeps {
   private next = 1;
@@ -78,6 +95,10 @@ class FakeRenderer implements Renderer {
   }
   invalidate(change: Change): void {
     this.changes.push(change);
+  }
+  repaints = 0;
+  repaint(): void {
+    this.repaints++;
   }
   readonly previews: (GridPreview | null)[] = [];
   setGridPreview(p: GridPreview | null): void {
@@ -133,8 +154,8 @@ function fakeTool(name: "pen" | "eraser", log: string[], ctx: ToolContext): Fake
   };
 }
 
-function setup(extra: Pick<EngineDeps, "fitTop" | "pageMode"> = {}) {
-  const doc = fakeCore.blank();
+function setup(extra: Pick<EngineDeps, "fitTop" | "pageMode" | "charts"> = {}) {
+  const doc = realCore.blank();
   const frames = new Frames();
   const renderer = new FakeRenderer();
   const log: string[] = [];
@@ -173,7 +194,7 @@ const key = (k: string, mods: Partial<Omit<KeyLike, "key">> = {}): KeyLike => ({
 
 describe("createEngine", () => {
   it("OG41 gomme : un annuler rend traits et objets (D5, effet de bord 3)", () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const frames = new Frames();
     const engine = createEngine({ doc, renderer: new FakeRenderer(), frames, tools: { pen: (ctx) => fakeTool("pen", [], ctx), eraser: (ctx) => createEraserTool(ctx) } });
     engine.resize(1280, 720, 1);
@@ -196,8 +217,237 @@ describe("createEngine", () => {
     expect(doc.element(rect)).toBeNull();
   });
 
+  it("OJ85 (déc. 4) : gomme « objet entier » — état publié, lu par la gomme ; un annuler rend le trait entier", () => {
+    const doc = realCore.blank();
+    const engine = createEngine({ doc, renderer: new FakeRenderer(), frames: new Frames(), tools: { pen: (ctx) => fakeTool("pen", [], ctx), eraser: (ctx) => createEraserTool(ctx) } });
+    engine.resize(1280, 720, 1);
+    expect(engine.state().eraserWhole).toBe(false);
+    engine.setEraserWhole(true);
+    expect(engine.state().eraserWhole).toBe(true);
+    const page = engine.state().page;
+    const line = engine.run({ type: "CommitStroke", page, points: new Float32Array([100, 150, 0.5, 400, 150, 0.5, 700, 150, 0.5]), style: PEN })?.ids[0] ?? "";
+    const cam = engine.camera();
+    const at = (x: number, y: number): InputSample => {
+      const [sx, sy] = worldToScreen(cam, x, y);
+      return { x: sx, y: sy, pressure: 0.5, tiltX: 0, tiltY: 0, t: 0 };
+    };
+    engine.sink.begin(1, "eraser", [at(400, 100)]);
+    engine.sink.extend(1, [at(400, 200)], []);
+    engine.sink.close(1, "end");
+    expect(doc.elementIds(page)).toEqual([]);
+    engine.undo();
+    expect(doc.elementIds(page)).toEqual([line]);
+    engine.setEraserWhole(false);
+    expect(engine.state().eraserWhole).toBe(false);
+  });
+
+  it("OH16 S3 : Stylo réel, case cochée, rectangle tracé : rectangle ; Ctrl+Z : le trait revient ; Ctrl+Y : le rectangle ; second Ctrl+Z : rien", () => {
+    const doc = realCore.blank();
+    const engine = createEngine({ doc, renderer: new FakeRenderer(), frames: new Frames(), tools: { pen: createPenTool, eraser: (ctx) => createEraserTool(ctx) } });
+    engine.resize(1280, 720, 1);
+    engine.setItemStyle({ straighten: true });
+    const page = engine.state().page;
+    const cam = engine.camera();
+    const pts = TRAITS.find((t) => t.id === "T06")?.points ?? [];
+    const samples: InputSample[] = [];
+    for (let i = 0; i + 1 < pts.length; i += 3) {
+      const [x, y] = worldToScreen(cam, pts[i] ?? 0, pts[i + 1] ?? 0);
+      samples.push({ x, y, pressure: 0.5, tiltX: 0, tiltY: 0, t: 0 });
+    }
+    engine.sink.begin(1, "pen", samples.slice(0, 1));
+    engine.sink.extend(1, samples.slice(1), []);
+    engine.sink.close(1, "end");
+    const kinds = (): string[] => doc.elementIds(page).map((id) => doc.element(id)?.kind ?? "?");
+    const shapeOf = (): string | undefined => {
+      const v = doc.element(doc.elementIds(page)[0] ?? "");
+      return v?.kind === "shape" ? v.shape.shape : undefined;
+    };
+    expect(kinds()).toEqual(["shape"]);
+    expect(shapeOf()).toBe("rect");
+    engine.undo();
+    expect(kinds()).toEqual(["stroke"]);
+    engine.redo();
+    expect(kinds()).toEqual(["shape"]);
+    expect(shapeOf()).toBe("rect");
+    engine.undo();
+    expect(kinds()).toEqual(["stroke"]);
+    engine.undo();
+    expect(kinds()).toEqual([]);
+  });
+
+  describe("OH16 Convertir en forme", () => {
+    const ALT_SHIFT_F = key("Ï", { altKey: true, shiftKey: true, code: "KeyF" });
+    function convertSetup() {
+      const doc = realCore.blank();
+      const engine = createEngine({ doc, renderer: new FakeRenderer(), frames: new Frames(), tools: { pen: createPenTool, eraser: (ctx) => createEraserTool(ctx), select: (ctx) => createSelectTool(ctx) } });
+      engine.resize(1280, 720, 1);
+      const page = engine.state().page;
+      const trait = (id: string, dx = 0): string => {
+        const pts = [...(TRAITS.find((t) => t.id === id)?.points ?? [])];
+        for (let i = 0; i < pts.length; i += 3) pts[i] = (pts[i] ?? 0) + dx;
+        return doc.apply({ type: "CommitStroke", page, points: new Float32Array(pts), style: PEN }).ids[0] ?? "";
+      };
+      const text = (): string =>
+        doc.apply({ type: "SetText", page, id: null, x: 900, y: 600, content: "Texte", color: "#000000", size: 36, boxWidth: 200, boxHeight: 50 }).ids[0] ?? "";
+      return { doc, engine, page, trait, text };
+    }
+
+    it("OH16 S4 : deux traits (rond T01, triangle T09) et un texte entre eux, choisis ensemble : une étape, ellipse et ligne fermée aux rangs des traits, texte à sa place ; un Ctrl+Z rend les deux traits", () => {
+      const { doc, engine, page, trait, text } = convertSetup();
+      const round = trait("T01");
+      const words = text();
+      const tri = trait("T09");
+      const before = doc.elementIds(page);
+      expect(before).toEqual([round, words, tri]);
+      engine.select([round, tri]);
+      expect(engine.state().toShape).toBe(true);
+      expect(engine.convertToShapes()).toBe(2);
+      const after = doc.elementIds(page);
+      expect(after).toHaveLength(3);
+      // Rangs gardés : la forme du rond en bas, le texte au milieu, la forme du triangle en haut.
+      expect(after[1]).toBe(words);
+      const low = doc.element(after[0] ?? "");
+      const high = doc.element(after[2] ?? "");
+      expect(low?.kind === "shape" ? low.shape.shape : low?.kind).toBe("ellipse");
+      expect(high?.kind).toBe("shape");
+      expect(high?.kind === "shape" ? high.shape.shape : "").not.toBe("ellipse");
+      expect(doc.elementIdsOfKind(page, "stroke")).toEqual([]);
+      expect(engine.state().error).toBeNull();
+      // Une seule étape : un annuler rend les deux traits, avec leurs ids, à leurs rangs.
+      engine.undo();
+      expect(doc.elementIds(page)).toEqual(before);
+    });
+
+    it("OH16 S4 : spirale T17 choisie : Alt+Maj+F garde le trait, message « Aucune forme reconnue : le trait reste un trait. », toShape faux", () => {
+      const { doc, engine, page, trait } = convertSetup();
+      const spiral = trait("T17");
+      engine.select([spiral]);
+      expect(engine.state().toShape).toBe(false);
+      const version = doc.version();
+      expect(engine.key(ALT_SHIFT_F)).toBe(true);
+      expect(doc.version()).toBe(version);
+      expect(doc.elementIds(page)).toEqual([spiral]);
+      expect(doc.element(spiral)?.kind).toBe("stroke");
+      expect(NO_SHAPE_MESSAGE).toBe("Aucune forme reconnue : le trait reste un trait.");
+      expect(engine.state().error).toBe(NO_SHAPE_MESSAGE);
+    });
+
+    it("OH16 S4 : carré tracé choisi : Alt+Maj+F : rectangle carré au même rang, sélection = la forme", () => {
+      const { doc, engine, page, trait, text } = convertSetup();
+      const square = trait("T05");
+      const words = text();
+      engine.select([square]);
+      expect(engine.key(ALT_SHIFT_F)).toBe(true);
+      const after = doc.elementIds(page);
+      expect(after).toHaveLength(2);
+      expect(after[1]).toBe(words);
+      const shape = doc.element(after[0] ?? "");
+      if (shape?.kind !== "shape") throw new Error("forme absente");
+      expect(shape.shape.shape).toBe("rect");
+      const b = doc.bounds([shape.id]);
+      if (b === null) throw new Error("boîte absente");
+      expect(Math.abs((b.x1 - b.x0) - (b.y1 - b.y0))).toBeLessThan(1);
+      expect(engine.state().selection).toEqual([shape.id]);
+    });
+
+    it("OH16 convert : « Glisser une copie » du trait passe à la forme posée", () => {
+      const { doc, engine, page, trait } = convertSetup();
+      const round = trait("T01");
+      doc.apply({ type: "SetStyle", ids: [round], patch: { dragCopy: true } });
+      engine.select([round]);
+      expect(engine.convertToShapes()).toBe(1);
+      const shape = doc.element(doc.elementIds(page)[0] ?? "");
+      expect(shape?.kind).toBe("shape");
+      expect(shape?.look?.dragCopy).toBe(true);
+      // Un triangle (ligne fermée, trois commandes) garde aussi le réglage.
+      const tri = trait("T09", 600);
+      doc.apply({ type: "SetStyle", ids: [tri], patch: { dragCopy: true } });
+      engine.select([tri]);
+      expect(engine.convertToShapes()).toBe(1);
+      expect(doc.element(doc.elementIds(page)[1] ?? "")?.look?.dragCopy).toBe(true);
+    });
+
+    it("OH16 convert : Alt+Maj+F tenue (repeat) ne relance pas la conversion", () => {
+      const { doc, engine, page, trait } = convertSetup();
+      const round = trait("T01");
+      engine.select([round]);
+      const version = doc.version();
+      engine.key(key("Ï", { altKey: true, shiftKey: true, code: "KeyF", repeat: true }));
+      expect(doc.version()).toBe(version);
+      expect(doc.element(doc.elementIds(page)[0] ?? "")?.kind).toBe("stroke");
+    });
+
+    it("OH16 convert : un rond agrandi ×2 (matrice d'échelle) donne une forme d'épaisseur double", () => {
+      const { doc, engine, page, trait } = convertSetup();
+      const round = trait("T01");
+      doc.apply({ type: "Transform", ids: [round], matrix: [2, 0, 0, 2, 0, 0] });
+      engine.select([round]);
+      expect(engine.convertToShapes()).toBe(1);
+      const shape = doc.element(doc.elementIds(page)[0] ?? "");
+      if (shape?.kind !== "shape") throw new Error("forme absente");
+      expect(shape.style.width).toBeCloseTo(PEN.width * 2, 3);
+    });
+
+    // Choix T3 : un trait d'un groupe, logé dans une case ou porteur d'un lien reste tel quel (le groupe se couperait, la
+    // case ou le lien se perdraient), avec un message juste : jamais « Aucune forme reconnue » pour un carré reconnu.
+    it("OH16 convert : groupe, case, lien gardés", () => {
+      const grouped = convertSetup();
+      const a = grouped.trait("T05");
+      const b = grouped.trait("T05", 600);
+      grouped.doc.apply({ type: "Group", ids: [a, b] });
+      grouped.engine.select([a, b]);
+      expect(grouped.engine.state().toShape).toBe(false);
+      let version = grouped.doc.version();
+      expect(grouped.engine.key(ALT_SHIFT_F)).toBe(true);
+      expect(grouped.doc.version()).toBe(version);
+      expect(grouped.doc.element(a)?.group).toBeDefined();
+      expect(grouped.doc.element(b)?.group).toEqual(grouped.doc.element(a)?.group);
+      expect(grouped.engine.state().error).toBe(KEPT_STROKE_MESSAGE);
+      expect(KEPT_STROKE_MESSAGE).not.toBe(NO_SHAPE_MESSAGE);
+
+      const celled = convertSetup();
+      const table = celled.doc.apply({ type: "AddTable", page: celled.page, x: 0, y: 0, cols: 1, rows: 1, colWidth: 1900, rowHeight: 1000, color: "#000000", size: 36 }).ids[0] ?? "";
+      const tv = celled.doc.element(table);
+      if (tv?.kind !== "table") throw new Error("tableau absent");
+      const inCell = celled.trait("T05");
+      celled.doc.apply({ type: "PlaceInCell", ids: [inCell], matrix: [1, 0, 0, 1, 0, 0], cell: [table, tv.table.rows[0]!.id, tv.table.cols[0]!.id], sizes: [] });
+      expect(celled.doc.element(inCell)?.cell).toBeDefined();
+      celled.engine.select([inCell]);
+      expect(celled.engine.state().toShape).toBe(false);
+      version = celled.doc.version();
+      expect(celled.engine.key(ALT_SHIFT_F)).toBe(true);
+      expect(celled.doc.version()).toBe(version);
+      expect(celled.doc.element(inCell)?.cell).toBeDefined();
+      expect(celled.engine.state().error).toBe(KEPT_STROKE_MESSAGE);
+
+      const linked = convertSetup();
+      const withLink = linked.trait("T05");
+      linked.doc.apply({ type: "SetStyle", ids: [withLink], patch: { link: "https://exemple.fr/" } });
+      expect(linked.doc.element(withLink)?.look?.link).toBe("https://exemple.fr/");
+      linked.engine.select([withLink]);
+      expect(linked.engine.state().toShape).toBe(false);
+      version = linked.doc.version();
+      expect(linked.engine.key(ALT_SHIFT_F)).toBe(true);
+      expect(linked.doc.version()).toBe(version);
+      expect(linked.doc.element(withLink)?.kind).toBe("stroke");
+      expect(linked.engine.state().error).toBe(KEPT_STROKE_MESSAGE);
+    });
+
+    it("OH16 toShape : faux avec un rectangle dans la sélection", () => {
+      const { doc, engine, page, trait } = convertSetup();
+      const square = trait("T05");
+      const rect = doc.apply({ type: "AddShape", page, shape: "rect", x0: 1400, y0: 100, x1: 1600, y1: 300, style: PEN, fill: null }).ids[0] ?? "";
+      engine.select([square]);
+      expect(engine.state().toShape).toBe(true);
+      engine.select([square, rect]);
+      expect(engine.state().toShape).toBe(false);
+      engine.select([]);
+      expect(engine.state().toShape).toBe(false);
+    });
+  });
+
   it("OG41 gomme : un appui dans le vide n'écrit rien, ni version ni étape d'annulation (D38)", () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const engine = createEngine({ doc, renderer: new FakeRenderer(), frames: new Frames(), tools: { pen: (ctx) => fakeTool("pen", [], ctx), eraser: (ctx) => createEraserTool(ctx) } });
     engine.resize(1280, 720, 1);
     const version = doc.version();
@@ -259,7 +509,7 @@ describe("createEngine", () => {
       pen: (ctx) => fakeTool("pen", log, ctx),
       eraser: (ctx) => ({ ...fakeTool("eraser", log, ctx), resize: (id: number, r: number) => void log.push(`eraser.resize ${id} ${r}`) }),
     };
-    const engine = createEngine({ doc: fakeCore.blank(), renderer: new FakeRenderer(), frames: new Frames(), tools });
+    const engine = createEngine({ doc: realCore.blank(), renderer: new FakeRenderer(), frames: new Frames(), tools });
     engine.sink.begin(-1, "eraser", [sample]);
     engine.sink.resize?.(-1, 70);
     engine.sink.resize?.(5, 70);
@@ -726,7 +976,7 @@ describe("createEngine", () => {
   });
 
   function editSetup() {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const frames = new Frames();
     const renderer = new FakeRenderer();
     const leaves: string[] = [];
@@ -883,7 +1133,7 @@ describe("createEngine", () => {
 
   it("Maj suivie : ctx.shift() vrai entre keydown et keyup, faux après releaseKeys ; la touche n'est pas prise", () => {
     let seen: ToolContext | null = null;
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const engine = createEngine({
       doc,
       renderer: new FakeRenderer(),
@@ -911,7 +1161,7 @@ describe("createEngine", () => {
     const frames = new Frames();
     const renderer = new FakeRenderer();
     createEngine({
-      doc: fakeCore.blank(),
+      doc: realCore.blank(),
       renderer,
       frames,
       tools: {
@@ -1090,7 +1340,7 @@ describe("createEngine", () => {
   });
 
   it("OG41 (DA2) selectionKeepOut : vide sans sélection ; rectangle seul : 8 poignées, 4 « + » et la poignée de rotation (OG33), px de la scène", () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const engine = createEngine({ doc, renderer: new FakeRenderer(), frames: new Frames(), tools: { pen: (ctx) => fakeTool("pen", [], ctx), eraser: (ctx) => fakeTool("eraser", [], ctx), select: (ctx) => createSelectTool(ctx) } });
     engine.resize(1280, 720, 1);
     expect(engine.selectionKeepOut()).toEqual([]);
@@ -1111,7 +1361,7 @@ describe("createEngine — Alt (C9)", () => {
   it("Alt suivie (C9, G8) : ctx.alt() vrai entre keydown et keyup, faux après releaseKeys ; la touche n'est pas prise", () => {
     let seen: ToolContext | null = null;
     const engine = createEngine({
-      doc: fakeCore.blank(),
+      doc: realCore.blank(),
       renderer: new FakeRenderer(),
       frames: new Frames(),
       tools: {
@@ -1201,7 +1451,7 @@ function fakeTableTool(ctx: ToolContext, log: string[]) {
 }
 
 function setupTable() {
-  const doc = fakeCore.blank();
+  const doc = realCore.blank();
   const frames = new Frames();
   const renderer = new FakeRenderer();
   const log: string[] = [];
@@ -1332,7 +1582,7 @@ describe("moteur — outil Tableau (C10a, contrat T4)", () => {
 });
 
 function setupRealTable() {
-  const doc = fakeCore.blank();
+  const doc = realCore.blank();
   const frames = new Frames();
   const renderer = new FakeRenderer();
   const log: string[] = [];
@@ -1566,7 +1816,7 @@ function fakeTextTool(ctx: ToolContext, log: string[]) {
 }
 
 function setupFormat() {
-  const doc = fakeCore.blank();
+  const doc = realCore.blank();
   const frames = new Frames();
   const renderer = new FakeRenderer();
   const log: string[] = [];
@@ -1677,7 +1927,7 @@ describe("moteur — pot (C6a)", () => {
   });
 
   it("fitPage : page paysage au fond PDF A4 (cadre plus haut que large) cadrée par la largeur ; page portrait choisie : largeur aussi (décision 10, T18 ; OG24)", () => {
-    const pdf = fakeCore.fromPdfPages({ id: "ab".repeat(32), name: "a.pdf", mime: "application/pdf", size: 3 }, [{ w: 595, h: 842 }]);
+    const pdf = realCore.fromPdfPages({ id: "ab".repeat(32), name: "a.pdf", mime: "application/pdf", size: 3 }, [{ w: 595, h: 842 }]);
     const mk = (doc: typeof pdf) => createEngine({ doc, renderer: new FakeRenderer(), frames: new Frames(), tools: { pen: (ctx) => fakeTool("pen", [], ctx), eraser: (ctx) => fakeTool("eraser", [], ctx) } });
     const view = pdf.page(pdf.pageIds()[0]!)!;
     expect(view.height).toBeLessThan(view.width);
@@ -1693,7 +1943,7 @@ describe("moteur — pot (C6a)", () => {
   });
 
   it("page paysage au fond PDF A4 : affichée portrait, elle a l'ascenseur ; bas du fond à 16 px du bas (OG27, P2 de la PR 68)", () => {
-    const pdf = fakeCore.fromPdfPages({ id: "ab".repeat(32), name: "a.pdf", mime: "application/pdf", size: 3 }, [{ w: 595, h: 842 }]);
+    const pdf = realCore.fromPdfPages({ id: "ab".repeat(32), name: "a.pdf", mime: "application/pdf", size: 3 }, [{ w: 595, h: 842 }]);
     const e = createEngine({ doc: pdf, renderer: new FakeRenderer(), frames: new Frames(), tools: { pen: (ctx) => fakeTool("pen", [], ctx), eraser: (ctx) => fakeTool("eraser", [], ctx) }, fitTop: () => 100 });
     e.resize(1000, 800, 1);
     expect(e.state().pageLayout).toBe("portrait");
@@ -1797,7 +2047,7 @@ describe("moteur — pot (C6a)", () => {
   it("fabrique fill : reçoit la couleur courante ; setTool(fill) : outil Pot actif", () => {
     const got: { color?: () => string | null } = {};
     const engine = createEngine({
-      doc: fakeCore.blank(),
+      doc: realCore.blank(),
       renderer: new FakeRenderer(),
       frames: new Frames(),
       tools: {
@@ -1818,7 +2068,7 @@ describe("moteur — pot (C6a)", () => {
   it("C6b fabrique fill : tolérance 5 par défaut, arrondie et bornée à 0-100, lue par l'outil (B10)", () => {
     const got: { tolerance?: () => number } = {};
     const engine = createEngine({
-      doc: fakeCore.blank(),
+      doc: realCore.blank(),
       renderer: new FakeRenderer(),
       frames: new Frames(),
       tools: {
@@ -1844,7 +2094,7 @@ describe("moteur — pot (C6a)", () => {
 
 describe("moteur — C3", () => {
   function c3() {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const tools: ToolFactories = {
       pen: (ctx) => fakeTool("pen", [], ctx),
       eraser: (ctx) => fakeTool("eraser", [], ctx),
@@ -1915,7 +2165,7 @@ describe("moteur — C3", () => {
   });
   it("insertFragment : outil Sélection, objets insérés sélectionnés, une étape", () => {
     const { engine, doc, page, rect } = c3();
-    const s = fakeCore.blank();
+    const s = realCore.blank();
     const sp = s.pageIds()[0]!;
     const x = s.apply({ type: "AddShape", page: sp, shape: "rect", x0: 0, y0: 0, x1: 10, y1: 10, style: PEN, fill: null }).ids[0]!;
     rect(100);
@@ -1928,7 +2178,7 @@ describe("moteur — C3", () => {
     expect(doc.elementIds(page)).toHaveLength(1);
   });
   it("insertFragment : l'écriture de l'outil quitté (texte ouvert validé) passe avant l'insertion, Annuler retire l'insertion", () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     let armed = false;
     const tools: ToolFactories = {
       pen: (ctx) => ({
@@ -1944,7 +2194,7 @@ describe("moteur — C3", () => {
     };
     const engine = createEngine({ doc, renderer: new FakeRenderer(), frames: new Frames(), tools });
     const page = engine.state().page;
-    const s = fakeCore.blank();
+    const s = realCore.blank();
     const sp = s.pageIds()[0]!;
     const x = s.apply({ type: "AddShape", page: sp, shape: "rect", x0: 0, y0: 0, x1: 10, y1: 10, style: PEN, fill: null }).ids[0]!;
     engine.setTool("pen");
@@ -1958,7 +2208,7 @@ describe("moteur — C3", () => {
   it("insertFragment refusé : null, erreur dans l'état, outil inchangé", () => {
     const { engine } = c3();
     engine.setTool("pen");
-    const s = fakeCore.blank();
+    const s = realCore.blank();
     const sp = s.pageIds()[0]!;
     const x = s.apply({ type: "AddShape", page: sp, shape: "rect", x0: 0, y0: 0, x1: 10, y1: 10, style: PEN, fill: null }).ids[0]!;
     expect(engine.insertFragment(s.extract(sp, [x]), Number.NaN, 0)).toBeNull();
@@ -1966,7 +2216,7 @@ describe("moteur — C3", () => {
   });
   it("insertPages : après la page montrée, la première insérée est montrée ; Annuler les retire", () => {
     const { engine, doc, page } = c3();
-    const s = fakeCore.blank();
+    const s = realCore.blank();
     s.apply({ type: "AddPage", after: s.pageIds()[0]! });
     const c = engine.insertPages(s);
     expect(c?.pages).toHaveLength(2);
@@ -1980,7 +2230,7 @@ describe("moteur — C3", () => {
 
 describe("moteur — fond de page (C12)", () => {
   it("drawScene reçoit le fond lu dans doc.page(id), page par page ; page sans fond : null (PF14, PF29)", () => {
-    const doc = fakeCore.fromPdfPages({ id: "ab".repeat(32), name: "a.pdf", mime: "application/pdf", size: 3 }, [{ w: 612, h: 792 }, { w: 612, h: 792 }]);
+    const doc = realCore.fromPdfPages({ id: "ab".repeat(32), name: "a.pdf", mime: "application/pdf", size: 3 }, [{ w: 612, h: 792 }, { w: 612, h: 792 }]);
     const frames = new Frames();
     const renderer = new FakeRenderer();
     const engine = createEngine({ doc, renderer, frames, tools: { pen: (ctx) => fakeTool("pen", [], ctx), eraser: (ctx) => fakeTool("eraser", [], ctx) } });
@@ -2000,7 +2250,7 @@ describe("moteur — fond de page (C12)", () => {
 describe("moteur — C5 (retouche d'image)", () => {
   const ASSET = { id: "ab".repeat(32), name: "a.png", mime: "image/png", size: 3 };
   function c5() {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const renderer = new FakeRenderer();
     const colorAt = vi.fn((_a: string, _x: number, _y: number): string | null => "#ffffff");
     const tools: ToolFactories = { pen: (ctx) => fakeTool("pen", [], ctx), eraser: (ctx) => fakeTool("eraser", [], ctx), select: (ctx) => createSelectTool(ctx) };
@@ -2055,6 +2305,130 @@ describe("moteur — C5 (retouche d'image)", () => {
     drag([50, 50], [500, 300], 3);
     expect(engine.state().selection).toHaveLength(2);
     expect(engine.state().selectionImage).toBeNull();
+  });
+  describe("OK25 zone quadrillée", () => {
+    function zoneEngine() {
+      const doc = realCore.blank();
+      const placed: [string, unknown][] = [];
+      const tools: ToolFactories = { pen: (ctx) => fakeTool("pen", [], ctx), eraser: (ctx) => fakeTool("eraser", [], ctx), select: (ctx) => createSelectTool(ctx), gridZone: (ctx) => createGridZoneTool(ctx) };
+      const engine = createEngine({ doc, renderer: new FakeRenderer(), frames: new Frames(), tools, zones: { place: (t, at) => void placed.push([t, at]) } });
+      return { engine, doc, placed };
+    }
+    it("modèle de séance : « Grands carreaux » d'abord, un id connu change, un inconnu est ignoré", () => {
+      const { engine } = zoneEngine();
+      expect(engine.state().zoneTemplate).toBe("grands-carreaux");
+      engine.setZoneTemplate("pointe");
+      expect(engine.state().zoneTemplate).toBe("pointe");
+      engine.setZoneTemplate("repere");
+      engine.setZoneTemplate("inconnu");
+      expect(engine.state().zoneTemplate).toBe("pointe");
+    });
+    it("Entrée de l'outil : une zone du modèle choisi, au centre de la vue", () => {
+      const { engine, placed } = zoneEngine();
+      engine.setTool("grid-zone");
+      engine.setZoneTemplate("seyes");
+      expect(engine.key(key("Enter"))).toBe(true);
+      expect(placed).toHaveLength(1);
+      expect(placed[0]![0]).toBe("seyes");
+    });
+    it("zone choisie seule : ni « Image » ni « Reconnaître le texte » (selectionImage nul)", () => {
+      const { engine, doc } = zoneEngine();
+      const page = engine.state().page;
+      const id = doc.apply({ type: "AddImage", page, asset: ASSET, w: 200, h: 150, matrix: [1, 0, 0, 1, 100, 100] }).ids[0] ?? "";
+      doc.apply({ type: "SetZoneGrid", id, grid: { visible: true, snap: true, above: false, levels: [{ kind: "dots", spacingX: 20, spacingY: 20, originX: 0, originY: 0, color: "#94a3b8", line: "solid", lineWidth: 1, snap: true, visible: true }] } });
+      engine.select([id]);
+      expect(engine.state().selectionImage).toBeNull();
+    });
+  });
+  describe("OI69 élément web", () => {
+    const content = { v: 1, type: "page", url: "https://exemple.fr/", title: "" } as const;
+    type CodeContent = { v: 1; type: "code"; html: string; css: string; js: string; settings: [] };
+    function webEngine(entry: { content: typeof content | CodeContent; trusted: boolean; activity?: ActivityRef } | null | undefined, play?: (id: string) => boolean) {
+      const doc = realCore.blank();
+      let known = entry;
+      const listeners = new Set<() => void>();
+      const web = {
+        peek: vi.fn(() => known),
+        load: vi.fn(async () => {
+          known = entry === undefined ? null : entry;
+          for (const fn of listeners) fn();
+          return known;
+        }),
+        onChange: (fn: () => void) => {
+          listeners.add(fn);
+          return () => void listeners.delete(fn);
+        },
+      };
+      const tools: ToolFactories = { pen: (ctx) => fakeTool("pen", [], ctx), eraser: (ctx) => fakeTool("eraser", [], ctx), select: (ctx) => createSelectTool(ctx) };
+      const engine = createEngine({ doc, renderer: new FakeRenderer(), frames: new Frames(), tools, web, ...(play === undefined ? {} : { play }) });
+      const page = engine.state().page;
+      const id = doc.apply({ type: "AddImage", page, asset: ASSET, w: 200, h: 150, matrix: [1, 0, 0, 1, 100, 100] }).ids[0] ?? "";
+      engine.select([id]);
+      return { engine, doc, id, web, page, fire: () => { for (const fn of listeners) fn(); } };
+    }
+    it("selectionWeb rempli et selectionImage nul sur une image web", () => {
+      const { engine, id } = webEngine({ content, trusted: true });
+      expect(engine.state().selectionWeb).toEqual({ id, type: "page", trusted: true });
+      expect(engine.state().selectionImage).toBeNull();
+    });
+    it("image ordinaire inchangée : selectionImage rempli, selectionWeb nul", () => {
+      const { engine, id } = webEngine(null);
+      expect(engine.state().selectionWeb).toBeNull();
+      expect(engine.state().selectionImage).toBe(id);
+    });
+    it("octets pas encore lus : load demandé, puis un nouvel état quand l'index prévient", () => {
+      const { engine, web, fire } = webEngine(undefined);
+      expect(web.load).toHaveBeenCalledWith(ASSET.id, ASSET.name);
+      const seen: unknown[] = [];
+      engine.onState((st) => seen.push(st.selectionWeb));
+      fire();
+      expect(seen).toHaveLength(1);
+    });
+    const blocActivite: CodeContent = { v: 1, type: "code", html: "", css: "", js: "", settings: [] };
+    const refConnue = { etat: "connue", modele: "quiz", version: 1, titre: "Quiz", code: true } as unknown as ActivityRef;
+    const refInconnue: ActivityRef = { etat: "inconnue", modele: "futur", version: 1 };
+    it("Entrée sur une activité seule choisie : play", () => {
+      const play = vi.fn(() => true);
+      const { engine, id } = webEngine({ content: blocActivite, trusted: true, activity: refConnue }, play);
+      expect(engine.key(key("Enter"))).toBe(true);
+      expect(play).toHaveBeenCalledWith(id);
+    });
+    it("Entrée : play rend faux → comportement d'avant", () => {
+      const play = vi.fn(() => false);
+      const { engine } = webEngine({ content: blocActivite, trusted: true, activity: refConnue }, play);
+      expect(engine.key(key("Enter"))).toBe(false);
+      expect(play).toHaveBeenCalledTimes(1);
+    });
+    it("Entrée sur un bloc de code ordinaire : play jamais appelé", () => {
+      const play = vi.fn(() => true);
+      const { engine } = webEngine({ content: blocActivite, trusted: true }, play);
+      engine.key(key("Enter"));
+      expect(play).not.toHaveBeenCalled();
+    });
+    it("selectionWeb d'une activité : type activite", () => {
+      const { engine, id } = webEngine({ content: blocActivite, trusted: true, activity: refConnue });
+      expect(engine.state().selectionWeb).toEqual({ id, type: "activite", trusted: true, modele: "quiz" });
+      expect(engine.state().selectionImage).toBeNull();
+    });
+    it("activité inconnue : trusted faux", () => {
+      const { engine, id } = webEngine({ content: blocActivite, trusted: false, activity: refInconnue });
+      expect(engine.state().selectionWeb).toEqual({ id, type: "activite", trusted: false, modele: "futur" });
+    });
+    it("sans index : aucune image n'est reconnue", () => {
+      const { engine, id } = c5();
+      expect(engine.state().selectionWeb ?? null).toBeNull();
+      expect(engine.state().selectionImage).toBe(id);
+    });
+    it("runAll : une commande peut dépendre de l'id créé juste avant, une seule étape d'annulation", () => {
+      const { engine, doc, page } = webEngine(null);
+      const before = doc.elementIds(page).length;
+      engine.runAll([{ type: "AddImage", page, asset: ASSET, w: 10, h: 10, matrix: [1, 0, 0, 1, 0, 0] }, (created) => ({ type: "SetStyle", ids: created, patch: { link: "https://exemple.fr/" } })]);
+      const ids = doc.elementIds(page);
+      expect(ids).toHaveLength(before + 1);
+      expect(doc.element(ids.at(-1) ?? "")?.look?.link).toBe("https://exemple.fr/");
+      engine.undo();
+      expect(doc.elementIds(page)).toHaveLength(before);
+    });
   });
   it("C5 editImage : null pour un id qui n'est pas une image de la page", () => {
     const { engine, rect } = c5();
@@ -2118,7 +2492,7 @@ describe("moteur — C5 (retouche d'image)", () => {
   });
   it("C5 fermer la séance : l'emplacement d'aperçu de l'image est jeté dans le cache (m4)", () => {
     const dropPreview = vi.fn();
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const tools: ToolFactories = { pen: (ctx) => fakeTool("pen", [], ctx), eraser: (ctx) => fakeTool("eraser", [], ctx), select: (ctx) => createSelectTool(ctx) };
     const engine = createEngine({ doc, renderer: new FakeRenderer(), frames: new Frames(), tools, images: { colorAt: () => null, dropPreview } });
     const id = doc.apply({ type: "AddImage", page: engine.state().page, asset: ASSET, w: 200, h: 150, matrix: [1, 0, 0, 1, 100, 100] }).ids[0] ?? "";
@@ -2261,7 +2635,7 @@ describe("moteur — C5 (retouche d'image)", () => {
 
 describe("moteur : séance d'orbite (C15, X23)", () => {
   function c15() {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const renderer = new FakeRenderer();
     const log: string[] = [];
     const tools: ToolFactories = { pen: (ctx) => fakeTool("pen", log, ctx), eraser: (ctx) => fakeTool("eraser", log, ctx), select: (ctx) => createSelectTool(ctx) };
@@ -2402,7 +2776,7 @@ describe("moteur : séance d'orbite (C15, X23)", () => {
 
 describe("moteur — style courant, Dupliquer, Supprimer (OG11 T9)", () => {
   function styleSetup(deps: Partial<Pick<EngineDeps, "itemStyle" | "penStyle" | "openLink">> = {}) {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const frames = new Frames();
     const renderer = new FakeRenderer();
     let select: ReturnType<typeof createSelectTool> | null = null;
@@ -2470,7 +2844,7 @@ describe("moteur — style courant, Dupliquer, Supprimer (OG11 T9)", () => {
       above: false,
       levels: [{ kind: "squares", spacingX: 40, spacingY: 40, originX: 0, originY: 0, color: "#000000", line: "solid", lineWidth: 1, snap: false, visible: true }],
     });
-    const transformOf = (doc: ReturnType<typeof fakeCore.blank>, id: string): readonly number[] =>
+    const transformOf = (doc: ReturnType<typeof realCore.blank>, id: string): readonly number[] =>
       (doc.element(id) as { transform?: readonly number[] } | null)?.transform ?? [];
     const near = (a: number, b: number): void => expect(Math.abs(a - b)).toBeLessThan(1e-6);
 
@@ -2725,7 +3099,7 @@ describe("moteur — style courant, Dupliquer, Supprimer (OG11 T9)", () => {
     const page = engine.state().page;
     const a = doc.apply({ type: "AddShape", page, shape: "arrow", x0: 10, y0: 10, x1: 90, y1: 60, style: PEN, fill: null }).ids[0] ?? "";
     sel().setSelection([r, a]);
-    // Le faux cœur n'écrit `roundness`/`elbowed` sur une flèche qu'avec T5 : on lit les commandes envoyées.
+    // On lit les commandes envoyées pour `roundness`/`elbowed` sur une flèche.
     const sent: Command[] = [];
     const apply = doc.apply.bind(doc);
     vi.spyOn(doc, "apply").mockImplementation((c) => { sent.push(c); return apply(c); });
@@ -2821,6 +3195,398 @@ describe("moteur — style courant, Dupliquer, Supprimer (OG11 T9)", () => {
     engine.undo();
     expect(doc.element(copy)).toBeNull();
     expect(engine.state().elementCount).toBe(1);
+  });
+
+  describe("OH47 rotation autour du centre et angles (DA-3, #19, #25 à #27)", () => {
+    type M6 = readonly number[];
+    const transformOf = (doc: ReturnType<typeof realCore.blank>, id: string): readonly number[] =>
+      (doc.element(id) as { transform?: readonly number[] } | null)?.transform ?? [];
+    const near = (a: number, b: number): void => expect(Math.abs(a - b)).toBeLessThan(1e-6);
+    const at = (m: M6, x: number, y: number): [number, number] => [(m[0] ?? 1) * x + (m[2] ?? 0) * y + (m[4] ?? 0), (m[1] ?? 0) * x + (m[3] ?? 1) * y + (m[5] ?? 0)];
+    const corners = (b: Bounds): Array<[number, number]> => [[b.x0, b.y0], [b.x1, b.y0], [b.x1, b.y1], [b.x0, b.y1]];
+    const turnedBox = (b: Bounds, m: M6): Bounds => {
+      const p = corners(b).map(([x, y]) => at(m, x, y));
+      return { x0: Math.min(...p.map((q) => q[0])), y0: Math.min(...p.map((q) => q[1])), x1: Math.max(...p.map((q) => q[0])), y1: Math.max(...p.map((q) => q[1])) };
+    };
+    const nearBox = (got: Bounds | null, want: Bounds): void => {
+      expect(got).not.toBeNull();
+      near(got!.x0, want.x0); near(got!.y0, want.y0); near(got!.x1, want.x1); near(got!.y1, want.y1);
+    };
+    const shifted = (b: Bounds, dx: number, dy: number): Bounds => ({ x0: b.x0 + dx, y0: b.y0 + dy, x1: b.x1 + dx, y1: b.y1 + dy });
+    const mid = (b: Bounds): [number, number] => [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2];
+    /** Commandes envoyées au cœur (l'écriture n'est pas changée). */
+    const spyCommands = (doc: ReturnType<typeof realCore.blank>): Command[] => {
+      const sent: Command[] = [];
+      const apply = doc.apply.bind(doc);
+      vi.spyOn(doc, "apply").mockImplementation((c) => { sent.push(c); return apply(c); });
+      return sent;
+    };
+    const IMAGE = { id: "ab".repeat(32), name: "a.png", mime: "image/png", size: 3 };
+    const VIDEO = { id: "cd".repeat(32), name: "a.mp4", mime: "video/mp4", size: 3 };
+    /** Tableau 100..500 × 200..400 (centre (300, 300)) et un rectangle logé dans sa première case (140..190 × 260..310). */
+    const tableWithGuest = (doc: ReturnType<typeof realCore.blank>, page: string): { table: string; rect: string } => {
+      const table = doc.apply({ type: "AddTable", page, x: 100, y: 200, cols: 2, rows: 1, colWidth: 200, rowHeight: 200, color: "#000000", size: 36 }).ids[0] ?? "";
+      const rect = doc.apply({ type: "AddShape", page, shape: "rect", x0: 0, y0: 0, x1: 50, y1: 50, style: PEN, fill: null }).ids[0] ?? "";
+      const tv = doc.element(table);
+      if (tv?.kind !== "table") throw new Error("tableau absent");
+      doc.apply({ type: "PlaceInCell", ids: [rect], matrix: [1, 0, 0, 1, 140, 260], cell: [table, tv.table.rows[0]!.id, tv.table.cols[0]!.id], sizes: [] });
+      expect(doc.element(rect)?.cell?.[0]).toBe(table);
+      return { table, rect };
+    };
+
+    it("OH47 rotateAbout : rectangle de 90° autour de (400, 150), une étape (undo rend la place)", () => {
+      const { doc, engine, page, addRect, sel, toolCtx } = styleSetup();
+      const a = addRect();
+      sel().setSelection([a]);
+      const before = doc.bounds([a])!;
+      expect(toolCtx().rotateAbout?.([a], 90, [400, 150], false)).toBe(true);
+      expect(doc.elementIds(page)).toEqual([a]);
+      // Autour du centre (400, 150), pas autour de la boîte (la `Rotate` du cœur laisserait le carré à sa place).
+      nearBox(doc.bounds([a]), turnedBox(before, rotationMatrix(400, 150, 90)));
+      engine.undo();
+      expect(doc.bounds([a])).toEqual(before);
+    });
+
+    it("OH47 rotateAbout : garder : une copie tournée, l'original en place, copie choisie, une étape", () => {
+      const { doc, engine, page, addRect, sel, toolCtx } = styleSetup();
+      const a = addRect();
+      sel().setSelection([a]);
+      const before = doc.bounds([a])!;
+      expect(toolCtx().rotateAbout?.([a], 90, [400, 150], true)).toBe(true);
+      const ids = doc.elementIds(page);
+      expect(ids).toHaveLength(2);
+      const copy = ids.find((id) => id !== a) ?? "";
+      expect(engine.state().selection).toEqual([copy]);
+      nearBox(doc.bounds([copy]), turnedBox(before, rotationMatrix(400, 150, 90)));
+      expect(doc.bounds([a])).toEqual(before);
+      engine.undo();
+      expect(doc.elementIds(page)).toEqual([a]);
+    });
+
+    it("OH47 rotateAbout : image (matrice) et média (place) : le média glisse sans tourner, l'image tourne, un seul lot", () => {
+      const { doc, engine, page, sel, toolCtx } = styleSetup();
+      const img = doc.apply({ type: "AddImage", page, asset: IMAGE, w: 200, h: 150, matrix: [1, 0, 0, 1, 100, 100] }).ids[0] ?? "";
+      const media = doc.apply({ type: "AddMedia", page, asset: VIDEO, linked: null, mediaType: "video", w: 160, h: 90, duration: 1, poster: null, matrix: [1, 0, 0, 1, 400, 300] }).ids[0] ?? "";
+      sel().setSelection([img, media]);
+      const ib = doc.bounds([img])!;
+      const mb = doc.bounds([media])!;
+      const m = rotationMatrix(400, 150, 90);
+      expect(toolCtx().rotateAbout?.([img, media], 90, [400, 150], false)).toBe(true);
+      // Image : la matrice pleine (elle tourne).
+      expect(transformOf(doc, img)[1]).toBeCloseTo(1, 9);
+      nearBox(doc.bounds([img]), turnedBox(ib, m));
+      // Média : sa place seule suit (il ne tourne pas), son centre va au centre tourné.
+      expect(transformOf(doc, media)[0]).toBe(1);
+      expect(transformOf(doc, media)[1]).toBe(0);
+      const [cx, cy] = at(m, ...mid(mb));
+      const ma = doc.bounds([media])!;
+      near(mid(ma)[0], cx); near(mid(ma)[1], cy);
+      engine.undo();
+      expect(doc.bounds([img])).toEqual(ib);
+      expect(doc.bounds([media])).toEqual(mb);
+    });
+
+    it("OH47 rotateAbout : deux rectangles reliés par une flèche liée : liaisons gardées, flèche tournée une seule fois (T21)", () => {
+      const { doc, engine, page, toolCtx } = styleSetup();
+      const ink = { color: "#000000", width: 2 };
+      const rect = (x0: number, x1: number): string => doc.apply({ type: "AddShape", page, shape: "rect", x0, y0: 0, x1, y1: 40, style: ink, fill: null }).ids[0] ?? "";
+      const a = rect(0, 40);
+      const b = rect(100, 140);
+      const arrow = doc.apply({ type: "AddShape", page, shape: "arrow", x0: 0, y0: 0, x1: 10, y1: 0, style: ink, fill: null }).ids[0] ?? "";
+      doc.apply({ type: "SetLinePoints", id: arrow, points: [40, 20, 100, 20], start: { id: a, fx: 1, fy: 0.5 }, end: { id: b, fx: 0, fy: 0.5 } });
+      const ab = doc.bounds([arrow])!;
+      const bb = doc.bounds([b])!;
+      const m = rotationMatrix(200, 200, 90);
+      expect(toolCtx().rotateAbout?.([a, b, arrow], 90, [200, 200], false)).toBe(true);
+      const v = doc.element(arrow);
+      if (v?.kind !== "shape") throw new Error("flèche attendue");
+      // Une `Transform` par membre délierait la flèche (Transform de la flèche seule) ou la tournerait deux fois.
+      expect(v.shape.start?.id).toBe(a);
+      expect(v.shape.end?.id).toBe(b);
+      const [cx, cy] = at(m, ...mid(ab));
+      near(mid(doc.bounds([arrow])!)[0], cx); near(mid(doc.bounds([arrow])!)[1], cy);
+      nearBox(doc.bounds([b]), turnedBox(bb, m));
+      engine.undo();
+      expect(doc.bounds([arrow])).toEqual(ab);
+    });
+
+    /** C1 : rectangle R, texte T (membre « place »), flèche liée aux deux. La `Transform` matrice [R, flèche] délie le bout
+     *  vers T (rupture : cible absente de la commande, linear.rs) ; mettre les `Transform` « place » avant n'y change rien. */
+    const boundToText = (s: ReturnType<typeof styleSetup>) => {
+      const { doc, page } = s;
+      const ink = { color: "#000000", width: 2 };
+      const r = doc.apply({ type: "AddShape", page, shape: "rect", x0: 0, y0: 0, x1: 40, y1: 40, style: ink, fill: null }).ids[0] ?? "";
+      const t = doc.apply({ type: "SetText", page, id: null, x: 100, y: 0, content: "T", color: "#000000", size: 36, boxWidth: 200, boxHeight: 50 }).ids[0] ?? "";
+      const arrow = doc.apply({ type: "AddShape", page, shape: "arrow", x0: 0, y0: 0, x1: 10, y1: 0, style: ink, fill: null }).ids[0] ?? "";
+      doc.apply({ type: "SetLinePoints", id: arrow, points: [40, 20, 100, 20], start: { id: r, fx: 1, fy: 0.5 }, end: { id: t, fx: 0, fy: 0.5 } });
+      const line = (id: string) => {
+        const v = doc.element(id);
+        if (v?.kind !== "shape") throw new Error("flèche attendue");
+        return v;
+      };
+      return { r, t, arrow, line };
+    };
+
+    it("C1 rotateAbout : flèche liée à un rectangle et à un texte, autour d'un centre : liaisons gardées, le bout suit le texte, une étape", () => {
+      const s = styleSetup();
+      const { doc, engine, toolCtx } = s;
+      const { r, t, arrow, line } = boundToText(s);
+      const endBefore = worldPoints(line(arrow)).at(-1)!;
+      const tb = doc.bounds([t])!;
+      const ab = doc.bounds([arrow])!;
+      expect(toolCtx().rotateAbout?.([r, t, arrow], 90, [200, 200], false)).toBe(true);
+      const v = line(arrow);
+      expect(v.shape.start?.id).toBe(r);
+      expect(v.shape.end?.id).toBe(t);
+      // Le texte glisse sans tourner : le bout lié suit son ancre, du même déplacement que sa boîte.
+      const ta = doc.bounds([t])!;
+      const endAfter = worldPoints(v).at(-1)!;
+      near(endAfter[0], endBefore[0] + mid(ta)[0] - mid(tb)[0]);
+      near(endAfter[1], endBefore[1] + mid(ta)[1] - mid(tb)[1]);
+      engine.undo();
+      expect(doc.bounds([arrow])).toEqual(ab);
+      expect(doc.bounds([t])).toEqual(tb);
+      expect(line(arrow).shape.end?.id).toBe(t);
+    });
+
+    it("C1 rotateAbout garder : la copie de la flèche reste liée aux copies du rectangle et du texte, l'original intact", () => {
+      const s = styleSetup();
+      const { doc, engine, page, toolCtx } = s;
+      const { r, t, arrow, line } = boundToText(s);
+      const endBefore = worldPoints(line(arrow)).at(-1)!;
+      const tb = doc.bounds([t])!;
+      expect(toolCtx().rotateAbout?.([r, t, arrow], 90, [200, 200], true)).toBe(true);
+      const fresh = doc.elementIds(page).filter((id) => ![r, t, arrow].includes(id));
+      expect(fresh).toHaveLength(3);
+      const kindOf = (id: string): string => {
+        const v = doc.element(id);
+        return v?.kind === "shape" ? v.shape.shape : (v?.kind ?? "");
+      };
+      const copyRect = fresh.find((id) => kindOf(id) === "rect") ?? "";
+      const copyText = fresh.find((id) => kindOf(id) === "text") ?? "";
+      const copyArrow = fresh.find((id) => kindOf(id) === "arrow") ?? "";
+      const cv = line(copyArrow);
+      expect(cv.shape.start?.id).toBe(copyRect);
+      expect(cv.shape.end?.id).toBe(copyText);
+      const ct = doc.bounds([copyText])!;
+      const endAfter = worldPoints(cv).at(-1)!;
+      near(endAfter[0], endBefore[0] + mid(ct)[0] - mid(tb)[0]);
+      near(endAfter[1], endBefore[1] + mid(ct)[1] - mid(tb)[1]);
+      expect(line(arrow).shape.end?.id).toBe(t);
+      engine.undo();
+      expect(doc.elementIds(page)).toEqual([r, t, arrow]);
+    });
+
+    it("C1 reflect : copie miroir d'une flèche liée à un rectangle et à un texte : la copie reste liée aux deux copies", () => {
+      const s = styleSetup();
+      const { doc, page, toolCtx } = s;
+      const { r, t, arrow, line } = boundToText(s);
+      expect(toolCtx().reflect?.([r, t, arrow], { dir: "v", x: 400 })).toBe(true);
+      const fresh = doc.elementIds(page).filter((id) => ![r, t, arrow].includes(id));
+      const kindOf = (id: string): string => {
+        const v = doc.element(id);
+        return v?.kind === "shape" ? v.shape.shape : (v?.kind ?? "");
+      };
+      const cv = line(fresh.find((id) => kindOf(id) === "arrow") ?? "");
+      expect(cv.shape.start?.id).toBe(fresh.find((id) => kindOf(id) === "rect"));
+      expect(cv.shape.end?.id).toBe(fresh.find((id) => kindOf(id) === "text"));
+    });
+
+    it("OH47 rotateAbout : tableau choisi avec un rectangle logé dans sa case : rien ne bouge deux fois, le rectangle reste dans sa case", () => {
+      const { doc, engine, page, sel, toolCtx } = styleSetup();
+      const { table, rect } = tableWithGuest(doc, page);
+      sel().setSelection([table, rect]);
+      const tb = doc.bounds([table])!;
+      const rb = doc.bounds([rect])!;
+      // Centre (300, 600) : le centre du tableau (300, 300) va en (600, 600), le tableau glisse de (300, 300) sans tourner.
+      expect(toolCtx().rotateAbout?.([table, rect], 90, [300, 600], false)).toBe(true);
+      nearBox(doc.bounds([table]), shifted(tb, 300, 300));
+      expect(transformOf(doc, table)[0]).toBe(1);
+      // Le rectangle suit son tableau (emport), de la même translation, une seule fois, et reste dans sa case.
+      nearBox(doc.bounds([rect]), shifted(rb, 300, 300));
+      expect(doc.element(rect)?.cell?.[0]).toBe(table);
+      engine.undo();
+      expect(doc.bounds([table])).toEqual(tb);
+      expect(doc.bounds([rect])).toEqual(rb);
+      expect(doc.element(rect)?.cell?.[0]).toBe(table);
+      // Garder : la copie du rectangle est logée dans la copie du tableau, décalée une seule fois ; les originaux restent.
+      const old = new Set(doc.elementIds(page));
+      expect(toolCtx().rotateAbout?.([table, rect], 90, [300, 600], true)).toBe(true);
+      const fresh = doc.elementIds(page).filter((id) => !old.has(id));
+      expect(fresh).toHaveLength(2);
+      const tCopy = fresh.find((id) => doc.element(id)?.kind === "table") ?? "";
+      const rCopy = fresh.find((id) => doc.element(id)?.kind === "shape") ?? "";
+      nearBox(doc.bounds([tCopy]), shifted(tb, 300, 300));
+      nearBox(doc.bounds([rCopy]), shifted(rb, 300, 300));
+      expect(doc.element(rCopy)?.cell?.[0]).toBe(tCopy);
+      expect(doc.bounds([table])).toEqual(tb);
+      expect(doc.bounds([rect])).toEqual(rb);
+      engine.undo();
+      expect(doc.elementIds(page)).toEqual([table, rect]);
+    });
+
+    it("OH47 touches : Alt+T avec centre : 15° autour du centre, une étape ; sans centre : Rotate comme avant", () => {
+      const { doc, engine, page, addRect, sel } = styleSetup();
+      const a = addRect();
+      engine.select([a]);
+      sel().setCenter?.({ page, x: 400, y: 150 });
+      const before = doc.bounds([a])!;
+      const sent = spyCommands(doc);
+      expect(engine.key(key("†", { altKey: true, code: "KeyT" }))).toBe(true);
+      expect(sent).toEqual([{ type: "Transform", ids: [a], matrix: rotationMatrix(400, 150, 15) }]);
+      engine.undo();
+      expect(doc.bounds([a])).toEqual(before);
+      sent.length = 0;
+      expect(engine.key(key("ˇ", { altKey: true, shiftKey: true, code: "KeyT" }))).toBe(true);
+      expect(sent).toEqual([{ type: "Transform", ids: [a], matrix: rotationMatrix(400, 150, -15) }]);
+      engine.undo();
+      expect(doc.bounds([a])).toEqual(before);
+      // Sans centre : la `Rotate` du cœur, comme avant (GC10).
+      sel().setCenter?.(null);
+      sent.length = 0;
+      expect(engine.key(key("†", { altKey: true, code: "KeyT" }))).toBe(true);
+      expect(sent).toEqual([{ type: "Rotate", ids: [a], angle: 15 }]);
+    });
+
+    it("OH47 touches : Maj+R avec centre : 90° autour du centre (pas d'Arrange) ; Alt+Maj+R : −90° ; sans centre : Arrange rotate-cw écrit comme avant", () => {
+      const { doc, engine, page, addRect, sel } = styleSetup();
+      const a = addRect();
+      engine.select([a]);
+      sel().setCenter?.({ page, x: 400, y: 150 });
+      const before = doc.bounds([a])!;
+      const sent = spyCommands(doc);
+      expect(engine.key(key("R", { shiftKey: true, code: "KeyR" }))).toBe(true);
+      expect(sent).toEqual([{ type: "Transform", ids: [a], matrix: rotationMatrix(400, 150, 90) }]);
+      nearBox(doc.bounds([a]), turnedBox(before, rotationMatrix(400, 150, 90)));
+      engine.undo();
+      expect(doc.bounds([a])).toEqual(before);
+      sent.length = 0;
+      expect(engine.key(key("‰", { altKey: true, shiftKey: true, code: "KeyR" }))).toBe(true);
+      expect(sent).toEqual([{ type: "Transform", ids: [a], matrix: rotationMatrix(400, 150, -90) }]);
+      engine.undo();
+      sel().setCenter?.(null);
+      sent.length = 0;
+      expect(engine.key(key("R", { shiftKey: true, code: "KeyR" }))).toBe(true);
+      expect(sent).toEqual([{ type: "Arrange", ids: [a], how: "rotate-cw" }]);
+    });
+
+    it("OH47 touches : garder allumé : Maj+R pose une copie tournée ; Alt+T aussi", () => {
+      const { doc, engine, page, addRect, sel } = styleSetup();
+      const a = addRect();
+      engine.select([a]);
+      sel().setCenter?.({ page, x: 400, y: 150 });
+      expect(engine.state().keepOriginal).toBe(false);
+      engine.setKeepOriginal(true);
+      expect(engine.state().keepOriginal).toBe(true);
+      const before = doc.bounds([a])!;
+      expect(engine.key(key("R", { shiftKey: true, code: "KeyR" }))).toBe(true);
+      const ids = doc.elementIds(page);
+      expect(ids).toHaveLength(2);
+      const copy = ids.find((id) => id !== a) ?? "";
+      expect(engine.state().selection).toEqual([copy]);
+      nearBox(doc.bounds([copy]), turnedBox(before, rotationMatrix(400, 150, 90)));
+      expect(doc.bounds([a])).toEqual(before);
+      engine.undo();
+      expect(doc.elementIds(page)).toEqual([a]);
+      engine.select([a]);
+      expect(engine.key(key("†", { altKey: true, code: "KeyT" }))).toBe(true);
+      const turned = doc.elementIds(page).find((id) => id !== a) ?? "";
+      expect(doc.elementIds(page)).toHaveLength(2);
+      expect(transformOf(doc, turned)[1]).toBeCloseTo(Math.sin(Math.PI / 12), 9);
+      const [cx, cy] = at(rotationMatrix(400, 150, 15), ...mid(before));
+      near(mid(doc.bounds([turned])!)[0], cx); near(mid(doc.bounds([turned])!)[1], cy);
+      expect(doc.bounds([a])).toEqual(before);
+      engine.undo();
+      expect(doc.elementIds(page)).toEqual([a]);
+    });
+
+    it("OH47 touches : bulle demandée après chaque rotation au clavier (showAngle), jamais après Aligner", () => {
+      const { engine, page, addRect, sel } = styleSetup();
+      const a = addRect();
+      const b = addRect();
+      engine.select([a, b]);
+      const shown = vi.fn();
+      sel().showAngle = shown;
+      expect(engine.key(key("†", { altKey: true, code: "KeyT" }))).toBe(true);
+      expect(shown).toHaveBeenCalledTimes(1);
+      expect(engine.key(key("R", { shiftKey: true, code: "KeyR" }))).toBe(true);
+      expect(shown).toHaveBeenCalledTimes(2);
+      sel().setCenter?.({ page, x: 400, y: 150 });
+      expect(engine.key(key("†", { altKey: true, code: "KeyT" }))).toBe(true);
+      expect(shown).toHaveBeenCalledTimes(3);
+      expect(engine.key(key("R", { shiftKey: true, code: "KeyR" }))).toBe(true);
+      expect(shown).toHaveBeenCalledTimes(4);
+      // Aligner à gauche : le document change, la bulle n'est pas demandée.
+      expect(engine.key(key("ArrowLeft", { altKey: true, shiftKey: true }))).toBe(true);
+      expect(shown).toHaveBeenCalledTimes(4);
+    });
+
+    it("OH47 angles : toggleAngles montre puis masque ; ellipse seule : faux ; angleMarks d'un rectangle : quatre 90°", () => {
+      const { doc, engine, page, addRect } = styleSetup();
+      const a = addRect();
+      const e = doc.apply({ type: "AddShape", page, shape: "ellipse", x0: 400, y0: 400, x1: 480, y1: 460, style: PEN, fill: null }).ids[0] ?? "";
+      const version = doc.version();
+      engine.select([a]);
+      expect(engine.state().angleable).toBe(true);
+      expect(engine.state().anglesShown).toBe(false);
+      expect(engine.toggleAngles()).toBe(true);
+      expect(engine.state().anglesShown).toBe(true);
+      const marks = engine.angleMarks();
+      expect(marks.map((m) => Math.round(m.deg))).toEqual([90, 90, 90, 90]);
+      expect(marks.every((m) => m.id === a)).toBe(true);
+      expect(engine.toggleAngles()).toBe(true);
+      expect(engine.state().anglesShown).toBe(false);
+      expect(engine.angleMarks()).toEqual([]);
+      engine.select([e]);
+      expect(engine.state().angleable).toBe(false);
+      expect(engine.toggleAngles()).toBe(false);
+      expect(engine.angleMarks()).toEqual([]);
+      // État de session : aucune écriture, aucune étape d'annulation.
+      expect(doc.version()).toBe(version);
+    });
+
+    it("OH47 angles : élément supprimé puis annulation", () => {
+      const { doc, engine, addRect } = styleSetup();
+      const a = addRect();
+      engine.select([a]);
+      expect(engine.toggleAngles()).toBe(true);
+      expect(engine.angleMarks()).toHaveLength(4);
+      expect(engine.deleteSelection()).toBe(true);
+      expect(engine.angleMarks()).toEqual([]);
+      expect(engine.state().anglesShown).toBe(false);
+      engine.undo();
+      // L'élément revient sans ses angles : l'identifiant est sorti de l'ensemble au `prune`.
+      expect(doc.element(a)).not.toBeNull();
+      expect(engine.angleMarks()).toEqual([]);
+      engine.select([a]);
+      expect(engine.state().anglesShown).toBe(false);
+    });
+
+    it("OH47 centre : centerMode bascule le mode ; removeCenter retire ; état publié (centerPosed, center, centering)", () => {
+      const { engine, addRect } = styleSetup();
+      const a = addRect();
+      expect(engine.state().centerPosed).toBe(false);
+      expect(engine.state().center ?? null).toBeNull();
+      expect(engine.state().centering).toBe(false);
+      engine.select([a]);
+      expect(engine.centerMode()).toBe(true);
+      expect(engine.state().centering).toBe(true);
+      expect(engine.state().centerPosed).toBe(true);
+      expect(engine.state().center).not.toBeNull();
+      // Entrée ferme le mode, le centre reste.
+      expect(engine.key(key("Enter", { code: "Enter" }))).toBe(true);
+      expect(engine.state().centering).toBe(false);
+      expect(engine.state().centerPosed).toBe(true);
+      // Bascule : rouvre puis referme.
+      expect(engine.centerMode()).toBe(true);
+      expect(engine.state().centering).toBe(true);
+      expect(engine.centerMode()).toBe(true);
+      expect(engine.state().centering).toBe(false);
+      expect(engine.removeCenter()).toBe(true);
+      expect(engine.state().centerPosed).toBe(false);
+      expect(engine.state().center ?? null).toBeNull();
+      expect(engine.removeCenter()).toBe(false);
+    });
   });
 
   describe("OG73 aimant (D19, D20)", () => {
@@ -3264,7 +4030,7 @@ describe("moteur — style courant, Dupliquer, Supprimer (OG11 T9)", () => {
 
 describe("moteur — ordre des objets (lot 2)", () => {
   function stack() {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const tools: ToolFactories = {
       pen: (ctx) => fakeTool("pen", [], ctx),
       eraser: (ctx) => fakeTool("eraser", [], ctx),
@@ -3352,7 +4118,7 @@ describe("moteur — ordre des objets (lot 2)", () => {
 
 describe("moteur — style courant du texte et alignement en saisie (T31)", () => {
   function build(editingId: string | null) {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const applied: unknown[] = [];
     const real = doc.apply.bind(doc);
     doc.apply = ((c: never) => { applied.push(c); return real(c); }) as typeof doc.apply;
@@ -3545,7 +4311,7 @@ describe("moteur — OG12 T11 : Modifier les points, objet relié, Ctrl, doigt t
     expect(doc.element(id)!.transform[1]).toBeCloseTo(-Math.sin(Math.PI / 12), 9);
   });
   function og12() {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const frames = new Frames();
     const renderer = new FakeRenderer();
     let select: ReturnType<typeof createSelectTool> | null = null;
@@ -4055,7 +4821,7 @@ describe("moteur — OG12 T11 : Modifier les points, objet relié, Ctrl, doigt t
 
 describe("moteur — OG90 : édition d'un texte depuis l'outil Sélection", () => {
   function og90() {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const frames = new Frames();
     const renderer = new FakeRenderer();
     const opened: TextEditSession[] = [];
@@ -4197,7 +4963,7 @@ describe("OH12 : ce qui s'efface seul", () => {
   function laserEngine() {
     const frames = new Frames();
     const renderer = new FakeRenderer();
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const engine = createEngine({ doc, renderer, frames, tools: { pen: (ctx) => fakeTool("pen", [], ctx), eraser: (ctx) => createEraserTool(ctx), laser: (ctx) => createLaserTool(ctx) } });
     engine.resize(1280, 720, 1);
     frames.tick();
@@ -4246,7 +5012,7 @@ describe("OH12 : ce qui s'efface seul", () => {
   function penEngine(inkFade: InkFade, ephemeralInk?: boolean) {
     const frames = new Frames();
     const renderer = new FakeRenderer();
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const engine = createEngine({
       doc,
       renderer,
@@ -4347,7 +5113,7 @@ describe("OH12 : ce qui s'efface seul", () => {
 
 describe("OG71 : moteur et Tracé sur grille", () => {
   function traceSetup() {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const page = doc.pageIds()[0]!;
     const log: string[] = [];
     const flags = { drafting: false, cursor: false };
@@ -4655,13 +5421,135 @@ describe("moteur — OH45 (DA-2) : étapes hors document", () => {
   });
 });
 
+describe("moteur — OH13 (DA-2, #17) : rideau hors annulation, garde d'écriture", () => {
+  const TOP = { top: 400, bottom: null, left: null, right: null };
+  type Setup = ReturnType<typeof setup>;
+  const stroke = (engine: Setup["engine"], id = 1): void => {
+    engine.sink.begin(id, "pen", [sample]);
+    engine.sink.extend(id, [sample], []);
+    engine.sink.close(id, "end");
+  };
+  const curtainOf = (engine: Setup["engine"], doc: Setup["doc"]) => doc.page(engine.state().page)?.curtain ?? null;
+  const strokeCmd = (page: string, x: number): Command => ({
+    type: "CommitStroke",
+    page,
+    points: new Float32Array([x, 10, 0.5, x + 10, 20, 0.5]),
+    style: PEN,
+  });
+  it("OH13 trait, rideau, Ctrl+Z : le trait part, le rideau reste ; Ctrl+Y rend le trait", () => {
+    const { engine, doc } = setup();
+    stroke(engine);
+    expect(engine.writeCover({ type: "SetCurtain", page: engine.state().page, curtain: TOP })).toBe(true);
+    engine.undo();
+    expect(engine.state().elementCount).toBe(0);
+    expect(curtainOf(engine, doc)).toEqual(TOP);
+    expect(engine.state().canUndo).toBe(false);
+    engine.redo();
+    expect(engine.state().elementCount).toBe(1);
+    expect(curtainOf(engine, doc)).toEqual(TOP);
+  });
+  it("OH13 deux traits, rideau entre eux : deux Ctrl+Z défont les deux traits, pas un de plus", () => {
+    const { engine } = setup();
+    stroke(engine);
+    engine.writeCover({ type: "SetCurtain", page: engine.state().page, curtain: TOP });
+    stroke(engine, 2);
+    engine.undo();
+    engine.undo();
+    expect(engine.state()).toMatchObject({ elementCount: 0, canUndo: false });
+  });
+  // Discrimine : sous `run`, le rideau pousse un lot de largeur 1 au-dessus du lot de 3 ; sans ré-ancrage,
+  // `lotWidthFor` jette les piles. Dans les deux cas, Ctrl+Z ne défait qu'un trait sur trois.
+  it("OH13 lot de trois traits, rideau, Ctrl+Z : les trois partent d'un geste ; Ctrl+Y les rend d'un geste", () => {
+    const { engine } = setup();
+    const page = engine.state().page;
+    engine.runAll([0, 100, 200].map((x) => strokeCmd(page, x)));
+    expect(engine.state().elementCount).toBe(3);
+    expect(engine.writeCover({ type: "SetCurtain", page, curtain: TOP })).toBe(true);
+    engine.undo();
+    expect(engine.state().elementCount).toBe(0);
+    engine.redo();
+    expect(engine.state().elementCount).toBe(3);
+  });
+  // Discrimine : la pile à refaire aussi est ré-ancrée (sous `run`, `trackSteps` la vide ; ré-ancrer la seule pile
+  // d'annulation la laisse à la version d'avant).
+  it("OH13 lot de trois traits, Ctrl+Z, rideau, Ctrl+Y : les trois reviennent d'un geste", () => {
+    const { engine } = setup();
+    const page = engine.state().page;
+    engine.runAll([0, 100, 200].map((x) => strokeCmd(page, x)));
+    engine.undo();
+    expect(engine.state().elementCount).toBe(0);
+    expect(engine.writeCover({ type: "SetSpotlight", page, spotlight: null })).toBe(true);
+    expect(engine.writeCover({ type: "SetCurtain", page, curtain: TOP })).toBe(true);
+    engine.redo();
+    expect(engine.state().elementCount).toBe(3);
+  });
+  // Discrimine : sous `run`, le lot du rideau couvre l'étape d'instrument ; sans ré-ancrage, `sideOnTop` ne la voit plus.
+  it("OH13 étape d'instrument, rideau, Ctrl+Z : l'étape d'instrument est défaite", () => {
+    const { engine } = setup();
+    const log: string[] = [];
+    const page = engine.state().page;
+    engine.pushSideStep({ page, undo: () => void log.push("move.undo"), redo: () => void log.push("move.redo") });
+    engine.writeCover({ type: "SetCurtain", page, curtain: TOP });
+    expect(engine.state().canUndo).toBe(true);
+    engine.undo();
+    expect(log).toEqual(["move.undo"]);
+    engine.redo();
+    expect(log).toEqual(["move.undo", "move.redo"]);
+  });
+  it("OH13 écrire le rideau monte la version (onglet modifié), canUndo inchangé (#7)", () => {
+    const { engine } = setup();
+    const v = engine.state().version;
+    engine.writeCover({ type: "SetCurtain", page: engine.state().page, curtain: TOP });
+    expect(engine.state().version).toBeGreaterThan(v);
+    expect(engine.state().canUndo).toBe(false);
+  });
+  it("OH13 refus du cœur : faux, message dans l'état, rien d'écrit", () => {
+    const { engine, doc } = setup();
+    const v = engine.state().version;
+    expect(engine.writeCover({ type: "SetCurtain", page: engine.state().page, curtain: { ...TOP, top: Number.NaN } })).toBe(false);
+    expect(engine.state().error).toBe(BAD_COVER_MESSAGE);
+    expect(engine.state().version).toBe(v);
+    expect(curtainOf(engine, doc)).toBeNull();
+  });
+  it("OH13 garde : stylo refusé sur la zone couverte (appui, prolongement, relâché), laser passe sans la consulter (#17, #18)", () => {
+    const { engine, log } = setup();
+    const guard = vi.fn((_x: number, _y: number) => true);
+    engine.setCoverGuard(guard);
+    stroke(engine);
+    expect(guard).toHaveBeenCalledWith(sample.x, sample.y);
+    expect(engine.state().elementCount).toBe(0);
+    expect(log.filter((l) => l.startsWith("pen."))).toEqual([]);
+    guard.mockClear();
+    engine.sink.begin(2, "laser", [sample]);
+    engine.sink.extend(2, [sample], []);
+    engine.sink.close(2, "end");
+    expect(guard).not.toHaveBeenCalled();
+    engine.setCoverGuard(null);
+    stroke(engine, 3);
+    expect(engine.state().elementCount).toBe(1);
+  });
+  it("OH13 garde : zone découverte (garde fausse), le trait s'écrit", () => {
+    const { engine } = setup();
+    engine.setCoverGuard(() => false);
+    stroke(engine);
+    expect(engine.state().elementCount).toBe(1);
+  });
+  // Verrou : la garde ne capte aucun appui ; la molette agit sur la zone couverte (#17).
+  it("OH13 garde : la molette défile et zoome sur la zone couverte", () => {
+    const { engine } = setup();
+    engine.setCoverGuard(() => true);
+    engine.wheel({ x: 0, y: 0, deltaX: 10, deltaY: 100, ctrlKey: false });
+    expect(engine.camera()).toEqual({ zoom: 1, tx: -10, ty: -100 });
+  });
+});
+
 describe("moteur — OH45 (DA-3, DA-4) : trait guidé et tracé dédié", () => {
   const at = (x: number, y: number): InputSample => ({ x, y, pressure: 0.5, tiltX: 0, tiltY: 0, t: 0 });
   type Stroke = Extract<Command, { type: "CommitStroke" }>;
   function realPen(inkFade: InkFade = "off", ephemeralInk?: boolean) {
     const frames = new Frames();
     const renderer = new FakeRenderer();
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const engine = createEngine({
       doc,
       renderer,
@@ -4777,7 +5665,7 @@ describe("moteur — OH45 (DA-3, DA-4) : trait guidé et tracé dédié", () => 
 
 describe("moteur — OG91 : espace entre les lignes et les paragraphes depuis le panneau", () => {
   function og91() {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const frames = new Frames();
     const renderer = new FakeRenderer();
     const restyled: [TextSpacing, TextAlign][] = [];
@@ -4851,7 +5739,7 @@ describe("moteur — OG91 : espace entre les lignes et les paragraphes depuis le
 describe("OG73 Pot : clavier", () => {
   const lvl = { kind: "squares", spacingX: 40, spacingY: 40, originX: 0, originY: 0, color: "#cccccc", line: "solid", lineWidth: 1, snap: true, visible: true };
   function potEngine(withFill: boolean) {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const tools: ToolFactories = {
       pen: (ctx) => fakeTool("pen", [], ctx),
       eraser: (ctx) => createEraserTool(ctx),
@@ -4884,7 +5772,7 @@ describe("OG73 Pot : clavier", () => {
 describe("OG73 Point : clavier", () => {
   const lvl = { kind: "squares", spacingX: 40, spacingY: 40, originX: 0, originY: 0, color: "#cccccc", line: "solid", lineWidth: 1, snap: true, visible: true };
   function pointEngine(withPoint: boolean) {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const tools: ToolFactories = {
       pen: (ctx) => fakeTool("pen", [], ctx),
       eraser: (ctx) => createEraserTool(ctx),
@@ -4909,7 +5797,7 @@ describe("OG73 Point : clavier", () => {
     expect(doc.elementIdsOfKind(page, "shape")).toHaveLength(0);
   });
   it("OH71 Point : la poignée d'origine n'est peinte qu'avec l'outil Point", () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const renderer = new FakeRenderer();
     const frames = new Frames();
     const tools: ToolFactories = { pen: (ctx) => fakeTool("pen", [], ctx), eraser: (ctx) => createEraserTool(ctx), point: (ctx, style) => createPointTool(ctx, style) };
@@ -4931,10 +5819,908 @@ describe("OG73 Point : clavier", () => {
   });
 });
 
+describe("OH47 polygone et élastique (moteur)", () => {
+  function polygonEngine() {
+    const seen: { ctx?: Parameters<NonNullable<ToolFactories["polygon"]>>[0]; style?: () => ItemStyle; opts?: () => PolygonOpts; traceStyle?: () => ItemStyle } = {};
+    const keys: KeyLike[] = [];
+    const doc = realCore.blank();
+    const frames = new Frames();
+    const tools: ToolFactories = {
+      pen: (ctx) => fakeTool("pen", [], ctx),
+      eraser: (ctx) => createEraserTool(ctx),
+      polygon: (ctx, style, opts) => {
+        seen.ctx = ctx;
+        seen.style = style;
+        seen.opts = opts;
+        const t: PolygonTool = { begin() {}, extend() {}, frame() {}, close() {}, live: () => ({ strokes: [], erasers: [], hidden: new Set<string>() }), active: () => false, key: (e) => (keys.push(e), e.key === "Enter") };
+        return t;
+      },
+      trace: (ctx, style) => {
+        seen.traceStyle = style;
+        return { ...(fakeTool("pen", [], ctx) as object), key: () => false, drafting: () => false, removeLast: () => false, finish() {}, showCursor() {} } as never;
+      },
+    };
+    const engine = createEngine({ doc, renderer: new FakeRenderer(), frames, tools });
+    return { engine, seen, keys };
+  }
+  it("OH47 moteur : F choisit le Polygone ; + et − changent le nombre de côtés (3 à 12) ; Ctrl+= non pris", () => {
+    const { engine, seen } = polygonEngine();
+    expect(engine.key(key("f"))).toBe(true);
+    expect(engine.state().tool).toBe("polygon");
+    engine.key(key("+"));
+    engine.key(key("+"));
+    expect(seen.opts?.().sides).toBe(5);
+    expect(engine.state().polygon?.sides).toBe(5);
+    for (let i = 0; i < 10; i++) engine.key(key("-"));
+    expect(seen.opts?.().sides).toBe(3);
+    expect(engine.key(key("=", { ctrlKey: true }))).toBe(false);
+    expect(engine.state().polygon?.sides).toBe(3);
+  });
+  it("OH47 moteur : setPolygon borne les côtés et publie l'état", () => {
+    const { engine } = polygonEngine();
+    engine.setPolygon({ sides: 40, triangle: "right" });
+    expect(engine.state().polygon).toEqual({ sides: 12, triangle: "right" });
+  });
+  it("OH47 moteur : Entrée avec le Polygone va à l'outil (key), avant le déplacement de la vue", () => {
+    const { engine, keys } = polygonEngine();
+    engine.setTool("polygon");
+    expect(engine.key(key("Enter"))).toBe(true);
+    expect(keys.map((k) => k.key)).toContain("Enter");
+  });
+  it("OH48 moteur : viewWidth = largeur visible en unités de page", () => {
+    const { engine, seen } = polygonEngine();
+    engine.resize(800, 600, 1);
+    engine.view.zoomAt(100, 100, 2);
+    expect(seen.ctx?.viewWidth?.()).toBeCloseTo(800 / engine.camera().zoom, 5);
+  });
+  it("OH47 moteur : viewCenter = centre de la vue en unités de page", () => {
+    const { engine, seen } = polygonEngine();
+    engine.resize(800, 600, 1);
+    engine.view.zoomAt(100, 100, 2);
+    engine.view.panBy(37, -21);
+    expect(seen.ctx?.viewCenter?.()).toEqual(screenToWorld(engine.camera(), 400, 300));
+  });
+  it("OH47 moteur : élastique : le Tracé reçoit traceStyleOf ; setElastic(null) rend le style courant", () => {
+    const { engine, seen } = polygonEngine();
+    engine.setElastic("#2f9e44");
+    expect(seen.traceStyle?.()).toMatchObject({ color: "#2f9e44", width: 8, background: null });
+    expect(engine.state().elastic).toBe("#2f9e44");
+    engine.setElastic(null);
+    expect(seen.traceStyle?.()).toEqual(engine.state().itemStyle);
+    expect(DEFAULT_ELASTIC).toBe("#e03131");
+  });
+});
+
+describe("OH48 outil Maths (moteur, DA-1)", () => {
+  function mathsEngine() {
+    const seen: { ctx?: ToolContext; kind?: () => MathsToolId; opts?: () => MathsOpts; aims: string[][]; keys: string[]; leaves: number } = { aims: [], keys: [], leaves: 0 };
+    const doc = realCore.blank();
+    const tools: ToolFactories = {
+      pen: (ctx) => fakeTool("pen", [], ctx),
+      eraser: (ctx) => fakeTool("eraser", [], ctx),
+      select: (ctx) => createSelectTool(ctx),
+      maths: (ctx, kind, opts) => {
+        seen.ctx = ctx;
+        seen.kind = kind;
+        seen.opts = opts;
+        const t: MathsTool = {
+          begin() {}, extend() {}, frame() {}, close() {}, live: () => NO_LIVE, active: () => false,
+          leave: () => void seen.leaves++,
+          key: (e) => (seen.keys.push(e.key), e.key === "Enter"),
+          aim: (ids) => void seen.aims.push([...ids]),
+        };
+        return t;
+      },
+    };
+    const engine = createEngine({ doc, renderer: new FakeRenderer(), frames: new Frames(), tools });
+    return { engine, seen, doc, page: doc.pageIds()[0]! };
+  }
+  it("OH48 M11 moteur : X choisit la Table de multiplication ; + sept fois : table de 7 ; − ramène à 10 × 10 (#10, #11, #16)", () => {
+    const { engine } = mathsEngine();
+    expect(engine.key(key("x"))).toBe(true);
+    expect(engine.state().tool).toBe("times-table");
+    for (let i = 0; i < 7; i++) engine.key(key("+"));
+    expect(engine.state().maths?.timesTable.n).toBe(7);
+    for (let i = 0; i < 9; i++) engine.key(key("-"));
+    expect(engine.state().maths?.timesTable.n).toBe(0);
+    expect(engine.key(key("=", { ctrlKey: true }))).toBe(false);
+  });
+  it("OH48 moteur : les cinq ids pointent la même instance, quittée une seule fois par changement d'outil (R4)", () => {
+    const { engine, seen } = mathsEngine();
+    engine.setTool("number-line");
+    expect(seen.leaves).toBe(1);
+    expect(seen.kind?.()).toBe("number-line");
+    engine.setTool("fractions");
+    expect(seen.leaves).toBe(2);
+    expect(seen.kind?.()).toBe("fractions");
+  });
+  it("OH48 moteur : #30 : la sélection est lue avant que la Sélection ne la vide, puis donnée à aim", () => {
+    const { engine, seen, page } = mathsEngine();
+    const id = engine.run({ type: "AddShape", page, shape: "rect", x0: 0, y0: 0, x1: 50, y1: 50, style: PEN, fill: null })!.ids[0]!;
+    engine.select([id]);
+    expect(engine.state().selection).toEqual([id]);
+    engine.setTool("money");
+    expect(seen.aims.at(-1)).toEqual([id]);
+    expect(engine.state().selection).toEqual([]);
+  });
+  it("OH48 moteur : setMaths publie les réglages (normalizeMaths) ; opts() les lit", () => {
+    const { engine, seen } = mathsEngine();
+    expect(engine.state().maths).toEqual(DEFAULT_MATHS);
+    engine.setMaths({ ...DEFAULT_MATHS, money: { cents: 200 } });
+    expect(engine.state().maths?.money.cents).toBe(200);
+    expect(seen.opts?.().money.cents).toBe(200);
+  });
+  it("OH48 moteur : Entrée et flèches vont à l'outil Maths avant l'espace de déplacement ; autre outil : non", () => {
+    const { engine, seen } = mathsEngine();
+    engine.setTool("money");
+    expect(engine.key(key("Enter"))).toBe(true);
+    engine.key(key("ArrowRight"));
+    expect(seen.keys).toEqual(["Enter", "ArrowRight"]);
+    engine.setTool("pen");
+    engine.key(key("Enter"));
+    expect(seen.keys).toHaveLength(2);
+  });
+  it("OH48 moteur : selectPosed choisit les ids et passe à la Sélection (#9)", () => {
+    const { engine, seen, page } = mathsEngine();
+    const id = engine.run({ type: "AddShape", page, shape: "rect", x0: 0, y0: 0, x1: 50, y1: 50, style: PEN, fill: null })!.ids[0]!;
+    engine.setTool("money");
+    seen.ctx?.selectPosed?.([id]);
+    expect(engine.state().tool).toBe("select");
+    expect(engine.state().selection).toEqual([id]);
+  });
+});
+
+describe("OH48 M11 Tout cacher et clavier du Tableau (moteur, #14, #15, DA-4)", () => {
+  function tableEngine() {
+    const doc = realCore.blank();
+    const page = doc.pageIds()[0]!;
+    const host: TextEditorHost & { text: string } = {
+      text: "", open(s: TextEditSession) { host.text = s.initial; }, close() {}, value: () => host.text, spans: () => plainSpans(host.text), format: () => undefined, formatState: () => null,
+    };
+    const picker: TablePicker = { open() {}, close() {}, isOpen: () => false };
+    const tools: ToolFactories = {
+      pen: (ctx) => fakeTool("pen", [], ctx),
+      eraser: (ctx) => fakeTool("eraser", [], ctx),
+      select: (ctx) => createSelectTool(ctx),
+      table: (ctx, style) => createTableTool(ctx, host, picker, style, (s) => s.length * 10),
+    };
+    const engine = createEngine({ doc, renderer: new FakeRenderer(), frames: new Frames(), tools });
+    const env = { doc, page, opts: { ...DEFAULT_MATHS, timesTable: { n: 7 } }, measure: (s: string, z: number) => s.length * z * 0.6 };
+    // insertFragment du moteur : une étape, la table posée devient la sélection (outil Sélection).
+    const id = composeInsert({ doc, insert: (src) => engine.insertFragment(src, 0, 0) }, page, (add, fp, frag) => TIMES_TABLE.build(add, fp, [600, 500], env, frag))!.ids[0]!;
+    const table = () => {
+      const e = doc.element(id);
+      if (e?.kind !== "table") throw new Error("tableau");
+      return e.table;
+    };
+    const open = (r: number, c: number): boolean => cellLook(table(), table().rows[r]!.id, table().cols[c]!.id).open;
+    return { engine, doc, id, table, open };
+  }
+  it("OH48 M11 moteur : un tableau ombré choisi : « Tout cacher » ferme toutes les cases ombrées en une étape ; « Tout montrer » les rouvre", () => {
+    const s = tableEngine();
+    expect(s.engine.state().selection).toEqual([s.id]);
+    expect(s.engine.state()).toMatchObject({ cellsToHide: true, cellsToShow: false });
+    expect(s.engine.tableShadeAll(false)).toBe(true);
+    expect(shadeCounts(s.table())).toEqual({ open: 0, closed: 10 });
+    expect(s.engine.state()).toMatchObject({ cellsToHide: false, cellsToShow: true });
+    s.engine.undo();
+    expect(shadeCounts(s.table())).toEqual({ open: 10, closed: 0 });
+    s.engine.tableShadeAll(false);
+    expect(s.engine.tableShadeAll(true)).toBe(true);
+    expect(shadeCounts(s.table())).toEqual({ open: 10, closed: 0 });
+  });
+  it("OH48 M11 moteur : rien de choisi : ni « Tout cacher » ni « Tout montrer »", () => {
+    const s = tableEngine();
+    s.engine.select([]);
+    expect(s.engine.state()).toMatchObject({ cellsToHide: false, cellsToShow: false });
+    expect(s.engine.tableShadeAll(false)).toBe(false);
+  });
+  it("OH48 M11 clavier : Entrée sur le tableau choisi : outil Tableau, première case ombrée, saisie fermée ; ↓ ↓ Espace : « 21 » caché, une étape", () => {
+    const s = tableEngine();
+    expect(s.engine.key(key("Enter"))).toBe(true);
+    expect(s.engine.state().tool).toBe("table");
+    expect(s.engine.state().tableCell).toMatchObject({ row: 0, col: 1 });
+    expect(s.engine.state().textFormat).toBeNull();
+    s.engine.key(key("ArrowDown"));
+    s.engine.key(key("ArrowDown"));
+    expect(s.engine.state().tableCell).toMatchObject({ row: 2, col: 1 });
+    expect(s.engine.key(key(" "))).toBe(true);
+    expect(s.open(2, 1)).toBe(false);
+    expect(s.open(1, 1)).toBe(true);
+    s.engine.undo();
+    expect(s.open(2, 1)).toBe(true);
+  });
+  it("OH48 M11 clavier : Espace sur une case non ombrée garde le déplacement de la vue (Review Focus 4) ; Alt+→ élargit toujours", () => {
+    const s = tableEngine();
+    s.engine.key(key("Enter"));
+    s.engine.key(key("ArrowLeft"));
+    expect(s.engine.state().tableCell).toMatchObject({ row: 0, col: 0 });
+    const v = s.doc.version();
+    expect(s.engine.key(key(" "))).toBe(true);
+    expect(s.doc.version()).toBe(v);
+    s.engine.key(key("ArrowRight"));
+    const w = s.table().cols[1]!.width;
+    s.engine.key(key("ArrowRight", { altKey: true }));
+    expect(s.table().cols[1]!.width).toBeGreaterThan(w);
+  });
+});
+
+describe("OH48 M10 Casser, Faire une dizaine (moteur, #32, DA-5)", () => {
+  function blocksEngine() {
+    const doc = realCore.blank();
+    const page = doc.pageIds()[0]!;
+    const tools: ToolFactories = { pen: (ctx) => fakeTool("pen", [], ctx), eraser: (ctx) => fakeTool("eraser", [], ctx), select: (ctx) => createSelectTool(ctx) };
+    const engine = createEngine({ doc, renderer: new FakeRenderer(), frames: new Frames(), tools });
+    const pose = (block: BlockKind, at: readonly [number, number]): string[] => {
+      const env = { doc, page, opts: { ...DEFAULT_MATHS, baseTen: { block } }, measure: (s: string, z: number) => s.length * z * 0.6 };
+      return [...composeInsert({ doc, insert: (src) => engine.insertFragment(src, 0, 0) }, page, (add, fp, frag) => BASE_TEN.build(add, fp, [at[0], at[1]], env, frag))!.ids];
+    };
+    return { engine, doc, page, pose };
+  }
+  it("OH48 M10 moteur : une dizaine choisie : Casser, dix unités jaunes, une étape ; la sélection les garde et propose Faire une dizaine", () => {
+    const s = blocksEngine();
+    const ten = s.pose("ten", [300, 400]);
+    expect(s.engine.state()).toMatchObject({ blocksBreak: true, blocksGroup: null });
+    expect(s.engine.breakBlocks()).toBe(true);
+    expect(blockKind(s.doc, [ten[0]!])).toBe("unit");
+    expect([...s.engine.state().selection].sort()).toEqual([...ten].sort());
+    expect(s.engine.state()).toMatchObject({ blocksBreak: false, blocksGroup: "ten" });
+    s.engine.undo();
+    expect(blockKind(s.doc, ten)).toBe("ten");
+    expect(s.doc.element(ten[0]!)).toMatchObject({ shape: { fill: BLOCK_COLORS.ten } });
+  });
+  it("OH48 M10 moteur : dix unités choisies : Faire une dizaine, une étape ; la sélection est la dizaine", () => {
+    const s = blocksEngine();
+    const units = Array.from({ length: 10 }, (_, i) => s.pose("unit", [100 + 70 * i, 300])[0]!);
+    s.engine.select(units);
+    expect(s.engine.state().blocksGroup).toBe("ten");
+    expect(s.engine.groupBlocks()).toBe(true);
+    expect(blockKind(s.doc, units)).toBe("ten");
+    expect(s.engine.state()).toMatchObject({ blocksBreak: true, blocksGroup: null });
+    s.engine.undo();
+    expect(units.every((id) => blockKind(s.doc, [id]) === "unit")).toBe(true);
+  });
+  it("OH48 M10 centaine : posée, cassée, refaite : une étape chacune (Review Focus 1, G9)", () => {
+    const s = blocksEngine();
+    const h = s.pose("hundred", [900, 500]);
+    expect(s.engine.state().blocksBreak).toBe(true);
+    expect(s.engine.breakBlocks()).toBe(true);
+    expect(s.engine.state().blocksGroup).toBe("hundred");
+    expect(s.engine.groupBlocks()).toBe(true);
+    expect(blockKind(s.doc, h)).toBe("hundred");
+    s.engine.undo();
+    expect(unitsOf(s.doc, s.page).filter((u) => blockKind(s.doc, u) === "ten")).toHaveLength(10);
+    s.engine.undo();
+    expect(blockKind(s.doc, h)).toBe("hundred");
+    s.engine.undo();
+    expect(s.doc.elementIds(s.page)).toHaveLength(0);
+  });
+});
+
+describe("OH49 moteur : remplacer un élément, outil Solides (cadrage #10 corrigé par le plan)", () => {
+  type Matrix6 = [number, number, number, number, number, number];
+  const M: Matrix6 = [1, 0, 0, 1, 50, 60];
+  const asset = (c: string) => ({ id: c.repeat(64), name: "Cube.glb", mime: "model/gltf-binary", size: 3 });
+  const addModel = (page: string, c: string, over: Partial<{ w: number; yaw: number; pitch: number; matrix: Matrix6 }> = {}): Command => ({
+    type: "AddModel3d", page, asset: asset(c), format: "glb", files: [], w: over.w ?? 480, h: 480,
+    yaw: over.yaw ?? 0.5, pitch: over.pitch ?? 0.3, snapshot: null, matrix: M,
+  });
+  function three() {
+    const s = setup();
+    const page = s.engine.state().page;
+    const rect = (x: number) => s.doc.apply({ type: "AddShape", page, shape: "rect", x0: x, y0: 0, x1: x + 10, y1: 10, style: PEN, fill: null }).ids[0] ?? "";
+    const a = rect(0);
+    const m = s.doc.apply(addModel(page, "a")).ids[0] ?? "";
+    const c = rect(100);
+    return { ...s, page, a, m, c };
+  }
+
+  it("OH49 replaceElement : la case et les lignes attachées passent au nouvel id, dans la même étape", () => {
+    const s = setup();
+    const page = s.engine.state().page;
+    const table = s.doc.apply({ type: "AddTable", page, x: 0, y: 0, cols: 1, rows: 1, colWidth: 700, rowHeight: 700, color: "#000000", size: 36 }).ids[0] ?? "";
+    const tv = s.doc.element(table);
+    if (tv?.kind !== "table") throw new Error("tableau absent");
+    const m = s.doc.apply(addModel(page, "a")).ids[0] ?? "";
+    s.doc.apply({ type: "PlaceInCell", ids: [m], matrix: M, cell: [table, tv.table.rows[0]!.id, tv.table.cols[0]!.id], sizes: [] });
+    const line = s.doc.apply({ type: "AddShape", page, shape: "arrow", x0: 900, y0: 900, x1: 290, y1: 300, style: PEN, fill: null, end: { id: m, fx: 0.5, fy: 0.5 } }).ids[0] ?? "";
+    const endOf = () => {
+      const v = s.doc.element(line);
+      return v?.kind === "shape" ? v.shape.end : undefined;
+    };
+    const cell = s.doc.element(m)?.cell;
+    expect(cell).toBeDefined();
+    expect(endOf()?.id).toBe(m);
+    const next = s.engine.replaceElement(m, addModel(page, "b")) ?? "";
+    expect(s.doc.element(next)?.cell).toEqual(cell);
+    expect(endOf()).toEqual({ id: next, fx: 0.5, fy: 0.5 });
+    s.engine.undo();
+    expect(s.doc.element(m)?.cell).toEqual(cell);
+    expect(endOf()?.id).toBe(m);
+  });
+
+  it("OH49 replaceElement : même rang (milieu de trois), même matrice, même vue ; un annuler rend l'ancien id", () => {
+    const { engine, doc, page, a, m, c } = three();
+    const next = engine.replaceElement(m, addModel(page, "b"));
+    expect(next).not.toBeNull();
+    expect(next).not.toBe(m);
+    expect(doc.elementIds(page)).toEqual([a, next, c]);
+    const v = doc.element(next ?? "");
+    expect(v?.transform).toEqual(M);
+    expect(v?.kind === "model3d" ? [v.model3d.yaw, v.model3d.pitch, v.model3d.asset] : null).toEqual([0.5, 0.3, "b".repeat(64)]);
+    expect(doc.element(m)).toBeNull();
+    engine.undo();
+    expect(doc.elementIds(page)).toEqual([a, m, c]);
+  });
+
+  it("OH49 replaceElement : refus du cœur (boîte invalide) → null, rien d'écrit, version inchangée", () => {
+    const { engine, doc, page, a, m, c } = three();
+    const v0 = doc.version();
+    expect(engine.replaceElement(m, addModel(page, "b", { w: -1 }))).toBeNull();
+    expect(doc.version()).toBe(v0);
+    expect(doc.elementIds(page)).toEqual([a, m, c]);
+  });
+
+  it("OH49 replaceElement : id inconnu → null, rien d'écrit", () => {
+    const { engine, doc, page } = three();
+    const v0 = doc.version();
+    expect(engine.replaceElement("nulle-part", addModel(page, "b"))).toBeNull();
+    expect(doc.version()).toBe(v0);
+  });
+
+  it("OH49 outil Solides : Entrée passe par l'outil et pose la sorte choisie au centre de la vue ; solidOf lu par le contexte", () => {
+    const doc = realCore.blank();
+    const frames = new Frames();
+    const renderer = new FakeRenderer();
+    const log: string[] = [];
+    const posed: [SolidKind, readonly [number, number]][] = [];
+    const spec: SolidSpec = defaultSolid("pyramid");
+    let seen: ToolContext | null = null;
+    const tools: ToolFactories = {
+      pen: (ctx) => fakeTool("pen", log, ctx),
+      eraser: (ctx) => fakeTool("eraser", log, ctx),
+      solids: (ctx) => {
+        seen = ctx;
+        return { ...fakeTool("pen", log, ctx), key: (e: KeyLike) => (e.key === "Enter" ? (ctx.poseSolid?.(ctx.viewCenter?.() ?? [0, 0]), true) : false) };
+      },
+    };
+    const engine = createEngine({
+      doc, renderer, frames, tools,
+      solids: { of: (id) => (id === "s1" ? spec : null), pose: (k, at) => posed.push([k, at]), view: () => {}, orbit: () => {} },
+    });
+    engine.resize(800, 600, 1);
+    frames.tick();
+    expect(engine.solidKind()).toBe("cube");
+    engine.setSolidKind("pyramid");
+    expect(engine.solidKind()).toBe("pyramid");
+    expect(engine.state().solidKind).toBe("pyramid");
+    engine.setTool("solids");
+    expect(engine.key(key("Enter"))).toBe(true);
+    const ctx = seen as ToolContext | null;
+    expect(posed).toEqual([["pyramid", ctx?.viewCenter?.()]]);
+    expect(ctx?.solidOf?.("s1")).toBe(spec);
+    expect(ctx?.solidOf?.("autre")).toBeNull();
+  });
+
+  it("OH49 outil Solides : sans fabrique ni crochets, Entrée n'est pas prise et rien ne casse", () => {
+    const { engine, frames } = setup();
+    engine.resize(800, 600, 1);
+    frames.tick();
+    engine.setTool("solids");
+    expect(engine.key(key("Enter"))).toBe(false);
+  });
+});
+
+describe("OH49 moteur : solide choisi seul, au doigt et au clavier (cadrage #5, #7)", () => {
+  const SPEC = { kind: "cube" } as unknown as SolidSpec;
+  const DEG = Math.PI / 180;
+  type Matrix6 = [number, number, number, number, number, number];
+  const model = (page: string, over: Partial<{ w: number; yaw: number; pitch: number; matrix: Matrix6 }> = {}): Command => ({
+    type: "AddModel3d", page, asset: { id: "a".repeat(64), name: "Cube.glb", mime: "model/gltf-binary", size: 3 }, format: "glb", files: [],
+    w: over.w ?? 480, h: over.w ?? 480, yaw: over.yaw ?? 0.5, pitch: over.pitch ?? 0.3, snapshot: null, matrix: over.matrix ?? ([1, 0, 0, 1, 50, 60] as Matrix6),
+  });
+  /** Un relief de la page ; `solid` : la session le dit solide (`of` non nul). `view` écrit la vue dans le document. */
+  function solo(solid = true, over: Partial<{ w: number; yaw: number; pitch: number; matrix: Matrix6 }> = {}, lazy = false) {
+    const doc = realCore.blank();
+    const frames = new Frames();
+    const tools: ToolFactories = { pen: (ctx) => fakeTool("pen", [], ctx), eraser: (ctx) => fakeTool("eraser", [], ctx), select: (ctx) => createSelectTool(ctx) };
+    const orbits: Array<{ id: string; first: readonly InputSample[] }> = [];
+    const views: Array<{ id: string; v: ModelCamera }> = [];
+    const queued: Array<{ id: string; v: ModelCamera }> = [];
+    /** Écrit les `n` premières vues en attente (toutes par défaut). */
+    const flush = (n = queued.length): void => {
+      for (const q of queued.splice(0, n)) doc.apply({ type: "SetModel3dView", id: q.id, yaw: q.v.yaw, pitch: q.v.pitch, snapshot: null });
+    };
+    let m = "";
+    const solids: SolidHooks = {
+      of: (id) => (solid && id === m ? SPEC : null),
+      pose: () => {},
+      view: (id, v) => {
+        views.push({ id, v });
+        // `lazy` : comme la session, la vue est écrite plus tard (après le rendu de l'instantané), par `flush`.
+        if (lazy) queued.push({ id, v });
+        else doc.apply({ type: "SetModel3dView", id, yaw: v.yaw, pitch: v.pitch, snapshot: null });
+      },
+      orbit: (id, first) => {
+        orbits.push({ id, first: [...first] });
+      },
+    };
+    const engine = createEngine({ doc, renderer: new FakeRenderer(), frames, tools, solids });
+    engine.resize(800, 600, 1);
+    frames.tick();
+    const page = engine.state().page;
+    m = doc.apply(model(page, over)).ids[0] ?? "";
+    engine.setTool("select");
+    const at = (wx: number, wy: number): InputSample => {
+      const [x, y] = worldToScreen(engine.camera(), wx, wy);
+      return { ...sample, x, y };
+    };
+    const mid = (): InputSample => {
+      const b = doc.bounds([m]);
+      return at(((b?.x0 ?? 0) + (b?.x1 ?? 0)) / 2, ((b?.y0 ?? 0) + (b?.y1 ?? 0)) / 2);
+    };
+    /** Un toucher au milieu du relief : il devient l'élément choisi. */
+    const pick = (): void => {
+      engine.sink.begin(9, "select", [mid()]);
+      engine.sink.close(9, "end");
+    };
+    const box = () => doc.bounds([m]);
+    const yawPitch = (): [number, number] => {
+      const e = doc.element(m);
+      return e !== null && e.kind === "model3d" ? [e.model3d.yaw, e.model3d.pitch] : [NaN, NaN];
+    };
+    return { doc, engine, page, m: () => m, orbits, views, at, mid, pick, box, yawPitch, flush };
+  }
+  const right = (s: InputSample, dx: number): InputSample => ({ ...s, x: s.x + dx });
+
+  it("OH49 un toucher sur un solide le choisit sans ouvrir l'orbite (three non chargé)", () => {
+    const s = solo();
+    const v0 = s.doc.version();
+    s.pick();
+    expect(s.orbits).toHaveLength(0);
+    // Choisi seul : la flèche le tourne (preuve du choix sans lire l'état interne de la sélection).
+    s.engine.key(key("ArrowRight"));
+    expect(s.views).toHaveLength(1);
+    expect(s.doc.version()).toBeGreaterThan(v0);
+  });
+
+  it("OH49 appui + glisser sur un solide : rien sous le seuil, `orbit` au seuil avec les points, aucun déplacement ; rejeu à l'ouverture, une étape au relâché", () => {
+    const s = solo();
+    const c = s.mid();
+    const b0 = s.box();
+    s.engine.sink.begin(1, "select", [c]);
+    s.engine.sink.extend(1, [right(c, 3)], []);
+    expect(s.orbits).toHaveLength(0);
+    s.engine.sink.extend(1, [right(c, 60)], []);
+    expect(s.orbits.map((o) => o.id)).toEqual([s.m()]);
+    expect(s.orbits[0]?.first[0]).toEqual(c);
+    expect(s.box()).toEqual(b0);
+    // La session ouvre l'orbite plus tard (three chargé) : les points reçus avant sont rejoués.
+    const seen: ModelCamera[] = [];
+    const commits: ModelCamera[] = [];
+    const start: ModelCamera = { yaw: 0.5, pitch: 0.3 };
+    s.engine.orbitModel(s.m(), { view: start, onView: (v) => seen.push(v), onCommit: (v) => commits.push(v) });
+    expect(seen.length).toBeGreaterThan(0);
+    const replayed = seen.at(-1)?.yaw;
+    expect(replayed).not.toBe(start.yaw);
+    s.engine.sink.extend(1, [right(c, 120)], []);
+    expect(seen.at(-1)?.yaw).not.toBe(replayed);
+    s.engine.sink.close(1, "end");
+    expect(commits).toHaveLength(1);
+    expect(s.box()).toEqual(b0);
+    expect(s.orbits).toHaveLength(1);
+  });
+
+  it("glissé d'une pièce : le doigt est ramené dans le repère de l'élément (tourné d'un quart de tour, étiré)", () => {
+    // x local → page +y (×2), y local → page −x (×1) : quart de tour et échelle 2 × 1
+    const s = solo(true, { matrix: [0, 2, -1, 0, 700, 60] });
+    s.pick();
+    const moves: number[][] = [];
+    s.engine.orbitModel(s.m(), {
+      view: { yaw: 0.5, pitch: 0.3 }, onView: () => {}, onCommit: () => {},
+      grab: () => ({ move: (...a: number[]) => { moves.push(a); }, commit: () => {}, cancel: () => {} }),
+    });
+    const c = s.mid();
+    s.engine.sink.begin(1, "select", [c]);
+    s.engine.sink.extend(1, [{ ...c, y: c.y + 30 }], []);
+    s.engine.sink.close(1, "end");
+    expect(moves.length).toBeGreaterThan(0);
+    const [fx, fy, px, py] = moves.reduce((acc, m) => acc.map((v, i) => v + m[i]!), [0, 0, 0, 0]);
+    const zoom = s.engine.camera().zoom;
+    // doigt vers le bas de l'écran = vers +x de l'élément : ex = 30 px, ey = 0 ; hauteur d'image = h·sy px = 480 × 1 × zoom
+    expect(px).toBeCloseTo(30, 4);
+    expect(py).toBeCloseTo(0, 4);
+    expect(fx).toBeCloseTo(30 / (480 * zoom), 6);
+    expect(fy).toBeCloseTo(0, 6);
+  });
+
+  it("OH49 relâché avant l'ouverture de l'orbite : rien d'écrit, le solide reste choisi", () => {
+    const s = solo();
+    const c = s.mid();
+    const b0 = s.box();
+    const v0 = s.doc.version();
+    s.engine.sink.begin(1, "select", [c]);
+    s.engine.sink.extend(1, [right(c, 60)], []);
+    s.engine.sink.close(1, "end");
+    expect(s.orbits).toHaveLength(1);
+    const commits: ModelCamera[] = [];
+    const seen: ModelCamera[] = [];
+    // L'orbite demandée n'a plus de raison d'être : le moteur ne l'ouvre pas (la session libère alors le modèle).
+    expect(s.engine.orbitModel(s.m(), { view: { yaw: 0.5, pitch: 0.3 }, onView: (v) => seen.push(v), onCommit: (v) => commits.push(v) })).toBeNull();
+    expect(s.engine.gesturesToTools()).toBe(true);
+    expect(seen).toHaveLength(0);
+    expect(commits).toHaveLength(0);
+    expect(s.box()).toEqual(b0);
+    expect(s.doc.version()).toBe(v0);
+    // Un nouveau glisser redemande l'orbite, qui s'ouvre cette fois.
+    s.engine.sink.begin(2, "select", [c]);
+    s.engine.sink.extend(2, [right(c, 60)], []);
+    expect(s.orbits).toHaveLength(2);
+    expect(s.engine.orbitModel(s.m(), { view: { yaw: 0.5, pitch: 0.3 }, onView: (v) => seen.push(v), onCommit: (v) => commits.push(v) })).not.toBeNull();
+    s.engine.sink.close(2, "end");
+    expect(commits).toHaveLength(1);
+  });
+
+  it("OH49 après une rotation au doigt (orbite ouverte), un appui sur la poignée « Déplacer » ferme l'orbite et déplace", () => {
+    const s = solo();
+    const c = s.mid();
+    s.engine.sink.begin(1, "select", [c]);
+    s.engine.sink.extend(1, [right(c, 60)], []);
+    const closed = vi.fn();
+    s.engine.orbitModel(s.m(), { view: { yaw: 0.5, pitch: 0.3 }, onView: () => {}, onCommit: () => {}, closed });
+    s.engine.sink.close(1, "end");
+    expect(s.engine.gesturesToTools()).toBe(false);
+    const b0 = s.box();
+    const [hx, hy] = moveHandlePoint(b0!, s.engine.camera().zoom);
+    const h = s.at(hx, hy);
+    s.engine.sink.begin(2, "select", [h]);
+    s.engine.sink.extend(2, [right(h, 60)], []);
+    s.engine.sink.close(2, "end");
+    expect(closed).toHaveBeenCalledTimes(1);
+    expect(s.engine.gesturesToTools()).toBe(true);
+    expect(s.box()?.x0).toBeCloseTo((b0?.x0 ?? 0) + 60 / s.engine.camera().zoom, 6);
+    expect(s.orbits).toHaveLength(1);
+  });
+
+  it("OH49 pincement : `solidAt` seulement dans la boîte du solide choisi seul ; aperçu sans écriture ; fin : une Transform (une étape), bornée ; annulé : rien", () => {
+    const s = solo();
+    const c = s.mid();
+    expect(s.engine.solidAt(c.x, c.y)).toBe(false);
+    s.pick();
+    expect(s.engine.solidAt(c.x, c.y)).toBe(true);
+    const out = s.at(-400, -400);
+    expect(s.engine.solidAt(out.x, out.y)).toBe(false);
+    const b0 = s.box();
+    const w0 = (b0?.x1 ?? 0) - (b0?.x0 ?? 0);
+    const v0 = s.doc.version();
+    s.engine.previewSolidScale(1.5);
+    s.engine.previewSolidScale(2);
+    expect(s.doc.version()).toBe(v0);
+    expect(s.engine.endSolidScale(true)).toBe(true);
+    expect((s.box()?.x1 ?? 0) - (s.box()?.x0 ?? 0)).toBeCloseTo(w0 * 2, 3);
+    s.engine.undo();
+    expect(s.box()).toEqual(b0);
+    s.engine.previewSolidScale(10);
+    s.engine.endSolidScale(true);
+    expect((s.box()?.x1 ?? 0) - (s.box()?.x0 ?? 0)).toBeCloseTo(1600, 3);
+    const v1 = s.doc.version();
+    s.engine.previewSolidScale(0.5);
+    expect(s.engine.endSolidScale(false)).toBe(false);
+    expect(s.doc.version()).toBe(v1);
+  });
+
+  it("OH49 relief importé (pas un solide) : le glisser le déplace, aucune orbite (GC2)", () => {
+    const s = solo(false);
+    const c = s.mid();
+    const b0 = s.box();
+    s.engine.sink.begin(1, "select", [c]);
+    s.engine.sink.extend(1, [right(c, 60)], []);
+    s.engine.sink.close(1, "end");
+    expect(s.orbits).toHaveLength(0);
+    expect(s.box()?.x0).toBeGreaterThan(b0?.x0 ?? 0);
+  });
+
+  it("OH49 → → : `yaw` +15° puis +30° en deux appels, une étape chacun ; ↑ : `pitch` −15°", () => {
+    const s = solo();
+    s.pick();
+    s.engine.key(key("ArrowRight"));
+    s.engine.key(key("ArrowRight"));
+    expect(s.views.map((w) => w.v.yaw)).toEqual([expect.closeTo(0.5 + 15 * DEG, 6), expect.closeTo(0.5 + 30 * DEG, 6)]);
+    expect(s.views.every((w) => w.id === s.m())).toBe(true);
+    s.engine.key(key("ArrowUp"));
+    expect(s.views.at(-1)?.v.pitch).toBeCloseTo(0.3 - 15 * DEG, 6);
+    expect(s.views.at(-1)?.v.yaw).toBeCloseTo(0.5 + 30 * DEG, 6);
+  });
+
+  it("OH49 ↓ ×7 depuis 20° : borné à 85° ; ← depuis −170° : 175°", () => {
+    const s = solo(true, { yaw: -170 * DEG, pitch: 20 * DEG });
+    s.pick();
+    for (let i = 0; i < 7; i++) s.engine.key(key("ArrowDown"));
+    expect(s.yawPitch()[1]).toBeCloseTo(85 * DEG, 6);
+    s.engine.key(key("ArrowLeft"));
+    expect(s.yawPitch()[0]).toBeCloseTo(175 * DEG, 6);
+  });
+
+  it("OH49 + : taille × 1,25 autour du centre (Transform, une étape) ; − : ÷ 1,25 ; au plafond : aucune étape", () => {
+    const s = solo();
+    s.pick();
+    const b0 = s.box();
+    const w0 = (b0?.x1 ?? 0) - (b0?.x0 ?? 0);
+    const cx0 = ((b0?.x0 ?? 0) + (b0?.x1 ?? 0)) / 2;
+    expect(s.engine.key(key("+"))).toBe(true);
+    const b1 = s.box();
+    expect((b1?.x1 ?? 0) - (b1?.x0 ?? 0)).toBeCloseTo(w0 * 1.25, 3);
+    expect(((b1?.x0 ?? 0) + (b1?.x1 ?? 0)) / 2).toBeCloseTo(cx0, 3);
+    s.engine.undo();
+    expect(s.box()).toEqual(b0);
+    expect(s.engine.key(key("-"))).toBe(true);
+    const b2 = s.box();
+    expect((b2?.x1 ?? 0) - (b2?.x0 ?? 0)).toBeCloseTo(w0 / 1.25, 3);
+    const big = solo(true, { w: 1600 });
+    big.pick();
+    const v = big.doc.version();
+    expect(big.engine.key(key("+"))).toBe(true);
+    expect(big.doc.version()).toBe(v);
+    expect(big.engine.state().tool).toBe("select");
+  });
+
+  it("OH49 0 : revenir de face, la Gomme n'est pas choisie ; Maj+→ : déplacé de 5", () => {
+    const s = solo();
+    s.pick();
+    const b0 = s.box();
+    expect(s.engine.key(key("0"))).toBe(true);
+    expect(s.views.at(-1)?.v).toEqual({ yaw: 0, pitch: 0 });
+    expect(s.engine.state().tool).toBe("select");
+    s.engine.key(key("ArrowRight", { shiftKey: true }));
+    expect(s.box()?.x0).toBeCloseTo((b0?.x0 ?? 0) + 5, 6);
+    expect(s.views).toHaveLength(1);
+  });
+
+  it("OH49 → → → rapides, vue écrite plus tard (session) : chaque appui part de la dernière vue demandée", () => {
+    const s = solo(true, {}, true);
+    s.pick();
+    s.engine.key(key("ArrowRight"));
+    s.engine.key(key("ArrowRight"));
+    s.engine.key(key("ArrowRight"));
+    expect(s.views.map((w) => w.v.yaw)).toEqual([0.5 + 15 * DEG, 0.5 + 30 * DEG, 0.5 + 45 * DEG].map((y) => expect.closeTo(y, 6)));
+    // La première écrite, les deux autres pas encore : l'appui suivant part toujours de la dernière demandée.
+    s.flush(1);
+    s.engine.key(key("ArrowRight"));
+    expect(s.views.at(-1)?.v.yaw).toBeCloseTo(0.5 + 60 * DEG, 6);
+    s.flush();
+    expect(s.yawPitch()[0]).toBeCloseTo(0.5 + 60 * DEG, 6);
+    s.engine.key(key("ArrowUp"));
+    expect(s.views.at(-1)?.v).toEqual({ yaw: expect.closeTo(0.5 + 60 * DEG, 6), pitch: expect.closeTo(0.3 - 15 * DEG, 6) });
+  });
+
+  it("OH49 0 d'un clavier AZERTY (Maj+à, `Digit0`) ou du pavé numérique : revenir de face, sans la Gomme", () => {
+    for (const k of [key("0", { shiftKey: true, code: "Digit0" }), key("à", { code: "Digit0" }), key("0", { code: "Numpad0" })]) {
+      const s = solo();
+      s.pick();
+      expect(s.engine.key(k)).toBe(true);
+      expect(s.views.at(-1)?.v).toEqual({ yaw: 0, pitch: 0 });
+      expect(s.engine.state().tool).toBe("select");
+    }
+    const s = solo(false);
+    s.pick();
+    s.engine.key(key("à", { code: "Digit0" }));
+    expect(s.views).toHaveLength(0);
+  });
+
+  it("OH49 un toucher après un glisser relâché avant l'orbite ne la fait pas ouvrir", () => {
+    const s = solo();
+    const c = s.mid();
+    s.engine.sink.begin(1, "select", [c]);
+    s.engine.sink.extend(1, [right(c, 60)], []);
+    s.engine.sink.close(1, "end");
+    s.engine.sink.begin(2, "select", [c]);
+    s.engine.sink.close(2, "end");
+    expect(s.engine.orbitModel(s.m(), { view: { yaw: 0.5, pitch: 0.3 }, onView: () => {}, onCommit: () => {} })).toBeNull();
+    expect(s.engine.gesturesToTools()).toBe(true);
+  });
+
+  it("OH49 sans solide choisi seul : 0 choisit la Gomme, → déplace de 1, aucune vue écrite", () => {
+    const s = solo(false);
+    s.pick();
+    const b0 = s.box();
+    s.engine.key(key("ArrowRight"));
+    expect(s.box()?.x0).toBeCloseTo((b0?.x0 ?? 0) + 1, 6);
+    s.engine.key(key("0"));
+    expect(s.engine.state().tool).toBe("eraser");
+    expect(s.views).toHaveLength(0);
+  });
+});
+
+describe("OH16 S2 clavier", () => {
+  it("OH16 S2 clavier : Maj+N choisit la Note ; Entrée : une note au centre, outil Texte ouvert sur elle ; Échap : outil Sélection, note choisie ; Ctrl+Z retire le texte puis la note", () => {
+    const doc = realCore.blank();
+    const log: string[] = [];
+    let tctx: ToolContext | undefined;
+    const tools: ToolFactories = {
+      pen: (ctx) => fakeTool("pen", [], ctx),
+      eraser: (ctx) => createEraserTool(ctx),
+      select: (ctx) => createSelectTool(ctx),
+      note: (ctx, style) => createNoteTool(ctx, style),
+      text: (ctx) => {
+        tctx = ctx;
+        const t = fakeTextTool(ctx, log).tool;
+        // L'écriture réelle pose le texte de la forme ; ici, une étape de texte en place du clavier.
+        return { ...t, openLabel: (id) => (log.push(`text.openLabel ${id}`), ctx.run({ type: "SetShapeLabel", id, label: "Bonjour" }), true) };
+      },
+    };
+    const engine = createEngine({ doc, renderer: new FakeRenderer(), frames: new Frames(), tools });
+    engine.resize(1280, 720, 1);
+    const page = engine.state().page;
+    expect(engine.key(key("N", { shiftKey: true }))).toBe(true);
+    expect(engine.state().tool).toBe("sticky-note");
+    expect(engine.key(key("Enter"))).toBe(true);
+    const ids = doc.elementIds(page);
+    expect(ids).toHaveLength(1);
+    const id = ids[0] ?? "";
+    const v = doc.element(id);
+    expect(v?.kind === "shape" && v.shape.shape === "rect" && v.shape.fill === "#fef08a").toBe(true);
+    expect(log).toEqual([`text.openLabel ${id}`]);
+    expect(engine.state().tool).toBe("text");
+    tctx?.labelDone?.(id);
+    expect(engine.state().tool).toBe("select");
+    expect(engine.state().selection).toEqual([id]);
+    engine.undo();
+    expect(doc.elementIds(page)).toEqual([id]);
+    engine.undo();
+    expect(doc.elementIds(page)).toEqual([]);
+  });
+});
+
+describe("OH16 note choisie : changer de teinte", () => {
+  it("OH16 : setItemStyle({ noteColor }) sur une note choisie : fond et trait du couple, une étape d'annulation ; une note reste une note", () => {
+    const doc = realCore.blank();
+    const engine = createEngine({ doc, renderer: new FakeRenderer(), frames: new Frames(), tools: { pen: createPenTool, eraser: (ctx) => createEraserTool(ctx), select: (ctx) => createSelectTool(ctx) } });
+    engine.resize(1280, 720, 1);
+    const page = engine.state().page;
+    const mk = (x0: number): string => doc.apply({ type: "AddShape", page, shape: "rect", x0, y0: 0, x1: x0 + 200, y1: 200, style: { color: "#713f12", width: 2 }, fill: "#fef08a" }).ids[0] ?? "";
+    const [a, b] = [mk(0), mk(300)];
+    const plain = doc.apply({ type: "AddShape", page, shape: "rect", x0: 600, y0: 0, x1: 800, y1: 200, style: { color: "#000000", width: 2 }, fill: null }).ids[0] ?? "";
+    engine.setTool("select");
+    engine.select([a, b]);
+    const read = (id: string) => { const v = doc.element(id); return v?.kind === "shape" ? [v.shape.fill, v.style.color] : null; };
+    engine.setItemStyle({ noteColor: "rose" });
+    expect(read(a)).toEqual(["#fecdd3", "#881337"]);
+    expect(read(b)).toEqual(["#fecdd3", "#881337"]);
+    engine.undo();
+    expect(read(a)).toEqual(["#fef08a", "#713f12"]);
+    expect(read(b)).toEqual(["#fef08a", "#713f12"]);
+    engine.select([a, plain]);
+    engine.setItemStyle({ noteColor: "vert" });
+    expect(read(plain)).toEqual([null, "#000000"]);
+  });
+});
+
+describe("OJ81 : trait écrit, scène peinte seulement pour lui", () => {
+  it("un trait écrit au relâché : Change d'un seul id neuf, rien de retiré ni d'entier (contrat de `appendStrokes`)", () => {
+    const { engine, renderer, frames } = setup();
+    engine.setTool("pen");
+    engine.sink.begin(1, "pen", [sample], "pen");
+    frames.tick();
+    engine.sink.close(1, "end");
+    const c = renderer.changes.at(-1);
+    expect(c?.ids.length).toBe(1);
+    expect(c?.removed).toEqual([]);
+    expect(c?.full).toBe(false);
+    expect(renderer.repaints).toBe(0);
+  });
+
+  it("redraw (bitmap, tuile, média arrivés) : la prochaine scène est entière", () => {
+    const { engine, renderer } = setup();
+    engine.redraw();
+    expect(renderer.repaints).toBe(1);
+  });
+});
+
+describe("OK16 · diagramme lié à un tableau (M16, DA-2)", () => {
+  function chartSetup() {
+    const doc0 = realCore.blank();
+    const assets = createAssetStore();
+    let pngs = 0;
+    const charts = createChartLinks({ doc: doc0, assets, png: (spec) => { pngs++; return new TextEncoder().encode(JSON.stringify(spec)); } });
+    const doc = doc0;
+    const frames = new Frames();
+    const engine = createEngine({ doc, renderer: new FakeRenderer(), frames, tools: { pen: (ctx) => fakeTool("pen", [], ctx), eraser: (ctx) => fakeTool("eraser", [], ctx), select: (ctx) => createSelectTool(ctx) }, charts });
+    engine.resize(1280, 720, 1);
+    const page = engine.state().page;
+    const table = engine.run({ type: "AddTable", page, x: 100, y: 200, cols: 2, rows: 3, colWidth: 100, rowHeight: 40, color: "#000000", size: 16 })?.ids[0] ?? "";
+    const el = doc.element(table);
+    const t = el?.kind === "table" ? el.table : null;
+    const cell = (r: number, c: number, content: string) => engine.run({ type: "SetTableCell", id: table, row: t!.rows[r]!.id, col: t!.cols[c]!.id, content });
+    [["Couleur", "Élèves"], ["Rouge", "5"], ["Bleu", "8"]].forEach((line, r) => line.forEach((text, c) => cell(r, c, text)));
+    const chartIds = () => doc.elementIds(page).filter((id) => doc.element(id)?.kind === "image");
+    const specOf = (id: string) => {
+      const e = doc.element(id);
+      return e?.kind === "image" ? charts.peek(e.image.asset) : undefined;
+    };
+    return { doc, engine, page, table, cell, chartIds, specOf, pngs: () => pngs };
+  }
+
+  it("tableau choisi seul : selectionTable ; « Diagramme » pose des barres à droite, choisies", () => {
+    const { engine, table, chartIds, specOf, doc } = chartSetup();
+    engine.select([table]);
+    expect(engine.state().selection).toEqual([table]);
+    expect(engine.state().selectionTable).toBe(table);
+    expect(engine.makeChart()).toBe(true);
+    const [id] = chartIds();
+    expect(specOf(id!)).toMatchObject({ table, type: "barres", titre: "Élèves", noms: ["Rouge", "Bleu"], valeurs: [5, 8] });
+    expect(engine.state().selection).toEqual([id]);
+    expect(engine.state().selectionChart).toEqual({ id, type: "barres" });
+    expect(engine.state().selectionImage).toBeNull();
+    const e = doc.element(id!);
+    expect(e?.transform[4]).toBe(100 + 200 + 24);
+    expect(e?.transform[5]).toBe(200);
+  });
+
+  it("changer un nombre : le diagramme suit dans la même étape ; Ctrl+Z ramène les deux, Rétablir aussi", () => {
+    const { engine, table, cell, chartIds, specOf } = chartSetup();
+    engine.select([table]);
+    engine.makeChart();
+    cell(2, 1, "12");
+    expect(chartIds()).toHaveLength(1);
+    expect(specOf(chartIds()[0]!)?.valeurs).toEqual([5, 12]);
+    engine.undo();
+    expect(specOf(chartIds()[0]!)?.valeurs).toEqual([5, 8]);
+    engine.undo();
+    expect(chartIds()).toHaveLength(0);
+    engine.redo();
+    engine.redo();
+    expect(specOf(chartIds()[0]!)?.valeurs).toEqual([5, 12]);
+  });
+
+  it("le diagramme suivi garde son id, son groupe et son aspect (relecture, constat 1) ; le pot ne le repeint pas", () => {
+    const { engine, table, cell, chartIds, specOf, doc } = chartSetup();
+    engine.select([table]);
+    engine.makeChart();
+    const id = chartIds()[0]!;
+    engine.run({ type: "Group", ids: [table, id] });
+    engine.run({ type: "SetStyle", ids: [id], patch: { opacity: 50 } } as unknown as Command);
+    const group = doc.element(id)?.group;
+    cell(2, 1, "12");
+    expect(chartIds()).toEqual([id]);
+    expect(specOf(id)?.valeurs).toEqual([5, 12]);
+    expect(doc.element(id)?.group).toEqual(group);
+    expect(doc.element(id)?.look).toMatchObject({ opacity: 50 });
+  });
+
+  it("écriture sans effet sur les nombres (déplacer le tableau) : aucun nouveau PNG", () => {
+    const { engine, table, chartIds, pngs } = chartSetup();
+    engine.select([table]);
+    engine.makeChart();
+    const id = chartIds()[0];
+    const before = pngs();
+    engine.run({ type: "Transform", ids: [table], matrix: [1, 0, 0, 1, 10, 0] } as unknown as Command);
+    expect(pngs()).toBe(before);
+    expect(chartIds()[0]).toBe(id);
+  });
+
+  it("Camembert : même place, une étape ; tableau effacé : le diagramme reste, figé", () => {
+    const { engine, table, chartIds, specOf, doc, cell } = chartSetup();
+    engine.select([table]);
+    engine.makeChart();
+    const first = chartIds()[0]!;
+    const m = doc.element(first)?.transform;
+    expect(engine.setChartType("camembert")).toBe(true);
+    const second = chartIds()[0]!;
+    expect(specOf(second)?.type).toBe("camembert");
+    expect(doc.element(second)?.transform).toEqual(m);
+    expect(engine.state().selectionChart).toEqual({ id: second, type: "camembert" });
+    engine.undo();
+    expect(specOf(chartIds()[0]!)?.type).toBe("barres");
+    engine.run({ type: "Delete", ids: [table] });
+    expect(chartIds()).toHaveLength(1);
+    expect(() => cell(1, 1, "3")).not.toThrow();
+  });
+});
+
 describe("OH46 M4 : outil Formule", () => {
   const formulaAsset = { id: "f".repeat(64), name: "formule.png", mime: "image/png", size: 10 };
   function formulaEngine() {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const asks: unknown[] = [];
     const tools: ToolFactories = {
       pen: (ctx) => fakeTool("pen", [], ctx),

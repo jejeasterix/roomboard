@@ -60,9 +60,9 @@ describe("overlayKeepOut (OG41, DA2)", () => {
   it("overlayKeepOut : pendant un glisser (handles faux), ni poignées ni « Déplacer »", () => {
     expect(overlayKeepOut({ ...EMPTY_OVERLAY, frame, handles: false, move: true }, IDENTITY, true)).toEqual([]);
   });
-  it("overlayKeepOut : « Déplacer » 28 px au-dessus du milieu haut, 22 px au doigt, 12 px à la souris", () => {
+  it("overlayKeepOut : « Déplacer » 28 px au-dessus du milieu haut, 24 px au doigt (prise de 48 px, OH49), 12 px à la souris", () => {
     const o = { ...EMPTY_OVERLAY, frame, handles: true, move: true };
-    expect(overlayKeepOut(o, IDENTITY, true)).toContainEqual(sq(200, 172, 22));
+    expect(overlayKeepOut(o, IDENTITY, true)).toContainEqual(sq(200, 172, 24));
     expect(overlayKeepOut(o, IDENTITY, false)).toContainEqual(sq(200, 172, 12));
   });
   it("overlayKeepOut : ligne seule (sans cadre) : ses points d'extrémité, prise du doigt (POINT_REACH_TOUCH_PX), 12 à la souris", () => {
@@ -87,7 +87,7 @@ describe("overlayKeepOut (OG41, DA2)", () => {
     const r = overlayKeepOut(o, cam, true);
     expect(r).toContainEqual(sq(240, 370, 12));
     expect(r).toContainEqual(sq(640, 570, 12));
-    expect(r).toContainEqual(sq(440, 342, 22));
+    expect(r).toContainEqual(sq(440, 342, 24));
     expect(r).toContainEqual(sq(440, 290, 22));
     expect(r).toHaveLength(10);
   });
@@ -138,5 +138,14 @@ describe("OG33 lot 2b : poignée de rotation", () => {
     expect(mergeOverlays([EMPTY_OVERLAY, { ...EMPTY_OVERLAY, axis }]).axis).toEqual(axis);
     expect("axis" in mergeOverlays([EMPTY_OVERLAY, { ...EMPTY_OVERLAY }])).toBe(false);
     expect(isEmptyOverlay({ ...EMPTY_OVERLAY, axis })).toBe(false);
+  });
+});
+
+describe("OH47 calque : centre de rotation", () => {
+  it("OH47 calque : center fusionné, dans la clé, non vide", () => {
+    const c = { x: 1, y: 2, active: false };
+    expect(mergeOverlays([{ ...EMPTY_OVERLAY, center: c }, { ...EMPTY_OVERLAY, frame: { x0: 0, y0: 0, x1: 1, y1: 1 } }]).center).toEqual(c);
+    expect(isEmptyOverlay({ ...EMPTY_OVERLAY, center: c })).toBe(false);
+    expect(overlayKey({ ...EMPTY_OVERLAY, center: c })).not.toBe(overlayKey(EMPTY_OVERLAY));
   });
 });

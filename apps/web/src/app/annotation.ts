@@ -110,11 +110,13 @@ export function createAnnotationController<T>(d: AnnotationDeps<T>): AnnotationC
   /** Réglages d'`annotate` portés par les commandes (toolbar-host.ts) : style du stylo (préréglage d'un outil autre que
    *  le pot), couleur du pot (préréglage du pot ou `fillColor`), tolérance du pot. Chaque champ ne dépend que de sa
    *  dernière commande. */
-  const settings = new Map<"style" | "fill" | "tolerance", AnnotationCommand>();
+  const settings = new Map<"style" | "fill" | "tolerance" | "eraser", AnnotationCommand>();
   const remember = (m: AnnotationCommand): void => {
     if (m.kind === "setTool" && m.preset !== undefined) settings.set(m.tool === "fill" ? "fill" : "style", m);
     else if (m.kind === "fillColor") settings.set("fill", m);
     else if (m.kind === "fillTolerance") settings.set("tolerance", m);
+    // OJ85 (déc. 4) : le mode de la gomme survit à « Figer » (session neuve).
+    else if (m.kind === "runAction" && (m.id === "eraser-part" || m.id === "eraser-whole")) settings.set("eraser", m);
   };
   /** Session neuve d'`annotate` (entrée, rechargement de « Figer ») : son moteur repart des défauts. Les réglages lui
    *  sont rejoués, puis l'outil affiché, sans préréglage (il réécrirait un réglage plus récent). */

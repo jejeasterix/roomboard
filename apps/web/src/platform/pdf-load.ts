@@ -58,6 +58,7 @@ export async function loadPdfjs(): Promise<PdfjsBinding> {
     cMapUrl: dir("cmaps"),
     cMapPacked: true,
     standardFontDataUrl: dir("standard_fonts"),
+    // vocabulaire : nom du dossier des ressources de pdf.js, jamais montré
     wasmUrl: dir("wasm"),
   });
 }

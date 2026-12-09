@@ -88,6 +88,8 @@ export interface FabPage {
   images?: FabImage[];
   /** Nombre d'actions sur objet (genre 28), chacune visant le premier objet de la page s'il existe. */
   actions?: number;
+  /** OH13 : propriétés de présentation de la page ; absentes : rien d'écrit (fichiers d'essai d'avant inchangés). */
+  presentation?: { tools?: number; curtain?: number; spotMode?: number; spot?: [number, number, number, number]; curtainMode?: number };
 }
 
 /** Cas hostiles de S5. */

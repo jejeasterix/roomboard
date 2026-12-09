@@ -303,3 +303,21 @@ fn bundle_ships_the_fonts_folder() {
     assert!(src.is_dir(), "{} introuvable ({to})", src.display());
     assert!(src.join("carlito").join("Carlito-Regular.ttf").is_file());
 }
+
+/// OI25-R : `link_media` et `convert_office` passent par la même aide de portée, `grant_if_in_scope`, avec la portée
+/// fs d'exécution (docs/essais/oi25r-portee-fichiers.md).
+#[test]
+fn link_media_and_convert_office_share_one_scope_check() {
+    for c in ["fn link_media(", "fn convert_office("] {
+        let body = MAIN_RS
+            .split(c)
+            .nth(1)
+            // « \n} » et non « \n}\n » : une copie en CRLF (Git pour Windows) coupe au même endroit.
+            .and_then(|s| s.split("\n}").next())
+            .expect(c);
+        assert!(
+            body.contains(".grant_if_in_scope(") && body.contains(".fs_scope().is_allowed("),
+            "{c} ne passe pas par grant_if_in_scope et fs_scope"
+        );
+    }
+}

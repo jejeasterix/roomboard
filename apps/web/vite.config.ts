@@ -74,6 +74,39 @@ function mathliveAssets(): Plugin {
   };
 }
 
+// OI77 (D3) : ressources de la lecture du texte servies en local sous `./reconnaissance/` : le Worker de tesseract.js,
+// les trois variantes du cœur que sa `getCore` peut demander (résolues DEPUIS tesseract.js, jamais un cœur déclaré à part)
+// et les langues de `reconnaissance-langues/`. `worker.min.js.LICENSE.txt` n'est pas émis (avis dans THIRD_PARTY_NOTICES.md).
+const TESSERACT_DIR = dirname(createRequire(import.meta.url).resolve("tesseract.js/package.json"));
+const TESSERACT_CORE_DIR = dirname(createRequire(join(TESSERACT_DIR, "package.json")).resolve("tesseract.js-core/package.json"));
+const LANGUES_DIR = join(dirname(fileURLToPath(import.meta.url)), "reconnaissance-langues");
+const RECONNAISSANCE_ASSETS: ReadonlyMap<string, string> = new Map([
+  ["worker.min.js", join(TESSERACT_DIR, "dist", "worker.min.js")],
+  ...["relaxedsimd-lstm", "simd-lstm", "lstm"].map((v): [string, string] => [`tesseract-core-${v}.wasm.js`, join(TESSERACT_CORE_DIR, `tesseract-core-${v}.wasm.js`)]),
+  ...readdirSync(LANGUES_DIR).filter((f) => f.endsWith(".traineddata.gz")).map((f): [string, string] => [f, join(LANGUES_DIR, f)]),
+]);
+
+function reconnaissanceAssets(): Plugin {
+  return {
+    name: "roomboard-reconnaissance-assets",
+    configureServer(server) {
+      server.middlewares.use("/reconnaissance", (req, res, next) => {
+        const rel = decodeURIComponent((req.url ?? "").split("?")[0] ?? "").replace(/^\/+/, "");
+        const src = RECONNAISSANCE_ASSETS.get(rel);
+        if (src === undefined) {
+          next();
+          return;
+        }
+        res.setHeader("Content-Type", rel.endsWith(".js") ? "application/javascript" : "application/gzip");
+        res.end(readFileSync(src));
+      });
+    },
+    generateBundle() {
+      for (const [name, src] of RECONNAISSANCE_ASSETS) this.emitFile({ type: "asset", fileName: `reconnaissance/${name}`, source: readFileSync(src) });
+    },
+  };
+}
+
 const chunkOf = (id: string): string | undefined =>
   id.includes("/node_modules/pdfjs-dist/")
     ? "pdfjs"
@@ -87,7 +120,7 @@ const chunkOf = (id: string): string | undefined =>
 
 export default defineConfig({
   base: "./",
-  plugins: [solid(), pdfjsAssets(), mathliveAssets()],
+  plugins: [solid(), pdfjsAssets(), reconnaissanceAssets(), mathliveAssets()],
   worker: { format: "es" },
   build: { rollupOptions: { output: { manualChunks: chunkOf } } },
   test: { environment: "node" },

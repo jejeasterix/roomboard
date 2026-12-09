@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { defaultSolid, type SolidSpec } from "../engine/maths/solids";
 import type { BoardSession } from "../app/board-session";
 import { createTextEditor } from "../app/text-editor";
 import { createTabs } from "../app/tabs";
@@ -10,7 +11,7 @@ import type { TabSession, Workspace } from "../app/workspace";
 import { createResourceLibrary, type ResourceLibrary } from "../app/library";
 import { createMemoryLibraryFiles } from "../platform/library-files";
 import { createMyBackgrounds, probeImage } from "../app/my-backgrounds";
-import { fakeCore } from "../core/fake-core";
+import { realCore } from "../test-support/real-core";
 import { createAssetStore } from "../core/asset-store";
 import type { EngineState } from "../engine/engine";
 import { createSettingsStore, parseSettings } from "../engine/settings";
@@ -81,12 +82,16 @@ interface FakeTab {
   /** C15 : pose l'objet 3D « sélectionné » du faux onglet et son état, puis prévient l'application. */
   readonly showModel3d: (m: unknown, status?: string) => void;
   readonly model3d: { toggleOrbit: ReturnType<typeof vi.fn>; resetModelView: ReturnType<typeof vi.fn> };
+  /** OH49 M14 : solide « choisi » du faux onglet (cube, réglage écrit `unfold`) et les écritures que la session reçoit. */
+  readonly showSolid: (id: string | null, unfold?: number, root?: string) => void;
+  readonly solid: { animate: ReturnType<typeof vi.fn>; setUnfold: ReturnType<typeof vi.fn> };
 }
 
 function fakeTab(name: string, over: Partial<Record<string, unknown>> = {}): FakeTab {
   let state = baseState(over);
   const listeners = new Set<(s: EngineState) => void>();
   const engine = {
+    textStyle: vi.fn(() => ({ color: "#000000" })),
     state: vi.fn(() => state),
     onState: vi.fn((cb: (s: EngineState) => void) => {
       listeners.add(cb);
@@ -95,7 +100,10 @@ function fakeTab(name: string, over: Partial<Record<string, unknown>> = {}): Fak
     setTool: vi.fn(),
     camera: vi.fn(() => ({ zoom: 1, tx: 0, ty: 0 })),
     onCamera: vi.fn(() => () => undefined),
+    onRedraw: vi.fn(() => () => undefined),
     selectionKeepOut: vi.fn(() => []),
+    // OH47 : calque des angles (AngleLayer) monté à côté des instruments.
+    angleMarks: vi.fn(() => []),
     undo: vi.fn(),
     redo: vi.fn(),
     addPage: vi.fn(),
@@ -103,6 +111,9 @@ function fakeTab(name: string, over: Partial<Record<string, unknown>> = {}): Fak
     nextPage: vi.fn(),
     prevPage: vi.fn(),
     fitPage: vi.fn(),
+    slideFrames: vi.fn(() => []),
+    fitBounds: vi.fn(),
+    presentFrame: vi.fn(),
     setPenStyle: vi.fn(),
     // OH12 : mode Présenter (outil et délai d'effacement rendus à la sortie).
     tool: vi.fn(() => "pen"),
@@ -126,6 +137,9 @@ function fakeTab(name: string, over: Partial<Record<string, unknown>> = {}): Fak
     traceBlocked: vi.fn(() => false),
     wheel: vi.fn(),
     pushSideStep: vi.fn(),
+    // OH13 : la couche des caches écrit le rideau et le projecteur hors annulation et pose la garde d'écriture.
+    writeCover: vi.fn(() => true),
+    setCoverGuard: vi.fn(),
     run: vi.fn(() => ({ pages: ["p"], ids: [], removed: [], full: false, version: 1 })),
   };
   const mediaListeners = new Set<() => void>();
@@ -140,6 +154,9 @@ function fakeTab(name: string, over: Partial<Record<string, unknown>> = {}): Fak
   const mediaView: { current: unknown; status: string } = { current: null, status: "poster" };
   const modelView: { current: unknown; status: string } = { current: null, status: "instantane" };
   const model3d = { toggleOrbit: vi.fn(async () => undefined), resetModelView: vi.fn(async () => undefined) };
+  const roots = new Map<string, string>();
+  const solidView: { current: { id: string; spec: SolidSpec } | null } = { current: null };
+  const solid = { animate: vi.fn((_to: number) => new Promise<void>(() => undefined)), setUnfold: vi.fn((_t: number) => new Promise<void>(() => undefined)) };
   let dirty = false;
   const dirtyListeners = new Set<() => void>();
   const run = vi.fn();
@@ -159,6 +176,8 @@ function fakeTab(name: string, over: Partial<Record<string, unknown>> = {}): Fak
     stage,
     doc: {
       pageIds: () => ["p1", "p2", "p3"],
+      elementIds: () => [] as string[],
+      elementIdsOfKind: () => [] as string[],
       page: (id: string) => ({ id, width: 1920, height: 1080, background: "#ffffff", backdrop: null, grid: null }),
       // OG34 : le panneau d'options lit l'élément choisi (sections Média et Objet 3D).
       element: (id: string) => [mediaView.current, modelView.current].find((e) => (e as { id?: string } | null)?.id === id) ?? null,
@@ -166,6 +185,11 @@ function fakeTab(name: string, over: Partial<Record<string, unknown>> = {}): Fak
     },
     media,
     selectedModel3d: () => modelView.current,
+    selectedSolid: () => solidView.current,
+    solidLineage: (id: string) => roots.get(id) ?? id,
+    animateSolidUnfold: solid.animate,
+    setSolidUnfold: solid.setUnfold,
+    previewSolidUnfold: vi.fn(async () => undefined),
     modelState: () => modelView.status,
     toggleOrbit: model3d.toggleOrbit,
     resetModelView: model3d.resetModelView,
@@ -196,6 +220,12 @@ function fakeTab(name: string, over: Partial<Record<string, unknown>> = {}): Fak
       for (const cb of listeners) cb(state);
     },
     model3d,
+    solid,
+    showSolid(id, unfold = 0, root) {
+      if (id !== null && root !== undefined) roots.set(id, root);
+      solidView.current = id === null ? null : { id, spec: { ...defaultSolid("cube"), unfold } };
+      this.showModel3d(id === null ? null : { id, kind: "model3d", model3d: { asset: "ef".repeat(32), format: "glb", w: 200, h: 100, files: [], yaw: 0, pitch: 0, snapshot: null } });
+    },
     showModel3d(m, status = "instantane") {
       modelView.current = m;
       modelView.status = status;
@@ -218,6 +248,7 @@ function fakeWorkspace(first: FakeTab): Workspace {
     tabs,
     active: () => tabs.active()!.session,
     openDocument: vi.fn(async () => true),
+    bindWindows: vi.fn(),
     newBlank: vi.fn(async () => undefined),
     close: vi.fn(async () => true),
     importFiles: vi.fn(async () => ({ opened: [], rejected: [] })),
@@ -257,7 +288,7 @@ function fakeFiles(picks: ({ name: string; text: string } | null)[] = []) {
   } satisfies ProfileFiles;
 }
 
-function renderApp(opts: { tab?: FakeTab; profile?: string; caps?: RuntimeCapabilities; files?: ReturnType<typeof fakeFiles>; kv?: KeyValue; library?: AppProps["library"]; annotation?: AnnotationUi; device?: AppProps["device"]; backgrounds?: AppProps["backgrounds"]; sidebar?: AppProps["sidebar"]; present?: AppProps["present"]; calculator?: AppProps["calculator"] } = {}) {
+function renderApp(opts: { tab?: FakeTab; profile?: string; caps?: RuntimeCapabilities; files?: ReturnType<typeof fakeFiles>; kv?: KeyValue; library?: AppProps["library"]; annotation?: AnnotationUi; device?: AppProps["device"]; backgrounds?: AppProps["backgrounds"]; sidebar?: AppProps["sidebar"]; present?: AppProps["present"]; calculator?: AppProps["calculator"]; bindScanReader?: AppProps["bindScanReader"] } = {}) {
   const tab = opts.tab ?? fakeTab("Sans titre.roomboard");
   const workspace = fakeWorkspace(tab);
   const store = createProfileStore(opts.kv ?? null, BUILTIN_PROFILES);
@@ -292,6 +323,7 @@ function renderApp(opts: { tab?: FakeTab; profile?: string; caps?: RuntimeCapabi
         {...(opts.sidebar ? { sidebar: opts.sidebar } : {})}
         {...(opts.present ? { present: opts.present } : {})}
         {...(opts.calculator ? { calculator: opts.calculator } : {})}
+        {...(opts.bindScanReader ? { bindScanReader: opts.bindScanReader } : {})}
       />
     ),
     container,
@@ -408,7 +440,7 @@ describe("App (T95)", () => {
   it("personnalisation-1b (Q28) : le bouton Fonds et Ctrl+Maj+F ouvrent la fenêtre des fonds, Ctrl+Maj+F la referme", async () => {
     const mine = createMyBackgrounds(createMemoryLibraryFiles("backgrounds"), { now: () => "n", probe: probeImage, thumbnail: async () => null });
     const backgrounds = {
-      mine, core: fakeCore, makeAssets: () => createAssetStore(), files: { read: async () => new Blob() }, now: () => new Date(2026, 10, 27),
+      mine, core: realCore, makeAssets: () => createAssetStore(), files: { read: async () => new Blob() }, now: () => new Date(2026, 10, 27),
       thumbs: {} as never, loadPack: async () => [],
     } as AppProps["backgrounds"];
     const { container } = renderApp({ backgrounds });
@@ -452,6 +484,31 @@ describe("App (T95)", () => {
     expect(device.palmEraser()).toBe(false);
   });
 
+  it("OI77 (D8, D11) : Alt+Maj+L sur une page sans fond lisible ni image dit « Aucun texte trouvé. » ; le bouton du menu fait de même", async () => {
+    const { container } = renderApp({});
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "L", code: "KeyL", altKey: true, shiftKey: true, bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(container.querySelector(".rb-toast")?.textContent).toBe("Aucun texte trouvé."));
+    const bouton = container.querySelector('button[data-item="recognize-text"]');
+    expect(bouton).not.toBeNull();
+    expect(bouton?.getAttribute("aria-keyshortcuts")).toBe("Alt+Shift+L");
+  });
+
+  describe("OI77 (D12) : un document scanné choisi « modifiable » est lu sans autre question", () => {
+    it("le lecteur branché lance la lecture de la page courante (page sans texte lisible : « Aucun texte trouvé. »), sans boîte de proposition", async () => {
+      let lire: (() => void) | null = null;
+      const { container } = renderApp({ bindScanReader: (f) => { lire = f; } });
+      expect(lire).not.toBeNull();
+      lire!();
+      expect(container.querySelector('[data-panel="text-offer"]')).toBeNull();
+      await vi.waitFor(() => expect(container.querySelector(".rb-toast")?.textContent).toBe("Aucun texte trouvé."));
+    });
+    it("Réglages : plus d'interrupteur de proposition", () => {
+      const { container } = renderApp();
+      click(container.querySelector('button[data-item="settings"]'));
+      expect(container.querySelector('button[data-reglage="proposer-texte"]')).toBeNull();
+    });
+  });
+
   it("C4 : le bouton Bibliothèque ouvre le panneau, calé en popover", async () => {
     const library: ResourceLibrary = createResourceLibrary({
       files: [createMemoryLibraryFiles("mine")],
@@ -493,27 +550,19 @@ describe("App (T95)", () => {
     active.choose("bandes");
     const layout = container.querySelector<HTMLElement>(".rb-layout");
     expect(layout, ".rb-layout").not.toBeNull();
-    const docked = bandes.toolbars.filter((b) => b.role !== "annotation" && b.dock !== "floating");
-    const expected = layoutFor(docked);
+    // OI61 (D3, DA-4) : au tableau, les bandes deviennent des îlots ; la grille ne garde que la scène (la bande d'annotation seule reste en case).
+    const expected = layoutFor([]);
     const names = areaNames(expected.areas);
     expect(names.has("stage")).toBe(true);
     const stages = container.querySelector<HTMLElement>("main.rb-stages")!;
     expect(stages, "main.rb-stages").not.toBeNull();
     expect(stages.parentElement).toBe(layout);
     expect(getComputedStyle(stages).position).toBe("relative");
-    const bars = [...container.querySelectorAll<HTMLElement>("[data-toolbar]")].filter((b) => b.dataset["dock"] !== "floating");
-    expect(bars.map((b) => b.dataset["toolbar"])).toEqual(docked.map((b) => b.id));
-    for (const bar of bars) {
-      // La barre n'est pas dans la scène, et elle occupe sa propre case de la grille.
-      expect(stages.contains(bar), bar.dataset["toolbar"]).toBe(false);
-      expect(["absolute", "fixed"]).not.toContain(getComputedStyle(bar).position);
-      let slot: HTMLElement = bar;
-      while (slot.parentElement && slot.parentElement !== layout) slot = slot.parentElement;
-      expect(slot.parentElement, "barre dans la grille").toBe(layout);
-      expect(["absolute", "fixed"]).not.toContain(getComputedStyle(slot).position);
-      const area = slot.style.gridArea || slot.style.getPropertyValue("grid-area");
-      expect(names.has(area), `case ${area}`).toBe(true);
-      expect(area).not.toBe("stage");
+    expect(container.querySelectorAll(".rb-slot")).toHaveLength(0);
+    for (const id of ["outils", "pages"]) {
+      const bar = container.querySelector<HTMLElement>(`[data-toolbar="${id}"]`)!;
+      expect(stages.contains(bar), id).toBe(false);
+      expect(bar.closest(".rb-island"), id).not.toBeNull();
     }
     expect(layout!.style.gridTemplateColumns).toBe(expected.columns);
     expect(layout!.style.gridTemplateRows).toBe(expected.rows);
@@ -556,7 +605,7 @@ describe("App (T95)", () => {
     expect(bar.dataset["size"]).toBe("l");
     expect(container.querySelector('button[data-item="rect"]')).toBeNull();
     expect(container.querySelector('button[data-item="pen"]')).not.toBeNull();
-    expect(container.querySelector<HTMLElement>(".rb-layout")!.style.gridTemplateColumns).toBe("auto minmax(0, 1fr)");
+    expect(container.querySelector<HTMLElement>(".rb-layout")!.style.gridTemplateColumns).toBe("minmax(0, 1fr)");
   });
 
   it("onglets : la barre des onglets suit le workspace (ajout, actif, modifié)", () => {
@@ -812,14 +861,14 @@ describe("App — profils (C1)", () => {
   });
   it("OH12 : Présenter cache les barres et pose data-mode=present ; Échap rend les barres", () => {
     const { container } = renderApp({ profile: "simple", present: { fullscreen: { enter: async () => false, exit: async () => {}, onLeave: () => () => {} }, f5: false } });
-    expect(container.querySelectorAll(".rb-slot").length).toBeGreaterThan(0);
+    expect(container.querySelectorAll("[data-toolbar]").length).toBeGreaterThan(0);
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }));
     expect(container.querySelector(".rb-layout")?.getAttribute("data-mode")).toBe("present");
-    expect(container.querySelectorAll(".rb-slot").length).toBe(0);
+    expect(container.querySelectorAll("[data-toolbar]").length).toBe(0);
     expect(document.querySelector("[data-present-bar]")).not.toBeNull();
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true, cancelable: true }));
     expect(container.querySelector(".rb-layout")?.getAttribute("data-mode")).toBe("board");
-    expect(container.querySelectorAll(".rb-slot").length).toBeGreaterThan(0);
+    expect(container.querySelectorAll("[data-toolbar]").length).toBeGreaterThan(0);
   });
   const presentProps = (f5: boolean): NonNullable<AppProps["present"]> => ({ fullscreen: { enter: async () => false, exit: async () => {}, onLeave: () => () => {} }, f5 });
   const keyDown = (init: KeyboardEventInit): KeyboardEvent => {
@@ -1008,7 +1057,7 @@ describe("App — profils (C1)", () => {
     expect(bar().dataset["dock"]).toBe("left");
     expect(bar().dataset["size"]).toBe("l");
     expect(store.hasOverride("defaut")).toBe(true);
-    expect(container.querySelector<HTMLElement>(".rb-layout")!.style.gridTemplateColumns).toBe("auto minmax(0, 1fr)");
+    expect(container.querySelector<HTMLElement>(".rb-layout")!.style.gridTemplateColumns).toBe("minmax(0, 1fr)");
   });
 
   it("design-l3 L3-3 : Fermer, Oui : la barre d'avant revient, rien n'est écrit", async () => {
@@ -1310,13 +1359,12 @@ describe("App — profils (C1)", () => {
     active.refresh();
     openEditor(container);
     const layout = container.querySelector<HTMLElement>(".rb-layout")!;
-    expect(layout.style.gridTemplateColumns).toBe("minmax(0, 1fr) auto");
+    expect(layout.style.gridTemplateColumns).toBe("minmax(0, 1fr)");
     const bar = container.querySelector('[data-toolbar="outils"]')!;
     const popover = container.querySelector('.rb-popover[data-panel="profils"]')!;
     expect(popover.parentElement).toBe(layout);
     expect(popover.contains(bar)).toBe(false);
-    const slot = bar.closest<HTMLElement>(".rb-slot")!;
-    expect(slot.style.gridArea || slot.style.getPropertyValue("grid-area")).toBe("outils");
+    expect(bar.closest(".rb-island")?.getAttribute("data-anchor")).toBe("side-end");
   });
 
   it("design-l3 L3-22 : menu Profil en îlot : icône et texte par ligne, profil actif marqué check, textes inchangés", () => {
@@ -1597,6 +1645,18 @@ describe("App — design-l2 : îlots (L2-5, L2-6, L2-8, L2-13, L2-14, L2-19)", (
     expect(container.querySelector(".rb-floating")).toBeNull();
     expect(container.querySelector(".rb-slot")).toBeNull();
   });
+  it("OI61 D9 (discrimine) : Entrée ou Échap sur la poignée : focus rendu à la scène (main.rb-stages), plus sur la poignée", () => {
+    const { container, stages } = renderApp();
+    document.body.append(stages);
+    for (const key of ["Enter", "Escape"]) {
+      const g = container.querySelector<HTMLButtonElement>('[data-island="panneaux"] [data-island-grip]')!;
+      g.focus();
+      expect(document.activeElement, key).toBe(g);
+      g.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+      expect(document.activeElement, key).toBe(stages);
+    }
+    stages.remove();
+  });
   it("design-l2 L2-5 : menu puis onglets et #etat en haut à gauche ; panneaux en haut à droite ; historique en bas à gauche ; outils et pages centrés", () => {
     const { container } = renderApp();
     expect(corner(container, "top-start").querySelector('.rb-corner-menu > .rb-island[data-island="menu"]')).not.toBeNull();
@@ -1606,7 +1666,7 @@ describe("App — design-l2 : îlots (L2-5, L2-6, L2-8, L2-13, L2-14, L2-19)", (
     expect(corner(container, "top-end").querySelector('[data-island="panneaux"] button[data-item="profiles"]')).not.toBeNull();
     expect(corner(container, "bottom-start").querySelector('[data-island="historique"] button[data-item="undo"]')).not.toBeNull();
     for (const id of ["outils", "pages"]) expect(container.querySelector(`.rb-islands > .rb-island[data-island="${id}"]`), id).not.toBeNull();
-    expect(container.querySelectorAll("[data-island-grip]")).toHaveLength(2); // outils et pages (barre latérale)
+    expect(container.querySelectorAll("[data-island-grip]")).toHaveLength(6); // outils, pages, menu, panneaux, historique, options (OI61 D1, T4)
   });
   it("barre latérale : à side-start, data-toolbar pages ; #pages et page-prev/next dans la barre d'outils, aucun îlot bas-centre", () => {
     const { container } = renderApp();
@@ -1641,7 +1701,7 @@ describe("App — design-l2 : îlots (L2-5, L2-6, L2-8, L2-13, L2-14, L2-19)", (
     expect(container.querySelector('.rb-pages-list [data-page="2"]')!.getAttribute("aria-current")).toBe("page");
     click(container.querySelector('[data-edit="page-mode"] [data-choice="portrait"]'));
     expect(tab.engine["setPageMode"]).toHaveBeenCalledWith("portrait");
-    await vi.waitFor(() => expect(workspace.pageThumb).toHaveBeenCalledWith(tab.session, "p2", expect.any(Number)));
+    await vi.waitFor(() => expect(workspace.pageThumb).toHaveBeenCalledWith(tab.session, "p2", expect.any(Number), expect.any(AbortSignal)));
     container.querySelector<HTMLElement>('.rb-pages-list [data-page="3"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true }));
     expect(tab.engine["showPage"]).toHaveBeenCalledWith("p3");
     expect(tab.engine["removePage"]).toHaveBeenCalled();
@@ -1652,9 +1712,19 @@ describe("App — design-l2 : îlots (L2-5, L2-6, L2-8, L2-13, L2-14, L2-19)", (
     expect(toggle.getAttribute("aria-haspopup")).toBe("menu");
     const list = container.querySelector<HTMLElement>('[data-toolbar="menu"] [data-menu-list]')!;
     expect(list.hidden).toBe(true);
-    expect([...list.querySelectorAll('button[role="menuitem"]')].map((b) => b.getAttribute("data-item"))).toEqual(["file-new", "file-open", "file-import", "file-save", "file-save-as", "page-insert-file", "export-pdf", "export-iwb", "export-ubz", "help", "page-clear", "grid", "settings", "menu-profiles"]);
+    expect([...list.querySelectorAll('button[role="menuitem"]')].map((b) => b.getAttribute("data-item"))).toEqual(["file-new", "file-open", "file-import", "file-save", "file-save-as", "page-insert-file", "export-pdf", "export-pdf-pages", "export-iwb", "export-ubz", "recognize-text", "help", "page-clear", "grid", "settings", "bars-reset", "menu-profiles"]);
     click(list.querySelector('button[data-item="export-pdf"]'));
     expect(workspace.exportPdf).toHaveBeenCalledTimes(1);
+  });
+  it("OI68 menu : « Exporter en PDF (pages entières) » appelle workspace.exportPdf({ wholePages: true }) ; « Exporter en PDF… » garde son libellé et exporte par cadre", () => {
+    const { container, workspace } = renderApp();
+    const list = container.querySelector<HTMLElement>('[data-toolbar="menu"] [data-menu-list]')!;
+    const whole = list.querySelector<HTMLButtonElement>('button[data-item="export-pdf-pages"]');
+    expect(whole?.textContent).toContain("Exporter en PDF (pages entières)");
+    expect(list.querySelector('button[data-item="export-pdf"]')?.textContent).toContain("Exporter en PDF…");
+    click(whole);
+    click(list.querySelector('button[data-item="export-pdf"]'));
+    expect(vi.mocked(workspace.exportPdf).mock.calls).toEqual([[{ wholePages: true }], []]);
   });
   it("design-l2 L2-13 : préréglages dans l'îlot contextuel, à l'intérieur de [data-toolbar=\"outils\"]", () => {
     const { container } = renderApp();
@@ -1674,11 +1744,11 @@ describe("App — design-l2 : îlots (L2-5, L2-6, L2-8, L2-13, L2-14, L2-19)", (
     store.save(beforeL4Copy("ancienne"));
     active.choose("ancienne");
     const layout = container.querySelector<HTMLElement>(".rb-layout")!;
-    expect(layout.style.gridTemplateAreas).toBe('"outils" "stage" "pages"');
+    expect(layout.style.gridTemplateAreas).toBe('"stage"');
     expect(corner(container, "top-start").querySelector(".rb-corner-menu")?.children).toHaveLength(0);
     expect(corner(container, "top-start").querySelector('.rb-head[data-island="onglets"] [data-tabs]')).not.toBeNull();
     expect(container.querySelector("#etat")?.getAttribute("role")).toBe("status");
-    expect(container.querySelector('[data-toolbar="outils"]')?.closest(".rb-slot")).not.toBeNull();
+    expect(container.querySelector('[data-toolbar="outils"]')?.closest(".rb-island")?.getAttribute("data-anchor")).toBe("top-center");
   });
   it("design-l2 H11 : rôle inconnu flottant : en haut à droite, après panneaux", () => {
     const { container, store, active } = renderApp();
@@ -1899,7 +1969,7 @@ describe("OG41 : barre d'objet montée", () => {
   });
 
   it("OH46 (H14) : la place de la calculatrice est oubliée à toute fermeture (N comme Échap)", () => {
-    const { stages } = renderApp({ calculator: { evaluate: () => ({ ok: false, error: "incomplete" }) } });
+    const { stages } = renderApp({ calculator: { evaluate: () => ({ ok: false, error: "incomplete" }), evaluateAt: () => ({ ok: false, error: "incomplete" }) } });
     stages.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1000, height: 800, right: 1000, bottom: 800, x: 0, y: 0, toJSON: () => ({}) });
     const press = (init: KeyboardEventInit): void => void window.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init }));
     const left = (): string => stages.querySelector<HTMLElement>("[data-calculator]")!.style.left;
@@ -1907,10 +1977,44 @@ describe("OG41 : barre d'objet montée", () => {
     const first = left();
     stages.querySelector<HTMLElement>("[data-calc-grip]")!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
     expect(left()).not.toBe(first);
-    press({ key: "n" });
+    // OJ7 : « N » ouvre une calculatrice de plus (elle ne ferme plus la première) ; « Fermer » ne ferme que la sienne.
+    stages.querySelector<HTMLElement>("[data-calc-close]")!.click();
     expect(stages.querySelector("[data-calculator]")).toBeNull();
     press({ key: "n" });
     expect(left()).toBe(first);
+  });
+  it("OJ7 : chaque appui sur « Calculatrice » en ouvre une neuve, décalée, avec son propre calcul ; fermer l'une ne ferme qu'elle", () => {
+    const { stages } = renderApp({ calculator: { evaluate: () => ({ ok: false, error: "incomplete" }), evaluateAt: () => ({ ok: false, error: "incomplete" }) } });
+    stages.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1000, height: 800, right: 1000, bottom: 800, x: 0, y: 0, toJSON: () => ({}) });
+    // OJ7-R2 : la case et chaque calculatrice (288 × 640) ont une taille ; happy-dom n'en mesure aucune.
+    Object.defineProperty(stages, "clientWidth", { value: 1000 });
+    Object.defineProperty(stages, "clientHeight", { value: 800 });
+    Object.defineProperty(HTMLElement.prototype, "offsetWidth", { configurable: true, get: () => 288 });
+    Object.defineProperty(HTMLElement.prototype, "offsetHeight", { configurable: true, get: () => 640 });
+    const rectOf = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const [x, y] = [parseFloat(this.style.left) || 0, parseFloat(this.style.top) || 0];
+      return this === stages ? { left: 0, top: 0, width: 1000, height: 800, right: 1000, bottom: 800, x: 0, y: 0, toJSON: () => ({}) } : { left: x, top: y, width: 288, height: 640, right: x + 288, bottom: y + 640, x, y, toJSON: () => ({}) };
+    });
+    const press = (init: KeyboardEventInit): void => void window.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init }));
+    press({ key: "n" });
+    press({ key: "n" });
+    const all = (): HTMLElement[] => [...stages.querySelectorAll<HTMLElement>("[data-calculator]")];
+    expect(all()).toHaveLength(2);
+    const [a, b] = all() as [HTMLElement, HTMLElement];
+    expect(`${a.style.left}/${a.style.top}`).not.toBe(`${b.style.left}/${b.style.top}`);
+    // OJ7-R2 : côte à côte (aucun recouvrement), chacune titrée de son rang.
+    expect(Math.abs(parseFloat(a.style.left) - parseFloat(b.style.left))).toBeGreaterThanOrEqual(288);
+    expect([a, b].map((c) => c.getAttribute("aria-label"))).toEqual(["Calculatrice 1", "Calculatrice 2"]);
+    rectOf.mockRestore();
+    delete (HTMLElement.prototype as { offsetWidth?: number }).offsetWidth;
+    delete (HTMLElement.prototype as { offsetHeight?: number }).offsetHeight;
+    a.querySelector<HTMLElement>('[data-calc-key="7"]')!.click();
+    expect(a.querySelector("[data-calc-expr]")!.textContent).toContain("7");
+    expect(b.querySelector("[data-calc-expr]")!.textContent).not.toContain("7");
+    a.querySelector<HTMLElement>("[data-calc-close]")!.click();
+    expect(all()).toEqual([b]);
+    // OJ7-R2 : fermer la première ne renumérote pas : la seconde reste « Calculatrice 2 ».
+    expect(b.getAttribute("aria-label")).toBe("Calculatrice 2");
   });
 });
 
@@ -1925,23 +2029,52 @@ describe("App — le temps (OH14)", () => {
     press({ key: "O", code: "KeyO", ctrlKey: true, shiftKey: true });
     click(document.querySelector(`[data-class-tool="${id}"]`));
     await Promise.resolve();
-    return document.querySelector<HTMLElement>("[data-time-window]")!;
+    return [...document.querySelectorAll<HTMLElement>("[data-time-window]")].at(-1)!;
   }
   afterEach(() => vi.useRealTimers());
 
-  it("OH14 (#3, #5) : « Minuteur » de la boîte ouvre la fenêtre sur son onglet, avec le focus ; « Horloge » change d'onglet sans rien remettre à zéro", async () => {
+  it("OH14 (#3, #5) : « Minuteur » de la boîte ouvre la fenêtre sur son onglet, avec le focus", async () => {
     renderApp();
     const win = await openTool("timer");
     expect(win).not.toBeNull();
     expect(win.querySelector('[data-time-tab="timer"]')!.getAttribute("aria-selected")).toBe("true");
     expect(document.activeElement).toBe(win);
-    click(win.querySelector('[data-time-preset="3"]'));
-    await openTool("clock");
-    expect(document.querySelectorAll("[data-time-window]")).toHaveLength(1);
-    expect(win.querySelector('[data-time-tab="clock"]')!.getAttribute("aria-selected")).toBe("true");
-    expect(document.activeElement).toBe(win);
-    click(win.querySelector('[data-time-tab="timer"]'));
-    expect(win.querySelector("[data-time-digits]")!.textContent).toBe("03:00");
+  });
+  it("OJ7 : chaque clic sur Minuteur, Chronomètre ou Horloge ouvre une fenêtre neuve, à sa place, avec son temps ; fermer l'une ne ferme qu'elle", async () => {
+    renderApp();
+    const a = await openTool("timer");
+    click(a.querySelector('[data-time-preset="3"]'));
+    const b = await openTool("timer");
+    expect(b).not.toBe(a);
+    expect(document.activeElement).toBe(b);
+    const c = await openTool("clock");
+    expect(document.querySelectorAll("[data-time-window]")).toHaveLength(3);
+    expect(c.querySelector('[data-time-tab="clock"]')!.getAttribute("aria-selected")).toBe("true");
+    expect(a.querySelector("[data-time-digits]")!.textContent).toBe("03:00");
+    expect(b.querySelector("[data-time-digits]")!.textContent).toBe("05:00");
+    const pos = (w: HTMLElement): string => `${w.style.left}/${w.style.top}`;
+    expect(new Set([a, b, c].map(pos)).size).toBe(3);
+    click(b.querySelector("[data-time-go]"));
+    expect(b.querySelector("[data-time-go]")!.textContent).toContain("Pause");
+    expect(a.querySelector("[data-time-go]")!.textContent).not.toContain("Pause");
+    click(a.querySelector("[data-window-close]"));
+    expect(document.querySelectorAll("[data-time-window]")).toHaveLength(2);
+    expect(document.contains(a)).toBe(false);
+    expect(document.contains(b)).toBe(true);
+    expect(b.querySelector("[data-time-go]")!.textContent).toContain("Pause");
+  });
+  it("OJ7 : « Dés » s'ouvre autant de fois qu'on le demande (le tirage au sort suit la même liste) ; fermer l'un ne ferme que lui", async () => {
+    renderApp();
+    for (const id of ["dice", "dice"]) {
+      press({ key: "O", code: "KeyO", ctrlKey: true, shiftKey: true });
+      click(document.querySelector(`[data-class-tool="${id}"]`));
+      await Promise.resolve();
+    }
+    const dice = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('[data-class-window="dice"]')];
+    expect(dice()).toHaveLength(2);
+    const [a, b] = dice() as [HTMLElement, HTMLElement];
+    a.querySelector<HTMLElement>("[data-class-window-close]")!.click();
+    expect(dice()).toEqual([b]);
   });
   it("OH14 (#6) : la fenêtre n'est pas un panneau : la boîte ou l'Aide ouvertes ne la ferment pas", async () => {
     renderApp();
@@ -2034,5 +2167,127 @@ describe("App — le temps (OH14)", () => {
     expect(tab.engine.nextPage).toHaveBeenCalledTimes(1);
     expect(win.querySelector('[data-time-tab="timer"]')!.getAttribute("aria-selected")).toBe("true");
     expect(win.querySelector("[data-time-status]")!.textContent).toBe("Temps écoulé");
+  });
+});
+
+describe("App — OI61 : barres flottantes (T3)", () => {
+  const memoryKv = (): KeyValue & { keys(): string[] } => {
+    const m = new Map<string, string>();
+    return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v), removeItem: (k) => void m.delete(k), keys: () => [...m.keys()] };
+  };
+  it("bande gauche devient un îlot", () => {
+    const { container } = renderApp({ profile: "simple" });
+    expect(container.querySelectorAll(".rb-slot")).toHaveLength(0);
+    const outils = container.querySelector('[data-island="outils"]')!;
+    expect(outils.getAttribute("data-anchor")).toBe("side-start");
+    expect(outils.getAttribute("data-orient")).toBe("v");
+    expect(container.querySelector('[data-island="pages"]')).not.toBeNull();
+    expect(container.querySelector(".rb-layout")?.getAttribute("style")).toContain('"stage"');
+  });
+  it("annotation reste en bande", async () => {
+    const a = fakeAnnotationUi();
+    const { container } = renderApp({ profile: "simple", caps: { ...CAPS, desktopAnnotation: true }, annotation: a.ui });
+    await a.control.enter();
+    expect(container.querySelector('.rb-slot [data-toolbar="annotation"]')).not.toBeNull();
+    expect(container.querySelector('.rb-island[data-island="outils"]')).toBeNull();
+  });
+  it("resetBars efface le profil montré seulement", () => {
+    const kv = memoryKv();
+    const device = createDeviceSettings(kv);
+    device.setIsland("defaut", "outils", { at: { x: 40, y: 50 }, collapsed: null });
+    device.setIsland("defaut", "options", { at: { x: 60, y: 70 }, collapsed: null });
+    device.setIsland("simple", "outils", { at: { x: 10, y: 20 }, collapsed: null });
+    const { container } = renderApp({ device });
+    const before = container.querySelector<HTMLElement>('[data-island="outils"]')!;
+    expect(before.getAttribute("data-moved")).not.toBeNull();
+    click(container.querySelector('button[data-item="bars-reset"]'));
+    expect(kv.keys().filter((k) => k.startsWith("roomboard.ilot.defaut."))).toEqual([]);
+    expect(kv.keys()).toContain("roomboard.ilot.simple.outils");
+    expect(device.island("defaut", "options")).toEqual({ at: null, collapsed: null });
+    expect(container.querySelector('[data-island="outils"]')?.getAttribute("data-moved")).toBeNull();
+  });
+  it("profil changé puis revenu : positions revenues", () => {
+    const device = createDeviceSettings(memoryKv());
+    device.setIsland("defaut", "outils", { at: { x: 40, y: 50 }, collapsed: null });
+    const { container, active } = renderApp({ device });
+    active.choose("simple");
+    expect(container.querySelector('[data-island="outils"]')?.getAttribute("data-moved")).toBeNull();
+    active.choose("defaut");
+    expect(container.querySelector('[data-island="outils"]')?.getAttribute("data-moved")).not.toBeNull();
+    expect(device.island("defaut", "outils").at).toEqual({ x: 40, y: 50 });
+  });
+  it("Réglages : la section Barres remet les barres à leur place", () => {
+    const kv = memoryKv();
+    const device = createDeviceSettings(kv);
+    device.setIsland("defaut", "outils", { at: { x: 40, y: 50 }, collapsed: null });
+    const { container } = renderApp({ device });
+    click(container.querySelector('button[data-item="settings"]'));
+    click(container.querySelector('button[data-reglage="barres-reset"]'));
+    expect(kv.keys()).toEqual([]);
+  });
+});
+
+describe("OH49 M14 App : la cible du dépliage suit le solide et l'onglet", () => {
+  const label = (c: HTMLElement): string | undefined => c.querySelector('[data-solid="unfold"]')?.textContent?.trim();
+  const press = (c: HTMLElement, key: string): void => { c.querySelector<HTMLElement>('[data-solid="unfold"]')!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })); };
+  it("cube A replié, D ; puis cube B, D : B part de son propre état (cible 1), pas de celle de A ; le libellé suit", async () => {
+    const { container, tab } = renderApp();
+    tab.showSolid("a");
+    await vi.waitFor(() => expect(label(container)).toBe("Déplier"));
+    press(container, "d");
+    expect(tab.solid.animate.mock.calls).toEqual([[1]]);
+    await vi.waitFor(() => expect(label(container)).toBe("Replier")); // le libellé suit la demande en cours (signal)
+    tab.showSolid("b");
+    await vi.waitFor(() => expect(label(container)).toBe("Déplier")); // la cible de A n'est pas celle de B
+    press(container, "d");
+    expect(tab.solid.animate.mock.calls).toEqual([[1], [1]]);
+  });
+  it("→ → → → rapides pendant des écritures lentes qui changent l'id : la cible suit la lignée, quatre pas", async () => {
+    const { container, tab } = renderApp();
+    tab.showSolid("a");
+    await vi.waitFor(() => expect(label(container)).toBe("Déplier"));
+    press(container, "ArrowRight");
+    tab.showSolid("a2", 0, "a"); // la première écriture aboutit : nouvel id, même lignée (écriture lente : réglage écrit encore 0)
+    await vi.waitFor(() => expect(container.querySelector('[data-solid="unfold"]')).not.toBeNull());
+    press(container, "ArrowRight");
+    tab.showSolid("a3", 0, "a");
+    await vi.waitFor(() => expect(container.querySelector('[data-solid="unfold"]')).not.toBeNull());
+    press(container, "ArrowRight");
+    press(container, "ArrowRight");
+    expect(tab.solid.setUnfold.mock.calls).toEqual([[0.25], [0.5], [0.75], [1]]);
+  });
+  it("→ sur B ne part pas de la cible de A", async () => {
+    const { container, tab } = renderApp();
+    tab.showSolid("a");
+    await vi.waitFor(() => expect(label(container)).toBe("Déplier"));
+    press(container, "d");
+    tab.showSolid("b");
+    await vi.waitFor(() => expect(label(container)).toBe("Déplier"));
+    press(container, "ArrowRight");
+    expect(tab.solid.setUnfold.mock.calls).toEqual([[0.25]]);
+  });
+  it("le libellé revient à l'état écrit quand la demande se termine", async () => {
+    const { container, tab } = renderApp();
+    let done!: () => void;
+    tab.solid.animate.mockImplementationOnce(() => new Promise<void>((r) => { done = r; }));
+    tab.showSolid("a");
+    await vi.waitFor(() => expect(label(container)).toBe("Déplier"));
+    press(container, "d");
+    await vi.waitFor(() => expect(label(container)).toBe("Replier"));
+    done();
+    await vi.waitFor(() => expect(label(container)).toBe("Déplier"));
+  });
+  it("même id de solide dans un autre onglet : la cible du premier onglet ne compte pas", async () => {
+    const { container, tab, workspace } = renderApp();
+    tab.showSolid("a");
+    await vi.waitFor(() => expect(label(container)).toBe("Déplier"));
+    press(container, "d");
+    await vi.waitFor(() => expect(label(container)).toBe("Replier"));
+    const other = fakeTab("Autre.roomboard");
+    other.showSolid("a");
+    workspace.tabs.add("board", other.session, true);
+    await vi.waitFor(() => expect(label(container)).toBe("Déplier"));
+    press(container, "d");
+    expect(other.solid.animate.mock.calls).toEqual([[1]]);
   });
 });

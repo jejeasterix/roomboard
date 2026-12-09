@@ -305,8 +305,8 @@ export interface GridScale {
   readonly height: number;
 }
 /** A4 en points (595,28 × 841,89), une tolérance de 2 pt. */
-const A4_PT: readonly [number, number] = [595.28, 841.89];
-const PT_PER_MM = 72 / 25.4;
+export const A4_PT: readonly [number, number] = [595.28, 841.89];
+export const PT_PER_MM = 72 / 25.4;
 /** Largeur d'une page exportée sans page PDF d'origine : 842 pt (`NEW_PAGE_WIDTH`, `pdf-export.ts`), 297 mm. */
 export const EXPORT_PAGE_MM = 297;
 export const DEFAULT_SCALE: GridScale = Object.freeze({ unit: "cases", perMm: PAGE_WIDTH / EXPORT_PAGE_MM, width: PAGE_WIDTH, height: PAGE_HEIGHT });
@@ -374,10 +374,16 @@ export interface GridTemplate {
   readonly axes?: true;
   /** OG73 (D31) : sous-texte de la tuile. */
   readonly hint?: string;
+  /** OH47 (#28) : épaisseur des traits ou taille des points (px CSS, lineWidth) ; absent : DEFAULT_GRID_LINE_WIDTH. */
+  readonly lineWidth?: number;
 }
 /** Lavande du Seyès du pack (`backgrounds/drawn.ts`) ; orangé du papier millimétré. */
 export const SEYES_COLOR = "#8f9ad6";
 export const MILLIMETRE_COLOR = "#e08a4f";
+/** OH47 (#28, #29) : planche de clous du géoplan : points tous les 20 mm (≥ 48 px à la page ajustée sur iPad 820 px),
+ *  clous de 8 px CSS (`lineWidth` 4 : `dotSizePx`, carré de 16 px en 2x), navy des axes du Repère (`--rf-navy-500`). */
+export const GEOPLAN_COLOR = "#182946";
+export const GEOPLAN: GridTemplate = Object.freeze({ id: "geoplan", label: "Géoplan", hint: "Des clous pour tendre des élastiques", kind: "dots", mm: 20, sub: 1, color: GEOPLAN_COLOR, lineWidth: 4 });
 export const GRID_TEMPLATES: readonly GridTemplate[] = Object.freeze([
   { id: "petits-carreaux", label: "Petits carreaux 5 mm", kind: "squares", mm: 5, sub: 1, color: NEW_GRID_COLOR },
   { id: "grands-carreaux", label: "Grands carreaux 1 cm", kind: "squares", mm: 10, sub: 1, color: NEW_GRID_COLOR },
@@ -388,6 +394,7 @@ export const GRID_TEMPLATES: readonly GridTemplate[] = Object.freeze([
   { id: "portee", label: "Portée", kind: "music", mm: 3, sub: 1, color: NEW_GRID_COLOR },
   { id: "lignes-cp", label: "Lignes d'écriture CP", kind: "lines", mm: 10, sub: 2, color: SEYES_COLOR },
   { id: "repere", label: "Repère", hint: "Deux axes gradués pour placer des points", kind: "squares", mm: 10, sub: 1, color: NEW_GRID_COLOR, axes: true },
+  GEOPLAN,
 ] as const);
 
 export function withTemplate(d: GridDraft, t: GridTemplate, s: GridScale): GridDraft {
@@ -396,7 +403,7 @@ export function withTemplate(d: GridDraft, t: GridTemplate, s: GridScale): GridD
   // OG73 (D31) : origine du Repère au centre du cadre, posée sur le nœud le plus proche du niveau de tête.
   const head = d.base?.levels[0];
   const axes = t.axes ? ([nearestNode(s.width / 2, head?.originX ?? 0, spacing), nearestNode(s.height / 2, head?.originY ?? 0, spacing)] as const) : null;
-  return { ...k, kind: t.kind, spacing, spacingY: spacing, square: true, kindSet: true, sub: t.sub, color: t.color, lineWidth: DEFAULT_GRID_LINE_WIDTH, axes };
+  return { ...k, kind: t.kind, spacing, spacingY: spacing, square: true, kindSet: true, sub: t.sub, color: t.color, lineWidth: t.lineWidth ?? DEFAULT_GRID_LINE_WIDTH, axes };
 }
 
 /** Modèle que le brouillon montre (type, pas, sous-division et couleur), ou null. */
@@ -409,4 +416,16 @@ export function templateOf(d: GridDraft, s: GridScale): GridTemplate | null {
       return t.kind === d.kind && near(d.spacing, v) && near(stepY(d), v) && t.sub === (d.sub ?? 1) && t.color === d.color.toLowerCase();
     }) ?? null
   );
+}
+
+/** OH47 (#30) : grille du Géoplan pour une page d'échelle `s`, aimant allumé ; remplace la grille posée (Repère compris),
+ *  comme un modèle de la galerie. Posée par un seul `SetGrid` (une étape ; même grille : aucune, D38). */
+export function geoplanGrid(cur: GridView | null, s: GridScale): GridView | null {
+  return toGrid(withSnap(withTemplate(draftOf(cur), GEOPLAN, s), true));
+}
+
+/** OK16 (M15) : grille « Repère » pour une page d'échelle `s` (origine au centre), comme le modèle de la galerie ; posée par
+ *  un seul `SetGrid`, dans le lot de la première courbe d'une page qui n'a pas de repère. */
+export function repereGrid(cur: GridView | null, s: GridScale): GridView | null {
+  return toGrid(withTemplate(draftOf(cur), GRID_TEMPLATES.find((t) => t.axes === true)!, s));
 }

@@ -1,9 +1,10 @@
 /** Contrats entre le routeur d'entrées (D18) et le moteur. Coordonnées en px CSS relatifs à la zone de dessin. */
 import type { ShapeKind } from "../../core/api";
+import type { MathsToolId } from "../maths/kind";
 import type { InputSample } from "./sampler";
 
 /** Outil d'un geste de tracé ; le bouton gomme du stylet impose "eraser" (D12). */
-export type DrawTool = "pen" | "eraser" | "select" | ShapeKind | "text" | "table" | "fill" | "trace" | "laser" | "point" | "formula";
+export type DrawTool = "pen" | "eraser" | "select" | ShapeKind | "text" | "table" | "fill" | "trace" | "laser" | "point" | "polygon" | "sticky-note" | "frame" | MathsToolId | "solids" | "grid-zone" | "formula"; // OH48 (DA-1) : cinq ids, une instance ; OH49 : Solides
 
 /**
  * Fin d'un geste. "end" : relâché. "cancel" : fin anormale (pointercancel, capture perdue) ; l'encre reçue est gardée,

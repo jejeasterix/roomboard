@@ -12,9 +12,11 @@ export interface DownloadDeps {
 
 /** Télécharge `text` en JSON sous `prefix-<date ISO sans : ni .>.json` ; l'URL est rendue après 1 s. */
 export function downloadJson(text: string, prefix: string, now: Date, deps: DownloadDeps): void {
+  // vocabulaire : nom de fichier ou type technique, jamais montré
   const url = deps.url.createObjectURL(new Blob([text], { type: "application/json" }));
   const a = deps.document.createElement("a");
   a.href = url;
+  // vocabulaire : nom de fichier ou type technique, jamais montré
   a.download = `${prefix}-${now.toISOString().replace(/[:.]/g, "-")}.json`;
   deps.document.body.append(a);
   a.click();

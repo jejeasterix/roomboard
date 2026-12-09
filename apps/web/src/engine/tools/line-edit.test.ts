@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Command, ShapeElement } from "../../core/api";
-import { fakeCore } from "../../core/fake-core";
+import { realCore } from "../../test-support/real-core";
 import type { InputSample } from "../input/sampler";
 import { DEFAULT_ITEM_STYLE } from "../item-style";
 import { createLineEditor } from "./line-edit";
@@ -10,9 +10,9 @@ const at = (x: number, y: number): InputSample => ({ x, y, pressure: 0.5, tiltX:
 const BIND = { id: "T", fx: 0.5, fy: 0.5 };
 const HIT = { id: "T", fixed: [0.5, 0.5] as const, anchors: [[0, 0], [1, 1], [2, 2], [3, 3]] as const };
 
-function setup(opts: { zoom?: number; touch?: boolean; pen?: boolean; inner?: number[]; start?: typeof BIND | null; closed?: [number, number][] } = {}) {
+function setup(opts: { zoom?: number; touch?: boolean; pen?: boolean; inner?: number[]; start?: typeof BIND | null; closed?: [number, number][]; gradient?: unknown } = {}) {
   const zoom = opts.zoom ?? 1;
-  const doc = fakeCore.blank();
+  const doc = realCore.blank();
   const page = doc.pageIds()[0] ?? "";
   const added = doc.apply({ type: "AddShape", page, shape: "line", x0: 0, y0: 0, x1: 200, y1: 0, style: DEFAULT_ITEM_STYLE, fill: null } as Command);
   const id = added.ids[0]!;
@@ -23,7 +23,7 @@ function setup(opts: { zoom?: number; touch?: boolean; pen?: boolean; inner?: nu
     if (opts.closed) {
       const c = opts.closed;
       const last = c[c.length - 1]!;
-      return { ...v, shape: { ...v.shape, w: last[0], h: last[1], points: c.slice(1, -1).flat(), polygon: true, fill: "#ff0000" } } as ShapeElement;
+      return { ...v, shape: { ...v.shape, w: last[0], h: last[1], points: c.slice(1, -1).flat(), polygon: true, fill: "#ff0000", ...(opts.gradient ? { gradient: opts.gradient } : {}) } } as ShapeElement;
     }
     return { ...v, shape: { ...v.shape, points: opts.inner ?? [], start: opts.start ?? undefined } } as ShapeElement;
   };
@@ -318,6 +318,18 @@ describe("Modifier les points : ligne fermée (OG12 lot 2a)", () => {
     o.editor.begin(1, [at(100, 0)]);
     o.editor.extend(1, [at(100, 40)], []);
     expect(o.editor.live().overlay?.shapes[0]?.polygon).toBeUndefined();
+  });
+  it("OH68 : glisser un sommet d'une ligne fermée à dégradé : la forme du calque porte gradient", () => {
+    const GRAD = ["linear", 1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, "#ff0000", 1, "#0000ff"];
+    const { editor, doc, id } = setup({ closed: SQ, gradient: GRAD });
+    void doc; void id;
+    editor.begin(1, [at(100, 50)]);
+    editor.extend(1, [at(150, 50)], []);
+    expect(editor.live().overlay?.shapes[0]?.gradient).toEqual(GRAD);
+    const o = setup({ closed: SQ });
+    o.editor.begin(1, [at(100, 50)]);
+    o.editor.extend(1, [at(150, 50)], []);
+    expect(o.editor.live().overlay?.shapes[0]?.gradient).toBeUndefined();
   });
   it("aperçu d'une ligne fermée : le fond est gardé (C4b)", () => {
     const { editor } = setup({ closed: SQ });

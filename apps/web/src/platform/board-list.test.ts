@@ -3,11 +3,11 @@ import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import * as boardFiles from "../app/board-files";
 import * as boardIo from "../app/board-io";
-import type { Matrix } from "../core/api";
+import type { Gradient, Matrix } from "../core/api";
 import { LINE_HEIGHT_MAX, LINE_HEIGHT_MIN, LINE_HEIGHT_NEUTRAL, SPACE_MAX } from "../core/look";
 import type * as ArchivePath from "./archive-path";
 import {
-  BOARD_BAD_LIST_PREFIX, BOARD_MAX_OBJECTS, BOARD_OBJECTS_MESSAGE, BOARD_OP, decodeBoardList, encodeBoardList, hexOf, MAX_GROUP_DEPTH, MAX_POINTS, MAX_SPANS, rgbOf, SKIPPED_LABEL, SPACING_MILLI,
+  BOARD_BAD_LIST_PREFIX, BOARD_GRADIENT_OP, BOARD_MAX_OBJECTS, BOARD_OBJECTS_MESSAGE, BOARD_OP, decodeBoardList, encodeBoardList, hexOf, MAX_GROUP_DEPTH, MAX_POINTS, MAX_SPANS, rgbOf, SKIPPED_LABEL, SPACING_MILLI,
   type BoardListData, type BoardListPage, type BoardObject,
 } from "./board-list";
 import * as boardReader from "./board-reader";
@@ -312,5 +312,57 @@ describe("board-list : OG91 (DA5)", () => {
   it("OG91 bornes recopiées : SPACING_MILLI = bornes de core/look × 1000, code 14", () => {
     expect(BOARD_OP.spacing).toBe(14);
     expect(SPACING_MILLI).toEqual({ lineMin: LINE_HEIGHT_MIN * 1000, lineMax: LINE_HEIGHT_MAX * 1000, lineNeutral: LINE_HEIGHT_NEUTRAL * 1000, spaceMax: SPACE_MAX * 1000 });
+  });
+});
+
+describe("board-list : OH68 (D26, code du dégradé)", () => {
+  const G = (n = 2, kind: "linear" | "radial" = "linear"): Gradient => ({
+    kind, m: [2, 0, 0, 3, 5, 7], x0: 0.25, y0: 0.5, r0: 0, x1: 1.5, y1: 0.75, r1: 0.5,
+    stops: Array.from({ length: n }, (_, i) => ({ offset: i / (n - 1), color: hexOf(i * 7 % 256, 255 - i, 10) })),
+  });
+  const f32 = (g: Gradient): Gradient => ({ ...g, m: g.m.map(Math.fround) as unknown as Matrix, x0: Math.fround(g.x0), y0: Math.fround(g.y0), r0: Math.fround(g.r0), x1: Math.fround(g.x1), y1: Math.fround(g.y1), r1: Math.fround(g.r1), stops: g.stops.map((s) => ({ ...s, offset: Math.fround(s.offset) })) });
+  const shape = (gradient?: Gradient): BoardObject => ({ kind: "shape", shape: "rect", m: [1, 0, 0, 1, 0, 0], x0: 0, y0: 0, x1: 10, y1: 20, color: "#112233", width: 2, fill: "#445566", ...(gradient ? { gradient } : {}) });
+  const poly = (gradient?: Gradient): BoardObject => ({ kind: "polygon", m: [1, 0, 0, 1, 0, 0], color: "#112233", width: 2, fill: "#445566", points: [0, 0, 10, 0, 5, 8], ...(gradient ? { gradient } : {}) });
+  const page = (objects: BoardObject[]): BoardListPage[] => [{ background: null, objects }];
+
+  it("OH68 code du dégradé distinct des codes 16 et 17 d'OH13 : rideau, projecteur et forme à dégradé dans la même page", () => {
+    expect(BOARD_GRADIENT_OP).not.toBe(BOARD_OP.curtain);
+    expect(BOARD_GRADIENT_OP).not.toBe(BOARD_OP.spotlight);
+    expect(BOARD_GRADIENT_OP).not.toBe(BOARD_TABLE_OP);
+    const pages: BoardListPage[] = [{ background: null, curtain: { top: 270, bottom: 810, left: null, right: null }, spotlight: { shape: "rect", x: 100, y: 50, w: 400, h: 300, shade: 0.6 }, objects: [shape(G(2))] }];
+    // L'export n'écrit jamais le rideau ni le projecteur (OH13) : flux page + 16 + 17 (témoin C1) + forme à dégradé, à la main.
+    const data = encodeBoardList([{ background: null, objects: [shape(G(2))] }]);
+    expect(data.ops[0]).toBe(BOARD_OP.page);
+    const ops = [BOARD_OP.page, 16, 3, 270, 810, 0, 0, 17, 1, 100, 50, 400, 300, 600, ...Array.from(data.ops).slice(1)];
+    expect(decodeBoardList(ops, data.texts)).toEqual([{ ...pages[0], objects: [shape(f32(G(2)))] }]);
+  });
+
+  it("code du dégradé : forme et polygone à dégradé : aller-retour exact (f32)", () => {
+    const g = G(3, "radial");
+    const data = encodeBoardList(page([shape(g), poly(G(2))]));
+    expect(data.ops).toContain(BOARD_GRADIENT_OP);
+    const back = decodeBoardList(data.ops, data.texts);
+    const [a, b] = back[0]!.objects as Extract<BoardObject, { kind: "shape" | "polygon" }>[];
+    expect(a!.gradient).toEqual(f32(g));
+    expect(b!.gradient).toEqual(f32(G(2)));
+    expect(encodeBoardList(back).ops).toEqual(data.ops);
+  });
+
+  it("code du dégradé : n = 1 ou 33 : « liste de tableau invalide »", () => {
+    for (const n of [1, 33]) {
+      const ops = [...encodeBoardList(page([shape(G(2))])).ops];
+      const at = ops.indexOf(BOARD_GRADIENT_OP);
+      const head = ops.slice(0, at + 15);
+      const stops = Array.from({ length: n }, (_, i) => [i / n, 1, 2, 3]).flat();
+      head[at + 14] = n;
+      expect(() => decodeBoardList([...head, ...stops], [])).toThrow(BOARD_BAD_LIST_PREFIX);
+    }
+  });
+
+  it("code du dégradé : flux sans suffixe inchangé (octets identiques à avant)", () => {
+    const data = encodeBoardList(page([shape(), poly()]));
+    expect(data.ops).not.toContain(BOARD_GRADIENT_OP);
+    expect(Array.from(data.ops)).toEqual([1, 3, 0, 1, 0, 0, 1, 0, 0, 0, 0, 10, 20, 17, 34, 51, 2, 1, 68, 85, 102, 11, 1, 0, 0, 1, 0, 0, 17, 34, 51, 2, 1, 68, 85, 102, 3, 0, 0, 10, 0, 5, 8]);
+    expect(decodeBoardList(data.ops, data.texts)[0]!.objects).toEqual([shape(), poly()]);
   });
 });

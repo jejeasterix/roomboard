@@ -165,9 +165,13 @@ try {
     // Sous la rangée du haut (îlots à y 16-72) ; « + » et poignées ne laissent pas 52 px au-dessus : barre dessous.
     await clickItem(page, "rect");
     // Hors du panneau d'options (x 80-364, y 80-812), qui couvre la scène à l'outil Rectangle : un tracé dessous ne crée rien.
-    await h.drag([[420, 100], [560, 190]]);
+    // OH47 : la barre d'un rectangle porte aussi « Angles » et « Centre de rotation » (308 px) ; centrée sur un rectangle à
+    // x 420-560, elle butait sur le panneau d'options et ne suivait plus un pas : rectangle posé 60 px plus à droite.
+    // OI61 D14 bis : au doigt, l'îlot d'outils descend d'une voie (y 80-136) ; le rectangle « collé en haut » sous la rangée
+    // du haut descend de 64 px avec elle (avant : y 100-190, cadre de 84 à 220).
+    await h.drag([[480, 164], [620, 254]]);
     await clickItem(page, "select");
-    await marquee(page, [590, 220], [390, 84]); // rectangle vide : on le prend par un cadre, pas par son intérieur
+    await marquee(page, [650, 284], [450, 148]); // rectangle vide : on le prend par un cadre, pas par son intérieur
     await waitAttr(page, "data-selection", "1");
     const bar = await h.barBox();
     const f = await h.frameBox();
@@ -226,7 +230,7 @@ try {
     if (!(await h.press(`${BAR} [data-object-more]`))) return;
     const rows = await page.$$eval("[data-object-menu] button", (els) => els.map((e) => [e.querySelector("span")?.textContent, e.getBoundingClientRect().height]));
     lire("menu", rows.map((r) => `${r[0]}:${r[1]}`).join(","));
-    check(JSON.stringify(rows.map((r) => r[0])) === JSON.stringify(["Premier plan", "Arrière-plan", "Exporter la sélection"]) && rows.every((r) => r[1] >= 44), "S7 : « … » : Premier plan, Arrière-plan, Exporter la sélection, 44 px");
+    check(JSON.stringify(rows.map((r) => r[0])) === JSON.stringify(["Mettre dans un cadre", "Premier plan", "Arrière-plan", "Exporter la sélection"]) && rows.every((r) => r[1] >= 44), "S7 : « … » : Mettre dans un cadre (OI68), Premier plan, Arrière-plan, Exporter la sélection, 44 px");
     await h.shot("l2-menu-plus.png", "[data-object-menu]");
     await page.keyboard.press("Escape");
     await page.keyboard.press("Control+Shift+g");
@@ -252,12 +256,14 @@ try {
   await scenario("S8", async ({ page }) => {
     const h = helpers(page);
     await clickItem(page, "table");
-    await stageMouse(page).click(200, 200);
+    // OI61 D14 bis : au doigt, la rangée contextuelle du Tableau occupe y 144-252 sous la voie suivante des outils ; avant,
+    // tableau en (200, 200) et cadre de (150, 150) ; après, tableau en (200, 262) et cadre parti juste sous la rangée.
+    await stageMouse(page).click(200, 262);
     await page.waitForSelector(".rb-table-picker:not([hidden])", { timeout: 5000 });
     await page.click('button[aria-label="3 colonnes, 3 lignes"]');
     await page.keyboard.press("Escape");
     await clickItem(page, "select");
-    await marquee(page, [150, 150], [760, 420]); // le tableau 3 × 3 posé en (200, 200), seul objet de la page
+    await marquee(page, [150, 256], [760, 482]); // le tableau 3 × 3 posé en (200, 262), seul objet de la page
     await waitAttr(page, "data-selection", "1");
     check((await h.buttons()).includes("delete"), "S8 : tableau choisi : la barre montre Supprimer");
     const n0 = Number(await attr(page, "data-elements"));

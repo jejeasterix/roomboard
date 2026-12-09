@@ -104,10 +104,12 @@ Rapporter chaque geste : conforme / écart (une ligne). Capture : `coque-macos-c
 
 | geste | action | attendu |
 |---|---|---|
-| C16-1 | `LibreOffice.app` dans `/Applications`, RoomBoard lancé du Finder (PATH minimal) ; déposer `diapos.pptx` | onglet `diapos.roomboard` de 2 pages (chemin connu `/Applications/LibreOffice.app/Contents/MacOS/soffice`) |
+| C16-1 | `LibreOffice.app` dans `/Applications`, RoomBoard lancé du Finder (PATH minimal) ; déposer `diapos.pptx` ; à la boîte « Comment importer ce document ? », répondre « Garder la page telle quelle » (OI75) | onglet `diapos.roomboard` de 2 pages (chemin connu `/Applications/LibreOffice.app/Contents/MacOS/soffice`) |
 | C16-2 | « Modifier dans l'application d'origine », enregistrer dans Impress | la question de réimport arrive ; Oui : nouvel onglet |
 | C16-3 | `LibreOffice.app` déplacé hors d'`/Applications` et de `~/Applications`, relancer | « <nom> : installez LibreOffice ou Microsoft Office » |
 | OH69-1 | `LibreOffice.app` dans `/Applications` : déposer `word.docx` (joint à la fiche) | boîte « Comment importer ce document ? » ; « Importer » : onglet `word.roomboard` aux textes et images modifiables ; le titre se réécrit |
-| OH69-5 | Importer `cours.docx` puis `diapos.pptx` par la boîte (☰ → Importer, fichiers choisis dans la boîte, non déposés) | `cours.docx` : boîte « Comment importer ce document ? » ; `diapos.pptx` : onglet en page figée, sans question |
+| OH69-5 | Importer `cours.docx` puis `diapos.pptx` par la boîte (☰ → Importer, fichiers choisis dans la boîte, non déposés) | pour chacun, boîte « Comment importer ce document ? » (OI75 : aussi pour une présentation et un tableur) |
+| OK17-1 | `LibreOffice.app` dans `/Applications` : déposer `word.rtf` (fabriqué sur la VM par `soffice --headless --convert-to rtf word.fodt`) | boîte « Comment importer ce document ? » ; « Importer » : onglet `word.roomboard` aux textes et images modifiables ; « Garder la page telle quelle » : fonds figés |
+| OI75-1 | déposer `diapos.pptx`, garder « Pouvoir modifier le texte et les images », « Importer » ; toucher un texte de la diapositive et le glisser ; ouvrir la barre Pages | onglet `diapos.roomboard` sans fond figé ; le texte se sélectionne et se déplace ; la miniature montre la diapositive |
 
 Rapporter chaque geste : conforme / écart (une ligne).

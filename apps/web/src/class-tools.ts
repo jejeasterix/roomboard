@@ -21,13 +21,32 @@ export const CLASS_TOOLS: readonly ClassTool[] = Object.freeze([
   { item: action("ephemeral-pen"), hint: "l'encre qui s'efface seule" },
   { item: action("present") },
   // OH14 (#3) : le temps (O9 à O11), même fenêtre, un onglet par outil ; deuxième rangée de la planche (3 colonnes),
-  // juste après Présenter. OH15 (le hasard) reste en fin, troisième rangée (fusion OH14 × OH15).
+  // juste après Présenter. OH15 (le hasard) reste en fin (fusions OH14 × OH15, OH14 × OH13).
   { item: action("timer") },
   { item: action("stopwatch") },
   { item: action("clock") },
+  // OH13 (#31) : rideau, projecteur, loupe (lot B du chapitre 5), troisième rangée, à la suite du temps.
+  { item: action("curtain") },
+  { item: action("spotlight") },
+  { item: action("magnifier") },
   // OH15 : le hasard (chapitre 5, lot D), onglet « Classe ».
   { item: action("dice") },
   { item: action("name-draw") },
+  // OI69 : pages web et blocs de code.
+  { item: action("web-page") },
+  { item: action("code-block") },
+  // OH16 : la Note, juste avant le Cadre, qui reste la dernière vignette (aucune vignette d'avant ne change de place).
+  // OH17 : Photo (chapitre 5, lot F, O18), juste avant la Note : la Note reste juste avant le Cadre (essai OH16), le Cadre
+  // reste le dernier (OI68), les treize premières vignettes ne bougent pas.
+  { item: action("photo"), hint: "une partie de la page en image" },
+  // OJ61 : Enregistrer (chapitre 5, lot F, O19), à côté de la Photo ; cachée si le moteur n'enregistre pas (essai au
+  // démarrage, `probeRecording`). Le Cadre reste le dernier, la Note juste avant lui.
+  { item: action("record"), hint: "le tableau en vidéo" },
+  { item: tool("sticky-note") },
+  // OI68 (D18) : le Cadre, dernière vignette de l'onglet Classe. Juste après Présenter, il décalait la grille clavier
+  // (3 colonnes) que suivent les essais : ↓ depuis la première vignette = Minuteur (OH14 S2), Tirage au sort atteint
+  // en dix → (OH15 S4). En fin, aucune vignette d'avant ne change de place.
+  { item: tool("frame") },
   // OH45 : instruments (chapitre 6, lot 0).
   { item: action("ruler"), tab: "maths" },
   { item: action("set-square"), tab: "maths" },
@@ -35,12 +54,28 @@ export const CLASS_TOOLS: readonly ClassTool[] = Object.freeze([
   { item: action("compass"), tab: "maths" },
   // OH46 : calculatrice.
   { item: action("calculator"), tab: "maths" },
+  // OH47 : Polygone et Géoplan (chapitre 6, lot B).
+  { item: tool("polygon"), tab: "maths" },
+  { item: action("geoboard"), tab: "maths" },
+  // OH48 : nombres (chapitre 6, lot C).
+  { item: tool("times-table"), tab: "maths" },
+  { item: tool("number-line"), tab: "maths" },
+  { item: tool("fractions"), tab: "maths" },
+  { item: tool("base-ten"), tab: "maths" },
+  { item: tool("money"), tab: "maths" },
+  // OH49 : Solides (chapitre 6, lot D).
+  { item: tool("solids"), tab: "maths" },
+  // OK16 (M15) : Courbe (chapitre 6, lot E), en fin d'onglet : aucune vignette d'avant ne change de place.
+  { item: action("curve"), tab: "maths" },
+  // OK25 (D13) : Zone quadrillée, après la Courbe : aucune vignette d'avant ne change de place.
+  { item: tool("grid-zone"), tab: "maths", hint: "un quadrillage sur une partie de la page" },
   // OH46 M4 : formule.
   { item: tool("formula"), tab: "maths" },
 ]);
 
-export function classToolsOf(tab: ClassTab): readonly ClassTool[] {
-  return CLASS_TOOLS.filter((c) => (c.tab ?? "classe") === tab);
+/** Vignettes de l'onglet ; `hidden` : ids que la machine ne sait pas faire (OJ61 : « Enregistrer » si le moteur refuse). */
+export function classToolsOf(tab: ClassTab, hidden?: ReadonlySet<string>): readonly ClassTool[] {
+  return CLASS_TOOLS.filter((c) => (c.tab ?? "classe") === tab && hidden?.has(c.item.id) !== true);
 }
 
 /** Délai que pose « Stylo éphémère » : le réglage en cours s'il s'efface, sinon le dernier choisi, sinon « 10 ». */

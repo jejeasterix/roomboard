@@ -4,7 +4,7 @@
  * (`app/board-io.ts`, qui réexporte tout), le Worker ZIP (`zip-worker.ts`) et le lecteur `.olf` (`olf-read.ts`).
  * Table des codes : `docs/plans/usage-c13-lot1-svg-iwb-ubz-PLAN.md`, « Table des codes du flux BoardList ».
  */
-import type { CellInset, GridKind, GridLevel, GridView, Matrix, ShapeKind, TextSpan } from "../core/api";
+import type { CellInset, CurtainView, Gradient, GridKind, GridLevel, GridView, Matrix, ShapeKind, SpotlightView, TextSpan } from "../core/api";
 
 /** `BoardError::TooBig` (`board.rs`). */
 export const BOARD_OBJECTS_MESSAGE = "fichier de tableau trop gros (plus de 100 000 éléments)";
@@ -14,7 +14,7 @@ export const BOARD_MAX_OBJECTS = 100_000;
 export const SKIPPED_LABEL = ["élément illisible ignoré", "éléments illisibles ignorés"] as const;
 /** Même borne que `MAX_GROUP_DEPTH` de `board::parse` (board.rs). */
 export const MAX_GROUP_DEPTH = 256;
-export const BOARD_OP = { page: 1, background: 2, shape: 3, stroke: 4, text: 5, image: 6, groupBegin: 7, groupEnd: 8, grid: 9, pageFormat: 10, polygon: 11, align: 12, backdrop: 13, spacing: 14 } as const;
+export const BOARD_OP = { page: 1, background: 2, shape: 3, stroke: 4, text: 5, image: 6, groupBegin: 7, groupEnd: 8, grid: 9, pageFormat: 10, polygon: 11, align: 12, backdrop: 13, spacing: 14, curtain: 16, spotlight: 17 } as const;
 /** OG91 (D23) : domaines de l'interligne et des espaces du flux, en millièmes entiers (`LINE_HEIGHT_MIN`, `LINE_HEIGHT_MAX`,
  *  `LINE_HEIGHT_NEUTRAL`, `SPACE_MAX` de `core/look.ts` × 1000, recopiés : cette feuille n'importe que des types ; mêmes
  *  bornes que `board.rs`). Hors domaine : champ omis, jamais une erreur. */
@@ -44,6 +44,10 @@ const MAX_INDEX = 16_777_216;
 /** OH67 (D17, D31, DA2) : code du tableau dans le flux, page seulement ; `board.rs` ne le lit ni ne l'écrit, et aucun
  *  flux qui le contient ne part vers Rust (l'export ne produit jamais de tableau). */
 export const BOARD_TABLE_OP = 15;
+/** OH68 (D26, DA2) : suffixe dégradé d'une forme (code 3) ou d'un polygone (code 11), page seulement : `board.rs` ne le voit
+ *  jamais à l'export (l'export n'émet jamais 18 ; 16 et 17 sont le rideau et le projecteur d'OH13) ; OI63, OI74 : le lecteur SMART
+ *  de `board.rs` l'écrit après une forme ou un polygone (`path`, `ellipse`, `polygon`), repère du tableau. `18, kind 0|1, m×6, x0, y0, r0, x1, y1, r1, n (2..32), (offset, r, g, b)×n`. */
+export const BOARD_GRADIENT_OP = 18;
 /** `TABLE_MAX_LINES` de `core/api`, recopié : cette feuille n'importe que des types. */
 const TABLE_FLOW_LINES = 64;
 /** OH67 : zone fusionnée en rangs ; même forme que `GridMerge` (`html-table.ts:17`), écrite ici (feuille). */
@@ -56,10 +60,10 @@ export interface BoardTableObject { readonly kind: "table"; readonly m: Matrix; 
 
 export type BoardObject =
   | BoardTableObject
-  | { readonly kind: "shape"; readonly shape: BoardShape; readonly m: Matrix; readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number; readonly color: string; readonly width: number; readonly fill: string | null; /** OG89 (D11) : coins arrondis, `rect` seulement ; jamais `false`. */ readonly round?: true }
+  | { readonly kind: "shape"; readonly shape: BoardShape; readonly m: Matrix; readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number; readonly color: string; readonly width: number; readonly fill: string | null; /** OG89 (D11) : coins arrondis, `rect` seulement ; jamais `false`. */ readonly round?: true; /** OH68 (D26) : dégradé, repère du flux (`m` vers le tableau). */ readonly gradient?: Gradient }
   | { readonly kind: "stroke"; readonly m: Matrix; readonly color: string; readonly width: number; readonly points: readonly number[] }
   /** OG89 (D5) : polygone, x, y à plat, 3 sommets au moins, premier non répété. */
-  | { readonly kind: "polygon"; readonly m: Matrix; readonly color: string; readonly width: number; readonly fill: string | null; readonly points: readonly number[] }
+  | { readonly kind: "polygon"; readonly m: Matrix; readonly color: string; readonly width: number; readonly fill: string | null; readonly points: readonly number[]; /** OH68 (D26) : dégradé, repère du flux. */ readonly gradient?: Gradient }
   | { readonly kind: "text"; readonly m: Matrix; readonly x: number; readonly y: number; readonly boxWidth: number; readonly boxHeight: number; readonly size: number; readonly color: string; readonly spans: readonly TextSpan[]; /** OG89 (D10), OG91 (D23) : absent = neutre. */ readonly align?: "center" | "right" | "justify"; /** OG91 (D23) : multiples de la taille ; absents = neutres (interligne 1,25, espaces 0). */ readonly lineHeight?: number; readonly spaceBefore?: number; readonly spaceAfter?: number }
   | { readonly kind: "image"; readonly m: Matrix; readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly path: string }
   | { readonly kind: "group"; readonly children: readonly BoardObject[] };
@@ -74,6 +78,10 @@ export interface BoardListPage {
   readonly fourThree?: true;
   /** OG93 : fond image, chemin dans l'archive (posé par `SetBackdrop`) ; absent = aucun. */
   readonly backdrop?: string;
+  /** OH13 (DA-4) : rideau lu (`.flipchart`, `.iwb`, `.ubz`), posé par `SetCurtain` ; jamais écrit à l'export (#14). */
+  readonly curtain?: CurtainView;
+  /** OH13 (DA-4) : projecteur lu (`.flipchart`), posé par `SetSpotlight` ; jamais écrit à l'export. */
+  readonly spotlight?: SpotlightView;
   readonly objects: readonly BoardObject[];
 }
 export interface BoardListData {
@@ -158,6 +166,21 @@ class Cursor {
     this.num();
     return null;
   }
+  /** OH68 (D26) : corps du suffixe 18, après le code. */
+  gradient(): Gradient {
+    const kind = this.int(1) === 1 ? "radial" : "linear";
+    const m = this.mat();
+    const x0 = this.num(), y0 = this.num(), r0 = this.num(), x1 = this.num(), y1 = this.num(), r1 = this.num();
+    const at = this.i;
+    const n = this.int(32);
+    if (n < 2) throw bad(`dégradé de ${n} arrêt à ${at} (2 au moins)`);
+    const stops: { offset: number; color: string }[] = [];
+    for (let k = 0; k < n; k++) {
+      const offset = this.num();
+      stops.push({ offset, color: this.rgb() });
+    }
+    return { kind, m, x0, y0, r0, x1, y1, r1, stops };
+  }
   shape(): BoardObject {
     const k = this.int(4);
     const m = this.mat();
@@ -168,7 +191,8 @@ class Cursor {
     const color = this.rgb();
     const width = this.num();
     const fill = this.fill();
-    return { kind: "shape", shape: k === ROUND_RECT ? "rect" : SHAPES[k]!, m, x0, y0, x1, y1, color, width, fill, ...(k === ROUND_RECT ? { round: true as const } : {}) };
+    const gradient = this.take(BOARD_GRADIENT_OP) ? this.gradient() : undefined;
+    return { kind: "shape", shape: k === ROUND_RECT ? "rect" : SHAPES[k]!, m, x0, y0, x1, y1, color, width, fill, ...(k === ROUND_RECT ? { round: true as const } : {}), ...(gradient ? { gradient } : {}) };
   }
   polygon(): BoardObject {
     const at = this.i;
@@ -180,7 +204,8 @@ class Cursor {
     if (n < 3) throw bad(`polygone de ${n} sommets à ${at} (3 au moins)`);
     const points: number[] = [];
     for (let k = 0; k < 2 * n; k++) points.push(this.num());
-    return { kind: "polygon", m, color, width, fill, points };
+    const gradient = this.take(BOARD_GRADIENT_OP) ? this.gradient() : undefined;
+    return { kind: "polygon", m, color, width, fill, points, ...(gradient ? { gradient } : {}) };
   }
   stroke(): BoardObject {
     const m = this.mat();
@@ -346,12 +371,12 @@ function readTable(c: Cursor): BoardTableObject {
 }
 
 /** Page en cours de décodage (champs mutables de `BoardListPage`). */
-type DraftPage = { background: string | null; portrait?: true; fourThree?: true; grid?: GridView; backdrop?: string; objects: BoardObject[] };
+type DraftPage = { background: string | null; portrait?: true; fourThree?: true; grid?: GridView; backdrop?: string; curtain?: CurtainView; spotlight?: SpotlightView; objects: BoardObject[] };
 
 /** Flux contrôlé en entier ; tout défaut lève `liste de tableau invalide : …` (règles de `board::parse`), sauf le code 15
  *  (OH67, tableau), qui n'existe que côté page : Rust le refuse (`board.rs:839`, code lu de 0 à 13, puis `:918`). Le
- *  code est lu ici de 0 à 15 : pour 14 ou 16 et plus, le message diffère de celui de Rust (« code inconnu 14 »,
- *  « entier de 0 à 15 attendu »). Plus de `budget` objets (feuilles) : lève `BOARD_OBJECTS_MESSAGE` dès le premier de trop. */
+ *  code est lu ici de 0 à 17 : pour 14 ou 18 et plus, le message diffère de celui de Rust (« code inconnu 14 »,
+ *  « entier de 0 à 17 attendu »). Plus de `budget` objets (feuilles) : lève `BOARD_OBJECTS_MESSAGE` dès le premier de trop. */
 export function decodeBoardList(ops: ArrayLike<number>, texts: readonly string[], budget: number = Number.POSITIVE_INFINITY): BoardListPage[] {
   let leaves = 0;
   const c = new Cursor(ops, texts);
@@ -371,7 +396,7 @@ export function decodeBoardList(ops: ArrayLike<number>, texts: readonly string[]
   };
   while (!c.done()) {
     const at = c.i;
-    const code = c.int(BOARD_TABLE_OP);
+    const code = c.int(17);
     switch (code) {
       case BOARD_OP.page: {
         if (stack.length > 0) throw bad(`groupe ouvert à la page suivante (${at})`);
@@ -411,6 +436,28 @@ export function decodeBoardList(ops: ArrayLike<number>, texts: readonly string[]
         if (page === undefined) throw bad("grille avant la première page");
         if (page.grid !== undefined) throw bad(`deuxième grille sur la page (${at})`);
         page.grid = grid;
+        break;
+      }
+      // OH13 (DA-4) : mêmes règles que `board::parse` (board.rs) ; jamais écrits par `encodeBoardList` (#14).
+      case BOARD_OP.curtain: {
+        const mask = c.int(15);
+        const e = [c.num(), c.num(), c.num(), c.num()];
+        const edge = (k: number): number | null => ((mask >> k) & 1 ? e[k]! : null);
+        const page = pages.at(-1);
+        if (page === undefined) throw bad("rideau avant la première page");
+        if (page.curtain !== undefined) throw bad(`deux rideaux sur une page (${at})`);
+        page.curtain = { top: edge(0), bottom: edge(1), left: edge(2), right: edge(3) };
+        break;
+      }
+      case BOARD_OP.spotlight: {
+        const rect = c.int(1) === 1;
+        const [x, y, w, h] = [c.num(), c.num(), c.num(), c.num()];
+        const milli = c.int(1000);
+        if (w <= 0 || h <= 0 || milli < 300) throw bad(`projecteur invalide à ${at}`);
+        const page = pages.at(-1);
+        if (page === undefined) throw bad("projecteur avant la première page");
+        if (page.spotlight !== undefined) throw bad(`deux projecteurs sur une page (${at})`);
+        page.spotlight = { shape: rect ? "rect" : "round", x, y, w, h, shade: milli / 1000 };
         break;
       }
       case BOARD_OP.shape:
@@ -476,6 +523,14 @@ export function encodeBoardList(pages: readonly BoardListPage[]): BoardListData 
       rgb(f);
     }
   };
+  /** OH68 (D26) : suffixe 18, écrit après le remplissage (forme) ou les sommets (polygone). */
+  const gradient = (g: Gradient): void => {
+    ops.push(BOARD_GRADIENT_OP, g.kind === "radial" ? 1 : 0, ...g.m, g.x0, g.y0, g.r0, g.x1, g.y1, g.r1, g.stops.length);
+    for (const s of g.stops) {
+      ops.push(s.offset);
+      rgb(s.color);
+    }
+  };
   /** OH67 (DA2) : tableau, code 15 ; segments à la forme du code 5 (recopiée, D32). */
   const table = (o: BoardTableObject): void => {
     ops.push(BOARD_TABLE_OP);
@@ -513,6 +568,7 @@ export function encodeBoardList(pages: readonly BoardListPage[]): BoardListData 
         rgb(o.color);
         ops.push(o.width);
         fill(o.fill);
+        if (o.gradient !== undefined) gradient(o.gradient);
         return;
       case "stroke":
         ops.push(BOARD_OP.stroke);
@@ -529,6 +585,7 @@ export function encodeBoardList(pages: readonly BoardListPage[]): BoardListData 
         fill(o.fill);
         ops.push(o.points.length / 2);
         for (const v of o.points) ops.push(v);
+        if (o.gradient !== undefined) gradient(o.gradient);
         return;
       case "text":
         ops.push(BOARD_OP.text);

@@ -10,16 +10,16 @@ import { PAGE_HEIGHT, PAGE_WIDTH, PDF_MAX_PAGES, type Matrix, type TextAttrs, ty
 import { safeArchivePath } from "./archive-path";
 import { BOARD_MAX_OBJECTS, BOARD_OBJECTS_MESSAGE, MAX_POINTS, MAX_SPANS, SKIPPED_LABEL, type BoardListPage, type BoardObject } from "./board-list";
 
-export const OLF_BROKEN_MESSAGE = "fichier endommagé : content.json illisible";
+export const OLF_BROKEN_MESSAGE = "fichier endommagé : contenu illisible";
 /** Plus gros exemple relevé : 2,6 Mo. */
 export const OLF_MAX_JSON_BYTES = 64 * 1024 * 1024;
-export const OLF_TOO_BIG_MESSAGE = "fichier endommagé : content.json trop gros (plus de 64 Mio)";
+export const OLF_TOO_BIG_MESSAGE = "fichier endommagé : contenu trop gros (plus de 64 Mio)";
 
 type Label = readonly [string, string];
 // vocabulaire : « rendu » est ici le participe passé de « rendre », pas le terme technique
 const HIGHLIGHTER_LABEL: Label = ["surligneur rendu en trait", "surligneurs rendus en trait"];
 const HIDDEN_LABEL: Label = ["page masquée importée", "pages masquées importées"];
-const WIDGET_LABEL: Label = ["widget non lu", "widgets non lus"];
+const WIDGET_LABEL: Label = ["élément interactif non lu", "éléments interactifs non lus"];
 const UNKNOWN_LABEL: Label = ["élément d'un type non lu", "éléments d'un type non lu"];
 const BACKGROUND_LABEL: Label = ["fond non lu", "fonds non lus"];
 const REMOTE_LABEL: Label = ["image distante ou hors de l'archive non chargée", "images distantes ou hors de l'archive non chargées"];
@@ -233,6 +233,7 @@ function readElement(el: unknown, c: Ctx): void {
       const o = body === null ? null : readText(body, c.scale);
       return o === null ? skip() : c.push(o);
     }
+    // vocabulaire : nom de balise du fichier lu, jamais montré
     case "widget-player":
       return c.notes.add(c.n, WIDGET_LABEL);
     default:

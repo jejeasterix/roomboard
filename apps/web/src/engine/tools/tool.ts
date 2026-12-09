@@ -1,17 +1,23 @@
 /** Contrat des outils de geste (stylo, gomme ; sélection, formes, texte au lot 4) : aperçu sans écriture, une écriture au relâché (D38). */
-import type { CellLook, Change, Command, CoreDocument } from "../../core/api";
+import type { Bounds, CellLook, Change, Command, CoreDocument } from "../../core/api";
 import type { MirrorAxis } from "../../core/arrange";
 import type { Camera } from "../camera";
+import type { A4Orientation, FrameShape } from "../frames";
 import type { FadingInk } from "../fading-ink";
 import type { CloseReason } from "../input/gesture";
 import type { KeyLike } from "../input/keys";
 import type { InputSample } from "../input/sampler";
 import type { FormatAction, FormatState } from "../rich-edit";
 import type { CellRef, NavMove, TableAction, TableCellState } from "../table-geom";
+import type { SolidSpec } from "../maths/solids";
+import type { RunItem } from "../straighten";
 import type { EditOverlay } from "../render/overlay";
 import type { LiveLayer } from "../render/renderer";
 
 /** Ce qu'un outil voit du moteur. `run` ne lève jamais : null si le cœur refuse (message dans l'état du moteur). */
+/** OH47 (#20, DA-4) : centre de rotation posé par l'enseignant (unités de page), avec sa page ; jamais enregistré. */
+export interface RotationCenter { readonly page: string; readonly x: number; readonly y: number }
+
 export interface ToolContext {
   readonly doc: CoreDocument;
   page(): string;
@@ -20,6 +26,15 @@ export interface ToolContext {
   /** OG41 (D5) : plusieurs commandes, une seule étape d'annulation (T37, `Engine.runAll`) ; null si la liste est vide ou
    *  si le cœur refuse. Le moteur le fournit ; la gomme l'exige (aucun repli en commandes séparées). */
   runAll?(cmds: readonly Command[]): Change | null;
+  /** OJ85 (déc. 4) : gomme « objet entier », lue au début de chaque geste de la gomme ; absent : partie. */
+  eraserWhole?(): boolean;
+  /** OH16 : le même lot (`Engine.runAll`), dont une commande peut être une fonction des ids que la commande d'avant vient
+   *  de créer (`Restack` de la forme qui remplace un trait). Membre à part : `runAll` reste un lot de `Command`. */
+  runItems?(cmds: readonly RunItem[]): Change | null;
+  /** OH16 (P3, D17) : le geste `pointerId` est guidé par un instrument (règle, compas) ; absent : jamais guidé. */
+  guided?(pointerId: number): boolean;
+  /** OI69 : l'asset est un élément web (page ou bloc de code) : le pot n'y remplit jamais de pixels ; absent : non. */
+  isWebAsset?(asset: string): boolean;
   /** Maj tenue (CL4-12) ; absent = jamais tenue. */
   shift?(): boolean;
   /** Alt tenue (C9, G8) : aucun magnétisme ; absent = jamais tenue. */
@@ -57,6 +72,32 @@ export interface ToolContext {
   /** OG73 (D22) : pose la copie miroir de `ids` par rapport à `axis` (une étape, copie choisie) ; faux sans copie posée ;
    *  absent : sans effet. */
   reflect?(ids: readonly string[], axis: MirrorAxis): boolean;
+  /** OH47 (#11) : centre de la vue montrée, unités de page ; absent (faux des tests) : l'outil se replie sur `CURSOR_HOME_PX`. */
+  viewCenter?(): readonly [number, number];
+  /** OH48 (#17) : largeur de la vue montrée, unités de page ; absent : sans borne. */
+  viewWidth?(): number;
+  /** OH47 (#24, #25, #27, DA-3) : tourne `ids` de `deg` degrés (sens horaire à l'écran) autour de `c`, une étape ; `keep` :
+   *  pose une copie tournée et laisse l'original. Faux si rien n'est écrit ; absent : sans effet. */
+  rotateAbout?(ids: readonly string[], deg: number, c: readonly [number, number], keep: boolean): boolean;
+  /** OH47 (#27) : interrupteur « Garder la figure de départ » ; absent : éteint. */
+  keepOriginal?(): boolean;
+  /** OI68 (T4) : pose un cadre de forme `shape` à la boîte `rect` sur la page montrée, un lot d'annulation, sans
+   *  vérifier le chevauchement (l'outil l'a fait) ; l'identifiant du cadre, ou null si le cœur refuse ; absent : sans effet. */
+  addFrame?(shape: FrameShape, rect: Bounds): string | null;
+  /** OI68 (T4, D19) : pose un cadre A4 au centre de la vue (à droite des cadres si le centre est pris), cadre choisi ;
+   *  l'identifiant, ou null ; absent : sans effet. */
+  placeA4?(o: A4Orientation): string | null;
+  /** OH48 (#9) : la Sélection choisit `ids` (tout le groupe posé) ; absent : sans effet. */
+  selectPosed?(ids: readonly string[]): void;
+  /** OH49 (#3) : réglages du solide `id` lus sans attendre (index de la séance) ; null : pas un solide, ou fichier pas
+   *  encore lu ; absent : jamais un solide. */
+  solidOf?(id: string): SolidSpec | null;
+  /** OH49 (#4) : pose le solide de la sorte choisie centré en `at` (unités de page), puis la Sélection le choisit ;
+   *  absent : sans effet. */
+  poseSolid?(at: readonly [number, number]): void;
+  /** OK25 (D13, D16) : pose une zone quadrillée du modèle choisi, sur un rectangle (glisser) ou centrée sur un point
+   *  (Entrée) ; tenue par la séance (image de repli et grille, une étape). */
+  placeZone?(at: Bounds | readonly [number, number]): void;
 }
 
 /** Aperçu d'un outil : couche vive, éléments masqués de la scène, calque d'édition (CL4-1). */
@@ -103,6 +144,20 @@ export interface SelectionTool extends GestureTool {
   mirroring?(): boolean;
   /** OG73 (D25) : touche du mode Axe (flèches, Maj, Entrée, Échap) ; vrai si prise. */
   mirrorKey?(e: KeyLike): boolean;
+  /** OH47 (#20) : centre posé sur la page montrée, ou null. */
+  center?(): RotationCenter | null;
+  /** OH47 : pose ou retire le centre (menu de l'appui long, « Retirer le centre », moteur). */
+  setCenter?(c: RotationCenter | null): void;
+  /** OH47 (#22) : ouvre (vrai) ou ferme le mode centre ; ouvrir est faux sans sélection ; fermer est faux s'il est fermé. */
+  centerMode?(on: boolean): boolean;
+  /** OH47 : le mode centre est ouvert. */
+  centering?(): boolean;
+  /** OH49 (#5) : id du solide choisi seul quand l'appui en cours glisse son corps (ni poignée, ni copie) ; null sinon. */
+  pressedSolid?(): string | null;
+  /** OH47 (#22) : touche du mode centre (flèches, Entrée, Échap) ; vrai si prise. */
+  centerKey?(e: KeyLike): boolean;
+  /** OH47 (#16) : bulle de l'angle total au-dessus du cadre, cachée 1,5 s après le dernier appel. */
+  showAngle?(): void;
 }
 
 /** Outil Tableau (C10a) : cellule active tenue par ids, retirée par prune quand elle disparaît (I1). */
@@ -120,6 +175,12 @@ export interface TableTool extends GestureTool {
   prune(): void;
   /** Tab, Maj+Tab, flèches au bord (DAC3) ; vrai si la touche est prise. */
   navigate(move: NavMove): boolean;
+  /** OH48 (#15, DA-4) : saisie fermée et case active : flèches de case en case, Espace ouvre ou referme la case ombrée
+   *  active ; vrai si la touche est prise (Espace sur une case non ombrée : faux, la vue se déplace). */
+  key?(e: KeyLike): boolean;
+  /** OH48 (#15) : la première case ombrée du tableau `id` (sinon la première) devient active, saisie fermée ; faux si
+   *  `id` n'est pas un tableau. */
+  activate?(id: string): boolean;
   compositionStart(): void;
   compositionEnd(): void;
   requestCommit(): void;
@@ -151,6 +212,44 @@ export interface PointTool extends GestureTool {
   key(e: KeyLike): boolean;
   /** Montre le curseur-nœud. */
   showCursor(): void;
+}
+
+/** OH47 (DA-2) : outil Polygone. Entrée pose la figure au centre de la vue (− et + : moteur, `polygonSidesKey`). */
+export interface PolygonTool extends GestureTool {
+  /** Entrée (pose au centre de la vue, sans répétition) ; vrai si prise. */
+  key(e: KeyLike): boolean;
+}
+
+/** OH16 : outil Note ; Entrée pose une note au centre de la vue et ouvre l'écriture. */
+export interface NoteTool extends GestureTool {
+  /** Entrée (sans répétition) ; vrai si prise. */
+  key(e: KeyLike): boolean;
+}
+
+/** OI68 (T4) : outil Cadre. Entrée pose un A4 portrait, Maj+Entrée un A4 paysage, au centre de la vue. */
+export interface FrameTool extends GestureTool {
+  /** Entrée ou Maj+Entrée ; vrai si prise. */
+  key(e: KeyLike): boolean;
+}
+
+/** OH49 (#4) : outil Solides. Un toucher pose la sorte choisie (`ctx.poseSolid`) ; Entrée la pose au centre de la vue. */
+export interface SolidsTool extends GestureTool {
+  /** Entrée (pose au centre de la vue, sans répétition) ; vrai si prise. */
+  key(e: KeyLike): boolean;
+}
+
+/** OK25 (D13) : outil Zone quadrillée. Glisser pose une zone au rectangle ; Entrée la pose au centre de la vue. */
+export interface GridZoneTool extends GestureTool {
+  /** Entrée (pose au centre de la vue, sans répétition) ; vrai si prise. */
+  key(e: KeyLike): boolean;
+}
+
+/** OH48 (DA-1) : outil Maths, un pour les cinq sortes du lot C. Le moteur lui donne ses touches avant l'espace de
+ *  déplacement ; `aim` reçoit la sélection lue au choix de l'outil (#30). */
+export interface MathsTool extends GestureTool {
+  /** Entrée (pose ou arrêt), flèches (curseur), Espace (si la sorte le veut), B (bond), Échap ; vrai si prise. */
+  key(e: KeyLike): boolean;
+  aim(ids: readonly string[]): void;
 }
 
 export const NO_LIVE: LivePart = { strokes: [], erasers: [], hidden: new Set<string>() };

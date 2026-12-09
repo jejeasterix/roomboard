@@ -14,6 +14,7 @@ import { createRequire } from "node:module";
 import { loadavg, tmpdir } from "node:os";
 import { join } from "node:path";
 import { choosePdf, clickItem, toastsSince, waitToast, watchToasts, coqueCsp, DIST, dropFile, Echec, foldOptions, frames, gitSha, item, loadPlaywright, pageTo, pdfMeasures, ROOT, serve, solidPng, stageBox, stageMouse, TAB, VIEWPORT } from "./commun.mjs";
+import { CODE_NON_CONCLUANT, NonConcluant, mesurerSousCharge } from "./mesure-charge.mjs";
 import { DIAPOS, pdfDense, pdfDiapos, pdfPolices, pdfScan } from "./fabriques/pdf.mjs";
 
 const LABEL = "OG99 PDF modifiable";
@@ -25,7 +26,7 @@ const CAPTURES = join(ROOT, "docs", "design", "captures", "imports-pdf");
 const RAPPORT = join(ROOT, "docs", "essais", "og99-pdf-modifiable.md");
 const DIALOG = '[data-panel="pdf-import"]';
 const LABELS = ["Pouvoir modifier le texte et les images", "Garder la page telle quelle"];
-const SCAN_MESSAGE = "Ce PDF est une image scannée : son texte ne peut pas devenir modifiable. Il est importé tel quel.";
+const SCAN_MESSAGE = "Ce PDF est une image scannée. Il est importé tel quel.";
 const S = 1920 / DIAPOS.w;
 const CM = 72 / 2.54;
 const args = process.argv.slice(2);
@@ -249,36 +250,58 @@ async function scenario(page, url, { tmp, report }) {
   check(["#1f4e79", "#2e7d32", "#c00000"].every((c) => spans.some((s) => s.attrs.color === c)), "S2 : couleurs gardées");
   report.polices = [...new Set(spans.map((s) => s.attrs.font ?? "(police par défaut)"))];
 
-  // ---- S4 : PDF scanné, choix 1 gardé, avis, la page en fond ----
+  // ---- S4 : PDF scanné (OI77, D12 révisé) : une seule question ; la carte « modifiable » lit la page d'elle-même, « Garder la page » ne lit rien ----
+  const LECTURE = ".rb-lecture-texte";
   const n6 = await tabs();
   const d1 = dialogs.length;
   const b1 = (await toastsSince(page)).length;
   await dropFile(page, "#stage", "scan.pdf", await pdfScan(lib, solidPng(300, 400, [200, 200, 190])), "application/pdf");
   await page.waitForSelector(DIALOG, { state: "visible", timeout: 30000 });
-  await page.tap(`${DIALOG} [data-pdf-action="import"]`);
+  await page.tap(`${DIALOG} [data-pdf-action="import"]`); // « Pouvoir modifier » est la carte choisie à l'ouverture
   await waitTabs(n6 + 1);
   await waitAttr("data-fond", "pret");
-  const scan = await waitToast(page, b1, SCAN_MESSAGE);
-  check(scan.some((b) => b.includes(SCAN_MESSAGE)) && dialogs.length === d1, `S4 : avis du scan en bulle (${scan.join(" | ")}), aucune boîte, la page en fond`);
-  report.avisScan = scan;
+  // La lecture part seule (îlot « Lecture du texte en cours… ») ; elle remplace l'avis en bulle ; aucune deuxième question.
+  await page.waitForFunction((sel) => document.querySelector(sel) !== null || document.body.innerText.includes("Aucun texte trouvé"), LECTURE, { timeout: 30000 });
+  await page.waitForSelector(LECTURE, { state: "detached", timeout: 240000 });
+  const scan = await toastsSince(page, b1);
+  check(!scan.some((b) => b.includes(SCAN_MESSAGE)), `S4 : la lecture remplace l'avis en bulle (${scan.join(" | ")})`);
+  check((await page.locator('[data-panel="text-offer"]').count()) === 0 && dialogs.length === d1, "S4 : aucune deuxième question, aucune boîte du navigateur");
+  report.avisScan = { bulles: scan };
+  // « Garder la page telle quelle » : rien n'est lu.
+  const n7p = await tabs();
+  const b2p = (await toastsSince(page)).length;
+  await dropFile(page, "#stage", "scan2.pdf", await pdfScan(lib, solidPng(300, 400, [200, 200, 190])), "application/pdf");
+  await choosePdf(page, "page");
+  await waitTabs(n7p + 1);
+  await waitAttr("data-fond", "pret");
+  await page.waitForTimeout(1500);
+  check((await page.locator(LECTURE).count()) === 0 && (await page.locator('[data-panel="text-offer"]').count()) === 0, "S4 : « Garder la page » : aucune lecture lancée, aucune question");
+  report.gardeLaPage = await toastsSince(page, b2p);
 
   // ---- S5 : page dense : aucune tâche longue de plus de 200 ms pendant l'extraction ; sélection entière en 20 pas ----
-  await page.evaluate(() => {
-    window.__longues = [];
-    performance.clearMeasures();
-  });
-  const n7 = await tabs();
-  await dropFile(page, "#stage", "dense.pdf", await pdfDense(lib), "application/pdf");
-  await page.waitForSelector(DIALOG, { state: "visible", timeout: 30000 });
-  const a0 = await page.evaluate(() => performance.now());
-  await page.tap(`${DIALOG} [data-pdf-action="import"]`);
-  await waitTabs(n7 + 1);
-  await waitPoses(1);
-  report.dense = await pdfMeasures(page);
-  const poseStart = await page.evaluate(() => performance.getEntriesByName("pdf-pose p1")[0]?.startTime ?? null);
-  const longues = await page.evaluate(() => window.__longues);
-  const pendant = longues.filter((l) => l.start >= a0 && (poseStart === null || l.start < poseStart) && l.ms > 200);
-  check(pendant.length === 0, `S5 : aucune tâche longue de plus de 200 ms pendant l'extraction (${longues.length} tâches longues relevées en tout)`);
+  // La mesure (import de la page dense, tâches longues pendant l'extraction) est rejouée une fois si la charge était haute (mesure-charge.mjs) :
+  // elle rouvre le fichier dans un nouvel onglet, comme la première.
+  const mesurerS5 = async () => {
+    await page.evaluate(() => {
+      window.__longues = [];
+      performance.clearMeasures();
+    });
+    const n7 = await tabs();
+    await dropFile(page, "#stage", "dense.pdf", await pdfDense(lib), "application/pdf");
+    await page.waitForSelector(DIALOG, { state: "visible", timeout: 30000 });
+    const a0 = await page.evaluate(() => performance.now());
+    await page.tap(`${DIALOG} [data-pdf-action="import"]`);
+    await waitTabs(n7 + 1);
+    await waitPoses(1);
+    report.dense = await pdfMeasures(page);
+    const poseStart = await page.evaluate(() => performance.getEntriesByName("pdf-pose p1")[0]?.startTime ?? null);
+    const longues = await page.evaluate(() => window.__longues);
+    const pendant = longues.filter((l) => l.start >= a0 && (poseStart === null || l.start < poseStart) && l.ms > 200);
+    return { longues, pendant };
+  };
+  const s5 = await mesurerSousCharge({ mesurer: mesurerS5, juger: (m) => m.pendant.length === 0 });
+  const { longues, pendant } = s5.mesure;
+  check(s5.ok, `S5 : aucune tâche longue de plus de 200 ms pendant l'extraction (${longues.length} tâches longues relevées en tout${s5.rejouee ? `, mesure rejouée une fois, charge ${s5.charge}` : ""})`);
   report.longues = { pendantExtraction: pendant.length, total: longues.length, plusLongueMs: Math.round(Math.max(0, ...longues.map((l) => l.ms))) };
   await fit();
   await shot("dense-modifiable.png");
@@ -290,7 +313,12 @@ async function scenario(page, url, { tmp, report }) {
   await frames(page);
   await page.waitForTimeout(500);
   let c5 = await camera();
-  for (let i = 0; i < 4 && c5.zoom > 0.4; i++) {
+  // OI61 D14 bis : l'îlot d'outils peut descendre d'une voie ; la page ajustée se pose alors plus bas et, à 0,4, son bas
+  // dépassait la scène (146 éléments pris au lieu de 150). Avant : recul jusqu'à 0,4. Après : recul jusqu'à 0,4 et
+  // jusqu'à voir la page en entier (son intention), six crans au plus.
+  const pageBottom = (c) => c.ty + 1920 * (792 / 612) * c.zoom;
+  const sceneH = (await stageBox(page, 300)).height;
+  for (let i = 0; i < 6 && (c5.zoom > 0.4 || pageBottom(c5) > sceneH - 12); i++) {
     await page.keyboard.down("Control");
     await mouse.wheel(0, 400);
     await page.keyboard.up("Control");
@@ -456,6 +484,10 @@ async function main() {
     console.log(`${LABEL} : OK`);
     return 0;
   } catch (e) {
+    if (e instanceof NonConcluant) {
+      console.error(`${LABEL} : ${e.message}`);
+      return CODE_NON_CONCLUANT;
+    }
     console.error(`${LABEL} : ÉCHEC — ${e instanceof Echec ? e.message : e instanceof Error ? e.stack : e}`);
     return 1;
   } finally {

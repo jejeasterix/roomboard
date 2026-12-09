@@ -83,9 +83,9 @@ export interface SketchMemo {
 }
 
 /** Trace le chemin courant avec les tirets `dash` (aucun appel `setLineDash` si `dash` est vide). */
-export function strokeWith(ctx: CanvasRenderingContext2D, style: StrokeStyle, dash: readonly number[]): void {
+export function strokeWith(ctx: CanvasRenderingContext2D, style: StrokeStyle, dash: readonly number[], paint?: CanvasGradient): void {
   if (dash.length > 0) ctx.setLineDash([...dash]);
-  ctx.strokeStyle = style.color;
+  ctx.strokeStyle = paint ?? style.color;
   ctx.lineWidth = style.width;
   ctx.lineCap = "round";
   ctx.lineJoin = "round";

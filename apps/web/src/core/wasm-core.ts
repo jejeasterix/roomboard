@@ -1,6 +1,7 @@
 // Adaptateur du vrai module Wasm (T15) vers le contrat figé `api.ts` (T8). Toute valeur venue de Wasm est contrôlée :
 // une dérive de forme entre Rust et TS lève une erreur au lieu de passer sous un `as`, sauf un `kind` d'une version
 // plus récente, rendu comme cadre inconnu (voir la branche `default`).
+import { decodeEffects, encodeEffects } from "./image-effects";
 import type {
   CellLink,
   AssetInfo,
@@ -30,14 +31,17 @@ import type {
   TextAttrs,
   TextSpan,
 } from "./api";
-import type { BindHit, BorderStyle, LineBinding } from "./api";
-import type { NameList } from "./api";
-import { isCellLookShape, MIXED_SOURCE_MESSAGE, MODEL3D_FORMATS, TABLE_MESSAGE, UNKNOWN_BOX } from "./api";
+import type { BindHit, BorderStyle, ImportedCellLook, LineBinding } from "./api";
+import type { GradientRaw, NameList } from "./api";
+import { IMPORT_LOOK_FLAGS as F, isCellLookShape, MIXED_SOURCE_MESSAGE, MODEL3D_FORMATS, TABLE_MESSAGE, UNKNOWN_BOX } from "./api";
+import type { CurtainView, SpotlightView } from "./api";
+import { BAD_COVER_MESSAGE } from "./api";
 import { toLook, type Look } from "./look";
 import { isAssetId } from "./asset-store";
 import { cleanPatch } from "./rich-text";
 import type * as Wasm from "../wasm/roomboard_wasm";
 import { isShapeKind } from "./shapes";
+import { gradientParts } from "./gradient";
 
 export type WasmModule = Pick<typeof Wasm, "Document" | "StrokeBuilder" | "version">;
 
@@ -95,6 +99,7 @@ function toAttrs(a: unknown): TextAttrs {
         if (!finitePositive(v)) throw new Error(ELEMENT);
         out.size = v;
         break;
+      // vocabulaire : identifiant technique ou directive de sécurité, jamais montré
       case "script":
         if (v !== "super" && v !== "sub") throw new Error(ELEMENT);
         out.script = v;
@@ -127,6 +132,14 @@ function toSpans(v: unknown, content: string): TextSpan[] {
 
 /** Bornes de FormatText et rangs ou dimensions du tableau (C10a) : hors des u32, u32::MAX, que le cœur refuse. */
 const toU32 = (v: number): number => (Number.isInteger(v) && v >= 0 && v <= 0xffffffff ? v : 0xffffffff);
+/** OI81-L3 : style importé à plat, sans perte ; fond, couleur et alignement présents en drapeau, leur texte tel quel
+ *  dans `lookTexts` (vide ou inconnu compris : le cœur juge). `fill` ou `color` null : absent, comme avant. */
+const lookFlags = (l: ImportedCellLook): number =>
+  (l.bold === true ? F.bold : 0) | (l.italic === true ? F.italic : 0) | (l.underline === true ? F.underline : 0) |
+  (l.fill != null ? F.fill : 0) | (l.color != null ? F.color : 0) | (l.ha !== undefined ? F.ha : 0);
+/** Fond et couleur tels quels, comme avant (un non-texte reste refusé par wasm-bindgen, même message) ; alignement :
+ *  contrôle de type seulement, un non-texte part vide, que le cœur refuse (BadTable, comme l'ancien pré-contrôle). */
+const lookTexts = (l: ImportedCellLook): string[] => [l.fill ?? "", l.color ?? "", typeof l.ha === "string" ? l.ha : ""];
 
 /** Vue d'un tableau venue de Wasm (T13, F29) : forme contrôlée ; `fill`, `shade` absents (Option::None) → null ; zones
  *  `{ row, col, rows, cols }` exigées (étendues entières ≥ 1). */
@@ -194,7 +207,7 @@ export function toTable(v: unknown): TableData {
 }
 
 /** OG11 : nombre passé au pont en `f64`. Absent ou null : `None` ; autre chose qu'un nombre : NaN, refusé par le pont
- *  (wasm-bindgen appliquerait `ToNumber`, « 45 » deviendrait 45, là où la fausse liaison refuse). */
+ *  (wasm-bindgen appliquerait `ToNumber`, « 45 » deviendrait 45, alors qu'un texte n'est pas un nombre). */
 const num = (v: unknown): number | undefined => (v === undefined || v === null ? undefined : typeof v === "number" ? v : Number.NaN);
 /** Les onze arguments d'aspect de `look_of`, dans l'ordre du pont : cinq du lot 1, puis `fillStyle`, pointes, `textAlign`,
  *  `link`, puis `variability` (OG23). */
@@ -203,12 +216,10 @@ type LookArgs = [string | undefined, number | undefined, number | undefined, str
 const lookArgs = (l: Look | undefined): LookArgs => [l?.strokeStyle, num(l?.roughness), num(l?.seed), l?.roundness, num(l?.opacity),
   l?.fillStyle, l?.startArrowhead, l?.endArrowhead, l?.textAlign, l?.link, l?.variability];
 
-/** Rang en `u32` côté pont (wasm-bindgen tronquerait sans erreur : 0,5 → 0, 2³² + 1 → 1) : non entier ou hors u32
- *  refusé ici, avec le message de `BadIndex`, comme le faux cœur (`MovePage`, `Restack`). */
-const checkedRank = (to: number): number => {
-  if (!Number.isInteger(to) || to < 0 || to > 0xffffffff) throw new Error("rang de page hors bornes");
-  return to;
-};
+/** OI81-L3 : nombre passé tel quel au pont en `f64` (rang, bord du rideau), jugé par le cœur. Contrôle de type
+ *  seulement : autre chose qu'un nombre (ligne brute de la CLI) part en NaN, refusé par le cœur, là où wasm-bindgen
+ *  appliquerait `ToNumber` (« 2 » deviendrait 2). */
+const asNumber = (v: unknown): number => num(v) ?? Number.NaN;
 
 /** Kind connu : forme contrôlée ; kind non reconnu : UnknownElement (U3, K8) ; id et transform toujours exigés. */
 export function toElementView(v: unknown): ElementView | null {
@@ -254,9 +265,12 @@ export function toElementView(v: unknown): ElementView | null {
       const start = bindingOf(s["start"]);
       const end = bindingOf(s["end"]);
       if (s["label"] !== undefined && typeof s["label"] !== "string") throw new Error(ELEMENT);
+      // OH68 (D3) : tableau à plat de nombres et de chaînes, déjà contrôlé par le cœur ; autre forme : dérive.
+      const gradient = s["gradient"];
+      if (gradient !== undefined && !(Array.isArray(gradient) && gradient.every((x) => typeof x === "number" || typeof x === "string"))) throw new Error(ELEMENT);
       return { ...base, kind, style, shape: { shape, w, h, fill: typeof fill === "string" ? fill : null,
         ...(Array.isArray(points) && points.length > 0 ? { points: points as number[] } : {}), ...(s["polygon"] === true ? { polygon: true as const } : {}), ...(start ? { start } : {}), ...(end ? { end } : {}),
-        ...(typeof s["label"] === "string" && s["label"] !== "" ? { label: s["label"] } : {}) } };
+        ...(typeof s["label"] === "string" && s["label"] !== "" ? { label: s["label"] } : {}), ...(Array.isArray(gradient) ? { gradient: gradient as GradientRaw } : {}) } };
     }
     case "text": {
       const style = toStyle(v["style"]);
@@ -276,7 +290,9 @@ export function toElementView(v: unknown): ElementView | null {
         throw new Error(ELEMENT);
       }
       // C6b (B12) : `sourceAsset` absent quand le cœur ne l'envoie pas (Option::None), recopié sinon.
-      return { ...base, kind, image: { asset, w, h, ...(sourceAsset !== undefined ? { sourceAsset } : {}), ...toImageParams(i) } };
+      // OK25 (D2) : `zone` absent pour une image ordinaire.
+      const zone = toGridView(v["zone"]);
+      return { ...base, kind, image: { asset, w, h, ...(sourceAsset !== undefined ? { sourceAsset } : {}), ...toImageParams(i) }, ...(zone === null ? {} : { zone }) };
     }
     case "media": {
       const m = v["media"];
@@ -344,9 +360,11 @@ export function toElementView(v: unknown): ElementView | null {
     case "unknown": {
       const u = v["unknown"];
       if (!isRecord(u)) throw new Error(ELEMENT);
-      const { sourceKind, w, h } = u;
+      const { sourceKind, w, h, label } = u;
       if (typeof sourceKind !== "string" || !finitePositive(w) || !finitePositive(h)) throw new Error(ELEMENT);
-      return { ...base, kind, unknown: { sourceKind, w, h } };
+      // OI68 (D27) : nom d'un inconnu (un cadre) ; absent ou vide, aucune clé ; ni absent ni chaîne : refus.
+      if (label !== undefined && typeof label !== "string") throw new Error(ELEMENT);
+      return { ...base, kind, unknown: { sourceKind, w, h, ...(label !== undefined && label !== "" ? { label } : {}) } };
     }
     default: {
       // Une dérive de `kind` ne lève pas : elle devient un cadre inconnu (le cœur rend déjà `kind: "unknown"` pour un
@@ -356,7 +374,8 @@ export function toElementView(v: unknown): ElementView | null {
       const w = u["w"];
       const h = u["h"];
       const box = finitePositive(w) && finitePositive(h) ? { w, h } : { w: UNKNOWN_BOX, h: UNKNOWN_BOX };
-      return { ...base, kind: "unknown", unknown: { sourceKind: typeof kind === "string" ? kind : "", ...box } };
+      const label = u["label"];
+      return { ...base, kind: "unknown", unknown: { sourceKind: typeof kind === "string" ? kind : "", ...box, ...(typeof label === "string" && label !== "" ? { label } : {}) } };
     }
   }
 }
@@ -428,6 +447,31 @@ function toGridView(v: unknown): GridView | null {
   return { visible, snap, above, levels: levels.map(toGridLevel) };
 }
 
+// OH13 (C2) : `undefined` (Option::None de serde-wasm-bindgen) ou null → null, et la clé n'est pas posée dans la vue de
+// page ; bord `undefined` → null ; champs dans l'ordre de `cover.rs` ; forme fausse → erreur.
+function toCurtainView(v: unknown): CurtainView | null {
+  if (v === null || v === undefined) return null;
+  if (!isRecord(v)) throw new Error(PAGE);
+  const e = (x: unknown): number | null => {
+    if (x === null || x === undefined) return null;
+    if (typeof x !== "number" || !Number.isFinite(x)) throw new Error(PAGE);
+    return x;
+  };
+  return { top: e(v["top"]), bottom: e(v["bottom"]), left: e(v["left"]), right: e(v["right"]) };
+}
+
+function toSpotlightView(v: unknown): SpotlightView | null {
+  if (v === null || v === undefined) return null;
+  if (!isRecord(v)) throw new Error(PAGE);
+  const { shape, x, y, w, h, shade } = v;
+  if (shape !== "round" && shape !== "rect") throw new Error(PAGE);
+  if (typeof x !== "number" || typeof y !== "number" || typeof w !== "number" || typeof h !== "number" || typeof shade !== "number") {
+    throw new Error(PAGE);
+  }
+  if (![x, y, w, h, shade].every(Number.isFinite)) throw new Error(PAGE);
+  return { shape, x, y, w, h, shade };
+}
+
 export function toPageView(v: unknown): PageView | null {
   if (v === null || v === undefined) return null;
   if (!isRecord(v)) throw new Error(PAGE);
@@ -436,7 +480,13 @@ export function toPageView(v: unknown): PageView | null {
     throw new Error(PAGE);
   }
   if (mode !== "page" && mode !== "infinite") throw new Error(PAGE);
-  return { id, width, height, background, backdrop: toBackdropView(v["backdrop"]), grid: toGridView(v["grid"]), mode };
+  const curtain = toCurtainView(v["curtain"]);
+  const spotlight = toSpotlightView(v["spotlight"]);
+  return {
+    id, width, height, background, backdrop: toBackdropView(v["backdrop"]), grid: toGridView(v["grid"]), mode,
+    ...(curtain === null ? {} : { curtain }),
+    ...(spotlight === null ? {} : { spotlight }),
+  };
 }
 
 export function toAssetInfo(v: unknown): AssetInfo {
@@ -496,8 +546,6 @@ export function gridArgs(g: GridView): [boolean, boolean, boolean, string[], str
 /** Grille absente d'`ApplyBackground` : tableaux vides, ignorés par le cœur (drapeau `grid` faux). */
 const NO_GRID: GridView = { visible: false, snap: false, above: false, levels: [] };
 
-/** Types admis par `normalizeParams` du faux cœur (le domaine reste au cœur) : `crop` quatre nombres, booléens, nombres
- *  (null vaut neutre pour ces trois-là), `transparent` aux quatre champs typés. */
 /** Manifeste et `ybin` d'un enregistrement en deux parties du cœur, l'objet Wasm libéré après lecture (C3). */
 function takeParts(p: { manifest(): Uint8Array; ybin(): Uint8Array; free(): void }): readonly [Uint8Array, Uint8Array] {
   try {
@@ -507,6 +555,8 @@ function takeParts(p: { manifest(): Uint8Array; ybin(): Uint8Array; free(): void
   }
 }
 
+/** Types admis (le domaine reste au cœur, `normalize` de `image.rs`) : `crop` quatre nombres, booléens, nombres
+ *  (null vaut neutre pour ces trois-là), `transparent` aux quatre champs typés. */
 function wellTyped(p: ImageParams): boolean {
   const r = p as Readonly<Record<string, unknown>>;
   const bool = (v: unknown): boolean => v === undefined || typeof v === "boolean";
@@ -517,6 +567,7 @@ function wellTyped(p: ImageParams): boolean {
     (crop === undefined || (isNumbers(crop) && crop.length === 4)) &&
     bool(r["flipX"]) &&
     bool(r["flipY"]) &&
+    (r["effects"] === undefined || isRecord(r["effects"])) &&
     num(r["quarterTurns"]) &&
     num(r["brightness"]) &&
     num(r["contrast"]) &&
@@ -527,13 +578,14 @@ function wellTyped(p: ImageParams): boolean {
 }
 
 /** Quarts de tour hors domaine (I5) : un réglage mal typé part ainsi au cœur, qui le refuse par BadImageParams à son rang
- *  (élément, image lisible, réglages, matrice), comme le faux cœur ; lever ici répondrait avant « élément inconnu ». */
+ *  (élément, image lisible, réglages, matrice) ; lever ici répondrait avant « élément inconnu ». */
 const MISTYPED_TURNS = 4;
 
 /** Arguments de `set_image_params` (C5, I6) : rognage vide ou [x, y, w, h], deux booléens, trois nombres, couleur ou
- *  undefined, [tolérance, plume, contigu en 0 ou 1] ou vide ; les valeurs sont contrôlées par le cœur. */
-export function imageParamsArgs(p: ImageParams): [Float64Array, boolean, boolean, number, number, number, string | undefined, Float64Array] {
-  if (!wellTyped(p)) return [new Float64Array(), false, false, MISTYPED_TURNS, 0, 0, undefined, new Float64Array()];
+ *  undefined, [tolérance, plume, contigu en 0 ou 1] ou vide, puis (OJ9) l'entier des effets (0 = aucun) ; les
+ *  valeurs sont contrôlées par le cœur. */
+export function imageParamsArgs(p: ImageParams): [Float64Array, boolean, boolean, number, number, number, string | undefined, Float64Array, number] {
+  if (!wellTyped(p)) return [new Float64Array(), false, false, MISTYPED_TURNS, 0, 0, undefined, new Float64Array(), 0];
   const t = p.transparent;
   return [
     new Float64Array(p.crop ?? []),
@@ -551,6 +603,7 @@ export function imageParamsArgs(p: ImageParams): [Float64Array, boolean, boolean
           ? [t.tolerance, t.soft, t.contiguous ? 1 : 0]
           : [t.tolerance, t.soft, t.contiguous ? 1 : 0, t.x ?? Number.NaN, t.y ?? Number.NaN],
     ),
+    encodeEffects(p.effects),
   ];
 }
 
@@ -583,6 +636,13 @@ export function toImageParams(i: Record<string, unknown>): ImageParams {
     const { x, y } = t;
     if ((x !== undefined && typeof x !== "number") || (y !== undefined && typeof y !== "number")) throw new Error(ELEMENT);
     out["transparent"] = { color, tolerance, soft, contiguous, ...(x !== undefined ? { x } : {}), ...(y !== undefined ? { y } : {}) };
+  }
+  // OJ9 : entier ; non-nombre : lève ; illisible ou neutre : absent.
+  const fx = i["effects"];
+  if (fx !== undefined && fx !== null) {
+    if (typeof fx !== "number") throw new Error(ELEMENT);
+    const e = decodeEffects(fx);
+    if (e !== undefined) out["effects"] = e;
   }
   return out as ImageParams;
 }
@@ -618,10 +678,10 @@ class WasmCoreDocument implements CoreDocument {
       case "AddPage": return toChange(this.d.add_page_after(cmd.after, cmd.mode));
       case "RemovePage": return toChange(this.d.remove_page(cmd.page));
       case "SetPageMode": return toChange(this.d.set_page_mode(cmd.page, cmd.mode));
-      case "MovePage": return toChange(this.d.move_page(cmd.page, checkedRank(cmd.to)));
+      case "MovePage": return toChange(this.d.move_page(cmd.page, asNumber(cmd.to)));
       case "DuplicatePage": return toChange(this.d.duplicate_page(cmd.page));
       case "Restack":
-        return toChange(this.d.restack([...cmd.ids], checkedRank(cmd.to)));
+        return toChange(this.d.restack([...cmd.ids], asNumber(cmd.to)));
       // OG23 : `how` inconnu refusé par le pont (« disposition inconnue : <how> »), avant la commande.
       case "Arrange": return toChange(this.d.arrange([...cmd.ids], cmd.how));
       case "Rotate": return toChange(this.d.rotate([...cmd.ids], cmd.angle));
@@ -648,7 +708,7 @@ class WasmCoreDocument implements CoreDocument {
         );
       }
       case "SetText": {
-        // Avec un id, `page`, `x` et `y` ne placent rien (la position passe par Transform), comme la fausse liaison ;
+        // Avec un id, `page`, `x` et `y` ne placent rien (la position passe par Transform) ;
         // `look` est contrôlé, puis ignoré par le cœur sur un texte existant.
         const l = cmd.look;
         return toChange(
@@ -662,9 +722,11 @@ class WasmCoreDocument implements CoreDocument {
         // OG11 : `"x" in p` dit si le champ est touché ; null ou absent dans un champ touché le retire (Option::None).
         const p = cmd.patch;
         // OG23 (T10) : `dragCopy` non booléen part en tracé 3, que le pont refuse par « style invalide » avant toute
-        // lecture, comme `validStyle` du faux cœur.
+        // lecture.
         const drag: unknown = p.dragCopy;
         const badDrag = drag !== undefined && typeof drag !== "boolean";
+        // OH68 (D6) : vide retire ; un tableau illisible part en `[NaN]`, que le pont refuse.
+        const g = p.gradient == null ? null : gradientParts(p.gradient);
         return toChange(this.d.set_style(
           [...cmd.ids], p.color ?? undefined, num(p.width), "fill" in p, p.fill ?? undefined, "strokeStyle" in p, p.strokeStyle ?? undefined,
           badDrag ? 3 : num(p.roughness), "roundness" in p, p.roundness ?? undefined, num(p.opacity),
@@ -678,6 +740,7 @@ class WasmCoreDocument implements CoreDocument {
           "elbowed" in p, p.elbowed ?? undefined,
           // OG91 (D10) : paires `*_set`, valeur ; non nombre : NaN, refusé par `StylePatch::validate`.
           "lineHeight" in p, num(p.lineHeight), "spaceBefore" in p, num(p.spaceBefore), "spaceAfter" in p, num(p.spaceAfter),
+          "gradient" in p, g?.nums ?? new Float64Array(0), g?.colors ?? [],
         ));
       }
       case "Transform":
@@ -732,8 +795,34 @@ class WasmCoreDocument implements CoreDocument {
         if (g === null) return toChange(this.d.clear_grid(cmd.page));
         return toChange(this.d.set_grid(cmd.page, ...gridArgs(g)));
       }
+      case "SetZoneGrid": {
+        const [visible, snap, above, kinds, colors, lines, nums] = gridArgs(cmd.grid ?? NO_GRID);
+        return toChange(this.d.set_zone_grid(cmd.id, cmd.grid !== null, visible, snap, above, kinds, colors, lines, nums));
+      }
+      case "SetCurtain": {
+        // OI81-L3 : bord absent (null, ou clé absente d'une ligne brute) : bit de présence à 0 ; bord présent transmis
+        // tel quel (`asNumber`), le cœur refuse un bord non fini (`validate_curtain`, BadCover).
+        const c = cmd.curtain;
+        // Liste vide : retrait (`set_cover`, `curtain_arg`).
+        if (c === null) return toChange(this.d.set_cover(cmd.page, false, "", new Float64Array(0), 0));
+        if (typeof c !== "object" || Array.isArray(c)) throw new Error(BAD_COVER_MESSAGE);
+        const edges: unknown[] = [c.top, c.bottom, c.left, c.right];
+        const present = edges.reduce<number>((m, v, i) => (v === null || v === undefined ? m : m | (1 << i)), 0);
+        return toChange(this.d.set_cover(cmd.page, false, "", new Float64Array(edges.map(asNumber)), present));
+      }
+      case "SetSpotlight": {
+        // OH13 : `Float64Array` convertirait un texte en nombre : pas un nombre (ligne brute) refusé avant la page ;
+        // forme et bornes contrôlées par la liaison et le cœur (`BadCover`).
+        const s = cmd.spotlight;
+        // Liste vide : retrait, forme ignorée (`spotlight_arg`).
+        if (s === null) return toChange(this.d.set_cover(cmd.page, true, "", new Float64Array(0), 0));
+        if (typeof s !== "object" || s === null || Array.isArray(s)) throw new Error(BAD_COVER_MESSAGE);
+        const nums: unknown[] = [s.x, s.y, s.w, s.h, s.shade];
+        if (typeof s.shape !== "string" || nums.some((n) => typeof n !== "number")) throw new Error(BAD_COVER_MESSAGE);
+        return toChange(this.d.set_cover(cmd.page, true, s.shape, new Float64Array(nums as number[]), 0));
+      }
       case "ApplyBackground": {
-        // Clé absente (ligne brute) lue comme null, comme dans le faux cœur : « pas de fond », « pas de grille ».
+        // Clé absente (ligne brute) lue comme null : « pas de fond », « pas de grille ».
         const b = cmd.backdrop ?? null;
         const g = cmd.grid ?? null;
         const [visible, snap, above, kinds, colors, lines, nums] = gridArgs(g ?? NO_GRID);
@@ -801,7 +890,7 @@ class WasmCoreDocument implements CoreDocument {
         return toChange(this.d.set_cell_image(cmd.id, cmd.row, cmd.col, cmd.from ?? undefined));
       case "SetTableLook": {
         // DS1 : types primitifs (`set_table_look_inner`). C1 : la forme (clé connue, valeur du type de sa clé) est contrôlée
-        // ici, par le contrôle partagé avec la fausse liaison (`isCellLookShape`) : hors type, le cœur lisait une valeur absente
+        // ici, par `isCellLookShape` : hors type, le cœur lisait une valeur absente
         // (retrait, case ouverte) ou Wasm levait une erreur brute ; les domaines restent au cœur (`check`, BadTable).
         const l: unknown = cmd.look;
         if (!isCellLookShape(l)) throw new Error(TABLE_MESSAGE);
@@ -815,6 +904,7 @@ class WasmCoreDocument implements CoreDocument {
       case "ReorderTableLines":
         return toChange(this.d.reorder_table_lines(cmd.id, cmd.axis === "row", [...cmd.order]));
       case "ImportTable":
+        // OI81-L3 : styles à plat sans perte (`lookFlags`, `lookTexts`) ; couleur vide ou alignement inconnu jugés par le cœur.
         return toChange(
           this.d.import_table(
             cmd.page,
@@ -826,6 +916,9 @@ class WasmCoreDocument implements CoreDocument {
             Uint32Array.from(cmd.merges.flat(), toU32),
             cmd.color,
             cmd.size,
+            new Float64Array(cmd.colWidths ?? []),
+            Uint32Array.from((cmd.looks ?? []).flatMap((l) => [l.at, lookFlags(l)]), toU32),
+            (cmd.looks ?? []).flatMap(lookTexts),
           ),
         );
       case "Fill": {
@@ -939,6 +1032,9 @@ class WasmCoreDocument implements CoreDocument {
   gridLinesOf(page: string, grid: GridView, r: Bounds, minStep: number, minDotStep: number): GridLines | null {
     const view = new Float64Array([r.x0, r.y0, r.x1, r.y1, minStep, minDotStep]);
     return toGridLines(this.d.grid_lines_of(page, ...gridArgs(grid), view));
+  }
+  zoneLines(grid: GridView, m: Matrix, w: number, h: number, minStep: number, minDotStep: number): GridLines | null {
+    return toGridLines(this.d.zone_lines(...gridArgs(grid), new Float64Array([...m, w, h, minStep, minDotStep])));
   }
 }
 

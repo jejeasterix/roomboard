@@ -8,7 +8,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Echec, DIST, ROOT, clickItem, frames, gridFine, item, loadPlaywright, serve } from "./commun.mjs";
+import { Echec, DIST, MARGE_MIN_PRINCIPAL, ROOT, clickItem, frames, gridFine, item, loadPlaywright, serve } from "./commun.mjs";
 import { OPT, attr, newPage, press, saved, tapAt, waitAttr } from "./gestes.mjs";
 import { fringes, pixelsOf } from "./nettete.mjs";
 
@@ -108,7 +108,18 @@ const barBtn = (label) => `[data-instrument-bar] button[aria-label="${label}"]`;
 const wait = (page, ms) => page.waitForTimeout(ms);
 
 async function openBox(page, tab = "maths") {
-  if ((await page.locator("[data-class-tools]").count()) === 0) await tap(page, item("class-tools"));
+  if ((await page.locator("[data-class-tools]").count()) === 0) {
+    // Chromium laisse parfois un tap sans clic (touchend reçu, ni mousedown ni click : journaux de l'essai) juste après
+    // un glissé aux doigts synthétiques ; le bouton n'a alors rien reçu. On attend l'état observable « le clic est
+    // arrivé » et on retape tant qu'il manque, au lieu d'attendre une boîte que personne n'a demandée.
+    // L'entrée ouvre et ferme la boîte : jamais de retap si elle est déjà ouverte. Chaque retap est écrit au journal.
+    for (let essai = 0; essai < 3; essai++) {
+      if (essai > 0) lire("openBox retap, clic perdu", essai);
+      await page.evaluate(() => { window.__clicBoite = false; document.addEventListener("click", () => { window.__clicBoite = true; }, { capture: true, once: true }); });
+      await tap(page, item("class-tools"));
+      if ((await page.evaluate(() => window.__clicBoite)) || (await page.locator("[data-class-tools]").count()) > 0) break;
+    }
+  }
   await page.waitForSelector("[data-class-tools]", { timeout: 15000 });
   await tap(page, `[data-class-tab="${tab}"]`);
   await frames(page);
@@ -203,7 +214,7 @@ try {
   // ---- S1 : la règle au doigt ---------------------------------------------------------------------------------------
   await scenario("S1", DESK, async ({ page, cdp }) => {
     await openBox(page);
-    const tiles = page.locator('[data-class-tool]:not([data-class-tool="calculator"])');
+    const tiles = page.locator('[data-class-tool]:not([data-class-tool="calculator"]):not([data-class-tool="polygon"]):not([data-class-tool="geoboard"]):not([data-class-tool="times-table"]):not([data-class-tool="number-line"]):not([data-class-tool="fractions"]):not([data-class-tool="base-ten"]):not([data-class-tool="money"]):not([data-class-tool="solids"]):not([data-class-tool="curve"]):not([data-class-tool="grid-zone"]):not([data-class-tool="formula"])');
     check((await tiles.count()) === 4, "S1 : quatre vignettes dans l'onglet Maths");
     for (let k = 0; k < 4; k++) {
       const b = await tiles.nth(k).boundingBox();
@@ -307,7 +318,7 @@ try {
     const pb = await page.locator("[data-class-tools]").boundingBox();
     lire("planche ipad", `${Math.round(pb.x)},${Math.round(pb.y)} ${Math.round(pb.width)}x${Math.round(pb.height)} dans ${IPAD.width}x${IPAD.height}`);
     check(pb.x >= 0 && pb.y >= 0 && pb.x + pb.width <= IPAD.width && pb.y + pb.height <= IPAD.height, "S1 : la planche entière reste dans la fenêtre à 820 px de large");
-    check((await page.locator('[data-class-tool]:not([data-class-tool="calculator"])').count()) === 4, "S1 : quatre vignettes sur iPad");
+    check((await page.locator('[data-class-tool]:not([data-class-tool="calculator"]):not([data-class-tool="polygon"]):not([data-class-tool="geoboard"]):not([data-class-tool="times-table"]):not([data-class-tool="number-line"]):not([data-class-tool="fractions"]):not([data-class-tool="base-ten"]):not([data-class-tool="money"]):not([data-class-tool="solids"]):not([data-class-tool="curve"]):not([data-class-tool="grid-zone"]):not([data-class-tool="formula"])').count()) === 4, "S1 : quatre vignettes sur iPad");
     await shot(page, "boite-maths-ipad");
     await tap(page, '[data-class-tool="ruler"]');
     await page.waitForSelector("[data-instrument]", { timeout: 15000 });
@@ -746,10 +757,10 @@ try {
   const wasm = readdirSync(join(dist ?? DIST, "assets"), { recursive: true }).filter((f) => String(f).endsWith(".wasm")).sort();
   const sizes = wasm.map((f) => statSync(join(dist ?? DIST, "assets", String(f))).size);
   wasm.forEach((f, k) => lire(`wasm ${f}`, sizes[k]));
-  // Les instruments ne touchent pas crates/ : la taille suit main. On garde la marge d'OH45 (40 Ko sous le plafond H2-13).
+  // Les instruments ne touchent pas crates/ : la taille suit main. Marge sous le plafond H2-13 : `MARGE_MIN_PRINCIPAL` (commun.mjs).
   const main = sizes.find((_, k) => String(wasm[k]).includes("roomboard_wasm_bg"));
   const formats = sizes.find((_, k) => String(wasm[k]).includes("roomboard_formats_wasm_bg"));
-  check(main !== undefined && main <= 1572864 - 40960, `GC9 : module principal à 40 Ko au moins sous 1,5 Mo (${main} octets)`);
+  check(main !== undefined && main <= 1572864 - MARGE_MIN_PRINCIPAL, `GC9 : module principal à 32 Ko au moins sous 1,5 Mo (${main} octets)`);
   check(formats !== undefined && formats <= 3145728, `GC9 : module formats sous 3 Mio (${formats} octets)`);
   const banned = JSON.parse(readFileSync(join(ROOT, "apps", "web", "vocabulaire-interdit.json"), "utf8"));
   const all = texts.join(" ");

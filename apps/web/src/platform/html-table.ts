@@ -6,7 +6,7 @@
  * jamais allouées) ; lignes et colonnes de la source comptées à part pour le message de troncature (F22). Même
  * `TableGrid` que le lecteur de classeur (`sheet-reader.ts`), posée par `insertTableGrid`.
  */
-import { TABLE_MAX_LINES } from "../core/api";
+import { TABLE_MAX_LINES, type ImportedCellLook } from "../core/api";
 
 /** Au-delà, le collage est refusé (F19). */
 export const PASTE_MAX_CHARS = 8 * 1024 * 1024;
@@ -15,7 +15,10 @@ export const PASTE_TOO_BIG = "tableau trop gros pour être collé";
 export const MAX_CELL_CHARS = 2000;
 
 export interface GridMerge { readonly row: number; readonly col: number; readonly rows: number; readonly cols: number }
-/** Grille à poser (DAB2) : `rows × cols` textes en rangées ; zones en rangs ; source comptée à part ; un texte coupé. */
+/** Grille à poser (DAB2) : `rows × cols` textes en rangées ; zones en rangs ; source comptée à part ; un texte coupé.
+ *  OG92 (classeur seulement, champs absents d'un collage) : nom de la feuille, largeur de chaque colonne en pixels
+ *  d'Excel, styles de case ; sur la première feuille d'un classeur, les feuilles suivantes (`next`, une page chacune)
+ *  et le nombre de feuilles visibles du fichier (`sourceSheets`, message au-delà des 20 lues). */
 export interface TableGrid {
   readonly rows: number;
   readonly cols: number;
@@ -24,8 +27,14 @@ export interface TableGrid {
   readonly sourceRows: number;
   readonly sourceCols: number;
   readonly cutCells: boolean;
+  readonly name?: string;
+  readonly widths?: readonly number[];
+  readonly looks?: readonly ImportedCellLook[];
+  readonly next?: readonly TableGrid[];
+  readonly sourceSheets?: number;
 }
 
+// vocabulaire : noms de balises ignorées, jamais montrés
 const SKIP = new Set(["SCRIPT", "STYLE", "TEMPLATE", "NOSCRIPT"]);
 const BLOCK = new Set(["P", "DIV", "LI"]);
 const TEXT_NODE = 3;

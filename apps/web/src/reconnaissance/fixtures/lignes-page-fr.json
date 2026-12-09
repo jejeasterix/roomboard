@@ -1,0 +1,118 @@
+{
+  "largeurLue": 1240,
+  "hauteurLue": 1754,
+  "lignes": [
+    {
+      "texte": "L'été dernier, à Besançon, la sœur d'Hélène a rédigé un compte rendu très détaillé sur l’œuvre d’Émile",
+      "x": 120,
+      "y": 152,
+      "w": 996,
+      "h": 25,
+      "confiance": 87
+    },
+    {
+      "texte": "Zola.",
+      "x": 120,
+      "y": 190,
+      "w": 46,
+      "h": 16,
+      "confiance": 96
+    },
+    {
+      "texte": "Où êtes-vous allés ? Ça m'étonne, déjà, qu’ils n’aient pas répondu à l’invitation, même après",
+      "x": 120,
+      "y": 246,
+      "w": 903,
+      "h": 21,
+      "confiance": 87
+    },
+    {
+      "texte": "l'échéance fixée.",
+      "x": 120,
+      "y": 281,
+      "w": 162,
+      "h": 16,
+      "confiance": 62
+    },
+    {
+      "texte": "Le garçon, ému, a ouvert la fenêtre ; naïvement, il croyait que l’île était déserte, mais des canoës",
+      "x": 120,
+      "y": 337,
+      "w": 936,
+      "h": 21,
+      "confiance": 94
+    },
+    {
+      "texte": "glissaient près du rivage.",
+      "x": 120,
+      "y": 371,
+      "w": 239,
+      "h": 21,
+      "confiance": 95
+    },
+    {
+      "texte": "À l’école maternelle, les élèves apprennent les règles de l’alphabet français : accents aigus, graves et",
+      "x": 119,
+      "y": 424,
+      "w": 979,
+      "h": 25,
+      "confiance": 95
+    },
+    {
+      "texte": "circonflexes, tréma et cédille.",
+      "x": 120,
+      "y": 462,
+      "w": 282,
+      "h": 20,
+      "confiance": 91
+    },
+    {
+      "texte": "Ôtez ces objets inutiles, s’il vous plaît, car l’étagère doit supporter la lourde bibliothèque léguée par",
+      "x": 120,
+      "y": 514,
+      "w": 969,
+      "h": 25,
+      "confiance": 91
+    },
+    {
+      "texte": "l’ancien maître.",
+      "x": 120,
+      "y": 552,
+      "w": 148,
+      "h": 16,
+      "confiance": 90
+    },
+    {
+      "texte": "ÉCOLE, ÎLE, ÀÇÔ : même les majuscules accentuées doivent être reconnues, sans oublier l’Œuvre",
+      "x": 120,
+      "y": 605,
+      "w": 963,
+      "h": 25,
+      "confiance": 91
+    },
+    {
+      "texte": "complète et l’Être humain.",
+      "x": 120,
+      "y": 639,
+      "w": 254,
+      "h": 25,
+      "confiance": 92
+    },
+    {
+      "texte": "Après la pluie, le soleil éclaire la forêt humide ; les noisetiers, très âgés, abritent des hérissons, des",
+      "x": 119,
+      "y": 699,
+      "w": 954,
+      "h": 21,
+      "confiance": 94
+    },
+    {
+      "texte": "écureuils et quelques rêveurs.",
+      "x": 120,
+      "y": 734,
+      "w": 285,
+      "h": 21,
+      "confiance": 93
+    }
+  ]
+}

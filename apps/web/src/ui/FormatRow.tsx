@@ -88,6 +88,7 @@ export function FormatRow(props: { view: Accessor<ToolbarView>; act: (a: FormatA
             disabled={off()}
             onPointerDown={keep}
             onMouseDown={keep}
+            // vocabulaire : identifiant technique ou directive de sécurité, jamais montré
             onClick={() => props.act({ type: "script", script: t.id })}
           >
             {t.label}

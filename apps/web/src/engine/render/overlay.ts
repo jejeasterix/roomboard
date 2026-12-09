@@ -1,5 +1,5 @@
 /** Calque d'édition (lot 4, CL4-1) : aperçus des outils d'édition, peints sur la scène après les éléments. */
-import type { Bounds, LinkDir, Look, Matrix, ShapeKind, StrokeStyle } from "../../core/api";
+import type { Bounds, GradientRaw, LinkDir, Look, Matrix, ShapeKind, StrokeStyle } from "../../core/api";
 import { worldToScreen, type Camera } from "../camera";
 import { HANDLE_GRAB_PX, MOVE_REACH_MOUSE_PX, MOVE_REACH_TOUCH_PX, ROTATE_REACH_MOUSE_PX, ROTATE_REACH_TOUCH_PX, handlesOf, moveHandlePoint, rotateHandlePoint } from "../tools/handles";
 import { LINK_REACH_PX, POINT_REACH_PX, POINT_REACH_TOUCH_PX } from "../tools/line-points";
@@ -29,6 +29,8 @@ export interface ShapePreview {
   readonly points?: readonly number[];
   /** OG12 lot 2a : ligne fermée (fermeture implicite), tracée fermée pendant le glisser. */
   readonly polygon?: true;
+  /** OH68 : dégradé de la forme (tableau brut), gardé pendant le glisser d'un sommet. */
+  readonly gradient?: GradientRaw;
 }
 
 /** personnalisation-3 (D13, D18) : poignée de l'outil Tableau, point monde ; 44 px de cible, disque de 16 px dessiné. */
@@ -66,6 +68,14 @@ export interface EditOverlay {
   readonly noResize?: boolean;
   /** personnalisation-3 : cadre de la case visée (monde), ou null. */
   readonly target?: Bounds | null;
+  /** OI68 (D5, D9) : boîte (monde) d'un cadre glissé ou redimensionné qui en chevaucherait un autre, ou null. */
+  readonly clash?: Bounds | null;
+  /** OI68 (D14) : ids choisis (outil Sélection) ; un cadre parmi eux prend son bord violet de 2 px. */
+  readonly picked?: readonly string[];
+  /** OI68 (D36) : présentation en cours : ni bord ni nom de cadre (posé par la tâche T10). */
+  readonly framesHidden?: boolean;
+  /** OI68 (T10, D25) : cadre montré par la présentation (monde) ; la page est voilée hors de lui. */
+  readonly frameMask?: Bounds | null;
   /** personnalisation-3 (D13) : poignées de taille de la case active. */
   readonly grips?: readonly OverlayGrip[];
   readonly points?: readonly PointHandle[];
@@ -75,6 +85,8 @@ export interface EditOverlay {
   readonly trace?: TraceOverlay;
   /** OG73 (D34) : poignée d'origine du Repère (monde) avec l'outil Point ; `active` : glissée. */
   readonly origin?: { readonly x: number; readonly y: number; readonly active: boolean };
+  /** OH47 (#23) : marque du centre de rotation (monde), outil Sélection ; `active` : mode centre ou glissée ; jamais à l'export. */
+  readonly center?: { readonly x: number; readonly y: number; readonly active: boolean };
   /** OG73 (L2) : ids dont le badge « copie » se peint, même sans `dragCopy` (appui long armé) ; jamais à l'export. */
   readonly copyBadges?: readonly string[];
   /** OG73 (D9, D14) : cases visées pendant le geste (anneaux monde ; `color` null = « Aucune ») et anneau du curseur de case. */
@@ -96,7 +108,11 @@ export function mergeOverlays(parts: readonly (EditOverlay | undefined)[]): Edit
   const cells = present.find((p) => p.cells)?.cells;
   const axis = present.find((p) => p.axis)?.axis;
   const origin = present.find((p) => p.origin)?.origin;
+  const center = present.find((p) => p.center)?.center;
   const copyBadges = [...new Set(present.flatMap((p) => p.copyBadges ?? []))];
+  const picked = [...new Set(present.flatMap((p) => p.picked ?? []))];
+  const mask = present.find((p) => (p.frameMask ?? null) !== null)?.frameMask ?? null;
+  const clash = present.find((p) => (p.clash ?? null) !== null)?.clash ?? null;
   return {
     ghosts: present.flatMap((p) => p.ghosts),
     shapes: present.flatMap((p) => p.shapes),
@@ -113,6 +129,11 @@ export function mergeOverlays(parts: readonly (EditOverlay | undefined)[]): Edit
     ...(cells ? { cells } : {}),
     ...(axis ? { axis } : {}),
     ...(origin ? { origin } : {}),
+    ...(center ? { center } : {}),
+    ...(clash !== null ? { clash } : {}),
+    ...(picked.length > 0 ? { picked } : {}),
+    ...(present.some((p) => p.framesHidden === true) ? { framesHidden: true } : {}),
+    ...(mask !== null ? { frameMask: mask } : {}),
     ...(copyBadges.length > 0 ? { copyBadges } : {}),
     ...(present.some((p) => p.rotate === true) ? { rotate: true } : {}),
     ...(present.some((p) => p.noResize === true) ? { noResize: true } : {}),
@@ -123,8 +144,8 @@ export function mergeOverlays(parts: readonly (EditOverlay | undefined)[]): Edit
 export const overlayKey = (o: EditOverlay): string => JSON.stringify(o);
 
 export const isEmptyOverlay = (o: EditOverlay): boolean =>
-  o.ghosts.length === 0 && o.shapes.length === 0 && o.frame === null && o.band === null && (o.target ?? null) === null && (o.grips ?? []).length === 0 &&
-  (o.points?.length ?? 0) === 0 && !o.bind && (o.links?.length ?? 0) === 0 && !o.trace && !o.origin && !o.cells && !o.axis && (o.copyBadges?.length ?? 0) === 0;
+  o.ghosts.length === 0 && o.shapes.length === 0 && o.frame === null && o.band === null && (o.target ?? null) === null && (o.clash ?? null) === null && (o.frameMask ?? null) === null && (o.picked?.length ?? 0) === 0 && o.framesHidden !== true && (o.grips ?? []).length === 0 &&
+  (o.points?.length ?? 0) === 0 && !o.bind && (o.links?.length ?? 0) === 0 && !o.trace && !o.origin && !o.center && !o.cells && !o.axis && (o.copyBadges?.length ?? 0) === 0;
 
 /** OG41 (DA2) : rectangle écran, px CSS de la scène. Même forme que `Rect` (ui/island-place.ts). */
 export interface ScreenRect { readonly x: number; readonly y: number; readonly w: number; readonly h: number }

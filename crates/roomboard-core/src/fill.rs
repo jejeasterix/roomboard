@@ -153,16 +153,23 @@ impl Document {
                 }
             }
         };
-        let current = {
+        let (current, had) = {
             let txn = self.read();
-            out_string(map.get(&txn, key))
+            (
+                out_string(map.get(&txn, key)),
+                key == "fill" && map.get(&txn, "gradient").is_some(),
+            )
         };
-        if current == value {
+        if current == value && !had {
             return Ok(self.unchanged());
         }
         {
             let mut txn = self.transact_local();
             set_or_remove(&map, &mut txn, key, value.as_deref().map(In::from));
+            // OH68 (D6 règle 3) : le pot retire le dégradé avec l'intérieur.
+            if key == "fill" {
+                set_or_remove(&map, &mut txn, "gradient", None);
+            }
         }
         Ok(self.done(Change {
             pages: vec![page.to_string()],

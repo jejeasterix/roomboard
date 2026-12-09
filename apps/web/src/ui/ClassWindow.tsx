@@ -10,6 +10,7 @@ import { onCleanup, onMount, type JSX } from "solid-js";
 import { inEditable } from "../engine/input/keys";
 import { Icon } from "./IconButton";
 import { EDGE, nudge, type Box, type Point } from "./island-place";
+import { clearInHost } from "./tool-window";
 import { startPointerGesture } from "./pointer-gesture";
 import "./chance.css";
 
@@ -20,6 +21,9 @@ export interface ClassWindowProps {
   readonly title: string;
   readonly mount: HTMLElement;
   readonly start: Point | null;
+  /** OJ7-R2 : sans place retenue, place rangée à côté des autres fenêtres ouvertes d'après la taille réelle (`self` : à écarter) ;
+   *  retenue par `moved`. Absent : le haut, au milieu. */
+  arrange?(self: HTMLElement, box: Box): Point;
   moved(p: Point): void;
   close(refocus: boolean): void;
   /** Vrai : la touche est prise (arrêtée). */
@@ -79,6 +83,12 @@ export function ClassWindow(props: ClassWindowProps): null {
     root.style.top = `${at.y}px`;
     if (save) props.moved(at);
   };
+  /** OJ7-R3 : hors du panneau d'options et de la rangée des couleurs (lâcher au doigt, flèche dans son sens). */
+  const clear = (p: Point, dir?: { dx: number; dy: number }): Point => {
+    const { box, area } = sizes();
+    const r = clearInHost({ ...clampPlace(p, box, area), ...box }, props.mount, dir);
+    return { x: r.x, y: r.y };
+  };
   const onBarDown = (e: PointerEvent): void => {
     if ((e.target as Element | null)?.closest?.("[data-class-window-close]") != null) return;
     const x0 = e.clientX;
@@ -86,7 +96,8 @@ export function ClassWindow(props: ClassWindowProps): null {
     const from = at;
     startPointerGesture(e, {
       move: (m) => put({ x: from.x + m.clientX - x0, y: from.y + m.clientY - y0 }, false),
-      finish: (u) => (u === null ? put(from, false) : props.moved(at)),
+      // Un simple appui (sans glisser) ne la déplace pas : une fenêtre laissée sur une zone y reste.
+      finish: (u, dragged) => (u === null ? put(from, false) : dragged ? put(clear(at), true) : props.moved(at)),
     });
   };
   const onBarKey = (e: KeyboardEvent): void => {
@@ -99,7 +110,7 @@ export function ClassWindow(props: ClassWindowProps): null {
     const p = nudge(at, e.key, e.shiftKey);
     if (p === null) return;
     stop(e);
-    put(p, true);
+    put(clear(p, { dx: p.x - at.x, dy: p.y - at.y }), true);
   };
   const onKey = (e: KeyboardEvent): void => {
     if (e.isComposing) return;
@@ -128,7 +139,9 @@ export function ClassWindow(props: ClassWindowProps): null {
     root.addEventListener("keydown", onKey);
     root.addEventListener("paste", onPaste);
     window.addEventListener("resize", onResize);
-    put(props.start ?? startPlace(sizes().box, sizes().area), false);
+    if (props.start !== null) put(props.start, false);
+    else if (props.arrange !== undefined) put(props.arrange(root, sizes().box), true);
+    else put(startPlace(sizes().box, sizes().area), false);
     (props.initialFocus?.() ?? root).focus();
   });
   onCleanup(() => {

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { fakeCore } from "../core/fake-core";
+import { realCore } from "../test-support/real-core";
 import type { CoreDocument, ElementView, Matrix, TableData } from "../core/api";
 import { plainSpans } from "../core/rich-text";
-import { acceptsDrop, contentBounds, frenchNumber, parseLabels, sortedRows, destOf, keepsMerges, movedOrder, anchorOf, cellAt, cellContaining, cellContent, cellGrips, cellHeight, cellInnerBox, cellOf, cellRect, cellTextFrame, edgeAt, expandRange, linkedBoxes, isCovered, mergeAt, mergeRanges, rangeCells, rangeRect, requiredSizes, rowHeightsFor, naturalWidth, step, tableAt, TABLE_PADDING } from "./table-geom";
+import { acceptsDrop, contentBounds, frenchNumber, parseLabels, sortedRows, destOf, keepsMerges, movedOrder, anchorOf, cellAt, cellContaining, cellContent, cellGrips, cellHeight, cellInnerBox, cellInset, cellLook, cellOf, cellRect, cellTextFrame, edgeAt, expandRange, linkedBoxes, isCovered, mergeAt, mergeRanges, rangeCells, rangeRect, requiredSizes, rowHeightsFor, naturalWidth, step, tableAt, TABLE_PADDING } from "./table-geom";
 import { layoutRich, richBoxHeight, type Measure } from "./text-layout";
 
 /** 10 unités par caractère à toute taille. */
@@ -70,6 +70,31 @@ describe("géométrie des cellules (C10a, DAC6)", () => {
     expect(cellOf(T, { id: "t", row: "r9", col: "c2" })).toBeNull();
     expect(cellContent(T, "r2", "c1")).toEqual({ text: "Lundi", spans: plainSpans("Lundi"), fill: "#fef08a", shade: null });
     expect(cellContent(T, "r1", "c1")).toEqual({ text: "", spans: plainSpans(""), fill: null, shade: null });
+  });
+
+  it("OJ39 : cellContent, cellInset, cellLook lisent la première case de mêmes ids ; ids inconnus ou absents : valeurs par défaut", () => {
+    const twice: TableData = {
+      ...T,
+      cells: [
+        { row: "r2", col: "c1", text: "un", fill: null, shade: null, spans: plainSpans("un"), ha: "center", inset: { left: 3, top: 4 } },
+        { row: "r2", col: "c1", text: "deux", fill: "#ff0000", shade: null, spans: plainSpans("deux"), ha: "right" },
+        { row: "r1", col: "c2", text: "z", fill: null, shade: null, spans: plainSpans("z"), va: "bottom" },
+      ],
+    };
+    expect(cellContent(twice, "r2", "c1").text).toBe("un");
+    expect(cellInset(twice, at(1, 0))).toEqual({ left: 3, top: 4 });
+    expect(cellLook(twice, "r2", "c1").ha).toBe("center");
+    expect(cellLook(twice, "r1", "c2").va).toBe("bottom");
+    expect(cellContent(twice, "r9", "c1").text).toBe("");
+    expect(cellLook(twice, "r1", "c1")).toEqual({ ha: "left", va: "top", border: null, open: false });
+    // Deux lectures d'une même liste de cases, puis d'une liste neuve : toujours la bonne case.
+    expect(cellContent({ ...twice, cells: [twice.cells[2]!] }, "r2", "c1").text).toBe("");
+  });
+
+  it("OJ39 : cellTextFrame avec la boîte déjà calculée rend le même cadre que sans elle", () => {
+    const t: TableData = { ...T, cells: [{ row: "r2", col: "c1", text: "Lundi", fill: null, shade: null, spans: plainSpans("Lundi"), va: "middle" }] };
+    const c = at(1, 0);
+    expect(cellTextFrame(t, c, 45, cellInnerBox(t, c))).toEqual(cellTextFrame(t, c, 45));
   });
 
   it("cellHeight : même mise en lignes que le dessin (layoutRich, B1), plus deux marges (T5)", () => {
@@ -211,7 +236,7 @@ describe("table-geom — cellules par segments (C7b, R17)", () => {
   });
 
   it("tableAt garde le plus haut (D28, elementIdsOfKind)", () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const page = doc.pageIds()[0] ?? "";
     const add = (x: number): string => doc.apply({ type: "AddTable", page, x, y: 0, cols: 2, rows: 2, colWidth: 240, rowHeight: 64, color: "#000000", size: 36 }).ids[0] ?? "";
     add(0);
@@ -231,7 +256,7 @@ describe("table-geom — cellules par segments (C7b, R17)", () => {
 
 describe("D10 : cellContaining (T8)", () => {
   it("D10 : cellContaining rend la case qui contient la boîte (tolérance demi-épaisseur), null si elle déborde", () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const page = doc.pageIds()[0] ?? "";
     const id = doc.apply({ type: "AddTable", page, x: 0, y: 0, cols: 3, rows: 3, colWidth: 240, rowHeight: 64, color: "#000000", size: 36 }).ids[0] ?? "";
     const v = doc.element(id);
@@ -473,7 +498,7 @@ describe("acceptsDrop, parseLabels (D21, DS5)", () => {
 
 describe("OG91 texte logé justifié", () => {
   it("OG91 texte logé justifié : bord droit = bw ; à gauche, le bout de la plus longue ligne", () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const page = doc.pageIds()[0] ?? "";
     const measure: Measure = (s, size) => s.length * size * 0.5;
     const put = (look?: { textAlign: "justify" }): string =>

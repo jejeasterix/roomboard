@@ -1,4 +1,6 @@
+import { Box3, DoubleSide, GreaterDepth, LessEqualDepth, type Mesh, type Object3D, Sphere } from "three";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { defaultSolid, solidGlb, type SolidSpec } from "../engine/maths/solids";
 import { DEFAULT_CAMERA } from "../engine/render/model-frames";
 import { COMPRESSED_MESSAGE } from "./model3d-import";
 import { cubeGlb, cubeMtl, cubeObj, gltfWithBin, plyAscii, stlBinary } from "./model3d-fixtures";
@@ -7,6 +9,7 @@ import {
   dataUrlBlob,
   guardUrl,
   orbitPose,
+  SOLID_FIELD_OF_VIEW,
   type RendererLike,
 } from "./model-view-three";
 import * as viewThree from "./model-view-three";
@@ -406,5 +409,200 @@ describe("rendu three (C15, X22, X27)", () => {
     expect(urls.live.size).toBeGreaterThan(0);
     v.release(m);
     expect([urls.live.size, v.draw(m, DEFAULT_CAMERA, { w: 8, h: 8 })]).toEqual([0, null]);
+  });
+});
+
+describe("OH49 rendu des solides (cadrage #9, #12)", () => {
+  type Line = Object3D & { isLineSegments2?: boolean; material: { dashed: boolean; depthFunc: number; linewidth: number }; geometry: { attributes: { instanceStart?: { data: { array: Float32Array } } } } };
+  function capture() {
+    let last: RenderedScene | null = null;
+    const r: RendererLike = { setSize: () => undefined, setPixelRatio: () => undefined, setClearColor: () => undefined, render: (sc) => { last = sc; }, dispose: () => undefined };
+    const v = createThreeModelView({ createCanvas: () => fakeCanvas().canvas, createRenderer: () => r, urls: fakeUrls().port });
+    const lines = (): Line[] => {
+      const out: Line[] = [];
+      (last as RenderedScene | null)?.traverse((o) => {
+        if ((o as Line).isLineSegments2 === true && o.visible) out.push(o as Line);
+      });
+      return out;
+    };
+    return { v, lines };
+  }
+  const solid = (s: SolidSpec) => src("glb", solidGlb(s));
+
+  it("OH49 solide, arêtes cachées : deux passes de traits, la seconde en pointillés derrière les faces (GreaterDepth)", async () => {
+    const { v, lines } = capture();
+    const m = await v.load(solid(defaultSolid("cube")));
+    v.draw(m, DEFAULT_CAMERA, { w: 2048, h: 2048 });
+    const edges = lines().filter((l) => l.name.startsWith("solid-edges"));
+    expect(edges).toHaveLength(2);
+    expect(edges.map((l) => [l.material.dashed, l.material.depthFunc])).toEqual([[false, LessEqualDepth], [true, GreaterDepth]]);
+    expect(edges.every((l) => l.material.linewidth === 2)).toBe(true);
+  });
+
+  it("OH49 solide sans arêtes cachées : une seule passe pleine", async () => {
+    const { v, lines } = capture();
+    const m = await v.load(solid({ ...defaultSolid("pyramid"), hidden: false }));
+    v.draw(m, DEFAULT_CAMERA, { w: 1024, h: 1024 });
+    const edges = lines().filter((l) => l.name.startsWith("solid-edges"));
+    expect(edges.map((l) => l.material.dashed)).toEqual([false]);
+  });
+
+  it("OH49 cylindre : le contour vu change entre deux vues ; cube : pas de contour", async () => {
+    const { v, lines } = capture();
+    const m = await v.load(solid(defaultSolid("cylinder")));
+    const contour = (): number[] => {
+      const c = lines().find((l) => l.name === "solid-contour");
+      return [...(c?.geometry.attributes.instanceStart?.data.array ?? [])];
+    };
+    v.draw(m, { yaw: 0, pitch: 0.3 }, { w: 512, h: 512 });
+    const a = contour();
+    v.draw(m, { yaw: 1.2, pitch: 0.3 }, { w: 512, h: 512 });
+    const b = contour();
+    expect(a.length).toBeGreaterThan(0);
+    expect(b).not.toEqual(a);
+    const cube = await v.load(solid(defaultSolid("cube")));
+    v.draw(cube, DEFAULT_CAMERA, { w: 512, h: 512 });
+    expect(lines().some((l) => l.name === "solid-contour")).toBe(false);
+  });
+
+  it("OH49 vue des solides : champ de 20° (moins de perspective), le relief importé garde 35°", async () => {
+    let cam: { fov: number } | null = null;
+    const r: RendererLike = { setSize: () => undefined, setPixelRatio: () => undefined, setClearColor: () => undefined, render: (_s, c) => { cam = c as unknown as { fov: number }; }, dispose: () => undefined };
+    const v = createThreeModelView({ createCanvas: () => fakeCanvas().canvas, createRenderer: () => r, urls: fakeUrls().port });
+    expect(SOLID_FIELD_OF_VIEW).toBe(20);
+    v.draw(await v.load(solid(defaultSolid("cube"))), DEFAULT_CAMERA, { w: 512, h: 512 });
+    expect((cam as { fov: number } | null)?.fov).toBe(20);
+    v.draw(await v.load(src("glb", cubeGlb())), DEFAULT_CAMERA, { w: 512, h: 512 });
+    expect((cam as { fov: number } | null)?.fov).toBe(35);
+  });
+  it("OH49 éclairage des solides : ambiance au moins égale à la lumière directe (OJ8), faces planes distinguables ; relief inchangé", async () => {
+    let scene: RenderedScene | null = null;
+    const r: RendererLike = { setSize: () => undefined, setPixelRatio: () => undefined, setClearColor: () => undefined, render: (sc) => { scene = sc; }, dispose: () => undefined };
+    const v = createThreeModelView({ createCanvas: () => fakeCanvas().canvas, createRenderer: () => r, urls: fakeUrls().port });
+    const lights = (): { hemi: number; key: number } => {
+      const out = { hemi: 0, key: 0 };
+      (scene as RenderedScene | null)?.traverse((o) => {
+        const l = o as unknown as { isHemisphereLight?: boolean; isDirectionalLight?: boolean; intensity: number };
+        if (l.isHemisphereLight === true) out.hemi = l.intensity;
+        if (l.isDirectionalLight === true) out.key = l.intensity;
+      });
+      return out;
+    };
+    v.draw(await v.load(solid(defaultSolid("cube"))), DEFAULT_CAMERA, { w: 512, h: 512 });
+    const s = lights();
+    // OJ8 : l'ancien réglage (ambiance 0,7, lumière 2,1) laissait une face de côté presque noire ; l'ambiance ne passe plus sous la lumière directe
+    // (le seuil des 45 % est tenu dans solid-light.test.ts). Toujours une lumière directe franche pour distinguer les faces.
+    expect(s.hemi).toBeGreaterThanOrEqual(s.key);
+    expect(s.key).toBeGreaterThan(1);
+    v.draw(await v.load(src("glb", cubeGlb())), DEFAULT_CAMERA, { w: 512, h: 512 });
+    expect(lights()).toEqual({ hemi: 1.2, key: 1.5 });
+  });
+  it("OH49 relief importé (GLB ordinaire) : aucun trait ajouté (GC2)", async () => {
+    const { v, lines } = capture();
+    const m = await v.load(src("glb", cubeGlb()));
+    v.draw(m, DEFAULT_CAMERA, { w: 1024, h: 768 });
+    expect(lines()).toHaveLength(0);
+  });
+});
+
+describe("OH49 M14 dépliage dans la séance three", () => {
+  it("OH49 M14 setUnfold refait la forme, la recentre et agrandit le rayon", async () => {
+    let scene: Object3D | null = null;
+    let cam: { position: { length(): number } } | null = null;
+    const r: RendererLike = {
+      setSize: () => undefined, setPixelRatio: () => undefined, setClearColor: () => undefined,
+      render: (sc, c) => { scene = sc as unknown as Object3D; cam = c as unknown as typeof cam; }, dispose: () => undefined,
+    };
+    const v = createThreeModelView({ createCanvas: () => fakeCanvas().canvas, createRenderer: () => r, urls: fakeUrls().port });
+    const m = await v.load(src("glb", solidGlb(defaultSolid("cube"))));
+    const faces = (): Mesh => (scene as Object3D | null)!.getObjectByName("solid-faces") as Mesh;
+    v.draw(m, DEFAULT_CAMERA, { w: 512, h: 512 });
+    const d0 = cam!.position.length();
+    const n0 = faces().geometry.getAttribute("position").array.slice();
+    expect(typeof v.setUnfold).toBe("function");
+    v.setUnfold?.(m, 1);
+    v.draw(m, DEFAULT_CAMERA, { w: 512, h: 512 });
+    const d1 = cam!.position.length();
+    expect(d1).toBeGreaterThan(d0);
+    expect([...faces().geometry.getAttribute("position").array]).not.toEqual([...n0]);
+    (scene as Object3D | null)!.updateMatrixWorld(true);
+    const mid = new Box3().setFromObject(faces()).getBoundingSphere(new Sphere()).center;
+    expect([mid.x, mid.y, mid.z].map((n) => Math.abs(n) < 1e-6)).toEqual([true, true, true]);
+    expect((faces().material as { side: number }).side).toBe(DoubleSide);
+    v.setUnfold?.(m, 0);
+    v.draw(m, DEFAULT_CAMERA, { w: 512, h: 512 });
+    expect(cam!.position.length()).toBeCloseTo(d0, 6);
+    expect([...faces().geometry.getAttribute("position").array]).toEqual([...n0]);
+  });
+});
+
+describe("vue éclatée dans la séance three", () => {
+  const setup = async (): Promise<{ v: ReturnType<typeof createThreeModelView>; m: Awaited<ReturnType<ReturnType<typeof createThreeModelView>["load"]>>; scene: () => Object3D; dist: () => number }> => {
+    let sc: Object3D | null = null;
+    let cam: { position: { length(): number } } | null = null;
+    const r: RendererLike = {
+      setSize: () => undefined, setPixelRatio: () => undefined, setClearColor: () => undefined,
+      render: (s, c) => { sc = s as unknown as Object3D; cam = c as unknown as typeof cam; }, dispose: () => undefined,
+    };
+    const v = createThreeModelView({ createCanvas: () => fakeCanvas().canvas, createRenderer: () => r, urls: fakeUrls().port });
+    const m = await v.load(src("glb", solidGlb(defaultSolid("cube"))));
+    v.draw(m, DEFAULT_CAMERA, { w: 512, h: 512 });
+    return { v, m, scene: () => sc!, dist: () => cam!.position.length() };
+  };
+  it("reshape : le cadre grandit avec l'écartement, ne bouge pas quand une pièce bouge, revient à l'identique à 0 fermé", async () => {
+    const { v, m, dist } = await setup();
+    const d0 = dist();
+    const cube = defaultSolid("cube");
+    v.reshape?.(m, { ...cube, explode: 1 });
+    v.draw(m, DEFAULT_CAMERA, { w: 512, h: 512 });
+    const d1 = dist();
+    expect(d1 / d0).toBeCloseTo(1.6, 6);
+    v.reshape?.(m, { ...cube, explode: 1, pieces: [{ i: 4, move: [0.5, 0, 0], turn: [0, 0, 0, 1] }] });
+    v.draw(m, DEFAULT_CAMERA, { w: 512, h: 512 });
+    expect(dist()).toBeCloseTo(d1, 9);
+    v.reshape?.(m, { ...cube, explode: 0 });
+    v.draw(m, DEFAULT_CAMERA, { w: 512, h: 512 });
+    expect(dist()).toBeCloseTo(d0, 9);
+    v.reshape?.(m, cube);
+    v.draw(m, DEFAULT_CAMERA, { w: 512, h: 512 });
+    expect(dist()).toBeCloseTo(d0, 9);
+  });
+  it("pièce choisie : arêtes de la charte, 2 px, seulement en vue éclatée, gardée au changement de forme", async () => {
+    const { v, m, scene } = await setup();
+    const mark = (): { material: { color: { getHexString(): string }; linewidth: number } } | undefined =>
+      scene().getObjectByName("solid-piece") as unknown as { material: { color: { getHexString(): string }; linewidth: number } } | undefined;
+    const cube = defaultSolid("cube");
+    v.highlightPiece?.(m, 4);
+    v.draw(m, DEFAULT_CAMERA, { w: 512, h: 512 });
+    expect(mark()).toBeUndefined();
+    v.reshape?.(m, { ...cube, explode: 0.5 });
+    v.draw(m, DEFAULT_CAMERA, { w: 512, h: 512 });
+    expect(mark()?.material.color.getHexString()).toBe("6044eb");
+    expect(mark()?.material.linewidth).toBe(2);
+    v.highlightPiece?.(m, null);
+    v.draw(m, DEFAULT_CAMERA, { w: 512, h: 512 });
+    expect(mark()).toBeUndefined();
+  });
+  it("solides ronds éclatés : un contour fin, mêmes réglages de trait que les arêtes, borné en segments", async () => {
+    for (const kind of ["cylinder", "cone", "sphere"] as const) {
+      let sc: Object3D | null = null;
+      const r: RendererLike = {
+        setSize: () => undefined, setPixelRatio: () => undefined, setClearColor: () => undefined,
+        render: (s) => { sc = s as unknown as Object3D; }, dispose: () => undefined,
+      };
+      const v = createThreeModelView({ createCanvas: () => fakeCanvas().canvas, createRenderer: () => r, urls: fakeUrls().port });
+      const s = defaultSolid(kind);
+      const m = await v.load(src("glb", solidGlb(s)));
+      v.reshape?.(m, { ...s, explode: 0.8 });
+      v.draw(m, DEFAULT_CAMERA, { w: 512, h: 512 });
+      type Line = { visible: boolean; material: { color: { getHexString(): string }; linewidth: number }; geometry: { attributes: { instanceStart: { count: number } } } };
+      const contour = sc!.getObjectByName("solid-contour") as unknown as Line;
+      const edges = sc!.getObjectByName("solid-edges") as unknown as Line;
+      expect(contour.visible, kind).toBe(true);
+      expect(contour.geometry.attributes.instanceStart.count, kind).toBeGreaterThan(0);
+      expect(contour.geometry.attributes.instanceStart.count, kind).toBeLessThanOrEqual(128);
+      expect(contour.material.linewidth, kind).toBe(edges.material.linewidth);
+      expect(contour.material.color.getHexString(), kind).toBe(edges.material.color.getHexString());
+    }
   });
 });

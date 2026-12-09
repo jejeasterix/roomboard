@@ -8,7 +8,7 @@
 import { UNTITLED, type DroppedFile, type FileHost, type OpenedFile, type SaveTarget, type ShellPort } from "./files";
 import { messageOf, openFailedMessage } from "./messages";
 
-export const APP_VERSION = "0.1.0";
+export const APP_VERSION = "0.1.3";
 export const UNREAD_ASSETS_MESSAGE = "images non lues : enregistrer les perdrait";
 export const IMPORT_BUSY_MESSAGE = "Import en cours : réessayez dans un instant";
 export const BUSY_MESSAGE = "Opération en cours : réessayez dans un instant";

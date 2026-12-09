@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createDeviceSettings, FRAME_KEY, INSTRUMENTS_KEY, ITEM_STYLE_KEY, parseInstrumentPrefs, readInstrumentPrefs, writeInstrumentPrefs, NO_ISLAND, OPTION_SECTIONS_KEY, islandKey, PALM_ERASER_KEY, SIDEBAR_KEY } from "./device-settings";
+import { createDeviceSettings, FRAME_KEY, INSTRUMENTS_KEY, ITEM_STYLE_KEY, parseInstrumentPrefs, readInstrumentPrefs, writeInstrumentPrefs, NO_ISLAND, OPTION_SECTIONS_KEY, islandKey, PALM_ERASER_KEY, SIDEBAR_KEY, TEXT_LANGUAGE_KEY } from "./device-settings";
 import { DEFAULT_ITEM_STYLE } from "./engine/item-style";
 import { DEFAULT_PREFS } from "./instruments/model";
 import type { KeyValue } from "./profile-store";
@@ -222,6 +222,17 @@ describe("sections du panneau d'options (OG23, T2)", () => {
   });
 });
 
+describe("OI77 (D12) : plus de réglage de proposition de lecture", () => {
+  it("l'ancienne clé stockée sur le poste est ignorée : ni lue, ni écrite, aucun accesseur", () => {
+    const kv = memoryKv();
+    kv.map.set("roomboard.texte.proposer", "non");
+    const s = createDeviceSettings(kv);
+    expect(Object.keys(s).some((k) => /propos/i.test(k))).toBe(false);
+    s.setPalmEraser(false);
+    expect(kv.map.get("roomboard.texte.proposer")).toBe("non"); // laissée telle quelle
+  });
+});
+
 describe("gomme automatique à la paume (OG25, déc. 25)", () => {
   it("OG25 gomme à la paume : clé roomboard.gomme.paume ; absente : active", () => {
     expect(PALM_ERASER_KEY).toBe("roomboard.gomme.paume");
@@ -292,5 +303,49 @@ describe("réglages des instruments (OH45, DA-6)", () => {
     const kv = memory();
     createDeviceSettings(kv).setInstruments({ ...DEFAULT_PREFS, shape: "closed-arc" });
     expect(createDeviceSettings(kv).instruments().shape).toBe("closed-arc");
+  });
+});
+
+describe("OI77 (D10) : langue du texte", () => {
+  it("français par défaut ; valeur inconnue : défaut ; anglais gardé sous roomboard.texte.langue", () => {
+    expect(TEXT_LANGUAGE_KEY).toBe("roomboard.texte.langue");
+    expect(createDeviceSettings(memoryKv()).textLanguage()).toBe("fra");
+    expect(createDeviceSettings(memoryKv({ [TEXT_LANGUAGE_KEY]: "klingon" })).textLanguage()).toBe("fra");
+    expect(createDeviceSettings(memoryKv({ [TEXT_LANGUAGE_KEY]: "eng" })).textLanguage()).toBe("eng");
+    const kv = memoryKv();
+    const s = createDeviceSettings(kv);
+    let n = 0;
+    s.onChange(() => n++);
+    expect(s.setTextLanguage("eng")).toBe(true);
+    expect(s.textLanguage()).toBe("eng");
+    expect(n).toBe(1);
+    expect(createDeviceSettings(kv).textLanguage()).toBe("eng");
+    expect(createDeviceSettings(null).setTextLanguage("eng")).toBe(false);
+  });
+});
+
+describe("device-settings : orient d'un îlot (OI61 D5)", () => {
+  it("setIsland puis island garde orient", () => {
+    const kv = memoryKv();
+    const d = createDeviceSettings(kv);
+    const s = { at: { x: 10, y: 20 }, collapsed: true, orient: "v" as const };
+    d.setIsland("p", "b", s);
+    expect(createDeviceSettings(kv).island("p", "b")).toEqual(s);
+  });
+  it("parseIsland garde une valeur sans orient", () => {
+    const kv = memoryKv();
+    const m = kv.map;
+    m.set("roomboard.ilot.p.b", '{"x":10,"y":20,"collapsed":false}');
+    const r = createDeviceSettings(kv).island("p", "b");
+    expect(r).toEqual({ at: { x: 10, y: 20 }, collapsed: false });
+    expect(r.orient ?? null).toBeNull();
+  });
+  it("orient illisible compte comme absent", () => {
+    const kv = memoryKv();
+    const m = kv.map;
+    m.set("roomboard.ilot.p.b", '{"x":10,"y":20,"collapsed":false,"orient":"diag"}');
+    expect(createDeviceSettings(kv).island("p", "b")).toEqual({ at: { x: 10, y: 20 }, collapsed: false });
+    m.set("roomboard.ilot.p.b", '{"x":10,"y":20,"orient":3}');
+    expect(createDeviceSettings(kv).island("p", "b").orient ?? null).toBeNull();
   });
 });

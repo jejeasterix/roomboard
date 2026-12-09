@@ -1,15 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { fakeCore } from "../../web/src/core/fake-core";
 import { createAssetStore } from "../../web/src/core/asset-store";
 import { withFormulaSource } from "../../web/src/formula/formula-file";
 import { formulaSources, stateOf } from "./state";
+import { WEB_SRC } from "./testing";
+import { loadCore } from "./wasm-node";
 
 /** PNG 1 × 1 RVBA minimal. */
 const PNG = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
 
 describe("CLI : formule posée (OH46 M4, DA-3)", () => {
   it("state : l'image d'une formule porte `formula` (sa source, lue dans le PNG) ; une image ordinaire non", async () => {
-    const doc = fakeCore.blank();
+    const doc = (await loadCore(WEB_SRC)).blank();
     const assets = createAssetStore();
     const page = doc.pageIds()[0]!;
     const f = await assets.put(new Blob([withFormulaSource(PNG, "\\frac12")], { type: "image/png" }));
@@ -23,8 +24,8 @@ describe("CLI : formule posée (OH46 M4, DA-3)", () => {
     expect(els.find((e) => e.id === idP)).not.toHaveProperty("formula");
   });
 
-  it("sans `formulas` (lecture d'avant) : état inchangé", () => {
-    const doc = fakeCore.blank();
+  it("sans `formulas` (lecture d'avant) : état inchangé", async () => {
+    const doc = (await loadCore(WEB_SRC)).blank();
     expect(stateOf(doc, null)).toEqual(stateOf(doc, null, { formulas: new Map() }));
   });
 });

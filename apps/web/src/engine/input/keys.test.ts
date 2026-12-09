@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ARRANGE_HOWS } from "../../core/arrange";
-import { calculatorKey, instrumentKey, appShortcut, arrangeKey, cellKey, gridKey, enterAction, rotateKey, editAction, inEditable, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, navKey, nudgeKey, objectKey, orderKey, pageKey, tableKey, toolKey, TOOL_KEYS, objectMenuKey, type KeyLike } from "./keys";
+import { noteKey, calculatorKey, coverKey, instrumentKey, appShortcut, arrangeKey, cellKey, gridKey, enterAction, rotateKey, editAction, inEditable, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, navKey, nudgeKey, objectKey, orderKey, pageKey, tableKey, toolKey, toShapeKey, photoKey, recordKey, TOOL_KEYS, objectMenuKey, type KeyLike } from "./keys";
 
 const k = (key: string, mods: Partial<Omit<KeyLike, "key">> = {}): KeyLike => ({
   key,
@@ -362,6 +362,12 @@ describe("arrangeKey (OG23, déc. 24)", () => {
     expect(enterAction(k("Enter", { target: { tagName: "CANVAS" } }))).toBe(true);
     expect(enterAction(k("Enter"))).toBe(true);
   });
+  it("enterAction : Entrée sur un summary ou dans une boîte modale : faux (OI82)", () => {
+    expect(enterAction(k("Enter", { target: { tagName: "SUMMARY" } }))).toBe(false);
+    const inModal = { tagName: "DIV", closest: (sel: string) => (sel === '[aria-modal="true"]' ? {} : null) };
+    expect(enterAction(k("Enter", { target: inModal }))).toBe(false);
+    expect(enterAction(k("Enter", { target: { tagName: "DIV", closest: () => null } }))).toBe(true);
+  });
   it("nudgeKey : une flèche seule sur un bouton ou un contrôle ne pousse rien (inchangé)", () => {
     expect(nudgeKey(k("ArrowLeft", { target: { tagName: "BUTTON" } }))).toBeNull();
     expect(nudgeKey(k("ArrowLeft", { target: { tagName: "DIV", getAttribute: (n: string) => (n === "role" ? "radio" : null) } }))).toBeNull();
@@ -507,6 +513,13 @@ describe("lettres des outils", () => {
     expect(toolKey(k("9", { ctrlKey: true }))).toBeNull();
   });
 
+  it("OI68 W → frame ; F reste polygon", () => {
+    expect(toolKey(k("w"))).toBe("frame");
+    expect(toolKey(k("W"))).toBe("frame");
+    expect(toolKey(k("w", { ctrlKey: true }))).toBeNull();
+    expect(toolKey(k("f"))).toBe("polygon");
+  });
+
   it("toolKey : lettres et chiffres d'Excalidraw libres", () => {
     const m: Record<string, string> = { v: "select", r: "rect", d: "diamond", o: "ellipse", a: "arrow", l: "line", p: "pen", t: "text", e: "eraser", h: "hand", "1": "select", "2": "rect", "3": "diamond", "4": "ellipse", "5": "arrow", "6": "line", "7": "pen", "8": "text", "0": "eraser" };
     for (const [key, tool] of Object.entries(m)) expect(toolKey(k(key))).toBe(tool);
@@ -622,5 +635,106 @@ describe("calculatorKey (OH46)", () => {
     expect(calculatorKey(k("n", { target: { tagName: "INPUT", type: "text" } }))).toBe(false);
     expect(calculatorKey(k("m"))).toBe(false);
     expect(toolKey(k("n"))).toBeNull();
+  });
+});
+
+describe("OH47 touche F", () => {
+  it("OH47 toolKey : F (et f) → polygon, seule ; J Q U C N inchangées", () => {
+    expect(toolKey(k("F"))).toBe("polygon");
+    expect(toolKey(k("f"))).toBe("polygon");
+    expect(toolKey(k("F", { shiftKey: true }))).toBeNull();
+    expect(toolKey(k("f", { altKey: true }))).toBeNull();
+    expect(instrumentKey(k("J"))).toBe("ruler");
+    expect(calculatorKey(k("N"))).toBe(true);
+  });
+});
+
+describe("OH48 touche X", () => {
+  it("OH48 toolKey : X (et x) → times-table, seule ; M et B restent libres", () => {
+    expect(toolKey(k("X"))).toBe("times-table");
+    expect(toolKey(k("x"))).toBe("times-table");
+    expect(toolKey(k("x", { ctrlKey: true }))).toBeNull();
+    expect(toolKey(k("x", { shiftKey: true }))).toBeNull();
+    expect(toolKey(k("m"))).toBeNull();
+    expect(toolKey(k("b"))).toBeNull();
+  });
+});
+
+describe("coverKey (OH13, #20, #21)", () => {
+  const kk = (o: Partial<KeyLike>): KeyLike => ({ key: "", code: "", ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, isComposing: false, target: null, ...o });
+  it("OH13 Alt+R, Alt+P, Alt+L lus par code (⌥ donne un signe sous macOS)", () => {
+    expect(coverKey(kk({ altKey: true, code: "KeyR", key: "®" }), false)).toBe("curtain");
+    expect(coverKey(kk({ altKey: true, code: "KeyP", key: "π" }), false)).toBe("spotlight");
+    expect(coverKey(kk({ altKey: true, code: "KeyL", key: "¬" }), false)).toBe("magnifier");
+  });
+  it("OH13 Ctrl+Maj+R (⌘+Maj+R) dans l'application seulement", () => {
+    expect(coverKey(kk({ ctrlKey: true, shiftKey: true, code: "KeyR", key: "R" }), true)).toBe("curtain");
+    expect(coverKey(kk({ metaKey: true, shiftKey: true, code: "KeyR", key: "R" }), true)).toBe("curtain");
+    expect(coverKey(kk({ ctrlKey: true, shiftKey: true, code: "KeyR", key: "R" }), false)).toBeNull();
+  });
+  it("OH13 refus : champ, composition, Maj avec Alt, Ctrl avec Alt", () => {
+    expect(coverKey(kk({ altKey: true, code: "KeyR", target: { tagName: "INPUT" } }), false)).toBeNull();
+    expect(coverKey(kk({ altKey: true, code: "KeyR", isComposing: true }), false)).toBeNull();
+    expect(coverKey(kk({ altKey: true, shiftKey: true, code: "KeyR" }), false)).toBeNull();
+    expect(coverKey(kk({ altKey: true, ctrlKey: true, code: "KeyR" }), true)).toBeNull();
+  });
+});
+
+describe("toShapeKey (OH16)", () => {
+  it("OH16 toShapeKey : Alt+Maj+F par code (Option+Maj+F macOS) ; jamais sans Alt ou sans Maj, avec Ctrl ou Cmd, en composition, dans un champ", () => {
+    expect(toShapeKey(k("F", { altKey: true, shiftKey: true, code: "KeyF" }))).toBe(true);
+    // Option+Maj+F donne « Ï » sous macOS : la touche est lue par `code`.
+    expect(toShapeKey(k("Ï", { altKey: true, shiftKey: true, code: "KeyF" }))).toBe(true);
+    expect(toShapeKey(k("F", { altKey: true, shiftKey: true, code: "KeyG" }))).toBe(false);
+    expect(toShapeKey(k("F", { shiftKey: true, code: "KeyF" }))).toBe(false);
+    expect(toShapeKey(k("ƒ", { altKey: true, code: "KeyF" }))).toBe(false);
+    expect(toShapeKey(k("F", { altKey: true, shiftKey: true, ctrlKey: true, code: "KeyF" }))).toBe(false);
+    expect(toShapeKey(k("F", { altKey: true, shiftKey: true, metaKey: true, code: "KeyF" }))).toBe(false);
+    expect(toShapeKey(k("F", { altKey: true, shiftKey: true, code: "KeyF", isComposing: true }))).toBe(false);
+    expect(toShapeKey(k("F", { altKey: true, shiftKey: true, code: "KeyF", target: { tagName: "INPUT" } }))).toBe(false);
+    expect(toShapeKey(k("F", { altKey: true, shiftKey: true, code: "KeyF", target: { tagName: "TEXTAREA" } }))).toBe(false);
+  });
+});
+
+describe("noteKey (OH16)", () => {
+  it("OH16 noteKey : Maj+N seulement ; N seule reste à calculatorKey ; Ctrl+Maj+N, Alt+Maj+N : faux", () => {
+    expect(noteKey(k("N", { shiftKey: true }))).toBe(true);
+    expect(noteKey(k("n", { shiftKey: true }))).toBe(true);
+    expect(noteKey(k("n"))).toBe(false);
+    expect(calculatorKey(k("n"))).toBe(true);
+    expect(calculatorKey(k("N", { shiftKey: true }))).toBe(false);
+    expect(noteKey(k("N", { shiftKey: true, ctrlKey: true }))).toBe(false);
+    expect(noteKey(k("N", { shiftKey: true, metaKey: true }))).toBe(false);
+    expect(noteKey(k("N", { shiftKey: true, altKey: true }))).toBe(false);
+    expect(noteKey(k("N", { shiftKey: true, isComposing: true }))).toBe(false);
+    expect(noteKey(k("N", { shiftKey: true, target: { tagName: "INPUT" } }))).toBe(false);
+  });
+});
+
+describe("photoKey (OH17)", () => {
+  it("OH17 photoKey : Alt+Maj+P par code (Option+Maj+P macOS) ; Alt+P reste au projecteur ; jamais avec Ctrl ou Cmd, en composition, dans un champ", () => {
+    expect(photoKey(k("P", { altKey: true, shiftKey: true, code: "KeyP" }))).toBe(true);
+    expect(photoKey(k("∏", { altKey: true, shiftKey: true, code: "KeyP" }))).toBe(true);
+    expect(photoKey(k("π", { altKey: true, code: "KeyP" }))).toBe(false);
+    expect(coverKey(k("P", { altKey: true, shiftKey: true, code: "KeyP" }), false)).toBeNull();
+    expect(photoKey(k("P", { shiftKey: true, code: "KeyP" }))).toBe(false);
+    expect(photoKey(k("P", { altKey: true, shiftKey: true, ctrlKey: true, code: "KeyP" }))).toBe(false);
+    expect(photoKey(k("P", { altKey: true, shiftKey: true, metaKey: true, code: "KeyP" }))).toBe(false);
+    expect(photoKey(k("P", { altKey: true, shiftKey: true, code: "KeyP", isComposing: true }))).toBe(false);
+    expect(photoKey(k("P", { altKey: true, shiftKey: true, code: "KeyP", target: { tagName: "INPUT" } }))).toBe(false);
+  });
+});
+
+describe("recordKey (OJ61)", () => {
+  it("OJ61 recordKey : Alt+Maj+E par code (Option+Maj+E macOS) ; Alt+E reste à l'en-tête du tableau ; jamais avec Ctrl ou Cmd, en composition, dans un champ", () => {
+    expect(recordKey(k("E", { altKey: true, shiftKey: true, code: "KeyE" }))).toBe(true);
+    expect(recordKey(k("´", { altKey: true, shiftKey: true, code: "KeyE" }))).toBe(true);
+    expect(recordKey(k("e", { altKey: true, code: "KeyE" }))).toBe(false);
+    expect(tableKey(k("E", { altKey: true, shiftKey: true, code: "KeyE" }))).toBeNull();
+    expect(recordKey(k("E", { shiftKey: true, code: "KeyE" }))).toBe(false);
+    expect(recordKey(k("E", { altKey: true, shiftKey: true, ctrlKey: true, code: "KeyE" }))).toBe(false);
+    expect(recordKey(k("E", { altKey: true, shiftKey: true, metaKey: true, code: "KeyE" }))).toBe(false);
+    expect(recordKey(k("E", { altKey: true, shiftKey: true, code: "KeyE", isComposing: true }))).toBe(false);
+    expect(recordKey(k("E", { altKey: true, shiftKey: true, code: "KeyE", target: { tagName: "INPUT" } }))).toBe(false);
   });
 });

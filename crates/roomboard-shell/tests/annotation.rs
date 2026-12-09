@@ -221,16 +221,19 @@ fn relaunch_runs_program_with_args_and_env() {
     let script = dir.join("run.sh");
     std::fs::write(
         &script,
-        "#!/bin/sh\nprintf '%s|%s|%s' \"$1\" \"$2\" \"$GDK_BACKEND\" > \"$OUT\"\n",
+        "printf '%s|%s|%s' \"$1\" \"$2\" \"$GDK_BACKEND\" > \"$OUT\"\n",
     )
     .unwrap();
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
-    }
-    let args = [OsString::from("a b.roomboard"), OsString::from("--x")];
+    // Le script passe par /bin/sh et n'est jamais exécuté lui-même : un test voisin qui lance un processus
+    // pendant l'écriture fait hériter le descripteur ouvert à son fils, et l'exécution directe d'un fichier
+    // encore ouvert en écriture échoue alors avec « Text file busy » (ETXTBSY).
+    let args = [
+        script.as_os_str().to_owned(),
+        OsString::from("a b.roomboard"),
+        OsString::from("--x"),
+    ];
     relaunch(
-        &script,
+        std::path::Path::new("/bin/sh"),
         &args,
         &[("GDK_BACKEND", "x11"), ("OUT", out.to_str().unwrap())],
     )

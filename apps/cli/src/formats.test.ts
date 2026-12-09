@@ -1,22 +1,30 @@
 import { describe, expect, it } from "vitest";
 import { IMPORT_EXTENSIONS } from "../../web/src/platform/files";
-import { OFFICE_EXTENSIONS, WORD_EXTENSIONS } from "../../web/src/platform/office-import";
-import { asideReasonOf, extOf, FORMAT_LOTS, formatRows, LEFT_ASIDE, leftAsideReason, lotOf, LOT_LIVRE, type FormatEntry } from "./formats";
+import { OFFICE_EXTENSIONS } from "../../web/src/platform/office-import";
+import { asideReasonOf, extOf, FORMAT_LOTS, formatRows, isCliSheetName, LEFT_ASIDE, leftAsideReason, lotOf, LOT_LIVRE, type FormatEntry } from "./formats";
 
 /** Ids des lecteurs du registre d'import (`import.ts`, `image-import.ts`, `media-import.ts`, `model3d-handlers.ts`, `office-import.ts`). */
 const HANDLER_IDS = new Set(["roomboard", "rbitem", "rbpack", "pdf", "iwb", "ubz", "notebook", "olf", "flipchart", "image", "media", "model3d", "model3d-companion", "zip3d", "sheet", "office"]);
 
 describe("FORMAT_LOTS (D9)", () => {
-  it("OH69 (D23) : .docx, .doc, .odt : note `--pdf editable` ; les autres fichiers Office sans elle", () => {
+  it("OH69 (D23), OI75 : fichiers Office convertis (Word, PowerPoint, .xls, .ods) : note `--pdf editable` ; .xlsx et .xlsm (lecteur sheet) sans elle", () => {
     const notes = (ext: string): string => formatRows().find((r) => r.ext === ext)?.notes.join(" ") ?? "";
-    for (const ext of [".docx", ".doc", ".odt"]) {
+    for (const ext of [".docx", ".doc", ".odt", ".rtf", ".pptx", ".ppt", ".odp", ".ods", ".xls"]) {
       expect(notes(ext), ext).toContain("--pdf editable");
       expect(notes(ext), ext).toContain("roomboard-office");
     }
-    for (const ext of [".pptx", ".ppt", ".odp", ".ods", ".xls", ".xlsx", ".xlsm"]) expect(notes(ext), ext).not.toContain("--pdf editable");
+    for (const ext of [".xlsx", ".xlsm"]) expect(notes(ext), ext).not.toContain("--pdf editable");
   });
   it("OH15 : la note de .roomboard dit le champ meta.nameLists", () => {
     expect(formatRows().find((r) => r.ext === ".roomboard")?.notes.join(" ")).toContain("meta.nameLists");
+  });
+  it("OI69 : la note de .roomboard dit les pages web et blocs de code en images", () => {
+    expect(formatRows().find((r) => r.ext === ".roomboard")?.notes.join(" ")).toContain("pages web et blocs de code en images (OI69)");
+  });
+  it("OK25 : la note de .roomboard dit la zone quadrillée (image qui porte une grille, SetZoneGrid)", () => {
+    const note = formatRows().find((r) => r.ext === ".roomboard")?.notes.join(" ") ?? "";
+    expect(note).toContain("zone quadrillée (OK25)");
+    expect(note).toContain("SetZoneGrid");
   });
   it("OG89 (D16) : notes des tableaux : polygone rempli, coins, alignement, portrait", () => {
     const notes = (ext: string): string => formatRows().find((r) => r.ext === ext)?.notes.join(" ") ?? "";
@@ -40,6 +48,21 @@ describe("FORMAT_LOTS (D9)", () => {
     expect(note).toContain("`roomboard-formule`");
     expect(note).toContain("`formula`");
   });
+  it("OH13 : notes de FORMAT_LOTS : rideau et projecteur de .roomboard, .flipchart, .iwb, .ubz", () => {
+    const notes = (ext: string): string => formatRows().find((r) => r.ext === ext)?.notes.join(" ") ?? "";
+    expect(notes(".roomboard")).toContain("SetCurtain");
+    expect(notes(".roomboard")).toContain("SetSpotlight");
+    expect(notes(".flipchart")).toContain("rideau");
+    expect(notes(".iwb")).toContain("ub:curtain");
+    expect(notes(".ubz")).toContain("ub:curtain");
+  });
+  it("OH68 : notes .roomboard, .pdf, .iwb, .ubz", () => {
+    const notes = (ext: string): string => formatRows().find((r) => r.ext === ext)?.notes.join(" ") ?? "";
+    expect(notes(".roomboard")).toContain("OH68 : dégradé de forme `gradient` (tableau positionnel, `SetStyle`, `fill` seul le retire) ; `state` : `shape.gradient`");
+    expect(notes(".pdf")).toContain("« motif affiché en couleur unie »");
+    expect(notes(".iwb")).toContain("copie : dégradé en couleur unie");
+    expect(notes(".ubz")).toContain("copie : dégradé en couleur unie");
+  });
   it("OG73 (D28) : la note de .roomboard dit le niveau de grille axes", () => {
     expect(formatRows().find((r) => r.ext === ".roomboard")?.notes.join(" ")).toContain("kind: \"axes\"");
   });
@@ -47,10 +70,11 @@ describe("FORMAT_LOTS (D9)", () => {
     const wanted = new Set([...IMPORT_EXTENSIONS.map((e) => `.${e}`), ...OFFICE_EXTENSIONS]);
     expect(new Set(Object.keys(FORMAT_LOTS))).toEqual(wanted);
   });
-  it("OH69 (D23) : les extensions notées « --pdf editable » sont exactement WORD_EXTENSIONS (hors .pdf) ; un PDF renommé part à la conversion", () => {
+  it("OH69 (D23), OI75 : les extensions notées « --pdf editable » sont exactement les fichiers Office convertis par la CLI (hors .pdf) ; un PDF renommé part à la conversion", () => {
+    const converted = OFFICE_EXTENSIONS.filter((e) => !isCliSheetName(`x${e}`));
     const noted = formatRows().filter((r) => r.ext !== ".pdf" && r.notes.some((n) => n.includes("--pdf editable"))).map((r) => r.ext);
-    expect(noted.sort()).toEqual([...WORD_EXTENSIONS].sort());
-    for (const r of formatRows().filter((x) => WORD_EXTENSIONS.includes(x.ext))) expect(r.notes.join(" ")).toContain("un PDF renommé .docx part à la conversion");
+    expect(noted.sort()).toEqual([...converted].sort());
+    for (const r of formatRows().filter((x) => converted.includes(x.ext))) expect(r.notes.join(" ")).toContain("un PDF renommé en fichier Office part à la conversion");
   });
   it("chaque lecteur nommé est un id du registre d'import", () => {
     for (const [ext, e] of Object.entries(FORMAT_LOTS)) expect(HANDLER_IDS.has(e.handler), ext).toBe(true);
@@ -64,7 +88,7 @@ describe("FORMAT_LOTS (D9)", () => {
     expect(rows.filter((r) => r.write).map((r) => r.ext).sort()).toEqual([".iwb", ".pdf", ".rbitem", ".rbpack", ".roomboard", ".ubz"]);
     expect(rows.find((r) => r.ext === ".pdf")?.notes.join(" ")).toContain("pdf-page");
     expect(rows.find((r) => r.ext === ".pdf")?.notes.join(" ")).toContain("aucun décodeur");
-    expect(rows).toContainEqual({ ext: ".roomboard", read: true, write: true, readLot: 1, writeLot: 1, notes: ["mode de page `mode` facultatif (`infinite`), hauteur portrait 3413,33 ; ordre des objets = ordre d'`elements` (`Restack`) ; disposition par `Arrange`", "options d'aspect (strokeStyle, roughness, roundness, opacity (aussi sur un `fill`), fillStyle, startArrowhead, endArrowhead, textAlign, link, variability, dragCopy, lineHeight, spaceBefore, spaceAfter) ; départ de la baguette `transparent.x/y` (pixels source) ; cases coloriées : `fill` `cells: true` (`Fill` cible `cells`)", "tableau (personnalisation-3) : clés de case `ha`, `va`, `border` [couleur, épaisseur, style], `open`, `inset` [gauche, haut] et de colonne `accept` (`SetTableLook`) ; ordre des lignes et des colonnes (`ReorderTableLines`)", "niveau de grille `kind: \"axes\"` (repère gradué) : gardé tel quel, relu à l'identique, ignoré du cœur (OG73)", "listes de noms du tableau `meta.nameLists` (`SetNameLists`, OH15) : facultatives, format 1 et schéma 1 inchangés ; `state` les compte, noms sous `--names`", "texte riche : `script` `\"super\"` (exposant) ou `\"sub\"` (indice) dans les attributs d'un segment (`FormatText`, `SetText`) ; une version d'avant l'écrit en ligne ; `.iwb` et `.ubz` : écrit en ligne (OH46)", "formule (OH46 M4) : image `formule.png` dont le PNG porte sa source (bloc `iTXt` `roomboard-formule`) ; `state` la rend en `formula` ; export PDF et `.iwb`/`.ubz` : une image"] });
+    expect(rows).toContainEqual({ ext: ".roomboard", read: true, write: true, readLot: 1, writeLot: 1, notes: ["mode de page `mode` facultatif (`infinite`), hauteur portrait 3413,33 ; ordre des objets = ordre d'`elements` (`Restack`) ; disposition par `Arrange`", "options d'aspect (strokeStyle, roughness, roundness, opacity (aussi sur un `fill`), fillStyle, startArrowhead, endArrowhead, textAlign, link, variability, dragCopy, lineHeight, spaceBefore, spaceAfter) ; départ de la baguette `transparent.x/y` (pixels source) ; cases coloriées : `fill` `cells: true` (`Fill` cible `cells`)", "tableau (personnalisation-3) : clés de case `ha`, `va`, `border` [couleur, épaisseur, style], `open`, `inset` [gauche, haut] et de colonne `accept` (`SetTableLook`) ; ordre des lignes et des colonnes (`ReorderTableLines`)", "niveau de grille `kind: \"axes\"` (repère gradué) : gardé tel quel, relu à l'identique, ignoré du cœur (OG73)", "listes de noms du tableau `meta.nameLists` (`SetNameLists`, OH15) : facultatives, format 1 et schéma 1 inchangés ; `state` les compte, noms sous `--names`", "texte riche : `script` `\"super\"` (exposant) ou `\"sub\"` (indice) dans les attributs d'un segment (`FormatText`, `SetText`) ; une version d'avant l'écrit en ligne ; `.iwb` et `.ubz` : écrit en ligne (OH46)", "formule (OH46 M4) : image `formule.png` dont le PNG porte sa source (bloc `iTXt` `roomboard-formule`) ; `state` la rend en `formula` ; export PDF et `.iwb`/`.ubz` : une image", "OH13 : rideau et projecteur par page (`SetCurtain`, `SetSpotlight`, racine `covers`), hors annulation ; `formatVersion` et `schema` inchangés", "OH68 : dégradé de forme `gradient` (tableau positionnel, `SetStyle`, `fill` seul le retire) ; `state` : `shape.gradient`", "zone quadrillée (OK25) : image `zone-quadrillee.png` (repli des versions d'avant) qui porte une clé `grid` comme la page, écrite par `SetZoneGrid` ; `state` : `zone` de l'image ; l'export PDF peint ses lignes", "pages web et blocs de code en images (OI69) : image `page-web.png` ou `bloc-de-code.png` à iTXt `roomboard-web` ; `state` : `web` (`type` page : `url`, `title`, `card` ; `type` code : `title`, `size`, `settings`), jamais le code ni la marque", "OI68 : cadres (diapositives) : genre `frame` gardé, `state` : `unknown.sourceKind: \"frame\"`, `label` ; `export .pdf` : une page par cadre, `--pages-entieres` pour la page entière ; opération `{\"op\":\"frame\"}`", "activités (OI82) : image `activite.png` à iTXt `roomboard-activite` ; `state` : `activity` (`model`, `version`, `title`, `rows`, `known`) ; activités : réglages seulement, jamais de code"] });
     expect(rows.find((r) => r.ext === ".rbitem")?.notes.join(" ")).toContain("--grid");
     expect(rows).toContainEqual(expect.objectContaining({ ext: ".rbitem", read: true, write: true, readLot: 2, writeLot: 1 }));
     expect(rows.find((r) => r.ext === ".svg")?.notes.join(" ")).toContain("300 × 150");
@@ -121,5 +145,12 @@ describe("FORMAT_LOTS (D9)", () => {
 describe("FORMAT_LOTS : OH67", () => {
   it("OH67 (D24) : la note .pdf dit que --pdf editable rend les tableaux à grille nette en tableaux", () => {
     expect(formatRows().find((r) => r.ext === ".pdf")?.notes.join(" ")).toContain("tableaux à grille nette en tableaux");
+  });
+});
+
+describe("FORMAT_LOTS : OI82", () => {
+  it("OI82 : la note .roomboard dit activités : réglages seulement, jamais de code, et finit la liste", () => {
+    const notes = formatRows().find((r) => r.ext === ".roomboard")?.notes ?? [];
+    expect(notes[notes.length - 1]).toContain("activités : réglages seulement, jamais de code");
   });
 });

@@ -1,36 +1,33 @@
-// Port `Calculator` sur le vrai module Wasm chargé en Node par `initSync` (patron `engine/zone-s6-banc.test.ts`) ;
-// sous `ROOMBOARD_WASM_REQUIRED=1`, un `.wasm` absent fait échouer ce fichier au lieu de le sauter.
+// Port `Calculator` sur le vrai module Wasm (vrai module chargé par `test-support/real-core.ts` ;
+// un `.wasm` absent fait échouer le fichier).
 import { expect, it } from "vitest";
+import { realWasm } from "../test-support/real-core";
 import { createWasmCalculator, type Calculator } from "./calculator";
 
-interface NodeFs { existsSync(p: URL): boolean; readFileSync(p: URL): Uint8Array }
-const fs = (await import(/* @vite-ignore */ `node:${"fs"}`)) as NodeFs;
-const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
-const wasmFile = new URL("../wasm/roomboard_wasm_bg.wasm", import.meta.url);
-const present = fs.existsSync(wasmFile);
-type WasmJs = typeof import("../wasm/roomboard_wasm");
-async function load(): Promise<Calculator> {
-  const href = new URL("../wasm/roomboard_wasm.js", import.meta.url).href;
-  const mod = (await import(/* @vite-ignore */ href)) as WasmJs;
-  mod.initSync({ module: fs.readFileSync(wasmFile) });
-  return createWasmCalculator(mod);
-}
-const calc: Calculator | null = present ? await load() : null;
-const need = (): Calculator => {
-  if (calc === null) throw new Error("module wasm absent");
-  return calc;
-};
+const calc: Calculator = createWasmCalculator(realWasm);
 
-it("le module wasm est présent quand il est exigé (calculatrice)", () => {
-  if (env["ROOMBOARD_WASM_REQUIRED"] === "1") expect(present).toBe(true);
+it("le vrai module wasm est chargé (calculatrice)", () => {
+  expect(realWasm.version()).not.toBe("");
 });
 
-it.skipIf(!present)("vrai module : (2+3)*4 = 20, 2^10 = 1024", () => {
-  expect(need().evaluate("(2+3)*4")).toEqual({ ok: true, value: 20 });
-  expect(need().evaluate("2^10")).toEqual({ ok: true, value: 1024 });
+it("vrai module : (2+3)*4 = 20, 2^10 = 1024", () => {
+  expect(calc.evaluate("(2+3)*4")).toEqual({ ok: true, value: 20 });
+  expect(calc.evaluate("2^10")).toEqual({ ok: true, value: 1024 });
 });
 
-it.skipIf(!present)("vrai module : 1 ÷ 0 → div-by-zero, 2x → unknown-sign x", () => {
-  expect(need().evaluate("1 ÷ 0")).toEqual({ ok: false, error: "div-by-zero" });
-  expect(need().evaluate("2x")).toEqual({ ok: false, error: "unknown-sign", sign: "x" });
+it("vrai module : 1 ÷ 0 → div-by-zero, 2x → unknown-sign x", () => {
+  expect(calc.evaluate("1 ÷ 0")).toEqual({ ok: false, error: "div-by-zero" });
+  expect(calc.evaluate("2x")).toEqual({ ok: false, error: "unknown-sign", sign: "x" });
+});
+
+it("OK16 (M15) vrai module : 2x + 1, x² − 3, 1/x coupée en 0 ; faute d'écriture ; la calculatrice refuse toujours x", () => {
+  const at = (src: string, xs: number[]) => {
+    const r = calc.evaluateAt(src, Float64Array.from(xs));
+    return r.ok ? Array.from(r.values) : r;
+  };
+  expect(at("f(x) = 2x + 1", [0, 1])).toEqual([1, 3]);
+  expect(at("x² − 3", [2])).toEqual([1]);
+  expect(at("1/x", [-1, 0, 1])).toEqual([-1, NaN, 1]);
+  expect(at("2x +", [1])).toEqual({ ok: false, error: "incomplete" });
+  expect(calc.evaluate("x")).toEqual({ ok: false, error: "unknown-sign", sign: "x" });
 });

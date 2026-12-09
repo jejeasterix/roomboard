@@ -9,18 +9,18 @@ import { main } from "./main";
 import { describeWasm, memoryIO, normalizeIds, stampOf, tmpDir, warmModules, type Json } from "./testing";
 
 describe("main : commandes sans module (D9)", () => {
-  it("OH69 (D23) : l'usage de state, import et convert dit que --pdf vaut pour un PDF et un document Word converti", async () => {
+  it("OH69 (D23), OI75 : l'usage de state, import et convert dit que --pdf vaut pour un PDF et un fichier Office converti", async () => {
     const io = memoryIO();
     expect(await main(["--help"], io)).toBe(0);
     const usage: string[] = io.json()[0].usage;
-    for (const c of ["state", "import", "convert"]) expect(usage.find((u) => u.startsWith(`roomboard ${c} `)), c).toContain("[--pdf editable | page (PDF, .docx .doc .odt)]");
+    for (const c of ["state", "import", "convert"]) expect(usage.find((u) => u.startsWith(`roomboard ${c} `)), c).toContain("[--pdf editable | page (PDF, .docx .odt .ods .pptx .odp .doc .xls .ppt .rtf)]");
   });
   it("formats rend la table entière, code 0", async () => {
     const io = memoryIO();
     expect(await main(["formats"], io)).toBe(0);
     const [out] = io.json();
     expect(out.formats).toHaveLength(Object.keys(FORMAT_LOTS).length);
-    expect(out.formats).toContainEqual({ ext: ".roomboard", read: true, write: true, readLot: 1, writeLot: 1, notes: ["mode de page `mode` facultatif (`infinite`), hauteur portrait 3413,33 ; ordre des objets = ordre d'`elements` (`Restack`) ; disposition par `Arrange`", "options d'aspect (strokeStyle, roughness, roundness, opacity (aussi sur un `fill`), fillStyle, startArrowhead, endArrowhead, textAlign, link, variability, dragCopy, lineHeight, spaceBefore, spaceAfter) ; départ de la baguette `transparent.x/y` (pixels source) ; cases coloriées : `fill` `cells: true` (`Fill` cible `cells`)", "tableau (personnalisation-3) : clés de case `ha`, `va`, `border` [couleur, épaisseur, style], `open`, `inset` [gauche, haut] et de colonne `accept` (`SetTableLook`) ; ordre des lignes et des colonnes (`ReorderTableLines`)", "niveau de grille `kind: \"axes\"` (repère gradué) : gardé tel quel, relu à l'identique, ignoré du cœur (OG73)", "listes de noms du tableau `meta.nameLists` (`SetNameLists`, OH15) : facultatives, format 1 et schéma 1 inchangés ; `state` les compte, noms sous `--names`", "texte riche : `script` `\"super\"` (exposant) ou `\"sub\"` (indice) dans les attributs d'un segment (`FormatText`, `SetText`) ; une version d'avant l'écrit en ligne ; `.iwb` et `.ubz` : écrit en ligne (OH46)", "formule (OH46 M4) : image `formule.png` dont le PNG porte sa source (bloc `iTXt` `roomboard-formule`) ; `state` la rend en `formula` ; export PDF et `.iwb`/`.ubz` : une image"] });
+    expect(out.formats).toContainEqual({ ext: ".roomboard", read: true, write: true, readLot: 1, writeLot: 1, notes: ["mode de page `mode` facultatif (`infinite`), hauteur portrait 3413,33 ; ordre des objets = ordre d'`elements` (`Restack`) ; disposition par `Arrange`", "options d'aspect (strokeStyle, roughness, roundness, opacity (aussi sur un `fill`), fillStyle, startArrowhead, endArrowhead, textAlign, link, variability, dragCopy, lineHeight, spaceBefore, spaceAfter) ; départ de la baguette `transparent.x/y` (pixels source) ; cases coloriées : `fill` `cells: true` (`Fill` cible `cells`)", "tableau (personnalisation-3) : clés de case `ha`, `va`, `border` [couleur, épaisseur, style], `open`, `inset` [gauche, haut] et de colonne `accept` (`SetTableLook`) ; ordre des lignes et des colonnes (`ReorderTableLines`)", "niveau de grille `kind: \"axes\"` (repère gradué) : gardé tel quel, relu à l'identique, ignoré du cœur (OG73)", "listes de noms du tableau `meta.nameLists` (`SetNameLists`, OH15) : facultatives, format 1 et schéma 1 inchangés ; `state` les compte, noms sous `--names`", "texte riche : `script` `\"super\"` (exposant) ou `\"sub\"` (indice) dans les attributs d'un segment (`FormatText`, `SetText`) ; une version d'avant l'écrit en ligne ; `.iwb` et `.ubz` : écrit en ligne (OH46)", "formule (OH46 M4) : image `formule.png` dont le PNG porte sa source (bloc `iTXt` `roomboard-formule`) ; `state` la rend en `formula` ; export PDF et `.iwb`/`.ubz` : une image", "OH13 : rideau et projecteur par page (`SetCurtain`, `SetSpotlight`, racine `covers`), hors annulation ; `formatVersion` et `schema` inchangés", "OH68 : dégradé de forme `gradient` (tableau positionnel, `SetStyle`, `fill` seul le retire) ; `state` : `shape.gradient`", "zone quadrillée (OK25) : image `zone-quadrillee.png` (repli des versions d'avant) qui porte une clé `grid` comme la page, écrite par `SetZoneGrid` ; `state` : `zone` de l'image ; l'export PDF peint ses lignes", "pages web et blocs de code en images (OI69) : image `page-web.png` ou `bloc-de-code.png` à iTXt `roomboard-web` ; `state` : `web` (`type` page : `url`, `title`, `card` ; `type` code : `title`, `size`, `settings`), jamais le code ni la marque", "OI68 : cadres (diapositives) : genre `frame` gardé, `state` : `unknown.sourceKind: \"frame\"`, `label` ; `export .pdf` : une page par cadre, `--pages-entieres` pour la page entière ; opération `{\"op\":\"frame\"}`", "activités (OI82) : image `activite.png` à iTXt `roomboard-activite` ; `state` : `activity` (`model`, `version`, `title`, `rows`, `known`) ; activités : réglages seulement, jamais de code"] });
     expect(out.formats).toContainEqual(expect.objectContaining({ ext: ".pdf", read: true, write: true, readLot: 3, writeLot: 3 }));
     expect(io.stderr).toEqual([]);
   });
@@ -41,8 +41,8 @@ describe("main : commandes sans module (D9)", () => {
       const [out] = io.json();
       expect(out.usage).toContain("roomboard run <fichier.roomboard | --new> [--ops <fichier.jsonl> | -] [--save] [--out <fichier>]");
       expect(out.usage).toContain("roomboard new <sortie.roomboard> [--replace]");
-      expect(out.usage).toContain("roomboard convert <source .roomboard | .pdf | tableau | Office> <sortie.roomboard | .iwb | .ubz | .pdf> [--pdf editable | page (PDF, .docx .doc .odt)]");
-      expect(out.usage).toContain("roomboard export <fichier> <sortie.rbitem | .iwb | .ubz | .pdf> [--page <id>] [--ids a,b | --all | --grid] [--name <nom>]");
+      expect(out.usage).toContain("roomboard convert <source .roomboard | .pdf | tableau | Office> <sortie.roomboard | .iwb | .ubz | .pdf> [--pdf editable | page (PDF, .docx .odt .ods .pptx .odp .doc .xls .ppt .rtf)]");
+      expect(out.usage).toContain("roomboard export <fichier> <sortie.rbitem | .iwb | .ubz | .pdf> [--page <id>] [--ids a,b | --all | --grid] [--name <nom>] [--pages-entieres]");
       expect(out.usage.some((u: string) => u.startsWith("roomboard state <fichier.roomboard | fichier.rbitem | fichier.pdf |"))).toBe(true);
       expect(out.usage.some((u: string) => u.startsWith("roomboard library list <dossier>"))).toBe(true);
       expect(JSON.stringify(out)).toContain("$$");
@@ -71,7 +71,7 @@ describeWasm("main : version au vrai module", () => {
   it("version : cli, core, app et schéma", async () => {
     const io = memoryIO();
     expect(await main(["version"], io)).toBe(0);
-    expect(io.json()).toEqual([{ cli: "0.1.0", core: expect.any(String), app: "0.1.0", schema: "roomboard-cli/1" }]);
+    expect(io.json()).toEqual([{ cli: "0.1.0", core: expect.any(String), app: "0.1.3", schema: "roomboard-cli/1" }]);
   });
 });
 
@@ -407,5 +407,35 @@ describeWasm("OH15 — listes de noms : run, state, --names", () => {
     writeFileSync(ops, `${JSON.stringify({ type: "SetNameLists", lists: [{ id: "a", title: "", names: [""] }] })}\n`);
     const bad = memoryIO();
     expect(await main(["run", a, "--ops", ops], bad)).toBe(1);
+  });
+});
+
+describeWasm("OH68 — dégradé de forme : run, state", () => {
+  beforeAll(warmModules);
+  const GRAD = ["linear", 1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, "#ff0000", 1, "#0000ff"];
+  const add = { type: "AddShape", page: "$page:0", shape: "rect", x0: 0, y0: 0, x1: 100, y1: 50, style: { color: "#000000", width: 2 }, fill: null };
+  const jsonl = (...ops: unknown[]): string => ops.map((o) => JSON.stringify(o)).join("\n") + "\n";
+  const stateOf = async (file: string): Promise<string> => {
+    const st = memoryIO();
+    expect(await main(["state", file], st)).toBe(0);
+    return JSON.stringify(st.json()[0]);
+  };
+  it("OH68 : run SetStyle gradient puis state : shape.gradient ; fill seul le retire", async () => {
+    const dir = tmpDir();
+    const [a, b] = [join(dir, "a.roomboard"), join(dir, "b.roomboard")];
+    const ops = join(dir, "ops.jsonl");
+    writeFileSync(ops, jsonl(add, { type: "SetStyle", ids: ["$1"], patch: { fill: "#800080", gradient: GRAD } }));
+    expect(await main(["run", "--new", "--ops", ops, "--out", a], memoryIO())).toBe(0);
+    expect(await stateOf(a)).toContain(`"gradient":${JSON.stringify(GRAD)}`);
+    writeFileSync(ops, jsonl(add, { type: "SetStyle", ids: ["$1"], patch: { fill: "#800080", gradient: GRAD } }, { type: "SetStyle", ids: ["$1"], patch: { fill: "#00ff00" } }));
+    expect(await main(["run", "--new", "--ops", ops, "--out", b], memoryIO())).toBe(0);
+    expect(await stateOf(b)).not.toContain('"gradient"');
+  });
+  it("OH68 : gradient invalide : code 1", async () => {
+    const dir = tmpDir();
+    const a = join(dir, "c.roomboard");
+    const ops = join(dir, "ops.jsonl");
+    writeFileSync(ops, jsonl(add, { type: "SetStyle", ids: ["$1"], patch: { gradient: ["linear", 1] } }));
+    expect(await main(["run", "--new", "--ops", ops, "--out", a], memoryIO())).toBe(1);
   });
 });

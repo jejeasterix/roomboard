@@ -16,6 +16,8 @@ export interface TraceHudState {
   readonly canRemove: boolean;
   /** Texte et point d'appui (px CSS du conteneur), ou null : étiquette cachée. */
   readonly label: { readonly text: string; readonly at: readonly [number, number] } | null;
+  /** OH47 (#15) : bulle d'angle au-dessus de `at` (px CSS du conteneur), à `gap` px ; absente ou null : cachée. */
+  readonly bubble?: { readonly text: string; readonly at: readonly [number, number]; readonly gap: number } | null;
 }
 export interface TraceHud {
   show(s: TraceHudState): void;
@@ -39,6 +41,12 @@ export const FINISH_LABEL = "Terminer";
 export const REMOVE_LABEL = "Retirer le dernier point";
 /** Écart, px CSS, entre l'étiquette et son point d'appui (au-dessus). */
 const LABEL_GAP_PX = 8;
+/** OH47 (#15, H2-3) : écart de la bulle d'angle au-dessus du doigt, et de la souris, du stylet ou du cadre (px CSS). */
+export const BUBBLE_GAP_TOUCH_PX = 48;
+export const BUBBLE_GAP_PX = 16;
+/** Mesures de la bulle des instruments (`InstrumentLayer.tsx:32-33`) : largeur d'un caractère, hauteur. */
+const BUBBLE_CHAR_PX = 8;
+const BUBBLE_H_PX = 16;
 
 export function createTraceHud(host: HTMLElement, events: TraceHudEvents): TraceHudHost {
   const doc = host.ownerDocument;
@@ -72,7 +80,18 @@ export function createTraceHud(host: HTMLElement, events: TraceHudEvents): Trace
   label.setAttribute("role", "status");
   label.setAttribute("aria-live", "off");
   label.hidden = true;
-  root.append(actions, label);
+  const SVG = "http://www.w3.org/2000/svg";
+  const bubble = doc.createElementNS(SVG, "svg");
+  bubble.setAttribute("class", "rb-trace-bubble");
+  bubble.setAttribute("data-trace-bubble", "");
+  bubble.setAttribute("aria-hidden", "true");
+  bubble.style.display = "none";
+  const bubbleText = doc.createElementNS(SVG, "text");
+  bubbleText.setAttribute("class", "rb-instrument-bubble");
+  bubbleText.setAttribute("text-anchor", "middle");
+  bubbleText.setAttribute("dominant-baseline", "central");
+  bubble.append(bubbleText);
+  root.append(actions, label, bubble);
   host.append(root);
   // L'appui sur le HUD ne remonte pas à la scène (comme le menu de case).
   root.addEventListener("pointerdown", (e) => e.stopPropagation());
@@ -81,6 +100,20 @@ export function createTraceHud(host: HTMLElement, events: TraceHudEvents): Trace
   return {
     show(s) {
       root.hidden = false;
+      const b = s.bubble ?? null;
+      if (b === null) bubble.style.display = "none";
+      else {
+        const w = b.text.length * BUBBLE_CHAR_PX + BUBBLE_CHAR_PX;
+        const p = placeCellMenu(b.at[0] - w / 2, b.at[1] - b.gap - BUBBLE_H_PX / 2, { width: w, height: BUBBLE_H_PX }, box());
+        bubble.style.display = "";
+        bubble.style.left = `${p.left}px`;
+        bubble.style.top = `${p.top}px`;
+        bubble.setAttribute("width", String(w));
+        bubble.setAttribute("height", String(BUBBLE_H_PX));
+        bubbleText.setAttribute("x", String(w / 2));
+        bubbleText.setAttribute("y", String(BUBBLE_H_PX / 2));
+        if (bubbleText.textContent !== b.text) bubbleText.textContent = b.text;
+      }
       actions.hidden = s.at === null;
       remove.disabled = !s.canRemove;
       finish.disabled = !s.canFinish;

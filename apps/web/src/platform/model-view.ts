@@ -3,6 +3,7 @@
  * (`model-view-three.ts`, T7) n'est jamais importé ici : l'amorce passe `() => import(…)` à `createModelViewLoader` (X20).
  */
 import type { Model3dFormat } from "../core/api";
+import type { SolidSpec } from "../engine/maths/solids";
 import type { ModelCamera } from "../engine/render/model-frames";
 export type { Model3dFormat };
 
@@ -33,6 +34,12 @@ export interface ModelView {
   draw(m: LoadedModel, v: ModelCamera, px: PixelSize): CanvasImageSource | null;
   /** PNG RVBA à fond transparent ; null sans WebGL. */
   snapshot(m: LoadedModel, v: ModelCamera, px: PixelSize): Promise<Blob | null>;
+  /** OH49 M14 : refait le solide chargé à son dépliage `t` (0 à 1), recentré ; sans effet sur un autre modèle. Facultatif. */
+  setUnfold?(m: LoadedModel, t: number): void;
+  /** Vue éclatée : refait le solide chargé depuis `spec` (dépliage, écartement, pièces), cadre compris ; sans effet sur un autre modèle. Facultatif. */
+  reshape?(m: LoadedModel, spec: SolidSpec): void;
+  /** Vue éclatée : surligne les arêtes de la pièce `i` (null : aucune), réglage de séance jamais écrit dans le fichier. Facultatif. */
+  highlightPiece?(m: LoadedModel, i: number | null): void;
   release(m: LoadedModel): void;
   /** Contexte perdu (`webglcontextlost`) ; rend le désabonnement. */
   onLost(cb: () => void): () => void;
@@ -49,12 +56,12 @@ export interface ModelViewLoader {
 export const SNAPSHOT_LONG_SIDE = 1024;
 export const MAX_DRAW_SIDE = 2048;
 
-/** Taille de l'instantané au ratio de la boîte (X5) ; boîte non finie : 1 024 × 768. */
-export function snapshotSize(w: number, h: number): PixelSize {
-  if (!(w > 0 && h > 0 && Number.isFinite(w) && Number.isFinite(h))) return { w: SNAPSHOT_LONG_SIDE, h: 768 };
-  return w >= h
-    ? { w: SNAPSHOT_LONG_SIDE, h: Math.max(1, Math.round((SNAPSHOT_LONG_SIDE * h) / w)) }
-    : { w: Math.max(1, Math.round((SNAPSHOT_LONG_SIDE * w) / h)), h: SNAPSHOT_LONG_SIDE };
+/** Taille de l'instantané au ratio de la boîte (X5), `longSide` sur le grand côté (OH49 #12 : 2 048 pour un solide) ;
+ *  boîte non finie : `longSide` × ¾ `longSide` (1 024 × 768 par défaut). */
+export function snapshotSize(w: number, h: number, longSide = SNAPSHOT_LONG_SIDE): PixelSize {
+  const L = longSide;
+  if (!(w > 0 && h > 0 && Number.isFinite(w) && Number.isFinite(h))) return { w: L, h: Math.round((L * 3) / 4) };
+  return w >= h ? { w: L, h: Math.max(1, Math.round((L * h) / w)) } : { w: Math.max(1, Math.round((L * w) / h)), h: L };
 }
 
 /** Taille du rendu à l'écran (X22) : boîte en px CSS × `devicePixelRatio`, 2 048 px au plus sur le grand côté. */

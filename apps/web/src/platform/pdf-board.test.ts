@@ -2,6 +2,7 @@ import * as pdfLib from "pdf-lib";
 import { unzlibSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import { DIAPOS, PARAGRAPHES, pdfDiapos, pdfParagraphes } from "../../../../scripts/essais/fabriques/pdf.mjs";
+import type { Gradient } from "../core/api";
 import { decodeBoardList, encodeBoardList, type BoardObject } from "./board-list";
 import { encodeBoardImages, measuredLineHeight, pdfPageToBoard } from "./pdf-board";
 import { validFont } from "../core/rich-text";
@@ -23,9 +24,9 @@ function page(items: PdfTextItem[], lines: number[][], blocks: Array<{ lines: nu
     const x = Math.min(...ts.map((t) => t.x));
     return { x, y: Math.min(...ts.map((t) => t.y)), w: Math.max(...ts.map((t) => t.x + t.w)) - x, h: ts[0]!.h, baseline: ts[0]!.baseline, size: ts[0]!.size, angle: ts[0]!.angle, items: ids };
   });
-  return { w, h, items, lines: L, blocks: blocks.map((b) => ({ x: 0, y: 0, w: 0, h: 0, size: 20, lines: b.lines, align: b.align ?? "left" })), paths: [], images: [], clips: 0, unsupported: {}, ...extra };
+  return { w, h, items, lines: L, blocks: blocks.map((b) => ({ x: 0, y: 0, w: 0, h: 0, size: 20, lines: b.lines, align: b.align ?? "left" })), paths: [], images: [], clipPaths: [], clips: 0, unsupported: {}, ...extra };
 }
-const path = (o: Partial<PdfPath> & Pick<PdfPath, "subpaths">): PdfPath => ({ order: 0, fill: null, stroke: null, width: 1, fillAlpha: 1, strokeAlpha: 1, ...o });
+const path = (o: Partial<PdfPath> & Pick<PdfPath, "subpaths">): PdfPath => ({ op: 0, order: 0, fill: null, stroke: null, width: 1, fillAlpha: 1, strokeAlpha: 1, ...o });
 const rect = (x: number, y: number, w: number, h: number) => ({ kind: "rect" as const, points: [x, y, x + w, y + h], closed: true, box: [x, y, w, h] as const });
 const texts = (objs: readonly BoardObject[]): Text[] => objs.filter((o): o is Text => o.kind === "text");
 
@@ -62,6 +63,19 @@ describe("page extraite → flux BoardList (OG99, D9 à D13)", () => {
     const [corps, titre, droite] = texts(r.page.objects);
     expect([corps!.align, titre!.align, droite!.align]).toEqual([undefined, "center", "right"]);
     expect(titre!.x).toBeCloseTo(960 - (200 * 1.06 + 40) / 2, 5);
+  });
+  it("OJ38 : ligne seule collée à la marge droite (symétrique de la marge gauche) → align right, bord droit gardé ; ligne à gauche ou au milieu : inchangée", () => {
+    // Marge gauche 50 (« Corps ») : la marge droite est à 910 ; « Droite » finit à 910, « Plein » commence à 50 et finit à 910.
+    const items = [item({ str: "Corps", x: 50, baseline: 300, w: 100 }), item({ str: "Droite", x: 810, baseline: 100, w: 100 }), item({ str: "Plein", x: 50, baseline: 400, w: 860 }), item({ str: "Court", x: 700, baseline: 500, w: 100 })];
+    const r = pdfPageToBoard(page(items, [[0], [1], [2], [3]], [{ lines: [0] }, { lines: [1] }, { lines: [2] }, { lines: [3] }]), 0);
+    const [corps, droite, plein, court] = texts(r.page.objects);
+    expect([corps!.align, droite!.align, plein!.align, court!.align]).toEqual([undefined, "right", undefined, undefined]);
+    expect(droite!.x + droite!.boxWidth).toBeCloseTo(910 * 2, 5); // page de 960 mise à 1920 (échelle 2)
+  });
+  it("OJ38 : ligne seule d'une colonne de droite (une autre ligne commence au même bord gauche) : pas alignée à droite", () => {
+    const items = [item({ str: "Corps", x: 50, baseline: 300, w: 100 }), item({ str: "Colonne", x: 500, baseline: 100, w: 410 }), item({ str: "Suite", x: 500, baseline: 400, w: 300 })];
+    const r = pdfPageToBoard(page(items, [[0], [1], [2]], [{ lines: [0] }, { lines: [1] }, { lines: [2] }]), 0);
+    expect(texts(r.page.objects).map((t) => t.align)).toEqual([undefined, undefined, undefined]);
   });
   it("D9 : texte invisible (mode 3) ignoré, ni posé ni compté dans visibleChars", () => {
     const items = [item({ str: "vu", x: 100, baseline: 200 }), item({ str: "caché par une reconnaissance", x: 100, baseline: 300, invisible: true })];
@@ -107,7 +121,7 @@ describe("page extraite → flux BoardList (OG99, D9 à D13)", () => {
     expect([blue.background, blue.objects.length]).toEqual(["#1f3864", 0]);
   });
   it("D11 : image : matrice × échelle, x = y = 0, w × h en pixels, PNG lisible au chemin images/p<n>-<clé>.png", async () => {
-    const im: PdfImage = { order: 1, key: "img_p1_1", matrix: [20, 0, 0, 15, 42, 99], pxw: 2, pxh: 1, channels: 3, data: Uint8Array.from([1, 2, 3, 4, 5, 6]) };
+    const im: PdfImage = { op: 0, order: 1, key: "img_p1_1", matrix: [20, 0, 0, 15, 42, 99], pxw: 2, pxh: 1, channels: 3, data: Uint8Array.from([1, 2, 3, 4, 5, 6]) };
     const r = pdfPageToBoard(page([], [], [], { images: [im] }), 2);
     expect(r.page.objects[0]).toEqual({ kind: "image", m: [40, 0, 0, 30, 84, 198], x: 0, y: 0, w: 2, h: 1, path: "images/p3-img_p1_1.png" });
     const images = await encodeBoardImages(r.pixels);
@@ -115,14 +129,22 @@ describe("page extraite → flux BoardList (OG99, D9 à D13)", () => {
     expect([...images[0]!.bytes.subarray(1, 4)].map((c) => String.fromCharCode(c)).join("")).toBe("PNG");
     expect(unzlibSync(images[0]!.bytes.subarray(41, images[0]!.bytes.length - 16)).length).toBe(7);
   });
+  it("OJ42 : un PNG déjà préparé par le navigateur est posé tel quel ; s'il a échoué, `encodePng` reprend", async () => {
+    const im: PdfImage = { op: 0, order: 1, key: "img_p1_1", matrix: [20, 0, 0, 15, 42, 99], pxw: 2, pxh: 1, channels: 3, data: Uint8Array.from([1, 2, 3, 4, 5, 6]) };
+    const ready = Uint8Array.from([137, 80, 78, 71, 9]);
+    const withPng = await encodeBoardImages(pdfPageToBoard(page([], [], [], { images: [{ ...im, png: async () => ready }] }), 0).pixels);
+    expect(withPng[0]!.bytes).toBe(ready);
+    const failed = await encodeBoardImages(pdfPageToBoard(page([], [], [], { images: [{ ...im, png: async () => undefined }] }), 0).pixels);
+    expect(unzlibSync(failed[0]!.bytes.subarray(41, failed[0]!.bytes.length - 16)).length).toBe(7);
+  });
   it("Review Focus 2 (D11) : la même image dessinée deux fois → un seul PNG, deux images au même chemin", () => {
-    const base: PdfImage = { order: 1, key: "img/1", matrix: [10, 0, 0, 10, 0, 0], pxw: 1, pxh: 1, channels: 4, data: Uint8Array.from([0, 0, 0, 255]) };
+    const base: PdfImage = { op: 0, order: 1, key: "img/1", matrix: [10, 0, 0, 10, 0, 0], pxw: 1, pxh: 1, channels: 4, data: Uint8Array.from([0, 0, 0, 255]) };
     const r = pdfPageToBoard(page([], [], [], { images: [base, { ...base, order: 2, matrix: [10, 0, 0, 10, 50, 0] }] }), 0);
     expect(r.pixels).toHaveLength(1);
     expect(r.page.objects.map((o) => (o.kind === "image" ? o.path : ""))).toEqual(["images/p1-img_1.png", "images/p1-img_1.png"]);
   });
   it("D13 : formes et images dans l'ordre du PDF, textes au-dessus", () => {
-    const im: PdfImage = { order: 1, key: "a", matrix: [1, 0, 0, 1, 0, 0], pxw: 1, pxh: 1, channels: 1, data: Uint8Array.from([0]) };
+    const im: PdfImage = { op: 0, order: 1, key: "a", matrix: [1, 0, 0, 1, 0, 0], pxw: 1, pxh: 1, channels: 1, data: Uint8Array.from([0]) };
     const r = pdfPageToBoard(page([item({ str: "T", x: 0, baseline: 50 })], [[0]], [{ lines: [0] }], { images: [im], paths: [path({ order: 0, subpaths: [rect(0, 0, 5, 5)], fill: "#000000" }), path({ order: 2, subpaths: [rect(9, 9, 5, 5)], fill: "#000000" })] }), 0);
     expect(r.page.objects.map((o) => o.kind)).toEqual(["shape", "image", "shape", "text"]);
   });
@@ -334,5 +356,143 @@ describe("OG91 : interligne mesuré et paragraphe justifié (D26, D28)", () => {
     } finally {
       await task.destroy();
     }
+  });
+});
+
+const GRAD: Gradient = { kind: "linear", m: [1, 0, 0, 1, 10, 20], x0: 0, y0: 0, r0: 0, x1: 1, y1: 0, r1: 0, stops: [{ offset: 0, color: "#ff0000" }, { offset: 1, color: "#0000ff" }] };
+const RADIAL: Gradient = { kind: "radial", m: [100, 0, 0, 100, 0, 0], x0: 0.5, y0: 0.5, r0: 0, x1: 0.5, y1: 0.5, r1: 0.5, stops: [{ offset: 0, color: "#ffffff" }, { offset: 1, color: "#000000" }] };
+const ellipse = (x: number, y: number, w: number, h: number) => ({ kind: "ellipse" as const, points: [x, y, x + w, y + h], closed: true, box: [x, y, w, h] as const });
+
+describe("OH68 : dégradés natifs vers la page (D9, D15c, D28)", () => {
+  it("OH68 : rect à dégradé → shape rect avec gradient en repère tableau (m = échelle ∘ m PDF)", () => {
+    const r = pdfPageToBoard(page([], [], [], { paths: [path({ subpaths: [rect(10, 20, 30, 40)], fill: "#800080", gradient: GRAD })] }), 0);
+    expect(r.page.objects).toHaveLength(1);
+    expect(r.page.objects[0]).toMatchObject({ kind: "shape", shape: "rect", x0: 20, y0: 40, x1: 80, y1: 120, fill: "#800080", gradient: { ...GRAD, m: [2, 0, 0, 2, 20, 40] } });
+  });
+  it("OH68 : ellipse à dégradé radial → shape ellipse, fill = couleur à 0,5", () => {
+    const r = pdfPageToBoard(page([], [], [], { paths: [path({ subpaths: [ellipse(100, 100, 50, 50)], fill: "#808080", gradient: RADIAL })] }), 0);
+    expect(r.page.objects[0]).toMatchObject({ kind: "shape", shape: "ellipse", fill: "#808080", gradient: { kind: "radial" } });
+  });
+  it("OH68 D15c : deux contours disjoints → groupe de deux formes, même gradient", () => {
+    const r = pdfPageToBoard(page([], [], [], { paths: [path({ subpaths: [rect(10, 10, 30, 30), rect(100, 10, 30, 30)], fill: "#800080", gradient: GRAD })] }), 0);
+    const g = r.page.objects[0] as Extract<BoardObject, { kind: "group" }>;
+    expect(g.kind).toBe("group");
+    expect(g.children).toHaveLength(2);
+    const grads = g.children.map((c) => (c as { gradient?: Gradient }).gradient);
+    expect(grads[0]).toEqual({ ...GRAD, m: [2, 0, 0, 2, 20, 40] });
+    expect(grads[1]).toEqual(grads[0]);
+  });
+  it("OH68 D15c : contour à trou → objets d'avant, sans gradient (T17)", () => {
+    const r = pdfPageToBoard(page([], [], [], { paths: [path({ subpaths: [rect(10, 10, 200, 200), rect(50, 50, 40, 40)], fill: "#800080", gradient: GRAD })] }), 0);
+    // T17 : le dégradé à trou devient une zone ; les objets d'avant, sans gradient, sont sa forme de remplacement (D19).
+    expect(r.page.objects).toMatchObject([{ kind: "image", path: "zones/p1-z1.png" }]);
+    const fb = r.zones[0]!.fallback;
+    expect(fb).toHaveLength(2);
+    expect(fb.every((c) => !("gradient" in c))).toBe(true);
+  });
+  it("OH68 D9 : rectangle pleine page à dégradé → backdrop images/p1-fond.svg, background = dernière couleur, aucune forme, svgs[0] commence par <svg", () => {
+    const r = pdfPageToBoard(page([], [], [], { paths: [path({ subpaths: [rect(0, 0, 960, 540)], fill: "#800080", gradient: { ...GRAD, m: [960, 0, 0, 540, 0, 0] } })] }), 0);
+    expect(r.page.backdrop).toBe("images/p1-fond.svg");
+    expect(r.page.background).toBe("#0000ff");
+    expect(r.page.objects).toEqual([]);
+    expect(r.svgs).toHaveLength(1);
+    expect(r.svgs[0]!.path).toBe("images/p1-fond.svg");
+    expect(new TextDecoder().decode(r.svgs[0]!.bytes).startsWith("<svg")).toBe(true);
+  });
+  it("OH68 Review Focus 5 : deux dégradés pleine page → un seul backdrop, le second en forme", () => {
+    const full = (order: number) => path({ order, subpaths: [rect(0, 0, 960, 540)], fill: "#800080", gradient: GRAD });
+    const r = pdfPageToBoard(page([], [], [], { paths: [full(1), full(2)] }), 0);
+    expect(r.page.backdrop).toBe("images/p1-fond.svg");
+    expect(r.svgs).toHaveLength(1);
+    expect(r.page.objects).toHaveLength(1);
+    expect(r.page.objects[0]).toMatchObject({ kind: "shape", shape: "rect", gradient: { kind: "linear" } });
+  });
+  it("OH68 D28 : triangle à dégradé près du bout d'un trait : pas absorbé en flèche ; rect à motif pleine page : pas de fond plein", () => {
+    const line = path({ order: 1, subpaths: [{ kind: "line", points: [100, 100, 200, 100], closed: false, box: [100, 100, 100, 0] }], stroke: "#000000", width: 1 });
+    const tri = path({ order: 2, subpaths: [{ kind: "poly", points: [200, 95, 210, 100, 200, 105], closed: true, box: [200, 95, 10, 10] }], fill: "#000000", gradient: GRAD });
+    const r = pdfPageToBoard(page([], [], [], { paths: [line, tri] }), 0);
+    expect(r.page.objects.map((o) => (o.kind === "shape" ? o.shape : o.kind))).toEqual(["line", "polygon"]);
+    expect(r.page.objects[1]).toHaveProperty("gradient");
+    const pat = pdfPageToBoard(page([], [], [], { paths: [path({ subpaths: [rect(0, 0, 960, 540)], fill: "#ff8800", pattern: true })] }), 0);
+    expect(pat.page.background).toBeNull();
+    expect(pat.page.objects).toHaveLength(1);
+  });
+});
+
+describe("OH68 : dégradés en bandes (D17)", () => {
+  it("OH68 D17 : page à bandes → une forme à dégradé à la place des bandes, à leur rang", () => {
+    const clip = { subpaths: [rect(100, 100, 320, 200)], rings: [[100, 100, 420, 100, 420, 300, 100, 300]], evenOdd: false, box: [100, 100, 320, 200] as const };
+    const h2 = (v: number) => Math.round(v).toString(16).padStart(2, "0");
+    const bands = Array.from({ length: 16 }, (_, k) => path({ op: 10 + k, order: 2 + k, subpaths: [rect(100 + 20 * k, 100, 20, 200)], fill: `#${h2(255 - 17 * k)}00${h2(17 * k)}`, width: 0, clip: [0] }));
+    const before = path({ order: 1, subpaths: [rect(10, 10, 20, 20)], fill: "#00ff00" });
+    const after = path({ order: 18, subpaths: [rect(500, 10, 20, 20)], fill: "#ffff00" });
+    const r = pdfPageToBoard(page([], [], [], { paths: [before, ...bands, after], clipPaths: [clip], clips: 1 }), 0);
+    expect(r.page.objects).toHaveLength(3);
+    expect(r.page.objects[0]).toMatchObject({ kind: "shape", fill: "#00ff00" });
+    expect(r.page.objects[1]).toMatchObject({ kind: "shape", shape: "rect", x0: 200, y0: 200, x1: 840, y1: 600, gradient: { kind: "linear" } });
+    expect(r.page.objects[2]).toMatchObject({ kind: "shape", fill: "#ffff00" });
+  });
+  it("OH68 D17 : fond pleine page en rectangles emboîtés (LibreOffice) → backdrop, aucune bande posée", () => {
+    const full = { subpaths: [rect(0, 0, 960, 540)], rings: [[0, 0, 960, 0, 960, 540, 0, 540]], evenOdd: false, box: [0, 0, 960, 540] as const };
+    const h2 = (v: number) => Math.round(v).toString(16).padStart(2, "0");
+    const n = 70;
+    const bands = Array.from({ length: n }, (_, k) => path({ op: k, order: k, subpaths: [rect(0, 0, 960, (540 * (n - k)) / n)], fill: `#${h2(0x1f + ((0x9d - 0x1f) * k) / (n - 1))}${h2(0x38 + ((0xc3 - 0x38) * k) / (n - 1))}${h2(0x64 + ((0xe6 - 0x64) * k) / (n - 1))}`, width: 0, clip: [0] }));
+    const r = pdfPageToBoard(page([], [], [], { paths: bands, clipPaths: [full], clips: 1 }), 0);
+    expect(r.page.backdrop).toBe("images/p1-fond.svg");
+    expect(r.page.objects).toEqual([]);
+  });
+});
+
+describe("OH68 T15 : détourage à l'import (D10, D15, coupe 2 de D34)", () => {
+  const square = { subpaths: [], rings: [[0, 0, 50, 0, 50, 50, 0, 50]], evenOdd: false, box: [0, 0, 50, 50] as const };
+  it("OH68 D15 : rect coupé par un convexe → polygone coupé ; trait → morceaux ; texte jamais coupé", () => {
+    const trait = { kind: "poly" as const, points: [-10, 10, 40, 10, 40, 80, 10, 80, 10, 20], closed: false, box: [-10, 10, 50, 70] as const };
+    const r = pdfPageToBoard(
+      page([item({ str: "Titre", x: 100, baseline: 140 })], [[0]], [{ lines: [0] }], {
+        paths: [path({ order: 0, subpaths: [rect(25, 25, 50, 50)], fill: "#ff0000", clip: [0] }), path({ order: 1, subpaths: [trait], stroke: "#0000ff", clip: [0] })],
+        clipPaths: [square],
+        clips: 1,
+      }),
+      0,
+    );
+    const [shape, line] = r.page.objects;
+    expect(shape).toMatchObject({ kind: "polygon", fill: "#ff0000" });
+    const P = (shape as Extract<BoardObject, { kind: "polygon" }>).points;
+    expect(Math.min(...P)).toBeCloseTo(50, 6);
+    expect(Math.max(...P)).toBeCloseTo(100, 6);
+    expect(line).toMatchObject({ kind: "group" });
+    const pieces = (line as Extract<BoardObject, { kind: "group" }>).children;
+    expect(pieces.map((o) => o.kind)).toEqual(["stroke", "stroke"]);
+    expect(texts(r.page.objects).map((t) => t.spans.map((s) => s.text).join(""))).toEqual(["Titre"]);
+  });
+  it("OH68 D10 : image sous un cercle → objet image, pixels hors du contour à alpha 0, centre intact", () => {
+    const n = 64;
+    const ring = Array.from({ length: n }, (_, i) => [10 + 9 * Math.cos((2 * Math.PI * i) / n), 10 + 9 * Math.sin((2 * Math.PI * i) / n)]).flat();
+    const disc = { subpaths: [], rings: [ring], evenOdd: false, box: [1, 1, 18, 18] as const };
+    const im: PdfImage = { op: 0, order: 0, key: "img", matrix: [1, 0, 0, 1, 0, 0], pxw: 20, pxh: 20, channels: 3, data: new Uint8Array(20 * 20 * 3).fill(120), clip: [0] };
+    const r = pdfPageToBoard(page([], [], [], { images: [im], clipPaths: [disc], clips: 1 }, 1920, 1080), 0); // échelle 1 : pas d'agrandissement
+    expect(r.page.objects).toMatchObject([{ kind: "image", w: 20, h: 20 }]);
+    const px = r.pixels[0]!;
+    expect(px.channels).toBe(4);
+    expect(px.data[3]).toBe(0);
+    expect(Array.from(px.data.subarray(4 * (10 * 20 + 10), 4 * (10 * 20 + 10) + 4))).toEqual([120, 120, 120, 255]);
+  });
+  const imGrid = (): PdfImage => ({ op: 0, order: 0, key: "img", matrix: [1, 0, 0, 1, 0, 0], pxw: 20, pxh: 20, channels: 3, data: new Uint8Array(20 * 20 * 3).fill(120), clip: [0] });
+  const ringOf = (cx: number, cy: number, r: number) => Array.from({ length: 64 }, (_, i) => [cx + r * Math.cos((2 * Math.PI * i) / 64), cy + r * Math.sin((2 * Math.PI * i) / 64)]).flat();
+  const run = (ring: number[], box: readonly [number, number, number, number]) =>
+    pdfPageToBoard(page([], [], [], { images: [imGrid()], clipPaths: [{ subpaths: [], rings: [ring], evenOdd: false, box }], clips: 1 }, 1920, 1080), 0);
+  it("OH68 : triangle disjoint de l'image → aucune image posée", () => {
+    const r = run([100, 100, 140, 100, 120, 140], [100, 100, 40, 40]);
+    expect(r.page.objects).toEqual([]);
+    expect(r.pixels).toEqual([]);
+  });
+  it("OH68 : ellipse disjointe de l'image → aucune image posée", () => {
+    const ring = Array.from({ length: 64 }, (_, i) => [200 + 30 * Math.cos((2 * Math.PI * i) / 64), 100 + 10 * Math.sin((2 * Math.PI * i) / 64)]).flat();
+    const r = run(ring, [170, 90, 60, 20]);
+    expect(r.page.objects).toEqual([]);
+  });
+  it("OH68 : cercle qui recoupe l'image → image gardée", () => {
+    const r = run(ringOf(22, 10, 9), [13, 1, 18, 18]);
+    expect(r.page.objects).toMatchObject([{ kind: "image" }]);
   });
 });

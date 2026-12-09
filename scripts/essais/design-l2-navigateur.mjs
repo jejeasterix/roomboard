@@ -35,7 +35,9 @@ const LIST = '[data-toolbar="menu"] [data-menu-list]';
 const PANEL = '.rb-popover[data-panel="profils"]';
 const EDITOR = "[data-profile-editor]";
 const tile = (d) => `[data-edit-bar="outils"] [data-edit="dock"] [data-choice="${d}"]`;
-const MENU_ROWS = ["file-new", "file-open", "file-import", "file-save", "file-save-as", "page-insert-file", "export-pdf", "export-iwb", "export-ubz", "help", "page-clear", "grid", "settings", "menu-profiles"];
+// OI61 : la ligne « Remettre les barres à leur place » (bars-reset) s'ajoute avant « Profil » ; OI77 : « Reconnaître le texte » (recognize-text) après export-ubz ;
+// OI68 : « Exporter en PDF (pages entières) » (export-pdf-pages) après export-pdf.
+const MENU_ROWS = ["file-new", "file-open", "file-import", "file-save", "file-save-as", "page-insert-file", "export-pdf", "export-pdf-pages", "export-iwb", "export-ubz", "recognize-text", "help", "page-clear", "grid", "settings", "bars-reset", "menu-profiles"];
 const ISLANDS = ["menu", "onglets", "outils", "panneaux", "historique", "pages"];
 const BAR_KEYS = ["id", "role", "dock", "collapsed", "groups"];
 const WHITE = hex("#ffffff");
@@ -107,7 +109,13 @@ async function openMenu(page) {
   await waitFor(page, LIST, "visible");
 }
 async function chooseProfile(page, id) {
-  await page.click(item("profiles"));
+  // OI61 D3 : avant, on touchait le bouton « Profil » du groupe des panneaux ; après, un îlot d'outils déplacé au bord droit
+  // se range en colonne sur toute la hauteur et peut le couvrir (le dernier touché passe devant). Même panneau, atteint par
+  // la ligne « Profil » du menu ☰ (menu-profiles), que l'îlot déplacé ne couvre pas (l'îlot du menu ouvert passe devant).
+  if ((await page.locator(TOGGLE).count()) > 0) {
+    await openMenu(page);
+    await page.click(item("menu-profiles"));
+  } else await page.click(item("profiles"));
   await waitFor(page, "[data-profiles]");
   await page.click(`[data-profile="${id}"]`);
   await frames(page);
@@ -268,7 +276,9 @@ async function s1(browser, base) {
       await waitFor(page, `${OUTILS}[data-dock="left"]`);
       const s2 = await box(page, "#stage");
       const bar = await box(page, OUTILS);
-      check(s2.y === 0 && s2.height === vp.height && s2.x >= bar.x + bar.width - 0.5, `S1 Simple : bande à gauche, #stage garde la hauteur de la fenêtre (y ${s2.y}, ${s2.height} px, x ${s2.x})`);
+      // OI61 D3 : avant « #stage à droite de la bande, hauteur de la fenêtre » ; après, #stage garde la fenêtre entière
+      // (x 0, largeur et hauteur) et la bande est un îlot entier posé au bord gauche, par-dessus.
+      check(s2.y === 0 && s2.x === 0 && s2.height === vp.height && s2.width === vp.width && inside(bar, vp) && bar.x <= 24, `S1 Simple : bande à gauche, #stage garde la fenêtre entière (y ${s2.y}, ${s2.width} × ${s2.height} px, x ${s2.x}), bande posée à son bord (x ${bar.x})`);
       check(inside(await box(page, ISLAND("pages")), vp), "S1 Simple : îlot des pages entier dans la fenêtre");
       await chooseProfile(page, "defaut");
     }
@@ -397,7 +407,9 @@ async function s4(browser, base) {
   await waitFor(page, `${OUTILS}[data-dock="top"]`);
   const bar = await box(page, OUTILS);
   const st = await box(page, "#stage");
-  check(st.y >= bar.y + bar.height - 0.5 && st.height < MID.height, `S4 : « En haut » : bande, #stage commence sous elle (y ${st.y})`);
+  // OI61 D3 : avant « #stage commence sous la bande » ; après, #stage garde la fenêtre entière et la bande est un îlot entier
+  // posé au bord haut (sous la rangée des coins quand l'îlot ne tient pas entre eux, D14 bis : y 80), par-dessus.
+  check(st.y === 0 && st.height === MID.height && st.width === MID.width && inside(bar, MID) && bar.y <= 96, `S4 : « En haut » : îlot posé au bord haut (y ${bar.y}), #stage garde la fenêtre (${st.width} × ${st.height})`);
   await page.click(tile("floating"));
   await waitFor(page, `${OUTILS}[data-dock="floating"]`);
   const st2 = await box(page, "#stage");
@@ -501,7 +513,10 @@ async function s6(browser, base) {
     const t = await box(page, TOOLS);
     check(Math.abs(t.width - 736) < 0.5, `S6 768 × 700 : îlot d'outils de 736 px (${t.width})`);
     const [sw, cw] = await page.$eval(OUTILS, (e) => [e.scrollWidth, e.clientWidth]);
-    check(sw > cw, `S6 768 : son contenu défile (${sw} > ${cw})`);
+    // OI61 D12 bis : avant « le contenu défile (sw > cw) » ; après, jamais de défilement : la barre se range sur deux rangées
+    // (îlot plus haut qu'une rangée, aucun débordement) et chaque bouton reste dans l'îlot.
+    const rows = await page.$$eval(`${OUTILS} button[data-item]`, (bs) => new Set(bs.map((b) => Math.round(b.getBoundingClientRect().y))).size);
+    check(sw <= cw && rows >= 2 && t.height > 80, `S6 768 : le contenu ne défile pas, il se range sur ${rows} rangées (${sw} <= ${cw}, hauteur ${t.height})`);
     const g = await box(page, GRIP);
     const c = await box(page, COLLAPSE);
     check(inside(g, TABLET) && inside(c, TABLET) && g.x >= t.x - 0.5 && c.x + c.width <= t.x + t.width + 0.5, "S6 768 : poignée et Replier visibles, dans l'îlot");

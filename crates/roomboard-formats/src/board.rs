@@ -43,6 +43,32 @@ pub const OP_BACKDROP: f32 = 13.0;
 /// OG91 (D23, DA5) : `14, interligne, avant, après` d'un texte, après le suffixe d'alignement, en millièmes entiers
 /// (le flux passe par un `Float32Array` : 1,2 brut y deviendrait 1,2000000476837158). Écrit seulement hors du neutre.
 pub const OP_SPACING: f32 = 14.0;
+/// OH13 (DA-4) : rideau de la page courante, une fois par page : `16, masque, haut, bas, gauche, droite`. Masque des
+/// bords présents (1 haut, 2 bas, 4 gauche, 8 droite) ; bord absent écrit 0. Écrit par les lecteurs seulement : l'export
+/// (`write.rs`, `encodeBoardList`) ne l'écrit jamais (#14).
+pub const OP_CURTAIN: f32 = 16.0;
+/// OH13 (DA-4) : projecteur de la page courante, une fois par page : `17, forme (0 rond, 1 rectangle), x, y, w, h,
+/// ombre × 1000` (300 à 1000). Lu seulement, comme `OP_CURTAIN`.
+pub const OP_SPOTLIGHT: f32 = 17.0;
+/// OH68 (D26) : suffixe dégradé d'une forme, juste après elle : `18, type (0 linéaire, 1 radial), m×6, x0, y0, r0, x1,
+/// y1, r1, n (2 à 32), (offset, r, g, b)×n` (`BOARD_GRADIENT_OP` de `board-list.ts`). Écrit par le lecteur SMART
+/// seulement (OI63, OI74) ; `parse` le lit après une forme ou un polygone (`OP_POLYGON`), l'export (`write.rs`) l'ignore.
+pub const OP_GRADIENT: f32 = 18.0;
+/// OH13 : ombre par défaut du projecteur, en millièmes (`DEFAULT_SHADE` de `cover.rs` × 1000, recopiée : ce module ne
+/// parle que le flux plat).
+pub const DEFAULT_SHADE_MILLI: u32 = 750;
+/// OH13 : plus faible ombre du flux, en millièmes (`MIN_SHADE` de `cover.rs` × 1000).
+const MIN_SHADE_MILLI: u32 = 300;
+/// OH13 (DA-4) : projecteur lu d'un fichier ; cadre `x, y, w, h` en unités de page, `w` et `h` positifs.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SpotOut {
+    pub rect: bool,
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+    pub shade_milli: u32,
+}
 /// OG91 (D23) : domaines en millièmes (`LINE_HEIGHT_MIN`, `LINE_HEIGHT_MAX`, `LINE_HEIGHT_NEUTRAL`, `SPACE_MAX` de
 /// `core/look.ts` × 1000, recopiés dans `SPACING_MILLI` de `board-list.ts`) ; hors domaine : champ neutre.
 const LINE_MILLI_MIN: u32 = 500;
@@ -191,6 +217,16 @@ pub struct Span {
     pub font: Option<String>,
 }
 
+/// OI63 : dégradé d'une forme (`OP_GRADIENT`) ; `m` : espace du dégradé → repère du tableau (comme le `m` des objets),
+/// `geo` = `x0, y0, r0, x1, y1, r1`, arrêts `(offset, couleur)` dans l'ordre.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Gradient {
+    pub radial: bool,
+    pub m: Mat,
+    pub geo: [f32; 6],
+    pub stops: Vec<(f32, Rgb)>,
+}
+
 /// Objet d'une page, en coordonnées locales placées par `m`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Item {
@@ -204,6 +240,8 @@ pub enum Item {
         color: Rgb,
         width: f32,
         fill: Option<Rgb>,
+        /// OI63 : dégradé du remplissage (lecteur SMART seulement) ; `fill` reste la couleur de repli.
+        gradient: Option<Gradient>,
     },
     Stroke {
         m: Mat,
@@ -218,6 +256,8 @@ pub enum Item {
         width: f32,
         fill: Option<Rgb>,
         points: Vec<[f32; 2]>,
+        /// OI74 : dégradé du remplissage (`path` SMART), suffixe `OP_GRADIENT` après les sommets ; `fill` : repli.
+        gradient: Option<Gradient>,
     },
     Text {
         m: Mat,
@@ -290,6 +330,10 @@ pub struct Page {
     pub portrait: bool,
     /// OH72 : page 4:3 (1 920 × 1 440) ; jamais avec `portrait`.
     pub four_three: bool,
+    /// OH13 (DA-4) : rideau lu, bords haut, bas, gauche, droite (`None` = bord de l'écran) ; jamais écrit à l'export.
+    pub curtain: Option<[Option<f32>; 4]>,
+    /// OH13 (DA-4) : projecteur lu ; jamais écrit à l'export.
+    pub spotlight: Option<SpotOut>,
     pub items: Vec<Item>,
 }
 
@@ -405,6 +449,17 @@ impl Encoder {
             None => self.ops.extend_from_slice(&[0.0, 0.0, 0.0, 0.0]),
         }
     }
+    fn gradient(&mut self, g: &Gradient) {
+        self.ops.push(OP_GRADIENT);
+        self.bool(g.radial);
+        self.ops.extend_from_slice(&g.m);
+        self.ops.extend_from_slice(&g.geo);
+        self.ops.push(g.stops.len() as f32);
+        for (offset, color) in &g.stops {
+            self.ops.push(*offset);
+            self.rgb(*color);
+        }
+    }
     fn item(&mut self, it: &Item) {
         match it {
             Item::Shape {
@@ -417,6 +472,7 @@ impl Encoder {
                 color,
                 width,
                 fill,
+                gradient,
             } => {
                 self.ops.push(OP_SHAPE);
                 self.ops.push(kind.code());
@@ -425,6 +481,9 @@ impl Encoder {
                 self.rgb(*color);
                 self.ops.push(*width);
                 self.fill(*fill);
+                if let Some(g) = gradient {
+                    self.gradient(g);
+                }
             }
             Item::Stroke {
                 m,
@@ -447,6 +506,7 @@ impl Encoder {
                 width,
                 fill,
                 points,
+                gradient,
             } => {
                 self.ops.push(OP_POLYGON);
                 self.ops.extend_from_slice(m);
@@ -456,6 +516,9 @@ impl Encoder {
                 self.ops.push(points.len() as f32);
                 for p in points {
                     self.ops.extend_from_slice(p);
+                }
+                if let Some(g) = gradient {
+                    self.gradient(g);
                 }
             }
             Item::Text {
@@ -560,6 +623,27 @@ pub fn encode(pages: &[Page]) -> BoardList {
         }
         if let Some(g) = &p.grid {
             e.grid(g);
+        }
+        // OH13 (DA-4) : après la grille, avant les objets.
+        if let Some(c) = &p.curtain {
+            let mask = c
+                .iter()
+                .enumerate()
+                .fold(0u32, |m, (k, v)| if v.is_some() { m | (1 << k) } else { m });
+            e.ops.push(OP_CURTAIN);
+            e.ops.push(mask as f32);
+            e.ops.extend(c.iter().map(|v| v.unwrap_or(0.0)));
+        }
+        if let Some(s) = &p.spotlight {
+            e.ops.extend_from_slice(&[
+                OP_SPOTLIGHT,
+                f32::from(u8::from(s.rect)),
+                s.x,
+                s.y,
+                s.w,
+                s.h,
+                s.shade_milli as f32,
+            ]);
         }
         for it in &p.items {
             e.item(it);
@@ -694,6 +778,11 @@ fn shape(c: &mut Cursor<'_>) -> Result<Item, BoardError> {
     let color = c.rgb()?;
     let width = c.num()?;
     let fill = c.fill()?;
+    let gradient = if c.take(OP_GRADIENT) {
+        Some(gradient(c)?)
+    } else {
+        None
+    };
     Ok(Item::Shape {
         kind,
         m,
@@ -704,6 +793,31 @@ fn shape(c: &mut Cursor<'_>) -> Result<Item, BoardError> {
         color,
         width,
         fill,
+        gradient,
+    })
+}
+
+/// OI63 : corps du suffixe `OP_GRADIENT`, après le code (même lecture que `gradient()` de `board-list.ts`).
+fn gradient(c: &mut Cursor<'_>) -> Result<Gradient, BoardError> {
+    let radial = c.int(1)? == 1;
+    let m = c.mat()?;
+    let mut geo = [0.0; 6];
+    for v in &mut geo {
+        *v = c.num()?;
+    }
+    let n = c.int(32)?;
+    if n < 2 {
+        return Err(bad(format!("dégradé de {n} arrêt (2 au moins)")));
+    }
+    let mut stops = Vec::with_capacity(n as usize);
+    for _ in 0..n {
+        stops.push((c.num()?, c.rgb()?));
+    }
+    Ok(Gradient {
+        radial,
+        m,
+        geo,
+        stops,
     })
 }
 
@@ -738,12 +852,18 @@ fn polygon(c: &mut Cursor<'_>) -> Result<Item, BoardError> {
     for _ in 0..n {
         points.push([c.num()?, c.num()?]);
     }
+    let gradient = if c.take(OP_GRADIENT) {
+        Some(gradient(c)?)
+    } else {
+        None
+    };
     Ok(Item::Polygon {
         m,
         color,
         width,
         fill,
         points,
+        gradient,
     })
 }
 
@@ -894,7 +1014,7 @@ pub fn parse(list: &BoardList) -> Result<Vec<Page>, BoardError> {
     let mut stack: Vec<Vec<Item>> = Vec::new();
     while !c.done() {
         let at = c.i;
-        match c.int(13)? {
+        match c.int(17)? {
             1 => {
                 if !stack.is_empty() {
                     return Err(bad(format!("groupe ouvert à la page suivante ({at})")));
@@ -974,6 +1094,45 @@ pub fn parse(list: &BoardList) -> Result<Vec<Page>, BoardError> {
                     return Err(bad(format!("deux fonds image sur une page ({at})")));
                 }
             }
+            16 => {
+                let mask = c.int(15)?;
+                let mut edges = [None; 4];
+                for (k, slot) in edges.iter_mut().enumerate() {
+                    let v = c.num()?;
+                    if mask & (1 << k) != 0 {
+                        *slot = Some(v);
+                    }
+                }
+                let page = pages
+                    .last_mut()
+                    .ok_or_else(|| bad("rideau avant la première page".to_string()))?;
+                if page.curtain.replace(edges).is_some() {
+                    return Err(bad(format!("deux rideaux sur une page ({at})")));
+                }
+            }
+            17 => {
+                let rect = c.int(1)? == 1;
+                let (x, y, w, h) = (c.num()?, c.num()?, c.num()?, c.num()?);
+                let shade_milli = c.int(1000)?;
+                if w <= 0.0 || h <= 0.0 || shade_milli < MIN_SHADE_MILLI {
+                    return Err(bad(format!("projecteur invalide à {at}")));
+                }
+                let page = pages
+                    .last_mut()
+                    .ok_or_else(|| bad("projecteur avant la première page".to_string()))?;
+                let spot = SpotOut {
+                    rect,
+                    x,
+                    y,
+                    w,
+                    h,
+                    shade_milli,
+                };
+                if page.spotlight.replace(spot).is_some() {
+                    return Err(bad(format!("deux projecteurs sur une page ({at})")));
+                }
+            }
+            // OP_ALIGN (12) et OP_SPACING (14) ne sont que des suffixes de texte, jamais en tête.
             code => return Err(bad(format!("code inconnu {code} à {at}"))),
         }
     }
@@ -1025,6 +1184,8 @@ pub(crate) mod fixtures {
         let black = [0, 0, 0];
         vec![
             Page {
+                curtain: None,
+                spotlight: None,
                 background: Some(black),
                 backdrop: None,
                 grid: None,
@@ -1041,6 +1202,7 @@ pub(crate) mod fixtures {
                         color: [255, 0, 0],
                         width: 4.0,
                         fill: Some([0, 0, 255]),
+                        gradient: None,
                     },
                     Item::Stroke {
                         m: IDENTITY,
@@ -1092,6 +1254,7 @@ pub(crate) mod fixtures {
                             color: black,
                             width: 2.0,
                             fill: None,
+                            gradient: None,
                         },
                         Item::Shape {
                             kind: ShapeKind::Arrow,
@@ -1103,6 +1266,7 @@ pub(crate) mod fixtures {
                             color: black,
                             width: 2.0,
                             fill: None,
+                            gradient: None,
                         },
                     ]),
                 ],
@@ -1156,6 +1320,8 @@ pub(crate) mod fixtures {
         };
         vec![
             Page {
+                curtain: None,
+                spotlight: None,
                 background: None,
                 backdrop: None,
                 grid: None,
@@ -1168,6 +1334,7 @@ pub(crate) mod fixtures {
                         width: 1.0,
                         fill: Some([255, 0, 0]),
                         points: vec![[0.0, 0.0], [100.0, 0.0], [50.0, 80.0]],
+                        gradient: None,
                     },
                     Item::Shape {
                         kind: ShapeKind::RoundRect,
@@ -1179,6 +1346,7 @@ pub(crate) mod fixtures {
                         color: [0, 0, 255],
                         width: 2.0,
                         fill: None,
+                        gradient: None,
                     },
                     text(100.0, "Titre", Align::Center),
                     text(200.0, "Droite", Align::Right),
@@ -1335,6 +1503,72 @@ mod tests {
     use super::fixtures::*;
     use super::*;
 
+    /// Flux témoin C1 (OH13) : page à rideau (haut 270, bas 810) et projecteur rectangle ; page nue. Recopié dans
+    /// `board-io.test.ts` : parité du décodage des codes 16 et 17 (DA-4).
+    pub(crate) const C1_OPS: &[f32] = &[
+        1.0, 16.0, 3.0, 270.0, 810.0, 0.0, 0.0, 17.0, 1.0, 100.0, 50.0, 400.0, 300.0,
+        600.0, //
+        1.0,
+    ];
+
+    #[test]
+    fn covers_stream_round_trip() {
+        let pages = vec![
+            Page {
+                curtain: Some([Some(270.0), Some(810.0), None, None]),
+                spotlight: Some(SpotOut {
+                    rect: true,
+                    x: 100.0,
+                    y: 50.0,
+                    w: 400.0,
+                    h: 300.0,
+                    shade_milli: 600,
+                }),
+                ..Page::default()
+            },
+            Page::default(),
+        ];
+        let l = encode(&pages);
+        assert_eq!(l.ops, C1_OPS);
+        assert_eq!(parse(&l).unwrap(), pages);
+    }
+
+    #[test]
+    fn covers_stream_refuses_bad_values() {
+        for ops in [
+            vec![16.0, 0.0, 0.0, 0.0, 0.0, 0.0], // rideau avant la première page
+            vec![17.0, 0.0, 0.0, 0.0, 10.0, 10.0, 750.0], // projecteur avant la première page
+            vec![1.0, 16.0, 16.0, 0.0, 0.0, 0.0, 0.0], // masque > 15
+            vec![
+                1.0, 16.0, 0.0, 0.0, 0.0, 0.0, 0.0, 16.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+            ], // deux rideaux
+            vec![1.0, 17.0, 0.0, 0.0, 0.0, 0.0, 10.0, 750.0], // w = 0
+            vec![1.0, 17.0, 2.0, 0.0, 0.0, 10.0, 10.0, 750.0], // forme 2
+            vec![1.0, 17.0, 0.0, 0.0, 0.0, 10.0, 10.0, 200.0], // ombre < 300
+            vec![
+                1.0, 17.0, 0.0, 0.0, 0.0, 10.0, 10.0, 750.0, 17.0, 0.0, 0.0, 0.0, 10.0, 10.0, 750.0,
+            ], // deux projecteurs
+        ] {
+            let l = BoardList {
+                ops: ops.clone(),
+                texts: Vec::new(),
+                warnings: Vec::new(),
+            };
+            assert!(parse(&l).is_err(), "{ops:?}");
+        }
+    }
+
+    #[test]
+    fn covers_stream_absent_edge_is_written_zero_and_read_none() {
+        let p = Page {
+            curtain: Some([None, None, None, Some(1500.0)]),
+            ..Page::default()
+        };
+        let l = encode(std::slice::from_ref(&p));
+        assert_eq!(l.ops, vec![1.0, 16.0, 8.0, 0.0, 0.0, 0.0, 1500.0]);
+        assert_eq!(parse(&l).unwrap(), vec![p]);
+    }
+
     /// Flux témoin W1, joué aussi par `board-io.test.ts` (T5) : parité du codage (D6).
     #[test]
     fn golden_w1_parses_to_the_expected_pages() {
@@ -1478,6 +1712,8 @@ mod tests {
     #[test]
     fn backdrop_is_written_after_the_background_and_read_back() {
         let page = Page {
+            curtain: None,
+            spotlight: None,
             background: Some([1, 2, 3]),
             backdrop: Some("images/fond.png".into()),
             grid: None,
@@ -1510,6 +1746,8 @@ mod tests {
     fn neutral_page_and_text_write_no_new_code() {
         assert_eq!(encode(&[Page::default()]).ops, vec![1.0]);
         let page = Page {
+            curtain: None,
+            spotlight: None,
             background: None,
             backdrop: None,
             grid: None,
@@ -1775,6 +2013,37 @@ mod tests {
         }];
         assert_eq!(encode(&pages).ops, vec![1.0, 10.0, 2.0]);
         assert_eq!(parse(&ops(&[1.0, 10.0, 2.0])).expect("4:3"), pages);
+    }
+
+    /// OI74 : un polygone à dégradé porte le suffixe `OP_GRADIENT` après ses sommets (`polygon()` de `board-list.ts`)
+    /// et se relit à l'identique.
+    #[test]
+    fn gradient_polygon_round_trips() {
+        let g = Gradient {
+            radial: true,
+            m: [2.0, 0.0, 0.0, 3.0, 4.0, 5.0],
+            geo: [0.5, 0.5, 0.0, 0.5, 0.5, 0.5],
+            stops: vec![(0.0, [0, 255, 0]), (1.0, [255, 255, 255])],
+        };
+        let pages = vec![Page {
+            items: vec![Item::Polygon {
+                m: IDENTITY,
+                color: [0, 0, 0],
+                width: 2.0,
+                fill: Some([0, 255, 0]),
+                points: vec![[0.0, 0.0], [10.0, 0.0], [5.0, 5.0]],
+                gradient: Some(g),
+            }],
+            ..Page::default()
+        }];
+        let list = encode(&pages);
+        let at = list
+            .ops
+            .iter()
+            .rposition(|v| *v == OP_GRADIENT)
+            .expect("suffixe");
+        assert_eq!(list.ops[at - 1], 5.0, "après le dernier sommet");
+        assert_eq!(parse(&list).expect("polygone à dégradé"), pages);
     }
 
     /// OG70 × OG89 : le format de page (10) précède la grille (9) ; `encode` et `parse` restent réciproques.

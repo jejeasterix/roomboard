@@ -163,7 +163,7 @@ export function anchorOf(rect: StageRect, camera: Camera, at: Point | null): rea
 }
 
 /** Cadre d'une cible qui ne dit pas le sien (`ImageTarget.frame` absent) : la page par défaut, 1920 × 1080. */
-const DEFAULT_FRAME: PageRect = { x0: 0, y0: 0, x1: PAGE_WIDTH, y1: PAGE_HEIGHT };
+export const DEFAULT_FRAME: PageRect = { x0: 0, y0: 0, x1: PAGE_WIDTH, y1: PAGE_HEIGHT };
 
 /**
  * Partie visible de la page en unités monde (R5) : largeur coupée au cadre (Page), hauteur de la vue ; Infini (`frame`

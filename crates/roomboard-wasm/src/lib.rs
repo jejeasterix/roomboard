@@ -8,13 +8,15 @@ use std::fmt::Display;
 use roomboard_core::arrange::ArrangeHow;
 use roomboard_core::asset::AssetRef;
 use roomboard_core::capabilities::{capabilities as core_capabilities, Platform};
-use roomboard_core::commands::{BackdropInput, Change, Command, CommandError, EraseMode};
+use roomboard_core::commands::{rank, BackdropInput, Change, Command, CommandError, EraseMode};
+use roomboard_core::cover::{Curtain, SpotShape, Spotlight};
 use roomboard_core::document::Document as CoreDocument;
 use roomboard_core::element::{
     Look, PageLayout, StrokeStyle, Transform, LINE_HEIGHT_MAX, LINE_HEIGHT_MIN, SPACE_MAX,
 };
 use roomboard_core::fill::FillTarget;
 use roomboard_core::format::{self, FormatError, Parts, SaveMeta};
+use roomboard_core::gradient::gradient_from_parts;
 use roomboard_core::grid::{GridInput, GridLevelView, GridLines};
 use roomboard_core::image::{ImageParamsInput, TransparentInput};
 use roomboard_core::ink::builder::StrokeBuilder as CoreBuilder;
@@ -43,6 +45,13 @@ pub fn version() -> String {
 #[wasm_bindgen]
 pub fn evaluate_expression(src: &str) -> Result<f64, JsValue> {
     roomboard_core::expr::evaluate(src).map_err(|e| JsValue::from_str(&e.code()))
+}
+
+/// OK16 (M15) : valeurs d'une expression en `x` pour chaque abscisse ; NaN là où la valeur est impossible (coupure) ;
+/// une faute d'écriture rend le code du cœur.
+#[wasm_bindgen]
+pub fn evaluate_expression_at(src: &str, xs: &[f64]) -> Result<Vec<f64>, JsValue> {
+    roomboard_core::expr::evaluate_at(src, xs).map_err(|e| JsValue::from_str(&e.code()))
 }
 
 fn to_js<T: serde::Serialize>(v: &T) -> Result<JsValue, JsError> {
@@ -76,7 +85,7 @@ fn ser_err(e: serde_wasm_bindgen::Error) -> JsError {
     JsError::new(&e.to_string())
 }
 
-/// Message de l'Error JS : le `Display` du cœur (celui que `fake-core.ts` reproduit).
+/// Message de l'Error JS : le `Display` du cœur.
 fn js_message<E: Display>(e: &E) -> String {
     e.to_string()
 }
@@ -98,13 +107,55 @@ fn binding_arg(
     }
 }
 
+/// OH13 : rideau reçu en liste, comme `binding_arg` : vide = retirer ; haut, bas, gauche, droite. OI81-L3 : bord
+/// présent si son bit est posé dans `present` (haut = 1, bas = 2, gauche = 4, droite = 8), transmis tel quel (le cœur
+/// refuse un bord non fini) ; toute autre longueur : `BadCover`.
+fn curtain_arg(edges: &[f64], present: u32) -> Result<Option<Curtain>, CommandError> {
+    let e = |i: u32, v: f64| (present & (1 << i) != 0).then_some(v);
+    match *edges {
+        [] => Ok(None),
+        [top, bottom, left, right] => Ok(Some(Curtain {
+            top: e(0, top),
+            bottom: e(1, bottom),
+            left: e(2, left),
+            right: e(3, right),
+        })),
+        _ => Err(CommandError::BadCover),
+    }
+}
+
+/// OH13 : projecteur reçu en forme et liste : liste vide = retirer ; "round" ou "rect" et x, y, w, h, ombre = poser ;
+/// tout autre cas : `BadCover`.
+fn spotlight_arg(shape: &str, nums: &[f64]) -> Result<Option<Spotlight>, CommandError> {
+    let [x, y, w, h, shade] = *nums else {
+        return if nums.is_empty() {
+            Ok(None)
+        } else {
+            Err(CommandError::BadCover)
+        };
+    };
+    let shape = match shape {
+        "round" => SpotShape::Round,
+        "rect" => SpotShape::Rect,
+        _ => return Err(CommandError::BadCover),
+    };
+    Ok(Some(Spotlight {
+        shape,
+        x,
+        y,
+        w,
+        h,
+        shade,
+    }))
+}
+
 #[inline(never)]
 fn cmd_err(e: CommandError) -> JsError {
     JsError::new(&js_message(&e))
 }
 
 /// Lien de case venu de JS : les trois champs ou aucun ; un triplet incomplet (JSON de la CLI) est refusé
-/// (`BadTable`), comme par le faux cœur, au lieu de retirer le lien sans erreur.
+/// (`BadTable`), au lieu de retirer le lien sans erreur.
 fn cell_of(
     table: Option<String>,
     row: Option<String>,
@@ -213,14 +264,12 @@ fn fmt_err(e: FormatError) -> JsError {
     JsError::new(&js_message(&e))
 }
 
-/// Disposition de page lue d'un nom JS (`PageLayout::parse`) ; illisible : le message de l'Error JS (que `fake-core.ts`
-/// reproduit). Sans JsValue, testée en natif.
+/// Disposition de page lue d'un nom JS (`PageLayout::parse`) ; illisible : le message de l'Error JS. Sans JsValue, testée en natif.
 fn page_layout(mode: &str) -> Result<PageLayout, String> {
     PageLayout::parse(mode).ok_or_else(|| format!("mode de page inconnu : {mode}"))
 }
 
-/// Disposition `Arrange` lue d'un nom JS (`ArrangeHow::parse`) ; illisible : le message de l'Error JS (que
-/// `fake-core.ts` reproduit). Sans JsValue, testée en natif.
+/// Disposition `Arrange` lue d'un nom JS (`ArrangeHow::parse`) ; illisible : le message de l'Error JS. Sans JsValue, testée en natif.
 fn arrange_how(how: &str) -> Result<ArrangeHow, String> {
     ArrangeHow::parse(how).ok_or_else(|| format!("disposition inconnue : {how}"))
 }
@@ -339,6 +388,7 @@ fn image_params_input(
     contrast: f64,
     color: Option<String>,
     transparent: &[f64],
+    effects: f64,
 ) -> Result<ImageParamsInput, CommandError> {
     let crop = match crop {
         [] => None,
@@ -365,6 +415,7 @@ fn image_params_input(
         _ => return Err(CommandError::BadImageParams),
     };
     Ok(ImageParamsInput {
+        effects,
         crop,
         flip_x,
         flip_y,
@@ -467,7 +518,9 @@ fn wire_attr(k: &str, v: Option<WireValue>) -> Result<TextAttr, CommandError> {
         ("size", Some(WireValue::Number(n))) => TextAttr::Size(Some(n as f32)),
         ("font", None) => TextAttr::Font(None),
         ("font", Some(WireValue::Text(s))) => TextAttr::Font(Some(s)),
+        // vocabulaire : identifiant technique ou directive de sécurité, jamais montré
         ("script", None) => TextAttr::Script(None),
+        // vocabulaire : identifiant technique ou directive de sécurité, jamais montré
         ("script", Some(WireValue::Text(s))) => {
             TextAttr::Script(Some(Script::parse(&s).ok_or(CommandError::BadFormat)?))
         }
@@ -491,6 +544,7 @@ const PATCH_KEYS: [&str; 7] = [
     "color",
     "font",
     "italic",
+    // vocabulaire : identifiant technique ou directive de sécurité, jamais montré
     "script",
     "size",
     "underline",
@@ -1027,6 +1081,7 @@ impl Document {
         contrast: f64,
         color: Option<String>,
         transparent: &[f64],
+        effects: f64,
         matrix: &[f64],
         restore: bool,
     ) -> Result<JsValue, JsError> {
@@ -1039,6 +1094,7 @@ impl Document {
             contrast,
             color,
             transparent,
+            effects,
         )
         .map_err(cmd_err)?;
         change_js(self.set_image_params_inner(id, params, matrix, restore))
@@ -1098,6 +1154,28 @@ impl Document {
 
     pub fn clear_grid(&mut self, page: &str) -> Result<JsValue, JsError> {
         change_js(self.set_grid_inner(page, None))
+    }
+
+    /// OH13 : rideau (`spotlight` faux) ou projecteur de la page, un seul export (taille du module). Rideau : `nums` =
+    /// haut, bas, gauche, droite, `present` = bits des bords présents (`curtain_arg`, absent = bord de l'écran),
+    /// `shape` ignorée. Projecteur (`present` ignoré) : `nums` = x, y, w, h, ombre, `shape` "round" ou
+    /// "rect". Liste vide : retire le champ. Toute autre longueur ou forme : `BadCover` ; le cœur contrôle le reste.
+    pub fn set_cover(
+        &mut self,
+        page: &str,
+        spotlight: bool,
+        shape: &str,
+        nums: &[f64],
+        present: u32,
+    ) -> Result<JsValue, JsError> {
+        let page = page.to_string();
+        let cmd = if spotlight {
+            spotlight_arg(shape, nums).map(|spotlight| Command::SetSpotlight { page, spotlight })
+        } else {
+            curtain_arg(nums, present).map(|curtain| Command::SetCurtain { page, curtain })
+        };
+        // Un seul appel à `run` pour les deux champs (taille du module) ; `set_*_inner` restent pour les tests natifs.
+        change_js(cmd.and_then(|c| self.run(c)))
     }
 
     /// Aspect complet de N pages (personnalisation-1b, DA1) : `asset` absent = aucun fond image ; `grid` faux = aucune
@@ -1371,7 +1449,9 @@ impl Document {
         change_js(self.reorder_table_lines_inner(id, row, &order))
     }
 
-    /// Tableau rempli (C10b, F18) : `matrix` six nombres, `merges` quadruplets bout à bout.
+    /// Tableau rempli (C10b, F18) : `matrix` six nombres, `merges` quadruplets bout à bout ; OG92 : `col_widths` une
+    /// par colonne ou vide ; styles de case en paires `look_flags` `[rang, drapeaux]` (`look_flag_bits`) et
+    /// `look_texts` `[fond, couleur du texte, alignement]`, chacun présent si son drapeau l'est (OI81-L3).
     #[allow(clippy::too_many_arguments)]
     pub fn import_table(
         &mut self,
@@ -1384,6 +1464,9 @@ impl Document {
         merges: &[u32],
         color: &str,
         size: f64,
+        col_widths: &[f64],
+        look_flags: &[u32],
+        look_texts: Vec<String>,
     ) -> Result<JsValue, JsError> {
         change_js(self.import_table_inner(
             page,
@@ -1395,6 +1478,9 @@ impl Document {
             merges,
             color,
             size,
+            col_widths,
+            look_flags,
+            look_texts,
         ))
     }
 
@@ -1433,6 +1519,64 @@ impl Document {
             .core
             .grid_lines(page, Bounds { x0, y0, x1, y1 }, min_step, min_dot_step)
         {
+            Some(g) => to_js(&g),
+            None => Ok(JsValue::NULL),
+        }
+    }
+
+    /// OK25 (D3) : grille d'une zone quadrillée (image `id`) ; `grid` faux : retirée (image ordinaire). Arguments de grille
+    /// comme `set_grid`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn set_zone_grid(
+        &mut self,
+        id: &str,
+        grid: bool,
+        visible: bool,
+        snap: bool,
+        above: bool,
+        kinds: Vec<String>,
+        colors: Vec<String>,
+        lines: Vec<String>,
+        nums: &[f64],
+    ) -> Result<JsValue, JsError> {
+        let grid = if grid {
+            Some(grid_input(visible, snap, above, kinds, colors, lines, nums).map_err(cmd_err)?)
+        } else {
+            None
+        };
+        change_js(self.run(Command::SetZoneGrid {
+            id: id.to_string(),
+            grid,
+        }))
+    }
+
+    /// OK25 (D7) : lignes d'une zone quadrillée en unités de page ; arguments de grille comme `set_grid`, `view` = matrice
+    /// (6 nombres), `bw`, `bh` (boîte locale de l'image), `min_step`, `min_dot_step` (autre longueur : `BadGrid`). `null` :
+    /// grille invisible ou matrice sans échelle. Rien n'est lu du document.
+    #[allow(clippy::too_many_arguments)]
+    pub fn zone_lines(
+        &self,
+        visible: bool,
+        snap: bool,
+        above: bool,
+        kinds: Vec<String>,
+        colors: Vec<String>,
+        lines: Vec<String>,
+        nums: &[f64],
+        view: &[f64],
+    ) -> Result<JsValue, JsError> {
+        let grid = grid_input(visible, snap, above, kinds, colors, lines, nums).map_err(cmd_err)?;
+        let [a, b, c, d, e, f, bw, bh, step, dot] = view else {
+            return Err(cmd_err(CommandError::BadGrid));
+        };
+        match roomboard_core::grid::zone_lines(
+            &grid,
+            &[*a, *b, *c, *d, *e, *f],
+            *bw,
+            *bh,
+            *step,
+            *dot,
+        ) {
             Some(g) => to_js(&g),
             None => Ok(JsValue::NULL),
         }
@@ -1505,8 +1649,9 @@ impl Document {
         change_js(self.set_page_mode_inner(page, layout))
     }
 
-    pub fn move_page(&mut self, page: &str, to: u32) -> Result<JsValue, JsError> {
-        change_js(self.move_page_inner(page, to))
+    /// OI81-L3 : rang en `f64`, jugé par le cœur (`rank`, `BadIndex`).
+    pub fn move_page(&mut self, page: &str, to: f64) -> Result<JsValue, JsError> {
+        change_js(rank(to).and_then(|to| self.move_page_inner(page, to)))
     }
 
     pub fn duplicate_page(&mut self, page: &str) -> Result<JsValue, JsError> {
@@ -1515,8 +1660,8 @@ impl Document {
 
     /// Ordre des objets (décision 16) : les `ids` en un bloc dont le bas est au rang `to` (0 = arrière-plan), ids
     /// gardés, une étape ; même ordre : aucune ; pages mêlées : Error « éléments de pages différentes ».
-    pub fn restack(&mut self, ids: Vec<String>, to: u32) -> Result<JsValue, JsError> {
-        change_js(self.restack_inner(ids, to))
+    pub fn restack(&mut self, ids: Vec<String>, to: f64) -> Result<JsValue, JsError> {
+        change_js(rank(to).and_then(|to| self.restack_inner(ids, to)))
     }
 
     /// OG11 : les onze arguments après `width` sont l'aspect (`look_of`, `variability` en dernier, OG23), contrôlé
@@ -1702,6 +1847,9 @@ impl Document {
         space_before: Option<f64>,
         space_after_set: bool,
         space_after: Option<f64>,
+        gradient_set: bool,
+        gradient_nums: Vec<f64>,
+        gradient_colors: Vec<String>,
     ) -> Result<JsValue, JsError> {
         let patch = StylePatch {
             color,
@@ -1723,6 +1871,12 @@ impl Document {
             line_height: line_height_set.then_some(line_height),
             space_before: space_before_set.then_some(space_before),
             space_after: space_after_set.then_some(space_after),
+            // OH68 (D6) : vide retire ; forme fausse : tableau vide, refusé par `StylePatch::validate` (« style invalide »).
+            gradient: gradient_set.then(|| {
+                (!gradient_nums.is_empty()).then(|| {
+                    gradient_from_parts(&gradient_nums, &gradient_colors).unwrap_or_default()
+                })
+            }),
         };
         change_js(self.set_style_inner(ids, patch))
     }
@@ -1787,7 +1941,7 @@ impl Document {
     }
 
     /// OG23 (DA-2) : aligner, répartir, retourner, tourner `ids` en une étape (`how` : `align-left` … `rotate-ccw`) ;
-    /// `how` inconnu : Error « disposition inconnue : <how> », levée avant la commande (le faux cœur lève la même).
+    /// `how` inconnu : Error « disposition inconnue : <how> », levée avant la commande.
     pub fn arrange(&mut self, ids: Vec<String>, how: &str) -> Result<JsValue, JsError> {
         let how = arrange_how(how).map_err(|m| JsError::new(&m))?;
         change_js(self.arrange_inner(ids, how))
@@ -2277,6 +2431,30 @@ impl Document {
         })
     }
 
+    /// OH13 : `None` retire le rideau ; jamais une étape d'annulation.
+    pub fn set_curtain_inner(
+        &mut self,
+        page: &str,
+        curtain: Option<Curtain>,
+    ) -> Result<Change, CommandError> {
+        self.run(Command::SetCurtain {
+            page: page.to_string(),
+            curtain,
+        })
+    }
+
+    /// OH13 : `None` retire le projecteur ; jamais une étape d'annulation.
+    pub fn set_spotlight_inner(
+        &mut self,
+        page: &str,
+        spotlight: Option<Spotlight>,
+    ) -> Result<Change, CommandError> {
+        self.run(Command::SetSpotlight {
+            page: page.to_string(),
+            spotlight,
+        })
+    }
+
     /// Couleur, grille et fond image de N pages en une étape (personnalisation-1b, DA1).
     pub fn apply_background_inner(
         &mut self,
@@ -2555,7 +2733,7 @@ impl Document {
         })
     }
 
-    /// Clé inconnue : `BadTable` (comme le faux cœur). OH67 (T13) : `inset` posé quand `text` est présent (`width` =
+    /// Clé inconnue : `BadTable`. OH67 (T13) : `inset` posé quand `text` est présent (`width` =
     /// gauche, `top` = haut), retiré sinon.
     #[allow(clippy::too_many_arguments)]
     pub fn set_table_look_inner(
@@ -2614,14 +2792,21 @@ impl Document {
         merges: &[u32],
         color: &str,
         size: f64,
+        col_widths: &[f64],
+        look_flags: &[u32],
+        look_texts: Vec<String>,
     ) -> Result<Change, CommandError> {
         let Ok(matrix) = <[f64; 6]>::try_from(matrix) else {
             return Err(CommandError::BadTable);
         };
-        if !merges.len().is_multiple_of(4) {
+        if !merges.len().is_multiple_of(4)
+            || !look_flags.len().is_multiple_of(2)
+            || look_texts.len() * 2 != look_flags.len() * 3
+        {
             return Err(CommandError::BadTable);
         }
         let merges: Vec<[u32; 4]> = merges.as_chunks::<4>().0.to_vec();
+        let looks = imported_looks(look_flags, &look_texts)?;
         self.run(Command::ImportTable {
             page: page.to_string(),
             matrix,
@@ -2632,6 +2817,8 @@ impl Document {
             merges,
             color: color.to_string(),
             size,
+            col_widths: col_widths.to_vec(),
+            looks,
         })
     }
 
@@ -2696,7 +2883,7 @@ impl Document {
     }
 
     /// Anneaux à plat illisibles : un anneau vide, que le cœur refuse (`BadFill`) à son rang, après la page et la
-    /// couleur, comme la fausse liaison.
+    /// couleur.
     pub fn fill_cells_inner(
         &mut self,
         page: &str,
@@ -3000,6 +3187,47 @@ impl StrokeBuilder {
     pub fn point_count(&self) -> u32 {
         self.0.points().len() as u32
     }
+}
+
+/// OI81-L3 : drapeaux d'un style importé, de la page vers ce module (`LOOK_FLAGS` d'`api.ts`) : attributs du texte
+/// (mêmes valeurs que `look_flag_bits`), puis présence du fond, de la couleur du texte et de l'alignement, passés en
+/// texte tels quels (une chaîne vide comprise) ; le cœur juge leur valeur.
+mod import_bits {
+    pub use roomboard_core::table::look_flag_bits::{BOLD, ITALIC, UNDERLINE};
+    pub const FILL: u32 = 32;
+    pub const COLOR: u32 = 64;
+    pub const HA: u32 = 128;
+}
+
+/// Styles de case à plat (`[rang, drapeaux]`, `[fond, couleur, alignement]`) ; drapeau inconnu (`CENTER` et `RIGHT`
+/// compris : l'alignement passe en texte, OI81-L3) : `BadTable`.
+fn imported_looks(
+    flags: &[u32],
+    texts: &[String],
+) -> Result<Vec<roomboard_core::table::ImportedCellLook>, CommandError> {
+    use import_bits::*;
+    flags
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .zip(texts.as_chunks::<3>().0)
+        .map(|([at, f], [fill, color, ha])| {
+            if f & !(BOLD | ITALIC | UNDERLINE | FILL | COLOR | HA) != 0 {
+                return Err(CommandError::BadTable);
+            }
+            // OI81-L3 : texte transmis tel quel s'il est présent (même vide) ; le cœur juge sa valeur.
+            let some = |bit: u32, s: &String| (f & bit != 0).then(|| s.clone());
+            Ok(roomboard_core::table::ImportedCellLook {
+                at: *at,
+                fill: some(FILL, fill),
+                color: some(COLOR, color),
+                bold: f & BOLD != 0,
+                italic: f & ITALIC != 0,
+                underline: f & UNDERLINE != 0,
+                ha: some(HA, ha),
+            })
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -3368,7 +3596,7 @@ mod tests {
         assert!(!d.redo_inner().full);
     }
 
-    /// Le message de l'Error JS est le `Display` du cœur, celui que `fake-core.ts` lève aussi.
+    /// Le message de l'Error JS est le `Display` du cœur, celui que la page affiche.
     #[test]
     fn js_message_is_core_display() {
         assert_eq!(
@@ -3783,8 +4011,18 @@ mod tests {
     #[test]
     fn image_params_input_reads_seed() {
         let input = |t: &[f64]| {
-            image_params_input(&[], false, false, 0.0, 0.0, 0.0, Some("#ffffff".into()), t)
-                .map(|p| p.transparent.map(|t| (t.contiguous, t.x, t.y)))
+            image_params_input(
+                &[],
+                false,
+                false,
+                0.0,
+                0.0,
+                0.0,
+                Some("#ffffff".into()),
+                t,
+                0.0,
+            )
+            .map(|p| p.transparent.map(|t| (t.contiguous, t.x, t.y)))
         };
         assert_eq!(input(&[10.0, 0.0, 1.0]), Ok(Some((true, None, None))));
         assert_eq!(
@@ -3849,6 +4087,7 @@ mod tests {
             -10.0,
             Some("#ffffff".into()),
             &[10.0, 5.0, 1.0],
+            1.0,
         )
         .expect("entrée");
         let c = d
@@ -3864,6 +4103,12 @@ mod tests {
             i.transparent
                 .map(|t| (t.color, t.tolerance, t.soft, t.contiguous)),
             Some(("#ffffff".to_string(), 10, 5, true))
+        );
+        assert_eq!(
+            d.core
+                .element(&id)
+                .map(|e| e.image.map_or(0, |i| i.effects.map_or(0, |v| v as u64))),
+            Some(1)
         );
         assert_eq!(
             d.set_image_params_inner(&id, ImageParamsInput::default(), &[1.0, 0.0], false),
@@ -3923,7 +4168,7 @@ mod tests {
     fn image_params_input_refuses_bad_shapes() {
         let none: &[f64] = &[];
         assert_eq!(
-            image_params_input(&[1.0, 2.0], false, false, 0.0, 0.0, 0.0, None, none),
+            image_params_input(&[1.0, 2.0], false, false, 0.0, 0.0, 0.0, None, none, 0.0),
             Err(CommandError::BadImageParams)
         );
         assert_eq!(
@@ -3935,16 +4180,27 @@ mod tests {
                 0.0,
                 0.0,
                 Some("#ffffff".into()),
-                &[10.0]
+                &[10.0],
+                0.0
             ),
             Err(CommandError::BadImageParams)
         );
         assert_eq!(
-            image_params_input(none, false, false, 0.0, 0.0, 0.0, None, &[10.0, 0.0, 1.0]),
+            image_params_input(
+                none,
+                false,
+                false,
+                0.0,
+                0.0,
+                0.0,
+                None,
+                &[10.0, 0.0, 1.0],
+                0.0
+            ),
             Err(CommandError::BadImageParams)
         );
         assert_eq!(
-            image_params_input(none, false, false, 0.0, 0.0, 0.0, None, none),
+            image_params_input(none, false, false, 0.0, 0.0, 0.0, None, none, 0.0),
             Ok(ImageParamsInput::default())
         );
     }
@@ -4401,6 +4657,93 @@ mod tests {
         assert_eq!(d.core.page(&p).and_then(|v| v.grid), None);
     }
 
+    /// OH13 (T2) : `set_curtain_inner` et `set_spotlight_inner` passent au cœur ; `page()` les relit ; retrait ; refus.
+    #[test]
+    fn set_curtain_and_spotlight_inner_then_page_and_clear() {
+        let mut d = Document::blank();
+        let p = d.page_ids()[0].clone();
+        let c = Curtain {
+            top: Some(540.0),
+            bottom: None,
+            left: None,
+            right: None,
+        };
+        let ch = d.set_curtain_inner(&p, Some(c.clone())).expect("rideau");
+        assert_eq!(ch.pages, vec![p.clone()]);
+        assert_eq!(d.core.page(&p).and_then(|v| v.curtain), Some(c));
+        let s = Spotlight {
+            shape: SpotShape::Rect,
+            x: 1.0,
+            y: 2.0,
+            w: 3.0,
+            h: 4.0,
+            shade: 1.0,
+        };
+        d.set_spotlight_inner(&p, Some(s.clone()))
+            .expect("projecteur");
+        assert_eq!(d.core.page(&p).and_then(|v| v.spotlight), Some(s.clone()));
+        d.set_curtain_inner(&p, None).expect("retrait");
+        assert_eq!(d.core.page(&p).and_then(|v| v.curtain), None);
+        let bad = Spotlight { w: 0.0, ..s };
+        assert!(matches!(
+            d.set_spotlight_inner(&p, Some(bad)),
+            Err(CommandError::BadCover)
+        ));
+    }
+
+    /// OH13 (taille du module) : un seul export par champ, comme `binding_arg` : liste vide = retirer ; quatre bords
+    /// (OI81-L3 : bits de présence, un bord présent passé tel quel, NaN compris) ou forme connue et cinq nombres = poser ; toute autre longueur ou forme : `BadCover`.
+    #[test]
+    fn cover_args_empty_list_clears_other_shapes_refused() {
+        assert_eq!(curtain_arg(&[], 0), Ok(None));
+        assert_eq!(
+            curtain_arg(&[540.0, 0.0, 1.0, 0.0], 0b0101),
+            Ok(Some(Curtain {
+                top: Some(540.0),
+                bottom: None,
+                left: Some(1.0),
+                right: None,
+            }))
+        );
+        // Bord présent NaN : transmis, `validate_curtain` le refuse (et non lu comme absent).
+        let nan = curtain_arg(&[f64::NAN, 0.0, 0.0, 0.0], 0b0001).expect("quatre bords");
+        assert!(nan.is_some_and(|c| c.top.is_some_and(f64::is_nan)));
+        assert_eq!(
+            curtain_arg(&[1.0, 2.0, 3.0], 0b0111),
+            Err(CommandError::BadCover)
+        );
+        assert_eq!(spotlight_arg("", &[]), Ok(None));
+        assert_eq!(spotlight_arg("rect", &[]), Ok(None));
+        let nums = [1.0, 2.0, 3.0, 4.0, 0.5];
+        assert_eq!(
+            spotlight_arg("round", &nums),
+            Ok(Some(Spotlight {
+                shape: SpotShape::Round,
+                x: 1.0,
+                y: 2.0,
+                w: 3.0,
+                h: 4.0,
+                shade: 0.5,
+            }))
+        );
+        assert_eq!(
+            spotlight_arg("rect", &nums).map(|s| s.map(|s| s.shape)),
+            Ok(Some(SpotShape::Rect))
+        );
+        assert_eq!(spotlight_arg("oval", &nums), Err(CommandError::BadCover));
+        assert_eq!(
+            spotlight_arg("round", &nums[..2]),
+            Err(CommandError::BadCover)
+        );
+        let mut d = Document::blank();
+        let p = d.page_ids()[0].clone();
+        let s = spotlight_arg("rect", &nums).expect("forme");
+        d.set_spotlight_inner(&p, s).expect("projecteur");
+        let clear = spotlight_arg("", &[]).expect("retrait");
+        d.set_spotlight_inner(&p, clear).expect("retrait");
+        assert_eq!(d.core.page(&p).and_then(|v| v.spotlight), None);
+    }
+
     /// G6, G7 : les méthodes de la liaison rendent `[x, y]` et `[dx, dy]` du cœur (S4, S3) ; élément aligné ramené à
     /// sa place → déplacement exactement nul ; sans élément, brut.
     #[test]
@@ -4734,6 +5077,9 @@ mod tests {
                 &[0, 0, 1, 2],
                 "#000000",
                 36.0,
+                &[],
+                &[],
+                vec![],
             )
             .expect("import");
         let t = table_of(&d, &c.ids[0]);
@@ -4748,7 +5094,10 @@ mod tests {
                 cells.clone(),
                 &[],
                 "#000000",
-                36.0
+                36.0,
+                &[],
+                &[],
+                vec![]
             ),
             Err(CommandError::BadTable),
             "matrice de quatre nombres"
@@ -4763,11 +5112,78 @@ mod tests {
                 cells,
                 &[0, 0, 1],
                 "#000000",
-                36.0
+                36.0,
+                &[],
+                &[],
+                vec![]
             ),
             Err(CommandError::BadTable),
             "fusions incomplètes"
         );
+    }
+
+    /// OG92 : largeurs et styles de case à plat ; paires incomplètes ou drapeaux inconnus : `BadTable`.
+    #[test]
+    fn import_table_inner_reads_flat_widths_and_looks() {
+        use super::import_bits::*;
+        use roomboard_core::table::look_flag_bits::CENTER;
+        let mut d = Document::blank();
+        let p = d.page_ids()[0].clone();
+        let cells: Vec<String> = ["Titre", "", "a", "b"].map(String::from).to_vec();
+        let run = |d: &mut Document, flags: &[u32], texts: Vec<String>| {
+            d.import_table_inner(
+                &p,
+                &IDENTITY_6,
+                240.0,
+                &[64.0, 64.0],
+                2,
+                cells.clone(),
+                &[],
+                "#000000",
+                36.0,
+                &[300.0, 120.0],
+                flags,
+                texts,
+            )
+        };
+        let c = run(
+            &mut d,
+            &[0, BOLD | FILL | COLOR | HA, 1, FILL],
+            ["#ffeeaa", "#c00000", "center", "#ddebf7", "", ""]
+                .map(String::from)
+                .to_vec(),
+        )
+        .expect("import");
+        let t = table_of(&d, &c.ids[0]);
+        assert_eq!(
+            t.cols.iter().map(|c| c.width).collect::<Vec<_>>(),
+            vec![300.0, 120.0]
+        );
+        let title = &t.cells[0];
+        assert_eq!(
+            (title.fill.as_deref(), title.ha.as_deref()),
+            (Some("#ffeeaa"), Some("center"))
+        );
+        assert!(title.spans[0].attrs.bold);
+        assert_eq!(title.spans[0].attrs.color.as_deref(), Some("#c00000"));
+        assert_eq!(t.cells[1].fill.as_deref(), Some("#ddebf7"));
+        let texts = |t: [&str; 3]| t.map(String::from).to_vec();
+        for (what, flags, texts) in [
+            ("paire incomplète", vec![0], vec![String::new()]),
+            ("textes manquants", vec![0, 0], vec![]),
+            ("drapeau inconnu", vec![0, 256], texts(["", "", ""])),
+            ("centrage en drapeau", vec![0, CENTER], texts(["", "", ""])),
+            // OI81-L3 : présents et vides ou inconnus, transmis au cœur, qui les refuse.
+            ("fond vide", vec![0, FILL], texts(["", "", ""])),
+            ("couleur vide", vec![0, COLOR], texts(["", "", ""])),
+            ("alignement à gauche", vec![0, HA], texts(["", "", "left"])),
+        ] {
+            assert_eq!(
+                run(&mut d, &flags, texts).err(),
+                Some(CommandError::BadTable),
+                "{what}"
+            );
+        }
     }
 
     #[test]

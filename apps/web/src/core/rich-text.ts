@@ -1,9 +1,10 @@
 // Texte riche par plages côté page (C7, cadrage T4 à T7) : seule copie TS des règles du cœur
-// (`crates/roomboard-core/src/rich_text.rs`), pour la fausse liaison et l'outil Texte ; D33 : le contrat compare les
-// deux. Différence en points de code (`Array.from`), positions de FormatText en unités UTF-16.
-import type { TextAttrs, TextAttrsPatch, TextSpan } from "./api";
+// (`crates/roomboard-core/src/rich_text.rs`), pour l'outil Texte ; depuis OI81-L4, aucun test ne la compare au cœur.
+// Différence en points de code (`Array.from`), positions de FormatText en unités UTF-16.
+import type { ImportedCellLook, TextAttrs, TextAttrsPatch, TextSpan } from "./api";
 
 /** Clés des attributs d'un segment (`TextAttrs`), partagées avec le style résolu de `text-layout.ts`. */
+// vocabulaire : identifiant technique ou directive de sécurité, jamais montré
 export const TEXT_ATTR_KEYS = ["bold", "italic", "underline", "color", "size", "font", "script"] as const;
 
 export const plainSpans = (content: string): TextSpan[] => [{ text: content, attrs: {} }];
@@ -92,52 +93,22 @@ export function cleanPatch(patch: TextAttrsPatch): TextAttrsPatch {
 const COLOR = /^(#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|[A-Za-z]{3,20})$/;
 /** T15 : `#rgb`, `#rrggbb`, `#rrggbbaa`, ou un nom CSS de 3 à 20 lettres ASCII (`valid_color` du cœur). */
 export const validColor = (c: string): boolean => COLOR.test(c);
+
+/** OG92 : attributs du texte entier d'une case importée (seuls ceux posés), pour la liaison et la mesure. */
+export function lookTextAttrs(l: ImportedCellLook): TextAttrs {
+  return {
+    ...(l.bold === true ? { bold: true as const } : {}),
+    ...(l.italic === true ? { italic: true as const } : {}),
+    ...(l.underline === true ? { underline: true as const } : {}),
+    ...(l.color !== undefined ? { color: l.color } : {}),
+  };
+}
 /** T15 : 1 à 48 points de code, sans `"`, `\`, `;`, `{`, `}` ni caractère de contrôle Unicode (Cc, dont `\n`, `\r`,
  *  `\f`) : `valid_font` du cœur (T11, T12). */
 export function validFont(f: string): boolean {
   const n = Array.from(f).length;
   return n >= 1 && n <= 48 && !/["\\;{}]|\p{Cc}/u.test(f);
 }
-/** Le cœur reçoit `size` en f32 : 1e39 y devient infini. */
-const validSize = (v: number): boolean => {
-  const f = Math.fround(v);
-  return Number.isFinite(f) && f > 0;
-};
-
-/** Même règle que `read_patch` → `wire_attr` (liaison) puis `valid_attrs` (cœur) ; à appeler sur un patch nettoyé. */
-export function validPatch(patch: TextAttrsPatch): boolean {
-  return Object.entries(patch).every(([k, v]) => {
-    if (v === null) return (TEXT_ATTR_KEYS as readonly string[]).includes(k);
-    switch (k) {
-      case "bold":
-      case "italic":
-      case "underline":
-        return typeof v === "boolean";
-      case "color":
-        return typeof v === "string" && validColor(v);
-      case "size":
-        return typeof v === "number" && validSize(v);
-      case "font":
-        return typeof v === "string" && validFont(v);
-      case "script":
-        return v === "super" || v === "sub";
-      default:
-        return false;
-    }
-  });
-}
-
-const isHigh = (u: number): boolean => u >= 0xd800 && u <= 0xdbff;
-const isLow = (u: number): boolean => u >= 0xdc00 && u <= 0xdfff;
-const boundary = (s: string, i: number): boolean => i === 0 || i === s.length || !(isHigh(s.charCodeAt(i - 1)) && isLow(s.charCodeAt(i)));
-
-/** Bornes de FormatText (T6) : entiers ≥ 0, dans le texte, jamais au milieu d'une paire de substitution. */
-export function utf16Bounds(content: string, start: number, len: number): boolean {
-  if (!Number.isInteger(start) || !Number.isInteger(len) || start < 0 || len < 0) return false;
-  const end = start + len;
-  return end <= content.length && boundary(content, start) && boundary(content, end);
-}
-
 export function patched(attrs: TextAttrs, patch: TextAttrsPatch): TextAttrs {
   const out: Record<string, unknown> = { ...attrs };
   for (const [k, v] of Object.entries(patch)) {
@@ -180,25 +151,4 @@ export function spliceSpans(spans: readonly TextSpan[], start: number, end: numb
     at += c.ch.length;
   }
   return spansOf([...before, ...Array.from(text, (ch) => ({ ch, attrs })), ...after]);
-}
-
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
-
-/** État voulu d'un SetText ou d'un SetTableCell (C7b, R7) : segments bien formés, concaténation égale au contenu,
- *  attributs aux valeurs permises (`validPatch` du patch nettoyé : même règle que la liaison puis le cœur). */
-export function validSpans(content: string, spans: readonly TextSpan[]): boolean {
-  return (
-    spans.every((s: unknown) => isRecord(s) && typeof s["text"] === "string" && isRecord(s["attrs"])) &&
-    spansText(spans) === content &&
-    spans.every((s) => validPatch(cleanPatch(s.attrs)))
-  );
-}
-
-/** Forme que rend la lecture d'un état voulu (`read_spans` du cœur) : false et null retirés, size en f32, voisins
- *  égaux fusionnés, segments vides retirés ; aucun caractère : un segment vide. */
-export function normalSpans(spans: readonly TextSpan[]): TextSpan[] {
-  return spansOf(spans.flatMap((s) => {
-    const attrs = patched({}, cleanPatch(s.attrs));
-    return Array.from(s.text, (ch) => ({ ch, attrs }));
-  }));
 }

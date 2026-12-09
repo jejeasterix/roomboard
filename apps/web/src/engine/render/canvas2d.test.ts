@@ -5,15 +5,16 @@ import { RoughGenerator } from "roughjs/bin/generator";
 import type { Bounds, CoreDocument, ElementView, MediaData, Model3dData, GridInput, GridLevel, GridView, ImageElement, TableData, TableElement, TextElement } from "../../core/api";
 import { NO_CHANGE } from "../../core/api";
 import type { FaceKey } from "../../core/fonts";
-import { fakeCore } from "../../core/fake-core";
+import { realCore } from "../../test-support/real-core";
 import { orientMatrix } from "../../core/image-params";
 import { arrowWings } from "../../core/shapes";
 import { catmullRom } from "../../core/shapes";
 import { IDENTITY, type Camera } from "../camera";
 import { PAGE_BACKGROUND, SURROUND_COLOR, visibleGridRect } from "../page";
-import { AUDIO_CARD_FILL, AUDIO_CARD_LABEL, BACKDROP_PLACEHOLDER, MEDIA_BADGE_FILL, MEDIA_PROGRESS_COLOR, BACKDROP_UNREADABLE_LABEL, CROP_VEIL, Canvas2DRenderer, createCanvas2DRenderer, exportPainterOptions, arrowhead, paintCellTexts, paintText, HANDLE_FILL, MODEL3D_CARD_LABEL, paintShape, traceShape, PLACEHOLDER_FILL, SELECTION_COLOR, traceRings, tracePolygons, UNKNOWN_LABEL } from "./canvas2d";
+import { AUDIO_CARD_FILL, AUDIO_CARD_LABEL, BACKDROP_PLACEHOLDER, MEDIA_BADGE_FILL, MEDIA_PROGRESS_COLOR, BACKDROP_UNREADABLE_LABEL, CROP_VEIL, Canvas2DRenderer, createCanvas2DRenderer, exportPainterOptions, arrowhead, paintCellTexts, paintText, HANDLE_FILL, MODEL3D_CARD_LABEL, paintShape, paintGradient, traceShape, PLACEHOLDER_FILL, SELECTION_COLOR, traceRings, tracePolygons, UNKNOWN_LABEL, FRAME_EDGE, FRAME_PICKED, FRAME_NAME_COLOR, FRAME_CLASH, FRAME_NAME_FONT, FRAME_MASK } from "./canvas2d";
+import { decodeGradient } from "../../core/gradient";
 import { cellTextFrame } from "../table-geom";
-import { layoutRich, offsetAt, type RichLine } from "../text-layout";
+import { layoutRich, offsetAt, TEXT_FONT_FAMILY, type RichLine } from "../text-layout";
 import { asCtx, FakeCtx } from "./fake-ctx";
 import { TRACE_RING_COLOR } from "./trace-paint";
 import { MIN_DOT_PX, MIN_GRID_PX, paintGrid } from "./grid-paint";
@@ -134,7 +135,7 @@ describe("Canvas2DRenderer (D19, DA2)", () => {
     r.resize(100, 100, 1);
     r.drawLive({ strokes: [], erasers: [{ path: new Float32Array([0, 0, 50, 50]), radius: 6, mode: "partial" }] }, IDENTITY);
     expect(live.log.filter((l) => l.startsWith("stroke"))).toEqual([`stroke ${PAGE_BACKGROUND} 16`, `stroke ${SURROUND_COLOR} 16`]);
-    expect(live.log.filter((l) => l === "clip")).toHaveLength(2);
+    expect(live.log.filter((l) => l.startsWith("clip"))).toHaveLength(2);
   });
 
   it("gomme d'objet : rien de peint (les traits touchés sont masqués de la scène)", () => {
@@ -325,6 +326,36 @@ const RICH: TextElement = {
   },
 };
 
+describe("Canvas2DRenderer — note (OH16, T4)", () => {
+  const LONG = "1\n2\n3\n4\n5\n6\n7\n8";
+  const view = (color: string): ElementView => ({ id: "n", kind: "shape", transform: [1, 0, 0, 1, 0, 0], style: { color, width: 2 }, shape: { shape: "rect", w: 200, h: 200, fill: "#fef08a", label: LONG } });
+  const fontOf = (v: ElementView): string | undefined => {
+    const scene = new FakeCtx();
+    new Canvas2DRenderer(asCtx(scene), null, { element: () => v, outline: () => null }).drawScene({ id: "p", elementIds: [v.id] }, IDENTITY, new Set());
+    return scene.texts.find((t) => t.text === "1")?.font;
+  };
+  it("note : texte réduit", () => {
+    expect(fontOf(view("#713f12"))).toMatch(/^19px/);
+  });
+  it("rectangle ordinaire : 24", () => {
+    expect(fontOf(view("#000000"))).toMatch(/^24px/);
+  });
+  it("note : deux rendus successifs ne mesurent le texte qu'une fois ; la hauteur de boîte change la clé", () => {
+    let v = view("#713f12");
+    const scene = new FakeCtx();
+    const r = new Canvas2DRenderer(asCtx(scene), null, { element: () => v, outline: () => null });
+    const measures = (): number => scene.measures;
+    r.drawScene({ id: "p", elementIds: [v.id] }, IDENTITY, new Set());
+    const first = measures();
+    expect(first).toBeGreaterThan(0);
+    r.drawScene({ id: "p", elementIds: [v.id] }, IDENTITY, new Set());
+    expect(measures()).toBe(first);
+    v = { ...v, shape: { ...(v as { shape: object }).shape, h: 100 } } as ElementView;
+    r.drawScene({ id: "p", elementIds: [v.id] }, IDENTITY, new Set());
+    expect(measures()).toBeGreaterThan(first);
+  });
+});
+
 describe("Canvas2DRenderer — C7 (texte par segments)", () => {
   const draw = (view: ElementView): FakeCtx => {
     const scene = new FakeCtx();
@@ -484,10 +515,10 @@ const gridLevel = (kind: string, s: number, color: string): GridLevel => ({
 });
 const gridOf = (levels: GridLevel[], above = false): GridInput => ({ visible: true, snap: false, above, levels });
 
-/** Scène de la fausse liaison avec une grille, vue 800 × 600 CSS, caméra S5. */
+/** Scène du cœur avec une grille, vue 800 × 600 CSS, caméra S5. */
 /** Page infinie (DA4) : « au loin sur la page » (y ≈ 1e6) n'existe plus qu'en Infini, la page Page s'arrête à son cadre. */
 function gridScene(dpr: number, zoom: number, levels: GridLevel[]) {
-  const doc = fakeCore.blank();
+  const doc = realCore.blank();
   const p = doc.pageIds()[0] ?? "";
   doc.apply({ type: "SetGrid", page: p, grid: gridOf(levels) });
   doc.apply({ type: "SetPageMode", page: p, mode: "infinite" });
@@ -518,7 +549,7 @@ describe("Canvas2DRenderer — grille (C9)", () => {
     expect(scene.log).toContain("stroke #7b68ee 3");
   });
 
-  it("grille (C9, S5 a) : carreaux de 40 de la fausse liaison, au loin sur la page, calés sur les pixels", () => {
+  it("grille (C9, S5 a) : carreaux de 40 du cœur, au loin sur la page, calés sur les pixels", () => {
     const cases = [
       { dpr: 1, x: 13.5, y: 33.5, step: 40, width: 1 },
       { dpr: 1.25, x: 17.5, y: 41.5, step: 50, width: 1 },
@@ -556,7 +587,7 @@ describe("Canvas2DRenderer — grille (C9)", () => {
 
   it("ordre des couches (G11) : grille après le fond et avant les éléments ; above : après le fantôme, avant le cadre", () => {
     const strokes = (above: boolean): string[] => {
-      const doc = fakeCore.blank();
+      const doc = realCore.blank();
       const p = doc.pageIds()[0] ?? "";
       const id = doc.apply({ type: "AddShape", page: p, shape: "rect", x0: 100, y0: 100, x1: 200, y1: 200, style: { color: "#000000", width: 4 }, fill: null }).ids[0] ?? "";
       doc.apply({ type: "SetGrid", page: p, grid: gridOf([gridLevel("squares", 40, "#7b68ee")], above) });
@@ -584,7 +615,7 @@ describe("Canvas2DRenderer — grille (C9)", () => {
     r.resize(800, 600, 1);
     r.drawScene({ id: "p", elementIds: [] }, IDENTITY, new Set());
     expect(scene.log.filter((l) => l.startsWith("stroke"))).toEqual([]);
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const p = doc.pageIds()[0] ?? "";
     doc.apply({ type: "SetGrid", page: p, grid: gridOf([gridLevel("squares", 40, "#7b68ee")]) });
     const fresh = new FakeCtx();
@@ -593,7 +624,7 @@ describe("Canvas2DRenderer — grille (C9)", () => {
   });
 
   const og73Doc = () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const p = doc.pageIds()[0] ?? "";
     const rect = doc.apply({ type: "AddShape", page: p, shape: "rect", x0: 100, y0: 100, x1: 200, y1: 200, style: { color: "#000000", width: 4 }, fill: null }).ids[0] ?? "";
     const cells = doc.apply({ type: "Fill", page: p, target: { kind: "cells", id: null, rings: [[120, 120, 160, 120, 160, 160, 120, 160]] }, color: "#dc2626" }).ids[0] ?? "";
@@ -620,7 +651,7 @@ describe("Canvas2DRenderer — grille (C9)", () => {
     expect(log).toEqual(["fill #dc2626", "stroke #7b68ee 1", "stroke #000000 4"]);
   });
   it("OG73 (D9, D14) : aperçu des cases visées et curseur de case peints dans le calque d'édition", () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const p = doc.pageIds()[0] ?? "";
     const scene = new FakeCtx();
     const r = new Canvas2DRenderer(asCtx(scene), null, doc);
@@ -632,7 +663,7 @@ describe("Canvas2DRenderer — grille (C9)", () => {
     expect(scene.log.indexOf("stroke #6044EB 2")).toBeGreaterThan(i);
   });
   it("OG73 (D9) : « Aucune » : contour en tirets, sans remplissage", () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const p = doc.pageIds()[0] ?? "";
     const scene = new FakeCtx();
     const r = new Canvas2DRenderer(asCtx(scene), null, doc);
@@ -660,7 +691,7 @@ describe("Canvas2DRenderer — grille (C9)", () => {
 /** Scène dont la source compte les appels de gridLines (S4) : vue 800 × 600 CSS, dpr 1, caméra S5 descendue de `dy` px. */
 /** Page infinie (DA4), comme `gridScene` : la vue va au loin (y ≈ 1e6). */
 function cachedScene(levels: GridLevel[] = [gridLevel("squares", 40, "#7b68ee")]) {
-  const doc = fakeCore.blank();
+  const doc = realCore.blank();
   const p = doc.pageIds()[0] ?? "";
   doc.apply({ type: "SetGrid", page: p, grid: gridOf(levels) });
   doc.apply({ type: "SetPageMode", page: p, mode: "infinite" });
@@ -1085,7 +1116,7 @@ describe("Canvas2DRenderer — fond de page (C6a)", () => {
 describe("Canvas2DRenderer — fond de page (C12)", () => {
   const PDF = { id: "ab".repeat(32), name: "a.pdf", mime: "application/pdf", size: 3 };
   const PNG = { id: "cd".repeat(32), name: "a.png", mime: "image/png", size: 3 };
-  const pdfDoc = (): CoreDocument => fakeCore.fromPdfPages(PDF, [{ w: 612, h: 792 }]);
+  const pdfDoc = (): CoreDocument => realCore.fromPdfPages(PDF, [{ w: 612, h: 792 }]);
   const pageOf = (doc: CoreDocument, ids: string[] = []) => {
     const id = doc.pageIds()[0] ?? "";
     return { id, elementIds: ids, backdrop: doc.page(id)?.backdrop ?? null };
@@ -1168,7 +1199,7 @@ describe("Canvas2DRenderer — fond de page (C12)", () => {
   });
 
   it("fond image : bitmap étiré sur rect, avant la grille ; non décodé : placeholder seul, attente (effet de bord C12)", () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const p = doc.pageIds()[0] ?? "";
     doc.apply({ type: "SetBackdrop", page: p, backdrop: { asset: PNG, w: 1000, h: 500, fit: "width" } });
     const bmp = { width: 1000, height: 500 } as unknown as CanvasImageSource;
@@ -1190,7 +1221,7 @@ describe("Canvas2DRenderer — fond de page (C12)", () => {
   it("fond sans rect (w ou h illisibles) : rien dessiné, echec ; genre inconnu (version plus récente) : placeholder seul, état vide", () => {
     const states: BackdropState[] = [];
     const scene = new FakeCtx();
-    const r = new Canvas2DRenderer(asCtx(scene), null, fakeCore.blank(), { backdrop: painter("pret"), onBackdrop: (s) => void states.push(s) });
+    const r = new Canvas2DRenderer(asCtx(scene), null, realCore.blank(), { backdrop: painter("pret"), onBackdrop: (s) => void states.push(s) });
     r.resize(800, 600, 1);
     const base = { asset: PDF.id, page: 0, w: 612, h: 792, fit: "width", original: null };
     r.drawScene({ id: "p", elementIds: [], backdrop: { ...base, kind: "pdf-page", rect: null } }, IDENTITY, new Set());
@@ -1203,7 +1234,7 @@ describe("Canvas2DRenderer — fond de page (C12)", () => {
 
 describe("Canvas2DRenderer — paintContent (C12)", () => {
   const shapeDoc = () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const p = doc.pageIds()[0] ?? "";
     const id = doc.apply({ type: "AddShape", page: p, shape: "rect", x0: 100, y0: 100, x1: 200, y1: 200, style: { color: "#000000", width: 4 }, fill: null }).ids[0] ?? "";
     return { doc, p, id };
@@ -1395,6 +1426,51 @@ describe("exportPainterOptions (C14, R7, M34)", () => {
   });
 });
 
+describe("Canvas2DRenderer — élément web en trou (OI69, T12)", () => {
+  const IMG = "ef".repeat(32);
+  const bmp = { tag: "bitmap" } as unknown as CanvasImageSource;
+  const web: ElementView = { id: "w", kind: "image", transform: [1, 0, 0, 1, 5, 6], image: { asset: IMG, w: 200, h: 100 } };
+  const other: ElementView = { id: "o", kind: "image", transform: [1, 0, 0, 1, 0, 0], image: { asset: IMG, w: 50, h: 40 } };
+  class HoleCtx extends FakeCtx {
+    private op = "source-over";
+    get globalCompositeOperation(): string { return this.op; }
+    set globalCompositeOperation(v: string) { this.op = v; this.log.push(`composite ${v}`); }
+  }
+  function sceneOf(els: ElementView[], opts: { webHoles?: { live(id: string): boolean }; forExport?: boolean } = {}) {
+    const scene = new HoleCtx();
+    const src: SceneSource = { element: (id) => els.find((e) => e.id === id) ?? null, outline: () => null };
+    const r = new Canvas2DRenderer(asCtx(scene), null, src, { images: { bitmap: () => bmp }, ...opts });
+    r.resize(100, 100, 1);
+    r.drawScene({ id: "p", elementIds: els.map((e) => e.id) }, IDENTITY, new Set());
+    return scene;
+  }
+
+  it("élément web en trou (destination-out sur sa boîte)", () => {
+    const scene = sceneOf([web, other], { webHoles: { live: (id) => id === "w" } });
+    const i = scene.log.indexOf("composite destination-out");
+    expect(i).toBeGreaterThan(-1);
+    expect(scene.rects).toContainEqual([0, 0, 200, 100]);
+    // la boîte du trou est vidée, jamais redessinée ; l'élément au-dessus se dessine normalement
+    expect(scene.images).toEqual([{ img: bmp, x: 0, y: 0, w: 50, h: 40 }]);
+    expect(scene.log.indexOf("composite source-over", i)).toBeGreaterThan(i);
+    expect(scene.log.lastIndexOf("composite destination-out")).toBeLessThan(scene.log.lastIndexOf("drawImage 0,0,50,40"));
+  });
+
+  it("sans WebHoles : rendu inchangé", () => {
+    const sans = sceneOf([web, other]);
+    const mort = sceneOf([web, other], { webHoles: { live: () => false } });
+    expect(sans.log.some((l) => l.startsWith("composite"))).toBe(false);
+    expect(sans.images).toHaveLength(2);
+    expect(mort.log).toEqual(sans.log);
+  });
+
+  it("rendu d'export : la carte reste dessinée, aucun trou", () => {
+    const scene = sceneOf([web], { webHoles: { live: () => true }, forExport: true });
+    expect(scene.log.some((l) => l.startsWith("composite"))).toBe(false);
+    expect(scene.images).toHaveLength(1);
+  });
+});
+
 describe("Canvas2DRenderer — objet 3D (C15, X25)", () => {
   const GLB = "cc".repeat(32);
   const SNAP = "dd".repeat(32);
@@ -1535,6 +1611,12 @@ describe("C11a : rendu transparent (P14)", () => {
     createCanvas2DRenderer(canvas(new FakeCtx()), canvas(new FakeCtx()), src);
     expect(asked[0]).toEqual({ alpha: true });
     expect(asked[2]).toEqual({ alpha: false });
+  });
+  it("createCanvas2DRenderer : scène alpha aussi quand des trous de scène sont demandés (OI69, T12)", () => {
+    const asked: unknown[] = [];
+    const canvas = (ctx: FakeCtx) => ({ getContext: (_k: string, o?: unknown) => { asked.push(o); return asCtx(ctx); } }) as unknown as HTMLCanvasElement;
+    createCanvas2DRenderer(canvas(new FakeCtx()), canvas(new FakeCtx()), src, { webHoles: { live: () => false } });
+    expect(asked[0]).toEqual({ alpha: true });
   });
 });
 
@@ -2092,6 +2174,22 @@ describe("canvas2d : lignes à points, pointes neuves, calque d'édition (OG12 T
     expect(i).toBeGreaterThanOrEqual(0);
     expect(c.calls.slice(i, i + 3)).toEqual(["arc 400,300,6", "fill", "stroke"]);
   });
+  it("OH47 centre de rotation : anneau de la poignée d'origine (12 px écran), puis sa croix ; sans center, aucun anneau", () => {
+    const c = new PathCtx();
+    const src = { element: () => null, outline: () => null } as unknown as SceneSource;
+    const r = new Canvas2DRenderer(asCtx(c), asCtx(new FakeCtx()), src, { makePath: () => new FakePath() as unknown as Path2D });
+    r.drawScene({ id: "p", elementIds: [] }, { ...IDENTITY, zoom: 2 }, new Set(), { ...EMPTY_OVERLAY, center: { x: 400, y: 300, active: true } });
+    const i = c.calls.indexOf("arc 400,300,6");
+    expect(i).toBeGreaterThanOrEqual(0);
+    expect(c.calls.slice(i, i + 3)).toEqual(["arc 400,300,6", "fill", "stroke"]);
+    const after = c.calls.slice(i + 3);
+    expect(after.filter((k) => k.startsWith("move")).length).toBeGreaterThanOrEqual(2);
+    expect(after.filter((k) => k.startsWith("line")).length).toBeGreaterThanOrEqual(2);
+    const none = new PathCtx();
+    new Canvas2DRenderer(asCtx(none), asCtx(new FakeCtx()), src, { makePath: () => new FakePath() as unknown as Path2D })
+      .drawScene({ id: "p", elementIds: [] }, { ...IDENTITY, zoom: 2 }, new Set(), EMPTY_OVERLAY);
+    expect(none.calls).not.toContain("arc 400,300,6");
+  });
   it("calque : une image accrochable est surlignée par sa boîte d'accroche (OG12 C2)", () => {
     const c = new PathCtx();
     const el = { id: "i", kind: "image" as const, transform: [1, 0, 0, 1, 10, 20] as const };
@@ -2100,6 +2198,66 @@ describe("canvas2d : lignes à points, pointes neuves, calque d'édition (OG12 T
     r.drawScene({ id: "p", elementIds: [] }, IDENTITY, new Set(), { ...EMPTY_OVERLAY, bind: { id: "i", anchors: [[1, 2], [3, 4], [5, 6], [7, 8]] } });
     expect(c.calls).toContain("rect 10,20,100,60");
     expect(c.calls).toContain("stroke");
+  });
+});
+
+describe("OJ39 : glisser un grand tableau", () => {
+  const cell = (row: string, col: string, text: string) => ({ row, col, text, fill: null, shade: null, spans: [{ text, attrs: {} }] });
+  /** 6 × 6 cases ; la lecture du cœur rend un tableau neuf à chaque appel, comme `element()` du vrai cœur. */
+  const grid = (): TableElement => ({
+    id: "tb",
+    kind: "table",
+    transform: [1, 0, 0, 1, 10, 20],
+    table: {
+      color: "#000000", size: 36, merges: [],
+      cols: Array.from({ length: 6 }, (_, i) => ({ id: `c${i}`, width: 240 })),
+      rows: Array.from({ length: 6 }, (_, i) => ({ id: `r${i}`, height: 64 })),
+      cells: Array.from({ length: 36 }, (_, i) => cell(`r${Math.floor(i / 6)}`, `c${i % 6}`, `x${i}`)),
+    },
+  });
+  const overlay = (dx: number) => ({ ...EMPTY_OVERLAY, ghosts: [{ id: "tb", matrix: [1, 0, 0, 1, dx, 0] as const }] });
+
+  it("le tableau glissé n'est lu qu'une fois ; relu après un changement ; le dessin reste le même à chaque pas", () => {
+    let reads = 0;
+    const src: SceneSource = { element: () => (reads++, grid()), outline: () => null };
+    const scene = new FakeCtx();
+    const r = new Canvas2DRenderer(asCtx(scene), null, src, { makePath: () => new FakePath() as unknown as Path2D });
+    const page = { id: "p", elementIds: ["tb"] };
+    r.drawScene(page, IDENTITY, new Set(["tb"]), overlay(5));
+    const readsFirst = reads;
+    const texts = scene.log.filter((l) => l.startsWith("fillText"));
+    expect(texts).toHaveLength(36);
+    for (const dx of [15, 25, 35]) {
+      scene.log.length = 0;
+      r.drawScene(page, IDENTITY, new Set(["tb"]), overlay(dx));
+      expect(scene.log.filter((l) => l.startsWith("fillText"))).toEqual(texts);
+      expect(scene.log).toContain(`transform 1,0,0,1,${dx},0`);
+    }
+    // Le glisser est fini (plus de fantôme) : la lecture est oubliée ; un `Change` oublie aussi celle du glisser en cours.
+    expect(reads).toBe(readsFirst);
+    r.drawScene(page, IDENTITY, new Set(), EMPTY_OVERLAY);
+    const idle = reads;
+    r.drawScene(page, IDENTITY, new Set(["tb"]), overlay(5));
+    expect(reads).toBe(idle + 1);
+    const before = reads;
+    r.invalidate({ ...NO_CHANGE, ids: ["tb"] });
+    r.drawScene(page, IDENTITY, new Set(["tb"]), overlay(15));
+    expect(reads).toBeGreaterThan(before);
+  });
+
+  it("une case réécrite après un changement est repeinte avec son nouveau texte, même en fantôme", () => {
+    let word = "avant";
+    const src: SceneSource = { element: () => ({ ...grid(), table: { ...grid().table, cells: [cell("r0", "c0", word)] } }), outline: () => null };
+    const scene = new FakeCtx();
+    const r = new Canvas2DRenderer(asCtx(scene), null, src, { makePath: () => new FakePath() as unknown as Path2D });
+    const page = { id: "p", elementIds: ["tb"] };
+    r.drawScene(page, IDENTITY, new Set(["tb"]), overlay(5));
+    expect(scene.log.filter((l) => l.startsWith("fillText")).join()).toContain("avant");
+    word = "apres";
+    r.invalidate({ ...NO_CHANGE, ids: ["tb"] });
+    scene.log.length = 0;
+    r.drawScene(page, IDENTITY, new Set(["tb"]), overlay(15));
+    expect(scene.log.filter((l) => l.startsWith("fillText")).join()).toContain("apres");
   });
 });
 
@@ -2181,7 +2339,7 @@ describe("OG33 lot 2b : poignée de rotation", () => {
 describe("Canvas2DRenderer — axes du repère (OG73 T17)", () => {
   const AXES = "#aa0000";
   const axesScene = (over: { visible?: boolean; above?: boolean; levelVisible?: boolean } = {}) => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const p = doc.pageIds()[0] ?? "";
     doc.apply({ type: "AddShape", page: p, shape: "rect", x0: 100, y0: 100, x1: 200, y1: 200, style: { color: "#000000", width: 4 }, fill: null });
     const ax: GridLevel = { ...gridLevel("axes", 40, AXES), lineWidth: 2, visible: over.levelVisible ?? true };
@@ -2287,5 +2445,208 @@ describe("OH46 : exposant et indice dessinés (M1, #7)", () => {
     expect(y).toBeCloseTo(16.704 + 22.32 * 0.92, 9);
     expect(w).toBeCloseTo(22.32, 9);
     expect(h).toBeCloseTo(22.32 / 16, 9);
+  });
+});
+
+describe("Canvas2DRenderer — dégradé (OH68, D22)", () => {
+  const GL = ["linear", 1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, "#ff0000", 1, "#0000ff"] as const;
+  const GR = ["radial", 1, 0, 0, 1, 0, 0, 0.5, 0.5, 0, 0.5, 0.5, 0.5, 0, "#ff0000", 0.5, "#00ff00", 1, "#0000ff"] as const;
+  const shape = (gradient: unknown, extra: object = {}) => ({ shape: "rect" as const, w: 200, h: 100, fill: "#336699", gradient, ...extra }) as never;
+  const run = (s: never, look?: object) => {
+    const f = new FakeCtx();
+    paintShape(asCtx(f), s, PEN_R, look);
+    return f;
+  };
+  const fromSave = (f: FakeCtx): string[] => f.log.slice(f.log.indexOf("save"));
+
+  it("OH68 dégradé : rect linéaire : save, clip, transform boîte × m, gradient linear, fillRect, restore, puis stroke", () => {
+    const f = run(shape(GL));
+    expect(fromSave(f)).toEqual(["save", "clip", "transform 200,0,0,100,0,0", "gradient linear 0,0,1,0", "fillRect gradient-linear", "restore", "stroke #1e40af 4"]);
+    expect(f.log).not.toContain("fill #336699");
+  });
+
+  it("OH68 dégradé : contour importé sans contour source (couleur du 1er arrêt) : tracé avec le dégradé, repère local", () => {
+    const f = new FakeCtx();
+    paintShape(asCtx(f), shape(GL), { color: "#FF0000", width: 0.5 });
+    expect(f.log.slice(-2)).toEqual(["gradient linear 0,0,200,0", "stroke gradient-linear 0.5"]);
+  });
+
+  it("OH68 dégradé : contour réel (couleur hors arrêt) : garde sa couleur, aucun dégradé au trait", () => {
+    const f = run(shape(GL));
+    expect(f.log.at(-1)).toBe("stroke #1e40af 4");
+    expect(f.log.filter((l) => l.startsWith("gradient"))).toHaveLength(1);
+  });
+
+  it("OH68 dégradé : radial sans contour source : trait au dégradé radial", () => {
+    const f = new FakeCtx();
+    paintShape(asCtx(f), shape(GR), { color: "#ff0000", width: 0.5 });
+    expect(f.log.at(-1)).toBe("stroke gradient-radial 0.5");
+  });
+
+  it("OH68 dégradé : forme sans dégradé de la couleur d'un arrêt : trait uni inchangé", () => {
+    const f = new FakeCtx();
+    paintShape(asCtx(f), { shape: "rect", w: 200, h: 100, fill: "#336699" } as never, { color: "#ff0000", width: 0.5 });
+    expect(f.log.at(-1)).toBe("stroke #ff0000 0.5");
+  });
+
+  it("OH68 dégradé : radial : createRadialGradient(x0, y0, r0, x1, y1, r1), arrêts dans l'ordre", () => {
+    const f = new FakeCtx();
+    let made: unknown;
+    const orig = f.createRadialGradient.bind(f);
+    f.createRadialGradient = (...a: [number, number, number, number, number, number]) => (made = orig(...a));
+    paintShape(asCtx(f), shape(GR), PEN_R);
+    expect(f.log).toContain("gradient radial 0.5,0.5,0,0.5,0.5,0.5");
+    expect((made as { stops: unknown }).stops).toEqual([[0, "#ff0000"], [0.5, "#00ff00"], [1, "#0000ff"]]);
+  });
+
+  it("OH68 dégradé : rugosité 1 : aucun createLinearGradient, remplissage à la couleur fill", () => {
+    const t = tracing();
+    paintShape(t.ctx, shape(GL), PEN_R, { roughness: 1, seed: 3 });
+    expect(t.calls.some((c) => c[0] === "createLinearGradient" || c[0] === "createRadialGradient")).toBe(false);
+    expect(t.calls).toContainEqual(["fillStyle=", "#336699"]);
+  });
+
+  it("OH68 dégradé : repli couleur unie : linéaire p0 = p1 ou m de dét. 0 → fill #… seul", () => {
+    const same = ["linear", 1, 0, 0, 1, 0, 0, 0.3, 0.3, 0, 0.3, 0.3, 0, 0, "#ff0000", 1, "#0000ff"];
+    const f = run(shape(same));
+    expect(f.log.some((l) => l.startsWith("gradient"))).toBe(false);
+    expect(f.log).toContain("fill #336699");
+    const sing = ["linear", 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, "#ff0000", 1, "#0000ff"];
+    const g = run(shape(sing));
+    expect(g.log.some((l) => l.startsWith("gradient"))).toBe(false);
+    expect(g.log).toContain("fill #336699");
+    const h = run(shape(undefined));
+    expect(h.log).toContain("fill #336699");
+  });
+
+  it("OH68 dégradé : ligne fermée : repère = boîte des sommets", () => {
+    const s = { shape: "line" as const, w: 100, h: 50, fill: "#336699", polygon: true as const, points: [100, 0, 100, 50, 0, 50], gradient: GL } as never;
+    const f = run(s);
+    expect(f.log).toContain("transform 100,0,0,50,0,0");
+    expect(f.log).toContain("fillRect gradient-linear");
+  });
+
+  it("OH68 dégradé : le calque d'édition garde le dégradé de la forme", () => {
+    const f = new FakeCtx();
+    paintShape(asCtx(f), shape(GL), PEN_R);
+    expect(paintGradient(asCtx(new FakeCtx()), decodeGradient(GL as never)!, [200, 0, 0, 100, 0, 0])).toBe(true);
+    expect(f.log).toContain("fillRect gradient-linear");
+  });
+});
+
+describe("OI68 cadres : coupe, habillage, rien à l'export", () => {
+  const frameView = (id: string, x: number, label?: string): ElementView => ({
+    id, kind: "unknown", transform: [1, 0, 0, 1, x, 0], unknown: { sourceKind: "frame", w: 100, h: 100, ...(label !== undefined ? { label } : {}) },
+  }) as unknown as ElementView;
+  const stroke = (id: string, color: string): ElementView => ({ id, kind: "stroke", transform: [1, 0, 0, 1, 0, 0], style: { color, width: 4 } }) as ElementView;
+  const boxes: Record<string, Bounds> = { inside: { x0: 10, y0: 10, x1: 30, y1: 30 }, astride: { x0: 90, y0: 10, x1: 190, y1: 30 }, outside: { x0: 300, y0: 10, x1: 320, y1: 30 } };
+  const els: ElementView[] = [frameView("f", 0), stroke("inside", "#111111"), stroke("astride", "#222222"), stroke("outside", "#333333")];
+  function draw(opts: { overlay?: Parameters<Canvas2DRenderer["drawScene"]>[3]; zoom?: number; forExport?: boolean; content?: boolean; list?: ElementView[] } = {}) {
+    const list = opts.list ?? els;
+    const scene = new FakeCtx();
+    const src: SceneSource = {
+      element: (id) => list.find((e) => e.id === id) ?? null,
+      outline: () => square,
+      bounds: (ids) => boxes[ids[0] ?? ""] ?? null,
+    };
+    const r = new Canvas2DRenderer(asCtx(scene), null, src, { makePath: () => new FakePath() as unknown as Path2D, ...(opts.forExport === true ? { forExport: true } : {}) });
+    r.resize(400, 400, 1);
+    const page = { id: "p", elementIds: list.map((e) => e.id) };
+    if (opts.content === true) r.paintContent(asCtx(scene), page, { x0: 0, y0: 0, x1: 400, y1: 400 }, 1);
+    else r.drawScene(page, { zoom: opts.zoom ?? 1, tx: 0, ty: 0 }, new Set(), opts.overlay);
+    return scene;
+  }
+  /** Nombre de `clip` encore ouverts à la ligne `i` du journal (save/restore équilibrés). */
+  const clips = (log: readonly string[], i: number): number => {
+    const open: number[] = [];
+    for (let k = 0; k < i; k++) {
+      const l = log[k];
+      if (l === "save") open.push(0);
+      else if (l === "restore") open.pop();
+      else if (l === "clip") open[open.length - 1] = (open[open.length - 1] ?? 0) + 1;
+    }
+    return open.reduce((a, b) => a + b, 0);
+  };
+  const clipped = (log: readonly string[], i: number, base = 0): boolean => clips(log, i) > base;
+
+  it("OI68 un cadre n'est jamais peint en remplaçant gris (aucun fillRect PLACEHOLDER_FILL)", () => {
+    const scene = draw({ list: [frameView("f", 0)] });
+    expect(scene.log).not.toContain(`fillRect ${PLACEHOLDER_FILL}`);
+    expect(scene.texts.some((t) => t.text === UNKNOWN_LABEL)).toBe(false);
+  });
+
+  it("OI68 un membre est peint sous un clip au rectangle du cadre ; un élément au centre dehors sans clip", () => {
+    const { log } = draw();
+    expect(clipped(log, log.indexOf("fill #111111"))).toBe(true);
+    expect(clipped(log, log.indexOf("fill #222222"))).toBe(false); // centre (140, 20) hors du cadre 0-100
+    expect(clipped(log, log.indexOf("fill #333333"))).toBe(false);
+  });
+
+  it("OI68 habillage : bord FRAME_EDGE à 1 px d'écran et nom « Diapo 1 » de taille constante quand il tient", () => {
+    for (const zoom of [1, 2, 4]) {
+      const scene = draw({ zoom });
+      expect(scene.log).toContain(`stroke ${FRAME_EDGE} 1`);
+      const name = scene.texts.find((t) => t.text === "Diapo 1");
+      expect(name).toBeDefined();
+      expect(name?.font).toBe(FRAME_NAME_FONT);
+      expect(name?.fill).toBe(FRAME_NAME_COLOR);
+      expect(name?.y).toBeLessThan(0 + 1e-9); // au-dessus du coin haut gauche (y écran 0)
+    }
+  });
+
+  it("OI68 nom du cadre : la pile de polices des autres textes du canevas (Inter n'est pas chargée), repli sans empattements", () => {
+    const name = draw().texts.find((t) => t.text === "Diapo 1");
+    expect(name?.font).toBe(`500 14px ${TEXT_FONT_FAMILY}`);
+    expect(name?.font.trim().endsWith("sans-serif")).toBe(true);
+  });
+
+  it("OI68 présentation : ni bord ni nom, masque FRAME_MASK hors du cadre montré (jamais à l'export)", () => {
+    const scene = draw({ overlay: { ...EMPTY_OVERLAY, framesHidden: true, frameMask: { x0: 0, y0: 0, x1: 100, y1: 100 } } });
+    expect(scene.log).not.toContain(`stroke ${FRAME_EDGE} 1`);
+    expect(scene.texts.find((t) => t.text === "Diapo 1")).toBeUndefined();
+    expect(scene.log.some((l) => l.includes(FRAME_MASK))).toBe(true);
+    const plain = draw({ overlay: { ...EMPTY_OVERLAY, framesHidden: true } });
+    expect(plain.log.some((l) => l.includes(FRAME_MASK))).toBe(false);
+  });
+  it("OI68 nom propre du cadre et coupe par « … » à la largeur du cadre à l'écran", () => {
+    const scene = draw({ zoom: 0.25, list: [frameView("f", 0, "Une très longue diapositive")] });
+    const t = scene.texts.find((x) => x.text.endsWith("…"));
+    expect(t).toBeDefined();
+    expect((t?.text.length ?? 0) * 10).toBeLessThanOrEqual(25); // cadre de 100 u à zoom 0,25 : 25 px (10 px par signe du faux contexte)
+  });
+
+  it("OI68 cadre choisi (picked) : FRAME_PICKED à 2 px ; clash : FRAME_CLASH", () => {
+    const picked = draw({ overlay: { ...EMPTY_OVERLAY, picked: ["f"] } });
+    expect(picked.log).toContain(`stroke ${FRAME_PICKED} 2`);
+    expect(picked.log).not.toContain(`stroke ${FRAME_EDGE} 1`);
+    const clash = draw({ overlay: { ...EMPTY_OVERLAY, clash: { x0: 50, y0: 0, x1: 150, y1: 100 } } });
+    expect(clash.log).toContain(`stroke ${FRAME_CLASH} 2`);
+  });
+
+  it("OI68 framesHidden : ni bord ni nom", () => {
+    const scene = draw({ overlay: { ...EMPTY_OVERLAY, framesHidden: true } });
+    expect(scene.log).not.toContain(`stroke ${FRAME_EDGE} 1`);
+    expect(scene.texts.some((t) => t.text === "Diapo 1")).toBe(false);
+  });
+
+  it("OI68 export (forExport) : ni bord ni nom, mais membre coupé", () => {
+    const scene = draw({ forExport: true });
+    expect(scene.log).not.toContain(`stroke ${FRAME_EDGE} 1`);
+    expect(scene.texts.some((t) => t.text === "Diapo 1")).toBe(false);
+  });
+
+  it("OI68 paintContent : ni bord, ni nom, ni remplaçant ; membre coupé", () => {
+    const { log, texts } = draw({ content: true });
+    expect(log).not.toContain(`fillRect ${PLACEHOLDER_FILL}`);
+    expect(log).not.toContain(`stroke ${FRAME_EDGE} 1`);
+    expect(texts).toEqual([]);
+    expect(clipped(log, log.indexOf("fill #111111"), 1)).toBe(true); // 1 : le clip de paintContent lui-même
+    expect(clipped(log, log.indexOf("fill #222222"), 1)).toBe(false);
+  });
+
+  it("OI68 sans cadre dans la page : rendu identique (aucun clip de membre)", () => {
+    const plain = [stroke("inside", "#111111")];
+    const { log } = draw({ list: plain });
+    expect(clipped(log, log.indexOf("fill #111111"))).toBe(false);
   });
 });

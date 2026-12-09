@@ -6,6 +6,7 @@
  */
 import type { CellLink, StrokeBuilderApi, StrokeStyle } from "../../core/api";
 import { cellContaining } from "../table-geom";
+import { AUTO_MIN_PX, recognizeStroke, straightenCommands } from "../straighten";
 import { lookFrom, type Look } from "../../core/look";
 import type { InkFade, ItemStyle } from "../item-style";
 import { screenToWorld } from "../camera";
@@ -19,6 +20,8 @@ interface LiveStroke {
   readonly style: StrokeStyle;
   /** T9 (M2, cadrage #5) : effacement lu au début du trait, comme la couleur. */
   readonly fade: InkFade;
+  /** OH16 : « Redresser les formes », lu au début du trait, comme l'effacement. */
+  readonly straighten: boolean;
   /** OG11 : transparence du style courant, figée au début du trait (le stylo n'a ni tirets, ni tracé, ni angles). */
   readonly look: Look | undefined;
   readonly builder: StrokeBuilderApi;
@@ -42,7 +45,7 @@ export function penLook(s: Partial<Pick<ItemStyle, "opacity" | "variability">>):
 }
 
 /** OG11 : le style courant (`ItemStyle`) ; un style de stylo seul (couleur, épaisseur) vaut opaque. */
-export function createPenTool(ctx: ToolContext, style: () => StrokeStyle & Partial<Pick<ItemStyle, "opacity" | "variability" | "inkFade">>): GestureTool {
+export function createPenTool(ctx: ToolContext, style: () => StrokeStyle & Partial<Pick<ItemStyle, "opacity" | "variability" | "inkFade" | "straighten">>): GestureTool {
   const strokes = new Map<number, LiveStroke>();
   let pressureVaries = false;
 
@@ -99,6 +102,7 @@ export function createPenTool(ctx: ToolContext, style: () => StrokeStyle & Parti
         page: ctx.page(),
         style: st,
         fade: cur.inkFade ?? "off",
+        straighten: cur.straighten === true,
         look: penLook(cur),
         builder: ctx.doc.newStrokeBuilder(st, cur.variability === "constant"),
         all: [],
@@ -141,7 +145,16 @@ export function createPenTool(ctx: ToolContext, style: () => StrokeStyle & Parti
       const base = { type: "CommitStroke", page: l.page, points: new Float32Array(l.all), style: l.style, ...(l.look ? { look: l.look } : {}) } as const;
       // Le cœur peut refuser le lien (case disparue, ombrée) : le trait n'est jamais perdu, il est alors commité libre.
       if (cell && ctx.run({ ...base, cell }) !== null) return;
-      ctx.run(base);
+      const change = ctx.run(base);
+      // OH16 (DA-4, P3, D17) : trait libre reconnu → sa forme, en un second lot (`Ctrl+Z` rend le trait) ; jamais un trait
+      // en case, d'un geste interrompu, d'encre éphémère (même enregistrée, sans module) ni guidé par un instrument.
+      if (change === null || cell !== null || how !== "end" || !l.straighten || l.fade !== "off" || ctx.guided?.(pointerId) === true) return;
+      const id = change.ids[0];
+      if (id === undefined || ctx.runItems === undefined) return;
+      const s = recognizeStroke(l.all, { minPx: AUTO_MIN_PX, zoom: ctx.camera().zoom });
+      if (s === null) return;
+      const rank = ctx.doc.elementIds(l.page).indexOf(id);
+      ctx.runItems(straightenCommands({ id, page: l.page, style: l.style, look: l.look, rank }, s));
     },
     live(): LivePart {
       const views: LiveStrokeView[] = [];

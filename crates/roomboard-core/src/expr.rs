@@ -48,6 +48,8 @@ enum Tok {
     Root,
     Open,
     Close,
+    /// OK16 (M15) : la variable `x` du traceur (jamais lue par la calculatrice).
+    X,
 }
 
 fn finite(v: f64) -> Result<f64, ExprError> {
@@ -98,7 +100,8 @@ fn number(chars: &[char], start: usize) -> Result<(f64, usize), ExprError> {
     Ok((finite(v)?, i))
 }
 
-fn tokens(src: &str) -> Result<Vec<Tok>, ExprError> {
+/// `var` : traceur (M15), `x` et les exposants `²` `³` sont lus ; la calculatrice les refuse comme avant.
+fn tokens(src: &str, var: bool) -> Result<Vec<Tok>, ExprError> {
     let chars: Vec<char> = src.chars().filter(|c| !c.is_whitespace()).collect();
     let mut out = Vec::new();
     let mut i = 0;
@@ -107,6 +110,15 @@ fn tokens(src: &str) -> Result<Vec<Tok>, ExprError> {
             let (v, next) = number(&chars, i)?;
             out.push(Tok::Num(v));
             i = next;
+            continue;
+        }
+        if var && matches!(c, 'x' | 'X' | '²' | '³') {
+            match c {
+                '²' => out.extend([Tok::Power, Tok::Num(2.0)]),
+                '³' => out.extend([Tok::Power, Tok::Num(3.0)]),
+                _ => out.push(Tok::X),
+            }
+            i += 1;
             continue;
         }
         out.push(match c {
@@ -126,12 +138,31 @@ fn tokens(src: &str) -> Result<Vec<Tok>, ExprError> {
     Ok(out)
 }
 
-struct Parser {
-    toks: Vec<Tok>,
+struct Parser<'a> {
+    toks: &'a [Tok],
     at: usize,
+    /// Valeur de `x` (traceur) ; la calculatrice n'a jamais de `Tok::X`.
+    x: f64,
+    /// Traceur : une valeur impossible (division par zéro, racine d'un négatif, trop grand) vaut NaN, une coupure de la
+    /// courbe ; la calculatrice garde ses erreurs.
+    lenient: bool,
 }
 
-impl Parser {
+impl Parser<'_> {
+    fn fail(&self, e: ExprError) -> Result<f64, ExprError> {
+        if self.lenient {
+            Ok(f64::NAN)
+        } else {
+            Err(e)
+        }
+    }
+    fn fin(&self, v: f64) -> Result<f64, ExprError> {
+        if v.is_finite() || (v.is_nan() && self.lenient) {
+            Ok(v)
+        } else {
+            self.fail(ExprError::TooBig)
+        }
+    }
     fn peek(&self) -> Option<Tok> {
         self.toks.get(self.at).copied()
     }
@@ -152,11 +183,13 @@ impl Parser {
             match self.peek() {
                 Some(Tok::Plus) => {
                     self.at += 1;
-                    v = finite(v + self.term()?)?;
+                    let t = self.term()?;
+                    v = self.fin(v + t)?;
                 }
                 Some(Tok::Minus) => {
                     self.at += 1;
-                    v = finite(v - self.term()?)?;
+                    let t = self.term()?;
+                    v = self.fin(v - t)?;
                 }
                 _ => return Ok(v),
             }
@@ -168,18 +201,26 @@ impl Parser {
             match self.peek() {
                 Some(Tok::Times) => {
                     self.at += 1;
-                    v = finite(v * self.unary()?)?;
+                    let u = self.unary()?;
+                    v = self.fin(v * u)?;
                 }
                 Some(Tok::Divide) => {
                     self.at += 1;
                     let d = self.unary()?;
-                    if d == 0.0 {
-                        return Err(ExprError::DivByZero);
-                    }
-                    v = finite(v / d)?;
+                    v = if d == 0.0 {
+                        self.fail(ExprError::DivByZero)?
+                    } else {
+                        self.fin(v / d)?
+                    };
                 }
-                Some(Tok::Open | Tok::Root) => v = finite(v * self.power()?)?,
-                Some(Tok::Num(_)) if self.after_close() => v = finite(v * self.power()?)?,
+                Some(Tok::Open | Tok::Root | Tok::X) => {
+                    let p = self.power()?;
+                    v = self.fin(v * p)?;
+                }
+                Some(Tok::Num(_)) if self.after_close() => {
+                    let p = self.power()?;
+                    v = self.fin(v * p)?;
+                }
                 _ => return Ok(v),
             }
         }
@@ -206,9 +247,9 @@ impl Parser {
         let exp = self.unary()?;
         let r = base.powf(exp);
         if r.is_nan() || (base == 0.0 && exp < 0.0) {
-            return Err(ExprError::BadPower);
+            return self.fail(ExprError::BadPower);
         }
-        finite(r)
+        self.fin(r)
     }
     fn postfix(&mut self) -> Result<f64, ExprError> {
         let mut v = self.primary()?;
@@ -221,6 +262,7 @@ impl Parser {
     fn primary(&mut self) -> Result<f64, ExprError> {
         match self.bump() {
             Some(Tok::Num(v)) => Ok(v),
+            Some(Tok::X) => Ok(self.x),
             Some(Tok::Open) => {
                 let v = self.expr()?;
                 match self.bump() {
@@ -231,7 +273,7 @@ impl Parser {
             Some(Tok::Root) => {
                 let v = self.signed()?;
                 if v < 0.0 {
-                    return Err(ExprError::NegativeRoot);
+                    return self.fail(ExprError::NegativeRoot);
                 }
                 Ok(v.sqrt())
             }
@@ -259,17 +301,54 @@ pub fn evaluate(src: &str) -> Result<f64, ExprError> {
     if src.chars().count() > MAX_CHARS {
         return Err(ExprError::TooLong);
     }
-    let toks = tokens(src)?;
+    let toks = tokens(src, false)?;
     if toks.is_empty() {
         return Err(ExprError::Empty);
     }
-    let mut p = Parser { toks, at: 0 };
+    run(&toks, 0.0, false)
+}
+
+fn run(toks: &[Tok], x: f64, lenient: bool) -> Result<f64, ExprError> {
+    let mut p = Parser {
+        toks,
+        at: 0,
+        x,
+        lenient,
+    };
     let v = p.expr()?;
     match p.peek() {
         None => Ok(if v == 0.0 { 0.0 } else { v }),
         Some(Tok::Close) => Err(ExprError::StrayParen),
         Some(_) => Err(ExprError::Incomplete),
     }
+}
+
+/// OK16 (M15) : « f(x) = » ou « y = » devant l'expression, facultatif ; tout autre `=` est refusé.
+fn without_name(src: &str) -> Result<&str, ExprError> {
+    let Some((lhs, rhs)) = src.split_once('=') else {
+        return Ok(src);
+    };
+    let name: Vec<char> = lhs.chars().filter(|c| !c.is_whitespace()).collect();
+    let function = name.len() == 4 && name[0].is_ascii_alphabetic() && name[1..] == ['(', 'x', ')'];
+    if name == ['y'] || name == ['Y'] || function {
+        Ok(rhs)
+    } else {
+        Err(ExprError::UnknownSign('='))
+    }
+}
+
+/// OK16 (M15) : valeurs de l'expression en `x` pour chaque abscisse de `xs` ; une valeur impossible vaut NaN (coupure de
+/// la courbe) ; une faute d'écriture est une erreur, même sans abscisse.
+pub fn evaluate_at(src: &str, xs: &[f64]) -> Result<Vec<f64>, ExprError> {
+    if src.chars().count() > MAX_CHARS {
+        return Err(ExprError::TooLong);
+    }
+    let toks = tokens(without_name(src)?, true)?;
+    if toks.is_empty() {
+        return Err(ExprError::Empty);
+    }
+    run(&toks, 0.0, true)?;
+    xs.iter().map(|&x| run(&toks, x, true)).collect()
 }
 
 #[cfg(test)]
@@ -399,5 +478,76 @@ mod tests {
             let std: f64 = text.replace(',', ".").parse().unwrap();
             assert_eq!(ok(text), std, "{text}");
         }
+    }
+
+    // OK16 (M15) : lecteur à une variable `x` pour le traceur de courbes.
+    fn at(s: &str, xs: &[f64]) -> Vec<f64> {
+        evaluate_at(s, xs).unwrap_or_else(|e| panic!("{s:?} : {e:?}"))
+    }
+    fn same(a: &[f64], b: &[f64]) -> bool {
+        a.len() == b.len()
+            && a.iter()
+                .zip(b)
+                .all(|(x, y)| (x.is_nan() && y.is_nan()) || (x - y).abs() < 1e-12)
+    }
+
+    #[test]
+    fn variable_affine_and_square() {
+        assert!(same(&at("2x + 1", &[0.0, 1.0, 2.0]), &[1.0, 3.0, 5.0]));
+        assert!(same(&at("x² − 3", &[0.0, 2.0]), &[-3.0, 1.0]));
+        assert!(same(&at("x^2", &[3.0]), &[9.0]));
+        assert!(same(&at("3x²", &[2.0]), &[12.0]));
+        assert!(same(&at("-x²", &[2.0]), &[-4.0]));
+        assert!(same(&at("x³ - x", &[2.0]), &[6.0]));
+        assert!(same(&at("2(x+1)", &[1.0]), &[4.0]));
+        assert!(same(&at("x(x−1)", &[3.0]), &[6.0]));
+        assert!(same(&at("(x+1)(x-1)", &[3.0]), &[8.0]));
+        assert!(same(&at("x√x", &[4.0]), &[8.0]));
+        assert!(same(&at("0,5x", &[4.0]), &[2.0]));
+        assert!(same(&at("X + 1", &[1.0]), &[2.0]));
+    }
+
+    #[test]
+    fn variable_prefix_is_optional() {
+        assert!(same(&at("f(x) = 2x + 1", &[1.0]), &[3.0]));
+        assert!(same(&at("y = x²", &[3.0]), &[9.0]));
+        assert!(same(&at("g (x)=x", &[5.0]), &[5.0]));
+        assert!(same(&at("F(x) = x", &[5.0]), &[5.0]));
+        assert!(same(&at("Y = 2x", &[1.0]), &[2.0]));
+        assert_eq!(
+            evaluate_at("z = x", &[1.0]),
+            Err(ExprError::UnknownSign('='))
+        );
+        assert_eq!(
+            evaluate_at("x = 2", &[1.0]),
+            Err(ExprError::UnknownSign('='))
+        );
+    }
+
+    #[test]
+    fn variable_impossible_values_are_gaps() {
+        assert!(same(&at("1/x", &[-1.0, 0.0, 1.0]), &[-1.0, f64::NAN, 1.0]));
+        assert!(same(&at("√x", &[-1.0, 0.0, 4.0]), &[f64::NAN, 0.0, 2.0]));
+        assert!(same(&at("x^0,5", &[-4.0]), &[f64::NAN]));
+        assert!(same(&at("10^x", &[400.0]), &[f64::NAN]));
+    }
+
+    #[test]
+    fn variable_syntax_errors_stay_errors() {
+        assert_eq!(evaluate_at("2x +", &[1.0]), Err(ExprError::Incomplete));
+        assert_eq!(evaluate_at("(x", &[1.0]), Err(ExprError::UnclosedParen));
+        assert_eq!(evaluate_at("y", &[1.0]), Err(ExprError::UnknownSign('y')));
+        assert_eq!(evaluate_at("", &[1.0]), Err(ExprError::Empty));
+        assert_eq!(evaluate_at("1/0 + x", &[]), Ok(vec![]));
+        assert_eq!(evaluate_at("x +", &[]), Err(ExprError::Incomplete));
+    }
+
+    #[test]
+    fn calculator_is_unchanged_by_the_variable() {
+        assert_eq!(evaluate("x"), Err(ExprError::UnknownSign('x')));
+        assert_eq!(evaluate("3²"), Err(ExprError::UnknownSign('²')));
+        assert_eq!(evaluate("2x"), Err(ExprError::UnknownSign('x')));
+        assert_eq!(evaluate("f(x)=1"), Err(ExprError::UnknownSign('f')));
+        assert_eq!(evaluate("1/0"), Err(ExprError::DivByZero));
     }
 }

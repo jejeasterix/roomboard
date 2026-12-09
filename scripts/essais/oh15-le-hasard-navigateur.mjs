@@ -3,7 +3,7 @@
 // Chromium sans tête, 1 280 × 900, `deviceScaleFactor` 2 ; au doigt (CDP touch) d'abord, au clavier ensuite. Le hasard
 // n'est pas fixé : l'essai lit des bornes et des comptes. Fichiers lus par la CLI construite (`gestes.mjs`, `BIN`).
 // `--captures <dossier>` : captures 2x. Code de sortie : 0 réussi, 1 échec, 2 outil absent.
-// Usage : node scripts/essais/oh15-le-hasard-navigateur.mjs [--dist <build>] [--captures <dossier>]
+// Usage : node scripts/essais/oh15-le-hasard-navigateur.mjs [--dist <build>] [--captures <dossier>] [--seul <motif>] [--phase avant|apres]
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -16,6 +16,8 @@ const argv = process.argv.slice(2);
 const flag = (name) => { const i = argv.indexOf(name); return i < 0 ? undefined : argv[i + 1]; };
 const dist = flag("--dist");
 const captures = flag("--captures");
+// `--seul <motif>` : ne joue que les scénarios dont le nom contient le motif (ex. « S7 ipad »).
+const seul = flag("--seul");
 const pw = await loadPlaywright();
 if (!pw) { console.error("Playwright absent (cache npx)"); process.exit(2); }
 if (captures) mkdirSync(captures, { recursive: true });
@@ -74,6 +76,7 @@ async function openTileByKeys(page, id) {
   await frames(page);
 }
 async function scenario(name, run, opts = {}) {
+  if (seul !== undefined && !name.includes(seul)) return;
   const s = await newPage(browser, base, { scale: 2, ...opts });
   const logs = [];
   s.page.on("console", (m) => logs.push(m.text()));
@@ -93,7 +96,7 @@ try {
     await page.waitForSelector("[data-class-tools]");
     const tiles = await page.locator("[data-class-tool]").count();
     lire("vignettes", tiles);
-    check(tiles === 8, "S1 : huit vignettes dans « Classe » (OH14 : le temps ; OH15 : Dés, Tirage au sort en fin)");
+    check(tiles === 17, "S1 : dix-sept vignettes dans « Classe » (OH17 : Photo avant la Note ; OJ61 : Enregistrer après la Photo ; OH14 : le temps ; OH13 : Rideau, Projecteur, Loupe ; OH15 : Dés, Tirage au sort ; OI69 : Page web, Bloc de code ; OH16 : Note avant le Cadre ; OI68 : Cadre en fin)");
     await shot(page, "[data-class-tools]", "planche");
     await sharp(page, '[data-class-tool="dice"]', "dices", 0.67, true);
     await sharp(page, '[data-class-tool="name-draw"]', "shuffle");
@@ -253,6 +256,185 @@ try {
     const wasm = readdirSync(join(dist ?? DIST, "assets"), { recursive: true }).filter((f) => String(f).endsWith(".wasm")).sort();
     for (const f of wasm) lire(`wasm ${f}`, statSync(join(dist ?? DIST, "assets", String(f))).size);
   });
+  // OJ7-R2 : calculatrices et fenêtres du hasard ouvertes l'une après l'autre : aucune ne recouvre une autre, toutes entières
+  // dans la vue, chacune titrée dès que deux de la même sorte sont ouvertes. Au bureau (1 280 × 800 et 1 440 × 900) et sur
+  // iPad (820 × 1 180). `--phase avant` nomme les captures « avant-… » (build de main), sinon « apres-… ».
+  const WINS = "[data-calculator], [data-class-window]";
+  const phase = flag("--phase") ?? "apres";
+  const rectsOf = (page) => page.$$eval(WINS, (els) => els.map((e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, name: e.getAttribute("aria-label") ?? "" }; }));
+  const overlap = (a, b) => a.x < b.x + b.w - 0.5 && b.x < a.x + a.w - 0.5 && a.y < b.y + b.h - 0.5 && b.y < a.y + a.h - 0.5;
+  const shotView = async (page, name) => {
+    if (!captures) return;
+    await page.screenshot({ path: join(captures, `${phase}-${name}.png`), animations: "disabled", caret: "hide" });
+    console.log(`capture : ${join(captures, `${phase}-${name}.png`)}`);
+  };
+  async function openMaths(page, id) {
+    await tap(page, item("class-tools"));
+    await page.waitForSelector("[data-class-tools]");
+    await tap(page, '[data-class-tab="maths"]');
+    await tap(page, `[data-class-tool="${id}"]`);
+  }
+  async function noOverlap(page, where, n, names) {
+    const rs = await rectsOf(page);
+    const vw = await page.evaluate(() => window.innerWidth);
+    const vh = await page.evaluate(() => window.innerHeight);
+    lire(`fenêtres ${where} (x,y,l,h)`, rs.map((r) => [r.x, r.y, r.w, r.h].map(Math.round).join(",")).join(" | "));
+    check(rs.length === n, `${where} : ${n} fenêtres ouvertes (lu : ${rs.length})`);
+    let bad = 0;
+    for (let i = 0; i < rs.length; i++) for (let j = i + 1; j < rs.length; j++) if (overlap(rs[i], rs[j])) bad++;
+    check(bad === 0, `${where} : aucune paire de fenêtres ne se recouvre (${bad} paire(s) en recouvrement)`);
+    check(rs.every((r) => r.x >= 0 && r.y >= 0 && r.x + r.w <= vw + 0.5 && r.y + r.h <= vh + 0.5), `${where} : toutes tiennent entières dans la vue`);
+    check(rs.map((r) => r.name).join(" / ") === names.join(" / "), `${where} : titres lus « ${names.join(" / ")} » (lu : ${rs.map((r) => r.name).join(" / ")})`);
+  }
+  for (const [where, size, short] of [["bureau", { width: 1280, height: 800 }, "bureau"], ["bureau large", { width: 1440, height: 900 }, null], ["ipad", { width: 820, height: 1180 }, "ipad"]]) {
+    await scenario(`S6 ${where}`, async ({ page }) => {
+      await openMaths(page, "calculator");
+      await page.waitForSelector("[data-calculator]");
+      await openMaths(page, "calculator");
+      await page.waitForFunction(() => document.querySelectorAll("[data-calculator]").length === 2);
+      await frames(page);
+      if (short) await shotView(page, `calc-${short}`);
+      await noOverlap(page, `S6 deux calculatrices, ${where}`, 2, ["Calculatrice 1", "Calculatrice 2"]);
+      const heads = (await page.locator("[data-calculator] [data-calc-grip] span").allTextContents()).map((t) => t.trim());
+      check(heads.join(" / ") === "Calculatrice 1 / Calculatrice 2", `S6 ${where} : chaque calculatrice montre son titre (lu : ${heads.join(" / ")})`);
+      // OJ7-R3 : au bureau large, la place existe : aucune calculatrice sur le panneau d'options ni sur la rangée des couleurs.
+      // À 1 280 × 800, elle n'existe pas (sous la rangée des couleurs, la calculatrice sortirait de la case) : le repli joue.
+      if (size.width >= 1440) {
+        const zones = await page.$$eval("[data-options], [data-island-context]", (els) => els.map((e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; }).filter((r) => r.w > 0 && r.h > 0));
+        const rs = await rectsOf(page);
+        lire(`S6 zones, ${where} (x,y,l,h)`, zones.map((r) => [r.x, r.y, r.w, r.h].map(Math.round).join(",")).join(" | "));
+        check(zones.length === 2, `S6 ${where} : panneau d'options et rangée des couleurs affichés (lu : ${zones.length})`);
+        const hits = rs.flatMap((r) => zones.filter((z) => overlap(r, z)).map(() => r.name));
+        check(hits.length === 0, `S6 ${where} : aucune calculatrice sur le panneau d'options ni sur la rangée des couleurs (${hits.join(", ") || "aucune"})`);
+      }
+    }, { size });
+    await scenario(`S7 ${where}`, async ({ page }) => {
+      await openTile(page, "dice");
+      await page.waitForSelector('[data-class-window="dice"]');
+      await openTile(page, "name-draw");
+      await openTile(page, "dice");
+      await page.waitForFunction(() => document.querySelectorAll("[data-class-window]").length === 3);
+      await frames(page);
+      if (short) await shotView(page, `hasard-${short}`);
+      await noOverlap(page, `S7 Dés, Tirage au sort, Dés, ${where}`, 3, ["Dés 1", "Tirage au sort", "Dés 2"]);
+    }, { size });
+    // OJ7-R3 : la place manque (trois calculatrices et plus à 820) : décalage visible, chaque « Fermer » reste touchable.
+    if (short === "ipad") await scenario(`S9 ${where}`, async ({ page }) => {
+      for (let i = 1; i <= 3; i++) {
+        await openMaths(page, "calculator");
+        await page.waitForFunction((n) => document.querySelectorAll("[data-calculator]").length === n, i);
+      }
+      await frames(page);
+      await shotView(page, `trois-calc-${short}`);
+      const rs = await rectsOf(page);
+      lire(`S9 trois calculatrices, ${where} (x,y,l,h)`, rs.map((r) => [r.x, r.y, r.w, r.h].map(Math.round).join(",")).join(" | "));
+      check(rs.every((r) => r.w >= 280), `S9 ${where} : aucune calculatrice rétrécie`);
+      const reach = await page.$$eval("[data-calculator]", (els) => els.map((e) => {
+        const b = e.querySelector("[data-calc-close]").getBoundingClientRect();
+        const top = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
+        return { name: e.getAttribute("aria-label"), ok: top !== null && e.contains(top), w: b.width, h: b.height };
+      }));
+      lire(`S9 « Fermer » touchable, ${where}`, reach.map((r) => `${r.name} ${r.ok ? "oui" : "non"} ${Math.round(r.w)}×${Math.round(r.h)}`).join(" | "));
+      check(reach.every((r) => r.ok && r.w >= 48 && r.h >= 48), `S9 ${where} : le « Fermer » de chaque calculatrice est visible et touchable (48 px au moins)`);
+      // OJ7-R4 : la 3e ne cache pas l'afficheur de la 2e : le bout droit de chaque afficheur (les chiffres, alignés à droite) est à elle.
+      const shown = await page.$$eval("[data-calculator]", (els) => els.map((e) => {
+        const d = e.querySelector("[data-calc-display]").getBoundingClientRect();
+        const top = document.elementFromPoint(d.right - 24, d.y + d.height / 2);
+        return { name: e.getAttribute("aria-label"), ok: top !== null && e.contains(top) };
+      }));
+      lire(`S9 fin de l'afficheur visible, ${where}`, shown.map((r) => `${r.name} ${r.ok ? "oui" : "non"}`).join(" | "));
+      check(shown.every((r) => r.ok), `S9 ${where} : la fin de l'afficheur de chaque calculatrice reste visible`);
+    }, { size });
+    // OJ7-R3 : calculatrice lâchée au doigt sur le panneau d'options : elle glisse à côté ; au clavier (Maj+flèche gauche),
+    // elle ne s'y pose pas non plus.
+    // À 1 280 × 800, aucune place ne l'évite (elle sortirait de la case) : elle reste où on la lâche ; essayé au bureau large.
+    if (short === "ipad" || where === "bureau large") await scenario(`S10 ${where}`, async ({ page, cdp }) => {
+      await openMaths(page, "calculator");
+      await page.waitForSelector("[data-calculator]");
+      await frames(page);
+      const st = await page.locator(".rb-stages").boundingBox();
+      const g = await page.locator("[data-calculator] [data-calc-grip]").boundingBox();
+      const panel = await page.locator("[data-options]").boundingBox();
+      const from = [g.x + g.width / 2 - st.x, g.y + g.height / 2 - st.y];
+      await touchDrag(page, cdp, from, [panel.x + panel.width / 2 - st.x, from[1] + 40]);
+      await frames(page);
+      const zoneHits = () => page.$$eval("[data-calculator]", (els) => {
+        const zs = [...document.querySelectorAll("[data-options], [data-island-context]")].map((e) => e.getBoundingClientRect());
+        return els.flatMap((e) => { const r = e.getBoundingClientRect(); return zs.filter((z) => r.x < z.right - 0.5 && z.x < r.right - 0.5 && r.y < z.bottom - 0.5 && z.y < r.bottom - 0.5).map(() => 1); }).length;
+      });
+      await shotView(page, `lacher-${short ?? "bureau-large"}`);
+      const r = await page.locator("[data-calculator]").boundingBox();
+      lire(`S10 lâchée sur le panneau, ${where} (x,y,l,h)`, [r.x, r.y, r.width, r.height].map(Math.round).join(","));
+      check((await zoneHits()) === 0, `S10 ${where} : lâchée sur le panneau, la calculatrice glisse hors du panneau et de la rangée des couleurs`);
+      check(r.x + r.width <= st.x + st.width + 0.5 && r.y + r.height <= st.y + st.height + 0.5, `S10 ${where} : elle reste entière dans la case`);
+      await page.locator("[data-calculator] [data-calc-grip]").focus();
+      for (let i = 0; i < 3; i++) await page.keyboard.press("Shift+ArrowLeft");
+      await frames(page);
+      check((await zoneHits()) === 0, `S10 ${where} : au clavier (Maj+flèche gauche), elle ne se pose pas sur le panneau`);
+    }, { size });
+    // OJ7-R2 (relecture) : une fenêtre du temps ouverte après une calculatrice l'évite aussi.
+    await scenario(`S8 ${where}`, async ({ page }) => {
+      await openMaths(page, "calculator");
+      await page.waitForSelector("[data-calculator]");
+      await tap(page, item("class-tools"));
+      await page.waitForSelector("[data-class-tools]");
+      await tap(page, '[data-class-tab="classe"]');
+      await tap(page, '[data-class-tool="timer"]');
+      await page.waitForSelector("[data-time-window]");
+      await frames(page);
+      const rs = await page.$$eval("[data-calculator], [data-time-window]", (els) => els.map((e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; }));
+      const vw = await page.evaluate(() => window.innerWidth);
+      const vh = await page.evaluate(() => window.innerHeight);
+      lire(`S8 calculatrice puis minuteur, ${where} (x,y,l,h)`, rs.map((r) => [r.x, r.y, r.w, r.h].map(Math.round).join(",")).join(" | "));
+      check(rs.length === 2, `S8 ${where} : une calculatrice et une fenêtre du temps (lu : ${rs.length})`);
+      check(rs.length === 2 && !overlap(rs[0], rs[1]), `S8 ${where} : la fenêtre du temps ne recouvre pas la calculatrice`);
+      check(rs.every((r) => r.x >= 0 && r.y >= 0 && r.x + r.w <= vw + 0.5 && r.y + r.h <= vh + 0.5), `S8 ${where} : toutes tiennent entières dans la vue`);
+    }, { size });
+    // OJ7-R4 : la place manque (1 280 × 800, 820) : la fenêtre neuve ne couvre jamais le panneau d'options déplié ; faute de
+    // place hors de lui, il se replie, et ses deux boutons restent libres. Le panneau se rouvre d'un toucher, ou au clavier.
+    if (short) await scenario(`S11 ${where}`, async ({ page }) => {
+      const hits = () => page.evaluate(() => {
+        const o = document.querySelector("[data-options]");
+        const z = o?.getBoundingClientRect();
+        if (!z) return { folded: null, n: 0 };
+        const n = [...document.querySelectorAll("[data-calculator], [data-time-window], [data-class-window]")].filter((e) => {
+          const r = e.getBoundingClientRect();
+          return r.x < z.right - 0.5 && z.x < r.right - 0.5 && r.y < z.bottom - 0.5 && z.y < r.bottom - 0.5;
+        }).length;
+        return { folded: o.hasAttribute("data-collapsed"), n };
+      });
+      const seq = [["maths", "calculator", "[data-calculator]"], ["classe", "timer", "[data-time-window]"], ["classe", "dice", "[data-class-window]"]];
+      let folds = 0;
+      for (const [tab, id, sel] of seq) {
+        await tap(page, item("class-tools"));
+        await page.waitForSelector("[data-class-tools]");
+        await tap(page, `[data-class-tab="${tab}"]`);
+        await tap(page, `[data-class-tool="${id}"]`);
+        await page.waitForSelector(sel);
+        await frames(page);
+        const h = await hits();
+        lire(`S11 ${where} après ${id}`, `panneau ${h.folded ? "replié" : "déplié"}, fenêtres dessus ${h.n}`);
+        check(h.n === 0, `S11 ${where} : après ${id}, aucune fenêtre ne couvre le panneau d'options (${h.folded ? "replié" : "déplié"})`);
+        if (h.folded) folds++;
+      }
+      await shotView(page, `panneau-${short}`);
+      check(folds > 0, `S11 ${where} : la place manque, le panneau s'est replié`);
+      const free = await page.$$eval("[data-options] [data-island-grip], [data-options-toggle]", (els) => els.every((e) => {
+        const b = e.getBoundingClientRect();
+        const top = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
+        return top !== null && e.contains(top);
+      }));
+      check(free, `S11 ${where} : la poignée et le bouton « Options de l'outil » du panneau replié sont libres au doigt`);
+      await tap(page, "[data-options-toggle]");
+      await frames(page);
+      check((await page.locator("[data-options]:not([data-collapsed])").count()) === 1, `S11 ${where} : un toucher sur « Options de l'outil » rouvre le panneau`);
+      await tap(page, "[data-options-toggle]");
+      await page.locator("[data-options-toggle]").focus();
+      await page.keyboard.press("Enter");
+      await frames(page);
+      check((await page.locator("[data-options]:not([data-collapsed])").count()) === 1, `S11 ${where} : au clavier (focus, Entrée), le panneau se rouvre aussi`);
+    }, { size });
+  }
 } catch (e) {
   failed = true;
   console.error(e instanceof Echec ? e.message : e);

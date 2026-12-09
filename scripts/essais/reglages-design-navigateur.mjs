@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // OG39 : panneau Réglages au design des îlots (cadrage docs/plans/reglages-design-cadrage.md, § 5, S1 à S5).
 // Application construite servie en local, Chromium sans tête de Playwright, `deviceScaleFactor` 2, faux hôte
-// d'annotation (`?annotation=faux`) : les trois sections du panneau sont montrées.
+// d'annotation (`?annotation=faux`) : les quatre sections du panneau sont montrées (OI77 : « Lecture du texte »).
 // `--captures <dossier>` : capture 2x du panneau entier, prise dès l'ouverture, avant les contrôles (`--nom` : préfixe
 // du fichier, `apres` par défaut ; `avant` sert à la capture de `main`, dont les contrôles échouent ensuite).
 // Code de sortie : 0 réussi, 1 échec, 2 outil absent.
@@ -68,12 +68,17 @@ try {
 
   // S1 — sections et icônes.
   const heads = await page.$$eval(`${PANEL} .rb-set-h`, (l) => l.map((h) => h.textContent));
-  check(JSON.stringify(heads) === JSON.stringify(["Stylet et doigt", "Affichage de l'encre", "Annotation"]), `S1 : trois sections titrées (${heads.join(", ")})`);
+  // OI61 D6 : Réglages gagne la section « Barres » (« Remettre les barres à leur place »). Avant : trois sections. Après :
+  // les trois mêmes, dans le même ordre, puis « Barres » ; OI77 : « Lecture du texte » en deuxième.
+  check(JSON.stringify(heads) === JSON.stringify(["Stylet et doigt", "Lecture du texte", "Pages web", "Affichage de l'encre", "Annotation", "Barres"]), `S1 : six sections titrées (${heads.join(", ")})`);
 
   // S2 — cibles tactiles : chaque rangée fait 44 px au moins ; le panneau tient sans défilement horizontal.
   const rows = await page.$$eval(`${PANEL} button[data-reglage]`, (l) => l.map((b) => ({ k: b.dataset.reglage, h: b.getBoundingClientRect().height })));
   const low = rows.filter((r) => r.h < 44);
-  check(rows.length === 7 && low.length === 0, `S2 : ${rows.length} rangées, toutes de 44 px au moins${low.length ? ` (trop basses : ${JSON.stringify(low)})` : ""}`);
+  // OI61 D6 : la rangée « Remettre les barres à leur place » s'ajoute (7 → 8), puis OI77 « Proposer de reconnaître le texte des documents scannés » (→ 9), toujours 44 px au moins.
+  // OJ7 : l'interrupteur « proposer-texte » retiré (une seule question à l'import d'un PDF) : 9 → 8 rangées.
+  // OJ41 : le bouton « Ajouter » de la liste des sites s'ajoute (8 → 9).
+  check(rows.length === 9 && rows.some((r) => r.k === "barres-reset") && low.length === 0, `S2 : ${rows.length} rangées, toutes de 44 px au moins${low.length ? ` (trop basses : ${JSON.stringify(low)})` : ""}`);
   const overflow = await popover.evaluate((el) => el.scrollWidth - el.clientWidth);
   check(overflow <= 0, `S2 : aucun défilement horizontal du panneau (${overflow} px de trop)`);
 
@@ -84,7 +89,9 @@ try {
       return { icon: e.getAttribute("data-icon"), x: r.x, y: r.y, w: r.width, h: r.height };
     }));
   const bad = boxes.filter((b) => !Number.isInteger(b.x * 2) || !Number.isInteger(b.y * 2) || b.w !== 24 || b.h !== 24);
-  check(boxes.length === 5 && bad.length === 0, `S3 calage : ${boxes.length} icônes sur la grille de pixels${bad.length ? `, hors grille : ${JSON.stringify(bad)}` : ""}`);
+  // OI61 D6 : l'icône de la rangée « Remettre les barres à leur place » s'ajoute (5 → 6), puis OI77 le titre « Lecture du texte » et la flèche de « Langue du texte » (→ 8), calées comme les autres.
+  // OJ41 : l'icône de « Pages web » et celle de « Ajouter » s'ajoutent (8 → 10).
+  check(boxes.length === 10 && bad.length === 0, `S3 calage : ${boxes.length} icônes sur la grille de pixels${bad.length ? `, hors grille : ${JSON.stringify(bad)}` : ""}`);
   const icon = fringes(await pixelsOf(page, clipOf(await page.locator(`${PANEL} [data-section="saisie"] .rb-set-h svg`).boundingBox())), WHITE, NAVY);
   check(icon === 0, `S3 : icône de section, ${icon} frange colorée`);
   const name = fringes(await pixelsOf(page, clipOf(await page.locator(`${ROW("finger")} .rb-set-name`).boundingBox())), WHITE, NAVY);

@@ -13,14 +13,11 @@ import {
   isNeutral,
   isPlainGeometry,
   needsPixels,
-  normalizeParams,
   orientMatrix,
   paramsOf,
   pixelKey,
   pixelsOf,
   placeAfter,
-  readParams,
-  sameParams,
   sourcePixelAt,
   sourceToDisplay,
   turnShown,
@@ -146,39 +143,7 @@ describe("géométrie d'affichage (DAI1, I8-I11)", () => {
 });
 
 describe("domaine, neutres et clé des pixels (I4, I5, I19)", () => {
-  it("normalizeParams : neutres retirés, rognage entier = absent", () => {
-    expect(normalizeParams({ crop: [0, 0, 200, 100], flipX: false, quarterTurns: 0, brightness: 0, contrast: 0 }, 200, 100)).toEqual({});
-    const all: ImageParams = { crop: [1, 2, 3, 4], flipY: true, quarterTurns: 3, brightness: -100, contrast: 100, transparent: { color: "#00ff7f", tolerance: 0, soft: 100, contiguous: false } };
-    expect(normalizeParams(all, 200, 100)).toEqual(all);
-  });
-
-  it("normalizeParams : hors domaine → null", () => {
-    const bad = [
-      { crop: [150, 0, 51, 10] },
-      { crop: [0, 0, 0, 10] },
-      { crop: [0.5, 0, 10, 10] },
-      { crop: [-1, 0, 10, 10] },
-      { crop: [0, 0, 10] },
-      { quarterTurns: 4 },
-      { quarterTurns: 1.5 },
-      { brightness: 101 },
-      { contrast: -101 },
-      { brightness: Number.NaN },
-      { flipX: "oui" },
-      { transparent: { ...WHITE, color: "#FFFFFF" } },
-      { transparent: { ...WHITE, color: "white" } },
-      { transparent: { ...WHITE, tolerance: 101 } },
-      { transparent: { ...WHITE, soft: -1 } },
-    ] as unknown as ImageParams[];
-    for (const p of bad) expect(normalizeParams(p, 200, 100), JSON.stringify(p)).toBeNull();
-  });
-
-  it("readParams : un champ illisible est lu comme absent, les autres restent", () => {
-    expect(readParams({ crop: [0, 0, 0, 5], flipX: "oui", quarterTurns: 1, brightness: 500, transparent: { color: "white" } }, 200, 100)).toEqual({ quarterTurns: 1 });
-    expect(readParams({ crop: null, transparent: WHITE }, 200, 100)).toEqual({ transparent: WHITE });
-  });
-
-  it("clean, paramsOf, geometryOf, pixelsOf, isPlainGeometry, needsPixels, isNeutral, sameParams", () => {
+  it("clean, paramsOf, geometryOf, pixelsOf, isPlainGeometry, needsPixels, isNeutral", () => {
     const p: ImageParams = { crop: [1, 1, 5, 5], flipX: true, flipY: false, quarterTurns: 0, brightness: 3, contrast: 0, transparent: WHITE };
     expect(clean(p)).toEqual({ crop: [1, 1, 5, 5], flipX: true, brightness: 3, transparent: WHITE });
     expect(paramsOf(img(p))).toEqual(clean(p));
@@ -187,9 +152,6 @@ describe("domaine, neutres et clé des pixels (I4, I5, I19)", () => {
     expect([isPlainGeometry({ brightness: 3 }), isPlainGeometry({ quarterTurns: 2 })]).toEqual([true, false]);
     expect([needsPixels({ crop: [0, 0, 1, 1] }), needsPixels({ contrast: -1 }), needsPixels({ transparent: WHITE })]).toEqual([false, true, true]);
     expect([isNeutral({ flipX: false, quarterTurns: 0 }), isNeutral({ flipY: true })]).toEqual([true, false]);
-    expect(sameParams({ flipX: false, brightness: 0 }, {})).toBe(true);
-    expect(sameParams({ transparent: WHITE }, { transparent: { ...WHITE } })).toBe(true);
-    expect(sameParams({ transparent: WHITE }, { transparent: { ...WHITE, soft: 1 } })).toBe(false);
   });
 
   it("pixelKey : asset et réglages de pixels seulement", () => {
@@ -235,13 +197,33 @@ describe("pixel source sous le point (C6b, B5)", () => {
 
 describe("départ de la baguette (OG23, T10)", () => {
   const white = { color: "#ffffff", tolerance: 10, soft: 0, contiguous: true };
-  it("transparent x y : normalizeParams contrôle le départ contre w, h ; pixelKey le porte", () => {
-    expect(normalizeParams({ transparent: { ...white, x: 199, y: 99 } }, 200, 100)).toEqual({ transparent: { ...white, x: 199, y: 99 } });
-    for (const seed of [{ x: 200, y: 0 }, { x: 0, y: 100 }, { x: -1, y: 0 }, { x: 0.5, y: 0 }, { x: 3 }, { y: 3 }]) {
-      expect(normalizeParams({ transparent: { ...white, ...seed } }, 200, 100), JSON.stringify(seed)).toBeNull();
-    }
+  it("transparent x y : pixelKey porte le départ", () => {
     const img = { asset: "a", w: 200, h: 100 };
     expect(pixelKey({ ...img, transparent: { ...white, x: 1, y: 2 } })).not.toBe(pixelKey({ ...img, transparent: white }));
     expect(pixelKey({ ...img, transparent: { ...white, x: 1, y: 2 } })).not.toBe(pixelKey({ ...img, transparent: { ...white, x: 2, y: 1 } }));
+  });
+});
+
+describe("effects (OJ9)", () => {
+  const fx = { filter: "sepia", amount: 40, blur: 3 } as const;
+  const im = (p: ImageParams): ImageData => ({ asset: "ab".repeat(32), w: 200, h: 100, ...p });
+  it("clean garde effects non vide et retire le neutre", () => {
+    expect(clean({ effects: fx })).toEqual({ effects: fx });
+    expect(clean({ effects: {} })).toEqual({});
+    expect(clean({ effects: { ...fx, saturation: 0 } })).toEqual({ effects: fx });
+    expect(clean({ effects: { blur: 500 } })).toEqual({});
+    expect(clean({ effects: { outline: [1, "#ffffff"], blur: 1, filter: "bw" } })).toEqual({ effects: { filter: "bw", blur: 1, outline: [1, "#ffffff"] } });
+  });
+  it("pixelsOf garde effects ; geometryOf non", () => {
+    expect(pixelsOf({ effects: fx, crop: [0, 0, 1, 1] })).toEqual({ effects: fx });
+    expect(geometryOf({ effects: fx })).toEqual({});
+  });
+  it("needsPixels : filtre, saturation, flou seulement ; pixelKey de même", () => {
+    expect([{ filter: "bw" }, { saturation: 5 }, { blur: 2 }].map((e) => needsPixels({ effects: e as never }))).toEqual([true, true, true]);
+    expect([{ corners: 20 }, { shadow: [5, 5] }, { outline: [2, "#ffffff"] }].map((e) => needsPixels({ effects: e as never }))).toEqual([false, false, false]);
+    const k = pixelKey(im({}));
+    for (const e of [{ filter: "bw" }, { saturation: 5 }, { blur: 2 }]) expect(pixelKey(im({ effects: e as never }))).not.toBe(k);
+    expect(pixelKey(im({ effects: { filter: "bw", amount: 50 } }))).not.toBe(pixelKey(im({ effects: { filter: "bw" } })));
+    for (const e of [{ corners: 20 }, { shadow: [5, 5] }, { outline: [2, "#ffffff"] }]) expect(pixelKey(im({ effects: e as never }))).toBe(k);
   });
 });

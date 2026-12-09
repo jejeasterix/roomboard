@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { DrawTool, GestureSink, ToolChoice, ViewSink } from "./gesture";
-import { createRouter, DEFAULT_ROUTER_OPTIONS, SECOND_FINGER_MS, type RouterOptions } from "./router";
+import { createTouchLog, type TouchLog } from "./contact-log";
+import { createRouter, DEFAULT_ROUTER_OPTIONS, SECOND_FINGER_MS, type RouterOptions, type SolidPinch } from "./router";
 import type { GestureEvent, GestureKind, InputSample } from "./sampler";
 
 const s = (x: number, y: number, t: number): InputSample => ({ x, y, pressure: 0.5, tiltX: 0, tiltY: 0, t });
@@ -390,7 +391,7 @@ describe("OG12 : doigt tardif = Maj (n° 29)", () => {
 
 describe("gomme automatique à la surface de contact (OG25)", () => {
   /** `unset` : `autoEraser` absent des options (défaut d'aujourd'hui) ; sinon accesseur sur `on`. */
-  function palmSetup(o: { tool?: ToolChoice; held?: boolean; toTools?: boolean; on?: () => boolean; unset?: boolean } = {}) {
+  function palmSetup(o: { tool?: ToolChoice; held?: boolean; toTools?: boolean; on?: () => boolean; unset?: boolean; touchLog?: TouchLog } = {}) {
     const log: string[] = [];
     const rings: string[] = [];
     const gestures: GestureSink = {
@@ -420,6 +421,7 @@ describe("gomme automatique à la surface de contact (OG25)", () => {
       ring: (c) => rings.push(c === null ? "null" : `${c.x},${c.y},${c.radius}`),
       gestures,
       view,
+      ...(o.touchLog ? { touchLog: o.touchLog } : {}),
     });
     return { router, log, rings };
   }
@@ -488,14 +490,47 @@ describe("gomme automatique à la surface de contact (OG25)", () => {
     expect(rings).toEqual([]);
   });
 
-  it("OG25 S6 : sans géométrie, trois doigts serrés gardent le comportement d'aujourd'hui (déc. 11)", () => {
+  it("OJ85 (déc. 3) : le relevé note la taille, la gomme, l'annulation et la raison d'un refus", () => {
+    const touchLog = createTouchLog();
+    const a = palmSetup({ touchLog });
+    a.router.handle(touch("start", 1, 100, 100, 0, 30));
+    a.router.handle(touch("move", 1, 100, 110, 40, 140, 120));
+    a.router.handle(touch("cancel", 1, 0, 0, 60));
+    a.router.handle(touch("start", 2, 300, 100, 100, 20));
+    a.router.handle(touch("end", 2, 0, 0, 120));
+    expect(touchLog.entries()).toEqual([
+      { width: 20, height: 20, eraser: false, cancelled: false },
+      { width: 140, height: 120, eraser: true, cancelled: true },
+    ]);
+    const why = (o: Parameters<typeof palmSetup>[0], late = false) => {
+      const log = createTouchLog();
+      const b = palmSetup({ ...o, touchLog: log });
+      b.router.handle(touch("start", 1, 100, 100, 0, late ? 30 : 140));
+      if (late) b.router.handle(touch("move", 1, 100, 110, 400, 140));
+      return log.entries()[0]?.refusal;
+    };
+    expect(why({ tool: "select" })).toEqual({ why: "tool", tool: "select" });
+    expect(why({ held: true })).toEqual({ why: "tool", tool: "hand" });
+    expect(why({ on: () => false })).toEqual({ why: "off" });
+    expect(why({ toTools: false })).toEqual({ why: "retouch" });
+    expect(why({}, true)).toEqual({ why: "late" });
+    // Relecture : une paume posée avec la Sélection qui bouge après la fenêtre garde sa vraie raison.
+    const held = createTouchLog();
+    const c = palmSetup({ tool: "select", touchLog: held });
+    c.router.handle(touch("start", 1, 100, 100, 0, 140));
+    c.router.handle(touch("move", 1, 100, 140, 400, 140));
+    expect(held.entries()[0]?.refusal).toEqual({ why: "tool", tool: "select" });
+    expect(why({})).toBeUndefined();
+  });
+
+  it("OJ85 (déc. 1) : sans géométrie, trois doigts serrés gomment aussi (renverse la déc. 11 d'OG25)", () => {
     const { router, log, rings } = palmSetup();
     router.handle(touch("start", 1, 0, 0, 0));
     router.handle(touch("start", 2, 30, 0, 40));
     router.handle(touch("start", 3, 60, 0, 80));
-    expect(log).toEqual(["begin 1 pen 1", "close 1 abort"]);
-    expect(rings).toEqual([]);
-    expect(router.roleOf(3)).toBeNull();
+    expect(log).toEqual(["begin 1 pen 1", "close 1 abort", "begin -1 eraser 1", "resize -1 30"]);
+    expect(rings).toEqual(["30,0,30"]);
+    expect([router.roleOf(1), router.roleOf(2), router.roleOf(3)]).toEqual(["erase", "erase", "erase"]);
   });
 
   it("OG25 S3 : trois doigts serrés gomment ; trois doigts éloignés ou tardifs gardent le pincement (effet de bord 1)", () => {
@@ -871,5 +906,59 @@ describe("OG12 × OG25 : doigt tardif (Maj) ou membre de la paume", () => {
     expect(log.some((l) => l.includes("eraser"))).toBe(false);
     router.handle(touch("end", 2, 0, 0, 0));
     expect(mods()).toEqual(["mod true", "mod false"]);
+  });
+});
+
+describe("OH49 routeur : pincement sur le solide choisi seul (cadrage #6)", () => {
+  /** Boîte du solide choisi seul, en px d'écran : [100, 300] × [100, 300]. */
+  function solid() {
+    const log: string[] = [];
+    const gestures: GestureSink = {
+      begin: (id, t) => log.push(`begin ${id} ${t}`),
+      extend: () => {},
+      close: (id, how) => log.push(`close ${id} ${how}`),
+    };
+    const view: ViewSink = { panBy: (dx, dy) => log.push(`pan ${dx} ${dy}`), zoomAt: (_x, _y, f) => log.push(`zoom ${f}`) };
+    const pinch: SolidPinch = {
+      at: (x, y) => x >= 100 && x <= 300 && y >= 100 && y <= 300,
+      scale: (k) => log.push(`scale ${k}`),
+      end: (commit) => log.push(`end ${commit}`),
+    };
+    const router = createRouter(DEFAULT_ROUTER_OPTIONS, { currentTool: () => "select", gestures, view, solid: pinch });
+    const view$ = () => log.filter((l) => l.startsWith("zoom") || l.startsWith("pan"));
+    const solid$ = () => log.filter((l) => l.startsWith("scale") || l.startsWith("end"));
+    return { router, log, view$, solid$ };
+  }
+
+  it("OH49 deux appuis dans la boîte du solide : échelle au solide (facteur depuis la pose), zoom non appelé ; relâché : écrit", () => {
+    const { router, log, view$, solid$ } = solid();
+    router.handle(ev("start", 1, "touch", [s(150, 200, 0)]));
+    router.handle(ev("start", 2, "touch", [s(250, 200, 10)]));
+    expect(log).toContain("close 1 abort");
+    router.handle(ev("move", 2, "touch", [s(350, 200, 20)]));
+    router.handle(ev("end", 2, "touch", []));
+    router.handle(ev("end", 1, "touch", []));
+    expect(view$()).toEqual([]);
+    expect(solid$()).toEqual(["scale 2", "end true"]);
+  });
+
+  it("OH49 un appui hors de la boîte : zoom de la page, le solide ne change pas", () => {
+    const { router, view$, solid$ } = solid();
+    router.handle(ev("start", 1, "touch", [s(150, 200, 0)]));
+    router.handle(ev("start", 2, "touch", [s(450, 200, 10)]));
+    router.handle(ev("move", 2, "touch", [s(750, 200, 20)]));
+    router.handle(ev("end", 2, "touch", []));
+    router.handle(ev("end", 1, "touch", []));
+    expect(solid$()).toEqual([]);
+    expect(view$().some((l) => l.startsWith("zoom"))).toBe(true);
+  });
+
+  it("OH49 pincement du solide annulé : la taille n'est pas écrite", () => {
+    const { router, solid$ } = solid();
+    router.handle(ev("start", 1, "touch", [s(150, 200, 0)]));
+    router.handle(ev("start", 2, "touch", [s(250, 200, 10)]));
+    router.handle(ev("move", 2, "touch", [s(300, 200, 20)]));
+    router.handle(ev("cancel", 2, "touch", []));
+    expect(solid$()).toEqual(["scale 1.5", "end false"]);
   });
 });

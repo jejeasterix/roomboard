@@ -12,16 +12,16 @@ import { CliError } from "./contract";
 export const COMMAND_TYPES = [
   "AddPage", "RemovePage", "SetPageMode", "MovePage", "DuplicatePage", "Restack", "Arrange",
   "CommitStroke", "Erase", "Delete", "AddShape", "SetText", "Transform", "AddImage", "AddMedia",
-  "SetMedia", "AddModel3d", "SetModel3dView", "SetBackdrop", "FormatText", "SetGrid", "ApplyBackground", "ApplyGrid", "AddTable", "SetTableCell",
+  "SetMedia", "AddModel3d", "SetModel3dView", "SetBackdrop", "FormatText", "SetGrid", "SetZoneGrid", "ApplyBackground", "ApplyGrid", "AddTable", "SetTableCell",
   "InsertTableLine", "RemoveTableLine", "SetTableSizes", "SetTableFill", "MergeTableCells", "SplitTableCell",
   "SetTableShade", "ImportTable", "PlaceInCell", "SetTableLineSizes", "SetTableOptions", "SetCellImage", "SetTableLook", "ReorderTableLines", "Fill", "SetImageParams", "Group", "Ungroup", "SetStyle",
-  "SetLinePoints", "AddLinked", "ShapeToPolygon", "Rotate", "SetShapeLabel", "SetNameLists",
+  "SetLinePoints", "AddLinked", "ShapeToPolygon", "Rotate", "SetShapeLabel", "SetNameLists", "SetCurtain", "SetSpotlight",
 ] as const satisfies readonly Command["type"][];
 // Une commande ajoutée à `Command` sans l'être ici casse `tsc` : la CLI suit le cœur (§ 7 du cadrage).
 type Missing = Exclude<Command["type"], (typeof COMMAND_TYPES)[number]>;
 export const ALL_COMMANDS: [Missing] extends [never] ? true : Missing = true;
 
-export const CLI_OPS = ["undo", "redo", "state", "save", "import", "background", "export", "tab.new", "tab.open", "tab.select", "tab.close", "tab.list"] as const;
+export const CLI_OPS = ["undo", "redo", "state", "save", "import", "background", "export", "frame", "tab.new", "tab.open", "tab.select", "tab.close", "tab.list"] as const;
 export type CliOpName = (typeof CLI_OPS)[number];
 
 export type Op =

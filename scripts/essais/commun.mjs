@@ -1,10 +1,10 @@
 // Outils communs des scripts d'essai au navigateur (lot 4, T57). Repris à l'identique de s2-navigateur.mjs
 // (même cache npx, même PLAYWRIGHT_MODULE, mêmes types MIME) . Migrés : s2, fichiers (lot 5b, T85) et s34.
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { extname, join, normalize, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createHash } from "node:crypto";
@@ -12,6 +12,9 @@ import { deflateSync, inflateRawSync } from "node:zlib";
 
 export const ROOT = resolve(fileURLToPath(new URL("../..", import.meta.url)));
 export const DIST = join(ROOT, "apps", "web", "dist");
+/** Alerte de marge du module Wasm principal sous le plafond de 1,5 Mio de `scripts/verifier.sh` (32 Ko, décision du canal
+ *  RoomBoard du 30/11, OH13 ; voir `docs/essais/taille-wasm.md`). Les plafonds de `verifier.sh` ne dépendent pas d'elle. */
+export const MARGE_MIN_PRINCIPAL = 32768;
 const TYPES = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
@@ -25,6 +28,23 @@ const TYPES = {
 
 export class Echec extends Error {}
 
+/** Dossier des captures d'un essai (OJ11), déjà créé : `docs/...` du dépôt avec `--captures` seulement ; sinon un dossier
+ *  temporaire hors du dépôt, retiré à la sortie si l'essai réussit ou s'il est vide, gardé et nommé sinon. Les mêmes
+ *  captures sont prises dans les deux cas : un `verifier.sh --e2e` ne réécrit ainsi aucune capture commitée. */
+export function dossierCaptures(...relatif) {
+  if (process.argv.includes("--captures")) {
+    const dir = join(ROOT, ...relatif);
+    mkdirSync(dir, { recursive: true });
+    return dir;
+  }
+  const dir = mkdtempSync(join(tmpdir(), "roomboard-captures-"));
+  process.on("exit", (code) => {
+    if (code === 0 || readdirSync(dir).length === 0) rmSync(dir, { recursive: true, force: true });
+    else console.log(`captures de l'essai gardées : ${dir}`);
+  });
+  return dir;
+}
+
 export async function loadPlaywright() {
   const candidates = [];
   if (process.env.PLAYWRIGHT_MODULE) candidates.push(process.env.PLAYWRIGHT_MODULE);
@@ -33,12 +53,47 @@ export async function loadPlaywright() {
     for (const d of readdirSync(npx)) candidates.push(join(npx, d, "node_modules", "playwright", "index.mjs"));
   }
   const found = candidates.find((c) => existsSync(c));
-  return found ? import(pathToFileURL(found).href) : null;
+  if (!found) return null;
+  const pw = await import(pathToFileURL(found).href);
+  armerSelecteurFichier(pw.chromium);
+  return pw;
+}
+
+/** OJ36 : `page.waitForEvent("filechooser")` arme l'interception du sélecteur de fichier par un message dont Playwright
+ *  n'attend pas la réponse (`updateSubscription`, Playwright 1.65), alors que l'appui sur Ctrl+O part par un autre chemin
+ *  (`Input.dispatchKeyEvent`) et peut arriver avant lui sous charge. Le sélecteur natif s'ouvre alors, sans écran il s'annule
+ *  aussitôt (évènement `cancel` de la page), et l'attente finit en délai dépassé (constaté : `personnalisation-1a`,
+ *  `c3-groupes`, environ 1 passe sur 10 sous charge). Un écouteur vide posé dès la création de chaque page arme l'interception
+ *  bien avant tout appui ; les `waitForEvent` des essais reçoivent le même évènement qu'avant. Conséquence : l'interception est
+ *  toujours active, un essai ne voit plus l'évènement `cancel` natif (aucun ne le teste). Le jeu sur `browser.newPage` est
+ *  redondant en 1.65 (il passe par `newContext`), gardé pour les autres versions du cache npx. */
+function armerSelecteurFichier(chromium) {
+  const aucun = () => {};
+  const armer = (ctx) => ctx.on("page", (page) => page.on("filechooser", aucun));
+  const lancer = chromium.launch.bind(chromium);
+  chromium.launch = async (...a) => {
+    const browser = await lancer(...a);
+    const nouveauContexte = browser.newContext.bind(browser);
+    browser.newContext = async (...b) => {
+      const ctx = await nouveauContexte(...b);
+      armer(ctx);
+      return ctx;
+    };
+    const nouvellePage = browser.newPage.bind(browser);
+    browser.newPage = async (...b) => {
+      const page = await nouvellePage(...b);
+      page.on("filechooser", aucun);
+      return page;
+    };
+    return browser;
+  };
 }
 
 /** `headers` : en-têtes ajoutés à chaque réponse 200 (ex. la CSP de la coque). `dist` : dossier servi (défaut
- *  apps/web/dist ; design-l1 sert le build « avant » d'un autre worktree). */
-export function serve({ headers = {}, dist = DIST } = {}) {
+ *  apps/web/dist ; design-l1 sert le build « avant » d'un autre worktree). `headersFor(path)` (OI69, DA-5) : s'il rend un
+ *  objet, celui-ci **remplace** `headers` pour cette réponse (la page hôte du bloc reçoit `blocCsp()`, jamais la CSP de
+ *  la coque) ; `null` : `headers`. */
+export function serve({ headers = {}, dist = DIST, headersFor = null } = {}) {
   const server = createServer(async (req, res) => {
     try {
       const path = decodeURIComponent(new URL(req.url ?? "/", "http://local").pathname);
@@ -50,7 +105,9 @@ export function serve({ headers = {}, dist = DIST } = {}) {
       }
       const target = (await stat(file)).isDirectory() ? join(file, "index.html") : file;
       const body = await readFile(target);
-      res.writeHead(200, { ...headers, "content-type": TYPES[extname(target)] ?? "application/octet-stream" }).end(body);
+      const type = TYPES[extname(target)] ?? "application/octet-stream";
+      const own = headersFor?.(path);
+      res.writeHead(200, own && typeof own === "object" ? { "content-type": type, ...own } : { ...headers, "content-type": type }).end(body);
     } catch {
       res.writeHead(404).end();
     }
@@ -209,6 +266,25 @@ export async function noOverlap(page, barSelector, stageSelector = "#stage") {
   if (!a || !b) throw new Echec(`rectangle absent : ${!a ? barSelector : stageSelector}`);
   return { apart: apart(a, b), bar: a, stage: b };
 }
+/** OI61 D3 : la scène occupe toute la fenêtre et les barres flottent par-dessus ; « la barre ne recouvre pas la scène »
+ *  devient « la barre ne recouvre aucun autre îlot visible ». Rend les `data-island` des autres îlots qui chevauchent
+ *  le rectangle `rect` ({x, y, w, h}) ; `ownSelector` : l'îlot de la barre jugée, écarté. */
+export async function islandsOverlapping(page, ownSelector, rect) {
+  const debug = !!process.env.OI61_DEBUG;
+  return page.evaluate(({ ownSelector, rect, debug }) => {
+    const own = document.querySelector(ownSelector)?.closest(".rb-island");
+    const hit = [];
+    for (const el of document.querySelectorAll(".rb-island")) {
+      if (el === own) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0) continue;
+      const apartX = rect.x + rect.w <= r.x + 0.5 || r.x + r.width <= rect.x + 0.5;
+      const apartY = rect.y + rect.h <= r.y + 0.5 || r.y + r.height <= rect.y + 0.5;
+      if (!apartX && !apartY) hit.push(el.getAttribute("data-island") + (debug ? `@${Math.round(r.x)},${Math.round(r.y)},${Math.round(r.width)}x${Math.round(r.height)}` : ""));
+    }
+    return hit;
+  }, { ownSelector, rect, debug });
+}
 /** Dépôt simulé (DataTransfer construit dans la page) sur un sélecteur. */
 export async function dropFile(page, selector, name, bytes, type = "", at = [50, 50]) {
   await page.evaluate(({ selector, name, bytes, type, at }) => {
@@ -259,6 +335,15 @@ export function coqueCsp() {
   return Object.entries(csp).map(([d, v]) => `${d} ${Array.isArray(v) ? v.join(" ") : v}`).join("; ");
 }
 
+/** En-tête de la page hôte du bloc servie par le banc (OI69, DA-3) : `BLOC_CSP` lue telle quelle dans
+ *  `apps/web/src/web/bloc-csp.ts` (seule source), précédée de `sandbox allow-scripts` et de `frame-ancestors 'self'`. */
+export function blocCsp() {
+  const ts = readFileSync(join(ROOT, "apps", "web", "src", "web", "bloc-csp.ts"), "utf8");
+  const m = /BLOC_CSP =(?:\s|\/\/[^\n]*)*"([^"]+)"/.exec(ts);
+  if (!m) throw new Error("BLOC_CSP introuvable dans apps/web/src/web/bloc-csp.ts");
+  return `sandbox allow-scripts; frame-ancestors 'self'; ${m[1]}`;
+}
+
 // PNG fabriqués par les essais (C2, C6a, C5 ; I34) : RVB 8 bits, une ligne filtrée 0 par rangée ; jamais téléchargés.
 const CRC = Array.from({ length: 256 }, (_, n) => {
   let c = n;
@@ -278,17 +363,18 @@ function chunk(type, data) {
   crc.writeUInt32BE(crc32(body));
   return Buffer.concat([len, body, crc]);
 }
-/** PNG RVB 8 bits `w × h` ; `at(x, y)` rend la couleur [r, g, b] du pixel. */
-export function rgbPng(w, h, at) {
+/** PNG RVB 8 bits `w × h` ; `at(x, y)` rend la couleur [r, g, b] du pixel. `channels` 4 (OI75) : PNG RVBA, `at` rend
+ *  [r, g, b, a]. */
+export function rgbPng(w, h, at, channels = 3) {
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(w, 0);
   ihdr.writeUInt32BE(h, 4);
   ihdr[8] = 8;
-  ihdr[9] = 2;
+  ihdr[9] = channels === 4 ? 6 : 2;
   const raw = Buffer.concat(
     Array.from({ length: h }, (_, y) => {
-      const row = Buffer.alloc(1 + 3 * w);
-      for (let x = 0; x < w; x++) row.set(at(x, y), 1 + 3 * x);
+      const row = Buffer.alloc(1 + channels * w);
+      for (let x = 0; x < w; x++) row.set(at(x, y), 1 + channels * x);
       return row;
     }),
   );

@@ -1,10 +1,9 @@
-// cli-partage (D2 à D8) : module partagé par la page et la CLI. Faux cœur pour messages, avis et copie ; vrai module
+// cli-partage (D2 à D8) : module partagé par la page et la CLI. Messages, avis et copie ; vrai module
 // Wasm (chargé en Node comme desktop-page.test.ts) pour `created` (D7).
 import { describe, expect, it, vi } from "vitest";
 import type { CoreDocument, CoreFactory } from "../core/api";
 import { createAssetStore } from "../core/asset-store";
-import { fakeCore } from "../core/fake-core";
-import { createWasmCore, type WasmModule } from "../core/wasm-core";
+import { realCore, realWasm } from "../test-support/real-core";
 import type { PdfEngine, PdfFile, TileBitmap } from "../engine/render/pdf-port";
 import { APP_VERSION, UNREAD_ASSETS_MESSAGE } from "../platform/controller";
 import { isShipped } from "../core/fonts";
@@ -14,7 +13,7 @@ import { boardWarningsMessage, UBZ_NOT_ZIP_MESSAGE } from "./board-files";
 import { pdfFirstPagesMessage } from "./pdf-convert";
 import { PDF_SCAN_MESSAGE, type EditablePdfDeps } from "./pdf-editable";
 import type { BoardObject } from "../platform/board-list";
-import { editableOffered, exportBlocked, exportBoardDocument, exportFailedMessage, isWordConverted, openBoardDocument, openFailedMessage, openPdfDocument, WORD_SCAN_MESSAGE, wordFallbackMessage } from "./open-export";
+import { editableOffered, exportBlocked, exportBoardDocument, exportFailedMessage, isOfficeConverted, isWordConverted, openBoardDocument, openFailedMessage, openPdfDocument, OFFICE_SCAN_MESSAGE, officeFallbackMessage } from "./open-export";
 
 const ID = "ab".repeat(32);
 const T1 = "2026-11-24T08:00:00.000Z";
@@ -35,7 +34,7 @@ function ports(over: Partial<BoardPorts> = {}): BoardPorts {
   };
 }
 const readDeps = (p: BoardPorts) => ({
-  core: fakeCore,
+  core: realCore,
   ports: p,
   makeAssets: () => createAssetStore(async () => ID),
   decode: async (): Promise<never> => {
@@ -55,7 +54,7 @@ function fakePdf(o: { pages?: number; fail?: string } = {}): PdfEngine {
     },
   };
 }
-const pdfDeps = (pdf: PdfEngine) => ({ core: fakeCore, pdf, makeAssets: () => createAssetStore() });
+const pdfDeps = (pdf: PdfEngine) => ({ core: realCore, pdf, makeAssets: () => createAssetStore() });
 const rect = (doc: CoreDocument): void => {
   doc.apply({ type: "AddShape", page: doc.pageIds()[0]!, shape: "rect", x0: 100, y0: 100, x1: 300, y1: 200, style: { color: "#000000", width: 4 }, fill: null });
 };
@@ -64,9 +63,9 @@ function spyCore(): { core: CoreFactory; copies: CoreDocument[]; freed: CoreDocu
   const copies: CoreDocument[] = [];
   const freed: CoreDocument[] = [];
   const core: CoreFactory = {
-    ...fakeCore,
+    ...realCore,
     loadParts: (m, y) => {
-      const d = fakeCore.loadParts(m, y);
+      const d = realCore.loadParts(m, y);
       vi.spyOn(d, "pageIds"); // lu par writeBoardFile : prouve que la copie est écrite
       const free = d.free.bind(d);
       d.free = () => {
@@ -156,8 +155,10 @@ describe("openPdfDocument : document Word converti (OH69, D2, D7, D8, D14 à D17
   const backdrop = (r: { doc: CoreDocument }) => r.doc.page(r.doc.pageIds()[0]!)?.backdrop ?? null;
 
   it("OH69 (D7) : isWordConverted et editableOffered : original et nom Word ; PDF déposé ; autre Office", () => {
-    expect([isWordConverted({ name: "cours.docx", original: DOCX }), isWordConverted({ name: "COURS.ODT", original: DOCX }), isWordConverted({ name: "cours.docx" }), isWordConverted({ name: "diapos.pptx", original: DOCX })]).toEqual([true, true, false, false]);
-    expect([editableOffered({ name: "a.pdf" }), editableOffered({ name: "x.docx" }), editableOffered({ name: "cours.doc", original: DOCX }), editableOffered({ name: "diapos.pptx", original: DOCX }), editableOffered({ name: "notes.xlsx", original: DOCX })]).toEqual([true, true, true, false, false]);
+    expect([isWordConverted({ name: "cours.docx", original: DOCX }), isWordConverted({ name: "COURS.ODT", original: DOCX }), isWordConverted({ name: "cours.docx" }), isWordConverted({ name: "diapos.pptx", original: DOCX }), isWordConverted({ name: "rapport.RTF", original: DOCX })]).toEqual([true, true, false, false, false]);
+    expect([editableOffered({ name: "a.pdf" }), editableOffered({ name: "x.docx" }), editableOffered({ name: "cours.doc", original: DOCX }), editableOffered({ name: "rapport.rtf", original: DOCX }), editableOffered({ name: "diapos.pptx", original: DOCX }), editableOffered({ name: "notes.xlsx", original: DOCX })]).toEqual([true, true, true, true, true, true]);
+    // OI75 : tout fichier Office converti (original et nom Office) ; un PDF nommé .pptx sans original n'en est pas un.
+    expect([isOfficeConverted({ name: "diapos.pptx", original: DOCX }), isOfficeConverted({ name: "NOTES.XLSX", original: DOCX }), isOfficeConverted({ name: "cours.docx", original: DOCX }), isOfficeConverted({ name: "diapos.pptx" }), isOfficeConverted({ name: "a.pdf", original: DOCX })]).toEqual([true, true, true, false, false]);
   });
   // Test qui distingue (D7) : la page (T9) pose la question par `editableOffered` ; `openPdfDocument` doit suivre ce même
   // prédicat. Une condition recopiée (celle d'avant, `original === undefined`, ou une liste d'extensions à part) diverge
@@ -172,7 +173,7 @@ describe("openPdfDocument : document Word converti (OH69, D2, D7, D8, D14 à D17
       r.doc.free();
     }
     expect(extracted).toEqual(files.map((f) => editableOffered(f)));
-    expect(extracted).toEqual([true, true, false, true, true, true, false, false, false, false]);
+    expect(extracted).toEqual([true, true, false, true, true, true, true, true, true, true]); // OI75 : tout Office converti
   });
   it("OH69 (D7, D9, D17) : Word converti en « editable » : texte et image, aucun fond, onglet <racine>.roomboard, aucun original", async () => {
     const extract = pages();
@@ -182,10 +183,48 @@ describe("openPdfDocument : document Word converti (OH69, D2, D7, D8, D14 à D17
     expect(r.doc.citedAssets().some((a) => a.name === "Cours d'été 2.docx")).toBe(false);
     r.doc.free();
   });
-  it("OH69 (D2) : diapos.pptx converti en « editable » : mode page, original gardé, rien d'extrait", async () => {
+  it("OI9 : Word converti, police absente : avis en tête, dans les deux modes ; repli compris ; pptx et PDF déposé : aucun", async () => {
+    const original = new Blob([nodeFs.readFileSync(`${webRoot}/src/fixtures/IllustrativeCases.docx`) as BlobPart]);
+    const fontAvailable = (f: string): boolean => f !== "Albertus Medium";
+    const albertus = "Police Albertus Medium absente : remplacée par une police proche.";
+    for (const mode of ["page", "editable"] as const) {
+      const r = await openPdfDocument({ name: "cas.docx", blob: new Blob([PDF_HEAD]), original }, { ...deps(pages()), fontAvailable }, mode);
+      expect([r.fontNotices, r.notices]).toEqual([[albertus], []]);
+      r.doc.free();
+    }
+    const failed = vi.fn(async (_b: Uint8Array): Promise<never> => {
+      throw new Error("extraction cassée");
+    });
+    const fallback = await openPdfDocument({ name: "cas.docx", blob: new Blob([PDF_HEAD]), original }, { ...deps(failed), fontAvailable }, "editable");
+    expect([fallback.fontNotices, fallback.notices]).toEqual([[albertus], [officeFallbackMessage("cas.docx")]]);
+    fallback.doc.free();
+    for (const f of [{ name: "cas.pptx", blob: new Blob([PDF_HEAD]), original }, { name: "cas.docx", blob: new Blob([PDF_HEAD]) }]) {
+      const r = await openPdfDocument(f, { ...deps(pages()), fontAvailable }, "editable");
+      expect([r.fontNotices, r.notices]).toEqual([undefined, []]);
+      r.doc.free();
+    }
+  });
+  it("OI75 : diapos.pptx et notes.xlsx convertis en « editable » : lus en éléments modifiables, aucun fond, onglet <racine>.roomboard", async () => {
+    for (const name of ["diapos.pptx", "notes.xlsx"]) {
+      const extract = pages();
+      const r = await openPdfDocument({ name, blob: new Blob([PDF_HEAD]), original: DOCX }, deps(extract), "editable");
+      const p = r.doc.pageIds()[0]!;
+      expect([backdrop(r), r.tabName, extract.mock.calls.length, r.doc.elementIdsOfKind(p, "text").length, r.doc.elementIdsOfKind(p, "image").length], name).toEqual([null, `${name.split(".")[0]}.roomboard`, 1, 1, 1]);
+      r.doc.free();
+    }
+  });
+  it("OI75 : diapos.pptx converti en « page » : fond pdf-page, original gardé, rien d'extrait (inchangé)", async () => {
     const extract = pages();
-    const r = await openPdfDocument({ name: "diapos.pptx", blob: new Blob([PDF_HEAD]), original: DOCX }, deps(extract), "editable");
+    const r = await openPdfDocument({ name: "diapos.pptx", blob: new Blob([PDF_HEAD]), original: DOCX }, deps(extract), "page");
     expect([backdrop(r)?.kind, backdrop(r)?.original !== null, r.tabName, extract.mock.calls.length]).toEqual(["pdf-page", true, "diapos.roomboard", 0]);
+    r.doc.free();
+  });
+  it("OI75 : diapos.pptx dont la lecture modifiable échoue : repli en fond figé, original gardé, avis de repli", async () => {
+    const failed = vi.fn(async () => {
+      throw new Error("extraction cassée");
+    });
+    const r = await openPdfDocument({ name: "diapos.pptx", blob: new Blob([PDF_HEAD]), original: DOCX }, deps(failed), "editable");
+    expect([backdrop(r)?.kind, backdrop(r)?.original !== null, r.notices]).toEqual(["pdf-page", true, [officeFallbackMessage("diapos.pptx")]]);
     r.doc.free();
   });
   it("OH69 (D8) : PDF nommé x.docx sans original, « editable » : lu comme un PDF déposé, onglet x.docx.roomboard", async () => {
@@ -198,13 +237,13 @@ describe("openPdfDocument : document Word converti (OH69, D2, D7, D8, D14 à D17
       throw new Error("extraction cassée");
     });
     const r = await openPdfDocument(word(), deps(extract), "editable");
-    expect([backdrop(r)?.kind, backdrop(r)?.original !== null, r.tabName, r.notices]).toEqual(["pdf-page", true, "cours.roomboard", [wordFallbackMessage("cours.docx")]]);
-    expect(wordFallbackMessage("cours.docx")).toBe("cours.docx : le texte et les images n'ont pas pu devenir modifiables. Le document est importé tel quel.");
+    expect([backdrop(r)?.kind, backdrop(r)?.original !== null, r.tabName, r.notices]).toEqual(["pdf-page", true, "cours.roomboard", [officeFallbackMessage("cours.docx")]]);
+    expect(officeFallbackMessage("cours.docx")).toBe("cours.docx : le texte et les images n'ont pas pu devenir modifiables. Le document est importé tel quel.");
     r.doc.free();
   });
   it("OH69 (D14) : contrôle refusé (liste invalide) : même repli", async () => {
     const r = await openPdfDocument(word(), deps(pages(1, Float32Array.of(99))), "editable");
-    expect([backdrop(r)?.kind, r.notices]).toEqual(["pdf-page", [wordFallbackMessage("cours.docx")]]);
+    expect([backdrop(r)?.kind, r.notices]).toEqual(["pdf-page", [officeFallbackMessage("cours.docx")]]);
     r.doc.free();
   });
   it("OH69 (D14) : le repli de la lecture passe sous busy, comme la lecture modifiable", async () => {
@@ -256,11 +295,11 @@ describe("openPdfDocument : document Word converti (OH69, D2, D7, D8, D14 à D17
     });
     await expect(openPdfDocument({ name: "a.pdf", blob: new Blob([PDF_HEAD]) }, deps(extract), "editable")).rejects.toMatchObject({ message: "Ouverture impossible (a.pdf) : extraction cassée" });
   });
-  it("OH69 (D15) : document fait d'images : WORD_SCAN_MESSAGE à la place de PDF_SCAN_MESSAGE, fond figé, original gardé", async () => {
+  it("OH69 (D15) : document fait d'images : OFFICE_SCAN_MESSAGE à la place de PDF_SCAN_MESSAGE, fond figé, original gardé", async () => {
     const extract = vi.fn(async (_b: Uint8Array) => ({ kind: "scan" as const, total: 1 }));
     const r = await openPdfDocument(word(), deps(extract), "editable");
-    expect([backdrop(r)?.kind, backdrop(r)?.original !== null, r.tabName, r.notices]).toEqual(["pdf-page", true, "cours.roomboard", [WORD_SCAN_MESSAGE]]);
-    expect(WORD_SCAN_MESSAGE).toBe("Ce document est fait d'images : son texte ne peut pas devenir modifiable. Il est importé tel quel.");
+    expect([backdrop(r)?.kind, backdrop(r)?.original !== null, r.tabName, r.notices]).toEqual(["pdf-page", true, "cours.roomboard", [OFFICE_SCAN_MESSAGE]]);
+    expect(OFFICE_SCAN_MESSAGE).toBe("Ce document est fait d'images. Il est importé tel quel.");
     r.doc.free();
   });
   it("OH69 (D15) : PDF déposé fait d'images : PDF_SCAN_MESSAGE inchangé (OG99)", async () => {
@@ -285,7 +324,7 @@ describe("openPdfDocument : document Word converti (OH69, D2, D7, D8, D14 à D17
 
 describe("exportBlocked (cli-partage, R3, D6)", () => {
   it("image citée absente du magasin : UNREAD_ASSETS_MESSAGE ; document sans image : null", () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     expect(exportBlocked(doc, createAssetStore())).toBeNull();
     doc.apply({ type: "AddImage", page: doc.pageIds()[0]!, asset: { id: ID, name: "a.png", mime: "image/png", size: 3 }, w: 10, h: 10, matrix: [1, 0, 0, 1, 0, 0] });
     expect(exportBlocked(doc, createAssetStore())).toBe(UNREAD_ASSETS_MESSAGE);
@@ -295,7 +334,7 @@ describe("exportBlocked (cli-partage, R3, D6)", () => {
 
 describe("exportBoardDocument (cli-partage, R4, D7, D8)", () => {
   it("sans copy (CLI) : aucun saveParts sur le document d'origine", async () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     rect(doc);
     const save = vi.spyOn(doc, "saveParts");
     await exportBoardDocument(doc, createAssetStore(), "iwb", { ports: ports() });
@@ -303,7 +342,7 @@ describe("exportBoardDocument (cli-partage, R4, D7, D8)", () => {
     doc.free();
   });
   it("avec copy (page) : saveParts(copy.now(), APP_VERSION) une fois, une copie libérée ; octets et avertissements égaux à ceux sans copie", async () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     rect(doc);
     const { core, copies, freed } = spyCore();
     const save = vi.spyOn(doc, "saveParts");
@@ -329,7 +368,7 @@ describe("exportBoardDocument (cli-partage, R4, D7, D8)", () => {
         throw err;
       },
     });
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     await expect(exportBoardDocument(doc, createAssetStore(), "ubz", { ports: refusing })).rejects.toBe(err);
     const { core, copies, freed } = spyCore();
     await expect(exportBoardDocument(doc, createAssetStore(), "ubz", { ports: refusing, copy: { core, now: () => T1 } })).rejects.toBe(err);
@@ -339,34 +378,27 @@ describe("exportBoardDocument (cli-partage, R4, D7, D8)", () => {
   });
 });
 
-// Vrai cœur (D7) : chargé en Node comme desktop-page.test.ts ; exigé sous ROOMBOARD_WASM_REQUIRED=1.
-interface NodeFs { existsSync(p: string): boolean; readFileSync(p: string): Uint8Array }
+// Lecture de la fixture `.docx` : `node:fs` et la racine d'`apps/web` (vitest tourne depuis `apps/web`) ; le vrai cœur (D7)
+// vient de `test-support/real-core.ts`, un `.wasm` absent fait échouer le fichier.
+interface NodeFs { readFileSync(p: string): Uint8Array }
 const nodeFs = (await import(/* @vite-ignore */ `node:${"fs"}`)) as NodeFs;
-const proc = (globalThis as { process?: { env: Record<string, string | undefined>; cwd(): string } }).process;
-const webRoot = proc?.cwd() ?? "."; // vitest tourne depuis `apps/web`
-const wasmPath = `${webRoot}/src/wasm/roomboard_wasm_bg.wasm`;
-const present = nodeFs.existsSync(wasmPath);
-async function loadReal(): Promise<CoreFactory> {
-  const mod = (await import(/* @vite-ignore */ `file://${webRoot}/src/wasm/roomboard_wasm.js`)) as WasmModule & { initSync(o: { module: Uint8Array }): unknown };
-  mod.initSync({ module: nodeFs.readFileSync(wasmPath) });
-  return createWasmCore(mod);
-}
-const real: CoreFactory | null = present ? await loadReal() : null;
+const proc = (globalThis as { process?: { cwd(): string } }).process;
+const webRoot = proc?.cwd() ?? ".";
 
-it("cli-partage : le vrai cœur est présent quand il est exigé", () => {
-  if (proc?.env["ROOMBOARD_WASM_REQUIRED"] === "1") expect(present).toBe(true);
+it("cli-partage : le vrai module wasm est chargé", () => {
+  expect(realWasm.version()).not.toBe("");
 });
 
-describe.skipIf(real === null)("exportBoardDocument sur le vrai cœur : created (cli-partage, D7)", () => {
+describe("exportBoardDocument sur le vrai cœur : created (cli-partage, D7)", () => {
   const createdOf = (doc: CoreDocument, now: string): string => (JSON.parse(new TextDecoder().decode(doc.saveParts(now, APP_VERSION)[0])) as { created: string }).created;
   it("vrai cœur : avec copy, created du document d'origine fixé à copy.now() (comportement de la page)", async () => {
-    const doc = real!.blank();
-    await exportBoardDocument(doc, createAssetStore(), "iwb", { ports: ports(), copy: { core: real!, now: () => T1 } });
+    const doc = realCore.blank();
+    await exportBoardDocument(doc, createAssetStore(), "iwb", { ports: ports(), copy: { core: realCore, now: () => T1 } });
     expect(createdOf(doc, T2)).toBe(T1);
     doc.free();
   });
   it("vrai cœur : sans copy, created encore libre (un saveParts à T2 rend T2)", async () => {
-    const doc = real!.blank();
+    const doc = realCore.blank();
     await exportBoardDocument(doc, createAssetStore(), "iwb", { ports: ports() });
     expect(createdOf(doc, T2)).toBe(T2);
     doc.free();

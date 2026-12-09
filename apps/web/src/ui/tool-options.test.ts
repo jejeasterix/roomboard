@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ElementView } from "../core/api";
-import { admitsDragCopy, OPTION_ORDER, ALIGN_MIN_UNITS, appliesTo, backgroundPicks, DISTRIBUTE_MIN_UNITS, OPEN_BY_DEFAULT, sectionOpen, disabledIn, formValue, sectionsFor, showsPanel, strokePicks, TEXT_SIZES } from "./tool-options";
+import { admitsDragCopy, OPTION_ORDER, ALIGN_MIN_UNITS, appliesTo, backgroundPicks, DISTRIBUTE_MIN_UNITS, OPEN_BY_DEFAULT, sectionOpen, disabledIn, formValue, sectionsFor, showsPanel, strokePicks, TEXT_SIZES, ELASTIC_PICKS, TRIANGLE_CHOICES, SQUARE_LABEL } from "./tool-options";
 
 const rect = (id: string, color: string, look?: ElementView["look"]): ElementView =>
   ({ id, kind: "shape", transform: [1, 0, 0, 1, 0, 0], style: { color, width: 4 }, shape: { shape: "rect", w: 10, h: 10, fill: null }, ...(look ? { look } : {}) }) as ElementView;
@@ -14,7 +14,7 @@ describe("tool-options", () => {
     expect(sectionsFor("ellipse", [], false)).not.toContain("roundness");
   });
   it("sectionsFor pen : trait, largeur, transparence", () => {
-    expect(sectionsFor("pen", [], false)).toEqual(["strokeColor", "strokeWidth", "pressure", "ink", "opacity"]);
+    expect(sectionsFor("pen", [], false)).toEqual(["strokeColor", "strokeWidth", "pressure", "ink", "straighten", "opacity"]);
   });
   it("sectionsFor select vide : rien", () => {
     expect(sectionsFor("select", [], false)).toEqual([]);
@@ -133,7 +133,7 @@ describe("tool-options lot 2 (T15)", () => {
 
 describe("tool-options OG71 : Tracé sur grille", () => {
   it("OG71 : sectionsFor trace : les sections d'une ligne fermée, sans Angles ; le panneau s'ouvre avec le Tracé", () => {
-    expect(sectionsFor("trace" as never, [], false)).toEqual(["strokeColor", "background", "strokeWidth", "strokeStyle", "roughness", "opacity"]);
+    expect(sectionsFor("trace" as never, [], false)).toEqual(["elastic", "strokeColor", "background", "strokeWidth", "strokeStyle", "roughness", "opacity"]);
     expect(sectionsFor("trace" as never, [], false, "#ff0000")).toContain("fillStyle");
     expect(showsPanel("trace" as never, 0, false)).toBe(true);
   });
@@ -161,10 +161,10 @@ describe("tool-options OG23 (T2) : accordéon, pression, disposition", () => {
     expect(sectionOpen("strokeStyle", { strokeStyle: true })).toBe(true);
     expect(sectionOpen("background", { background: false })).toBe(false);
     expect(sectionOpen("strokeStyle", { strokeStyle: "oui" } as never)).toBe(false);
-    expect([...OPEN_BY_DEFAULT].sort()).toEqual(["background", "image", "ink", "media", "model3d", "strokeColor", "strokeWidth", "tableAlign", "tableBorder"]);
+    expect([...OPEN_BY_DEFAULT].sort()).toEqual(["background", "baseTen", "elastic", "fractions", "frameA4", "image", "ink", "media", "model3d", "money", "noteColor", "numberLine", "polygonSides", "solid", "solids", "straighten", "strokeColor", "strokeWidth", "tableAlign", "tableBorder", "timesTable", "zoneGrid"]);
   });
   it("pressure : stylo et trait seulement", () => {
-    expect(sectionsFor("pen", [], false)).toEqual(["strokeColor", "strokeWidth", "pressure", "ink", "opacity"]);
+    expect(sectionsFor("pen", [], false)).toEqual(["strokeColor", "strokeWidth", "pressure", "ink", "straighten", "opacity"]);
     expect(sectionsFor("rect", [], false)).not.toContain("pressure");
     expect(sectionsFor("select", [stroke], false)).toContain("pressure");
     expect(sectionsFor("select", [rect("a", "#000000")], false)).not.toContain("pressure");
@@ -240,5 +240,100 @@ describe("OG91 sections", () => {
     expect(rect).not.toContain("paragraphSpacing");
     expect(disabledIn("lineSpacing", true)).toBe(false);
     expect(disabledIn("paragraphSpacing", true)).toBe(false);
+  });
+});
+
+describe("OH47 tool-options : polygone et élastique", () => {
+  it("OH47 sectionsFor(\"polygon\") : Nombre de côtés en tête, puis les sections d'une ligne fermée", () => {
+    expect(sectionsFor("polygon", [], false)).toEqual(["polygonSides", "strokeColor", "background", "strokeWidth", "strokeStyle", "roughness", "opacity"]);
+    expect(sectionsFor("polygon", [], false, "#ffec99")).toEqual(["polygonSides", "strokeColor", "background", "fillStyle", "strokeWidth", "strokeStyle", "roughness", "opacity"]);
+  });
+  it("OH47 sectionsFor(\"trace\") : Élastique en tête ; élastique allumé : ni Trait, ni Largeur, ni Arrière-plan, ni Remplissage", () => {
+    expect(sectionsFor("trace", [], false)[0]).toBe("elastic");
+    const on = sectionsFor("trace", [], false, "#ffec99", 0, false, "#2f9e44");
+    for (const k of ["strokeColor", "strokeWidth", "background", "fillStyle"] as const) expect(on).not.toContain(k);
+    expect(on).toContain("elastic");
+  });
+  it("OH47 showsPanel(\"polygon\") vrai", () => {
+    expect(showsPanel("polygon", 0, false)).toBe(true);
+  });
+  it("OH47 ELASTIC_PICKS : « Sans » puis Rouge … Violet", () => {
+    expect(ELASTIC_PICKS.map((p) => p.label)).toEqual(["Sans", "Rouge", "Orange", "Jaune", "Vert", "Bleu", "Violet"]);
+    expect(ELASTIC_PICKS[0]!.color).toBeNull();
+    expect(ELASTIC_PICKS.find((p) => p.label === "Vert")!.color).toBe("#2f9e44");
+  });
+  it("OH47 TRIANGLE_CHOICES : libellés du brief", () => {
+    expect(TRIANGLE_CHOICES.map((c) => [c.value, c.label])).toEqual([
+      ["equilateral", "Triangle équilatéral"], ["isosceles", "Triangle isocèle"], ["right", "Triangle rectangle"],
+    ]);
+    expect(SQUARE_LABEL).toBe("Carré");
+  });
+  it("OH48 M11 (#7) : l'outil Table de multiplication montre sa seule section « Table », ouverte par défaut, en tête", () => {
+    expect(sectionsFor("times-table", [], false)).toEqual(["timesTable"]);
+    expect(showsPanel("times-table", 0, false)).toBe(true);
+    expect(OPTION_ORDER[0]).toBe("timesTable");
+    expect(OPEN_BY_DEFAULT.has("timesTable")).toBe(true);
+  });
+  it("OH48 M8 (#7) : l'outil Droite graduée montre sa seule section, ouverte, juste après la Table", () => {
+    expect(sectionsFor("number-line", [], false)).toEqual(["numberLine"]);
+    expect(OPTION_ORDER.indexOf("numberLine")).toBe(OPTION_ORDER.indexOf("timesTable") + 1);
+    expect(OPEN_BY_DEFAULT.has("numberLine")).toBe(true);
+  });
+      it("OH48 M10 (#7) : l'outil Blocs de base dix montre sa seule section, ouverte, après les Fractions", () => {
+        expect(sectionsFor("base-ten", [], false)).toEqual(["baseTen"]);
+        expect(OPTION_ORDER.indexOf("baseTen")).toBe(OPTION_ORDER.indexOf("fractions") + 1);
+        expect(OPEN_BY_DEFAULT.has("baseTen")).toBe(true);
+      });
+      it("OH48 M12 (#7) : l'outil Monnaie montre sa seule section, après les Blocs de base dix", () => {
+        expect(sectionsFor("money", [], false)).toEqual(["money"]);
+        expect(OPTION_ORDER.indexOf("money")).toBe(OPTION_ORDER.indexOf("baseTen") + 1);
+      });
+      it("OH48 M9 (#7) : l'outil Fractions montre sa seule section, ouverte, après la Droite graduée", () => {
+    expect(sectionsFor("fractions", [], false)).toEqual(["fractions"]);
+    expect(OPTION_ORDER.indexOf("fractions")).toBe(OPTION_ORDER.indexOf("numberLine") + 1);
+    expect(OPEN_BY_DEFAULT.has("fractions")).toBe(true);
+  });
+});
+
+describe("OI68 tool-options : Cadre A4", () => {
+  it("OI68 sectionsFor(\"frame\") : la seule section Cadre A4, ouverte au départ, et le panneau se montre", () => {
+    expect(sectionsFor("frame", [], false)).toEqual(["frameA4"]);
+    expect(sectionOpen("frameA4", {})).toBe(true);
+    expect(showsPanel("frame", 0, false)).toBe(true);
+  });
+});
+
+describe("OH49 tool-options : Solides", () => {
+  const model = { id: "m", kind: "model3d", transform: [1, 0, 0, 1, 0, 0], model3d: {} } as unknown as ElementView;
+  it("OH49 sectionsFor : l'outil Solides montre ses vignettes seules", () => {
+    expect(sectionsFor("solids", [], false)).toEqual(["solids"]);
+  });
+  it("OH49 sectionsFor : un solide choisi seul remplace Modèle 3D par Solide ; un relief importé garde Modèle 3D", () => {
+    const solid = sectionsFor("select", [model], false, null, 0, false, null, true);
+    expect(solid).toContain("solid");
+    expect(solid).not.toContain("model3d");
+    const relief = sectionsFor("select", [model], false);
+    expect(relief).toContain("model3d");
+    expect(relief).not.toContain("solid");
+  });
+  it("OH49 OPEN_BY_DEFAULT : Solides et Solide s'ouvrent d'emblée", () => {
+    expect(OPEN_BY_DEFAULT.has("solids")).toBe(true);
+    expect(OPEN_BY_DEFAULT.has("solid")).toBe(true);
+  });
+  it("OH16 note choisie : noteColor, sans Arrière-plan, Remplissage ni Trait ; la transparence reste", () => {
+    const note = { ...rect("n", "#713f12"), shape: { shape: "rect", w: 10, h: 10, fill: "#fef08a" } } as ElementView;
+    const secs = sectionsFor("select", [note], false);
+    expect(secs).toContain("noteColor");
+    expect(secs).toContain("opacity");
+    for (const k of ["background", "fillStyle", "strokeColor"] as const) expect(secs).not.toContain(k);
+    expect(appliesTo("noteColor", note)).toBe(true);
+    expect(appliesTo("noteColor", rect("r", "#000000"))).toBe(false);
+  });
+  it("OH16 rectangle ordinaire, ou note mêlée à un rectangle : panneau des rectangles, sans noteColor", () => {
+    const note = { ...rect("n", "#713f12"), shape: { shape: "rect", w: 10, h: 10, fill: "#fef08a" } } as ElementView;
+    const plain = rect("r", "#000000");
+    expect(sectionsFor("select", [plain], false)).toEqual(["strokeColor", "background", "strokeWidth", "strokeStyle", "roughness", "roundness", "opacity", "layers", "transform", "actions"]);
+    expect(sectionsFor("select", [note, plain], false)).not.toContain("noteColor");
+    expect(sectionsFor("select", [note, plain], false)).toContain("background");
   });
 });

@@ -1,0 +1,117 @@
+# Suite de RoomBoard sur une machine de GitHub (OJ15, docs/ci/github-gratuit.md, lignes 1 et 2).
+# Décision de Jérôme, 04/12/2026 : « Dorénavant, d'ailleurs, étant donné que le dépôt est public et gratuit, les actions
+# pouvant être faites gratuitement sur github seront systématiquement faites ainsi pour roomboard ».
+# Machines standard seulement (gratuites en dépôt public) ; chaque tâche est sautée si le dépôt redevient privé.
+# La preuve de fusion reste l'e2e de la VM (profil .claude/chantier.md) : ce workflow la double. OJ48 : quand sa passe prouve la tête
+# (scripts/ci-couvre-e2e.mjs), la VM ne joue plus que les essais sautés plus bas (ROOMBOARD_SANS_ESSAIS_TEMPS, ROOMBOARD_E2E_SAUTER)
+# et ne rejoue jamais un essai que cette passe a rejoué.
+# Aucun secret, lecture seule ; pull_request (jamais pull_request_target) : une PR d'un fork n'a ni secret ni droit d'écriture.
+name: ci
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  # À la main, `essais` (OJ15-R) : noms d'essais séparés par des espaces (`gh workflow run ci.yml --ref <branche>
+  # -f essais="oi82-activites-navigateur.mjs geometrie-navigateur.mjs"`) ; la tâche suite est sautée, l'e2e ne joue que
+  # ceux-là (ROOMBOARD_E2E_SEULS, scripts/verifier.sh). Vide : run complet.
+  workflow_dispatch:
+    inputs:
+      essais:
+        description: Essais e2e à jouer seuls (noms de fichiers séparés par des espaces) ; vide = run complet
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+# Un groupe par PR (refs/pull/N/merge) ou par branche poussée. Run en cours : seul celui d'une PR est annulé par un plus récent,
+# jamais celui de main. Run en attente : GitHub le remplace par le plus récent du groupe, sur main aussi.
+concurrency:
+  # `essais` dans le nom : deux runs ciblés de la même branche, sur des essais différents, ne se remplacent pas.
+  group: ci-${{ github.ref }}-${{ inputs.essais }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # Règle de charge de la VM écartée sur une machine jetable (scripts/regle-charge.sh, point 5) : ni charge, ni file, ni verrou.
+  ROOMBOARD_HORS_VM: "1"
+  CARGO_TERM_COLOR: never
+
+jobs:
+  suite:
+    name: suite (verifier.sh)
+    if: ${{ !github.event.repository.private && !inputs.essais }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # LibreOffice : la partie Office de scripts/essais/cli-essai.mjs et des tests de la CLI tourne (pas de ROOMBOARD_SANS_SOFFICE).
+      - name: LibreOffice (Writer, Calc, Impress)
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends libreoffice-writer libreoffice-calc libreoffice-impress
+          soffice --version
+
+      - uses: ./.github/actions/preparer
+        with:
+          cache: verifier
+
+      - name: bash scripts/verifier.sh
+        # OJ21 : le journal de la CI est celui de GitHub ; sortie complète, sans le mode court des ouvriers.
+        env:
+          VERIFIER_COMPLET: '1'
+        run: bash scripts/verifier.sh
+
+  e2e:
+    name: e2e (verifier.sh --e2e)
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      # c8-pot-zones, oh29-fluidite, og99-pdf-modifiable : seuils calibrés sur la VM au repos ; sautés ici, joués par l'e2e de la VM.
+      ROOMBOARD_SANS_ESSAIS_TEMPS: "1"
+      # Un essai rouge est rejoué une fois ; rouge encore, il est noté et la passe continue, puis rend 1 avec la liste
+      # (journal et résumé du run). Course perdue sur machine partagée, verte au rejeu : C3 groupes.
+      ROOMBOARD_E2E_REJOUER: "1"
+      # Essais sautés sur GitHub (joués par la VM) :
+      # - oi69-bloc-hote : 3c « départ annoncé », limite connue écrite dans l'essai (sous charge, `depart` arrive après le
+      #   départ du document) ; rouge deux fois sur deux sur GitHub, rejeu compris (runs 47342347637, 47348311063).
+      # oh13-cacher-montrer et geometrie, sautés par OJ15-R, sont rendus à GitHub par OJ7-R4 : leur toucher perdu (Chrome ne
+      # donne pas de clic à un toucher trop proche du contact précédent) a son repli dans l'app (apps/web/src/ui/touch-tap.ts).
+      ROOMBOARD_E2E_SAUTER: "oi69-bloc-hote-navigateur.mjs"
+      # Lancé à la main avec `essais` : seuls ces essais sont joués ; vide sur une PR et sur main (tous les essais).
+      ROOMBOARD_E2E_SEULS: ${{ inputs.essais }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # poppler-utils : pdftotext et pdftoppm, lus par oi82-activites et oi69-integration (OJ15-R). Ici et pas dans
+      # .github/actions/preparer : build-desktop.yml l'emploie aussi sur macOS, sans apt-get.
+      - name: LibreOffice (Writer, Calc, Impress) et poppler-utils
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends libreoffice-writer libreoffice-calc libreoffice-impress poppler-utils
+          soffice --version
+          pdftotext -v
+
+      - uses: ./.github/actions/preparer
+        with:
+          cache: verifier
+
+      # Playwright à la version de la VM (1.65.1), hors du dépôt ; scripts/essais/commun.mjs le lit par PLAYWRIGHT_MODULE.
+      - name: Playwright 1.65.1 et Chromium
+        run: |
+          npm install --prefix "$RUNNER_TEMP/pw" --no-save playwright@1.65.1
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
+          echo "PLAYWRIGHT_MODULE=$RUNNER_TEMP/pw/node_modules/playwright/index.mjs" >> "$GITHUB_ENV"
+
+      - name: bash scripts/verifier.sh --e2e
+        # OJ21 : le journal de la CI est celui de GitHub ; sortie complète, sans le mode court des ouvriers.
+        env:
+          VERIFIER_COMPLET: '1'
+        run: bash scripts/verifier.sh --e2e
