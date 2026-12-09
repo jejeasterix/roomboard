@@ -332,9 +332,9 @@ fn on_run_event<R: Runtime>(app: &AppHandle<R>, event: RunEvent) {
     }
 }
 
-/// OK75 : menu macOS explicite, en français. Le menu par défaut de Tauri reliait Undo et Redo au `undo:` natif du WebView,
-/// qui ignore le champ de formule (MathLive) : un outil d'accessibilité qui joue ⌘Z presse cet article de menu (AXPress),
-/// et rien n'était annulé. Annuler et Rétablir sont ici des articles de l'application, transmis à la page (`EDIT_EVENT`) ;
+/// OK75 : menu macOS explicite, en français (le menu par défaut de Tauri est en anglais). Undo et Redo de Tauri appellent le
+/// `undo:` natif du WebView, qui ignore le champ de formule (MathLive) et le document : choisis au menu (souris, VoiceOver),
+/// ils n'annulaient rien. Annuler et Rétablir sont ici des articles de l'application, transmis à la page (`EDIT_EVENT`) ;
 /// la page les donne au champ de formule, au champ de saisie (annuler natif) ou au document. Le reste garde les articles
 /// prédéfinis (couper, copier, coller natifs ; fermer et quitter passent par les gardes de la page).
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
