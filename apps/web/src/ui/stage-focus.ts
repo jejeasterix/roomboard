@@ -1,8 +1,9 @@
 /** OG73 (D40) : le focus clavier revient à la scène quand on choisit le Pot, ou qu'un contact y retombe depuis un bouton. */
 import { MATHS_TOOL_IDS } from "../engine/maths/kind";
 
-/** Outils dont le choix donne le focus à la scène (flèches puis Espace pour choisir une case). */
-export const FOCUS_TOOLS: ReadonlySet<string> = new Set(["fill", "point", "polygon", "frame", "grid-zone", ...MATHS_TOOL_IDS]);
+/** Outils dont le choix donne le focus à la scène (flèches puis Espace pour choisir une case ; OL27 : Entrée ouvre
+ *  l'éditeur de formule au centre de la vue, sans pointeur). */
+export const FOCUS_TOOLS: ReadonlySet<string> = new Set(["fill", "point", "polygon", "frame", "grid-zone", "formula", ...MATHS_TOOL_IDS]);
 
 /** Donne le focus à la scène, sans la faire défiler. */
 export function focusStage(stages: HTMLElement): void {

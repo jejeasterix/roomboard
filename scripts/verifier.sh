@@ -429,6 +429,9 @@ if [ "$E2E" = 1 ]; then
   # OK80 : Annuler et Rétablir du menu Édition de la coque macOS dans l'éditeur de formule, sous Chromium et WebKit.
   essai scripts/essais/formule-menu-annuler.mjs
   essai scripts/essais/formule-menu-annuler.mjs --navigateur webkit
+  # OL27 : vignette « Formule » sans pointeur (bouton simple, focus à la page, Entrée), comme l'outil de gestes sous Windows.
+  essai scripts/essais/ol27-vignette-formule-accessible.mjs
+  essai scripts/essais/ol27-vignette-formule-accessible.mjs --navigateur webkit
   essai_ok "formule"
   if [ -n "$ESSAIS_ROUGES" ]; then
     echo "verifier.sh : e2e ROUGE (ROOMBOARD_E2E_REJOUER=1), rouges après rejeu :$ESSAIS_ROUGES" >&2
