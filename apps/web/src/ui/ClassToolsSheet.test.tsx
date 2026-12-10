@@ -132,6 +132,16 @@ describe("planche « Outils de classe » : rideau, projecteur, loupe (OH13, #31)
   });
 });
 
+describe("OL27 : vignettes en boutons simples (motif Invoke sous Windows)", () => {
+  it("aucune vignette Maths n'est une bascule ; l'outil en cours porte aria-current", () => {
+    const formula = () => ({ ...view(), tool: "formula" });
+    render(() => <ClassToolsSheet view={formula} host={{ setTool: vi.fn(), runAction: vi.fn() }} anchor={() => null} close={vi.fn()} initialTab="maths" />);
+    const tiles = [...document.querySelectorAll("[data-class-tool]")];
+    expect(tiles.filter((t) => t.hasAttribute("aria-pressed") || t.hasAttribute("role"))).toEqual([]);
+    expect(tiles.filter((t) => t.getAttribute("aria-current") === "true").map((t) => t.getAttribute("data-class-tool"))).toEqual(["formula"]);
+  });
+});
+
 describe("OJ61 : vignettes cachées", () => {
   it("le moteur refuse d'enregistrer : « Enregistrer » ne s'affiche pas, les autres vignettes gardent leur ordre", () => {
     const host = { setTool: vi.fn(), runAction: vi.fn() };

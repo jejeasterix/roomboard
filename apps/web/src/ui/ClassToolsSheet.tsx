@@ -1,6 +1,9 @@
 // OH12 (O1, DA-1, cadrage #9 et #10) : planche « Outils de classe ». Lit le registre ; un outil neuf n'y change rien.
 // OH45 (DA-5, #25, #26) : rangée d'onglets « Classe » et « Maths » (rôle tablist, jamais `data-tab`, réservé aux onglets
 // de page), puis les seules vignettes de l'onglet montré ; la planche est replacée à chaque changement d'onglet.
+// OL27 : une vignette d'outil est un bouton simple (motif Invoke sous Windows) ; l'outil en cours porte `aria-current`,
+// jamais `aria-pressed` : en bascule (rôle `switch` pour l'outil de gestes, OK64), « Formule » ne s'activait pas sous
+// WebView2. Les actions qui se posent et s'ôtent (Rideau, Présenter… : OH13 #31) restent des bascules.
 import { For, createSignal, onCleanup, onMount, type Accessor, type JSX } from "solid-js";
 import type { ToolbarHost } from "../app/toolbar-host";
 import { CLASS_TABS, classToolsOf, type ClassTab } from "../class-tools";
@@ -118,12 +121,14 @@ export function ClassToolsSheet(props: ClassToolsSheetProps): JSX.Element {
         {(c, i) => {
           const st = () => itemState(c.item, props.view());
           const icon = () => iconFor(c.item, st().icon);
+          const isTool = c.item.kind === "tool";
           return (
             <button
               type="button"
               class="rb-class-tool"
               data-class-tool={c.item.id}
-              aria-pressed={st().pressed === null ? undefined : st().pressed ? "true" : "false"}
+              aria-current={isTool && st().pressed === true ? "true" : undefined}
+              aria-pressed={isTool || st().pressed === null ? undefined : st().pressed ? "true" : "false"}
               disabled={st().disabled}
               onClick={() => launch(i())}
               onKeyDown={(e) => onKey(i(), e)}

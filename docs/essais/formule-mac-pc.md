@@ -42,7 +42,7 @@ Sous Windows, construire l'installeur comme `docs/essais/coque-windows.md` § 2 
 |---|---|---|
 | 1 | Ouvrir RoomBoard (page vide) | rien ne se charge de MathLive : Safari, Réglages ▸ Safari ▸ Avancé ▸ Inspecteur web depuis le Mac, onglet Réseau : aucun `mathlive-*.js` ni `KaTeX_*.woff2` |
 | 2 | Toucher « Outils de classe », onglet « Maths » | une vignette « Formule » (icône racine), à côté de « Calculatrice » |
-| 3 | Toucher « Formule », puis toucher la page | un cadre au bord violet s'ouvre au point touché ; le clavier de maths monte en bas, avec trois onglets « Nombres », « Fractions et racines », « Symboles » ; le cadre reste visible au-dessus du clavier ; le clavier du système (lettres) ne s'ouvre pas |
+| 3 | Toucher « Formule », puis toucher la page (PC à l'outil de gestes : § 3 bis) | un cadre au bord violet s'ouvre au point touché ; le clavier de maths monte en bas, avec trois onglets « Nombres », « Fractions et racines », « Symboles » ; le cadre reste visible au-dessus du clavier ; le clavier du système (lettres) ne s'ouvre pas |
 | 4 | Couper le réseau : iPad en mode Avion (la page est déjà chargée) ; PC : Wi-Fi coupé, câble débranché ; Mac : Wi-Fi coupé | la suite marche sans réseau, aucun message d'erreur |
 | 5 | Onglet « Fractions et racines », toucher « a/b » | une fraction avec deux cases ; la case du haut est violette |
 | 6 | Onglet « Nombres », toucher 1, puis **toucher la case du bas** au doigt, toucher 2 | 1 en haut, 2 en bas |
@@ -59,6 +59,24 @@ Sous Windows, construire l'installeur comme `docs/essais/coque-windows.md` § 2 
 | 17 | Exporter en PDF | la formule est dans le PDF, nette |
 | 18 | Mac seulement (H11) : pendant l'écriture d'un **texte** (outil Texte), ⌘. | la rangée de symboles s'arme ; macOS n'annule rien et n'émet pas de bip |
 | 19 | Coque seulement (H12) : pendant l'écriture d'un texte, Ctrl+. | la rangée de symboles s'arme ; aucun choix d'emoji du système ne s'ouvre |
+
+### 3 bis. Ouvrir l'éditeur sans pointeur (PC, outil de gestes, UI Automation) — OL27
+
+OK64 : sous WebView2, la vignette « Formule » était une bascule (rôle `switch`) qui ne s'activait pas, et la page, une
+toile sans nom, ne se visait qu'au pointeur. Depuis OL27, chaque vignette est un bouton simple (motif Invoke) et choisir
+« Formule » donne le focus à la page. Suite exacte, sans aucun clic au pointeur :
+
+| # | geste (par nom et rôle) | ce qu'on regarde |
+|---|---|---|
+| a | Activer le bouton « Outils de classe » (rôle bouton, motif Invoke) | la planche « Outils de classe » s'ouvre (rôle dialogue) |
+| b | Activer l'onglet « Maths » (rôle onglet ; ou focus dessus puis Entrée) | « Maths » sélectionné |
+| c | Activer « Formule » (rôle **bouton**, pas `switch` : motif Invoke) | la planche se ferme ; l'outil Formule est choisi |
+| c' | Repli au clavier, si c échoue : focus sur l'onglet « Maths », ↓, Fin, puis Entrée | après Fin, « Formule » a le focus et se voit entière dans la planche (qui défile) ; après Entrée, comme c |
+| d | Touche Entrée (envoyée à la fenêtre, sans viser la toile) | l'éditeur de formule s'ouvre au centre de la vue, champ prêt, clavier de maths en bas : on reprend au geste 4 |
+
+Si « Formule » sort encore en `switch`, ou si Entrée n'ouvre rien : noter l'écart (rôle lu, motifs exposés, élément qui
+a le focus) ; ne pas cliquer au pointeur aux coordonnées supposées. Preuve VM : `scripts/essais/ol27-vignette-formule-accessible.mjs`
+(Chromium et WebKit, fenêtre de 640 px de haut, sans aucun clic).
 
 ## 4. Ce qu'on rapporte
 Pour chaque geste : conforme / écart (une ligne). En plus :

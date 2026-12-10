@@ -857,8 +857,8 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 /* OH12 : outils de classe et Présenter. Planche : îlot blanc rayon 12, filet de la charte, ombre modale, vignettes 120 × 120. */
 .rb-class-tools { position: fixed; top: var(--rb-pop-top, 88px); z-index: 40; display: grid; grid-template-columns: repeat(3, 120px); gap: 8px; box-sizing: content-box; padding: 16px; max-block-size: calc(100dvh - 34px); overflow-y: auto; background: var(--rf-white); border: 1px solid var(--rf-gray-300); border-radius: 12px; box-shadow: var(--rf-shadow-modal); }
 .rb-class-tool { color: var(--rf-navy-500); inline-size: 120px; block-size: 120px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; box-sizing: border-box; padding: 8px; border: 0; border-radius: 8px; background: transparent; font: inherit; cursor: pointer; touch-action: manipulation; }
-.rb-class-tool:not(:disabled, [aria-pressed="true"]):hover { background: var(--rf-gray-50); }
-.rb-class-tool[aria-pressed="true"] { background: var(--rf-violet-100); color: var(--rf-violet-700); }
+.rb-class-tool:not(:disabled, [aria-current="true"], [aria-pressed="true"]):hover { background: var(--rf-gray-50); }
+.rb-class-tool:is([aria-current="true"], [aria-pressed="true"]) { background: var(--rf-violet-100); color: var(--rf-violet-700); }
 .rb-class-tool:disabled { opacity: 0.4; cursor: default; }
 .rb-class-tool:focus-visible { outline: 2px solid var(--rf-violet-600); outline-offset: 2px; }
 .rb-class-tool-icon, .rb-class-tool-icon svg { display: block; inline-size: calc(24px * 2); block-size: calc(24px * 2); }
