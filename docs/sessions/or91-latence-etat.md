@@ -6,7 +6,7 @@ Objectif : Écrire, zoomer, glisser et gommer reste aussi rapide sur une page pl
 Avancement : 7/7 tâches terminées
 Étage : 4 — depuis 2026-12-23 20:33
 Questions à Jérôme : —
-Worktree : /home/adminjd/projets/roomboard-wt/or91-latence-2   Branche : feat/or91-latence-2   Base : origin/main @ a822b372
+Worktree : /home/adminjd/projets/roomboard-wt/or91-latence-2   Branche : feat/or91-latence-2   Base : origin/main @ ee106cc7
 Cadrage : docs/plans/or91-latence-cadrage.md   Plan(s) : docs/plans/or91-latence-PLAN.md
 
 ## Compteurs
