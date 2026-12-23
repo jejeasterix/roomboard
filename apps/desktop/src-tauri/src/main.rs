@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use roomboard_shell::office::{self, Converter, Search, CONVERT_TIMEOUT};
 use roomboard_shell::originals::{self, Originals};
+use roomboard_shell::save;
 use roomboard_shell::{
     check_linked_media, launch_paths, read_granted, sha256_granted, size_granted, GrantedPaths,
     ReadError, ASSOCIATED_EXTENSIONS,
@@ -30,6 +31,8 @@ const EXIT_REQUEST_EVENT: &str = "roomboard://annotation-exit-request";
 const ORIGINAL_CHANGED_EVENT: &str = "roomboard://original-changed";
 /// C16 (O20) : nom de l'original, encodé en pourcentage par la page.
 const NAME_HEADER: &str = "x-roomboard-name";
+/// OS4 (H3) : chemin du document à enregistrer, encodé en pourcentage par la page.
+const PATH_HEADER: &str = "x-roomboard-path";
 /// C16 (O23) : copies d'originaux gardées 7 jours.
 const ORIGINALS_KEEP: Duration = Duration::from_secs(7 * 24 * 3600);
 #[cfg(target_os = "macos")]
@@ -73,6 +76,23 @@ async fn read_granted_file(
 #[tauri::command]
 async fn granted_file_size(granted: State<'_, GrantedPaths>, path: String) -> Result<u64, String> {
     size_granted(&granted, &PathBuf::from(path)).map_err(|e| e.to_string())
+}
+
+/// OS4 (H3) : document en corps brut, chemin dans l'en-tête `x-roomboard-path` ; écrit par `roomboard_shell::save`
+/// (temporaire puis renommage), seulement si la cible réelle est dans la portée donnée par la boîte de fichiers.
+#[tauri::command]
+async fn save_document(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result<(), String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("corps brut attendu".into());
+    };
+    let path = request
+        .headers()
+        .get(PATH_HEADER)
+        .and_then(|v| v.to_str().ok())
+        .and_then(originals::decode_name)
+        .ok_or_else(|| "chemin absent".to_string())?;
+    save::save_document(&PathBuf::from(path), bytes, |p| app.fs_scope().is_allowed(p))
+        .map_err(|e| e.to_string())
 }
 
 /// Lie une vidéo : empreinte SHA-256 par morceaux (M27), puis accord du seul fichier au protocole d'assets (M28).
@@ -650,6 +670,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             read_granted_file,
             granted_file_size,
+            save_document,
             link_media,
             relink_media,
             launch_files,

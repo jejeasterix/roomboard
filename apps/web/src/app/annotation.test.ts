@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createFakeAnnotationWindows, type FakeAnnotationOptions } from "../platform/annotation-fake";
-import { addedToPageMessage, captureFailedMessage, INK_LOST_MESSAGE, sentToBoardMessage, type AnnotationCommand, type CapturedImage, type CaptureOutcome, type SendRequest, type SendResult } from "../platform/annotation-port";
+import { addedToPageMessage, captureFailedMessage, INK_BACK_MESSAGE, INK_LOST_MESSAGE, INK_PENDING_MESSAGE, sentToBoardMessage, type AnnotationCommand, type CapturedImage, type CaptureOutcome, type Returned, type SendRequest, type SendResult } from "../platform/annotation-port";
 import type { DroppedFile } from "../platform/files";
 import type { ImportReport } from "../platform/import";
 import { ANNOTATION_REMOTE_ACTIONS, type StartMode } from "../toolbar";
@@ -35,7 +35,7 @@ function setup(
   const windows = createFakeAnnotationWindows(o);
   const log: string[] = [];
   let active = "t1";
-  const deps: AnnotationDeps<string> = {
+  const deps: { -readonly [K in keyof AnnotationDeps<string>]: AnnotationDeps<string>[K] } = {
     windows,
     annotationTab: vi.fn(async () => (o.tab === undefined ? "ANN" : o.tab)),
     encodeTab: vi.fn(async () => new Uint8Array([5, 6, 7])),
@@ -753,5 +753,73 @@ describe("contrôleur d'annotation (design-l4 : bascule, cadre, avis)", () => {
     await ctl.enter();
     await ctl.send("origin");
     expect(pages).toEqual([]);
+  });
+});
+
+describe("réponse d'annotation en retard (OS4, W2-5, R8-7)", () => {
+  /** Séance quittée sans réponse sous 5 s ; `answer` envoie la réponse tardive. */
+  async function lateExit() {
+    vi.useFakeTimers();
+    const s = setup();
+    let version = 3;
+    const recovered: number[] = [];
+    s.deps.annotationVersion = () => version;
+    s.deps.openRecovered = async (b) => { recovered.push(b.length); return true; };
+    let answer!: (r: Returned | null) => void;
+    s.windows.collect = () => new Promise((r) => { answer = r; });
+    await s.ctl.enter();
+    const done = s.ctl.exit();
+    await vi.advanceTimersByTimeAsync(5000);
+    await done;
+    expect(s.deps.say).toHaveBeenCalledWith(INK_LOST_MESSAGE);
+    return { ...s, recovered, edit: () => { version += 1; }, answer: async (r: Returned | null) => { answer(r); await vi.advanceTimersByTimeAsync(0); } };
+  }
+  const ink: Returned = { bytes: new Uint8Array([1, 2, 3, 4]), changed: true };
+  const entries = (l: readonly string[]): number => l.filter((x) => x.startsWith("enter")).length;
+
+  it("l'encre arrivée après le délai revient dans l'onglet d'annotation", async () => {
+    const s = await lateExit();
+    await s.answer(ink);
+    expect(s.deps.replaceAnnotation).toHaveBeenCalledWith(ink.bytes);
+    expect(s.deps.say).toHaveBeenLastCalledWith(INK_BACK_MESSAGE, "info");
+  });
+  it("onglet modifié entre-temps : l'encre s'ouvre à part, rien n'est écrasé", async () => {
+    const s = await lateExit();
+    s.edit();
+    await s.answer(ink);
+    expect(s.deps.replaceAnnotation).not.toHaveBeenCalled();
+    expect(s.recovered).toEqual([4]);
+  });
+  it("nouvelle entrée : attend la réponse, la range, puis entre avec le bon document", async () => {
+    const s = await lateExit();
+    const again = s.ctl.enter();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(entries(s.windows.log)).toBe(1);
+    await s.answer(ink);
+    await again;
+    expect(entries(s.windows.log)).toBe(2);
+    expect(s.log.filter((l) => l.startsWith("replace"))).toEqual(["replace 4"]);
+  });
+  it("toujours sans réponse : une entrée refusée avec un avis, la suivante passe", async () => {
+    const s = await lateExit();
+    const again = s.ctl.enter();
+    await vi.advanceTimersByTimeAsync(5000);
+    await again;
+    expect([entries(s.windows.log), s.ctl.state().active]).toEqual([1, false]);
+    expect(s.deps.say).toHaveBeenLastCalledWith(INK_PENDING_MESSAGE);
+    const third = s.ctl.enter();
+    await vi.advanceTimersByTimeAsync(5000);
+    await third;
+    expect(entries(s.windows.log)).toBe(2);
+  });
+  it("réponse sans changement ou illisible : rien de remplacé, aucun avis de plus", async () => {
+    for (const r of [{ ...ink, changed: false }, null]) {
+      const s = await lateExit();
+      const said = vi.mocked(s.deps.say).mock.calls.length;
+      await s.answer(r);
+      expect(s.deps.replaceAnnotation).not.toHaveBeenCalled();
+      expect(vi.mocked(s.deps.say).mock.calls.length).toBe(said);
+      vi.useRealTimers();
+    }
   });
 });

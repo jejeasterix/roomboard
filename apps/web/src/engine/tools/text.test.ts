@@ -862,3 +862,67 @@ describe("outil Texte — texte d'une ligne qui s'élargit (OH73)", () => {
     expect(tool.editing()?.grow).toBeUndefined();
   });
 });
+
+describe("outil Texte — saisie écrite sans être fermée (OS4, H2)", () => {
+  const texts = (s: ReturnType<typeof setup>) => s.doc.elementIds(s.page).map((id) => s.doc.element(id)).flatMap((e) => (e?.kind === "text" ? [e] : []));
+  it("boîte neuve : écrite, zone toujours ouverte ; la suite de la frappe va dans le même texte", () => {
+    const s = setup();
+    s.click(100, 100);
+    s.host.text = "bonjour";
+    expect(s.tool.checkpoint()).toBe(false);
+    expect(texts(s).map((e) => e.text.content)).toEqual(["bonjour"]);
+    expect([s.host.closed, s.host.opened.length]).toEqual([0, 1]);
+    const id = texts(s)[0]!.id;
+    expect(s.tool.editing()?.id).toBe(id);
+    expect([...s.tool.live().hidden]).toEqual([id]); // masqué sous la zone, comme un texte rouvert
+    s.host.text = "bonjour à tous";
+    s.tool.requestCommit();
+    expect(texts(s).map((e) => [e.id, e.text.content])).toEqual([[id, "bonjour à tous"]]);
+    expect(s.host.closed).toBe(1);
+  });
+  it("rien de neuf depuis la dernière écriture : aucune commande, ni au second appel ni à la validation", () => {
+    const s = setup();
+    s.click(100, 100);
+    expect(s.tool.checkpoint()).toBe(false); // boîte vide
+    s.host.text = "a";
+    s.tool.checkpoint();
+    s.tool.checkpoint();
+    s.tool.requestCommit();
+    expect(s.runs.map((c) => c.type)).toEqual(["SetText"]);
+  });
+  it("composition IME en cours : rien d'écrit, retenue signalée", () => {
+    const s = setup();
+    s.click(100, 100);
+    s.tool.compositionStart();
+    s.host.text = "に";
+    expect(s.tool.checkpoint()).toBe(true);
+    expect(s.runs).toEqual([]);
+    s.tool.compositionEnd();
+    expect(s.tool.checkpoint()).toBe(false);
+    expect(texts(s)).toHaveLength(1);
+  });
+  it("police d'une boîte neuve : gardée sur les segments écrits après la première écriture", () => {
+    const s = setup(narrow, 1, undefined, undefined, () => ({ color: "#000000", size: 36, font: "serif" }));
+    s.click(100, 100);
+    s.host.text = "a";
+    s.tool.checkpoint();
+    s.host.text = "ab";
+    s.tool.requestCommit();
+    expect(texts(s)[0]!.text.spans.every((x) => x.attrs.font === "serif")).toBe(true);
+  });
+  it("texte d'une forme : le libellé est écrit, la séance reste ouverte", () => {
+    const s = setup();
+    const id = s.doc.apply({ type: "AddShape", page: s.page, shape: "rect", x0: 0, y0: 0, x1: 400, y1: 300, style: { color: "#000000", width: 4 }, fill: null }).ids[0]!;
+    expect(s.tool.openLabel(id)).toBe(true);
+    s.host.text = "aire";
+    s.tool.checkpoint();
+    const el = s.doc.element(id);
+    expect(el?.kind === "shape" ? el.shape.label : null).toBe("aire");
+    expect([s.host.closed, s.tool.editing()?.shape]).toEqual([0, id]);
+  });
+  it("sans saisie ouverte : sans effet", () => {
+    const s = setup();
+    expect(s.tool.checkpoint()).toBe(false);
+    expect(s.runs).toEqual([]);
+  });
+});

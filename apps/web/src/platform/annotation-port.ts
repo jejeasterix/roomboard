@@ -40,6 +40,10 @@ export const READY_TIMEOUT_MS = 10000;
 /** P9 : sondage du curseur en mode souris. */
 export const CURSOR_POLL_MS = 30;
 export const INK_LOST_MESSAGE = "encre de l'annotation non récupérée";
+/** OS4 (W2-5) : la réponse est arrivée après le délai, l'encre est dans l'onglet d'annotation (ou dans un nouvel onglet). */
+export const INK_BACK_MESSAGE = "encre de l'annotation récupérée";
+/** OS4 (W2-5) : entrée refusée une fois : la réponse de la séance d'avant n'est toujours pas arrivée. */
+export const INK_PENDING_MESSAGE = "L'encre de l'annotation précédente n'est pas encore arrivée. Réessayez dans un instant ; un nouvel essai sans réponse l'abandonnera.";
 /** P17 : objet déposé sur la zone, inséré sur la page montrée de l'onglet d'origine. */
 export const addedToPageMessage = (n: number): string => `ajouté à la page ${n}`;
 

@@ -4,6 +4,7 @@
  * au relâché (D38) ; toute erreur du cœur (dernière page, points invalides…) est attrapée et rendue dans l'état.
  * Lot 3b (D17) : outil main, barre d'espace tenue (lue par le routeur), caméra par page ; historique des images borné.
  */
+import { isCorePanic } from "../core/panic";
 import type { WebIndex } from "../web/web-index";
 import { createImageEdit, type ImageEdit, type ImageEditSession } from "./tools/image-edit";
 import { createFadingInk } from "./fading-ink";
@@ -609,6 +610,9 @@ export interface Engine {
   textStyle(): TextStyle;
   /** Bouton de la rangée Format (C7b, DAR4) : relayé à l'outil actif (Texte ou Tableau) ; autre outil : sans effet. */
   textFormat(a: FormatAction): void;
+  /** OS4 (H2) : écrit la saisie ouverte (texte, forme, case) dans le document sans la fermer ; vrai si une composition IME
+   *  la retient (rien n'est écrit : le document compte alors comme modifié). */
+  checkpoint(): boolean;
   /** Chaque changement de caméra (pan, zoom, page montrée, ajustement) ; rend le désabonnement. */
   onCamera(cb: (c: Camera) => void): () => void;
   /** OH13 F1 : chaque `redraw()` (arrivée d'une tuile PDF ou d'une image) ; la loupe s'y repeint. Rend le désabonnement. */
@@ -738,6 +742,7 @@ function inertTable(): TableTool {
     compositionStart() {},
     compositionEnd() {},
     requestCommit() {},
+    checkpoint: () => false,
     format() {},
     formatState: () => null,
     formatChanged() {},
@@ -753,6 +758,7 @@ function inertText(): TextTool {
     compositionEnd() {},
     openLabel: () => false,
     requestCommit() {},
+    checkpoint: () => false,
     format() {},
     formatState: () => null,
     formatChanged() {},
@@ -1510,6 +1516,8 @@ export function createEngine(deps: EngineDeps): Engine {
     try {
       change = follow(write());
     } catch (e) {
+      // OS4 (R7-1) : panique du cœur : le relire lèverait encore ; le filet de la page (`crash-notice.ts`) prévient.
+      if (isCorePanic(e)) throw e;
       trackSteps(v0);
       // Un lot refusé au milieu garde ses écritures déjà faites : la scène est rafraîchie comme après une écriture réussie.
       if (doc.version() !== v0) {
@@ -3488,6 +3496,7 @@ export function createEngine(deps: EngineDeps): Engine {
       if (tool === "text") textTool.format(a);
       else if (tool === "table") tableTool.format(a);
     },
+    checkpoint: () => textTool.checkpoint() || tableTool.checkpoint(),
     onCamera(cb) {
       cameraListeners.add(cb);
       return () => {

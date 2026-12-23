@@ -23,7 +23,7 @@ import {
   createTauriShell,
   type CloseEventLike,
   type TauriDialog,
-  type TauriFs,
+  type TauriDocumentFs,
   type TauriWindow,
 } from "./host-tauri";
 import { OfficeConvertError } from "./office-import";
@@ -62,14 +62,22 @@ function fakes(o: { openPath?: string | null; savePath?: string | null; pickPath
       calls.message.push([m, opt.kind]);
     },
   };
-  const fs: TauriFs = {
+  const fs: TauriDocumentFs = {
     async readFile(p) {
       calls.reads.push(p);
       const b = disk.get(p);
       if (!b) throw new Error(`absent : ${p}`);
       return b.slice();
     },
+    // Comme plugin-fs : le fichier est vidé avant l'écriture, donc détruit si elle échoue.
     async writeFile(p, d) {
+      disk.set(p, new Uint8Array(0));
+      if (o.failWrite) throw new Error("disque plein");
+      calls.writes.push(p);
+      disk.set(p, d.slice());
+    },
+    // Comme la commande `save_document` : l'ancien fichier reste entier si l'écriture échoue.
+    async saveDocument(p, d) {
       if (o.failWrite) throw new Error("forbidden path: /home/j/x.roomboard");
       calls.writes.push(p);
       disk.set(p, d.slice());
@@ -293,7 +301,7 @@ describe("hôte Tauri (plugin-dialog, plugin-fs)", () => {
     const f = fakes();
     const order: string[] = [];
     const dialog = { ...f.dialog, save: async (o: { defaultPath: string; filters: readonly unknown[] }) => (order.push("boîte"), `/home/j/${o.defaultPath}`) };
-    const fs = { ...f.fs, writeFile: async (p: string, d: Uint8Array) => (order.push("écriture"), f.fs.writeFile(p, d)) };
+    const fs = { ...f.fs, saveDocument: async (p: string, d: Uint8Array) => (order.push("écriture"), f.fs.saveDocument(p, d)) };
     await createTauriHost(dialog as typeof f.dialog, fs).save(async () => (order.push("encode"), bytes), ask);
     expect(order).toEqual(["boîte", "encode", "écriture"]);
   });
@@ -561,5 +569,38 @@ describe("coque : Office (C16)", () => {
     expect(warn).toHaveBeenCalledTimes(1);
     expect(() => stop2()).not.toThrow();
     warn.mockRestore();
+  });
+});
+
+describe("enregistrer et fermer sans perte (OS4, H3, H4)", () => {
+  const target: SaveTarget = { kind: "tauri", name: "a.roomboard", path: "/d/a.roomboard" };
+  it("H3 : une écriture en échec ne touche jamais le fichier d'origine", async () => {
+    const f = fakes({ failWrite: true });
+    f.disk.set("/d/a.roomboard", new Uint8Array([1, 2, 3]));
+    await expect(createTauriHost(f.dialog, f.fs).save(async () => bytes, target)).rejects.toThrow();
+    expect([...f.disk.get("/d/a.roomboard")!]).toEqual([1, 2, 3]);
+  });
+  it("H4 : la fermeture attend l'écriture en cours, puis relit « modifié » ; une seconde fermeture est ignorée", async () => {
+    const f = fakes({ answer: false });
+    let end!: () => void;
+    let pending: Promise<void> | null = new Promise<void>((r) => { end = r; });
+    let dirty = true;
+    createTauriShell(f.dialog, f.win).guardClose(() => dirty, "Abandonner ?", undefined, () => pending);
+    await f.tick();
+    const first = f.close();
+    expect(await f.close()).toBe(true);
+    expect(f.calls.ask).toEqual([]);
+    dirty = false;
+    pending = null;
+    end();
+    expect(await first).toBe(false); // enregistré : la fenêtre se ferme sans question
+    expect(f.calls.ask).toEqual([]);
+  });
+  it("H4 : écriture en échec : la question est posée après l'attente", async () => {
+    const f = fakes({ answer: false });
+    createTauriShell(f.dialog, f.win).guardClose(() => true, "Abandonner ?", undefined, () => Promise.resolve());
+    await f.tick();
+    expect(await f.close()).toBe(true);
+    expect(f.calls.ask).toEqual([["Abandonner ?", "warning"]]);
   });
 });

@@ -1568,3 +1568,28 @@ describe("OH48 M11 clavier de l'outil Tableau (#15, DA-4)", () => {
     expect(s2.tool.key!(k("ArrowDown", { shiftKey: true }))).toBe(false);
   });
 });
+
+describe("outil Tableau — case écrite sans être fermée (OS4, H2)", () => {
+  it("la case est écrite, la saisie reste ouverte ; la validation n'écrit que la suite", () => {
+    const s = lastCellXY();
+    const text = (): string => Object.values(JSON.parse(JSON.stringify(s.table(s.id)))).length > 0 ? JSON.stringify(s.table(s.id)) : "";
+    const n = s.runs.length;
+    const closed = s.host.closed;
+    expect(s.tool.checkpoint()).toBe(false);
+    expect(text()).toContain("xy");
+    expect(s.host.closed).toBe(closed);
+    s.tool.checkpoint();
+    expect(s.runs.length).toBe(n + 1);
+    s.type("xyz");
+    s.tool.requestCommit();
+    expect(text()).toContain("xyz");
+    expect([s.runs.length, s.host.closed]).toEqual([n + 2, closed + 1]);
+  });
+  it("composition en cours : rien d'écrit, retenue signalée", () => {
+    const s = lastCellXY();
+    const n = s.runs.length;
+    s.tool.compositionStart();
+    expect(s.tool.checkpoint()).toBe(true);
+    expect(s.runs.length).toBe(n);
+  });
+});

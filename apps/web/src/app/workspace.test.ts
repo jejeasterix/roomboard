@@ -87,13 +87,16 @@ let answer: boolean;
 let guard: () => boolean;
 let guardStops: number;
 let divert: (() => boolean) | null;
+let writing: () => Promise<void> | null;
+/** OS4 (H2) : ce que fait `engine.checkpoint` du faux moteur ; vrai : composition en cours. */
+let checkpoint: (doc: CoreDocument) => boolean;
 let dropHandler: DropHandler | null;
 let dropStops: number;
 let opening: OpenedFile | null;
 let shell: {
   confirm: ReturnType<typeof vi.fn<(m: string) => Promise<boolean>>>;
   notify: ReturnType<typeof vi.fn<(m: string, kind?: NoticeKind) => Promise<void>>>;
-  guardClose: ReturnType<typeof vi.fn<(isDirty: () => boolean, message: string, divert?: () => boolean) => () => void>>;
+  guardClose: ReturnType<typeof vi.fn<(isDirty: () => boolean, message: string, divert?: () => boolean, writing?: () => Promise<void> | null) => () => void>>;
   setTitle: ReturnType<typeof vi.fn<(t: string) => void>>;
 };
 let host: FileHost & { save: ReturnType<typeof vi.fn<(e: (t: SaveTarget) => Promise<Uint8Array>, t: SaveTarget) => Promise<SaveTarget | null>>> };
@@ -107,6 +110,8 @@ beforeEach(() => {
   guard = () => false;
   guardStops = 0;
   divert = null;
+  writing = () => null;
+  checkpoint = () => false;
   dropHandler = null;
   dropStops = 0;
   opening = null;
@@ -126,8 +131,9 @@ beforeEach(() => {
   shell = {
     confirm: vi.fn(async (_m: string) => answer),
     notify: vi.fn(async (_m: string, _kind?: NoticeKind) => undefined),
-    guardClose: vi.fn((isDirty: () => boolean, _message: string, d?: () => boolean) => {
+    guardClose: vi.fn((isDirty: () => boolean, _message: string, d?: () => boolean, w?: () => Promise<void> | null) => {
       guard = isDirty;
+      writing = w ?? (() => null);
       divert = d ?? null;
       return () => {
         guardStops += 1;
@@ -162,6 +168,7 @@ function fakeSession(doc: CoreDocument): FakeBoard {
       ungroup: vi.fn(() => true),
       duplicateSelection: vi.fn(() => true),
       deleteSelection: vi.fn(() => true),
+      checkpoint: () => checkpoint(doc),
       camera: () => ({ zoom: 1, tx: 0, ty: 0 }),
       run: (cmd: Command) => {
         const c = doc.apply(cmd);
@@ -584,7 +591,7 @@ describe("espace de travail : fermeture et garde (CL5b-5, CL5b-6)", () => {
     drawOn(ws.active());
     expect(guard()).toBe(true);
     expect(shell.guardClose).toHaveBeenCalledTimes(1);
-    expect(shell.guardClose).toHaveBeenCalledWith(expect.any(Function), DISCARD_MESSAGE, expect.any(Function));
+    expect(shell.guardClose).toHaveBeenCalledWith(expect.any(Function), DISCARD_MESSAGE, expect.any(Function), expect.any(Function));
     expect(await ws.active().files.run("save")).toBe(true);
     expect(guard()).toBe(false);
     drawOn(first); // onglet caché modifié : la fenêtre reste gardée
@@ -3320,5 +3327,66 @@ describe("espace de travail : polices livrées (OH1, D13 à D16)", () => {
     expect(order).toHaveLength(1);
     ws.dispose();
     expect(f.listeners()).toBe(0);
+  });
+});
+
+describe("ne rien perdre à l'enregistrement et à la fermeture (OS4)", () => {
+  /** Une saisie ouverte : écrite une fois par `checkpoint`. */
+  const typing = (): void => {
+    let open = true;
+    checkpoint = (doc) => {
+      if (open) doc.apply({ type: "SetText", page: doc.pageIds()[0]!, id: null, x: 0, y: 0, content: "bonjour", color: "#000000", size: 36, boxWidth: 600, boxHeight: 45 });
+      open = false;
+      return false;
+    };
+  };
+  it("H2 : Ctrl+S pendant une saisie : le texte est dans le fichier", async () => {
+    const ws = await setupWorkspace();
+    typing();
+    expect(await ws.active().files.run("save")).toBe(true);
+    expect(strokes(ws.active())).toBe(1);
+    expect(ws.active().files.isDirty()).toBe(false);
+    const back = realCore.load(saved[0]!); // sans image : fichier du cœur, relu tel quel
+    expect(back.elementIds(back.pageIds()[0]!)).toHaveLength(1);
+  });
+  it("H2 : fermeture de la fenêtre ou de l'onglet pendant une saisie : le document compte comme modifié", async () => {
+    const ws = await setupWorkspace();
+    typing();
+    expect(guard()).toBe(true);
+    const other = await setupWorkspace();
+    typing();
+    answer = false;
+    expect(await other.close(other.tabs.active()!.id)).toBe(false);
+    expect(shell.confirm).toHaveBeenCalledTimes(1);
+  });
+  it("H2 : composition IME en cours : rien d'écrit, mais la fermeture pose la question", async () => {
+    await setupWorkspace();
+    checkpoint = () => true;
+    expect(guard()).toBe(true);
+  });
+  it("H4 : onglet et Cmd+Q attendent l'écriture en cours, sans question une fois le fichier écrit", async () => {
+    const ws = await setupWorkspace();
+    const tab = ws.active();
+    drawOn(tab);
+    let end!: () => void;
+    const slow = new Promise<void>((r) => { end = r; });
+    host.save.mockImplementationOnce(async (encode, t) => {
+      await encode(t);
+      await slow;
+      return { kind: "download", name: t.name };
+    });
+    const run = tab.files.run("save");
+    expect(writing()).not.toBeNull();
+    const quit = vi.fn(async () => undefined);
+    const quitting = ws.quitRequested(quit);
+    const closing = ws.close(ws.tabs.active()!.id);
+    await flush();
+    expect([quit.mock.calls.length, ws.tabs.list()[0]!.session === tab]).toEqual([0, true]);
+    end();
+    await Promise.all([run, quitting, closing]);
+    expect(quit).toHaveBeenCalledTimes(1);
+    expect(await closing).toBe(true);
+    expect(shell.confirm).not.toHaveBeenCalled();
+    expect(writing()).toBeNull();
   });
 });

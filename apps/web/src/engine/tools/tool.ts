@@ -182,6 +182,8 @@ export interface TableTool extends GestureTool {
   compositionStart(): void;
   compositionEnd(): void;
   requestCommit(): void;
+  /** OS4 (H2) : écrit la case ouverte sans fermer la saisie ; vrai si une composition la retient (rien n'est écrit). */
+  checkpoint(): boolean;
   /** Barre de format (C7b, DAR4) : relayée à la zone si une cellule est ouverte, hors composition (R5). */
   format(a: FormatAction): void;
   formatState(): FormatState | null;

@@ -1425,6 +1425,7 @@ function fakeTableTool(ctx: ToolContext, log: string[]) {
     compositionStart: () => undefined,
     compositionEnd: () => undefined,
     requestCommit: () => undefined,
+    checkpoint: () => false,
     format: (a) => {
       log.push(`table.format ${a.type}`);
     },
@@ -1795,6 +1796,7 @@ function fakeTextTool(ctx: ToolContext, log: string[]) {
     compositionStart: () => undefined,
     compositionEnd: () => undefined,
     requestCommit: () => undefined,
+    checkpoint: () => false,
     format: (a) => {
       log.push(`text.format ${a.type}`);
     },

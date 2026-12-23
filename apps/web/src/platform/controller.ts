@@ -53,6 +53,8 @@ export interface FileControllerDeps {
   exportPdf?(): Promise<boolean>;
   /** « Importer » : fichiers choisis dans la boîte, vers l'entrée unique (R18). */
   importFiles(files: readonly DroppedFile[]): Promise<unknown>;
+  /** OS4 (H2) : écrit la saisie ouverte dans le document, avant de lire sa version et de l'encoder ; absent (tests) : rien. */
+  settle?(): void;
   /** Message si l'enregistrement est refusé (onglet aux images non lues, R30), sinon null. */
   saveBlocked?(): string | null;
 }
@@ -65,6 +67,9 @@ export interface FileController {
    */
   key(e: FileKey): boolean;
   isDirty(): boolean;
+  /** OS4 (H4) : écriture en cours (cible choisie, fichier pas encore écrit) : se résout quand la commande est finie,
+   *  message d'échec compris ; ne rejette jamais. null : aucune. */
+  writing(): Promise<void> | null;
   /** C11a (P4) : cible d'enregistrement actuelle, gardée au remplacement du document. */
   target(): SaveTarget | null;
   name(): string;
@@ -84,8 +89,8 @@ export function fileCommandOf(e: FileKey): FileCommand | null {
   return null;
 }
 
-export function titleOf(name: string, dirty: boolean): string {
-  return `${dirty ? "• " : ""}${name} — RoomBoard`;
+export function titleOf(name: string, dirty: boolean, writing = false): string {
+  return `${dirty ? "• " : ""}${name}${writing ? " — enregistrement en cours" : ""} — RoomBoard`;
 }
 
 /** Texte d'une erreur : `messages.ts` (OF13, D9), réexporté ici pour ses importeurs. */
@@ -96,12 +101,15 @@ export function createFileController(d: FileControllerDeps): FileController {
   let target: SaveTarget | null = d.opened?.target ?? null;
   let name = d.opened?.name ?? UNTITLED;
   let busy: FileCommand | null = null;
+  /** OS4 (H4) : fin de l'écriture en cours, et si son fichier est encore en train de s'écrire (titre). */
+  let writing: Promise<void> | null = null;
+  let onDisk = false;
   let lastTitle = "";
   const listeners = new Set<() => void>();
 
   const isDirty = (): boolean => d.versions.state().version !== savedVersion;
   const changed = (): void => {
-    const title = titleOf(name, isDirty());
+    const title = titleOf(name, isDirty(), onDisk);
     if (title !== lastTitle) {
       lastTitle = title;
       d.shell.setTitle(title);
@@ -119,6 +127,7 @@ export function createFileController(d: FileControllerDeps): FileController {
   };
   const fail = (prefix: string, e: unknown): Promise<false> => say(`${prefix} : ${messageOf(e)}`);
   async function save(as: boolean): Promise<boolean> {
+    d.settle?.();
     const blocked = d.saveBlocked?.() ?? null;
     if (blocked !== null) {
       await d.shell.notify(blocked);
@@ -126,18 +135,36 @@ export function createFileController(d: FileControllerDeps): FileController {
     }
     const version = d.versions.state().version; // lue avant l'écriture : un trait tracé pendant reste « modifié »
     const to: SaveTarget = !as && target !== null ? target : { kind: "ask", name };
-    let result: SaveTarget | null;
+    let ended = (): void => undefined;
     try {
-      result = await d.host.save(() => d.encode(d.now(), d.appVersion), to);
-    } catch (e) {
-      return fail("Enregistrement impossible", e);
+      let result: SaveTarget | null;
+      try {
+        // `encode` est appelé une fois la cible choisie : l'écriture commence là, pas pendant la boîte de fichiers.
+        result = await d.host.save(() => {
+          writing = new Promise((resolve) => {
+            ended = resolve;
+          });
+          onDisk = true;
+          changed();
+          return d.encode(d.now(), d.appVersion);
+        }, to);
+      } catch (e) {
+        onDisk = false;
+        changed();
+        return await fail("Enregistrement impossible", e);
+      }
+      onDisk = false;
+      if (result !== null) {
+        target = result;
+        name = result.name;
+        savedVersion = version;
+      }
+      changed();
+      return result !== null;
+    } finally {
+      writing = null;
+      ended();
     }
-    if (result === null) return false;
-    target = result;
-    name = result.name;
-    savedVersion = version;
-    changed();
-    return true;
   }
 
   async function importPicked(): Promise<boolean> {
@@ -214,6 +241,7 @@ export function createFileController(d: FileControllerDeps): FileController {
       return true;
     },
     isDirty,
+    writing: () => writing,
     target: () => target,
     name: () => name,
     onChange(cb) {

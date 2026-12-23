@@ -271,6 +271,7 @@ export function createAnnotationPage(d: AnnotationPageDeps): AnnotationPage {
     stopped = true;
     const b = board;
     const a = assets;
+    b?.engine.checkpoint(); // OS4 (H2) : le texte en cours de saisie part avec l'encre
     const payload: ReturnedPayload =
       b === null || a === null
         ? { id: r.id, base64: "", changed: false }

@@ -309,6 +309,8 @@ export interface Workspace {
   /** C11a (P4) : document de l'onglet d'annotation remplacé (même place, même id, même cible, « modifié ») ; false si
    *  illisible ou sans onglet d'annotation. */
   replaceAnnotation(bytes: Uint8Array): Promise<boolean>;
+  /** OS4 (W2-5) : version du document de l'onglet d'annotation ; null : aucun onglet. */
+  annotationVersion(): number | null;
   /** C11b (P14) : pose (image) ou retire (null) le fond de la page `page` (rang ; absent : page montrée) de l'onglet
    *  d'annotation ; faux sans onglet d'annotation. */
   setAnnotationBackdrop(image: CapturedImage | null, page?: number): Promise<boolean>;
@@ -619,6 +621,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       encode: async (now, appVersion) => withFenetres(await io.encode(board.doc, assets, now, appVersion, { kind: "document" }), windows?.snapshot() ?? null),
       importFiles: (f) => ws.importFiles(f, null),
       exportPdf: () => ws.exportPdf(),
+      settle: () => void board.engine.checkpoint(),
       saveBlocked: () => (slot.unread || missingOf(board.doc, assets).length > 0 ? UNREAD_ASSETS_MESSAGE : null),
       versions: board.engine,
       host: tabHost,
@@ -689,6 +692,15 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       : {}),
   });
   const anyDirty = (): boolean => tabs.list().some((t) => t.session.files.isDirty());
+  /** OS4 (H2) : « modifié » jugé à une fermeture : la saisie ouverte est d'abord écrite ; retenue par une composition,
+   *  elle compte comme une modification. */
+  const unsaved = (tab: TabSession): boolean => tab.board.engine.checkpoint() || tab.files.isDirty();
+  const anyUnsaved = (): boolean => tabs.list().filter((t) => unsaved(t.session)).length > 0; // tous écrits, sans s'arrêter au premier
+  /** OS4 (H4) : écritures en cours, tous onglets ; null : aucune. */
+  const anyWriting = (): Promise<void> | null => {
+    const all = tabs.list().flatMap((t) => t.session.files.writing() ?? []);
+    return all.length === 0 ? null : Promise.all(all).then(() => undefined);
+  };
   const gate = (): AnnotationGate | null => deps.annotation?.() ?? null;
 
   /** C11b : onglet d'annotation, s'il existe. */
@@ -803,6 +815,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
         return false;
       }
       const tab = ws.active(); // onglet montré à l'appel (R3)
+      tab.board.engine.checkpoint(); // OS4 (H2) : le texte en cours de saisie part dans l'export
       const blocked = exportBlocked(tab.board.doc, tab.assets);
       if (blocked !== null) {
         await say(blocked);
@@ -871,6 +884,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
         return false;
       }
       const tab = ws.active(); // onglet montré à l'appel (R3)
+      tab.board.engine.checkpoint(); // OS4 (H2) : le texte en cours de saisie part dans l'export
       const blocked = exportBlocked(tab.board.doc, tab.assets);
       if (blocked !== null) {
         await say(blocked);
@@ -912,6 +926,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       windows = bridge;
     },
     encodeTab: (tab) => io.encode(tab.board.doc, tab.assets, deps.now(), APP_VERSION, { kind: "document" }),
+    annotationVersion: () => annotationEntry()?.session.board.doc.version() ?? null,
     async replaceAnnotation(bytes) {
       const entry = tabs.list().find((t) => t.kind === "annotation");
       if (entry === undefined) return false;
@@ -1293,7 +1308,8 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
     async quitRequested(quit) {
       const a = gate();
       if (a !== null && a.state().active) await a.exit(); // P25 : sortie d'abord (document récupéré)
-      if (anyDirty() && !(await ask(DISCARD_MESSAGE))) return;
+      await anyWriting();
+      if (anyUnsaved() && !(await ask(DISCARD_MESSAGE))) return;
       await quit();
     },
     async editOriginal() {
@@ -1334,7 +1350,8 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
     const entry = tabs.list().find((t) => t.id === id);
     if (entry === undefined) return false;
     const tab = entry.session;
-    if (tab.files.isDirty() && !(await ask(DISCARD_MESSAGE))) return false;
+    await tab.files.writing();
+    if (unsaved(tab) && !(await ask(DISCARD_MESSAGE))) return false;
     if (tabs.list().length === 1 && (await addTab(core.blank(deps.pageMode?.()), null)) === null) return false;
     if (tabs.remove(id) === null) return false;
     release(tab);
@@ -1363,7 +1380,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
   }
   // C11a (P25) : en annotation, fermeture refusée sans question, sortie, puis fermeture relancée (garde ordinaire).
   let diverting = false; // une sortie détournée en cours absorbe la suivante : une seule question
-  const stopGuard = shell.guardClose(anyDirty, DISCARD_MESSAGE, () => {
+  const stopGuard = shell.guardClose(anyUnsaved, DISCARD_MESSAGE, () => {
     const a = gate();
     if (a === null || !a.state().active) return diverting;
     if (diverting) return true;
@@ -1377,7 +1394,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
         diverting = false;
       });
     return true;
-  });
+  }, anyWriting);
   // C11a (P17, P18) : en annotation, tout dépôt natif sur la fenêtre principale compte comme un dépôt sur la zone.
   // personnalisation-1b (Q22) : fenêtre des fonds ouverte, le dépôt va à « Mes fonds » (dérivation posée par la fenêtre).
   const stopDrop = host.onDrop((files, at) => {

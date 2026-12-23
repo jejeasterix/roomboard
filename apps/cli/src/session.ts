@@ -17,7 +17,7 @@ import { basename } from "node:path";
 import type { PackFiles } from "../../web/src/app/backgrounds-apply";
 import type { BoardPorts, BoardSourceFormat } from "../../web/src/app/board-io";
 import type { FragmentOps } from "../../web/src/app/fragments";
-import { createContainerIO, type ContainerIO, type ReadKind, type ReadResult } from "../../web/src/app/container-io";
+import { createContainerIO, missingOf, type ContainerIO, type ReadKind, type ReadResult } from "../../web/src/app/container-io";
 import { openBoardDocument, openFailedMessage, openPdfDocument, type OpenedDocument } from "../../web/src/app/open-export";
 import type { PdfLib } from "../../web/src/app/pdf-export";
 import type { EditablePdfDeps } from "../../web/src/app/pdf-editable";
@@ -30,7 +30,7 @@ import { createTabs, TOO_MANY_TABS, type TabEntry, type Tabs } from "../../web/s
 import type { Change, CoreDocument, CoreFactory } from "../../web/src/core/api";
 import { createAssetStore, type AssetStore } from "../../web/src/core/asset-store";
 import { createPageCodec, type ContainerCodec, type FormatsBinding, type SheetFormatsBinding } from "../../web/src/platform/container";
-import { APP_VERSION, messageOf } from "../../web/src/platform/controller";
+import { APP_VERSION, messageOf, UNREAD_ASSETS_MESSAGE } from "../../web/src/platform/controller";
 import { convertFailureMessage, officeErrorCode } from "../../web/src/platform/office-import";
 import { loadPdfLib } from "../../web/src/platform/pdf-load";
 import { extractPdfObjectsInProcess, type PdfjsObjectsModule } from "../../web/src/platform/pdf-objects-reader";
@@ -293,6 +293,8 @@ export function createSession(deps: SessionDeps): Session {
     // .roomboard ouvert garde le droit de s'enregistrer à son propre chemin.
     for (const source of sources) if (extOf(source) !== ".roomboard") await checkNotSource(source, path);
     writable();
+    // OS4 (R8-4) : comme la page (R30) : l'image abîmée est encore dans le fichier ; l'écrire sans elle la perdrait.
+    if (missingOf(tab.doc, tab.assets).length > 0) throw new CliError("command", UNREAD_ASSETS_MESSAGE);
     let bytes: Uint8Array;
     try {
       bytes = await deps.io.encode(tab.doc, tab.assets, deps.now(), APP_VERSION, { kind: "document" });

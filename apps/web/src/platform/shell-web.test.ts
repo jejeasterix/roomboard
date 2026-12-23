@@ -41,6 +41,15 @@ describe("coquille du navigateur", () => {
     expect(f.unload().prevented).toBe(false);
   });
 
+  it("OS4 (H4) : écriture en cours → beforeunload retenu même sans modification", () => {
+    const f = fakeWindow();
+    let pending: Promise<void> | null = Promise.resolve();
+    createWebShell(f.w).guardClose(() => false, "message", undefined, () => pending);
+    expect(f.unload().prevented).toBe(true);
+    pending = null;
+    expect(f.unload().prevented).toBe(false);
+  });
+
   it("guardClose rendu : l'écouteur est retiré", () => {
     const f = fakeWindow();
     const stop = createWebShell(f.w).guardClose(() => true, "message");
