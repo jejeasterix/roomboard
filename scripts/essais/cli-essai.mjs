@@ -19,7 +19,7 @@ import { join } from "node:path";
 import { deepStrictEqual } from "node:assert";
 import { createRequire } from "node:module";
 import { crc32, deflateSync, inflateSync } from "node:zlib";
-import { ROOT, solidPng } from "./commun.mjs";
+import { ROOT, sha256, solidPng } from "./commun.mjs";
 import { normalise } from "./cli-normalise.mjs";
 import { flipPages, iwbChemins, iwbRaw3, iwbZip, notebookZip, olfZip, ubzZip } from "./fabriques/tableaux.mjs";
 import { makeFlipchart } from "./fabriques/flipchart.mjs";
@@ -27,7 +27,7 @@ import { pdfDiapos, pdfPages, pdfParagraphes, pdfScan, readLibs, readPdf } from 
 import { ecrireJeu, TAILLES } from "./fabriques/objets.mjs";
 
 const web = createRequire(join(ROOT, "apps", "web", "package.json"));
-const { zipSync } = web("fflate");
+const { unzipSync, zipSync } = web("fflate");
 
 const BIN = join(ROOT, "apps", "cli", "dist", "roomboard.mjs");
 const XLSX = join(ROOT, "crates", "roomboard-formats", "tests", "fixtures", "valeurs.xlsx");
@@ -803,9 +803,12 @@ try {
   const reluHead = (head.lignes[1]?.state?.pages?.[0]?.elements ?? []).find((e) => e.id === tab.id);
   verifie("T-B2 : SetTableOptions header, relu par state", head.code === 0 && reluHead?.table?.header === true, head.brut);
   // personnalisation-3 (T9) : image logée, SetCellImage, `state` : bg présent ; undo : image revenue.
-  const asset = { id: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", name: "photo.png", mime: "image/png", size: 3 };
+  // OS4 (R8-4) : vraie image : un tableau qui cite une image sans ses octets ne s'enregistre plus, comme dans la page.
+  const photo = join(dir, "photo-t9.png");
+  writeFileSync(photo, solidPng(100, 100, [40, 120, 200]));
+  const asset = { id: sha256(readFileSync(photo)) };
   const poseImg = cli(["run", pl, "--save", "--ops", "-"], lignesOps(
-    { type: "AddImage", page: "$page:0", asset, w: 100, h: 100, matrix: [1, 0, 0, 1, 0, 0] },
+    { op: "import", files: [photo] },
     { op: "state" },
   ));
   const img = (poseImg.lignes[1]?.state?.pages?.[0]?.elements ?? []).find((e) => e.kind === "image");
@@ -1006,7 +1009,10 @@ try {
   // OK25 : zone quadrillée — AddImage puis SetZoneGrid ($1), `state` : `zone` relue ; undo la retire, redo la remet.
   {
     const f = join(dir, "zone.roomboard");
-    const asset = { id: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", name: "zone-quadrillee.png", mime: "image/png", size: 3 };
+    const image = join(dir, "zone-quadrillee.png");
+    writeFileSync(image, solidPng(400, 300, [255, 255, 255]));
+    const octets = readFileSync(image);
+    const asset = { id: sha256(octets), name: "zone-quadrillee.png", mime: "image/png", size: octets.length };
     const lv = { kind: "squares", spacingX: 40, spacingY: 40, originX: 0, originY: 0, color: "#94a3b8", line: "solid", lineWidth: 1, snap: true, visible: true };
     const grid = { visible: true, snap: true, above: false, levels: [lv] };
     const r = cli(["run", "--new", "--out", f, "--ops", "-"], lignesOps(
@@ -1016,10 +1022,11 @@ try {
       { op: "undo" },
       { op: "state" },
       { op: "redo" },
+      { op: "import", files: [image] }, // OS4 (R8-4) : les octets de l'image citée, sans quoi l'enregistrement est refusé
     ));
     const zoneDe = (i) => (r.lignes[i]?.state?.pages?.[0]?.elements ?? []).find((e) => e.kind === "image")?.zone;
     const relu = (etat(f).pages[0].elements ?? []).find((e) => e.kind === "image")?.zone;
-    // Image sans octets (empreinte seule) : l'export PDF d'une zone est joué par l'essai navigateur OK25.
+    // L'export PDF d'une zone est joué par l'essai navigateur OK25.
     verifie(
       "OK25 : SetZoneGrid, state relit la zone, undo la retire, redo la remet, enregistrée",
       r.code === 0 && zoneDe(2)?.levels?.[0]?.kind === "squares" && zoneDe(4) === undefined && relu?.levels?.[0]?.spacingX === 40,
@@ -1136,6 +1143,25 @@ try {
     const pdf = join(adir, "activites.pdf");
     const ex = cli(["export", a, pdf]);
     verifie("OI82 : export PDF code 0, non vide", ex.code === 0 && existsSync(pdf) && statSync(pdf).size > 0, ex.brut);
+  }
+  {
+    // OS4 (R8-4) : image abîmée dans le fichier : enregistrer la retirerait pour de bon ; refus code 1, fichier intact.
+    const odir = join(dir, "os4");
+    mkdirSync(odir);
+    const image = join(odir, "photo.png");
+    writeFileSync(image, solidPng(8, 8, [200, 30, 30]));
+    const f = join(odir, "abime.roomboard");
+    verifie("OS4 : new puis import d'une image", cli(["new", f]).code === 0 && cli(["import", f, image]).code === 0);
+    const entrees = unzipSync(readFileSync(f));
+    const asset = Object.keys(entrees).find((k) => k.startsWith("assets/"));
+    if (asset === undefined) throw new Ecart("OS4 : aucune entrée assets/ dans le fichier");
+    entrees[asset] = entrees[asset].map((b) => b ^ 0xff);
+    writeFileSync(f, zipSync(entrees, { level: 0 }));
+    const avant = empreinte(f);
+    const refus = cli(["apply", f, JSON.stringify({ type: "AddPage", after: "$page:0" })]);
+    const refusRun = cli(["run", f, "--save", "--ops", "-"], `${JSON.stringify({ type: "AddPage", after: "$page:0" })}\n`);
+    verifie("OS4 : apply et run --save refusent d'enregistrer sans l'image non lue", refus.code === 1 && refusRun.code === 1 && refus.brut.includes("images non lues") && refusRun.brut.includes("images non lues"), `${refus.brut} ${refusRun.brut}`);
+    verifie("OS4 : fichier intact", empreinte(f) === avant);
   }
   console.log("CLI : OK");
 } catch (e) {

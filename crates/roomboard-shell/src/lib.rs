@@ -14,6 +14,7 @@ pub mod capture;
 pub mod links;
 pub mod office;
 pub mod originals;
+pub mod save;
 
 /// Taille maximale d'un morceau lu par `read_granted` (8 Mio).
 pub const MAX_CHUNK: u64 = 8 * 1024 * 1024;

@@ -14,7 +14,10 @@ import {
   addedToPageMessage,
   captureFailedMessage,
   EXIT_TIMEOUT_MS,
+  INK_BACK_MESSAGE,
+  INK_BACK_TAB_MESSAGE,
   INK_LOST_MESSAGE,
+  INK_PENDING_MESSAGE,
   sendTarget,
   sentToBoardMessage,
   type AnnotationCommand,
@@ -50,6 +53,10 @@ export interface AnnotationDeps<T> {
   annotationTab(): Promise<T | null>;
   encodeTab(tab: T): Promise<Uint8Array>;
   replaceAnnotation(bytes: Uint8Array): Promise<boolean>;
+  /** OS4 (W2-5) : version du document de l'onglet d'annotation ; null : aucun onglet. Absent (tests) : jamais modifié. */
+  annotationVersion?(): number | null;
+  /** OS4 (W2-5) : encre arrivée en retard alors que l'onglet d'annotation a changé : ouverte dans un nouvel onglet. */
+  openRecovered?(bytes: Uint8Array): Promise<boolean>;
   activeTabId(): string | null;
   showTab(id: string): void;
   importFiles(files: readonly DroppedFile[], at: Point | null): Promise<ImportReport>;
@@ -85,11 +92,14 @@ export interface AnnotationDeps<T> {
   sent?(page: number): void;
 }
 
-/** Réponse ou null après `ms` (minuteur toujours retiré). */
-function within(p: Promise<Returned | null>, ms: number): Promise<Returned | null> {
+/** Délai dépassé : la réponse peut encore arriver (null, lui, est une réponse illisible). */
+const LATE = Symbol("en retard");
+
+/** Réponse, ou `LATE` après `ms` (minuteur toujours retiré). */
+function within(p: Promise<Returned | null>, ms: number): Promise<Returned | null | typeof LATE> {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<null>((resolve) => {
-    timer = setTimeout(() => resolve(null), ms);
+  const late = new Promise<typeof LATE>((resolve) => {
+    timer = setTimeout(() => resolve(LATE), ms);
   });
   return Promise.race([p.catch(() => null), late]).finally(() => clearTimeout(timer));
 }
@@ -125,6 +135,9 @@ export function createAnnotationController<T>(d: AnnotationDeps<T>): AnnotationC
     d.windows.send({ kind: "setTool", tool });
   };
   let queue: Promise<void> = Promise.resolve();
+  /** OS4 (W2-5) : réponse attendue après le délai de sortie. `version` : document de l'onglet d'annotation à la sortie ;
+   *  `refused` : une entrée a déjà été refusée pour l'attendre. */
+  let late: { readonly answer: Promise<Returned | null>; readonly version: number | null; refused: boolean } | null = null;
   /** « Figer » en file ou en cours (double clic). */
   let freezing: Promise<void> | null = null;
   const listeners = new Set<() => void>();
@@ -165,8 +178,46 @@ export function createAnnotationController<T>(d: AnnotationDeps<T>): AnnotationC
     ctl.command({ kind: "setTool", tool: mode === "mouse" ? "select" : lastDraw });
   };
 
+  /** OS4 (W2-5) : attend la réponse en retard `ms` au plus et rend l'encre à son onglet, sans écraser ce qui y a été fait
+   *  depuis (nouvel onglet, l'onglet montré le reste). Faux : pas de réponse, ou nouvel onglet refusé (12 ouverts) :
+   *  l'encre est gardée pour l'essai suivant. Appelée dans la file. */
+  async function takeLate(ms: number): Promise<boolean> {
+    if (late === null) return true;
+    const mine = late;
+    const { answer, version } = mine;
+    const got = await within(answer, ms);
+    if (got === LATE) return false;
+    late = null;
+    if (got === null || !got.changed) return true;
+    try {
+      if ((d.annotationVersion?.() ?? null) === version) {
+        if (await d.replaceAnnotation(got.bytes)) await d.say(INK_BACK_MESSAGE, "info");
+        return true;
+      }
+      const shown = d.activeTabId();
+      if ((await d.openRecovered?.(got.bytes)) !== true) {
+        late = mine;
+        return false;
+      }
+      if (shown !== null) d.showTab(shown);
+      await d.say(INK_BACK_TAB_MESSAGE, "info");
+    } catch (e) {
+      await d.say(annotationFailedMessage(messageOf(e)));
+    }
+    return true;
+  }
+
   async function doEnter(): Promise<void> {
     if (st.active) return;
+    // Entrer enverrait l'ancien document à `annotate`, qui libérerait l'encre pas encore rendue : une attente, puis un refus.
+    if (late !== null && !(await takeLate(timeout))) {
+      if (!late.refused) {
+        late.refused = true;
+        await d.say(INK_PENDING_MESSAGE);
+        return;
+      }
+      late = null;
+    }
     let tab: T | null;
     try {
       tab = await d.annotationTab();
@@ -218,7 +269,17 @@ export function createAnnotationController<T>(d: AnnotationDeps<T>): AnnotationC
    *  réponse illisible, délai dépassé : l'avis d'encre perdue est alors dit). */
   async function doExit(): Promise<{ readonly view: AnnotationViewport | null; readonly kept: boolean } | null> {
     if (!st.active) return null;
-    const got = await within(d.windows.collect(), timeout);
+    const answer = d.windows.collect();
+    const first = await within(answer, timeout);
+    if (first === LATE) {
+      late = { answer, version: d.annotationVersion?.() ?? null, refused: false };
+      const mine = late;
+      void answer.then(
+        () => serial(async () => void (late === mine && (await takeLate(timeout)))),
+        () => undefined,
+      ).catch((e: unknown) => console.warn(`RoomBoard : encre en retard abandonnée (${messageOf(e)})`));
+    }
+    const got = first === LATE ? null : first;
     try {
       await d.windows.leave();
     } catch (e) {
@@ -259,6 +320,7 @@ export function createAnnotationController<T>(d: AnnotationDeps<T>): AnnotationC
     close: async () => {
       await serial(async () => {
         await doExit();
+        late = null; // `annotate` est détruite : plus aucune réponse
         await d.windows.close();
       });
       return true;
@@ -292,7 +354,8 @@ export function createAnnotationController<T>(d: AnnotationDeps<T>): AnnotationC
         }
         // P14 : le fond va dans le document d'annotation, renvoyé par l'aller-retour existant.
         const got = await within(d.windows.collect(), timeout);
-        if (got === null) {
+        // `annotate` garde la séance et son encre : la sortie la redemandera.
+        if (got === null || got === LATE) {
           await d.say(INK_LOST_MESSAGE);
           return;
         }

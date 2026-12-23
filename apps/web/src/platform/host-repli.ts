@@ -37,8 +37,9 @@ export interface UrlApi {
 export const FALLBACK_ACCEPT = `${ROOMBOARD_EXTENSION},${ROOMBOARD_MIME}`;
 /** `accept` de « Importer » (R18) : extensions du registre. */
 export const IMPORT_ACCEPT = IMPORT_EXTENSIONS.map((e) => `.${e}`).join(",");
-/** Délai avant de révoquer l'URL du téléchargement : le navigateur a commencé à lire. */
-const REVOKE_MS = 1000;
+/** Délai avant de révoquer l'URL du téléchargement. OS4 (P1-1) : Safari ne lit le Blob qu'une fois sa question acceptée ;
+ *  révoquée trop tôt, l'URL donne un fichier vide alors que l'onglet est déjà « enregistré » (même délai que `ar-view.ts`). */
+const REVOKE_MS = 60_000;
 
 export function createFallbackHost(d: FallbackDeps, dropTarget: DropTargetLike | null = null): FileHost {
   return {

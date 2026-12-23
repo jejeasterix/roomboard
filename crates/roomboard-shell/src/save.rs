@@ -1,0 +1,377 @@
+//! OS4 (H3) : enregistrement d'un document sans jamais détruire la version d'avant. Le contenu part dans un fichier
+//! temporaire du même dossier, synchronisé, puis renommé sur la cible (même règle que `writeAtomic` de la CLI, D3).
+//! Repli sur place quand le dossier refuse un nouveau fichier ou que le renommage est refusé : l'ancien contenu est
+//! gardé en mémoire et remis si l'écriture échoue.
+use std::fmt;
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, ErrorKind, Seek, SeekFrom, Write};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+#[derive(Debug)]
+pub enum SaveError {
+    /// La cible réelle n'est pas dans la portée donnée par la boîte de fichiers.
+    NotAllowed,
+    Io(io::Error),
+    /// Repli sur place : l'écriture a échoué, et l'ancien contenu n'a pas pu être remis.
+    Damaged(io::Error),
+}
+
+impl fmt::Display for SaveError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            SaveError::NotAllowed => write!(f, "fichier non accordé"),
+            SaveError::Io(e) => write!(f, "{e}"),
+            SaveError::Damaged(e) => write!(
+                f,
+                "{e} ; le fichier d'origine est abîmé, enregistrez une copie ailleurs"
+            ),
+        }
+    }
+}
+
+/// Fichier réellement écrit : un lien symbolique reste un lien, sa cible (même absente) est écrite.
+fn real_target(path: &Path) -> io::Result<PathBuf> {
+    match path.canonicalize() {
+        Ok(c) => Ok(c),
+        Err(e) if e.kind() == ErrorKind::NotFound => match fs::read_link(path) {
+            Ok(link) => Ok(path.parent().unwrap_or(Path::new("")).join(link)),
+            Err(_) => Ok(path.to_path_buf()),
+        },
+        Err(e) => Err(e),
+    }
+}
+
+/// Nom court et indépendant de celui du document : un nom de document déjà à la longueur maximale reste enregistrable.
+fn temp_beside(target: &Path) -> PathBuf {
+    static SEQ: AtomicU64 = AtomicU64::new(0);
+    let n = SEQ.fetch_add(1, Ordering::Relaxed);
+    target.with_file_name(format!(".roomboard-{}-{n}.tmp", std::process::id()))
+}
+
+/// Un temporaire laissé par un arrêt brutal (même numéro de processus réattribué) est sauté, jamais écrasé.
+fn create_temp(target: &Path) -> io::Result<(PathBuf, File)> {
+    loop {
+        let tmp = temp_beside(target);
+        match OpenOptions::new().write(true).create_new(true).open(&tmp) {
+            Ok(f) => return Ok((tmp, f)),
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(e),
+        }
+    }
+}
+
+/// `sync_all`, sauf sur un système de fichiers qui ne connaît pas cette opération (certains partages).
+fn sync(f: &File) -> io::Result<()> {
+    match f.sync_all() {
+        Err(e) if matches!(e.kind(), ErrorKind::Unsupported | ErrorKind::InvalidInput) => Ok(()),
+        r => r,
+    }
+}
+
+fn fill(mut f: File, bytes: &[u8]) -> io::Result<()> {
+    f.write_all(bytes)?;
+    sync(&f)
+}
+
+/// Réécrit `f` depuis le début, sans le vider d'abord : ses blocs restent à lui, l'ancien contenu peut donc y revenir.
+fn overwrite(f: &mut File, bytes: &[u8]) -> io::Result<()> {
+    f.seek(SeekFrom::Start(0))?;
+    f.write_all(bytes)?;
+    f.set_len(bytes.len() as u64)?;
+    sync(f)
+}
+
+/// Repli : écrit sur place ; en échec, remet l'ancien contenu.
+fn in_place(target: &Path, bytes: &[u8]) -> Result<(), SaveError> {
+    let old = fs::read(target).map_err(SaveError::Io)?;
+    let mut f = OpenOptions::new()
+        .write(true)
+        .open(target)
+        .map_err(SaveError::Io)?;
+    in_place_with(&mut f, &old, bytes, overwrite)
+}
+
+fn in_place_with(
+    f: &mut File,
+    old: &[u8],
+    bytes: &[u8],
+    write: impl FnOnce(&mut File, &[u8]) -> io::Result<()>,
+) -> Result<(), SaveError> {
+    write(f, bytes).map_err(|e| match overwrite(f, old) {
+        Ok(()) => SaveError::Io(e),
+        Err(_) => SaveError::Damaged(e),
+    })
+}
+
+/// Enregistre `bytes` à `path`. `in_scope` (portée fs de la boîte de fichiers) juge la cible réelle avant toute écriture.
+pub fn save_document(
+    path: &Path,
+    bytes: &[u8],
+    in_scope: impl FnOnce(&Path) -> bool,
+) -> Result<(), SaveError> {
+    save_with(path, bytes, in_scope, replace)
+}
+
+/// Met `tmp` à la place de `target`, avec les droits de l'ancien fichier s'il existe.
+fn replace(tmp: &Path, target: &Path, exists: bool) -> io::Result<()> {
+    if exists {
+        fs::set_permissions(tmp, fs::metadata(target)?.permissions())?;
+    }
+    fs::rename(tmp, target)
+}
+
+fn save_with(
+    path: &Path,
+    bytes: &[u8],
+    in_scope: impl FnOnce(&Path) -> bool,
+    replace: impl FnOnce(&Path, &Path, bool) -> io::Result<()>,
+) -> Result<(), SaveError> {
+    let target = real_target(path).map_err(SaveError::Io)?;
+    if !in_scope(&target) {
+        return Err(SaveError::NotAllowed);
+    }
+    // Un fichier protégé en écriture reste refusé : le renommage, lui, passerait outre.
+    let exists = match OpenOptions::new().write(true).open(&target) {
+        Ok(_) => true,
+        Err(e) if e.kind() == ErrorKind::NotFound => false,
+        Err(e) => return Err(SaveError::Io(e)),
+    };
+    let (tmp, file) = match create_temp(&target) {
+        Ok(created) => created,
+        // Dossier sans droit de création, fichier modifiable : la seule écriture possible est sur place.
+        Err(e) if exists && e.kind() == ErrorKind::PermissionDenied => {
+            return in_place(&target, bytes)
+        }
+        Err(e) => return Err(SaveError::Io(e)),
+    };
+    let done = match fill(file, bytes) {
+        Err(e) => Err(SaveError::Io(e)),
+        Ok(()) => match replace(&tmp, &target, exists) {
+            Ok(()) => return Ok(()),
+            // Cible tenue par un autre programme (Windows : antivirus, synchronisation) ou droits impossibles à recopier
+            // (partage monté au nom d'un autre) : elle reste modifiable sur place.
+            Err(_) if exists => in_place(&target, bytes),
+            Err(e) => Err(SaveError::Io(e)),
+        },
+    };
+    let _ = fs::remove_file(&tmp);
+    done
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn dir(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("roomboard-save-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).expect("dossier");
+        d.canonicalize().expect("canonique")
+    }
+
+    fn names(d: &Path) -> Vec<String> {
+        let mut v: Vec<String> = fs::read_dir(d)
+            .expect("lecture")
+            .map(|e| {
+                e.expect("entrée")
+                    .file_name()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect();
+        v.sort();
+        v
+    }
+
+    fn refused() -> io::Error {
+        io::Error::from(ErrorKind::PermissionDenied)
+    }
+
+    #[test]
+    fn writes_new_file_and_replaces_old_without_leftover() {
+        let d = dir("neuf");
+        let p = d.join("Leçon 3.roomboard");
+        save_document(&p, b"un", |_| true).expect("neuf");
+        save_document(&p, b"deux, plus long", |_| true).expect("remplacé");
+        assert_eq!(fs::read(&p).expect("lu"), b"deux, plus long");
+        assert_eq!(names(&d), ["Leçon 3.roomboard"]);
+        fs::remove_dir_all(&d).expect("retiré");
+    }
+
+    /// La portée juge la cible réelle, avant toute écriture.
+    #[test]
+    fn out_of_scope_writes_nothing() {
+        let d = dir("portee");
+        let p = d.join("a.roomboard");
+        fs::write(&p, b"ancien").expect("ancien");
+        let mut seen = None;
+        let r = save_document(&p, b"neuf", |t| {
+            seen = Some(t.to_path_buf());
+            false
+        });
+        assert!(matches!(r, Err(SaveError::NotAllowed)));
+        assert_eq!(seen, Some(p.clone()));
+        assert_eq!(fs::read(&p).expect("lu"), b"ancien");
+        assert_eq!(names(&d), ["a.roomboard"]);
+        fs::remove_dir_all(&d).expect("retiré");
+    }
+
+    /// Au moment du renommage, l'ancien fichier est encore entier et le nouveau contenu est déjà complet à côté.
+    #[test]
+    fn old_file_is_whole_until_the_rename() {
+        let d = dir("entier");
+        let p = d.join("a.roomboard");
+        fs::write(&p, b"ancien").expect("ancien");
+        save_with(
+            &p,
+            b"neuf",
+            |_| true,
+            |tmp, to, exists| {
+                assert_eq!(fs::read(to).expect("cible"), b"ancien");
+                assert_eq!(fs::read(tmp).expect("temporaire"), b"neuf");
+                replace(tmp, to, exists)
+            },
+        )
+        .expect("enregistré");
+        assert_eq!(fs::read(&p).expect("lu"), b"neuf");
+        fs::remove_dir_all(&d).expect("retiré");
+    }
+
+    /// Fichier tenu par un autre programme (Windows), ou droits refusés sur le temporaire (partage monté au nom d'un
+    /// autre) : écriture sur place, aucun reste.
+    #[test]
+    fn refused_rename_falls_back_in_place() {
+        let d = dir("renommage");
+        let p = d.join("a.roomboard");
+        fs::write(&p, b"ancien, plus long").expect("ancien");
+        save_with(&p, b"neuf", |_| true, |_, _, _| Err(refused())).expect("sur place");
+        assert_eq!(fs::read(&p).expect("lu"), b"neuf");
+        assert_eq!(names(&d), ["a.roomboard"]);
+        // Fichier neuf : rien à remplacer, l'échec est dit et rien ne reste.
+        let q = d.join("b.roomboard");
+        assert!(matches!(
+            save_with(&q, b"neuf", |_| true, |_, _, _| Err(refused())),
+            Err(SaveError::Io(_))
+        ));
+        assert_eq!(names(&d), ["a.roomboard"]);
+        fs::remove_dir_all(&d).expect("retiré");
+    }
+
+    /// Temporaire laissé par un arrêt brutal : sauté, gardé, et l'enregistrement passe.
+    #[test]
+    fn leftover_temp_is_skipped() {
+        let d = dir("reste");
+        let p = d.join("a.roomboard");
+        let next = temp_beside(&p).to_string_lossy().into_owned();
+        // Les tests partagent le compteur : une plage de restes couvre les numéros pris en parallèle.
+        let n: u64 = next
+            .rsplit('-')
+            .next()
+            .and_then(|s| s.strip_suffix(".tmp"))
+            .and_then(|s| s.parse().ok())
+            .expect("numéro");
+        for k in n..n + 50 {
+            fs::write(
+                d.join(format!(".roomboard-{}-{k}.tmp", std::process::id())),
+                b"reste",
+            )
+            .expect("reste");
+        }
+        save_document(&p, b"neuf", |_| true).expect("enregistré");
+        assert_eq!(fs::read(&p).expect("lu"), b"neuf");
+        assert_eq!(names(&d).len(), 51);
+        fs::remove_dir_all(&d).expect("retiré");
+    }
+
+    /// Repli coupé en route (disque plein) : l'ancien contenu revient.
+    #[test]
+    fn failed_in_place_write_restores_old_content() {
+        let d = dir("remise");
+        let p = d.join("a.roomboard");
+        fs::write(&p, b"ancien").expect("ancien");
+        let mut f = OpenOptions::new().write(true).open(&p).expect("ouvert");
+        let r = in_place_with(&mut f, b"ancien", b"nouveau contenu", |f, b| {
+            f.write_all(&b[..9])?;
+            Err(io::Error::from(ErrorKind::StorageFull))
+        });
+        assert!(matches!(r, Err(SaveError::Io(e)) if e.kind() == ErrorKind::StorageFull));
+        assert_eq!(fs::read(&p).expect("lu"), b"ancien");
+        fs::remove_dir_all(&d).expect("retiré");
+    }
+
+    #[cfg(unix)]
+    mod unix {
+        use super::*;
+        use std::os::unix::fs::{symlink, PermissionsExt};
+
+        fn chmod(p: &Path, mode: u32) {
+            fs::set_permissions(p, fs::Permissions::from_mode(mode)).expect("droits");
+        }
+
+        /// `root` ignore les droits : les deux essais de droits n'y diraient rien.
+        fn is_root() -> bool {
+            // SAFETY: `geteuid` n'a aucune précondition.
+            unsafe { libc::geteuid() == 0 }
+        }
+
+        #[test]
+        fn symlink_stays_a_link_and_scope_sees_the_real_file() {
+            let d = dir("lien");
+            let real = d.join("vrai.roomboard");
+            fs::write(&real, b"ancien").expect("ancien");
+            chmod(&real, 0o640);
+            let link = d.join("lien.roomboard");
+            symlink("vrai.roomboard", &link).expect("lien");
+            save_document(&link, b"neuf", |t| t == real).expect("enregistré");
+            assert!(link.is_symlink());
+            assert_eq!(fs::read(&real).expect("lu"), b"neuf");
+            assert_eq!(
+                fs::metadata(&real).expect("droits").permissions().mode() & 0o777,
+                0o640
+            );
+            // Lien vers un fichier absent : la cible est créée, le lien reste.
+            let dangling = d.join("vide.roomboard");
+            symlink("absent.roomboard", &dangling).expect("lien");
+            save_document(&dangling, b"cree", |t| t == d.join("absent.roomboard")).expect("créé");
+            assert!(dangling.is_symlink());
+            assert_eq!(fs::read(d.join("absent.roomboard")).expect("lu"), b"cree");
+            fs::remove_dir_all(&d).expect("retiré");
+        }
+
+        #[test]
+        fn folder_without_create_right_is_written_in_place() {
+            if is_root() {
+                return;
+            }
+            let d = dir("ferme");
+            let p = d.join("a.roomboard");
+            fs::write(&p, b"ancien, plus long").expect("ancien");
+            chmod(&d, 0o555);
+            let r = save_document(&p, b"neuf", |_| true);
+            chmod(&d, 0o755);
+            r.expect("sur place");
+            assert_eq!(fs::read(&p).expect("lu"), b"neuf");
+            assert_eq!(names(&d), ["a.roomboard"]);
+            fs::remove_dir_all(&d).expect("retiré");
+        }
+
+        #[test]
+        fn read_only_file_is_refused() {
+            if is_root() {
+                return;
+            }
+            let d = dir("protege");
+            let p = d.join("a.roomboard");
+            fs::write(&p, b"ancien").expect("ancien");
+            chmod(&p, 0o444);
+            assert!(matches!(
+                save_document(&p, b"neuf", |_| true),
+                Err(SaveError::Io(_))
+            ));
+            assert_eq!(fs::read(&p).expect("lu"), b"ancien");
+            assert_eq!(names(&d), ["a.roomboard"]);
+            fs::remove_dir_all(&d).expect("retiré");
+        }
+    }
+}

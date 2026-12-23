@@ -17,6 +17,7 @@ import {
   APP_VERSION,
   createFileController,
   DISCARD_MESSAGE,
+  STILL_WRITING_MESSAGE,
   messageOf,
   UNREAD_ASSETS_MESSAGE,
   type FileController,
@@ -309,6 +310,11 @@ export interface Workspace {
   /** C11a (P4) : document de l'onglet d'annotation remplacé (même place, même id, même cible, « modifié ») ; false si
    *  illisible ou sans onglet d'annotation. */
   replaceAnnotation(bytes: Uint8Array): Promise<boolean>;
+  /** OS4 (W2-5) : encre d'annotation arrivée en retard, dans un nouvel onglet « modifié » (elle n'est dans aucun fichier) ;
+   *  faux si illisible ou 12 onglets ouverts (avis dit). */
+  openRecovered(bytes: Uint8Array): Promise<boolean>;
+  /** OS4 (W2-5) : version du document de l'onglet d'annotation ; null : aucun onglet. */
+  annotationVersion(): number | null;
   /** C11b (P14) : pose (image) ou retire (null) le fond de la page `page` (rang ; absent : page montrée) de l'onglet
    *  d'annotation ; faux sans onglet d'annotation. */
   setAnnotationBackdrop(image: CapturedImage | null, page?: number): Promise<boolean>;
@@ -486,6 +492,17 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
     },
   });
 
+  /** OS4 (H2) : écrit la saisie ouverte de `tab` ; vrai si elle n'est pas dans le document. Après une panique du cœur
+   *  (R7-1), l'écriture lève mais l'enregistrement et la fermeture doivent rester possibles. */
+  const held = (tab: TabSession): boolean => {
+    try {
+      return tab.board.engine.checkpoint();
+    } catch (e) {
+      console.warn(`RoomBoard : saisie en cours non écrite (${messageOf(e)})`);
+      return true;
+    }
+  };
+
   const released = new WeakSet<TabSession>();
   /** OI75, OI86 : fonds PDF des miniatures de page, un cache par onglet (document partagé avec l'écran par
    *  `board.openPdf`) ; rendu à la fermeture de l'onglet. */
@@ -619,6 +636,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       encode: async (now, appVersion) => withFenetres(await io.encode(board.doc, assets, now, appVersion, { kind: "document" }), windows?.snapshot() ?? null),
       importFiles: (f) => ws.importFiles(f, null),
       exportPdf: () => ws.exportPdf(),
+      settle: () => void held(tab),
       saveBlocked: () => (slot.unread || missingOf(board.doc, assets).length > 0 ? UNREAD_ASSETS_MESSAGE : null),
       versions: board.engine,
       host: tabHost,
@@ -689,6 +707,21 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       : {}),
   });
   const anyDirty = (): boolean => tabs.list().some((t) => t.session.files.isDirty());
+  /** OS4 (H2) : « modifié » jugé à une fermeture : la saisie ouverte est d'abord écrite ; retenue par une composition,
+   *  elle compte comme une modification. */
+  const unsaved = (tab: TabSession): boolean => {
+    try {
+      return held(tab) || tab.files.isDirty();
+    } catch {
+      return true; // cœur en panne (R7-1) : même sa version est illisible ; la question est posée, la fenêtre se ferme
+    }
+  };
+  const anyUnsaved = (): boolean => tabs.list().filter((t) => unsaved(t.session)).length > 0; // tous écrits, sans s'arrêter au premier
+  /** OS4 (H4) : écritures en cours, tous onglets ; null : aucune. */
+  const anyWriting = (): Promise<void> | null => {
+    const all = tabs.list().flatMap((t) => t.session.files.writing() ?? []);
+    return all.length === 0 ? null : Promise.all(all).then(() => undefined);
+  };
   const gate = (): AnnotationGate | null => deps.annotation?.() ?? null;
 
   /** C11b : onglet d'annotation, s'il existe. */
@@ -708,7 +741,27 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
   };
 
   let exporting = false;
+  /** OS4 (H4) : une sortie attend la fin d'une écriture ; une autre demande s'il faut sortir quand même. */
+  let quitWaits = false;
+  let quitAsks = false;
   let diverter: ((files: readonly DroppedFile[]) => Promise<void>) | null = null;
+  const openFile = async (file: Parameters<Workspace["openDocument"]>[0], opts: TabOptions = {}): Promise<boolean> => {
+    const name = baseName(file.name); // jamais un chemin affiché (`\\?\C:\…` compris)
+    if (tabs.full()) {
+      await say(TOO_MANY_TABS);
+      return false;
+    }
+    const target = file.target;
+    const docPath = target?.kind === "tauri" ? target.path : (file.path ?? null); // R1
+    const read = await io.read(name, file.bytes, "document", docPath);
+    const lost = takeLost(docPath, read?.doc);
+    if (read === null) return false;
+    const added = (await addTab(read.doc, { name, target: file.target }, read.assets, read.unread, lost, opts)) !== null;
+    // OJ7 : les fenêtres du temps du fichier se rouvrent (arrêtées) ; un fichier sans elles s'ouvre comme avant.
+    const saved = added && windows !== null ? fenetresOf(file.bytes) : null;
+    if (saved !== null) windows?.restore(saved);
+    return added;
+  };
   const ws: Workspace = {
     tabs,
     active() {
@@ -716,23 +769,8 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       if (tab === null) throw new Error("aucun onglet");
       return tab.session;
     },
-    async openDocument(file) {
-      const name = baseName(file.name); // jamais un chemin affiché (`\\?\C:\…` compris)
-      if (tabs.full()) {
-        await say(TOO_MANY_TABS);
-        return false;
-      }
-      const target = file.target;
-      const docPath = target?.kind === "tauri" ? target.path : (file.path ?? null); // R1
-      const read = await io.read(name, file.bytes, "document", docPath);
-      const lost = takeLost(docPath, read?.doc);
-      if (read === null) return false;
-      const added = (await addTab(read.doc, { name, target: file.target }, read.assets, read.unread, lost)) !== null;
-      // OJ7 : les fenêtres du temps du fichier se rouvrent (arrêtées) ; un fichier sans elles s'ouvre comme avant.
-      const saved = added && windows !== null ? fenetresOf(file.bytes) : null;
-      if (saved !== null) windows?.restore(saved);
-      return added;
-    },
+    openDocument: (file) => openFile(file),
+    openRecovered: (bytes) => openFile({ name: "Annotation récupérée.roomboard", bytes, target: null }, { dirty: true }),
     async openPdf(file) {
       const name = baseName(file.name);
       const pdf = deps.pdf;
@@ -803,6 +841,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
         return false;
       }
       const tab = ws.active(); // onglet montré à l'appel (R3)
+      held(tab); // OS4 (H2) : le texte en cours de saisie part dans l'export
       const blocked = exportBlocked(tab.board.doc, tab.assets);
       if (blocked !== null) {
         await say(blocked);
@@ -871,6 +910,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
         return false;
       }
       const tab = ws.active(); // onglet montré à l'appel (R3)
+      held(tab); // OS4 (H2) : le texte en cours de saisie part dans l'export
       const blocked = exportBlocked(tab.board.doc, tab.assets);
       if (blocked !== null) {
         await say(blocked);
@@ -912,6 +952,11 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       windows = bridge;
     },
     encodeTab: (tab) => io.encode(tab.board.doc, tab.assets, deps.now(), APP_VERSION, { kind: "document" }),
+    annotationVersion() {
+      const tab = annotationEntry()?.session;
+      if (tab === undefined) return null;
+      return held(tab) ? NaN : tab.board.doc.version(); // saisie retenue : jamais égale, l'onglet compte comme modifié
+    },
     async replaceAnnotation(bytes) {
       const entry = tabs.list().find((t) => t.kind === "annotation");
       if (entry === undefined) return false;
@@ -1293,7 +1338,23 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
     async quitRequested(quit) {
       const a = gate();
       if (a !== null && a.state().active) await a.exit(); // P25 : sortie d'abord (document récupéré)
-      if (anyDirty() && !(await ask(DISCARD_MESSAGE))) return;
+      const pending = anyWriting();
+      if (pending !== null) {
+        // Seconde demande pendant l'attente (écriture sans fin sur un partage coupé) : sortir quand même, au choix.
+        if (quitWaits) {
+          if (quitAsks) return;
+          quitAsks = true;
+          const force = await ask(STILL_WRITING_MESSAGE);
+          quitAsks = false;
+          if (force) await quit();
+          return;
+        }
+        quitWaits = true;
+        await pending.finally(() => {
+          quitWaits = false;
+        });
+      }
+      if (anyUnsaved() && !(await ask(DISCARD_MESSAGE))) return;
       await quit();
     },
     async editOriginal() {
@@ -1334,7 +1395,8 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
     const entry = tabs.list().find((t) => t.id === id);
     if (entry === undefined) return false;
     const tab = entry.session;
-    if (tab.files.isDirty() && !(await ask(DISCARD_MESSAGE))) return false;
+    await tab.files.writing();
+    if (unsaved(tab) && !(await ask(DISCARD_MESSAGE))) return false;
     if (tabs.list().length === 1 && (await addTab(core.blank(deps.pageMode?.()), null)) === null) return false;
     if (tabs.remove(id) === null) return false;
     release(tab);
@@ -1363,12 +1425,14 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
   }
   // C11a (P25) : en annotation, fermeture refusée sans question, sortie, puis fermeture relancée (garde ordinaire).
   let diverting = false; // une sortie détournée en cours absorbe la suivante : une seule question
-  const stopGuard = shell.guardClose(anyDirty, DISCARD_MESSAGE, () => {
+  const stopGuard = shell.guardClose(anyUnsaved, DISCARD_MESSAGE, () => {
     const a = gate();
+    const quit = deps.quit;
+    // OS4 (H4) : la sortie détournée attend une écriture : la fermeture suivante demande s'il faut sortir quand même.
+    if (diverting && quitWaits && quit !== undefined) void ws.quitRequested(quit);
     if (a === null || !a.state().active) return diverting;
     if (diverting) return true;
     diverting = true;
-    const quit = deps.quit;
     void a
       .exit()
       .then(() => (quit === undefined ? undefined : ws.quitRequested(quit)))
@@ -1377,7 +1441,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
         diverting = false;
       });
     return true;
-  });
+  }, anyWriting);
   // C11a (P17, P18) : en annotation, tout dépôt natif sur la fenêtre principale compte comme un dépôt sur la zone.
   // personnalisation-1b (Q22) : fenêtre des fonds ouverte, le dépôt va à « Mes fonds » (dérivation posée par la fenêtre).
   const stopDrop = host.onDrop((files, at) => {

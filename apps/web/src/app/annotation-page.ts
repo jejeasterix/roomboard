@@ -271,6 +271,11 @@ export function createAnnotationPage(d: AnnotationPageDeps): AnnotationPage {
     stopped = true;
     const b = board;
     const a = assets;
+    try {
+      b?.engine.checkpoint(); // OS4 (H2) : le texte en cours de saisie part avec l'encre
+    } catch (e) {
+      console.warn(`RoomBoard : saisie en cours non rendue (${String(e)})`); // cœur en panne : l'encre, elle, se lit encore
+    }
     const payload: ReturnedPayload =
       b === null || a === null
         ? { id: r.id, base64: "", changed: false }

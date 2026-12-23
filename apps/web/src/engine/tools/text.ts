@@ -52,6 +52,9 @@ export interface TextEditSession {
    *  deux côtés (borne : le bord de la page le plus proche, deux fois sa distance au milieu) ou vers la gauche (borne : le
    *  bord gauche de la page) ; à la validation, `x` suit l'élargissement. */
   readonly grow?: number;
+  /** OS4 : largeur de la boîte à l'ouverture, une fois la saisie écrite sans être fermée : `boxWidth` suit ce qui est écrit,
+   *  la boîte ne redevient jamais plus étroite qu'ici. Absent : `boxWidth`. */
+  readonly minWidth?: number;
   readonly color: string;
   readonly size: number;
   readonly initial: string;
@@ -84,6 +87,12 @@ export interface TextEditorHost {
   restyle?(spacing: TextSpacing, align: TextAlign): void;
 }
 
+/** Contenu lu dans la zone de saisie. */
+interface Typed {
+  readonly content: string;
+  readonly spans: readonly TextSpan[];
+}
+
 export interface TextTool extends GestureTool {
   editing(): TextEditSession | null;
   composing(): boolean;
@@ -91,6 +100,10 @@ export interface TextTool extends GestureTool {
   compositionEnd(): void;
   /** Échap, clic ailleurs, perte du focus, outil ou page quittés : valide, ou attend la fin de la composition. */
   requestCommit(): void;
+  /** OS4 (H2) : écrit la saisie ouverte sans la fermer (avant un enregistrement, un export, une fermeture) ; la frappe
+   *  continue dans la zone. Vrai si la saisie n'est pas dans le document : composition en cours, texte existant vidé (le
+   *  cœur supprimerait l'élément sous la zone ouverte : seule la validation le fait) ou commande refusée. */
+  checkpoint(): boolean;
   /** Barre de format (C7b, DAR4) : relayée à la zone si une saisie est ouverte, hors composition (R5). */
   format(a: FormatAction): void;
   formatState(): FormatState | null;
@@ -144,17 +157,20 @@ export function createTextTool(ctx: ToolContext, host: TextEditorHost, style: ()
   /** Porte IME (CL4-3), partagée avec l'outil Tableau : toute validation attend la fin d'une composition. */
   const gate = createCommitGate(() => commit(), () => session !== null);
 
-  /** Écrit la boîte ouverte (une SetText au plus, portant les segments de la zone, R6) ; la session est fermée avant
+  /** Texte et segments de la zone ; la police d'une boîte neuve (`font`) est posée sur les segments qui n'en ont pas. */
+  const typedIn = (s: TextEditSession): Typed => {
+    const typed = host.spans();
+    const font = s.font;
+    return { content: host.value(), spans: font === undefined ? typed : typed.map((x) => (x.attrs.font === undefined ? { ...x, attrs: { ...x.attrs, font } } : x)) };
+  };
+
+  /** Valide la boîte ouverte (une SetText au plus, portant les segments de la zone, R6) ; la session est fermée avant
    *  `host.close()` (blur réentrant sans effet). */
   const commit = (): void => {
     const s = session;
     if (!s) return;
-    const content = host.value();
-    const typed = host.spans();
-    const font = s.font;
-    const spans = s.id === null && font !== undefined ? typed.map((x) => (x.attrs.font === undefined ? { ...x, attrs: { ...x.attrs, font } } : x)) : typed;
+    const typed = typedIn(s);
     const hadHidden = live.hidden.size > 0;
-    const look0 = s.shape === undefined ? layoutOf(s) : undefined;
     session = null;
     gate.reset();
     live = NO_LIVE;
@@ -162,19 +178,27 @@ export function createTextTool(ctx: ToolContext, host: TextEditorHost, style: ()
     // La boucle est arrêtée (outil inactif) : sans image, l'id masqué resterait invisible jusqu'au geste suivant.
     if (hadHidden) ctx.requestFrame?.();
     ctx.stateChanged?.();
+    write(s, typed);
+    if (s.shape !== undefined) ctx.labelDone?.(s.shape);
+  };
+
+  /** Écrit `typed` dans le document ; rend la séance à jour (id de la boîte créée, texte écrit), la même si rien n'est à
+   *  écrire (texte inchangé, boîte neuve vide), null si la commande est refusée. */
+  const write = (s: TextEditSession, { content, spans }: Typed): TextEditSession | null => {
     if (s.shape !== undefined) {
-      if (content !== s.initial) ctx.run({ type: "SetShapeLabel", id: s.shape, label: content });
-      ctx.labelDone?.(s.shape);
-      return;
+      if (content === s.initial) return s;
+      return ctx.run({ type: "SetShapeLabel", id: s.shape, label: content }) === null ? null : { ...s, initial: content, spans };
     }
-    if (s.id === null && content === "") return;
+    if (s.id === null && content === "") return s;
     // R6 : texte et segments inchangés : aucune commande ; mise en forme seule (S6) : la commande part.
-    if (s.id !== null && content === s.initial && sameSpans(spans, s.spans)) return;
+    if (s.id !== null && content === s.initial && sameSpans(spans, s.spans)) return s;
+    const look0 = layoutOf(s);
     const look = s.id === null ? currentLook() : undefined;
+    const floor = s.minWidth ?? s.boxWidth;
     const boxWidth = s.lodged
       ? (fittedTextWidth({ spans, size: s.size, boxWidth: s.boxWidth }, measure) ?? s.boxWidth)
       : s.grow
-        ? Math.max(s.boxWidth, fittedTextWidth({ spans, size: s.size, boxWidth: s.grow }, measure) ?? s.grow)
+        ? Math.max(floor, fittedTextWidth({ spans, size: s.size, boxWidth: s.grow }, measure) ?? s.grow)
         : s.boxWidth;
     // OJ38 : texte qui s'élargit, centré ou à droite : le milieu ou le bord droit ne bougent pas (la boîte se décale de la moitié ou de tout l'élargissement).
     const widened = s.grow === undefined ? 0 : boxWidth - s.boxWidth;
@@ -188,8 +212,16 @@ export function createTextTool(ctx: ToolContext, host: TextEditorHost, style: ()
     const batch: Command[] = [set];
     if (sizes !== null) batch.push(sizes);
     if (shift !== 0 && s.id !== null) batch.push({ type: "Transform", ids: [s.id], matrix: translateMatrix(shift, 0) });
-    if (batch.length > 1 && ctx.runAll !== undefined) ctx.runAll(batch);
-    else ctx.run(set);
+    const change = batch.length > 1 && ctx.runAll !== undefined ? ctx.runAll(batch) : ctx.run(set);
+    const id = s.id ?? change?.ids[0];
+    if (change === null || id === undefined) return null;
+    return {
+      ...s,
+      id,
+      initial: content,
+      spans,
+      ...(s.grow === undefined ? {} : { boxWidth, minWidth: floor, matrix: [s.matrix[0], s.matrix[1], s.matrix[2], s.matrix[3], s.matrix[4] + shift, s.matrix[5]] }),
+    };
   };
 
   const start = (next: TextEditSession, hidden: string | null, cam: Camera): void => {
@@ -338,6 +370,22 @@ export function createTextTool(ctx: ToolContext, host: TextEditorHost, style: ()
     },
     requestCommit() {
       gate.request();
+    },
+    checkpoint() {
+      const s = session;
+      if (s === null) return false;
+      if (gate.composing()) return true;
+      const typed = typedIn(s);
+      if (s.id !== null && typed.content === "") return true;
+      const next = write(s, typed);
+      if (next === null) return true;
+      session = next;
+      // Boîte neuve : son élément existe maintenant dans la scène ; masqué, comme un texte rouvert.
+      if (s.id === null && next.id !== null) {
+        live = { ...NO_LIVE, hidden: new Set([next.id]) };
+        ctx.requestFrame?.();
+      }
+      return false;
     },
     format(a) {
       if (session !== null && !gate.composing()) host.format(a);

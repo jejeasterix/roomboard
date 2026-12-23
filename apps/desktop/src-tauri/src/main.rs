@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use roomboard_shell::office::{self, Converter, Search, CONVERT_TIMEOUT};
 use roomboard_shell::originals::{self, Originals};
+use roomboard_shell::save;
 use roomboard_shell::{
     check_linked_media, launch_paths, read_granted, sha256_granted, size_granted, GrantedPaths,
     ReadError, ASSOCIATED_EXTENSIONS,
@@ -30,6 +31,8 @@ const EXIT_REQUEST_EVENT: &str = "roomboard://annotation-exit-request";
 const ORIGINAL_CHANGED_EVENT: &str = "roomboard://original-changed";
 /// C16 (O20) : nom de l'original, encodé en pourcentage par la page.
 const NAME_HEADER: &str = "x-roomboard-name";
+/// OS4 (H3) : chemin du document à enregistrer, encodé en pourcentage par la page.
+const PATH_HEADER: &str = "x-roomboard-path";
 /// C16 (O23) : copies d'originaux gardées 7 jours.
 const ORIGINALS_KEEP: Duration = Duration::from_secs(7 * 24 * 3600);
 #[cfg(target_os = "macos")]
@@ -73,6 +76,26 @@ async fn read_granted_file(
 #[tauri::command]
 async fn granted_file_size(granted: State<'_, GrantedPaths>, path: String) -> Result<u64, String> {
     size_granted(&granted, &PathBuf::from(path)).map_err(|e| e.to_string())
+}
+
+/// OS4 (H3) : document en corps brut, chemin dans l'en-tête `x-roomboard-path` ; écrit par `roomboard_shell::save`
+/// (temporaire puis renommage), seulement si la cible réelle est dans la portée donnée par la boîte de fichiers.
+#[tauri::command]
+async fn save_document<R: Runtime>(
+    app: AppHandle<R>,
+    request: tauri::ipc::Request<'_>,
+) -> Result<(), String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("corps brut attendu".into());
+    };
+    let path = request
+        .headers()
+        .get(PATH_HEADER)
+        .and_then(|v| v.to_str().ok())
+        .and_then(originals::decode_name)
+        .ok_or_else(|| "chemin absent".to_string())?;
+    save::save_document(&PathBuf::from(path), bytes, |p| app.fs_scope().is_allowed(p))
+        .map_err(|e| e.to_string())
 }
 
 /// Lie une vidéo : empreinte SHA-256 par morceaux (M27), puis accord du seul fichier au protocole d'assets (M28).
@@ -650,6 +673,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             read_granted_file,
             granted_file_size,
+            save_document,
             link_media,
             relink_media,
             launch_files,
@@ -697,4 +721,68 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("error while building RoomBoard");
     app.run(on_run_event);
+}
+
+/// OS4 (H3) : la commande jouée par le vrai canal de Tauri (corps brut, en-tête, portée du plugin fs), sans fenêtre.
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tauri::ipc::{CallbackFn, InvokeBody};
+    use tauri::test::{get_ipc_response, mock_builder, mock_context, noop_assets, INVOKE_KEY};
+
+    #[test]
+    fn save_document_writes_only_what_the_dialog_allowed() {
+        let dir = std::env::temp_dir().join(format!("roomboard-coque-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("dossier");
+        let app = mock_builder()
+            .plugin(tauri_plugin_fs::init())
+            .invoke_handler(tauri::generate_handler![save_document])
+            .build(mock_context(noop_assets()))
+            .expect("application");
+        let window = WebviewWindowBuilder::new(&app, MAIN, WebviewUrl::default())
+            .build()
+            .expect("fenêtre");
+        let save = |encoded: &str, bytes: &[u8]| {
+            let mut headers = tauri::http::HeaderMap::new();
+            headers.insert(PATH_HEADER, encoded.parse().expect("en-tête"));
+            get_ipc_response(
+                &window,
+                tauri::webview::InvokeRequest {
+                    cmd: "save_document".into(),
+                    callback: CallbackFn(0),
+                    error: CallbackFn(1),
+                    url: if cfg!(any(windows, target_os = "android")) {
+                        "http://tauri.localhost"
+                    } else {
+                        "tauri://localhost"
+                    }
+                    .parse()
+                    .expect("url"),
+                    body: InvokeBody::Raw(bytes.to_vec()),
+                    headers,
+                    invoke_key: INVOKE_KEY.to_string(),
+                },
+            )
+        };
+        // Comme `encodeURIComponent`, en plus large : chaque octet du chemin en pourcentage.
+        let encode = |p: &std::path::Path| -> String {
+            p.to_str()
+                .expect("chemin UTF-8")
+                .bytes()
+                .map(|b| format!("%{b:02X}"))
+                .collect()
+        };
+        let allowed = dir.join("Leçon 3.roomboard");
+        let other = dir.join("autre.roomboard");
+        std::fs::write(&other, b"ancien").expect("autre");
+        // Ce que fait la boîte de fichiers (plugin dialog) quand l'utilisateur choisit un fichier neuf.
+        app.fs_scope().allow_file(&allowed).expect("portée");
+        save(&encode(&allowed), b"un").expect("fichier neuf");
+        save(&encode(&allowed), b"deux").expect("remplacement");
+        assert_eq!(std::fs::read(&allowed).expect("lu"), b"deux");
+        assert_eq!(save(&encode(&other), b"x").err(), Some("fichier non accordé".into()));
+        assert_eq!(std::fs::read(&other).expect("lu"), b"ancien");
+        assert_eq!(std::fs::read_dir(&dir).expect("dossier").count(), 2);
+        std::fs::remove_dir_all(&dir).expect("retiré");
+    }
 }

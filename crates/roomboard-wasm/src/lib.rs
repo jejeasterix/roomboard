@@ -1,6 +1,7 @@
 //! Liaison wasm-bindgen du cœur RoomBoard (DA5, D10). Une méthode par commande ; objets (Change, ElementView,
 //! Bounds, capacités) par serde-wasm-bindgen ; points et contours en Float32Array. Chaque méthode exposée délègue à
 //! une méthode `_inner` sans JsValue, seule testée en natif (hors wasm32, tout appel à JS panique).
+use std::cell::RefCell;
 #[cfg(test)]
 use std::collections::BTreeMap;
 use std::fmt::Display;
@@ -722,10 +723,11 @@ fn grid_input(
 #[wasm_bindgen]
 pub struct Document {
     core: CoreDocument,
-    created: Option<String>,
+    /// `RefCell` (OS4, R7-1) : `save` en `&self` reste possible après une panique pendant une lecture.
+    created: RefCell<Option<String>>,
     /// OR91 : ids et genres de la dernière page lue, pour une version du document. Un trait relâché demande la liste
     /// entière et cinq genres : un seul parcours de la page au lieu de six.
-    kinds: std::cell::RefCell<Option<PageKinds>>,
+    kinds: RefCell<Option<PageKinds>>,
 }
 
 struct PageKinds {
@@ -784,7 +786,7 @@ impl Document {
         Self::load_inner(bytes).map_err(fmt_err)
     }
 
-    pub fn save(&mut self, now: String, app_version: String) -> Result<Vec<u8>, JsError> {
+    pub fn save(&self, now: String, app_version: String) -> Result<Vec<u8>, JsError> {
         self.save_inner(&now, &app_version).map_err(fmt_err)
     }
 
@@ -793,7 +795,7 @@ impl Document {
         Self::load_parts_inner(manifest, ybin).map_err(fmt_err)
     }
 
-    pub fn save_parts(&mut self, now: String, app_version: String) -> Result<SavedParts, JsError> {
+    pub fn save_parts(&self, now: String, app_version: String) -> Result<SavedParts, JsError> {
         let p = self.save_parts_inner(&now, &app_version).map_err(fmt_err)?;
         Ok(SavedParts {
             manifest: p.manifest,
@@ -2170,8 +2172,8 @@ impl Document {
     fn wrap(core: CoreDocument, created: Option<String>) -> Document {
         Document {
             core,
-            created,
-            kinds: std::cell::RefCell::new(None),
+            created: RefCell::new(created),
+            kinds: RefCell::new(None),
         }
     }
 
@@ -2208,25 +2210,25 @@ impl Document {
         SaveMeta {
             app_version: app_version.to_string(),
             now: now.to_string(),
-            created: self.created.clone(),
+            created: self.created.borrow().clone(),
         }
     }
 
-    fn mark_saved(&mut self, now: &str) {
-        if self.created.is_none() {
-            self.created = Some(now.to_string());
-        }
+    fn mark_saved(&self, now: &str) {
+        self.created
+            .borrow_mut()
+            .get_or_insert_with(|| now.to_string());
     }
 
     /// Le premier enregistrement fixe `created` ; les suivants le recopient (D24).
-    pub fn save_inner(&mut self, now: &str, app_version: &str) -> Result<Vec<u8>, FormatError> {
+    pub fn save_inner(&self, now: &str, app_version: &str) -> Result<Vec<u8>, FormatError> {
         let bytes = format::save(&self.core, &self.save_meta(now, app_version))?;
         self.mark_saved(now);
         Ok(bytes)
     }
 
     /// Même règle de `created` que `save_inner` (D24), partagée entre les deux enregistrements.
-    pub fn save_parts_inner(&mut self, now: &str, app_version: &str) -> Result<Parts, FormatError> {
+    pub fn save_parts_inner(&self, now: &str, app_version: &str) -> Result<Parts, FormatError> {
         let parts = format::save_parts(&self.core, &self.save_meta(now, app_version))?;
         self.mark_saved(now);
         Ok(parts)
@@ -3590,7 +3592,7 @@ mod tests {
         let bytes = d.save_inner("2026-11-16T12:00:00Z", "0.1.0").expect("save");
         let e = Document::load_inner(&bytes).expect("load");
         assert_eq!(e.element_ids(&p), d.element_ids(&p));
-        assert_eq!(e.created.as_deref(), Some("2026-11-16T12:00:00Z"));
+        assert_eq!(e.created.borrow().as_deref(), Some("2026-11-16T12:00:00Z"));
     }
 
     #[test]
@@ -3614,14 +3616,29 @@ mod tests {
     /// D24 : la date de création d'un nouveau fichier est celle du premier enregistrement, pas du dernier.
     #[test]
     fn second_save_keeps_first_created() {
-        let mut d = Document::blank();
+        let d = Document::blank();
         d.save_inner("2026-11-16T12:00:00Z", "0.1.0")
             .expect("premier save");
         let bytes = d
             .save_inner("2026-11-17T09:30:00Z", "0.1.0")
             .expect("second save");
         let e = Document::load_inner(&bytes).expect("load");
-        assert_eq!(e.created.as_deref(), Some("2026-11-16T12:00:00Z"));
+        assert_eq!(e.created.borrow().as_deref(), Some("2026-11-16T12:00:00Z"));
+    }
+
+    /// OS4 (R7-1) : un emprunt en lecture jamais rendu (panique pendant une lecture) n'empêche pas d'enregistrer.
+    #[test]
+    fn save_needs_only_a_shared_borrow() {
+        let d = Document::blank();
+        let held = &d;
+        let bytes = d.save_inner("2026-12-23T12:00:00Z", "0.1.0").expect("save");
+        d.save_parts_inner("2026-12-24T12:00:00Z", "0.1.0")
+            .expect("save_parts");
+        assert_eq!(
+            held.created.borrow().as_deref(),
+            Some("2026-12-23T12:00:00Z")
+        );
+        Document::load_inner(&bytes).expect("load");
     }
 
     /// `full = true` seulement si une étape a été défaite ou refaite (sinon le moteur redessine tout pour rien).
@@ -4327,7 +4344,7 @@ mod tests {
         let parts = d
             .save_parts_inner("2026-11-20T00:00:00Z", "0.1.0")
             .expect("parts");
-        let mut e = Document::load_parts_inner(&parts.manifest, &parts.ybin).expect("load_parts");
+        let e = Document::load_parts_inner(&parts.manifest, &parts.ybin).expect("load_parts");
         assert_eq!(e.core.cited_assets(), vec![png()]);
         let again = e
             .save_parts_inner("2026-11-21T00:00:00Z", "0.1.0")
@@ -4340,12 +4357,12 @@ mod tests {
     /// `save` et `save_parts` partagent `created` : un `save_parts` d'abord fixe la date que `save` recopie ensuite.
     #[test]
     fn save_parts_first_fixes_created_for_save() {
-        let mut d = Document::blank();
+        let d = Document::blank();
         d.save_parts_inner("2026-11-20T00:00:00Z", "0.1.0")
             .expect("parts");
         let bytes = d.save_inner("2026-11-22T00:00:00Z", "0.1.0").expect("save");
         let e = Document::load_inner(&bytes).expect("load");
-        assert_eq!(e.created.as_deref(), Some("2026-11-20T00:00:00Z"));
+        assert_eq!(e.created.borrow().as_deref(), Some("2026-11-20T00:00:00Z"));
     }
 
     // C7 (T6) : liaison `format_text`, par `read_patch`, `wire_attrs` et `format_text_inner`.

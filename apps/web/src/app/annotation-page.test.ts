@@ -34,6 +34,7 @@ function fakeBoard(doc: CoreDocument) {
     state,
     onState: (cb: (s: EngineState) => void) => { cbs.add(cb); return () => cbs.delete(cb); },
     camera: () => ({ zoom: 1, tx: 0, ty: 0 }),
+    checkpoint: vi.fn(() => false),
     key: vi.fn(() => true),
     setTool: vi.fn((t: string) => { tool = t; for (const cb of cbs) cb(state()); }),
     setPenStyle: vi.fn(), setFillColor: vi.fn(), setFillTolerance: vi.fn(), undo: vi.fn(), redo: vi.fn(), textFormat: vi.fn(),

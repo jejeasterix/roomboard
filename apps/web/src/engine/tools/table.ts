@@ -375,8 +375,16 @@ export function createTableTool(ctx: ToolContext, editor: TextEditorHost, picker
     opened = null;
     gate.reset();
     editor.close();
-    // R6 : texte et segments inchangés : aucune commande ; mise en forme seule (S6) : la commande part.
-    if (content !== o.initial || !sameSpans(spans, o.initialSpans)) {
+    writeCell(o, content, spans);
+    refresh();
+    ctx.stateChanged?.();
+  }
+
+  /** Écrit la case ; faux si la commande est refusée. R6 : texte et segments inchangés : aucune commande ; mise en forme
+   *  seule (S6) : la commande part. */
+  function writeCell(o: Opened, content: string, spans: readonly TextSpan[]): boolean {
+    if (content === o.initial && sameSpans(spans, o.initialSpans)) return true;
+    return (
       ctx.run({
         type: "SetTableCell",
         id: o.ref.id,
@@ -385,10 +393,8 @@ export function createTableTool(ctx: ToolContext, editor: TextEditorHost, picker
         content,
         rowHeight: cellHeight(headerSpans(o.table, o.row, spans), o.size, o.colWidth, measure, o.inset),
         spans,
-      });
-    }
-    refresh();
-    ctx.stateChanged?.();
+      }) !== null
+    );
   }
 
   /** Ouvre la saisie sur la cellule active : cadre aligné de la zone (`cellTextFrame`, D15 ; HB3 : fixé à l'ouverture),
@@ -1010,6 +1016,18 @@ export function createTableTool(ctx: ToolContext, editor: TextEditorHost, picker
     },
     requestCommit() {
       gate.request();
+    },
+    checkpoint() {
+      const o = opened;
+      if (o === null) return false;
+      if (gate.composing()) return true;
+      const content = editor.value();
+      const spans = editor.spans();
+      // `opened` peut être retiré par la commande elle-même (`prune`) : la séance n'est mise à jour que si elle vit encore.
+      if (!writeCell(o, content, spans)) return true;
+      if (opened === o) opened = { ...o, initial: content, initialSpans: spans };
+      refresh();
+      return false;
     },
     format(a) {
       if (opened !== null && !gate.composing()) editor.format(a);
