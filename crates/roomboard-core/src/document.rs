@@ -379,28 +379,11 @@ impl Document {
         self.find_page(&txn, id).map(|(i, _)| i)
     }
 
-    /// Ids lisibles des éléments de `page` que `keep` retient (lu sur la map brute de l'élément), dans l'ordre de la page ;
-    /// un élément sans `id` lisible n'y figure pas (K8). Page inconnue : vide.
-    fn ids_where(
-        &self,
-        page: &str,
-        keep: impl Fn(&MapRef, &yrs::Transaction) -> bool,
-    ) -> Vec<String> {
-        let txn = self.doc.transact();
-        match self.page_elements(&txn, page) {
-            Some(els) => els
-                .iter(&txn)
-                .filter_map(|o| match o {
-                    Out::YMap(e) if keep(&e, &txn) => out_string(e.get(&txn, "id")),
-                    _ => None,
-                })
-                .collect(),
-            None => Vec::new(),
-        }
-    }
-
     pub fn element_ids(&self, page: &str) -> Vec<String> {
-        self.ids_where(page, |_, _| true)
+        self.element_kinds(page)
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect()
     }
 
     /// Ids des éléments de `page` dont le champ `kind` brut vaut `kind`, dans l'ordre de la page, sans lire de vue
@@ -408,13 +391,14 @@ impl Document {
     /// la vue est `unknown` y figure sous son kind brut ; un élément mal formé dont `element()` rend `None` (image, trait,
     /// forme, texte) y figure aussi : l'appelant confirme chaque candidat par `element(id)` (H4). Page inconnue : vide.
     pub fn element_ids_of_kind(&self, page: &str, kind: &str) -> Vec<String> {
-        self.ids_where(page, |e, txn| {
-            out_string(e.get(txn, "kind")).as_deref() == Some(kind)
-        })
+        self.element_kinds(page)
+            .into_iter()
+            .filter(|(_, k)| k.as_deref() == Some(kind))
+            .map(|(id, _)| id)
+            .collect()
     }
 
-    /// Ids de `page` et leur `kind` brut (`None` illisible), dans l'ordre de la page, en un parcours (OR91) : ce que
-    /// rendent `element_ids` et `element_ids_of_kind` pour tous les genres à la fois.
+    /// Ids de `page` et leur `kind` brut (`None` illisible), dans l'ordre de la page, en un parcours (OR91).
     pub fn element_kinds(&self, page: &str) -> Vec<(String, Option<String>)> {
         let txn = self.doc.transact();
         let Some(els) = self.page_elements(&txn, page) else {

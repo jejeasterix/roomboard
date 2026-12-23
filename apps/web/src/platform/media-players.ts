@@ -163,7 +163,7 @@ export function createMediaPlayers(ports: PlayerPorts): MediaPlayers {
     if (!current(p) || p.status !== "lecture" || p.el === null) return;
     const t = p.el.video.currentTime;
     if (t >= endOf(p)) reachEnd(p);
-    else if (p.media.mediaType === "audio" && Math.abs(t - p.told) < Math.min(SOUND_TICK_S, lengthOf(p) / SOUND_STEPS)) return;
+    else if (p.media.mediaType === "audio" && Math.abs(t - p.told) < Math.min(SOUND_TICK_S, (endOf(p) - p.media.trimStart) / SOUND_STEPS)) return;
     p.told = t;
     emit();
   };

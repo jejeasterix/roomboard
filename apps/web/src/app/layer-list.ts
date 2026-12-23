@@ -182,14 +182,16 @@ function restIndex(stack: readonly string[], block: ReadonlySet<string>): Map<st
  * Glisser d'une ligne : `rank` = rang de lâcher dans la liste des lignes mobiles sans la ligne tirée (premier plan = 0,
  * même convention que `startSortDrag`). Rend `Restack` pour le bloc de la ligne ; null si la ligne ne bouge pas.
  * `shown` (OR91) : clés mobiles montrées au début du geste. La pile a pu changer depuis (traits écrits juste avant) : la
- * ligne se pose sous la première encore là de celles qui étaient au-dessus du lâcher.
+ * ligne se pose sous la première encore là de celles qui étaient au-dessus du lâcher, à défaut sur celle du dessous.
  */
 export function dropTarget(doc: Reader, page: string, key: string, rank: number, shown?: readonly string[]): { readonly ids: string[]; readonly to: number } | null {
   const { list, stack } = units(doc, page);
   const from = list.findIndex((u) => u.key === key);
   const now = list.filter((u) => u.key !== key).map((u) => u.key);
-  const above = (shown ?? []).filter((k) => k !== key).slice(0, rank).reverse().find((k) => now.includes(k));
-  const slot = above === undefined ? rank : now.indexOf(above) + 1;
+  const others = (shown ?? []).filter((k) => k !== key);
+  const above = others.slice(0, rank).reverse().find((k) => now.includes(k));
+  const next = others.slice(rank).find((k) => now.includes(k));
+  const slot = above !== undefined ? now.indexOf(above) + 1 : rank > 0 && next !== undefined ? now.indexOf(next) : rank;
   if (from < 0 || slot === from) return null;
   const moved = list[from]!;
   const order = list.filter((_, i) => i !== from);

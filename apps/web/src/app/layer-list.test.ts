@@ -243,5 +243,9 @@ describe("OR91 lignes gardées pendant l'écriture (A8)", () => {
     doc.apply({ type: "Delete", ids: [b] } as never);
     doc.apply({ type: "Restack", ...dropTarget(doc, page, d, 2, shown)! } as never); // d lâchée sous b
     expect(doc.elementIds(page)).toEqual([c, d, a, s1]);
+    const e = shape("ellipse", 40);
+    doc.apply({ type: "Delete", ids: [a] } as never); // montré : [a, d, c, e tirée] ; e lâchée sous a, effacée depuis
+    doc.apply({ type: "Restack", ...dropTarget(doc, page, e, 1, [a, d, c, e])! } as never);
+    expect(doc.elementIds(page)).toEqual([c, d, e, s1]);
   });
 });

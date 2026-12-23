@@ -763,8 +763,10 @@ export class Canvas2DRenderer implements Renderer {
     if (grid && grid.above) paintGrid(ctx, grid, camera, this.sx, this.sy, this.dpr);
     this.paintAxesOf(ctx, page, true, camera, this.sx, axesRect);
     this.paintOverlayChrome(ctx, overlay, camera.zoom);
-    this.paintLinkBadges(ctx, linked, camera);
-    this.paintCopyBadges(ctx, [...new Set([...copyable, ...(overlay.copyBadges ?? [])])], camera);
+    const links = this.badgesOf(linked, linkBadgeBox, camera);
+    const copies = this.badgesOf([...new Set([...copyable, ...(overlay.copyBadges ?? [])])], copyBadgeBox, camera);
+    this.paintBadges(ctx, links, paintLinkBadge);
+    this.paintBadges(ctx, copies, paintCopyBadge); // OG23 (T11) : après les badges de lien
     this.paintMoveHandle(ctx, overlay, camera);
     this.paintRotateHandle(ctx, overlay, camera);
     this.paintFrameChrome(ctx, frames, overlay, camera);
@@ -774,7 +776,7 @@ export class Canvas2DRenderer implements Renderer {
     const above = grid?.above === true || (page.grid ?? this.source.page?.(page.id)?.grid ?? null)?.above === true;
     const bare = !above && hidden.size === 0;
     const clean = !this.forExport && this.gridPreview === null && this.imagePreview === null && isQuietOverlay(overlay);
-    this.painted = bare && clean ? { key: sceneKey(page, camera), ids: new Set(page.elementIds), above: { key: quietKey(overlay), frames, badges: this.badgesOf(linked, copyable, camera) } } : null;
+    this.painted = bare && clean ? { key: sceneKey(page, camera), ids: new Set(page.elementIds), above: { key: quietKey(overlay), frames, badges: [...links, ...copies] } } : null;
     this.fresh.clear();
   }
 
@@ -810,16 +812,6 @@ export class Canvas2DRenderer implements Renderer {
     return true;
   }
 
-  /** Badges peints au-dessus des éléments, comme `paintLinkBadges` et `paintCopyBadges` les placent. */
-  private badgesOf(linked: readonly string[], copyable: readonly string[], camera: Camera): LinkBadge[] {
-    const at = (ids: readonly string[], place: typeof linkBadgeBox): LinkBadge[] =>
-      ids.flatMap((id) => {
-        const b = this.source.bounds?.([id]) ?? null;
-        return b === null ? [] : [place(b, camera, this.dpr)];
-      });
-    return [...at(linked, linkBadgeBox), ...at(copyable, copyBadgeBox)];
-  }
-
   /** OR91 (A4, A7) : le trait `id` ne touche rien de ce qui est peint au-dessus des éléments (px CSS, bords lissés compris). */
   private clearOfAbove(id: string, above: Above, o: EditOverlay, camera: Camera): boolean {
     const mask = o.framesHidden === true ? (o.frameMask ?? null) : null;
@@ -853,29 +845,21 @@ export class Canvas2DRenderer implements Renderer {
     this.painted = null;
   }
 
-  /** T18 (déc. 38) : badge des éléments liés, en px CSS au pixel de l'appareil, au-dessus du chrome ; jamais à l'export. */
-  private paintLinkBadges(ctx: CanvasRenderingContext2D, ids: readonly string[], camera: Camera): void {
-    const bounds = this.source.bounds;
-    if (this.forExport || ids.length === 0 || bounds === undefined) return;
-    ctx.save();
-    ctx.setTransform(this.sx, 0, 0, this.sy, 0, 0);
-    for (const id of ids) {
-      const b = bounds.call(this.source, [id]);
-      if (b !== null) paintLinkBadge(ctx, linkBadgeBox(b, camera, this.dpr), SELECTION_COLOR);
-    }
-    ctx.restore();
+  /** Boîtes (px CSS) des badges de `ids` : lien (T18, déc. 38) ou « copie » (OG23, T11) ; aucune à l'export. */
+  private badgesOf(ids: readonly string[], place: typeof linkBadgeBox, camera: Camera): LinkBadge[] {
+    if (this.forExport) return [];
+    return ids.flatMap((id) => {
+      const b = this.source.bounds?.([id]) ?? null;
+      return b === null ? [] : [place(b, camera, this.dpr)];
+    });
   }
 
-  /** OG23 (T11) : badge « copie » des objets `dragCopy`, au coin haut gauche, après les badges de lien ; jamais à l'export. */
-  private paintCopyBadges(ctx: CanvasRenderingContext2D, ids: readonly string[], camera: Camera): void {
-    const bounds = this.source.bounds;
-    if (this.forExport || ids.length === 0 || bounds === undefined) return;
+  /** Badges en px CSS au pixel de l'appareil, au-dessus du chrome. */
+  private paintBadges(ctx: CanvasRenderingContext2D, badges: readonly LinkBadge[], paint: typeof paintLinkBadge): void {
+    if (badges.length === 0) return;
     ctx.save();
     ctx.setTransform(this.sx, 0, 0, this.sy, 0, 0);
-    for (const id of ids) {
-      const b = bounds.call(this.source, [id]);
-      if (b !== null) paintCopyBadge(ctx, copyBadgeBox(b, camera, this.dpr), SELECTION_COLOR);
-    }
+    for (const b of badges) paint(ctx, b, SELECTION_COLOR);
     ctx.restore();
   }
 
