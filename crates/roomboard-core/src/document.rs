@@ -7,8 +7,8 @@ use std::rc::Rc;
 use yrs::types::text::YChange;
 use yrs::updates::decoder::Decode;
 use yrs::{
-    Any, Array, ArrayPrelim, ArrayRef, Doc, In, Map, MapPrelim, MapRef, Out, ReadTxn, StateVector,
-    Text, Transact, Transaction, TransactionMut, Update,
+    Any, Array, ArrayPrelim, ArrayRef, Doc, Hook, In, Map, MapPrelim, MapRef, Out, ReadTxn,
+    SharedRef, StateVector, Text, Transact, Transaction, TransactionMut, Update,
 };
 
 use crate::asset::{is_asset_id, AssetInfo, AssetRef};
@@ -79,12 +79,22 @@ type ZonesCache = (String, u64, Rc<Vec<PageZone>>);
 /// parcours, un rendu (une lecture par élément de la page) relève l'index dès la quatrième.
 const PLACES_AFTER: u32 = 4;
 
-/// Places des éléments (OH29) : id → (rang de la page, rang dans la page), relevées en un parcours, pour le vecteur
+/// Place d'un élément : sa page, ses rangs, et son repère yrs (OR91, A2). Lire le rang `i` d'un tableau yrs parcourt les
+/// `i` premiers éléments : relire une page entière par les rangs coûtait le carré du nombre d'éléments. Le repère retrouve
+/// l'élément par son identité ; il rend `None` pour un élément supprimé (jamais une référence morte).
+struct Place {
+    page_id: Rc<str>,
+    page: u32,
+    index: u32,
+    hook: Hook<MapRef>,
+}
+
+/// Places des éléments (OH29) : id → `Place`, relevées en un parcours, pour le vecteur
 /// d'état `state` (aucune insertion depuis). Une suppression décale les rangs sans changer le vecteur d'état : chaque
 /// place est relue avant d'être servie. `None` : id en double, cherché par le parcours.
 struct ElementPlaces {
     state: StateVector,
-    at: HashMap<String, Option<(u32, u32)>>,
+    at: HashMap<String, Option<Place>>,
 }
 
 #[allow(dead_code)] // appelée par commands.rs / format (lot 2)
@@ -369,28 +379,11 @@ impl Document {
         self.find_page(&txn, id).map(|(i, _)| i)
     }
 
-    /// Ids lisibles des éléments de `page` que `keep` retient (lu sur la map brute de l'élément), dans l'ordre de la page ;
-    /// un élément sans `id` lisible n'y figure pas (K8). Page inconnue : vide.
-    fn ids_where(
-        &self,
-        page: &str,
-        keep: impl Fn(&MapRef, &yrs::Transaction) -> bool,
-    ) -> Vec<String> {
-        let txn = self.doc.transact();
-        match self.page_elements(&txn, page) {
-            Some(els) => els
-                .iter(&txn)
-                .filter_map(|o| match o {
-                    Out::YMap(e) if keep(&e, &txn) => out_string(e.get(&txn, "id")),
-                    _ => None,
-                })
-                .collect(),
-            None => Vec::new(),
-        }
-    }
-
     pub fn element_ids(&self, page: &str) -> Vec<String> {
-        self.ids_where(page, |_, _| true)
+        self.element_kinds(page)
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect()
     }
 
     /// Ids des éléments de `page` dont le champ `kind` brut vaut `kind`, dans l'ordre de la page, sans lire de vue
@@ -398,23 +391,40 @@ impl Document {
     /// la vue est `unknown` y figure sous son kind brut ; un élément mal formé dont `element()` rend `None` (image, trait,
     /// forme, texte) y figure aussi : l'appelant confirme chaque candidat par `element(id)` (H4). Page inconnue : vide.
     pub fn element_ids_of_kind(&self, page: &str, kind: &str) -> Vec<String> {
-        self.ids_where(page, |e, txn| {
-            out_string(e.get(txn, "kind")).as_deref() == Some(kind)
-        })
+        self.element_kinds(page)
+            .into_iter()
+            .filter(|(_, k)| k.as_deref() == Some(kind))
+            .map(|(id, _)| id)
+            .collect()
+    }
+
+    /// Ids de `page` et leur `kind` brut (`None` illisible), dans l'ordre de la page, en un parcours (OR91).
+    pub fn element_kinds(&self, page: &str) -> Vec<(String, Option<String>)> {
+        let txn = self.doc.transact();
+        let Some(els) = self.page_elements(&txn, page) else {
+            return Vec::new();
+        };
+        els.iter(&txn)
+            .filter_map(|o| match o {
+                Out::YMap(e) => {
+                    out_string(e.get(&txn, "id")).map(|id| (id, out_string(e.get(&txn, "kind"))))
+                }
+                _ => None,
+            })
+            .collect()
     }
 
     pub fn element(&self, id: &str) -> Option<ElementView> {
         let txn = self.doc.transact();
-        let found = self.find_element(&txn, id)?;
-        let e = &found.element;
+        let (page_id, e) = &self.find_map(&txn, id)?;
         let group = read_group(&txn, e);
         // personnalisation-3 (D1, D36) : lien publié seulement vers une case existante, jamais sur un tableau (`kind`
         // brut : un tableau illisible vu en `unknown` ne publie rien non plus) ; la valeur reste dans le document.
         let cell = read_cell_link(&txn, e).filter(|l| {
             out_string(e.get(&txn, "kind")).as_deref() != Some(crate::table::TABLE_KIND)
                 && self
-                    .find_element(&txn, &l[0])
-                    .and_then(|f| crate::table::read_raw(&txn, &f.element))
+                    .find_map(&txn, &l[0])
+                    .and_then(|(_, t)| crate::table::read_raw(&txn, &t))
                     .is_some_and(|raw| raw.ranks((l[1].as_str(), l[2].as_str())).is_some())
         });
         let view = match out_string(e.get(&txn, "kind")).as_deref() {
@@ -428,7 +438,7 @@ impl Document {
                 let s = read_shape(&txn, e)?;
                 let bound = |b: Option<crate::linear::BindInput>| {
                     // C1 : cible cherchée sur la page de la ligne ; d'une autre page, la liaison est lue libre.
-                    b.filter(|b| self.bound_target(&txn, &found.page_id, &b.id).is_some())
+                    b.filter(|b| self.bound_target(&txn, page_id, &b.id).is_some())
                         .map(|b| crate::element::BindingView {
                             id: b.id,
                             fx: b.fx,
@@ -762,15 +772,75 @@ impl Document {
     /// quand le document n'a pas changé depuis `PLACES_AFTER` recherches (rendu, cadre de la sélection : une page dense
     /// relue à chaque image) ; une commande qui écrit entre deux recherches garde le parcours.
     pub(crate) fn find_element<T: ReadTxn>(&self, txn: &T, id: &str) -> Option<FoundElement> {
+        self.through_index(
+            txn,
+            id,
+            |p| self.placed_element(txn, id, p.page, p.index),
+            |f| f,
+        )
+    }
+
+    /// L'élément d'id `id` et sa page, sans son rang (OR91, A2) : celui de `find_element`, en temps constant une fois
+    /// l'index relevé. Pour les lectures ; une écriture qui a besoin du rang garde `find_element`.
+    pub(crate) fn find_map<T: ReadTxn>(&self, txn: &T, id: &str) -> Option<(Rc<str>, MapRef)> {
+        self.through_index(
+            txn,
+            id,
+            |p| {
+                let e = p.hook.get(txn)?;
+                (out_string(e.get(txn, "id")).as_deref() == Some(id))
+                    .then(|| (Rc::clone(&p.page_id), e))
+            },
+            |f| (f.page_id.into(), f.element),
+        )
+    }
+
+    /// Recherche par l'index des places s'il vaut pour l'état lu, sinon par le parcours. `at` relit une place, et rend
+    /// `None` quand elle est à relever (élément supprimé, rangs décalés : le vecteur d'état ne bouge pas) : le relevé est
+    /// alors refait une fois. Un id en double est cherché par le parcours (premier trouvé).
+    fn through_index<T: ReadTxn, R>(
+        &self,
+        txn: &T,
+        id: &str,
+        at: impl Fn(&Place) -> Option<R>,
+        scanned: impl Fn(FoundElement) -> R,
+    ) -> Option<R> {
+        let scan = || self.scan_element(txn, id).map(&scanned);
+        if !self.index_ready(txn) {
+            return scan();
+        }
+        for again in [true, false] {
+            let served = match self.places.borrow().as_ref().and_then(|p| p.at.get(id)) {
+                None => return None,
+                Some(None) => None,
+                Some(Some(place)) => match at(place) {
+                    Some(r) => return Some(r),
+                    None => Some(()),
+                },
+            };
+            if served.is_none() || !again {
+                break;
+            }
+            let state = txn.state_vector();
+            self.places.replace(Some(self.index_places(txn, state)));
+        }
+        scan()
+    }
+
+    /// L'index vaut-il pour l'état lu ? Il n'est relevé qu'à la `PLACES_AFTER`-ième recherche sur un même état.
+    fn index_ready<T: ReadTxn>(&self, txn: &T) -> bool {
         let state = txn.state_vector();
-        if !self
+        if self
             .places
             .borrow()
             .as_ref()
             .is_some_and(|p| p.state == state)
         {
+            return true;
+        }
+        let lookups = {
             let mut seen = self.places_state.borrow_mut();
-            let lookups = match seen.as_mut() {
+            match seen.as_mut() {
                 Some((s, n)) if *s == state => {
                     *n += 1;
                     *n
@@ -779,36 +849,13 @@ impl Document {
                     *seen = Some((state.clone(), 1));
                     1
                 }
-            };
-            drop(seen);
-            if lookups < PLACES_AFTER {
-                return self.scan_element(txn, id);
             }
-            self.places
-                .replace(Some(self.index_places(txn, state.clone())));
+        };
+        if lookups < PLACES_AFTER {
+            return false;
         }
-        if let Some(found) = self.indexed_element(txn, id) {
-            return found;
-        }
-        // Rangs décalés par une suppression (le vecteur d'état ne bouge pas) : relevé refait une fois.
         self.places.replace(Some(self.index_places(txn, state)));
-        self.indexed_element(txn, id)
-            .unwrap_or_else(|| self.scan_element(txn, id))
-    }
-
-    /// Réponse de l'index : `Some(None)` absent, `Some(Some(_))` place relue, `None` place à relever (rangs décalés).
-    /// Un id en double est cherché par le parcours (premier trouvé).
-    fn indexed_element<T: ReadTxn>(&self, txn: &T, id: &str) -> Option<Option<FoundElement>> {
-        let place = self
-            .places
-            .borrow()
-            .as_ref()
-            .and_then(|p| p.at.get(id).copied());
-        match place {
-            None => Some(None),
-            Some(None) => Some(self.scan_element(txn, id)),
-            Some(Some((page, index))) => self.placed_element(txn, id, page, index).map(Some),
-        }
+        true
     }
 
     /// L'élément au rang `index` de la page de rang `page`, s'il porte bien l'id `id`.
@@ -839,18 +886,24 @@ impl Document {
     /// Relevé des places en un parcours ; un id vu deux fois n'a pas de place.
     fn index_places<T: ReadTxn>(&self, txn: &T, state: StateVector) -> ElementPlaces {
         self.element_scans.set(self.element_scans.get() + 1);
-        let mut at: HashMap<String, Option<(u32, u32)>> = HashMap::new();
+        let mut at: HashMap<String, Option<Place>> = HashMap::new();
         for (p, page) in self.pages.iter(txn).enumerate() {
             let Out::YMap(pm) = page else { continue };
             let Some(Out::YArray(els)) = pm.get(txn, "elements") else {
                 continue;
             };
+            let page_id: Rc<str> = out_string(pm.get(txn, "id")).unwrap_or_default().into();
             for (i, o) in els.iter(txn).enumerate() {
                 if let Out::YMap(e) = o {
                     if let Some(id) = out_string(e.get(txn, "id")) {
                         at.entry(id)
                             .and_modify(|v| *v = None)
-                            .or_insert(Some((p as u32, i as u32)));
+                            .or_insert(Some(Place {
+                                page_id: Rc::clone(&page_id),
+                                page: p as u32,
+                                index: i as u32,
+                                hook: e.hook(),
+                            }));
                     }
                 }
             }
@@ -1466,6 +1519,17 @@ mod tests {
         assert!(d.element_ids_of_kind(&p, "unknown").is_empty());
         assert!(d.element_ids_of_kind(&p, "fill").is_empty());
         assert!(d.element_ids_of_kind("page-inconnue", "table").is_empty());
+        let some = |id: &str, kind: &str| (id.to_string(), Some(kind.to_string()));
+        assert_eq!(
+            d.element_kinds(&p),
+            vec![
+                some("s1", "stroke"),
+                some("t1", "table"),
+                some("h1", "hologram"),
+                some("t2", "table")
+            ]
+        );
+        assert!(d.element_kinds("page-inconnue").is_empty());
     }
 
     use std::sync::Arc;
@@ -2275,6 +2339,14 @@ mod tests {
             for id in ids.iter().map(String::as_str).chain(["absent"]) {
                 let (got, want) = places(d, id);
                 assert_eq!(got, want, "{id}");
+                // OR91 (A2) : même élément par son repère que par le parcours.
+                let txn = d.read();
+                let of = |e: MapRef| e.hook();
+                assert_eq!(
+                    d.find_map(&txn, id).map(|(p, e)| (p.to_string(), of(e))),
+                    d.scan_element(&txn, id).map(|f| (f.page_id, of(f.element))),
+                    "{id}"
+                );
             }
         };
         same(&d, &ids);

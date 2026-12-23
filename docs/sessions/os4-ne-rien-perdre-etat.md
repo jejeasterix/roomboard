@@ -1,6 +1,6 @@
 # État — os4-ne-rien-perdre
 
-Statut : en cours
+Statut : clos
 Gabarit : courte
 Objectif : Aucun geste ordinaire (annuler, enregistrer, fermer, écriture coupée, panique du cœur) ne fait perdre du travail sans avis.
 Avancement : 7/7 tâches terminées
@@ -12,6 +12,8 @@ Cadrage : docs/plans/os4-ne-rien-perdre-cadrage.md   Plan(s) : docs/plans/os4-ne
 ## Référence
 Complète (origin/main @ a822b372, clone ~/taches/os4) : `verifier.sh : OK`, code 0.
 Point de retour : origin/main @ a822b372.
+
+Tête finale : `origin/main` (OR91, PR 223 et 225) intégré ; la fusion attend `verifier.sh --e2e` et la CI de la PR 224 sur cette tête.
 
 ## Compteurs
 vagues sans progrès 0/2 · correctifs de fin 2/2
