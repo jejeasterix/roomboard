@@ -414,6 +414,8 @@ if [ "$E2E" = 1 ]; then
   essai_ok "OH17 photo"
   essai scripts/essais/oj61-enregistrer-navigateur.mjs
   essai_ok "OJ61 enregistrer"
+  # OR91 : page de 1 500 traits ; compte les appels au cœur par relâché et par zoom, aucune durée.
+  essai scripts/essais/or91-releve-charge-navigateur.mjs
   # OK16 (M16) : diagramme depuis un tableau, au doigt, au clavier et sur iPad.
   essai scripts/essais/ok16-diagramme-navigateur.mjs
   essai_ok "OK16 diagramme"
