@@ -158,7 +158,11 @@ export function createFileController(d: FileControllerDeps): FileController {
         }, to);
       } catch (e) {
         onDisk = false;
-        changed();
+        try {
+          changed();
+        } catch {
+          // cœur en panne : le titre reste, le message d'échec, lui, doit partir
+        }
         return await fail("Enregistrement impossible", e);
       }
       onDisk = false;

@@ -3387,11 +3387,29 @@ describe("ne rien perdre à l'enregistrement et à la fermeture (OS4)", () => {
   });
   it("W2-5 : l'encre récupérée dans un nouvel onglet compte comme non enregistrée : la fermer pose la question", async () => {
     const ws = await setupWorkspace();
-    expect(await ws.openDocument({ name: "Annotation récupérée.roomboard", bytes: validBytes(), target: null }, { dirty: true })).toBe(true);
+    expect(await ws.openRecovered(validBytes())).toBe(true);
     expect([ws.active().files.isDirty(), guard()]).toEqual([true, true]);
     answer = false;
     expect(await ws.close(ws.tabs.active()!.id)).toBe(false);
     expect(shell.confirm).toHaveBeenCalledWith(DISCARD_MESSAGE);
+  });
+  it("H4 : croix en annotation pendant une écriture sans fin : la croix suivante propose de fermer quand même", async () => {
+    const quit = vi.fn(async () => undefined);
+    let active = true;
+    const gate = { state: () => ({ active }), exit: async () => { active = false; } } as unknown as AnnotationControl;
+    const ws = await setupWorkspace({ annotation: () => gate, quit });
+    host.save.mockImplementationOnce(async (encode, t) => {
+      await encode(t);
+      return new Promise(() => undefined);
+    });
+    void ws.active().files.run("save");
+    expect(divert!()).toBe(true);
+    await flush();
+    expect(quit).not.toHaveBeenCalled();
+    expect(divert!()).toBe(true);
+    await flush();
+    expect(shell.confirm.mock.calls.map((c) => c[0])).toEqual([STILL_WRITING_MESSAGE]);
+    expect(quit).toHaveBeenCalledTimes(1);
   });
   it("H4 : seconde sortie pendant l'attente : une question, « Fermer quand même » sort aussitôt", async () => {
     const ws = await setupWorkspace();

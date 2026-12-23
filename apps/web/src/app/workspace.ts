@@ -204,7 +204,7 @@ export interface Workspace {
   readonly tabs: Tabs<TabSession>;
   active(): TabSession;
   /** `path` (R1) : chemin du fichier déposé ou du lancement, pour les liens relatifs quand la cible n'est pas `tauri`. */
-  openDocument(file: { readonly name: string; readonly bytes: Uint8Array; readonly target: SaveTarget | null; readonly path?: string | null }, opts?: { readonly dirty?: true }): Promise<boolean>;
+  openDocument(file: { readonly name: string; readonly bytes: Uint8Array; readonly target: SaveTarget | null; readonly path?: string | null }): Promise<boolean>;
   newBlank(): Promise<void>;
   /** Question si l'onglet est modifié ; dernier onglet : un vierge d'abord (CL5b-5). */
   close(id: string): Promise<boolean>;
@@ -310,6 +310,9 @@ export interface Workspace {
   /** C11a (P4) : document de l'onglet d'annotation remplacé (même place, même id, même cible, « modifié ») ; false si
    *  illisible ou sans onglet d'annotation. */
   replaceAnnotation(bytes: Uint8Array): Promise<boolean>;
+  /** OS4 (W2-5) : encre d'annotation arrivée en retard, dans un nouvel onglet « modifié » (elle n'est dans aucun fichier) ;
+   *  faux si illisible ou 12 onglets ouverts (avis dit). */
+  openRecovered(bytes: Uint8Array): Promise<boolean>;
   /** OS4 (W2-5) : version du document de l'onglet d'annotation ; null : aucun onglet. */
   annotationVersion(): number | null;
   /** C11b (P14) : pose (image) ou retire (null) le fond de la page `page` (rang ; absent : page montrée) de l'onglet
@@ -742,6 +745,23 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
   let quitWaits = false;
   let quitAsks = false;
   let diverter: ((files: readonly DroppedFile[]) => Promise<void>) | null = null;
+  const openFile = async (file: Parameters<Workspace["openDocument"]>[0], opts: TabOptions = {}): Promise<boolean> => {
+    const name = baseName(file.name); // jamais un chemin affiché (`\\?\C:\…` compris)
+    if (tabs.full()) {
+      await say(TOO_MANY_TABS);
+      return false;
+    }
+    const target = file.target;
+    const docPath = target?.kind === "tauri" ? target.path : (file.path ?? null); // R1
+    const read = await io.read(name, file.bytes, "document", docPath);
+    const lost = takeLost(docPath, read?.doc);
+    if (read === null) return false;
+    const added = (await addTab(read.doc, { name, target: file.target }, read.assets, read.unread, lost, opts)) !== null;
+    // OJ7 : les fenêtres du temps du fichier se rouvrent (arrêtées) ; un fichier sans elles s'ouvre comme avant.
+    const saved = added && windows !== null ? fenetresOf(file.bytes) : null;
+    if (saved !== null) windows?.restore(saved);
+    return added;
+  };
   const ws: Workspace = {
     tabs,
     active() {
@@ -749,23 +769,8 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       if (tab === null) throw new Error("aucun onglet");
       return tab.session;
     },
-    async openDocument(file, opts = {}) {
-      const name = baseName(file.name); // jamais un chemin affiché (`\\?\C:\…` compris)
-      if (tabs.full()) {
-        await say(TOO_MANY_TABS);
-        return false;
-      }
-      const target = file.target;
-      const docPath = target?.kind === "tauri" ? target.path : (file.path ?? null); // R1
-      const read = await io.read(name, file.bytes, "document", docPath);
-      const lost = takeLost(docPath, read?.doc);
-      if (read === null) return false;
-      const added = (await addTab(read.doc, { name, target: file.target }, read.assets, read.unread, lost, opts)) !== null;
-      // OJ7 : les fenêtres du temps du fichier se rouvrent (arrêtées) ; un fichier sans elles s'ouvre comme avant.
-      const saved = added && windows !== null ? fenetresOf(file.bytes) : null;
-      if (saved !== null) windows?.restore(saved);
-      return added;
-    },
+    openDocument: (file) => openFile(file),
+    openRecovered: (bytes) => openFile({ name: "Annotation récupérée.roomboard", bytes, target: null }, { dirty: true }),
     async openPdf(file) {
       const name = baseName(file.name);
       const pdf = deps.pdf;

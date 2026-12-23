@@ -597,7 +597,7 @@ async function start(): Promise<void> {
           encodeTab: (t) => workspace.encodeTab(t),
           replaceAnnotation: (b) => workspace.replaceAnnotation(b),
           annotationVersion: () => workspace.annotationVersion(),
-          openRecovered: (bytes) => workspace.openDocument({ name: "Annotation récupérée.roomboard", bytes, target: null }, { dirty: true }),
+          openRecovered: (b) => workspace.openRecovered(b),
           activeTabId: () => workspace.tabs.active()?.id ?? null,
           showTab: (id) => void workspace.tabs.activate(id),
           importFiles: (f, at) => workspace.importFiles(f, at),
