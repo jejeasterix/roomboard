@@ -16,3 +16,7 @@ serde_json = "1"
 # Logique de la coque testable sans Tauri (lot 5b, CL5b-14) : fichiers accordés, lecture bornée, lancement.
 roomboard-shell = { path = "../../../crates/roomboard-shell" }
 serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+# OS4 : commande `save_document` jouée par le canal de Tauri avec un moteur factice (aucune fenêtre).
+tauri = { version = "2", features = ["test"] }
