@@ -47,8 +47,9 @@ export interface LayersPort {
   readonly selected: Accessor<readonly string[]>;
   /** Remplace la sélection (outil Sélection). */
   select(ids: readonly string[]): void;
-  /** Lâcher de la ligne `key` au rang `slot` des lignes mobiles, ligne tirée exclue (premier plan = 0). */
-  drop(key: string, slot: number): void;
+  /** Lâcher de la ligne `key` au rang `slot` des lignes mobiles, ligne tirée exclue (premier plan = 0) ; `shown` : clés
+   *  mobiles montrées au début du geste (la liste a pu être refaite depuis, OR91). */
+  drop(key: string, slot: number, shown: readonly string[]): void;
 }
 
 export type SideBarStore = Pick<DeviceSettings, "sidebar" | "setSidebar">;
@@ -127,14 +128,15 @@ function Thumb(props: { id: string; width: Accessor<number>; live: Accessor<bool
     let on = true;
     const ask = (): void => {
       void props.pages.thumb(id, width).then((u) => {
-        if (on && u !== null) setUrl(u);
+        if (!on || u === null) return;
+        setUrl(u);
+        shown = { width, layout };
       });
     };
     // OR90 : première miniature, taille ou mode changés : tout de suite. Écriture seule (version) : après un temps mort.
     // Chaque trait relâché repeignait la page entière hors écran (la peinture que la PR 207 a retirée de la scène),
     // juste quand la lettre suivante commence.
     const written = shown !== null && shown.width === width && shown.layout === layout;
-    shown = { width, layout };
     const timer = written ? setTimeout(ask, THUMB_IDLE_MS) : (ask(), null);
     onCleanup(() => {
       on = false;
@@ -387,12 +389,13 @@ export function SideBar(props: SideBarProps): JSX.Element {
     if (layers === undefined || row.fixed) return;
     stopLayer?.();
     const add = e.ctrlKey || e.metaKey || e.shiftKey;
+    const shown = layerEls().map((r) => r.dataset["layer"] ?? "");
     stopLayer = startSortDrag(e, {
       rows: layerEls,
       scroller: layerList!,
-      from: layerEls().findIndex((r) => r.dataset["layer"] === row.key),
+      from: shown.indexOf(row.key),
       moved: () => undefined,
-      drop: (to) => layers.drop(row.key, to),
+      drop: (to) => layers.drop(row.key, to, shown),
       tap: () => pickLayer(row, add),
       cancel: () => undefined,
     });

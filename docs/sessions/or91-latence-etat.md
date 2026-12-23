@@ -10,7 +10,7 @@ Worktree : /home/adminjd/projets/roomboard-wt/or91-latence   Branche : feat/or91
 Cadrage : docs/plans/or91-latence-cadrage.md   Plan(s) : docs/plans/or91-latence-PLAN.md
 
 ## Compteurs
-vagues sans progrès 0/2 · correctifs de fin 0/2
+vagues sans progrès 0/2 · correctifs de fin 1/2
 
 ## Pièges trouvés
 - Test « OH49 M14 → → → → rapides » : sur `main` sans le diff, empreinte SHA-256 retardée de 0, 3 ou 10 ms : rouge les

@@ -211,20 +211,27 @@ describe("OR91 lignes gardées pendant l'écriture (A8)", () => {
     expect(rows().map((r) => r.key)).toEqual([t, c, a, "backdrop"]);
     doc.apply({ type: "Restack", ids: [a], to: 2 } as never);
     expect(rows().map((r) => r.key)).toEqual([a, t, c, "backdrop"]);
+    pen();
+    rows();
+    doc.apply({ type: "Group", ids: [a, t] } as never); // mêmes ids, autre liste
+    expect(rows().map((r) => r.label)).toContain("Groupe (2)");
     doc.apply({ type: "AddPage", after: page } as never);
     expect(cache.rows(doc, doc.pageIds()[1]!).map((r) => r.key)).toEqual(["backdrop"]);
   });
 
-  it("lâcher pendant l'attente : le rang montré est ramené à la pile à jour", () => {
-    const { doc, page, shape, pen, rows, cache } = kept();
-    shape("rect", 0);
-    shape("ellipse", 10);
+  it.each([["avant", 0], ["après", LAYERS_IDLE_MS + 1]])("lâcher %s l'échéance : la ligne se pose sous sa voisine montrée au début du geste", (_quand, ms) => {
+    const { doc, page, shape, pen, rows, refresh } = kept();
+    refresh.mockImplementation(() => void rows());
+    const r = shape("rect", 0);
+    const e = shape("ellipse", 10);
     rows();
-    expect(cache.slotNow(doc, page, 1)).toBe(1);
-    pen();
-    pen();
-    rows();
-    expect(cache.slotNow(doc, page, 1)).toBe(3);
-    expect(cache.slotNow(doc, page, 0)).toBe(0);
+    const s1 = pen();
+    const s2 = pen();
+    const shown = rows().filter((x) => !x.fixed).map((x) => x.key);
+    expect(shown).toEqual([e, r]);
+    vi.advanceTimersByTime(ms);
+    expect(dropTarget(doc, page, e, 0, shown)).toEqual({ ids: [e], to: 3 }); // tout en haut : au-dessus des traits aussi
+    doc.apply({ type: "Restack", ...dropTarget(doc, page, e, 1, shown)! } as never);
+    expect(doc.elementIds(page)).toEqual([e, r, s1, s2]);
   });
 });

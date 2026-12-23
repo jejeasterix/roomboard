@@ -14,7 +14,7 @@ Gabarit : courte, deux PR. Source : revue OR90 (mesures, `fichier:ligne`), OJ81 
 | D4 | A3 | rejet par boîte dans `erase_with`, avant tout calcul ; même marge que le préfiltre de la gomme d'objet, code partagé (`ink/hit.rs`) | OR90 § 3 |
 | D5 | A7, Pot | l'outil quitté retire son curseur de case ; la page changée le garde, comme avant | OR90 § 4 |
 | D6 | A7, centre | la marque reste montrée avec le Stylo (OH47 #20 : « changer d'outil le garde ») ; un trait qui ne la touche pas se peint seul | `select.test.ts` OH47 |
-| D7 | A8 | seuls des traits venus au-dessus de la pile attendent 700 ms ; tout autre changement refait la liste tout de suite | à revoir (réversible) |
+| D7 | A8 | seuls des traits venus au-dessus de la pile attendent 700 ms ; tout autre changement refait la liste tout de suite. Un lâcher se repère sur la ligne voisine montrée au début du geste | à revoir (réversible) |
 | D8 | A9 | moteur, surface et affichage direct lus sur les contextes ouverts ; une ligne au pied de « Réglages », une au banc | OR90 § 6 |
 | D9 | test M14 | défaut du test, pas du diff : il échoue sur `main` dès que l'empreinte SHA-256 prend quelques ms. Il attend maintenant les écritures | mesuré, voir l'état |
 | D10 | groupe B | rien n'est construit | brief |

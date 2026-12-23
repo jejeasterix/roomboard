@@ -1,6 +1,6 @@
 # OR91 — essais de latence au PC
 
-Pour : un ouvrier du PC. Durée : 1 h 30, dont 40 min de construction.
+Pour : un ouvrier du PC, **après la fusion des PR d'OR91** (le dossier « apres » prend `main`). Durée : 1 h 30, dont 40 min de construction.
 But : dire ce que vaut le correctif sur un vrai processeur graphique, et si le groupe B d'OR90 (réglages liés au
 matériel) mérite un chantier. La VM dessine sans carte graphique : elle ne peut pas le dire.
 
@@ -82,7 +82,7 @@ foreach ($cpu in 1, 4) { foreach ($n in 300, 1500, 5000) { foreach ($v in "avant
 } } }
 ```
 
-`--cpu 4` ralentit le processeur quatre fois, comme un écran interactif modeste.
+`--cpu 4` : processeur ralenti quatre fois.
 Relever : `gestionnaires_ms.pointerup` (p95, max), `gestionnaires_ms.wheel`, `wasm.par_unite`, `images_longues`.
 
 Tranche : les durées donnent le gain réel sur un processeur de bureau. Les appels au cœur (`wasm.par_unite`) doivent

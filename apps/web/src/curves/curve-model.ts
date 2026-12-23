@@ -2,7 +2,7 @@
 // de la courbe) et ses lignes (une par morceau : 1/x en a deux). Aucun genre d'élément ni commande neuve : une version
 // d'avant voit des lignes et un texte groupés ; on les annote au stylo comme tout trait. La courbe se reconnaît à son
 // texte ; elle se refait (origine déplacée, pas changé, expression modifiée) par `replaceCurveCommands`, en une étape.
-import type { Bounds, Command, CoreDocument } from "../core/api";
+import type { Bounds, Command, CoreDocument, ElementView } from "../core/api";
 import type { CurveResult, ExprErrorCode } from "../core/calculator";
 import type { Measure } from "../engine/text-layout";
 import { PIE_COLORS } from "../charts/chart-paint";
@@ -52,11 +52,19 @@ export function labelBox(doc: Pick<CoreDocument, "element">, c: Curve): Bounds |
   return { x0, y0, x1: x0 + el.text.boxWidth, y1: y0 + el.text.boxHeight };
 }
 
+/** Groupe et texte « f(x) = … » d'une courbe possible, ou null. */
+function curveLabelOf(el: ElementView | null): { readonly group: string; readonly name: string; readonly expr: string; readonly color: string } | null {
+  const group = el?.group?.at(-1);
+  if (el?.kind !== "text" || group === undefined) return null;
+  const m = LABEL.exec(el.text.content);
+  return m === null ? null : { group, name: m[1]!, expr: m[2]!, color: el.style.color };
+}
+
 /** Courbes de la page, dans l'ordre de leur texte. Le groupe d'une courbe est le plus intérieur de son texte : groupée
  *  avec d'autres éléments (une tangente, un point), elle reste reconnue et ses voisins ne sont pas pris pour ses lignes. */
 export function curvesOf(doc: Pick<CoreDocument, "element" | "elementIds"> & Partial<Pick<CoreDocument, "elementIdsOfKind">>, page: string): Curve[] {
   // OR90 : une courbe a un texte groupé « f(x) = … » ; sans lui, la page n'est pas relue élément par élément.
-  if (doc.elementIdsOfKind !== undefined && !doc.elementIdsOfKind(page, "text").some((id) => { const t = doc.element(id); return t?.kind === "text" && t.group !== undefined && t.group.length > 0 && LABEL.test(t.text.content); })) return [];
+  if (doc.elementIdsOfKind !== undefined && !doc.elementIdsOfKind(page, "text").some((id) => curveLabelOf(doc.element(id)) !== null)) return [];
   const ids = doc.elementIds(page);
   const views = new Map(ids.map((id) => [id, doc.element(id)] as const));
   const groups = new Map<string, string[]>();
@@ -69,13 +77,13 @@ export function curvesOf(doc: Pick<CoreDocument, "element" | "elementIds"> & Par
   }
   const out: Curve[] = [];
   for (const [id, el] of views) {
-    const g = el?.group?.at(-1);
-    if (el?.kind !== "text" || g === undefined) continue;
-    const m = LABEL.exec(el.text.content);
+    const c = curveLabelOf(el);
+    if (c === null) continue;
+    const g = c.group;
     const members = groups.get(g) ?? [];
     const lines = members.filter((x) => x !== id);
-    if (m === null || lines.length === 0 || !lines.every((x) => { const e = views.get(x); return e?.kind === "shape" && e.shape.shape === "line" && e.group?.at(-1) === g; })) continue;
-    out.push({ label: id, ids: members, name: m[1]!, expr: m[2]!, color: el.style.color, hidden: (el.look?.opacity ?? 100) === 0 });
+    if (lines.length === 0 || !lines.every((x) => { const e = views.get(x); return e?.kind === "shape" && e.shape.shape === "line" && e.group?.at(-1) === g; })) continue;
+    out.push({ label: id, ids: members, name: c.name, expr: c.expr, color: c.color, hidden: (el?.look?.opacity ?? 100) === 0 });
   }
   return out;
 }

@@ -80,6 +80,10 @@ try {
   });
   const vues = lectures(ecrits, /^document_element$/) / LETTRES;
   const listes = lectures(ecrits, /^document_element_ids/) / LETTRES;
+  // Le compteur est posé et les traits sont écrits : des plafonds seuls seraient verts sans rien mesurer.
+  const poses = await page.evaluate(() => Number(document.querySelector("#stage")?.getAttribute("data-elements")));
+  check(poses === N + LETTRES, `S1 : ${LETTRES} traits écrits (${poses} éléments)`);
+  check(vues > 0 && listes > 0, "S1 : le compteur voit les lectures du cœur");
   check(vues <= 20, `S1 : ${vues} lecture(s) d'élément par relâché (20 au plus, page de ${N} traits)`);
   check(listes <= 12, `S1 : ${listes} liste(s) d'ids par relâché (12 au plus)`);
 
@@ -93,16 +97,21 @@ try {
   check(unParUn === (await empreinte()), "S3 : traits peints un par un = scène entière, au pixel près");
   await page.click(item("pen"));
 
+  const vue = () => page.evaluate(() => document.querySelector("#stage")?.getAttribute("data-camera"));
+  const depart = await vue();
+  let agrandie = depart;
   const zoom = await releve(async () => {
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.keyboard.down("Control");
     for (let i = 0; i < CRANS; i++) {
       await page.mouse.wheel(0, i < CRANS / 2 ? -100 : 100);
       await frames(page);
+      if (i === CRANS / 2 - 1) agrandie = await vue();
     }
     await page.keyboard.up("Control");
   });
   const total = lectures(zoom, /^document_element$/);
+  check(agrandie !== depart, `S2 : la vue a bougé (${depart} → ${agrandie})`);
   check(total <= N + 100, `S2 : ${total} lectures d'élément pour ${CRANS} crans de zoom (${N + 100} au plus)`);
   check(erreurs.length === 0, `aucune erreur de page${erreurs.length > 0 ? ` : ${erreurs[0]}` : ""}`);
 } finally {

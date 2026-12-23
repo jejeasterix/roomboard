@@ -1367,9 +1367,9 @@ export function App(props: AppProps): JSX.Element {
     },
     selected: () => state().selection ?? [],
     select: (ids) => ws.active().board.engine.select(ids),
-    drop: (key, slot) => {
+    drop: (key, slot, shown) => {
       const b = ws.active().board;
-      const t = dropTarget(b.doc, state().page, key, layerRows.slotNow(b.doc, state().page, slot));
+      const t = dropTarget(b.doc, state().page, key, slot, shown);
       if (t !== null) b.engine.restack(t.ids, t.to);
     },
   };
