@@ -234,4 +234,14 @@ describe("OR91 lignes gardées pendant l'écriture (A8)", () => {
     doc.apply({ type: "Restack", ...dropTarget(doc, page, e, 1, shown)! } as never);
     expect(doc.elementIds(page)).toEqual([e, r, s1, s2]);
   });
+
+  it("voisine effacée pendant le geste : la ligne se pose sous la première encore là", () => {
+    const { doc, page, shape, pen } = kept();
+    const [d, c, b, a] = [shape("rect", 0), shape("rect", 10), shape("rect", 20), shape("rect", 30)];
+    const shown = [a, b, c, d];
+    const s1 = pen();
+    doc.apply({ type: "Delete", ids: [b] } as never);
+    doc.apply({ type: "Restack", ...dropTarget(doc, page, d, 2, shown)! } as never); // d lâchée sous b
+    expect(doc.elementIds(page)).toEqual([c, d, a, s1]);
+  });
 });

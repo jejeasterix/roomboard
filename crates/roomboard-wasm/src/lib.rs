@@ -723,6 +723,15 @@ fn grid_input(
 pub struct Document {
     core: CoreDocument,
     created: Option<String>,
+    /// OR91 : ids et genres de la dernière page lue, pour une version du document. Un trait relâché demande la liste
+    /// entière et cinq genres : un seul parcours de la page au lieu de six.
+    kinds: std::cell::RefCell<Option<PageKinds>>,
+}
+
+struct PageKinds {
+    version: u64,
+    page: String,
+    all: Vec<(String, Option<String>)>,
 }
 
 #[wasm_bindgen]
@@ -1621,12 +1630,12 @@ impl Document {
     }
 
     pub fn element_ids(&self, page: &str) -> Vec<String> {
-        self.core.element_ids(page)
+        self.ids_where(page, |_| true)
     }
 
     /// OE23 (Q7) : ids de `page` dont le `kind` brut vaut `kind`, dans l'ordre de la page ; page inconnue : vide.
     pub fn element_ids_of_kind(&self, page: &str, kind: &str) -> Vec<String> {
-        self.core.element_ids_of_kind(page, kind)
+        self.ids_where(page, |k| k == Some(kind))
     }
 
     /// `mode` illisible : Error « mode de page inconnu : <valeur> », avant tout contrôle de la page.
@@ -2135,8 +2144,35 @@ impl Document {
         Self::wrap(CoreDocument::blank_with(layout), None)
     }
 
+    /// Ids de `page` dont le genre brut passe `keep` ; page relue à une nouvelle version ou pour une autre page.
+    fn ids_where(&self, page: &str, keep: impl Fn(Option<&str>) -> bool) -> Vec<String> {
+        let version = self.core.version();
+        let mut kinds = self.kinds.borrow_mut();
+        if !kinds
+            .as_ref()
+            .is_some_and(|k| k.version == version && k.page == page)
+        {
+            *kinds = Some(PageKinds {
+                version,
+                page: page.to_string(),
+                all: self.core.element_kinds(page),
+            });
+        }
+        kinds.as_ref().map_or_else(Vec::new, |k| {
+            k.all
+                .iter()
+                .filter(|(_, kind)| keep(kind.as_deref()))
+                .map(|(id, _)| id.clone())
+                .collect()
+        })
+    }
+
     fn wrap(core: CoreDocument, created: Option<String>) -> Document {
-        Document { core, created }
+        Document {
+            core,
+            created,
+            kinds: std::cell::RefCell::new(None),
+        }
     }
 
     fn run(&mut self, cmd: Command) -> Result<Change, CommandError> {

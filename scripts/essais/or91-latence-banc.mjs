@@ -10,12 +10,16 @@
 //   - temps de processeur du fil principal (Performance.getMetrics, domaine threadTicks), insensible à la charge de la VM.
 // Gestes : ecriture (24 lettres), ligne, doigt, pincement, molette (zoom), defilement, glisser (Sélection), gomme.
 // Geste « pixels » : mêmes gestes pas à pas (souris), une empreinte de la scène après chacun ; à comparer entre deux builds.
+// `--decor pdf` ouvre le PDF dans un onglet neuf : les traits du tableau n'y sont pas.
 // Options : --dist <dossier> · --traits <n> (tableau de n traits, fabriqué par la CLI construite) · --tableau <fichier.roomboard> · --vue LxH · --dpr n · --cpu n · --gestes a,b,c
-//   · --lettres n · --barre-pages (barre des pages dépliée) · --json <fichier> · --etiquette <texte>
+//   · --decor cadre|son|pdf (posé avant les gestes) · --lettres n · --barre-pages (barre des pages dépliée) · --json <fichier> · --etiquette <texte>
 import { readFileSync, writeFileSync } from "node:fs";
 import { performance } from "node:perf_hooks";
-import { resolve } from "node:path";
-import { DIST as DIST_ICI, dropFile, empreinteScene, foldOptions, frames, item, loadPlaywright, ROOT, serve } from "./commun.mjs";
+import { join, resolve } from "node:path";
+import { choosePdf, clickItem, DIST as DIST_ICI, dropFile, empreinteScene, foldOptions, frames, item, loadPlaywright, ROOT, serve } from "./commun.mjs";
+import { createRequire } from "node:module";
+import { wav } from "./fabriques/medias.mjs";
+import { pdfPages } from "./fabriques/pdf.mjs";
 import { tableauTraits } from "./fabriques/traits.mjs";
 
 const args = process.argv.slice(2);
@@ -33,6 +37,8 @@ const GESTES = opt("--gestes", "ecriture").split(",");
 const LETTRES = Number(opt("--lettres", "24"));
 const HZ = Number(opt("--hz", "240"));
 const PAGES = args.includes("--barre-pages");
+/** Ce que porte la page en plus des traits : cadre de diapositive, son en lecture, fond PDF. */
+const DECOR = opt("--decor", "");
 const JSON_OUT = opt("--json", "");
 const LABEL = opt("--etiquette", "");
 /** PC : --navigateur msedge (Edge installé) · --fenetre (avec fenêtre, donc avec le processeur graphique réel)
@@ -273,7 +279,7 @@ async function main() {
   }
   const server = await serve({ dist: DIST });
   const base = `http://127.0.0.1:${server.address().port}`;
-  const browser = CDP ? await pw.chromium.connectOverCDP(CDP) : await pw.chromium.launch({ args: ["--no-sandbox"], headless: !HEADED, ...(CHANNEL ? { channel: CHANNEL } : {}) });
+  const browser = CDP ? await pw.chromium.connectOverCDP(CDP) : await pw.chromium.launch({ args: ["--no-sandbox", "--autoplay-policy=no-user-gesture-required"], headless: !HEADED, ...(CHANNEL ? { channel: CHANNEL } : {}) });
   const charge = (() => { try { return readFileSync("/proc/loadavg", "utf8").split(" ").slice(0, 3).join(" "); } catch { return "inconnue (hors Linux)"; } })();
   const out = { etiquette: LABEL, dist: DIST, tableau: BOARD, vue: `${VW}x${VH}`, dpr: DPR, cpu: CPU, charge, gestes: [] };
   try {
@@ -282,7 +288,7 @@ async function main() {
     const errors = [];
     page.on("pageerror", (e) => errors.push(String(e)));
     await ctx.addInitScript(probes);
-    if (!CDP) await foldOptions(page);
+    if (!CDP && DECOR !== "son") await foldOptions(page); // le bouton Lecture est dans le panneau d'options
     const cdp = await ctx.newCDPSession(page);
     await cdp.send("Performance.enable", { timeDomain: "threadTicks" });
     if (CDP) await page.reload();
@@ -304,6 +310,30 @@ async function main() {
       await frames(page);
       await wait(1500);
     }
+    if (DECOR === "cadre") {
+      const s = await stageBox(page);
+      await clickItem(page, "class-tools");
+      await page.click('[data-class-tool="frame"]');
+      await page.mouse.move(s.x + s.width * 0.15, s.y + s.height * 0.55);
+      await page.mouse.down();
+      await page.mouse.move(s.x + s.width * 0.62, s.y + s.height * 0.97, { steps: 8 });
+      await page.mouse.up();
+      await page.waitForFunction(() => [...document.querySelectorAll("#stage")].some((x) => (x.getAttribute("data-frames") ?? "") !== ""), null, { timeout: 15000 });
+      await page.keyboard.press("Escape");
+    } else if (DECOR === "son") {
+      await dropFile(page, "#stage", "son.wav", wav(120), "audio/wav", [300, 300]);
+      const s = await stageBox(page);
+      await page.click(item("select"));
+      await page.mouse.click(s.x + 340, s.y + 315);
+      await page.click('[data-media="toggle"]', { timeout: 15000 });
+      await page.waitForFunction(() => [...document.querySelectorAll("#stage")].some((x) => (x.getAttribute("data-media") ?? "").includes("lecture")), null, { timeout: 15000 });
+    } else if (DECOR === "pdf") {
+      await dropFile(page, "#stage", "fond.pdf", await pdfPages(createRequire(join(ROOT, "apps", "web", "package.json"))("pdf-lib")), "application/pdf");
+      await choosePdf(page, "page");
+      await page.waitForFunction(() => [...document.querySelectorAll("#stage")].some((x) => x.getAttribute("data-fond") === "pret"), null, { timeout: 60000 });
+    }
+    if (DECOR) await wait(1000);
+    out.decor = DECOR;
     out.elements = Number(await stageAttr(page, "data-elements"));
     out.toile = await page.evaluate(() => [...document.querySelectorAll("canvas")].filter((c) => c.getBoundingClientRect().width > 0).map((c) => `${c.id || c.className}:${c.width}x${c.height}`));
     if (PAGES) {

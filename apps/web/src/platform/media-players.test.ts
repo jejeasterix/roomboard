@@ -179,6 +179,25 @@ const BASE: MediaPlaySpec = {
 const spec = (o: Partial<MediaPlaySpec> = {}): MediaPlaySpec => ({ ...BASE, ...o });
 
 describe("lecteurs (C14, DAM3)", () => {
+  it("OR91 (A5) : un son avance de 0,25 s au moins (un centième d'un son court) ; une vidéo à chaque image ; la fin est toujours dite", async () => {
+    const told = async (mediaType: "audio" | "video", duration: number, times: readonly number[]): Promise<number[]> => {
+      const r = rig({ duration });
+      const p = createMediaPlayers(r.ports);
+      await p.toggle("a", spec({ mediaType, duration }));
+      const e = at(r, 0);
+      const out: number[] = [];
+      p.onChange(() => out.push(e.video.currentTime));
+      for (const t of times) {
+        e.video.currentTime = t;
+        e.tick();
+      }
+      return out;
+    };
+    expect(await told("audio", 100, [0.1, 0.2, 0.3, 0.36, 0.5, 0.61, 100])).toEqual([0.1, 0.36, 0.61, 100]);
+    expect(await told("audio", 1, [0.1, 0.105, 0.12])).toEqual([0.1, 0.12]);
+    expect(await told("video", 100, [0.1, 0.2, 0.3])).toEqual([0.1, 0.2, 0.3]);
+  });
+
   it("Lecture : lecteur créé au premier geste, part du début du rognage, état lecture", async () => {
     const r = rig();
     const p = createMediaPlayers(r.ports);

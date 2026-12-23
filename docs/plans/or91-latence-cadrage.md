@@ -17,6 +17,11 @@ Gabarit : courte, deux PR. Source : revue OR90 (mesures, `fichier:ligne`), OJ81 
 | D7 | A8 | seuls des traits venus au-dessus de la pile attendent 700 ms ; tout autre changement refait la liste tout de suite. Un lâcher se repère sur la ligne voisine montrée au début du geste | à revoir (réversible) |
 | D8 | A9 | moteur, surface et affichage direct lus sur les contextes ouverts ; une ligne au pied de « Réglages », une au banc | OR90 § 6 |
 | D9 | test M14 | défaut du test, pas du diff : il échoue sur `main` dès que l'empreinte SHA-256 prend quelques ms. Il attend maintenant les écritures | mesuré, voir l'état |
+| D11 | A2 | l'index des places garde le repère yrs de chaque élément (`Hook`), jamais une référence : un élément supprimé rend `None`. Les écritures gardent la recherche par rang | `yrs` `branch.rs`, « SharedRef … unsafe » |
+| D12 | genres | la couche Wasm lit ids et genres d'une page en un parcours par version | mesuré : 6 parcours par relâché |
+| D13 | A4 | un trait qui ne touche ni bord ou nom de cadre, ni badge, ni voile de présentation se peint seul, découpé comme dans la scène entière | OR90 § 4 |
+| D14 | A5 | un son avance de 0,25 s au moins (un centième pour un son court). Une vidéo repeint toujours la scène à chaque image : la peindre seule changerait l'ordre d'empilement | à revoir |
+| D15 | A6 | paliers grossiers omis quand le palier courant est complet, seulement si le navigateur joint les tuiles sans couture (Chromium oui ; WebKit non, mesuré : 64/255) | mesuré |
 | D10 | groupe B | rien n'est construit | brief |
 
 ## Carte d'impact

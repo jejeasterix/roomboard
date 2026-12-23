@@ -413,6 +413,23 @@ impl Document {
         })
     }
 
+    /// Ids de `page` et leur `kind` brut (`None` illisible), dans l'ordre de la page, en un parcours (OR91) : ce que
+    /// rendent `element_ids` et `element_ids_of_kind` pour tous les genres à la fois.
+    pub fn element_kinds(&self, page: &str) -> Vec<(String, Option<String>)> {
+        let txn = self.doc.transact();
+        let Some(els) = self.page_elements(&txn, page) else {
+            return Vec::new();
+        };
+        els.iter(&txn)
+            .filter_map(|o| match o {
+                Out::YMap(e) => {
+                    out_string(e.get(&txn, "id")).map(|id| (id, out_string(e.get(&txn, "kind"))))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
     pub fn element(&self, id: &str) -> Option<ElementView> {
         let txn = self.doc.transact();
         let (page_id, e) = &self.find_map(&txn, id)?;
@@ -1518,6 +1535,17 @@ mod tests {
         assert!(d.element_ids_of_kind(&p, "unknown").is_empty());
         assert!(d.element_ids_of_kind(&p, "fill").is_empty());
         assert!(d.element_ids_of_kind("page-inconnue", "table").is_empty());
+        let some = |id: &str, kind: &str| (id.to_string(), Some(kind.to_string()));
+        assert_eq!(
+            d.element_kinds(&p),
+            vec![
+                some("s1", "stroke"),
+                some("t1", "table"),
+                some("h1", "hologram"),
+                some("t2", "table")
+            ]
+        );
+        assert!(d.element_kinds("page-inconnue").is_empty());
     }
 
     use std::sync::Arc;

@@ -78,7 +78,14 @@ interface Player {
   /** Lancé ou positionné dans la session : l'image du lecteur remplace le poster (M21). */
   shown: boolean;
   stopFrames: (() => void) | null;
+  /** Instant du dernier avancement dit (s). */
+  told: number;
 }
+
+/** OR91 (A5) : un son n'a que sa barre à avancer. Chaque avancement repeint la scène entière : quatre par seconde au plus,
+ *  et assez pour qu'un son court avance par pas d'un centième de la barre. */
+const SOUND_TICK_S = 0.25;
+const SOUND_STEPS = 100;
 
 interface Pending {
   job: Promise<Player | null>;
@@ -154,7 +161,10 @@ export function createMediaPlayers(ports: PlayerPorts): MediaPlayers {
 
   const onTick = (p: Player): void => {
     if (!current(p) || p.status !== "lecture" || p.el === null) return;
-    if (p.el.video.currentTime >= endOf(p)) reachEnd(p);
+    const t = p.el.video.currentTime;
+    if (t >= endOf(p)) reachEnd(p);
+    else if (p.media.mediaType === "audio" && Math.abs(t - p.told) < Math.min(SOUND_TICK_S, lengthOf(p) / SOUND_STEPS)) return;
+    p.told = t;
     emit();
   };
 
@@ -177,9 +187,9 @@ export function createMediaPlayers(ports: PlayerPorts): MediaPlayers {
   };
 
   const build = (id: string, media: MediaPlaySpec, url: string | null): Player => {
-    if (url === null) return { id, el: null, url: null, media, status: "echec", shown: false, stopFrames: null };
+    if (url === null) return { id, el: null, url: null, media, status: "echec", shown: false, stopFrames: null, told: Number.NEGATIVE_INFINITY };
     const el = ports.createVideo();
-    const p: Player = { id, el, url, media, status: "poster", shown: false, stopFrames: null };
+    const p: Player = { id, el, url, media, status: "poster", shown: false, stopFrames: null, told: Number.NEGATIVE_INFINITY };
     const v = el.video;
     v.preload = "auto";
     v.playsInline = true;
