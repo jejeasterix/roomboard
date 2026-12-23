@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createSettingsStore, DEFAULT_SETTINGS, SETTING_KEYS, type EffectiveEchelons } from "../engine/settings";
+import type { GraphicsReadout } from "../engine/render/graphics";
 import type { RendererDiagnostics } from "../engine/render/select";
 import { createDeviceSettings, WEB_SITES_KEY, type DeviceSettings } from "../device-settings";
 import { ICON_VIEWBOX, ICONS } from "./icons";
@@ -17,7 +18,7 @@ const flush = () => new Promise<void>((r) => setTimeout(r, 0));
 const EFF: EffectiveEchelons = { prediction: false, inkTrail: "off", webgl: "off" };
 const DIAG: RendererDiagnostics = { webgl: "on", lost: false, badColors: [] };
 
-function setup(over: { dirty?: boolean; answer?: boolean; diag?: RendererDiagnostics; notes?: string[]; device?: DeviceSettings; palmEraser?: DeviceSettings; touchLog?: TouchLog } = {}) {
+function setup(over: { dirty?: boolean; answer?: boolean; diag?: RendererDiagnostics; notes?: string[]; device?: DeviceSettings; palmEraser?: DeviceSettings; touchLog?: TouchLog; graphics?: GraphicsReadout } = {}) {
   const store = createSettingsStore(DEFAULT_SETTINGS);
   const navigate = vi.fn();
   const confirm = vi.fn(async (_m: string) => over.answer ?? true);
@@ -37,6 +38,7 @@ function setup(over: { dirty?: boolean; answer?: boolean; diag?: RendererDiagnos
       {...(over.device ? { device: over.device } : {})}
       {...(over.palmEraser ? { palmEraser: over.palmEraser } : {})}
       {...(over.touchLog ? { touchLog: over.touchLog } : {})}
+      {...(over.graphics ? { graphics: () => over.graphics! } : {})}
     />
   ));
   const btn = (k: string) => r.container.querySelector<HTMLButtonElement>(`button[data-reglage=${k}]`)!;
@@ -44,6 +46,13 @@ function setup(over: { dirty?: boolean; answer?: boolean; diag?: RendererDiagnos
 }
 
 describe("SettingsPanel (T92)", () => {
+  it("OR91 : relevé graphique montré quand l'application le donne, absent sinon", () => {
+    const line = (r: { container: HTMLElement }) => r.container.querySelector("#releve-graphique")?.textContent;
+    expect(line(setup().r)).toBeUndefined();
+    const { r } = setup({ graphics: { engine: "ANGLE (Intel)", scene: [3840, 2160], live: [3840, 2160], sceneAlpha: true, desynchronized: true } });
+    expect(line(r)).toBe("Dessin : ANGLE (Intel) · surface 3840 × 2160 px · affichage direct : oui");
+  });
+
   it("OJ85 (déc. 3) : relevé des touchers — vide, puis une ligne par toucher, en mots simples, et Vider", () => {
     const touchLog = createTouchLog();
     const { r } = setup({ touchLog });

@@ -129,6 +129,25 @@ describe("Canvas2DRenderer — trait ajouté peint seul (OJ81)", () => {
     expect(full(draw(c, { ...page("a", "b"), grid }))).toBe(true);
   });
 
+  it("OR91 : marque du centre de rotation montrée : trait loin d'elle peint seul ; trait qui la touche, marque bougée ou parue : scène entière", () => {
+    const at = (x: number, y = 30) => ({ ...EMPTY_OVERLAY, center: { x, y, active: false } });
+    const run = (base: typeof EMPTY_OVERLAY, next: typeof EMPTY_OVERLAY): boolean => {
+      const views: Record<string, ElementView> = { a: stroke("a"), b: stroke("b") };
+      const scene = new FakeCtx();
+      const src: SceneSource = { element: (id) => views[id] ?? null, outline: () => square, bounds: () => ({ x0: 5, y0: 6, x1: 15, y1: 16 }) };
+      const c = { r: new Canvas2DRenderer(asCtx(scene), asCtx(new FakeCtx()), src, { makePath: fakePath }), scene, views };
+      c.r.resize(200, 100, 2);
+      draw(c, page("a"), cam, new Set(), base);
+      c.r.invalidate(added("b"));
+      return full(draw(c, page("a", "b"), cam, new Set(), next));
+    };
+    expect(run(at(60), at(60))).toBe(false);
+    expect(run(at(20, 12), at(20, 12))).toBe(true); // anneau de 12 px à zoom 2 : il touche le trait
+    expect(run(at(60), at(61))).toBe(true);
+    expect(run(EMPTY_OVERLAY, at(60))).toBe(true);
+    expect(run(at(60), EMPTY_OVERLAY)).toBe(true);
+  });
+
   it("export : toujours la scène entière", () => {
     const views = { a: stroke("a"), b: stroke("b") };
     const scene = new FakeCtx();

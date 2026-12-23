@@ -973,7 +973,7 @@ describe("espace de travail : tableau collé et classeur (C10b)", () => {
 
 describe("espace de travail — C3", () => {
   const selectAll = (tab: TabSession): string[] => {
-    const ids = tab.board.doc.elementIds(tab.board.doc.pageIds()[0]!);
+    const ids = [...tab.board.doc.elementIds(tab.board.doc.pageIds()[0]!)];
     (tab.board.engine as unknown as { select(ids: string[]): void }).select(ids);
     return ids;
   };
@@ -1915,7 +1915,7 @@ describe("espace de travail : médias (C14)", () => {
     readsLinked("/cours/videos/clip.webm");
     await ws.openDocument({ name: "a.roomboard", bytes: new Uint8Array([9]), target: DOC_TARGET });
     const tab = ws.active();
-    const ids = tab.board.doc.elementIds(tab.board.doc.pageIds()[0]!);
+    const ids = [...tab.board.doc.elementIds(tab.board.doc.pageIds()[0]!)];
     (tab.board.engine as unknown as { select(ids: string[]): void }).select(ids);
     await ws.copySelection(false);
     expect(shell.notify).toHaveBeenCalledWith("Copie impossible : vidéo liée : copie non prise en charge, déposez le fichier à nouveau");

@@ -11,6 +11,7 @@ import {
   type BenchReport,
   type Environment,
 } from "../engine/input/stats";
+import { graphicsText, type GraphicsReadout } from "../engine/render/graphics";
 import { createRecorder } from "../proto/recorder";
 import { downloadJson, fmt } from "./mesure-outils";
 
@@ -21,6 +22,8 @@ export interface AppBenchDeps {
   readonly options: BenchOptions;
   readonly environment: Environment;
   readonly coreVersion: string;
+  /** OR91 (A9) : relevé graphique, lu à chaque rapport (la surface suit la fenêtre). */
+  graphics(): GraphicsReadout;
   /** État effectif des échelons de DA9 (forme `echelonsTag`, engine/settings.ts), lu à chaque rapport. */
   echelons(): string;
   now(): string;
@@ -31,6 +34,7 @@ export interface AppBenchReport extends BenchReport {
   readonly coreVersion: string;
   /** Échelons qui tournaient pendant la mesure, par exemple `2:off,3:on,4:repli`. */
   readonly echelons: string;
+  readonly graphics: GraphicsReadout;
 }
 
 export interface AppBench {
@@ -55,6 +59,7 @@ export function createAppBench(deps: AppBenchDeps): AppBench {
       geometry: "freedraw",
       coreVersion: deps.coreVersion,
       echelons: deps.echelons(),
+      graphics: deps.graphics(),
     }),
     dispose() {
       offGesture();
@@ -67,7 +72,7 @@ export function createAppBench(deps: AppBenchDeps): AppBench {
 export const PANEL_RECENT_FRAMES = 600;
 
 
-/** Texte du panneau : quatre lignes ; le résumé des images porte sur les PANEL_RECENT_FRAMES dernières, et le dit. */
+/** Texte du panneau : cinq lignes ; le résumé des images porte sur les PANEL_RECENT_FRAMES dernières, et le dit. */
 export function panelText(r: AppBenchReport): string {
   const t = r.totals;
   return [
@@ -75,6 +80,7 @@ export function panelText(r: AppBenchReport): string {
     `Traits ${t.strokes} (stylet ${t.penStrokes}) · pression stylet ${fmt(t.penPressure?.min, 2)}–${fmt(t.penPressure?.max, 2)}`,
     `Retard interne p50 ${fmt(t.latencyP50)} / p95 ${fmt(t.latencyP95)} ms`,
     `Images ${r.frames?.count ?? 0} (les ${PANEL_RECENT_FRAMES} dernières images au plus), p95 ${fmt(r.frames?.p95)} ms, > 25 ms ${fmt(r.frames ? r.frames.overBudgetShare * 100 : null)} %`,
+    graphicsText(r.graphics),
   ].join("\n");
 }
 

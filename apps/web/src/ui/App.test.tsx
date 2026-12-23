@@ -197,6 +197,7 @@ function fakeTab(name: string, over: Partial<Record<string, unknown>> = {}): Fak
     mediaState: () => ({ status: mediaView.status, time: 0 }),
     choice: { note: null, diagnostics: () => ({ webgl: "off", lost: false, badColors: [] }) },
     effective: () => ({ prediction: false, inkTrail: "off", webgl: "off" }),
+    graphics: () => ({ engine: null, scene: [1280, 720], live: [1280, 720], sceneAlpha: null, desynchronized: null }),
     activate: vi.fn(),
     deactivate: vi.fn(),
     dispose: vi.fn(),

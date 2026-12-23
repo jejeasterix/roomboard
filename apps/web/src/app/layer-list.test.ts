@@ -1,10 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GridInput } from "../core/api";
 import { realCore } from "../test-support/real-core";
 import { TOOL_ICONS } from "../ui/icons";
 import { frameTemplateFor } from "../engine/frame-template";
 import { addFrame } from "../engine/frames";
-import { dropTarget, layerRows, stepTarget } from "./layer-list";
+import { createLayerRows, dropTarget, LAYERS_IDLE_MS, layerRows, stepTarget } from "./layer-list";
 import { defaultSolid } from "../engine/maths/solids";
 
 const STYLE = { color: "#000000", width: 4 };
@@ -163,5 +163,75 @@ describe("OH49 liste des calques : un solide porte son nom (GC3)", () => {
     expect(label(cube)).toBe("Cube");
     expect(label(box)).toBe("Pavé");
     expect(label(other)).toBe("Modèle 3D");
+  });
+});
+
+describe("OR91 lignes gardées pendant l'écriture (A8)", () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  function kept() {
+    const s = scene();
+    const refresh = vi.fn();
+    const cache = createLayerRows(refresh);
+    const pen = (): string => s.doc.apply({ type: "CommitStroke", page: s.page, points: new Float32Array([0, 0, 0.5, 40, 40, 0.5]), style: STYLE } as never).ids[0]!;
+    return { ...s, cache, refresh, pen, rows: () => cache.rows(s.doc, s.page) };
+  }
+
+  it("des traits écrits : liste inchangée, refaite une seule fois après le temps mort", () => {
+    const { shape, pen, rows, refresh } = kept();
+    const a = shape("rect", 0);
+    const before = rows();
+    pen();
+    expect(rows()).toBe(before);
+    vi.advanceTimersByTime(LAYERS_IDLE_MS - 1);
+    pen(); // la lettre suivante repousse l'attente
+    expect(rows()).toBe(before);
+    vi.advanceTimersByTime(LAYERS_IDLE_MS - 1);
+    expect(refresh).not.toHaveBeenCalled();
+    expect(rows()).toBe(before); // relire sans écrire ne repousse rien
+    vi.advanceTimersByTime(1);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    const after = rows();
+    expect(after.map((r) => r.label)).toEqual(["Trait", "Trait", "Rectangle", "Fond de la page"]);
+    expect(after.find((r) => r.key === a)).toBe(before.find((r) => r.key === a)); // rangée gardée
+  });
+
+  it("tout autre changement refait la liste tout de suite : forme, annulation, ordre, texte, autre page", () => {
+    const { doc, page, shape, text, pen, rows, cache } = kept();
+    const a = shape("rect", 0);
+    rows();
+    const b = shape("ellipse", 10);
+    expect(rows().map((r) => r.key)).toEqual([b, a, "backdrop"]);
+    doc.undo();
+    expect(rows().map((r) => r.key)).toEqual([a, "backdrop"]);
+    const c = pen();
+    rows();
+    const t = text("Bonjour"); // un trait en attente, puis autre chose : tout paraît
+    expect(rows().map((r) => r.key)).toEqual([t, c, a, "backdrop"]);
+    doc.apply({ type: "Restack", ids: [a], to: 2 } as never);
+    expect(rows().map((r) => r.key)).toEqual([a, t, c, "backdrop"]);
+    pen();
+    rows();
+    doc.apply({ type: "Group", ids: [a, t] } as never); // mêmes ids, autre liste
+    expect(rows().map((r) => r.label)).toContain("Groupe (2)");
+    doc.apply({ type: "AddPage", after: page } as never);
+    expect(cache.rows(doc, doc.pageIds()[1]!).map((r) => r.key)).toEqual(["backdrop"]);
+  });
+
+  it.each([["avant", 0], ["après", LAYERS_IDLE_MS + 1]])("lâcher %s l'échéance : la ligne se pose sous sa voisine montrée au début du geste", (_quand, ms) => {
+    const { doc, page, shape, pen, rows, refresh } = kept();
+    refresh.mockImplementation(() => void rows());
+    const r = shape("rect", 0);
+    const e = shape("ellipse", 10);
+    rows();
+    const s1 = pen();
+    const s2 = pen();
+    const shown = rows().filter((x) => !x.fixed).map((x) => x.key);
+    expect(shown).toEqual([e, r]);
+    vi.advanceTimersByTime(ms);
+    expect(dropTarget(doc, page, e, 0, shown)).toEqual({ ids: [e], to: 3 }); // tout en haut : au-dessus des traits aussi
+    doc.apply({ type: "Restack", ...dropTarget(doc, page, e, 1, shown)! } as never);
+    expect(doc.elementIds(page)).toEqual([e, r, s1, s2]);
   });
 });

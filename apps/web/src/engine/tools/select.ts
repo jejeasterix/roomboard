@@ -948,6 +948,7 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
       return cmd !== null && cellDrop !== undefined && cellDrop.run(cmd) !== null;
     },
     prune() {
+      if (selection.length === 0) return exitCenter(); // OR90 : rien à trier, la page n'est pas relue
       const present = new Set(ctx.doc.elementIds(ctx.page()));
       const kept = selection.filter((id) => present.has(id));
       if (kept.length !== selection.length) exitMirror();
