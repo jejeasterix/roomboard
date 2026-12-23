@@ -651,8 +651,22 @@ class WasmCoreDocument implements CoreDocument {
   constructor(private readonly d: Wasm.Document, private readonly mod: WasmModule) {}
 
   pageIds(): string[] { return this.d.page_ids(); }
-  elementIds(page: string): string[] { return this.d.element_ids(page); }
-  elementIdsOfKind(page: string, kind: string): readonly string[] { return this.d.element_ids_of_kind(page, kind); }
+  // OR90 : listes d'ids gardées par version du document. Un trait relâché les relisait 30 fois (N chaînes par le pont
+  // à chaque fois) ; la version change à chaque écriture, annulation comprise (`Document::bump`).
+  private idsVersion = -1;
+  private readonly ids = new Map<string, readonly string[]>();
+  private idsOf(key: string, read: () => string[]): readonly string[] {
+    const v = this.d.version();
+    if (v !== this.idsVersion) {
+      this.ids.clear();
+      this.idsVersion = v;
+    }
+    let list = this.ids.get(key);
+    if (list === undefined) this.ids.set(key, (list = Object.freeze(read())));
+    return list;
+  }
+  elementIds(page: string): readonly string[] { return this.idsOf(page, () => this.d.element_ids(page)); }
+  elementIdsOfKind(page: string, kind: string): readonly string[] { return this.idsOf(`${page}\u0000${kind}`, () => this.d.element_ids_of_kind(page, kind)); }
 
   bindTarget(page: string, x: number, y: number, tol: number): BindHit | null {
     const v: unknown = this.d.bind_target(page, x, y, tol);
@@ -941,7 +955,21 @@ class WasmCoreDocument implements CoreDocument {
   }
 
   // wasm-bindgen rend `undefined` pour une `Option::None` ; le contrat dit `null`.
-  element(id: string): ElementView | null { return toElementView(this.d.element(id)); }
+  // OR90 : vues gardées par version du document. Une scène entière (zoom, défilement, glisser) relisait chaque élément
+  // par le pont à chaque image ; le cœur retrouve un élément par son rang (`ArrayRef::get`, coût proportionnel au rang),
+  // d'où un coût en N² par image. La version change à chaque écriture : aucune vue périmée n'est servie.
+  private viewsVersion = -1;
+  private readonly views = new Map<string, ElementView | null>();
+  element(id: string): ElementView | null {
+    const v = this.d.version();
+    if (v !== this.viewsVersion) {
+      this.views.clear();
+      this.viewsVersion = v;
+    }
+    let el = this.views.get(id);
+    if (el === undefined) this.views.set(id, (el = toElementView(this.d.element(id))));
+    return el;
+  }
   page(id: string): PageView | null { return toPageView(this.d.page(id)); }
   citedAssets(): AssetInfo[] {
     const v: unknown = this.d.cited_assets();

@@ -54,7 +54,9 @@ export function labelBox(doc: Pick<CoreDocument, "element">, c: Curve): Bounds |
 
 /** Courbes de la page, dans l'ordre de leur texte. Le groupe d'une courbe est le plus intérieur de son texte : groupée
  *  avec d'autres éléments (une tangente, un point), elle reste reconnue et ses voisins ne sont pas pris pour ses lignes. */
-export function curvesOf(doc: Pick<CoreDocument, "element" | "elementIds">, page: string): Curve[] {
+export function curvesOf(doc: Pick<CoreDocument, "element" | "elementIds"> & Partial<Pick<CoreDocument, "elementIdsOfKind">>, page: string): Curve[] {
+  // OR90 : une courbe a un texte groupé « f(x) = … » ; sans lui, la page n'est pas relue élément par élément.
+  if (doc.elementIdsOfKind !== undefined && !doc.elementIdsOfKind(page, "text").some((id) => { const t = doc.element(id); return t?.kind === "text" && t.group !== undefined && t.group.length > 0 && LABEL.test(t.text.content); })) return [];
   const ids = doc.elementIds(page);
   const views = new Map(ids.map((id) => [id, doc.element(id)] as const));
   const groups = new Map<string, string[]>();

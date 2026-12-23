@@ -111,19 +111,34 @@ interface MenuAt {
   readonly y: number;
 }
 
+/** OR90 : temps mort sans écriture avant de refaire une miniature déjà montrée. */
+export const THUMB_IDLE_MS = 700;
+
 /** Miniature d'une page : demandée à la largeur du tampon, l'ancienne image gardée jusqu'à l'arrivée de la neuve. */
 function Thumb(props: { id: string; width: Accessor<number>; live: Accessor<boolean>; pages: PagesPort; version: Accessor<unknown>; layout: Accessor<unknown> }): JSX.Element {
   const [url, setUrl] = createSignal<string | null>(null);
+  let shown: { readonly width: number; readonly layout: unknown } | null = null;
   createEffect(() => {
     if (!props.live()) return;
     const id = props.id;
     const width = props.width();
     props.version();
-    props.layout(); // le mode de la page change son cadre : la miniature se redessine
+    const layout = props.layout(); // le mode de la page change son cadre : la miniature se redessine
     let on = true;
-    onCleanup(() => (on = false));
-    void props.pages.thumb(id, width).then((u) => {
-      if (on && u !== null) setUrl(u);
+    const ask = (): void => {
+      void props.pages.thumb(id, width).then((u) => {
+        if (on && u !== null) setUrl(u);
+      });
+    };
+    // OR90 : première miniature, taille ou mode changés : tout de suite. Écriture seule (version) : après un temps mort.
+    // Chaque trait relâché repeignait la page entière hors écran (la peinture que la PR 207 a retirée de la scène),
+    // juste quand la lettre suivante commence.
+    const written = shown !== null && shown.width === width && shown.layout === layout;
+    shown = { width, layout };
+    const timer = written ? setTimeout(ask, THUMB_IDLE_MS) : (ask(), null);
+    onCleanup(() => {
+      on = false;
+      if (timer !== null) clearTimeout(timer);
     });
   });
   return <Show when={url()}>{(u) => <img src={u()} alt="" />}</Show>;

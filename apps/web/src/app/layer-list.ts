@@ -113,6 +113,67 @@ export function layerRows(doc: Reader, page: string, solidOf?: SolidOf): readonl
   return above ? [...gridRow, ...mobile, backdrop] : [...mobile, ...gridRow, backdrop];
 }
 
+/** OR91 (A8) : temps mort sans écriture avant de refaire la liste quand seuls des traits sont venus au-dessus. */
+export const LAYERS_IDLE_MS = 700;
+
+/** Lignes gardées de l'onglet Calques. */
+export interface LayerRowsCache {
+  rows(doc: Reader, page: string, solidOf?: SolidOf): readonly LayerRow[];
+  /** Rang de lâcher dans la liste montrée → rang dans la liste à jour (des traits écrits depuis sont au-dessus). */
+  slotNow(doc: Reader, page: string, slot: number): number;
+  dispose(): void;
+}
+
+const sameRow = (a: LayerRow, b: LayerRow): boolean =>
+  a.label === b.label && a.kind === b.kind && a.icon === b.icon && a.fixed === b.fixed && a.ids.length === b.ids.length && a.ids.every((id, i) => id === b.ids[i]);
+
+/**
+ * OR91 (A8) : un trait relâché relisait toute la page pour refaire la liste, juste quand la lettre suivante commence. Des
+ * traits écrits au-dessus de la pile n'entrent dans la liste qu'après `LAYERS_IDLE_MS` sans écriture (`refresh` la fait
+ * relire) ; tout autre changement la refait tout de suite. Une ligne inchangée garde son objet : sa rangée reste en place.
+ */
+export function createLayerRows(refresh: () => void): LayerRowsCache {
+  let last: { readonly doc: Reader; readonly page: string; readonly stack: readonly string[]; readonly rows: readonly LayerRow[] } | null = null;
+  let waiting: { readonly stack: readonly string[]; readonly timer: ReturnType<typeof setTimeout> } | null = null;
+  let due = false;
+  const stop = (): void => {
+    if (waiting !== null) clearTimeout(waiting.timer);
+    waiting = null;
+  };
+  /** `stack` = la pile montrée, puis au moins un élément, tous des traits libres. */
+  const strokesAdded = (doc: Reader, shown: readonly string[], stack: readonly string[]): boolean =>
+    stack.length > shown.length &&
+    shown.every((id, i) => stack[i] === id) &&
+    stack.slice(shown.length).every((id) => {
+      const el = doc.element(id);
+      return el?.kind === "stroke" && outerGroup(el) === null;
+    });
+  const sameStack = (a: readonly string[], b: readonly string[]): boolean => a === b || (a.length === b.length && a.every((id, i) => id === b[i]));
+  return {
+    rows(doc, page, solidOf) {
+      const stack = doc.elementIds(page);
+      if (!due && last !== null && last.doc === doc && last.page === page && strokesAdded(doc, last.stack, stack)) {
+        if (waiting === null || !sameStack(waiting.stack, stack)) {
+          stop();
+          waiting = { stack, timer: setTimeout(() => { waiting = null; due = true; refresh(); }, LAYERS_IDLE_MS) };
+        }
+        return last.rows;
+      }
+      stop();
+      due = false;
+      const old = new Map((last?.rows ?? []).map((r) => [r.key, r] as const));
+      const rows = layerRows(doc, page, solidOf).map((r) => {
+        const o = old.get(r.key);
+        return o !== undefined && sameRow(o, r) ? o : r;
+      });
+      last = { doc, page, stack, rows };
+      return rows;
+    },
+    slotNow: (doc, page, slot) => (slot === 0 || last === null || last.doc !== doc || last.page !== page || waiting === null ? slot : slot + waiting.stack.length - last.stack.length),
+    dispose: stop,
+  };
+}
+
 /** Rang de chaque id de `stack` une fois `block` retiré. */
 function restIndex(stack: readonly string[], block: ReadonlySet<string>): Map<string, number> {
   const out = new Map<string, number>();

@@ -49,7 +49,7 @@ export interface ExportBackdrop {
 }
 export interface ExportSource {
   pageIds(): string[];
-  elementIds(page: string): string[];
+  elementIds(page: string): readonly string[];
   bounds(ids: readonly string[]): Bounds | null;
   page(id: string): {
     readonly backdrop: ExportBackdrop | null;

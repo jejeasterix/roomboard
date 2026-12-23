@@ -1,10 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GridInput } from "../core/api";
 import { realCore } from "../test-support/real-core";
 import { TOOL_ICONS } from "../ui/icons";
 import { frameTemplateFor } from "../engine/frame-template";
 import { addFrame } from "../engine/frames";
-import { dropTarget, layerRows, stepTarget } from "./layer-list";
+import { createLayerRows, dropTarget, LAYERS_IDLE_MS, layerRows, stepTarget } from "./layer-list";
 import { defaultSolid } from "../engine/maths/solids";
 
 const STYLE = { color: "#000000", width: 4 };
@@ -163,5 +163,68 @@ describe("OH49 liste des calques : un solide porte son nom (GC3)", () => {
     expect(label(cube)).toBe("Cube");
     expect(label(box)).toBe("Pavé");
     expect(label(other)).toBe("Modèle 3D");
+  });
+});
+
+describe("OR91 lignes gardées pendant l'écriture (A8)", () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  function kept() {
+    const s = scene();
+    const refresh = vi.fn();
+    const cache = createLayerRows(refresh);
+    const pen = (): string => s.doc.apply({ type: "CommitStroke", page: s.page, points: new Float32Array([0, 0, 0.5, 40, 40, 0.5]), style: STYLE } as never).ids[0]!;
+    return { ...s, cache, refresh, pen, rows: () => cache.rows(s.doc, s.page) };
+  }
+
+  it("des traits écrits : liste inchangée, refaite une seule fois après le temps mort", () => {
+    const { shape, pen, rows, refresh } = kept();
+    const a = shape("rect", 0);
+    const before = rows();
+    pen();
+    expect(rows()).toBe(before);
+    vi.advanceTimersByTime(LAYERS_IDLE_MS - 1);
+    pen(); // la lettre suivante repousse l'attente
+    expect(rows()).toBe(before);
+    vi.advanceTimersByTime(LAYERS_IDLE_MS - 1);
+    expect(refresh).not.toHaveBeenCalled();
+    expect(rows()).toBe(before); // relire sans écrire ne repousse rien
+    vi.advanceTimersByTime(1);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    const after = rows();
+    expect(after.map((r) => r.label)).toEqual(["Trait", "Trait", "Rectangle", "Fond de la page"]);
+    expect(after.find((r) => r.key === a)).toBe(before.find((r) => r.key === a)); // rangée gardée
+  });
+
+  it("tout autre changement refait la liste tout de suite : forme, annulation, ordre, texte, autre page", () => {
+    const { doc, page, shape, text, pen, rows, cache } = kept();
+    const a = shape("rect", 0);
+    rows();
+    const b = shape("ellipse", 10);
+    expect(rows().map((r) => r.key)).toEqual([b, a, "backdrop"]);
+    doc.undo();
+    expect(rows().map((r) => r.key)).toEqual([a, "backdrop"]);
+    const c = pen();
+    rows();
+    const t = text("Bonjour"); // un trait en attente, puis autre chose : tout paraît
+    expect(rows().map((r) => r.key)).toEqual([t, c, a, "backdrop"]);
+    doc.apply({ type: "Restack", ids: [a], to: 2 } as never);
+    expect(rows().map((r) => r.key)).toEqual([a, t, c, "backdrop"]);
+    doc.apply({ type: "AddPage", after: page } as never);
+    expect(cache.rows(doc, doc.pageIds()[1]!).map((r) => r.key)).toEqual(["backdrop"]);
+  });
+
+  it("lâcher pendant l'attente : le rang montré est ramené à la pile à jour", () => {
+    const { doc, page, shape, pen, rows, cache } = kept();
+    shape("rect", 0);
+    shape("ellipse", 10);
+    rows();
+    expect(cache.slotNow(doc, page, 1)).toBe(1);
+    pen();
+    pen();
+    rows();
+    expect(cache.slotNow(doc, page, 1)).toBe(3);
+    expect(cache.slotNow(doc, page, 0)).toBe(0);
   });
 });

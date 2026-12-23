@@ -270,6 +270,15 @@ describe("OG73 Pot en mode cases", () => {
     expect(s.lots).toHaveLength(2);
   });
 
+  it("OR91 : outil quitté : le curseur de case disparaît ; page changée : il reste", () => {
+    const s = cellSetup();
+    s.tool.key(kk("ArrowRight"));
+    s.tool.leave?.("page");
+    expect(s.tool.live().overlay?.cells?.cursor).not.toBeUndefined();
+    s.tool.leave?.("tool");
+    expect(s.tool.live().overlay).toBeUndefined();
+  });
+
   it("OG73 : une case hors de la page n'est pas coloriée", () => {
     const s = cellSetup();
     s.tool.begin(1, [at(-10, 90)]);

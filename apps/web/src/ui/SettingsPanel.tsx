@@ -3,6 +3,7 @@ import type { DeviceSettings } from "../device-settings";
 import { hasGeometry, LARGE_CONTACT_PX } from "../engine/input/contact";
 import type { TouchEntry, TouchLog, TouchRefusal } from "../engine/input/contact-log";
 import { TOOL_TABLE } from "../toolbar";
+import { graphicsText, type GraphicsReadout } from "../engine/render/graphics";
 import type { RendererDiagnostics } from "../engine/render/select";
 import {
   cycleSetting,
@@ -34,6 +35,8 @@ export interface SettingsPanelProps {
   readonly effective: Accessor<EffectiveEchelons>;
   readonly notes: readonly string[];
   readonly diagnostics: Accessor<RendererDiagnostics>;
+  /** OR91 (A9) : relevé graphique de l'onglet montré, à lire pendant un essai sur écran interactif. */
+  readonly graphics?: Accessor<GraphicsReadout>;
   search(): string;
   navigate(search: string): void;
   anyDirty(): boolean;
@@ -326,6 +329,7 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
       <footer class="rb-set-foot">
         <span id="echelons-notes" hidden={props.notes.length === 0}>{props.notes.join(" · ")}</span>
         <p id="webgl-diagnostic">{diagnostic()}</p>
+        <Show when={props.graphics}>{(read) => <p id="releve-graphique">{graphicsText(read()())}</p>}</Show>
       </footer>
     </div>
   );

@@ -593,7 +593,7 @@ export interface CoreDocument {
   /** OG12 (n° 17) : cible d'accroche sous (x, y) monde à `tol` monde ; null sans cible. */
   bindTarget(page: string, x: number, y: number, tol: number): BindHit | null;
   pageIds(): string[];
-  elementIds(page: string): string[];
+  elementIds(page: string): readonly string[];
   /** OE23 (Q7) : ids de `page` dont le champ `kind` brut vaut `kind`, dans l'ordre de la page, sans lire de vue ; page
    *  inconnue : []. Un élément de kind inconnu y figure sous son kind brut ; un élément mal formé y figure aussi, mais `element(id)` peut
    *  rendre `null` pour lui (image, trait, forme, texte) : confirmer chaque candidat par `element(id)`. */
