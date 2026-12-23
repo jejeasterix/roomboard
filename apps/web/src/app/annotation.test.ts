@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createFakeAnnotationWindows, type FakeAnnotationOptions } from "../platform/annotation-fake";
-import { addedToPageMessage, captureFailedMessage, INK_BACK_MESSAGE, INK_LOST_MESSAGE, INK_PENDING_MESSAGE, sentToBoardMessage, type AnnotationCommand, type CapturedImage, type CaptureOutcome, type Returned, type SendRequest, type SendResult } from "../platform/annotation-port";
+import { addedToPageMessage, captureFailedMessage, INK_BACK_MESSAGE, INK_BACK_TAB_MESSAGE, INK_LOST_MESSAGE, INK_PENDING_MESSAGE, sentToBoardMessage, type AnnotationCommand, type CapturedImage, type CaptureOutcome, type Returned, type SendRequest, type SendResult } from "../platform/annotation-port";
 import type { DroppedFile } from "../platform/files";
 import type { ImportReport } from "../platform/import";
 import { ANNOTATION_REMOTE_ACTIONS, type StartMode } from "../toolbar";
@@ -789,6 +789,36 @@ describe("réponse d'annotation en retard (OS4, W2-5, R8-7)", () => {
     await s.answer(ink);
     expect(s.deps.replaceAnnotation).not.toHaveBeenCalled();
     expect(s.recovered).toEqual([4]);
+    expect(s.deps.say).toHaveBeenLastCalledWith(INK_BACK_TAB_MESSAGE, "info");
+  });
+  it("nouvel onglet pendant une entrée : l'onglet d'origine reste celui de la leçon", async () => {
+    const s = await lateExit();
+    s.edit();
+    s.deps.openRecovered = async () => { s.setActive("RECUPERE"); return true; };
+    const again = s.ctl.enter();
+    await vi.advanceTimersByTimeAsync(0);
+    await s.answer(ink);
+    await again;
+    expect(s.ctl.state().active).toBe(true);
+    expect(s.deps.activeTabId()).toBe("t1");
+    s.setActive("ANN");
+    const out = s.ctl.exit();
+    await vi.advanceTimersByTimeAsync(5000);
+    await out;
+    expect(s.deps.showTab).toHaveBeenLastCalledWith("t1"); // l'origine relue à la sortie
+  });
+  it("nouvel onglet refusé (12 ouverts) : l'encre est gardée et rangée à l'essai suivant", async () => {
+    const s = await lateExit();
+    s.edit();
+    let full = true;
+    s.deps.openRecovered = async (b) => { if (full) return false; s.recovered.push(b.length); return true; };
+    await s.answer(ink);
+    expect(s.recovered).toEqual([]);
+    full = false;
+    const again = s.ctl.enter();
+    await vi.advanceTimersByTimeAsync(0);
+    await again;
+    expect([s.recovered, s.ctl.state().active]).toEqual([[4], true]);
   });
   it("nouvelle entrée : attend la réponse, la range, puis entre avec le bon document", async () => {
     const s = await lateExit();

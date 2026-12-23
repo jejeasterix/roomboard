@@ -49,6 +49,18 @@ fn temp_beside(target: &Path) -> PathBuf {
     target.with_file_name(format!(".roomboard-{}-{n}.tmp", std::process::id()))
 }
 
+/// Un temporaire laissé par un arrêt brutal (même numéro de processus réattribué) est sauté, jamais écrasé.
+fn create_temp(target: &Path) -> io::Result<(PathBuf, File)> {
+    loop {
+        let tmp = temp_beside(target);
+        match OpenOptions::new().write(true).create_new(true).open(&tmp) {
+            Ok(f) => return Ok((tmp, f)),
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(e),
+        }
+    }
+}
+
 /// `sync_all`, sauf sur un système de fichiers qui ne connaît pas cette opération (certains partages).
 fn sync(f: &File) -> io::Result<()> {
     match f.sync_all() {
@@ -98,14 +110,22 @@ pub fn save_document(
     bytes: &[u8],
     in_scope: impl FnOnce(&Path) -> bool,
 ) -> Result<(), SaveError> {
-    save_with(path, bytes, in_scope, |tmp, to| fs::rename(tmp, to))
+    save_with(path, bytes, in_scope, replace)
+}
+
+/// Met `tmp` à la place de `target`, avec les droits de l'ancien fichier s'il existe.
+fn replace(tmp: &Path, target: &Path, exists: bool) -> io::Result<()> {
+    if exists {
+        fs::set_permissions(tmp, fs::metadata(target)?.permissions())?;
+    }
+    fs::rename(tmp, target)
 }
 
 fn save_with(
     path: &Path,
     bytes: &[u8],
     in_scope: impl FnOnce(&Path) -> bool,
-    rename: impl FnOnce(&Path, &Path) -> io::Result<()>,
+    replace: impl FnOnce(&Path, &Path, bool) -> io::Result<()>,
 ) -> Result<(), SaveError> {
     let target = real_target(path).map_err(SaveError::Io)?;
     if !in_scope(&target) {
@@ -117,25 +137,20 @@ fn save_with(
         Err(e) if e.kind() == ErrorKind::NotFound => false,
         Err(e) => return Err(SaveError::Io(e)),
     };
-    let tmp = temp_beside(&target);
-    let created = OpenOptions::new().write(true).create_new(true).open(&tmp);
-    let file = match created {
-        Ok(f) => f,
+    let (tmp, file) = match create_temp(&target) {
+        Ok(created) => created,
         // Dossier sans droit de création, fichier modifiable : la seule écriture possible est sur place.
         Err(e) if exists && e.kind() == ErrorKind::PermissionDenied => {
             return in_place(&target, bytes)
         }
         Err(e) => return Err(SaveError::Io(e)),
     };
-    let ready = fill(file, bytes).and_then(|()| match fs::metadata(&target) {
-        Ok(m) if exists => fs::set_permissions(&tmp, m.permissions()),
-        _ => Ok(()),
-    });
-    let done = match ready {
+    let done = match fill(file, bytes) {
         Err(e) => Err(SaveError::Io(e)),
-        Ok(()) => match rename(&tmp, &target) {
+        Ok(()) => match replace(&tmp, &target, exists) {
             Ok(()) => return Ok(()),
-            // Windows : cible tenue par un autre programme (antivirus, synchronisation) : elle reste modifiable sur place.
+            // Cible tenue par un autre programme (Windows : antivirus, synchronisation) ou droits impossibles à recopier
+            // (partage monté au nom d'un autre) : elle reste modifiable sur place.
             Err(_) if exists => in_place(&target, bytes),
             Err(e) => Err(SaveError::Io(e)),
         },
@@ -212,10 +227,10 @@ mod tests {
             &p,
             b"neuf",
             |_| true,
-            |tmp, to| {
+            |tmp, to, exists| {
                 assert_eq!(fs::read(to).expect("cible"), b"ancien");
                 assert_eq!(fs::read(tmp).expect("temporaire"), b"neuf");
-                fs::rename(tmp, to)
+                replace(tmp, to, exists)
             },
         )
         .expect("enregistré");
@@ -223,22 +238,49 @@ mod tests {
         fs::remove_dir_all(&d).expect("retiré");
     }
 
-    /// Fichier tenu par un autre programme (Windows) : renommage refusé, écriture sur place, aucun reste.
+    /// Fichier tenu par un autre programme (Windows), ou droits refusés sur le temporaire (partage monté au nom d'un
+    /// autre) : écriture sur place, aucun reste.
     #[test]
     fn refused_rename_falls_back_in_place() {
         let d = dir("renommage");
         let p = d.join("a.roomboard");
         fs::write(&p, b"ancien, plus long").expect("ancien");
-        save_with(&p, b"neuf", |_| true, |_, _| Err(refused())).expect("sur place");
+        save_with(&p, b"neuf", |_| true, |_, _, _| Err(refused())).expect("sur place");
         assert_eq!(fs::read(&p).expect("lu"), b"neuf");
         assert_eq!(names(&d), ["a.roomboard"]);
         // Fichier neuf : rien à remplacer, l'échec est dit et rien ne reste.
         let q = d.join("b.roomboard");
         assert!(matches!(
-            save_with(&q, b"neuf", |_| true, |_, _| Err(refused())),
+            save_with(&q, b"neuf", |_| true, |_, _, _| Err(refused())),
             Err(SaveError::Io(_))
         ));
         assert_eq!(names(&d), ["a.roomboard"]);
+        fs::remove_dir_all(&d).expect("retiré");
+    }
+
+    /// Temporaire laissé par un arrêt brutal : sauté, gardé, et l'enregistrement passe.
+    #[test]
+    fn leftover_temp_is_skipped() {
+        let d = dir("reste");
+        let p = d.join("a.roomboard");
+        let next = temp_beside(&p).to_string_lossy().into_owned();
+        // Les tests partagent le compteur : une plage de restes couvre les numéros pris en parallèle.
+        let n: u64 = next
+            .rsplit('-')
+            .next()
+            .and_then(|s| s.strip_suffix(".tmp"))
+            .and_then(|s| s.parse().ok())
+            .expect("numéro");
+        for k in n..n + 50 {
+            fs::write(
+                d.join(format!(".roomboard-{}-{k}.tmp", std::process::id())),
+                b"reste",
+            )
+            .expect("reste");
+        }
+        save_document(&p, b"neuf", |_| true).expect("enregistré");
+        assert_eq!(fs::read(&p).expect("lu"), b"neuf");
+        assert_eq!(names(&d).len(), 51);
         fs::remove_dir_all(&d).expect("retiré");
     }
 

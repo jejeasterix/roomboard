@@ -12,6 +12,7 @@ export const APP_VERSION = "0.1.3";
 export const UNREAD_ASSETS_MESSAGE = "images non lues : enregistrer les perdrait";
 export const IMPORT_BUSY_MESSAGE = "Import en cours : réessayez dans un instant";
 export const BUSY_MESSAGE = "Opération en cours : réessayez dans un instant";
+export { STILL_WRITING_MESSAGE } from "./files";
 export const DISCARD_MESSAGE = "Le document a des modifications non enregistrées. Les abandonner ?";
 
 /** Sous-ensemble de `Engine` (engine.ts : `state().version`, `onState`). */

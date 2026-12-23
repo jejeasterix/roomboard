@@ -132,6 +132,9 @@ export type Notify = (message: string, kind?: NoticeKind) => Promise<void>;
 export const LINK_OPEN_FAILED = "Le lien n'a pas pu s'ouvrir.";
 
 /** Ce que la fenêtre offre autour des fichiers : question, message, fermeture gardée, titre. */
+/** OS4 (H4) : seconde demande de fermeture pendant qu'une première attend la fin de l'écriture. */
+export const STILL_WRITING_MESSAGE = "L'enregistrement n'est pas terminé. Fermer quand même ?";
+
 export interface ShellPort {
   confirm(message: string): Promise<boolean>;
   notify: Notify;

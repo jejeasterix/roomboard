@@ -764,18 +764,12 @@ mod tests {
                 },
             )
         };
-        // `encodeURIComponent` du chemin : tout octet hors lettres et chiffres en pourcentage.
+        // Comme `encodeURIComponent`, en plus large : chaque octet du chemin en pourcentage.
         let encode = |p: &std::path::Path| -> String {
             p.to_str()
                 .expect("chemin UTF-8")
                 .bytes()
-                .map(|b| {
-                    if b.is_ascii_alphanumeric() {
-                        char::from(b).to_string()
-                    } else {
-                        format!("%{b:02X}")
-                    }
-                })
+                .map(|b| format!("%{b:02X}"))
                 .collect()
         };
         let allowed = dir.join("Leçon 3.roomboard");

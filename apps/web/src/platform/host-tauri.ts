@@ -15,6 +15,7 @@ import {
   type Point,
   type SaveTarget,
   LINK_OPEN_FAILED,
+  STILL_WRITING_MESSAGE,
   type ShellPort,
 } from "./files";
 import { OfficeConvertError, type OriginalChange } from "./office-import";
@@ -279,11 +280,21 @@ export function createTauriShell(
     guardClose(isDirty, message, divert, writing) {
       let stop: (() => void) | null = null;
       let stopped = false;
-      /** OS4 (H4) : une fermeture attend déjà la fin de l'écriture ; les suivantes sont ignorées (une seule question). */
+      /** OS4 (H4) : une fermeture attend la fin de l'écriture ; la suivante demande s'il faut fermer quand même (une
+       *  écriture peut ne jamais finir, sur un partage coupé) ; pendant cette question, les autres sont ignorées. */
       let waiting = false;
+      let forcing = false;
       void win
         .onCloseRequested(async (e) => {
-          if (waiting || divert?.() === true) {
+          if (waiting) {
+            const asked = !forcing;
+            forcing = true;
+            const force = asked && (await dialog.ask(STILL_WRITING_MESSAGE, { title: APP_TITLE, kind: "warning" }).catch(() => false));
+            if (asked) forcing = false;
+            if (!force) e.preventDefault();
+            return;
+          }
+          if (divert?.() === true) {
             e.preventDefault();
             return;
           }

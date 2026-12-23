@@ -15,6 +15,7 @@ import {
   captureFailedMessage,
   EXIT_TIMEOUT_MS,
   INK_BACK_MESSAGE,
+  INK_BACK_TAB_MESSAGE,
   INK_LOST_MESSAGE,
   INK_PENDING_MESSAGE,
   sendTarget,
@@ -178,18 +179,28 @@ export function createAnnotationController<T>(d: AnnotationDeps<T>): AnnotationC
   };
 
   /** OS4 (W2-5) : attend la réponse en retard `ms` au plus et rend l'encre à son onglet, sans écraser ce qui y a été fait
-   *  depuis (nouvel onglet). Faux : toujours pas de réponse. Appelée dans la file. */
+   *  depuis (nouvel onglet, l'onglet montré le reste). Faux : pas de réponse, ou nouvel onglet refusé (12 ouverts) :
+   *  l'encre est gardée pour l'essai suivant. Appelée dans la file. */
   async function takeLate(ms: number): Promise<boolean> {
     if (late === null) return true;
-    const { answer, version } = late;
+    const mine = late;
+    const { answer, version } = mine;
     const got = await within(answer, ms);
     if (got === LATE) return false;
     late = null;
     if (got === null || !got.changed) return true;
     try {
-      const same = (d.annotationVersion?.() ?? null) === version;
-      const kept = same ? await d.replaceAnnotation(got.bytes) : ((await d.openRecovered?.(got.bytes)) ?? false);
-      if (kept) await d.say(INK_BACK_MESSAGE, "info");
+      if ((d.annotationVersion?.() ?? null) === version) {
+        if (await d.replaceAnnotation(got.bytes)) await d.say(INK_BACK_MESSAGE, "info");
+        return true;
+      }
+      const shown = d.activeTabId();
+      if ((await d.openRecovered?.(got.bytes)) !== true) {
+        late = mine;
+        return false;
+      }
+      if (shown !== null) d.showTab(shown);
+      await d.say(INK_BACK_TAB_MESSAGE, "info");
     } catch (e) {
       await d.say(annotationFailedMessage(messageOf(e)));
     }

@@ -17,6 +17,7 @@ import {
   APP_VERSION,
   createFileController,
   DISCARD_MESSAGE,
+  STILL_WRITING_MESSAGE,
   messageOf,
   UNREAD_ASSETS_MESSAGE,
   type FileController,
@@ -488,6 +489,17 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
     },
   });
 
+  /** OS4 (H2) : écrit la saisie ouverte de `tab` ; vrai si elle n'est pas dans le document. Après une panique du cœur
+   *  (R7-1), l'écriture lève mais l'enregistrement et la fermeture doivent rester possibles. */
+  const held = (tab: TabSession): boolean => {
+    try {
+      return tab.board.engine.checkpoint();
+    } catch (e) {
+      console.warn(`RoomBoard : saisie en cours non écrite (${messageOf(e)})`);
+      return true;
+    }
+  };
+
   const released = new WeakSet<TabSession>();
   /** OI75, OI86 : fonds PDF des miniatures de page, un cache par onglet (document partagé avec l'écran par
    *  `board.openPdf`) ; rendu à la fermeture de l'onglet. */
@@ -621,7 +633,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       encode: async (now, appVersion) => withFenetres(await io.encode(board.doc, assets, now, appVersion, { kind: "document" }), windows?.snapshot() ?? null),
       importFiles: (f) => ws.importFiles(f, null),
       exportPdf: () => ws.exportPdf(),
-      settle: () => void board.engine.checkpoint(),
+      settle: () => void held(tab),
       saveBlocked: () => (slot.unread || missingOf(board.doc, assets).length > 0 ? UNREAD_ASSETS_MESSAGE : null),
       versions: board.engine,
       host: tabHost,
@@ -694,7 +706,13 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
   const anyDirty = (): boolean => tabs.list().some((t) => t.session.files.isDirty());
   /** OS4 (H2) : « modifié » jugé à une fermeture : la saisie ouverte est d'abord écrite ; retenue par une composition,
    *  elle compte comme une modification. */
-  const unsaved = (tab: TabSession): boolean => tab.board.engine.checkpoint() || tab.files.isDirty();
+  const unsaved = (tab: TabSession): boolean => {
+    try {
+      return held(tab) || tab.files.isDirty();
+    } catch {
+      return true; // cœur en panne (R7-1) : même sa version est illisible ; la question est posée, la fenêtre se ferme
+    }
+  };
   const anyUnsaved = (): boolean => tabs.list().filter((t) => unsaved(t.session)).length > 0; // tous écrits, sans s'arrêter au premier
   /** OS4 (H4) : écritures en cours, tous onglets ; null : aucune. */
   const anyWriting = (): Promise<void> | null => {
@@ -720,6 +738,8 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
   };
 
   let exporting = false;
+  /** OS4 (H4) : une sortie attend la fin d'une écriture. */
+  let quitWaits = false;
   let diverter: ((files: readonly DroppedFile[]) => Promise<void>) | null = null;
   const ws: Workspace = {
     tabs,
@@ -815,7 +835,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
         return false;
       }
       const tab = ws.active(); // onglet montré à l'appel (R3)
-      tab.board.engine.checkpoint(); // OS4 (H2) : le texte en cours de saisie part dans l'export
+      held(tab); // OS4 (H2) : le texte en cours de saisie part dans l'export
       const blocked = exportBlocked(tab.board.doc, tab.assets);
       if (blocked !== null) {
         await say(blocked);
@@ -884,7 +904,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
         return false;
       }
       const tab = ws.active(); // onglet montré à l'appel (R3)
-      tab.board.engine.checkpoint(); // OS4 (H2) : le texte en cours de saisie part dans l'export
+      held(tab); // OS4 (H2) : le texte en cours de saisie part dans l'export
       const blocked = exportBlocked(tab.board.doc, tab.assets);
       if (blocked !== null) {
         await say(blocked);
@@ -926,7 +946,11 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       windows = bridge;
     },
     encodeTab: (tab) => io.encode(tab.board.doc, tab.assets, deps.now(), APP_VERSION, { kind: "document" }),
-    annotationVersion: () => annotationEntry()?.session.board.doc.version() ?? null,
+    annotationVersion() {
+      const tab = annotationEntry()?.session;
+      if (tab === undefined) return null;
+      return held(tab) ? NaN : tab.board.doc.version(); // saisie retenue : jamais égale, l'onglet compte comme modifié
+    },
     async replaceAnnotation(bytes) {
       const entry = tabs.list().find((t) => t.kind === "annotation");
       if (entry === undefined) return false;
@@ -1308,7 +1332,18 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
     async quitRequested(quit) {
       const a = gate();
       if (a !== null && a.state().active) await a.exit(); // P25 : sortie d'abord (document récupéré)
-      await anyWriting();
+      const pending = anyWriting();
+      if (pending !== null) {
+        // Seconde demande pendant l'attente (écriture sans fin sur un partage coupé) : sortir quand même, au choix.
+        if (quitWaits) {
+          if (await ask(STILL_WRITING_MESSAGE)) await quit();
+          return;
+        }
+        quitWaits = true;
+        await pending.finally(() => {
+          quitWaits = false;
+        });
+      }
       if (anyUnsaved() && !(await ask(DISCARD_MESSAGE))) return;
       await quit();
     },

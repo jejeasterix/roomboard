@@ -14,7 +14,7 @@ import { createAssetStore } from "../core/asset-store";
 import type { PdfEngine, PdfFile, TileBitmap } from "../engine/render/pdf-port";
 import { createClipboard } from "../platform/clipboard";
 import { CodecUnavailableError, type ContainerCodec, type ContainerContents } from "../platform/container";
-import { APP_VERSION, DISCARD_MESSAGE, UNREAD_ASSETS_MESSAGE } from "../platform/controller";
+import { APP_VERSION, DISCARD_MESSAGE, STILL_WRITING_MESSAGE, UNREAD_ASSETS_MESSAGE } from "../platform/controller";
 import type { DropHandler, DroppedFile, FileHost, HostKind, NoticeKind, OpenedFile, SaveTarget } from "../platform/files";
 import { PASTE_MAX_CHARS, PASTE_TOO_BIG, tsvGrid, type TableGrid } from "../platform/html-table";
 import { NOT_OFFICE_PAGE_MESSAGE, OFFICE_VALUES_MESSAGE, OfficeConvertError, originalChangedMessage } from "../platform/office-import";
@@ -3363,6 +3363,46 @@ describe("ne rien perdre à l'enregistrement et à la fermeture (OS4)", () => {
     await setupWorkspace();
     checkpoint = () => true;
     expect(guard()).toBe(true);
+  });
+  it("R7-1 : cœur en panne, saisie ouverte : enregistrer passe encore, et la fermeture pose la question au lieu de lever", async () => {
+    const ws = await setupWorkspace();
+    checkpoint = () => {
+      throw new Error("recursive use of an object detected which would lead to unsafe aliasing in rust");
+    };
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    expect(await ws.active().files.run("saveAs")).toBe(true);
+    expect(saved).toHaveLength(1);
+    expect(guard()).toBe(true);
+    vi.mocked(console.warn).mockRestore();
+  });
+  it("W2-5 : une saisie ouverte dans l'onglet d'annotation change sa version ; retenue, elle n'est jamais égale", async () => {
+    const ws = await setupWorkspace();
+    expect(ws.annotationVersion()).toBeNull();
+    await ws.annotationTab();
+    const before = ws.annotationVersion();
+    typing();
+    expect(ws.annotationVersion()).not.toBe(before);
+    checkpoint = () => true;
+    expect(ws.annotationVersion()).toBeNaN();
+  });
+  it("H4 : seconde sortie pendant l'attente : une question, « Fermer quand même » sort aussitôt", async () => {
+    const ws = await setupWorkspace();
+    host.save.mockImplementationOnce(async (encode, t) => {
+      await encode(t);
+      return new Promise(() => undefined); // écriture sans fin
+    });
+    void ws.active().files.run("save");
+    const quit = vi.fn(async () => undefined);
+    void ws.quitRequested(quit);
+    await flush();
+    expect(quit).not.toHaveBeenCalled();
+    answer = false;
+    await ws.quitRequested(quit);
+    expect(quit).not.toHaveBeenCalled();
+    answer = true;
+    await ws.quitRequested(quit);
+    expect(quit).toHaveBeenCalledTimes(1);
+    expect(shell.confirm.mock.calls.map((c) => c[0])).toEqual([STILL_WRITING_MESSAGE, STILL_WRITING_MESSAGE]);
   });
   it("H4 : onglet et Cmd+Q attendent l'écriture en cours, sans question une fois le fichier écrit", async () => {
     const ws = await setupWorkspace();

@@ -610,8 +610,8 @@ export interface Engine {
   textStyle(): TextStyle;
   /** Bouton de la rangée Format (C7b, DAR4) : relayé à l'outil actif (Texte ou Tableau) ; autre outil : sans effet. */
   textFormat(a: FormatAction): void;
-  /** OS4 (H2) : écrit la saisie ouverte (texte, forme, case) dans le document sans la fermer ; vrai si une composition IME
-   *  la retient (rien n'est écrit : le document compte alors comme modifié). */
+  /** OS4 (H2) : écrit la saisie ouverte (texte, forme, case) dans le document sans la fermer ; vrai si elle n'y est pas
+   *  (composition IME, texte vidé, commande refusée) : le document compte alors comme modifié. */
   checkpoint(): boolean;
   /** Chaque changement de caméra (pan, zoom, page montrée, ajustement) ; rend le désabonnement. */
   onCamera(cb: (c: Camera) => void): () => void;

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { IMPORT_FILTER, type SaveTarget } from "./files";
+import { IMPORT_FILTER, STILL_WRITING_MESSAGE, type SaveTarget } from "./files";
 import {
   baseName,
   convertOffice,
@@ -580,7 +580,7 @@ describe("enregistrer et fermer sans perte (OS4, H3, H4)", () => {
     await expect(createTauriHost(f.dialog, f.fs).save(async () => bytes, target)).rejects.toThrow();
     expect([...f.disk.get("/d/a.roomboard")!]).toEqual([1, 2, 3]);
   });
-  it("H4 : la fermeture attend l'écriture en cours, puis relit « modifié » ; une seconde fermeture est ignorée", async () => {
+  it("H4 : la fermeture attend l'écriture en cours, puis relit « modifié » ; une seconde fermeture demande s'il faut fermer quand même", async () => {
     const f = fakes({ answer: false });
     let end!: () => void;
     let pending: Promise<void> | null = new Promise<void>((r) => { end = r; });
@@ -588,13 +588,14 @@ describe("enregistrer et fermer sans perte (OS4, H3, H4)", () => {
     createTauriShell(f.dialog, f.win).guardClose(() => dirty, "Abandonner ?", undefined, () => pending);
     await f.tick();
     const first = f.close();
-    expect(await f.close()).toBe(true);
-    expect(f.calls.ask).toEqual([]);
+    await f.tick();
+    expect(await f.close()).toBe(true); // « Fermer quand même ? » : non
+    expect(f.calls.ask).toEqual([[STILL_WRITING_MESSAGE, "warning"]]);
     dirty = false;
     pending = null;
     end();
-    expect(await first).toBe(false); // enregistré : la fenêtre se ferme sans question
-    expect(f.calls.ask).toEqual([]);
+    expect(await first).toBe(false); // enregistré : la fenêtre se ferme sans autre question
+    expect(f.calls.ask).toHaveLength(1);
   });
   it("H4 : écriture en échec : la question est posée après l'attente", async () => {
     const f = fakes({ answer: false });

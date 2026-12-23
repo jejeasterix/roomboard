@@ -380,10 +380,10 @@ export function createTableTool(ctx: ToolContext, editor: TextEditorHost, picker
     ctx.stateChanged?.();
   }
 
-  /** Écrit la case ; vrai si la commande est passée. R6 : texte et segments inchangés : aucune commande ; mise en forme
+  /** Écrit la case ; faux si la commande est refusée. R6 : texte et segments inchangés : aucune commande ; mise en forme
    *  seule (S6) : la commande part. */
   function writeCell(o: Opened, content: string, spans: readonly TextSpan[]): boolean {
-    if (content === o.initial && sameSpans(spans, o.initialSpans)) return false;
+    if (content === o.initial && sameSpans(spans, o.initialSpans)) return true;
     return (
       ctx.run({
         type: "SetTableCell",
@@ -1024,7 +1024,8 @@ export function createTableTool(ctx: ToolContext, editor: TextEditorHost, picker
       const content = editor.value();
       const spans = editor.spans();
       // `opened` peut être retiré par la commande elle-même (`prune`) : la séance n'est mise à jour que si elle vit encore.
-      if (writeCell(o, content, spans) && opened === o) opened = { ...o, initial: content, initialSpans: spans };
+      if (!writeCell(o, content, spans)) return true;
+      if (opened === o) opened = { ...o, initial: content, initialSpans: spans };
       refresh();
       return false;
     },

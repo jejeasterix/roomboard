@@ -1572,7 +1572,7 @@ describe("OH48 M11 clavier de l'outil Tableau (#15, DA-4)", () => {
 describe("outil Tableau — case écrite sans être fermée (OS4, H2)", () => {
   it("la case est écrite, la saisie reste ouverte ; la validation n'écrit que la suite", () => {
     const s = lastCellXY();
-    const text = (): string => Object.values(JSON.parse(JSON.stringify(s.table(s.id)))).length > 0 ? JSON.stringify(s.table(s.id)) : "";
+    const text = (): string => JSON.stringify(s.table(s.id));
     const n = s.runs.length;
     const closed = s.host.closed;
     expect(s.tool.checkpoint()).toBe(false);

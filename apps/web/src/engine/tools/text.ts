@@ -52,6 +52,9 @@ export interface TextEditSession {
    *  deux côtés (borne : le bord de la page le plus proche, deux fois sa distance au milieu) ou vers la gauche (borne : le
    *  bord gauche de la page) ; à la validation, `x` suit l'élargissement. */
   readonly grow?: number;
+  /** OS4 : largeur de la boîte à l'ouverture, une fois la saisie écrite sans être fermée : `boxWidth` suit ce qui est écrit,
+   *  la boîte ne redevient jamais plus étroite qu'ici. Absent : `boxWidth`. */
+  readonly minWidth?: number;
   readonly color: string;
   readonly size: number;
   readonly initial: string;
@@ -98,7 +101,8 @@ export interface TextTool extends GestureTool {
   /** Échap, clic ailleurs, perte du focus, outil ou page quittés : valide, ou attend la fin de la composition. */
   requestCommit(): void;
   /** OS4 (H2) : écrit la saisie ouverte sans la fermer (avant un enregistrement, un export, une fermeture) ; la frappe
-   *  continue dans la zone. Vrai si une composition la retient : rien n'est écrit. */
+   *  continue dans la zone. Vrai si la saisie n'est pas dans le document : composition en cours, texte existant vidé (le
+   *  cœur supprimerait l'élément sous la zone ouverte : seule la validation le fait) ou commande refusée. */
   checkpoint(): boolean;
   /** Barre de format (C7b, DAR4) : relayée à la zone si une saisie est ouverte, hors composition (R5). */
   format(a: FormatAction): void;
@@ -178,22 +182,23 @@ export function createTextTool(ctx: ToolContext, host: TextEditorHost, style: ()
     if (s.shape !== undefined) ctx.labelDone?.(s.shape);
   };
 
-  /** Écrit `typed` dans le document ; rend la séance à jour (id de la boîte créée, texte écrit), ou null si rien n'est
-   *  écrit (texte inchangé, boîte neuve vide, commande refusée). */
+  /** Écrit `typed` dans le document ; rend la séance à jour (id de la boîte créée, texte écrit), la même si rien n'est à
+   *  écrire (texte inchangé, boîte neuve vide), null si la commande est refusée. */
   const write = (s: TextEditSession, { content, spans }: Typed): TextEditSession | null => {
     if (s.shape !== undefined) {
-      if (content === s.initial) return null;
+      if (content === s.initial) return s;
       return ctx.run({ type: "SetShapeLabel", id: s.shape, label: content }) === null ? null : { ...s, initial: content, spans };
     }
-    if (s.id === null && content === "") return null;
+    if (s.id === null && content === "") return s;
     // R6 : texte et segments inchangés : aucune commande ; mise en forme seule (S6) : la commande part.
-    if (s.id !== null && content === s.initial && sameSpans(spans, s.spans)) return null;
+    if (s.id !== null && content === s.initial && sameSpans(spans, s.spans)) return s;
     const look0 = layoutOf(s);
     const look = s.id === null ? currentLook() : undefined;
+    const floor = s.minWidth ?? s.boxWidth;
     const boxWidth = s.lodged
       ? (fittedTextWidth({ spans, size: s.size, boxWidth: s.boxWidth }, measure) ?? s.boxWidth)
       : s.grow
-        ? Math.max(s.boxWidth, fittedTextWidth({ spans, size: s.size, boxWidth: s.grow }, measure) ?? s.grow)
+        ? Math.max(floor, fittedTextWidth({ spans, size: s.size, boxWidth: s.grow }, measure) ?? s.grow)
         : s.boxWidth;
     // OJ38 : texte qui s'élargit, centré ou à droite : le milieu ou le bord droit ne bougent pas (la boîte se décale de la moitié ou de tout l'élargissement).
     const widened = s.grow === undefined ? 0 : boxWidth - s.boxWidth;
@@ -215,7 +220,7 @@ export function createTextTool(ctx: ToolContext, host: TextEditorHost, style: ()
       id,
       initial: content,
       spans,
-      ...(s.grow === undefined ? {} : { boxWidth, matrix: [s.matrix[0], s.matrix[1], s.matrix[2], s.matrix[3], s.matrix[4] + shift, s.matrix[5]] }),
+      ...(s.grow === undefined ? {} : { boxWidth, minWidth: floor, matrix: [s.matrix[0], s.matrix[1], s.matrix[2], s.matrix[3], s.matrix[4] + shift, s.matrix[5]] }),
     };
   };
 
@@ -370,8 +375,10 @@ export function createTextTool(ctx: ToolContext, host: TextEditorHost, style: ()
       const s = session;
       if (s === null) return false;
       if (gate.composing()) return true;
-      const next = write(s, typedIn(s));
-      if (next === null) return false;
+      const typed = typedIn(s);
+      if (s.id !== null && typed.content === "") return true;
+      const next = write(s, typed);
+      if (next === null) return true;
       session = next;
       // Boîte neuve : son élément existe maintenant dans la scène ; masqué, comme un texte rouvert.
       if (s.id === null && next.id !== null) {

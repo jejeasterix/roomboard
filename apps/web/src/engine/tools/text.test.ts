@@ -4,7 +4,7 @@ import { editSpans, plainSpans } from "../../core/rich-text";
 import type { FormatAction, FormatState } from "../rich-edit";
 import { realCore } from "../../test-support/real-core";
 import type { Measure, TextSpacing } from "../text-layout";
-import type { TextAlign } from "../../core/look";
+import type { Look, TextAlign } from "../../core/look";
 import type { InputSample } from "../input/sampler";
 import { createTextTool, type TextEditorHost, type TextEditSession, type TextStyle } from "./text";
 import type { ToolContext } from "./tool";
@@ -925,4 +925,78 @@ describe("outil Texte — saisie écrite sans être fermée (OS4, H2)", () => {
     expect(s.tool.checkpoint()).toBe(false);
     expect(s.runs).toEqual([]);
   });
+});
+
+describe("outil Texte — saisie écrite sans être fermée, cas limites (OS4, relecture)", () => {
+  const add = (s: ReturnType<typeof setup>, content: string, boxWidth: number, look?: Look) =>
+    s.doc.apply({ type: "SetText", page: s.page, id: null, x: 100, y: 100, content, color: "#000000", size: 10, boxWidth, boxHeight: 13, ...(look ? { look } : {}) }).ids[0]!;
+  const textOf = (s: ReturnType<typeof setup>, id: string) => {
+    const e = s.doc.element(id);
+    return e?.kind === "text" ? { content: e.text.content, w: e.text.boxWidth, x: e.transform[4] } : null;
+  };
+  it("texte vidé puis retapé : jamais supprimé sous la zone ouverte, la suite est gardée ; validé vide, il est supprimé", () => {
+    const s = setup();
+    const id = add(s, "ancien", 600);
+    s.tool.edit(id);
+    s.host.text = "";
+    expect(s.tool.checkpoint()).toBe(true); // retenue : la fermeture posera la question
+    s.host.text = "nouveau";
+    expect(s.tool.checkpoint()).toBe(false);
+    s.tool.requestCommit();
+    expect(textOf(s, id)?.content).toBe("nouveau");
+    s.tool.edit(id);
+    s.host.text = "";
+    s.tool.requestCommit();
+    expect(s.doc.element(id)).toBeNull();
+  });
+  it("boîte neuve écrite puis vidée et retapée : le texte est gardé", () => {
+    const s = setup();
+    s.click(100, 100);
+    s.host.text = "un";
+    s.tool.checkpoint();
+    s.host.text = "";
+    s.tool.checkpoint();
+    s.host.text = "deux";
+    s.tool.requestCommit();
+    expect(s.doc.elementIds(s.page).map((i) => textOf(s, i)?.content)).toEqual(["deux"]);
+  });
+  it("commande refusée par le cœur : la saisie est dite retenue", () => {
+    const s = setup();
+    const id = add(s, "a", 600);
+    s.tool.edit(id);
+    s.doc.apply({ type: "Delete", ids: [id] });
+    s.host.text = "ab";
+    let held: boolean | null = null;
+    try {
+      held = s.tool.checkpoint();
+    } catch {
+      held = true; // le faux contexte laisse passer l'erreur du cœur ; le moteur, lui, la rend en null
+    }
+    expect(held).toBe(true);
+  });
+  for (const align of ["left", "center", "right"] as const) {
+    it(`texte d'une ligne qui s'élargit (${align}) : écrit en route, il finit comme sans écriture intermédiaire`, () => {
+      const run = (steps: readonly string[]) => {
+        const s = setup();
+        const id = add(s, "Titre", 60, align === "left" ? undefined : { textAlign: align });
+        s.tool.edit(id);
+        for (const t of steps) {
+          s.host.text = t;
+          s.tool.checkpoint();
+        }
+        s.tool.requestCommit();
+        return textOf(s, id);
+      };
+      const once = (t: string) => {
+        const s = setup();
+        const id = add(s, "Titre", 60, align === "left" ? undefined : { textAlign: align });
+        s.tool.edit(id);
+        s.host.text = t;
+        s.tool.requestCommit();
+        return textOf(s, id);
+      };
+      expect(run(["Titre plus long", "Titre encore plus long"])).toEqual(once("Titre encore plus long"));
+      expect(run(["Titre plus long", "Tit"])).toEqual(once("Tit"));
+    });
+  }
 });
