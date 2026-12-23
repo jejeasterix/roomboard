@@ -28,7 +28,8 @@ aussi la base de ce chantier). Gabarit : courte, 6 tâches.
   non récupérée de la fenêtre principale.
 - D8 (R7-1) : `save` et `save_parts` en `&self`. Après une panique pendant une commande, l'enregistrement reste impossible
   (emprunt exclusif perdu) : l'avis le dit.
-- D9 (R8-4) : la CLI refuse comme la page (`missingOf`, `UNREAD_ASSETS_MESSAGE`, code 1).
+- D9 (R8-4) : la CLI refuse comme la page (`missingOf`, `UNREAD_ASSETS_MESSAGE`, code 1), y compris un `AddImage` brut dont les
+  octets manquent : la page ne pourrait pas réenregistrer ce fichier. Deux pas de `cli-essai.mjs` reçoivent une vraie image.
 - D10 (W2-5, R8-7) : la réponse tardive est gardée. Elle remplace le document de l'onglet d'annotation ; s'il a été modifié
   entre-temps, elle s'ouvre dans un nouvel onglet. Une nouvelle entrée l'attend encore 5 s, puis refuse une fois avec un avis.
   Nouvel onglet refusé (12 ouverts) : l'encre est gardée pour l'essai suivant.
