@@ -3,7 +3,7 @@
 Statut : en cours
 Gabarit : courte
 Objectif : Écrire, zoomer, glisser et gommer reste aussi rapide sur une page pleine que sur une page vide.
-Avancement : 0/7 tâches terminées
+Avancement : 5/7 tâches terminées
 Étage : 3 — depuis 2026-12-23 19:44
 Questions à Jérôme : —
 Worktree : /home/adminjd/projets/roomboard-wt/or91-latence   Branche : feat/or91-latence   Base : origin/main @ a822b372
