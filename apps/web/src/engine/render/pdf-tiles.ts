@@ -96,7 +96,25 @@ type FileEntry = { readonly state: "pending" } | { readonly state: "ready"; read
 const why = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 const NONE: ReadonlySet<string> = new Set();
 
-export function createPdfTiles(open: (asset: string) => Promise<PdfFile> | null, ready: () => void): PdfTiles {
+let tight: boolean | null = null;
+/**
+ * OR91 (A6) : deux tuiles voisines à cheval sur un pixel le couvrent-elles en entier ? Oui dans Chromium et WebView2 ; non dans
+ * WebKit, qui lisse leurs bords : sans palier grossier dessous, le fond de page y paraîtrait en fines lignes. Lu une fois.
+ */
+function tightSeams(): boolean {
+  if (tight !== null) return tight;
+  if (typeof document === "undefined") return (tight = false);
+  const [tile, probe] = [document.createElement("canvas"), document.createElement("canvas")];
+  tile.width = tile.height = probe.width = probe.height = 4;
+  const [t, p] = [tile.getContext("2d"), probe.getContext("2d")];
+  if (t === null || p === null) return (tight = false);
+  t.fillRect(0, 0, 4, 4);
+  p.drawImage(tile, 0, 0, 1.5, 4);
+  p.drawImage(tile, 1.5, 0, 2.5, 4);
+  return (tight = p.getImageData(1, 1, 1, 1)?.data[3] === 255);
+}
+
+export function createPdfTiles(open: (asset: string) => Promise<PdfFile> | null, ready: () => void, seamsTight: () => boolean = tightSeams): PdfTiles {
   const files = new Map<string, FileEntry>();
   /** Ordre d'insertion = ordre d'usage (LRU) : `take` remet une tuile servie en dernier. */
   const cache = new Map<string, TileBitmap>();
@@ -227,14 +245,16 @@ export function createPdfTiles(open: (asset: string) => Promise<PdfFile> | null,
       if (entry.state === "failed") return nothing("echec");
       const prefix = `${b.asset}|${page}`;
       const level = levelFor(camera.zoom, view.dpr);
+      const wanted = tilesFor(rect, level, visible, prefix);
+      // OR91 (A6) : toutes les tuiles du palier sont là : les paliers grossiers, entièrement recouverts, ne se peignent pas.
+      const covered = seamsTight() && wanted.every((t) => cache.has(t.key));
       for (const q of LEVELS) {
-        if (q >= level) break;
+        if (covered || q >= level) break;
         for (const t of tilesFor(rect, q, visible, prefix)) {
           const coarse = cache.get(t.key);
           if (coarse !== undefined) draw(ctx, t, coarse);
         }
       }
-      const wanted = tilesFor(rect, level, visible, prefix);
       lane.current = new Set(wanted.map((t) => t.key));
       abortExcept(lane.inflight, lane.current);
       const scale = (level * (rect.x1 - rect.x0)) / w;

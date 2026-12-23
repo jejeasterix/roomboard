@@ -134,6 +134,30 @@ describe("tuiles PDF par palier (PF13, DAPF2)", () => {
     ]);
   });
 
+  it.each([[true, 2], [false, 3]])("OR91 (A6) : palier courant complet, coutures pleines %s : %i dessins ; tuile manquante : le palier grossier revient", async (tight, draws) => {
+    const { file, calls } = fakeFile();
+    const tiles = createPdfTiles(async () => file, () => undefined, () => tight);
+    const view = { w: 1280, h: 900, dpr: 1 };
+    const near = { zoom: 2, tx: 0, ty: 0 };
+    tiles.paint(ctx().c, B, CAM, view);
+    await flush();
+    tiles.paint(ctx().c, B, CAM, view);
+    for (const c of calls) c.resolve(bmp());
+    await flush();
+    tiles.paint(ctx().c, B, near, view);
+    calls[2]!.resolve(bmp());
+    await flush();
+    const half = ctx();
+    expect(tiles.paint(half.c, B, near, view)).toBe("attente");
+    expect(half.drawn).toEqual([[0, 0, 1024, 1024], [0, 0, 512, 512]]); // grossier dessous, une seule tuile nette
+    calls[3]!.resolve(bmp());
+    await flush();
+    const whole = ctx();
+    expect(tiles.paint(whole.c, B, near, view)).toBe("pret");
+    expect(whole.drawn).toHaveLength(draws);
+    expect(whole.drawn.slice(-2)).toEqual([[0, 0, 512, 512], [512, 0, 512, 512]]);
+  });
+
   it(`LRU de ${MAX_TILES} tuiles : la plus ancienne fermée à l'éviction (Review Focus 3, HU1-10)`, async () => {
     const { file, calls } = fakeFile();
     const tiles = createPdfTiles(async () => file, () => undefined);
