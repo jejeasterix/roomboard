@@ -3385,6 +3385,14 @@ describe("ne rien perdre à l'enregistrement et à la fermeture (OS4)", () => {
     checkpoint = () => true;
     expect(ws.annotationVersion()).toBeNaN();
   });
+  it("W2-5 : l'encre récupérée dans un nouvel onglet compte comme non enregistrée : la fermer pose la question", async () => {
+    const ws = await setupWorkspace();
+    expect(await ws.openDocument({ name: "Annotation récupérée.roomboard", bytes: validBytes(), target: null }, { dirty: true })).toBe(true);
+    expect([ws.active().files.isDirty(), guard()]).toEqual([true, true]);
+    answer = false;
+    expect(await ws.close(ws.tabs.active()!.id)).toBe(false);
+    expect(shell.confirm).toHaveBeenCalledWith(DISCARD_MESSAGE);
+  });
   it("H4 : seconde sortie pendant l'attente : une question, « Fermer quand même » sort aussitôt", async () => {
     const ws = await setupWorkspace();
     host.save.mockImplementationOnce(async (encode, t) => {

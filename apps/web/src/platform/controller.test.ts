@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { CoreDocument } from "../core/api";
+import { CORE_DOWN_MESSAGE } from "../core/panic";
 import { realCore } from "../test-support/real-core";
 import {
   APP_VERSION,
@@ -628,5 +629,10 @@ describe("saisie ouverte et écriture en cours (OS4, H2, H4)", () => {
     expect(ctl.writing()).toBeNull();
     box.resolve(null);
     expect(await run).toBe(false);
+  });
+  it("R7-1 : cœur en panne : l'échec est dit en clair, jamais muet", async () => {
+    const { ctl, s } = setup({ saveBlocked: () => { throw new WebAssembly.RuntimeError("unreachable"); } });
+    expect(await ctl.run("saveAs")).toBe(false);
+    expect(s.log.notes).toEqual([`Enregistrement impossible : ${CORE_DOWN_MESSAGE}`]);
   });
 });

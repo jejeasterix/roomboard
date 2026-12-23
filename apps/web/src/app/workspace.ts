@@ -204,7 +204,7 @@ export interface Workspace {
   readonly tabs: Tabs<TabSession>;
   active(): TabSession;
   /** `path` (R1) : chemin du fichier déposé ou du lancement, pour les liens relatifs quand la cible n'est pas `tauri`. */
-  openDocument(file: { readonly name: string; readonly bytes: Uint8Array; readonly target: SaveTarget | null; readonly path?: string | null }): Promise<boolean>;
+  openDocument(file: { readonly name: string; readonly bytes: Uint8Array; readonly target: SaveTarget | null; readonly path?: string | null }, opts?: { readonly dirty?: true }): Promise<boolean>;
   newBlank(): Promise<void>;
   /** Question si l'onglet est modifié ; dernier onglet : un vierge d'abord (CL5b-5). */
   close(id: string): Promise<boolean>;
@@ -738,8 +738,9 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
   };
 
   let exporting = false;
-  /** OS4 (H4) : une sortie attend la fin d'une écriture. */
+  /** OS4 (H4) : une sortie attend la fin d'une écriture ; une autre demande s'il faut sortir quand même. */
   let quitWaits = false;
+  let quitAsks = false;
   let diverter: ((files: readonly DroppedFile[]) => Promise<void>) | null = null;
   const ws: Workspace = {
     tabs,
@@ -748,7 +749,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       if (tab === null) throw new Error("aucun onglet");
       return tab.session;
     },
-    async openDocument(file) {
+    async openDocument(file, opts = {}) {
       const name = baseName(file.name); // jamais un chemin affiché (`\\?\C:\…` compris)
       if (tabs.full()) {
         await say(TOO_MANY_TABS);
@@ -759,7 +760,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       const read = await io.read(name, file.bytes, "document", docPath);
       const lost = takeLost(docPath, read?.doc);
       if (read === null) return false;
-      const added = (await addTab(read.doc, { name, target: file.target }, read.assets, read.unread, lost)) !== null;
+      const added = (await addTab(read.doc, { name, target: file.target }, read.assets, read.unread, lost, opts)) !== null;
       // OJ7 : les fenêtres du temps du fichier se rouvrent (arrêtées) ; un fichier sans elles s'ouvre comme avant.
       const saved = added && windows !== null ? fenetresOf(file.bytes) : null;
       if (saved !== null) windows?.restore(saved);
@@ -1336,7 +1337,11 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       if (pending !== null) {
         // Seconde demande pendant l'attente (écriture sans fin sur un partage coupé) : sortir quand même, au choix.
         if (quitWaits) {
-          if (await ask(STILL_WRITING_MESSAGE)) await quit();
+          if (quitAsks) return;
+          quitAsks = true;
+          const force = await ask(STILL_WRITING_MESSAGE);
+          quitAsks = false;
+          if (force) await quit();
           return;
         }
         quitWaits = true;
@@ -1417,10 +1422,12 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
   let diverting = false; // une sortie détournée en cours absorbe la suivante : une seule question
   const stopGuard = shell.guardClose(anyUnsaved, DISCARD_MESSAGE, () => {
     const a = gate();
+    const quit = deps.quit;
+    // OS4 (H4) : la sortie détournée attend une écriture : la fermeture suivante demande s'il faut sortir quand même.
+    if (diverting && quitWaits && quit !== undefined) void ws.quitRequested(quit);
     if (a === null || !a.state().active) return diverting;
     if (diverting) return true;
     diverting = true;
-    const quit = deps.quit;
     void a
       .exit()
       .then(() => (quit === undefined ? undefined : ws.quitRequested(quit)))

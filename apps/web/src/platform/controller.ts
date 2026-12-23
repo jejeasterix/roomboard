@@ -6,6 +6,7 @@
  * fermeture n'est pas posée ici : une seule pour la fenêtre, tenue par l'espace de travail (CL5b-6).
  */
 import { UNTITLED, type DroppedFile, type FileHost, type OpenedFile, type SaveTarget, type ShellPort } from "./files";
+import { CORE_DOWN_MESSAGE, isCorePanic } from "../core/panic";
 import { messageOf, openFailedMessage } from "./messages";
 
 export const APP_VERSION = "0.1.3";
@@ -126,15 +127,21 @@ export function createFileController(d: FileControllerDeps): FileController {
     }
     return false;
   };
-  const fail = (prefix: string, e: unknown): Promise<false> => say(`${prefix} : ${messageOf(e)}`);
+  const fail = (prefix: string, e: unknown): Promise<false> => say(`${prefix} : ${isCorePanic(e) ? CORE_DOWN_MESSAGE : messageOf(e)}`);
   async function save(as: boolean): Promise<boolean> {
     d.settle?.();
-    const blocked = d.saveBlocked?.() ?? null;
+    let blocked: string | null;
+    let version: number; // lue avant l'écriture : un trait tracé pendant reste « modifié »
+    try {
+      blocked = d.saveBlocked?.() ?? null;
+      version = d.versions.state().version;
+    } catch (e) {
+      return fail("Enregistrement impossible", e); // cœur en panne (R7-1) : dit, jamais muet
+    }
     if (blocked !== null) {
       await d.shell.notify(blocked);
       return false;
     }
-    const version = d.versions.state().version; // lue avant l'écriture : un trait tracé pendant reste « modifié »
     const to: SaveTarget = !as && target !== null ? target : { kind: "ask", name };
     let ended = (): void => undefined;
     try {
