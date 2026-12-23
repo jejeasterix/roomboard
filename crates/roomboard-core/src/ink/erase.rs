@@ -2,7 +2,7 @@
 //! est le rayon du contour au point (pression comprise, OG20), et interpole les extrémités sur ce cercle. La calotte
 //! de chaque morceau (rayon `r`) s'arrête alors au bord de la gomme : le trou visible a son diamètre. Un trait devient
 //! 0, 1 ou plusieurs morceaux.
-use super::hit::dist_to_path;
+use super::hit::{boxes_apart, dist_to_path, finite_box, padded_box};
 use super::outline::{outline_radius_with, InkStyle};
 use super::points::InkPoint;
 
@@ -63,8 +63,37 @@ pub fn erase(
     )
 }
 
+/// Le trait est-il trop loin du chemin pour qu'un de ses points soit couvert ? Rejet pur (OR91) : la gomme ne compare plus
+/// chaque point de chaque trait de la page à chaque segment du geste. Un point intermédiaire reste dans la boîte des
+/// points, et son rayon sous le plus grand des leurs. Donnée non finie : jamais écarté.
+fn out_of_reach(points: &[InkPoint], style: &InkStyle, path: &[f32], radius: f32) -> bool {
+    let flat: Vec<f32> = points.iter().flat_map(|p| [p.x, p.y]).collect();
+    let ink = points
+        .iter()
+        .map(|p| outline_radius_with(style.width, p.pressure, style.constant))
+        .fold(0.0f32, f32::max);
+    let reach = radius + ink;
+    match (finite_box(&flat), finite_box(path)) {
+        (Some(b), Some(p)) if reach.is_finite() => boxes_apart(padded_box(b, reach.max(0.0)), p),
+        _ => false,
+    }
+}
+
 /// `erase` avec le style entier (OG23) : un trait à pression constante est coupé avec le rayon de son contour.
 pub fn erase_with(
+    points: &[InkPoint],
+    style: &InkStyle,
+    path: &[f32],
+    radius: f32,
+) -> Option<Vec<Vec<InkPoint>>> {
+    if out_of_reach(points, style, path, radius) {
+        return None;
+    }
+    erase_near(points, style, path, radius)
+}
+
+/// `erase_with` sans le rejet par boîte (les tests comparent les deux).
+fn erase_near(
     points: &[InkPoint],
     style: &InkStyle,
     path: &[f32],
@@ -258,5 +287,50 @@ mod tests {
             erase(&pts, 24.0, &[50.0, -40.0, 50.0, 40.0], 5.0).map(|p| p.len()),
             Some(2)
         );
+    }
+
+    /// OR91 : le rejet par boîte ne change aucun résultat, au bord de la portée compris.
+    #[test]
+    fn box_rejection_changes_nothing() {
+        let mut seed = 7u32;
+        let mut rnd = |max: f32| {
+            seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345) & 0x7fff_ffff;
+            seed as f32 / 0x7fff_ffff as f32 * max
+        };
+        let (mut apart, mut cut) = (0, 0);
+        for _ in 0..4000 {
+            let (ox, oy) = (rnd(60.0), rnd(60.0));
+            let pts: Vec<InkPoint> = (0..6)
+                .map(|_| InkPoint {
+                    x: ox + rnd(12.0),
+                    y: oy + rnd(12.0),
+                    pressure: rnd(1.4) - 0.2,
+                })
+                .collect();
+            let style = InkStyle {
+                width: rnd(10.0),
+                constant: rnd(1.0) < 0.3,
+            };
+            let path: Vec<f32> = (0..6).map(|_| rnd(70.0)).collect();
+            let radius = rnd(6.0) + 0.1;
+            let all = erase_near(&pts, &style, &path, radius);
+            assert_eq!(erase_with(&pts, &style, &path, radius), all);
+            apart += usize::from(out_of_reach(&pts, &style, &path, radius));
+            cut += usize::from(all.is_some());
+        }
+        assert!(apart > 500 && cut > 500, "{apart} écartés, {cut} coupés");
+    }
+
+    #[test]
+    fn non_finite_data_is_never_rejected() {
+        let mut pts = line(3);
+        pts[1].x = f32::NAN;
+        let style = InkStyle {
+            width: 2.0,
+            constant: false,
+        };
+        assert!(!out_of_reach(&pts, &style, &[900.0, 900.0], 1.0));
+        assert!(!out_of_reach(&line(3), &style, &[f32::NAN, 0.0], 1.0));
+        assert!(out_of_reach(&line(3), &style, &[900.0, 900.0], 1.0));
     }
 }

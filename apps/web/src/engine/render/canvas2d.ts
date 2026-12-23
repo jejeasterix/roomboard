@@ -172,6 +172,10 @@ function sceneKey(page: PageView, camera: Camera): string {
 /** OJ81 : trait qu'on peut peindre seul au-dessus d'une scène : ni badge de lien ni badge de copie (peints après tous les éléments). */
 const appendableStroke = (el: ElementView | null): el is ElementView => el !== null && el.kind === "stroke" && el.look?.link === undefined && el.look?.dragCopy !== true;
 
+/** OR91 (A7) : habillage vide, ou réduit à la marque du centre de rotation (elle reste montrée avec le Stylo). */
+const isQuietOverlay = ({ center: _center, ...rest }: EditOverlay): boolean => isEmptyOverlay(rest);
+const sameCenter = (a: EditOverlay["center"], b: EditOverlay["center"]): boolean => a?.x === b?.x && a?.y === b?.y && a?.active === b?.active;
+
 export const SELECTION_COLOR = "#1e3a8a";
 export const BAND_FILL = "rgba(30, 58, 138, 0.08)";
 export const HANDLE_FILL = "#ffffff";
@@ -642,7 +646,7 @@ export class Canvas2DRenderer implements Renderer {
    * OJ81 : dernière scène peinte en entier, quand rien n'y est peint au-dessus des éléments (ni habillage, ni grille au-dessus,
    * ni badge, ni cadre de diapositive) ; null sinon. Un trait écrit ensuite au-dessus s'y peint seul (`appendStrokes`).
    */
-  private painted: { readonly key: string; readonly ids: Set<string> } | null = null;
+  private painted: { readonly key: string; readonly ids: Set<string>; readonly center: EditOverlay["center"] } | null = null;
   /** OJ81 : ids écrits depuis la dernière scène (tous neufs tant que `painted` tient). */
   private fresh = new Set<string>();
 
@@ -758,8 +762,8 @@ export class Canvas2DRenderer implements Renderer {
     // OJ81 : rien n'est peint au-dessus des éléments → un trait écrit ensuite pourra s'y peindre seul.
     const above = grid?.above === true || (page.grid ?? this.source.page?.(page.id)?.grid ?? null)?.above === true;
     const bare = frames.length === 0 && linked.length === 0 && copyable.length === 0 && !above && hidden.size === 0;
-    const clean = !this.forExport && this.gridPreview === null && this.imagePreview === null && isEmptyOverlay(overlay);
-    this.painted = bare && clean ? { key: sceneKey(page, camera), ids: new Set(page.elementIds) } : null;
+    const clean = !this.forExport && this.gridPreview === null && this.imagePreview === null && isQuietOverlay(overlay);
+    this.painted = bare && clean ? { key: sceneKey(page, camera), ids: new Set(page.elementIds), center: overlay.center } : null;
     this.fresh.clear();
   }
 
@@ -778,12 +782,12 @@ export class Canvas2DRenderer implements Renderer {
     if (ids.length !== last.ids.size + fresh.size) return false;
     let i = 0;
     for (const id of last.ids) if (ids[i++] !== id) return false;
-    if (!isEmptyOverlay(overlay) || sceneKey(page, camera) !== last.key) return false;
+    if (!isQuietOverlay(overlay) || !sameCenter(overlay.center, last.center) || sceneKey(page, camera) !== last.key) return false;
     const views: ElementView[] = [];
     for (; i < ids.length; i++) {
       const id = ids[i] ?? "";
       const el = fresh.has(id) ? this.source.element(id) : null;
-      if (!appendableStroke(el)) return false;
+      if (!appendableStroke(el) || (overlay.center !== undefined && !this.clearOfCenter(el.id, overlay.center, camera.zoom))) return false;
       views.push(el);
     }
     this.setView(this.scene, camera);
@@ -793,6 +797,13 @@ export class Canvas2DRenderer implements Renderer {
     }
     fresh.clear();
     return true;
+  }
+
+  /** OR91 (A7) : le trait `id` ne touche pas la marque du centre de rotation, peinte au-dessus des éléments. */
+  private clearOfCenter(id: string, c: NonNullable<EditOverlay["center"]>, zoom: number): boolean {
+    const b = this.source.bounds?.([id]) ?? null;
+    const r = (ORIGIN_RING_PX + 3) / zoom; // anneau, son trait de 2 px et le lissage des bords
+    return b !== null && (b.x1 < c.x - r || b.x0 > c.x + r || b.y1 < c.y - r || b.y0 > c.y + r);
   }
 
   /** OJ81 : la prochaine scène est peinte en entier (bitmap, tuile, image de média ou police arrivés hors du document). */

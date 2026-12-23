@@ -97,7 +97,7 @@ pub fn path_hits_outline(poly: &[f32], path: &[f32], radius: f32) -> bool {
 }
 
 /// Boîte (x0, y0, x1, y1) de paires x, y ; `None` si vide ou si une coordonnée n'est pas finie.
-fn finite_box(pairs: &[f32]) -> Option<[f32; 4]> {
+pub(super) fn finite_box(pairs: &[f32]) -> Option<[f32; 4]> {
     let mut b: Option<[f32; 4]> = None;
     for c in pairs.as_chunks::<2>().0 {
         if !(c[0].is_finite() && c[1].is_finite()) {
@@ -109,6 +109,18 @@ fn finite_box(pairs: &[f32]) -> Option<[f32; 4]> {
         });
     }
     b
+}
+
+/// Boîte élargie de `reach` (≥ 0) et d'une marge d'arrondi : un point hors d'elle est à plus de `reach` de la boîte.
+pub(super) fn padded_box([x0, y0, x1, y1]: [f32; 4], reach: f32) -> [f32; 4] {
+    let extent = x0.abs().max(y0.abs()).max(x1.abs()).max(y1.abs());
+    let pad = reach + (reach + extent) * 1e-4 + 1e-3;
+    [x0 - pad, y0 - pad, x1 + pad, y1 + pad]
+}
+
+/// Deux boîtes sans point commun.
+pub(super) fn boxes_apart(a: [f32; 4], b: [f32; 4]) -> bool {
+    b[2] < a[0] || b[0] > a[2] || b[3] < a[1] || b[1] > a[3]
 }
 
 /// `path_hits_outline` avec le test de point en paramètre (les tests comptent les points testés).
@@ -124,18 +136,16 @@ fn path_hits_outline_by(
     mut test: impl FnMut(f32, f32) -> bool,
 ) -> bool {
     let step = (radius / 2.0).max(0.25);
-    let (Some([x0, y0, x1, y1]), Some([px0, py0, px1, py1]), true) =
+    let (Some(poly_box), Some(path_box), true) =
         (finite_box(poly), finite_box(path), radius.is_finite())
     else {
         return sample_path(path, step).into_iter().any(|(x, y)| test(x, y));
     };
-    let reach = radius.max(0.0);
-    let extent = x0.abs().max(y0.abs()).max(x1.abs()).max(y1.abs());
-    let pad = reach + (reach + extent) * 1e-4 + 1e-3;
-    let (x0, y0, x1, y1) = (x0 - pad, y0 - pad, x1 + pad, y1 + pad);
-    if px1 < x0 || px0 > x1 || py1 < y0 || py0 > y1 {
+    let near = padded_box(poly_box, radius.max(0.0));
+    if boxes_apart(near, path_box) {
         return false;
     }
+    let [x0, y0, x1, y1] = near;
     sample_path(path, step)
         .into_iter()
         .filter(|&(x, y)| x >= x0 && x <= x1 && y >= y0 && y <= y1)

@@ -414,7 +414,7 @@ describe("createBoardSession (T93)", () => {
       coalesced: s.samplerOptions.coalesced,
       predicted: s.samplerOptions.predicted,
       raw: s.samplerOptions.raw,
-      desynchronized: true,
+      desynchronized: false, // OR91 : lu sur le contexte (ce faux canvas ne dit rien), plus écrit en dur
       inkTrail: s.trail.status === "on",
     });
     expect(b.coreVersion).toBe("core-test-1");
@@ -1865,22 +1865,26 @@ describe("OH49 M14 session : dépliage et patron", () => {
   });
 
   it("OH49 M14 → → → → rapides pendant une écriture lente qui change l'id : quatre pas, dépliage 1 (une cible par lignée)", async () => {
-    const { s, gate, page } = await setup();
+    const { s, id, gate, page } = await setup();
     const target = createUnfoldTarget();
     // comme App : clé = racine de la lignée du solide choisi, départ = réglage écrit
+    // OR91 : l'empreinte de l'asset (SHA-256) se calcule hors du fil : les écritures sont attendues, jamais un nombre de tours.
+    const runs: Promise<void>[] = [];
     const step = (): void => {
       const sel = s.selectedSolid()!;
-      void target.step(s.solidLineage(sel.id), sel.spec.unfold ?? 0, 1, (t) => s.setSolidUnfold(t));
+      runs.push(target.step(s.solidLineage(sel.id), sel.spec.unfold ?? 0, 1, (t) => s.setSolidUnfold(t)));
     };
     gate.armed = 3;
     step();
     await flush(); // première écriture lancée, retenue dans l'instantané
     step();
     gate.release();
-    await flush(); // l'écriture aboutit : nouvel id
+    await vi.waitFor(() => expect(s.doc.elementIds(page)).not.toEqual([id])); // l'écriture aboutit : nouvel id
     step();
     step();
-    for (let i = 0; i < 6; i++) { gate.release(); await flush(); }
+    let over = false;
+    void Promise.all(runs).then(() => { over = true; });
+    await vi.waitFor(() => { gate.release(); expect(over).toBe(true); });
     const ids = s.doc.elementIds(page);
     expect(ids).toHaveLength(1);
     expect(unfoldOf(s, ids[0]!)).toBe(1);

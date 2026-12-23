@@ -38,6 +38,7 @@ import type { PdfEngine, PdfFile } from "../engine/render/pdf-port";
 import { createPdfTiles, type PdfTiles } from "../engine/render/pdf-tiles";
 import { sharePdfFiles, type PdfOpener } from "../engine/render/pdf-shared";
 import type { BackdropPainter } from "../engine/render/renderer";
+import { readGraphics, type GraphicsReadout } from "../engine/render/graphics";
 import { chooseRenderer, type RendererChoice } from "../engine/render/select";
 import { DEFAULT_CAMERA, type ModelCamera } from "../engine/render/model-frames";
 import type { ModelOrbit, PieceDrag } from "../engine/tools/model-orbit";
@@ -293,6 +294,8 @@ export interface BoardSession {
   effective(): EffectiveEchelons;
   /** Dépendances de `createAppBench` pour cette session (celles de l'ancien main.ts, à l'identique). */
   bench(): AppBenchDeps;
+  /** OR91 (A9) : relevé graphique des deux canvas de l'onglet. */
+  graphics(): GraphicsReadout;
   /** Rend les ids #stage, #scene, #interaction, #texte-edition à cette session (CL5b-2), la montre, ajuste sa taille. */
   activate(): void;
   /** Cache, retire les quatre ids, relâche les touches tenues (engine.releaseKeys). */
@@ -685,6 +688,7 @@ async function buildBoardSession(
     inkTrail: trail.status,
     webgl: parsed.settings.webgl === "off" ? "off" : choice.webgl ? "on" : "repli",
   });
+  const graphics = (): GraphicsReadout => readGraphics(sceneCanvas, choice.interaction);
 
   // Taille CSS de la case (le rendu Canvas 2D la retient, page infinie) et devicePixelRatio suivis : l'encre reste sous
   // la pointe. Jamais la taille de la fenêtre.
@@ -1719,7 +1723,9 @@ async function buildBoardSession(
     page: () => engine.state().page,
     visible: () => {
       const out: { id: string; assetId: string; assetName: string; matrix: Matrix; w: number; h: number }[] = [];
-      for (const id of doc.elementIds(engine.state().page)) {
+      // OR90 : les images seules (liste gardée par version), pas la vue de chaque élément de la page à chaque relâché
+      // et à chaque mouvement de caméra.
+      for (const id of doc.elementIdsOfKind(engine.state().page, "image")) {
         const el = doc.element(id);
         if (el?.kind !== "image") continue;
         const name = doc.asset(el.image.asset)?.name ?? "";
@@ -1816,6 +1822,7 @@ async function buildBoardSession(
     solidFront,
     orbitSolid,
     effective,
+    graphics,
     bench: () => ({
       sampler,
       onLiveDrawn: (cb) => engine.onLiveDrawn(cb),
@@ -1824,7 +1831,7 @@ async function buildBoardSession(
         coalesced: samplerOptions.coalesced,
         predicted: samplerOptions.predicted,
         raw: samplerOptions.raw,
-        desynchronized: true,
+        desynchronized: graphics().desynchronized === true, // OR91 (A9) : lu sur le contexte ouvert
         inkTrail: trail.status === "on",
       },
       environment: {
@@ -1833,6 +1840,7 @@ async function buildBoardSession(
         support,
       },
       coreVersion: shared.coreVersion,
+      graphics,
       echelons: () => echelonsTag(effective()),
       now: () => new Date().toISOString(),
     }),

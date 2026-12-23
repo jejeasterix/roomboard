@@ -89,6 +89,15 @@ function armerSelecteurFichier(chromium) {
   };
 }
 
+/** Empreinte des pixels de la scène montrée (à passer à `page.evaluate`) : deux scènes au même nombre ont les mêmes pixels. */
+export function empreinteScene() {
+  const c = [...document.querySelectorAll("#scene")].find((x) => x.getBoundingClientRect().width > 0);
+  const d = new Uint32Array(c.getContext("2d").getImageData(0, 0, c.width, c.height).data.buffer);
+  let h = 2166136261;
+  for (let i = 0; i < d.length; i++) h = Math.imul(h ^ d[i], 16777619);
+  return h >>> 0;
+}
+
 /** `headers` : en-têtes ajoutés à chaque réponse 200 (ex. la CSP de la coque). `dist` : dossier servi (défaut
  *  apps/web/dist ; design-l1 sert le build « avant » d'un autre worktree). `headersFor(path)` (OI69, DA-5) : s'il rend un
  *  objet, celui-ci **remplace** `headers` pour cette réponse (la page hôte du bloc reçoit `blocCsp()`, jamais la CSP de
