@@ -37,8 +37,8 @@ const JSON_OUT = opt("--json", "");
 const LABEL = opt("--etiquette", "");
 /** PC : --navigateur msedge (Edge installé) · --fenetre (avec fenêtre, donc avec le processeur graphique réel)
  *  · --cdp http://127.0.0.1:9222 (page déjà ouverte : la coque WebView2 lancée avec
- *  WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222 ; les sondes sont posées puis la page rechargée ;
- *  le tableau est alors celui que la coque montre : --tableau est ignoré). Chemin --cdp non essayé sur la VM. */
+ *  WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222) : les sondes sont posées, la page est rechargée,
+ *  puis le tableau (--traits, --tableau) y est déposé. Sa taille et sa densité sont celles de la fenêtre (--vue et --dpr ignorés). */
 const CHANNEL = opt("--navigateur", "");
 const HEADED = args.includes("--fenetre");
 const CDP = opt("--cdp", "");
@@ -297,7 +297,7 @@ async function main() {
       const scene = [...document.querySelectorAll("canvas")].find((c) => c.id === "scene");
       return { moteur: gl && dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : "webgl absent", vive: live?.getContext("2d")?.getContextAttributes?.() ?? null, scene_alpha: scene?.getContext("2d")?.getContextAttributes?.()?.alpha ?? null, ink: typeof navigator.ink, predits: typeof PointerEvent.prototype.getPredictedEvents, dpr: devicePixelRatio, coeurs: navigator.hardwareConcurrency, agent: navigator.userAgent };
     });
-    if ((BOARD || TRAITS > 0) && !CDP) {
+    if (BOARD || TRAITS > 0) {
       const bytes = BOARD ? readFileSync(BOARD) : tableauTraits(TRAITS, ROOT);
       await dropFile(page, "#stage", BOARD ? BOARD.split(/[\\/]/).pop() : `traits-${TRAITS}.roomboard`, bytes, "");
       await page.waitForFunction(() => [...document.querySelectorAll("#stage")].some((s) => s.getBoundingClientRect().width > 0 && Number(s.getAttribute("data-elements")) > 0), null, { timeout: 120000 });
