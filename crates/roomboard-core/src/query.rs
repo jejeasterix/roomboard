@@ -54,16 +54,16 @@ fn geom_hit(g: &Geom, x: f64, y: f64, tol: f32) -> bool {
 impl Document {
     pub fn stroke_points(&self, id: &str) -> Option<Vec<InkPoint>> {
         let txn = self.read();
-        let found = self.find_element(&txn, id)?;
-        read_stroke(&txn, &found.element).map(|(_, _, p)| p)
+        let (_, e) = self.find_map(&txn, id)?;
+        read_stroke(&txn, &e).map(|(_, _, p)| p)
     }
 
     pub fn outline(&self, id: &str) -> Option<Vec<f32>> {
         let txn = self.read();
-        let found = self.find_element(&txn, id)?;
-        let (_, style, pts) = read_stroke(&txn, &found.element)?;
+        let (_, e) = self.find_map(&txn, id)?;
+        let (_, style, pts) = read_stroke(&txn, &e)?;
         Some(
-            self.cached_outline(id, &style, &pts, constant_ink(&txn, &found.element))
+            self.cached_outline(id, &style, &pts, constant_ink(&txn, &e))
                 .to_vec(),
         )
     }
@@ -72,8 +72,8 @@ impl Document {
     /// élément, un `fill` mal formé ou un id inconnu (patron `outline`).
     pub fn fill_rings(&self, id: &str) -> Option<Vec<f32>> {
         let txn = self.read();
-        let found = self.find_element(&txn, id)?;
-        let f = read_fill(&txn, &found.element)?;
+        let (_, e) = self.find_map(&txn, id)?;
+        let f = read_fill(&txn, &e)?;
         let mut out = Vec::new();
         for r in &f.rings {
             out.push((r.len() / 2) as f32);
@@ -197,8 +197,8 @@ impl Document {
         rule: impl Fn(&MapRef) -> Option<Bounds>,
     ) -> Option<Bounds> {
         ids.iter()
-            .filter_map(|id| self.find_element(txn, id))
-            .filter_map(|found| rule(&found.element))
+            .filter_map(|id| self.find_map(txn, id))
+            .filter_map(|(_, e)| rule(&e))
             .reduce(Bounds::union)
     }
 
