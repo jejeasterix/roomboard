@@ -1,6 +1,6 @@
 # État — os12
 
-Statut : en cours
+Statut : clos
 Gabarit : courte
 Objectif : Un gros document, une longue vidéo ou une grande photo ne font plus échouer RoomBoard sans avis.
 Avancement : 4/4 tâches terminées

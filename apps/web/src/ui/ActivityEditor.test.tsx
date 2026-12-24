@@ -258,6 +258,19 @@ describe("ActivityEditor : Poser", () => {
     expect(m.q('[data-act="message"]')?.textContent ?? "").not.toContain(MSG_LEAVE);
     expect(m.close).not.toHaveBeenCalled();
   });
+  it("la question qui part ne reprend pas le focus à un champ pris entre-temps", async () => {
+    const m = mount({ initial: quiz() });
+    const first = m.cell(0, "question");
+    const other = m.cell(0, "bonne");
+    m.type(first, "autre");
+    first.focus();
+    m.key(m.q("[data-activity-editor]"), "Escape");
+    await new Promise((r) => setTimeout(r));
+    other.focus();
+    m.key(m.q("[data-activity-editor]"), "Escape");
+    await new Promise((r) => setTimeout(r));
+    expect(document.activeElement).toBe(other);
+  });
   it("Échap avec changements puis confirmation : la feuille se ferme", () => {
     const m = mount({ initial: quiz() });
     m.type(m.cell(0, "question"), "autre");

@@ -200,6 +200,16 @@ describe("page extraite → flux BoardList (OG99, D9 à D13)", () => {
 });
 
 type TableObj = Extract<BoardObject, { kind: "table" }>;
+describe("OS18 : très grand bloc de texte", () => {
+  it("200 000 tronçons d'apparences alternées sur une ligne : aucune pile débordée", () => {
+    const items = Array.from({ length: 200_000 }, (_, i) => item({ str: "a", x: i, baseline: 100, size: i % 2 === 0 ? 10 : 11 }));
+    // La ligne est donnée toute faite : l'aide `page` étale elle-même ses tronçons dans `Math.min`.
+    const line = { x: 0, y: 90, w: 200_000, h: 11, baseline: 100, size: 10, angle: 0, items: items.map((_, i) => i) };
+    const r = pdfPageToBoard(page(items, [], [{ lines: [0] }], { lines: [line] }), 0);
+    expect(texts(r.page.objects)).toHaveLength(1);
+  }, 30_000);
+});
+
 const tablesIn = (objs: readonly BoardObject[]): TableObj[] => objs.filter((o): o is TableObj => o.kind === "table");
 const r2 = (v: number): number => Math.round(v * 100) / 100;
 const lineSub = (x0: number, y0: number, x1: number, y1: number) => ({ kind: "line" as const, points: [x0, y0, x1, y1], closed: false, box: [Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0)] as const });

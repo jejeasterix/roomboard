@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { render } from "solid-js/web";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { defaultSolid, type SolidSpec } from "../engine/maths/solids";
 import type { BoardSession } from "../app/board-session";
 import { createTextEditor } from "../app/text-editor";
@@ -420,11 +420,12 @@ const click = (el: Element | null): void => {
 /** Noms des cases de la grille (`grid-template-areas`). */
 const areaNames = (areas: string): Set<string> => new Set(areas.match(/[A-Za-z0-9_-]+/g) ?? []);
 
-afterEach(() => {
+const unmountAll = (): void => {
   for (const d of disposers) d();
   disposers = [];
   document.body.innerHTML = "";
-});
+};
+afterEach(unmountAll);
 
 describe("App (T95)", () => {
   it("OH1 (D13) : App s'abonne une fois à onFontsReady ; l'appel refait les vignettes de chaque onglet avec ses pageIds ; démontage : désabonné", async () => {
@@ -820,6 +821,19 @@ describe("App — profils (C1)", () => {
   };
   /** design-l3 (L3-10) : vignette d'emplacement de la barre d'outils dans le panneau. */
   const dockTile = (d: string): string => `[data-edit-bar="outils"] [data-edit="dock"] [data-choice="${d}"]`;
+  // OS18 (patron OH44) : le premier éditeur de profils monté dans le fichier coûte plusieurs fois les suivants (code à
+  // compiler) ; ce coût tombait dans le corps de « S2 : éditeur » et mangeait son délai sous charge. Un hook par
+  // chargement : l'application, puis l'éditeur.
+  beforeAll(() => {
+    renderApp({ caps: { ...CAPS, desktopAnnotation: true } });
+    unmountAll();
+  });
+  beforeAll(() => {
+    const { container } = renderApp({ caps: { ...CAPS, desktopAnnotation: true } });
+    openEditor(container);
+    click(container.querySelector('[data-edit="bar"] [data-choice="annotation"]'));
+    unmountAll();
+  });
 
   it("S5 : profil annotation au navigateur : tableau ordinaire, aucun message (console ni #etat)", () => {
     const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
@@ -2413,6 +2427,25 @@ describe("OS13 : relecture", () => {
     window.addEventListener("keydown", seen);
     for (const key of ["ArrowDown", "PageDown", "Home", "Enter", "Delete"]) box.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
     window.removeEventListener("keydown", seen);
+    expect(seen).not.toHaveBeenCalled();
+  });
+  it("M4 : les touches de page d'un panneau n'ajoutent pas de page au tableau, depuis l'aide ou un de ses boutons", () => {
+    const { container } = renderApp();
+    const seen = vi.fn();
+    const press = (el: Element): void => {
+      window.addEventListener("keydown", seen);
+      for (const key of ["PageUp", "PageDown", "Home", "End"]) el.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+      window.removeEventListener("keydown", seen);
+    };
+    const keyDown = (el: Element, key: string): void => void el.dispatchEvent(new KeyboardEvent("keydown", { key, code: key, bubbles: true, cancelable: true }));
+    click(container.querySelector('button[data-item="settings"]'));
+    press(container.querySelector("#reglages")!.closest(".rb-popover")!.querySelector("button")!);
+    container.querySelector("#reglages")!.closest(".rb-popover")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true, cancelable: true }));
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "?", code: "Slash", shiftKey: true, bubbles: true, cancelable: true }));
+    press(container.querySelector(".rb-help-panel")!);
+    keyDown(container.querySelector(".rb-help-panel")!, "Escape");
+    click(container.querySelector('button[data-item="grid"]'));
+    press(container.querySelector("#grille input, #grille button")!);
     expect(seen).not.toHaveBeenCalled();
   });
 });

@@ -677,6 +677,12 @@ pub fn convert_granted(
     convert(g, path, c, work_root, fonts, timeout, false)
 }
 
+/// OS14 : Word lirait ce fichier sans que ses liens soient coupés ; `file` est au début.
+pub(crate) fn word_reads_uncut(ext: &str, file: impl Read + Seek) -> Result<bool, ConvertError> {
+    Ok(WORD_UNCUT_EXTENSIONS.contains(&ext)
+        || (ZIP_EXTENSIONS.contains(&ext) && liens::has_alt_chunk(file)?))
+}
+
 fn convert(
     g: &GrantedPaths,
     path: &Path,
@@ -701,9 +707,7 @@ fn convert(
     let converter = c.ok_or(ConvertError::NoProgram)?;
     if !word_ok && *converter == Converter::MsOffice {
         file.rewind().map_err(io)?;
-        if WORD_UNCUT_EXTENSIONS.contains(&ext.as_str())
-            || (ZIP_EXTENSIONS.contains(&ext.as_str()) && liens::has_alt_chunk(&mut file)?)
-        {
+        if word_reads_uncut(&ext, &mut file)? {
             return Err(ConvertError::WordConsent);
         }
     }

@@ -2,7 +2,6 @@
 export type LoupeZoom = 2 | 3 | 4;
 export interface Loupe { readonly x: number; readonly y: number; readonly r: number; readonly zoom: LoupeZoom }
 export const LOUPE_R = Object.freeze({ min: 60, max: 300, default: 120 } as const);
-const GRAB = 24;
 
 const clampZoom = (z: number): LoupeZoom => Math.min(4, Math.max(2, Math.round(z))) as LoupeZoom;
 
@@ -26,11 +25,6 @@ export function moveLoupe(l: Loupe, dx: number, dy: number, view?: { readonly x0
 }
 export function loupeHandle(l: Loupe): readonly [number, number] {
   return [l.x + l.r * Math.SQRT1_2, l.y + l.r * Math.SQRT1_2];
-}
-export function loupeZoneAt(l: Loupe, x: number, y: number): "inside" | "edge" | null {
-  const [hx, hy] = loupeHandle(l);
-  if (Math.hypot(x - hx, y - hy) <= GRAB) return "edge";
-  return Math.hypot(x - l.x, y - l.y) <= l.r ? "inside" : null;
 }
 /** Carré de la toile de scène à recopier : côté 2r / zoom (px CSS) × `ratio` (px de toile par px CSS). */
 export function sourceRect(l: Loupe, ratio: number): { readonly sx: number; readonly sy: number; readonly sw: number; readonly sh: number } {

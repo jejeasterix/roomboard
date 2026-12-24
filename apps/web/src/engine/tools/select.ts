@@ -14,14 +14,15 @@
  * au lâcher et au redimensionnement (avis, rien d'écrit) ; un cadre A4 seul garde ses proportions.
  */
 import type { Bounds, LinkDir, Matrix, ShapeElement, ElementView } from "../../core/api";
-import { mirrorPlan, planRotate, planRotateAbout, reachOfKind, rotationMatrix, rotationOf, splitCellGuests, type ArrangeMember } from "../../core/arrange";
-import { elbowedOf } from "../../core/look";
-import { IDENTITY_MATRIX, isBoxShape, isClosedShape, isSegment } from "../../core/shapes";
+import { planRotate, planRotateAbout, reachOfKind, rotationMatrix, rotationOf, splitCellGuests, type ArrangeMember } from "../../core/arrange";
+import { IDENTITY_MATRIX } from "../../core/shapes";
 import { normDeg } from "../../instruments/model";
 import { screenToWorld, worldToScreen } from "../camera";
 import { editAction, enterAction, nudgeKey } from "../input/keys";
 import { BUBBLE_GAP_PX, BUBBLE_GAP_TOUCH_PX, type TraceHud } from "../../ui/trace-hud";
-import { AXIS_MESSAGE, AXIS_REACH_PX, AXIS_REACH_TOUCH_PX, axisLinesOf, hasAxisLines, mirrorMembers, nearestAxis, stepAxis, type Axis, type AxisLines } from "./mirror";
+import { mirrorMembers } from "./mirror";
+import { createMirrorMode } from "./select-mirror";
+import { NONE, editsPointsOnTap, endHandles, grabbedHandle, isLine, isNode, norm, pivotOf, union } from "./select-geom";
 import type { Dir } from "./grid-walk";
 import type { CloseReason } from "../input/gesture";
 import { isDoubleTap, type Tap } from "../input/double-tap";
@@ -30,9 +31,7 @@ import { dragCopyOf } from "../../core/look";
 import { BOUND_DRAG_PX, dragLine, linkHandles, linkedCopy, pickHandle, pickLink, pointHandles, worldPoints, type DraggedLine, type PointHit } from "./line-points";
 import { EMPTY_OVERLAY, type EditOverlay, type GhostView, type ShapePreview } from "../render/overlay";
 import {
-  HANDLE_GRAB_PX,
   handlePoint,
-  hitHandle,
   hitMoveHandle,
   hitRotateHandle,
   isAxisAligned,
@@ -122,67 +121,10 @@ interface Drag {
   readonly sy: number;
 }
 
-/** Ligne ou flèche à poignées de bouts ; une ligne fermée seule se comporte comme une forme (ses sommets : « Modifier les points »). */
-const isLine = (v: ElementView | null): v is ShapeElement => v?.kind === "shape" && isSegment(v.shape.shape) && !isClosedShape(v.shape);
-/** Double toucher : « Modifier les points » sur une ligne, une flèche non coudée, une ligne fermée ; jamais sur une forme (C4b : la conversion passe par le bouton et Ctrl+Entrée). */
-const editsPointsOnTap = (v: ElementView | null): boolean => v?.kind === "shape" && isSegment(v.shape.shape) && !elbowedOf(v.look);
-const isNode = (v: ElementView | null): boolean => v?.kind === "shape" && isBoxShape(v.shape.shape);
-/** n° 39 : poignées hors édition : les deux bouts ; le milieu si deux points et non coudée. */
-const endHandles = (v: ShapeElement): { pts: [number, number][]; mids: boolean } => {
-  const all = worldPoints(v);
-  const mids = all.length === 2 && !elbowedOf(v.look);
-  return { pts: mids ? all : [all[0]!, all[all.length - 1]!], mids };
-};
-
-const NONE: ReadonlySet<string> = new Set<string>();
-/** `a` suivi des éléments de `b` qui n'y sont pas. */
-const union = (a: readonly string[], b: readonly string[]): string[] => [...a, ...b.filter((id) => !a.includes(id))];
-const norm = (ax: number, ay: number, bx: number, by: number): Bounds => ({
-  x0: Math.min(ax, bx),
-  y0: Math.min(ay, by),
-  x1: Math.max(ax, bx),
-  y1: Math.max(ay, by),
-});
-
-const EDGE_EPS_PX = 1e-6;
-const NO_EW: ReadonlySet<HandleId> = new Set<HandleId>(["e", "w"]);
-const NO_NS: ReadonlySet<HandleId> = new Set<HandleId>(["n", "s"]);
-const NO_MID: ReadonlySet<HandleId> = new Set<HandleId>(["n", "s", "e", "w"]);
-
-/**
- * Poignée prise par un appui. Un appui à l'intérieur d'une petite sélection la déplace (CL4-10, D15) : la portée de
- * prise ne dépasse jamais la moitié du plus petit côté écran (bord exclu), et les milieux de côté qui couvriraient
- * le centre (`narrow` : e/w ; `short` : n/s) sont écartés.
- */
-function grabbedHandle(frame: Bounds, x: number, y: number, zoom: number): HandleId | null {
-  const wPx = (frame.x1 - frame.x0) * zoom;
-  const hPx = (frame.y1 - frame.y0) * zoom;
-  const reachPx = Math.min(HANDLE_GRAB_PX, Math.min(wPx, hPx) / 2 - EDGE_EPS_PX);
-  const narrow = wPx <= 2 * HANDLE_GRAB_PX;
-  const short = hPx <= 2 * HANDLE_GRAB_PX;
-  const skip = narrow && short ? NO_MID : narrow ? NO_EW : short ? NO_NS : undefined;
-  return hitHandle(frame, x, y, reachPx / zoom, skip);
-}
-
 const pointerTypeOf = (s: InputSample): string | undefined => (s as { readonly pointerType?: string }).pointerType;
-
-/** OG73 (D23, D25) : mode Axe ouvert : lignes candidates (sur `rect`), boîte de la sélection, axe visé, fantômes lus
- *  une fois par axe, pointeur du toucher en cours. */
-interface Mirror {
-  readonly lines: AxisLines;
-  readonly box: Bounds;
-  readonly rect: Bounds;
-  axis: Axis | null;
-  plan: { readonly key: string; readonly ghosts: readonly GhostView[] } | null;
-  pointerId: number | null;
-}
-
-/** OG73 (D23) : lignes candidates lues autour de la sélection, à cette distance (px d'écran). */
-const AXIS_SPAN_PX = 2000;
 
 export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: TraceHud, menu?: CellMenu, frameDrop?: FrameDrop): SelectionTool {
   let selection: string[] = [];
-  let mirror: Mirror | null = null;
   // OH47 (#20, DA-4) : le centre de rotation vit dans l'outil, comme l'axe du Symétrique : jamais au document ni annulable.
   let center: RotationCenter | null = null;
   /** OH47 (#22) : curseur-nœud du mode centre (partagé avec le Tracé et le Point) ; null : mode fermé. */
@@ -199,53 +141,7 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
     const p = nc.at();
     if (p !== null) center = { page: ctx.page(), x: p[0], y: p[1] };
   };
-  const exitMirror = (): void => {
-    if (mirror === null) return;
-    mirror = null;
-    hud?.hide();
-    ctx.requestFrame?.();
-  };
-  const openMirror = (): boolean => {
-    if (selection.length === 0) return false;
-    const grid = ctx.doc.page(ctx.page())?.grid ?? null;
-    if (!hasAxisLines(grid)) return false;
-    const box = ctx.doc.bounds(selection);
-    if (box === null) return false;
-    const cam = ctx.camera();
-    const pad = AXIS_SPAN_PX / cam.zoom;
-    const rect = { x0: box.x0 - pad, y0: box.y0 - pad, x1: box.x1 + pad, y1: box.y1 + pad };
-    const lines = axisLinesOf(grid, rect);
-    if (lines.v.length === 0 && lines.h.length === 0) return false;
-    exitCenter();
-    mirror = { lines, box, rect, axis: null, plan: null, pointerId: null };
-    hud?.show({ at: null, canFinish: false, canRemove: false, label: { text: AXIS_MESSAGE, at: worldToScreen(cam, (box.x0 + box.x1) / 2, box.y0) } });
-    ctx.requestFrame?.();
-    return true;
-  };
-  /** Sort du mode, puis écrit la symétrique si un axe est visé (le moteur choisit la copie). */
-  const writeMirror = (): void => {
-    const axis = mirror?.axis ?? null;
-    const ids = [...selection];
-    exitMirror();
-    if (axis === null || ctx.reflect?.(ids, axis) !== true) ctx.stateChanged?.();
-  };
-  const aimMirror = (m: Mirror, s: InputSample): void => {
-    const [x, y] = screenToWorld(ctx.camera(), s.x, s.y);
-    const reach = (ctx.pointerType?.() === "touch" ? AXIS_REACH_TOUCH_PX : AXIS_REACH_PX) / ctx.camera().zoom;
-    const next = nearestAxis(m.lines, x, y, reach);
-    if (JSON.stringify(next) !== JSON.stringify(m.axis)) {
-      m.axis = next;
-      ctx.requestFrame?.();
-    }
-  };
-  const mirrorGhosts = (m: Mirror): readonly GhostView[] => {
-    if (m.axis === null) return [];
-    const key = JSON.stringify(m.axis);
-    if (m.plan?.key !== key) {
-      m.plan = { key, ghosts: mirrorPlan([{ members: mirrorMembers(ctx.doc, selection) }], m.axis).map(([id, matrix]) => ({ id, matrix })) };
-    }
-    return m.plan.ghosts;
-  };
+  const { state: mirrorState, exit: exitMirror, open: openMirror, write: writeMirror, aim: aimMirror, live: mirrorLive, key: axisKey } = createMirrorMode(ctx, hud, () => selection, exitCenter);
   let drag: Drag | null = null;
   let lastTap: (Tap & { id: string }) | null = null;
   let first: InputSample | null = null;
@@ -314,11 +210,6 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
       const b = v.kind === "shape" ? transformBounds(v.transform, { x0: 0, y0: 0, x1: v.shape.w, y1: v.shape.h }) : ctx.doc.bounds([id]);
       return b === null ? [] : [{ id, reach, bounds: b }];
     });
-  /** Pivot du cœur (`rotationOf`) : centre des boîtes d'accroche réunies. */
-  const pivotOf = (members: readonly ArrangeMember[]): [number, number] | null => {
-    const box = members.reduce<Bounds | null>((a, m) => (a === null ? m.bounds : { x0: Math.min(a.x0, m.bounds.x0), y0: Math.min(a.y0, m.bounds.y0), x1: Math.max(a.x1, m.bounds.x1), y1: Math.max(a.y1, m.bounds.y1) }), null);
-    return box === null ? null : [(box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2];
-  };
   /** Angle du glisser de rotation ; Maj (ou second doigt tardif, porté par `shift`) : pas de 15° absolu (choix 5). */
   const turnOf = (d: Drag): number =>
     d.pivot === undefined ? 0 : rotateAngle(d.pivot[0], d.pivot[1], d.x0, d.y0, d.x, d.y, ctx.shift?.() === true, d.angle0 ?? 0);
@@ -445,15 +336,8 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
 
   /** Aperçu de l'outil sans la marque du centre. */
   const liveBase = (): LivePart => {
-    const mm = mirror;
-    if (mm !== null) {
-      // OG73 : cadre de la sélection, fantômes miroir, original peint, ligne de l'axe sur le rectangle des lignes.
-      const a = mm.axis;
-      const axis: readonly [number, number, number, number] | null =
-        a === null ? null : a.dir === "v" ? [a.x, mm.rect.y0, a.x, mm.rect.y1] : [mm.rect.x0, a.y, mm.rect.x1, a.y];
-      const overlay: EditOverlay = { ...EMPTY_OVERLAY, ghosts: mirrorGhosts(mm), frame: mm.box, ...(axis !== null ? { axis } : {}) };
-      return { strokes: [], erasers: [], hidden: NONE, overlay };
-    }
+    const mm = mirrorState();
+    if (mm !== null) return mirrorLive(mm);
     const d = drag;
     if (d && d.mode === "band") {
       return { strokes: [], erasers: [], hidden: NONE, overlay: { ...EMPTY_OVERLAY, band: norm(d.x0, d.y0, d.x, d.y) } };
@@ -553,6 +437,7 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
       const s = samples[0];
       if (drag !== null || !s) return;
       // OG73 (D23) : en mode Axe, un toucher vise la ligne la plus proche, même sur la sélection ; la sélection reste.
+      const mirror = mirrorState();
       if (mirror !== null) {
         if (mirror.pointerId !== null) return;
         mirror.pointerId = pointerId;
@@ -696,6 +581,7 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
     },
     extend(pointerId, samples) {
       const s = samples[samples.length - 1];
+      const mirror = mirrorState();
       if (mirror !== null && mirror.pointerId === pointerId && s) {
         aimMirror(mirror, s);
         return;
@@ -707,7 +593,7 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
       if (drag.hold && Math.hypot(x - drag.x0, y - drag.y0) * drag.zoom >= HOLD_SLOP) stopHold(drag);
       // OH47 (#14 à #16) : la bulle de l'angle suit le doigt ; rien en mode Axe.
       if (drag.mode === "rotate") {
-        if (mirror === null) showTurn(drag);
+        if (mirrorState() === null) showTurn(drag);
         return;
       }
       if (drag.mode === "center") {
@@ -732,6 +618,7 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
       // rien à pousser : l'aperçu se calcule dans live()
     },
     close(pointerId: number, how: CloseReason) {
+      const mirror = mirrorState();
       if (mirror !== null && mirror.pointerId === pointerId) {
         mirror.pointerId = null;
         // Loin de toute ligne, rien ne s'écrit et le mode reste ; "cancel" et "abort" n'écrivent rien.
@@ -842,22 +729,22 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
       // OH47 (#23) : marque du centre au calque d'édition, sur la page montrée ; active en mode centre ou glissée.
       return { ...part, overlay: { ...(part.overlay ?? EMPTY_OVERLAY), center: { x: c.x, y: c.y, active: cursor !== null || drag?.mode === "center" } } };
     },
-    active: () => drag !== null || (mirror?.pointerId ?? null) !== null,
+    active: () => drag !== null || (mirrorState()?.pointerId ?? null) !== null,
     selection: () => selection,
     setSelection(ids) {
-      if (mirror !== null && (ids.length !== selection.length || ids.some((id, k) => id !== selection[k]))) exitMirror();
+      if (mirrorState() !== null && (ids.length !== selection.length || ids.some((id, k) => id !== selection[k]))) exitMirror();
       selection = [...ids];
       if (selection.length === 0) exitCenter();
     },
     mirrorMode(on) {
       if (!on) {
-        if (mirror === null) return false;
+        if (mirrorState() === null) return false;
         exitMirror();
         return true;
       }
-      return mirror !== null || openMirror();
+      return mirrorState() !== null || openMirror();
     },
-    mirroring: () => mirror !== null,
+    mirroring: () => mirrorState() !== null,
     center: shownCenter,
     setCenter(c) {
       center = c;
@@ -887,7 +774,7 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
     showAngle() {
       // OH47 (#16) : rotation au clavier : angle de l'élément (le premier de portée « matrice », à défaut le premier)
       // au-dessus du cadre ; cachée BUBBLE_KEY_MS après le dernier appel. Rien en mode Axe ni sans sélection.
-      if (mirror !== null || hud === undefined || selection.length === 0) return;
+      if (mirrorState() !== null || hud === undefined || selection.length === 0) return;
       const b = ctx.doc.bounds(selection);
       if (b === null) return;
       const views = selection.map((id) => ctx.doc.element(id)).filter((e): e is ElementView => e !== null);
@@ -899,7 +786,7 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
       bubbleTimer = setTimeout(() => {
         bubbleTimer = null;
         // Le mode Axe, ouvert entre-temps, a remplacé la bulle par son message : il le garde.
-        if (mirror === null) hud.hide();
+        if (mirrorState() === null) hud.hide();
       }, BUBBLE_KEY_MS);
     },
     centerKey(e) {
@@ -929,27 +816,7 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
       }
       return false;
     },
-    mirrorKey(e) {
-      const m = mirror;
-      if (m === null) return false;
-      const nudge = nudgeKey(e);
-      if (nudge !== null) {
-        const dir: Dir = nudge.dx < 0 ? "left" : nudge.dx > 0 ? "right" : nudge.dy < 0 ? "up" : "down";
-        m.axis = stepAxis(m.lines, m.axis, m.box, dir, Math.abs(nudge.dx) + Math.abs(nudge.dy));
-        ctx.requestFrame?.();
-        return true;
-      }
-      if (enterAction(e)) {
-        writeMirror();
-        return true;
-      }
-      if (editAction(e) === "escape") {
-        exitMirror();
-        ctx.stateChanged?.();
-        return true;
-      }
-      return false;
-    },
+    mirrorKey: axisKey,
     placeInCell(out) {
       const cmd = cellDrop?.place(selection, out) ?? null;
       return cmd !== null && cellDrop !== undefined && cellDrop.run(cmd) !== null;

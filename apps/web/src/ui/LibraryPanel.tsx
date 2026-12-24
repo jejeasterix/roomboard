@@ -33,23 +33,29 @@ const keywordsOf = (s: string): string[] => s.split(",").map((k) => k.trim()).fi
 /** K5 (H2-4) : pastille du type lu ; type inconnu : « ? », jamais un type inventé. */
 const KIND_BADGES: Readonly<Record<ResourceKind, string>> = { grid: "Grille", fragment: "Éléments" };
 
-function Card(props: { entry: ResourceEntry; library: ResourceLibrary; place: LibraryPanelProps["place"]; remove(entry: ResourceEntry): void; showFolder?: boolean; readOnly?: boolean }): JSX.Element {
+function Card(props: { entry: ResourceEntry; library: ResourceLibrary; place: LibraryPanelProps["place"]; reread: number; remove(entry: ResourceEntry): void; showFolder?: boolean; readOnly?: boolean }): JSX.Element {
   // un glisser terminé n'est pas un toucher : le clic qui le suit ne pose pas une seconde fois
   let dragged = false;
-  // Vignette lue une fois par entrée (une entrée relue par `refresh` est une nouvelle carte) ; l'URL d'objet est révoquée
-  // quand elle est remplacée et quand la carte disparaît, jamais laissée vivante.
+  // Vignette lue à la pose de la carte, puis relue à chaque `refresh` (une image remplacée sous le même nom ne change pas
+  // l'entrée, OS18) ; mêmes octets : même URL. L'URL d'objet est révoquée quand elle est remplacée et quand la carte
+  // disparaît, jamais laissée vivante.
   let live: string | null = null;
+  let seen: string | null = null;
   let gone = false;
   const revoke = (): void => {
     if (live !== null) URL.revokeObjectURL(live);
     live = null;
   };
   const [url] = createResource(
-    () => props.entry,
-    async (e) => {
-      const b = await props.library.thumbnail(e).catch(() => null);
+    () => ({ entry: props.entry, reread: props.reread }),
+    async ({ entry }) => {
+      const b = await props.library.thumbnail(entry).catch(() => null);
+      if (b === null) return live;
+      const bytes = new Uint8Array(await b.arrayBuffer()).join();
+      if (bytes === seen) return live;
       revoke();
-      if (b !== null && !gone) live = URL.createObjectURL(b);
+      if (!gone) live = URL.createObjectURL(b);
+      seen = bytes;
       return live;
     },
   );
@@ -112,6 +118,7 @@ function Card(props: { entry: ResourceEntry; library: ResourceLibrary; place: Li
 export function LibraryPanel(props: LibraryPanelProps): JSX.Element {
   const [version, setVersion] = createSignal(0);
   const bump = (): void => void setVersion((v) => v + 1);
+  const [reread, setReread] = createSignal(0);
   const [query, setQuery] = createSignal("");
   const [open, setOpen] = createSignal<{ root: LibraryRoot; path: string }>({ root: "mine", path: "" });
   const [tab, setTab] = createSignal<"mine" | "ready">("mine");
@@ -144,6 +151,7 @@ export function LibraryPanel(props: LibraryPanelProps): JSX.Element {
       )
       .finally(() => {
         refreshing = false;
+        setReread((n) => n + 1);
         bump();
       });
   };
@@ -268,7 +276,7 @@ export function LibraryPanel(props: LibraryPanelProps): JSX.Element {
           </For>
         </div>
         <div class="rb-library-cards">
-          <For each={folderOf(root).items}>{(e) => <Card entry={e} library={props.library} place={props.place} remove={remove} readOnly={root === "ready"} />}</For>
+          <For each={folderOf(root).items}>{(e) => <Card entry={e} library={props.library} place={props.place} remove={remove} reread={reread()} readOnly={root === "ready"} />}</For>
         </div>
       </Show>
     </section>
@@ -379,7 +387,7 @@ export function LibraryPanel(props: LibraryPanelProps): JSX.Element {
       </Show>
       <Show when={query().trim() !== ""} fallback={tab() === "ready" ? section("ready") : <>{section("mine")}{section("shared")}</>}>
         <div data-lib="results" class="rb-library-cards">
-          <For each={results()}>{(e) => <Card entry={e} library={props.library} place={props.place} remove={remove} showFolder readOnly={e.root === "ready"} />}</For>
+          <For each={results()}>{(e) => <Card entry={e} library={props.library} place={props.place} remove={remove} reread={reread()} showFolder readOnly={e.root === "ready"} />}</For>
         </div>
       </Show>
       </div>

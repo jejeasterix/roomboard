@@ -3,7 +3,9 @@ import { cleanup, fireEvent, render } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GridLevel, GridView } from "../core/api";
 import type { GridScale } from "../grid-edit";
-import { GridPanel } from "./GridPanel";
+// Imports statiques (OS18) : chargé dans un essai, le graphe de `grid-zone` mangeait son délai sous charge.
+import { ZONE_TEMPLATES } from "../grid-zone";
+import { GridPanel, TemplateGallery } from "./GridPanel";
 
 afterEach(cleanup);
 
@@ -390,9 +392,7 @@ describe("GridPanel, OG72 (G6 à G10)", () => {
 });
 
 describe("OK25 : galerie de la zone quadrillée et bouton « Zone quadrillée »", () => {
-  it("M3 : flèches = focus seul (aucun choix) ; Entrée sur le modèle le choisit", async () => {
-    const { TemplateGallery } = await import("./GridPanel");
-    const { ZONE_TEMPLATES } = await import("../grid-zone");
+  it("M3 : flèches = focus seul (aucun choix) ; Entrée sur le modèle le choisit", () => {
     const choose = vi.fn();
     const r = render(() => <TemplateGallery templates={ZONE_TEMPLATES} columns={3} value="grands-carreaux" choose={choose} arrowsMoveOnly />);
     const radios = r.container.querySelectorAll<HTMLElement>('[role="radio"]');

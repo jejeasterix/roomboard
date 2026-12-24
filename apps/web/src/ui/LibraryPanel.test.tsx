@@ -201,6 +201,26 @@ describe("C4 : panneau Bibliothèque", () => {
     }
   });
 
+  it("OS18 : vignette remplacée sous le même nom : relue au retour du focus ; inchangée, son URL reste", async () => {
+    let n = 0;
+    const created = vi.spyOn(URL, "createObjectURL").mockImplementation(() => `blob:t${++n}`);
+    try {
+      const { lib, mine } = libWith();
+      await lib.add("mine", "", { ...item("Moitié"), thumbnail: new Blob([enc("un")], { type: "image/png" }) });
+      const s = setup({ library: lib });
+      const src = () => s.q('img.rb-thumb').getAttribute("src");
+      await waitFor(() => expect(src()).toBe("blob:t1"));
+      window.dispatchEvent(new Event("focus"));
+      await settle();
+      expect(src()).toBe("blob:t1");
+      await mine.write("moitie.rbitem.png", new Blob([enc("deux")], { type: "image/png" }));
+      window.dispatchEvent(new Event("focus"));
+      await waitFor(() => expect(src()).toBe("blob:t2"));
+    } finally {
+      created.mockRestore();
+    }
+  });
+
   it("C4 : paquet importé hors du panneau (déposé sur la scène) : le panneau se relit (K3, 10)", async () => {
     const { lib } = libWith();
     await lib.add("mine", "", item("Moitié"));

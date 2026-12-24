@@ -587,7 +587,8 @@ fn arrowhead(v: &Option<String>, default: &str) -> Option<String> {
         .filter(|s| ARROWHEADS.contains(&s.as_str()) && s != default)
 }
 
-/// Clés `Y.Map` des treize champs d'aspect.
+/// Clés `Y.Map` des champs d'aspect recopiés sur les morceaux d'un trait gommé (les trois champs de paragraphe de
+/// [`Look`] n'en sont pas).
 pub(crate) const LOOK_KEYS: [&str; 13] = [
     "strokeStyle",
     "roughness",

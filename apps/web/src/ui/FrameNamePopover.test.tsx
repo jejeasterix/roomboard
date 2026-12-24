@@ -43,8 +43,23 @@ describe("OI68 FrameNamePopover (T7)", () => {
   });
   it("OI68 le bouton Valider (≥ 44 px par la classe) écrit aussi", () => {
     const m = mount();
+    m.input().value = "Les fractions";
     fireEvent.click(m.container.querySelector("[data-frame-name-ok]")!);
-    expect(m.submit).toHaveBeenCalledWith("Diapo 1");
+    expect(m.submit).toHaveBeenCalledWith("Les fractions");
+  });
+  it("OS18 : appui dehors après saisie : le nom est écrit, puis l'îlot se ferme", () => {
+    const m = mount();
+    m.input().value = "Les fractions";
+    fireEvent.pointerDown(document.body);
+    expect(m.submit).toHaveBeenCalledWith("Les fractions");
+    expect(m.close).toHaveBeenCalledTimes(1);
+  });
+  it("OS18 : Entrée ou Valider sur un champ non modifié : ferme sans écrire, le nom automatique n'est pas figé", () => {
+    const m = mount();
+    fireEvent.keyDown(m.input(), { key: "Enter" });
+    fireEvent.click(m.container.querySelector("[data-frame-name-ok]")!);
+    expect(m.submit).not.toHaveBeenCalled();
+    expect(m.close).toHaveBeenCalledTimes(2);
   });
   it("Ctrl+S : le nom saisi est écrit avant que l'enregistrement de la fenêtre n'encode (reste d'OS4)", () => {
     const m = mount();

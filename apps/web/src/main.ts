@@ -49,7 +49,7 @@ import { browserFallbackDeps } from "./platform/host-repli";
 import { createPageCodec } from "./platform/container";
 import { loadFormatsModule } from "./platform/container-load";
 import { convertOffice, launchFiles, linkMedia, loadTauriPorts, officeConverter, onOriginalChanged, onQuitRequested, openOriginal, quitApp, reimportOriginal, relinkMedia, type TauriIpc } from "./platform/host-tauri";
-import { prepareHost, startDocument } from "./platform/mount";
+import { prepareHost } from "./platform/mount";
 import { browserSystemClipboard, createClipboard, handleCopy } from "./platform/clipboard";
 import { handlePaste } from "./platform/paste";
 import { createPdfChoice } from "./app/pdf-choice";
@@ -57,7 +57,6 @@ import { pdfZoneRenderer } from "./app/pdf-zone-render";
 import { createFontProbe } from "./platform/font-probe";
 import { createPdfObjectsReader, type PdfObjectsUrls } from "./platform/pdf-objects-reader";
 import { createSheetReader, type WorkerLike } from "./platform/sheet-reader";
-import { createIdbPendingStore, createUnavailablePendingStore } from "./platform/pending";
 import { createTauriProfileFiles, createWebProfileFiles } from "./platform/profile-files";
 import { memoryStore, shellStore } from "./trace/video-store";
 import { createTauriTypedFiles, createWebTypedFiles, IWB_TYPE, PDF_TYPE, RBITEM_TYPE, RBPACK_TYPE, UBZ_TYPE, VIDEO_TYPE } from "./platform/typed-files";
@@ -139,12 +138,8 @@ async function start(): Promise<void> {
   }
   const parsed = parseSettings(window.location.search);
   const settings = createSettingsStore(parsed.settings);
-  // Fichiers (D26) : le premier onglet reprend le fichier mis en attente par une version précédente, sinon une page vide.
-  const pending =
-    typeof window.indexedDB === "undefined"
-      ? createUnavailablePendingStore("ce navigateur ne peut pas garder le fichier pendant le rechargement (IndexedDB absent)")
-      : createIdbPendingStore(window.indexedDB);
-  const first = await startDocument(core, pending);
+  // Fichiers (D26) : le premier onglet est une page vide.
+  const first = core.blank();
   const prepared = await prepareHost(window);
   const tauri = prepared.kind === "tauri";
   // `PreparedHost` n'expose ni l'ipc ni les boîtes : enrobages sans état de la coque, repris ici pour le lancement, Cmd+Q
@@ -522,7 +517,7 @@ async function start(): Promise<void> {
       : {
           convertOffice: (p: string, word?: boolean) => markConversion(() => convertOffice(ipc, p, word)),
           officeConverter: env.officeConverter,
-          openOriginal: (f: { readonly name: string; readonly blob: Blob }) => openOriginal(ipc, f.name, f.blob),
+          openOriginal: (f: { readonly name: string; readonly blob: Blob }, word?: boolean) => openOriginal(ipc, f.name, f.blob, word),
           reimportOriginal: (id: string) => reimportOriginal(ipc, id),
           onOriginalChanged: (cb: (e: OriginalChange) => void) => onOriginalChanged(ipc, cb),
         }),

@@ -26,7 +26,7 @@ import { PAGE_HEIGHT, PAGE_WIDTH, pageFrame, pageLayoutOf } from "../engine/page
 import type { PdfEngine, PdfFile, TileBitmap } from "../engine/render/pdf-port";
 import { createClipboard, INTERNAL_ONLY_MESSAGE, NEWER_ITEMS_MESSAGE, TOO_BIG_ITEMS_MESSAGE, type Clipboard, type ItemsRefusal } from "../platform/clipboard";
 import { createWriteWait } from "../platform/write-wait";
-import { PDF_EXTENSION, RBITEM_EXTENSION, ROOMBOARD_EXTENSION, type DroppedFile, type FileHost, type HostKind, type Notify, type OpenedFile, type Point, type SaveTarget, type ShellPort } from "../platform/files";
+import { PDF_EXTENSION, RBITEM_EXTENSION, ROOMBOARD_EXTENSION, type DroppedFile, type FileHost, type HostKind, type Notify, type OpenedFile, type Point, type SaveTarget, type ShellPort, UNTITLED } from "../platform/files";
 import { baseName } from "../platform/host-tauri";
 import { screenToWorld } from "../engine/camera";
 import { drawWebCard } from "../web/web-card";
@@ -43,11 +43,10 @@ import type { CodeBlock } from "../web/web-file";
 import { PASTE_MAX_CHARS, PASTE_TOO_BIG, tableFromHtml, tsvGrid, type TableGrid } from "../platform/html-table";
 import { decodeImage, type ImageDecoder, type ImageTarget } from "../platform/image-import";
 import { createImporter, WEB_MAX_BYTES, type ImportReport } from "../platform/import";
-import { NOT_OFFICE_PAGE_MESSAGE, originalChangedMessage, type OfficeOpenFile, type OriginalChange } from "../platform/office-import";
+import { NOT_OFFICE_PAGE_MESSAGE, originalChangedMessage, wordOpenConsentMessage, type OfficeOpenFile, type OriginalChange } from "../platform/office-import";
 import type { LinkedMedia } from "../platform/media-import";
 import type { Model3dDeps } from "../platform/model3d-handlers";
 import { isAbsoluteLink, linkRoot, pathKey, relativeLink, resolveLink } from "../platform/media-link";
-import type { StartedDocument } from "../platform/mount";
 import { insertTableGrid } from "../platform/table-insert";
 import type { TypedFiles } from "../platform/typed-files";
 import type { BoardSession } from "./board-session";
@@ -134,7 +133,8 @@ export interface WorkspaceDeps {
   readSheet?(file: Blob): Promise<TableGrid>;
   /** Lecture du HTML collé en document inerte (tests) ; défaut : `DOMParser` « text/html ». */
   parseHtml?(html: string): Document;
-  readonly first: StartedDocument;
+  /** Document du premier onglet. */
+  readonly first: CoreDocument;
   makeSession(doc: CoreDocument, assets: AssetStore): Promise<BoardSession>;
   /** Attendue après `host.onDrop` et avant `launch` (écart T87). */
   dropReady(): Promise<void>;
@@ -188,7 +188,7 @@ export interface WorkspaceDeps {
   /** C16 (O24) : la coque a un convertisseur ; faux : « installez… » sans lire le fichier, `.xlsx` en valeurs. Absent : vrai. Transmis à l'importeur. */
   readonly officeConverter?: boolean;
   /** C16 (O20) : envoie l'original à la coque, qui l'ouvre avec l'application du système. */
-  openOriginal?(file: { readonly name: string; readonly blob: Blob }): Promise<void>;
+  openOriginal?(file: { readonly name: string; readonly blob: Blob }, word?: boolean): Promise<void>;
   /** C16 (O22) : la coque accorde sa copie `id` et émet un dépôt ; la page ne nomme jamais un chemin. */
   reimportOriginal?(id: string): Promise<void>;
   /** C16 (O21) : « original modifié » émis par la coque ; rend le désabonnement. */
@@ -484,12 +484,14 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
   };
 
   /** Shell d'un onglet : aucune garde (celle de la fenêtre suffit), titre transmis seulement s'il est montré. */
-  const tabShell = (slot: Slot): ShellPort => ({
+  const tabShell = (slot: Slot, kind: TabOptions["kind"]): ShellPort => ({
     confirm: (m) => shell.confirm(m),
     notify: (...a) => shell.notify(...a),
     guardClose: () => () => undefined,
     openLink: (url) => shell.openLink?.(url),
-    setTitle(title) {
+    setTitle(raw) {
+      // OS18 : l'onglet d'annotation sans nom se lit « Annotation », comme dans la barre d'onglets (C11a, P3).
+      const title = kind === "annotation" ? raw.replace(UNTITLED, "Annotation") : raw;
       slot.title = title;
       if (slot.tab !== null && tabs.active()?.session === slot.tab) shell.setTitle(title);
     },
@@ -652,7 +654,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       saveBlocked: () => (missingOf(board.doc, assets).length > 0 ? UNREAD_ASSETS_MESSAGE : null),
       versions: board.engine,
       host: tabHost,
-      shell: tabShell(slot),
+      shell: tabShell(slot, opts.kind),
       opened,
       ...(opts.dirty === true ? { dirty: true } : {}),
       openInTab: (f) => ws.openDocument(f),
@@ -1410,7 +1412,14 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
         return false;
       }
       try {
-        await open({ name: info.name, blob });
+        const file = { name: info.name, blob };
+        try {
+          await open(file);
+        } catch (e) {
+          if (e !== "word-consent") throw e;
+          if (!(await ask(wordOpenConsentMessage(info.name)))) return false; // OS14 : refus, rien n'est ouvert
+          await open(file, true);
+        }
         return true;
       } catch (e) {
         await say(openFailedMessage(info.name, e));
@@ -1448,18 +1457,8 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
   }
 
   const stopTabs = tabs.onChange(show);
-  // Premier document : `startDocument` l'a lu par `core.load` (attente IndexedDB) ; les images qu'il cite ne sont pas
-  // lues : `missingOf` refuse alors d'enregistrer (R30, HR20).
-  const first = await addTab(
-    deps.first.doc,
-    deps.first.opened === null ? null : { name: baseName(deps.first.opened.name), target: deps.first.opened.target },
-    makeAssets(),
-  );
+  const first = await addTab(deps.first, null, makeAssets());
   if (first === null) throw new Error("RoomBoard : premier onglet impossible");
-  if (deps.first.error !== null) {
-    first.board.stage.dataset["fichierErreur"] = deps.first.error;
-    void say(deps.first.error);
-  }
   // C11a (P25) : en annotation, fermeture refusée sans question, sortie, puis fermeture relancée (garde ordinaire).
   let diverting = false; // une sortie détournée en cours absorbe la suivante : une seule question
   const stopGuard = shell.guardClose(anyUnsaved, DISCARD_MESSAGE, () => {

@@ -213,9 +213,11 @@ export async function convertOffice(ipc: TauriIpc, path: string, word = false): 
   }
 }
 
-/** C16 (O20) : l'original en corps brut, le nom dans l'en-tête ; la coque l'écrit, le contrôle et l'ouvre. */
-export async function openOriginal(ipc: TauriIpc, name: string, blob: Blob): Promise<void> {
-  await ipc.invoke<string>("open_original", new Uint8Array(await blob.arrayBuffer()), { headers: { [NAME_HEADER]: encodeURIComponent(name) } });
+/** C16 (O20) : l'original en corps brut, le nom dans l'en-tête ; la coque l'écrit, le contrôle et l'ouvre.
+ *  `word` (OS14) : accord de l'utilisateur ; sans lui, rejet `word-consent` pour un fichier que Word lirait sans coupure. */
+export async function openOriginal(ipc: TauriIpc, name: string, blob: Blob, word = false): Promise<void> {
+  const headers = { [NAME_HEADER]: encodeURIComponent(name), ...(word ? { "x-roomboard-word": "1" } : {}) };
+  await ipc.invoke<string>("open_original", new Uint8Array(await blob.arrayBuffer()), { headers });
 }
 
 /** C16 (O22) : la coque accorde sa copie `id` et émet un dépôt ; aucun chemin ne part de la page. */

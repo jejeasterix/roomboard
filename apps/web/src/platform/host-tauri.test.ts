@@ -556,6 +556,12 @@ describe("coque : Office (C16)", () => {
     expect(c.options).toEqual({ headers: { [NAME_HEADER]: "Le%C3%A7on%203.pptx" } });
   });
 
+  it("OS14 : openOriginal avec accord : en-tête x-roomboard-word", async () => {
+    const f = officeIpc();
+    await openOriginal(f.ipc, "vieux.doc", new Blob([new Uint8Array([1])]), true);
+    expect(f.calls[0]!.options).toEqual({ headers: { [NAME_HEADER]: "vieux.doc", "x-roomboard-word": "1" } });
+  });
+
   it("reimportOriginal : l'id seul ; onOriginalChanged : rappel puis désabonnement ; officeConverter : vrai, faux si l'appel échoue (O22, O24)", async () => {
     const f = officeIpc();
     await reimportOriginal(f.ipc, "3-0");

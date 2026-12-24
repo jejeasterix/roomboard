@@ -1,4 +1,4 @@
-/** Aides IndexedDB partagées (repris de `pending.ts`, C4) : promesses d'une transaction et d'une requête, base ouverte
+/** Aides IndexedDB partagées (C4) : promesses d'une transaction et d'une requête, base ouverte
  *  au premier besoin ; une ouverture refusée n'est pas gardée (l'appel suivant réessaie). */
 export const STORAGE_FULL_MESSAGE = "le stockage du navigateur est plein";
 

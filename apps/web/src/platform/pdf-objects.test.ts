@@ -549,6 +549,22 @@ describe("OS5 : résultats faux de l'import modifiable (revue OR90, P2-2 à P2-6
     expect(visible(await extract(await d.save(), 1))).toEqual(shown);
   });
 
+  it.each([["masqué d'abord", 0], ["visible d'abord", 1]] as const)("OS18 : TJ coupé puis réuni, « 42 » sur l'autre calque (%s) : chacun garde le sien", async (_n, order) => {
+    const d = await pdfLib.PDFDocument.create();
+    const page = d.addPage([612, 792]);
+    const off = d.context.register(d.context.obj({ Type: "OCG", Name: pdfLib.PDFString.of("A") }));
+    d.catalog.set(pdfLib.PDFName.of("OCProperties"), d.context.obj({ OCGs: [off], D: { OFF: [off] } }));
+    const font = page.node.newFontDictionary("F1", d.context.register(d.context.obj({ Type: "Font", Subtype: "Type1", BaseFont: "Helvetica", Encoding: "WinAnsiEncoding" })));
+    page.node.Resources()!.set(pdfLib.PDFName.of("Properties"), d.context.obj({ MC0: off }));
+    const split = pdfLib.PDFOperator.of("TJ" as pdfLib.PDFOperatorNames, [d.context.obj([pdfLib.PDFString.of("Nom"), -1000, pdfLib.PDFString.of("Reponse 42 ")])]);
+    const line = [pdfLib.beginText(), pdfLib.setFontAndSize(font, 12), pdfLib.setTextMatrix(1, 0, 0, 1, 72, 700), split, tj("cm"), pdfLib.endText()];
+    const hidden = (ops: pdfLib.PDFOperator[]): pdfLib.PDFOperator[] => [pdfLib.PDFOperator.of("BDC" as pdfLib.PDFOperatorNames, [pdfLib.PDFName.of("OC"), pdfLib.PDFName.of("MC0")]), ...ops, pdfLib.endMarkedContent()];
+    const alone = text(font, 160.69, 700, "42");
+    page.pushOperators(...(order === 0 ? [...hidden(line), ...alone] : [...line, ...hidden(alone)]));
+    const shown = visible(await extract(await d.save(), 1));
+    expect(shown.filter((s) => s.trim() === "42")).toHaveLength(order === 0 ? 1 : 0);
+  });
+
   it("P2-5 : coche ZapfDingbats du texte de la page lue « ✔ »", async () => {
     const d = await pdfLib.PDFDocument.create();
     const page = d.addPage([612, 792]);
@@ -609,4 +625,20 @@ describe("simplifyRing sur un très long tracé (P2-7)", () => {
   it("le raccord : sommets alignés au départ et à la fin retirés aussi", () => {
     expect(simplifyRing([5, 0, 10, 0, 10, 10, 0, 10, 0, 0, 2, 0])).toEqual([10, 0, 10, 10, 0, 10, 0, 0]);
   });
+});
+
+describe("très longue ligne de texte", () => {
+  it("200 000 tronçons sur une ligne : boîte calculée sans déborder la pile", async () => {
+    const items = Array.from({ length: 200_000 }, (_, i) => ({ str: "a", fontName: "F1", transform: [10, 0, 0, 10, 2 * i, 100], width: 1, height: 10 }));
+    const none = { has: () => false, get: () => null };
+    const page: PdfjsObjectsPage = {
+      getViewport: () => ({ width: 400_000, height: 792, transform: [1, 0, 0, -1, 0, 792] }),
+      getTextContent: () => Promise.resolve({ items, styles: {} }),
+      getOperatorList: () => Promise.resolve({ fnArray: [], argsArray: [] }),
+      objs: none,
+      commonObjs: none,
+    };
+    const p = await extractPdfPage(page, {});
+    expect(p.lines.map((l) => [l.x, l.w, l.size, l.items.length])).toEqual([[0, 399_999, 10, 200_000]]);
+  }, 30_000); // 1,2 s au calme ; la suite complète chargée dépasse les 5 s par défaut.
 });

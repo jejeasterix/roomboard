@@ -1,6 +1,6 @@
 # État — os15-defauts-bas
 
-Statut : en cours
+Statut : clos
 Gabarit : lots
 Objectif : Les défauts bas du web relevés par la revue OR90 sont corrigés ou écartés avec leur raison.
 Avancement : 0/4 lots clos
