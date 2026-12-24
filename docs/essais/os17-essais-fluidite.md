@@ -28,6 +28,9 @@ Allumer, refaire les mêmes gestes, noter « mieux », « pareil » ou « pire �
 
 Les deux derniers rechargent la page : enregistrer d'abord.
 
+Avec « Plein écran » allumé, quitter le plein écran pendant « Présenter » ne ferme pas la présentation : la fermer
+ensuite (un second Échap).
+
 ## Ensuite
 
 Allumer ensemble tous les réglages notés « mieux », refaire les gestes, et le dire. Rien n'est gardé : au prochain
