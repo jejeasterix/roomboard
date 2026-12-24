@@ -1801,6 +1801,9 @@ async function buildBoardSession(
   if (shared.subscribeDevice !== undefined) undo.push(shared.subscribeDevice(() => webFrames.sync()));
   undo.push(engine.onCamera(() => webFrames.sync()));
   undo.push(webIndex.onChange(() => webFrames.sync()));
+  // OS12 (E3-5) : processus graphique relancé (pilote, veille, changement d'écran) : la toile de scène revient vide, et un
+  // trait écrit n'y peindrait que lui-même. La page entière est repeinte.
+  sceneCanvas.addEventListener("contextrestored", () => redraw(), { signal });
   // Seul producteur de #stage[data-webgl-perdu] (inventaire de l'ancienne barre).
   choice.interaction.addEventListener(
     "webglcontextlost",

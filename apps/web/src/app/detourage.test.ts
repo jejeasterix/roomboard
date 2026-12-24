@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { AssetRef, Change, Command, ElementView, ImageData } from "../core/api";
 import type { DetourageRunner, ImageSource, JobPinceau, ResultatPng } from "../detourage/lanceur";
+import type { Trait } from "../detourage/pixels";
 import type { PixelBakeJob } from "../platform/pixel-runner";
 import { createDetourage, MESSAGES, type DetourageDeps } from "./detourage";
 
@@ -126,6 +127,27 @@ describe("contrôleur du détourage (OJ83, D2, D9, D10)", () => {
     expect(w.calls).toHaveLength(0);
     expect(d.etat()).toBe("refus");
     expect(d.message()).toBe(MESSAGES.svg);
+  });
+  it("OS12 (E3-7) : photo de plus de 25 Mpx refusée avant tout décodage, au bouton comme au pinceau", async () => {
+    const png = (w: number, h: number): Blob => {
+      const b = new Uint8Array(24);
+      b.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
+      new DataView(b.buffer).setUint32(16, w);
+      new DataView(b.buffer).setUint32(20, h);
+      return new Blob([b], { type: "image/png" });
+    };
+    for (const [w, h, sent] of [[8000, 6000, 0], [5712, 4284, 1]] as const) {
+      const wd = world({}, "image/png");
+      const d = createDetourage({ ...wd.deps, assets: { ...wd.deps.assets, get: () => png(w, h) } });
+      void d.retirerFond("img", "p", wd.run);
+      await flush();
+      await flush();
+      expect(wd.calls).toHaveLength(sent);
+      if (sent === 1) continue;
+      expect([d.etat(), d.message()]).toEqual(["refus", MESSAGES.tropGrande]);
+      await d.peindre("img", "p", { mode: "garder", points: [], rayon: 1 } as unknown as Trait, wd.run);
+      expect([wd.calls.length, d.etat(), d.message()]).toEqual([0, "refus", MESSAGES.tropGrande]);
+    }
   });
   it("aucun fond trouvé (change 0) : aucune étape", async () => {
     const w = world();

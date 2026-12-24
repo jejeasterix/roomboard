@@ -19,7 +19,7 @@ afterAll(async () => {
 function nodeFs(): TauriFs & TauriDirFs {
   return {
     readFile: async (p) => new Uint8Array(await readFile(p)),
-    writeFile: async (p, d) => writeFile(p, d),
+    writeFile: async (p, d) => writeFile(p, d as Uint8Array),
     readDir: async (p) => (await readdir(p, { withFileTypes: true })).map((e) => ({ name: e.name, isDirectory: e.isDirectory() })),
     mkdir: async (p, o) => void (await mkdir(p, o)),
     remove: async (p, o) => rm(p, { recursive: o.recursive, force: false }),

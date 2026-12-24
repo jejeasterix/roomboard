@@ -159,7 +159,7 @@ describe("Worker des tableaux, .notebook (C13 lot 2, N6)", () => {
     const fail = (): never => {
       throw new Error("non appelé");
     };
-    const lot1 = { ContainerReader: { open: fail }, write_container: fail, BoardReader: { open: fail }, write_board_xml: fail };
+    const lot1 = { ContainerReader: { open: fail }, ContainerWriter: { open: fail }, BoardReader: { open: fail }, write_board_xml: fail };
     expect(hasBoardReader(lot1 as unknown as FormatsBinding)).toBe(false);
     expect(hasBoardReader({ ...lot1, notebook_order: fail } as unknown as FormatsBinding)).toBe(true);
   });
@@ -220,8 +220,8 @@ describe("Worker des tableaux, .notebook (C13 lot 2, N6)", () => {
     const fail = (): never => {
       throw new Error("non appelé");
     };
-    expect(hasFlipchartReader({ ContainerReader: { open: fail }, write_container: fail } as unknown as FormatsBinding)).toBe(false);
-    expect(hasFlipchartReader({ ContainerReader: { open: fail }, write_container: fail, FlipchartReader: { open: fail } } as unknown as FormatsBinding)).toBe(true);
+    expect(hasFlipchartReader({ ContainerReader: { open: fail }, ContainerWriter: { open: fail } } as unknown as FormatsBinding)).toBe(false);
+    expect(hasFlipchartReader({ ContainerReader: { open: fail }, ContainerWriter: { open: fail }, FlipchartReader: { open: fail } } as unknown as FormatsBinding)).toBe(true);
   });
 });
 
@@ -235,7 +235,7 @@ describe("boardJobReply (cli-lot2, D20, D29)", () => {
   function mod(over: { open?: (xml: Uint8Array) => unknown; order?: (m: Uint8Array) => string[]; flip?: (n: string[], d: Uint8Array, e: Uint32Array) => unknown; write?: () => string[] } = {}): FormatsBinding {
     return {
       ContainerReader: { open: fail },
-      write_container: fail,
+      ContainerWriter: { open: fail },
       BoardReader: { open: (xml: Uint8Array) => (over.open ?? ((x: Uint8Array) => reader(dec(x))))(xml) },
       write_board_xml: over.write ?? (() => ["content.xml", "<iwb/>"]),
       notebook_order: over.order ?? (() => []),
@@ -271,7 +271,7 @@ describe("boardJobReply (cli-lot2, D20, D29)", () => {
     expect(boardJobReply(damaged, { op: "read", dialect: "iwb", files: [enc("x")] }).data).toEqual({ error: "fichier endommagé : xml" });
     const broken = mod({ write: () => { throw new Error("autre"); } });
     expect(boardJobReply(broken, { op: "write", format: "ubz", ops: new Float32Array(), texts: [] }).data).toEqual({ error: BOARD_WRITE_FAILED_MESSAGE });
-    const bare = { ContainerReader: { open: fail }, write_container: fail } as unknown as FormatsBinding;
+    const bare = { ContainerReader: { open: fail }, ContainerWriter: { open: fail } } as unknown as FormatsBinding;
     expect(boardJobReply(bare, { op: "read", dialect: "iwb", files: [] }).data).toEqual({ error: BOARD_FAILED_MESSAGE });
   });
   it("D29 : une panique Wasm (RuntimeError) est relancée, jamais rendue en { error }", () => {
