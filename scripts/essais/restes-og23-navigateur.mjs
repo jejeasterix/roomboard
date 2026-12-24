@@ -296,19 +296,9 @@ async function main() {
       console.error(`${LABEL} : outil absent — Chromium de Playwright : ${e instanceof Error ? e.message.split("\n")[0] : e}`);
       return 2;
     }
-    // Un délai dépassé est rejoué une fois avant d'être jugé.
-    const once = async (name, fn) => {
-      try {
-        await fn();
-      } catch (e) {
-        if (!(e instanceof Echec) || !e.message.includes("(délai")) throw e;
-        console.log(`${name} : délai dépassé, rejoué une fois (${e.message})`);
-        await fn();
-      }
-    };
-    await once("S1", () => s1image(browser, base));
-    await once("S2", () => s2media(browser, base));
-    await once("S3", () => s3model(browser, base));
+    await s1image(browser, base);
+    await s2media(browser, base);
+    await s3model(browser, base);
     console.log(`${LABEL} : OK`);
     return 0;
   } catch (e) {

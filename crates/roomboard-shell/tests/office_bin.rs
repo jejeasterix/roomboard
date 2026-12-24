@@ -158,6 +158,8 @@ fn converts_pptx() {
     assert_eq!(processes_with(&s.cache()), Vec::<String>::new());
 }
 
+/// Sous Windows, `roomboard-office` ne purge pas cette racine (voir `roomboard-office.rs`) : les restes y demeurent.
+#[cfg(not(windows))]
 #[test]
 fn purges_dead_conversions_at_start() {
     let s = Scratch::new("purge");

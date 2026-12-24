@@ -48,6 +48,12 @@ impl History {
         self.mgr.can_redo()
     }
 
+    /// Étapes annulables (banc « annuler puis relire »).
+    #[cfg(test)]
+    pub(crate) fn undo_steps(&self) -> usize {
+        self.mgr.undo_stack().len()
+    }
+
     pub fn clear(&mut self) {
         self.mgr.clear_all();
     }

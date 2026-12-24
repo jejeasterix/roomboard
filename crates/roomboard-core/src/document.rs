@@ -58,7 +58,8 @@ pub struct Document {
     /// Racine `covers` (OH13, DA-2) : id de page → `Y.Map { curtain?, spotlight? }`, hors de la portée de l'historique.
     covers: MapRef,
     history: History,
-    version: u64,
+    /// Partagée avec `Rescue` : lisible même quand le document reste emprunté.
+    version: Rc<Cell<u64>>,
     outlines: RefCell<HashMap<String, CachedOutline>>,
     outline_misses: Cell<u64>,
     element_scans: Cell<u64>,
@@ -179,7 +180,7 @@ impl Document {
             assets,
             covers,
             history,
-            version: 0,
+            version: Rc::new(Cell::new(0)),
             outlines: RefCell::new(HashMap::new()),
             outline_misses: Cell::new(0),
             element_scans: Cell::new(0),
@@ -586,7 +587,15 @@ impl Document {
     }
 
     pub fn version(&self) -> u64 {
-        self.version
+        self.version.get()
+    }
+
+    /// Poignée de secours, à prendre tant que le document va bien.
+    pub fn rescue(&self) -> Rescue {
+        Rescue {
+            doc: self.doc.clone(),
+            version: Rc::clone(&self.version),
+        }
     }
 
     pub fn undo(&mut self) -> bool {
@@ -658,8 +667,8 @@ impl Document {
     }
 
     pub(crate) fn bump(&mut self) -> u64 {
-        self.version += 1;
-        self.version
+        self.version.set(self.version.get() + 1);
+        self.version.get()
     }
 
     /// Contour local d'un trait, calculé une fois par (id, largeur, nombre de points) puis servi depuis le cache :
@@ -729,6 +738,11 @@ impl Document {
     /// Contours actuellement en cache.
     pub fn outline_cache_len(&self) -> usize {
         self.outlines.borrow().len()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn history(&self) -> &History {
+        &self.history
     }
 
     /// Racine `assets` (K3).
@@ -972,7 +986,7 @@ impl Document {
     fn zones(&self, page: &str) -> Rc<Vec<PageZone>> {
         // Clé : la version du document, jamais le vecteur d'état, qu'une annulation (suppressions seules) ne change pas.
         if let Some((p, v, z)) = self.zones_cache.borrow().as_ref() {
-            if p == page && *v == self.version {
+            if p == page && *v == self.version.get() {
                 return Rc::clone(z);
             }
         }
@@ -1002,7 +1016,8 @@ impl Document {
         }
         out.reverse();
         let z = Rc::new(out);
-        *self.zones_cache.borrow_mut() = Some((page.to_string(), self.version, Rc::clone(&z)));
+        *self.zones_cache.borrow_mut() =
+            Some((page.to_string(), self.version.get(), Rc::clone(&z)));
         z
     }
 
@@ -1112,6 +1127,27 @@ pub(crate) fn collect_out<T: ReadTxn>(txn: &T, o: &Out, acc: &mut BTreeSet<Strin
     }
 }
 
+/// OS8 : le même document yrs, hors de l'emprunt de `Document`. En Wasm, une panique ne rend jamais l'emprunt en cours : le
+/// `Document` est perdu, ses données non.
+pub struct Rescue {
+    doc: Doc,
+    version: Rc<Cell<u64>>,
+}
+
+impl Rescue {
+    /// Document neuf au contenu de la dernière transaction finie, historique vide, version au-dessus de l'ancienne (un onglet
+    /// modifié le reste). `None` : panique au milieu d'une écriture, yrs garde son verrou.
+    pub fn open(&self) -> Option<Document> {
+        let bytes = {
+            let txn = self.doc.try_transact().ok()?;
+            txn.encode_state_as_update_v1(&StateVector::default())
+        };
+        let d = Document::from_update_v1(&bytes).ok()?;
+        d.version.set(self.version.get() + 1);
+        Some(d)
+    }
+}
+
 impl Default for Document {
     fn default() -> Self {
         Self::new()
@@ -1122,6 +1158,20 @@ impl Default for Document {
 mod tests {
     use super::*;
     use crate::element::Look;
+
+    /// OS8 : la poignée de secours lit la dernière écriture finie, jamais une écriture en cours.
+    #[test]
+    fn rescue_opens_the_last_finished_write() {
+        let mut d = Document::blank();
+        let r = d.rescue();
+        let p = d.add_page();
+        let back = r.open().expect("rouvert");
+        assert_eq!(back.page_ids(), d.page_ids());
+        assert!(back.version() > d.version() && !back.can_undo());
+        let txn = d.transact_local();
+        d.pages_ref().len(&txn);
+        assert!(r.open().is_none(), "écriture en cours : {p}");
+    }
 
     #[test]
     fn new_document_has_no_page() {

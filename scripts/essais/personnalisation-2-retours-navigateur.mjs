@@ -6,7 +6,7 @@
 // `pointerType: "pen"` avec `force`). L'état du document est lu dans le fichier enregistré (Ctrl+S) par `roomboard state`
 // (CLI), les attributs de `#stage` et les pixels de `#scene`. Netteté du § 10 de docs/plans/design-cadrage.md à 2x.
 // Chromium de Playwright, --disable-lcd-text, --force-color-profile=srgb. Code de sortie : 0 réussi, 1 échec, 2 outil absent.
-// Joué par scripts/verifier.sh --e2e, jamais avec --captures. Un délai dépassé est rejoué une fois avant d'être jugé.
+// Joué par scripts/verifier.sh --e2e, jamais avec --captures.
 // Usage : node scripts/essais/personnalisation-2-retours-navigateur.mjs [--lot A|B] [--only s1..s6|nettete] [--captures]
 //   [--dist <dossier> --nom avant]
 //   --captures : docs/design/captures/personnalisation-2-retours/<nom>-{panneau,selecteur,stylo,alignes}.png (2x) ;
@@ -216,16 +216,6 @@ function boxOf(e) {
 }
 const rects = (els) => els.filter((e) => kindOf(e, "rect"));
 const selBounds = async (page) => (await attr(page, "data-bounds")).split(",").map(Number);
-/** Rejoue une fois un scénario qui échoue sur un délai (jamais un autre échec). */
-async function once(name, fn) {
-  try {
-    await fn();
-  } catch (e) {
-    if (!(e instanceof Error) || !/Timeout|attendu « |waitFor|délai/i.test(e.message)) throw e;
-    console.log(`rejeu — ${name} : ${e.message.split("\n")[0]}`);
-    await fn();
-  }
-}
 
 // ---------------------------------------------------------------------------------------------------------- scénarios
 
@@ -1475,26 +1465,26 @@ async function main() {
     const only = arg("--only");
     const on = (n) => only === undefined || only === n;
     for (const mode of ["doigt", "clavier"]) {
-      if (lotA && on("s1")) await once("s1", () => s1(browser, base, mode));
+      if (lotA && on("s1")) await s1(browser, base, mode);
       if (lotA && on("s2")) {
-        await once("s2", () => s2(browser, base, mode, tmp));
-        await once("s2 pipette", () => s2pipette(browser, base, mode, tmp));
-        if (mode === "doigt") await once("s2 pdf", () => s2pdf(browser, base, tmp));
+        await s2(browser, base, mode, tmp);
+        await s2pipette(browser, base, mode, tmp);
+        if (mode === "doigt") await s2pdf(browser, base, tmp);
       }
-      if (lotA && on("s3")) await once("s3", () => s3(browser, base, mode, tmp));
+      if (lotA && on("s3")) await s3(browser, base, mode, tmp);
       if (lotA && on("s4")) {
-        await once("s4", () => s4(browser, base, mode, tmp));
-        await once("s4 suite", () => s4suite(browser, base, mode, tmp));
+        await s4(browser, base, mode, tmp);
+        await s4suite(browser, base, mode, tmp);
       }
     }
     for (const mode of ["doigt", "clavier"]) {
-      if (lotB && on("s5")) await once("s5", () => s5(browser, base, mode, tmp));
-      if (lotB && on("s6")) await once("s6", () => s6(browser, base, mode, tmp));
+      if (lotB && on("s5")) await s5(browser, base, mode, tmp);
+      if (lotB && on("s6")) await s6(browser, base, mode, tmp);
     }
-    if (lotA && on("s7")) await once("s7", () => s7cibles(browser, base));
-    if (lotA && on("nettete")) await once("nettete", () => nettete(browser, base));
+    if (lotA && on("s7")) await s7cibles(browser, base);
+    if (lotA && on("nettete")) await nettete(browser, base);
     // Décision 29 (tout objet) : en dernier, pour que les autres scénarios s'impriment même si le tableau échoue (défaut de produit).
-    if (lotB && on("s5")) await once("s5 tableau", () => s5tableau(browser, base, tmp));
+    if (lotB && on("s5")) await s5tableau(browser, base, tmp);
     console.log(`${LABEL} : OK`);
     return 0;
   } catch (e) {
