@@ -1,4 +1,4 @@
-//! Décodage d'un état yrs reçu d'un fichier (OS10) : la profondeur des valeurs est bornée. `Any::decode` de yrs se rappelle
+//! Décodage d'un état yrs reçu d'un fichier, et son encodage (OS10) : la profondeur des valeurs est bornée. `Any::decode` de yrs se rappelle
 //! à chaque niveau sans compteur, comme les parcours du cœur (`document::collect_out`, `AsPrelim`) : un fichier de quelques
 //! kilo-octets débordait la pile, donc arrêtait le module Wasm et tous ses onglets.
 //!
@@ -7,10 +7,15 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use yrs::branch::{Branch, BranchPtr};
 use yrs::encoding::read::{Cursor, Error, Read};
 use yrs::types::text::YChange;
 use yrs::updates::decoder::{Decode, Decoder};
-use yrs::{Any, Array, ClientID, Map, Out, ReadTxn, Text, Update, ID};
+use yrs::updates::encoder::{Encoder, EncoderV1};
+use yrs::{
+    Any, Array, ClientID, Doc, GetString, Map, Number, Out, ReadTxn, StateVector, Text, TextRef,
+    Transact, Update, ID,
+};
 
 /// Niveaux acceptés, pour les valeurs d'un champ comme pour les types partagés. Un document de RoomBoard en compte moins
 /// de dix ; la marge vaut pour les types d'une version plus récente.
@@ -21,18 +26,39 @@ const MAX_DEPTH: u32 = 64;
 const MAX_VALUES: usize = 1 << 24;
 
 /// État v1, lu par `Bounded`.
-pub(crate) fn update_v1(bytes: &[u8]) -> Result<Update, Error> {
+fn update_v1(bytes: &[u8]) -> Result<Update, Error> {
     Update::decode(&mut Bounded {
         cursor: Cursor::new(bytes),
         values: MAX_VALUES,
     })
 }
 
+/// État complet en mise à jour v1. Même octets que `encode_state_as_update_v1` : celle-ci y ajoute les morceaux en attente
+/// d'un état incomplet, qu'`apply` refuse, et lie pour cela un second décodeur (9 Ko de module Wasm).
+pub(crate) fn encode_v1<T: ReadTxn>(txn: &T) -> Vec<u8> {
+    let mut encoder = EncoderV1::new();
+    txn.encode_state_as_update(&StateVector::default(), &mut encoder);
+    encoder.to_vec()
+}
+
+/// Applique à `doc` un état v1 reçu. Refus : état illisible, incomplet (un morceau manque : le document s'ouvrirait amputé
+/// sans le dire) ou types que le cœur ne sait pas parcourir (`check_types`).
+pub(crate) fn apply(doc: &Doc, bytes: &[u8]) -> Result<(), String> {
+    let update = update_v1(bytes).map_err(|e| format!("{e:?}"))?;
+    let mut txn = doc.transact_mut();
+    txn.apply_update(update).map_err(|e| format!("{e:?}"))?;
+    if txn.store().pending_update().is_some() || txn.store().pending_ds().is_some() {
+        return Err("état incomplet".into());
+    }
+    drop(txn);
+    check_types(&doc.transact()).map_err(String::from)
+}
+
 /// Types partagés que le cœur peut parcourir sans risque : tables, listes et textes, jamais emboîtés au-delà de `MAX_DEPTH`.
 /// Les autres genres (XML, sous-document, indéfini) ne sont écrits par aucune version de RoomBoard et leurs parcours dans yrs
 /// sont récursifs. Une racine inconnue est laissée : rien ne l'ouvre. Pile explicite : la profondeur du fichier n'est pas
 /// celle de l'appel.
-pub(crate) fn check_types<T: ReadTxn>(txn: &T) -> Result<(), &'static str> {
+fn check_types<T: ReadTxn>(txn: &T) -> Result<(), &'static str> {
     let mut todo: Vec<(Out, u32)> = txn.root_refs().map(|(_, o)| (o, 1)).collect();
     while let Some((o, depth)) = todo.pop() {
         if depth > MAX_DEPTH {
@@ -45,7 +71,16 @@ pub(crate) fn check_types<T: ReadTxn>(txn: &T) -> Result<(), &'static str> {
         };
         match o {
             Out::YMap(m) => m.values(txn).flatten().for_each(open),
-            Out::YArray(a) => a.iter(txn).for_each(open),
+            Out::YArray(a) => {
+                // Du texte brut dans une liste : jamais écrit, et yrs le parcourt sans fin s'il est accentué.
+                if !TextRef::from(BranchPtr::from(AsRef::<Branch>::as_ref(&a)))
+                    .get_string(txn)
+                    .is_empty()
+                {
+                    return Err("texte dans une liste");
+                }
+                a.iter(txn).for_each(open);
+            }
             Out::YText(t) => {
                 for d in t.diff(txn, YChange::identity) {
                     open(d.insert);
@@ -56,22 +91,6 @@ pub(crate) fn check_types<T: ReadTxn>(txn: &T) -> Result<(), &'static str> {
         }
     }
     Ok(())
-}
-
-/// Rend un octet déjà lu (le code d'une valeur simple), puis la suite de `R`.
-struct Tagged<'a, R>(Option<u8>, &'a mut R);
-
-impl<R: Read> Read for Tagged<'_, R> {
-    fn read_u8(&mut self) -> Result<u8, Error> {
-        match self.0.take() {
-            Some(tag) => Ok(tag),
-            None => self.1.read_u8(),
-        }
-    }
-
-    fn read_exact(&mut self, len: usize) -> Result<&[u8], Error> {
-        self.1.read_exact(len)
-    }
 }
 
 /// `DecoderV1` de yrs (format v1, inchangé), avec des contrôles de plus : la profondeur et le nombre des valeurs, une longueur annoncée
@@ -120,7 +139,16 @@ impl Bounded<'_> {
                 }
                 Ok(Any::Array(items.into()))
             }
-            _ => Any::decode(&mut Tagged(Some(tag), self)),
+            119 => Ok(Any::from(self.read_string()?)),
+            116 => Ok(Any::Buffer(self.read_buf()?.into())),
+            120 | 121 => Ok(Any::Bool(tag == 120)),
+            122 => Ok(Any::Number(Number::Int(self.read_i64()?))),
+            123 => Ok(Any::Number(Number::Float(self.read_f64()?))),
+            124 => Ok(Any::Number(Number::Float(f64::from(self.read_f32()?)))),
+            125 => Ok(Any::Number(Number::Int(self.read_var::<i64>()?))),
+            126 => Ok(Any::Null),
+            127 => Ok(Any::Undefined),
+            _ => Err(Error::UnexpectedValue),
         }
     }
 

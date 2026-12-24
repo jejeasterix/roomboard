@@ -485,7 +485,7 @@ echo "$out" | grep -q MON_TRAP || ko "trap EXIT de l'appelant écrasé ($out)"
 [ "$(demons)" -eq 0 ] || ko "trap EXIT de l'appelant : serveur resté"
 
 # 11. Garde de départ des e2e (ligne 356) : `regle_charge_e2e_attendre` attend une charge sur 5 min sous 6 ET au plus un autre e2e
-# (ligne de commande exacte, `pgrep -fx`), relit toutes les ROOMBOARD_E2E_PAS_S s, refuse après ROOMBOARD_E2E_ATTENTE_MAX_S s (code 1).
+# (ligne de commande entière, motif de `pgrep -fx`), relit toutes les ROOMBOARD_E2E_PAS_S s, refuse après ROOMBOARD_E2E_ATTENTE_MAX_S s (code 1).
 # La commande comptée est propre à l'essai : les vrais e2e des autres ouvriers ne comptent pas. Un « e2e » de fond = un processus
 # dont la ligne de commande est exactement ROOMBOARD_E2E_COMMANDE (cat sur un tube nommé tenu ouvert par l'essai).
 export ROOMBOARD_E2E_COMMANDE="bash $T/e2e-cmd" ROOMBOARD_E2E_PAS_S=0.2 ROOMBOARD_E2E_ATTENTE_MAX_S=2
@@ -493,6 +493,17 @@ mkfifo "$T/tube"; exec 7<>"$T/tube"
 e2e_fond() { bash -c 'exec -a "$0" cat' "$ROOMBOARD_E2E_COMMANDE" < "$T/tube" > /dev/null 2>&1 & pids+=($!); e2e_pid=$!; sleep 0.3; }
 e2e_garde() { timeout 20 bash -c "source scripts/regle-charge.sh; regle_charge_e2e_attendre" 2>&1; }
 e2e_depart() { echo "$1" | grep -q "départ" ; }
+
+# 11 z (T1-4, OS8). Le motif par défaut voit chaque façon de lancer un e2e, et rien d'autre (ni l'enveloppe qui le lance, ni la passe ordinaire).
+motif=$(sed -n 's/^  : "${ROOMBOARD_E2E_COMMANDE:=\(.*\)}"$/\1/p' scripts/regle-charge.sh)
+[ -n "$motif" ] || ko "motif par défaut des e2e illisible"
+for c in "bash scripts/verifier.sh --e2e" "bash scripts/verifier.sh --e2e-complet" "bash scripts/verifier.sh --e2e --complet" \
+  "bash scripts/verifier.sh --complet --e2e" "bash ./scripts/verifier.sh --e2e" "bash /x/roomboard/scripts/verifier.sh --e2e" "/usr/bin/bash scripts/verifier.sh --e2e"; do
+  grep -qxE -- "$motif" <<<"$c" || ko "e2e « $c » pas vu par la garde de départ"
+done
+for c in "bash scripts/verifier.sh" "bash scripts/verifier.sh --complet" "node sortie-courte.cjs -- bash scripts/verifier.sh --e2e" "vim scripts/verifier.sh --e2e"; do
+  ! grep -qxE -- "$motif" <<<"$c" || ko "« $c » compté à tort comme un e2e"
+done
 
 # 11 a. Charge 8,76 (le cas d'OH65) : attente ; la charge retombe à 4 : départ, heure et charge rendues.
 echo "0.50 8.76 1.50 1/100 1" > "$T/loadavg"

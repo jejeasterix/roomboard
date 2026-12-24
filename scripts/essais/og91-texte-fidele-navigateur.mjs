@@ -289,6 +289,7 @@ async function s4(browser, base, tmp) {
   await useTool(page, "doigt", "select");
   const toolIs = (id) => page.waitForFunction((v) => document.querySelector("#stage")?.getAttribute("data-tool") === v, id, { timeout: 3000 });
   if (!(await toolIs("select").then(() => true, () => false))) {
+    console.log("REPOSÉ — toucher sur « Sélection » sans effet");
     await page.waitForTimeout(400);
     await useTool(page, "doigt", "select");
     await toolIs("select");

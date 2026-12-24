@@ -155,19 +155,9 @@ async function scenario(name, run, { fixed = null, size = null } = {}) {
     await s.ctx.close();
   }
 }
-/** Rejoue un scénario une fois s'il échoue (délai du navigateur), sans rien relever. */
-async function once(name, run, opts) {
-  try {
-    await scenario(name, run, opts);
-  } catch (e) {
-    if (!(e instanceof Echec)) throw e;
-    console.log(`rejeu — ${name} : ${e.message}`);
-    await scenario(name, run, opts);
-  }
-}
 
 try {
-  await once("S1", async (s) => {
+  await scenario("S1", async (s) => {
     const { page } = s;
     await tap(page, item("class-tools"));
     const ids = await page.locator("[data-class-tool]").evaluateAll((els) => els.map((e) => e.getAttribute("data-class-tool")));
@@ -231,7 +221,7 @@ try {
     check(raw.includes("fenetres.dat") && !/data-time|Minuteur/.test(raw), "S1 : le minuteur est dans l'entrée fenetres.dat du fichier, sans trace de l'affichage");
   });
 
-  await once("S2", async (s) => {
+  await scenario("S2", async (s) => {
     const { page } = s;
     const viaBox = async () => {
       await page.keyboard.press("Control+Shift+O");
@@ -290,7 +280,7 @@ try {
     check((await blink(page)) === "0", "S2 : un toucher dans la fenêtre arrête le clignotement");
   });
 
-  await once("S3", async (s) => {
+  await scenario("S3", async (s) => {
     const { page } = s;
     await openTool(page, "timer");
     await tap(page, `${WIN} [data-time-go]`);
@@ -341,7 +331,7 @@ try {
     check(leftNow < timerLeft, "S3 : revenu au Minuteur : son reste a continué de baisser");
   });
 
-  await once("S4", async (s) => {
+  await scenario("S4", async (s) => {
     const { page } = s;
     const v0 = await attr(page, "data-version");
     await openTool(page, "clock");
@@ -383,7 +373,7 @@ try {
     check((await attr(page, "data-version")) === v0, "S4 : le document n'a pas changé");
   }, { fixed: new Date(2026, 10, 30, 15, 25, 10) });
 
-  await once("S5", async (s) => {
+  await scenario("S5", async (s) => {
     const { page } = s;
     await openTool(page, "timer");
     await tap(page, `${WIN} [data-time-preset="1"]`);
@@ -481,7 +471,7 @@ try {
     await sharp(page, `${WIN} [data-time-step="1"]`, "S5 : icône de « + » du minuteur", 0.3);
   });
   // OJ7 : plusieurs fenêtres du temps à la fois, au doigt puis au clavier.
-  await once("S6", async (s) => {
+  await scenario("S6", async (s) => {
     const { page } = s;
     const count = () => page.locator(WIN).count();
     const nth = (i) => page.locator(WIN).nth(i);
@@ -520,7 +510,7 @@ try {
   // OJ7 : deux fenêtres du temps, au bureau et sur iPad (820 de large) : côte à côte, sans recouvrement, entières dans la vue,
   // chacune titrée. La capture précède les contrôles : jouée sur le build de main, elle montre le défaut d'avant.
   for (const [where, size] of [["bureau", null], ["ipad", { width: 820, height: 1180 }]]) {
-    await once(`S7 ${where}`, async (s) => {
+    await scenario(`S7 ${where}`, async (s) => {
       const { page } = s;
       for (const n of [1, 2]) {
         await tap(page, item("class-tools"));
@@ -543,7 +533,7 @@ try {
   // OJ7-R4 (mineurs de relecture d'OJ7-R3) : la règle de ToolWindow prouvée au navigateur. S8a : un appui simple sur la
   // poignée, sans glisser, ne déplace pas la fenêtre. S8b : lâchée au doigt sur la rangée des couleurs, la fenêtre du temps
   // glisse hors d'elle (et hors du panneau d'options), entière dans la case. S8c : au clavier (Maj+flèche), pareil.
-  await once("S8", async (s) => {
+  await scenario("S8", async (s) => {
     const { page } = s;
     await tap(page, item("class-tools"));
     await tap(page, '[data-class-tool="timer"]');
