@@ -24,8 +24,11 @@ describe("filet des erreurs après démarrage (OS4, X1-4)", () => {
     expect(s.show.grave.mock.calls).toEqual([[CORE_LOST_NOTICE]]);
     expect(CORE_LOST_NOTICE).not.toMatch(/Enregistrer sous/);
     s.error(new WebAssembly.RuntimeError("unreachable"));
-    s.error(new CoreLostError(null));
-    expect(s.show.grave.mock.calls).toEqual([[CORE_LOST_NOTICE], [CORE_PANIC_NOTICE]]);
+    expect(s.show.grave).toHaveBeenCalledTimes(1);
+    const after = setup();
+    after.error(new WebAssembly.RuntimeError("unreachable"));
+    after.error(new CoreLostError(null));
+    expect(after.show.grave.mock.calls).toEqual([[CORE_PANIC_NOTICE], [CORE_LOST_NOTICE]]);
   });
   it("autre erreur ou promesse rejetée : un avis, une fois ; une panique ensuite est encore dite", () => {
     const s = setup();

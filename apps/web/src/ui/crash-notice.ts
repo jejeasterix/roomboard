@@ -21,7 +21,8 @@ export function installCrashNotice(target: CrashTarget, show: { grave(text: stri
   const seen = (e: unknown): void => {
     if (isCorePanic(e)) {
       const text = e instanceof CoreLostError ? CORE_LOST_NOTICE : CORE_PANIC_NOTICE;
-      if (grave.has(text)) return;
+      // Tableau perdu, déjà dit : l'erreur d'emprunt qui suit ne doit pas conseiller de l'enregistrer.
+      if (grave.has(text) || grave.has(CORE_LOST_NOTICE)) return;
       grave.add(text);
       void show.grave(text).catch(() => show.notice(text));
       return;
