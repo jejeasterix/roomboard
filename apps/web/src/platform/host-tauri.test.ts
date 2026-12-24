@@ -23,7 +23,7 @@ import {
   createTauriShell,
   type CloseEventLike,
   type TauriDialog,
-  type TauriDocumentFs,
+  type TauriFs,
   type TauriWindow,
 } from "./host-tauri";
 import { OfficeConvertError } from "./office-import";
@@ -62,22 +62,15 @@ function fakes(o: { openPath?: string | null; savePath?: string | null; pickPath
       calls.message.push([m, opt.kind]);
     },
   };
-  const fs: TauriDocumentFs = {
+  const fs: TauriFs = {
     async readFile(p) {
       calls.reads.push(p);
       const b = disk.get(p);
       if (!b) throw new Error(`absent : ${p}`);
       return b.slice();
     },
-    // Comme plugin-fs : le fichier est vidé avant l'écriture, donc détruit si elle échoue.
-    async writeFile(p, d) {
-      disk.set(p, new Uint8Array(0));
-      if (o.failWrite) throw new Error("disque plein");
-      calls.writes.push(p);
-      disk.set(p, d.slice());
-    },
     // Comme la commande `save_document` : l'ancien fichier reste entier si l'écriture échoue.
-    async saveDocument(p, d) {
+    async writeFile(p, d) {
       if (o.failWrite) throw new Error("forbidden path: /home/j/x.roomboard");
       calls.writes.push(p);
       disk.set(p, d.slice());
@@ -301,7 +294,7 @@ describe("hôte Tauri (plugin-dialog, plugin-fs)", () => {
     const f = fakes();
     const order: string[] = [];
     const dialog = { ...f.dialog, save: async (o: { defaultPath: string; filters: readonly unknown[] }) => (order.push("boîte"), `/home/j/${o.defaultPath}`) };
-    const fs = { ...f.fs, saveDocument: async (p: string, d: Uint8Array) => (order.push("écriture"), f.fs.saveDocument(p, d)) };
+    const fs = { ...f.fs, writeFile: async (p: string, d: Uint8Array) => (order.push("écriture"), f.fs.writeFile(p, d)) };
     await createTauriHost(dialog as typeof f.dialog, fs).save(async () => (order.push("encode"), bytes), ask);
     expect(order).toEqual(["boîte", "encode", "écriture"]);
   });
@@ -321,11 +314,17 @@ describe("hôte Tauri : liens et cible (C14)", () => {
     const invoke = vi.fn(async (cmd: string) => (cmd === "link_media" ? "a".repeat(64) : true));
     const ipc = { invoke, listen: async () => () => undefined } as unknown as TauriIpc;
     expect(await linkMedia(ipc, "/v/clip.mp4")).toBe("a".repeat(64));
-    expect(await relinkMedia(ipc, "/v/clip.mp4", 12)).toBe(true);
+    expect(await relinkMedia(ipc, "/v/clip.mp4", 12, "/v/a.roomboard", false)).toBe(true);
     expect(invoke.mock.calls).toEqual([
       ["link_media", { path: "/v/clip.mp4" }],
-      ["relink_media", { path: "/v/clip.mp4", size: 12 }],
+      ["relink_media", { path: "/v/clip.mp4", size: 12, doc: "/v/a.roomboard", confirmed: false }],
     ]);
+  });
+
+  it("OS9 (H11) : serveur jamais joint rendu « server », tout autre refus reste une erreur", async () => {
+    const failing = (code: string) => ({ invoke: async () => Promise.reject(code), listen: async () => () => undefined }) as unknown as TauriIpc;
+    expect(await relinkMedia(failing("server"), "\\\\s\\p\\a.mp4", 12, null, false)).toBe("server");
+    await expect(relinkMedia(failing("taille différente"), "/a.mp4", 12, null, false)).rejects.toBe("taille différente");
   });
 });
 

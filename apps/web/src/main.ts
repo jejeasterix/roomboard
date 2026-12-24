@@ -507,7 +507,7 @@ async function start(): Promise<void> {
       ? {}
       : {
           linkMedia: async (p: string) => ({ id: await linkMedia(ipc, p), url: ports.assetUrl(p) }),
-          relinkMedia: (p: string, size: number) => relinkMedia(ipc, p, size),
+          relinkMedia: (p: string, size: number, doc: string | null, confirmed: boolean) => relinkMedia(ipc, p, size, doc, confirmed),
         }),
     // Office (C16) : coque seulement ; conversion marquée sur la racine (curseur d'attente, O25), original ouvert,
     // surveillé et réimporté par la coque (O20 à O22).

@@ -1,5 +1,5 @@
 /**
- * Hôte de la coque Tauri (D26, DA8) : boîtes natives (`plugin-dialog`), lecture et écriture (`plugin-fs`, portée
+ * Hôte de la coque Tauri (D26, DA8) : boîtes natives (`plugin-dialog`), lecture (`plugin-fs`) et écriture (`save_document`, portée
  * limitée aux chemins choisis dans la boîte), fermeture interceptée (`onCloseRequested` : la fenêtre se ferme par
  * `destroy()` si le gestionnaire n'appelle pas `preventDefault`). Les paquets Tauri ne sont chargés que dans la coque.
  */
@@ -38,13 +38,9 @@ export interface TauriDialog {
 
 export interface TauriFs {
   readFile(path: string): Promise<Uint8Array>;
+  /** OS4 (H3), OS9 : écrit par la coque (`save_document`), jamais par plugin-fs qui vide le fichier d'abord : temporaire puis
+   *  renommage, l'ancien fichier reste entier tant que le nouveau n'est pas complet. */
   writeFile(path: string, data: Uint8Array): Promise<void>;
-}
-
-export interface TauriDocumentFs extends TauriFs {
-  /** OS4 (H3) : document écrit par la coque (`save_document`) : temporaire puis renommage, l'ancien fichier reste entier
-   *  tant que le nouveau n'est pas complet. `writeFile` (plugin-fs), lui, vide le fichier avant d'écrire. */
-  saveDocument(path: string, data: Uint8Array): Promise<void>;
 }
 
 /** C4 (D7, DA3) : dossiers de la bibliothèque (`Documents/RoomBoard/Ressources`, dossier partagé choisi). */
@@ -141,8 +137,16 @@ export const openLink = (ipc: TauriIpc, url: string): Promise<void> => ipc.invok
 
 /** C14 : accorde le fichier média choisi, rend son empreinte SHA-256 ; la coque ajoute le chemin à la portée du protocole d'assets. */
 export const linkMedia = (ipc: TauriIpc, path: string): Promise<string> => ipc.invoke<string>("link_media", { path });
-/** C14 : revérifie un média lié à l'ouverture (taille) et le ré-accorde ; false : introuvable. */
-export const relinkMedia = (ipc: TauriIpc, path: string, size: number): Promise<boolean> => ipc.invoke<boolean>("relink_media", { path, size });
+/** C14 : revérifie un média lié à l'ouverture (taille) et le ré-accorde ; false : introuvable. OS9 (H11) : « server » : il
+ *  est sur un serveur qu'aucun geste n'a joint, rien n'a été ouvert ; `confirmed` : l'utilisateur a dit oui. */
+export async function relinkMedia(ipc: TauriIpc, path: string, size: number, doc: string | null, confirmed: boolean): Promise<boolean | "server"> {
+  try {
+    return await ipc.invoke<boolean>("relink_media", { path, size, doc, confirmed });
+  } catch (e) {
+    if (e === "server") return e;
+    throw e;
+  }
+}
 
 /** C16 (O24) : vrai si la coque a trouvé LibreOffice ou Microsoft Office au lancement ; appel en échec : faux. */
 export async function officeConverter(ipc: TauriIpc): Promise<boolean> {
@@ -206,7 +210,7 @@ export interface TauriFileHost extends FileHost {
 
 export function createTauriHost(
   dialog: TauriDialog,
-  fs: TauriDocumentFs,
+  fs: TauriFs,
   ipc: TauriIpc | null = null,
   dpr: () => number = () => 1,
 ): TauriFileHost {
@@ -259,7 +263,7 @@ export function createTauriHost(
         if (path === null) return null;
       }
       const chosen: SaveTarget = { kind: "tauri", name: baseName(path), path };
-      await fs.saveDocument(path, await encode(chosen));
+      await fs.writeFile(path, await encode(chosen));
       return chosen;
     },
   };
@@ -346,7 +350,7 @@ export function createTauriShell(
 /** Ports réels de la coque (imports dynamiques : absents du bundle du navigateur). Prouvé par l'essai T78. */
 export async function loadTauriPorts(): Promise<{
   dialog: TauriDialog;
-  fs: TauriDocumentFs;
+  fs: TauriFs;
   win: TauriWindow;
   ipc: TauriIpc;
   assetUrl: (path: string) => string;
@@ -379,8 +383,7 @@ export async function loadTauriPorts(): Promise<{
     },
     fs: {
       readFile: (p) => f.readFile(p),
-      writeFile: (p, data) => f.writeFile(p, data),
-      saveDocument: (p, data) => core.invoke<void>("save_document", data, { headers: { [PATH_HEADER]: encodeURIComponent(p) } }),
+      writeFile: (p, data) => core.invoke<void>("save_document", data, { headers: { [PATH_HEADER]: encodeURIComponent(p) } }),
     },
     win: {
       onCloseRequested: (h) => current.onCloseRequested(h),

@@ -119,7 +119,7 @@ export function checkCsp(conf) {
         continue;
       }
       // Forme Windows et Android de `rbbloc:` (page hôte du bloc, oi69) : admise dans frame-src seulement.
-      if (host === "rbbloc.localhost" && d !== "frame-src") {
+      if (host === "rbbloc.cadre.localhost" && d !== "frame-src") {
         errors.push(`${d} : source ${t} non admise ici (frame-src seulement)`);
         continue;
       }

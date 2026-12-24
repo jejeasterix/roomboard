@@ -12,6 +12,7 @@ pub mod annotation;
 pub mod bloc;
 pub mod capture;
 pub mod links;
+pub mod media_path;
 pub mod office;
 pub mod originals;
 pub mod save;
@@ -52,6 +53,8 @@ impl fmt::Display for ReadError {
 #[derive(Default)]
 pub struct GrantedPaths {
     paths: Mutex<HashSet<PathBuf>>,
+    /// OS9 : médias liés déjà ouverts (`remember`).
+    opened: Mutex<HashSet<String>>,
 }
 
 impl GrantedPaths {
@@ -68,6 +71,37 @@ impl GrantedPaths {
             kept.push(c);
         }
         kept
+    }
+
+    /// OS9 (H11) : ce que coûte l'ouverture de `path`, écrit dans le document `doc`, sans jamais toucher au chemin. Hors de
+    /// Windows, aucun chemin ne joint de serveur par son seul texte.
+    pub fn access(&self, path: &Path, doc: Option<&str>) -> media_path::Access {
+        #[cfg(windows)]
+        return self.judge(path, doc, media_path::local_drive);
+        #[cfg(not(windows))]
+        {
+            let _ = (path, doc);
+            media_path::Access::Open
+        }
+    }
+
+    #[cfg(any(windows, test))]
+    fn judge(
+        &self,
+        path: &Path,
+        doc: Option<&str>,
+        local_drive: impl Fn(char) -> bool,
+    ) -> media_path::Access {
+        let opened = self.opened.lock().unwrap_or_else(|e| e.into_inner());
+        let trusted = opened.iter().map(String::as_str).chain(doc);
+        media_path::access(&path.to_string_lossy(), trusted, local_drive)
+    }
+
+    /// OS9 (H11) : média ouvert par un geste, chemin tel que la page le connaît (`Z:\\…`, pas sa forme canonique) : sa racine
+    /// ne sera plus demandée.
+    pub fn remember(&self, path: &Path) {
+        let mut opened = self.opened.lock().unwrap_or_else(|e| e.into_inner());
+        opened.insert(path.to_string_lossy().into_owned());
     }
 
     fn is_granted(&self, canonical: &Path) -> bool {
@@ -211,6 +245,18 @@ mod tests {
         let _ = fs::remove_dir_all(&d);
         fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    /// OS9 (H11) : un média ouvert par un geste fait connaître sa racine, telle que la page l'écrit ; elle seule.
+    #[test]
+    fn remembered_media_root_is_not_asked_again() {
+        use media_path::Access;
+        let g = GrantedPaths::default();
+        let judge = |p: &str| g.judge(Path::new(p), None, |d| d == 'C');
+        assert_eq!(judge(r"Z:\a.mp4"), Access::Ask);
+        g.remember(Path::new(r"Z:\a.mp4"));
+        assert_eq!(judge(r"Z:\b.mp4"), Access::Open);
+        assert_eq!(judge(r"\\ecole\cours\a.mp4"), Access::Ask);
     }
 
     #[test]
@@ -468,7 +514,7 @@ mod tests {
         let caps: serde_json::Value = serde_json::from_str(raw).expect("default.json lisible");
         let perms = caps["permissions"].as_array().expect("permissions");
         // Moindre privilège (C5, C8) : exactement ces permissions fs, ni `fs:default`, ni `fs:allow-home-*`, ni
-        // `fs:allow-exists` (jamais appelée), et une seule portée fs.
+        // `fs:allow-exists` (jamais appelée), et une seule portée fs. OS9 : ni `fs:allow-write-file`, `save_document` écrit.
         let mut names: Vec<&str> = perms
             .iter()
             .filter_map(|p| p.as_str())
@@ -482,7 +528,6 @@ mod tests {
                 "fs:allow-read-dir",
                 "fs:allow-read-file",
                 "fs:allow-remove",
-                "fs:allow-write-file",
             ]
         );
         let scopes: Vec<&serde_json::Value> = perms

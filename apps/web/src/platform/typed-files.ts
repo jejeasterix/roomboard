@@ -1,6 +1,6 @@
 /**
  * Port des fichiers typés (C3, DAZ4) : un type (extension, MIME, filtre, accept) ; web : `<input type=file>` et
- * téléchargement de l'hôte de repli ; coque : boîtes natives filtrées, lecture et écriture par `plugin-fs` au chemin
+ * téléchargement de l'hôte de repli ; coque : boîtes natives filtrées, lecture par `plugin-fs` et écriture par `save_document` au chemin
  * choisi. `FileHost` reste réservé au `.roomboard` (décision C1).
  */
 import type { FallbackDeps } from "./host-repli";
