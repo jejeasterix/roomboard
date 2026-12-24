@@ -41,7 +41,7 @@ import {
   setLabel,
   setPageMode,
   setStartMode,
-  updatePreset,
+  updatePreset, PRESET_WIDTH_MAX,
   type CatalogEntry,
   type PresetField,
   type PresetPatch,
@@ -399,9 +399,13 @@ function PresetInput(props: { tool: string; preset: Preset; field: PresetField; 
         value={String(props.preset[props.field.key] ?? "")}
         min={props.field.input === "number" ? "0.5" : undefined}
         step={props.field.input === "number" ? "0.5" : undefined}
+        max={props.field.key === "width" ? String(PRESET_WIDTH_MAX) : undefined}
         onChange={(e) => {
-          const patch = PATCH[props.field.key](e.currentTarget.value);
+          const input = e.currentTarget;
+          const patch = PATCH[props.field.key](input.value);
           props.edit((d) => updatePreset(d, props.tool, props.preset.id, patch));
+          // OS13 (U2-8) : saisie refusée ou bornée : le champ montre la valeur gardée.
+          input.value = String(props.preset[props.field.key] ?? "");
         }}
       />
     </label>

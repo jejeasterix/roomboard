@@ -61,7 +61,7 @@ export function ClassWindow(props: ClassWindowProps): null {
     </button>
   ) as HTMLButtonElement;
   const bar = (
-    <div class="rb-cw-bar" data-class-window-bar tabIndex={0} aria-label={`Déplacer la fenêtre « ${props.title} »`}>
+    <div class="rb-cw-bar" data-class-window-bar role="group" tabIndex={0} aria-label={`Déplacer la fenêtre « ${props.title} »`}>
       <span class="rb-cw-title">{props.title}</span>
       {close}
     </div>
@@ -77,7 +77,7 @@ export function ClassWindow(props: ClassWindowProps): null {
     area: { w: props.mount.clientWidth, h: props.mount.clientHeight },
   });
   const put = (p: Point, save: boolean): void => {
-    const { box, area } = sizes();
+    const { box, area } = dragSizes ?? sizes();
     at = clampPlace(p, box, area);
     root.style.left = `${at.x}px`;
     root.style.top = `${at.y}px`;
@@ -89,15 +89,23 @@ export function ClassWindow(props: ClassWindowProps): null {
     const r = clearInHost({ ...clampPlace(p, box, area), ...box }, props.mount, dir);
     return { x: r.x, y: r.y };
   };
+  /** OS13 (U3-9) : fenêtre et scène mesurées une fois par glisser. */
+  let dragSizes: { box: Box; area: Box } | null = null;
   const onBarDown = (e: PointerEvent): void => {
     if ((e.target as Element | null)?.closest?.("[data-class-window-close]") != null) return;
     const x0 = e.clientX;
     const y0 = e.clientY;
     const from = at;
+    dragSizes = sizes();
     startPointerGesture(e, {
       move: (m) => put({ x: from.x + m.clientX - x0, y: from.y + m.clientY - y0 }, false),
       // Un simple appui (sans glisser) ne la déplace pas : une fenêtre laissée sur une zone y reste.
-      finish: (u, dragged) => (u === null ? put(from, false) : dragged ? put(clear(at), true) : props.moved(at)),
+      finish: (u, dragged) => {
+        dragSizes = null;
+        if (u === null) put(from, false);
+        else if (dragged) put(clear(at), true);
+        else props.moved(at);
+      },
     });
   };
   const onBarKey = (e: KeyboardEvent): void => {
