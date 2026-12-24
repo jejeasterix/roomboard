@@ -417,6 +417,12 @@ describe("calque des cadres de page web", () => {
     expect(blocHostUrlFor({ location: { href: "http://localhost:5173/app/" } } as unknown as typeof globalThis)).toBe("http://localhost:5173/app/bloc-hote.html");
     void vi;
   });
+
+  it("OS9 (H10) : sous Windows, l'hôte du bloc n'est pas une origine locale de Tauri ; ailleurs, son schéma propre", () => {
+    const shell = (convertFileSrc: (p: string, proto: string) => string) => ({ __TAURI_INTERNALS__: { convertFileSrc } }) as unknown as typeof globalThis;
+    expect(blocHostUrlFor(shell((p, proto) => `http://${proto}.localhost/${p}`))).toBe("http://rbbloc.cadre.localhost/bloc-hote.html");
+    expect(blocHostUrlFor(shell((p, proto) => `${proto}://localhost/${p}`))).toBe("rbbloc://localhost/bloc-hote.html");
+  });
 });
 
 const code = (extra: Partial<CodeBlock> = {}): WebContent => ({ v: 1, type: "code", html: "<h1>Jeu</h1>", css: "", js: "roomboard.finDePartie({ score: 3, total: 5 })", settings: [], ...extra });

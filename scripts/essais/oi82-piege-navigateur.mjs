@@ -5,7 +5,7 @@
 // balise (`<img src=x onerror=…>`, `<b>`), deux inconnues (type « bingo<img…> », version 99) et quatre illisibles
 // (consigne de 5 000 caractères, 13 lignes, clé `js`/`html` dans l'enveloppe, réglage `js`). Contrôles : voir `check`.
 // Deux passes : navigateur (127.0.0.1, CSP de la coque en en-tête, amorce sous `blocCsp()`) puis COQUE (banc de
-// l'essai jetable OI82 : app sur http://tauri.localhost sous `coqueCsp()`, amorce sur http://rbbloc.localhost sous
+// l'essai jetable OI82 : app sur http://tauri.localhost sous `coqueCsp()`, amorce sur http://rbbloc.cadre.localhost sous
 // l'en-tête de bloc.rs, tout le reste coupé). Aucun réseau réel : toute requête hors de ces hôtes est coupée et compte.
 // Usage : node scripts/essais/oi82-piege-navigateur.mjs [--dist <build>]
 // Code de sortie : 0 réussi (`OI82 piège : OK`), 1 contrôle faux, 2 préparation impossible.
@@ -103,7 +103,7 @@ async function passe(browser, { base, coque }, board) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, hasTouch: true, acceptDownloads: true });
   const demandes = [];
   const externes = [];
-  const permis = coque ? ["tauri.localhost", "rbbloc.localhost"] : ["127.0.0.1"];
+  const permis = coque ? ["tauri.localhost", "rbbloc.cadre.localhost"] : ["127.0.0.1"];
   await ctx.route("**/*", (r) => {
     const u = new URL(r.request().url());
     demandes.push({ host: u.hostname, path: u.pathname });
