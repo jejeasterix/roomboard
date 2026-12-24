@@ -5,6 +5,7 @@ use roomboard_core::commands::Command;
 use roomboard_core::document::Document;
 use roomboard_core::element::{Look, IDENTITY};
 use roomboard_core::format::{self, SaveMeta};
+use roomboard_core::media::MediaType;
 use roomboard_core::name_lists::NameListInput;
 use yrs::updates::decoder::Decode;
 use yrs::{Doc, ReadTxn, StateVector, Transact, Update};
@@ -160,6 +161,40 @@ fn removed_image_takes_its_file_name_away() {
     // Dans la séance, l'annulation rend l'image et son nom.
     d.undo();
     assert!(has(&saved(&d), "photo-de-Alice.png"));
+}
+
+/// Le chemin d'un média lié (qui porte souvent un nom de personne) part avec le média ; celui d'un média gardé reste.
+#[test]
+fn removed_linked_media_takes_its_path_away() {
+    let mut d = Document::blank();
+    let page = d.page_ids()[0].clone();
+    let mut add = |c: &str, path: &str| {
+        d.apply(Command::AddMedia {
+            page: page.clone(),
+            asset: AssetRef {
+                id: c.repeat(64),
+                name: "film.mp4".into(),
+                mime: "video/mp4".into(),
+                size: 10.0,
+            },
+            linked: Some(path.into()),
+            media_type: MediaType::Video,
+            w: 320.0,
+            h: 180.0,
+            duration: 2.5,
+            poster: None,
+            matrix: IDENTITY,
+        })
+        .expect("média")
+        .ids[0]
+            .clone()
+    };
+    let gone = add("a", "/home/alice/film.mp4");
+    add("b", "/partage/cours.mp4");
+    d.apply(Command::Delete { ids: vec![gone] })
+        .expect("retrait");
+    let ybin = saved(&d);
+    assert!(!has(&ybin, "alice") && has(&ybin, "/partage/cours.mp4"));
 }
 
 /// Un fichier écrit avant cette version (état complet, suppressions comprises) est nettoyé au premier enregistrement.
