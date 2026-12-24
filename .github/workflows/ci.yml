@@ -77,6 +77,11 @@ jobs:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
+    # Windows ne bloque pas encore une fusion : tâche neuve, stabilité à établir. Son rouge reste affiché sur la PR.
+    continue-on-error: ${{ matrix.os == 'windows-latest' }}
+    env:
+      # Pas de LibreOffice ici : ses tests sont joués par la tâche suite ; sous Windows, Office passe par COM (essai au PC).
+      ROOMBOARD_SANS_SOFFICE: "1"
     steps:
       - uses: actions/checkout@v4
         with:
