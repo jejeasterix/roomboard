@@ -1848,7 +1848,8 @@ export class Canvas2DRenderer implements Renderer {
   }
 }
 
-/** Ouvre les deux contextes : scène opaque, interaction `desynchronized` quand le navigateur le permet (D19). */
+/** Ouvre les deux contextes : scène avec alpha en toile transparente ou avec des trous de cadres web, opaque sinon
+ *  (`fitSceneAlpha` l'ajuste ensuite à la page) ; interaction `desynchronized` quand le navigateur le permet (D19). */
 export function createCanvas2DRenderer(
   scene: HTMLCanvasElement,
   live: HTMLCanvasElement,
