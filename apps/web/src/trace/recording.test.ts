@@ -364,7 +364,7 @@ describe("OS15 (E3-11)", () => {
       sources: () => ({ scene: scene as unknown as HTMLCanvasElement, live: null }),
       canvas: (w, h) => ({ width: w, height: h, getContext: () => ctx }) as unknown as HTMLCanvasElement,
     });
-    await startRecording(s.e, { sound: false });
+    await startRecording(s.e, { sound: false, store: kept().store });
     expect(calls.at(-1)).toEqual([0, 0, 1000, 500]);
     scene = { id: "scene", width: 500, height: 500 };
     s.tick();
