@@ -863,7 +863,7 @@ describe("OR90 (W2-9) : Figer interrompu après la collecte", () => {
     await vi.advanceTimersByTimeAsync(5000);
     await done;
     expect(deps.say).not.toHaveBeenCalledWith(INK_LOST_MESSAGE);
-    expect(log.filter((l) => l.startsWith("say "))).toEqual(["say bureau non figé : l'annotation n'a pas répondu à temps, l'encre est toujours là"]);
+    expect(log.filter((l) => l.startsWith("say "))).toEqual(["say Figer sans effet : l'annotation n'a pas répondu à temps, l'encre est toujours là"]);
     vi.useRealTimers();
   });
 

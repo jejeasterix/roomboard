@@ -3479,51 +3479,31 @@ describe("ne rien perdre à l'enregistrement et à la fermeture (OS4)", () => {
 describe("OR90 (W1-6, W1-8, W1-10) : même fichier, onglet fermé pendant une attente, images non lues", () => {
   const tauri = (path: string) => ({ name: path, bytes: validBytes(), target: { kind: "tauri", name: path, path } as SaveTarget });
 
-  it("W1-6 : le même fichier ouvert deux fois : un seul onglet, réactivé avec ses modifications", async () => {
+  const twice = (name: string): string => `${name} est déjà ouvert dans un autre onglet : le dernier enregistré écrase l'autre.`;
+
+  it("W1-6 : le même fichier ouvert deux fois : nouvel onglet avec la version du disque, et un avis", async () => {
     const ws = await setupWorkspace();
     expect(await ws.openDocument(tauri("/d/a.roomboard"))).toBe(true);
     const a = ws.active();
     drawOn(a);
-    await ws.newBlank();
     const n = ws.tabs.list().length;
-    expect(await ws.openDocument(tauri("/d/a.roomboard"))).toBe(true);
-    expect(ws.tabs.list()).toHaveLength(n);
-    expect(ws.active()).toBe(a);
-    expect(shell.notify).toHaveBeenLastCalledWith("a.roomboard est déjà ouvert avec des modifications non enregistrées.");
-    expect(await ws.openDocument(tauri("/d/b.roomboard"))).toBe(true);
-    expect(ws.tabs.list()).toHaveLength(n + 1);
-  });
-
-  it("W1-6 : onglet non modifié : rechargé avec les octets relus du disque, même onglet", async () => {
-    const ws = await setupWorkspace();
-    await ws.openDocument(tauri("/d/a.roomboard"));
-    const id = ws.tabs.active()!.id;
-    const old = ws.active();
-    await ws.newBlank();
-    const n = ws.tabs.list().length;
-    const d = realCore.blank();
-    d.apply({ type: "AddPage", after: d.pageIds()[0]! });
-    const bytes = d.save("2026-11-20T00:00:00Z", "test");
-    d.free();
-    expect(await ws.openDocument({ ...tauri("/d/a.roomboard"), bytes })).toBe(true);
-    expect(ws.tabs.list()).toHaveLength(n);
-    expect(ws.tabs.active()!.id).toBe(id);
-    expect(ws.active()).not.toBe(old);
-    expect(ws.active().board.doc.pageIds()).toHaveLength(2);
-    expect(ws.active().files.isDirty()).toBe(false);
     expect(shell.notify).not.toHaveBeenCalled();
+    expect(await ws.openDocument(tauri("/d/a.roomboard"))).toBe(true);
+    expect(ws.tabs.list()).toHaveLength(n + 1);
+    expect(ws.active()).not.toBe(a);
+    expect(ws.active().files.isDirty()).toBe(false);
+    expect(shell.notify).toHaveBeenLastCalledWith(twice("a.roomboard"));
   });
 
-  it("W1-6 : navigateur, même poignée de fichier (isSameEntry) : un seul onglet", async () => {
+  it("W1-6 : navigateur, poignée de fichier (isSameEntry) : avis pour le même fichier seulement", async () => {
     const ws = await setupWorkspace();
     const handle = (id: string) => ({ id, name: "a.roomboard", isSameEntry: async (o: { id: string }) => o.id === id });
     const file = (id: string) => ({ name: "a.roomboard", bytes: validBytes(), target: { kind: "fsa", name: "a.roomboard", handle: handle(id) } as unknown as SaveTarget });
     await ws.openDocument(file("x"));
-    const n = ws.tabs.list().length;
-    await ws.openDocument(file("x"));
-    expect(ws.tabs.list()).toHaveLength(n);
     await ws.openDocument(file("y"));
-    expect(ws.tabs.list()).toHaveLength(n + 1);
+    expect(shell.notify).not.toHaveBeenCalled();
+    await ws.openDocument(file("x"));
+    expect(shell.notify).toHaveBeenLastCalledWith(twice("a.roomboard"));
   });
 
   it("W1-8 : onglet d'origine fermé pendant la mise au magasin d'une capture : rien envoyé, aucune erreur", async () => {
