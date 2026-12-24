@@ -463,6 +463,17 @@ describe("espace de travail : ouvrir et nouveau (CL5b-3, Q1)", () => {
     codec.read.mockReset();
   });
 
+  it("OS14 : Windows, Ctrl+O puis double-clic (chemin en \\\\?\\) : la copie n'a pas de cible", async () => {
+    codec.read.mockResolvedValue({ ...partsOf(realCore.blank()), assets: [], warnings: [] });
+    const ws = await setupWorkspace({ kind: "tauri" });
+    opening = { name: "a.roomboard", bytes: new Uint8Array([9]), target: { kind: "tauri", name: "a.roomboard", path: "C:\\Cours\\a.roomboard" } };
+    expect(await ws.active().files.run("open")).toBe(true);
+    const path = "\\\\?\\C:\\cours\\a.roomboard";
+    await ws.importFiles([{ name: "a.roomboard", size: 1, mime: "", path, openedBySystem: true, head: async () => new Uint8Array([9]), blob: async () => new Blob([new Uint8Array([9])]) }]);
+    expect(ws.tabs.list().flatMap((t) => t.session.files.target() ?? [])).toHaveLength(1);
+    codec.read.mockReset();
+  });
+
   it("OS14 : ouvert par Ctrl+O et lu en partie, Ctrl+S demande où enregistrer", async () => {
     codec.read.mockResolvedValueOnce({ ...partsOf(realCore.blank()), assets: [], warnings: ["fichier ignoré : assets/x.png (nom de fichier invalide)"] });
     const ws = await setupWorkspace({ kind: "tauri" });

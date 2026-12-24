@@ -46,7 +46,7 @@ import { createImporter, WEB_MAX_BYTES, type ImportReport } from "../platform/im
 import { NOT_OFFICE_PAGE_MESSAGE, originalChangedMessage, type OfficeOpenFile, type OriginalChange } from "../platform/office-import";
 import type { LinkedMedia } from "../platform/media-import";
 import type { Model3dDeps } from "../platform/model3d-handlers";
-import { isAbsoluteLink, linkRoot, relativeLink, resolveLink } from "../platform/media-link";
+import { isAbsoluteLink, linkRoot, pathKey, relativeLink, resolveLink } from "../platform/media-link";
 import type { StartedDocument } from "../platform/mount";
 import { insertTableGrid } from "../platform/table-insert";
 import type { TypedFiles } from "../platform/typed-files";
@@ -763,7 +763,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
   const tabOfTarget = async (target: SaveTarget | null): Promise<string | null> => {
     for (const t of tabs.list()) {
       const other = t.session.files.target();
-      if (target?.kind === "tauri" && other?.kind === "tauri" && other.path === target.path) return t.id;
+      if (target?.kind === "tauri" && other?.kind === "tauri" && pathKey(other.path) === pathKey(target.path)) return t.id;
       if (target?.kind === "fsa" && other?.kind === "fsa") {
         const h = target.handle as { isSameEntry?(o: unknown): Promise<boolean> };
         if (other.handle === target.handle || (await h.isSameEntry?.(other.handle)) === true) return t.id;
@@ -772,7 +772,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
     return null;
   };
   const openFile = async (file: Parameters<Workspace["openDocument"]>[0], opts: TabOptions = {}): Promise<boolean> => {
-    const path = file.target?.kind === "tauri" ? file.target.path : null;
+    const path = file.target?.kind === "tauri" ? pathKey(file.target.path) : null;
     if (path === null) return openTab(file, opts);
     // Sans `await` quand rien n'est en cours : sinon deux appels simultanés passeraient tous deux le contrôle.
     for (let busy = opening.get(path); busy !== undefined; busy = opening.get(path)) await busy.catch(() => false);
