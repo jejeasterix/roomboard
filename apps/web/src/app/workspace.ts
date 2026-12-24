@@ -669,7 +669,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       if (opts.replace !== undefined) {
         // C11a (P4) : même entrée (id, sorte, place, actif) ; jamais `close` + `openDocument`, qui déplaceraient l'onglet.
         const old = tabs.list().find((t) => t.id === opts.replace);
-        if (old === undefined || tabs.replace(opts.replace, tab) === null) throw new Error("onglet à remplacer introuvable");
+        if (old === undefined || tabs.replace(opts.replace, tab) === null) throw new Error("onglet d'annotation introuvable");
         replaced = old.session;
         id = opts.replace;
       } else {
@@ -758,7 +758,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
   let quitAsks = false;
   let diverter: ((files: readonly DroppedFile[]) => Promise<void>) | null = null;
   /** OR90 (W1-6) : onglet déjà ouvert sur le même fichier (chemin de la coque, ou poignée du navigateur) : deux onglets
-   *  sur une cible s'écraseraient à l'enregistrement. */
+   *  sur une cible s'écrasent à l'enregistrement, ce qu'un avis dit. */
   const tabOfTarget = async (target: SaveTarget | null): Promise<string | null> => {
     for (const t of tabs.list()) {
       const other = t.session.files.target();
@@ -772,19 +772,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
   };
   const openFile = async (file: Parameters<Workspace["openDocument"]>[0], opts: TabOptions = {}): Promise<boolean> => {
     const name = baseName(file.name); // jamais un chemin affiché (`\\?\C:\…` compris)
-    const already = await tabOfTarget(file.target);
-    /** Onglet du même fichier dont les modifications interdisent le rechargement : montré, et c'est dit. */
-    const keep = async (id: string): Promise<boolean | null> => {
-      const open = tabs.list().find((t) => t.id === id);
-      if (open === undefined || !unsaved(open.session)) return null;
-      tabs.activate(id);
-      await say(`${name} est déjà ouvert avec des modifications non enregistrées.`);
-      return true;
-    };
-    if (already !== null) {
-      const kept = await keep(already);
-      if (kept !== null) return kept;
-    } else if (tabs.full()) {
+    if (tabs.full()) {
       await say(TOO_MANY_TABS);
       return false;
     }
@@ -793,18 +781,12 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
     const read = await io.read(name, file.bytes, "document", docPath);
     const lost = takeLost(docPath, read?.doc);
     if (read === null) return false;
-    // Onglet du même fichier, non modifié : rechargé avec les octets relus (fermé pendant la lecture : onglet neuf).
-    const replace = already !== null && tabs.list().some((t) => t.id === already) ? already : undefined;
-    if (replace !== undefined && (await keep(replace)) !== null) {
-      read.doc.free(); // modifié pendant la lecture
-      return true;
-    }
-    const added =
-      (await addTab(read.doc, { name, target: file.target }, read.assets, lost, replace === undefined ? opts : { ...opts, replace })) !== null;
-    if (added && replace !== undefined) tabs.activate(replace);
+    const already = await tabOfTarget(file.target); // cherché avant l'ajout : le nouvel onglet porte la même cible
+    const added = (await addTab(read.doc, { name, target: file.target }, read.assets, lost, opts)) !== null;
     // OJ7 : les fenêtres du temps du fichier se rouvrent (arrêtées) ; un fichier sans elles s'ouvre comme avant.
     const saved = added && windows !== null ? fenetresOf(file.bytes) : null;
     if (saved !== null) windows?.restore(saved);
+    if (added && already !== null) await say(`${name} est déjà ouvert dans un autre onglet : le dernier enregistré écrase l'autre.`);
     return added;
   };
   const ws: Workspace = {

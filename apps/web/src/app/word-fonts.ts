@@ -123,9 +123,9 @@ export function docxFonts(docx: Uint8Array): string[] {
     const based = tags(body, "w:basedOn")[0];
     byId.set(id, { font: font === undefined ? null : runFont(font, theme), basedOn: based === undefined ? null : attr(based, "w:val") });
   }
+  // Chaînes `basedOn` : un style revu (chaîne déjà lue, ou cycle) arrête la marche.
+  const walked = new Set<string>();
   for (const id of used) {
-    // Chaîne `basedOn` (bornée : un cycle s'arrête au premier style revu).
-    const walked = new Set<string>();
     for (let s: string | null = id; s !== null && !walked.has(s); ) {
       walked.add(s);
       const st = byId.get(s);

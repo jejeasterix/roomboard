@@ -40,8 +40,8 @@ export const READY_TIMEOUT_MS = 10000;
 /** P9 : sondage du curseur en mode souris. */
 export const CURSOR_POLL_MS = 30;
 export const INK_LOST_MESSAGE = "encre de l'annotation non récupérée";
-/** « Figer » sans réponse : `annotate` reste ouverte avec sa séance, rien n'est perdu. */
-export const FREEZE_LATE_MESSAGE = "bureau non figé : l'annotation n'a pas répondu à temps, l'encre est toujours là";
+/** « Figer », défigeage ou recapture sans réponse : `annotate` reste ouverte avec sa séance, rien n'est perdu. */
+export const FREEZE_LATE_MESSAGE = "Figer sans effet : l'annotation n'a pas répondu à temps, l'encre est toujours là";
 /** OS4 (W2-5) : la réponse est arrivée après le délai : l'encre est dans l'onglet d'annotation, ou dans un nouvel onglet. */
 export const INK_BACK_MESSAGE = "encre de l'annotation récupérée";
 export const INK_BACK_TAB_MESSAGE = "encre de l'annotation récupérée dans un nouvel onglet";
