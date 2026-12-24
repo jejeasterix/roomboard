@@ -141,3 +141,19 @@ describe("pinceau du fond : tour 2 de la relecture (OJ83)", () => {
     expect(traits[0]!.cadre).toEqual([10, 0, 190, 100]);
   });
 });
+
+describe("OS15 (E2-8)", () => {
+  it("pinceau : l'image est lue une fois par trait, pas à chaque échantillon", () => {
+    const el = { kind: "image", id: "i", transform: [1, 0, 0, 1, 0, 0], image: { asset: "a", w: 200, h: 100 } } as unknown as ImageElement;
+    const element = vi.fn(() => el);
+    const ctx = { doc: { element }, camera: () => ({ zoom: 1, tx: 0, ty: 0 }), run: vi.fn(), stateChanged: vi.fn(), requestFrame: vi.fn() };
+    const edit = createImageEdit({ ctx: ctx as never, id: "i", setPreview: vi.fn(), colorAt: () => null, closed: vi.fn() });
+    edit.brush({ mode: "garder", taillePx: 8 }, vi.fn());
+    const s = (x: number, y: number) => ({ x, y, pressure: 1, tiltX: 0, tiltY: 0, t: 0 });
+    edit.gesture.begin(1, [s(10, 10)]);
+    element.mockClear();
+    edit.gesture.extend(1, [s(20, 10), s(30, 10), s(40, 10)], []);
+    edit.gesture.live();
+    expect(element).not.toHaveBeenCalled();
+  });
+});

@@ -52,3 +52,10 @@ describe("pieSlices (OK16, décision 7)", () => {
     expect(new Set(PIE_COLORS).size).toBe(PIE_COLORS.length);
   });
 });
+
+describe("OS15 (E3-8)", () => {
+  it("un écart dénormalisé ne boucle pas", () => {
+    expect(niceTicks(0, 5e-324)).toEqual([0, 1]);
+    expect(niceTicks(-5e-323, 0)).toEqual([0, 1]);
+  });
+});

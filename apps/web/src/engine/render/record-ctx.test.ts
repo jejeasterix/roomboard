@@ -305,3 +305,17 @@ describe("OH68 : dégradé au trait (limite : couleur du premier arrêt)", () =>
     expect(r.strokeStyle).toBe("rgba(255, 0, 0, 1)");
   });
 });
+
+describe("OS15 (E3-10)", () => {
+  it("un très long contour s'enregistre en remplissage, trait et découpe", () => {
+    const p = new RecordingPath();
+    p.moveTo(0, 0);
+    for (let i = 0; i < 200_000; i++) p.lineTo(i, i % 7);
+    const ctx = new RecordingContext2D({} as CanvasRenderingContext2D);
+    ctx.page(10, 10);
+    expect(() => {
+      ctx.fill(p);
+      ctx.stroke(p);
+    }).not.toThrow();
+  });
+});

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { plainSpans } from "../core/rich-text";
 import { NEUTRAL_SPACING, spacingOf, faceOf, graphemes, layoutRich, lineShift, measureOrFallback, offsetAt, wordAt, layoutText, richBoxHeight, styleOf, textBoxHeight, textFont, type Face, type Measure, type RichLine } from "./text-layout";
 import type { TextSpan } from "../core/api";
 import type { TextAlign } from "../core/look";
@@ -353,5 +354,27 @@ describe("OH46 : exposant et indice mesurés (M1, #7)", () => {
     expect(offsetAt(spans, { size: 36 }, 1000, bySize, 40, 10)).toBe(1);
     expect(offsetAt(spans, { size: 36 }, 1000, bySize, 60, 10)).toBe(2);
     expect(offsetAt(spans, { size: 36 }, 1000, bySize, 90, 10)).toBeNull();
+  });
+});
+
+describe("OS15 (E1-8) : mot très long sans espace", () => {
+  it("le texte resegmenté reste proportionnel à sa longueur", () => {
+    const Real = Intl.Segmenter;
+    let fed = 0;
+    class Counting extends Real {
+      override segment(s: string) {
+        fed += s.length;
+        return super.segment(s);
+      }
+    }
+    Intl.Segmenter = Counting;
+    try {
+      const lines = layoutRich(plainSpans("a".repeat(4000)), { size: 36 }, 200, (t) => t.length * 10);
+      expect(lines).toHaveLength(200);
+      expect(lines.every((l) => l.segments[0]?.text.length === 20)).toBe(true);
+      expect(fed).toBeLessThan(5 * 4000);
+    } finally {
+      Intl.Segmenter = Real;
+    }
   });
 });
