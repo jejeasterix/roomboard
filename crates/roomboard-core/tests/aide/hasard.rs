@@ -30,8 +30,7 @@ impl Rng {
     }
 }
 
-/// Graines jouées par défaut : toujours les mêmes, donc le même verdict sur une machine rapide (yrs garde des contrôles de
-/// développement qu'un état abîmé peut atteindre plus loin, sans effet en version de production).
+/// Graines jouées par défaut : une machine rapide s'arrête là, sans attendre la fin du temps permis.
 const DEFAULT_SEEDS: u64 = 2000;
 
 /// Joue `case` graine après graine jusqu'au temps permis ; panique ou lenteur : la graine est dite.
