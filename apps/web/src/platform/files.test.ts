@@ -7,6 +7,7 @@ import {
   ensureExtension,
   FILE_FILTER,
   FLIPCHART_EXTENSION,
+  hasErrorName,
   IMPORT_EXTENSIONS,
   IMPORT_FILTER,
   OFFICE_IMPORT_EXTENSIONS,
@@ -112,5 +113,13 @@ describe("extensions des médias (C14, mineur de relecture)", () => {
     const rust = [...(block?.[1] ?? "").matchAll(/"([^"]+)"/g)].map((m) => m[1]).sort();
     expect(rust.length).toBeGreaterThan(0);
     expect([...VIDEO_EXTENSIONS, ...AUDIO_EXTENSIONS].sort()).toEqual(rust);
+  });
+});
+
+describe("hasErrorName (T79)", () => {
+  it("reconnaît le nom d'erreur demandé seulement", () => {
+    expect(hasErrorName(Object.assign(new Error("x"), { name: "AbortError" }), "AbortError")).toBe(true);
+    expect(hasErrorName(new Error("x"), "AbortError")).toBe(false);
+    expect(hasErrorName(null, "AbortError")).toBe(false);
   });
 });

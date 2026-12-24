@@ -757,11 +757,6 @@ struct PageKinds {
 
 #[wasm_bindgen]
 impl Document {
-    #[wasm_bindgen(constructor)]
-    pub fn new() -> Document {
-        Self::wrap(CoreDocument::new(), None)
-    }
-
     /// Document de démarrage : une page à la disposition `mode` (absent : Paysage), hors historique (D37) ; mode
     /// illisible : Error « mode de page inconnu : <valeur> ». `blank()` reste la forme Rust sans argument.
     #[wasm_bindgen(js_name = blank)]
@@ -1644,14 +1639,6 @@ impl Document {
             Some(g) => to_js(&g),
             None => Ok(JsValue::NULL),
         }
-    }
-
-    pub fn add_page(&mut self) {
-        self.core.add_page();
-    }
-
-    pub fn page_count(&self) -> u32 {
-        self.core.page_count()
     }
 
     pub fn page_ids(&self) -> Vec<String> {
@@ -3217,12 +3204,6 @@ impl Document {
     }
 }
 
-impl Default for Document {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 /// Encre vive (D20, DA7) : la page pousse les points accumulés une fois par image. `push` rend les polygones
 /// séparés par une paire NaN, NaN.
 #[wasm_bindgen]
@@ -3542,13 +3523,6 @@ mod tests {
     #[test]
     fn version_is_not_empty() {
         assert!(!version().is_empty());
-    }
-
-    #[test]
-    fn wasm_document_counts_pages() {
-        let mut d = Document::new();
-        d.add_page();
-        assert_eq!(d.page_count(), 1);
     }
 
     #[test]
