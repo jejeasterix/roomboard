@@ -934,6 +934,8 @@ impl Document {
     }
 
     pub fn apply(&mut self, cmd: Command) -> Result<Change, CommandError> {
+        #[cfg(test)]
+        let replay = self.twin().map(|twin| (twin, cmd.clone()));
         let change = match cmd {
             Command::AddPage { after, mode } => self.cmd_add_page(after.as_deref(), mode),
             Command::RemovePage { page } => self.cmd_remove_page(&page),
@@ -1261,6 +1263,10 @@ impl Document {
             Command::SetNameLists { lists } => self.cmd_set_name_lists(&lists),
         }?;
         self.forget_outlines(&change.removed);
+        #[cfg(test)]
+        if let Some((mut twin, cmd)) = replay {
+            twin.check_step(&format!("{cmd:?}"), |d| d.apply(cmd));
+        }
         Ok(change)
     }
 

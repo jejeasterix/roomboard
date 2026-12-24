@@ -71,3 +71,10 @@ opt-level = "z"
 # lecture en `z` (OG28). Mesures : docs/essais/taille-wasm.md, section OJ82. Retour arrière : retirer ce bloc.
 [profile.release.package.roomboard-wasm]
 opt-level = "z"
+
+# OS8 : yrs tel que livré (sans ses `debug_assert!`, dont un refuse les identifiants d'un fichier abîmé que la version livrée
+# lit), et optimisé : le banc « annuler puis relire » (undo_reload.rs) rejoue chaque commande des tests du cœur.
+[profile.dev.package.yrs]
+opt-level = 2
+debug-assertions = false
+overflow-checks = false

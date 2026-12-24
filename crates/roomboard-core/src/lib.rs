@@ -31,5 +31,7 @@ pub mod style;
 pub mod table;
 pub mod table_links;
 pub mod table_look;
+#[cfg(test)]
+mod undo_reload;
 #[cfg(feature = "zone")]
 pub mod zone;

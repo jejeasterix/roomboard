@@ -731,6 +731,11 @@ impl Document {
         self.outlines.borrow().len()
     }
 
+    #[cfg(test)]
+    pub(crate) fn history(&self) -> &History {
+        &self.history
+    }
+
     /// Racine `assets` (K3).
     pub(crate) fn assets_ref(&self) -> &MapRef {
         &self.assets
