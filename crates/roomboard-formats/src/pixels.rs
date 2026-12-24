@@ -34,7 +34,9 @@ impl std::fmt::Display for PixelError {
 impl std::error::Error for PixelError {}
 
 fn check(px: &[u8], w: u32, h: u32) -> Result<(), PixelError> {
-    if px.len() as u64 == 4 * u64::from(w) * u64::from(h) {
+    // R6-8 : le produit déborde `u64` aux grandes dimensions.
+    let size = (u64::from(w) * u64::from(h)).checked_mul(4);
+    if size == Some(px.len() as u64) {
         Ok(())
     } else {
         Err(PixelError::BadSize)
@@ -558,5 +560,11 @@ mod tests {
         assert!(!b.contains(&(1, 1)));
         assert_eq!(border(1, 1), vec![(0, 0)]);
         assert_eq!(border(0, 5), Vec::<(u32, u32)>::new());
+    }
+
+    /// R6-8 : `4 × w × h` vaut 0 modulo 2^64 : refusé, pas accepté pour un tampon vide.
+    #[test]
+    fn size_overflow_is_refused() {
+        assert_eq!(check(&[], 1 << 31, 1 << 31), Err(PixelError::BadSize));
     }
 }
