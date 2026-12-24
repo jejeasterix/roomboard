@@ -96,7 +96,7 @@ export function createTauriTypedFiles(dialog: Pick<TauriDialog, "open" | "save">
     async save(name, data) {
       const path = await dialog.save({ defaultPath: name, filters: [type.filter] });
       if (path === null) return false;
-      await fs.writeFile(path, await bytesOf(data));
+      await fs.writeFile(path, data);
       return true;
     },
   };
