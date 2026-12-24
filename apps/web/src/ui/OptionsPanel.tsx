@@ -8,10 +8,8 @@
 import { For, Show, createEffect, createMemo, createRoot, createSignal, onCleanup, onMount, type Accessor, type JSX } from "solid-js";
 import type { Command, ElementView, TextAttrsPatch } from "../core/api";
 import {
-  dragCopyOf, endArrowheadOf, fillStyleOf, opacityOf, roughnessOf, roundnessOf, startArrowheadOf, strokeKindOf, textAlignOf, variabilityOf,
-  elbowedOf, LINE_HEIGHT_NEUTRAL, type Arrowhead, type FillKind, type StrokeKind, type TextAlign,
+  endArrowheadOf, fillStyleOf, opacityOf, roughnessOf, roundnessOf, startArrowheadOf, strokeKindOf, textAlignOf, variabilityOf, elbowedOf, LINE_HEIGHT_NEUTRAL, type Arrowhead, type FillKind, type StrokeKind, type TextAlign,
 } from "../core/look";
-import { isBoxShape, isSegment } from "../core/shapes";
 import type { DeviceSettings } from "../device-settings";
 import type { Engine, EngineState } from "../engine/engine";
 import type { FadeDelay } from "../engine/fading-ink";
@@ -22,29 +20,25 @@ import { createIslandMotion, type IslandMotion } from "./island-motion";
 import { objectKey, type KeyLike } from "../engine/input/keys";
 import { ColorPicker } from "./ColorPicker";
 import { FrameNamePopover } from "./FrameNamePopover";
-import { noteColorOf, NOTE_COLORS, type NoteColorId } from "../core/shape-label";
+import { noteColorOf, type NoteColorId } from "../core/shape-label";
 import { LinkPopover } from "./LinkPopover";
-import { buttonShortcut } from "./shortcuts";
-import type { ArrangeHow } from "../core/arrange";
+import { mathsBodies } from "./MathsOptions";
+import { objectActionBodies } from "./ObjectActionOptions";
 import { Icon, IconButton, TipBubble, tipPointerHandlers } from "./IconButton";
 import { createTip } from "./tooltip";
 import { BUTTON_PX, EDGE, optionsWidth, pickerFloor, placeLinkAvoiding, placeOptions, topRowBottom, type Box, type Rect } from "./island-place";
-import { RadioChoices, type RadioOption } from "./RadioChoices";
+import { RadioChoices } from "./RadioChoices";
 import { TableSection, type TableOptionsHost, type TableSectionKey } from "./TableOptions";
-import { MAX_SIDES, MIN_SIDES, stepSides } from "../engine/tools/polygon";
 import type { TableCellState } from "../engine/table-geom";
-import { DEFAULT_MATHS, type MathsOpts, type NumberLineOpts } from "../engine/maths/kind";
-import { MAX_PARTS, MIN_PARTS } from "../engine/maths/fractions";
-import { MONEY_VALUES, moneyIndex } from "../engine/maths/money";
-import { SOLID_KINDS, SOLID_LABELS } from "../engine/maths/solids";
-import { SolidThumb } from "./SolidThumb";
 import { TemplateGallery } from "./GridPanel";
 import { DEFAULT_ZONE_TEMPLATE, isZone, ZONE_TEMPLATES, zoneTemplateOf, type ZoneElement } from "../grid-zone";
 import { DEFAULT_SCALE, type GridScale } from "../grid-edit";
-import { intervals, LINE_MAX, LINE_MIN, MAX_INTERVALS, minorAllowed, STEPS, stepLabel, valueText } from "../engine/maths/number-line";
 import {
-  DISTRIBUTE_MIN_UNITS, FONTS, admitsDragCopy, TEXT_SIZES, STROKES, WIDTH_OPTIONS, appliesTo, backgroundPicks, disabledIn, formValue, sectionOpen, sectionsFor, showsPanel, strokePicks, BLOCK_CHOICES, ELASTIC_PICKS, FRACTION_SHAPES, NUMBER_CHOICES, SQUARE_LABEL, TIMES_MODES, TRIANGLE_CHOICES, type OptionKey, type Pick,
+  FONTS, STROKES, WIDTH_OPTIONS, appliesTo, backgroundPicks, disabledIn, formValue, sectionOpen, sectionsFor, showsPanel, strokePicks, ELASTIC_PICKS, type OptionKey, type Pick,
 } from "./tool-options";
+import {
+  A4_CHOICES, LABEL, ROUGH, CORNERS, FILLS, ALIGNS, LINE_SPACINGS, PARAGRAPH_SPACINGS, HEADS, ARROW_TYPES, NOTE_CHOICES, INK_KEEP, INK_FADES, PRESSURE, FONT_OPTIONS, SIZE_OPTIONS, SUMMARY, keep,
+} from "./option-choices";
 
 export interface OptionsPanelProps {
   /** OJ7-R4 : reçoit de quoi replier le panneau pour la séance (rien d'écrit dans les réglages ; sans effet s'il l'est déjà) :
@@ -87,149 +81,12 @@ export interface OptionsPanelProps {
   onDone?(): void;
 }
 
-/** OI68 (D19) : les deux boutons du Cadre A4 ; la touche est Entrée (portrait) ou Maj+Entrée (paysage), écrite dans l'Aide. */
-const A4_CHOICES = [
-  { value: "portrait", icon: "rectangle-vertical", label: "Cadre A4 portrait" },
-  { value: "landscape", icon: "rectangle-horizontal", label: "Cadre A4 paysage" },
-] as const;
-
-const LABEL: Readonly<Record<OptionKey, string>> = {
-  frameA4: "Cadre A4",
-  timesTable: "Table",
-  numberLine: "Droite graduée",
-  fractions: "Fractions",
-  baseTen: "Bloc",
-  money: "Valeur",
-  polygonSides: "Nombre de côtés",
-  elastic: "Élastique",
-  strokeColor: "Trait",
-  background: "Arrière-plan",
-  fillStyle: "Remplissage",
-  strokeWidth: "Largeur du contour",
-  pressure: "Pression",
-  ink: "Encre",
-  straighten: "Formes",
-  noteColor: "Couleur de la note",
-  tableObjects: "Éléments",
-  tableAlign: "Alignement",
-  tableBorder: "Bordures",
-  tableRows: "Lignes",
-  tableAccept: "Tableau de tri",
-  strokeStyle: "Style du trait",
-  roughness: "Style de tracé",
-  roundness: "Angles",
-  font: "Police",
-  fontSize: "Taille",
-  textAlign: "Alignement du texte",
-  lineSpacing: "Espace entre les lignes",
-  paragraphSpacing: "Espace entre paragraphes",
-  arrowType: "Type de flèche",
-  arrowheads: "Pointes",
-  opacity: "Transparence",
-  image: "Image",
-  media: "Média",
-  model3d: "Modèle 3D",
-  solids: "Solides",
-  zoneGrid: "Quadrillage",
-  solid: "Solide",
-  layers: "Disposition",
-  align: "Aligner",
-  transform: "Transformer",
-  actions: "Actions",
-};
-const ROUGH: readonly RadioOption<"0" | "1" | "2">[] = [
-  { value: "0", label: "Net", icon: "sloppiness-0" },
-  { value: "1", label: "À main levée", icon: "sloppiness-1" },
-  { value: "2", label: "Très à main levée", icon: "sloppiness-2" },
-];
-const CORNERS: readonly RadioOption<"sharp" | "round">[] = [
-  { value: "sharp", label: "Droits", icon: "corner-sharp" },
-  { value: "round", label: "Angles arrondis", icon: "corner-round" },
-];
-const FILLS: readonly RadioOption<FillKind>[] = [
-  { value: "solid", label: "Plein", icon: "fill-solid" },
-  { value: "hachure", label: "Hachures", icon: "fill-hachure" },
-  { value: "cross-hatch", label: "Croisillons", icon: "fill-cross" },
-];
-const ALIGNS: readonly RadioOption<TextAlign>[] = [
-  { value: "left", label: "À gauche", icon: "align-left" },
-  { value: "center", label: "Centré", icon: "align-center" },
-  { value: "right", label: "À droite", icon: "align-right" },
-  { value: "justify", label: "Justifié", icon: "align-justify", tip: "Aligné à gauche et à droite" },
-];
-/** OG91 (D20, D21) : interligne (multiple de la taille) et espace entre paragraphes (posé après le paragraphe) ; une
- *  valeur hors liste (texte importé) n'enfonce aucune pastille. */
-const LINE_SPACINGS: readonly RadioOption<string>[] = [
-  { value: "1", label: "Serré" }, { value: "1.25", label: "Normal" }, { value: "1.75", label: "Aéré" }, { value: "2.5", label: "Double" },
-];
-const PARAGRAPH_SPACINGS: readonly RadioOption<string>[] = [
-  { value: "0", label: "Aucun" }, { value: "0.5", label: "Petit" }, { value: "1", label: "Moyen" }, { value: "1.5", label: "Grand" },
-];
-const HEADS: readonly RadioOption<Arrowhead>[] = [
-  { value: "none", label: "Aucune", icon: "head-none" },
-  { value: "arrow", label: "Flèche", icon: "head-arrow" },
-  { value: "triangle", label: "Triangle", icon: "head-triangle" },
-  { value: "triangle_outline", label: "Triangle creux", icon: "head-triangle-outline" },
-  { value: "bar", label: "Barre", icon: "head-bar" },
-  { value: "circle", label: "Rond", icon: "head-circle" },
-  { value: "circle_outline", label: "Rond creux", icon: "head-circle-outline" },
-  { value: "diamond", label: "Losange", icon: "head-diamond" },
-  { value: "diamond_outline", label: "Losange creux", icon: "head-diamond-outline" },
-];
-const ARROW_TYPES: readonly RadioOption<ArrowType>[] = [
-  { value: "sharp", label: "Droite", icon: "arrow-type-sharp" },
-  { value: "round", label: "Courbe", icon: "arrow-type-round" },
-  { value: "elbow", label: "Coudée", icon: "arrow-type-elbow" },
-];
-type InkKeep = "keep" | "fade";
-const NOTE_CHOICES: readonly RadioOption<NoteColorId>[] = NOTE_COLORS.map((c) => ({ value: c.id, label: c.label, dot: c.fill }));
-const INK_KEEP: readonly RadioOption<InkKeep>[] = [{ value: "keep", label: "Reste" }, { value: "fade", label: "S'efface seule" }];
-const INK_FADES: readonly RadioOption<FadeDelay>[] = [
-  { value: "3", label: "3 s" }, { value: "10", label: "10 s" }, { value: "30", label: "30 s" }, { value: "next", label: "Au trait suivant" },
-];
-const PRESSURE: readonly RadioOption<"constant" | "variable">[] = [
-  { value: "constant", label: "Constante", icon: "pressure-constant", tip: "Épaisseur constante" },
-  { value: "variable", label: "Variable", icon: "pressure-variable", tip: "Épaisseur selon la pression du stylet" },
-];
-interface ArrangeButton { readonly value: ArrangeHow; readonly label: string; readonly icon: string }
-const ALIGN_H: readonly ArrangeButton[] = [
-  { value: "align-left", label: "Aligner à gauche", icon: "align-start-vertical" },
-  { value: "align-center", label: "Centrer horizontalement", icon: "align-center-vertical" },
-  { value: "align-right", label: "Aligner à droite", icon: "align-end-vertical" },
-  { value: "distribute-h", label: "Répartir horizontalement", icon: "align-horizontal-space-around" },
-];
-const ALIGN_V: readonly ArrangeButton[] = [
-  { value: "align-top", label: "Aligner en haut", icon: "align-start-horizontal" },
-  { value: "align-middle", label: "Centrer verticalement", icon: "align-center-horizontal" },
-  { value: "align-bottom", label: "Aligner en bas", icon: "align-end-horizontal" },
-  { value: "distribute-v", label: "Répartir verticalement", icon: "align-vertical-space-around" },
-];
-const TRANSFORMS: readonly ArrangeButton[] = [
-  { value: "flip-h", label: "Retourner horizontalement", icon: "flip-horizontal" },
-  { value: "flip-v", label: "Retourner verticalement", icon: "flip-vertical" },
-  { value: "rotate-ccw", label: "Tourner de 90° à gauche", icon: "rotate-ccw-square" },
-  { value: "rotate-cw", label: "Tourner de 90° à droite", icon: "rotate-cw-square" },
-];
 interface ImageAction { readonly value: string; readonly label: string; readonly icon: string; readonly start: "crop" | "background" | null }
 const IMAGE_ACTIONS: readonly ImageAction[] = [
   { value: "panel-crop", label: "Rogner", icon: "crop", start: "crop" },
   { value: "panel-background", label: "Effacer le fond", icon: "eraser", start: "background" },
   { value: "panel-retouch", label: "Retouches…", icon: "sliders-horizontal", start: null },
 ];
-const FONT_OPTIONS: readonly RadioOption<string>[] = FONTS.map((f) => ({ value: f.value, label: f.label }));
-const SIZE_OPTIONS: readonly RadioOption<string>[] = TEXT_SIZES.map((n) => ({ value: String(n), label: String(n) }));
-const LAYERS = [
-  // Les fonctions d'ordre d'OG4 (une `Restack` chacune, groupes entiers) et ses icônes Premier plan / Arrière-plan.
-  { value: "front", label: "Premier plan", icon: "bring-to-front", act: (e: Engine) => e.bringToFront() },
-  { value: "forward", label: "Avancer", icon: "chevron-up", act: (e: Engine) => e.reorder("up") },
-  { value: "backward", label: "Reculer", icon: "chevron-down", act: (e: Engine) => e.reorder("down") },
-  { value: "back", label: "Arrière-plan", icon: "send-to-back", act: (e: Engine) => e.sendToBack() },
-] as const;
-/** Sections à segments : valeur (chaîne) et mot du résumé gris de l'en-tête. */
-const SUMMARY: Readonly<Partial<Record<OptionKey, readonly RadioOption<string>[]>>> = {
-  strokeWidth: WIDTH_OPTIONS, pressure: PRESSURE, strokeStyle: STROKES, roughness: ROUGH, roundness: CORNERS, fillStyle: FILLS,
-  font: FONT_OPTIONS, fontSize: SIZE_OPTIONS, textAlign: ALIGNS, lineSpacing: LINE_SPACINGS, paragraphSpacing: PARAGRAPH_SPACINGS,
-};
 
 /** T18 : taille de l'éditeur de lien (largeur bornée à la zone ; hauteur avec la ligne d'erreur). */
 const LINK_POP_W = 360;
@@ -238,25 +95,11 @@ const LINK_POP_H = 112;
 const FRAME_POP_W = 320;
 const FRAME_POP_H = 64;
 
-/** Une saisie de texte ouverte garde son focus : le bouton ne le prend jamais (comme FormatRow). */
-const keep = (e: Event): void => e.preventDefault();
-
 export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
   const targets = createMemo(() =>
     props.state().selection.map((id) => props.element(id)).filter((e): e is ElementView => e !== null));
   /** Saisie de texte ouverte (outil Texte ou Tableau) : la rangée Format gouverne police, taille et couleur. */
   const editing = (): boolean => props.state().textFormat != null;
-  /** OG12 T11 et lot 2a : une ligne ou flèche non coudée, ou une forme convertible (n° 34), seule : cible de « Modifier les points ». */
-  const lineTarget = (): boolean => {
-    const t = targets();
-    if (t.length !== 1 || t[0]!.kind !== "shape") return false;
-    const s = t[0]!.shape;
-    return (isSegment(s.shape) && !elbowedOf(t[0]!.look)) || isBoxShape(s.shape);
-  };
-  /** Bouton « Modifier les points » : cible seule, hors édition. */
-  const showEditPoints = createMemo(() => lineTarget() && !props.state().lineEditing);
-  /** Bouton « Retirer le point » : en édition, au moins un point choisi. */
-  const showRemovePoint = createMemo(() => props.state().lineEditing != null && (props.state().linePointsSelected ?? 0) > 0);
   const off = (k: OptionKey): boolean => k !== "elastic" && disabledIn(k, editing());
   const keys = createMemo((): readonly OptionKey[] =>
     props.hidden?.() !== true && showsPanel(props.state().tool, props.state().selection.length, props.annotating())
@@ -613,65 +456,12 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
     const v = value("opacity");
     return typeof v === "number" ? v : null;
   };
-  /** OG23 : « Glisser une copie », `aria-pressed` vrai, faux ou `mixed` ; mixte : un clic pose partout. Grisée sans cible admise. */
-  const dragCopyToggle = (): JSX.Element => {
-    const tip = createTip();
-    let button: HTMLButtonElement | undefined;
-    const eligible = (): readonly ElementView[] => targets().filter(admitsDragCopy);
-    const all = (): boolean => eligible().length > 0 && eligible().every((e) => dragCopyOf(e.look));
-    const some = (): boolean => eligible().some((e) => dragCopyOf(e.look));
-    return (
-      <>
-        <button
-          ref={button}
-          type="button"
-          class="rb-opt-toggle"
-          data-option-value="drag-copy"
-          data-mixed={some() && !all() ? "" : undefined}
-          aria-pressed={all() ? "true" : some() ? "mixed" : "false"}
-          aria-label="Glisser une copie"
-          disabled={eligible().length === 0}
-          {...tipPointerHandlers(tip)}
-          onPointerDown={(e) => { keep(e); tip.down(e.pointerType); }}
-          onMouseDown={keep}
-          onClick={() => void props.engine().setDragCopy(!all())}
-        >
-          <Icon name="copy" />
-          <span class="rb-opt-wide-label">Glisser une copie</span>
-        </button>
-        <TipBubble tip={tip} label="Glisser une copie : le glissement laisse l'original et déplace une copie" anchor={() => button!} />
-      </>
-    );
-  };
-  /** Une rangée de boutons `Engine.arrange` : cible 44 px (`rb-opt-btn`), raccourci dans l'infobulle et `aria-keyshortcuts` ; Répartir demande 3 unités. */
-  const arrangeRow = (row: readonly ArrangeButton[]): JSX.Element => (
-    <For each={row.filter((b) => !b.value.startsWith("distribute") || (props.state().selectionUnits ?? 0) >= DISTRIBUTE_MIN_UNITS)}>
-      {(b) => (
-        <IconButton keepFocus icon={b.icon} label={b.label} shortcut={buttonShortcut(b.value)} attrs={{ "data-option-value": b.value, class: "rb-opt-btn" }} onPress={() => void props.engine().arrange(b.value)} />
-      )}
-    </For>
-  );
   const tableHost: TableOptionsHost = { act: (a) => props.engine().tableAction(a), look: (l) => props.engine().tableLook(l) };
   const tableCell = (): TableCellState | null => props.state().tableCell ?? null;
   const tableBody = (k: TableSectionKey) => () => <TableSection section={k} cell={tableCell} host={tableHost} picks={strokeChoices} />;
-  /** OH48 (#6, #7) : réglages des outils de maths, écrits par le moteur (`setMaths` borne chaque sorte). */
-  const maths = (): MathsOpts => props.state().maths ?? DEFAULT_MATHS;
-  const setMaths = (o: MathsOpts): void => props.engine().setMaths(o);
-  /** OH48 (#7, #37) : − valeur + de 48 px (classes du Polygone) ; `name` : sélecteur d'essai. */
-  const stepper = (name: string, label: string, text: () => string, canDown: () => boolean, canUp: () => boolean, step: (d: -1 | 1) => void): JSX.Element => (
-    <div class="rb-polygon-row" role="group" aria-label={label}>
-      <button type="button" class="rb-polygon-step" data-maths-step={`${name}:-1`} aria-label={`${label} : moins`} disabled={!canDown()} onPointerDown={keep} onMouseDown={keep} onClick={() => step(-1)}><Icon name="minus" /></button>
-      <span class="rb-polygon-count" data-maths-value={name} aria-live="polite">{text()}</span>
-      <button type="button" class="rb-polygon-step" data-maths-step={`${name}:1`} aria-label={`${label} : plus`} disabled={!canUp()} onPointerDown={keep} onMouseDown={keep} onClick={() => step(1)}><Icon name="plus" /></button>
-    </div>
-  );
-  const polygon = () => props.state().polygon ?? { sides: MIN_SIDES, triangle: "equilateral" as const };
-  const stepBtn = (d: -1 | 1): JSX.Element => (
-    <button type="button" class="rb-polygon-step" data-polygon-step={String(d)} aria-label={d < 0 ? "Moins de côtés" : "Plus de côtés"}
-      disabled={polygon().sides + d < MIN_SIDES || polygon().sides + d > MAX_SIDES} onPointerDown={keep} onMouseDown={keep}
-      onClick={() => props.engine().setPolygon(stepSides(polygon(), d))}>{d < 0 ? "−" : "+"}</button>
-  );
   const bodies: Readonly<Record<OptionKey, () => JSX.Element>> = {
+    ...mathsBodies(props),
+    ...objectActionBodies(props, targets),
     frameA4: () => (
       <div class="rb-frame-a4">
         <For each={A4_CHOICES}>
@@ -679,75 +469,6 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
             <IconButton keepFocus icon={c.icon} label={c.label} attrs={{ "data-frame-a4": c.value, class: "rb-opt-btn" }} onPress={() => void props.engine().placeA4(c.value)} />
           )}
         </For>
-      </div>
-    ),
-    timesTable: () => (
-      <div class="rb-polygon">
-        <RadioChoices keepFocus name="timesTableMode" label={LABEL.timesTable} look="segment" options={TIMES_MODES} valueAttr="data-option-value"
-          value={maths().timesTable.n === 0 ? "all" : "one"} choose={(v) => setMaths({ ...maths(), timesTable: { n: v === "all" ? 0 : Math.max(1, maths().timesTable.n) } })} />
-        <Show when={maths().timesTable.n > 0}>
-          {stepper("timesTable.n", "Table de", () => String(maths().timesTable.n), () => maths().timesTable.n > 1, () => maths().timesTable.n < 10, (d) => setMaths({ ...maths(), timesTable: { n: maths().timesTable.n + d } }))}
-        </Show>
-      </div>
-    ),
-    numberLine: () => {
-      const l = (): NumberLineOpts => maths().numberLine;
-      const put = (p: Partial<NumberLineOpts>): void => setMaths({ ...maths(), numberLine: { ...l(), ...p } });
-      const at = (): number => STEPS.indexOf(l().step);
-      return (
-        <div class="rb-polygon">
-          <span class="rb-polygon-shape">Début</span>
-          {stepper("numberLine.start", "Début", () => valueText(l().start, null), () => l().start - l().step >= LINE_MIN, () => l().start + l().step < LINE_MAX, (d) => put({ start: l().start + d * l().step }))}
-          <span class="rb-polygon-shape">Fin</span>
-          {stepper("numberLine.end", "Fin", () => valueText(l().end, null), () => intervals(l()) > 1, () => intervals(l()) < MAX_INTERVALS && l().end + l().step <= LINE_MAX, (d) => put({ end: l().end + d * l().step }))}
-          <span class="rb-polygon-shape">Pas</span>
-          {stepper("numberLine.step", "Pas", () => stepLabel(l().step), () => at() > 0, () => at() < STEPS.length - 1, (d) => put({ step: STEPS[at() + d]! }))}
-          <button type="button" class="rb-polygon-choice" data-option-value="minor" aria-pressed={l().minor && minorAllowed(l())} disabled={!minorAllowed(l())}
-            onPointerDown={keep} onMouseDown={keep} onClick={() => put({ minor: !l().minor })}>Petites graduations</button>
-          <RadioChoices keepFocus name="numberLineNumbers" label="Nombres" look="segment" options={NUMBER_CHOICES} valueAttr="data-option-value"
-            value={l().numbers ? "shown" : "hidden"} choose={(v) => put({ numbers: v === "shown" })} />
-        </div>
-      );
-    },
-    fractions: () => {
-      const f = () => maths().fractions;
-      return (
-        <div class="rb-polygon">
-          {stepper("fractions.parts", "Nombre de parts", () => String(f().parts), () => f().parts > MIN_PARTS, () => f().parts < MAX_PARTS, (d) => setMaths({ ...maths(), fractions: { ...f(), parts: f().parts + d } }))}
-          <RadioChoices keepFocus name="fractionShape" label="Forme" look="segment" options={FRACTION_SHAPES} valueAttr="data-option-value"
-            value={f().shape} choose={(v) => setMaths({ ...maths(), fractions: { ...f(), shape: v } })} />
-          <button type="button" class="rb-polygon-choice" data-option-value="write" aria-pressed={f().write}
-            onPointerDown={keep} onMouseDown={keep} onClick={() => setMaths({ ...maths(), fractions: { ...f(), write: !f().write } })}>Écrire la fraction</button>
-        </div>
-      );
-    },
-    baseTen: () => (
-      <RadioChoices keepFocus name="baseTenBlock" label={LABEL.baseTen} look="segment" options={BLOCK_CHOICES} valueAttr="data-option-value"
-        value={maths().baseTen.block} choose={(v) => setMaths({ ...maths(), baseTen: { block: v } })} />
-    ),
-    money: () => {
-      const i = (): number => moneyIndex(maths().money.cents);
-      return stepper("money.cents", "Valeur", () => MONEY_VALUES[i()]!.label, () => i() > 0, () => i() < MONEY_VALUES.length - 1,
-        (d) => setMaths({ ...maths(), money: { cents: MONEY_VALUES[i() + d]!.cents } }));
-    },
-    polygonSides: () => (
-      <div class="rb-polygon">
-        <div class="rb-polygon-row">
-          {stepBtn(-1)}
-          <span class="rb-polygon-count" data-polygon-sides aria-live="polite">{polygon().sides}</span>
-          {stepBtn(1)}
-        </div>
-        <Show when={polygon().sides === 3}>
-          <div class="rb-polygon-choices">
-            <For each={TRIANGLE_CHOICES}>
-              {(c) => (
-                <button type="button" class="rb-polygon-choice" data-option-value={c.value} aria-pressed={polygon().triangle === c.value}
-                  onPointerDown={keep} onMouseDown={keep} onClick={() => props.engine().setPolygon({ ...polygon(), triangle: c.value })}>{c.label}</button>
-              )}
-            </For>
-          </div>
-        </Show>
-        <Show when={polygon().sides === 4}><span class="rb-polygon-shape" data-polygon-shape="square">{SQUARE_LABEL}</span></Show>
       </div>
     ),
     elastic: () => <div class="rb-pick-row"><For each={ELASTIC_PICKS}>{(p) => swatch("elastic", p, () => props.engine().setElastic(p.color))}</For></div>,
@@ -793,15 +514,6 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
           attrs={{ "data-option-value": "arrow-binding", class: "rb-opt-btn", role: "switch", "aria-checked": String(cur().arrowBinding) }}
           onPress={() => write({ arrowBinding: !cur().arrowBinding })} />
       </>
-    ),
-    layers: () => (
-      <div class="rb-pick-row">
-        <For each={LAYERS}>
-          {(l) => (
-            <IconButton keepFocus icon={l.icon} label={l.label} attrs={{ "data-option-value": l.value, class: "rb-opt-btn" }} onPress={() => void l.act(props.engine())} />
-          )}
-        </For>
-      </div>
     ),
     strokeWidth: () => (
       <RadioChoices keepFocus name="strokeWidth" label={LABEL.strokeWidth} look="segment" options={WIDTH_OPTIONS} valueAttr="data-option-value"
@@ -859,12 +571,6 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
       <RadioChoices keepFocus name="pressure" label={LABEL.pressure} look="segment" options={PRESSURE} valueAttr="data-option-value"
         value={(value("pressure") as "constant" | "variable" | null) ?? null} choose={(v) => write({ variability: v })} />
     ),
-    align: () => (
-      <>
-        <For each={[ALIGN_H, ALIGN_V]}>{(row) => <div class="rb-pick-row">{arrangeRow(row)}</div>}</For>
-      </>
-    ),
-    transform: () => <div class="rb-pick-row">{arrangeRow(TRANSFORMS)}</div>,
     image: () => (
       <div class="rb-opt-stack">
         <For each={IMAGE_ACTIONS}>
@@ -880,20 +586,6 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
     media: () => props.media?.() ?? null,
     model3d: () => props.model3d?.() ?? null,
     solid: () => props.solid?.() ?? null,
-    // OH49 (#4) : sept vignettes au trait ; un appui choisit la sorte, sans rien poser.
-    solids: () => (
-      <div class="rb-solid-thumbs" role="group" aria-label={LABEL.solids}>
-        <For each={SOLID_KINDS}>
-          {(k) => (
-            <button type="button" class="rb-solid-thumb" data-solid-kind={k} aria-label={SOLID_LABELS[k]} title={SOLID_LABELS[k]}
-              aria-pressed={(props.state().solidKind ?? "cube") === k} onPointerDown={keep} onMouseDown={keep} onClick={() => props.engine().setSolidKind(k)}>
-              <SolidThumb kind={k} />
-              <span class="rb-solid-thumb-label">{SOLID_LABELS[k]}</span>
-            </button>
-          )}
-        </For>
-      </div>
-    ),
     // OK25 (D12, D13) : modèles du Créateur ; outil : modèle de la prochaine zone ; zone choisie seule : son quadrillage.
     zoneGrid: () => {
       const zone = (): ZoneElement | null => {
@@ -919,30 +611,6 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
         </div>
       );
     },
-    actions: () => (
-      <>
-      <Show when={showEditPoints() || showRemovePoint()}>
-        {/* OG23 rangera cette section dans son accordéon par cet attribut */}
-        <div class="rb-pick-row" data-section="points">
-          <Show when={showEditPoints()}>
-          <IconButton keepFocus icon="edit-points" label="Modifier les points (Ctrl+Entrée)" attrs={{ "data-option-value": "line-edit", class: "rb-opt-btn" }} onPress={() => void props.engine().editLinePoints()} />
-          </Show>
-          <Show when={showRemovePoint()}>
-          <IconButton keepFocus icon="point-remove" label="Retirer le point (Suppr)" attrs={{ "data-option-value": "point-remove", class: "rb-opt-btn" }} onPress={() => void props.engine().removeLinePoints()} />
-          </Show>
-        </div>
-      </Show>
-      <div class="rb-pick-row">
-        {dragCopyToggle()}
-        <Show when={props.state().selection.length === 1}>
-          <IconButton keepFocus icon={null} label="Ajouter un lien (Ctrl+K)" attrs={{ "data-option-value": "link", class: "rb-opt-btn rb-opt-wide" }} onPress={() => void props.engine().editLink()}>
-            <Icon name="link" />
-            <span class="rb-opt-wide-label" aria-hidden="true">Ajouter un lien</span>
-          </IconButton>
-        </Show>
-      </div>
-      </>
-    ),
   };
   /** Police et taille : un FormatText sur tout le contenu de chaque texte choisi (hors saisie). */
   const formatAll = (attrs: TextAttrsPatch): void => {

@@ -9,19 +9,18 @@
  * insertions et suppressions agissent sur la plage, sinon sur la zone de la cellule active. Cellule active et plage
  * tenues par ids, retirées par `prune` quand elles disparaissent (I1).
  */
-import type { CellIds, CellInset, CellLook, Command, Matrix, TableAxis, TableData, TextSpan } from "../../core/api";
+import type { CellIds, CellInset, CellLook, Command, TableAxis, TableData, TextSpan } from "../../core/api";
 import { TABLE_MAX_LINES } from "../../core/api";
 import { sameSpans } from "../../core/rich-text";
 import type { FormatAction, FormatState } from "../rich-edit";
-import { applyMatrix, composeMatrix, invertMatrix, translateMatrix } from "../../core/shapes";
+import { applyMatrix, composeMatrix, translateMatrix } from "../../core/shapes";
 import type { CellMenu, CellMenuItem } from "../../ui/cell-menu";
 import { inControl, inEditable, type KeyLike } from "../input/keys";
-import { screenToWorld, worldToScreen } from "../camera";
+import { screenToWorld } from "../camera";
 import { EMPTY_OVERLAY, type OverlayGrip } from "../render/overlay";
 import {
   anchorOf,
   cellContent,
-  cellGrips,
   cellHeight,
   cellInnerBox,
   cellInset,
@@ -29,44 +28,33 @@ import {
   cellOf,
   cellRect,
   cellTextFrame,
-  EDGE_SLOP_PX,
   DOUBLE_TAP_MS,
   DOUBLE_TAP_PX,
   TABLE_LINE_WIDTH,
   expandRange,
-  FIT_MAX_WIDTH,
   destOf,
-  GRIP_PX,
   keepsMerges,
   lineAt,
-  moveGrips,
   movedOrder,
   REORDER_REFUSED,
-  type MoveGrip,
   linkedBoxes,
   linkedIn,
   mergeAt,
-  naturalWidth,
   rangeCells,
   rangeRect,
   rangeSize,
-  requiredSizes,
   headerSpans,
   shownSpans,
   SIZE_STEP,
   step,
   type NavMove,
-  scaleOf,
   tableAt,
-  tableEdgeAt,
   TABLE_COL_WIDTH,
   TABLE_ROW_HEIGHT,
   TABLE_SHADE_COLOR,
   type Cell,
   type CellRef,
   type EdgeHit,
-  type Grip,
-  type LinkedBox,
   type Range,
   SORT_REFUSED,
   sortedRows,
@@ -74,6 +62,8 @@ import {
 import { layoutRich, richBoxHeight, type Measure } from "../text-layout";
 import type { CellDrop } from "./cell-drop";
 import { createCommitGate } from "./commit-gate";
+import { createTableGrips, type Located } from "./table-grips";
+import { createTableSizes } from "./table-sizes";
 import { transformBounds } from "./handles";
 import type { TextEditorHost, TextStyle } from "./text";
 import { NO_LIVE, type LivePart, type TableTool, type ToolContext } from "./tool";
@@ -88,17 +78,6 @@ export interface TablePicker {
 /** Fond de la zone de saisie d'une cellule sans remplissage, quand la page n'a pas de fond lisible (HC10-10). */
 export const CELL_EDITOR_BACKGROUND = "#ffffff";
 
-/** Écart sous lequel deux tailles sont égales (Uniformiser, T14) : la moyenne de n tailles égales diffère d'un arrondi. */
-const SIZE_EPSILON = 1e-6;
-const sameSize = (a: number, b: number): boolean => Math.abs(a - b) <= SIZE_EPSILON;
-
-/** Cellule retrouvée dans le document : son tableau, sa matrice, les rangs de son ancre. */
-interface Located {
-  readonly ref: CellRef;
-  readonly transform: Matrix;
-  readonly table: TableData;
-  readonly cell: Cell;
-}
 /** Saisie ouverte : la cellule (par ids), son texte à l'ouverture, la largeur (de la zone) et la taille pour la mesure. */
 interface Opened {
   readonly ref: CellRef;
@@ -146,8 +125,6 @@ interface Resize {
 /** Appui long (G8) : durée et mouvement toléré en px écran ; OG71 (D13, D33) : repris par le Tracé et « Modifier les points ». */
 export const HOLD_MS = 500;
 export const HOLD_SLOP = 8;
-/** Bord de case sous lequel la poignée n'est ni dessinée ni prise (px écran). */
-const GRIP_MIN_PX = 24;
 
 export const SHADE_REFUSED = "Retirez d'abord ce qui est dans la case.";
 
@@ -214,96 +191,9 @@ export function createTableTool(ctx: ToolContext, editor: TextEditorHost, picker
   /** Zone de la cellule active (une cellule simple : elle-même). */
   const zoneOf = (at: Located): Range => mergeAt(at.table, at.cell) ?? { r0: at.cell.row, c0: at.cell.col, r1: at.cell.row, c1: at.cell.col };
 
-  /** Coordonnée locale (axe de la bordure) du point écran (sx, sy) dans le tableau de matrice `m`. */
-  const localAlong = (m: Matrix, axis: "col" | "row", sx: number, sy: number): number | null => {
-    const inv = invertMatrix(m);
-    if (inv === null) return null;
-    const [x, y] = screenToWorld(ctx.camera(), sx, sy);
-    const [lx, ly] = applyMatrix(inv, x, y);
-    return axis === "col" ? lx : ly;
-  };
+  const { minSize, rowsNeeding, resizeTo, uniform, fitContent } = createTableSizes(ctx, measure);
+  const { localAlong, gripsOf, grabAt, moveGripsOf, moveAt } = createTableGrips(ctx, () => locate(active), (at) => rangeOf(at) ?? zoneOf(at));
 
-  /** Taille la plus petite de la ligne ou colonne (D13, D34) : taille exigée par le texte et les objets logés. */
-  const minSize = (id: string, transform: Matrix, t: TableData, edge: EdgeHit): number => {
-    const need = requiredSizes(t, linkedBoxes(ctx.doc, ctx.page(), { id, transform }, measure), t.cols.map((c) => c.width), measure);
-    return (edge.axis === "col" ? need.cols : need.rows)[edge.index] ?? 0;
-  };
-
-  /** Lignes que le texte et les objets logés exigent plus hautes aux largeurs `widths` (glisser `resizeTo`, ajuster
-   *  `fitContent`) ; `exact` : cette ligne prend sa hauteur exigée, plus basse comprise (D14). */
-  const rowsNeeding = (t: TableData, linked: readonly LinkedBox[], widths: readonly number[], exact: number | null = null): (readonly [string, number])[] => {
-    const need = requiredSizes(t, linked, widths, measure).rows;
-    return t.rows.flatMap((r, i): (readonly [string, number])[] => {
-      const h = need[i] ?? r.height;
-      return (i === exact ? h !== r.height : h > r.height) ? [[r.id, h]] : [];
-    });
-  };
-
-  /** Écrit la taille (D13) en une SetTableLineSizes ; colonne : les lignes qui exigent plus regrandissent dans la même
-   *  commande. Même taille : aucune commande. */
-  const resizeTo = (id: string, transform: Matrix, t: TableData, edge: EdgeHit, size: number): void => {
-    const v = Math.max(size, minSize(id, transform, t, edge));
-    if (edge.axis === "row") {
-      const row = t.rows[edge.index];
-      if (row === undefined || row.height === v) return;
-      ctx.run({ type: "SetTableLineSizes", id, cols: [], rows: [[row.id, v]] });
-      return;
-    }
-    const col = t.cols[edge.index];
-    if (col === undefined || col.width === v) return;
-    const widths = t.cols.map((c, i) => (i === edge.index ? v : c.width));
-    const rows = rowsNeeding(t, linkedBoxes(ctx.doc, ctx.page(), { id, transform }, measure), widths);
-    ctx.run({ type: "SetTableLineSizes", id, cols: [[col.id, v]], rows });
-  };
-
-  /** Poignées de la case active, sauf celles d'un bord plus court que `GRIP_MIN_PX` à l'écran (tableau dense : la cible
-   *  de 44 px recouvrirait les cases voisines ; la bordure reste prise à ± 6 px). */
-  const gripsOf = (at: Located): Grip[] => {
-    const r = cellRect(at.table, at.cell);
-    const zoom = ctx.camera().zoom * scaleOf(at.transform);
-    return cellGrips(at.table, at.cell).filter((g) => (g.kind === "col" ? r.y1 - r.y0 : r.x1 - r.x0) * zoom >= GRIP_MIN_PX);
-  };
-
-  /** Bordure sous le point écran : poignée de la case active (44 px, au doigt), sinon un bord à ± 6 px (D13). */
-  const grabAt = (sx: number, sy: number, x: number, y: number): { id: string; transform: Matrix; table: TableData; edge: EdgeHit; grip: boolean } | null => {
-    const at = locate(active);
-    if (at !== null) {
-      for (const g of gripsOf(at)) {
-        const [wx, wy] = applyMatrix(at.transform, g.x, g.y);
-        const [gx, gy] = worldToScreen(ctx.camera(), wx, wy);
-        // La cible de 44 px ne dépasse pas le quart de la case de chaque côté du bord : au petit zoom ou dans un tableau
-        // dense elle ne recouvre ni le centre de la case ni celui de sa voisine (appui long, saisie).
-        const size = (i: number): number => (g.kind === "col" ? at.table.cols[i]?.width : at.table.rows[i]?.height) ?? Infinity;
-        // Tailles locales : l'échelle du tableau (transform) compte autant que le zoom pour les passer en px écran.
-        const room = 0.25 * Math.min(size(g.index), size(g.index + 1)) * ctx.camera().zoom * scaleOf(at.transform);
-        const inward = Math.min(GRIP_PX / 2, room);
-        const dx = g.kind === "col" ? gx - sx : Math.abs(gx - sx);
-        const dy = g.kind === "row" ? gy - sy : Math.abs(gy - sy);
-        const okX = g.kind === "col" ? dx >= -inward && dx <= inward : dx <= GRIP_PX / 2;
-        const okY = g.kind === "row" ? dy >= -inward && dy <= inward : dy <= GRIP_PX / 2;
-        if (okX && okY) {
-          return { id: at.ref.id, transform: at.transform, table: at.table, edge: { axis: g.kind, index: g.index }, grip: true };
-        }
-      }
-    }
-    const e = tableEdgeAt(ctx.doc, ctx.page(), x, y, EDGE_SLOP_PX, ctx.camera().zoom);
-    return e === null ? null : { ...e, grip: false };
-  };
-
-  /** Écart local de la poignée de déplacement : son centre à GRIP_PX / 2 px écran du bord du tableau. */
-  const moveOff = (m: Matrix): number => GRIP_PX / 2 / (ctx.camera().zoom * scaleOf(m));
-  const moveGripsOf = (at: Located): MoveGrip[] => moveGrips(at.table, rangeOf(at) ?? zoneOf(at), moveOff(at.transform));
-  /** Poignée de déplacement sous le point écran (44 px). */
-  const moveAt = (sx: number, sy: number): { at: Located; axis: TableAxis } | null => {
-    const at = locate(active);
-    if (at === null) return null;
-    for (const g of moveGripsOf(at)) {
-      const [wx, wy] = applyMatrix(at.transform, g.x, g.y);
-      const [gx, gy] = worldToScreen(ctx.camera(), wx, wy);
-      if (Math.abs(gx - sx) <= GRIP_PX / 2 && Math.abs(gy - sy) <= GRIP_PX / 2) return { at, axis: g.kind === "row-move" ? "row" : "col" };
-    }
-    return null;
-  };
   /** Bloc `a..b` le long de `axis` remis au rang `to` : une ReorderTableLines ; zone coupée : message, rien. */
   const reorderTo = (at: Located, axis: TableAxis, a: number, b: number, to: number): void => {
     const ids = (axis === "row" ? at.table.rows : at.table.cols).map((l) => l.id);
@@ -460,19 +350,6 @@ export function createTableTool(ctx: ToolContext, editor: TextEditorHost, picker
     if (ctx.run(cmd) === null) active = ref;
   };
 
-  /** Uniformiser (T11, D34) : colonnes à la largeur moyenne, lignes à la hauteur moyenne, jamais sous la taille exigée
-   *  (texte et objets logés, `requiredSizes`). Déjà uniforme à un arrondi près : aucune étape (T14). */
-  const uniform = (id: string, transform: Matrix, t: TableData): void => {
-    const linked = linkedBoxes(ctx.doc, ctx.page(), { id, transform }, measure);
-    const mean = t.cols.reduce((s, c) => s + c.width, 0) / t.cols.length;
-    const w = Math.max(mean, ...requiredSizes(t, linked, t.cols.map(() => mean), measure).cols);
-    const need = Math.max(...requiredSizes(t, linked, t.cols.map(() => w), measure).rows);
-    const meanH = t.rows.reduce((s, r) => s + r.height, 0) / t.rows.length;
-    const h = Math.max(meanH, need);
-    if (t.cols.every((c) => sameSize(c.width, w)) && t.rows.every((r) => sameSize(r.height, h))) return;
-    ctx.run({ type: "SetTableSizes", id, colWidth: w, rowHeight: h });
-  };
-
   /** Fusionner (F3, PC19) : la plage (au moins deux cellules) ; l'ancre devient active, la plage est retirée. */
   const merge = (at: Located, r: Range | null): void => {
     if (r === null || rangeSize(r) < 2) return;
@@ -556,28 +433,6 @@ export function createTableTool(ctx: ToolContext, editor: TextEditorHost, picker
     menu.open(p.sx, p.sy, items);
   };
 
-  /** Ajuster au contenu (D14, DS7) : colonne = largeur naturelle bornée à FIT_MAX_WIDTH, jamais sous les objets logés
-   *  (cadrage § 9), lignes qui exigent plus regrandies ; ligne = hauteur exigée. Une SetTableLineSizes ; rien ne change : aucune. */
-  const fitContent = (id: string, col: number | null, row: number | null): void => {
-    const el = ctx.doc.element(id);
-    if (el?.kind !== "table") return;
-    const t = el.table;
-    const linked = linkedBoxes(ctx.doc, ctx.page(), { id, transform: el.transform }, measure);
-    const widths = t.cols.map((c) => c.width);
-    const cols: (readonly [string, number])[] = [];
-    if (col !== null) {
-      const k = t.cols[col];
-      const objs = requiredSizes(t, linked, widths, measure).cols[col] ?? 0;
-      // Cadrage § 9 : bornée à FIT_MAX_WIDTH, jamais sous les objets logés (comme au glisser, `minSize`).
-      const w = Math.max(objs, Math.min(FIT_MAX_WIDTH, naturalWidth(t, col, measure)));
-      if (k !== undefined && k.width !== w) {
-        cols.push([k.id, w]);
-        widths[col] = w;
-      }
-    }
-    const rows = rowsNeeding(t, linked, widths, row);
-    if (cols.length > 0 || rows.length > 0) ctx.run({ type: "SetTableLineSizes", id, cols, rows });
-  };
 
   const api: TableTool = {
     begin(pointerId, samples) {

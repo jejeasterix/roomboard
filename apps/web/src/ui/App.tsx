@@ -4,13 +4,10 @@
  * scène avec l'îlot des onglets et `#etat` (L2-5, L2-14) ; la scène (`main.rb-stages`) n'occupe que sa case. Panneaux
  * passagers (réglages, grille, image, bibliothèque, profils) au-dessus des îlots.
  */
-import { createComputed, createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show, untrack, type Accessor, type JSX } from "solid-js";
+import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show, type Accessor, type JSX } from "solid-js";
 import { render } from "solid-js/web";
-import { specOf, type BoardSession } from "../app/board-session";
-import { PDF_PAGE_KIND, type Change, type Command, type GridView, type ImageData, type PageLayout } from "../core/api";
-import { stampOf } from "../app/my-backgrounds";
+import type { BoardSession } from "../app/board-session";
 import type { TouchLog } from "../engine/input/contact-log";
-import { appShortcut, calculatorKey, eraserModeKey, coverKey, gridKey, inModal, instrumentKey, photoKey, recordKey, textKey } from "../engine/input/keys";
 import { CalculatorLayer } from "./CalculatorLayer";
 import { placeCalculation } from "../calculator/place";
 import type { Calculator } from "../core/calculator";
@@ -31,8 +28,6 @@ import { AngleLayer } from "./AngleLayer";
 import { InstrumentLayer } from "./InstrumentLayer";
 import { createPresenter } from "../app/present";
 import { cascadeRect, createTimeWindows, TIME_WINDOWS_MAX, type TimeWin } from "../app/time-windows";
-import { openAr } from "../platform/ar-view";
-import { solidUsdz } from "../engine/maths/usdz";
 import { webChime, type ChimePort } from "../platform/chime";
 import type { TimeTab } from "../time/time-tab";
 import { TimeWindow, TIME_LABEL, TIME_WINDOW_MIN, TIME_WINDOW_SIZE } from "./TimeWindow";
@@ -42,9 +37,9 @@ import type { FadeDelay } from "../engine/fading-ink";
 import { webFullscreen, type FullscreenPort } from "../platform/fullscreen";
 import { ClassToolsSheet } from "./ClassToolsSheet";
 import { PresentLayer } from "./PresentLayer";
-import { draftOf, GRID_KIND_LABELS, geoplanGrid, gridScaleOf, toGrid, withKind } from "../grid-edit";
+import { geoplanGrid, gridScaleOf } from "../grid-edit";
 import { DEFAULT_ELASTIC } from "../engine/elastic";
-import { BackgroundsWindow, GRID_SAVED_MESSAGE, type BackgroundsUi } from "./BackgroundsWindow";
+import { BackgroundsWindow, type BackgroundsUi } from "./BackgroundsWindow";
 import { createDeviceSettings, NO_ISLAND, type DeviceSettings } from "../device-settings";
 import type { PdfChoice } from "../app/pdf-choice";
 import { createProfileActions } from "../app/profile-actions";
@@ -64,29 +59,18 @@ import type { ActiveProfile } from "./active-profile";
 import { IslandLayer } from "./Island";
 import { ObjectBar } from "./ObjectBar";
 import { LectureTexte } from "./LectureTexte";
-import { basculeCaches, cachesDeLecture } from "../reconnaissance/cache";
-import { createReconnaissance, type SourceLue } from "../app/reconnaitre-texte";
-import { lancerLecture, type DepsPageLue } from "../app/page-lue";
-import { chargerImageLue } from "../app/image-lue";
-import { decodeImage, kindOfMime } from "../platform/image-import";
 import { MathSymbolsRow } from "./MathSymbolsRow";
 import { OptionsPanel } from "./OptionsPanel";
 import { POPOVER_OBSTACLES, visibleRects, type Box, type Rect } from "./island-place";
 import { layoutFor } from "./layout";
-import { MediaBar, type MediaControls } from "./MediaBar";
+import { MediaBar } from "./MediaBar";
 import { MenuBar } from "./MenuBar";
-import { Model3dBar, type Model3dControls } from "./Model3dBar";
-import { createUnfoldTarget } from "./unfold-target";
-import { SolidBar, type SolidControls } from "./SolidBar";
-import { NO_WEBGL_MESSAGE } from "../platform/model3d-import";
-import { MODEL3D_FAILED_MESSAGE } from "../platform/model-sessions";
-import { createLayerRows, dropTarget } from "../app/layer-list";
-import { SideBar, type LayersPort, type PagesPort } from "./SideBar";
-import { createPageThumbs, type PageThumbs } from "./page-thumbs";
+import { Model3dBar } from "./Model3dBar";
+import { SolidBar } from "./SolidBar";
+import { SideBar } from "./SideBar";
 import { PdfImportDialog } from "./PdfImportDialog";
 import { ProfileEditor } from "./ProfileEditor";
 import { ProfileMenu } from "./ProfileMenu";
-import { GridPanel } from "./GridPanel";
 import { HelpPanel } from "./HelpPanel";
 import { WebPageSheet } from "./WebPageSheet";
 import { CodeBlockEditor } from "./CodeBlockEditor";
@@ -98,16 +82,13 @@ import { CATALOG, modelOf } from "../activities/catalog";
 import type { ModelCode } from "../activities/model-code";
 import { decodeActivity, type Activity } from "../activities/activity-file";
 import { anchorOf } from "../platform/image-import";
-import { isActivityOrWebAssetName } from "../activities/asset-names";
 import { blocHostUrlFor } from "../app/web-frames";
 import { type CodeBlock } from "../web/web-file";
 import { FOCUS_TOOLS, focusStage, watchStageFocus } from "./stage-focus";
-import { isHelpKey } from "./shortcuts";
-import { ImagePanel, type FondPanel } from "./ImagePanel";
 import { LibraryPanel, type SharedFolder } from "./LibraryPanel";
 import type { ResourceLibrary } from "../app/library";
 import type { TypedFiles } from "../platform/typed-files";
-import { PALM_ERASER_LABELS, SettingsPanel } from "./SettingsPanel";
+import { SettingsPanel } from "./SettingsPanel";
 import { TabsBar, type TabView } from "./TabsBar";
 import type { ToolbarView } from "./item-state";
 import { Toolbar } from "./Toolbar";
@@ -118,7 +99,13 @@ import { DiceWindow } from "./DiceWindow";
 import { DrawWindow } from "./DrawWindow";
 import { Toasts } from "./Toasts";
 import { installTouchTap } from "./touch-tap";
-import { clearToast, showNotice, showToast } from "./toast";
+import { clearToast, showToast } from "./toast";
+import { createPageCaches, createSidePorts } from "./side-ports";
+import { watchHelpFocus } from "./help-focus";
+import { createBarControls } from "./bar-controls";
+import { createGridPanels, createImagePanelHost } from "./panel-hosts";
+import { createReadingHost } from "./reading-host";
+import { createShortcutHandler } from "./app-shortcuts";
 import "./rb.css";
 import { CurveLayer } from "./CurveLayer";
 import { curvesOf, nextCurve } from "../curves/curve-model";
@@ -172,7 +159,7 @@ export interface AppProps {
   readonly record?: { readonly env: RecordEnv; store(): Promise<VideoStore>; probe(): Promise<boolean> };
 }
 
-type Panel = "settings" | "profiles" | "editor" | "grid" | "image" | "library" | "backgrounds" | "help" | "class-tools" | "web" | "code" | "activity";
+export type Panel = "settings" | "profiles" | "editor" | "grid" | "image" | "library" | "backgrounds" | "help" | "class-tools" | "web" | "code" | "activity";
 
 /** OJ61 : vignettes cachées de la boîte « Outils de classe » selon l'essai du moteur. */
 const RECORD_HIDDEN: ReadonlySet<string> = new Set(["record"]);
@@ -225,37 +212,7 @@ export function App(props: AppProps): JSX.Element {
     if (focused instanceof HTMLElement && props.stages.contains(focused)) focused.blur();
   };
 
-  /** OS13 (U1-5) : suivi des écritures de chaque onglet dès son ouverture, barre des pages dépliée ou non. */
-  const watched = new WeakSet<TabSession>();
-  const layouts = new WeakMap<TabSession, Map<string, PageLayout>>();
-  const watchWrites = (t: TabSession): void => {
-    if (watched.has(t)) return;
-    watched.add(t);
-    // Annuler et rétablir ne nomment aucune page (`full`) : ils ne touchent que les pages déjà écrites depuis l'ouverture.
-    const written = new Set<string>();
-    const kept = new Map<string, PageLayout>();
-    layouts.set(t, kept);
-    t.board.engine.onWrite((w) => {
-      for (const id of w.pages) written.add(id);
-      const pages = w.full ? [...written] : w.pages;
-      for (const id of pages) kept.delete(id);
-      thumbsOf.get(t)?.invalidate(pages);
-    });
-  };
-  /** Miniatures de page, un cache par onglet (DA7) ; libéré avec l'onglet. */
-  const thumbsOf = new Map<TabSession, PageThumbs>();
-  const thumbsFor = (t: TabSession): PageThumbs => {
-    let c = thumbsOf.get(t);
-    if (c === undefined) {
-      c = createPageThumbs((id, w, signal) => ws.pageThumb(t, id, w, signal));
-      thumbsOf.set(t, c);
-    }
-    return c;
-  };
-  onCleanup(() => {
-    for (const c of thumbsOf.values()) c.dispose();
-    thumbsOf.clear();
-  });
+  const { layouts, watchWrites, thumbsOf, thumbsFor } = createPageCaches(ws);
   // OH1 (D13, H2-7) : une face livrée arrivée refait toutes les miniatures ; l'état relu relance leur demande.
   const stopFonts = ws.onFontsReady(() => {
     for (const [t, c] of thumbsOf) c.invalidate(t.board.doc.pageIds());
@@ -303,66 +260,7 @@ export function App(props: AppProps): JSX.Element {
   };
   follow();
   const stopTabs = ws.tabs.onChange(follow);
-  // « ? » ouvre l'Aide (hors champ, sans Ctrl ni Alt, hors composition) ; l'écoute est ici : le panneau est à l'état de la page.
-  const helpKey = (e: KeyboardEvent): void => {
-    if (!isHelpKey(e) || annotating() || inModal(e.target)) return;
-    e.preventDefault();
-    leaveEditor(() => setPanel((cur) => (cur === "help" ? null : "help")));
-  };
-  const helpDoc = props.stages.ownerDocument;
-  helpDoc.addEventListener("keydown", helpKey);
-  // T39 : Échap ferme l'Aide même si le focus n'est pas dans le panneau, et s'arrête là (la page ne désélectionne pas en plus).
-  // T41 : une couche posée par-dessus (menu ☰, sélecteur de couleur, éditeur de lien) garde son Échap : l'Aide attend le suivant.
-  const helpEscape = (e: KeyboardEvent): void => {
-    if (e.key !== "Escape" || panel() !== "help" || e.isComposing) return;
-    if (e.target instanceof Element && e.target.closest("[data-menu-list], [data-color-picker], [data-link-popover]") !== null) return;
-    e.preventDefault();
-    e.stopPropagation();
-    setPanel(null);
-  };
-  helpDoc.addEventListener("keydown", helpEscape, true);
-  onCleanup(() => {
-    helpDoc.removeEventListener("keydown", helpKey);
-    helpDoc.removeEventListener("keydown", helpEscape, true);
-  });
-  // T39 : l'élément qui a ouvert l'Aide (le bouton ☰ pour une ligne du menu ; rien pour « ? ») la retrouve à la fermeture ;
-  // sans lui, la scène : le focus ne tombe jamais sur le corps de la page. `createComputed` : avant que le panneau ne prenne le focus.
-  // OG69 (G1) : même règle pour le panneau de la grille (bouton Grille, ☰, ou la scène après Ctrl+Maj+').
-  const RETURNS_FOCUS: ReadonlySet<Panel> = new Set<Panel>(["help", "grid", "profiles", "settings", "library"]);
-  let helpOpener: HTMLElement | null = null;
-  /** OG69 (relecture) : panneau fermé par un changement d'onglet, de page ou de version (E8) : le focus reste où il est
-   *  (sur la scène qui vient d'écrire), il ne saute pas au bouton ouvreur. */
-  let closedBySession = false;
-  createComputed(
-    on(
-      panel,
-      (p, prev) => {
-        if (p === null || !RETURNS_FOCUS.has(p) || prev === p) return;
-        const a = helpDoc.activeElement;
-        const menu = a instanceof HTMLElement ? a.closest('[data-toolbar="menu"]') : null;
-        helpOpener = menu !== null ? menu.querySelector<HTMLElement>("[data-menu-toggle]") : a instanceof HTMLElement && a !== helpDoc.body ? a : null;
-      },
-      { defer: true },
-    ),
-  );
-  createEffect(
-    on(
-      panel,
-      (p, prev) => {
-        if (prev === null || prev === undefined || !RETURNS_FOCUS.has(prev) || p !== null) return;
-        if (closedBySession) {
-          closedBySession = false;
-          helpOpener = null;
-          return;
-        }
-        const back = helpOpener !== null && helpOpener.isConnected ? helpOpener : props.stages;
-        helpOpener = null;
-        if (!back.hasAttribute("tabindex") && back === props.stages) back.tabIndex = -1;
-        back.focus();
-      },
-      { defer: true },
-    ),
-  );
+  const { closeBySession } = watchHelpFocus({ stages: props.stages, panel, setPanel, leaveEditor, annotating: () => annotating() });
   // OS13 (U2-9) : un panneau prend le focus à son ouverture (sans l'ôter à ce qu'il a déjà choisi) ; Échap le ferme.
   const focusPanel = (el: HTMLElement): void => {
     el.tabIndex = -1;
@@ -370,9 +268,14 @@ export function App(props: AppProps): JSX.Element {
       if (!el.contains(el.ownerDocument.activeElement)) el.focus({ preventScroll: true });
     });
   };
+  /** Touches de page depuis un panneau : jamais au tableau (le défilement natif du panneau reste). */
+  const keepPageKeys = (e: KeyboardEvent): void => {
+    if (["PageUp", "PageDown", "Home", "End"].includes(e.key)) e.stopPropagation();
+  };
   const onPanelKey = (e: KeyboardEvent): void => {
-    // Focus sur le panneau lui-même : flèches (défilement natif), Entrée et Suppr ne vont pas à la sélection du tableau.
-    if (e.target === e.currentTarget && ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "PageUp", "PageDown", "Home", "End", "Enter", "Delete", "Backspace"].includes(e.key)) e.stopPropagation();
+    keepPageKeys(e);
+    // Flèches, Entrée et Suppr : seulement quand le panneau lui-même a le focus (ses contrôles s'en servent).
+    if (e.target === e.currentTarget && ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Enter", "Delete", "Backspace"].includes(e.key)) e.stopPropagation();
     if (e.key !== "Escape" || e.defaultPrevented || e.isComposing) return;
     e.preventDefault();
     e.stopPropagation();
@@ -595,162 +498,8 @@ export function App(props: AppProps): JSX.Element {
     state();
     return ws.active().board.selectedSolid();
   };
-  const unfoldTarget = createUnfoldTarget();
-  /** Clé de la cible de dépliage : onglet actif + racine du solide choisi (l'id change à chaque écriture, la racine non). */
-  const unfoldKey = (): string | null => {
-    const s = selectedSolid();
-    return s === null ? null : `${ws.tabs.active()?.id ?? ""}\u0000${ws.active().board.solidLineage(s.id)}`;
-  };
-  /** Dernière bascule de la vue éclatée demandée, pas terminée : le bouton la montre tout de suite (comme `unfoldTarget`). */
-  const [explodeAsk, setExplodeAsk] = createSignal<boolean | null>(null);
-  const solidControls: SolidControls = {
-    toggleHidden: () => { const s = ws.active().board.selectedSolid(); if (s) void ws.active().board.setSolidOption("hidden", !s.spec.hidden); },
-    toggleColored: () => { const s = ws.active().board.selectedSolid(); if (s) void ws.active().board.setSolidOption("colored", !s.spec.colored); },
-    front: () => ws.active().board.solidFront(),
-    unfold: (to) => { const k = unfoldKey(); if (k !== null) void unfoldTarget.track(k, to, ws.active().board.animateSolidUnfold(to)); },
-    requested: () => { const k = unfoldKey(); return k === null ? null : unfoldTarget.current(k); },
-    previewUnfold: (t) => { void ws.active().board.previewSolidUnfold(t); },
-    commitUnfold: (t) => { const k = unfoldKey(); if (k !== null) void unfoldTarget.track(k, t, ws.active().board.setSolidUnfold(t)); },
-    stepUnfold: (d) => { const s = ws.active().board.selectedSolid(); const k = unfoldKey(); if (s && k !== null) void unfoldTarget.step(k, s.spec.unfold ?? 0, d, (t) => ws.active().board.setSolidUnfold(t)); },
-    netPage: (tabs) => { ws.active().board.solidNetPage(tabs); },
-    explodeToggle: () => {
-      const b = ws.active().board;
-      const done = b.explodeToggle();
-      setExplodeAsk(b.explodeRequested());
-      void done.finally(() => setExplodeAsk(b.explodeRequested()));
-    },
-    explodeRequested: () => explodeAsk(),
-    previewExplode: (t) => { void ws.active().board.previewSolidExplode(t); },
-    commitExplode: (t) => { void ws.active().board.setSolidExplode(t); },
-    stepExplode: (d) => { void ws.active().board.stepSolidExplode(d); },
-    nextPiece: () => { void ws.active().board.nextPiece(); },
-    releasePiece: () => { ws.active().board.releasePiece(); },
-    setPieceMode: (m) => { ws.active().board.setPieceMode(m); },
-    resetPieces: () => { void ws.active().board.resetPieces(); },
-    ar: () => { const s = ws.active().board.selectedSolid(); if (s) openAr(solidUsdz(s.spec)); },
-  };
-  /** Pièce choisie de la vue éclatée, relue avec le solide (la séance réémet son état quand le choix change). */
-  const pieceChoice = () => {
-    selectedSolid();
-    return ws.active().board.pieceChoice();
-  };
-  /** M14 : « Languettes » est un réglage de séance (jamais écrit dans le solide), gardé hors du panneau qui se remonte. */
-  const [solidTabs, setSolidTabs] = createSignal(true);
-  /** Commandes de la barre 3D : toujours sur la session active et l'objet sélectionné au moment du geste. */
-  const model3dControls: Model3dControls = {
-    status: () => {
-      const b = ws.active().board;
-      const m = b.selectedModel3d();
-      return m === null ? "instantane" : b.modelState(m.id);
-    },
-    message: () => {
-      const s = model3dControls.status();
-      return s === "sans-webgl" ? NO_WEBGL_MESSAGE : s === "echec" ? MODEL3D_FAILED_MESSAGE : null;
-    },
-    toggle: () => void ws.active().board.toggleOrbit(),
-    reset: () => void ws.active().board.resetModelView(),
-  };
-  /** Commandes de la barre du média (C14, M22) : toujours sur la session active et le média sélectionné au moment du geste. */
-  const mediaControls: MediaControls = {
-    status: () => {
-      mediaTick();
-      const m = selectedMedia();
-      return m === null ? "poster" : (ws.active().board.mediaState(m.id)?.status ?? "poster");
-    },
-    time: () => {
-      mediaTick();
-      const m = selectedMedia();
-      return m === null ? 0 : (ws.active().board.mediaState(m.id)?.time ?? 0);
-    },
-    toggle: () => {
-      const m = selectedMedia();
-      if (m !== null) void ws.active().board.media.toggle(m.id, specOf(m.media));
-    },
-    seek: (t) => {
-      const m = selectedMedia();
-      if (m !== null) void ws.active().board.media.seek(m.id, t, specOf(m.media));
-    },
-    set: (settings) => {
-      const m = selectedMedia();
-      if (m === null) return "aucun média sélectionné";
-      const b = ws.active().board;
-      return b.engine.run({ type: "SetMedia", id: m.id, ...settings }) === null ? (b.engine.state().error ?? "réglage refusé") : null;
-    },
-  };
-
-  /** personnalisation-1b (Q21) : grille du brouillon et couleur de la page montrée vers « Mes fonds » ; rien dans le document. */
-  const saveGridAsBackground = async (b: BoardSession, grid: GridView): Promise<void> => {
-    const ui = props.backgrounds;
-    if (ui === undefined) return;
-    const kind = grid.levels[0]?.kind ?? "";
-    const label = Object.hasOwn(GRID_KIND_LABELS, kind) ? GRID_KIND_LABELS[kind as keyof typeof GRID_KIND_LABELS] : "personnalisée";
-    const color = b.doc.page(b.engine.state().page)?.background ?? "#ffffff";
-    try {
-      await ui.mine.addSource({ color, grid, image: null }, `Grille ${label} — ${stampOf(ui.now())}`, "grid");
-      await ws.say(GRID_SAVED_MESSAGE, "info");
-    } catch (e) {
-      await ws.say(e instanceof Error ? e.message : String(e));
-    }
-  };
-
-  /** OG69 (G4) : dernière grille utilisée (appliquée, ou retirée par le bouton Grille), rendue par un toucher ; au départ,
-   *  la grille neuve du Créateur (carreaux de 40, aimantés). Mémoire de la fenêtre, commune aux onglets. */
-  let lastGrid = toGrid(withKind(draftOf(null), "squares")) as GridView;
-  const toggleGrid = (): void => {
-    const b = ws.active().board;
-    const page = b.engine.state().page;
-    const cur = b.doc.page(page)?.grid ?? null;
-    if (cur !== null) lastGrid = cur;
-    b.engine.run({ type: "SetGrid", page, grid: cur === null ? lastGrid : null });
-  };
-  /** Séance de la grille (E8, CR3) : moteur `b` figé à l'ouverture (jamais `ws.active()` au rappel : chaque onglet a son
-   *  moteur) ; le démontage de `GridPanel` coupe l'aperçu sur ce moteur-là. */
-  const gridPanelFor = (b: BoardSession): JSX.Element => {
-    // OG72 : échelle de la page montrée, lue une fois à l'ouverture (le panneau se ferme si la page ou la version
-    // changent). OH62 : les autres pages reçoivent la grille convertie à la leur par le cœur (`from`).
-    const scale = gridScaleOf(b.doc.page(b.engine.state().page));
-    return (
-    <GridPanel
-      initial={b.doc.page(b.engine.state().page)?.grid ?? null}
-      preview={(g) => b.engine.previewGrid(g)}
-      endPreview={() => b.engine.endGridPreview()}
-      apply={(grid) => {
-        const page = b.engine.state().page;
-        const before = b.doc.page(page)?.grid ?? null;
-        // Refus du cœur : message dans #etat et rendu au panneau, resté ouvert, aperçu gardé (PC1, CR6).
-        if (b.engine.run({ type: "SetGrid", page, grid }) === null) {
-          return b.engine.state().error ?? "grille refusée";
-        }
-        lastGrid = grid ?? before ?? lastGrid;
-        setPanel(null);
-        return null;
-      }}
-      applyTo={(grid, target) => {
-        // OG72 (G10) : une seule commande, une seule étape ; couleur et fond de chaque page gardés.
-        const page = b.engine.state().page;
-        const before = b.doc.page(page)?.grid ?? null;
-        const pages = target === "all" ? b.doc.pageIds() : [page];
-        // « Toutes les pages » vaut aussi pour celles ajoutées ensuite (un cahier entier) : `newPages` dans les deux cas.
-        if (b.engine.run({ type: "ApplyGrid", pages, grid, newPages: true, from: page }) === null) {
-          return b.engine.state().error ?? "grille refusée";
-        }
-        lastGrid = grid ?? before ?? lastGrid;
-        setPanel(null);
-        return null;
-      }}
-      scale={scale}
-      tooFine={(g) => b.engine.gridTooFine(g)}
-      onView={(cb) => b.engine.onCamera((c) => cb(c.zoom))}
-      cancel={() => setPanel(null)}
-      zone={(t) => {
-        setPanel(null);
-        if (t !== null) b.engine.setZoneTemplate(t);
-        b.engine.setTool("grid-zone");
-      }}
-      saveAsBackground={props.backgrounds === undefined ? undefined : (grid) => void saveGridAsBackground(b, grid)}
-    />
-    );
-  };
+  const { solidControls, pieceChoice, solidTabs, setSolidTabs, model3dControls, mediaControls } = createBarControls({ ws, selectedMedia, selectedSolid, mediaTick });
+  const { toggleGrid, gridPanelFor } = createGridPanels({ ws, setPanel, props });
   /** Onglet, page ou version qui change pendant la séance (annuler, rétablir, autre écriture) : panneau fermé (E8). */
   const sessionKey = createMemo(() => `${activeId() ?? ""}|${state().page}|${state().version}`);
   createEffect(
@@ -758,7 +507,7 @@ export function App(props: AppProps): JSX.Element {
       sessionKey,
       () => {
         if (panel() !== "grid") return;
-        closedBySession = true;
+        closeBySession();
         setPanel(null);
       },
       { defer: true },
@@ -792,36 +541,7 @@ export function App(props: AppProps): JSX.Element {
       { defer: true },
     ),
   );
-  /** Séance de retouche du moteur `b` (figé à l'ouverture, comme la grille) ; démontée : séance fermée. */
-  const imagePanelFor = (b: BoardSession, id: string): JSX.Element => {
-    const edit = b.engine.editImage(id);
-    if (edit === null) return null;
-    const image = (): ImageData | null => {
-      state();
-      const el = b.doc.element(id);
-      return el?.kind === "image" ? el.image : null;
-    };
-    // OJ83 : le détourage de l'onglet, lié à cette image et à la page montrée à l'ouverture (le panneau se ferme si elle change).
-    // Lu sans suivre l'état : relire `state()` ici remonterait le panneau (et fermerait la séance) à chaque état publié.
-    const page = untrack(state).page;
-    const run = (c: Command): Change | null => edit.keep(() => b.engine.run(c));
-    // Une séance sans détourage (faux des essais d'avant OJ83) : pas de section « Fond ».
-    const d = b.detourage as BoardSession["detourage"] | undefined;
-    const fond: FondPanel | undefined =
-      d === undefined
-        ? undefined
-        : {
-            retirer: () => void d.retirerFond(id, page, run),
-            peindre: (t) => void d.peindre(id, page, t, run),
-            arreter: () => d.arreter(),
-            // L'état et la phrase du contrôleur d'onglet ne valent que pour l'image de son dernier calcul.
-            etat: () => (d.cible() === id ? d.etat() : ""),
-            message: () => (d.cible() === id ? d.message() : null),
-            occupe: () => d.cible() === id && d.occupe(),
-            onChange: (cb) => d.onChange(cb),
-          };
-    return <ImagePanel image={image} version={() => state().version} tick={state} edit={edit} {...(fond === undefined ? {} : { fond })} {...(imageStart() !== null ? { start: imageStart()! } : {})} close={() => setPanel(null)} />;
-  };
+  const imagePanelFor = createImagePanelHost({ state, imageStart, setPanel });
 
   // C11a : état de l'annotation et vue de barre venue de `annotate`.
   const ann = props.annotation;
@@ -1089,86 +809,7 @@ export function App(props: AppProps): JSX.Element {
   const remote = ann === undefined ? local : ann.remote(local);
   /** P21 : en annotation, la barre parle à `annotate` ; sinon au moteur local. */
   const pick = (): ToolbarHost => (annotating() ? remote : local);
-  const chargerElement = async (tab: TabSession, id: string): Promise<SourceLue | null> => {
-    const el = tab.board.doc.element(id);
-    if (el?.kind !== "image") return null;
-    const s = await chargerImageLue(tab.board.engine.state().page, el.image, el.transform, { assets: tab.assets, decode: (b, k) => decodeImage(b, k) });
-    return s === null ? null : { ...s, idImage: id };
-  };
-  /** OI77 (D16) : cache de l'image d'origine : couleur du fond de la page lue ; rang juste au-dessus de l'image (0 pour le fond). */
-  const caches = (tab: TabSession) => ({
-    fond: (page: string) => tab.board.doc.page(page)?.background ?? "#ffffff",
-    rang: (page: string, id: string | null) => (id === null ? 0 : tab.board.doc.elementIds(page).indexOf(id) + 1),
-  });
-  /** OI77 (D16) : cache ou montre l'image d'origine de la page montrée, en une étape d'annulation. */
-  const toggleSourceCover = (): void => {
-    const tab = ws.active();
-    const c = cachesDeLecture(tab.board.doc, tab.board.engine.state().page);
-    if (c !== null) tab.board.engine.runAll([basculeCaches(c)]);
-  };
-  /** OI77 (D8) : ce qu'il faut pour lire la page montrée de l'onglet actif (son fond, puis ses images). */
-  const pageALire = (tab: TabSession): DepsPageLue => {
-    const page = tab.board.engine.state().page;
-    return {
-      page,
-      backdrop: tab.board.doc.page(page)?.backdrop ?? null,
-      imageIds: tab.board.doc.elementIdsOfKind(page, "image").filter((id) => tab.board.doc.element(id)?.kind === "image"),
-      // OI69 : même critère que les cadres web (`visible`, board-session) : le nom de l'asset de l'image.
-      estWeb: (id) => {
-        const el = tab.board.doc.element(id);
-        const name = tab.board.doc.asset(el?.kind === "image" ? el.image.asset : "")?.name ?? "";
-        return el?.kind === "image" && isActivityOrWebAssetName(name);
-      },
-      rendrePdf: (asset, index, scale, w, h) => ws.pdfPageBitmap(tab, asset, index, scale, w, h) as Promise<SourceLue["image"] | null>,
-      decoderFond: async (asset) => {
-        const blob = tab.assets.get(asset);
-        return blob === undefined ? null : (await decodeImage(blob, kindOfMime(blob.type) ?? "png")).bitmap;
-      },
-      chargerImage: (id) => chargerElement(tab, id),
-    };
-  };
-  /** OI77 (D11) : bouton, raccourci et action de la barre d'objet : l'image sélectionnée seule, sinon la page montrée. */
-  // OJ7 : parcours de la page gardé par (document, page, version) : un glisser republie l'état à chaque pas sans changer
-  // le document ; sans cette mémoire, chaque pas relisait tous les éléments de la page (oh29, 200 éléments).
-  let coverMemo: { doc: unknown; page: string; version: number; value: "shown" | "hidden" | null } | null = null;
-  const sourceCoverState = (): "shown" | "hidden" | null => {
-    if ((state().selection?.length ?? 0) === 0) return null; // la barre d'objet n'existe que pour une sélection
-    // L'état publié (`state()`) et non `engine.state()`, qui recalcule tout l'état du moteur (bornes de la sélection
-    // comprises) : appelé à chaque pas d'un glisser, il coûtait ~13 ms par pas sur 200 éléments (oh29, OJ7).
-    const s = state();
-    const doc = ws.active().board.doc;
-    if (coverMemo !== null && coverMemo.doc === doc && coverMemo.page === s.page && coverMemo.version === s.version) return coverMemo.value;
-    const c = cachesDeLecture(doc, s.page);
-    const value = c === null ? null : c.visible ? "shown" : "hidden";
-    coverMemo = { doc, page: s.page, version: s.version, value };
-    return value;
-  };
-  const recognizeText = (): void => void lancerLecture(reco, state().selectionImage ?? null, () => ws.active(), pageALire);
-  // OI77 (D6 à D11, D15) : lecture du texte d'une image ; `lireTexte` n'est chargé qu'au premier clic.
-  const reco = createReconnaissance({
-    lire: async (image, langue, o) => (await import("../reconnaissance/lire")).lireTexte(image, langue, o),
-    langue: () => optionSettings.textLanguage(),
-    // L'onglet est pris au lancement : changer ou fermer l'onglet pendant la lecture ne déplace pas la pose.
-    cible: () => {
-      const tab = ws.active();
-      return {
-        engine: tab.board.engine,
-        couleur: () => tab.board.engine.textStyle().color,
-        vivant: () => ws.tabs.list().some((t) => t.session === tab),
-        charger: (id) => chargerElement(tab, id),
-        cache: caches(tab),
-      };
-    },
-    say: (text) => showNotice(text),
-  });
-  // OI77 (D12) : la page montrée (jamais la sélection d'un autre onglet) est lue à l'ouverture d'un scan choisi « modifiable ».
-  props.bindScanReader?.(() => {
-    if (reco.etat().enCours) return false; // une autre lecture tourne : celle-ci ne partirait pas
-    void lancerLecture(reco, null, () => ws.active(), pageALire);
-    return true;
-  });
-  const [lecture, setLecture] = createSignal(reco.etat());
-  onCleanup(reco.onChange(() => setLecture(reco.etat())));
+  const { recognizeText, toggleSourceCover, sourceCoverState, reco, lecture } = createReadingHost({ ws, state, optionSettings, bindScanReader: props.bindScanReader });
   const host: ToolbarHost = {
     setTool: (tool, preset) => {
       pick().setTool(tool, preset);
@@ -1225,95 +866,7 @@ export function App(props: AppProps): JSX.Element {
     });
   });
   onMount(() => {
-    const onShortcut = (e: KeyboardEvent): void => {
-      const key = { key: e.key, code: e.code, ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey, altKey: e.altKey, isComposing: e.isComposing, target: e.target instanceof HTMLElement ? e.target : null };
-      // OS13 (U1-10) : sous une boîte modale, aucun raccourci ; seul Ctrl+Maj+F agit (il referme « Fonds »).
-      if (inModal(e.target) && (appShortcut(key) !== "backgrounds" || panel() === "code" || panel() === "activity")) return;
-      // OG69 (G4, G5 ; HE5 levée) : Ctrl+' bascule la grille, Ctrl+Maj+' ouvre le Créateur, Alt+G bascule l'aimant.
-      const grid = annotating() ? null : gridKey(key);
-      // Créateur ouvert : la grille du document ne change pas sous le brouillon (Ctrl+', Alt+G sans effet ; Ctrl+Maj+' le ferme).
-      if (grid !== null) {
-        e.preventDefault();
-        // Les actions de la barre (`ACTIONS`) ; Créateur ouvert, seul Ctrl+Maj+' agit (il le ferme).
-        if (!e.repeat && (panel() !== "grid" || grid === "grid")) host.runAction(grid);
-        return;
-      }
-      // OH45 (#29) : J, Q, U, C posent un instrument (lettres seules, hors champ, hors annotation).
-      const inst = annotating() ? null : instrumentKey(key);
-      if (inst !== null) {
-        e.preventDefault();
-        if (!e.repeat) host.runAction(inst);
-        return;
-      }
-      // OH46 (#21) : N ouvre ou ferme la calculatrice (lettre seule, hors champ, hors annotation).
-      if (!annotating() && calculatorKey(key)) {
-        e.preventDefault();
-        if (!e.repeat) host.runAction("calculator");
-        return;
-      }
-      // OH13 (#20, #21) : Alt+R, Alt+P, Alt+L ; Ctrl+Maj+R dans l'application seulement (`present.f5` = application).
-      const cov = annotating() ? null : coverKey(key, props.present?.f5 ?? false);
-      if (cov !== null) {
-        e.preventDefault();
-        if (!e.repeat) host.runAction(cov);
-        return;
-      }
-      // OH17 (O18) : Alt+Maj+P ouvre la Photo, cadre sur la vue entière (hors champ, hors annotation) ; ouverte, la range.
-      if (!annotating() && photoKey(key)) {
-        e.preventDefault();
-        if (!e.repeat) togglePhoto("key");
-        return;
-      }
-      // OJ61 (O19) : Alt+Maj+E lance l'enregistrement (barre montrée), puis l'arrête (hors champ, hors annotation).
-      if (!annotating() && recordKey(key)) {
-        e.preventDefault();
-        if (!e.repeat) openRecord("key");
-        return;
-      }
-      // OI77 (D11) : Alt+Maj+L lit l'image sélectionnée seule, sinon la page (hors champ, hors annotation).
-      const texte = annotating() ? null : textKey(key);
-      if (texte !== null) {
-        e.preventDefault();
-        if (!e.repeat) {
-          if (texte === "source-cover") toggleSourceCover();
-          else host.runAction("recognize-text");
-        }
-        return;
-      }
-      const action = annotating() ? null : appShortcut(key);
-      if (action === "palm-eraser") {
-        e.preventDefault();
-        if (e.repeat) return;
-        const on = !optionSettings.palmEraser();
-        optionSettings.setPalmEraser(on);
-        showToast({ text: on ? PALM_ERASER_LABELS.on : PALM_ERASER_LABELS.off });
-        return;
-      }
-      if (action === "class-tools") {
-        e.preventDefault();
-        if (!e.repeat && !presenting()) leaveEditor(() => setPanel((cur) => (cur === "class-tools" ? null : "class-tools")));
-        return;
-      }
-      if (action === "present") {
-        e.preventDefault();
-        if (!e.repeat) host.runAction("present");
-        return;
-      }
-      // OJ85 (déc. 9) : Ctrl+Maj+X efface la page ; Maj+E choisit la Gomme et passe de « partie » à « objet entier ».
-      if (action === "page-clear") {
-        e.preventDefault();
-        if (!e.repeat) host.runAction("page-clear");
-        return;
-      }
-      if (!annotating() && eraserModeKey(key)) {
-        e.preventDefault();
-        if (!e.repeat) host.runAction("eraser-switch");
-        return;
-      }
-      if (props.backgrounds === undefined || action !== "backgrounds") return;
-      e.preventDefault();
-      leaveEditor(() => setPanel((cur) => (cur === "backgrounds" ? null : "backgrounds")));
-    };
+    const onShortcut = createShortcutHandler({ props, annotating, presenting, panel, setPanel, leaveEditor, host, optionSettings, togglePhoto, openRecord, toggleSourceCover });
     window.addEventListener("keydown", onShortcut);
     onCleanup(() => window.removeEventListener("keydown", onShortcut));
     // OH12 (#28) : touches de présentation en capture, avant le moteur et `pageShortcut` (main.ts:438-447).
@@ -1388,66 +941,8 @@ export function App(props: AppProps): JSX.Element {
       {...(collapsed !== undefined ? { collapsed } : {})}
     />
   );
+  const { pagesPort, layersPort } = createSidePorts({ ws, tick, state, layouts, thumbsFor });
   /** Rendu d'une barre selon son rôle (table) ; tout autre rôle est une barre d'outils. design-l2 (L2-6) : `menu`. */
-  /** Page montrée de l'onglet actif, branchée sur le moteur ; « Retirer » montre d'abord la page visée (le moteur retire la montrée). */
-  const pagesPort: PagesPort = {
-    ids: () => {
-      tick();
-      state();
-      return ws.active().board.doc.pageIds();
-    },
-    shown: () => state().page,
-    layout: () => state().pageLayout ?? "landscape",
-    fixedByBackdrop: () => {
-      state();
-      return ws.active().board.doc.page(state().page)?.backdrop?.kind === PDF_PAGE_KIND;
-    },
-    show: (id) => void ws.active().board.engine.showPage(id),
-    move: (id, to) => void ws.active().board.engine.movePage(id, to),
-    duplicate: (id) => void ws.active().board.engine.duplicatePage(id),
-    remove: (id) => {
-      const e = ws.active().board.engine;
-      if (e.showPage(id)) e.removePage();
-    },
-    addAfter: (id) => void ws.active().board.engine.addPage(id),
-    setLayout: (m: PageLayout) => void ws.active().board.engine.setPageMode(m),
-    layoutOf: (id) => {
-      tick();
-      state();
-      // Appelée par chaque miniature à chaque état publié : relue du document seulement après une écriture de la page.
-      const t = ws.active();
-      const kept = layouts.get(t);
-      let layout = kept?.get(id);
-      if (layout === undefined) {
-        const page = t.board.doc.page(id);
-        layout = page === null ? "landscape" : pageLayoutOf(page);
-        if (page !== null) kept?.set(id, layout);
-      }
-      return layout;
-    },
-    // Le mode d'une page change son cadre : sa miniature gardée est refaite, même sans version neuve.
-    thumb: async (id, width) => thumbsFor(ws.active()).get(id, width, pagesPort.layoutOf(id)),
-  };
-  /** Onglet Calques : lignes de la page montrée, sélection et glisser branchés sur le moteur. */
-  const [layersDue, bumpLayers] = createSignal(undefined, { equals: false });
-  const layerRows = createLayerRows(() => bumpLayers());
-  onCleanup(() => layerRows.dispose());
-  const layersPort: LayersPort = {
-    rows: () => {
-      tick();
-      state();
-      layersDue();
-      // OH49 (GC3) : un solide porte son nom dans la liste.
-      return layerRows.rows(ws.active().board.doc, state().page, (id) => ws.active().board.solidOf(id));
-    },
-    selected: () => state().selection ?? [],
-    select: (ids) => ws.active().board.engine.select(ids),
-    drop: (key, slot, shown) => {
-      const b = ws.active().board;
-      const t = dropTarget(b.doc, state().page, key, slot, shown);
-      if (t !== null) b.engine.restack(t.ids, t.to);
-    },
-  };
   const BY_ROLE: Readonly<Record<string, (bar: Bar, collapsed?: Accessor<boolean>, expand?: () => void) => JSX.Element>> = {
     pages: (bar, collapsed, expand) => {
       createEffect(() => setSidebarOpen(collapsed === undefined || !collapsed()));
@@ -1774,7 +1269,7 @@ export function App(props: AppProps): JSX.Element {
         </div>
       </Show>
       <Show when={panel() === "profiles"}>
-        <div class="rb-popover" data-panel="menu-profils">
+        <div class="rb-popover" data-panel="menu-profils" onKeyDown={keepPageKeys}>
           <ProfileMenu
             close={() => setPanel(null)}
             profiles={props.active.profiles}
@@ -1859,16 +1354,16 @@ export function App(props: AppProps): JSX.Element {
         }}
       </Show>
       <Show when={panel() === "help"}>
-        <div class="rb-popover rb-help">
+        <div class="rb-popover rb-help" onKeyDown={onPanelKey}>
           <HelpPanel close={() => setPanel(null)} />
         </div>
       </Show>
       <Show when={panel() === "grid"}>
-        <div class="rb-popover">{gridPanelFor(ws.active().board)}</div>
+        <div class="rb-popover" onKeyDown={keepPageKeys}>{gridPanelFor(ws.active().board)}</div>
       </Show>
       <Show when={panel() === "image" ? imageTarget() : null}>
         {(id) => (
-          <div class="rb-popover" data-panel="image">
+          <div class="rb-popover" data-panel="image" onKeyDown={keepPageKeys}>
             {imagePanelFor(ws.active().board, id())}
           </div>
         )}
@@ -1911,7 +1406,9 @@ export function App(props: AppProps): JSX.Element {
         />
       </Show>
       <Show when={panel() === "web"}>
-        <WebPageSheet place={(text) => ws.addWebPage(text)} close={() => setPanel(null)} />
+        <div style={{ display: "contents" }} onKeyDown={keepPageKeys}>
+          <WebPageSheet place={(text) => ws.addWebPage(text)} close={() => setPanel(null)} />
+        </div>
       </Show>
       <Show when={panel() === "backgrounds" ? props.backgrounds : undefined}>
         {(ui) => <BackgroundsWindow ui={ui()} host={ws} close={() => setPanel(null)} />}

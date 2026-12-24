@@ -152,20 +152,6 @@ export interface ShellPort {
   openLink?(url: string): void;
 }
 
-/** Fichier ouvert qui attend le rechargement de la page (T75, T77). */
-export interface PendingOpen {
-  readonly name: string;
-  readonly bytes: Uint8Array;
-  readonly target: SaveTarget | null;
-}
-
-export interface PendingStore {
-  put(p: PendingOpen): Promise<void>;
-  /** Rend l'attente et la retire (null : rien). */
-  take(): Promise<PendingOpen | null>;
-  clear(): Promise<void>;
-}
-
 export interface HostEnvironment {
   readonly tauri: boolean;
   readonly fsa: boolean;
@@ -198,7 +184,7 @@ export function ensureExtension(name: string): string {
   return n.toLowerCase().endsWith(ROOMBOARD_EXTENSION) ? n : `${n}${ROOMBOARD_EXTENSION}`;
 }
 
-/** Vrai si `e` est une erreur (ou un objet) dont le `name` vaut `name` (AbortError, DataCloneError…). */
+/** Vrai si `e` est une erreur (ou un objet) dont le `name` vaut `name` (AbortError…). */
 export function hasErrorName(e: unknown, name: string): boolean {
   return typeof e === "object" && e !== null && (e as { name?: unknown }).name === name;
 }

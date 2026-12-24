@@ -1,6 +1,6 @@
 # État — os13-interface-a11y
 
-Statut : en cours
+Statut : clos
 Gabarit : chantier
 Objectif : Les menus, onglets, fenêtres et vignettes cités par la revue OR90 marchent au clavier et montrent un état juste.
 Étage : 1 — depuis 2026-12-24 12:00

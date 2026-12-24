@@ -1,7 +1,7 @@
 /**
  * Îlot du nom d'un cadre (OI68, T7, D7) : un champ d'une ligne, sur le patron de `LinkPopover`. Entrée (ou Valider) écrit
- * le nom par un seul `submit` (une étape) ; Échap ou un appui hors de l'îlot ferme sans écrire ; le focus revient à ce qui
- * l'avait. Un raccourci de fichier (Ctrl+S) valide avant d'agir. Un champ vide rend au cadre son nom automatique (« Diapo N »).
+ * le nom par un seul `submit` (une étape), un appui hors de l'îlot aussi (OS18) ; Échap ferme sans écrire ; le focus
+ * revient à ce qui l'avait. Un champ non modifié n'écrit rien (le nom automatique serait figé). Un raccourci de fichier (Ctrl+S) valide avant d'agir. Un champ vide rend au cadre son nom automatique (« Diapo N »).
  */
 import { createSignal, onCleanup, onMount, type JSX } from "solid-js";
 import { fileCommandOf } from "../platform/controller";
@@ -24,8 +24,10 @@ export function FrameNamePopover(props: FrameNamePopoverProps): JSX.Element {
   let root: HTMLDivElement | undefined;
   let input: HTMLInputElement | undefined;
   let back: HTMLElement | null = null;
+  const changed = (): boolean => input !== undefined && input.value !== props.value;
   const validate = (): void => {
-    if (props.submit(input?.value ?? text()) === false) input?.focus();
+    if (!changed()) props.close();
+    else if (props.submit(input?.value ?? text()) === false) input?.focus();
   };
   const onKey = (e: KeyboardEvent): void => {
     if (e.isComposing) return;
@@ -40,14 +42,13 @@ export function FrameNamePopover(props: FrameNamePopoverProps): JSX.Element {
     }
   };
   // Ctrl+S et autres raccourcis de fichier, où que soit le focus dans l'îlot : le nom est écrit d'abord, puis la touche
-  // remonte à la fenêtre. Champ non modifié : rien à écrire, sinon le nom automatique serait figé.
+  // remonte à la fenêtre.
   const onShortcut = (e: KeyboardEvent): void => {
-    if (e.isComposing || fileCommandOf(e) === null) return;
-    if (input !== undefined && input.value !== props.value) validate();
-    else props.close();
+    if (!e.isComposing && fileCommandOf(e) !== null) validate();
   };
   const outside = (e: Event): void => {
     if (root !== undefined && e.target instanceof Node && root.contains(e.target)) return;
+    if (changed()) props.submit(input!.value);
     props.close();
   };
   onMount(() => {

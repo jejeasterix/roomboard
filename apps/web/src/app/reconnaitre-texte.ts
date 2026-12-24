@@ -3,6 +3,8 @@
 import type { Engine } from "../engine/engine";
 import type { CodeLangue } from "../reconnaissance/langues";
 import { AUCUN_TEXTE, ECHEC_LECTURE } from "../reconnaissance/messages";
+import { composeMatrix, invertMatrix } from "../core/shapes";
+import type { Matrix } from "../core/api";
 import { commandesCache } from "../reconnaissance/cache";
 import { lignesVersCommandes, type CommandeTexte, type LigneLue, type Pose } from "../reconnaissance/poser";
 
@@ -11,6 +13,8 @@ export type SourceLue = Omit<Pose, "couleur"> & {
   readonly image: ImageBitmap | HTMLCanvasElement | Blob;
   /** Élément image lu ; absent : le fond de la page. */
   readonly idImage?: string | null;
+  /** Matrice de l'élément image au chargement. */
+  readonly transformImage?: Matrix;
 };
 
 /** Ferme les bitmaps des sources (les canevas et blobs n'ont rien à fermer). */
@@ -34,6 +38,8 @@ export interface CibleLecture {
   readonly vivant: () => boolean;
   /** L'image `id` de cet onglet prête à lire ; null si introuvable. */
   readonly charger: (id: string) => Promise<SourceLue | null>;
+  /** OS18 (W2-10) : matrice actuelle de l'image `id` ; null : disparue. */
+  readonly matrice?: (id: string) => Matrix | null;
   /** OI77 (D16) : de quoi cacher l'image d'origine sous le texte lu ; absent : rien n'est caché. `fond` : couleur de la page ;
    *  `rang` : rang juste au-dessus de l'image (0 pour le fond de page), lu au moment où la commande part. Les deux sont lus
    *  sur la page de la source, jamais sur la page montrée (qui peut avoir changé pendant la lecture). */
@@ -56,6 +62,15 @@ export interface Reconnaissance {
   annuler(): void;
   etat(): EtatLecture;
   onChange(cb: () => void): () => void;
+}
+
+/** OS18 (W2-10) : l'image déplacée pendant la lecture emmène la pose avec elle. */
+function suivre(s: SourceLue, cible: CibleLecture): SourceLue {
+  const avant = s.transformImage;
+  const apres = s.idImage ? cible.matrice?.(s.idImage) : null;
+  if (!avant || !apres || apres.every((v, k) => v === avant[k])) return s;
+  const inverse = invertMatrix(avant);
+  return inverse === null ? s : { ...s, matrix: composeMatrix(composeMatrix(apres, inverse), s.matrix) };
 }
 
 const estAnnulation = (e: unknown): boolean => e instanceof DOMException && e.name === "AbortError";
@@ -83,15 +98,21 @@ export function createReconnaissance(deps: DepsReconnaissance): Reconnaissance {
       if (sources === null) throw new Error("image introuvable");
       const lues = sources;
       const couleur = cible.couleur();
-      const commandes: CommandeTexte[] = [];
-      const caches: ReturnType<typeof commandesCache> = [];
-      const idsCaches = new Set<string>();
+      const lu: Array<readonly [SourceLue, LigneLue[]]> = [];
       for (const [i, s] of lues.entries()) {
         const lignes = await deps.lire(s.image, deps.langue(), {
           signal: ctl.signal,
           onProgress: (p) => set({ enCours: true, pourcent: Math.round((100 * (i + Math.min(1, Math.max(0, p)))) / lues.length) }),
         });
         if (ctl.signal.aborted || !cible.vivant()) return;
+        lu.push([s, lignes]);
+      }
+      // Posé seulement une fois tout lu : la place de chaque image est celle du moment de la pose.
+      const commandes: CommandeTexte[] = [];
+      const caches: ReturnType<typeof commandesCache> = [];
+      const idsCaches = new Set<string>();
+      for (const [source, lignes] of lu) {
+        const s = suivre(source, cible);
         const poses = lignesVersCommandes(lignes, { ...s, couleur });
         commandes.push(...poses);
         // Seule une source dont du texte a été lu est cachée : une photo sans texte reste visible.
@@ -100,7 +121,6 @@ export function createReconnaissance(deps: DepsReconnaissance): Reconnaissance {
           caches.push(...commandesCache(s, c.fond(s.page), (id) => c.rang(s.page, id), (id) => idsCaches.add(id)));
         }
       }
-      if (ctl.signal.aborted || !cible.vivant()) return;
       if (commandes.length === 0) {
         deps.say(AUCUN_TEXTE);
         return;

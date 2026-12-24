@@ -361,6 +361,19 @@ describe("entrées illisibles : remise à zéro, remplacement et liste tronquée
     expect(s.notice()).toBeNull();
   });
 
+  it("seconde liste illisible : la première copie de secours reste, la seconde en a une autre ; resetAll efface tout", () => {
+    const kv = kvWith("[première");
+    createProfileStore(kv, BUILTIN_PROFILES).save(userProfile("neuf").p);
+    kv.setItem(PROFILES_KEY, "[seconde");
+    const s = createProfileStore(kv, BUILTIN_PROFILES);
+    s.save(userProfile("autre").p);
+    const copies = (): string[] => [...kv.map].filter(([k]) => k.startsWith(BACKUP_KEY)).map(([, v]) => v).sort();
+    expect(kv.map.get(BACKUP_KEY)).toBe("[première");
+    expect(copies()).toEqual(["[première", "[seconde"]);
+    s.resetAll();
+    expect(copies()).toEqual([]);
+  });
+
   it("entrée trop imbriquée : l'avis ne dit pas qu'elle est conservée", () => {
     let deep: unknown = 1;
     for (let i = 0; i <= MAX_JSON_DEPTH; i++) deep = [deep];

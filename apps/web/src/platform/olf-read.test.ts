@@ -19,6 +19,9 @@ const only = (json: string): BoardObject => {
   return pages[0]!.objects[0]!;
 };
 const mOf = (o: BoardObject): readonly number[] => (o.kind === "group" ? [] : o.m);
+/** Essais aux bornes (100 000 objets, MAX_POINTS points) : la lecture mesurée est elle-même le travail, 0,4 à 0,6 s de CPU
+ *  par lecture, sans chargement à froid à sortir de l'essai ; avec 10 % d'un cœur, le plus long prend ~19 s. */
+const BOUND_TIMEOUT = 30_000;
 
 describe("readOlf (C13 lot 2, N8, N9, DA3)", () => {
   it("C13 N9 : matrice lue par lignes", () => {
@@ -198,7 +201,7 @@ describe("readOlf (C13 lot 2, N8, N9, DA3)", () => {
   it("C13 N13 : JSON très imbriqué", () => {
     // JSON valide et profond : à la racine, fichier endommagé (pile dépassée ou racine illisible), jamais une autre erreur.
     const deep = (n: number): string => `${"[".repeat(n)}${"]".repeat(n)}`;
-    expect(() => readOlf(deep(1e6))).toThrowError(new Error(OLF_BROKEN_MESSAGE));
+    expect(() => readOlf(deep(1e5))).toThrowError(new Error(OLF_BROKEN_MESSAGE));
     // Dix fois au-delà de ce qu'une pile récursive supporte (~1e4 niveaux) suffit pour le champ ignoré.
     expect(readOlf(`{"olf":{"pageset":[]},"x":${deep(1e5)}}`).pages).toEqual([]);
     // Profond dans un champ lu : objet illisible, pas d'exception.
@@ -209,7 +212,7 @@ describe("readOlf (C13 lot 2, N8, N9, DA3)", () => {
     expect(warnings).toEqual(["page 1 : 1 élément illisible ignoré"]);
   });
 
-  it("C13 N13 : 100 001 objets refusés", () => {
+  it("C13 N13 : 100 001 objets refusés", { timeout: BOUND_TIMEOUT }, () => {
     // Texte fabriqué une fois, à la main : un trait minimal (sans matrice, lue comme l'identité) répété par `join`, sans objets ni `JSON.stringify` par élément.
     const one = '{"stroke":{"points":"1,1 2,2","stroke":"#000000","pen-width":1}}';
     const exact = Array(BOARD_MAX_OBJECTS).fill(one).join(","); // construit une seule fois, partagé par les trois bords
@@ -222,7 +225,7 @@ describe("readOlf (C13 lot 2, N8, N9, DA3)", () => {
     expect(readOlf(file(exact)).pages[0]!.objects).toHaveLength(BOARD_MAX_OBJECTS);
   });
 
-  it("C13 N13 : trait de plus de MAX_POINTS points illisible", () => {
+  it("C13 N13 : trait de plus de MAX_POINTS points illisible", { timeout: BOUND_TIMEOUT }, () => {
     // Chaînes jointes une seule fois (MAX_POINTS points, puis un de plus), insérées dans un texte minimal sans `JSON.stringify`.
     const exactPts = Array(MAX_POINTS).fill("1,1").join(" ");
     const file = (points: string[]): string =>

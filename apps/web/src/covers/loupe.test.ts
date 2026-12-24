@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LOUPE_R, loupeHandle, loupeZoneAt, moveLoupe, newLoupe, pinchZoom, resizeLoupe, sourceRect, zoomStep } from "./loupe";
+import { LOUPE_R, moveLoupe, newLoupe, pinchZoom, resizeLoupe, sourceRect, zoomStep } from "./loupe";
 
 describe("loupe (OH13, #24, #27)", () => {
   it("newLoupe : centre de la vue, rayon 120, ×2", () => {
@@ -19,12 +19,8 @@ describe("loupe (OH13, #24, #27)", () => {
     expect(resizeLoupe(newLoupe(1000, 600), 20).r).toBe(60);
     expect(resizeLoupe(newLoupe(1000, 600), 999).r).toBe(300);
   });
-  it("loupeZoneAt : dedans, poignée, dehors ; moveLoupe", () => {
-    const l = newLoupe(1000, 600);
-    expect(loupeZoneAt(l, 500, 300)).toBe("inside");
-    expect(loupeZoneAt(l, ...loupeHandle(l))).toBe("edge");
-    expect(loupeZoneAt(l, 10, 10)).toBeNull();
-    expect(moveLoupe(l, 5, 6)).toMatchObject({ x: 505, y: 306 });
+  it("moveLoupe : déplace le centre", () => {
+    expect(moveLoupe(newLoupe(1000, 600), 5, 6)).toMatchObject({ x: 505, y: 306 });
   });
   it("sourceRect : carré de 2r / zoom autour du centre, en pixels de toile", () => {
     expect(sourceRect({ x: 500, y: 300, r: 120, zoom: 2 }, 2)).toEqual({ sx: 880, sy: 480, sw: 240, sh: 240 });

@@ -15,6 +15,7 @@ use roomboard_shell::{
     GrantedPaths, ReadError, ASSOCIATED_EXTENSIONS,
 };
 use serde::Serialize;
+use tauri::menu::{Menu, MenuItem, MenuItemKind};
 use tauri::{AppHandle, DragDropEvent, Emitter, Manager, RunEvent, Runtime, State, WindowEvent};
 use roomboard_shell::annotation::{self as ann, Rect as AnnRect, RestoreStep};
 use roomboard_shell::capture;
@@ -35,6 +36,8 @@ const ORIGINAL_CHANGED_EVENT: &str = "roomboard://original-changed";
 const NAME_HEADER: &str = "x-roomboard-name";
 /// OS4 (H3) : chemin du document à enregistrer, encodé en pourcentage par la page.
 const PATH_HEADER: &str = "x-roomboard-path";
+/// OS14 : présent quand l'utilisateur accepte d'ouvrir un original que Word lirait sans coupure des liens.
+const WORD_HEADER: &str = "x-roomboard-word";
 /// OS14 : origine de la page, seule admise à lire les octets d'un média (celle que le protocole de Tauri annonçait).
 const APP_ORIGIN: &str = if cfg!(windows) {
     "http://tauri.localhost"
@@ -47,7 +50,6 @@ const DRAFT_HEADER: &str = "x-roomboard-draft";
 const VIDEOS: &str = "videos";
 /// C16 (O23) : copies d'originaux gardées 7 jours.
 const ORIGINALS_KEEP: Duration = Duration::from_secs(7 * 24 * 3600);
-#[cfg(target_os = "macos")]
 const QUIT_EVENT: &str = "roomboard://quit-requested";
 
 #[derive(Clone, Copy, Serialize)]
@@ -380,6 +382,8 @@ async fn open_original(
         .and_then(|v| v.to_str().ok())
         .and_then(originals::decode_name)
         .ok_or_else(|| "nom absent".to_string())?;
+    let word_ok = request.headers().contains_key(WORD_HEADER);
+    originals::check_word_consent(&name, bytes, word_ok).map_err(|e| e.code().to_string())?;
     let (id, path) = office
         .originals
         .write(&name, bytes)
@@ -477,8 +481,8 @@ fn on_event<R: Runtime>(app: &AppHandle<R>, event: RunEvent) {
     on_run_event(app, event);
 }
 
-/// macOS : fichiers ouverts par le Finder (association), et Cmd+Q gardé (CL5b-15) : la page demande si un onglet
-/// est modifié, puis appelle `quit_app`. Sans fenêtre `main` (dernière fenêtre fermée), personne ne répondrait :
+/// macOS : fichiers ouverts par le Finder (association), et sortie demandée par Tauri gardée (CL5b-15) : la page demande
+/// si un onglet est modifié, puis appelle `quit_app`. Cmd+Q ne passe pas par ici : voir `mac_menu` et `on_menu`. Sans fenêtre `main` (dernière fenêtre fermée), personne ne répondrait :
 /// la sortie n'est pas empêchée.
 #[cfg(target_os = "macos")]
 fn on_run_event<R: Runtime>(app: &AppHandle<R>, event: RunEvent) {
@@ -501,6 +505,34 @@ fn on_run_event<R: Runtime>(app: &AppHandle<R>, event: RunEvent) {
 /// Linux et Windows : rien ne change (empêcher la sortie laisserait l'application sans fenêtre, CL5b-15).
 #[cfg(not(target_os = "macos"))]
 fn on_run_event<R: Runtime>(_app: &AppHandle<R>, _event: RunEvent) {}
+
+/// OS18 : sur macOS, le « Quitter » prédéfini du menu par défaut envoie `terminate:` (muda 0.20.0) : AppKit termine le
+/// processus sans `RunEvent::ExitRequested` (tao 0.37.2 n'a pas `applicationShouldTerminate:`), donc sans la question de
+/// `on_run_event`. Une entrée à nous le remplace. « Quitter » du Dock et la fermeture de session passent encore par là.
+const QUIT_ID: &str = "quit";
+
+fn mac_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
+    let menu = Menu::default(app)?;
+    // Premier sous-menu : celui de l'application, « Quitter » en dernier (tauri 2.12.5, `menu/menu.rs`).
+    if let Some(MenuItemKind::Submenu(own)) = menu.items()?.first() {
+        own.remove_at(own.items()?.len() - 1)?;
+        let text = format!("Quit {}", app.package_info().name);
+        own.append(&MenuItem::with_id(app, QUIT_ID, text, true, Some("Cmd+Q"))?)?;
+    }
+    Ok(menu)
+}
+
+/// Comme `ExitRequested` : sans fenêtre `main`, personne ne répondrait.
+fn on_menu<R: Runtime>(app: &AppHandle<R>, id: &str) {
+    if id != QUIT_ID {
+        return;
+    }
+    if app.get_webview_window(MAIN).is_none() {
+        app.exit(0);
+    } else if let Err(e) = app.emit(QUIT_EVENT, ()) {
+        eprintln!("RoomBoard : demande de sortie non transmise ({e})");
+    }
+}
 
 /// C11a (P1) : position et taille de `main` avant l'annotation, rendues à la sortie.
 #[derive(Default)]
@@ -786,6 +818,14 @@ fn main() {
     // OS9 (R8-6) : en premier, pour qu'un second lancement s'arrête avant tout le reste (macOS : le Finder s'en charge).
     #[cfg(any(windows, target_os = "linux"))]
     let builder = builder.plugin(tauri_plugin_single_instance::init(on_second_launch));
+    // OS18 : macOS seulement ; compilé partout pour que Linux et Windows le vérifient.
+    let builder = if cfg!(target_os = "macos") {
+        builder
+            .menu(mac_menu)
+            .on_menu_event(|app, event| on_menu(app, event.id().as_ref()))
+    } else {
+        builder
+    };
     let app = builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
@@ -1069,6 +1109,24 @@ mod tests {
             assert_eq!(reaches(&main, c), c != "annotation_cursor", "{c}, fenêtre principale");
             assert_eq!(reaches(&annotate, c), own, "{c}, fenêtre d'annotation");
         }
+    }
+
+    /// OS18 : l'entrée « Quitter » du menu de macOS (Cmd+Q) pose la question à la page au lieu de terminer l'application.
+    #[test]
+    fn the_quit_menu_entry_asks_the_page() {
+        use tauri::Listener;
+        let app = mock_builder()
+            .build(mock_context(noop_assets()))
+            .expect("application");
+        WebviewWindowBuilder::new(&app, MAIN, WebviewUrl::default())
+            .build()
+            .expect("fenêtre");
+        let (tx, rx) = std::sync::mpsc::channel();
+        app.listen_any(QUIT_EVENT, move |_| {
+            let _ = tx.send(());
+        });
+        on_menu(app.handle(), QUIT_ID);
+        rx.recv_timeout(Duration::from_secs(5)).expect("question posée");
     }
 
     /// OS9 (R8-6) : fichiers d'un second lancement gardés tant que la page ne les a pas demandés, émis ensuite.

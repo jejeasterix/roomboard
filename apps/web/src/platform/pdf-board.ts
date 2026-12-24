@@ -184,6 +184,9 @@ export function measuredLineHeight(baselines: readonly number[], s: number, size
   return Math.min(LINE_HEIGHT_MAX, Math.max(LINE_HEIGHT_MIN, v));
 }
 
+/** `Math.max(...tableau)` déborde la pile sur un très grand tableau. */
+const largest = (a: readonly number[]): number => a.reduce((m, v) => Math.max(m, v), -Infinity);
+
 function textOf(p: PdfPageObjects, pieces: readonly Piece[], align: PdfTextBlock["align"], s: number, seen: Map<string, PdfFontSeen>): BoardObject | null {
   const ls = pieces.map((q) => ({ q, spans: spansOf(p, q, s, seen) })).filter((l) => l.spans.some((sp) => !BLANK.test(sp.text)));
   if (ls.length === 0) return null;
@@ -191,9 +194,9 @@ function textOf(p: PdfPageObjects, pieces: readonly Piece[], align: PdfTextBlock
   const spans: TextSpan[] = [];
   ls.forEach((l, k) => l.spans.forEach((sp, j) => spans.push({ text: k < ls.length - 1 && j === l.spans.length - 1 ? `${sp.text}\n` : sp.text, attrs: attrsOf(sp.look) })));
   const size = mostFrequent(ls.flatMap((l) => l.spans.map((sp) => sp.look.size)));
-  const firstSize = Math.max(...ls[0]!.spans.map((sp) => sp.look.size));
-  const x = Math.min(...ls.map((l) => l.q.x)) * s;
-  const w = Math.max(...ls.map((l) => l.q.x + l.q.w)) * s - x;
+  const firstSize = largest(ls[0]!.spans.map((sp) => sp.look.size));
+  const x = ls.reduce((n, l) => Math.min(n, l.q.x), Infinity) * s;
+  const w = largest(ls.map((l) => l.q.x + l.q.w)) * s - x;
   // D28 : paragraphe justifié de 3 lignes ou plus : largeur exacte des lignes, marqué « justify » ; sinon règle d'OG99.
   const justify = align === "justify" && ls.length >= 3;
   const boxWidth = justify ? w : w * TEXT_WIDTH + size;
@@ -201,7 +204,7 @@ function textOf(p: PdfPageObjects, pieces: readonly Piece[], align: PdfTextBlock
   // D26 : interligne mesuré (2 lignes ou plus) ; hauteur = Σ (plus grande taille de la ligne × interligne).
   const lh = measuredLineHeight(ls.map((l) => l.q.baseline), s, size);
   const lineHeight = lh !== undefined && lh !== LINE_HEIGHT ? lh : undefined;
-  const boxHeight = lh === undefined ? ls.length * size * LINE_HEIGHT : ls.reduce((n, l) => n + Math.max(...l.spans.map((sp) => sp.look.size)) * lh, 0);
+  const boxHeight = lh === undefined ? ls.length * size * LINE_HEIGHT : ls.reduce((n, l) => n + largest(l.spans.map((sp) => sp.look.size)) * lh, 0);
   return {
     kind: "text", m: ID, x: r2(bx), y: r2(ls[0]!.q.baseline * s - TEXT_TOP * firstSize), boxWidth: r2(boxWidth), boxHeight: r2(boxHeight), size,
     color: ls[0]!.spans[0]!.look.color, spans, ...(align === "center" || align === "right" ? { align } : justify ? { align: "justify" as const } : {}),

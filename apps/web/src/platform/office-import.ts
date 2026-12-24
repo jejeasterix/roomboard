@@ -31,6 +31,9 @@ export const NOT_OFFICE_PAGE_MESSAGE = "cette page n'est pas liée à un fichier
 /** OS14 : sans LibreOffice, un `.doc` ou un `.rtf` (leurs liens ne sont pas coupés) ne va à Word que sur cet accord. */
 export const wordConsentMessage = (name: string): string =>
   `${name} : LibreOffice n'est pas installé. Pendant la conversion, Word peut joindre un serveur nommé par ce fichier. Le convertir avec Word ? Acceptez seulement si vous faites confiance à ce fichier.`;
+/** OS14 : même accord, pour « Modifier dans l'application d'origine » (`.doc`, `.rtf`, `aFChunk`). */
+export const wordOpenConsentMessage = (name: string): string =>
+  `${name} : l'application d'origine (Word par exemple) peut joindre un serveur nommé par ce fichier. L'ouvrir ? Acceptez seulement si vous faites confiance à ce fichier.`;
 export const originalChangedMessage = (name: string): string => `${name} a été modifié. Le réimporter dans un nouvel onglet ?`;
 
 /** Rejet de la coque : `code` = `ConvertError::code` (Rust) : `no-program`, `timeout`, `failed`, `no-output`, … */

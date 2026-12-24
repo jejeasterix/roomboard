@@ -53,10 +53,6 @@ impl History {
     pub(crate) fn undo_steps(&self) -> usize {
         self.mgr.undo_stack().len()
     }
-
-    pub fn clear(&mut self) {
-        self.mgr.clear_all();
-    }
 }
 
 #[cfg(test)]
@@ -112,11 +108,11 @@ mod tests {
     }
 
     #[test]
-    fn meta_is_in_scope_and_clear_empties_stacks() {
+    fn meta_is_in_scope() {
         let (doc, _p, meta, mut h) = setup();
         meta.insert(&mut doc.transact_mut_with(LOCAL), "k", 1.0);
         assert!(h.can_undo());
-        h.clear();
-        assert!(!h.can_undo() && !h.can_redo());
+        assert!(h.undo());
+        assert!(meta.get(&doc.transact(), "k").is_none());
     }
 }

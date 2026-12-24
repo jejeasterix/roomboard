@@ -6973,7 +6973,7 @@ describe("OI81-L3 pont sans perte : le cœur refuse lui-même (vrai module wasm)
 
   it("rang : non entier, négatif, NaN ou hors u32 arrive au cœur, qui le refuse (BadIndex)", () => {
     const { d, p } = raw();
-    d.add_page();
+    d.add_page_after(p);
     const v = d.version();
     for (const to of [0.5, -1, 2, 2 ** 32 + 1, Number.NaN, Number.POSITIVE_INFINITY]) {
       expect(() => d.move_page(p, to), String(to)).toThrow(RANGE);

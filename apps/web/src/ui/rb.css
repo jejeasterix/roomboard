@@ -50,7 +50,6 @@
    4e rangée (scène 610 px en 1280 × 900) ; 8 px de chaque côté la ramène à 3 (658 px). Hauteur et largeur minimales
    inchangées ; `:where` garde la spécificité de la règle ci-dessus, les boutons contextuels resserrés plus bas l'emportent. */
 .rb-bar:where([data-dock="top"], [data-dock="bottom"]) button { padding: 0 var(--rb-gap); }
-.rb-bar button.rb-target { min-height: var(--rb-btn-m); }
 .rb-bar button[aria-pressed="true"] { background: var(--rf-violet-100); color: var(--rf-violet-700); }
 .rb-bar button:not(:disabled, [aria-pressed="true"], [aria-current="page"]):hover { background: var(--rf-gray-50); }
 .rb-bar button:disabled { color: var(--rf-text-muted-aa); }
@@ -299,7 +298,6 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-side-actions { display: flex; flex-wrap: wrap; gap: 4px; }
 .rb-side-body { display: flex; flex-direction: column; gap: var(--rb-gap); min-block-size: 0; }
 .rb-side-group { display: flex; flex-direction: column; gap: 4px; }
-.rb-side-label { padding: 0 4px; font-size: 13px; font-weight: 600; color: var(--rf-text-muted-aa); }
 .rb-side .rb-radios[data-look="segment"] .rb-radio { min-block-size: var(--rb-btn-s); padding: 0 var(--rf-space-sm); gap: 4px; display: inline-flex; align-items: center; justify-content: center; }
 /* OH72 : quatre modes de page (« Écran 4:3 ») : deux rangées de deux, la barre garde sa largeur ; hauteur des autres segments. */
 .rb-side [data-side-mode] .rb-radios[data-look="segment"] { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
@@ -496,7 +494,6 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 /* OG72 (G10) : « Appliquer à » en trois segments sur une ligne, au plus près du libellé. */
 .rb-grid .rb-radios[data-edit="grid-target"] { flex-wrap: nowrap; }
 .rb-grid .rb-radios[data-edit="grid-target"] > .rb-radio { flex: 1 1 auto; min-inline-size: 0; padding-inline: var(--rf-space-sm); white-space: nowrap; }
-.rb-grid-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .rb-grid-input { display: grid; min-inline-size: 0; }
 .rb-grid-input input { box-sizing: border-box; inline-size: 100%; min-block-size: 48px; padding: 0 12px; border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-lg); background: var(--rf-white); color: var(--rf-gray-800); font: inherit; font-size: 15px; }
 .rb-grid-input input[type="color"] { padding: 4px; cursor: pointer; }
@@ -853,8 +850,6 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-pdf-cancel:hover { background: var(--rf-gray-50); }
 .rb-pdf-import { border: 0; background: var(--rf-violet-600); font-weight: 600; color: var(--rf-white); }
 .rb-pdf-import:hover { background: var(--rf-violet-700); }
-.rb-offer-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--rf-space-sm); }
-.rb-offer-actions button { box-sizing: border-box; min-inline-size: 96px; min-block-size: var(--rb-btn-m); padding: 0 var(--rf-space-md); border-radius: var(--rf-radius-lg); font: inherit; font-size: 15px; cursor: pointer; }
 .rb-pdf-dialog button:focus-visible { outline: 2px solid var(--rf-violet-600); outline-offset: 2px; }
 @media (max-width: 560px) { .rb-pdf-dialog .rb-radios[data-look="card"] { grid-template-columns: 1fr; } }
 /* OH12 : outils de classe et Présenter. Planche : îlot blanc rayon 12, filet de la charte, ombre modale, vignettes 120 × 120. */
