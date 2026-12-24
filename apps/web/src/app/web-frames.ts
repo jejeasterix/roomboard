@@ -594,6 +594,7 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
       clearPress();
       press = timers.set(() => {
         press = null;
+        if (disposed || recs.get(r.id) !== r) return; // OR90 (W2-11) : cadre retiré pendant l'appui
         long = true;
         deps.menu(r.id, { x: p.clientX, y: p.clientY });
       }, LONG_PRESS_MS);

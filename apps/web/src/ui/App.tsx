@@ -868,6 +868,7 @@ export function App(props: AppProps): JSX.Element {
   });
   const [presenting, setPresenting] = createSignal(false);
   const classToolsButton = () => props.stages.ownerDocument.querySelector<HTMLElement>('button[data-item="class-tools"]');
+  onCleanup(ws.tabs.onChange(() => presenter.follow())); // OR90 (W1-9)
   presenter.onChange((on) => {
     setPresenting(on);
     if (on) setPanel(null);

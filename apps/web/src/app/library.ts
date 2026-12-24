@@ -177,11 +177,13 @@ export function createResourceLibrary(deps: LibraryDeps): ResourceLibrary {
     r.entries = entries;
   }
 
-  const taken = (r: RootIndex, path: string): boolean => r.dirs.has(path) || r.entries.some((e) => e.path === path);
-  function unique(r: RootIndex, folder: string, base: string, suffix: string): string {
+  /** OR90 (W1-7) : chemins pris par une écriture pas encore finie. */
+  const pending = new Set<string>();
+  const taken = (r: RootIndex, path: string): boolean => pending.has(`${r.files.root}/${path}`) || r.dirs.has(path) || r.entries.some((e) => e.path === path);
+  function unique(r: RootIndex, folder: string, base: string, suffix: string, stored: ReadonlySet<string> = new Set()): string {
     for (let n = 1; ; n++) {
       const candidate = join(folder, n === 1 ? `${base}${suffix}` : `${base} (${n})${suffix}`);
-      if (!taken(r, candidate)) return candidate;
+      if (!taken(r, candidate) && !stored.has(candidate)) return candidate;
     }
   }
   const addDirs = (r: RootIndex, path: string): void => {
@@ -193,8 +195,24 @@ export function createResourceLibrary(deps: LibraryDeps): ResourceLibrary {
     r.entries = r.entries.filter((e) => !within(e.path, path));
   };
 
-  async function write(r: RootIndex, folder: string, x: NewResource, written?: string[]): Promise<ResourceEntry> {
-    const path = unique(r, folder, fileNameOf(x.name), EXT);
+  /** `path` réservé sans attente après son choix, le temps de `run`. */
+  async function reserve<T>(r: RootIndex, path: string, run: () => Promise<T>): Promise<T> {
+    const key = `${r.files.root}/${path}`;
+    pending.add(key);
+    try {
+      return await run();
+    } finally {
+      pending.delete(key);
+    }
+  }
+  /** L'index peut être vide ou périmé (autre poste) : le nom libre d'un ajout se juge aussi sur le stockage. */
+  const storedPaths = async (r: RootIndex): Promise<Set<string>> => new Set((await r.files.list()).map((p) => p.path));
+
+  function write(r: RootIndex, folder: string, x: NewResource, written?: string[], stored?: ReadonlySet<string>): Promise<ResourceEntry> {
+    const path = unique(r, folder, fileNameOf(x.name), EXT, stored);
+    return reserve(r, path, () => writeAt(r, folder, path, x, written));
+  }
+  async function writeAt(r: RootIndex, folder: string, path: string, x: NewResource, written?: string[]): Promise<ResourceEntry> {
     // vocabulaire : nom de fichier ou type technique, jamais montré
     written?.push(path, `${path}.json`, `${path}.png`);
     await r.files.write(path, new Blob([x.bytes as BlobPart], { type: "application/x-roomboard-item" }));
@@ -240,7 +258,11 @@ export function createResourceLibrary(deps: LibraryDeps): ResourceLibrary {
       const all = [...index.entries()].filter(([root]) => roots === undefined || roots.includes(root)).flatMap(([, r]) => r.entries);
       return all.filter((e) => normalizeSearch(`${e.name} ${e.keywords.join(" ")} ${e.description}`).includes(n)).sort(byName);
     },
-    add: (root, folder, r) => write(of(root), folder, r),
+    async add(root, folder, x) {
+      const r = of(root);
+      const stored = await storedPaths(r);
+      return write(r, folder, x, undefined, stored);
+    },
     async read(entry) {
       return bytesOf(await of(entry.root).files.read(entry.path));
     },
@@ -251,10 +273,13 @@ export function createResourceLibrary(deps: LibraryDeps): ResourceLibrary {
     },
     async mkdir(root, parent, name) {
       const r = of(root);
-      const path = unique(r, parent, folderNameOf(name), "");
-      await r.files.mkdir(path);
-      addDirs(r, path);
-      return path;
+      const stored = await storedPaths(r);
+      const path = unique(r, parent, folderNameOf(name), "", stored);
+      return reserve(r, path, async () => {
+        await r.files.mkdir(path);
+        addDirs(r, path);
+        return path;
+      });
     },
     async remove(root, path) {
       const r = of(root);
