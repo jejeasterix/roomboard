@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { CORE_PANIC_NOTICE, installCrashNotice, UNEXPECTED_ERROR_NOTICE, type CrashTarget } from "./crash-notice";
+import { CoreLostError } from "../core/panic";
+import { CORE_LOST_NOTICE, CORE_PANIC_NOTICE, installCrashNotice, UNEXPECTED_ERROR_NOTICE, type CrashTarget } from "./crash-notice";
 
 function setup(grave: () => Promise<unknown> = async () => undefined) {
   const on = new Map<string, (e: { error?: unknown; reason?: unknown }) => void>();
@@ -16,6 +17,18 @@ describe("filet des erreurs après démarrage (OS4, X1-4)", () => {
     s.reject(new TypeError("suite"));
     expect(s.show.grave.mock.calls).toEqual([[CORE_PANIC_NOTICE]]);
     expect(s.show.notice).not.toHaveBeenCalled();
+  });
+  it("document illisible après la panique : la boîte ne propose pas de l'enregistrer", () => {
+    const s = setup();
+    s.error(new CoreLostError(new WebAssembly.RuntimeError("unreachable")));
+    expect(s.show.grave.mock.calls).toEqual([[CORE_LOST_NOTICE]]);
+    expect(CORE_LOST_NOTICE).not.toMatch(/Enregistrer sous/);
+    s.error(new WebAssembly.RuntimeError("unreachable"));
+    expect(s.show.grave).toHaveBeenCalledTimes(1);
+    const after = setup();
+    after.error(new WebAssembly.RuntimeError("unreachable"));
+    after.error(new CoreLostError(null));
+    expect(after.show.grave.mock.calls).toEqual([[CORE_PANIC_NOTICE], [CORE_LOST_NOTICE]]);
   });
   it("autre erreur ou promesse rejetée : un avis, une fois ; une panique ensuite est encore dite", () => {
     const s = setup();

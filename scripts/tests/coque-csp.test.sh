@@ -14,25 +14,29 @@ echo "$csp" | grep -q "media-src 'self' blob:" || ko "media-src de la coque abse
 echo "$csp" | grep -q "connect-src 'self' ipc: http://ipc.localhost blob:" || ko "connect-src blob: de la coque absent : $csp"
 n=$(grep -l "function coqueCsp" scripts/essais/*.mjs | wc -l)
 [ "$n" -eq 1 ] || ko "coqueCsp définie dans $n fichiers (une seule copie attendue, commun.mjs)"
-# Mineur C14 : chaque commande de la coque (generate_handler de main.rs) est nommée, en mot entier, dans la description
-# d'une capacité. Commentaires retirés, chemin de module réduit à son dernier segment ; une entrée illisible échoue.
+# OS8 (T1-2) : une seule liste de commandes. Celles de main.rs (generate_handler), celles du manifeste de build.rs et celles que
+# les capacités ouvrent (`allow-…`) sont les mêmes ; la page n'en appelle aucune autre. Le refus réel par fenêtre est joué par le test
+# `each_window_reaches_only_its_own_commands` de main.rs (tâche `coque` de ci.yml).
 out=$(node -e '
 const fs = require("fs");
-const [main, dir] = process.argv.slice(1);
-const m = /generate_handler!\[([^\]]*)\]/.exec(fs.readFileSync(main, "utf8"));
-if (!m) { console.log("aucun generate_handler dans main.rs"); process.exit(1); }
-const body = m[1].replace(/\/\/[^\n]*/g, "").replace(/\/\*[\s\S]*?\*\//g, "");
-const items = body.split(",").map((x) => x.trim()).filter((x) => x !== "");
-const descs = fs.readdirSync(dir).map((f) => JSON.parse(fs.readFileSync(dir + "/" + f, "utf8")).description ?? "");
+const [tauri, web] = process.argv.slice(1);
+const read = (f) => fs.readFileSync(f, "utf8").replace(/\/\/[^\n]*/g, "");
+const list = (re, f) => { const m = re.exec(read(tauri + f)); if (!m) { console.log("liste illisible : " + f); process.exit(1); } return m[1].split(",").map((x) => x.trim().replace(/"/g, "")).filter(Boolean).sort(); };
+const handler = list(/generate_handler!\[\n([^\]]*)\]/, "/src/main.rs");
+const manifest = list(/COMMANDS: &\[&str\] = &\[([^\]]*)\]/, "/build.rs");
+const caps = fs.readdirSync(tauri + "/capabilities").flatMap((f) => JSON.parse(fs.readFileSync(tauri + "/capabilities/" + f, "utf8")).permissions);
+const open = [...new Set(caps.filter((p) => typeof p === "string" && p.startsWith("allow-")).map((p) => p.slice(6).replace(/-/g, "_")))].sort();
+const files = fs.readdirSync(web, { recursive: true }).filter((f) => /\.tsx?$/.test(f) && !/\.test\./.test(f));
+const called = [...new Set(files.flatMap((f) => [...read(web + "/" + f).matchAll(/\binvoke(?:<[^(]*>)?\("(\w+)"/g)].map((m) => m[1])))].sort();
 const bad = [];
-for (const it of items) {
-  if (!/^[A-Za-z_][A-Za-z0-9_]*(::[A-Za-z_][A-Za-z0-9_]*)*$/.test(it)) { bad.push("entrée illisible : " + it); continue; }
-  const c = it.split("::").pop();
-  if (!descs.some((d) => new RegExp("(^|[^A-Za-z0-9_])" + c + "([^A-Za-z0-9_]|$)").test(d))) bad.push("commande " + c + " absente des descriptions");
-}
-if (items.length === 0) bad.push("aucune commande lue dans generate_handler");
+const less = (a, b, what) => { for (const c of a) if (!b.includes(c)) bad.push(c + " " + what); };
+less(handler, manifest, "absente de build.rs");
+less(manifest, handler, "dans build.rs, absente de generate_handler");
+less(handler, open, "ouverte par aucune capacité");
+less(called, handler, "appelée par la page, absente de la coque");
+if (handler.length < 20 || called.length < 20) bad.push("listes trop courtes : " + handler.length + " commandes, " + called.length + " appelées");
 console.log(bad.join("\n"));
 process.exit(bad.length === 0 ? 0 : 1);
-' apps/desktop/src-tauri/src/main.rs apps/desktop/src-tauri/capabilities 2>&1) || ko "capacités de la coque : $out"
+' apps/desktop/src-tauri apps/web/src 2>&1) || ko "commandes de la coque : $out"
 [ "$fail" -eq 0 ] && echo "coque-csp.test.sh : OK"
 exit "$fail"

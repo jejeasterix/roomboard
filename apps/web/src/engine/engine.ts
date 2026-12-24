@@ -4,7 +4,7 @@
  * au relâché (D38) ; toute erreur du cœur (dernière page, points invalides…) est attrapée et rendue dans l'état.
  * Lot 3b (D17) : outil main, barre d'espace tenue (lue par le routeur), caméra par page ; historique des images borné.
  */
-import { isCorePanic } from "../core/panic";
+import { CoreLostError, isCorePanic } from "../core/panic";
 import type { WebIndex } from "../web/web-index";
 import { createImageEdit, type ImageEdit, type ImageEditSession } from "./tools/image-edit";
 import { createFadingInk } from "./fading-ink";
@@ -637,6 +637,9 @@ export interface Engine {
   camera(): Camera;
   state(): EngineState;
   onState(cb: (s: EngineState) => void): () => void;
+  /** OS11 (E3-4) : un geste d'outil est en cours (doigt, stylet ou bouton posé) ; `onContactEnd` : le dernier vient de finir. */
+  inContact(): boolean;
+  onContactEnd(cb: () => void): () => void;
   onLiveDrawn(cb: (now: number) => void): () => void;
   frameDurations(): number[];
   /** T9 (M1, #21) : onglet quitté : le laser et l'encre éphémère disparaissent aussitôt. */
@@ -798,7 +801,9 @@ export function createEngine(deps: EngineDeps): Engine {
   const fading = createFadingInk();
   let wake: ReturnType<typeof setTimeout> | null = null; // T9 (I1) : réveil unique de la boucle (`armWake`)
   /** « Ajuster la page » : selon la disposition de la page montrée ; en Infini, contenu ∪ fond. */
-  const fitTop = (): number => deps.fitTop?.() ?? 16;
+  /** OS11 (E1-3) : dernier haut lu dans la mise en page ; null : à relire (taille de la vue changée). */
+  let knownTop: number | null = null;
+  const fitTop = (): number => (knownTop = deps.fitTop?.() ?? 16);
   const fit = (w: number, h: number): Camera => {
     const view = doc.page(pageId);
     const top = fitTop();
@@ -854,7 +859,8 @@ export function createEngine(deps: EngineDeps): Engine {
     const view = doc.page(pageId);
     const frame = view === null || pageLayoutOf(view) !== "portrait" ? null : pageFrame(view);
     if (frame === null || !(viewH > 0)) return null;
-    const top = fitTop();
+    // OS11 (E1-3) : appelé à chaque mouvement de caméra : le haut gardé, jamais une lecture de mise en page ; `topChanged` le remet à jour.
+    const top = knownTop ?? fitTop();
     const bounds = scrollBounds(camera, frame, viewH, top, SCROLL_BOTTOM);
     return bounds === null ? null : { bounds, top, height: (frame.y1 - frame.y0) * camera.zoom };
   };
@@ -1451,7 +1457,20 @@ export function createEngine(deps: EngineDeps): Engine {
     if (frameNaming !== null && frameNameState() === null) frameNaming = null;
     dropLineEditor();
     const s = state();
-    for (const cb of stateListeners) cb(s);
+    emitted = { s, selection: selectTool.selection(), camera };
+    try {
+      for (const cb of stateListeners) cb(s);
+    } finally {
+      emitted = null;
+    }
+  }
+  /** OS11 (E1-4) : état en cours d'émission, rendu tel quel aux abonnés qui le redemandent (sept à neuf fois par émission) tant
+   *  que rien n'a bougé ; une émission imbriquée le retire. */
+  let emitted: { readonly s: EngineState; readonly selection: readonly string[]; readonly camera: Camera } | null = null;
+  function currentState(): EngineState {
+    const e = emitted;
+    const same = e !== null && e.s.version === doc.version() && e.s.page === pageId && e.s.tool === tool && e.selection === selectTool.selection() && e.camera === camera;
+    return same ? e.s : state();
   }
 
   deps.web?.onChange(() => emit());
@@ -1463,8 +1482,15 @@ export function createEngine(deps: EngineDeps): Engine {
   }
 
   function closeAll(how: CloseReason): void {
+    const held = owner.size > 0;
     for (const [id, g] of owner) g.close(id, how);
     owner.clear();
+    if (held) contactEnded();
+  }
+  /** OS11 (E3-4) : plus aucun doigt, stylet ou bouton dans un geste d'outil. */
+  const contactEnds = new Set<() => void>();
+  function contactEnded(): void {
+    if (owner.size === 0) for (const cb of contactEnds) cb();
   }
 
   /** Montre une page : gestes abandonnés, caméra de la page quittée gardée (D17, HL3b-7), ajustée si jamais vue. */
@@ -1524,8 +1550,9 @@ export function createEngine(deps: EngineDeps): Engine {
     try {
       change = follow(write());
     } catch (e) {
-      // OS4 (R7-1) : panique du cœur : le relire lèverait encore ; le filet de la page (`crash-notice.ts`) prévient.
-      if (isCorePanic(e)) throw e;
+      // Panique du cœur : le filet de la page (`crash-notice.ts`) prévient. OS8 : document rouvert, son historique est vide et la
+      // dernière écriture finie peut manquer à l'écran : scène et boutons suivent d'abord. Perdu, le relire lèverait encore.
+      if (e instanceof CoreLostError) throw e;
       trackSteps(v0);
       // Un lot refusé au milieu garde ses écritures déjà faites : la scène est rafraîchie comme après une écriture réussie.
       if (doc.version() !== v0) {
@@ -1537,8 +1564,10 @@ export function createEngine(deps: EngineDeps): Engine {
         pruneAngles();
         requestScene();
       }
-      error = e instanceof Error ? e.message : String(e);
+      const panic = isCorePanic(e);
+      if (!panic) error = e instanceof Error ? e.message : String(e);
       emit();
+      if (panic) throw e;
       return null;
     }
     trackSteps(v0);
@@ -1886,8 +1915,19 @@ export function createEngine(deps: EngineDeps): Engine {
     lastDeleted = null;
     const version = doc.version();
     const width = lotWidthFor(which);
-    let change = which === "undo" ? doc.undo() : doc.redo();
-    for (let i = 1; i < width; i++) change = mergeChange(change, which === "undo" ? doc.undo() : doc.redo());
+    let change: Change;
+    try {
+      change = which === "undo" ? doc.undo() : doc.redo();
+      for (let i = 1; i < width; i++) change = mergeChange(change, which === "undo" ? doc.undo() : doc.redo());
+    } catch (e) {
+      // Comme `commit` : document rouvert après une panique, l'écran suit ; perdu, le relire lèverait encore.
+      if (!(e instanceof CoreLostError)) {
+        renderer.invalidate({ ...NO_CHANGE, full: true, version: doc.version() });
+        requestScene();
+        emit();
+      }
+      throw e;
+    }
     moveLot(which, width, doc.version() !== version);
     renderer.invalidate(change);
     // Rien à annuler ou à rétablir : aucune écriture, le brouillon de la retouche reste (I31).
@@ -2010,7 +2050,8 @@ export function createEngine(deps: EngineDeps): Engine {
     isWebAsset: (asset) => (deps.web?.peek(asset) ?? null) !== null || isChartAsset(asset),
     shift: () => shiftHeld || touchShift,
     alt: () => altHeld,
-    requestFrame: requestScene,
+    // OS11 : une image de plus, sans salir la scène ; `frame` la repeint si le calque ou les masqués ont changé.
+    requestFrame: () => loop.start(),
     stateChanged: () => {
       backFromText();
       emit();
@@ -2352,7 +2393,9 @@ export function createEngine(deps: EngineDeps): Engine {
   /** T18 (déc. 38) : lien dont le badge est sous le point (px CSS), élément du dessus d'abord ; null : aucun. */
   const badgeLinkAt = (s: InputSample | undefined, pointerType?: string): string | null => {
     if (s === undefined) return null;
-    const ids = doc.elementIds(pageId);
+    // OS11 (E1-2) : les seuls éléments liés de la scène montrée ; un rendu qui ne les dit pas : toute la page.
+    const shown = renderer.linkedShown?.() ?? null;
+    const ids = shown !== null && shown.page === pageId ? shown.ids : doc.elementIds(pageId);
     for (let i = ids.length - 1; i >= 0; i--) {
       const id = ids[i];
       if (id === undefined || lastHidden.has(id)) continue;
@@ -2514,6 +2557,7 @@ export function createEngine(deps: EngineDeps): Engine {
       if (!g) return;
       owner.delete(pointerId);
       emitIfSelectionChanged(() => g.close(pointerId, how), g);
+      contactEnded();
       loop.start(); // une image de plus : couche vive effacée, aperçu retiré
     },
     resize(pointerId, radiusPx) {
@@ -2624,6 +2668,8 @@ export function createEngine(deps: EngineDeps): Engine {
         // OH48 (#30) : la sélection, lue avant que la Sélection ne la vide, désigne l'objet du curseur de l'outil Maths.
         const aim = isMathsTool(t) ? [...selectTool.selection()] : [];
         leaveAll("tool");
+        // OS11 : quitter le texte d'une forme ou d'une note la choisit (`labelDone`), après que la Sélection a été quittée.
+        if (t !== "select") selectTool.setSelection([]);
         tool = t;
         if (isMathsTool(t)) mathsTool.aim(aim);
         requestScene();
@@ -2718,6 +2764,7 @@ export function createEngine(deps: EngineDeps): Engine {
     },
     angleMarks() {
       const out: AngleMark[] = [];
+      if (angleIds.size === 0) return out;
       for (const id of doc.elementIds(pageId)) {
         if (!angleIds.has(id)) continue;
         const v = doc.element(id);
@@ -3192,6 +3239,7 @@ export function createEngine(deps: EngineDeps): Engine {
       return scrollCamera({ ...camera, ty: max - Math.min(1, Math.max(0, at)) * (max - min) });
     },
     topChanged() {
+      knownTop = null;
       if (!(viewW > 0 && viewH > 0)) return false;
       const top = fitTop();
       // Pages quittées encore ajustées : leur caméra gardée suit (elles se montreront sous le nouveau haut).
@@ -3261,7 +3309,11 @@ export function createEngine(deps: EngineDeps): Engine {
       const session = createImageEdit({
         ctx,
         id,
-        setPreview: (p) => renderer.setImagePreview(p),
+        // Aperçu tenu par le rendu, hors du calque : la scène est à repeindre.
+        setPreview: (p) => {
+          renderer.setImagePreview(p);
+          sceneDirty = true;
+        },
         colorAt: (asset, x, y) => deps.images?.colorAt(asset, x, y) ?? null,
         thumbnail: (asset, size) => deps.images?.thumbnail?.(asset, size) ?? null,
         closed: () => {
@@ -3571,6 +3623,7 @@ export function createEngine(deps: EngineDeps): Engine {
       renderer.resize(width, height, dpr);
       viewW = width;
       viewH = height;
+      knownTop = null;
       if (!fits.has(pageId) && width > 0 && height > 0) {
         setCamera(fit(width, height));
         setFit(pageId, camera);
@@ -3578,11 +3631,18 @@ export function createEngine(deps: EngineDeps): Engine {
       requestScene();
     },
     camera: () => camera,
-    state,
+    state: currentState,
     onState(cb) {
       stateListeners.add(cb);
       return () => {
         stateListeners.delete(cb);
+      };
+    },
+    inContact: () => owner.size > 0,
+    onContactEnd(cb) {
+      contactEnds.add(cb);
+      return () => {
+        contactEnds.delete(cb);
       };
     },
     onLiveDrawn(cb) {

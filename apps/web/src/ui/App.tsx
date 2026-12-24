@@ -580,6 +580,12 @@ export function App(props: AppProps): JSX.Element {
     if (ws.active() !== tab || !seen()) showToast({ text: "La formule est posée sur la page où elle a été ouverte." });
   };
 
+  // OS11 (U3-2) : moteur, document et scène de l'onglet montré, gardés tant qu'il ne change pas : une couche qui lit `board()` se
+  // réabonnait et se recalculait à chaque état émis, donc à chaque trait relâché. `PhotoLayer`, sans abonnement à elle, garde `board()`.
+  const engineOf = createMemo(() => board().engine);
+  const docOf = createMemo(() => board().doc);
+  const stageOf = createMemo(() => board().stage);
+
   /** Média seul sélectionné de l'onglet actif (C14) ; relu à chaque état du moteur et du changement d'onglet. */
   const selectedMedia = () => {
     tick();
@@ -1547,20 +1553,20 @@ export function App(props: AppProps): JSX.Element {
           <ObjectBar
             view={objectView}
             host={host}
-            engine={() => board().engine}
-            stage={() => board().stage}
+            engine={engineOf}
+            stage={stageOf}
             mount={props.stages}
             obstacles={() => [...islands(), ...popoverRects()]}
           />
           {/* OH46 (M2, DA-4) : rangée de symboles de maths pendant la saisie, dans .rb-stages, posée dans la partie visible. */}
-          <MathSymbolsRow editor={() => board().textEditor} engine={() => board().engine} mount={props.stages} obstacles={() => [...islands(), ...popoverRects()]} />
+          <MathSymbolsRow editor={() => board().textEditor} engine={engineOf} mount={props.stages} obstacles={() => [...islands(), ...popoverRects()]} />
           {/* OH45 (DA-1) : couche des instruments et barre de l'instrument choisi, dans .rb-stages, au-dessus de #stage ; aucune en annotation. */}
           <Show when={!annotating()}>
             {/* OH13 (#15, DA-5) : rideau, projecteur et loupe, sous les instruments (montés après) et la barre de l'élément. */}
             <CoverLayer
-              engine={() => board().engine}
-              doc={() => board().doc}
-              stage={() => board().stage}
+              engine={engineOf}
+              doc={docOf}
+              stage={stageOf}
               mount={props.stages}
               store={() => covers.of(board())}
               presenting={presenting}
@@ -1579,20 +1585,20 @@ export function App(props: AppProps): JSX.Element {
               )}
             </Show>
             <InstrumentLayer
-              engine={() => board().engine}
-              doc={() => board().doc}
-              stage={() => board().stage}
+              engine={engineOf}
+              doc={docOf}
+              stage={stageOf}
               mount={props.stages}
               store={() => instruments.storeOf(board())}
               penInContact={() => board().sampler.penInContact()}
               notify={(text) => showToast({ text })}
             />
-            <AngleLayer engine={() => board().engine} stage={() => board().stage} mount={props.stages} />
+            <AngleLayer engine={engineOf} stage={stageOf} mount={props.stages} />
             <InstrumentBar
-              engine={() => board().engine}
-              doc={() => board().doc}
+              engine={engineOf}
+              doc={docOf}
               store={() => instruments.storeOf(board())}
-              stage={() => board().stage}
+              stage={stageOf}
               mount={props.stages}
               obstacles={() => [...islands(), ...popoverRects()]}
               notify={(text) => showToast({ text })}

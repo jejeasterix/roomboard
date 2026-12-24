@@ -358,6 +358,14 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
   /** Vues de la page montrée (C3, Z2), lues au geste, jamais gardées. */
   const pageViews = (): GroupedView[] => viewsOf(ctx.doc, ctx.doc.elementIds(ctx.page()));
   const widen = (ids: string[], views: readonly GroupedView[]): string[] => cellDrop?.expand(ids, views) ?? ids;
+  /** Ce qu'un appui sur `id` prend : son groupe extérieur entier (C3) et, pour un tableau, ses objets logés (D6). OS11 (L2-6) :
+   *  un objet sans groupe qui n'est pas un tableau est seul ; la page n'est pas lue. */
+  const unitOf = (id: string): string[] => {
+    const v = ctx.doc.element(id);
+    if (v !== null && v.kind !== "table" && (v.group?.length ?? 0) === 0) return [id];
+    const views = pageViews();
+    return widen(expandToGroups([id], views), views);
+  };
   /** OI68 (D8) : ids que le glisser déplace ou copie ; jamais versés dans `selection` (patron `widen` au clic refusé). */
   const carryOf = (d: Drag): { readonly ids: readonly string[]; readonly framed: boolean } => {
     if (d.carry !== undefined) return d.carry;
@@ -646,8 +654,7 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
           startDrag(pointerId, "tap-shade", x, y, { reveal });
           return;
         }
-        const views = pageViews();
-        const unit = widen(expandToGroups([hit], views), views); // C3 + D6 : le groupe extérieur entier
+        const unit = unitOf(hit);
         if (shift) {
           selection = selection.includes(hit)
             ? selection.filter((id) => !unit.includes(id))
@@ -722,10 +729,7 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
       // F10 : au-delà de 8 px écran, le toucher devient un déplacement depuis le point d'appui.
       if (drag.mode === "tap-shade" && Math.hypot(x - drag.x0, y - drag.y0) * drag.zoom >= REVEAL_TAP_PX) {
         const id = drag.reveal?.id;
-        if (id !== undefined && !selection.includes(id)) {
-          const views = pageViews();
-          selection = widen(expandToGroups([id], views), views);
-        }
+        if (id !== undefined && !selection.includes(id)) selection = unitOf(id);
         drag.mode = selectionState().dragCopy ? "copy" : "move";
       }
     },

@@ -5,7 +5,7 @@ import { createFsaHost, FSA_TYPES, IMPORT_TYPES, type FsaWindow } from "./host-f
 interface Disk { files: Map<string, Uint8Array>; writes: string[]; aborted: number; requests: number }
 const newDisk = (): Disk => ({ files: new Map(), writes: [], aborted: 0, requests: 0 });
 
-function handle(disk: Disk, name: string, o: { permission?: PermissionLike; request?: PermissionLike; failQuery?: boolean; failWrite?: boolean } = {}): FileHandleLike {
+function handle(disk: Disk, name: string, o: { permission?: PermissionLike; request?: PermissionLike; failQuery?: boolean; failWrite?: boolean; failClose?: boolean } = {}): FileHandleLike {
   return {
     kind: "file",
     name,
@@ -21,6 +21,7 @@ function handle(disk: Disk, name: string, o: { permission?: PermissionLike; requ
           data = d.slice();
         },
         async close() {
+          if (o.failClose) throw new Error("quota dépassé");
           disk.files.set(name, data);
           disk.writes.push(name);
         },
@@ -110,6 +111,17 @@ describe("hôte Chromium (File System Access)", () => {
     const host = createFsaHost(fsaWindow(disk));
     await expect(host.save(async () => bytes, { kind: "fsa", name: "plein.roomboard", handle: failing })).rejects.toThrow("disque plein");
     expect(disk.aborted).toBe(1);
+    expect(disk.writes).toEqual([]);
+  });
+
+  // Le navigateur ne remplace le fichier qu'à la fermeture : c'est là que tombe un disque plein.
+  it("fermeture du flux refusée : l'erreur remonte, l'ancien fichier reste", async () => {
+    const disk = newDisk();
+    disk.files.set("plein.roomboard", new Uint8Array([9]));
+    const failing = handle(disk, "plein.roomboard", { failClose: true });
+    const save = createFsaHost(fsaWindow(disk)).save(async () => bytes, { kind: "fsa", name: "plein.roomboard", handle: failing });
+    await expect(save).rejects.toThrow("quota dépassé");
+    expect(disk.files.get("plein.roomboard")).toEqual(new Uint8Array([9]));
     expect(disk.writes).toEqual([]);
   });
 

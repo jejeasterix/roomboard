@@ -212,7 +212,7 @@ regle_charge_attendre() { # $1 : système ; attend une charge sur 5 min sous ROO
 
 # Garde de départ des e2e (ligne 356) : `verifier.sh --e2e` ne lance son bloc e2e que si la charge sur 5 min est sous
 # ROOMBOARD_E2E_CHARGE_MAX (6) et si au plus ROOMBOARD_E2E_AUTRES_MAX (1) autre e2e tourne. Les e2e se comptent par ligne de commande
-# exacte (`pgrep -fx ROOMBOARD_E2E_COMMANDE`), sans la passe elle-même ni ses sous-shells (même ligne de commande). Un e2e plus récent que
+# entière (motif `pgrep -fx ROOMBOARD_E2E_COMMANDE`, T1-4 : toute forme de `bash …/verifier.sh … --e2e`), sans la passe elle-même ni ses sous-shells (même ligne de commande). Un e2e plus récent que
 # la passe ne compte pas : trois e2e lancés ensemble ne s'attendraient sinon tous les trois pendant 40 min. Relue toutes les
 # ROOMBOARD_E2E_PAS_S (30) s, ROOMBOARD_E2E_ATTENTE_MAX_S (2400 = 40 min) au plus ; passé ce délai : refus, code 1, avec la charge et le nombre
 # d'e2e vus. Les seuils 16, 10 et 12 des verrous ne bougent pas : cette condition s'y ajoute.
@@ -252,7 +252,7 @@ regle_charge_e2e_attendre() { # attend le départ d'un e2e ; rend l'heure et la 
     echo "règle de charge : hors de la VM (ROOMBOARD_HORS_VM=1), e2e au départ sans attente, à $(date +%H:%M:%S)"
     return 0
   fi
-  : "${ROOMBOARD_E2E_COMMANDE:=bash scripts/verifier.sh --e2e}"
+  : "${ROOMBOARD_E2E_COMMANDE:=([^ ]*/)?bash ([^ ]*/)?scripts/verifier[.]sh( .*)? --e2e(-complet)?( .*)?}"
   : "${ROOMBOARD_E2E_CHARGE_MAX:=6}"
   : "${ROOMBOARD_E2E_AUTRES_MAX:=1}"
   : "${ROOMBOARD_E2E_PAS_S:=30}"

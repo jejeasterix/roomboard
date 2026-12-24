@@ -70,6 +70,7 @@ const gone = async (page) => {
 const frameBox = (page) => page.locator("[data-photo-frame]").first().boundingBox();
 
 async function scenario(name, run) {
+  if (only && !only.includes(name)) return;
   const s = await newPage(browser, base, { scale: 2 });
   try {
     await run(s);
@@ -78,18 +79,10 @@ async function scenario(name, run) {
     await s.ctx.close();
   }
 }
-async function once(name, run) {
-  if (only && !only.includes(name)) return;
-  try { await scenario(name, run); } catch (e) {
-    if (!(e instanceof Echec)) throw e;
-    console.log(`rejeu — ${name} : ${e.message}`);
-    await scenario(name, run);
-  }
-}
 
 try {
   // S1 : au doigt, un cadre sur le trait, « Sur cette page ».
-  await once("S1", async ({ page, cdp }) => {
+  await scenario("S1", async ({ page, cdp }) => {
     const st = await stageBox(page);
     await ink(page, cdp, st);
     await openPhoto(page, "apres-planche-outils-de-classe");
@@ -120,7 +113,7 @@ try {
   });
 
   // S2 : au doigt, « Sur une nouvelle page ».
-  await once("S2", async ({ page, cdp }) => {
+  await scenario("S2", async ({ page, cdp }) => {
     const st = await stageBox(page);
     await ink(page, cdp, st);
     await openPhoto(page);
@@ -136,7 +129,7 @@ try {
   });
 
   // S3 : au doigt, « Copier » : le presse-papiers porte une image, et le trait y est.
-  await once("S3", async ({ page, cdp, ctx }) => {
+  await scenario("S3", async ({ page, cdp, ctx }) => {
     await ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: base });
     const st = await stageBox(page);
     await ink(page, cdp, st);
@@ -167,7 +160,7 @@ try {
   });
 
   // S4 : au clavier, Alt+Maj+P (vue entière), flèches, Maj+flèches, Entrée.
-  await once("S4", async ({ page }) => {
+  await scenario("S4", async ({ page }) => {
     const st = await stageBox(page);
     await page.locator("#stage").focus();
     await page.keyboard.press("Alt+Shift+P");
@@ -193,7 +186,7 @@ try {
   });
 
   // S5 : au clavier, Tab jusqu'à « Sur une nouvelle page » ; Échap range sans photo.
-  await once("S5", async ({ page }) => {
+  await scenario("S5", async ({ page }) => {
     await page.locator("#stage").focus();
     await page.keyboard.press("Alt+Shift+P");
     await page.locator("[data-photo-frame]").waitFor({ state: "visible", timeout: 10000 });

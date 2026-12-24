@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { cleanup, render } from "@solidjs/testing-library";
+import { createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Camera } from "../engine/camera";
 import type { SideStep, StrokeGuideSource } from "../engine/engine";
@@ -420,4 +421,50 @@ describe("couche des instruments (OH45, DA-1)", () => {
     expect(pts[1]).toBeCloseTo(pts[pts.length - 2]!, 6);
     expect(document.querySelector(".rb-instrument-preview")).toBeNull();
   });
+});
+
+it("OS11 (U3-1, U3-2) : sans instrument, ni la pose du stylet ni un état émis ne recalculent l'état ou la mise en page", () => {
+  const cbs: ((s: { page: string }) => void)[] = [];
+  const state = vi.fn(() => ({ page: "p1" }));
+  let source: StrokeGuideSource | null = null;
+  const engine = {
+    camera: () => ({ zoom: 1, tx: 0, ty: 0 }), onCamera: () => () => undefined, state, onState: (cb: (s: { page: string }) => void) => (cbs.push(cb), () => undefined),
+    wheel: vi.fn(), setStrokeGuide: (fn: StrokeGuideSource | null) => void (source = fn), commitTrace: vi.fn(), traceStyle: () => ({ color: "#000000", width: 4 }), traceBlocked: () => false,
+  } as unknown as InstrumentEngine;
+  const mount = document.createElement("main");
+  const stage = document.createElement("div");
+  document.body.append(mount, stage);
+  const store = createInstrumentStore({ engine: { pushSideStep: () => undefined }, prefs: DEFAULT_PREFS, savePrefs: () => undefined });
+  const doc = { page: () => null, snapPoint: () => null } as unknown as ToolContext["doc"];
+  render(() => <InstrumentLayer engine={() => engine} doc={() => doc} stage={() => stage} mount={mount} store={() => store} penInContact={() => false} />);
+  state.mockClear();
+  const layout = vi.spyOn(stage, "getBoundingClientRect");
+  for (const cb of cbs) cb({ page: "p2" });
+  expect(source!(1, sample(10, 10), "pen")).toBeNull();
+  expect([state.mock.calls.length, layout.mock.calls.length]).toEqual([0, 0]);
+  // La page émise est bien celle qui compte : un instrument de « p2 » se montre.
+  const r = store.pose("ruler", "p2", [200, 300], scale);
+  expect(gOf(r.id)).not.toBeNull();
+  expect(layout).toHaveBeenCalled();
+});
+
+it("OS11 : page changée pendant qu'un autre onglet est montré : au retour, les instruments de la page montrée, pas ceux d'avant", () => {
+  const pages = ["p1", "x"];
+  const engines = pages.map((_p, i) => ({
+    camera: () => ({ zoom: 1, tx: 0, ty: 0 }), onCamera: () => () => undefined, state: () => ({ page: pages[i] }), onState: () => () => undefined,
+    wheel: vi.fn(), setStrokeGuide: vi.fn(), commitTrace: vi.fn(), traceStyle: () => ({ color: "#000000", width: 4 }), traceBlocked: () => false,
+  })) as unknown as InstrumentEngine[];
+  const [tab, setTab] = createSignal(0);
+  const mount = document.createElement("main");
+  const stage = document.createElement("div");
+  document.body.append(mount, stage);
+  const store = createInstrumentStore({ engine: { pushSideStep: () => undefined }, prefs: DEFAULT_PREFS, savePrefs: () => undefined });
+  const doc = { page: () => null, snapPoint: () => null } as unknown as ToolContext["doc"];
+  render(() => <InstrumentLayer engine={() => engines[tab()]!} doc={() => doc} stage={() => stage} mount={mount} store={() => store} penInContact={() => false} />);
+  const r = store.pose("ruler", "p1", [200, 300], scale);
+  expect(gOf(r.id)).not.toBeNull();
+  setTab(1);
+  pages[0] = "p2";
+  setTab(0);
+  expect(gOf(r.id)).toBeNull();
 });

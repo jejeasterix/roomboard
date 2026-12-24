@@ -97,7 +97,14 @@ export function InstrumentLayer(props: InstrumentLayerProps): JSX.Element {
   /** Pixels de l'appareil : graduations posées sur leur grille, un pixel d'épaisseur, à tous les zooms (#5). */
   const dpr = (): number => win()?.devicePixelRatio || 1;
   const cam = (): Camera => props.engine().camera();
-  const page = (): string => props.engine().state().page;
+  // OS11 (U3-1) : page prise dans l'état émis (patron `CoverLayer`) : la pose du stylet la demande avant son premier dessin.
+  const shownPage = new WeakMap<InstrumentEngine, string>();
+  const page = (): string => {
+    const e = props.engine();
+    let p = shownPage.get(e);
+    if (p === undefined) shownPage.set(e, (p = e.state().page));
+    return p;
+  };
   const geoOf = (i: Instrument): Geo => instrumentGeo(cam(), props.doc(), i, props.store().prefs().unit);
   const world = (e: { readonly clientX: number; readonly clientY: number }): Pt => {
     const r = props.stage().getBoundingClientRect();
@@ -342,8 +349,12 @@ export function InstrumentLayer(props: InstrumentLayerProps): JSX.Element {
   createEffect(() => {
     const e = props.engine();
     const s = props.store();
+    shownPage.delete(e); // la page a pu changer pendant qu'un autre onglet était montré
     const offCam = e.onCamera(() => bump());
-    const offState = e.onState(() => bump());
+    const offState = e.onState((s) => {
+      shownPage.set(e, s.page);
+      bump();
+    });
     const offStore = s.subscribe(() => {
       bump();
       focusPosed(s);
@@ -364,6 +375,8 @@ export function InstrumentLayer(props: InstrumentLayerProps): JSX.Element {
 
   const box = () => {
     tick();
+    // OS11 (U3-2) : rien à montrer : aucune lecture de mise en page à chaque trait relâché.
+    if (ids().length === 0 && preview() === null) return { x: 0, y: 0, w: 0, h: 0 };
     const s = props.stage().getBoundingClientRect();
     const m = props.mount.getBoundingClientRect();
     return { x: s.left - m.left, y: s.top - m.top, w: s.width, h: s.height };

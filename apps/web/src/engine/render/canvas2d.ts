@@ -613,6 +613,8 @@ export class Canvas2DRenderer implements Renderer {
   private readonly ghostTables = new Map<string, ElementView>();
   /** Lignes du texte des cellules, par tableau (B1) : même cache et même invalidation que `textLines`. */
   private readonly cellLines = new Map<string, { readonly head: string; readonly key: string; readonly boxes: readonly CellTextBox[]; readonly lines: readonly (readonly RichLine[])[] }>();
+  /** OS11 (U3-3) : boîte (monde) des traits vus par la loupe, jetée avec leur tracé (`invalidate`). */
+  private readonly strokeBoxes = new Map<string, Bounds | null>();
   /** Lignes de grille gardées (E3) : recalculées sur page, zoom, `resize`, sortie du rectangle gardé ou `Change`. */
   private readonly gridCache = new GridLinesCache((page, rect, minStep, minDotStep) => this.computeGrid(page, rect, minStep, minDotStep));
   /** Aperçu de l'éditeur de grille (DAE1) : sur sa page, sa grille remplace celle du document ; servi par le même cache. */
@@ -658,6 +660,8 @@ export class Canvas2DRenderer implements Renderer {
    * (habillage d'édition, grille au-dessus). Un trait écrit ensuite au-dessus s'y peint seul (`appendStrokes`).
    */
   private painted: { readonly key: string; readonly ids: Set<string>; readonly above: Above } | null = null;
+  /** OS11 (E1-2) : éléments liés de la dernière scène entière ; un trait peint seul n'a jamais de lien. */
+  private linked: { readonly page: string; readonly ids: readonly string[] } | null = null;
   /** OJ81 : ids écrits depuis la dernière scène (tous neufs tant que `painted` tient). */
   private fresh = new Set<string>();
 
@@ -759,6 +763,7 @@ export class Canvas2DRenderer implements Renderer {
       if (el.look?.link !== undefined) linked.push(id);
       if (el.look?.dragCopy === true) copyable.push(id);
     }
+    this.linked = { page: page.id, ids: linked };
     this.paintOverlayContent(ctx, overlay);
     if (grid && grid.above) paintGrid(ctx, grid, camera, this.sx, this.sy, this.dpr);
     this.paintAxesOf(ctx, page, true, camera, this.sx, axesRect);
@@ -838,6 +843,10 @@ export class Canvas2DRenderer implements Renderer {
       return inside(onScreen(f.rect, -1)) || apart({ ...edge, y0: edge.y0 - FRAME_NAME_BAND });
     };
     return frames.every(clear) && above.badges.every((b) => apart({ x0: b.x, y0: b.y, x1: b.x + b.size, y1: b.y + b.size }));
+  }
+
+  linkedShown(): { readonly page: string; readonly ids: readonly string[] } | null {
+    return this.linked;
   }
 
   /** OJ81 : la prochaine scène est peinte en entier (bitmap, tuile, image de média ou police arrivés hors du document). */
@@ -955,15 +964,16 @@ export class Canvas2DRenderer implements Renderer {
     const view: TileView = { w: (rect.x1 - rect.x0) * scale, h: (rect.y1 - rect.y0) * scale, dpr: 1 };
     if (page.backdrop) this.paintBackdrop(ctx, page.backdrop, camera, view, "loupe");
     ctx.restore();
-    this.paintContent(ctx, page, rect, scale);
+    this.paintContent(ctx, page, rect, scale, true);
   }
 
   /**
    * Contenu d'une page pour l'export (C12, PF20 à PF22) : grille (sous ou sur les éléments, G11) et éléments, sans
    * pourtour, fond blanc, fond de page ni habillage. `rect` (monde) est projeté sur (0, 0)-(largeur × scale,
-   * hauteur × scale) du contexte et découpé ; même code de dessin que l'écran (D7).
+   * hauteur × scale) du contexte et découpé ; même code de dessin que l'écran (D7). `cull` (OS11, loupe) : un trait dont la
+   * boîte est hors de `rect` n'est ni lu ni peint.
    */
-  paintContent(ctx: CanvasRenderingContext2D, page: PageView, rect: Bounds, scale: number): void {
+  paintContent(ctx: CanvasRenderingContext2D, page: PageView, rect: Bounds, scale: number, cull = false): void {
     const camera: Camera = { zoom: scale, tx: -rect.x0 * scale, ty: -rect.y0 * scale };
     ctx.save();
     ctx.setTransform(scale, 0, 0, scale, camera.tx, camera.ty);
@@ -974,9 +984,18 @@ export class Canvas2DRenderer implements Renderer {
     const outer = this.zoneView;
     this.zoneView = { camera, sx: 1, sy: 1, dpr: 1, fill: page.background ?? PAGE_BACKGROUND };
     const views: ElementView[] = [];
+    const near = 2 / scale; // bords lissés
+    const away = (b: Bounds | null | undefined): boolean => b != null && (b.x1 < rect.x0 - near || b.x0 > rect.x1 + near || b.y1 < rect.y0 - near || b.y0 > rect.y1 + near);
     for (const id of page.elementIds) {
+      if (cull && away(this.strokeBoxes.get(id))) continue;
       const el = this.source.element(id);
-      if (el) views.push(el);
+      if (!el) continue;
+      if (cull && el.kind === "stroke" && !this.strokeBoxes.has(id)) {
+        const box = this.source.bounds?.([id]) ?? null;
+        this.strokeBoxes.set(id, box);
+        if (away(box)) continue;
+      }
+      views.push(el);
     }
     for (const el of views) if (isCellSet(el)) this.paintElement(ctx, el, null);
     if (grid && !grid.above) paintGrid(ctx, grid, camera, 1, 1, 1);
@@ -1509,6 +1528,7 @@ export class Canvas2DRenderer implements Renderer {
     this.gridCache.invalidate(change);
     if (change.full) {
       this.paths.clear();
+      this.strokeBoxes.clear();
       this.sketches.clear();
       this.textLines.clear();
       this.labelLines.clear();
@@ -1518,6 +1538,7 @@ export class Canvas2DRenderer implements Renderer {
     }
     for (const id of [...change.ids, ...change.removed]) {
       this.paths.delete(id);
+      this.strokeBoxes.delete(id);
       this.sketches.delete(id);
       this.textLines.delete(id);
       this.labelLines.delete(id);
