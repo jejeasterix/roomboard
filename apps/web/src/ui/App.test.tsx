@@ -2429,4 +2429,19 @@ describe("OS13 : relecture", () => {
     window.removeEventListener("keydown", seen);
     expect(seen).not.toHaveBeenCalled();
   });
+  it("M4 : les touches de page d'un panneau n'ajoutent pas de page au tableau, depuis l'aide ou un de ses boutons", () => {
+    const { container } = renderApp();
+    const seen = vi.fn();
+    const press = (el: Element): void => {
+      window.addEventListener("keydown", seen);
+      for (const key of ["PageUp", "PageDown", "Home", "End"]) el.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+      window.removeEventListener("keydown", seen);
+    };
+    click(container.querySelector('button[data-item="settings"]'));
+    press(container.querySelector("#reglages")!.closest(".rb-popover")!.querySelector("button")!);
+    keyDown({ key: "Escape", code: "Escape" });
+    keyDown({ key: "?", code: "Slash", shiftKey: true });
+    press(container.querySelector(".rb-help-panel")!);
+    expect(seen).not.toHaveBeenCalled();
+  });
 });

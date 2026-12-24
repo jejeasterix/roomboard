@@ -371,8 +371,8 @@ export function App(props: AppProps): JSX.Element {
     });
   };
   const onPanelKey = (e: KeyboardEvent): void => {
-    // Focus sur le panneau lui-même : flèches (défilement natif), Entrée et Suppr ne vont pas à la sélection du tableau.
-    if (e.target === e.currentTarget && ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "PageUp", "PageDown", "Home", "End", "Enter", "Delete", "Backspace"].includes(e.key)) e.stopPropagation();
+    // Touches de page : jamais au tableau depuis un panneau. Flèches, Entrée et Suppr : seulement quand le panneau lui-même a le focus (ses contrôles s'en servent).
+    if (["PageUp", "PageDown", "Home", "End"].includes(e.key) || (e.target === e.currentTarget && ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Enter", "Delete", "Backspace"].includes(e.key))) e.stopPropagation();
     if (e.key !== "Escape" || e.defaultPrevented || e.isComposing) return;
     e.preventDefault();
     e.stopPropagation();
@@ -1860,7 +1860,7 @@ export function App(props: AppProps): JSX.Element {
         }}
       </Show>
       <Show when={panel() === "help"}>
-        <div class="rb-popover rb-help">
+        <div class="rb-popover rb-help" onKeyDown={onPanelKey}>
           <HelpPanel close={() => setPanel(null)} />
         </div>
       </Show>

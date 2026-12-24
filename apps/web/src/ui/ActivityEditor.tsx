@@ -65,7 +65,11 @@ export function ActivityEditor(props: ActivityEditorProps): JSX.Element {
     // `el` n'est pas encore inséré (document du gabarit) : le focus se lit sur la feuille.
     const from = root?.ownerDocument.activeElement;
     queueMicrotask(() => el.focus());
-    onCleanup(() => queueMicrotask(() => from instanceof HTMLElement && from.isConnected && from.focus()));
+    onCleanup(() => queueMicrotask(() => {
+      // Seulement si le focus n'a pas été pris ailleurs : il est tombé sur la page avec la question.
+      const now = root?.ownerDocument.activeElement;
+      if ((now === root?.ownerDocument.body || el.contains(now ?? null)) && from instanceof HTMLElement && from.isConnected) from.focus();
+    }));
   };
   let writing = false;
   const [stopped, setStopped] = createSignal(false);
