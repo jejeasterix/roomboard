@@ -1,6 +1,6 @@
 # État — os9-coque-windows
 
-Statut : en cours
+Statut : clos
 Gabarit : courte
 Objectif : un document reçu ne peut ni commander la coque Windows ni joindre un serveur sans geste de l'utilisateur.
 Avancement : 6/6 tâches terminées
