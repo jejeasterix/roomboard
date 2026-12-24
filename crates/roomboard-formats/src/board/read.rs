@@ -4852,7 +4852,7 @@ mod tests {
         );
         assert_eq!(
             one(r#"&lt;p align="justify"&gt;a&lt;/p&gt;"#),
-            (Align::Start, true)
+            (Align::Justify, false)
         );
         assert_eq!(
             one(r#"&lt;p align="center"&gt;a&lt;/p&gt;&lt;p&gt;b&lt;/p&gt;"#),

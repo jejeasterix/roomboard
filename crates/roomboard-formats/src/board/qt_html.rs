@@ -170,7 +170,7 @@ fn tagged(name: &str, l: Look) -> Look {
     l
 }
 
-/// Alignement d'un `<p>` : attribut `align` (forme de Qt) ou `text-align` du `style`. `None` : non géré (justifié…).
+/// Alignement d'un `<p>` : attribut `align` (forme de Qt) ou `text-align` du `style`. `None` : non géré.
 fn align_of(attrs: &str) -> Option<Align> {
     let css = attr_value(attrs, "style").and_then(|css| {
         css.split(';')
@@ -185,6 +185,7 @@ fn align_of(attrs: &str) -> Option<Align> {
         "" | "left" | "start" => Some(Align::Start),
         "center" => Some(Align::Center),
         "right" | "end" => Some(Align::Right),
+        "justify" => Some(Align::Justify),
         _ => None,
     }
 }
@@ -437,7 +438,14 @@ mod tests {
     #[test]
     fn lists_tables_and_alignment_mark_reduced() {
         assert!(read_qt_html("<body><ul><li>a</li></ul></body>").reduced);
-        assert!(read_qt_html(r#"<body><p style="text-align:justify;">a</p></body>"#).reduced);
+        for html in [
+            r#"<body><p style="text-align:justify;">a</p></body>"#,
+            r#"<body><p align="justify">a</p></body>"#,
+        ] {
+            let t = read_qt_html(html);
+            assert_eq!((t.align, t.reduced), (Align::Justify, false), "{html}");
+        }
+        assert!(read_qt_html(r#"<body><p align="distribute">a</p></body>"#).reduced);
         assert!(!read_qt_html("<body><p>a</p></body>").reduced);
     }
 
