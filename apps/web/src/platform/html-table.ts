@@ -48,6 +48,15 @@ export function cutText(s: string): [string, boolean] {
   return cps.length > MAX_CELL_CHARS ? [cps.slice(0, MAX_CELL_CHARS).join("") + "…", true] : [s, false];
 }
 
+/** Espaces de bord retirées, en temps linéaire. */
+function trimSpaces(l: string): string {
+  let a = 0;
+  let b = l.length;
+  while (a < b && l[a] === " ") a++;
+  while (b > a && l[b - 1] === " ") b--;
+  return l.slice(a, b);
+}
+
 /** Texte d'une cellule (F20) : blancs repliés, `<br>` et bornes de `<p>`, `<div>`, `<li>`, `<tr>` imbriqué → saut de
  *  ligne ; cellules d'un tableau imbriqué séparées par une espace (PC16) ; espace insécable → espace ; bords rognés. */
 export function cellText(cell: Element): string {
@@ -55,14 +64,18 @@ export function cellText(cell: Element): string {
   const space = (): void => {
     if (out !== "" && !out.endsWith(" ") && !out.endsWith("\n")) out += " ";
   };
+  // Boucles, pas d'expression rationnelle : ` +$` est quadratique sur une longue suite d'espaces suivie d'un texte.
+  const dropSpaces = (): void => {
+    while (out.endsWith(" ")) out = out.slice(0, -1);
+  };
   const newline = (): void => {
-    out = out.replace(/ +$/, "");
+    dropSpaces();
     if (out !== "" && !out.endsWith("\n")) out += "\n";
   };
   const walk = (n: Node): void => {
     if (out.length > CELL_READ_MAX) return;
     if (n.nodeType === TEXT_NODE) {
-      (n.nodeValue ?? "").slice(0, CELL_READ_MAX + 1).split(/[ \t\n\r\f]+/).forEach((p, i) => {
+      (n.nodeValue ?? "").split(/[ \t\n\r\f]+/).forEach((p, i) => {
         if (i > 0) space();
         out += p.replace(/ /g, " ");
       });
@@ -73,7 +86,8 @@ export function cellText(cell: Element): string {
     const tag = el.tagName.toUpperCase();
     if (SKIP.has(tag)) return;
     if (tag === "BR") {
-      out = out.replace(/ +$/, "") + "\n";
+      dropSpaces();
+      out += "\n";
       return;
     }
     const block = BLOCK.has(tag) || tag === "TR";
@@ -85,7 +99,7 @@ export function cellText(cell: Element): string {
   for (const c of Array.from(cell.childNodes)) walk(c);
   return out
     .split("\n")
-    .map((l) => l.replace(/^ +| +$/g, ""))
+    .map(trimSpaces)
     .join("\n")
     .replace(/^\n+|\n+$/g, "");
 }

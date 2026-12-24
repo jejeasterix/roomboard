@@ -315,14 +315,14 @@ describe("entrées illisibles : remise à zéro, remplacement et liste tronquée
     const s = createProfileStore(kv, BUILTIN_PROFILES);
     s.resetAll();
     expect(s.notice()).toBeNull();
-    s.save(userProfile("neuf"));
+    s.save(userProfile("neuf").p);
     expect(stored(kv).map((e) => (e as { id: string }).id)).toEqual(["neuf"]);
   });
 
   it("save retire l'entrée illisible de même id", () => {
     const kv = kvWith(JSON.stringify([broken]));
     const s = createProfileStore(kv, BUILTIN_PROFILES);
-    s.save(userProfile("casse"));
+    s.save(userProfile("casse").p);
     expect(stored(kv)).toHaveLength(1);
     expect(s.notice()).toBeNull();
   });
@@ -330,7 +330,7 @@ describe("entrées illisibles : remise à zéro, remplacement et liste tronquée
   it("save refusé : l'entrée illisible de même id reste", () => {
     const kv = kvWith(JSON.stringify([broken]));
     const s = createProfileStore({ ...kv, setItem: () => { throw new Error("quota"); } }, BUILTIN_PROFILES);
-    expect(() => s.save(userProfile("casse"))).toThrow("quota");
+    expect(() => s.save(userProfile("casse").p)).toThrow("quota");
     expect(s.notice()).toBe(UNREADABLE_PROFILE_MESSAGE);
   });
 
@@ -339,23 +339,23 @@ describe("entrées illisibles : remise à zéro, remplacement et liste tronquée
     const s = createProfileStore(kv, BUILTIN_PROFILES);
     expect(s.notice()).toBe(UNREADABLE_LIST_MESSAGE);
     expect(kv.map.get(PROFILES_KEY)).toBe(raw);
-    s.save(userProfile("neuf"));
+    s.save(userProfile("neuf").p);
     expect(kv.map.get(BACKUP_KEY)).toBe(raw);
-    s.save(userProfile("autre"));
+    s.save(userProfile("autre").p);
     expect(kv.map.get(BACKUP_KEY)).toBe(raw);
   });
 
   it("copie de secours refusée : la liste d'origine n'est pas écrasée", () => {
     const kv = kvWith("[tronqué");
     const s = createProfileStore({ ...kv, setItem: (k, v) => { if (k === BACKUP_KEY) throw new Error("quota"); kv.setItem(k, v); } }, BUILTIN_PROFILES);
-    expect(() => s.save(userProfile("neuf"))).toThrow("quota");
+    expect(() => s.save(userProfile("neuf").p)).toThrow("quota");
     expect(kv.map.get(PROFILES_KEY)).toBe("[tronqué");
   });
 
   it("resetAll efface aussi la copie de secours", () => {
     const kv = kvWith("[tronqué");
     const s = createProfileStore(kv, BUILTIN_PROFILES);
-    s.save(userProfile("neuf"));
+    s.save(userProfile("neuf").p);
     s.resetAll();
     expect(kv.map.has(BACKUP_KEY)).toBe(false);
     expect(s.notice()).toBeNull();

@@ -474,8 +474,6 @@ function parseBar(raw: unknown, path: string, ctx: Ctx): Toolbar | null {
   if (includes(RESERVED_BAR_IDS, id)) {
     ctx.errors.push(`${path}.id : « ${id} » est réservé à la grille (${RESERVED_BAR_IDS.join(", ")})`);
   }
-  // X1-7 : l'identifiant sert de clé d'îlot et de nom de zone CSS.
-  if (id !== "" && !/^[\p{L}\p{N}_-]+$/u.test(id)) ctx.errors.push(`${path}.id : lettres, chiffres, « - » et « _ » seulement`);
   const role = nonEmptyField(raw, "role", path, ctx);
   let dock: Dock = "top";
   if (includes(DOCKS, raw.dock)) dock = raw.dock;
@@ -616,6 +614,28 @@ function ensureProfilesAccess(bars: readonly Toolbar[], ctx: Ctx): readonly Tool
   return shown.map((b, i) => (i === first ? appendToLastGroup(b, item, "profil") : b));
 }
 
+/**
+ * X1-7 : l'identifiant de barre sert de clé d'îlot et de nom de zone CSS. Il est réparé, pas refusé : un refus ferait
+ * disparaître un profil déjà enregistré. Caractère interdit → « - » ; doublon ou collision → suffixe libre.
+ */
+function repairBarIds(bars: readonly Toolbar[], ctx: Ctx): readonly Toolbar[] {
+  const clean = (id: string): string => id.replace(/[^\p{L}\p{N}_-]/gu, "-");
+  /** Les identifiants déjà conformes restent à leur première barre. */
+  const taken = new Set(bars.map((b) => b.id).filter((id) => id === clean(id)));
+  const kept = new Set<string>();
+  return bars.map((b, i) => {
+    if (b.id === "") return b;
+    if (b.id === clean(b.id) && !kept.has(b.id)) {
+      kept.add(b.id);
+      return b;
+    }
+    const id = uniqueId(clean(b.id), taken);
+    taken.add(id);
+    ctx.warnings.push(`toolbars[${i}].id : « ${b.id} » remplacé par « ${id} »`);
+    return { ...b, id };
+  });
+}
+
 /** Analyse un profil JSON (règles du plan du lot 5b, T83) ; toutes les erreurs sont rassemblées, sauf format, version
  *  et imbrication au-delà de `MAX_JSON_DEPTH` (OG45 : refusée ici, pour l'import comme pour le magasin). */
 export function parseProfile(json: unknown): ParsedProfile {
@@ -651,10 +671,7 @@ export function parseProfile(json: unknown): ParsedProfile {
   const bars = list(json, "toolbars", "profil", ctx)
     .map((b, i) => parseBar(b, `toolbars[${i}]`, ctx))
     .filter((b): b is Toolbar => b !== null);
-  bars.forEach((b, i) => {
-    if (bars.findIndex((o) => o.id === b.id) < i) ctx.errors.push(`toolbars : « ${b.id} » en double`);
-  });
-  const toolbars = ensureProfilesAccess(bars, ctx);
+  const toolbars = ensureProfilesAccess(repairBarIds(bars, ctx), ctx);
   const presets = parsePresets(json.presets, ctx);
   const behavior = parseBehavior(json.behavior, ctx);
   if (ctx.errors.length > 0) return { errors: ctx.errors };
