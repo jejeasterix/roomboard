@@ -4,7 +4,7 @@
  * ni export, ni PDF, ni CLI. Texte « 60° » de classe `rb-instrument-bubble`, à 24 px à l'intérieur du sommet, sur la
  * bissectrice (`vertexAngles`).
  */
-import { For, createEffect, createSignal, onCleanup, type Accessor, type JSX } from "solid-js";
+import { For, createEffect, createMemo, createSignal, onCleanup, type Accessor, type JSX } from "solid-js";
 import { worldToScreen } from "../engine/camera";
 import type { Engine } from "../engine/engine";
 
@@ -28,13 +28,7 @@ export function AngleLayer(props: AngleLayerProps): JSX.Element {
       offState();
     });
   });
-  const box = () => {
-    tick();
-    const s = props.stage().getBoundingClientRect();
-    const m = props.mount.getBoundingClientRect();
-    return { left: `${s.left - m.left}px`, top: `${s.top - m.top}px`, width: `${s.width}px`, height: `${s.height}px` };
-  };
-  const marks = () => {
+  const marks = createMemo(() => {
     tick();
     const e = props.engine();
     const cam = e.camera();
@@ -42,6 +36,13 @@ export function AngleLayer(props: AngleLayerProps): JSX.Element {
       const [sx, sy] = worldToScreen(cam, m.at[0], m.at[1]);
       return { x: sx + m.inward[0] * ANGLE_INSET_PX, y: sy + m.inward[1] * ANGLE_INSET_PX, text: `${m.deg}°` };
     });
+  });
+  const box = () => {
+    // OS11 (U3-2) : aucun angle : aucune lecture de mise en page à chaque trait relâché.
+    if (marks().length === 0) return { left: "0", top: "0", width: "0", height: "0" };
+    const s = props.stage().getBoundingClientRect();
+    const m = props.mount.getBoundingClientRect();
+    return { left: `${s.left - m.left}px`, top: `${s.top - m.top}px`, width: `${s.width}px`, height: `${s.height}px` };
   };
   return (
     <div class="rb-angles" data-angle-layer style={{ position: "absolute", ...box(), "pointer-events": "none" }}>

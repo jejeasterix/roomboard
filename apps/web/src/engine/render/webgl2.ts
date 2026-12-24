@@ -275,7 +275,7 @@ export class WebGL2LiveRenderer implements Renderer {
   readonly badColors = new Set<string>();
 
   constructor(
-    private readonly scene: Pick<Renderer, "drawScene" | "invalidate" | "repaint" | "resize" | "setGridPreview" | "setImagePreview" | "colorAt" | "paintView"> & { readonly pageColor?: string },
+    private readonly scene: Pick<Renderer, "drawScene" | "invalidate" | "repaint" | "linkedShown" | "resize" | "setGridPreview" | "setImagePreview" | "colorAt" | "paintView"> & { readonly pageColor?: string },
     private readonly gl: WebGL2RenderingContext,
   ) {
     this.res = setup(gl);
@@ -310,6 +310,10 @@ export class WebGL2LiveRenderer implements Renderer {
 
   repaint(): void {
     this.scene.repaint?.();
+  }
+
+  linkedShown(): { readonly page: string; readonly ids: readonly string[] } | null {
+    return this.scene.linkedShown?.() ?? null;
   }
 
   invalidate(change: Change): void {

@@ -9,6 +9,8 @@
 //   - scènes entières (remplissages groupés sur la toile de scène), intervalles entre images, tâches longues ;
 //   - temps de processeur du fil principal (Performance.getMetrics, domaine threadTicks), insensible à la charge de la VM.
 // Gestes : ecriture (24 lettres), ligne, doigt, pincement, molette (zoom), defilement, glisser (Sélection), gomme.
+// OS11 : appui (Sélection, après un trait neuf), tout (tout choisir puis déplacer aux flèches), bande (rectangle de sélection), survol (Flèche),
+// loupe (écrire puis la déplacer), pdf-zoom (zoom puis écriture aussitôt, avec --decor pdf : page A4, donc portrait).
 // Geste « pixels » : mêmes gestes pas à pas (souris), une empreinte de la scène après chacun ; à comparer entre deux builds.
 // `--decor pdf` ouvre le PDF dans un onglet neuf : les traits du tableau n'y sont pas.
 // Options : --dist <dossier> · --traits <n> (tableau de n traits, fabriqué par la CLI construite) · --tableau <fichier.roomboard> · --vue LxH · --dpr n · --cpu n · --gestes a,b,c
@@ -51,7 +53,12 @@ const CDP = opt("--cdp", "");
 
 function probes() {
   const w = window;
-  const S = (w.__banc = { on: false, handlers: [], rafs: [], rafWork: [], loaf: [], scene: [], draws: [], downs: [], wasm: new Map(), cur: null, hors: 0 });
+  const S = (w.__banc = { on: false, handlers: [], rafs: [], rafWork: [], loaf: [], scene: [], draws: [], downs: [], wasm: new Map(), cur: null, hors: 0, loupe: 0, rects: 0 });
+  const rect = Element.prototype.getBoundingClientRect;
+  Element.prototype.getBoundingClientRect = function () {
+    if (S.on) S.rects++;
+    return rect.call(this);
+  };
   // 1. Gestionnaires d'événements : durée de chaque appel.
   const TYPES = new Set(["pointerdown", "pointerup", "pointermove", "pointerrawupdate", "pointercancel", "wheel", "touchstart", "touchmove"]);
   const add = EventTarget.prototype.addEventListener;
@@ -142,6 +149,7 @@ function probes() {
           last.t1 = now;
         }
       } else if (!c.isConnected) S.hors++;
+      else S.loupe++;
     }
     return fill.apply(this, a);
   };
@@ -222,7 +230,7 @@ const diff = (a, b) => Object.fromEntries(Object.keys(a).map((k) => [k, r1(b[k] 
 async function reset(page) {
   await page.evaluate(() => {
     const S = window.__banc;
-    Object.assign(S, { handlers: [], rafs: [], rafWork: [], loaf: [], scene: [], draws: [], downs: [], hors: 0, on: true });
+    Object.assign(S, { handlers: [], rafs: [], rafWork: [], loaf: [], scene: [], draws: [], downs: [], hors: 0, loupe: 0, rects: 0, on: true });
     S.wasm.clear();
   });
 }
@@ -230,7 +238,7 @@ async function collect(page) {
   return page.evaluate(() => {
     const S = window.__banc;
     S.on = false;
-    return { handlers: S.handlers, rafs: S.rafs, rafWork: S.rafWork, loaf: S.loaf, scene: S.scene, draws: S.draws, downs: S.downs, hors: S.hors, wasm: [...S.wasm].map(([k, v]) => ({ k, n: v.n, ms: v.ms })) };
+    return { handlers: S.handlers, rafs: S.rafs, rafWork: S.rafWork, loaf: S.loaf, scene: S.scene, draws: S.draws, downs: S.downs, hors: S.hors, loupe: S.loupe, rects: S.rects, wasm: [...S.wasm].map(([k, v]) => ({ k, n: v.n, ms: v.ms })) };
   });
 }
 
@@ -251,6 +259,8 @@ function summary(raw, units) {
     scenes_entieres: raw.scene.filter((s) => s.n > 20).length,
     remplissages_scene: raw.scene.reduce((n, s) => n + s.n, 0),
     remplissages_hors_dom: raw.hors,
+    remplissages_loupe: raw.loupe,
+    lectures_mise_en_page: raw.rects,
     wasm: { appels: wasm.reduce((n, x) => n + x.n, 0), ms: r1(wasm.reduce((n, x) => n + x.ms, 0)), par_unite: r1(wasm.reduce((n, x) => n + x.n, 0) / units), principaux: wasm.slice(0, 10).map((x) => `${x.k} ×${x.n} ${r1(x.ms)} ms`) },
   };
 }
@@ -456,8 +466,92 @@ async function main() {
         await page.click(item("pen"));
         await tracer(cx - 60, cy, cx + 60, cy + 40);
         await noter("ecrit-zoome");
+        // OS11 : pendant un geste d'édition (rien n'est encore écrit), l'aperçu compte autant que le résultat.
+        const pendant = async (nom, x0, y0, pas) => {
+          await page.mouse.move(box.x + x0, box.y + y0);
+          await page.mouse.down();
+          for (let i = 0; i < pas.length; i++) {
+            await page.mouse.move(box.x + x0 + pas[i][0], box.y + y0 + pas[i][1], { steps: 2 });
+            await noter(`${nom}-${i + 1}`);
+          }
+          await page.mouse.up();
+          await noter(`${nom}-fin`);
+        };
+        const PAS = [[30, 20], [60, 45], [110, 80], [160, 120]];
+        await page.click(item("select"));
+        await pendant("bande", cx - 250, cy - 120, PAS);
+        await pendant("glisser", cx, cy + 20, PAS);
+        await page.keyboard.press("Escape");
+        await page.click(item("rect"));
+        await pendant("forme", cx - 100, cy - 100, PAS);
+        await page.click(item("arrow"));
+        await page.mouse.move(box.x + cx - 60, box.y + cy - 60);
+        await noter("survol");
+        await pendant("fleche", cx + 200, cy + 100, PAS.map(([a, b]) => [-2 * a, -b]));
+        await page.keyboard.press("Escape");
+        await noter("repos");
         out.pixels = vues;
         console.log(JSON.stringify({ geste: "pixels", ...vues }));
+      } else if (g === "appui") {
+        // Cinq fois : un trait neuf (les vues gardées par version tombent), puis un clic de la Sélection sur lui.
+        for (let i = 0; i < 5; i++) {
+          await page.click(item("pen"));
+          await stroke(cdp, box, { x0: cx - 40, y0: box.height * 0.85 + i * 12, x1: cx + 40, y1: box.height * 0.85 + i * 12, ms: 60 });
+          await page.click(item("select"));
+          await frames(page);
+          out.gestes.push(await gesture(page, cdp, "appui de la Sélection", 1, async () => {
+            await page.mouse.click(box.x + cx, box.y + box.height * 0.85 + i * 12);
+          }));
+        }
+      } else if (g === "tout") {
+        await page.click(item("select"));
+        await page.mouse.move(box.x + box.width - 20, box.y + box.height - 20);
+        await page.mouse.down();
+        await page.mouse.move(box.x + 50, box.y + 150, { steps: 6 });
+        await page.mouse.up();
+        out.choisis = Number(await stageAttr(page, "data-selection"));
+        out.gestes.push(await gesture(page, cdp, "tout choisi, 6 flèches", 6, async () => {
+          for (let i = 0; i < 6; i++) { await page.keyboard.press(i % 2 ? "ArrowLeft" : "ArrowRight"); await frames(page); }
+        }));
+        await page.keyboard.press("Escape");
+      } else if (g === "bande") {
+        await page.click(item("select"));
+        out.gestes.push(await gesture(page, cdp, "rectangle de sélection (1 s)", 60, async () => {
+          await stroke(cdp, box, { x0: box.width * 0.25, y0: box.height * 0.85, x1: box.width * 0.25 + 500, y1: box.height * 0.85 - 250, ms: 1000, hz: 120, base: { button: "left", pointerType: "mouse" } });
+        }));
+        await page.keyboard.press("Escape");
+      } else if (g === "survol") {
+        await page.click(item("arrow"));
+        await frames(page);
+        out.gestes.push(await gesture(page, cdp, "survol avec la Flèche (60 pas)", 60, async () => {
+          for (let i = 0; i < 60; i++) { await page.mouse.move(box.x + box.width * 0.2 + i * 8, box.y + box.height * 0.95); await wait(16); }
+        }));
+      } else if (g === "loupe") {
+        await page.click(item("pen"));
+        await page.keyboard.press("Alt+l");
+        await page.waitForSelector("[data-cover-loupe]");
+        out.gestes.push(await gesture(page, cdp, "écrire, loupe ouverte (8 lettres)", 8, async () => {
+          for (let i = 0; i < 8; i++) { await stroke(cdp, box, { x0: box.width * 0.2 + i * 100, y0: box.height * 0.82, x1: box.width * 0.2 + i * 100 + 80, y1: box.height * 0.82, ms: 100 }); await wait(80); }
+        }));
+        const l = await page.locator("[data-cover-loupe]").boundingBox();
+        const [lx, ly] = [l.x + l.width / 2, l.y + l.height / 2];
+        out.gestes.push(await gesture(page, cdp, "déplacer la loupe (40 pas)", 40, async () => {
+          await page.mouse.move(lx, ly);
+          await page.mouse.down();
+          for (let i = 1; i <= 40; i++) { await page.mouse.move(lx - i * 6, ly + (i % 7)); await wait(16); }
+          await page.mouse.up();
+        }));
+        await page.keyboard.press("Alt+l");
+      } else if (g === "pdf-zoom") {
+        await page.click(item("pen"));
+        await page.mouse.move(box.x + cx, box.y + cy);
+        await page.keyboard.down("Control");
+        for (let i = 0; i < 4; i++) await page.mouse.wheel(0, -120);
+        await page.keyboard.up("Control");
+        out.gestes.push(await gesture(page, cdp, "écrire juste après un zoom sur un PDF (12 lettres)", 12, async () => {
+          for (let i = 0; i < 12; i++) { await stroke(cdp, box, { x0: box.width * 0.3 + i * 50, y0: cy, x1: box.width * 0.3 + i * 50 + 40, y1: cy + 30, ms: 150 }); await wait(80); }
+        }));
+        await page.waitForFunction(() => [...document.querySelectorAll("#stage")].some((x) => x.getAttribute("data-fond") === "pret"), null, { timeout: 60000 });
       } else if (g === "gomme") {
         await page.click(item("eraser"));
         await frames(page);
