@@ -716,15 +716,28 @@ describe("OI61 : bars-reset", () => {
 });
 
 describe("identifiants de barre (X1-7)", () => {
-  const withIds = (a: string, b: string) => {
+  const withIds = (...ids: string[]) => {
     const bar = (id: string) => ({ id, role: "libre", dock: "top", groups: [] });
-    return parseProfile({ format: "roomboard-profile", schema: 1, id: "p", label: "P", toolbars: [bar(a), bar(b)] });
+    return parseProfile({ format: "roomboard-profile", schema: 1, id: "p", label: "P", toolbars: ids.map(bar) });
   };
-  it("deux barres au même identifiant : refusé", () => {
-    expect("errors" in withIds("a", "a")).toBe(true);
+  const repaired = (...ids: string[]) => {
+    const r = withIds(...ids);
+    if ("errors" in r) throw new Error(r.errors.join(" ; "));
+    return { ids: r.profile.toolbars.filter((b) => b.role === "libre").map((b) => b.id), warnings: r.warnings };
+  };
+  // Un profil déjà enregistré ne doit pas disparaître : l'identifiant est réparé, pas refusé.
+  it("deux barres au même identifiant : la seconde est renommée, sans prendre un identifiant existant", () => {
+    const r = repaired("a", "a", "a-2");
+    expect(r.ids).toEqual(["a", "a-3", "a-2"]);
+    expect(r.warnings).toContain("toolbars[1].id : « a » remplacé par « a-3 »");
   });
-  it.each(["avec espace", 'avec"guillemet', "a.b"])("forme refusée : %s", (id) => {
-    expect("errors" in withIds("a", id)).toBe(true);
+  it.each([["avec espace", "avec-espace"], ['avec"guillemet', "avec-guillemet"], ["a.b", "a-b"]])("forme interdite %s : réparée en %s", (id, fixed) => {
+    const r = repaired("a", id);
+    expect(r.ids).toEqual(["a", fixed]);
+    expect(r.warnings).toContain(`toolbars[1].id : « ${id} » remplacé par « ${fixed} »`);
+  });
+  it("réparation qui tombe sur un identifiant existant : suffixe libre", () => {
+    expect(repaired("a b", "a-b").ids).toEqual(["a-b-2", "a-b"]);
   });
   it("lettres accentuées, chiffres, tiret et souligné admis", () => {
     expect("errors" in withIds("a", "élève_2-b")).toBe(false);

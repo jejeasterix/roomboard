@@ -121,6 +121,12 @@ describe("texte tabulé collé (point 15, D22)", () => {
 });
 
 describe("grosse cellule (P1-6)", () => {
+  it("de longs blancs ne coupent pas le texte qui les suit, insécables compris", () => {
+    const cell = (s: string) => ({ childNodes: [{ nodeType: 3, nodeValue: s }] }) as unknown as Element;
+    expect(cellText(cell(`a${" ".repeat(100_000)}b`))).toBe("a b");
+    expect(cellText(cell(`a${"\u00a0".repeat(200_000)}b`))).toBe(`a${" ".repeat(200_000)}b`);
+  });
+
   it("la lecture s'arrête une fois la borne de la cellule dépassée", () => {
     let read = 0;
     const text = (s: string) => ({ nodeType: 3, get nodeValue() { read++; return s; } });
