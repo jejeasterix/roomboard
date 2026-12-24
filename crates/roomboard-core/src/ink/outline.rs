@@ -84,8 +84,11 @@ pub(crate) fn outline_with(points: &[InkPoint], style: &InkStyle, last: bool) ->
     // `get_stroke` de freedraw, en deux temps : les points lissés servent à redresser la calotte de départ.
     let stroke = get_stroke_points(&input, &options);
     let mut poly = get_stroke_outline_points(&stroke, &options);
-    if poly.len() < 3 {
-        return dot(first, style);
+    // Sept sommets ou moins (contour refermé) : freedraw n'a que la calotte de départ (points trop proches du premier à pression légère),
+    // soit un demi-disque ; un disque au rayon de la pression.
+    if poly.len() <= 7 {
+        let r = outline_radius_with(style.width, first.pressure, style.constant);
+        return dot(first, r);
     }
     turn_start_cap_backward(&mut poly, &stroke);
     poly.iter()
@@ -135,9 +138,8 @@ fn turn_start_cap_backward(poly: &mut [[f64; 2]], stroke: &[StrokePoint]) {
     }
 }
 
-/// Repli pour un point isolé : disque à 16 côtés de diamètre `width`.
-fn dot(p: &InkPoint, style: &InkStyle) -> Vec<f32> {
-    let r = (style.width / 2.0).max(0.5);
+/// Repli pour un point isolé : disque à 16 côtés de rayon `r`.
+fn dot(p: &InkPoint, r: f32) -> Vec<f32> {
     (0..16)
         .flat_map(|i| {
             let a = i as f32 * std::f32::consts::TAU / 16.0;
@@ -394,6 +396,26 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    /// R3-5 (OR90) : un point à pression légère est rond, pas un demi-disque.
+    #[test]
+    fn light_pressure_point_is_round() {
+        let s = InkStyle {
+            width: 12.0,
+            constant: false,
+        };
+        let o = outline(
+            &[InkPoint {
+                x: 0.0,
+                y: 0.0,
+                pressure: 0.2,
+            }],
+            &s,
+        );
+        for (x, y) in [(2.0, 0.0), (-2.0, 0.0), (0.0, 2.0), (0.0, -2.0)] {
+            assert!(point_in_polygon(&o, x, y), "vide en ({x}, {y})");
         }
     }
 }
