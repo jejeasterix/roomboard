@@ -1,6 +1,9 @@
 //! Décodage d'un état yrs reçu d'un fichier (OS10) : la profondeur des valeurs est bornée. `Any::decode` de yrs se rappelle
 //! à chaque niveau sans compteur, comme les parcours du cœur (`document::collect_out`, `AsPrelim`) : un fichier de quelques
 //! kilo-octets débordait la pile, donc arrêtait le module Wasm et tous ses onglets.
+//!
+//! Limite connue : des types partagés emboîtés sur des milliers de niveaux et marqués supprimés débordent dans yrs même
+//! (`TransactionMut::delete`), pendant l'application, avant `too_deep`. Aucun document de RoomBoard n'en porte.
 use std::collections::HashMap;
 use std::sync::Arc;
 

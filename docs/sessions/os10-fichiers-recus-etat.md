@@ -3,7 +3,7 @@
 Statut : en cours
 Gabarit : courte
 Objectif : un fichier abîmé ou hostile est refusé proprement, et un fichier enregistré ne garde plus ce que l'utilisateur a supprimé.
-Avancement : 0/4 tâches terminées
+Avancement : 1/4 tâches terminées
 Étage : 3 — depuis 2026-12-24 04:33
 Questions à Jérôme : —
 Worktree : /home/adminjd/projets/roomboard-wt/os10-fichiers-recus   Branche : feat/os10-fichiers-recus   Base : origin/main @ d7f3dfc8
@@ -16,10 +16,10 @@ vagues sans progrès 0/2 · correctifs de fin 0/2
 ## Tâches
 | id | dépend | fichiers touchés | qui | état | preuve |
 |----|--------|------------------|-----|------|--------|
-| T1 cœur : H12, H13, H14, H15, R2-2 | — | document.rs, format/mod.rs, linear.rs, ink/, rich_text.rs, commands.rs, table.rs | session | en cours | — |
-| T2 conteneur et page : R6-2, W2-3, H17, H18 | — | container.rs, fenetres-file.ts, toolbar.ts, device-settings.ts, web-file.ts | session | à faire | — |
-| T3 mutations des lecteurs | T1, T2 | tests | session | à faire | — |
-| T4 contenu supprimé (PR à part) | — | format/mod.rs | session | à faire | — |
+| T1 cœur : H12, H13, H14, H15, R2-2 | — | document.rs, format/mod.rs, linear.rs, ink/, rich_text.rs, commands.rs, table.rs | session | terminée | `tests/fichiers_hostiles.rs`, 6 tests rouges puis verts |
+| T2 conteneur et page : R6-2, W2-3, H17, H18 | — | container.rs, fenetres-file.ts, toolbar.ts, device-settings.ts, web-file.ts | session | en cours | — |
+| T3 mutations des lecteurs | T1, T2 | tests | session | en cours | — |
+| T4 contenu supprimé (PR à part) | — | format/mod.rs | session | en cours | — |
 
 ## Hors périmètre
 - —
