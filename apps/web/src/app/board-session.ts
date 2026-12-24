@@ -50,7 +50,9 @@ import {
   type EffectiveEchelons,
   type ParsedSettings,
   type SettingsStore,
+  TRIAL_KEYS,
 } from "../engine/settings";
+import { boundedDpr, renderTrials } from "./render-trials";
 import type { Measure } from "../engine/text-layout";
 import { decodeImage, kindOfMime, type ImageTarget } from "../platform/image-import";
 import { createPixelRunner, pixelNotice } from "../platform/pixel-runner";
@@ -346,7 +348,7 @@ async function buildBoardSession(
   stage.className = "rb-stage";
   stage.dataset["tab"] = "";
   stage.hidden = true;
-  const sceneCanvas = document.createElement("canvas");
+  let sceneCanvas = document.createElement("canvas");
   const liveCanvas = document.createElement("canvas");
   stage.append(sceneCanvas, liveCanvas);
   // Dans la page avant le choix du rendu : un repli WebGL2 remplace le canvas d'interaction à sa place.
@@ -500,6 +502,16 @@ async function buildBoardSession(
     media: players,
     models: models.frames,
     webHoles: { live: (id) => webFramesRef?.live(id) ?? false },
+    // OS17 : essais de fluidité, lus à chaque image ; B3 change de toile de scène (l'alpha d'un contexte est fixé).
+    trials: () => renderTrials(settings.get()),
+    swapScene: (alpha) => {
+      const next = sceneCanvas.cloneNode(false) as HTMLCanvasElement;
+      const ctx = next.getContext("2d", { alpha });
+      if (ctx === null) return null;
+      sceneCanvas.replaceWith(next);
+      sceneCanvas = next;
+      return ctx;
+    },
     assetName: (id) => doc.asset(id)?.name ?? null,
     ...(pdf === undefined ? {} : { backdrop }),
     ...(shared.transparent === true ? { transparent: true } : {}),
@@ -712,7 +724,8 @@ async function buildBoardSession(
   const scrollbar = createPageScrollbar(stage, engine, () => sampler.penInContact());
   undo.push(() => scrollbar.element.remove());
   const fit = (): void => {
-    engine.resize(stage.clientWidth, stage.clientHeight, window.devicePixelRatio || 1);
+    const [w, h, dpr] = [stage.clientWidth, stage.clientHeight, window.devicePixelRatio || 1];
+    engine.resize(w, h, settings.get().boundedSurface === "on" ? boundedDpr(w, h, dpr) : dpr);
     scrollbar.update();
   };
   const resizes = new ResizeObserver(() => fit());
@@ -1703,8 +1716,18 @@ async function buildBoardSession(
     stage.dataset["echelons"] = echelonsTag(effective());
   };
   markEchelons();
-  // Réglages partagés par les onglets : retiré aussi si la création échoue plus bas (OI81-R2).
-  undo.push(settings.onChange(markEchelons));
+  // OS17 : un essai de rendu change à chaud : la scène est repeinte ; la surface réduite change aussi la taille des toiles.
+  let shownSettings = settings.get();
+  // Réglages partagés par les onglets : retiré aussi si la création échoue plus bas (OI81-R2). Un seul abonnement.
+  undo.push(
+    settings.onChange((next) => {
+      markEchelons();
+      const before = shownSettings;
+      shownSettings = next;
+      if (next.boundedSurface !== before.boundedSurface && !stage.hidden) fit();
+      if (TRIAL_KEYS.some((k) => next[k] !== before[k])) engine.redraw();
+    }),
+  );
   // La zone de texte suit le zoom (T90) ; la caméra est publiée pour les essais (S5b).
   const onCamera = (c: Camera): void => {
     editor.follow(c);

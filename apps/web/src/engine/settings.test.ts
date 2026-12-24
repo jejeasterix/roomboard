@@ -20,7 +20,7 @@ const OFF: EffectiveEchelons = { prediction: false, inkTrail: "off", webgl: "off
 
 describe("réglages du moteur (lot 3b)", () => {
   it("défauts : prédiction auto, traînée et WebGL2 éteints, paume stricte, doigt qui déplace la vue", () => {
-    expect(DEFAULT_SETTINGS).toEqual({ prediction: "auto", inkTrail: "off", webgl: "off", palm: "strict", finger: "pan" });
+    expect(DEFAULT_SETTINGS).toEqual({ prediction: "auto", inkTrail: "off", webgl: "off", palm: "strict", finger: "pan", liveBox: "off", opaqueScene: "off", inkAlpha: "off", boundedSurface: "off", fullscreen: "off", gesturePreview: "off" });
     expect(parseSettings("")).toEqual({ settings: DEFAULT_SETTINGS, errors: [] });
     expect(parseSettings("?banc")).toEqual({ settings: DEFAULT_SETTINGS, errors: [] });
   });

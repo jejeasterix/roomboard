@@ -31,9 +31,9 @@ function liveCtx() {
       set(a, b, c, d, e, f);
     },
     getTransform: () => m,
-    fill(rule?: CanvasFillRule) {
+    fill() {
       alphas.push(ctx.globalAlpha);
-      fill(rule);
+      fill();
     },
   });
   const style = { opacity: "" };
