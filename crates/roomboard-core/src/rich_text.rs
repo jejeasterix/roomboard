@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use yrs::types::text::{Diff, YChange};
 use yrs::types::Attrs;
-use yrs::{Any, GetString, Out, ReadTxn, Text, TextRef, TransactionMut};
+use yrs::{Any, GetString, Map, MapRef, Out, ReadTxn, Text, TextPrelim, TextRef, TransactionMut};
 
 use crate::element::{any_f64, finite_positive};
 
@@ -290,13 +290,10 @@ fn byte_at(s: &str, i: usize) -> usize {
 /// `SetText` sur un texte existant (T4, T5, T16) : supprime les morceaux de chaîne du milieu ancien (de droite à
 /// gauche ; un embed du milieu est gardé), insère le milieu neuf juste après le dernier caractère du préfixe avec les
 /// attributs bruts de ce caractère (connus et inconnus) ; en tête, aucun attribut. Contenu égal : rien. Table
-/// illisible (T13) : remplacement total sans attribut, embeds compris, plutôt qu'une plage Yrs fausse (panique).
-pub(crate) fn apply_text_diff(txn: &mut TransactionMut, text: &TextRef, new: &str) {
+/// illisible (T13) : rien n'est écrit, `false` ; l'appelant remplace le champ (`set_text`).
+fn apply_text_diff(txn: &mut TransactionMut, text: &TextRef, new: &str) -> bool {
     let Some((chars, attrs)) = char_table(&*txn, text) else {
-        let len = text.len(&*txn);
-        text.remove_range(txn, 0, len);
-        text.insert_with_attributes(txn, 0, new, Attrs::new());
-        return;
+        return false;
     };
     let (p, s) = common_ends(&chars, new);
     let mut runs: Vec<(u32, u32)> = Vec::new();
@@ -312,13 +309,32 @@ pub(crate) fn apply_text_diff(txn: &mut TransactionMut, text: &TextRef, new: &st
     }
     let middle = &new[byte_at(new, p)..byte_at(new, new.chars().count() - s)];
     if middle.is_empty() {
-        return;
+        return true;
     }
     let (at, inherited) = match p.checked_sub(1).map(|i| chars[i]) {
         Some(c) => (end(&c), attrs[c.chunk].clone()),
         None => (0, Attrs::new()),
     };
     text.insert_with_attributes(txn, at, middle, inherited);
+    true
+}
+
+/// Écrit `new` dans le texte `text`, rangé sous la clé `key` de `owner`, par différence (`apply_text_diff`) ; rend le
+/// texte à lire ensuite. Texte illisible (T13, OS10) : le champ entier est remplacé par un texte neuf sans attribut,
+/// embeds compris. Jamais de retrait à l'intérieur : `Text::remove_range` panique sur une valeur que `len` compte et
+/// qu'il ne sait pas retirer (fichier fabriqué).
+pub(crate) fn set_text(
+    txn: &mut TransactionMut,
+    owner: &MapRef,
+    key: &str,
+    text: &TextRef,
+    new: &str,
+) -> TextRef {
+    if apply_text_diff(txn, text, new) {
+        text.clone()
+    } else {
+        owner.insert(txn, key, TextPrelim::new(new))
+    }
 }
 
 /// Table du patch (T7), construite une fois par `FormatText` puis lue par `format_changes` comme par `apply_format` :
@@ -1174,8 +1190,11 @@ mod tests {
         let v = view(&d);
         assert_eq!(v.content, "Le chat noir !");
         assert_eq!(v.spans, vec![plain("Le chat noir !")]);
+        let txn = d.read();
+        let f = d.find_element(&txn, &id).expect("élément");
+        let text = read_text(&txn, &f.element).expect("texte").text;
         assert_eq!(
-            text.len(&d.read()),
+            text.len(&txn),
             14,
             "remplacement total : l'embed chaîne est retiré"
         );
@@ -1270,7 +1289,9 @@ mod tests {
         let (a, b) = twin_updates(
             &d.encode_v1(),
             0,
-            |txn, t| apply_text_diff(txn, t, new),
+            |txn, t| {
+                apply_text_diff(txn, t, new);
+            },
             |txn, t| {
                 apply_text_diff(txn, t, new);
                 apply_spans(txn, t, &target);
@@ -1292,7 +1313,9 @@ mod tests {
         let (a, b) = twin_updates(
             &d.encode_v1(),
             2,
-            |txn, t| apply_text_diff(txn, t, new),
+            |txn, t| {
+                apply_text_diff(txn, t, new);
+            },
             |txn, t| {
                 apply_text_diff(txn, t, new);
                 apply_spans(txn, t, &target);

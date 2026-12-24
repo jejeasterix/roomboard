@@ -141,7 +141,7 @@ pub(crate) fn cell_key(row: &str, col: &str) -> String {
 }
 
 /// Entrées lisibles d'un `Y.Array` de lignes : `Y.Map` avec un `id` texte non vide, sans `:` (la clé de cellule
-/// `"<row>:<col>"` reste sans ambiguïté), pas encore vu, et `key` fini > 0.
+/// `"<row>:<col>"` reste sans ambiguïté), pas encore vu, et `key` fini > 0. S'arrête après `MAX_TABLE_LINES` + 1.
 fn lines<T: ReadTxn>(txn: &T, arr: &ArrayRef, key: &str) -> Vec<Line> {
     let mut seen = HashSet::new();
     let mut out = Vec::new();
@@ -163,11 +163,15 @@ fn lines<T: ReadTxn>(txn: &T, arr: &ArrayRef, key: &str) -> Vec<Line> {
             map,
             index: i as u32,
         });
+        if out.len() > MAX_TABLE_LINES as usize {
+            break;
+        }
     }
     out
 }
 
-/// Tableau bien formé (T2) : `kind` = `"table"`, `transform` lisible, au moins une ligne et une colonne lisibles ;
+/// Tableau bien formé (T2) : `kind` = `"table"`, `transform` lisible, de 1 à `MAX_TABLE_LINES` lignes et colonnes
+/// lisibles (OS10 : au-delà, un fichier fabriqué ferait parcourir des millions de cases à chaque lecture) ;
 /// `color` invalide ou absente → `#000000`, `size` absente ou non finie > 0 → 36.
 pub(crate) fn read_raw<T: ReadTxn>(txn: &T, e: &MapRef) -> Option<RawTable> {
     if out_string(e.get(txn, "kind")).as_deref() != Some(TABLE_KIND) {
@@ -182,7 +186,7 @@ pub(crate) fn read_raw<T: ReadTxn>(txn: &T, e: &MapRef) -> Option<RawTable> {
     };
     let cols = lines(txn, &cols_arr, "width");
     let rows = lines(txn, &rows_arr, "height");
-    if cols.is_empty() || rows.is_empty() {
+    if !lines_ok(cols.len() as u32) || !lines_ok(rows.len() as u32) {
         return None;
     }
     let cells = match e.get(txn, "cells") {
@@ -955,7 +959,7 @@ impl Document {
         })
     }
 
-    /// `SetTableCell` (T3, T5, C7b R7) : segments contrôlés d'abord ; texte par différence (`apply_text_diff`), puis
+    /// `SetTableCell` (T3, T5, C7b R7) : segments contrôlés d'abord ; texte par différence (`rich_text::set_text`), puis
     /// attributs alignés dans la même transaction (`apply_spans`) ; hauteur écrite seulement si plus grande, la hauteur
     /// du tableau restant bornée en f32 ; même texte, mêmes segments, sans hauteur plus grande : aucune transaction.
     pub(crate) fn cmd_set_table_cell(
@@ -1008,10 +1012,9 @@ impl Document {
             let mut txn = self.transact_local();
             let text = if current != content {
                 match &cell {
-                    Some(RawCell { text: Some(t), .. }) => {
-                        rich_text::apply_text_diff(&mut txn, t, content);
-                        Some(t.clone())
-                    }
+                    Some(RawCell {
+                        text: Some(t), map, ..
+                    }) => Some(rich_text::set_text(&mut txn, map, "text", t, content)),
                     Some(x) => Some(x.map.insert(&mut txn, "text", TextPrelim::new(content))),
                     None => {
                         let cells = cells_map(&mut txn, &e, raw.cells.as_ref());

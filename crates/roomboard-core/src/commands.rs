@@ -1658,11 +1658,11 @@ impl Document {
         {
             let mut txn = self.transact_local();
             // T4, T5, T16 : différence en points de code, héritage du caractère précédent, embeds gardés.
-            rich_text::apply_text_diff(&mut txn, &current.text, t.content);
-            if let Some(s) = t.spans {
-                rich_text::apply_spans(&mut txn, &current.text, s);
-            }
             let e = &found.element;
+            let text = rich_text::set_text(&mut txn, e, "content", &current.text, t.content);
+            if let Some(s) = t.spans {
+                rich_text::apply_spans(&mut txn, &text, s);
+            }
             e.insert(&mut txn, "color", In::from(t.color));
             e.insert(&mut txn, "size", In::Any(Any::from(f64::from(t.size))));
             e.insert(&mut txn, "boxWidth", In::Any(Any::from(t.box_width)));
