@@ -147,10 +147,11 @@ export async function renderPageThumb(
   assets: AssetStore,
   pageId: string,
   width: number,
-  deps: ThumbDeps & { pdfPages?: ThumbPdfPages },
+  deps: ThumbDeps & { pdfPages?: ThumbPdfPages; alive?: () => boolean },
   signal?: AbortSignal,
 ): Promise<ImageBitmap | Blob | null> {
-  const aborted = (): boolean => signal?.aborted === true;
+  // OR90 (W1-8) : `alive` faux (onglet fermé pendant une attente) : le document libéré n'est plus lu.
+  const aborted = (): boolean => signal?.aborted === true || deps.alive?.() === false;
   const page = doc.page(pageId);
   if (page === null || !(width > 0) || aborted()) return null;
   const ids = doc.elementIds(pageId);

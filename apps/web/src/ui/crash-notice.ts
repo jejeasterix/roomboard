@@ -1,6 +1,8 @@
 /**
  * OS4 (X1-4, R7-1) : filet des erreurs que personne n'a rattrapées une fois l'application démarrée. Sans lui, le tableau
  * cesse de répondre sans rien dire. Un avis par sorte et par séance : une boucle d'image en panne lèverait à chaque image.
+ * La fonction rendue réarme l'avis ordinaire (fenêtre d'annotation : un document reçu ouvre une nouvelle séance) ; un avis
+ * grave reste dit une seule fois.
  */
 import { CoreLostError, isCorePanic } from "../core/panic";
 
@@ -15,7 +17,7 @@ export interface CrashTarget {
   addEventListener(type: "unhandledrejection", cb: (e: { readonly reason?: unknown }) => void): void;
 }
 
-export function installCrashNotice(target: CrashTarget, show: { grave(text: string): Promise<unknown>; notice(text: string): void }): void {
+export function installCrashNotice(target: CrashTarget, show: { grave(text: string): Promise<unknown>; notice(text: string): void }): () => void {
   const grave = new Set<string>();
   let noticed = false;
   const seen = (e: unknown): void => {
@@ -35,4 +37,7 @@ export function installCrashNotice(target: CrashTarget, show: { grave(text: stri
   };
   target.addEventListener("error", (e) => seen(e.error));
   target.addEventListener("unhandledrejection", (e) => seen(e.reason));
+  return () => {
+    noticed = false;
+  };
 }

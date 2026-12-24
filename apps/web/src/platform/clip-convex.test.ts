@@ -71,3 +71,13 @@ describe("insideRings sur anneaux à plat", () => {
     }
   });
 });
+
+describe("isConvex, un seul tour (P1-7)", () => {
+  it("refuse un pentagramme (tous les virages du même côté, deux tours)", () => {
+    const star = [0, 144, 288, 72, 216].flatMap((d) => [Math.cos((d * Math.PI) / 180), Math.sin((d * Math.PI) / 180)]);
+    expect(isConvex(star)).toBe(false);
+  });
+  it("garde un rectangle dont les côtés verticaux ont un bruit d'arrondi", () => {
+    expect(isConvex([0, 0, 10, 0, 10 + 1e-13, 10, 1e-13, 10, -1e-13, 5])).toBe(true);
+  });
+});

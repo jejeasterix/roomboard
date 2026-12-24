@@ -98,10 +98,13 @@ export function readPack(files: readonly ZipFile[]): { readonly name: string; re
   if (m["kind"] !== "pack") throw new Error(unknownKindMessage(Array.from(String(m["kind"] ?? "document")).slice(0, 64).join("")));
   if (!Array.isArray(m["items"])) throw new Error(PACK_DAMAGED_MESSAGE);
   const byName = new Map(files.map((f) => [f.path, f.bytes]));
+  const seen = new Set<string>();
   const items = (m["items"] as unknown[]).map((e): PackItem => {
     const x = isRecord(e) ? e : {};
     const path = x["path"];
     if (!safeEntry(path)) throw new Error(PACK_UNSAFE_PATH_MESSAGE);
+    if (seen.has(path)) throw new Error(PACK_DAMAGED_MESSAGE);
+    seen.add(path);
     const thumb = x["thumbnail"];
     if (thumb !== null && thumb !== undefined && thumb !== `${path}.png`) throw new Error(PACK_UNSAFE_PATH_MESSAGE);
     const bytes = byName.get(path);

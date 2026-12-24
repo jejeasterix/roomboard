@@ -152,3 +152,10 @@ describe("scrollBounds, scrollTo (OG24 : ascenseur du portrait)", () => {
     expect(scrollTo(outside, b.max + 20, b).ty).toBe(b.max + 20);
   });
 });
+
+describe("OS15 (E1-9)", () => {
+  it("une boîte non finie ne rend pas une caméra NaN", () => {
+    expect(fitFrame(800, 600, { x0: 0, y0: 0, x1: Number.NaN, y1: 100 }, 0)).toEqual(IDENTITY);
+    expect(fitFrame(800, 600, { x0: -Infinity, y0: 0, x1: 100, y1: 100 }, 0)).toEqual(IDENTITY);
+  });
+});

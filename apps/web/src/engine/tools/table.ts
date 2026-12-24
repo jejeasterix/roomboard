@@ -164,6 +164,7 @@ export function createTableTool(ctx: ToolContext, editor: TextEditorHost, picker
   let press: Press | null = null;
   /** Pointeur dont l'appui a seulement validé la saisie ou fermé la grille : ni plage, ni ouverture au relâché. */
   let swallowed: number | null = null;
+  let pickedBy: number | null = null;
   let opened: Opened | null = null;
   let resize: Resize | null = null;
   let moving: Moving | null = null;
@@ -648,6 +649,7 @@ export function createTableTool(ctx: ToolContext, editor: TextEditorHost, picker
         if (menu !== undefined) p.hold = setTimeout(() => openMenu(p), HOLD_MS);
         return;
       }
+      pickedBy = pointerId;
       picker.open({ x: s.x, y: s.y }, (cols, rows) => create(x, y, cols, rows));
     },
     extend(pointerId, samples) {
@@ -726,6 +728,12 @@ export function createTableTool(ctx: ToolContext, editor: TextEditorHost, picker
         if (how === "end" && rz.size !== rz.size0 && el?.kind === "table") resizeTo(rz.id, el.transform, el.table, rz.edge, rz.size);
         refresh();
         ctx.stateChanged?.();
+        return;
+      }
+      // OS15 (E2-9) : un pincement (`abort`) referme la grille que cet appui vient d'ouvrir.
+      if (pickedBy === pointerId) {
+        pickedBy = null;
+        if (how === "abort") picker.close();
         return;
       }
       const p = press;

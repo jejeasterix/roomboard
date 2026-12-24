@@ -1300,3 +1300,14 @@ describe("sites autorisés (OJ41, T14 d'OI69)", () => {
     expect(labels).not.toContain("Afficher la carte");
   });
 });
+
+describe("OR90 (W2-11) : appui long sur un cadre retiré", () => {
+  it("le menu ne part pas", () => {
+    const r = rig([{ id: "p1", content: page("https://example.org/x", { title: "Mon titre" }) }]);
+    button(r, "p1", "Mon titre").dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+    r.items.length = 0;
+    r.frames.sync();
+    r.fire(500);
+    expect(r.calls.menu).toEqual([]);
+  });
+});

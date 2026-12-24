@@ -721,7 +721,10 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
       // F10 : au-delà de 8 px écran, le toucher devient un déplacement depuis le point d'appui.
       if (drag.mode === "tap-shade" && Math.hypot(x - drag.x0, y - drag.y0) * drag.zoom >= REVEAL_TAP_PX) {
         const id = drag.reveal?.id;
-        if (id !== undefined && !selection.includes(id)) selection = unitOf(id);
+        if (id !== undefined && !selection.includes(id)) {
+          selection = unitOf(id);
+          dragViews.delete(drag); // OS15 (E2-7) : l'aperçu relit la vue de la nouvelle sélection
+        }
         drag.mode = selectionState().dragCopy ? "copy" : "move";
       }
     },

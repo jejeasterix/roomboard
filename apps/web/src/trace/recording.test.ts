@@ -354,3 +354,20 @@ describe("probeRecording", () => {
     expect(await probeRecording(env({ hidden: () => true, fail: "start" }).e)).toBe(true);
   });
 });
+
+describe("OS15 (E3-11)", () => {
+  it("scène redimensionnée en cours d'enregistrement : dessinée à son rapport, centrée", async () => {
+    const calls: unknown[][] = [];
+    let scene = { id: "scene", width: 1000, height: 500 };
+    const ctx = { globalAlpha: 1, fillStyle: "", fillRect: () => undefined, drawImage: (...a: unknown[]) => calls.push(a.slice(1)) };
+    const s = env({
+      sources: () => ({ scene: scene as unknown as HTMLCanvasElement, live: null }),
+      canvas: (w, h) => ({ width: w, height: h, getContext: () => ctx }) as unknown as HTMLCanvasElement,
+    });
+    await startRecording(s.e, { sound: false, store: kept().store });
+    expect(calls.at(-1)).toEqual([0, 0, 1000, 500]);
+    scene = { id: "scene", width: 500, height: 500 };
+    s.tick();
+    expect(calls.at(-1)).toEqual([250, 0, 500, 500]);
+  });
+});

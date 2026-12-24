@@ -24,6 +24,7 @@ use crate::ink::outline::InkStyle;
 use crate::ink::points::{decode, dedup, encode, from_flat, to_local, InkPoint};
 use crate::linear::{self, BindInput, LineInit, MAX_INNER_POINTS};
 use crate::query::path_hits_stroke;
+use crate::rich_text::valid_color;
 use crate::rich_text::{self, SpanInput, TextAttr};
 use crate::shape::{normalize, ShapeGeom, ShapeKind};
 
@@ -1294,6 +1295,9 @@ impl Document {
         if !finite_positive(f64::from(style.width)) {
             return Err(CommandError::BadWidth);
         }
+        if !valid_color(&style.color) || fill.is_some_and(|c| !valid_color(c)) {
+            return Err(CommandError::BadStyle);
+        }
         // OG12 (n° 12 a) : points intérieurs et liaisons, ligne et flèche seulement.
         if !line.is_empty() && !kind.is_segment() {
             return Err(CommandError::BadShape);
@@ -1641,6 +1645,10 @@ impl Document {
             let spans_same = rich_text::spans_unchanged(&txn, Some(&current.text), t.spans);
             (found, current, spans_same)
         };
+        // Une couleur déjà dans le fichier est renvoyée telle quelle : le texte reste modifiable.
+        if !t.content.is_empty() && current.color != t.color && !valid_color(t.color) {
+            return Err(CommandError::BadStyle);
+        }
         if t.content.is_empty() {
             {
                 let mut txn = self.transact_local();
@@ -1687,6 +1695,9 @@ impl Document {
         let elements = self.page_elements_or_err(t.page)?;
         if t.content.is_empty() {
             return Ok(self.unchanged());
+        }
+        if !valid_color(t.color) {
+            return Err(CommandError::BadStyle);
         }
         let id = yrs::uuid_v4().to_string();
         let mut fields: Vec<(&str, In)> = vec![
@@ -1893,7 +1904,8 @@ impl Document {
         let index = self
             .page_index(page)
             .ok_or_else(|| CommandError::UnknownPage(page.to_string()))?;
-        if self.page_count() <= 1 {
+        // Pages lisibles seulement : une entrée abîmée de `pages` ne compte pas.
+        if self.page_ids().len() <= 1 {
             return Err(CommandError::LastPage);
         }
         let removed = self.element_ids(page);
@@ -2074,10 +2086,12 @@ impl Document {
         if !finite_positive(f64::from(style.width)) {
             return Err(CommandError::BadWidth);
         }
-        let elements = self.page_elements_or_err(page)?;
-        if let Some(l) = cell {
-            self.check_cell_target(page, l)?;
+        if !valid_color(&style.color) {
+            return Err(CommandError::BadStyle);
         }
+        let elements = self.page_elements_or_err(page)?;
+        let resolved = cell.map(|l| self.check_cell_target(page, l)).transpose()?;
+        let cell = resolved.as_ref();
         let (local, (ox, oy)) = to_local(&dedup(&from_flat(flat)));
         let id = yrs::uuid_v4().to_string();
         {
@@ -5579,5 +5593,98 @@ pub(crate) mod tests {
                 "un niveau : fichier différent au rechargement {i}"
             );
         }
+    }
+
+    /// R1-4 (OR90) : les commandes de création refusent la couleur que `SetStyle` refuse.
+    #[test]
+    fn creation_refuses_invalid_color() {
+        let mut d = Document::blank();
+        let p = d.page_ids()[0].clone();
+        let bad = "\"><b>";
+        let style = StrokeStyle {
+            color: bad.into(),
+            width: 4.0,
+        };
+        let stroke = Command::CommitStroke {
+            page: p.clone(),
+            points: hline(100.0),
+            style: style.clone(),
+            look: Look::default(),
+            cell: None,
+        };
+        assert_eq!(d.apply(stroke), Err(CommandError::BadStyle));
+        let shape = |style: StrokeStyle, fill: Option<String>| Command::AddShape {
+            page: p.clone(),
+            shape: crate::shape::ShapeKind::Rect,
+            x0: 0.0,
+            y0: 0.0,
+            x1: 10.0,
+            y1: 10.0,
+            style,
+            fill,
+            look: Look::default(),
+            line: LineInit::default(),
+        };
+        assert_eq!(d.apply(shape(style, None)), Err(CommandError::BadStyle));
+        assert_eq!(
+            d.apply(shape(pen(), Some(bad.into()))),
+            Err(CommandError::BadStyle)
+        );
+        let text = |id: Option<String>, content: &str, color: &str| Command::SetText {
+            page: p.clone(),
+            id,
+            x: 0.0,
+            y: 0.0,
+            content: content.into(),
+            color: color.into(),
+            size: 36.0,
+            box_width: 100.0,
+            box_height: 45.0,
+            spans: None,
+            look: Look::default(),
+        };
+        assert_eq!(d.apply(text(None, "a", bad)), Err(CommandError::BadStyle));
+        let id = d.apply(text(None, "a", "red")).expect("texte").ids[0].clone();
+        assert_eq!(
+            d.apply(text(Some(id), "b", bad)),
+            Err(CommandError::BadStyle)
+        );
+    }
+
+    /// R1-4 : un texte dont la couleur du fichier est invalide reste modifiable (couleur renvoyée telle quelle).
+    #[test]
+    fn set_text_keeps_a_color_already_in_the_file() {
+        let mut d = Document::blank();
+        let p = d.page_ids()[0].clone();
+        let id = d.apply(text_cmd(&p, None, "a")).expect("texte").ids[0].clone();
+        {
+            let found = {
+                let txn = d.read();
+                d.find_element(&txn, &id).expect("élément")
+            };
+            let mut txn = d.transact_local();
+            found.element.insert(&mut txn, "color", "rgb(1, 2, 3)");
+        }
+        let mut edit = text_cmd(&p, Some(id), "b");
+        if let Command::SetText { color, .. } = &mut edit {
+            *color = "rgb(1, 2, 3)".into();
+        }
+        d.apply(edit).expect("texte modifié");
+    }
+
+    /// R1-5 (OR90) : une entrée de `pages` illisible ne permet pas de retirer la dernière page lisible.
+    #[test]
+    fn remove_page_keeps_the_last_readable_page() {
+        let mut d = Document::blank();
+        let p = d.page_ids()[0].clone();
+        {
+            let pages = d.pages_ref().clone();
+            let mut txn = d.transact_local();
+            pages.push_back(&mut txn, "abîmée");
+        }
+        assert_eq!(
+            d.apply(Command::RemovePage { page: p }),
+            Err(CommandError::LastPage)
+        );
     }
 }

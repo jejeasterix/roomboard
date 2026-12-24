@@ -312,6 +312,9 @@ export function createTextTool(ctx: ToolContext, host: TextEditorHost, style: ()
     return true;
   };
 
+  /** OS15 (E2-9) : pointeur dont l'appui a ouvert une boîte neuve ; un pincement (`abort`) la referme si elle est vide. */
+  let openedBy: number | null = null;
+
   return {
     openLabel,
     refit(ids, patch) {
@@ -336,7 +339,7 @@ export function createTextTool(ctx: ToolContext, host: TextEditorHost, style: ()
       session = { ...rest, ...kept, ...(spacing !== undefined ? { spacing } : {}), ...(align !== undefined ? { align } : {}) };
       host.restyle?.(spacing ?? NEUTRAL_SPACING, align ?? "left");
     },
-    begin(_pointerId, samples) {
+    begin(pointerId, samples) {
       const s = samples[0];
       if (!s) return;
       if (session) {
@@ -345,6 +348,8 @@ export function createTextTool(ctx: ToolContext, host: TextEditorHost, style: ()
       }
       const [x, y] = screenToWorld(ctx.camera(), s.x, s.y);
       open(x, y);
+      const opened = session as TextEditSession | null; // posé par `open` : TypeScript le croit encore nul
+      openedBy = opened !== null && opened.id === null && opened.shape === undefined ? pointerId : null;
     },
     extend() {
       // la saisie passe par l'hôte
@@ -352,8 +357,10 @@ export function createTextTool(ctx: ToolContext, host: TextEditorHost, style: ()
     frame() {
       // rien à pousser
     },
-    close() {
+    close(pointerId, how) {
       // le clic a tout fait au begin
+      if (how === "abort" && pointerId === openedBy && host.value() === "") commit();
+      openedBy = null;
     },
     live: () => live,
     active: () => false,

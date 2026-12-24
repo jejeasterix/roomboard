@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MAX_JSON_DEPTH } from "./json-depth";
-import { ACTIVE_KEY, PROFILES_KEY, browserKeyValue, createProfileStore, type KeyValue } from "./profile-store";
+import { ACTIVE_KEY, BACKUP_KEY, LOST_PROFILE_MESSAGE, PROFILES_KEY, UNREADABLE_LIST_MESSAGE, UNREADABLE_PROFILE_MESSAGE, browserKeyValue, createProfileStore, type KeyValue } from "./profile-store";
 import { parseProfile, serializeProfile } from "./toolbar";
 import { BUILTIN_PROFILES, DEFAULT_PROFILE_JSON } from "./toolbar-profiles";
 
@@ -279,5 +279,92 @@ describe("magasin : écriture refusée (T11)", () => {
     expect(kv.map.has(PROFILES_KEY)).toBe(false);
     s.save(user("sain"));
     expect(s.get("sain")).not.toBeNull();
+  });
+});
+
+describe("profil stocké illisible (X1-6)", () => {
+  const broken = { schema: 1, id: "casse", label: "" };
+  const kvWith = () => {
+    const kv = fakeKv();
+    kv.setItem(PROFILES_KEY, JSON.stringify([userJson("bon"), broken]));
+    return kv;
+  };
+  it("gardé tel quel au prochain enregistrement", () => {
+    const kv = kvWith();
+    const s = createProfileStore(kv, BUILTIN_PROFILES);
+    s.save(s.get("bon")!);
+    expect((JSON.parse(kv.map.get(PROFILES_KEY)!) as unknown[])[1]).toEqual(broken);
+  });
+  it("l'écart est à dire à l'utilisateur", () => {
+    expect(createProfileStore(kvWith(), BUILTIN_PROFILES).notice()).toBe(UNREADABLE_PROFILE_MESSAGE);
+    expect(createProfileStore(fakeKv(), BUILTIN_PROFILES).notice()).toBeNull();
+  });
+});
+
+describe("entrées illisibles : remise à zéro, remplacement et liste tronquée", () => {
+  const broken = { schema: 1, id: "casse", label: "" };
+  const stored = (kv: { map: Map<string, string> }): unknown[] => JSON.parse(kv.map.get(PROFILES_KEY) ?? "[]") as unknown[];
+  const kvWith = (raw: string) => {
+    const kv = fakeKv();
+    kv.setItem(PROFILES_KEY, raw);
+    return kv;
+  };
+
+  it("resetAll oublie les entrées illisibles : l'enregistrement suivant ne les ramène pas", () => {
+    const kv = kvWith(JSON.stringify([broken]));
+    const s = createProfileStore(kv, BUILTIN_PROFILES);
+    s.resetAll();
+    expect(s.notice()).toBeNull();
+    s.save(userProfile("neuf").p);
+    expect(stored(kv).map((e) => (e as { id: string }).id)).toEqual(["neuf"]);
+  });
+
+  it("save retire l'entrée illisible de même id", () => {
+    const kv = kvWith(JSON.stringify([broken]));
+    const s = createProfileStore(kv, BUILTIN_PROFILES);
+    s.save(userProfile("casse").p);
+    expect(stored(kv)).toHaveLength(1);
+    expect(s.notice()).toBeNull();
+  });
+
+  it("save refusé : l'entrée illisible de même id reste", () => {
+    const kv = kvWith(JSON.stringify([broken]));
+    const s = createProfileStore({ ...kv, setItem: () => { throw new Error("quota"); } }, BUILTIN_PROFILES);
+    expect(() => s.save(userProfile("casse").p)).toThrow("quota");
+    expect(s.notice()).toBe(UNREADABLE_PROFILE_MESSAGE);
+  });
+
+  it.each(['[{"id":"a"', '{"id":"a"}'])("liste illisible %s : avis, texte brut copié avant la première écriture, une seule fois", (raw) => {
+    const kv = kvWith(raw);
+    const s = createProfileStore(kv, BUILTIN_PROFILES);
+    expect(s.notice()).toBe(UNREADABLE_LIST_MESSAGE);
+    expect(kv.map.get(PROFILES_KEY)).toBe(raw);
+    s.save(userProfile("neuf").p);
+    expect(kv.map.get(BACKUP_KEY)).toBe(raw);
+    s.save(userProfile("autre").p);
+    expect(kv.map.get(BACKUP_KEY)).toBe(raw);
+  });
+
+  it("copie de secours refusée : la liste d'origine n'est pas écrasée", () => {
+    const kv = kvWith("[tronqué");
+    const s = createProfileStore({ ...kv, setItem: (k, v) => { if (k === BACKUP_KEY) throw new Error("quota"); kv.setItem(k, v); } }, BUILTIN_PROFILES);
+    expect(() => s.save(userProfile("neuf").p)).toThrow("quota");
+    expect(kv.map.get(PROFILES_KEY)).toBe("[tronqué");
+  });
+
+  it("resetAll efface aussi la copie de secours", () => {
+    const kv = kvWith("[tronqué");
+    const s = createProfileStore(kv, BUILTIN_PROFILES);
+    s.save(userProfile("neuf").p);
+    s.resetAll();
+    expect(kv.map.has(BACKUP_KEY)).toBe(false);
+    expect(s.notice()).toBeNull();
+  });
+
+  it("entrée trop imbriquée : l'avis ne dit pas qu'elle est conservée", () => {
+    let deep: unknown = 1;
+    for (let i = 0; i <= MAX_JSON_DEPTH; i++) deep = [deep];
+    const s = createProfileStore(kvWith(JSON.stringify([{ ...broken, deep }])), BUILTIN_PROFILES);
+    expect(s.notice()).toBe(LOST_PROFILE_MESSAGE);
   });
 });

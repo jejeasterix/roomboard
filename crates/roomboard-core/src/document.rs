@@ -699,7 +699,9 @@ impl Document {
         constant: bool,
     ) -> Rc<[f32]> {
         let width_bits = style.width.to_bits();
-        if let Some(c) = self.outlines.borrow().get(id) {
+        // Sans `id` lisible (fichier abîmé), la clé vide serait partagée entre des traits différents : pas de cache.
+        let cached = !id.is_empty();
+        if let Some(c) = self.outlines.borrow().get(id).filter(|_| cached) {
             if c.width_bits == width_bits && c.constant == constant && c.points == pts.len() {
                 return Rc::clone(&c.outline);
             }
@@ -710,6 +712,9 @@ impl Document {
             constant,
         };
         let outline: Rc<[f32]> = ink_outline(pts, &ink).into();
+        if !cached {
+            return outline;
+        }
         self.outlines.borrow_mut().insert(
             id.to_string(),
             CachedOutline {
@@ -2455,5 +2460,25 @@ mod tests {
         );
         same(&d, &ids);
         assert_eq!(places(&d, &ids[7]).0, Some((p.clone(), 0)));
+    }
+
+    /// R3-6 (OR90) : deux traits sans `id` lisible ne partagent pas un contour.
+    #[test]
+    fn cached_outline_without_id_is_not_shared() {
+        let d = Document::blank();
+        let style = StrokeStyle {
+            color: "#000000".into(),
+            width: 4.0,
+        };
+        let line = |y: f32| {
+            [0.0f32, 50.0, 100.0].map(|x| InkPoint {
+                x,
+                y,
+                pressure: 0.5,
+            })
+        };
+        let a = d.cached_outline("", &style, &line(0.0), false);
+        let b = d.cached_outline("", &style, &line(500.0), false);
+        assert_ne!(a[..], b[..], "contour du premier trait rendu au second");
     }
 }

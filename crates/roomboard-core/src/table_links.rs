@@ -14,8 +14,8 @@ use crate::element::{
     out_string, out_transform, read_cell_link, transform_to_any, Transform, IDENTITY,
 };
 use crate::table::{
-    cell_key, cells_map, insert_cell, merges_of, read_cell, read_raw, Line, RawTable, TableAxis,
-    TABLE_KIND,
+    cell_key, cells_map, insert_cell, merges_of, read_cell, read_raw, Line, Merge, RawTable,
+    TableAxis, TABLE_KIND,
 };
 
 /// Taille d'une ligne ou d'une colonne écrite par `PlaceInCell` (D3).
@@ -568,26 +568,64 @@ impl Document {
         crate::copy::reinsert_kept(&elements, txn, moves, to);
     }
 
+    /// Objets du tableau `table_id` logés dans une case de `zone` autre que son ancre, dans l'ordre de la pile (une
+    /// fusion les ramène à l'ancre).
+    pub(crate) fn covered_links<T: ReadTxn>(
+        &self,
+        txn: &T,
+        page: &str,
+        table_id: &str,
+        raw: &RawTable,
+        zone: &Merge,
+    ) -> Vec<(MapRef, String)> {
+        let Some(elements) = self.page_elements(txn, page) else {
+            return Vec::new();
+        };
+        elements
+            .iter(txn)
+            .filter_map(|o| {
+                let Out::YMap(m) = o else { return None };
+                let link = read_cell_link(txn, &m)?;
+                let (r, c) = raw.ranks((link[1].as_str(), link[2].as_str()))?;
+                let covered = link[0] == table_id
+                    && (zone.r0..=zone.r1).contains(&r)
+                    && (zone.c0..=zone.c1).contains(&c)
+                    && (r, c) != (zone.r0, zone.c0);
+                let id = out_string(m.get(txn, "id"))?;
+                covered.then_some((m, id))
+            })
+            .collect()
+    }
+
     /// Case visée (D35) : tableau connu, même page, ligne et colonne connues, case sans `shade` ; sinon `BadTable`.
+    /// Une case couverte par une fusion vaut son ancre (F2) : le lien rendu est celui à écrire.
     pub(crate) fn check_cell_target(
         &self,
         page: &str,
         l: &[String; 3],
-    ) -> Result<(), CommandError> {
+    ) -> Result<[String; 3], CommandError> {
         let (tpage, _, raw) = self.table_of(&l[0])?;
         if tpage != page {
             return Err(CommandError::BadTable);
         }
-        raw.ranks((l[1].as_str(), l[2].as_str()))
+        let (r, c) = raw
+            .ranks((l[1].as_str(), l[2].as_str()))
             .ok_or(CommandError::BadTable)?;
-        let shaded = {
+        let (link, shaded) = {
             let txn = self.read();
-            read_cell(&txn, raw.cells.as_ref(), &l[1], &l[2]).is_some_and(|x| x.shade.is_some())
+            let (r, c) = crate::table::merges_of(&raw, &txn)
+                .iter()
+                .find(|m| (m.r0..=m.r1).contains(&r) && (m.c0..=m.c1).contains(&c))
+                .map_or((r, c), |m| (m.r0, m.c0));
+            let link = [l[0].clone(), raw.rows[r].id.clone(), raw.cols[c].id.clone()];
+            let shaded = read_cell(&txn, raw.cells.as_ref(), &link[1], &link[2])
+                .is_some_and(|x| x.shade.is_some());
+            (link, shaded)
         };
         if shaded {
             return Err(CommandError::BadTable);
         }
-        Ok(())
+        Ok(link)
     }
 
     /// `PlaceInCell` (D3) : refus dans l'ordre du plan (T1a) ; puis une transaction : tailles et suivi des autres objets
@@ -608,7 +646,7 @@ impl Document {
             return Err(CommandError::BadText);
         }
         // 2. Un tableau parmi les ids (D36).
-        let (found, same_links) = {
+        let found = {
             let txn = self.read();
             let found = self.find_unique(&txn, ids);
             if found.iter().any(|(_, f)| {
@@ -621,10 +659,7 @@ impl Document {
                 .into_iter()
                 .filter(|(_, f)| out_transform(f.element.get(&txn, "transform")).is_some())
                 .collect();
-            let same = found
-                .iter()
-                .all(|(_, f)| read_cell_link(&txn, &f.element).as_ref() == cell);
-            (found, same)
+            found
         };
         // OG79 : textes dont la boîte prend `box_width` (les autres objets n'en ont pas).
         let resized: BTreeSet<String> = match box_width {
@@ -649,9 +684,8 @@ impl Document {
             return Err(CommandError::BadTable);
         }
         // 5. Case visée : tableau connu, même page, ligne et colonne connues, case sans `shade` (D35).
-        if let Some(l) = cell {
-            self.check_cell_target(&page, l)?;
-        }
+        let resolved = cell.map(|l| self.check_cell_target(&page, l)).transpose()?;
+        let cell = resolved.as_ref();
         // 6. Tableaux des tailles, dans l'ordre d'apparition.
         let mut tables: Vec<TableSizes> = Vec::new();
         for s in sizes {
@@ -685,7 +719,14 @@ impl Document {
         if !composed.iter().all(valid_matrix) {
             return Err(CommandError::BadMatrix);
         }
-        // 8. Rien ne change : aucune étape.
+        // 8. Rien ne change : aucune étape. Le lien se compare ramené à l'ancre : ni étape vide, ni lien laissé sur une
+        // case couverte.
+        let same_links = {
+            let txn = self.read();
+            found
+                .iter()
+                .all(|(_, f)| read_cell_link(&txn, &f.element).as_ref() == cell)
+        };
         if *m == IDENTITY
             && same_links
             && resized.is_empty()
@@ -2041,5 +2082,87 @@ mod tests {
         );
         assert!(d.undo());
         assert_eq!(raw(&d), before);
+    }
+    fn merge_b2_b3(d: &mut Document, t: &str) -> crate::commands::Change {
+        let (a, b) = (link(d, t, 1, 1), link(d, t, 2, 1));
+        d.apply(Command::MergeTableCells {
+            id: t.into(),
+            from: (a[1].clone(), a[2].clone()),
+            to: (b[1].clone(), b[2].clone()),
+        })
+        .expect("fusion")
+    }
+
+    fn put(d: &mut Document, obj: &str, l: [String; 3]) -> crate::commands::Change {
+        d.apply(Command::PlaceInCell {
+            ids: vec![obj.into()],
+            matrix: IDENTITY,
+            cell: Some(l),
+            sizes: vec![],
+            box_width: None,
+        })
+        .expect("logé")
+    }
+
+    // PR 235 : la case couverte par une fusion rend son objet à l'ancre, dans la même étape.
+    #[test]
+    fn merge_moves_covered_links_to_anchor() {
+        let mut d = Document::blank();
+        let p = first(&d);
+        let t = table3(&mut d, &p);
+        let o = rect(&mut d, &p, 1000.0, 1000.0, 1100.0, 1100.0);
+        let covered = link(&d, &t, 2, 1);
+        put(&mut d, &o, covered.clone());
+        let c = merge_b2_b3(&mut d, &t);
+        assert_eq!(raw_link(&d, &o), Some(link(&d, &t, 1, 1)));
+        assert!(c.ids.contains(&o), "objet annoncé : {:?}", c.ids);
+        assert!(d.undo());
+        assert_eq!(raw_link(&d, &o), Some(covered), "un seul Ctrl+Z");
+    }
+
+    // PR 235 : ancre ombrée, l'objet couvert est délié (un lien vers elle serait ensuite refusé).
+    #[test]
+    fn merge_under_a_shaded_anchor_unlinks() {
+        let mut d = Document::blank();
+        let p = first(&d);
+        let t = table3(&mut d, &p);
+        let o = rect(&mut d, &p, 1000.0, 1000.0, 1100.0, 1100.0);
+        let a = link(&d, &t, 1, 1);
+        d.apply(Command::SetTableShade {
+            id: t.clone(),
+            from: (a[1].clone(), a[2].clone()),
+            to: (a[1].clone(), a[2].clone()),
+            shade: Some("#94a3b8".into()),
+        })
+        .expect("ombre");
+        let covered = link(&d, &t, 2, 1);
+        put(&mut d, &o, covered.clone());
+        merge_b2_b3(&mut d, &t);
+        assert_eq!(raw_link(&d, &o), None);
+        assert!(d.undo());
+        assert_eq!(raw_link(&d, &o), Some(covered), "un seul Ctrl+Z");
+    }
+
+    // PR 235 : « rien ne change » se juge sur le lien ramené à l'ancre.
+    #[test]
+    fn place_in_covered_cell_compares_with_the_anchor() {
+        let mut d = Document::blank();
+        let p = first(&d);
+        let t = table3(&mut d, &p);
+        let o = rect(&mut d, &p, 1000.0, 1000.0, 1100.0, 1100.0);
+        merge_b2_b3(&mut d, &t);
+        let (anchor, covered) = (link(&d, &t, 1, 1), link(&d, &t, 2, 1));
+        put(&mut d, &o, anchor.clone());
+        let v = d.version();
+        put(&mut d, &o, covered.clone());
+        assert_eq!(d.version(), v, "déjà sur l'ancre : aucune étape");
+        // Un lien resté sur une case couverte (ancien fichier) est ramené à l'ancre.
+        {
+            let mut txn = d.transact_local();
+            let f = d.find_element(&txn, &o).expect("élément").element;
+            f.insert(&mut txn, "cell", crate::element::cell_link_to_any(&covered));
+        }
+        put(&mut d, &o, covered);
+        assert_eq!(raw_link(&d, &o), Some(anchor));
     }
 }
