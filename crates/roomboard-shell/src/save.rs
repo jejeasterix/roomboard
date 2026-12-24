@@ -104,6 +104,29 @@ fn in_place_with(
     })
 }
 
+/// OS9 : vrai si `target` est sous un dossier que la page gère elle-même (`Documents/RoomBoard/Ressources`, `Fonds`), les
+/// mêmes que la portée de `capabilities/default.json` ; comme elle, un nom caché est exclu hors de Windows.
+pub fn in_own_folders(target: &Path, documents: &Path) -> bool {
+    let (Some(name), Some(parent)) = (target.file_name(), target.parent()) else {
+        return false;
+    };
+    let Ok(parent) = parent.canonicalize() else {
+        return false;
+    };
+    let hidden = |n: &std::ffi::OsStr| !cfg!(windows) && n.to_string_lossy().starts_with('.');
+    ["Ressources", "Fonds"].iter().any(|own| {
+        documents
+            .join("RoomBoard")
+            .join(own)
+            .canonicalize()
+            .is_ok_and(|root| {
+                parent
+                    .strip_prefix(root)
+                    .is_ok_and(|rel| !rel.iter().any(hidden) && !hidden(name))
+            })
+    })
+}
+
 /// Enregistre `bytes` à `path`. `in_scope` (portée fs de la boîte de fichiers) juge la cible réelle avant toute écriture.
 pub fn save_document(
     path: &Path,
@@ -214,6 +237,33 @@ mod tests {
         assert_eq!(seen, Some(p.clone()));
         assert_eq!(fs::read(&p).expect("lu"), b"ancien");
         assert_eq!(names(&d), ["a.roomboard"]);
+        fs::remove_dir_all(&d).expect("retiré");
+    }
+
+    #[test]
+    fn own_folders_are_the_library_and_the_backgrounds_only() {
+        let d = dir("ressources");
+        let own = d.join("RoomBoard").join("Ressources");
+        fs::create_dir_all(own.join("Maths")).expect("dossiers");
+        fs::create_dir_all(d.join("RoomBoard").join("Ressources2")).expect("dossiers");
+        assert!(in_own_folders(&own.join("a.rbitem"), &d));
+        assert!(in_own_folders(&own.join("Maths").join("a.rbitem"), &d));
+        for out in [
+            own.join("..").join("a.rbitem"),
+            own.join("Maths").join("..").join("..").join("a.rbitem"),
+            own.join("absent").join("a.rbitem"),
+            d.join("RoomBoard").join("Ressources2").join("a.rbitem"),
+            d.join("RoomBoard").join("Fonds").join("a.png"),
+            d.join("a.rbitem"),
+        ] {
+            assert!(!in_own_folders(&out, &d), "{}", out.display());
+        }
+        #[cfg(unix)]
+        {
+            assert!(!in_own_folders(&own.join(".cache"), &d));
+            std::os::unix::fs::symlink(&d, own.join("sortie")).expect("lien");
+            assert!(!in_own_folders(&own.join("sortie").join("a.rbitem"), &d));
+        }
         fs::remove_dir_all(&d).expect("retiré");
     }
 

@@ -30,6 +30,9 @@ function parse(path: string): Parsed {
   return { kind: "posix", root: "/", segments: parts(p) };
 }
 
+/** Racine d'un chemin absolu, comme on la montre : `\\\\serveur\\partage`, `Z:` ou `/`. */
+export const linkRoot = (path: string): string => parse(path).root;
+
 const windows = (p: Parsed): boolean => p.kind !== "posix";
 const same = (a: string, b: string, ci: boolean): boolean => (ci ? a.toLowerCase() === b.toLowerCase() : a === b);
 

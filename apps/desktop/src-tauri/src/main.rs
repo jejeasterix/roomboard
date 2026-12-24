@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 
+use roomboard_shell::media_path::Access;
 use roomboard_shell::office::{self, Converter, Search, CONVERT_TIMEOUT};
 use roomboard_shell::originals::{self, Originals};
 use roomboard_shell::save;
@@ -79,7 +80,8 @@ async fn granted_file_size(granted: State<'_, GrantedPaths>, path: String) -> Re
 }
 
 /// OS4 (H3) : document en corps brut, chemin dans l'en-tête `x-roomboard-path` ; écrit par `roomboard_shell::save`
-/// (temporaire puis renommage), seulement si la cible réelle est dans la portée donnée par la boîte de fichiers.
+/// (temporaire puis renommage), seulement si la cible réelle est dans la portée donnée par la boîte de fichiers ou, OS9,
+/// dans les dossiers de la bibliothèque et des fonds. Seule écriture de fichier de la page.
 #[tauri::command]
 async fn save_document<R: Runtime>(
     app: AppHandle<R>,
@@ -94,8 +96,11 @@ async fn save_document<R: Runtime>(
         .and_then(|v| v.to_str().ok())
         .and_then(originals::decode_name)
         .ok_or_else(|| "chemin absent".to_string())?;
-    save::save_document(&PathBuf::from(path), bytes, |p| app.fs_scope().is_allowed(p))
-        .map_err(|e| e.to_string())
+    save::save_document(&PathBuf::from(path), bytes, |p| {
+        app.fs_scope().is_allowed(p)
+            || app.path().document_dir().is_ok_and(|d| save::in_own_folders(p, &d))
+    })
+    .map_err(|e| e.to_string())
 }
 
 /// Lie une vidéo : empreinte SHA-256 par morceaux (M27), puis accord du seul fichier au protocole d'assets (M28).
@@ -111,6 +116,7 @@ async fn link_media(
         .grant_if_in_scope(&p, |p| app.fs_scope().is_allowed(p))
         .ok_or_else(|| ReadError::NotGranted.to_string())?;
     let hash = sha256_granted(&granted, &c).map_err(|e| e.to_string())?;
+    granted.remember(&p);
     app.asset_protocol_scope()
         .allow_file(&c)
         .map_err(|e| e.to_string())?;
@@ -118,18 +124,29 @@ async fn link_media(
 }
 
 /// Retrouve une vidéo liée à l'ouverture (M29) : même taille, extension de média ; introuvable : `false`.
+/// OS9 (H11) : sur un serveur jamais joint par un geste, rien n'est ouvert et le code `server` est rendu ; la page demande
+/// à l'utilisateur, puis rappelle avec `confirmed`.
 #[tauri::command]
 async fn relink_media(
     app: AppHandle,
     granted: State<'_, GrantedPaths>,
     path: String,
+    doc: Option<String>,
     size: u64,
+    confirmed: bool,
 ) -> Result<bool, String> {
-    let canonical = match check_linked_media(&PathBuf::from(path), size) {
+    let path = PathBuf::from(path);
+    match granted.access(&path, doc.as_deref()) {
+        Access::Refused => return Ok(false),
+        Access::Ask if !confirmed => return Err("server".into()),
+        Access::Ask | Access::Open => {}
+    }
+    let canonical = match check_linked_media(&path, size) {
         Ok(c) => c,
         Err(ReadError::Io(_)) => return Ok(false),
         Err(e) => return Err(e.to_string()),
     };
+    granted.remember(&path);
     granted.grant([canonical.clone()]);
     app.asset_protocol_scope()
         .allow_file(&canonical)
@@ -322,6 +339,34 @@ fn grant_and_emit<R: Runtime>(app: &AppHandle<R>, paths: &[PathBuf], position: O
     }
 }
 
+/// Fichiers que le système demande d'ouvrir pendant que l'application tourne : émis à la page, ou gardés pour
+/// `launch_files` si elle ne les a pas encore demandés.
+fn open_files<R: Runtime>(app: &AppHandle<R>, paths: Vec<PathBuf>) {
+    let launch = app.state::<Launch>();
+    let mut l = launch.0.lock().unwrap_or_else(|e| e.into_inner());
+    if l.1 {
+        drop(l);
+        grant_and_emit(app, &paths, None);
+    } else {
+        let kept = app.state::<GrantedPaths>().grant(paths);
+        l.0.extend(strings(&kept));
+    }
+}
+
+/// OS9 (R8-6) : un second lancement s'arrête et passe ici ses arguments (programme en tête) et son dossier : ses fichiers
+/// s'ouvrent dans la fenêtre existante, ramenée devant.
+#[cfg(any(windows, target_os = "linux"))]
+fn on_second_launch<R: Runtime>(app: &AppHandle<R>, args: Vec<String>, cwd: String) {
+    let cwd = PathBuf::from(cwd);
+    let paths = launch_paths(args.into_iter().skip(1), ASSOCIATED_EXTENSIONS);
+    open_files(app, paths.into_iter().map(|p| cwd.join(p)).collect());
+    if let Some(w) = app.get_webview_window(MAIN) {
+        if let Err(e) = w.unminimize().and_then(|()| w.set_focus()) {
+            eprintln!("RoomBoard : fenêtre non ramenée devant ({e})");
+        }
+    }
+}
+
 /// macOS : fichiers ouverts par le Finder (association), et Cmd+Q gardé (CL5b-15) : la page demande si un onglet
 /// est modifié, puis appelle `quit_app`. Sans fenêtre `main` (dernière fenêtre fermée), personne ne répondrait :
 /// la sortie n'est pas empêchée.
@@ -329,16 +374,7 @@ fn grant_and_emit<R: Runtime>(app: &AppHandle<R>, paths: &[PathBuf], position: O
 fn on_run_event<R: Runtime>(app: &AppHandle<R>, event: RunEvent) {
     match event {
         RunEvent::Opened { urls } => {
-            let paths: Vec<PathBuf> = urls.iter().filter_map(|u| u.to_file_path().ok()).collect();
-            let launch = app.state::<Launch>();
-            let mut l = launch.0.lock().unwrap_or_else(|e| e.into_inner());
-            if l.1 {
-                drop(l);
-                grant_and_emit(app, &paths, None);
-            } else {
-                let kept = app.state::<GrantedPaths>().grant(paths);
-                l.0.extend(strings(&kept));
-            }
+            open_files(app, urls.iter().filter_map(|u| u.to_file_path().ok()).collect());
         }
         RunEvent::ExitRequested {
             code: None, api, ..
@@ -532,6 +568,9 @@ fn relaunch_compat(app: AppHandle) -> Result<(), String> {
     // `$APPIMAGE` sous AppImage : `current_exe()` pointerait dans un montage temporaire qui disparaît à la sortie.
     let exe = tauri::process::current_binary(&app.env()).map_err(err)?;
     let args = ann::relaunch_args(std::env::args_os());
+    // OS9 (R8-6) : sans cela, la relance trouverait cette instance encore là et s'arrêterait.
+    #[cfg(any(windows, target_os = "linux"))]
+    tauri_plugin_single_instance::destroy(&app);
     ann::relaunch(&exe, &args, &ann::compat_env())
         .map_err(|e| format!("relance impossible : {e}"))?;
     app.exit(0);
@@ -633,7 +672,11 @@ fn main() {
         .skip(1)
         .filter_map(|a| a.into_string().ok());
     let at_launch = granted.grant(launch_paths(args, ASSOCIATED_EXTENSIONS));
-    let app = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // OS9 (R8-6) : en premier, pour qu'un second lancement s'arrête avant tout le reste (macOS : le Finder s'en charge).
+    #[cfg(any(windows, target_os = "linux"))]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(on_second_launch));
+    let app = builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .manage(granted)
@@ -641,7 +684,7 @@ fn main() {
         .manage(SavedGeometry::default())
         // C16 (O9, O23, O24) : racine privée dans le cache de l'application ; restes purgés ; convertisseur cherché une fois.
         // OI69 (DA-3, DA-5) : page hôte du bloc de code, d'origine opaque (`sandbox allow-scripts` en en-tête), servie
-        // depuis le frontendDist sous `rbbloc://localhost/bloc-hote.html` (Windows, Android : `http://rbbloc.localhost/…`).
+        // depuis le frontendDist sous `rbbloc://localhost/bloc-hote.html` (Windows : `http://rbbloc.cadre.localhost/…`, OS9).
         // Un seul chemin ; tout autre, ou des octets sans la marque de la page (repli de Tauri sur index.html) : 404.
         .register_uri_scheme_protocol("rbbloc", |ctx, request| {
             let path = request.uri().path().to_string();
@@ -833,5 +876,72 @@ mod tests {
             assert_eq!(reaches(&main, c), c != "annotation_cursor", "{c}, fenêtre principale");
             assert_eq!(reaches(&annotate, c), own, "{c}, fenêtre d'annotation");
         }
+    }
+
+    /// OS9 (R8-6) : fichiers d'un second lancement gardés tant que la page ne les a pas demandés, émis ensuite.
+    #[cfg(any(windows, target_os = "linux"))]
+    #[test]
+    fn second_launch_opens_its_files_in_the_running_app() {
+        use tauri::Listener;
+        let dir = std::env::temp_dir().join(format!("roomboard-second-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("dossier");
+        std::fs::write(dir.join("a.roomboard"), b"x").expect("fichier");
+        let file = strings(&[dir.join("a.roomboard").canonicalize().expect("canonique")]);
+        let app = mock_builder()
+            .manage(GrantedPaths::default())
+            .manage(Launch(Mutex::new((Vec::new(), false))))
+            .build(mock_context(noop_assets()))
+            .expect("application");
+        let args = || ["roomboard.exe", "--option", "a.roomboard", "note.txt", "absent.roomboard"].map(String::from).to_vec();
+        let cwd = dir.to_string_lossy().into_owned();
+        on_second_launch(app.handle(), args(), cwd.clone());
+        assert_eq!(launch_files(app.state::<Launch>()), file);
+        let (tx, rx) = std::sync::mpsc::channel();
+        app.listen_any(DROPPED_EVENT, move |e| {
+            let _ = tx.send(e.payload().to_string());
+        });
+        on_second_launch(app.handle(), args(), cwd);
+        let payload: serde_json::Value =
+            serde_json::from_str(&rx.recv_timeout(Duration::from_secs(5)).expect("émis")).expect("JSON");
+        assert_eq!(payload["paths"], serde_json::json!(file));
+        std::fs::remove_dir_all(&dir).expect("retiré");
+    }
+
+    /// OS9 (H10) : même message, même clé ; seule l'adresse du cadre change. Sous `rbbloc.localhost` (jusqu'à la 0.1.3),
+    /// Tauri exécuterait la commande.
+    #[cfg(windows)]
+    #[test]
+    fn a_code_block_frame_commands_nothing() {
+        #[tauri::command]
+        fn ping() -> bool {
+            true
+        }
+        let app = mock_builder()
+            .plugin(tauri_plugin_fs::init())
+            .register_uri_scheme_protocol("rbbloc", |_, _| tauri::http::Response::new(Vec::new()))
+            .invoke_handler(tauri::generate_handler![ping])
+            .build(mock_context(noop_assets()))
+            .expect("application");
+        let window = WebviewWindowBuilder::new(&app, MAIN, WebviewUrl::default())
+            .build()
+            .expect("fenêtre");
+        let call = |url: &str| {
+            get_ipc_response(
+                &window,
+                tauri::webview::InvokeRequest {
+                    cmd: "ping".into(),
+                    callback: CallbackFn(0),
+                    error: CallbackFn(1),
+                    url: url.parse().expect("url"),
+                    body: InvokeBody::default(),
+                    headers: Default::default(),
+                    invoke_key: INVOKE_KEY.to_string(),
+                },
+            )
+            .is_ok()
+        };
+        assert!(call("http://tauri.localhost"));
+        assert!(call("http://rbbloc.localhost/bloc-hote.html"));
+        assert!(!call("http://rbbloc.cadre.localhost/bloc-hote.html"));
     }
 }

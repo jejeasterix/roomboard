@@ -7,6 +7,7 @@ import { realCore } from "../test-support/real-core";
 import { paramsOf, turnShown } from "../core/image-params";
 import type { FrameLoopDeps } from "../proto/frame-loop";
 import { fitFor, fitWidth, screenToWorld, worldToScreen, type Camera } from "./camera";
+import { CoreLostError } from "../core/panic";
 import { createEngine, ENGINE_FRAME_HISTORY, KEPT_STROKE_MESSAGE, NO_SHAPE_MESSAGE, pageShortcut, scrollShortcut, WHEEL_ZOOM_SPEED, type EngineDeps, type SolidHooks, type ToolFactories } from "./engine";
 import { DEFAULT_ITEM_STYLE, type InkFade, type ItemStyle } from "./item-style";
 import type { CloseReason } from "./input/gesture";
@@ -1450,6 +1451,28 @@ function fakeTableTool(ctx: ToolContext, log: string[]) {
     },
   };
 }
+
+describe("panique du cœur (OS8)", () => {
+  const panic = (): never => { throw new WebAssembly.RuntimeError("unreachable"); };
+  const lost = (): never => { throw new CoreLostError(null); };
+  it.each([["commande", "apply"], ["annulation", "undo"]] as const)("%s : l'erreur part vers la page ; rouvert, le document est repeint et les boutons relus ; perdu, rien n'est relu", (_, call) => {
+    const { doc, engine } = setup();
+    const page = doc.pageIds()[0]!;
+    engine.addPage();
+    const act = (): unknown => (call === "undo" ? engine.undo() : engine.addPage());
+    let states = 0;
+    engine.onState(() => { states += 1; });
+    const spy = vi.spyOn(doc, call).mockImplementationOnce(panic);
+    expect(act).toThrow(WebAssembly.RuntimeError);
+    expect(states).toBeGreaterThan(0);
+    expect(engine.state().error).toBeNull(); // « unreachable » n'est pas un message pour l'utilisateur
+    states = 0;
+    spy.mockImplementationOnce(lost);
+    expect(act).toThrow(CoreLostError);
+    expect(states).toBe(0);
+    expect(doc.pageIds()).toContain(page);
+  });
+});
 
 function setupTable() {
   const doc = realCore.blank();

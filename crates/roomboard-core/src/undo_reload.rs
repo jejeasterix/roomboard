@@ -111,6 +111,7 @@ fn roots(d: &Document) -> Roots {
     Roots {
         undoable: text("pages", Out::YArray(d.pages_ref().clone()))
             + &text("meta", Out::YMap(d.meta_ref().clone()))
+            // vocabulaire : clé du document, jamais montrée (la renommer casserait les fichiers)
             + &text("assets", Out::YMap(d.assets_ref().clone())),
         covers: text("covers", Out::YMap(d.covers_ref().clone())),
     }

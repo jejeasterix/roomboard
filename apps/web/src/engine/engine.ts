@@ -1874,8 +1874,19 @@ export function createEngine(deps: EngineDeps): Engine {
     lastDeleted = null;
     const version = doc.version();
     const width = lotWidthFor(which);
-    let change = which === "undo" ? doc.undo() : doc.redo();
-    for (let i = 1; i < width; i++) change = mergeChange(change, which === "undo" ? doc.undo() : doc.redo());
+    let change: Change;
+    try {
+      change = which === "undo" ? doc.undo() : doc.redo();
+      for (let i = 1; i < width; i++) change = mergeChange(change, which === "undo" ? doc.undo() : doc.redo());
+    } catch (e) {
+      // Comme `commit` : document rouvert après une panique, l'écran suit ; perdu, le relire lèverait encore.
+      if (!(e instanceof CoreLostError)) {
+        renderer.invalidate({ ...NO_CHANGE, full: true, version: doc.version() });
+        requestScene();
+        emit();
+      }
+      throw e;
+    }
     moveLot(which, width, doc.version() !== version);
     renderer.invalidate(change);
     // Rien à annuler ou à rétablir : aucune écriture, le brouillon de la retouche reste (I31).

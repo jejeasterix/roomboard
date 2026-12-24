@@ -9,11 +9,12 @@ const fs = {
   exists: vi.fn(async () => true),
 };
 const dialog = { open: vi.fn(async () => "/x/Partage"), save: vi.fn(), ask: vi.fn(), message: vi.fn() };
+const invoke = vi.hoisted(() => vi.fn(async () => undefined));
 vi.mock("@tauri-apps/plugin-fs", () => fs);
 vi.mock("@tauri-apps/plugin-dialog", () => dialog);
 vi.mock("@tauri-apps/api/path", () => ({ documentDir: vi.fn(async () => "/home/u/Documents") }));
 vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => ({ onCloseRequested: vi.fn(async () => () => undefined), setTitle: vi.fn(async () => undefined) }) }));
-vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(), convertFileSrc: (p: string) => p, Channel: class {} }));
+vi.mock("@tauri-apps/api/core", () => ({ invoke, convertFileSrc: (p: string) => p, Channel: class {} }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => undefined) }));
 
 describe("C4 : ports de dossiers de la coque", () => {
@@ -27,6 +28,15 @@ describe("C4 : ports de dossiers de la coque", () => {
     expect(fs.exists).not.toHaveBeenCalled();
     expect(fs.mkdir).toHaveBeenCalledWith("/r/A", { recursive: true });
     expect(fs.remove).toHaveBeenCalledWith("/r/A", { recursive: true });
+  });
+
+  it("OS9 : toute écriture passe par save_document, jamais par plugin-fs", async () => {
+    const { loadTauriPorts } = await import("./host-tauri");
+    const p = await loadTauriPorts();
+    const data = new Uint8Array([1]);
+    await p.fs.writeFile("/x/Leçon.pdf", data);
+    expect(invoke).toHaveBeenCalledWith("save_document", data, { headers: { "x-roomboard-path": encodeURIComponent("/x/Leçon.pdf") } });
+    expect(fs.writeFile).not.toHaveBeenCalled();
   });
 
   it("C4 : documentDir et boîte de dossier (directory: true, recursive: true)", async () => {
