@@ -1,6 +1,8 @@
 // Octets des assets d'un document (U4, K13, DAK3) : empreinte SHA-256 → Blob. Les métadonnées (nom, type, taille)
 // restent dans le cœur (racine `assets`, K3) ; aucun octet ne passe au module Wasm de l'encre. Une instance par
 // document, donc par onglet (D27 amendée). `pick` ne trie pas : le conteneur trie à l'écriture (K12).
+import { sha256Hex } from "../platform/sha256";
+
 export type AssetId = string;
 export type AssetHasher = (blob: Blob) => Promise<AssetId>;
 
@@ -9,8 +11,13 @@ export const isAssetId = (s: unknown): s is string => typeof s === "string" && A
 
 const hex = (buf: ArrayBuffer): string => Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, "0")).join("");
 
-/** Web Crypto : contexte sûr exigé (coque, https, localhost) ; le Worker de la partie « reste » pourra le remplacer (HK6). */
-export const webCryptoHasher: AssetHasher = async (blob) => hex(await crypto.subtle.digest("SHA-256", await blob.arrayBuffer()));
+/** Web Crypto (contexte sûr : coque, https, localhost) ; le Worker de la partie « reste » pourra le remplacer (HK6).
+ *  OS6 : page servie en http sur le réseau, sans `crypto.subtle` : même empreinte, calculée ici. */
+export const webCryptoHasher: AssetHasher = async (blob) => {
+  const bytes = await blob.arrayBuffer();
+  const subtle: SubtleCrypto | undefined = crypto.subtle;
+  return subtle === undefined ? sha256Hex(new Uint8Array(bytes)) : hex(await subtle.digest("SHA-256", bytes));
+};
 
 export interface AssetStore {
   /** Calcule l'empreinte ; un contenu déjà présent garde son premier Blob ; le Blob gardé est une copie en mémoire. */

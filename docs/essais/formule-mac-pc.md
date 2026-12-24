@@ -7,6 +7,24 @@ et `scripts/essais/formule-navigateur.mjs`. Le WebKit de Playwright (Linux) pose
 `formule-clavier-accessible.mjs` et `os6-formule-robuste.mjs`, `--navigateur webkit` ; c'est un indice, pas une preuve pour
 iPadOS. Restent WebKit (iPad, Safari, coque macOS) et WebView2 (coque Windows).
 
+## iPad de Jérôme : les gestes qu'aucun essai automatique ne couvre
+
+Servir la page en `https` (§ 1 et § 2, commandes à lancer sur le Mac), puis, sur l'iPad, dans cet ordre. Le reste de cette
+fiche est joué par la VM, ou concerne le PC et le Mac.
+
+| # | geste | ce qui doit se passer |
+|---|---|---|
+| 1 | Ouvrir l'adresse `https://…:4173/` dans Safari et accepter l'avertissement | RoomBoard s'ouvre |
+| 2 | « Outils de classe », « Maths », « Formule », puis toucher la page | le cadre et le clavier de maths s'ouvrent ; le clavier de l'iPad (lettres) ne s'ouvre pas |
+| 3 | Taper `1 2 3 4` très vite, à deux doigts | `1234` exact, aucun chiffre doublé ni perdu |
+| 4 | Effacer. Onglet « Fractions et racines », « a/b » ; onglet « Nombres », 1 ; toucher la case du bas, 2 ; « Terminé » | la fraction est sur la page, avec les mêmes chiffres que dans le cadre (ni vide, ni en police ordinaire) |
+| 5 | Pincer pour zoomer à 200 % | la formule reste nette |
+| 6 | Double toucher la formule, au doigt puis à l'Apple Pencil | elle se rouvre les deux fois ; Safari ne zoome pas |
+| 7 | Passer en mode Avion, puis poser neuf autres formules de suite | toutes s'affichent, sans message d'erreur |
+| 8 | Si un clavier Bluetooth est là : `@`, `<`, `/`, `^` puis `2` dans le cadre | aucun texte commençant par `\` ; une fraction, un exposant |
+
+Si « Terminé » échoue, la raison est écrite dans le cadre : la recopier telle quelle.
+
 ## 1. Construire la branche (Mac ou PC)
 ```sh
 git fetch origin
@@ -26,7 +44,8 @@ Contrôle : `apps/web/dist/mathlive/fonts/` contient 20 fichiers `KaTeX_*.woff2`
 ## 2. Page à ouvrir
 
 **iPad (Safari)** : servir le build depuis le Mac, sur le même Wi-Fi, **en `https`**. En `http` sur une adresse du réseau,
-le navigateur retire `crypto.subtle` : aucune image ne se pose, et l'essai accuserait WebKit à tort. Sur le Mac :
+le navigateur retire `crypto.subtle`. Depuis OS6, RoomBoard s'en passe pour poser une image, mais l'essai doit se jouer dans
+les conditions de la version en ligne. Sur le Mac :
 ```sh
 IP=$(ipconfig getifaddr en0)
 mkdir -p ~/roomboard-cert
@@ -38,7 +57,7 @@ ROOMBOARD_CERT=~/roomboard-cert pnpm --filter @roomboard/web exec vite preview -
 Sur l'iPad, ouvrir `https://<adresse du Mac>:4173/` (ligne `Network:` écrite par vite). Safari prévient que la connexion
 n'est pas privée, car le certificat est fait maison : « Afficher les détails », puis « visiter ce site web ».
 Contrôle avant tout geste, dans la console de l'Inspecteur web : `isSecureContext` doit rendre `true`. S'il rend `false`,
-arrêter : l'adresse est en `http`. Après l'essai, supprimer le dossier `~/roomboard-cert`. L'application iOS
+l'adresse est en `http` : la corriger. Après l'essai, supprimer le dossier `~/roomboard-cert`. L'application iOS
 n'est pas construite par ce chantier : si une version de la branche est installée, même parcours.
 
 **Mac (coque macOS) et PC (application Windows)** : la coque sert `apps/web/dist` avec sa CSP :
@@ -97,7 +116,7 @@ a le focus) ; ne pas cliquer au pointeur aux coordonnées supposées. Preuve VM 
 | P2 | PC, iPad | Onglet « Symboles », toucher « < » puis « > » | chaque signe s'écrit une fois |
 | P3 | PC, iPad | Taper vite « 1 2 3 4 » à deux doigts qui se chevauchent sur le clavier de maths | `1234` exact, aucun chiffre doublé |
 | P4 | PC tactile, iPad | Toucher le champ, puis une touche du clavier de maths | le clavier du système ne s'ouvre jamais |
-| P5 | PC, iPad | Toucher la page à côté du cadre, puis une touche du clavier de maths | noter si la touche s'écrit ou non |
+| P5 | PC, iPad | Toucher la page à côté du cadre, puis une touche du clavier de maths | la touche s'écrit une fois |
 | P6 | PC | Dans le cadre : Ctrl+Z, Ctrl+Y (un trait tracé avant sur la page) | le champ annule et rétablit ; le trait ne bouge pas |
 | P7 | PC, iPad | Ouvrir l'éditeur, écrire `x`, changer de page, « Terminé » | un avis dit que la formule est sur la page d'ouverture ; elle y est |
 | P8 | PC, iPad | Même geste en changeant d'onglet | la formule est dans l'onglet d'origine |
@@ -118,9 +137,6 @@ Pour chaque geste : conforme / écart (une ligne). En plus :
 Captures : `formule-ipad-clavier.png` (geste 3), `formule-ipad-zoom.png` (geste 10), `formule-windows-coque.png` (geste 9).
 
 ## 5. Si un geste échoue
-D'abord, lire l'avis écrit dans le cadre : « La formule n'a pas pu être posée. » est suivi de la cause. Sur iPad, vérifier `isSecureContext`
-(§ 2) avant d'accuser WebKit.
-
-Risque connu (cadrage DA-3) : la formule figée passe par une image SVG `foreignObject` dessinée sur une toile. Si WebKit
+D'abord, lire l'avis écrit dans le cadre : « La formule n'a pas pu être posée. » est suivi de la cause. Risque connu (cadrage DA-3) : la formule figée passe par une image SVG `foreignObject` dessinée sur une toile. Si WebKit
 refuse cette image (toile salie, formule vide ou absente après « Terminé »), écrire l'écart : la branche reste non
 fusionnée et le rendu figé est à reprendre (aucune CSP ne doit changer, décision 32).

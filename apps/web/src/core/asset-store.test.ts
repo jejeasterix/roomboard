@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createAssetStore, isAssetId, webCryptoHasher, type AssetHasher } from "./asset-store";
 
 const ABC = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
@@ -21,6 +21,15 @@ describe("AssetStore (K13)", () => {
   it("webCryptoHasher : vecteurs communs avec container::sha256_hex", async () => {
     expect(await webCryptoHasher(new Blob(["abc"]))).toBe(ABC);
     expect(await webCryptoHasher(new Blob([]))).toBe(EMPTY_HASH);
+  });
+
+  it("OS6 : page en http sur le réseau, sans `crypto.subtle` : mêmes empreintes, l'image se pose", async () => {
+    vi.stubGlobal("crypto", { subtle: undefined });
+    try {
+      expect(await createAssetStore().put(new Blob(["abc"]))).toBe(ABC);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("même Blob deux fois : même empreinte, un seul Blob gardé (S2)", async () => {

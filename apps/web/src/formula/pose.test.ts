@@ -20,7 +20,7 @@ function target() {
       return made;
     }),
     wanted: () => true,
-    select: (ids) => void selected.push([...ids]),
+    select: (id) => void selected.push([id]),
   };
   return { doc, page, t, batches, selected };
 }

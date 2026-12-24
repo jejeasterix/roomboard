@@ -6200,6 +6200,33 @@ describe("OH49 moteur : remplacer un élément, outil Solides (cadrage #10 corri
     expect([a, c].every((id) => doc.element(id) !== null)).toBe(true);
   });
 
+  it("OS6 replaceElement : membre d'un groupe dans un groupe, le remplaçant y reste ; une étape", () => {
+    const { engine, doc, page, a, m, c } = three();
+    const free = doc.apply(addModel(page, "d")).ids[0] ?? "";
+    doc.apply({ type: "Group", ids: [a, m] });
+    doc.apply({ type: "Group", ids: [m, c] });
+    const path = (id: string) => doc.element(id)?.group;
+    expect([path(a)?.length, path(m)?.length, path(c)?.length]).toEqual([2, 2, 1]);
+    const next = engine.replaceElement(m, addModel(page, "b")) ?? "";
+    expect(path(next)).toHaveLength(2);
+    expect(path(next)).toEqual(path(a));
+    expect(path(c)).toEqual([path(next)?.[0]]);
+    expect(path(free)).toBeUndefined();
+    expect(doc.elementIds(page)).toEqual([a, next, c, free]);
+    engine.undo();
+    expect(doc.elementIds(page)).toEqual([a, m, c, free]);
+    expect(path(m)).toHaveLength(2);
+  });
+
+  it("OS6 replaceElement : seul membre restant de son groupe : remplacé, sans groupe", () => {
+    const { engine, doc, page, a, m } = three();
+    doc.apply({ type: "Group", ids: [a, m] });
+    doc.apply({ type: "Delete", ids: [a] });
+    const next = engine.replaceElement(m, addModel(page, "b"));
+    expect(next).not.toBeNull();
+    expect(doc.element(next ?? "")?.group).toBeUndefined();
+  });
+
   it("OH49 replaceElement : refus du cœur (boîte invalide) → null, rien d'écrit, version inchangée", () => {
     const { engine, doc, page, a, m, c } = three();
     const v0 = doc.version();

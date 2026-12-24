@@ -437,6 +437,9 @@ if [ "$E2E" = 1 ]; then
   # OS6 : échec de pose sans perte, « < » d'un clavier AZERTY, taille sans clavier de maths, couleur gardée.
   essai scripts/essais/os6-formule-robuste.mjs
   essai scripts/essais/os6-formule-robuste.mjs --navigateur webkit
+  # OS6 : formule longue ou haute, tailles d'iPad : « Terminé » et « Abandonner » restent atteignables.
+  essai scripts/essais/formule-longue-navigateur.mjs
+  essai scripts/essais/formule-longue-navigateur.mjs --navigateur webkit
   # OK80 : Annuler et Rétablir du menu Édition de la coque macOS dans l'éditeur de formule, sous Chromium et WebKit.
   essai scripts/essais/formule-menu-annuler.mjs
   essai scripts/essais/formule-menu-annuler.mjs --navigateur webkit

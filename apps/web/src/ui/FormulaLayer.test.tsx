@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { CORE_DOWN_MESSAGE, CoreLostError } from "../core/panic";
 import type { FormulaField, FormulaKit, RenderedFormula } from "../formula/kit";
 import { ABANDON_LABEL, DONE_LABEL, FORMULA_LOAD_ERROR, FORMULA_PLACE_ERROR, FormulaLayer, STUCK_MS } from "./FormulaLayer";
 
@@ -208,6 +209,46 @@ describe("FormulaLayer (OH46 M4)", () => {
     unmount();
     expect(wanted()).toBe(false);
     expect(leave).toHaveBeenCalledWith("x+1");
+  });
+
+  it("OS6 : le cadre élargi par la frappe, ou la fenêtre tournée, est replacé dans les bords", async () => {
+    const watched: Element[] = [];
+    let changed = (): void => undefined;
+    const stop = vi.fn();
+    vi.stubGlobal("ResizeObserver", class { constructor(cb: () => void) { changed = cb; } observe(e: Element) { watched.push(e); } disconnect = stop; });
+    try {
+      const { kit } = fakeKit("x");
+      const { container, mount, unmount } = await setup(kit);
+      const root = container.querySelector<HTMLElement>("[data-formula]")!;
+      expect(watched).toEqual([root, mount]);
+      Object.defineProperty(root, "offsetWidth", { value: 900, configurable: true });
+      changed();
+      expect(root.style.left).toBe("16px"); // centré sur 400, il sortirait à gauche
+      unmount();
+      expect(stop).toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("OS6 : panique du cœur pendant la pose : dite dans le cadre, et relancée pour l'avis grave de la page", async () => {
+    const listeners = process.listeners("unhandledRejection");
+    const seen: unknown[] = [];
+    process.removeAllListeners("unhandledRejection");
+    process.on("unhandledRejection", (e) => void seen.push(e));
+    try {
+      const { kit } = fakeKit("x");
+      const { container, place, close } = await setup(kit);
+      const lost = new CoreLostError(null);
+      place.mockRejectedValueOnce(lost);
+      fireEvent.click(done(container));
+      await vi.waitFor(() => expect(seen).toEqual([lost]));
+      expect(said(container)).toBe(`${FORMULA_PLACE_ERROR} ${CORE_DOWN_MESSAGE}`);
+      expect(close).not.toHaveBeenCalled();
+    } finally {
+      process.removeAllListeners("unhandledRejection");
+      for (const l of listeners) process.on("unhandledRejection", l);
+    }
   });
 
   it("OS6 (F1-8) : démonté pendant le chargement : rien n'est monté ensuite", async () => {

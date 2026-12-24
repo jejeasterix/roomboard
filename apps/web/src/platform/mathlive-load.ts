@@ -187,6 +187,8 @@ let waitUntil = 0;
 const ready = (): boolean => current === null || connected(current) === true;
 function whenConnected(run: () => void): void {
   if (waiting.length === 0 && ready()) return run();
+  // OS6 : page touchée à côté du cadre, le champ n'a plus le focus : sans lui, MathLive ne se rebranche jamais.
+  if (document.activeElement !== current) current?.focus();
   if (waiting.length === 0) {
     waitUntil = performance.now() + CONNECT_WAIT_MS;
     setTimeout(drain, CONNECT_POLL_MS);

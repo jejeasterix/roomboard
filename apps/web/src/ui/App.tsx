@@ -16,6 +16,7 @@ import { FormulaLayer, type FormulaAskView } from "./FormulaLayer";
 import { FORMULA_EVENT, type FormulaKitLoader, type RenderedFormula } from "../formula/kit";
 import { formulaOf } from "../formula/formula-file";
 import { placeFormula } from "../formula/pose";
+import { unitOf } from "../engine/maths/kind";
 import { worldToScreen } from "../engine/camera";
 import type { FormulaAsk } from "../engine/engine";
 import { placeCalculation } from "../calculator/place";
@@ -575,7 +576,7 @@ export function App(props: AppProps): JSX.Element {
     if (!ws.tabs.list().some((t) => t.session === tab)) throw new Error("Son onglet est fermé.");
     const e = tab.board.engine;
     const seen = (): boolean => e.state().page === page;
-    const id = await placeFormula({ doc: tab.board.doc, page, assets: tab.assets, run: (c) => e.run(c), replaceElement: (old, c) => e.replaceElement(old, c), wanted, select: (ids) => { if (seen()) e.select(ids); } }, rendered, ask);
+    const id = await placeFormula({ doc: tab.board.doc, page, assets: tab.assets, run: (c) => e.run(c), replaceElement: (old, c) => e.replaceElement(old, c), wanted, select: (id) => { if (seen()) e.select(unitOf(tab.board.doc, page, id)); } }, rendered, ask);
     if (id === null) throw new Error("Sa page ou la formule d'origine n'existe plus.");
     if (ws.active() !== tab || !seen()) showToast({ text: "La formule est posée sur la page où elle a été ouverte." });
   };

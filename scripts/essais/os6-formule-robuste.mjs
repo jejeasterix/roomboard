@@ -94,6 +94,19 @@ try {
   const keyed = await value(page);
   check(/^(<|\\lt)\s*(>|\\gt)$/.test((keyed ?? "").trim()), `F1-6 : « < » et « > » au clavier de maths : ${keyed}`);
 
+  // Page touchée à côté du cadre : le champ perd le focus ; une touche du clavier de maths le lui rend et s'écrit une fois.
+  await page.locator(".ML__keyboard").getByRole("tab", { name: "Nombres", exact: true }).click();
+  await setValue(page, "");
+  await page.touchscreen.tap(640, 150);
+  await page.waitForFunction(() => document.activeElement?.tagName !== "MATH-FIELD");
+  for (const name of ["sept", "huit"]) {
+    const k = await page.locator(".ML__keyboard").getByRole("button", { name, exact: true }).boundingBox();
+    await page.touchscreen.tap(k.x + k.width / 2, k.y + k.height / 2);
+  }
+  await page.waitForTimeout(300);
+  const back = await value(page);
+  check(back === "78", `page touchée à côté du cadre, puis 7 et 8 au clavier de maths : ${back}`);
+
   // F1-1, F1-5 : le magasin d'images refuse (page hors contexte sûr) : la saisie reste, puis « Terminé » réessaie.
   const SRC = "\\frac{1}{2}+\\sqrt{9}<x^2";
   await setValue(page, SRC);

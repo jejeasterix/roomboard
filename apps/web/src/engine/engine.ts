@@ -1726,6 +1726,11 @@ export function createEngine(deps: EngineDeps): Engine {
           if (v?.kind !== "shape" || !isSegment(v.shape.shape) || (v.shape.start?.id !== id && v.shape.end?.id !== id)) continue;
           step({ type: "SetLinePoints", id: lid, points: worldPoints(v).flat(), start: moved(v.shape.start), end: moved(v.shape.end) });
         }
+        // OS6 : le nouvel id entre dans les groupes de l'ancien. Le cœur n'a pas « rejoindre un groupe » : chaque niveau est
+        // défait, de l'extérieur vers l'intérieur, puis refait avec lui dans l'autre sens (ids de groupe neufs).
+        const mates = (old?.group ?? []).map((g, level) => before.filter((x) => x !== id && doc.element(x)?.group?.[level] === g));
+        for (const m of mates) step({ type: "Ungroup", ids: [id, ...m] });
+        for (const m of mates.reverse()) if (m.length > 0) step({ type: "Group", ids: [to, ...m] });
         step({ type: "Delete", ids: [id] });
         step({ type: "Restack", ids: [fresh], to: rank });
       } finally {

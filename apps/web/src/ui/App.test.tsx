@@ -2379,6 +2379,17 @@ describe("OS6 : éditeur de formule et ses échecs (PR 133, F1-1, F1-3, F1-4, F1
     expect(o.tab.engine["select"]).not.toHaveBeenCalled();
   });
 
+  it("OS6 : formule posée dans un groupe : le groupe entier est choisi, comme avant l'édition", async () => {
+    const o = await reopened();
+    const doc = o.tab.session.board.doc as unknown as Record<string, unknown>;
+    doc["elementIds"] = () => ["f2", "f3"];
+    doc["element"] = (id: string) => ({ id, kind: "image", group: ["g"], image: { asset: "a", w: 80, h: 40 }, transform: [1, 0, 0, 1, 0, 0] });
+    o.value.current = "x+1";
+    o.done();
+    await vi.waitFor(() => expect(o.layer()).toBeNull());
+    expect(o.tab.engine["select"]).toHaveBeenCalledWith(["f2", "f3"]);
+  });
+
   async function reopened() {
     const png = withFormulaSource(PNG, "x", { color: "#cc0000" });
     const tab = fakeTab("A.roomboard");

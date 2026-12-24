@@ -18,7 +18,7 @@ export interface FormulaTarget {
   replaceElement(id: string, add: Command): string | null;
   /** Faux si l'éditeur a été quitté pendant l'écriture de l'image : rien n'est posé. */
   wanted(): boolean;
-  select(ids: readonly string[]): void;
+  select(id: string): void;
 }
 
 /** Rend l'identifiant de la formule posée, ou null (rien écrit). */
@@ -34,6 +34,6 @@ export async function placeFormula(t: FormulaTarget, r: RenderedFormula, where: 
     if (old === null) return null;
     id = t.replaceElement(where.id, { type: "AddImage", page: t.page, asset, w: r.w, h: r.h, matrix: old.transform });
   }
-  if (id !== null) t.select([id]);
+  if (id !== null) t.select(id);
   return id;
 }

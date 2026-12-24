@@ -3,6 +3,7 @@
 // en image (`kit.render`) et la passent à `place`, qui la pose (une étape). MathLive n'est chargé qu'ici, à l'ouverture.
 // OS6 : le cadre ne se ferme qu'une fois la formule posée ; un échec laisse la saisie et montre « Abandonner ».
 import { Show, createSignal, onCleanup, onMount, type JSX } from "solid-js";
+import { CORE_DOWN_MESSAGE, isCorePanic } from "../core/panic";
 import type { FormulaField, FormulaKitLoader, RenderedFormula } from "../formula/kit";
 
 export const FORMULA_LABEL = "Formule";
@@ -92,10 +93,12 @@ export function FormulaLayer(props: FormulaLayerProps): JSX.Element {
       if (done) return;
       if (rendered !== null) await props.place(rendered, () => !done);
     } catch (e) {
-      if (done) return;
-      setFailure(`${FORMULA_PLACE_ERROR} ${e instanceof Error ? e.message : String(e)}`);
-      offerExit();
-      field?.focus();
+      if (!done) {
+        setFailure(`${FORMULA_PLACE_ERROR} ${isCorePanic(e) ? CORE_DOWN_MESSAGE : e instanceof Error ? e.message : String(e)}`);
+        offerExit();
+        field?.focus();
+      }
+      if (isCorePanic(e)) throw e; // le filet de la page (`crash-notice.ts`) dit quoi enregistrer
       return;
     } finally {
       clearTimeout(late);
@@ -104,7 +107,12 @@ export function FormulaLayer(props: FormulaLayerProps): JSX.Element {
     close(); // hors du `try` : une erreur de fermeture n'est pas un échec de pose, elle ne se tait pas
   };
 
+  // Le cadre grandit avec la frappe (« Terminé » sortait de l'écran), et l'iPad se tourne.
+  const resized = typeof ResizeObserver === "function" ? new ResizeObserver(() => place()) : null;
+  onCleanup(() => resized?.disconnect());
   onMount(() => {
+    if (root !== undefined) resized?.observe(root);
+    resized?.observe(props.mount);
     root?.focus(); // MathLive pas encore là : Échap doit arriver au cadre, pas à la page
     late = setTimeout(offerExit, STUCK_MS);
     void props
