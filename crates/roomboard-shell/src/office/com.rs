@@ -200,7 +200,7 @@ fn guarded(
     r
 }
 
-/// OS9 (R8-5) : ni lien ni champ mis à jour pendant `work` (seule protection d'un `doc`, et des champs d'un `rtf`) ; ce sont des
+/// OS9 (R8-5) : ni lien ni champ mis à jour pendant `work` (seule protection d'un `doc` et d'un `rtf`) ; ce sont des
 /// réglages de l'utilisateur, gardés par Word à sa fermeture : remis ensuite.
 fn without_updates(
     app: &Disp,

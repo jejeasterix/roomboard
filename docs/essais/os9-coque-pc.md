@@ -44,8 +44,8 @@ Avec Word seul (LibreOffice absent ou renommé). Serveur d'écoute : `node -e "r
 |---|---|---|---|
 | E1 | `.docx`, image liée (non enregistrée dans le document) vers `http://127.0.0.1:8099/x.png` | aucune ligne au serveur ; PDF importé, cadre vide à la place de l'image, reste de la page intact | |
 | E2 | Le même enregistré en `.odt` | comme E1 | |
-| E3 | Le même enregistré en `.rtf`, puis en `.doc` ; un `.rtf` avec numéros de page et sommaire | aucune ligne ; numéros de page justes. **À surveiller** : le `.doc` n'est tenu que par les réglages de Word | |
-| E3b | `.rtf` contenant `{\*\template http://127.0.0.1:8099/m.dotm}` après `{\rtf1` ; puis un `.doc` dont le modèle attaché est `http://127.0.0.1:8099/m.dotm` | `.rtf` : aucune ligne. `.doc` : **requête probable**, rien ne la coupe ; si elle a lieu, réserver `.doc` à LibreOffice | |
+| E3 | Le même enregistré en `.rtf`, puis en `.doc` | aucune ligne. **À surveiller** : ces deux formats ne sont tenus que par les réglages de Word | |
+| E3b | `.rtf` contenant `{\*\template http://127.0.0.1:8099/m.dotm}` après `{\rtf1`, puis un `.doc` dont le modèle attaché est cette adresse | **requête probable**, rien ne la coupe ; si elle a lieu, réserver `.rtf` et `.doc` à LibreOffice | |
 | E3c | `.docx` : image liée dont la relation porte le type `…/hyperlink` ; image VML ; champ `INCLUDEPICTURE` avec `w:updateFields` | aucune ligne | |
 | E4 | `.pptx` à image liée, `.xlsx` lié à un autre classeur | aucune ligne ; valeurs du classeur affichées | |
 | E5 | `.docx` ordinaire (images intégrées, liens hypertextes, modèle d'école) | PDF identique à celui de la 0.1.3 | |
