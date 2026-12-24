@@ -309,6 +309,17 @@ mod tests {
             ),
             consent
         );
+        let odt = |element: &str| {
+            let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+            zip.start_file("meta.xml", zip::write::SimpleFileOptions::default())
+                .unwrap();
+            write!(zip, "<office:document-meta xmlns:office=\"o\" xmlns:meta=\"m\" xmlns:draw=\"d\" xmlns:xlink=\"x\">{element}</office:document-meta>").unwrap();
+            zip.finish().unwrap().into_inner()
+        };
+        let model = odt("<meta:template xlink:href=\"file:///C:/Modeles/a.ott\"/>");
+        assert_eq!(ask("h.odt", &model), None);
+        let image = odt("<draw:image xlink:href=\"http://p.example/x.png\"/>");
+        assert_eq!(ask("i.odt", &image), consent);
         assert_eq!(ask("c.docx", b"pas une archive"), consent);
         assert!(super::check_word_consent("a.doc", b"x", true).is_ok());
     }

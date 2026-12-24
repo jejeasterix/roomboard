@@ -438,7 +438,7 @@ export function App(props: AppProps): JSX.Element {
     focusStage(props.stages);
   };
   /** OJ61 (O19) : barre d'enregistrement montée, par la vignette (`touch`) ou par la touche (`key`, départ tout de suite).
-   *  « Enregistrer » se montre tant que l'essai du démarrage n'a pas dit non (il dure une fraction de seconde). */
+   *  « Enregistrer » se montre tant que l'essai du démarrage n'a pas dit non (il dure 3 s au plus). */
   const [recordHow, setRecordHow] = createSignal<"touch" | "key" | null>(null);
   const [recordSound, setRecordSound] = createSignal(false);
   const [recordOk, setRecordOk] = createSignal(props.record !== undefined);

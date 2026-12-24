@@ -317,13 +317,14 @@ export async function probeRecording(env: RecordEnv): Promise<boolean> {
       rec.onstop = ok;
     });
     rec.start(PROBE_STEP_MS);
-    for (let waited = 0; waited < PROBE_MAX_MS && size === 0 && !failed; waited += PROBE_STEP_MS) {
+    for (let waited = 0; waited < PROBE_MAX_MS && size === 0 && !failed && !env.hidden(); waited += PROBE_STEP_MS) {
       await env.wait(PROBE_STEP_MS);
       ctx?.fillRect(0, 0, 16, 16);
     }
     rec.stop();
     await stopped;
-    return !failed && size > 0;
+    // Page masquée en cours d'essai : il ne conclut pas (minuteries ralenties, aucune image).
+    return !failed && (size > 0 || env.hidden());
   } catch {
     return false;
   } finally {

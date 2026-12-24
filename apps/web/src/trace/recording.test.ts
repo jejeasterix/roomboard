@@ -373,6 +373,11 @@ describe("probeRecording", () => {
     expect(await probeRecording(never.e)).toBe(false);
     expect(never.waited()).toBeLessThanOrEqual(3000);
   });
+  it("OS76 : page masquée pendant l'essai : il ne conclut pas non plus", async () => {
+    let hidden = false;
+    const s = env({ fail: "empty", hidden: () => hidden, wait: async () => void (hidden = true) });
+    expect(await probeRecording(s.e)).toBe(true);
+  });
   it("page masquée au démarrage : l'essai ne conclut pas, « Enregistrer » reste montré", async () => {
     expect(await probeRecording(env({ hidden: () => true, fail: "start" }).e)).toBe(true);
   });

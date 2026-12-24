@@ -223,6 +223,7 @@ async fn link_media(
 /// à l'utilisateur, puis rappelle avec `confirmed`.
 #[tauri::command]
 async fn relink_media(
+    app: AppHandle,
     granted: State<'_, GrantedPaths>,
     path: String,
     doc: Option<String>,
@@ -230,6 +231,11 @@ async fn relink_media(
     confirmed: bool,
 ) -> Result<bool, String> {
     let path = PathBuf::from(path);
+    // OS76 : document ouvert par la boîte en `Z:` : sa forme de partage est retenue, un média nommé par elle n'est pas
+    // redemandé.
+    if let Some(doc) = doc.as_deref() {
+        granted.grant_if_in_scope(Path::new(doc), |p| app.fs_scope().is_allowed(p));
+    }
     match granted.access(&path, doc.as_deref()) {
         Access::Refused => return Ok(false),
         Access::Ask if !confirmed => return Err("server".into()),

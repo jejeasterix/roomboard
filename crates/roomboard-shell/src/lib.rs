@@ -82,10 +82,11 @@ impl GrantedPaths {
         kept
     }
 
-    /// OS76 : `a` et `b` nomment le même fichier (`Z:\…` et `\\?\UNC\…` d'un lecteur réseau). Aucun serveur jamais joint
-    /// par un geste n'est contacté.
+    /// OS76 : `a` et `b` nomment le même fichier (`Z:\…` et `\\?\UNC\…` d'un lecteur réseau). Ce sont les cibles de deux
+    /// onglets, donc deux fichiers déjà lus après un geste (boîte, dépôt, double-clic), jamais un chemin écrit dans un
+    /// document ; la boîte « Ouvrir » ne passe pas par `grant`, d'où aucun accord exigé ici.
     pub fn same_file(&self, a: &Path, b: &Path) -> bool {
-        let open = |p: &Path| self.access(p, None) == media_path::Access::Open;
+        let open = |p: &Path| self.access(p, None) != media_path::Access::Refused;
         open(a)
             && open(b)
             && matches!((a.canonicalize(), b.canonicalize()), (Ok(x), Ok(y)) if x == y)

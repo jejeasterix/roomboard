@@ -769,7 +769,9 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       const other = t.session.files.target();
       if (target?.kind === "tauri" && other?.kind === "tauri") {
         if (pathKey(other.path) === pathKey(target.path)) return t.id;
-        if ((await deps.sameFile?.(other.path, target.path).catch(() => false)) === true) return t.id;
+        // Même nom seulement : un onglet sur un partage absent ne doit pas ralentir les autres ouvertures.
+        const sameName = baseName(other.path).toLowerCase() === baseName(target.path).toLowerCase();
+        if (sameName && (await deps.sameFile?.(other.path, target.path).catch(() => false)) === true) return t.id;
       }
       if (target?.kind === "fsa" && other?.kind === "fsa") {
         const h = target.handle as { isSameEntry?(o: unknown): Promise<boolean> };

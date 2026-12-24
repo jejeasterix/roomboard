@@ -19,4 +19,4 @@ Corriger 8 points (brief OS76, Jérôme 23/12), chacun avec un test rouge puis v
 `recording.ts`, `present.ts`, `engine.ts` (fitPage, fitBounds, followTop ; rien du repeint, PR 255), `App.tsx`, `container.ts`, `workspace.ts`, `host-tauri.ts`, `main.ts`, `office-import.ts`, coque (`lib.rs`, `main.rs`, `originals.rs`, `liens.rs`), `pdf-board.ts`, `pdf-tables.ts`. CLI : aucun format ni commande changé.
 
 ## Scénarios (à essayer sous Windows : OS77)
-S1 « Enregistrer » est présent dans la coque. S2 « Présenter » ajuste la page au plein écran, puis à la sortie. S3 le même fichier par `Z:\` puis UNC : un seul onglet. S4 `.docx` à image externe : question avant Word.
+S1 « Enregistrer » est présent dans la coque. S2 « Présenter » ajuste la page au plein écran, puis à la sortie. S3 le même fichier par `Z:\` puis UNC : un second onglet sans cible, avec l'avis « déjà ouvert » (comportement OS14). S4 `.docx` à image externe : question avant Word.
