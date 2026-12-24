@@ -179,8 +179,8 @@ const LABELS: [(Sort, &str, &str); 32] = [
     ),
     (
         Sort::Opacity,
-        "transparence du contour non gardée (celle du fond)",
-        "transparences du contour non gardées (celle du fond)",
+        "transparence non gardée",
+        "transparences non gardées",
     ),
     (
         Sort::Unreadable,
@@ -949,13 +949,18 @@ fn alpha(v: Option<&str>) -> f32 {
         .map_or(1.0, |a| a.clamp(0.0, 1.0))
 }
 
-/// Opacité d'une peinture : `fill-opacity` ou `stroke-opacity`, et le quatrième nombre de `rgba(…)`.
+/// Opacité d'une peinture : `fill-opacity` ou `stroke-opacity`, et celle de sa couleur (`rgba(…)`, `#rrggbbaa`).
 fn paint_alpha(color: Option<&str>, opacity: Option<&str>) -> f32 {
-    let own = color
-        .and_then(|c| c.trim().strip_prefix("rgba("))
+    let color = color.unwrap_or("").trim();
+    let hex = color
+        .strip_prefix('#')
+        .filter(|h| h.len() == 8)
+        .and_then(|h| u8::from_str_radix(h.get(6..)?, 16).ok());
+    let list = color
+        .strip_prefix("rgba(")
         .and_then(|c| c.strip_suffix(')'))
         .and_then(|c| c.split(',').nth(3));
-    alpha(own) * alpha(opacity)
+    hex.map_or_else(|| alpha(list), |a| f32::from(a) / 255.0) * alpha(opacity)
 }
 
 /// Couleur `c` d'opacité `a` posée sur le blanc de la page (un fond de page est opaque).
@@ -1014,7 +1019,8 @@ fn outline(s: &Style, fill: Option<Rgb>) -> (Rgb, f32) {
 /// OS5 (R5-1) : ni remplissage ni contour, dits tous les deux : la forme ne se voit pas, elle n'est pas un contour noir.
 fn invisible(s: &Style) -> bool {
     let off = |v: &Option<String>| matches!(v.as_deref(), Some("none" | "transparent"));
-    (off(&s.fill) || fill_alpha(s) == 0.0) && (off(&s.stroke) || stroke_alpha(s) == 0.0)
+    let flat = s.stroke_width.as_deref().and_then(length) == Some(0.0);
+    (off(&s.fill) || fill_alpha(s) == 0.0) && (off(&s.stroke) || flat || stroke_alpha(s) == 0.0)
 }
 
 /// OS5 (R5-3) : opacité d'un objet lu, en pourcentage. RoomBoard n'en a qu'une par objet : celle du remplissage s'il y en
@@ -1470,7 +1476,7 @@ fn estimate(spans: &[Span], size: f32) -> (f32, f32) {
 }
 
 /// Trait à pression d'OpenBoard (HU1-1) : un `g` de quadrilatères ; ligne médiane, pression = largeur locale / maximale.
-fn pressure_stroke(n: &Node, c: &Ctx) -> Option<Item> {
+fn pressure_stroke(n: &Node, c: &Ctx) -> Option<(Item, f32)> {
     let polys: Vec<&Node> = n.nodes().collect();
     if polys.is_empty() || polys.iter().any(|p| p.name != "polygon" || p.bad) {
         return None;
@@ -1515,7 +1521,7 @@ fn pressure_stroke(n: &Node, c: &Ctx) -> Option<Item> {
         width: max,
         points: pts.iter().map(|&(x, y, w)| [x, y, w / max]).collect(),
     };
-    Some(faded(stroke, percent(page_alpha(&style))))
+    Some((stroke, page_alpha(&style)))
 }
 
 /// Éléments connus qui ne dessinent rien : `Some(Some(sorte))` à dire, `Some(None)` muets ; `None` : type inconnu.
@@ -1880,6 +1886,9 @@ impl<'a> State<'a> {
                     }
                     faded(item, o)
                 } else {
+                    if ctx.style.opacity.is_some_and(|o| o < 1.0) {
+                        self.notes.add(c.no, Sort::Opacity); // texte : gardé opaque, lisible
+                    }
                     item
                 };
                 if self.dialect == Dialect::Iwb
@@ -1909,7 +1918,11 @@ impl<'a> State<'a> {
         bg: &mut Option<Rgb>,
     ) -> Result<(), BoardError> {
         if self.dialect == Dialect::Ubz {
-            if let Some(stroke) = pressure_stroke(n, c) {
+            if let Some((stroke, alpha)) = pressure_stroke(n, c) {
+                if alpha == 0.0 {
+                    return Ok(());
+                }
+                let stroke = faded(stroke, percent(alpha));
                 if !finite(&stroke) {
                     self.notes.add(c.no, Sort::Unreadable);
                     return Ok(());
@@ -2379,8 +2392,7 @@ impl<'a> State<'a> {
         // OG93 : fond image SMART : image à 100 % (comme le `rect` de fond), ou image du calque de fond qui couvre la
         // page ; le premier seulement, les suivants restent des objets.
         if self.dialect == Dialect::Notebook && self.backdrop.is_none() && full_page(n) {
-            self.backdrop = Some(normalize_href(href));
-            return Ok(None);
+            return self.page_image(href, c);
         }
         let (x, y, w, h) = (
             length_attr(n, "x", 0.0)?,
@@ -2395,8 +2407,7 @@ impl<'a> State<'a> {
             self.notes.add(c.no, Sort::BackgroundObject);
         }
         if c.under && self.backdrop.is_none() && self.covers(&c.m, x, y, w, h) {
-            self.backdrop = Some(normalize_href(href));
-            return Ok(None);
+            return self.page_image(href, c);
         }
         Ok(Some(Item::Image {
             m: c.m,
@@ -2406,6 +2417,15 @@ impl<'a> State<'a> {
             h,
             href: normalize_href(href),
         }))
+    }
+
+    /// Fond image de la page, opaque dans RoomBoard : une opacité est dite.
+    fn page_image(&mut self, href: &str, c: &Ctx) -> Got {
+        self.backdrop = Some(normalize_href(href));
+        if c.style.opacity.is_some_and(|o| o < 1.0) {
+            self.notes.add(c.no, Sort::Opacity);
+        }
+        Ok(None)
     }
 
     /// Texte d'OpenBoard (`foreignObject ub:type="text"`, D11) ; tout autre `foreignObject` (HTML) : jamais rendu.
@@ -4196,6 +4216,7 @@ mod tests {
         for attrs in [
             r#"fill="none" stroke="none""#,
             r#"fill="red" fill-opacity="0" stroke="none""#,
+            r#"fill="none" stroke="red" stroke-width="0""#,
         ] {
             assert!(one(attrs).0.is_empty(), "forme invisible : {attrs}");
         }
@@ -4219,6 +4240,7 @@ mod tests {
             (r#"fill="red" fill-opacity="0.5""#, (50, 0)),
             (r#"fill="red" fill-opacity="50%""#, (50, 0)),
             (r#"fill="rgba(255,0,0,0.25)""#, (25, 0)),
+            (r##"fill="#ffff0080""##, (50, 0)),
             (r#"fill="red" opacity="0.5" fill-opacity="0.5""#, (25, 0)),
             (r#"fill="none" stroke="red" stroke-opacity="0.3""#, (30, 0)),
             // OpenBoard : contour de la couleur du fond, d'opacité retouchée contre l'anticrénelage.
@@ -4243,6 +4265,15 @@ mod tests {
             fade(r#"<svg:line x2="50" stroke="red" stroke-opacity="0.5"/>"#),
             (50, 0)
         );
+        assert_eq!(
+            fade(r#"<svg:g opacity="0.5"><svg:text x="0" y="20">a</svg:text></svg:g>"#),
+            (100, 1),
+            "texte gardé opaque, dit"
+        );
+        let (pages, warnings) =
+            nb(r#"<image width="100%" height="100%" opacity="0.3" xlink:href="images/a.png"/>"#);
+        assert!(pages[0].backdrop.is_some());
+        assert_eq!(warnings, ["page 1 : 1 transparence non gardée"]);
         let quad =
             r##"<svg:polygon points="0,0 10,0 10,4 0,4" fill="#ffff00" fill-opacity="0.5"/>"##;
         let xml = iwb(&format!(r#"<svg:g opacity="0.5">{quad}{quad}</svg:g>"#), "");

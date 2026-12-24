@@ -182,9 +182,9 @@ describe("board-io : document importé (C13, D7, D8b)", () => {
   it("OS5 (R5-3) : code 19 : opacité posée sur la forme, le trait et l'image ; devant un texte, nulle ou seule : refusé", async () => {
     const shape = [3, 0, 1, 0, 0, 1, 0, 0, 10, 20, 110, 70, 255, 0, 0, 4, 1, 0, 0, 255];
     const stroke = [4, 1, 0, 0, 1, 0, 0, 0, 128, 0, 3, 2, 0, 0, 1, 10, 10, 0.5];
-    const pages = decodeBoardList(Float32Array.from([1, 19, 50, ...shape, 19, 30, ...stroke, ...shape]), []);
-    const r = await buildBoardDocument(realCore, pages, new Map(), deps());
-    expect(viewsOf(r.doc).map((v) => ("look" in v ? v.look : v) as { opacity?: number }).map((l) => l.opacity)).toEqual([50, 30, undefined]);
+    const pages = decodeBoardList(Float32Array.from([1, 19, 50, ...shape, 19, 30, ...stroke, 19, 20, 6, 1, 0, 0, 1, 0, 0, 10, 20, 128, 64, 0, ...shape]), ["images/a.png"]);
+    const r = await buildBoardDocument(realCore, pages, new Map([["images/a.png", PNG]]), deps());
+    expect(viewsOf(r.doc).map((v) => ("look" in v ? v.look : v) as { opacity?: number }).map((l) => l.opacity)).toEqual([50, 30, 20, undefined]);
     expect(r.warnings).toEqual([]);
     for (const ops of [[1, 19, 0, ...shape], [1, 19, 50, 7, 8], [1, 19, 50]]) {
       expect(() => decodeBoardList(Float32Array.from(ops), [])).toThrow("liste de tableau invalide");

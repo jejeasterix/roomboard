@@ -816,3 +816,27 @@ fn arrange_bound_arrow_follows() {
         assert_eq!(line_world(&d, &arrow), before, "{how:?} : une seule étape");
     }
 }
+
+/// OS5 : flèche sélectionnée avec ses deux formes : ses liaisons restent, même vers la forme qui sert de référence et ne
+/// bouge pas.
+#[test]
+fn arrange_keeps_bindings_of_a_selected_arrow() {
+    for how in [
+        ArrangeHow::AlignTop,
+        ArrangeHow::AlignLeft,
+        ArrangeHow::AlignBottom,
+        ArrangeHow::FlipV,
+    ] {
+        let mut d = blank();
+        let a = add_rect(&mut d, 0.0, 0.0, 100.0, 60.0);
+        let b = add_rect(&mut d, 400.0, 300.0, 520.0, 340.0);
+        let arrow = add_bound_arrow(&mut d, &a, &b);
+        arrange(&mut d, &[&a, &b, &arrow], how).expect("disposition");
+        let s = &json(&d, &arrow)["shape"];
+        assert_eq!(
+            (s["start"]["id"].as_str(), s["end"]["id"].as_str()),
+            (Some(a.as_str()), Some(b.as_str())),
+            "{how:?}"
+        );
+    }
+}

@@ -380,8 +380,8 @@ type DraftPage = { background: string | null; portrait?: true; fourThree?: true;
 
 /** Flux contrôlé en entier ; tout défaut lève `liste de tableau invalide : …` (règles de `board::parse`), sauf le code 15
  *  (OH67, tableau), qui n'existe que côté page : Rust le refuse (`board.rs:839`, code lu de 0 à 13, puis `:918`). Le
- *  code est lu ici de 0 à 17 : pour 14 ou 18 et plus, le message diffère de celui de Rust (« code inconnu 14 »,
- *  « entier de 0 à 17 attendu »). Plus de `budget` objets (feuilles) : lève `BOARD_OBJECTS_MESSAGE` dès le premier de trop. */
+ *  code est lu ici de 0 à 19 : pour 14, 18 ou 20 et plus, le message diffère de celui de Rust (« code inconnu 14 »,
+ *  « entier de 0 à 19 attendu »). Plus de `budget` objets (feuilles) : lève `BOARD_OBJECTS_MESSAGE` dès le premier de trop. */
 export function decodeBoardList(ops: ArrayLike<number>, texts: readonly string[], budget: number = Number.POSITIVE_INFINITY): BoardListPage[] {
   let leaves = 0;
   const c = new Cursor(ops, texts);
@@ -495,7 +495,7 @@ export function decodeBoardList(ops: ArrayLike<number>, texts: readonly string[]
         const opacity = c.int(99);
         if (opacity === 0) throw bad(`opacité nulle à ${at}`);
         const read = { [BOARD_OP.shape]: () => c.shape(), [BOARD_OP.stroke]: () => c.stroke(), [BOARD_OP.polygon]: () => c.polygon(), [BOARD_OP.image]: () => c.image() }[c.int(17)];
-        if (read === undefined) throw bad(`opacité devant un autre objet à ${at}`);
+        if (read === undefined) throw bad(`opacité devant un autre élément à ${at}`);
         const o: FadedObject = { ...read(), opacity };
         push(o);
         break;

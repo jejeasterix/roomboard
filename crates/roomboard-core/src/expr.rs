@@ -180,6 +180,7 @@ impl Parser<'_> {
     fn expr(&mut self) -> Result<f64, ExprError> {
         let mut v = self.term()?;
         // OS5 (R2-1) : plus grand terme de la somme ; un résultat de l'ordre de son arrondi (« 0,1 + 0,2 − 0,3 ») vaut 0.
+        // Un résultat entier est exact (« 10^15 + 1 − 10^15 »), et la somme repart de 0 quand elle s'annule.
         let mut top = v.abs();
         loop {
             let minus = match self.peek() {
@@ -191,8 +192,11 @@ impl Parser<'_> {
             let t = self.term()?;
             top = top.max(t.abs());
             v = self.fin(if minus { v - t } else { v + t })?;
-            if v.abs() < top * 8.0 * f64::EPSILON {
+            if v.fract() != 0.0 && v.abs() < top * 4.0 * f64::EPSILON {
                 v = 0.0;
+            }
+            if v == 0.0 {
+                top = 0.0;
             }
         }
     }
@@ -376,6 +380,10 @@ mod tests {
         for (s, v) in [
             ("1000000 + 0,00000001 − 1000000", 1e-8),
             ("1 − 0,999999999999", 1e-12),
+            ("10^15 + 1 − 10^15", 1.0),
+            ("3^33 − (3^33 − 7)", 7.0),
+            ("1 ÷ (2^50 − (2^50 − 1))", 1.0),
+            ("10^9 − 10^9 + 0,000001", 1e-6),
         ] {
             let got = evaluate(s).expect(s);
             assert!((got - v).abs() < v * 0.02, "{s} : {got}");
