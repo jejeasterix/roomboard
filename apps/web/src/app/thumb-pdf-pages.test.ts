@@ -131,3 +131,14 @@ describe("OI86 : document pdf.js partagé (écran et miniatures)", () => {
     expect(share("absent")).toBeNull();
   });
 });
+
+describe("OR90 (W1-12) : ouverture en échec", () => {
+  it("retentée à la demande suivante", async () => {
+    const open = vi.fn<() => Promise<PdfFile>>(() => Promise.reject(new Error("momentané")));
+    const pages = createThumbPdfPages(open);
+    expect(await pages.page("pdf1", 0, 0.5, 100, 130)).toBeNull();
+    expect(await pages.page("pdf1", 0, 0.5, 100, 130)).toBeNull();
+    expect(open).toHaveBeenCalledTimes(2);
+    pages.dispose();
+  });
+});

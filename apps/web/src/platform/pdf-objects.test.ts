@@ -564,3 +564,19 @@ describe("OS5 : résultats faux de l'import modifiable (revue OR90, P2-2 à P2-6
     expect([keys.length, new Set(keys).size]).toEqual([2, 1]);
   });
 });
+
+describe("simplifyRing sur un très long tracé (P2-7)", () => {
+  it("une passe : sommets alignés retirés sans repartir du début", () => {
+    const n = 60_000;
+    const pts: number[] = [];
+    for (let i = 0; i < n; i++) pts.push(1000 * Math.cos((Math.PI * i) / n), 1000 * Math.sin((Math.PI * i) / n));
+    for (let i = 0; i <= n; i++) pts.push(-1000 + (2000 * i) / n, -5);
+    const t0 = performance.now();
+    const out = simplifyRing(pts);
+    expect(performance.now() - t0).toBeLessThan(1000);
+    expect(out.length / 2).toBeLessThanOrEqual(n + 3);
+  });
+  it("le raccord : sommets alignés au départ et à la fin retirés aussi", () => {
+    expect(simplifyRing([5, 0, 10, 0, 10, 10, 0, 10, 0, 0, 2, 0])).toEqual([10, 0, 10, 10, 0, 10, 0, 0]);
+  });
+});

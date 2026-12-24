@@ -853,3 +853,26 @@ describe("réponse d'annotation en retard (OS4, W2-5, R8-7)", () => {
     }
   });
 });
+
+describe("OR90 (W2-9) : Figer interrompu après la collecte", () => {
+  it("collecte sans réponse : avis propre à « Figer », jamais une encre perdue", async () => {
+    vi.useFakeTimers();
+    const { ctl, deps, log } = setup({ capture: { ok: true, image: { blob: new Blob(), width: 640, height: 360 } }, mute: true });
+    await ctl.enter();
+    const done = ctl.freeze();
+    await vi.advanceTimersByTimeAsync(5000);
+    await done;
+    expect(deps.say).not.toHaveBeenCalledWith(INK_LOST_MESSAGE);
+    expect(log.filter((l) => l.startsWith("say "))).toEqual(["say Figer sans effet : l'annotation n'a pas répondu à temps, l'encre est toujours là"]);
+    vi.useRealTimers();
+  });
+
+  it("remplacement refusé : « resume » est envoyé à annotate, qui reprend son sondage", async () => {
+    const { ctl, windows, deps } = setup({ capture: { ok: true, image: { blob: new Blob(), width: 640, height: 360 } }, draw: async (b) => new Uint8Array([...b, 1]) });
+    (deps.replaceAnnotation as ReturnType<typeof vi.fn>).mockResolvedValueOnce(false);
+    await ctl.enter();
+    const before = windows.sent.length;
+    await ctl.freeze();
+    expect(windows.sent.slice(before)).toEqual([{ kind: "resume" }]);
+  });
+});

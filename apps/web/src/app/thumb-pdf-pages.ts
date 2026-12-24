@@ -35,7 +35,11 @@ export function createThumbPdfPages(open: PdfOpener): ThumbPdfCache {
     if (hit !== undefined) return hit;
     const opening = open(asset);
     if (opening === null) return null;
-    const file = opening.catch(() => null);
+    // OR90 (W1-12) : un échec n'est pas gardé, l'ouverture est retentée à la demande suivante.
+    const file = opening.catch(() => {
+      files.delete(asset);
+      return null;
+    });
     files.set(asset, file);
     return file;
   };

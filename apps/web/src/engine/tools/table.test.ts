@@ -1600,3 +1600,14 @@ describe("outil Tableau — case écrite sans être fermée (OS4, H2)", () => {
     expect(s.runs.length).toBe(n);
   });
 });
+
+describe("OS15 (E2-9)", () => {
+  it("geste abandonné (pincement) : la grille de choix se referme, rien d'écrit", () => {
+    const s = setup();
+    s.tool.begin(1, [at(100, 200)]);
+    expect(s.picker.isOpen()).toBe(true);
+    s.tool.close(1, "abort");
+    expect(s.picker.isOpen()).toBe(false);
+    expect(s.runs).toEqual([]);
+  });
+});

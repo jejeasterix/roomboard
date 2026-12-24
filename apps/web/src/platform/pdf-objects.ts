@@ -164,21 +164,28 @@ export function simplifyRing(points: readonly number[]): number[] {
     if (last === undefined || Math.hypot(q[0] - last[0], q[1] - last[1]) > 0.01) p.push(q);
   }
   if (p.length > 1 && Math.hypot(p[0]![0] - p[p.length - 1]![0], p[0]![1] - p[p.length - 1]![1]) < 0.01) p.pop();
-  let changed = true;
-  while (changed && p.length > 3) {
-    changed = false;
-    for (let i = 0; i < p.length; i++) {
-      const a = p[(i + p.length - 1) % p.length]!;
-      const b = p[i]!;
-      const c = p[(i + 1) % p.length]!;
-      if (Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) < 0.01) {
-        p.splice(i, 1);
-        changed = true;
-        break;
-      }
+  // Une passe en pile (P2-7) : retirer un sommet ne change que ses deux voisins.
+  const aligned = (a: readonly [number, number], b: readonly [number, number], c: readonly [number, number]): boolean =>
+    Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) < 0.01;
+  let left = p.length;
+  const kept: Array<[number, number]> = [];
+  for (const q of p) {
+    while (left > 3 && kept.length >= 2 && aligned(kept[kept.length - 2]!, kept[kept.length - 1]!, q)) {
+      kept.pop();
+      left--;
     }
+    kept.push(q);
   }
-  return p.flat();
+  // Le raccord : dernier et premier sommets.
+  let head = 0;
+  while (left > 3) {
+    const last = kept[kept.length - 1]!;
+    if (aligned(kept[kept.length - 2]!, last, kept[head]!)) kept.pop();
+    else if (aligned(last, kept[head]!, kept[head + 1]!)) head++;
+    else break;
+    left--;
+  }
+  return kept.slice(head).flat();
 }
 
 const axisAligned = (ring: readonly number[]): boolean => {

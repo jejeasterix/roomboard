@@ -10,12 +10,9 @@ export interface KeyValue {
 }
 export const PROFILES_KEY = "roomboard.profils";
 export const ACTIVE_KEY = "roomboard.profil-actif";
+/** Copie du texte brut d'une liste de profils illisible, faite avant de l'écraser. */
+export const BACKUP_KEY = "roomboard.profils-secours";
 
-/**
- * Magasin des profils (T89, C1 DAC1-2). Les profils livrés sont figés ; une copie de même `id` les remplace dans
- * `list()` et `get()`, à la même place (U11, P5), et `revert` la retire. Le stockage ne contient que les profils de
- * l'utilisateur et ces copies. Aucun fichier ni boîte ici : import et export passent par `profile-file.ts` (HC2-12).
- */
 export interface ProfileStore {
   list(): readonly Profile[];
   get(id: string): Profile | null;
@@ -35,9 +32,20 @@ export interface ProfileStore {
   /** Rend `id` actif ; lève pour un id inconnu. Faux si le choix n'a pas pu être écrit (il reste en mémoire). */
   setActive(id: string): boolean;
   warnings(): readonly string[];
+  /** À dire à l'utilisateur au démarrage : des profils gardés sur l'appareil n'ont pas pu être lus (X1-6) ; null sinon. */
+  notice(): string | null;
 }
 
 /** `kv` null (stockage absent ou qui lève) : mémoire seule. */
+export const UNREADABLE_PROFILE_MESSAGE = "Un profil enregistré sur cet appareil n'a pas pu être lu : il n'apparaît pas dans la liste, et il est conservé.";
+export const LOST_PROFILE_MESSAGE = "Un profil enregistré sur cet appareil n'a pas pu être lu : il n'apparaît pas dans la liste, et le prochain enregistrement le supprimera.";
+export const UNREADABLE_LIST_MESSAGE = "Les profils enregistrés sur cet appareil n'ont pas pu être lus : une copie en est gardée avant tout nouvel enregistrement.";
+
+/**
+ * Magasin des profils (T89, C1 DAC1-2). Les profils livrés sont figés ; une copie de même `id` les remplace dans
+ * `list()` et `get()`, à la même place (U11, P5), et `revert` la retire. Le stockage ne contient que les profils de
+ * l'utilisateur et ces copies. Aucun fichier ni boîte ici : import et export passent par `profile-file.ts` (HC2-12).
+ */
 export function createProfileStore(kv: KeyValue | null, builtins: readonly Profile[]): ProfileStore {
   const warnings: string[] = [];
   const builtinIds = new Set(builtins.map((b) => b.id));
@@ -76,6 +84,12 @@ export function createProfileStore(kv: KeyValue | null, builtins: readonly Profi
     }
   };
 
+  /** Entrées refusées à la lecture, réécrites telles quelles : un enregistrement ne les efface pas (X1-6). */
+  let unread: unknown[] = [];
+  /** Texte brut d'une liste illisible, pas encore copié sous `BACKUP_KEY`. */
+  let unreadableList: string | null = null;
+  /** Vrai dès qu'une liste illisible a été lue : l'avis reste dû après la copie. */
+  let listUnreadable = false;
   const raw = read(PROFILES_KEY);
   if (raw !== null) {
     let arr: unknown;
@@ -85,11 +99,16 @@ export function createProfileStore(kv: KeyValue | null, builtins: readonly Profi
       warnings.push(`profils stockés illisibles : ${String(e)}`);
     }
     if (arr !== undefined && !Array.isArray(arr)) warnings.push("profils stockés illisibles : tableau attendu");
-    else if (Array.isArray(arr)) {
+    if (!Array.isArray(arr)) {
+      unreadableList = raw;
+      listUnreadable = true;
+    }
+    if (Array.isArray(arr)) {
       for (const entry of arr) {
         const r = parseProfile(entry);
         if ("errors" in r) {
           warnings.push(`profil stocké écarté : ${r.errors.join(" ; ")}`);
+          unread.push(entry);
         } else if (saved.some((u) => u.id === r.profile.id)) {
           warnings.push(`profil stocké écarté : ${r.profile.id} en double`);
         } else {
@@ -104,19 +123,33 @@ export function createProfileStore(kv: KeyValue | null, builtins: readonly Profi
 
   /** Écrit `next` d'abord (sérialisation et stockage peuvent lever) ; la mémoire ne change qu'une fois l'écriture faite.
    *  Un profil trop imbriqué (OG45) lève avant `JSON.stringify`, sans compter sur le débordement de pile. */
-  const commit = (next: Profile[]): void => {
+  const commit = (next: Profile[], kept: unknown[] = unread): void => {
     const json = next.map(serializeProfile);
     const deep = json.findIndex((p) => valueTooDeep(p));
     if (deep >= 0) throw new RangeError(`profil ${next[deep]!.id} trop imbriqué (plus de ${MAX_JSON_DEPTH} niveaux)`);
-    const text = JSON.stringify(json);
-    if (kv !== null) kv.setItem(PROFILES_KEY, text);
+    const text = JSON.stringify([...json, ...kept.filter((e) => !valueTooDeep(e))]);
+    if (kv !== null) {
+      // La copie d'abord : si elle échoue, la liste d'origine n'est pas écrasée.
+      if (unreadableList !== null) kv.setItem(BACKUP_KEY, unreadableList);
+      unreadableList = null;
+      kv.setItem(PROFILES_KEY, text);
+    }
     saved = next;
+    unread = kept;
   };
   const copyOf = (id: string): Profile | undefined => saved.find((p) => p.id === id);
   /** Chaque livré à sa place, remplacé par sa copie s'il en a une, puis les profils de l'utilisateur. */
   const all = (): Profile[] => [...builtins.map((b) => copyOf(b.id) ?? b), ...saved.filter((p) => !builtinIds.has(p.id))];
 
   return {
+    notice() {
+      const messages = [
+        ...(listUnreadable ? [UNREADABLE_LIST_MESSAGE] : []),
+        ...(unread.some((e) => !valueTooDeep(e)) ? [UNREADABLE_PROFILE_MESSAGE] : []),
+        ...(unread.some((e) => valueTooDeep(e)) ? [LOST_PROFILE_MESSAGE] : []),
+      ];
+      return messages.length > 0 ? messages.join(" ") : null;
+    },
     list: () => all(),
     get: (id) => all().find((p) => p.id === id) ?? null,
     isBuiltin: (id) => builtinIds.has(id),
@@ -124,7 +157,9 @@ export function createProfileStore(kv: KeyValue | null, builtins: readonly Profi
     save(input) {
       // OI76 : un profil importé sans marque reçoit les boutons livrés depuis ; la marque est écrite avec lui.
       const p = upgradeProfile(input, builtins);
-      commit(copyOf(p.id) !== undefined ? saved.map((u) => (u.id === p.id ? p : u)) : [...saved, p]);
+      const next = copyOf(p.id) !== undefined ? saved.map((u) => (u.id === p.id ? p : u)) : [...saved, p];
+      // Le profil enregistré remplace l'entrée illisible de même id.
+      commit(next, unread.filter((e) => (e as { id?: unknown } | null)?.id !== p.id));
     },
     remove(id) {
       if (builtinIds.has(id)) throw new Error(`profil livré : ${id} ne se supprime pas (revert retire sa copie)`);
@@ -139,9 +174,13 @@ export function createProfileStore(kv: KeyValue | null, builtins: readonly Profi
     resetAll() {
       saved = [];
       active = null;
+      unread = [];
+      unreadableList = null;
+      listUnreadable = false;
       const profilesErased = erase(PROFILES_KEY);
       const activeErased = erase(ACTIVE_KEY);
-      return profilesErased && activeErased;
+      const backupErased = erase(BACKUP_KEY);
+      return profilesErased && activeErased && backupErased;
     },
     activeId() {
       return active !== null && all().some((p) => p.id === active) ? active : DEFAULT_PROFILE_ID;
