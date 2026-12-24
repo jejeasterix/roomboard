@@ -412,13 +412,11 @@ mod tests {
         }
     }
 
-    /// Défaut de yrs 0.28.2 (`undo.rs`, `try_process`) : les morceaux à refaire sont parcourus dans l'ordre d'un `HashSet`, donc
-    /// au hasard. Un texte modifié revient alors mélangé : à l'écran après « supprimer, annuler » (deux fois sur cinq), ou
-    /// seulement dans le fichier relu après « tout annuler, tout rétablir » (trois fois sur cent). Parcourus dans l'ordre des
-    /// suppressions, comme le fait Yjs, ces deux cas passent (essai sur une copie de yrs, OS8). À rejouer à chaque version de
-    /// yrs : `cargo test -p roomboard-core --lib edited_text -- --ignored`.
+    /// Défaut de yrs 0.28.2 (`undo.rs`, `try_process`), corrigé dans la copie embarquée (`vendor/yrs/ROOMBOARD.md`, OS12) : les
+    /// morceaux à refaire étaient parcourus dans l'ordre d'un `HashSet`, donc au hasard. Un texte modifié revenait mélangé : à l'écran après « supprimer, annuler » (deux fois sur cinq), ou
+    /// seulement dans le fichier relu après « tout annuler, tout rétablir » (trois fois sur cent). Ils sont parcourus dans l'ordre
+    /// des suppressions, comme le fait Yjs. Ce test décide du retrait de la copie : il doit rester vert avec une yrs publiée.
     #[test]
-    #[ignore = "défaut de yrs 0.28.2 : ordre d'annulation aléatoire"]
     fn edited_text_survives_undo_in_order() {
         for _ in 0..200 {
             let mut d = Document::blank();
@@ -533,14 +531,8 @@ mod tests {
 
         // Texte.
         let t = l.play(text(&p, None, "Le chat dort"));
-        // Le même texte modifié puis mis en forme, dans un document à part : ces étapes-là sont annulées et rétablies une fois,
-        // mais pas avec toute la séance (défaut de yrs, voir `edited_text_survives_undo_in_order`).
-        let mut w = Lesson {
-            d: Document::from_update_v1(&l.d.encode_v1()).expect("copie"),
-            played: Vec::new(),
-        };
-        w.play(text(&p, Some(t.clone()), "Le grand chat dort"));
-        w.play(Command::FormatText {
+        l.play(text(&p, Some(t.clone()), "Le grand chat dort"));
+        l.play(Command::FormatText {
             id: t.clone(),
             start: 3,
             len: 5,
@@ -834,9 +826,7 @@ mod tests {
 
         let missing: Vec<_> = ALL
             .iter()
-            .filter(|k| {
-                !NO_STEP.contains(k) && l.played.iter().chain(&w.played).all(|(p, _)| p != *k)
-            })
+            .filter(|k| !NO_STEP.contains(k) && l.played.iter().all(|(p, _)| p != *k))
             .collect();
         assert!(
             missing.is_empty(),
