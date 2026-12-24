@@ -218,6 +218,7 @@
     document.body.replaceChildren(tpl.content);
     if (!active) return;
     // Scripts du HTML recréés dans l'ordre (un <script> posé par innerHTML ne s'exécute pas), puis le JS en dernier.
+    // Les `type="module"` font exception : ils s'exécutent après, chacun avec sa propre portée.
     // Un script d'un autre type (données, modèle) reste en place ; les attributs suivent, sauf `src` (jamais chargé).
     for (const old of [...document.body.querySelectorAll("script")]) {
       const type = (old.getAttribute("type") || "").trim().toLowerCase();

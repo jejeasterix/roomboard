@@ -290,5 +290,7 @@ describe("nombres hors de la plage f32 (P1-3)", () => {
     const r = read(image, viewbox);
     expect(finite32(r.pages)).toBe(true);
     expect(r.warnings.length).toBeGreaterThan(0);
+    // « échelle » touche toute la page ; ailleurs seul l'image est écartée, le trait voisin reste.
+    if (_n !== "échelle") expect(r.pages[0]!.objects).toHaveLength(1);
   });
 });
