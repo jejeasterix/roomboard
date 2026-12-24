@@ -397,8 +397,8 @@ struct Reader<'a> {
     files: HashMap<&'a str, &'a [u8]>,
     /// Table des ressources du document : numéro → (entrée `.ir`, fichier de données).
     register: HashMap<u32, (String, String)>,
-    /// Objets `.ir` déjà lus (ou illisibles), par numéro.
-    resources: HashMap<u32, Option<StreamObject>>,
+    /// Objets `.ir` déjà lus (ou illisibles), par nom d'entrée : plusieurs numéros peuvent viser la même (R6-4).
+    resources: HashMap<String, Option<StreamObject>>,
     /// Flux `.io` de la page en cours lus, par chemin (vidés par `start_page`) : un nœud partagé ne relit ni ne réalloue le flux (avec ce qu'il a laissé de côté).
     ios: HashMap<String, Option<(Rc<StreamObject>, Stats)>>,
     notes: BTreeMap<(u32, Sort), u32>,
@@ -511,18 +511,18 @@ impl<'a> Reader<'a> {
 
     /// Objet `.ir` de la ressource `rid` : entrée de la table, sinon `<rid>.ir`.
     fn resource(&mut self, rid: u32) -> Option<&StreamObject> {
-        if !self.resources.contains_key(&rid) {
-            let entry = self
-                .register
-                .get(&rid)
-                .map(|r| r.0.clone())
-                .filter(|e| !e.is_empty())
-                .unwrap_or_else(|| format!("{rid}.ir"));
+        let entry = self
+            .register
+            .get(&rid)
+            .map(|r| r.0.clone())
+            .filter(|e| !e.is_empty())
+            .unwrap_or_else(|| format!("{rid}.ir"));
+        if !self.resources.contains_key(&entry) {
             let data = self.files.get(entry.as_str()).copied();
             let object = data.and_then(|d| self.stream(d));
-            self.resources.insert(rid, object);
+            self.resources.insert(entry.clone(), object);
         }
-        self.resources.get(&rid).and_then(Option::as_ref)
+        self.resources.get(&entry).and_then(Option::as_ref)
     }
 
     /// Fichier de données de la ressource `rid`, à la racine : fichier de la table, nom d'origine, puis `<rid>.png`…
@@ -2928,5 +2928,20 @@ mod tests {
                 board::parse(&list).expect("flux rendu relisible");
             }
         });
+    }
+
+    /// R6-4 : deux numéros de la table qui nomment la même entrée `.ir` partagent un seul objet lu.
+    #[test]
+    fn a_resource_entry_is_read_once_for_all_its_numbers() {
+        let data = Obj::new(0, 1).points(RES_DATA, &[(0.0, 0.0)]).stream();
+        let files: Vec<(&str, &[u8])> = vec![("x.ir", &data)];
+        let mut reader = super::Reader::new(files.into_iter().collect(), super::LIMITS);
+        for id in [1, 2] {
+            reader.register.insert(id, ("x.ir".into(), String::new()));
+        }
+        let a = reader.resource(1).map(std::ptr::from_ref);
+        let b = reader.resource(2).map(std::ptr::from_ref);
+        assert!(a.is_some());
+        assert_eq!(a, b);
     }
 }
