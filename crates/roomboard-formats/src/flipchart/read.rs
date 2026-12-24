@@ -923,6 +923,8 @@ impl<'a> Reader<'a> {
             .filter(|p| !p.is_empty())
             .map(|mut points| {
                 if !open && points.len() > 1 && points.first() != points.last() {
+                    // R6-5 : la borne compte le point de fermeture.
+                    points.truncate(MAX_POINTS as usize - 1);
                     points.push(points[0]);
                 }
                 Item::Stroke {
@@ -1381,7 +1383,8 @@ fn presentation(
     match p.tools {
         Some(1.0) => (
             Some([
-                p.curtain.filter(|v| v.is_finite()).map(scaled),
+                // R6-5 : fini après mise à l'échelle en `f32`, sinon bord absent.
+                p.curtain.map(scaled).filter(|v| v.is_finite()),
                 None,
                 None,
                 None,
@@ -1419,6 +1422,13 @@ fn presentation(
                     shade_milli: DEFAULT_SHADE_MILLI,
                 }
             };
+            // R6-5 : la conversion en `f32` peut donner `inf` ou une largeur nulle.
+            if ![out.x, out.y, out.w, out.h].iter().all(|v| v.is_finite())
+                || out.w <= 0.0
+                || out.h <= 0.0
+            {
+                return (None, None, Some(Sort::Spotlight));
+            }
             (None, Some(out), sort)
         }
         Some(0.0 | 3.0) | None => {
@@ -2943,5 +2953,22 @@ mod tests {
         let b = reader.resource(2).map(std::ptr::from_ref);
         assert!(a.is_some());
         assert_eq!(a, b);
+    }
+
+    /// R6-5 : aucun flux que `board::parse` refuserait (l'import entier serait perdu).
+    #[test]
+    fn extreme_values_still_give_a_readable_flow() {
+        let mut bad = Vec::new();
+        let mut ok = |name: &str, entries: Vec<(String, Vec<u8>)>| {
+            if let Err(e) = board::parse(&run(&entries, 1).expect("lu")) {
+                bad.push(format!("{name} : {e}"));
+            }
+        };
+        let pts: Vec<(f64, f64)> = (0..crate::board::MAX_POINTS).map(|k| (f64::from(k), 0.0)).collect();
+        let shape = Obj::new(ids::SHAPE, 0).points(49, &pts);
+        ok("contour refermé", flipchart(document(), &[], vec![Sheet::new(10).put(20, ids::SHAPE, shape)]));
+        ok("rideau", sheet_with(|o| o.integer(PAGE_TOOLS, 1).real(PAGE_CURTAIN, 1e39)));
+        ok("projecteur", sheet_with(|o| o.integer(PAGE_TOOLS, 2).integer(PAGE_SPOT_MODE, 2).float_rect(PAGE_SPOT, 0.0, 0.0, 3e38, 3e38)));
+        assert!(bad.is_empty(), "{bad:#?}");
     }
 }
