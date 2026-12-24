@@ -172,3 +172,14 @@ describe("moteur PDF (PF8, PF12)", () => {
     expect(Object.keys(seen[1]!).sort()).toEqual(["canvas", "viewport"]);
   });
 });
+
+it("OS11 (E3-4) : `pause` est branchée entre deux morceaux du rendu ; sans elle, rien n'est posé", async () => {
+  const tasks: { onContinue?: unknown }[] = [];
+  const page = fakePage(100, 100, []);
+  const doc: PdfjsDocument = { ...fakeDoc([]), getPage: async () => ({ ...page, render: (p) => { const t = page.render(p); tasks.push(t); return t; } }) };
+  const f = await createPdfEngine(async () => binding(async () => doc), dom([])).open(PDF);
+  const pause = (go: () => void): void => go();
+  await f.renderTile(0, 1, { x: 0, y: 0, w: 10, h: 10 }, live(), undefined, pause);
+  await f.renderTile(0, 1, { x: 0, y: 0, w: 10, h: 10 }, live());
+  expect(tasks.map((t) => t.onContinue)).toEqual([pause, undefined]);
+});

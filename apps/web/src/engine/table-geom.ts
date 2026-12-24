@@ -217,6 +217,9 @@ export function headerSpans(t: TableData, row: number, spans: readonly TextSpan[
   return t.header === true && row === 0 ? spans.map((s) => ({ text: s.text, attrs: { ...s.attrs, bold: true as const } })) : spans;
 }
 
+/** Ce que la recherche d'un tableau lit du document ; sans `bounds`, chaque tableau est lu. */
+type TableSource = Pick<CoreDocument, "elementIdsOfKind" | "element"> & Partial<Pick<CoreDocument, "bounds">>;
+
 /** Le tableau le plus haut de `tables` (ordre de la pile) sous (x, y) monde (I2) ; matrice non inversible : sauté. */
 export function tableHitIn(tables: readonly TableElement[], x: number, y: number): TableHit | null {
   for (let i = tables.length - 1; i >= 0; i--) {
@@ -231,9 +234,15 @@ export function tableHitIn(tables: readonly TableElement[], x: number, y: number
   return null;
 }
 
-/** Le tableau le plus haut sous (x, y) monde ; lit les seuls tableaux (`elementIdsOfKind`, D28), dans l'ordre de la pile. */
-export function tableAt(doc: Pick<CoreDocument, "elementIdsOfKind" | "element">, page: string, x: number, y: number): TableHit | null {
+/** Le tableau le plus haut sous (x, y) monde ; lit les seuls tableaux (`elementIdsOfKind`, D28), dans l'ordre de la pile.
+ *  OS11 (E2-6) : la vue d'un tableau (toutes ses cases) n'est lue que si sa boîte, à une unité près, contient le point. */
+export function tableAt(doc: TableSource, page: string, x: number, y: number): TableHit | null {
+  const away = (id: string): boolean => {
+    const b = doc.bounds?.([id]) ?? null;
+    return b !== null && (x < b.x0 - 1 || x > b.x1 + 1 || y < b.y0 - 1 || y > b.y1 + 1);
+  };
   const tables = doc.elementIdsOfKind(page, "table").flatMap((id) => {
+    if (away(id)) return [];
     const el = doc.element(id);
     return el?.kind === "table" ? [el] : [];
   });
@@ -250,7 +259,7 @@ export function linkedIn(doc: Pick<CoreDocument, "elementIds" | "element">, page
 
 /** D10 : case du tableau le plus haut sous le premier point qui contient `box` (monde), à `tol` près ; null sinon
  *  (case ombrée, boîte qui déborde). Quatre coins passés par la matrice du tableau : l'englobante reste valable. */
-export function cellContaining(doc: Pick<CoreDocument, "elementIdsOfKind" | "element">, page: string, box: Bounds, firstX: number, firstY: number, tol: number): CellLink | null {
+export function cellContaining(doc: TableSource, page: string, box: Bounds, firstX: number, firstY: number, tol: number): CellLink | null {
   const hit = tableAt(doc, page, firstX, firstY);
   if (hit === null) return null;
   const row = hit.table.rows[hit.cell.row];

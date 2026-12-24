@@ -38,3 +38,25 @@ describe("unités des instruments (OH45, #4)", () => {
     expect(angleLabel(29.6)).toBe("30°");
   });
 });
+
+describe("OS11 (X1-5) : graduation en cases d'une grille fine", () => {
+  const cases = (length: number, cell: number, zoom: number) => ticksOf(length, { unit: "cases", perMm: 6.5, cell }, zoom);
+  it("grille ordinaire : un trait long et chiffré par case, comme avant", () => {
+    expect(cases(200, 16, 1).every((t) => t.level === 0 && t.label !== null)).toBe(true);
+    expect(cases(200, 16, 1)).toHaveLength(13);
+  });
+  it("grille fine : 4 px entre deux traits et 16 px entre deux chiffres, au moins, aux cases rondes", () => {
+    const t = cases(400, 4, 1);
+    expect(t).toHaveLength(101);
+    expect(t.filter((x) => x.label !== null).slice(0, 4).map((x) => [x.at, x.label])).toEqual([[0, "0"], [20, "5"], [40, "10"], [60, "15"]]);
+    expect(cases(400, 1, 1).slice(0, 3).map((x) => x.at)).toEqual([0, 5, 10]);
+  });
+  it("pas de 0,001 dans un fichier reçu : le nombre de traits suit les pixels, pas les cases", () => {
+    const t = cases(970, 0.001, 1);
+    expect(t.length).toBeLessThanOrEqual(970 / 4 + 1);
+    expect(t.length).toBeGreaterThan(50);
+  });
+  it("case ou zoom sans taille : aucune graduation, aucune boucle sans fin", () => {
+    expect([cases(100, 0, 1), cases(100, 50, 0), cases(100, Number.MIN_VALUE, 1)]).toEqual([[], [], []]);
+  });
+});

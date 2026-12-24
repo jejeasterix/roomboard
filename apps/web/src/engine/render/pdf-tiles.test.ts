@@ -256,3 +256,78 @@ describe("tuiles PDF par palier (PF13, DAPF2)", () => {
     expect(other.destroy).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("aucune tuile rendue pendant un trait (OS11, E3-4)", () => {
+  /** Fichier dont chaque rendu garde la suite que `pause` reçoit. */
+  function pausable() {
+    const steps: ((go: () => void) => void)[] = [];
+    const f = fakeFile();
+    const file: PdfFile = { ...f.file, renderTile: (i, s, t, sig, filter, pause) => (pause && steps.push(pause), f.file.renderTile(i, s, t, sig, filter)) };
+    return { file, calls: f.calls, steps };
+  }
+  const make = async () => {
+    let busy = false;
+    const f = pausable();
+    const ready = vi.fn();
+    const tiles = createPdfTiles(async () => f.file, ready, () => true, () => busy);
+    const paint = () => tiles.paint(ctx().c, B, CAM, VIEW);
+    paint();
+    await flush();
+    ready.mockClear();
+    return { ...f, tiles, ready, paint, setBusy: (b: boolean) => (busy = b) };
+  };
+
+  it("occupé : aucun rendu ne part ; à la reprise, un redessin, et les rendus partent", async () => {
+    const t = await make();
+    t.setBusy(true);
+    expect(t.paint()).toBe("attente");
+    expect(t.calls).toHaveLength(0);
+    t.tiles.resume(); // encore occupé : rien
+    expect(t.ready).not.toHaveBeenCalled();
+    t.setBusy(false);
+    t.tiles.resume();
+    expect(t.ready).toHaveBeenCalledTimes(1);
+    t.paint();
+    expect(t.calls).toHaveLength(2);
+    t.tiles.resume(); // rien n'a attendu : pas de redessin de plus
+    expect(t.ready).toHaveBeenCalledTimes(1);
+  });
+
+  it("un rendu commencé s'arrête à son prochain morceau et repart à la reprise ; libre, il ne s'arrête pas", async () => {
+    const t = await make();
+    t.paint();
+    const go = vi.fn();
+    t.steps[0]!(go);
+    expect(go).toHaveBeenCalledTimes(1);
+    t.setBusy(true);
+    t.steps[0]!(go);
+    expect(go).toHaveBeenCalledTimes(1);
+    t.setBusy(false);
+    t.tiles.resume();
+    expect(go).toHaveBeenCalledTimes(2);
+  });
+
+  it("une tuile arrivée pendant le trait est gardée, son redessin attend", async () => {
+    const t = await make();
+    t.paint();
+    t.setBusy(true);
+    t.calls[0]!.resolve(bmp());
+    await flush();
+    expect(t.ready).not.toHaveBeenCalled();
+    t.setBusy(false);
+    t.tiles.resume();
+    expect(t.ready).toHaveBeenCalledTimes(1);
+  });
+
+  it("fermé pendant l'attente : ni reprise ni redessin", async () => {
+    const t = await make();
+    t.paint();
+    t.setBusy(true);
+    const go = vi.fn();
+    t.steps[0]!(go);
+    t.tiles.dispose();
+    t.setBusy(false);
+    t.tiles.resume();
+    expect([go.mock.calls.length, t.ready.mock.calls.length]).toEqual([0, 0]);
+  });
+});

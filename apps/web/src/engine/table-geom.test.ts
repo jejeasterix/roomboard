@@ -517,3 +517,20 @@ describe("OH46 : case avec exposant (M1, #7)", () => {
     expect(cellHeight([{ text: "2", attrs: { script: "sub" } }], 36, 240, narrow)).toBe(plainH);
   });
 });
+
+it("OS11 (E2-6) : un tableau dont la boîte ne contient pas le point n'est pas lu ; celui qui la contient l'est", () => {
+  const doc = realCore.blank();
+  const page = doc.pageIds()[0]!;
+  const add = (x: number): string => doc.apply({ type: "AddTable", page, x, y: 100, rows: 2, cols: 2, colWidth: 100, rowHeight: 40, color: "#000000", size: 24 }).ids[0]!;
+  const [a, b] = [add(100), add(800)];
+  const read: string[] = [];
+  const src = { elementIdsOfKind: doc.elementIdsOfKind.bind(doc), bounds: doc.bounds.bind(doc), element: (id: string) => (read.push(id), doc.element(id)) };
+  expect(tableAt(src, page, 500, 900)).toBeNull();
+  expect(read).toEqual([]);
+  expect(tableAt(src, page, 850, 120)?.id).toBe(b);
+  expect(read).toEqual([b]);
+  // Au bord exact, même réponse qu'en lisant tout.
+  const { bounds: _b, ...all } = src;
+  for (const [x, y] of [[100, 100], [300, 180], [299.999, 179.999], [100.0001, 100.0001], [99.9, 120], [300.1, 120]] as const) expect(tableAt(src, page, x, y)?.id ?? null).toBe(tableAt(all, page, x, y)?.id ?? null);
+  expect(a).not.toBe(b);
+});
