@@ -11,6 +11,9 @@ sha2 = "0.10.9"
 open = { version = "5.4.5", default-features = false, features = ["shellexecute-on-windows"] }
 # C11b (P19, P25) : encodage PNG de la capture (MIT OU Apache-2.0), même version que le verrou du workspace.
 png = "0.18.1"
+# OS9 (R8-5) : liens externes coupés dans la copie d'un document Office (MIT) ; mêmes versions que le verrou du workspace.
+zip = { version = "9.6", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+quick-xml = "0.42"
 
 [target.'cfg(unix)'.dependencies]
 # C16 (O9, O11) : propriétaire du dossier de travail (geteuid), arbre de processus tué (kill du groupe).
@@ -19,7 +22,7 @@ libc = "0.2.191"
 [target.'cfg(windows)'.dependencies]
 # C16 (O11, O13) : objet Job (arbre tué au délai), COM de Word, Excel et PowerPoint. Même version que
 # apps/desktop/src-tauri/Cargo.lock.
-windows = { version = "0.62.2", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_System_Com", "Win32_System_Ole", "Win32_System_Variant", "Win32_System_Diagnostics_ToolHelp"] }
+windows = { version = "0.62.2", features = ["Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_System_Com", "Win32_System_Ole", "Win32_System_Variant", "Win32_System_Diagnostics_ToolHelp"] }
 
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
 # C11b (P19) : capture d'un écran (Apache-2.0). Linux exclu : PipeWire y est obligatoire (essai du 2026-11-23).
@@ -38,5 +41,4 @@ x11-dl = "2.21.0"
 serde_json = "1"
 # T35 : parité de `links::valid_link` avec la règle du cœur (`element::valid_link`), en test seulement.
 roomboard-core = { path = "../roomboard-core" }
-# C16 (O27) : fichiers d'essai .docx, .pptx, .xlsx fabriqués par les tests (mêmes features que roomboard-core).
-zip = { version = "9.6", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+

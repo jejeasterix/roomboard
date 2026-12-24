@@ -160,11 +160,11 @@ function blocEnteteCoque() {
   if (!fa || !csp) throw new Prepa("bloc.rs : constantes introuvables");
   return `sandbox allow-scripts; frame-ancestors ${fa}; ${csp}`;
 }
-/** Page neuve. `coque` : banc de la coque (app sur http://tauri.localhost, amorce sur http://rbbloc.localhost). */
+/** Page neuve. `coque` : banc de la coque (app sur http://tauri.localhost, amorce sur http://rbbloc.cadre.localhost). */
 async function nouvellePage(browser, { base, nom, viewport, mobile, coque }) {
   const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2, hasTouch: true, isMobile: mobile, acceptDownloads: true });
   const externes = [];
-  const permis = coque ? ["tauri.localhost", "rbbloc.localhost"] : ["127.0.0.1"];
+  const permis = coque ? ["tauri.localhost", "rbbloc.cadre.localhost"] : ["127.0.0.1"];
   await ctx.route("**/*", (r) => {
     const u = new URL(r.request().url());
     if (!permis.includes(u.hostname)) {
@@ -766,7 +766,7 @@ async function passeCoque(browser, tmp) {
     await until(async () => (await webRows(env.page)).length === 1, 20000, "quiz dans data-web");
     const f = await jeuPret(env.page);
     const src = await (await env.page.waitForSelector("#stage .rb-web-host iframe")).getAttribute("src");
-    check("coque", /^http:\/\/rbbloc\.localhost\//.test(src ?? ""), `le jeu est dans l'amorce de la coque (${src})`);
+    check("coque", /^http:\/\/rbbloc\.cadre\.localhost\//.test(src ?? ""), `le jeu est dans l'amorce de la coque (${src})`);
     check("coque", (await f.locator(".rb-act-titre").textContent()) === TITRE, "le jeu s'affiche sous la CSP de la coque");
     await s2(env, { captures: false });
     verifs++;

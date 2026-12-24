@@ -130,7 +130,9 @@ fn undeclared_roots(main_rs: &str, toml: &str) -> Vec<String> {
     for line in toml.lines() {
         let t = line.trim();
         if t.starts_with('[') {
-            in_deps = t == "[dependencies]";
+            // OS9 : une dépendance d'une seule plateforme est déclarée aussi.
+            in_deps = t == "[dependencies]"
+                || (t.starts_with("[target.") && t.ends_with(".dependencies]"));
         } else if in_deps {
             if let Some((name, _)) = t.split_once('=') {
                 allowed.push(name.trim().replace('-', "_"));

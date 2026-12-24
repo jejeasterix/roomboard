@@ -12,6 +12,7 @@ pub mod annotation;
 pub mod bloc;
 pub mod capture;
 pub mod links;
+pub mod media_path;
 pub mod office;
 pub mod originals;
 pub mod save;
@@ -68,6 +69,23 @@ impl GrantedPaths {
             kept.push(c);
         }
         kept
+    }
+
+    /// OS9 (H11) : sous Windows, vrai si `path`, écrit dans le document `doc`, s'ouvre sans joindre un serveur nouveau :
+    /// lecteur local, ou racine du document ou d'un fichier déjà accordé. Ne touche jamais au chemin. Ailleurs : vrai.
+    pub fn may_open(&self, path: &Path, doc: Option<&str>) -> bool {
+        #[cfg(windows)]
+        {
+            let set = self.paths.lock().unwrap_or_else(|e| e.into_inner());
+            let known: Vec<_> = set.iter().map(|p| p.to_string_lossy()).collect();
+            let trusted = known.iter().map(|k| k.as_ref()).chain(doc);
+            media_path::may_open(&path.to_string_lossy(), trusted, media_path::local_drive)
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = (path, doc);
+            true
+        }
     }
 
     fn is_granted(&self, canonical: &Path) -> bool {
@@ -468,7 +486,7 @@ mod tests {
         let caps: serde_json::Value = serde_json::from_str(raw).expect("default.json lisible");
         let perms = caps["permissions"].as_array().expect("permissions");
         // Moindre privilège (C5, C8) : exactement ces permissions fs, ni `fs:default`, ni `fs:allow-home-*`, ni
-        // `fs:allow-exists` (jamais appelée), et une seule portée fs.
+        // `fs:allow-exists` (jamais appelée), et une seule portée fs. OS9 : ni `fs:allow-write-file`, `save_document` écrit.
         let mut names: Vec<&str> = perms
             .iter()
             .filter_map(|p| p.as_str())
@@ -482,7 +500,6 @@ mod tests {
                 "fs:allow-read-dir",
                 "fs:allow-read-file",
                 "fs:allow-remove",
-                "fs:allow-write-file",
             ]
         );
         let scopes: Vec<&serde_json::Value> = perms

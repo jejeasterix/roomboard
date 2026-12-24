@@ -1,0 +1,276 @@
+//! OS9 (R8-5) : liens externes coupés dans la copie d'un document, avant Microsoft Office. Word demande une image liée dès
+//! l'ouverture, avant tout réglage : la seule coupure sûre est dans le fichier. OOXML : la cible de chaque relation
+//! externe, sauf un lien hypertexte ; ODF : chaque adresse externe, sauf celle d'un lien (`text:a`). La cible devient un
+//! fichier absent : le document reste lisible, un cadre vide remplace l'image. Une partie illisible refuse la conversion.
+use std::fs::{self, File};
+use std::io::{Cursor, Read};
+use std::path::Path;
+
+use quick_xml::events::{BytesStart, Event};
+use quick_xml::{Reader, Writer, XmlVersion};
+use zip::write::SimpleFileOptions;
+use zip::{ZipArchive, ZipWriter};
+
+use super::{io, ConvertError};
+
+/// Cible sans adresse, absente du dossier de conversion.
+const CUT: &str = "lien-coupe";
+/// Plafond d'une partie XML décompressée.
+const PART_MAX: u64 = 256 * 1024 * 1024;
+
+fn failed(e: impl std::fmt::Display) -> ConvertError {
+    ConvertError::Failed(format!("liens externes : {e}"))
+}
+
+#[derive(Clone, Copy)]
+enum Kind {
+    Relations,
+    Odf,
+}
+
+/// Règle d'une partie, d'après son nom seul : un ODF renommé en `.docx` est traité comme un ODF.
+fn kind_of(name: &str) -> Option<Kind> {
+    let name = name.replace('\\', "/").to_ascii_lowercase();
+    let last = name.rsplit('/').next().unwrap_or_default();
+    if last.ends_with(".rels") {
+        Some(Kind::Relations)
+    } else {
+        matches!(last, "content.xml" | "styles.xml").then_some(Kind::Odf)
+    }
+}
+
+/// Vrai si une adresse ODF sort du paquet : schéma (`http:`, `file:`, `C:`), chemin absolu, réseau ou parent.
+fn leaves_package(href: &str) -> bool {
+    let h = href.trim();
+    h.contains(':') || h.starts_with(['/', '\\']) || h.starts_with("..")
+}
+
+/// Nom de l'attribut à couper dans cet élément, s'il y en a un.
+fn cut_key(e: &BytesStart, kind: Kind) -> Result<Option<String>, ConvertError> {
+    let mut external = false;
+    let mut link = false;
+    let mut key = None;
+    for a in e.attributes() {
+        let a = a.map_err(failed)?;
+        let value = a
+            .normalized_value(XmlVersion::Implicit1_0)
+            .map_err(failed)?;
+        match (kind, a.key.local_name().as_ref()) {
+            (Kind::Relations, "TargetMode") => {
+                external = value.trim().eq_ignore_ascii_case("external")
+            }
+            (Kind::Relations, "Type") => link = value.trim().ends_with("/hyperlink"),
+            (Kind::Relations, "Target") => key = Some(a.key.as_ref().to_string()),
+            (Kind::Odf, "href") if leaves_package(&value) => {
+                external = true;
+                link = e.local_name().as_ref() == "a";
+                key = Some(a.key.as_ref().to_string());
+            }
+            _ => {}
+        }
+    }
+    Ok(key.filter(|_| external && !link))
+}
+
+fn cut_element<'a>(e: BytesStart<'a>, kind: Kind) -> Result<BytesStart<'a>, ConvertError> {
+    let Some(key) = cut_key(&e, kind)? else {
+        return Ok(e);
+    };
+    let mut out = BytesStart::new(e.name().as_ref().to_string());
+    for a in e.attributes() {
+        let a = a.map_err(failed)?;
+        if a.key.as_ref() == key {
+            out.push_attribute((key.as_str(), CUT));
+        } else {
+            out.push_attribute(a);
+        }
+    }
+    Ok(out)
+}
+
+/// Réécrit une partie XML, liens externes coupés. UTF-8 seulement, sans DTD : un autre codage cacherait un lien.
+fn cut_part(xml: &[u8], kind: Kind) -> Result<Vec<u8>, ConvertError> {
+    let text = std::str::from_utf8(xml).map_err(failed)?;
+    if text.contains('\0') {
+        return Err(failed("codage inattendu"));
+    }
+    let mut reader = Reader::from_str(text.trim_start_matches('\u{feff}'));
+    let mut out = Writer::new(Vec::with_capacity(xml.len()));
+    loop {
+        let event = match reader.read_event().map_err(failed)? {
+            Event::Eof => return Ok(out.into_inner()),
+            Event::DocType(_) => return Err(failed("DTD refusée")),
+            Event::Decl(d) => {
+                if let Some(enc) = d.encoding() {
+                    let enc = enc.map_err(failed)?;
+                    if !enc.eq_ignore_ascii_case("utf-8") && !enc.eq_ignore_ascii_case("us-ascii") {
+                        return Err(failed("codage inattendu"));
+                    }
+                }
+                Event::Decl(d)
+            }
+            Event::Start(e) => Event::Start(cut_element(e, kind)?),
+            Event::Empty(e) => Event::Empty(cut_element(e, kind)?),
+            other => other,
+        };
+        out.write_event(event).map_err(failed)?;
+    }
+}
+
+/// Réécrit le ZIP `path` sur place, liens externes coupés ; les autres entrées sont recopiées sans être décompressées.
+/// Toujours réécrit : l'application ne voit que ce qui a été lu ici (entrées en double comprises).
+pub fn cut_external_links(path: &Path) -> Result<(), ConvertError> {
+    let mut zip = ZipArchive::new(File::open(path).map_err(io)?).map_err(failed)?;
+    let tmp = path.with_extension("tmp");
+    let mut out = ZipWriter::new(File::create(&tmp).map_err(io)?);
+    for i in 0..zip.len() {
+        let kind = kind_of(
+            &zip.by_index_raw(i)
+                .map_err(failed)?
+                .name()
+                .map_err(failed)?,
+        );
+        let Some(kind) = kind else {
+            out.raw_copy_file(zip.by_index_raw(i).map_err(failed)?)
+                .map_err(failed)?;
+            continue;
+        };
+        let part = zip.by_index(i).map_err(failed)?;
+        let name = part.name().map_err(failed)?.into_owned();
+        let mut xml = Vec::new();
+        part.take(PART_MAX + 1).read_to_end(&mut xml).map_err(io)?;
+        if xml.len() as u64 > PART_MAX {
+            return Err(ConvertError::TooLarge);
+        }
+        let cut = cut_part(&xml, kind)?;
+        out.start_file(name, SimpleFileOptions::default())
+            .map_err(failed)?;
+        std::io::copy(&mut Cursor::new(cut), &mut out).map_err(io)?;
+    }
+    out.finish().map_err(failed)?;
+    drop(zip);
+    fs::rename(&tmp, path).map_err(io)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    const R: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+
+    fn rels(body: &str) -> String {
+        format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">{body}</Relationships>")
+    }
+
+    fn cut(xml: &str, kind: Kind) -> String {
+        String::from_utf8(cut_part(xml.as_bytes(), kind).expect("lisible")).expect("UTF-8")
+    }
+
+    #[test]
+    fn every_external_relation_but_hyperlinks_is_cut() {
+        for target in [
+            "http://p.example/x.png",
+            r"\\p.example\s\x.png",
+            "file:///C:/x.png",
+        ] {
+            for mode in [
+                "TargetMode=\"External\"",
+                "TargetMode = 'External'",
+                "TargetMode=\"Extern&#97;l\"",
+            ] {
+                let x = cut(
+                    &rels(&format!(
+                        "<Relationship Id=\"i\" Type=\"{R}/image\" Target=\"{target}\" {mode}/>"
+                    )),
+                    Kind::Relations,
+                );
+                assert!(
+                    !x.contains(target)
+                        && x.contains("Target=\"lien-coupe\"")
+                        && x.contains("Id=\"i\""),
+                    "{x}"
+                );
+            }
+        }
+        let prefixed = cut(&format!("<p:Relationships xmlns:p=\"x\"><p:Relationship Id=\"i\" Type=\"{R}/attachedTemplate\" Target=\"http://p.example/m.dotm\" TargetMode=\"External\"></p:Relationship></p:Relationships>"), Kind::Relations);
+        assert!(!prefixed.contains("p.example"), "{prefixed}");
+    }
+
+    #[test]
+    fn hyperlinks_and_internal_parts_are_kept() {
+        let x = rels(&format!("<Relationship Id=\"a\" Type=\"{R}/hyperlink\" Target=\"https://e.example/?a=1&amp;b=2\" TargetMode=\"External\"/><Relationship Id=\"b\" Type=\"{R}/image\" Target=\"media/image1.png\"/>"));
+        assert_eq!(cut(&x, Kind::Relations), x);
+    }
+
+    #[test]
+    fn odf_addresses_leaving_the_package_are_cut() {
+        for href in [
+            "http://p.example/x.png",
+            "//p.example/s/x.png",
+            "../x.png",
+            "file:///C:/x.png",
+        ] {
+            let x = cut(
+                &format!("<d:frame xmlns:d=\"d\"><d:image xlink:href=\"{href}\"/></d:frame>"),
+                Kind::Odf,
+            );
+            assert!(
+                !x.contains(href) && x.contains("xlink:href=\"lien-coupe\""),
+                "{x}"
+            );
+        }
+        let kept = "<t:p xmlns:t=\"t\"><t:a xlink:href=\"https://e.example/\">x</t:a><d:image xlink:href=\"Pictures/1.png\"/></t:p>";
+        assert_eq!(cut(kept, Kind::Odf), kept);
+    }
+
+    /// Ce qui ne se lit pas ici se lirait peut-être dans Word : la conversion est refusée.
+    #[test]
+    fn unreadable_part_is_refused() {
+        let utf16: Vec<u8> = rels("").encode_utf16().flat_map(u16::to_le_bytes).collect();
+        let bad: [&[u8]; 5] = [
+            &utf16,
+            b"<!DOCTYPE r [<!ENTITY e \"External\">]><r/>",
+            b"<?xml version=\"1.0\" encoding=\"utf-7\"?><r/>",
+            b"<r a=\"&inconnue;\"/>",
+            b"<r></s>",
+        ];
+        for b in bad {
+            assert!(
+                cut_part(b, Kind::Relations).is_err(),
+                "{}",
+                String::from_utf8_lossy(b)
+            );
+        }
+    }
+
+    #[test]
+    fn archive_is_rewritten_and_other_entries_kept() {
+        let d = std::env::temp_dir().join(format!("rb-liens-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        let f = d.join("source.docx");
+        let mut z = ZipWriter::new(File::create(&f).unwrap());
+        let external = rels(&format!("<Relationship Id=\"i\" Type=\"{R}/image\" Target=\"http://p.example/x.png\" TargetMode=\"External\"/>"));
+        for (name, body) in [
+            ("[Content_Types].xml", "<Types/>"),
+            ("word/_rels/document.xml.RELS", external.as_str()),
+            ("word/document.xml", "<w>é</w>"),
+        ] {
+            z.start_file(name, SimpleFileOptions::default()).unwrap();
+            z.write_all(body.as_bytes()).unwrap();
+        }
+        z.finish().unwrap();
+        cut_external_links(&f).unwrap();
+        let mut z = ZipArchive::new(File::open(&f).unwrap()).unwrap();
+        let mut read = |name: &str| {
+            let mut s = String::new();
+            z.by_name(name).unwrap().read_to_string(&mut s).unwrap();
+            s
+        };
+        assert_eq!(read("word/document.xml"), "<w>é</w>");
+        assert!(!read("word/_rels/document.xml.RELS").contains("p.example"));
+        assert_eq!(fs::read_dir(&d).unwrap().count(), 1);
+        fs::remove_dir_all(&d).unwrap();
+    }
+}
