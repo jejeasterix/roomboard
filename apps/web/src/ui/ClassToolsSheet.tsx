@@ -104,6 +104,8 @@ export function ClassToolsSheet(props: ClassToolsSheetProps): JSX.Element {
               role="tab"
               class="rb-class-tab"
               data-class-tab={t.id}
+              id={`rb-class-tab-${t.id}`}
+              aria-controls="rb-class-pane"
               aria-selected={tab() === t.id ? "true" : "false"}
               tabindex={tab() === t.id ? 0 : -1}
               onClick={() => show(t.id)}
@@ -114,6 +116,7 @@ export function ClassToolsSheet(props: ClassToolsSheetProps): JSX.Element {
           )}
         </For>
       </div>
+      <div id="rb-class-pane" role="tabpanel" aria-labelledby={`rb-class-tab-${tab()}`} style={{ display: "contents" }}>
       <For each={tools()}>
         {(c, i) => {
           const st = () => itemState(c.item, props.view());
@@ -135,6 +138,7 @@ export function ClassToolsSheet(props: ClassToolsSheetProps): JSX.Element {
           );
         }}
       </For>
+      </div>
     </div>
   );
 }
