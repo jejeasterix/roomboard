@@ -316,6 +316,20 @@ describe("OS12 : une longue vidéo (E3-6, U3-4)", () => {
     expect(sent.slice(4)).toEqual(['video_save {"id":4,"path":"/x/Tableau.webm"}', "save_abandon"]);
   });
 
+  it("dernier morceau refusé après « Arrêter » : la fin manquante est dite", async () => {
+    let refuse = (): void => undefined;
+    const add = () => new Promise<void>((_, ko) => (refuse = () => ko(new Error("disque muet"))));
+    const invoke = (async (cmd: string) => (cmd === "save_piece" ? add() : 1)) as TauriIpc["invoke"];
+    const { rec, give } = await go(() => shellStore(invoke, { save: async () => null }));
+    give(1);
+    const stopped = rec.stop();
+    await vi.waitFor(() => refuse());
+    await new Promise((r) => setTimeout(r));
+    refuse();
+    await stopped;
+    expect(rec.cutShort()).toBe(RECORD_SAID.noRoom);
+  });
+
   it("place refusée au départ, ou moteur en échec : pas d'enregistrement, aucun fichier provisoire ne reste", async () => {
     const f = env();
     expect(await startRecording(f.e, { sound: false, store: () => Promise.reject(new Error("cache")) })).toEqual({ ok: false, said: RECORD_SAID.failed });

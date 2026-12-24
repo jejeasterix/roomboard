@@ -12,13 +12,15 @@ Mesures sur la VM, 24/12/2026, Chromium sans tête et sans carte graphique, mém
 ## Vidéo du tableau
 - Coque : chaque seconde part par `save_piece` dans `videos/` du cache de l'application (`video_open`). « Arrêter » ouvre la boîte, puis
   `video_save` recopie la vidéo au chemin choisi, avec le remplacement sûr des documents. Un échec la garde : « Enregistrer la vidéo ».
-- Disque plein ou muet : l'enregistrement s'arrête, le dit, et garde ce qui précède.
+- Disque plein ou muet : l'enregistrement s'arrête, le dit, et garde ce qui précède. Sans place pour une copie sur le même disque, la vidéo
+  y est déplacée ; vers un autre disque, il en faut la taille.
 - Navigateur : la barre prévient à 90 % d'un gigaoctet, puis la vidéo s'arrête seule et part au téléchargement. Au débit visé, cela fait
   près d'une heure ; un tableau qui change peu tient bien plus longtemps.
 - Un réglage qui recharge la page demande d'abord, si une vidéo est en cours ou pas encore enregistrée.
 
 ## Non prouvé ici
 - WebView2 et WKWebView : la perte de contexte et une heure réelle de vidéo restent à jouer sur le PC et le Mac.
+- Quitter pendant la recopie d'une vidéo peut laisser un `.roomboard-….tmp` à côté du fichier choisi.
 - Une vidéo provisoire laissée par un arrêt brutal est effacée au lancement suivant, sans être proposée.
 
 ## Laissé

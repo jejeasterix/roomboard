@@ -105,49 +105,53 @@ export interface PngOverlayDeps {
   painter(ctx: CanvasRenderingContext2D, images: ImageSource): ContentPainter;
 }
 
-/** Bitmaps des images citées (type `image/*` seulement), décodés d'avance ; un échec laisse le cadre gris. */
-export async function loadImageSource(
-  doc: Pick<CoreDocument, "citedAssets">,
-  assets: Pick<AssetStore, "get">,
-  decode: BitmapDecoder,
-  baked: ReadonlyMap<string, Blob> = new Map(),
-): Promise<ImageSource & { dispose(): void }> {
-  const cited = doc.citedAssets().filter((a) => a.mime.startsWith("image/"));
-  const done = new Map<string, BitmapLike>();
-  for (const a of cited) {
-    const blob = assets.get(a.id);
-    if (blob === undefined) continue;
-    try {
-      done.set(a.id, await decode(typed(blob, a.mime)));
-    } catch (e) {
-      console.warn(`RoomBoard : image ${a.id} non exportée (${e instanceof Error ? e.message : String(e)})`);
-    }
-  }
-  // OJ9 : versions cuites (PNG pleine résolution), par `pixelKey` ; un échec de décodage laisse le brut.
-  const cooked = new Map<string, BitmapLike>();
-  for (const [key, png] of baked) {
-    try {
-      cooked.set(key, await decode(typed(png, "image/png")));
-    } catch (e) {
-      console.warn(`RoomBoard : image cuite non exportée (${e instanceof Error ? e.message : String(e)})`);
-    }
-  }
-  return {
-    bitmap: (id) => done.get(id) ?? null,
-    ...(cooked.size === 0 ? {} : { bitmapOf: (el: { readonly image: Parameters<typeof pixelKey>[0] }) => cooked.get(pixelKey(el.image)) ?? done.get(el.image.asset) ?? null }),
-    dispose() {
-      for (const b of [...done.values(), ...cooked.values()]) b.close?.();
-      done.clear();
-      cooked.clear();
-    },
-  };
-}
+/** Types des images citées, par id d'asset ; lu avant le premier `await` (le document est libéré à la fermeture). */
+const citedImages = (doc: Pick<CoreDocument, "citedAssets">): ReadonlyMap<string, string> =>
+  new Map(doc.citedAssets().filter((a) => a.mime.startsWith("image/")).map((a) => [a.id, a.mime] as const));
 
 /** Images par clé : id d'asset, ou `pixelKey` d'une version cuite (OJ9), l'asset brut à défaut. */
 const sourceOf = (baked: ReadonlyMap<string, Blob>, at: (key: string) => BitmapLike | null): ImageSource => ({
   bitmap: at,
   ...(baked.size === 0 ? {} : { bitmapOf: (el: { readonly image: Parameters<typeof pixelKey>[0] }) => at(pixelKey(el.image)) ?? at(el.image.asset) }),
 });
+
+/** Décode dans `pool` les clés qui n'y sont pas ; un échec laisse le cadre gris (ou l'image brute, pour une version cuite). */
+async function decodeInto(
+  pool: Map<string, BitmapLike>,
+  keys: Iterable<string>,
+  from: { readonly cited: ReadonlyMap<string, string>; readonly baked: ReadonlyMap<string, Blob>; readonly assets: Pick<AssetStore, "get">; readonly decode: BitmapDecoder; alive?(): boolean },
+): Promise<void> {
+  for (const key of keys) {
+    const png = from.baked.get(key);
+    const mime = png === undefined ? from.cited.get(key) : "image/png";
+    const blob = png ?? from.assets.get(key);
+    if (pool.has(key) || mime === undefined || blob === undefined || from.alive?.() === false) continue;
+    try {
+      pool.set(key, await from.decode(typed(blob, mime)));
+    } catch (e) {
+      console.warn(`RoomBoard : image ${key} non exportée (${e instanceof Error ? e.message : String(e)})`);
+    }
+  }
+}
+
+/** Bitmaps de toutes les images citées, décodés d'avance (vignettes : une seule page). */
+export async function loadImageSource(
+  doc: Pick<CoreDocument, "citedAssets">,
+  assets: Pick<AssetStore, "get">,
+  decode: BitmapDecoder,
+  baked: ReadonlyMap<string, Blob> = new Map(),
+): Promise<ImageSource & { dispose(): void }> {
+  const cited = citedImages(doc);
+  const pool = new Map<string, BitmapLike>();
+  await decodeInto(pool, [...cited.keys(), ...baked.keys()], { cited, baked, assets, decode });
+  return {
+    ...sourceOf(baked, (key) => pool.get(key) ?? null),
+    dispose() {
+      for (const b of pool.values()) b.close?.();
+      pool.clear();
+    },
+  };
+}
 
 export function createPngOverlay(deps: PngOverlayDeps): OverlayProducer {
   /** Clés que le dessin de la page demande : le même dessin, dans une toile d'un pixel, sans aucune image. */
@@ -161,23 +165,9 @@ export function createPngOverlay(deps: PngOverlayDeps): OverlayProducer {
     }
     return asked;
   };
-  const decodeInto = async (pool: Map<string, BitmapLike>, keys: ReadonlySet<string>, cited: ReadonlyMap<string, string>, baked: ReadonlyMap<string, Blob>): Promise<void> => {
-    for (const key of keys) {
-      const png = baked.get(key);
-      const mime = png === undefined ? cited.get(key) : "image/png";
-      const blob = png ?? deps.assets.get(key);
-      if (pool.has(key) || mime === undefined || blob === undefined || !deps.alive()) continue;
-      try {
-        pool.set(key, await deps.decode(typed(blob, mime)));
-      } catch (e) {
-        console.warn(`RoomBoard : image ${key} non exportée (${e instanceof Error ? e.message : String(e)})`);
-      }
-    }
-  };
   return {
     async pages(requests) {
-      // Lu avant le premier `await` : le document est libéré à la fermeture de l'onglet.
-      const cited = new Map(deps.doc.citedAssets().filter((a) => a.mime.startsWith("image/")).map((a) => [a.id, a.mime] as const));
+      const cited = citedImages(deps.doc);
       const views = requests.map((r) => ({ r, page: { id: r.pageId, elementIds: deps.doc.elementIds(r.pageId) } satisfies PageView }));
       const baked = await bakeAll(deps.doc, views.flatMap((v) => v.page.elementIds), deps.assets, deps.bake);
       const pool = new Map<string, BitmapLike>();
@@ -185,7 +175,7 @@ export function createPngOverlay(deps: PngOverlayDeps): OverlayProducer {
         const needs = views.map(({ r, page }) => (deps.alive() ? imagesOf(r, page, baked) : new Set<string>()));
         const out: (Overlay | null)[] = [];
         for (const [k, { r, page }] of views.entries()) {
-          await decodeInto(pool, needs[k]!, cited, baked);
+          await decodeInto(pool, needs[k]!, { cited, baked, assets: deps.assets, decode: deps.decode, alive: () => deps.alive() });
           if (!deps.alive()) {
             out.push(null);
             continue;

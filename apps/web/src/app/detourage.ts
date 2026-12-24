@@ -36,7 +36,7 @@ export const MESSAGES = {
   rien: "Je n'ai pas trouvé de fond à retirer. Corrige au pinceau.",
   svg: "Pour une photo seulement.",
   absente: "La photo n'est plus là.",
-  tropGrande: "Photo trop grande pour cet outil. Réduis-la d'abord.",
+  tropGrande: "Photo trop grande pour cet outil. Réduis-la dans un autre logiciel.",
 } as const;
 
 type Run = (c: Command) => Change | null;

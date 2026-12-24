@@ -9,12 +9,14 @@ import { RECORD_LABELS, RecordBar } from "./RecordBar";
 function fakeRecording(note: string | null = null) {
   let state: RecordingState = "recording";
   let n = note;
+  let cut: string | null = null;
   const cbs: (() => void)[] = [];
   const video = { save: vi.fn(async () => true), drop: vi.fn() };
   const r: Recording & { hide(): void; die(): void } = {
     state: () => state,
     elapsed: () => 12_000,
     note: () => n,
+    cutShort: () => cut,
     pause: vi.fn(() => {
       state = "paused";
       cbs.forEach((c) => c());
@@ -33,7 +35,7 @@ function fakeRecording(note: string | null = null) {
     },
     die: () => {
       state = "stopped";
-      n = RECORD_SAID.interrupted;
+      n = cut = RECORD_SAID.interrupted;
       cbs.forEach((c) => c());
     },
     hide: () => {
@@ -217,7 +219,7 @@ describe("RecordBar (OJ61, O19)", () => {
     await flush();
     expect(t.rec.r.stop).toHaveBeenCalled();
     expect(t.save).toHaveBeenCalledWith(t.rec.video);
-    expect(t.say).toHaveBeenCalledWith(RECORD_SAID.interrupted);
+    expect(t.say.mock.calls).toEqual([[`${RECORD_SAID.saved} ${RECORD_SAID.interrupted}`]]); // une seule phrase : l'avis suivant la cacherait
     expect(t.close).toHaveBeenCalledTimes(1);
   });
 

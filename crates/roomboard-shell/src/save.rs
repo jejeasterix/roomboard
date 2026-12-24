@@ -214,22 +214,34 @@ impl Draft {
         })
     }
 
-    /// Recopie le contenu à `path`, avec le même remplacement sûr. Ce fichier-ci reste : un échec se réessaie.
-    pub fn copy_to(
-        &self,
+    /// Range le contenu à `path`, avec le même remplacement sûr. En échec, ce fichier-ci reste et l'essai se refait. Recopié
+    /// (il prend les droits de son nouveau dossier) ; faute de place, déplacé : sur le même disque, il n'en faut aucune.
+    fn store(
+        &mut self,
         path: &Path,
-        in_scope: impl FnOnce(&Path) -> bool,
+        in_scope: impl Fn(&Path) -> bool,
+        copy: impl FnOnce(&mut File, &mut File) -> io::Result<u64>,
     ) -> Result<(), SaveError> {
-        let mut to = Draft::open(path, in_scope)?;
+        let mut to = Draft::open(path, &in_scope)?;
         let mut from = File::open(&self.tmp).map_err(SaveError::Io)?;
         let file = to.file.as_mut().expect("ouvert jusqu'à `commit`");
-        io::copy(&mut from, file).map_err(SaveError::Io)?;
-        to.commit()
+        match copy(&mut from, file) {
+            Ok(_) => return to.commit(),
+            Err(e) if e.kind() == ErrorKind::StorageFull => {}
+            Err(e) => return Err(SaveError::Io(e)),
+        }
+        drop((from, to)); // le morceau recopié rend sa place
+        self.file = None;
+        let target = Draft::open(path, &in_scope)?.target.take();
+        let target = target.expect("cible jugée par `open`");
+        replace(&self.tmp, &target.path, target.exists).map_err(SaveError::Io)
     }
 
     /// Un morceau est écrit en entier ou pas du tout : après un refus, ce qui précède reste bon.
     pub fn write(&mut self, bytes: &[u8]) -> Result<(), SaveError> {
-        let file = self.file.as_mut().expect("ouvert jusqu'à `commit`");
+        let Some(file) = self.file.as_mut() else {
+            return Err(SaveError::Io(io::Error::other("fichier déjà fini")));
+        };
         if let Err(e) = file.write_all(bytes) {
             let _ = file
                 .set_len(self.len)
@@ -344,10 +356,10 @@ impl Drafts {
         &self,
         id: u64,
         path: &Path,
-        in_scope: impl FnOnce(&Path) -> bool,
+        in_scope: impl Fn(&Path) -> bool,
     ) -> Result<(), SaveError> {
-        let draft = self.take(id)?;
-        let done = draft.copy_to(path, in_scope);
+        let mut draft = self.take(id)?;
+        let done = draft.store(path, in_scope, io::copy);
         if done.is_err() {
             self.put_back(id, draft);
         } else {
@@ -543,6 +555,30 @@ mod tests {
         assert_eq!(fs::read(&p).expect("lu"), b"une heure");
         assert!(names(&cache).is_empty());
         assert_eq!(names(&d), ["Tableau.webm", "cache"]);
+        fs::remove_dir_all(&d).expect("retiré");
+    }
+
+    /// Plus de place pour une copie sur le même disque : la vidéo est déplacée, même sur un fichier qui existe déjà.
+    #[test]
+    fn a_scratch_file_moves_when_there_is_no_room_for_a_copy() {
+        let d = dir("sans-place");
+        let (cache, p) = (d.join("cache"), d.join("Tableau.webm"));
+        fs::write(&p, b"ancienne").expect("ancienne");
+        let mut draft = Draft::scratch(&cache).expect("ouvert");
+        draft.write(b"une heure").expect("morceau");
+        let full = |_: &mut File, to: &mut File| {
+            to.write_all(b"une")?;
+            Err(io::Error::from(ErrorKind::StorageFull))
+        };
+        assert!(matches!(
+            draft.store(&p, |_| false, full),
+            Err(SaveError::NotAllowed)
+        ));
+        draft.store(&p, |_| true, full).expect("déplacée");
+        assert_eq!(fs::read(&p).expect("lu"), b"une heure");
+        drop(draft);
+        assert_eq!(names(&d), ["Tableau.webm", "cache"]);
+        assert!(names(&cache).is_empty());
         fs::remove_dir_all(&d).expect("retiré");
     }
 

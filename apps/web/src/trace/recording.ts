@@ -20,8 +20,8 @@ export const RECORD_SAID = Object.freeze({
   unavailable: "L'enregistrement en vidéo n'est pas possible sur cet ordinateur.",
   interrupted: "L'enregistrement s'est arrêté seul : la vidéo est gardée jusque-là.",
   nearlyFull: "La vidéo est bientôt trop longue : elle s'arrêtera seule, et sera gardée.",
-  full: "La vidéo est trop longue : elle s'est arrêtée seule. Elle est gardée en entier.",
-  noRoom: "La vidéo s'est arrêtée : il n'y a plus de place sur le disque, ou il ne répond pas. Elle est gardée jusque-là.",
+  full: "La vidéo était trop longue : elle s'est arrêtée seule.",
+  noRoom: "Il n'y a plus de place sur le disque, ou il ne répond pas : la fin de la vidéo manque.",
   closeWarning: "Une vidéo du tableau n'est pas encore enregistrée. Fermer quand même ? Elle sera perdue.",
 });
 
@@ -109,6 +109,8 @@ export interface Recording {
   note(): string | null;
   pause(): void;
   resume(): void;
+  /** Pourquoi la vidéo s'est arrêtée seule, ou a perdu sa fin ; null : elle est entière. Complet une fois `stop` tenu. */
+  cutShort(): string | null;
   /** Arrête et rend la vidéo. */
   stop(): Promise<Video>;
   onChange(cb: () => void): void;
@@ -228,7 +230,8 @@ export async function startRecording(env: RecordEnv, opts: { readonly sound: boo
       release.length = 0;
       if (state !== "stopped") {
         settle();
-        note = why ?? RECORD_SAID.interrupted;
+        why ??= RECORD_SAID.interrupted;
+        note = why;
         changed();
       }
       store.end(rec.mimeType || type).then(ok, ko);
@@ -237,8 +240,8 @@ export async function startRecording(env: RecordEnv, opts: { readonly sound: boo
   /** Arrêt décidé ici (place épuisée) : même chemin qu'un moteur qui s'arrête seul. */
   let why: string | null = null;
   const cut = (said: string): void => {
-    if (why !== null || state === "stopped") return;
-    why = said;
+    why ??= said;
+    if (state === "stopped") return;
     if (rec.state !== "inactive") rec.stop();
   };
   const pause = (why: string | null): void => {
@@ -254,6 +257,7 @@ export async function startRecording(env: RecordEnv, opts: { readonly sound: boo
     state: () => state,
     elapsed: () => banked + (state === "recording" ? env.now() - since : 0),
     note: () => note,
+    cutShort: () => why,
     pause: () => pause(null),
     resume: () => {
       if (state !== "paused" || rec.state !== "paused") return;

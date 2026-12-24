@@ -53,7 +53,7 @@ export async function shellStore(invoke: TauriIpc["invoke"], dialog: Pick<TauriD
       return last;
     },
     async end() {
-      await last.catch(() => undefined); // déjà dit par `add`
+      await last.catch(() => undefined); // relevé par l'appelant d'`add` (`cutShort`)
       return {
         async save(name) {
           const path = await dialog.save({ defaultPath: name, filters: [VIDEO_TYPE.filter] });

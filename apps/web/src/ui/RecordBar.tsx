@@ -56,6 +56,8 @@ export function RecordBar(props: RecordBarProps): JSX.Element {
   const [note, setNote] = createSignal<string | null>(null);
   let rec: Recording | null = null;
   let video: Video | null = null;
+  /** OS12 : dite avec « Vidéo enregistrée. », car la barre et sa phrase disparaissent alors. */
+  let cutShort: string | null = null;
   let timer: ReturnType<typeof setInterval> | undefined;
   let alive = true;
   let root: HTMLDivElement | undefined;
@@ -69,11 +71,7 @@ export function RecordBar(props: RecordBarProps): JSX.Element {
     const s = rec.state();
     if (s === "recording" || s === "paused") setPhase(s);
     // Le moteur s'est arrêté seul : la vidéo gardée jusque-là part à l'enregistrement, comme après « Arrêter ».
-    else if (running()) {
-      const said = rec.note();
-      if (said !== null) props.say(said); // la barre se range après l'enregistrement : la raison reste lisible
-      void stop();
-    }
+    else if (running()) void stop();
   };
   /** `byKey` : départ par Entrée ou Espace sur le bouton ; le focus suit alors sur « Pause ». Au doigt, rien ne bouge. */
   const start = async (byKey = false): Promise<void> => {
@@ -108,7 +106,7 @@ export function RecordBar(props: RecordBarProps): JSX.Element {
     if (!alive) return;
     if (saved) {
       video = null;
-      props.say(RECORD_SAID.saved);
+      props.say(cutShort === null ? RECORD_SAID.saved : `${RECORD_SAID.saved} ${cutShort}`);
       props.close();
     } else {
       // Le bouton touché a disparu : sans focus dans la page, il va à « Enregistrer la vidéo ».
@@ -123,6 +121,7 @@ export function RecordBar(props: RecordBarProps): JSX.Element {
     clearInterval(timer);
     setPhase("saving");
     video = await rec.stop();
+    cutShort = rec.cutShort();
     rec = null;
     if (alive) await save();
   };
