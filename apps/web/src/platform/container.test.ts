@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { CodecUnavailableError, OUT_OF_MEMORY_MESSAGE, createPageCodec, pdfJobReply, type FormatsBinding, type PdfJob, type ReaderBinding } from "./container";
+import { CONTAINER_MAX_BYTES, tooHeavyMessage, CodecUnavailableError, OUT_OF_MEMORY_MESSAGE, createPageCodec, pdfJobReply, type FormatsBinding, type PdfJob, type ReaderBinding } from "./container";
 
 function fakeBinding(o: { assets?: Array<[string, Uint8Array]>; warnings?: string[]; refuse?: string; add?: Error } = {}) {
   const freed: number[] = [];
@@ -105,6 +105,12 @@ describe("codec du conteneur dans la page (R10, DAR1)", () => {
     const heavy = (id: string) => ({ id, mime: "video/mp4", blob: { size: 0.8 * 1024 ** 3, arrayBuffer } as unknown as Blob });
     await expect(createPageCodec(load).write(new Uint8Array(), new Uint8Array(), [heavy("a"), heavy("b")])).rejects.toThrow("trop lourd (1,6 Go");
     expect([load.mock.calls.length, arrayBuffer.mock.calls.length]).toEqual([0, 0]);
+  });
+
+  it("OS76 : document à peine trop lourd : les deux tailles se distinguent", () => {
+    expect(tooHeavyMessage(CONTAINER_MAX_BYTES + 10 * 1024 ** 2)).toContain("(1,51 Go de vidéos, d'images et de PDF, 1,50 Go au plus)");
+    expect(tooHeavyMessage(CONTAINER_MAX_BYTES + 1)).toContain("(1,51 Go de vidéos, d'images et de PDF, 1,50 Go au plus)");
+    expect(tooHeavyMessage(1.6 * 1024 ** 3)).toContain("(1,6 Go de vidéos, d'images et de PDF, 1,5 Go au plus)");
   });
 
   it("OS12 : écriture refusée, l'écrivain est rendu ; module arrêté faute de mémoire, c'est dit sans accuser le tableau", async () => {

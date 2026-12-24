@@ -23,6 +23,7 @@ export const OFFICE_EXPORT_MESSAGE = "exportez en PDF depuis Office";
 export const OFFICE_INSTALL_MESSAGE = "installez LibreOffice ou Microsoft Office";
 export const OFFICE_TOO_BIG_MESSAGE = "fichier Office trop gros pour être converti";
 export const OFFICE_TIMEOUT_MESSAGE = "conversion trop longue (plus de 120 s)";
+export const OFFICE_WORD_BLOCKED_MESSAGE = "Word attendait sans doute une réponse à un avis de sécurité : ouvrez le document dans Word, enregistrez-le en PDF, puis importez ce PDF";
 export const OFFICE_FAILED_MESSAGE = "la conversion en PDF a échoué";
 export const OFFICE_VALUES_MESSAGE = "importé en valeurs ; installez LibreOffice ou Microsoft Office pour ses pages";
 /** OH69 (D10) : vrai pour toute page sans original, page modifiable d'un document Word comprise (l'original n'est gardé
@@ -95,11 +96,12 @@ export function officeStemOf(name: string): string {
 }
 
 /** O14 : message d'un rejet de la coque. */
-export function convertFailureMessage(name: string, code: string): string {
+export function convertFailureMessage(name: string, code: string, word = false): string {
   // OS14 : dit par la CLI seulement (la page pose la question `wordConsentMessage`).
   if (code === "word-consent") return `${name} : non converti. LibreOffice n'est pas installé et Word peut joindre un serveur nommé par ce fichier ; installez LibreOffice, ou posez ROOMBOARD_WORD_RESEAU=1 pour accepter`;
   if (code === "no-program") return `${name} : ${OFFICE_INSTALL_MESSAGE}`;
-  if (code === "timeout") return `${name} : ${OFFICE_TIMEOUT_MESSAGE}`;
+  // OS76 : confié à Word avec accord, il peut attendre derrière un avis de sécurité que personne ne voit.
+  if (code === "timeout") return `${name} : ${OFFICE_TIMEOUT_MESSAGE}${word ? `. ${OFFICE_WORD_BLOCKED_MESSAGE}` : ""}`;
   if (code === "too-large") return `${name} : ${OFFICE_TOO_BIG_MESSAGE}`;
   return `Import impossible (${name}) : ${OFFICE_FAILED_MESSAGE}`;
 }
@@ -158,19 +160,21 @@ export function officeHandler(deps: OfficeHandlerDeps): ImportHandler {
         return "failed";
       }
       let pdf: Blob;
+      let word = false;
       try {
         try {
           pdf = await deps.convert(path);
         } catch (e) {
           if (officeErrorCode(e) !== "word-consent" || deps.confirm === undefined) throw e;
           if (!(await deps.confirm(wordConsentMessage(f.name)))) return "failed"; // refus : rien n'est lancé
+          word = true;
           pdf = await deps.convert(path, true);
         }
       } catch (e) {
         const code = officeErrorCode(e);
         const s = code === "no-program" ? asSheet(f) : null;
         if (s !== null) return runSheetWithValuesNotice(s, f, ctx);
-        await ctx.notify(convertFailureMessage(f.name, code));
+        await ctx.notify(convertFailureMessage(f.name, code, word));
         return "failed";
       }
       return (await deps.open({ name: f.name, original: ctx.blob, pdf })) ? "opened" : "failed";

@@ -1222,6 +1222,18 @@ describe("createEngine", () => {
     expect(engine.camera()).toEqual(fitWidth(1920, 1080, undefined, undefined, 170));
   });
 
+  it("OS76 : viewUntouched : vrai après un ajustement, gardé par un redimensionnement, faux après un zoom", () => {
+    const { engine } = setup();
+    engine.resize(1000, 400, 1);
+    engine.fitPage();
+    engine.resize(1920, 1080, 1);
+    expect(engine.viewUntouched()).toBe(true);
+    engine.view.zoomAt(10, 10, 2);
+    expect(engine.viewUntouched()).toBe(false);
+    engine.fitBounds({ x0: 0, y0: 0, x1: 100, y1: 100 });
+    expect(engine.viewUntouched()).toBe(true);
+  });
+
   it("onCamera : pan, zoom, page, ajustement", () => {
     const { engine } = setup();
     engine.resize(1000, 400, 1);

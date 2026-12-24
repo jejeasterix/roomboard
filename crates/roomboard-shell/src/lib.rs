@@ -71,14 +71,25 @@ impl GrantedPaths {
                 continue;
             }
             set.insert(c.clone());
-            kept.push(c);
+            kept.push(c.clone());
             // OS18 (D2 d'OS9) : un document est aussi connu par le chemin qu'on a nommé : sous Windows, la forme canonique
             // d'un lecteur réseau est `\\?\UNC\…`, où `Z:` ne se reconnaît plus.
             if is_document(&p) {
                 self.remember(&p);
+                self.remember(&c); // OS76 : un média nommé par le partage d'un document ouvert par `Z:`
             }
         }
         kept
+    }
+
+    /// OS76 : `a` et `b` nomment le même fichier (`Z:\…` et `\\?\UNC\…` d'un lecteur réseau). Ce sont les cibles de deux
+    /// onglets, donc deux fichiers déjà lus après un geste (boîte, dépôt, double-clic), jamais un chemin écrit dans un
+    /// document ; la boîte « Ouvrir » ne passe pas par `grant`, d'où aucun accord exigé ici.
+    pub fn same_file(&self, a: &Path, b: &Path) -> bool {
+        let open = |p: &Path| self.access(p, None) != media_path::Access::Refused;
+        open(a)
+            && open(b)
+            && matches!((a.canonicalize(), b.canonicalize()), (Ok(x), Ok(y)) if x == y)
     }
 
     /// OS9 (H11) : ce que coûte l'ouverture de `path`, écrit dans le document `doc`, sans jamais toucher au chemin. Hors de
@@ -297,8 +308,24 @@ mod tests {
         fs::write(&video, b"x").unwrap();
         let g = GrantedPaths::default();
         assert_eq!(g.grant([doc.clone(), video]).len(), 2);
-        let named = HashSet::from([doc.to_string_lossy().into_owned()]);
+        // OS76 : et par sa forme canonique : sous Windows, un média nommé par le partage d'un document ouvert par `Z:`.
+        let named = HashSet::from([
+            doc.to_string_lossy().into_owned(),
+            doc.canonicalize().unwrap().to_string_lossy().into_owned(),
+        ]);
         assert_eq!(*g.opened.lock().unwrap(), named);
+    }
+
+    #[test]
+    fn two_names_of_one_file_are_the_same_file() {
+        let d = dir("same");
+        let (a, b) = (d.join("a.roomboard"), d.join("b.roomboard"));
+        fs::write(&a, b"x").unwrap();
+        fs::write(&b, b"x").unwrap();
+        let g = GrantedPaths::default();
+        assert!(g.same_file(&a, &d.join(".").join("a.roomboard")));
+        assert!(!g.same_file(&a, &b));
+        assert!(!g.same_file(&a, &d.join("absent.roomboard")));
     }
 
     #[test]

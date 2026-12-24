@@ -173,6 +173,8 @@ export const onQuitRequested = (ipc: TauriIpc, cb: () => void): Promise<() => vo
 /** T35 : lien d'élément ouvert par la coque ; schéma contrôlé dans `roomboard_shell::links`, ouverture par la crate `open`. */
 export const openLink = (ipc: TauriIpc, url: string): Promise<void> => ipc.invoke<void>("open_link", { url });
 
+/** OS76 : `Z:\\…` et `\\\\?\\UNC\\…` d'un même fichier ne se reconnaissent pas au texte : la coque compare. */
+export const sameFile = (ipc: TauriIpc, a: string, b: string): Promise<boolean> => ipc.invoke<boolean>("same_file", { a, b });
 /** C14 : accorde le fichier média choisi, rend son empreinte SHA-256 ; la coque ajoute le chemin à la portée du protocole d'assets. */
 export const linkMedia = (ipc: TauriIpc, path: string): Promise<string> => ipc.invoke<string>("link_media", { path });
 /** C14 : revérifie un média lié à l'ouverture (taille) et le ré-accorde ; false : introuvable. OS9 (H11) : « server » : il

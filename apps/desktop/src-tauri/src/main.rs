@@ -1,6 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
@@ -194,6 +194,12 @@ fn clear_drafts<R: Runtime>(app: &AppHandle<R>) {
     let _ = wait.recv_timeout(Duration::from_secs(2));
 }
 
+/// OS76 : deux chemins d'onglets ouverts nomment-ils le même fichier ?
+#[tauri::command]
+async fn same_file(granted: State<'_, GrantedPaths>, a: String, b: String) -> Result<bool, String> {
+    Ok(granted.same_file(Path::new(&a), Path::new(&b)))
+}
+
 /// Lie une vidéo : empreinte SHA-256 par morceaux (M27), puis accord du seul fichier au schéma `asset` (M28, OS14).
 /// Un chemin choisi par le sélecteur de fichiers est dans la portée fs : il devient accordé ici.
 #[tauri::command]
@@ -217,6 +223,7 @@ async fn link_media(
 /// à l'utilisateur, puis rappelle avec `confirmed`.
 #[tauri::command]
 async fn relink_media(
+    app: AppHandle,
     granted: State<'_, GrantedPaths>,
     path: String,
     doc: Option<String>,
@@ -224,6 +231,11 @@ async fn relink_media(
     confirmed: bool,
 ) -> Result<bool, String> {
     let path = PathBuf::from(path);
+    // OS76 : document ouvert par la boîte en `Z:` : sa forme de partage est retenue, un média nommé par elle n'est pas
+    // redemandé.
+    if let Some(doc) = doc.as_deref() {
+        granted.grant_if_in_scope(Path::new(doc), |p| app.fs_scope().is_allowed(p));
+    }
     match granted.access(&path, doc.as_deref()) {
         Access::Refused => return Ok(false),
         Access::Ask if !confirmed => return Err("server".into()),
@@ -899,6 +911,7 @@ fn main() {
             video_save,
             link_media,
             relink_media,
+            same_file,
             launch_files,
             quit_app,
             office_converter,

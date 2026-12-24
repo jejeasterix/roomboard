@@ -120,6 +120,10 @@ const median = (v: readonly number[]): number => {
   return s.length === 0 ? 0 : s[(s.length - 1) >> 1]!;
 };
 
+/** `reduce`, pas `Math.min(...tableau)` : un très grand tableau dépasse la limite d'arguments du moteur (P2-7). */
+const least = (ns: readonly number[]): number => ns.reduce((m, n) => Math.min(m, n), Infinity);
+const most = (ns: readonly number[]): number => ns.reduce((m, n) => Math.max(m, n), -Infinity);
+
 /** D12 : place d'un texte sur un axe d'après ses deux marges (début, fin), la longueur de la case et la marge de début
  *  médiane du tableau : centré, à la fin, ou au début (null). */
 export function alignOn(start: number, end: number, length: number, med: number): "center" | "end" | null {
@@ -351,7 +355,7 @@ function zonesOf(nr: number, nc: number, hEdge: readonly (readonly Edge[])[], vE
  *  au moins) de sa place dans le PDF, en unités de page (échelle `s`). `lines` : tronçons visibles par ligne, taille lue
  *  sur la première. */
 function faithful(lines: readonly (readonly PdfTextItem[])[], rect: Box, ha: "center" | "right" | undefined, va: "middle" | "bottom" | undefined, s: number, inset: CellInset): boolean {
-  const size = Math.max(...lines[0]!.map((t) => t.size)) * s;
+  const size = most(lines[0]!.map((t) => t.size)) * s;
   const [left, top, right, bottom] = rect.map((v) => v * s) as [number, number, number, number];
   const pad = TABLE_PADDING;
   const step = size * TEXT_LINE_HEIGHT;
@@ -359,8 +363,8 @@ function faithful(lines: readonly (readonly PdfTextItem[])[], rect: Box, ha: "ce
   const base = top + inset.top + (va === "middle" ? free / 2 : va === "bottom" ? free : 0) + CELL_TEXT_TOP * size;
   const tol = tolOf(size);
   return lines.every((ts, i) => {
-    const x = Math.min(...ts.map((t) => t.x)) * s;
-    const w = Math.max(...ts.map((t) => t.x + t.w)) * s - x;
+    const x = least(ts.map((t) => t.x)) * s;
+    const w = most(ts.map((t) => t.x + t.w)) * s - x;
     const wantX = ha === "right" ? right - pad - w : ha === "center" ? left + inset.left + (right - left - inset.left - pad - w) / 2 : left + inset.left;
     return Math.abs(x - wantX) <= tol && Math.abs(ts[0]!.baseline * s - (base + i * step)) <= tol;
   });
@@ -373,9 +377,9 @@ function faithful(lines: readonly (readonly PdfTextItem[])[], rect: Box, ha: "ce
  *  (`SetTableLook`) ; ensuite le cœur la recopie, dans la même étape, sur une ligne ou colonne insérée (depuis sa voisine)
  *  et sur une case révélée par une défusion (depuis son ancre). */
 function insetOf(read: readonly { readonly vis: readonly (readonly PdfTextItem[])[]; readonly rect: Box; readonly ha?: string; readonly va?: string }[], s: number): CellInset | null {
-  const lefts = read.filter((c) => c.ha === undefined).map((c) => (Math.min(...c.vis.flat().map((t) => t.x)) - c.rect[0]) * s);
+  const lefts = read.filter((c) => c.ha === undefined).map((c) => (least(c.vis.flat().map((t) => t.x)) - c.rect[0]) * s);
   const tops = read.filter((c) => c.va === undefined).map((c) => {
-    const size = Math.max(...c.vis[0]!.map((t) => t.size)) * s;
+    const size = most(c.vis[0]!.map((t) => t.size)) * s;
     return (c.vis[0]![0]!.baseline - c.rect[1]) * s - CELL_TEXT_TOP * size;
   });
   const keep = (v: readonly number[]): number => {
@@ -510,7 +514,7 @@ function tableOf(p: PdfPageObjects, cand: Candidates, comp: readonly number[], i
   const boxes = new Map<number, Box>();
   for (const [key, ls] of linesOf) {
     const ts = ls.flat().filter(visible).map((k) => p.items[k]!);
-    if (ts.length > 0) boxes.set(key, [Math.min(...ts.map((t) => t.x)), Math.min(...ts.map((t) => t.y)), Math.max(...ts.map((t) => t.x + t.w)), Math.max(...ts.map((t) => t.y + t.h))]);
+    if (ts.length > 0) boxes.set(key, [least(ts.map((t) => t.x)), least(ts.map((t) => t.y)), most(ts.map((t) => t.x + t.w)), most(ts.map((t) => t.y + t.h))]);
   }
   const medLeft = median([...boxes].map(([key, b]) => b[0] - rectOf(key)[0]));
   const medTop = median([...boxes].map(([key, b]) => b[1] - rectOf(key)[1]));
@@ -527,14 +531,14 @@ function tableOf(p: PdfPageObjects, cand: Candidates, comp: readonly number[], i
     if (tb !== undefined) {
       const rect = rectOf(key);
       const vis = ls.map((l) => l.filter(visible).map((k) => p.items[k]!)).filter((l) => l.length > 0);
-      const size = Math.max(...vis[0]!.map((t) => t.size)) * s;
+      const size = most(vis[0]!.map((t) => t.size)) * s;
       const tol = tolOf(size);
       // D12 : centre ou fin ne se lisent que là où la place que RoomBoard laisserait dépasse la tolérance de la garde ; en
       // deçà, début, centre et fin tombent au même endroit et le début est gardé. En largeur, chaque ligne vote (une ligne
       // presque pleine s'abstient, une ligne courte départage) ; votes partagés : début, et la garde tranche.
       const votes = vis.flatMap((ts) => {
-        const x0 = Math.min(...ts.map((t) => t.x));
-        const x1 = Math.max(...ts.map((t) => t.x + t.w));
+        const x0 = least(ts.map((t) => t.x));
+        const x1 = most(ts.map((t) => t.x + t.w));
         return (rect[2] - rect[0] - (x1 - x0)) * s - 2 * TABLE_PADDING > tol ? [alignOn(x0 - rect[0], rect[2] - x1, rect[2] - rect[0], medLeft)] : [];
       });
       const h = votes.length > 0 && votes.every((x) => x === votes[0]) ? (votes[0] ?? null) : null;

@@ -37,8 +37,11 @@ const MAX_SIDE = 1920;
 const VIDEO_BPS = 2_500_000;
 /** Part de la place au-delà de laquelle la barre prévient. */
 const NEARLY_FULL = 0.9;
-/** Durée de l'essai du démarrage. */
-const PROBE_MS = 250;
+/** Essai du démarrage (OS76) : il finit dès les premières données reçues, au plus tard à `PROBE_MAX_MS` (Edge sous
+ *  Windows : 4 essais sur 8 sans rien à 250 ms). Une image est redessinée à chaque pas : certains moteurs n'en
+ *  encodent aucune d'une toile immobile. */
+const PROBE_STEP_MS = 50;
+const PROBE_MAX_MS = 3000;
 
 export interface RecorderLike {
   readonly state: "inactive" | "recording" | "paused";
@@ -288,7 +291,7 @@ export async function startRecording(env: RecordEnv, opts: { readonly sound: boo
   return { ok: true, recording };
 }
 
-/** Essai du démarrage : le moteur enregistre-t-il vraiment une petite toile pendant une fraction de seconde ? Un moteur
+/** Essai du démarrage : le moteur enregistre-t-il vraiment une petite toile ? Un moteur
  *  qui annonce le WebM puis refuse au démarrage (WebKitGTK sans GStreamer, OH17) rend faux. */
 export async function probeRecording(env: RecordEnv): Promise<boolean> {
   // Page masquée : le moteur peut ne livrer aucune image ; l'essai ne conclut pas et « Enregistrer » reste montré.
@@ -313,11 +316,15 @@ export async function probeRecording(env: RecordEnv): Promise<boolean> {
     const stopped = new Promise<void>((ok) => {
       rec.onstop = ok;
     });
-    rec.start(SLICE_MS);
-    await env.wait(PROBE_MS);
+    rec.start(PROBE_STEP_MS);
+    for (let waited = 0; waited < PROBE_MAX_MS && size === 0 && !failed && !env.hidden(); waited += PROBE_STEP_MS) {
+      await env.wait(PROBE_STEP_MS);
+      ctx?.fillRect(0, 0, 16, 16);
+    }
     rec.stop();
     await stopped;
-    return !failed && size > 0;
+    // Page masquée en cours d'essai : il ne conclut pas (minuteries ralenties, aucune image).
+    return !failed && (size > 0 || env.hidden());
   } catch {
     return false;
   } finally {

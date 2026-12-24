@@ -208,6 +208,12 @@ describe("OS18 : très grand bloc de texte", () => {
     const r = pdfPageToBoard(page(items, [], [{ lines: [0] }], { lines: [line] }), 0);
     expect(texts(r.page.objects)).toHaveLength(1);
   }, 30_000);
+  it("OS76 : 200 000 lignes : aucune pile débordée", () => {
+    const items = [item({ str: "a", x: 10, baseline: 100 })];
+    const line = { x: 10, y: 82, w: 10, h: 22, baseline: 100, size: 20, angle: 0, items: [0] };
+    const lines = Array.from({ length: 200_000 }, () => line);
+    expect(() => pdfPageToBoard(page(items, [], [], { lines }), 0, () => NO_PDF_TABLES)).not.toThrow();
+  }, 60_000);
 });
 
 const tablesIn = (objs: readonly BoardObject[]): TableObj[] => objs.filter((o): o is TableObj => o.kind === "table");

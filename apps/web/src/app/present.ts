@@ -4,7 +4,7 @@ import type { ItemStyle } from "../engine/item-style";
 import { inEditable, type KeyLike } from "../engine/input/keys";
 import type { FullscreenPort } from "../platform/fullscreen";
 
-export type PresentEngine = Pick<Engine, "tool" | "setTool" | "nextPage" | "prevPage" | "fitPage" | "slideFrames" | "fitBounds" | "presentFrame" | "itemStyle" | "setItemStyle">;
+export type PresentEngine = Pick<Engine, "tool" | "setTool" | "nextPage" | "prevPage" | "fitPage" | "slideFrames" | "fitBounds" | "viewUntouched" | "presentFrame" | "itemStyle" | "setItemStyle">;
 export interface PresenterDeps {
   readonly screen: FullscreenPort;
   readonly engine: () => PresentEngine;
@@ -21,11 +21,15 @@ export interface Presenter {
   exit(): void;
   key(e: KeyboardEvent): boolean;
   swipe(dir: "next" | "prev"): void;
+  /** OS76 : la scène a changé de taille (plein écran pris ou rendu, parfois après que la demande est tenue). */
+  resized(): void;
   /** OR90 (W1-9) : à un changement d'onglet ; la présentation de l'onglet quitté se termine. */
   follow(): void;
   onChange(cb: (on: boolean) => void): () => void;
 }
 export type PresentKey = "enter" | "next" | "prev" | "exit";
+/** OS76 : après la sortie, temps laissé à la fenêtre pour rétrécir. */
+const LEAVING_MS = 2000;
 export const SWIPE = { minDx: 80, ratio: 2, maxMs: 700 } as const;
 
 const NEXT = new Set(["ArrowRight", "ArrowDown", " ", "Spacebar", "PageDown"]);
@@ -76,6 +80,15 @@ export function swipeDir(dx: number, dy: number, ms: number): "next" | "prev" | 
   return dx < 0 ? "next" : "prev";
 }
 
+/** OS76 : prévient la présentation à chaque changement de taille de la scène, à l'image suivante : le moteur, prévenu par
+ *  son propre observateur, a alors sa nouvelle taille. Rend la fonction qui débranche. */
+export function watchPresentSize(presenter: Pick<Presenter, "resized">, stages: Element, win: Window & typeof globalThis): () => void {
+  if (typeof win.ResizeObserver !== "function") return () => undefined;
+  const ro = new win.ResizeObserver(() => void win.requestAnimationFrame(() => presenter.resized()));
+  ro.observe(stages);
+  return () => ro.disconnect();
+}
+
 export function createPresenter(deps: PresenterDeps): Presenter {
   let on = false;
   let before: { tool: string; inkFade: ItemStyle["inkFade"] } | null = null;
@@ -83,6 +96,8 @@ export function createPresenter(deps: PresenterDeps): Presenter {
   let entered: PresentEngine | null = null;
   const subs = new Set<(on: boolean) => void>();
   let shown: string | null = null;
+  /** OS76 : onglet qu'on vient de quitter, réajusté tant que la fenêtre rétrécit. */
+  let left: { readonly engine: PresentEngine; readonly until: number } | null = null;
   /** Ajuste la vue au cadre montré, ou à la page entière s'il n'y en a pas (ou plus). */
   const fitShown = (): void => {
     const e = deps.engine();
@@ -150,6 +165,7 @@ export function createPresenter(deps: PresenterDeps): Presenter {
       shown = null;
       e.presentFrame(false, null);
       e.fitPage();
+      left = { engine: e, until: Date.now() + LEAVING_MS };
       tell();
     },
     key(ev) {
@@ -164,6 +180,11 @@ export function createPresenter(deps: PresenterDeps): Presenter {
       return true;
     },
     swipe: (dir) => { if (on) go(dir); },
+    resized() {
+      if (on) {
+        if (deps.engine().viewUntouched()) fitShown();
+      } else if (left !== null && Date.now() < left.until && left.engine.viewUntouched()) left.engine.fitPage();
+    },
     follow() {
       if (on && deps.engine() !== entered) p.exit();
     },

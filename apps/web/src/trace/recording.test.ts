@@ -350,6 +350,34 @@ describe("probeRecording", () => {
     expect(await probeRecording(env({ fail: "start" }).e)).toBe(false);
     expect(await probeRecording(env({ fail: "empty" }).e)).toBe(false);
   });
+  /** OS76 (point 1) : moteur qui ne livre qu'après `after` ms d'essai ; rend le temps attendu. */
+  const slow = (after: number) => {
+    let waited = 0;
+    const s = env({
+      fail: "empty",
+      wait: async (ms) => {
+        waited += ms;
+        if (waited >= after) s.recorders[0]!.ondataavailable?.({ data: new Blob([new Uint8Array([1])]) });
+      },
+    });
+    return { e: s.e, waited: () => waited };
+  };
+  it("OS76 : moteur lent à livrer (1,5 s) : oui quand même", async () => {
+    expect(await probeRecording(slow(1500).e)).toBe(true);
+  });
+  it("OS76 : l'essai finit dès les premières données, et jamais après 3 s", async () => {
+    const quick = slow(100);
+    expect(await probeRecording(quick.e)).toBe(true);
+    expect(quick.waited()).toBeLessThanOrEqual(150);
+    const never = slow(Number.POSITIVE_INFINITY);
+    expect(await probeRecording(never.e)).toBe(false);
+    expect(never.waited()).toBeLessThanOrEqual(3000);
+  });
+  it("OS76 : page masquée pendant l'essai : il ne conclut pas non plus", async () => {
+    let hidden = false;
+    const s = env({ fail: "empty", hidden: () => hidden, wait: async () => void (hidden = true) });
+    expect(await probeRecording(s.e)).toBe(true);
+  });
   it("page masquée au démarrage : l'essai ne conclut pas, « Enregistrer » reste montré", async () => {
     expect(await probeRecording(env({ hidden: () => true, fail: "start" }).e)).toBe(true);
   });

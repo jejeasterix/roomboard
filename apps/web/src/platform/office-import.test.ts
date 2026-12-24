@@ -142,6 +142,15 @@ describe("office-import (C16)", () => {
     expect(convertFailureMessage("note.rtf", "word-consent")).toContain("ROOMBOARD_WORD_RESEAU=1");
   });
 
+  it("OS76 : au délai après l'accord pour Word, l'avis de sécurité est dit ; sans accord, non", async () => {
+    const convert = async (_p: string, word?: boolean): Promise<Blob> => { throw new OfficeConvertError(word === true ? "timeout" : "word-consent"); };
+    const h = officeHandler({ convert, confirm: async () => true, open: async () => true });
+    const { c, notify } = ctx();
+    expect(await h.run(file("note.rtf", "/x/note.rtf"), c)).toBe("failed");
+    expect(notify.mock.calls[0]![0]).toContain("avis de sécurité");
+    expect(convertFailureMessage("a.docx", "timeout")).toBe(`a.docx : ${OFFICE_TIMEOUT_MESSAGE}`);
+  });
+
   it("office : .xlsx sans convertisseur (no-program) → classeur puis l'avis « importé en valeurs… » ; classeur en échec : aucun avis de plus (O4)", async () => {
     const sheet = sheetFake();
     const h = officeHandler({ convert: async () => { throw new OfficeConvertError("no-program"); }, open: async () => true, sheet: sheet.h });

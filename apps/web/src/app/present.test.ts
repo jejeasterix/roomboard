@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { FullscreenPort } from "../platform/fullscreen";
 import { DEFAULT_ITEM_STYLE, type ItemStyle } from "../engine/item-style";
-import { createPresenter, presentKey, swipeDir, type PresentEngine } from "./present";
+import { createPresenter, presentKey, swipeDir, watchPresentSize, type PresentEngine } from "./present";
 
 type Ids = readonly (readonly string[])[];
 function fakeEngine(tool = "pen", inkFade: ItemStyle["inkFade"] = "off", framesByPage: Ids = [[], [], []]) {
@@ -16,6 +16,7 @@ function fakeEngine(tool = "pen", inkFade: ItemStyle["inkFade"] = "off", framesB
     fitPage: vi.fn(),
     slideFrames: vi.fn(() => (framesByPage[page] ?? []).map((id, k) => ({ id, rect: { x0: k * 200, y0: 0, x1: k * 200 + 100, y1: 100 }, name: null, label: `Diapo ${k + 1}`, a4: null }))),
     fitBounds: vi.fn(),
+    viewUntouched: vi.fn(() => true),
     presentFrame: vi.fn(),
     itemStyle: () => style,
     adoptItemStyle: vi.fn((s: ItemStyle) => { style = s; }),
@@ -260,5 +261,63 @@ describe("OR90 (W1-9) : onglet changé pendant la présentation", () => {
     expect(a.eng.presentFrame).toHaveBeenLastCalledWith(false, null);
     expect(b.eng.setTool).not.toHaveBeenCalled();
     expect(b.eng.presentFrame).not.toHaveBeenCalled();
+  });
+});
+
+describe("OS76 : la page suit la taille réelle de la fenêtre", () => {
+  const start = () => {
+    const { eng } = fakeEngine();
+    const p = createPresenter({ screen: fakeScreen().screen, engine: () => eng, f5: false });
+    return { eng, p };
+  };
+  it("présentation : réajustée à chaque changement de taille, sauf zoom de l'enseignant", () => {
+    const { eng, p } = start();
+    p.enter();
+    eng.fitPage.mockClear();
+    p.resized();
+    p.resized();
+    expect(eng.fitPage).toHaveBeenCalledTimes(2);
+    eng.viewUntouched.mockReturnValue(false);
+    p.resized();
+    expect(eng.fitPage).toHaveBeenCalledTimes(2);
+  });
+  it("sortie : la fenêtre rétrécit après coup, la page est réajustée ; plus tard, la vue reste", () => {
+    vi.useFakeTimers();
+    try {
+      const { eng, p } = start();
+      p.resized();
+      expect(eng.fitPage).not.toHaveBeenCalled();
+      p.enter();
+      p.exit();
+      eng.fitPage.mockClear();
+      p.resized();
+      expect(eng.fitPage).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(2500);
+      p.resized();
+      expect(eng.fitPage).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("watchPresentSize : la présentation est prévenue après le moteur (image suivante), puis débranché", () => {
+    let notify = (): void => undefined;
+    const off = vi.fn();
+    const frames: (() => void)[] = [];
+    const win = {
+      ResizeObserver: class {
+        constructor(cb: () => void) { notify = cb; }
+        observe(): void {}
+        disconnect = off;
+      },
+      requestAnimationFrame: (cb: () => void) => frames.push(cb),
+    };
+    const resized = vi.fn();
+    const stop = watchPresentSize({ resized }, {} as Element, win as never);
+    notify();
+    expect(resized).not.toHaveBeenCalled();
+    frames.shift()!();
+    expect(resized).toHaveBeenCalledTimes(1);
+    stop();
+    expect(off).toHaveBeenCalled();
   });
 });

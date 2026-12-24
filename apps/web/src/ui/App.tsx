@@ -26,7 +26,7 @@ import { pageLayoutOf } from "../engine/page";
 import { InstrumentBar } from "./InstrumentBar";
 import { AngleLayer } from "./AngleLayer";
 import { InstrumentLayer } from "./InstrumentLayer";
-import { createPresenter } from "../app/present";
+import { createPresenter, watchPresentSize } from "../app/present";
 import { cascadeRect, createTimeWindows, TIME_WINDOWS_MAX, type TimeWin } from "../app/time-windows";
 import { webChime, type ChimePort } from "../platform/chime";
 import type { TimeTab } from "../time/time-tab";
@@ -438,7 +438,7 @@ export function App(props: AppProps): JSX.Element {
     focusStage(props.stages);
   };
   /** OJ61 (O19) : barre d'enregistrement montée, par la vignette (`touch`) ou par la touche (`key`, départ tout de suite).
-   *  « Enregistrer » se montre tant que l'essai du démarrage n'a pas dit non (il dure une fraction de seconde). */
+   *  « Enregistrer » se montre tant que l'essai du démarrage n'a pas dit non (il dure 3 s au plus). */
   const [recordHow, setRecordHow] = createSignal<"touch" | "key" | null>(null);
   const [recordSound, setRecordSound] = createSignal(false);
   const [recordOk, setRecordOk] = createSignal(props.record !== undefined);
@@ -589,6 +589,7 @@ export function App(props: AppProps): JSX.Element {
     // T9 (I3, #34) : F5 entre comme Ctrl+Maj+Entrée, par l'action (brouillon de profil quitté par `leaveEditor`).
     request: () => host.runAction("present"),
   });
+  onCleanup(watchPresentSize(presenter, props.stages, window));
   const [presenting, setPresenting] = createSignal(false);
   const classToolsButton = () => props.stages.ownerDocument.querySelector<HTMLElement>('button[data-item="class-tools"]');
   onCleanup(ws.tabs.onChange(() => presenter.follow())); // OR90 (W1-9)
@@ -1211,6 +1212,7 @@ export function App(props: AppProps): JSX.Element {
         )}
       </Show>
       <Show when={panel() === "class-tools"}>
+        <div style={{ display: "contents" }} onKeyDown={keepPageKeys}>
         <ClassToolsSheet
           view={view}
           host={host}
@@ -1224,6 +1226,7 @@ export function App(props: AppProps): JSX.Element {
             if (refocus) a?.focus();
           }}
         />
+        </div>
       </Show>
       <Show when={presenting()}>
         <PresentLayer presenter={presenter} view={view} host={host} />

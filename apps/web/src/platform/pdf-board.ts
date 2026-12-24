@@ -227,7 +227,7 @@ function turnedOf(p: PdfPageObjects, piece: Piece, s: number, seen: Map<string, 
 function textObjects(p: PdfPageObjects, s: number, skip: ReadonlySet<number> = new Set(), seen: Map<string, PdfFontSeen> = new Map()): { objects: BoardObject[]; fonts: PdfFontSeen[]; visible: number } {
   // OH67 (D21) : tronçons repris par un tableau retirés des lignes avant le groupement ; un bloc vidé disparaît.
   const pieces = p.lines.map((l) => piecesOf(p, skip.size === 0 ? l : { ...l, items: l.items.filter((k) => !skip.has(k)) }));
-  const minX = p.lines.length === 0 ? 0 : Math.min(...p.lines.map((l) => l.x));
+  const minX = p.lines.length === 0 ? 0 : p.lines.reduce((m, l) => Math.min(m, l.x), Infinity);
   const groups: Array<{ pieces: Piece[]; align: PdfTextBlock["align"] }> = [];
   for (const b of p.blocks) {
     const ls = b.lines.map((li) => pieces[li] ?? []);

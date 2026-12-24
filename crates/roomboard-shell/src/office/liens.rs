@@ -136,13 +136,102 @@ fn cut_part(xml: &[u8], kind: Kind) -> Result<Vec<u8>, ConvertError> {
 /// Vrai si une relation inclut un autre document (`w:altChunk`, type `…/aFChunk`) : Word lit ce RTF, `.doc` ou HTML
 /// sans que ses liens soient coupés ici. Mêmes refus que la coupure sur une partie illisible.
 pub fn has_alt_chunk(docx: impl Read + Seek) -> Result<bool, ConvertError> {
-    let mut zip = ZipArchive::new(docx).map_err(failed)?;
+    any_element(docx, false, |_, e| {
+        for a in e.attributes() {
+            let a = a.map_err(failed)?;
+            let value = a
+                .normalized_value(XmlVersion::Implicit1_0)
+                .map_err(failed)?;
+            if a.key.as_ref() == "Type" && value.trim().ends_with("/aFChunk") {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    })
+}
+
+/// OS76 : vrai si le document, ouvert tel quel, irait chercher une cible hors de lui (image liée, objet, modèle joint) ;
+/// un lien hypertexte ne compte pas, ni un modèle joint sur un disque à lettre (`Normal.dotm`, présent partout).
+pub fn has_outside_link(doc: impl Read + Seek) -> Result<bool, ConvertError> {
+    any_element(doc, true, |kind, e| match kind {
+        Kind::Relations => Ok(cut_relation(e)? && !local_template(e)?),
+        Kind::Odf => {
+            // `meta:template` (modèle d'origine, sur disque ou relatif) comme `attachedTemplate` d'un `.docx`.
+            if e.local_name().as_ref() == "a" || local_odf_template(e)? {
+                return Ok(false);
+            }
+            for a in e.attributes() {
+                let a = a.map_err(failed)?;
+                if a.key.local_name().as_ref() == "href"
+                    && leaves_package(
+                        &a.normalized_value(XmlVersion::Implicit1_0)
+                            .map_err(failed)?,
+                    )
+                {
+                    return Ok(true);
+                }
+            }
+            Ok(false)
+        }
+    })
+}
+
+/// `meta:template` dont l'adresse est relative ou sur un disque à lettre.
+fn local_odf_template(e: &BytesStart) -> Result<bool, ConvertError> {
+    // vocabulaire : nom de balise XML, jamais montré
+    if e.local_name().as_ref() != "template" {
+        return Ok(false);
+    }
+    for a in e.attributes() {
+        let a = a.map_err(failed)?;
+        if a.key.local_name().as_ref() != "href" {
+            continue;
+        }
+        let value = a
+            .normalized_value(XmlVersion::Implicit1_0)
+            .map_err(failed)?;
+        let v = value.trim();
+        let path = v.strip_prefix("file:///").unwrap_or(v).as_bytes();
+        let drive = path.len() > 2 && path[0].is_ascii_alphabetic() && path[1] == b':';
+        return Ok(drive || v.starts_with(".."));
+    }
+    Ok(false)
+}
+
+/// Relation `attachedTemplate` dont la cible est un fichier d'un disque à lettre.
+fn local_template(e: &BytesStart) -> Result<bool, ConvertError> {
+    let (mut template, mut drive) = (false, false);
+    for a in e.attributes() {
+        let a = a.map_err(failed)?;
+        let value = a
+            .normalized_value(XmlVersion::Implicit1_0)
+            .map_err(failed)?;
+        let value = value.trim();
+        match a.key.as_ref() {
+            "Type" => template = value.ends_with("/attachedTemplate"),
+            "Target" => {
+                let path = value.strip_prefix("file:///").unwrap_or(value).as_bytes();
+                drive = path.len() > 2 && path[0].is_ascii_alphabetic() && path[1] == b':';
+            }
+            _ => {}
+        }
+    }
+    Ok(template && drive)
+}
+
+/// Vrai dès qu'un élément d'une partie à liens répond `hit`. Mêmes refus que la coupure sur une partie illisible.
+fn any_element(
+    doc: impl Read + Seek,
+    odf: bool,
+    hit: impl Fn(Kind, &BytesStart) -> Result<bool, ConvertError>,
+) -> Result<bool, ConvertError> {
+    let mut zip = ZipArchive::new(doc).map_err(failed)?;
     for i in 0..zip.len() {
         let part = zip.by_index(i).map_err(failed)?;
-        if !matches!(
-            kind_of(&part.name().map_err(failed)?),
-            Some(Kind::Relations)
-        ) {
+        let Some(kind) = kind_of(&part.name().map_err(failed)?) else {
+            continue;
+        };
+        if !odf && !matches!(kind, Kind::Relations) {
             continue;
         }
         let mut xml = Vec::new();
@@ -150,22 +239,18 @@ pub fn has_alt_chunk(docx: impl Read + Seek) -> Result<bool, ConvertError> {
         if xml.len() as u64 > PART_MAX {
             return Err(ConvertError::TooLarge);
         }
-        let xml = String::from_utf8(cut_part(&xml, Kind::Relations)?).map_err(failed)?;
-        let mut reader = Reader::from_str(&xml);
+        // La coupure refuse DTD et codage inattendu ; la lecture porte sur la partie telle quelle.
+        cut_part(&xml, kind)?;
+        let xml = String::from_utf8(xml).map_err(failed)?;
+        let mut reader = Reader::from_str(xml.trim_start_matches('\u{feff}'));
         loop {
             let e = match reader.read_event().map_err(failed)? {
                 Event::Eof => break,
                 Event::Start(e) | Event::Empty(e) => e,
                 _ => continue,
             };
-            for a in e.attributes() {
-                let a = a.map_err(failed)?;
-                let value = a
-                    .normalized_value(XmlVersion::Implicit1_0)
-                    .map_err(failed)?;
-                if a.key.as_ref() == "Type" && value.trim().ends_with("/aFChunk") {
-                    return Ok(true);
-                }
+            if hit(kind, &e)? {
+                return Ok(true);
             }
         }
     }
