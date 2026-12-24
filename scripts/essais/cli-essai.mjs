@@ -226,6 +226,7 @@ try {
       const nb = etat(out).pages[0].elements.length;
       verifie(`convert ${nom} : ${objets} objets en page 1`, nb === objets, String(nb));
     }
+    if (nom === "openboard.ubz") verifie(`convert ${nom} : texte centré (align de Qt)`, etat(out).pages[0].elements.some((x) => x.kind === "text" && x.look?.textAlign === "center"));
     if (avis !== null) verifie(`convert ${nom} : avis « ${avis} »`, cv.lignes[0].notices.join(" ").includes(avis), JSON.stringify(cv.lignes[0].notices));
   }
   // OH13 (S5, D15) : rideau posé par `run`, relu par `state` après `--out` ; `.flipchart` fabriqué à rideau converti.

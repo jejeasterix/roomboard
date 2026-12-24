@@ -85,13 +85,21 @@ fn guard_within(bytes: &[u8], part_max: u64, total_max: u64) -> Result<(), Sheet
     Ok(())
 }
 
-/// Nombre en texte (F24) : 15 chiffres significatifs au plus, zéros de fin retirés, virgule décimale, sans séparateur.
+/// Nombre en texte (F24) : 15 chiffres significatifs au plus, zéros de fin retirés, virgule décimale, sans séparateur ;
+/// sous 1e-9 en valeur absolue, notation scientifique, mêmes 15 chiffres (R6-7).
 pub fn number_text(v: f64) -> String {
     if v == 0.0 {
         return "0".to_string();
     }
     if !v.is_finite() {
         return v.to_string();
+    }
+    // R6-7 : un résidu de calcul (5,55E-17) s'écrirait sur plus de 30 caractères.
+    if v.abs() < 1e-9 {
+        let sci = format!("{v:.14e}");
+        let (mantissa, e) = sci.split_once('e').unwrap_or((sci.as_str(), "0"));
+        let mantissa = mantissa.trim_end_matches('0').trim_end_matches('.');
+        return format!("{}E{e}", mantissa.replace('.', ","));
     }
     let exp = v.abs().log10().floor() as i32;
     if exp >= 15 {
@@ -575,6 +583,8 @@ fn range_sheet(
 }
 
 /// `.xls` (Excel 97-2003) en valeurs, fusions comprises (OG92).
+// R6-6, risque accepté : pas de garde mémoire sur un `.xls`. `calamine` bâtit les plages à l'ouverture, avant tout
+// plafond possible ici ; un fichier hostile fait abandonner le Worker jetable du classeur, rien d'autre.
 fn read_xls(bytes: &[u8]) -> Result<Book, SheetError> {
     let mut wb: calamine::Xls<_> = calamine::Xls::new(Cursor::new(bytes)).map_err(unreadable)?;
     let names = visible_sheets(wb.sheets_metadata());
@@ -588,10 +598,15 @@ fn read_xls(bytes: &[u8]) -> Result<Book, SheetError> {
 /// Cases pleines qu'un `.ods` peut déclarer (répétitions comprises) avant d'être refusé : `calamine` développe chaque
 /// répétition en mémoire (jusqu'à 100 M de cases), un fichier de quelques octets pourrait y réserver des Go.
 pub const MAX_ODS_CELLS: u64 = 4_000_000;
+/// R6-6 : `calamine` alloue tout le rectangle entre les cases valuées d'une feuille, lignes et colonnes vides comprises,
+/// colonnes comptées depuis la colonne 0 ; somme de ces rectangles au plus (large : 20 colonnes et une case en ligne
+/// 1 048 576 restent lues).
+const MAX_ODS_AREA: u64 = 10 * MAX_ODS_CELLS;
 
 /// Garde d'un `.ods` (OG92), après la garde ZIP de `read_book` : `content.xml` lu en flux, sans rien garder : somme, pour chaque case
 /// valuée (`office:value-type`), de ses répétitions de colonne × celles de sa ligne ; au-delà de `MAX_ODS_CELLS`,
-/// `TooBig`. Les répétitions de cases vides (fin de feuille d'un tableur) ne comptent pas.
+/// `TooBig`, comme au-delà de `MAX_ODS_AREA` pour les rectangles occupés. Les répétitions de cases vides (fin de feuille
+/// d'un tableur) ne comptent pas.
 fn ods_guard(bytes: &[u8]) -> Result<(), SheetError> {
     use quick_xml::events::Event;
     let mut zip = zip::ZipArchive::new(Cursor::new(bytes)).map_err(unreadable)?;
@@ -612,16 +627,33 @@ fn ods_guard(bytes: &[u8]) -> Result<(), SheetError> {
         (n.max(1), valued)
     };
     let (mut rows, mut total) = (1u64, 0u64);
+    // Feuille en cours : ligne et colonne suivantes, rectangle [ligne min, ligne max[ × [0, colonne max[.
+    let (mut next_row, mut col, mut areas) = (0u64, 0u64, 0u64);
+    let mut used: Option<[u64; 3]> = None;
+    let area = |u: Option<[u64; 3]>| u.map_or(0, |[r0, r1, c1]| (r1 - r0).saturating_mul(c1));
     loop {
         buf.clear();
         match reader.read_event_into(&mut buf) {
             Ok(Event::Start(e) | Event::Empty(e)) => match e.name().as_ref() {
-                "table:table-row" => rows = repeat(&e, "table:number-rows-repeated").0,
-                "table:table-cell" => {
+                "table:table" => {
+                    areas = areas.saturating_add(area(used.take()));
+                    next_row = 0;
+                }
+                "table:table-row" => {
+                    rows = repeat(&e, "table:number-rows-repeated").0;
+                    next_row = next_row.saturating_add(rows);
+                    col = 0;
+                }
+                "table:table-cell" | "table:covered-table-cell" => {
                     let (cols, valued) = repeat(&e, "table:number-columns-repeated");
+                    col = col.saturating_add(cols);
                     if valued {
                         total = total.saturating_add(rows.saturating_mul(cols));
-                        if total > MAX_ODS_CELLS {
+                        let u = used.get_or_insert([next_row - rows.min(next_row), next_row, col]);
+                        u[1] = u[1].max(next_row);
+                        u[2] = u[2].max(col);
+                        if total > MAX_ODS_CELLS || areas.saturating_add(area(used)) > MAX_ODS_AREA
+                        {
                             return Err(SheetError::TooBig);
                         }
                     }
@@ -1367,6 +1399,13 @@ mod tests {
             (1.234_567_890_123_456_8e15, "1234567890123460"),
             (0.0, "0"),
             (123_456_789.123_456, "123456789,123456"),
+            // R6-7 : sous 1e-9, notation scientifique à 15 chiffres au plus.
+            (0.1 + 0.2 - 0.3, "5,55111512312578E-17"),
+            (-1.6e-19, "-1,6E-19"),
+            // Tous les chiffres significatifs restent : 15 au plus.
+            (1.234_567_890_123_45e-12, "1,23456789012345E-12"),
+            (1e-10, "1E-10"),
+            (1e-9, "0,000000001"),
         ] {
             assert_eq!(number_text(v), want, "{v}");
         }
@@ -1617,5 +1656,47 @@ mod tests {
             assert!(s.rows <= 64 && s.cols <= 64, "{}", p.display());
             assert_eq!(s.cells.len(), (s.rows * s.cols) as usize);
         }
+    }
+
+    /// R6-6 : peu de cases valuées mais un rectangle immense entre elles (lignes vides développées par `calamine`).
+    #[test]
+    fn ods_with_a_huge_area_between_valued_cells_is_too_big() {
+        const HEAD: &str = r#"<?xml version="1.0" encoding="UTF-8"?><office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"><office:body><office:spreadsheet><table:table table:name="F">"#;
+        const TAIL: &str =
+            "</table:table></office:spreadsheet></office:body></office:document-content>";
+        let cell = r#"<table:table-cell office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>"#;
+        let row = format!("<table:table-row>{}</table:table-row>", cell.repeat(17));
+        let gap = |n: u32| {
+            format!(
+                r#"<table:table-row table:number-rows-repeated="{n}"><table:table-cell table:number-columns-repeated="17"/></table:table-row>"#
+            )
+        };
+        let book = |n: u32| read_book(&ods(&format!("{HEAD}{row}{}{row}{TAIL}", gap(n))));
+        assert_eq!(book(3_000_000).map(|_| ()), Err(SheetError::TooBig));
+        assert!(book(1_000).is_ok());
+    }
+
+    /// PR 236 : 20 colonnes et une case tout en bas restent lues ; les colonnes vides à gauche comptent, `calamine` les
+    /// empile depuis la colonne 0.
+    #[test]
+    fn ods_area_counts_from_column_zero() {
+        const HEAD: &str = r#"<?xml version="1.0" encoding="UTF-8"?><office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"><office:body><office:spreadsheet><table:table table:name="F">"#;
+        const TAIL: &str =
+            "</table:table></office:spreadsheet></office:body></office:document-content>";
+        let cell = r#"<table:table-cell office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>"#;
+        let skip = |n: u32| format!(r#"<table:table-cell table:number-columns-repeated="{n}"/>"#);
+        let row = |cells: String| format!("<table:table-row>{cells}</table:table-row>");
+        let gap = r#"<table:table-row table:number-rows-repeated="1048574"><table:table-cell/></table:table-row>"#;
+        let read = |first: String, last: String| {
+            read_book(&ods(&format!(
+                "{HEAD}{}{gap}{}{TAIL}",
+                row(first),
+                row(last)
+            )))
+            .map(|_| ())
+        };
+        assert_eq!(read(cell.repeat(20), cell.to_string()), Ok(()));
+        let far = format!("{}{cell}", skip(100));
+        assert_eq!(read(far.clone(), far), Err(SheetError::TooBig));
     }
 }
