@@ -265,6 +265,7 @@ manifeste, la transaction locale, la validation et la géométrie de boîte du c
   Web Crypto exige un contexte sûr (coque, `https`, `localhost`).
 - **HK7** Boîte de 100 × 100 pour un élément inconnu sans `w`, `h` (K8).
 - **HK8** Métadonnées non citées gardées dans `document.ybin` (K3) ; un ménage explicite viendra si leur nombre gêne.
+  Remplacé par OS10 (24/12/2026) : l'enregistrement les retire (`encode_v1_compacted`), la séance les garde.
 - **HK9** Entrées inconnues du conteneur ignorées et non réécrites (K11) : une disposition nouvelle du conteneur passera
   par `formatVersion`, refusé par cette version.
 - **HK10** `toElementView` rend `UnknownElement` pour un `kind` qu'il ne connaît pas (K8) au lieu de lever : le test de
