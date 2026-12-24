@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ColorPicker } from "./ColorPicker";
+import { ColorPicker, parseHex } from "./ColorPicker";
 import { OPEN_COLOR } from "./open-color";
 
 afterEach(cleanup);
@@ -197,4 +197,10 @@ describe("ColorPicker : case Transparente et pipette (OG23, T20)", () => {
     expect(row.contains(m.container.querySelector("[data-color-pipette]"))).toBe(true);
     m.unmount();
   });
+});
+
+it("OS13 (U2-5) : #rgba, que le document refuse, n'est pas accepté par le champ", () => {
+  expect(parseHex("#f00a")).toBeNull();
+  expect(parseHex("f00")).toBe("#f00");
+  expect(parseHex("#ff0000aa")).toBe("#ff0000aa");
 });

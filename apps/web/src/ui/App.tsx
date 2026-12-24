@@ -776,7 +776,7 @@ export function App(props: AppProps): JSX.Element {
     // OJ83 : le détourage de l'onglet, lié à cette image et à la page montrée à l'ouverture (le panneau se ferme si elle change).
     // Lu sans suivre l'état : relire `state()` ici remonterait le panneau (et fermerait la séance) à chaque état publié.
     const page = untrack(state).page;
-    const run = (c: Command): Change | null => b.engine.run(c);
+    const run = (c: Command): Change | null => edit.keep(() => b.engine.run(c));
     // Une séance sans détourage (faux des essais d'avant OJ83) : pas de section « Fond ».
     const d = b.detourage as BoardSession["detourage"] | undefined;
     const fond: FondPanel | undefined =

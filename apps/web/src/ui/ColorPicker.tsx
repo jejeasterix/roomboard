@@ -6,7 +6,7 @@
  * OG23 (T8) : pipette de scène (`pick`) ; armée, le toucher extérieur ne ferme pas (il va lire la scène).
  */
 import { For, Show, createSignal, onCleanup, onMount, type JSX } from "solid-js";
-import { tryParseColor } from "../engine/render/webgl2";
+import { validColor } from "../core/rich-text";
 import { IconButton } from "./IconButton";
 import { OPEN_COLOR } from "./open-color";
 import { buttonShortcut } from "./shortcuts";
@@ -33,7 +33,7 @@ const STEP: Readonly<Record<string, readonly [number, number]>> = {
 export function parseHex(text: string): string | null {
   const t = text.trim().toLowerCase();
   const withHash = /^[0-9a-f]+$/.test(t) ? `#${t}` : t;
-  return /^#[0-9a-f]+$/.test(withHash) && tryParseColor(withHash) !== null ? withHash : null;
+  return /^#[0-9a-f]+$/.test(withHash) && validColor(withHash) ? withHash : null;
 }
 
 export function ColorPicker(props: ColorPickerProps): JSX.Element {
