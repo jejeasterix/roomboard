@@ -63,18 +63,26 @@ pub fn respond(
     origin: &str,
 ) -> MediaResponse {
     let asked = uri_path.strip_prefix('/').unwrap_or(uri_path);
-    let Some(path) = decode_name(asked).and_then(|p| granted.media(&p)) else {
-        return status(403);
+    let mut r = match decode_name(asked).and_then(|p| granted.media(&p)) {
+        None => status(403),
+        Some(path) => {
+            let mut r = serve(&path, range, head).unwrap_or_else(|e| {
+                status(if e.kind() == ErrorKind::NotFound {
+                    404
+                } else {
+                    500
+                })
+            });
+            r.headers
+                .push(("Access-Control-Allow-Origin", origin.to_string()));
+            r
+        }
     };
-    let mut r = serve(&path, range, head).unwrap_or_else(|e| {
-        status(if e.kind() == ErrorKind::NotFound {
-            404
-        } else {
-            500
-        })
-    });
+    // Sans effet sur `video`, `audio` et `img` : ne vaut que pour un document chargé depuis ce schéma.
     r.headers
-        .push(("Access-Control-Allow-Origin", origin.to_string()));
+        .push(("Content-Security-Policy", "sandbox".to_string()));
+    r.headers
+        .push(("X-Content-Type-Options", "nosniff".to_string()));
     r
 }
 
@@ -198,6 +206,35 @@ mod tests {
         assert_eq!(header(&head, "Content-Length"), Some("10"));
         fs::remove_file(&f).unwrap();
         assert_eq!(get(&g, p, None, false).status, 404);
+    }
+
+    /// Toute réponse, refus compris : un document chargé depuis ce schéma n'exécute rien et garde son type annoncé.
+    #[test]
+    fn every_response_is_sandboxed_and_never_sniffed() {
+        let (g, f) = setup("entetes", b"0123456789");
+        let p = f.to_str().unwrap();
+        for (status, r) in [
+            (403, get(&g, "/etc/passwd", None, false)),
+            (200, get(&g, p, None, false)),
+            (206, get(&g, p, Some("bytes=0-1"), false)),
+            (416, get(&g, p, Some("bytes=10-"), false)),
+            (404, {
+                fs::remove_file(&f).unwrap();
+                get(&g, p, None, false)
+            }),
+        ] {
+            assert_eq!(r.status, status);
+            assert_eq!(
+                header(&r, "Content-Security-Policy"),
+                Some("sandbox"),
+                "{status}"
+            );
+            assert_eq!(
+                header(&r, "X-Content-Type-Options"),
+                Some("nosniff"),
+                "{status}"
+            );
+        }
     }
 
     #[test]
