@@ -2,8 +2,8 @@
 //! à chaque niveau sans compteur, comme les parcours du cœur (`document::collect_out`, `AsPrelim`) : un fichier de quelques
 //! kilo-octets débordait la pile, donc arrêtait le module Wasm et tous ses onglets.
 //!
-//! Limite connue : des types partagés emboîtés sur des milliers de niveaux et marqués supprimés débordent dans yrs même
-//! (`TransactionMut::delete`), pendant l'application, avant `check_types`. Aucun document de RoomBoard n'en porte.
+//! Des types partagés emboîtés sur des milliers de niveaux et marqués supprimés débordaient dans yrs même, pendant
+//! l'application, avant `check_types` : corrigé dans la copie embarquée (`vendor/yrs/ROOMBOARD.md`).
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -236,5 +236,53 @@ impl Decoder for Bounded<'_> {
     fn read_to_end(&mut self) -> Result<&[u8], Error> {
         let rest = self.cursor.buf.len() - self.cursor.next;
         self.read_exact(rest)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// État v1 fabriqué : `levels` listes emboîtées l'une dans l'autre, la première marquée supprimée.
+    fn nested_and_deleted(levels: u32) -> Vec<u8> {
+        fn var(out: &mut Vec<u8>, mut n: u32) {
+            while n >= 0x80 {
+                out.push(n as u8 | 0x80);
+                n >>= 7;
+            }
+            out.push(n as u8);
+        }
+        let mut b = vec![1];
+        var(&mut b, levels);
+        b.extend([1, 0]); // client 1, à partir de 0
+        for clock in 0..levels {
+            b.push(7); // type partagé, sans voisin
+            if clock == 0 {
+                b.extend([1, 1, b'a']); // parent : la racine « a »
+            } else {
+                b.extend([0, 1]); // parent : la liste précédente
+                var(&mut b, clock - 1);
+            }
+            b.push(0); // liste
+        }
+        b.extend([1, 1, 1, 0, 1]); // supprimé : client 1, un intervalle, de 0, long de 1
+        b
+    }
+
+    /// yrs supprimait puis ramassait les types emboîtés par récursion : un fichier de quelques centaines de kilo-octets
+    /// débordait la pile, donc arrêtait le module Wasm (OS10 ; corrigé dans `vendor/yrs`, OS12).
+    #[test]
+    fn deeply_nested_deleted_types_do_not_overflow_the_stack() {
+        for levels in [1, 3, 200_000] {
+            let doc = Doc::new();
+            apply(&doc, &nested_and_deleted(levels)).expect("lu");
+            let txn = doc.transact();
+            let list = txn.get_array("a").expect("racine");
+            assert_eq!(list.len(&txn), 0);
+            // Tout est supprimé, et relu tel quel.
+            let again = Doc::new();
+            apply(&again, &encode_v1(&txn)).expect("relu");
+            assert_eq!(again.transact().state_vector(), txn.state_vector());
+        }
     }
 }
