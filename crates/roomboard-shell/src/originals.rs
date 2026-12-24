@@ -15,6 +15,8 @@ use crate::office::{
 
 /// Longueur maximale d'un nom de copie, en caractères (O20).
 pub const NAME_MAX_CHARS: usize = 120;
+/// Longueur maximale d'un nom de fichier sous Linux et macOS, en octets (R8-8).
+const NAME_MAX_BYTES: usize = 255;
 /// Noms réservés de Windows (sans tenir compte de la casse ni de l'extension).
 const RESERVED: &[&str] = &[
     "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
@@ -37,13 +39,16 @@ pub fn safe_name(name: &str) -> Option<String> {
         .trim_start_matches(['-', '.', ' '])
         .trim_end_matches(['.', ' '])
         .to_string();
-    if s.chars().count() > NAME_MAX_CHARS {
+    if s.chars().count() > NAME_MAX_CHARS || s.len() > NAME_MAX_BYTES {
         let (stem, ext) = match s.rfind('.') {
             Some(i) => (&s[..i], &s[i..]),
             None => (s.as_str(), ""),
         };
         let keep = NAME_MAX_CHARS.saturating_sub(ext.chars().count());
-        let cut: String = stem.chars().take(keep).collect();
+        let mut cut: String = stem.chars().take(keep).collect();
+        while !cut.is_empty() && cut.len() + ext.len() > NAME_MAX_BYTES {
+            cut.pop();
+        }
         s = format!("{}{ext}", cut.trim_end_matches(['.', ' ']));
     }
     if s.is_empty() {
@@ -267,6 +272,14 @@ mod tests {
         let s = safe_name(&long).expect("tronqué");
         assert_eq!(s.chars().count(), NAME_MAX_CHARS);
         assert!(s.ends_with(".docx"));
+    }
+
+    /// R8-8 : 120 caractères de 3 octets dépassent les 255 octets d'un nom de fichier sous Linux et macOS.
+    #[test]
+    fn safe_name_fits_255_bytes() {
+        let s = safe_name(&format!("{}.docx", "中".repeat(200))).expect("tronqué");
+        assert!(s.len() <= 255, "{} octets", s.len());
+        assert!(s.ends_with("中.docx"));
     }
 
     /// O20 : l'en-tête `x-roomboard-name` est encodé en pourcentage par la page (`encodeURIComponent`).
