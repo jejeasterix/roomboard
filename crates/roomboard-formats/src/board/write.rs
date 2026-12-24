@@ -457,19 +457,21 @@ impl Out {
     }
 }
 
-/// Objets d'un arbre, groupes compris.
+/// Objets d'un arbre : les feuilles seules, comme le lecteur et la page (R5-6).
 fn count(items: &[Item]) -> usize {
     items
         .iter()
-        .map(|i| 1 + if let Item::Group(g) = i { count(g) } else { 0 })
+        .map(|i| if let Item::Group(g) = i { count(g) } else { 1 })
         .sum()
 }
 
-/// `parse` n'applique pas les bornes du fichier au flux de la page : refus propre ici (`TooBig`).
+/// `parse` n'applique pas les bornes du fichier au flux de la page : refus propre ici (`TooManyPages`, `TooBig`).
 fn parse_bounded(list: &BoardList) -> Result<Vec<Page>, BoardError> {
     let pages = parse(list)?;
-    if pages.len() > MAX_PAGES || pages.iter().map(|p| count(&p.items)).sum::<usize>() > MAX_OBJECTS
-    {
+    if pages.len() > MAX_PAGES {
+        return Err(BoardError::TooManyPages);
+    }
+    if pages.iter().map(|p| count(&p.items)).sum::<usize>() > MAX_OBJECTS {
         return Err(BoardError::TooBig);
     }
     Ok(pages)
@@ -846,8 +848,13 @@ mod tests {
             .map(|_| Page::default())
             .collect();
         let list = encode(&pages);
-        assert!(matches!(write_iwb(&list), Err(BoardError::TooBig)));
-        assert!(matches!(write_ubz_pages(&list), Err(BoardError::TooBig)));
+        // R5-6 : le message dit que ce sont les pages.
+        for r in [write_iwb(&list).err(), write_ubz_pages(&list).err()] {
+            assert_eq!(
+                r.map(|e| e.to_string()).as_deref(),
+                Some("fichier de tableau trop gros (plus de 500 pages)")
+            );
+        }
         let ok = encode(&pages[..crate::board::MAX_PAGES]);
         assert!(write_ubz_pages(&ok).is_ok());
     }
@@ -870,8 +877,10 @@ mod tests {
         let list = one_page((0..=n).map(|_| dot()).collect());
         assert!(matches!(write_iwb(&list), Err(BoardError::TooBig)));
         assert!(matches!(write_ubz_pages(&list), Err(BoardError::TooBig)));
-        // les objets d'un groupe comptent aussi (le groupe lui-même en est un).
-        let nested = one_page(vec![Item::Group((0..n).map(|_| dot()).collect())]);
+        // R5-6 : les objets d'un groupe comptent, pas le groupe (feuilles seules, comme à la lecture).
+        let full = one_page(vec![Item::Group((0..n).map(|_| dot()).collect())]);
+        assert!(write_iwb(&full).is_ok());
+        let nested = one_page(vec![Item::Group((0..=n).map(|_| dot()).collect())]);
         assert!(matches!(write_iwb(&nested), Err(BoardError::TooBig)));
     }
 
