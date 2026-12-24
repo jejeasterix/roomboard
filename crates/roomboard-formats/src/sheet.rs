@@ -85,13 +85,21 @@ fn guard_within(bytes: &[u8], part_max: u64, total_max: u64) -> Result<(), Sheet
     Ok(())
 }
 
-/// Nombre en texte (F24) : 15 chiffres significatifs au plus, zéros de fin retirés, virgule décimale, sans séparateur.
+/// Nombre en texte (F24) : 15 chiffres significatifs au plus, zéros de fin retirés, virgule décimale, sans séparateur ;
+/// sous 1e-9 en valeur absolue, notation scientifique (R6-7).
 pub fn number_text(v: f64) -> String {
     if v == 0.0 {
         return "0".to_string();
     }
     if !v.is_finite() {
         return v.to_string();
+    }
+    // R6-7 : un résidu de calcul (5,55E-17) s'écrirait sur plus de 30 caractères.
+    if v.abs() < 1e-9 {
+        let sci = format!("{v:.5e}");
+        let (mantissa, e) = sci.split_once('e').unwrap_or((sci.as_str(), "0"));
+        let mantissa = mantissa.trim_end_matches('0').trim_end_matches('.');
+        return format!("{}E{e}", mantissa.replace('.', ","));
     }
     let exp = v.abs().log10().floor() as i32;
     if exp >= 15 {
@@ -1393,6 +1401,11 @@ mod tests {
             (1.234_567_890_123_456_8e15, "1234567890123460"),
             (0.0, "0"),
             (123_456_789.123_456, "123456789,123456"),
+            // R6-7 : sous 1e-9, notation scientifique à 6 chiffres au plus.
+            (0.1 + 0.2 - 0.3, "5,55112E-17"),
+            (-1.6e-19, "-1,6E-19"),
+            (1e-10, "1E-10"),
+            (1e-9, "0,000000001"),
         ] {
             assert_eq!(number_text(v), want, "{v}");
         }
