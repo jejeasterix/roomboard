@@ -441,6 +441,28 @@ describe("espace de travail : ouvrir et nouveau (CL5b-3, Q1)", () => {
     }
   });
 
+  it("OS14 : un second double-clic sur un fichier déjà ouvert active son onglet, sans second onglet à la même cible", async () => {
+    const path = "/cours/a.roomboard";
+    const dropped = () => ({ name: "a.roomboard", size: 1, mime: "", path, openedBySystem: true, head: async () => new Uint8Array([9]), blob: async () => new Blob([new Uint8Array([9])]) });
+    for (const together of [false, true]) {
+      codec.read.mockResolvedValue({ ...partsOf(realCore.blank()), assets: [], warnings: [] });
+      const ws = await setupWorkspace({ kind: "tauri" });
+      if (together) await Promise.all([ws.importFiles([dropped()]), ws.importFiles([dropped()])]);
+      else await ws.importFiles([dropped()]);
+      const first = ws.active();
+      drawOn(first);
+      if (!together) {
+        await ws.newBlank();
+        await ws.importFiles([dropped()]);
+      }
+      expect(ws.tabs.list().filter((t) => t.session.files.target()?.kind === "tauri")).toHaveLength(1);
+      expect(ws.tabs.list()).toHaveLength(together ? 2 : 3);
+      expect(ws.active()).toBe(first);
+      expect(strokes(ws.active())).toBe(1);
+    }
+    codec.read.mockReset();
+  });
+
   it("Ctrl+N : un onglet vierge, l'onglet modifié reste tel quel", async () => {
     const ws = await setupWorkspace();
     const first = ws.active();

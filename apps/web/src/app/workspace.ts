@@ -755,7 +755,31 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
   let exporting = false;
   const quitWait = createWriteWait(ask);
   let diverter: ((files: readonly DroppedFile[]) => Promise<void>) | null = null;
+  /** OS14 : ouvertures en cours par chemin cible ; deux double-clics rapprochés ne font pas deux onglets. */
+  const opening = new Map<string, Promise<boolean>>();
   const openFile = async (file: Parameters<Workspace["openDocument"]>[0], opts: TabOptions = {}): Promise<boolean> => {
+    const path = file.target?.kind === "tauri" ? file.target.path : null;
+    if (path === null) return openTab(file, opts);
+    // OS14 : un seul onglet par cible d'écriture, sinon le Ctrl+S du second écraserait le travail enregistré du premier.
+    // Sans `await` quand rien n'est en cours : sinon deux appels simultanés passeraient tous deux le contrôle.
+    for (let busy = opening.get(path); busy !== undefined; busy = opening.get(path)) await busy.catch(() => false);
+    const same = tabs.list().find((t) => {
+      const target = t.session.files.target();
+      return target?.kind === "tauri" && target.path === path;
+    });
+    if (same !== undefined) {
+      tabs.activate(same.id);
+      return true;
+    }
+    const done = openTab(file, opts);
+    opening.set(path, done);
+    try {
+      return await done;
+    } finally {
+      opening.delete(path);
+    }
+  };
+  const openTab = async (file: Parameters<Workspace["openDocument"]>[0], opts: TabOptions): Promise<boolean> => {
     const name = baseName(file.name); // jamais un chemin affiché (`\\?\C:\…` compris)
     if (tabs.full()) {
       await say(TOO_MANY_TABS);
