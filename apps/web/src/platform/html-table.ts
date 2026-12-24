@@ -75,10 +75,12 @@ export function cellText(cell: Element): string {
   const walk = (n: Node): void => {
     if (out.length > CELL_READ_MAX) return;
     if (n.nodeType === TEXT_NODE) {
-      (n.nodeValue ?? "").split(/[ \t\n\r\f]+/).forEach((p, i) => {
+      const parts = (n.nodeValue ?? "").split(/[ \t\n\r\f]+/);
+      // La borne est tenue entre deux mots : un seul nœud de texte peut porter des millions de caractères.
+      for (let i = 0; i < parts.length && out.length <= CELL_READ_MAX; i++) {
         if (i > 0) space();
-        out += p.replace(/ /g, " ");
-      });
+        out += parts[i]!.replace(/\u00a0/g, " ");
+      }
       return;
     }
     if (n.nodeType !== ELEMENT_NODE) return;

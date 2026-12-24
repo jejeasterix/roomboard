@@ -127,6 +127,11 @@ describe("grosse cellule (P1-6)", () => {
     expect(cellText(cell(`a${"\u00a0".repeat(200_000)}b`))).toBe(`a${" ".repeat(200_000)}b`);
   });
 
+  it("un seul nœud de très nombreux mots : lu jusqu'à la borne seulement", () => {
+    const cell = { childNodes: [{ nodeType: 3, nodeValue: "a ".repeat(200_000) }] } as unknown as Element;
+    expect(cellText(cell).length).toBeLessThan(20_000);
+  });
+
   it("la lecture s'arrête une fois la borne de la cellule dépassée", () => {
     let read = 0;
     const text = (s: string) => ({ nodeType: 3, get nodeValue() { read++; return s; } });
