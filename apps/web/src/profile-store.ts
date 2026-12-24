@@ -12,6 +12,8 @@ export const PROFILES_KEY = "roomboard.profils";
 export const ACTIVE_KEY = "roomboard.profil-actif";
 /** Copie du texte brut d'une liste de profils illisible, faite avant de l'écraser. */
 export const BACKUP_KEY = "roomboard.profils-secours";
+/** Place de la n-ième copie (depuis 0) : une liste illisible de plus n'écrase pas les copies déjà faites. */
+const backupKey = (n: number): string => (n === 0 ? BACKUP_KEY : `${BACKUP_KEY}-${n + 1}`);
 
 export interface ProfileStore {
   list(): readonly Profile[];
@@ -130,7 +132,11 @@ export function createProfileStore(kv: KeyValue | null, builtins: readonly Profi
     const text = JSON.stringify([...json, ...kept.filter((e) => !valueTooDeep(e))]);
     if (kv !== null) {
       // La copie d'abord : si elle échoue, la liste d'origine n'est pas écrasée.
-      if (unreadableList !== null) kv.setItem(BACKUP_KEY, unreadableList);
+      if (unreadableList !== null) {
+        let n = 0;
+        while (![null, unreadableList].includes(kv.getItem(backupKey(n)))) n++;
+        kv.setItem(backupKey(n), unreadableList);
+      }
       unreadableList = null;
       kv.setItem(PROFILES_KEY, text);
     }
@@ -179,7 +185,8 @@ export function createProfileStore(kv: KeyValue | null, builtins: readonly Profi
       listUnreadable = false;
       const profilesErased = erase(PROFILES_KEY);
       const activeErased = erase(ACTIVE_KEY);
-      const backupErased = erase(BACKUP_KEY);
+      let backupErased = true;
+      for (let n = 0; n === 0 || read(backupKey(n)) !== null; n++) backupErased = erase(backupKey(n)) && backupErased;
       return profilesErased && activeErased && backupErased;
     },
     activeId() {
