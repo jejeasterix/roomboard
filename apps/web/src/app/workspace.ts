@@ -46,7 +46,7 @@ import { createImporter, WEB_MAX_BYTES, type ImportReport } from "../platform/im
 import { NOT_OFFICE_PAGE_MESSAGE, originalChangedMessage, type OfficeOpenFile, type OriginalChange } from "../platform/office-import";
 import type { LinkedMedia } from "../platform/media-import";
 import type { Model3dDeps } from "../platform/model3d-handlers";
-import { isAbsoluteLink, linkRoot, relativeLink, resolveLink } from "../platform/media-link";
+import { isAbsoluteLink, linkRoot, pathKey, relativeLink, resolveLink } from "../platform/media-link";
 import { insertTableGrid } from "../platform/table-insert";
 import type { TypedFiles } from "../platform/typed-files";
 import type { BoardSession } from "./board-session";
@@ -184,7 +184,7 @@ export interface WorkspaceDeps {
   readonly ubzFiles?: TypedFiles;
   /** C16 (O4, O35) : conversion d'un fichier Office de la coque en PDF (lu par morceaux, dossier libéré) ; absent (web) :
    *  « exportez en PDF depuis Office ». Transmis à l'importeur. */
-  convertOffice?(path: string): Promise<Blob>;
+  convertOffice?(path: string, word?: boolean): Promise<Blob>;
   /** C16 (O24) : la coque a un convertisseur ; faux : « installez… » sans lire le fichier, `.xlsx` en valeurs. Absent : vrai. Transmis à l'importeur. */
   readonly officeConverter?: boolean;
   /** C16 (O20) : envoie l'original à la coque, qui l'ouvre avec l'application du système. */
@@ -713,6 +713,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
     ...(convertOffice && deps.pdf
       ? {
           convertOffice,
+          confirm: ask,
           ...(deps.officeConverter === undefined ? {} : { officeConverter: deps.officeConverter }),
           openOffice: (f: OfficeOpenFile) => ws.openPdf({ name: f.name, blob: f.pdf, original: f.original }),
         }
@@ -755,12 +756,14 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
   let exporting = false;
   const quitWait = createWriteWait(ask);
   let diverter: ((files: readonly DroppedFile[]) => Promise<void>) | null = null;
+  /** OS14 : ouvertures en cours par chemin ; le contrôle « déjà ouvert » d'un double-clic attend l'onglet du précédent. */
+  const opening = new Map<string, Promise<boolean>>();
   /** OR90 (W1-6) : onglet déjà ouvert sur le même fichier (chemin de la coque, ou poignée du navigateur) : deux onglets
    *  sur une cible s'écrasent à l'enregistrement, ce qu'un avis dit. */
   const tabOfTarget = async (target: SaveTarget | null): Promise<string | null> => {
     for (const t of tabs.list()) {
       const other = t.session.files.target();
-      if (target?.kind === "tauri" && other?.kind === "tauri" && other.path === target.path) return t.id;
+      if (target?.kind === "tauri" && other?.kind === "tauri" && pathKey(other.path) === pathKey(target.path)) return t.id;
       if (target?.kind === "fsa" && other?.kind === "fsa") {
         const h = target.handle as { isSameEntry?(o: unknown): Promise<boolean> };
         if (other.handle === target.handle || (await h.isSameEntry?.(other.handle)) === true) return t.id;
@@ -769,6 +772,19 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
     return null;
   };
   const openFile = async (file: Parameters<Workspace["openDocument"]>[0], opts: TabOptions = {}): Promise<boolean> => {
+    const path = file.target?.kind === "tauri" ? pathKey(file.target.path) : null;
+    if (path === null) return openTab(file, opts);
+    // Sans `await` quand rien n'est en cours : sinon deux appels simultanés passeraient tous deux le contrôle.
+    for (let busy = opening.get(path); busy !== undefined; busy = opening.get(path)) await busy.catch(() => false);
+    const done = openTab(file, opts);
+    opening.set(path, done);
+    try {
+      return await done;
+    } finally {
+      opening.delete(path);
+    }
+  };
+  const openTab = async (file: Parameters<Workspace["openDocument"]>[0], opts: TabOptions): Promise<boolean> => {
     const name = baseName(file.name); // jamais un chemin affiché (`\\?\C:\…` compris)
     if (tabs.full()) {
       await say(TOO_MANY_TABS);
@@ -779,12 +795,15 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
     const read = await io.read(name, file.bytes, "document", docPath);
     const lost = takeLost(docPath, read?.doc);
     if (read === null) return false;
-    const already = await tabOfTarget(file.target); // cherché avant l'ajout : le nouvel onglet porte la même cible
-    const added = (await addTab(read.doc, { name, target: file.target }, read.assets, lost, opts)) !== null;
+    const already = await tabOfTarget(file.target); // cherché avant l'ajout : le nouvel onglet porterait la même cible
+    // OS14 : lu en partie (double-clic, lancement ou Ctrl+O), ou cible déjà tenue par un onglet : jamais réécrit sans le
+    // demander.
+    const kept = read.unread || read.partial === true || already !== null ? null : file.target;
+    const added = (await addTab(read.doc, { name, target: kept }, read.assets, lost, opts)) !== null;
     // OJ7 : les fenêtres du temps du fichier se rouvrent (arrêtées) ; un fichier sans elles s'ouvre comme avant.
     const saved = added && windows !== null ? fenetresOf(file.bytes) : null;
     if (saved !== null) windows?.restore(saved);
-    if (added && already !== null) await say(`${name} est déjà ouvert dans un autre onglet : le dernier enregistré écrase l'autre.`);
+    if (added && already !== null) await say(`${name} est déjà ouvert dans un autre onglet : cette copie demandera où l'enregistrer.`);
     return added;
   };
   const ws: Workspace = {

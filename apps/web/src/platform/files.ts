@@ -51,6 +51,8 @@ export interface Point { readonly x: number; readonly y: number }
 
 /** Fichier entrant (U23) : `path` dans la coque seulement ; `head(n)` avant la détection, `blob()` seulement pour un fichier reconnu (OD56). */
 export interface DroppedFile {
+  /** OS14 : coque, fichier ouvert par le système (double-clic, lancement) : « Enregistrer » peut le réécrire. */
+  readonly openedBySystem?: boolean;
   readonly name: string;
   readonly size: number;
   readonly mime: string;

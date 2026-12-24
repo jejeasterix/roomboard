@@ -38,6 +38,14 @@ describe("nodeBoardPorts (D20, D29)", () => {
     await expect(ports.read(xml, "iwb")).rejects.toThrow("fichier endommagé : xml");
     expect(panics).toBe(0);
   });
+  it("PR 236 : écriture refusée pour plus de 500 pages : message rendu, pas une panique", async () => {
+    let panics = 0;
+    const message = "fichier de tableau trop gros (plus de 500 pages)";
+    const mod = { ...formatsWith(reader), write_board_xml: () => { throw new Error(message); } };
+    const ports = nodeBoardPorts(async () => mod, () => void panics++);
+    await expect(ports.write({ ops: new Float32Array(), texts: [] }, "ubz")).rejects.toThrow(message);
+    expect(panics).toBe(0);
+  });
   it("ZIP en mode board par zipJobReply", async () => {
     const z = zipStored([{ path: "content.xml", bytes: new TextEncoder().encode("<iwb/>") }, { path: "film.mpg", bytes: new Uint8Array([1]) }]);
     const entries = await nodeBoardPorts(async () => formatsWith(reader), () => undefined).unzip(new Blob([z as BlobPart]));

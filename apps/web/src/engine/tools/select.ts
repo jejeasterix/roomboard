@@ -106,9 +106,9 @@ interface Drag {
   readonly pivot?: readonly [number, number];
   readonly angle0?: number;
   readonly members?: readonly ArrangeMember[];
-  /** OH47 (#24, #26) : rotation autour du centre posé (`pivot`) : aperçu `planRotateAbout`, écrit `rotateAbout` ; `members`
-   *  sans les éléments logés dans la case d'un tableau choisi, `guests` : [élément, tableau] (lus au `begin`, D28). */
+  /** OH47 (#24, #26) : rotation autour du centre posé (`pivot`) : aperçu `planRotateAbout`, écrit `rotateAbout`. */
   readonly about?: boolean;
+  /** `members` sans les éléments logés dans la case d'un tableau choisi, `guests` : [élément, tableau] (lus au `begin`, D28). */
   readonly guests?: ReadonlyArray<readonly [string, string]>;
   /** OG73 (L2) : minuteur de l'appui long qui arme la copie (doigt, stylet) ; `armed` : copie armée. */
   hold?: ReturnType<typeof setTimeout> | null;
@@ -502,12 +502,10 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
       const about = d.about === true;
       const plan = about ? planRotateAbout(units, angle, d.pivot[0], d.pivot[1]) : planRotate(units, angle);
       const of = new Map(plan);
-      const guests: GhostView[] = about
-        ? (d.guests ?? []).flatMap(([id, table]) => {
-            const matrix = of.get(table);
-            return matrix === undefined ? [] : [{ id, matrix }];
-          })
-        : [];
+      const guests: GhostView[] = (d.guests ?? []).flatMap(([id, table]) => {
+        const matrix = of.get(table);
+        return matrix === undefined ? [] : [{ id, matrix }];
+      });
       const ghosts: GhostView[] = [...plan.map(([id, matrix]) => ({ id, matrix })), ...guests];
       const full = about ? (plan.length > 0 ? rotationMatrix(d.pivot[0], d.pivot[1], angle) : null) : rotationOf(units, angle);
       const turning = ghosts.length > 0;
@@ -600,12 +598,14 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
         // C1 : centre posé : les membres de `rotateAbout` (`mirrorMembers`, un remplissage y tourne) ; sinon ceux du `Rotate`
         // du cœur (`rotateMembers`, boîtes d'accroche). L'aperçu fait le calcul de l'écrit.
         const members = c !== null ? mirrorMembers(ctx.doc, selection) : rotateMembers();
-        const split = c === null ? null : splitCellGuests(members, (id) => ctx.doc.element(id)?.cell?.[0] ?? null);
+        // Les deux voies : le cœur sort l'objet logé des membres et lui donne le mouvement de son tableau.
+        const split = splitCellGuests(members, (id) => ctx.doc.element(id)?.cell?.[0] ?? null);
         startDrag(pointerId, "rotate", x, y, {
-          pivot: c !== null ? [c.x, c.y] : (pivotOf(members) ?? [(frame.x0 + frame.x1) / 2, (frame.y0 + frame.y1) / 2]),
+          pivot: c !== null ? [c.x, c.y] : (pivotOf(split.members) ?? [(frame.x0 + frame.x1) / 2, (frame.y0 + frame.y1) / 2]),
           angle0: v === null ? 0 : matrixAngle(v.transform),
-          members: split?.members ?? members,
-          ...(split !== null ? { about: true, guests: split.guests } : {}),
+          members: split.members,
+          guests: split.guests,
+          ...(c !== null ? { about: true } : {}),
           touch: (ctx.pointerType?.() ?? pointerTypeOf(s)) === "touch",
         });
         return;

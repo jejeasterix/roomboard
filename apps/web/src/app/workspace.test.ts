@@ -426,6 +426,65 @@ describe("espace de travail : ouvrir et nouveau (CL5b-3, Q1)", () => {
     expect(host.save.mock.calls.map((c) => c[1])).toEqual([{ kind: "tauri", name: "a.roomboard", path: "/cours/a.roomboard" }]);
   });
 
+  it("OS14 : ouvert par le système, Ctrl+S écrit à son chemin ; un fichier lu en partie demande où enregistrer", async () => {
+    const path = "/cours/a.roomboard";
+    for (const warnings of [[], ["fichier ignoré : assets/x.png (nom de fichier invalide)"]]) {
+      codec.read.mockResolvedValueOnce({ ...partsOf(realCore.blank()), assets: [], warnings });
+      const ws = await setupWorkspace({ kind: "tauri" });
+      await ws.importFiles([{ name: "a.roomboard", size: 1, mime: "", path, openedBySystem: true, head: async () => new Uint8Array([9]), blob: async () => new Blob([new Uint8Array([9])]) }]);
+      const tab = ws.active();
+      expect(tab.files.name()).toBe("a.roomboard");
+      drawOn(tab);
+      expect(await tab.files.run("save")).toBe(true);
+      expect(host.save.mock.calls.map((c) => c[1])).toEqual([warnings.length === 0 ? { kind: "tauri", name: "a.roomboard", path } : { kind: "ask", name: "a.roomboard" }]);
+    }
+  });
+
+  it("OS14 : un second double-clic sur un fichier déjà ouvert : second onglet sans cible, Ctrl+S demande où", async () => {
+    const path = "/cours/a.roomboard";
+    const dropped = () => ({ name: "a.roomboard", size: 1, mime: "", path, openedBySystem: true, head: async () => new Uint8Array([9]), blob: async () => new Blob([new Uint8Array([9])]) });
+    for (const together of [false, true]) {
+      codec.read.mockResolvedValue({ ...partsOf(realCore.blank()), assets: [], warnings: [] });
+      const ws = await setupWorkspace({ kind: "tauri" });
+      if (together) await Promise.all([ws.importFiles([dropped()]), ws.importFiles([dropped()])]);
+      else {
+        await ws.importFiles([dropped()]);
+        await ws.importFiles([dropped()]);
+      }
+      expect(ws.tabs.list()).toHaveLength(3);
+      expect(ws.tabs.list().flatMap((t) => t.session.files.target() ?? [])).toEqual([{ kind: "tauri", name: "a.roomboard", path }]);
+      const second = ws.active();
+      drawOn(second);
+      host.save.mockClear();
+      expect(await second.files.run("save")).toBe(true);
+      expect(host.save.mock.calls.map((c) => c[1])).toEqual([{ kind: "ask", name: "a.roomboard" }]);
+    }
+    codec.read.mockReset();
+  });
+
+  it("OS14 : Windows, Ctrl+O puis double-clic (chemin en \\\\?\\) : la copie n'a pas de cible", async () => {
+    codec.read.mockResolvedValue({ ...partsOf(realCore.blank()), assets: [], warnings: [] });
+    const ws = await setupWorkspace({ kind: "tauri" });
+    opening = { name: "a.roomboard", bytes: new Uint8Array([9]), target: { kind: "tauri", name: "a.roomboard", path: "C:\\Cours\\a.roomboard" } };
+    expect(await ws.active().files.run("open")).toBe(true);
+    const path = "\\\\?\\C:\\cours\\a.roomboard";
+    await ws.importFiles([{ name: "a.roomboard", size: 1, mime: "", path, openedBySystem: true, head: async () => new Uint8Array([9]), blob: async () => new Blob([new Uint8Array([9])]) }]);
+    expect(ws.tabs.list().flatMap((t) => t.session.files.target() ?? [])).toHaveLength(1);
+    codec.read.mockReset();
+  });
+
+  it("OS14 : ouvert par Ctrl+O et lu en partie, Ctrl+S demande où enregistrer", async () => {
+    codec.read.mockResolvedValueOnce({ ...partsOf(realCore.blank()), assets: [], warnings: ["fichier ignoré : assets/x.png (nom de fichier invalide)"] });
+    const ws = await setupWorkspace({ kind: "tauri" });
+    opening = { name: "a.roomboard", bytes: new Uint8Array([9]), target: { kind: "tauri", name: "a.roomboard", path: "/cours/a.roomboard" } };
+    expect(await ws.active().files.run("open")).toBe(true);
+    const tab = ws.active();
+    expect(tab.files.name()).toBe("a.roomboard");
+    drawOn(tab);
+    expect(await tab.files.run("save")).toBe(true);
+    expect(host.save.mock.calls.map((c) => c[1])).toEqual([{ kind: "ask", name: "a.roomboard" }]);
+  });
+
   it("Ctrl+N : un onglet vierge, l'onglet modifié reste tel quel", async () => {
     const ws = await setupWorkspace();
     const first = ws.active();
@@ -3489,7 +3548,7 @@ describe("ne rien perdre à l'enregistrement et à la fermeture (OS4)", () => {
 describe("OR90 (W1-6, W1-8, W1-10) : même fichier, onglet fermé pendant une attente, images non lues", () => {
   const tauri = (path: string) => ({ name: path, bytes: validBytes(), target: { kind: "tauri", name: path, path } as SaveTarget });
 
-  const twice = (name: string): string => `${name} est déjà ouvert dans un autre onglet : le dernier enregistré écrase l'autre.`;
+  const twice = (name: string): string => `${name} est déjà ouvert dans un autre onglet : cette copie demandera où l'enregistrer.`;
 
   it("W1-6 : le même fichier ouvert deux fois : nouvel onglet avec la version du disque, et un avis", async () => {
     const ws = await setupWorkspace();
