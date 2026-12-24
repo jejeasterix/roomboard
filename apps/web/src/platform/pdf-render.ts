@@ -24,6 +24,8 @@ export interface PdfjsViewport {
 export interface PdfjsRenderTask {
   readonly promise: Promise<void>;
   cancel(): void;
+  /** Appelée entre deux morceaux du rendu (15 ms) ; le rendu attend que la suite reçue soit lancée. */
+  onContinue?: ((go: () => void) => void) | null;
 }
 export interface PdfjsPage {
   getViewport(p: { scale: number; offsetX?: number; offsetY?: number }): PdfjsViewport;
@@ -95,7 +97,7 @@ function fileOf(doc: PdfjsDocument, dom: PdfDom): PdfFile {
       const v = (await page(i)).getViewport({ scale: 1 });
       return { w: v.width, h: v.height };
     },
-    async renderTile(i, scale, tile: TileRect, signal, filter?: PdfOpsFilter) {
+    async renderTile(i, scale, tile: TileRect, signal, filter?: PdfOpsFilter, pause?: (go: () => void) => void) {
       if (destroyed) throw new Error(PDF_CLOSED_MESSAGE);
       signal.throwIfAborted();
       const p = await page(i);
@@ -107,6 +109,7 @@ function fileOf(doc: PdfjsDocument, dom: PdfDom): PdfFile {
         // 24325) où le fond transparent devient noir : la zone passe son propre contexte 2d, à alpha.
         const ctx = filter ? c.canvas.getContext("2d") : null;
         const task = filter && ctx !== null ? p.render({ canvasContext: ctx, viewport, operationsFilter: filter, background: "rgba(0,0,0,0)" }) : p.render({ canvas: c.canvas, viewport });
+        if (pause !== undefined) task.onContinue = pause;
         const abort = (): void => task.cancel();
         signal.addEventListener("abort", abort, { once: true });
         try {

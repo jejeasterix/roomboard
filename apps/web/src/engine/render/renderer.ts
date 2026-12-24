@@ -100,6 +100,9 @@ export interface Renderer {
   /** OJ81 : la prochaine scène est peinte en entier (arrivée hors du document : bitmap, tuile, image de média). Facultative :
    *  un rendu qui repeint toujours la scène entière n'en a pas besoin. */
   repaint?(): void;
+  /** OS11 (E1-2) : éléments liés de la dernière scène, dans l'ordre de la pile (leurs badges sont à l'écran) ; null avant la
+   *  première. Facultative : sans elle, le moteur parcourt la page. */
+  linkedShown?(): { readonly page: string; readonly ids: readonly string[] } | null;
   /** OG23 (pipette de scène) : couleur `#rrggbb` (minuscules) affichée au point (x, y) en px CSS de la scène ; null si
    *  transparent ou hors du tampon. Facultative : `WebGL2LiveRenderer` relaie celle de la scène Canvas 2D ; un rendu sans lecture de pixel n'en a pas. */
   colorAt?(x: number, y: number): string | null;

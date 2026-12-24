@@ -421,3 +421,28 @@ describe("couche des instruments (OH45, DA-1)", () => {
     expect(document.querySelector(".rb-instrument-preview")).toBeNull();
   });
 });
+
+it("OS11 (U3-1, U3-2) : sans instrument, ni la pose du stylet ni un état émis ne recalculent l'état ou la mise en page", () => {
+  const cbs: ((s: { page: string }) => void)[] = [];
+  const state = vi.fn(() => ({ page: "p1" }));
+  let source: StrokeGuideSource | null = null;
+  const engine = {
+    camera: () => ({ zoom: 1, tx: 0, ty: 0 }), onCamera: () => () => undefined, state, onState: (cb: (s: { page: string }) => void) => (cbs.push(cb), () => undefined),
+    wheel: vi.fn(), setStrokeGuide: (fn: StrokeGuideSource | null) => void (source = fn), commitTrace: vi.fn(), traceStyle: () => ({ color: "#000000", width: 4 }), traceBlocked: () => false,
+  } as unknown as InstrumentEngine;
+  const mount = document.createElement("main");
+  const stage = document.createElement("div");
+  document.body.append(mount, stage);
+  const store = createInstrumentStore({ engine: { pushSideStep: () => undefined }, prefs: DEFAULT_PREFS, savePrefs: () => undefined });
+  const doc = { page: () => null, snapPoint: () => null } as unknown as ToolContext["doc"];
+  render(() => <InstrumentLayer engine={() => engine} doc={() => doc} stage={() => stage} mount={mount} store={() => store} penInContact={() => false} />);
+  state.mockClear();
+  const layout = vi.spyOn(stage, "getBoundingClientRect");
+  for (const cb of cbs) cb({ page: "p2" });
+  expect(source!(1, sample(10, 10), "pen")).toBeNull();
+  expect([state.mock.calls.length, layout.mock.calls.length]).toEqual([0, 0]);
+  // La page émise est bien celle qui compte : un instrument de « p2 » se montre.
+  const r = store.pose("ruler", "p2", [200, 300], scale);
+  expect(gOf(r.id)).not.toBeNull();
+  expect(layout).toHaveBeenCalled();
+});
