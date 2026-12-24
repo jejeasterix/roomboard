@@ -6984,3 +6984,26 @@ describe("OI81-L3 pont sans perte : le cœur refuse lui-même (vrai module wasm)
     d.free();
   });
 });
+
+// Lignes brutes de la CLI : le type TS ne protège pas, le pont doit refuser au lieu de convertir.
+describe("OS14 : lignes brutes mal formées refusées par le pont", () => {
+  const sha = "ab".repeat(32);
+  const doc = (): { d: CoreDocument; page: string } => {
+    const d = realCore.blank();
+    return { d, page: first(d) };
+  };
+  const added = (d: CoreDocument, cmd: Command): string => d.apply(cmd).ids[0] ?? "";
+
+  it("set_table_fill : une plage à un seul coin est refusée (R7-5)", () => {
+    const { d, page } = doc();
+    const id = added(d, { type: "AddTable", page, x: 0, y: 0, cols: 2, rows: 2, colWidth: 100, rowHeight: 40, color: "#000000", size: 20 });
+    const t = d.element(id);
+    if (t?.kind !== "table") throw new Error("tableau attendu");
+    const row = t.table.rows[0]?.id ?? "";
+    const col = t.table.cols[0]?.id ?? "";
+    for (const to of [{ row }, { col }]) {
+      const cmd = { type: "SetTableFill", id, row, col, to, fill: "#ff0000" } as unknown as Command;
+      unchanged(d, () => expect(messageOf(() => d.apply(cmd)), JSON.stringify(Object.keys(to))).toBe(TABLE_MESSAGE));
+    }
+  });
+});
