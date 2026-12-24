@@ -140,21 +140,38 @@ fn shared_types_nested_through_texts_are_refused() {
     assert_corrupt(&file);
 }
 
-/// Un document ne porte jamais de type XML : ses parcours récursifs dans yrs ne sont pas bornés.
+/// Types partagés que RoomBoard n'écrit jamais (XML, genre indéfini) : leurs parcours dans yrs sont récursifs, sans borne.
 #[test]
-fn xml_types_are_refused() {
-    let mut ybin = state_of(vec![MapPrelim::from([(
+fn foreign_shared_types_are_refused() {
+    let ybin = state_of(vec![MapPrelim::from([(
         "content",
         In::Map(MapPrelim::default()),
     )])]);
-    // Le type partagé suit sa clé : 1 = table, 4 = fragment XML.
+    // Le type partagé suit sa clé : 1 = table, 4 = fragment XML, 6 = texte XML, 15 = indéfini.
     let key = b"\x07content\x01";
     let at = ybin
         .windows(key.len())
         .position(|w| w == key)
         .expect("clé content");
-    ybin[at + key.len() - 1] = 4;
-    assert_corrupt(&file_of(&ybin));
+    for kind in [4, 6, 15] {
+        let mut ybin = ybin.clone();
+        ybin[at + key.len() - 1] = kind;
+        assert_corrupt(&file_of(&ybin));
+    }
+}
+
+/// Une racine inconnue (version plus récente) n'empêche pas d'ouvrir le document : le cœur ne la parcourt pas.
+#[test]
+fn an_unknown_root_still_opens() {
+    let doc = Doc::with_client_id(1);
+    let meta = doc.get_or_insert_map("meta");
+    let later = doc.get_or_insert_map("plus-tard");
+    {
+        let mut t = doc.transact_mut();
+        meta.insert(&mut t, "schema", 1.0);
+        later.insert(&mut t, "x", MapPrelim::from([("y", 1.0)]));
+    }
+    assert!(format::load(&file_of(&encode(&doc))).is_ok());
 }
 
 /// 17 millions de valeurs nulles : 17 Ko compressés, 16 octets de mémoire chacune.
@@ -166,6 +183,20 @@ fn too_many_values_are_refused() {
         let mut t = doc.transact_mut();
         m.insert(&mut t, "schema", 1.0);
         m.insert(&mut t, "x", Any::Array(vec![Any::Null; 17_000_000].into()));
+    }
+    assert_corrupt(&file_of(&encode(&doc)));
+}
+
+/// Même borne pour les valeurs écrites en JSON (attributs et objets d'un texte).
+#[test]
+fn too_much_json_is_refused() {
+    let doc = Doc::with_client_id(1);
+    let m = doc.get_or_insert_map("meta");
+    {
+        let mut t = doc.transact_mut();
+        m.insert(&mut t, "schema", 1.0);
+        let text = m.insert(&mut t, "x", TextPrelim::new(""));
+        text.insert_embed(&mut t, 0, Any::Array(vec![Any::Null; 4_000_000].into()));
     }
     assert_corrupt(&file_of(&encode(&doc)));
 }

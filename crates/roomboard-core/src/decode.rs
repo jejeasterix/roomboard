@@ -28,9 +28,10 @@ pub(crate) fn update_v1(bytes: &[u8]) -> Result<Update, Error> {
     })
 }
 
-/// Types partagés que le cœur peut parcourir sans risque : ni emboîtés au-delà de `MAX_DEPTH`, ni XML (RoomBoard n'en
-/// écrit pas, et leurs parcours dans yrs sont récursifs). Pile explicite : la profondeur du fichier n'est pas celle de
-/// l'appel.
+/// Types partagés que le cœur peut parcourir sans risque : tables, listes et textes, jamais emboîtés au-delà de `MAX_DEPTH`.
+/// Les autres genres (XML, sous-document, indéfini) ne sont écrits par aucune version de RoomBoard et leurs parcours dans yrs
+/// sont récursifs. Une racine inconnue est laissée : rien ne l'ouvre. Pile explicite : la profondeur du fichier n'est pas
+/// celle de l'appel.
 pub(crate) fn check_types<T: ReadTxn>(txn: &T) -> Result<(), &'static str> {
     let mut todo: Vec<(Out, u32)> = txn.root_refs().map(|(_, o)| (o, 1)).collect();
     while let Some((o, depth)) = todo.pop() {
@@ -50,10 +51,8 @@ pub(crate) fn check_types<T: ReadTxn>(txn: &T) -> Result<(), &'static str> {
                     open(d.insert);
                 }
             }
-            Out::YXmlElement(_) | Out::YXmlFragment(_) | Out::YXmlText(_) => {
-                return Err("type XML inattendu");
-            }
-            _ => {}
+            _ if depth == 1 => {}
+            _ => return Err("type partagé inattendu"),
         }
     }
     Ok(())
@@ -85,12 +84,18 @@ struct Bounded<'a> {
 }
 
 impl Bounded<'_> {
-    /// `Any::decode` de yrs (mêmes codes), avec un compteur de profondeur et un compteur de valeurs.
-    fn any(&mut self, depth: u32) -> Result<Any, Error> {
+    /// Décompte `n` valeurs (un octet de JSON en vaut une) ; refus quand il n'en reste plus.
+    fn spend(&mut self, n: usize) -> Result<(), Error> {
         self.values = self
             .values
-            .checked_sub(1)
+            .checked_sub(n)
             .ok_or_else(|| Error::Custom("trop de valeurs".into()))?;
+        Ok(())
+    }
+
+    /// `Any::decode` de yrs (mêmes codes), avec un compteur de profondeur et un compteur de valeurs.
+    fn any(&mut self, depth: u32) -> Result<Any, Error> {
+        self.spend(1)?;
         let tag = self.read_u8()?;
         if depth >= MAX_DEPTH && matches!(tag, 117 | 118) {
             return Err(Error::Custom("valeurs trop emboîtées".into()));
@@ -191,7 +196,9 @@ impl Decoder for Bounded<'_> {
     }
 
     fn read_json(&mut self) -> Result<Any, Error> {
-        Any::from_json(self.read_string()?)
+        let json = self.read_string()?.to_owned();
+        self.spend(json.len())?;
+        Any::from_json(&json)
     }
 
     fn read_key(&mut self) -> Result<Arc<str>, Error> {

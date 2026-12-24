@@ -11,18 +11,18 @@ Cadrage : docs/plans/os10-fichiers-recus-cadrage.md   Plan(s) : table ci-dessous
 Second worktree (point 2) : feat/os10-contenu-supprime
 
 ## Compteurs
-vagues sans progrès 0/2 · correctifs de fin 1/2
+vagues sans progrès 0/2 · correctifs de fin 2/2
 
 ## Tâches
 | id | dépend | qui | état | preuve |
 |----|--------|-----|------|--------|
-| T1 cœur : H12, H13, H14, H15, R2-2 | — | session | terminée | `tests/fichiers_hostiles.rs`, 9 tests, rouges puis verts |
+| T1 cœur : H12, H13, H14, H15, R2-2 | — | session | terminée | `tests/fichiers_hostiles.rs`, 11 tests, rouges puis verts |
 | T2 conteneur et page : R6-2, W2-3, H17, H18 | — | session | terminée | `tests/container.rs`, 4 fichiers vitest, rouges puis verts |
 | T3 mutations des lecteurs | T1, T2 | session | terminée | `tests/mutations.rs` (cœur et formats), `flipchart/read.rs`, `hostile.test.ts` |
 | T4 contenu supprimé (PR à part) | — | session | en cours | `tests/contenu_supprime.rs` |
 
 ## Relectures
-Point 1 : 2 majeurs dans `decode.rs` (types partagés emboîtés par des textes, listes géantes), corrigés, plus 4 mineurs.
+Point 1 : 2 majeurs dans `decode.rs` (types partagés emboîtés par des textes, listes géantes), corrigés, plus 4 mineurs ; second tour : types de genre indéfini, corrigé.
 Point 2 : 1 majeur (test de contrat web à aligner), corrigé, plus 3 mineurs.
 
 ## Hors périmètre
