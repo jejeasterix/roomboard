@@ -58,3 +58,15 @@ describe("racine « Activités prêtes »", () => {
     expect(n).toBe(1);
   });
 });
+
+describe("chargement raté du catalogue (X1-8)", () => {
+  it("n'est pas gardé : l'appel suivant recharge", async () => {
+    let n = 0;
+    const f = createReadyLibraryFiles(async () => {
+      if (n++ === 0) throw new Error("hors ligne");
+      return READY_ACTIVITIES;
+    });
+    await expect(f.list()).rejects.toThrow("hors ligne");
+    expect((await f.list()).length).toBeGreaterThan(0);
+  });
+});
