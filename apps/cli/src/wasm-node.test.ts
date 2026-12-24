@@ -24,7 +24,7 @@ describeWasm("chargement du vrai module (D2)", () => {
   it("loadFormats : lecteur de classeur et écrivain du conteneur", async () => {
     const mod = await loadFormats(WEB_SRC)();
     expect(typeof mod.SheetReader.open).toBe("function");
-    expect(typeof mod.write_container).toBe("function");
+    expect(typeof mod.ContainerWriter.open).toBe("function");
   });
   it("loadFormats : module lu une fois puis gardé en mémoire (un classeur de plus ne relit pas les 2,8 Mo)", async () => {
     const load = loadFormats(WEB_SRC);

@@ -59,6 +59,7 @@ import { createPdfObjectsReader, type PdfObjectsUrls } from "./platform/pdf-obje
 import { createSheetReader, type WorkerLike } from "./platform/sheet-reader";
 import { createIdbPendingStore, createUnavailablePendingStore } from "./platform/pending";
 import { createTauriProfileFiles, createWebProfileFiles } from "./platform/profile-files";
+import { memoryStore, shellStore } from "./trace/video-store";
 import { createTauriTypedFiles, createWebTypedFiles, IWB_TYPE, PDF_TYPE, RBITEM_TYPE, RBPACK_TYPE, UBZ_TYPE, VIDEO_TYPE } from "./platform/typed-files";
 import { browserRecordEnv, probeRecording } from "./trace/recording";
 import { createBoardCodec } from "./platform/board-reader";
@@ -176,7 +177,7 @@ async function start(): Promise<void> {
       ? undefined
       : {
           env: recordEnv,
-          files: ports === null ? createWebTypedFiles(browserFallbackDeps(document, URL), VIDEO_TYPE) : createTauriTypedFiles(ports.dialog, ports.fs, VIDEO_TYPE),
+          store: async () => (ports === null ? memoryStore(createWebTypedFiles(browserFallbackDeps(document, URL), VIDEO_TYPE)) : shellStore(ports.ipc.invoke, ports.dialog)),
           probe: () => probeRecording(recordEnv),
         };
   const decodeBitmap = async (blob: Blob) => (await decodeImage(blob, kindOfMime(blob.type) ?? "png")).bitmap;

@@ -154,7 +154,7 @@ export function createContainerIO(deps: ContainerIODeps): ContainerIO {
       const assets = deps.makeAssets();
       let contents: ContainerContents;
       try {
-        contents = await codec.read(new Blob([bytes as BlobPart]) /* le Blob copie déjà les octets */);
+        contents = await codec.read(bytes);
       } catch (e) {
         if (!(e instanceof CodecUnavailableError)) {
           await say(openFailedMessage(name, e));

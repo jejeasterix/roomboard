@@ -54,11 +54,13 @@ describe("OJ61 : save d'une vidéo reçue en Blob, sans copie côté web", () =>
     expect(downloadBlob).toHaveBeenCalledWith("Tableau.webm", video);
     expect(download).not.toHaveBeenCalled();
   });
-  it("coque : le Blob est écrit en octets au chemin choisi", async () => {
+  it("coque : le Blob part tel quel à l'écriture, qui le lit par morceaux (OS12)", async () => {
     const dialog = { open: vi.fn(async () => null), save: vi.fn(async () => "/home/u/Tableau.webm") };
-    const fs = { readFile: vi.fn(async () => b()), writeFile: vi.fn(async (_p: string, _d: Uint8Array) => undefined) };
-    expect(await createTauriTypedFiles(dialog, fs, VIDEO_TYPE).save("Tableau.webm", new Blob([new Uint8Array([7, 8])]))).toBe(true);
-    expect(fs.writeFile).toHaveBeenCalledWith("/home/u/Tableau.webm", new Uint8Array([7, 8]));
+    const fs = { readFile: vi.fn(async () => b()), writeFile: vi.fn(async (_p: string, _d: Uint8Array | Blob) => undefined) };
+    const video = new Blob([new Uint8Array([7, 8])]);
+    expect(await createTauriTypedFiles(dialog, fs, VIDEO_TYPE).save("Tableau.webm", video)).toBe(true);
+    expect(fs.writeFile.mock.calls).toEqual([["/home/u/Tableau.webm", video]]);
+    expect(fs.writeFile.mock.calls[0]![1]).toBe(video);
   });
 });
 
