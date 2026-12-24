@@ -113,10 +113,20 @@ fn tokens(src: &str, var: bool) -> Result<Vec<Tok>, ExprError> {
             continue;
         }
         if var && matches!(c, 'x' | 'X' | '²' | '³') {
-            match c {
-                '²' => out.extend([Tok::Power, Tok::Num(2.0)]),
-                '³' => out.extend([Tok::Power, Tok::Num(3.0)]),
-                _ => out.push(Tok::X),
+            let digit = |c: Option<&char>| match c {
+                Some('²') => Some(2.0),
+                Some('³') => Some(3.0),
+                _ => None,
+            };
+            if let Some(mut n) = digit(Some(&c)) {
+                // Exposants accolés : un seul nombre (`x²³` est x puissance 23).
+                while let Some(d) = digit(chars.get(i + 1)) {
+                    n = n * 10.0 + d;
+                    i += 1;
+                }
+                out.extend([Tok::Power, Tok::Num(n)]);
+            } else {
+                out.push(Tok::X);
             }
             i += 1;
             continue;
@@ -252,7 +262,8 @@ impl Parser<'_> {
         self.at += 1;
         let exp = self.unary()?;
         let r = base.powf(exp);
-        if r.is_nan() || (base == 0.0 && exp < 0.0) {
+        // `NaN^0` et `1^NaN` valent 1 pour `powf` : une valeur impossible le reste (coupure de la courbe).
+        if base.is_nan() || exp.is_nan() || r.is_nan() || (base == 0.0 && exp < 0.0) {
             return self.fail(ExprError::BadPower);
         }
         self.fin(r)
@@ -335,7 +346,11 @@ fn without_name(src: &str) -> Result<&str, ExprError> {
         return Ok(src);
     };
     let name: Vec<char> = lhs.chars().filter(|c| !c.is_whitespace()).collect();
-    let function = name.len() == 4 && name[0].is_ascii_alphabetic() && name[1..] == ['(', 'x', ')'];
+    let function = name.len() == 4
+        && name[0].is_ascii_alphabetic()
+        && name[1] == '('
+        && matches!(name[2], 'x' | 'X')
+        && name[3] == ')';
     if name == ['y'] || name == ['Y'] || function {
         Ok(rhs)
     } else {
@@ -581,5 +596,16 @@ mod tests {
         assert_eq!(evaluate("2x"), Err(ExprError::UnknownSign('x')));
         assert_eq!(evaluate("f(x)=1"), Err(ExprError::UnknownSign('f')));
         assert_eq!(evaluate("1/0"), Err(ExprError::DivByZero));
+    }
+
+    /// R2-5 (OR90) : trois cas limites de `evaluate_at`.
+    #[test]
+    fn evaluate_at_edge_cases() {
+        for s in ["(1/x)^0", "1^(1/x)"] {
+            let v = evaluate_at(s, &[0.0]).expect(s);
+            assert!(v[0].is_nan(), "{s} en 0 : {v:?}");
+        }
+        assert_eq!(evaluate_at("x²³", &[2.0]), Ok(vec![8_388_608.0]), "x²³");
+        assert_eq!(evaluate_at("f(X) = X + 1", &[2.0]), Ok(vec![3.0]));
     }
 }
