@@ -46,4 +46,15 @@ describe("OI68 FrameNamePopover (T7)", () => {
     fireEvent.click(m.container.querySelector("[data-frame-name-ok]")!);
     expect(m.submit).toHaveBeenCalledWith("Diapo 1");
   });
+  it("Ctrl+S : le nom saisi est écrit avant que l'enregistrement de la fenêtre n'encode (reste d'OS4)", () => {
+    const m = mount();
+    m.input().value = "Les fractions";
+    const seen: number[] = [];
+    const save = (): number => seen.push(m.submit.mock.calls.length);
+    window.addEventListener("keydown", save);
+    fireEvent.keyDown(m.input(), { key: "s", ctrlKey: true });
+    window.removeEventListener("keydown", save);
+    expect(m.submit).toHaveBeenCalledWith("Les fractions");
+    expect(seen).toEqual([1]);
+  });
 });

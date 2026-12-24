@@ -1,9 +1,10 @@
 /**
  * Îlot du nom d'un cadre (OI68, T7, D7) : un champ d'une ligne, sur le patron de `LinkPopover`. Entrée (ou Valider) écrit
  * le nom par un seul `submit` (une étape) ; Échap ou un appui hors de l'îlot ferme sans écrire ; le focus revient à ce qui
- * l'avait. Un champ vide rend au cadre son nom automatique (« Diapo N »).
+ * l'avait. Un raccourci de fichier (Ctrl+S) valide avant d'agir. Un champ vide rend au cadre son nom automatique (« Diapo N »).
  */
 import { createSignal, onCleanup, onMount, type JSX } from "solid-js";
+import { fileCommandOf } from "../platform/controller";
 import { Icon, IconButton } from "./IconButton";
 
 export interface FrameNamePopoverProps {
@@ -28,7 +29,9 @@ export function FrameNamePopover(props: FrameNamePopoverProps): JSX.Element {
   };
   const onKey = (e: KeyboardEvent): void => {
     if (e.isComposing) return;
-    if (e.key === "Enter") {
+    // Ctrl+S et autres raccourcis de fichier : le nom est écrit d'abord, puis la touche remonte à la fenêtre.
+    if (fileCommandOf(e) !== null) validate();
+    else if (e.key === "Enter") {
       e.preventDefault();
       e.stopPropagation();
       validate();
