@@ -53,7 +53,7 @@ impl fmt::Display for ReadError {
 #[derive(Default)]
 pub struct GrantedPaths {
     paths: Mutex<HashSet<PathBuf>>,
-    /// OS9 : médias liés déjà ouverts (`remember`).
+    /// OS9 : médias liés déjà ouverts, et documents accordés (`remember`).
     opened: Mutex<HashSet<String>>,
 }
 
@@ -69,6 +69,13 @@ impl GrantedPaths {
             }
             set.insert(c.clone());
             kept.push(c);
+            // OS18 (D2 d'OS9) : un document est aussi connu par le chemin qu'on a nommé : sous Windows, la forme canonique
+            // d'un lecteur réseau est `\\?\UNC\…`, où `Z:` ne se reconnaît plus.
+            if p.extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("roomboard"))
+            {
+                self.remember(&p);
+            }
         }
         kept
     }
@@ -257,6 +264,20 @@ mod tests {
         g.remember(Path::new(r"Z:\a.mp4"));
         assert_eq!(judge(r"Z:\b.mp4"), Access::Open);
         assert_eq!(judge(r"\\ecole\cours\a.mp4"), Access::Ask);
+    }
+
+    /// OS18 (D2 d'OS9) : un document ouvert par le système garde le chemin sous lequel il a été nommé (`Z:\\…`), que la forme
+    /// canonique d'un lecteur réseau (`\\?\UNC\…`) ne dit plus ; un autre fichier accordé, non.
+    #[test]
+    fn a_granted_document_is_known_by_the_path_it_was_named_by() {
+        let d = dir("named");
+        let (doc, video) = (d.join(".").join("t.RoomBoard"), d.join("a.mp4"));
+        fs::write(&doc, b"x").unwrap();
+        fs::write(&video, b"x").unwrap();
+        let g = GrantedPaths::default();
+        assert_eq!(g.grant([doc.clone(), video]).len(), 2);
+        let named = HashSet::from([doc.to_string_lossy().into_owned()]);
+        assert_eq!(*g.opened.lock().unwrap(), named);
     }
 
     #[test]
