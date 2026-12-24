@@ -202,7 +202,7 @@ impl Draft {
         })
     }
 
-    /// Fichier provisoire de `dir` (vidéo en cours d'enregistrement) : sa place est demandée à la fin (`copy_to`).
+    /// Fichier provisoire de `dir` (vidéo en cours d'enregistrement) : sa place est demandée à la fin (`store`).
     pub fn scratch(dir: &Path) -> Result<Draft, SaveError> {
         fs::create_dir_all(dir).map_err(SaveError::Io)?;
         let (tmp, file) = create_temp(&dir.join("video")).map_err(SaveError::Io)?;
@@ -227,11 +227,13 @@ impl Draft {
         let file = to.file.as_mut().expect("ouvert jusqu'à `commit`");
         match copy(&mut from, file) {
             Ok(_) => return to.commit(),
-            Err(e) if e.kind() == ErrorKind::StorageFull => {}
+            Err(e) if matches!(e.kind(), ErrorKind::StorageFull | ErrorKind::QuotaExceeded) => {}
             Err(e) => return Err(SaveError::Io(e)),
         }
         drop((from, to)); // le morceau recopié rend sa place
-        self.file = None;
+        if let Some(file) = self.file.take() {
+            sync(&file).map_err(SaveError::Io)?;
+        }
         let target = Draft::open(path, &in_scope)?.target.take();
         let target = target.expect("cible jugée par `open`");
         replace(&self.tmp, &target.path, target.exists).map_err(SaveError::Io)
