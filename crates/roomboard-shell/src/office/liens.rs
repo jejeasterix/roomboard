@@ -13,8 +13,13 @@ use zip::{ZipArchive, ZipWriter};
 
 use super::{io, ConvertError};
 
-/// Cible sans adresse, absente du dossier de conversion.
-const CUT: &str = "lien-coupe";
+/// Cible absente du dossier de conversion. ODF : `..` sort du paquet ; sans lui, une partie manquante empêche l'ouverture.
+fn cut_target(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Relations => "lien-coupe",
+        Kind::Odf => "../lien-coupe",
+    }
+}
 /// Plafond d'une partie XML décompressée.
 const PART_MAX: u64 = 256 * 1024 * 1024;
 
@@ -80,7 +85,7 @@ fn cut_element<'a>(e: BytesStart<'a>, kind: Kind) -> Result<BytesStart<'a>, Conv
     for a in e.attributes() {
         let a = a.map_err(failed)?;
         if a.key.as_ref() == key {
-            out.push_attribute((key.as_str(), CUT));
+            out.push_attribute((key.as_str(), cut_target(kind)));
         } else {
             out.push_attribute(a);
         }
@@ -216,7 +221,7 @@ mod tests {
                 Kind::Odf,
             );
             assert!(
-                !x.contains(href) && x.contains("xlink:href=\"lien-coupe\""),
+                !x.contains(href) && x.contains("xlink:href=\"../lien-coupe\""),
                 "{x}"
             );
         }
