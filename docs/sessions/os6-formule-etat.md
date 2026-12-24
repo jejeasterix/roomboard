@@ -1,10 +1,10 @@
 # État — os6-formule
 
-Statut : en cours
+Statut : clos — PR 133 en brouillon, fusion en attente des essais réels et du go de Jérôme
 Gabarit : courte (corrections décrites par la revue OR90 : ni cadrage ni plan séparés)
 Objectif : L'éditeur de formule ne perd plus une formule tapée et n'attend plus que les essais réels sur PC et iPad.
-Avancement : 11/12 tâches terminées
-Étage : 3 (vague 1) — depuis 2026-12-24 03:30
+Avancement : 12/12 tâches terminées
+Étage : 4 — depuis 2026-12-24 04:50
 Questions à Jérôme : —
 Worktree : /home/adminjd/taches/os6-formule/roomboard   Branche : feat/oh46-formule   Base : origin/main @ 7f3afffa
 
@@ -33,6 +33,13 @@ Worktree : /home/adminjd/taches/os6-formule/roomboard   Branche : feat/oh46-form
   et casse les mises à jour à la fermeture (« Stale read from <Show> »). Vu par l'essai navigateur, pas par les tests : le
   `catch` du calque taisait l'erreur. La fermeture est maintenant hors du `try`.
 
+## Preuves
+`verifier.sh` : OK sur c3218700 (cargo, web, CLI, contrôles, build). CI de la PR, run 51497858155 : suite et e2e verts. Essais que
+la CI saute, joués sur la VM : c8-pot-zones, oh29-fluidite, og99-pdf-modifiable, oi69-bloc-hote : OK. Tests neufs rouges sur
+l'ancien code, verts ensuite. Relecture : aucun bloquant ni majeur, quatre mineurs clos, vérifiés par le même relecteur.
+
 ## Hors périmètre
+- « Terminé » sort de l'écran quand une longue formule élargit le cadre (fenêtre de 820 px, 28 caractères : bouton à 846-932 px) :
+  `place()` n'est pas rappelé pendant la frappe. Antérieur à OS6 ; gênant pour l'essai iPad.
 - `crypto.subtle` absent hors contexte sûr touche toute pose d'image (`core/asset-store.ts`) ; `platform/sha256.ts` servirait de repli.
 - `formula-file.ts` refait `platform/png-text.ts` (suggestion de la revue).
