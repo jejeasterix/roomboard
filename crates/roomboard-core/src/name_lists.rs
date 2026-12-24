@@ -6,8 +6,8 @@ use std::collections::HashSet;
 
 use yrs::types::AsPrelim;
 use yrs::{
-    Any, Array, ArrayPrelim, ArrayRef, Doc, In, Map, MapPrelim, MapRef, Out, ReadTxn, StateVector,
-    Transact, TransactionMut,
+    Any, Array, ArrayPrelim, ArrayRef, Doc, In, Map, MapPrelim, MapRef, Out, ReadTxn, Transact,
+    TransactionMut,
 };
 
 use crate::commands::{Change, CommandError};
@@ -223,7 +223,7 @@ impl Document {
             copy_map(&src, self.assets_ref(), &mut t, &assets, None);
         }
         let txn = doc.transact();
-        txn.encode_state_as_update_v1(&StateVector::default())
+        crate::decode::encode_v1(&txn)
     }
 }
 

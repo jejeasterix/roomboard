@@ -445,13 +445,44 @@ fn read_ignores_entry_over_limit_with_warning() {
         (DOCUMENT, &p.ybin),
         (&format!("assets/{ABC}.png"), b"abc"),
     ]);
-    let u = container::read_limited(&file, 3).expect("exactement la limite : lu");
+    let u = container::read_limited(&file, 3, 100).expect("exactement la limite : lu");
     assert_eq!(u.assets.len(), 1, "{:?}", u.warnings);
-    let u = container::read_limited(&file, 2).expect("la lecture n'échoue pas");
+    let u = container::read_limited(&file, 2, 100).expect("la lecture n'échoue pas");
     assert!(u.assets.is_empty());
     assert_eq!(u.warnings.len(), 1, "{:?}", u.warnings);
     assert!(u.warnings[0].contains("trop gros"), "{:?}", u.warnings);
     assert!(u.warnings[0].contains(ABC), "{:?}", u.warnings);
+}
+
+/// OS10 (R6-2) : le total décompressé est borné, entrées rejetées comprises ; un seul avis pour tout ce qui reste.
+#[test]
+fn read_stops_at_the_total_budget() {
+    let p = parts();
+    let blobs: Vec<Vec<u8>> = (0..8u8).map(|i| vec![i; 1000]).collect();
+    let good: Vec<String> = blobs
+        .iter()
+        .map(|b| format!("assets/{}.bin", sha256_hex(b)))
+        .collect();
+    let file = |names: &[String]| {
+        let mut entries: Vec<(&str, &[u8])> = vec![(MANIFEST, &p.manifest), (DOCUMENT, &p.ybin)];
+        entries.extend(names.iter().zip(&blobs).map(|(n, b)| (n.as_str(), &b[..])));
+        zip_of(&entries)
+    };
+    let u = container::read_limited(&file(&good), 1000, 4000).expect("lecture");
+    assert_eq!(u.assets.len(), 4);
+    assert_eq!(u.warnings.len(), 1, "{:?}", u.warnings);
+    assert!(u.warnings[0].contains("trop gros"), "{:?}", u.warnings);
+    let u = container::read_limited(&file(&good), 1000, 8000).expect("lecture");
+    assert_eq!((u.assets.len(), u.warnings.len()), (8, 0));
+    // Empreintes fausses : rien n'est gardé, mais le travail compte.
+    let wrong: Vec<String> = (0..8).map(|i| format!("assets/{i:064}.bin")).collect();
+    let u = container::read_limited(&file(&wrong), 1000, 4000).expect("lecture");
+    assert_eq!(
+        (u.assets.len(), u.warnings.len()),
+        (0, 5),
+        "{:?}",
+        u.warnings
+    );
 }
 
 #[test]

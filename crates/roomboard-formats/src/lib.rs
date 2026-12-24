@@ -10,3 +10,7 @@ pub mod pdf;
 pub mod pixels;
 pub mod sheet;
 pub mod sheet_cols;
+
+#[cfg(test)]
+#[path = "../../roomboard-core/tests/aide/hasard.rs"]
+mod hasard;
