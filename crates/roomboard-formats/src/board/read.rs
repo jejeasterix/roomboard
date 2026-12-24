@@ -2468,7 +2468,7 @@ impl<'a> State<'a> {
             size,
             color: qt.color.unwrap_or(BLACK),
             spans: qt.spans,
-            align: Align::Start,
+            align: qt.align,
             spacing: Spacing::default(),
         }))
     }
@@ -4785,5 +4785,23 @@ mod tests {
         );
         assert_eq!(pages[0].curtain, None);
         assert_eq!(warnings, vec!["page 1 : 1 rideau non lu".to_string()]);
+    }
+
+    /// R5-4 : Qt écrit l'alignement en attribut (`<p align="center">`) : lu pour la boîte entière.
+    #[test]
+    fn qt_align_attribute_is_read() {
+        let one = |p: &str| -> (Align, bool) {
+            let html = format!("&lt;body&gt;{p}&lt;/body&gt;");
+            let xml = ubz_page(&format!(r#"<foreignObject ub:type="text" x="0" y="0" width="100" height="20"><itemTextContent>{html}</itemTextContent></foreignObject>"#));
+            let (pages, warnings) = read(&xml, Dialect::Ubz, 1);
+            let Item::Text { align, .. } = &pages[0].items[0] else {
+                panic!("texte attendu");
+            };
+            (*align, warnings.join(" ").contains("mise en forme de texte réduite"))
+        };
+        assert_eq!(one(r#"&lt;p align="center"&gt;a&lt;/p&gt;"#), (Align::Center, false));
+        assert_eq!(one(r#"&lt;p align="right"&gt;a&lt;/p&gt;"#), (Align::Right, false));
+        assert_eq!(one(r#"&lt;p align="justify"&gt;a&lt;/p&gt;"#), (Align::Start, true));
+        assert_eq!(one(r#"&lt;p align="center"&gt;a&lt;/p&gt;&lt;p&gt;b&lt;/p&gt;"#), (Align::Center, true));
     }
 }

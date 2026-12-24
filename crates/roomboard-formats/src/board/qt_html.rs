@@ -4,15 +4,17 @@
 //! sauts de ligne ; `span`, `b`, `strong`, `i`, `em`, `u`, `font` et leur `style` portent la mise en forme ; fins de
 //! balise non contrôlées ; entités `&nbsp;`, `&amp;`, `&lt;`, `&gt;`, `&quot;`, `&apos;` et numériques lues, toute autre
 //! gardée telle quelle ; aucune ressource externe lue.
-use super::{Rgb, Span};
+use super::{Align, Rgb, Span};
 
-/// Texte lu : segments, taille et couleur du `body` (celles de l'élément), `reduced` si une mise en forme a été perdue.
+/// Texte lu : segments, taille et couleur du `body` (celles de l'élément), alignement du premier paragraphe (celui de
+/// la boîte), `reduced` si une mise en forme a été perdue.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct QtText {
     pub spans: Vec<Span>,
     pub size: Option<f32>,
     pub color: Option<Rgb>,
     pub reduced: bool,
+    pub align: Align,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -168,15 +170,21 @@ fn tagged(name: &str, l: Look) -> Look {
     l
 }
 
-fn aligned(attrs: &str) -> bool {
-    attr_value(attrs, "style").is_some_and(|css| {
+/// Alignement d'un `<p>` : attribut `align` (forme de Qt) ou `text-align` du `style`. `None` : non géré (justifié…).
+fn align_of(attrs: &str) -> Option<Align> {
+    let css = attr_value(attrs, "style").and_then(|css| {
         css.split(';')
             .filter_map(|d| d.split_once(':'))
-            .any(|(k, v)| {
-                k.trim().eq_ignore_ascii_case("text-align")
-                    && !matches!(v.trim(), "" | "left" | "start")
-            })
-    })
+            .find(|(k, _)| k.trim().eq_ignore_ascii_case("text-align"))
+            .map(|(_, v)| v.to_string())
+    });
+    let v = css.or_else(|| attr_value(attrs, "align")).unwrap_or_default();
+    match v.trim().to_ascii_lowercase().as_str() {
+        "" | "left" | "start" => Some(Align::Start),
+        "center" => Some(Align::Center),
+        "right" | "end" => Some(Align::Right),
+        _ => None,
+    }
 }
 
 fn entity(name: &str) -> Option<char> {
@@ -251,6 +259,7 @@ pub fn read_qt_html(html: &str) -> QtText {
     let mut cur = Look::default();
     let mut stack: Vec<(String, Look)> = Vec::new();
     let mut paragraphs = 0usize;
+    let mut align: Option<Align> = None;
     let mut skip: Option<String> = None;
     let mut rest = html;
     while !rest.is_empty() {
@@ -301,8 +310,12 @@ pub fn read_qt_html(html: &str) -> QtText {
                         push(&mut out, '\n', &cur);
                     }
                     paragraphs += 1;
-                    if aligned(attrs) {
-                        out.reduced = true;
+                    // R5-4 : une ligne vide ne décide pas de l'alignement ; le cœur aligne la boîte entière.
+                    if !attrs.contains("-qt-paragraph-type:empty") {
+                        let a = align_of(attrs);
+                        let first = *align.get_or_insert(a.unwrap_or_default());
+                        out.align = first;
+                        out.reduced |= a != Some(first);
                     }
                     // OS5 (R5-2) : Qt écrit une ligne vide `<p style="-qt-paragraph-type:empty;…"><br /></p>` : le `<p>`
                     // fait déjà la ligne, son `<br />` n'en ajoute pas une seconde.
@@ -419,7 +432,7 @@ mod tests {
     #[test]
     fn lists_tables_and_alignment_mark_reduced() {
         assert!(read_qt_html("<body><ul><li>a</li></ul></body>").reduced);
-        assert!(read_qt_html(r#"<body><p style="text-align:center;">a</p></body>"#).reduced);
+        assert!(read_qt_html(r#"<body><p style="text-align:justify;">a</p></body>"#).reduced);
         assert!(!read_qt_html("<body><p>a</p></body>").reduced);
     }
 

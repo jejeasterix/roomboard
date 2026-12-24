@@ -33,6 +33,7 @@ describe("FORMAT_LOTS (D9)", () => {
     expect(notes(".iwb")).toContain("toutes les pages");
     expect(notes(".ubz")).toContain("polygone rempli");
     expect(notes(".ubz")).toContain("page par page");
+    expect(notes(".ubz")).toContain("texte centré ou à droite");
     expect(notes(".notebook")).toContain("jamais portrait");
     expect(notes(".notebook")).toContain("lecture seule");
   });
