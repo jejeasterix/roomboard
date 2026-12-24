@@ -790,8 +790,8 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
     const read = await io.read(name, file.bytes, "document", docPath);
     const lost = takeLost(docPath, read?.doc);
     if (read === null) return false;
-    // OS14 : ouvert par le système (`path`) mais lu en partie : jamais réécrit sans le demander.
-    const kept = file.path != null && (read.unread || read.partial === true) ? null : file.target;
+    // OS14 : lu en partie (double-clic, lancement ou Ctrl+O) : jamais réécrit sans le demander.
+    const kept = read.unread || read.partial === true ? null : file.target;
     const added = (await addTab(read.doc, { name, target: kept }, read.assets, read.unread, lost, opts)) !== null;
     // OJ7 : les fenêtres du temps du fichier se rouvrent (arrêtées) ; un fichier sans elles s'ouvre comme avant.
     const saved = added && windows !== null ? fenetresOf(file.bytes) : null;

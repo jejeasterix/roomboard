@@ -463,6 +463,18 @@ describe("espace de travail : ouvrir et nouveau (CL5b-3, Q1)", () => {
     codec.read.mockReset();
   });
 
+  it("OS14 : ouvert par Ctrl+O et lu en partie, Ctrl+S demande où enregistrer", async () => {
+    codec.read.mockResolvedValueOnce({ ...partsOf(realCore.blank()), assets: [], warnings: ["fichier ignoré : assets/x.png (nom de fichier invalide)"] });
+    const ws = await setupWorkspace({ kind: "tauri" });
+    opening = { name: "a.roomboard", bytes: new Uint8Array([9]), target: { kind: "tauri", name: "a.roomboard", path: "/cours/a.roomboard" } };
+    expect(await ws.active().files.run("open")).toBe(true);
+    const tab = ws.active();
+    expect(tab.files.name()).toBe("a.roomboard");
+    drawOn(tab);
+    expect(await tab.files.run("save")).toBe(true);
+    expect(host.save.mock.calls.map((c) => c[1])).toEqual([{ kind: "ask", name: "a.roomboard" }]);
+  });
+
   it("Ctrl+N : un onglet vierge, l'onglet modifié reste tel quel", async () => {
     const ws = await setupWorkspace();
     const first = ws.active();
