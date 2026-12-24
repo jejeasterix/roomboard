@@ -711,7 +711,14 @@ fn length_attr(n: &Node, k: &str, default: f32) -> Result<f32, Bad> {
 fn first(n: &Node, k: &str) -> Result<f32, Bad> {
     match n.attr(k) {
         None => Ok(0.0),
-        Some(v) => numbers(v).and_then(|l| l.first().copied()).ok_or(Bad),
+        // R5-8 : liste de longueurs (nombre nu, `px`, `pt`), comme les autres positions.
+        Some(v) => v
+            .split(|c: char| c.is_whitespace() || c == ',')
+            .filter(|t| !t.is_empty())
+            .map(length)
+            .collect::<Option<Vec<f32>>>()
+            .and_then(|l| l.first().copied())
+            .ok_or(Bad),
     }
 }
 
@@ -4863,5 +4870,13 @@ mod tests {
         let xml = ubz_page(&format!(r#"<rect{many} x="1" y="1" width="2" height="2" stroke="black"/><rect x="5" y="5" width="2" height="2" stroke="black"/>"#));
         let (pages, _) = read(&xml, Dialect::Ubz, 1);
         assert_eq!(pages[0].items.len(), 1);
+    }
+
+    /// R5-8 : `x`, `y` d'un texte avec unité, lus comme ceux d'un `rect`.
+    #[test]
+    fn text_position_with_unit_is_read() {
+        let xml = ubz_page(r#"<text x="10px" y="30pt">a</text><foreignObject ub:type="text" x="12px" y="3pt" width="100" height="20"><itemTextContent>b</itemTextContent></foreignObject>"#);
+        let (pages, warnings) = read(&xml, Dialect::Ubz, 1);
+        assert_eq!(pages[0].items.len(), 2, "{warnings:?}");
     }
 }
