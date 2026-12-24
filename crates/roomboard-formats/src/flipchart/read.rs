@@ -2964,11 +2964,30 @@ mod tests {
                 bad.push(format!("{name} : {e}"));
             }
         };
-        let pts: Vec<(f64, f64)> = (0..crate::board::MAX_POINTS).map(|k| (f64::from(k), 0.0)).collect();
+        let pts: Vec<(f64, f64)> = (0..crate::board::MAX_POINTS)
+            .map(|k| (f64::from(k), 0.0))
+            .collect();
         let shape = Obj::new(ids::SHAPE, 0).points(49, &pts);
-        ok("contour refermé", flipchart(document(), &[], vec![Sheet::new(10).put(20, ids::SHAPE, shape)]));
-        ok("rideau", sheet_with(|o| o.integer(PAGE_TOOLS, 1).real(PAGE_CURTAIN, 1e39)));
-        ok("projecteur", sheet_with(|o| o.integer(PAGE_TOOLS, 2).integer(PAGE_SPOT_MODE, 2).float_rect(PAGE_SPOT, 0.0, 0.0, 3e38, 3e38)));
+        ok(
+            "contour refermé",
+            flipchart(
+                document(),
+                &[],
+                vec![Sheet::new(10).put(20, ids::SHAPE, shape)],
+            ),
+        );
+        ok(
+            "rideau",
+            sheet_with(|o| o.integer(PAGE_TOOLS, 1).real(PAGE_CURTAIN, 1e39)),
+        );
+        ok(
+            "projecteur",
+            sheet_with(|o| {
+                o.integer(PAGE_TOOLS, 2)
+                    .integer(PAGE_SPOT_MODE, 2)
+                    .float_rect(PAGE_SPOT, 0.0, 0.0, 3e38, 3e38)
+            }),
+        );
         assert!(bad.is_empty(), "{bad:#?}");
     }
 }

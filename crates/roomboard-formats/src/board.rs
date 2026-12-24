@@ -151,7 +151,10 @@ impl fmt::Display for BoardError {
                 write!(f, "fichier de tableau trop gros (plus de 100 000 éléments)")
             }
             BoardError::TooManyPages => {
-                write!(f, "fichier de tableau trop gros (plus de {MAX_PAGES} pages)")
+                write!(
+                    f,
+                    "fichier de tableau trop gros (plus de {MAX_PAGES} pages)"
+                )
             }
             BoardError::BadList(m) => write!(f, "liste de tableau invalide : {m}"),
         }

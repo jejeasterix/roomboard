@@ -178,7 +178,9 @@ fn align_of(attrs: &str) -> Option<Align> {
             .find(|(k, _)| k.trim().eq_ignore_ascii_case("text-align"))
             .map(|(_, v)| v.to_string())
     });
-    let v = css.or_else(|| attr_value(attrs, "align")).unwrap_or_default();
+    let v = css
+        .or_else(|| attr_value(attrs, "align"))
+        .unwrap_or_default();
     match v.trim().to_ascii_lowercase().as_str() {
         "" | "left" | "start" => Some(Align::Start),
         "center" => Some(Align::Center),

@@ -629,9 +629,8 @@ fn ods_guard(bytes: &[u8]) -> Result<(), SheetError> {
     // Feuille en cours : ligne et colonne suivantes, rectangle [ligne min, ligne max[ × [colonne min, colonne max[.
     let (mut next_row, mut col, mut areas) = (0u64, 0u64, 0u64);
     let mut used: Option<[u64; 4]> = None;
-    let area = |u: Option<[u64; 4]>| {
-        u.map_or(0, |[r0, r1, c0, c1]| (r1 - r0).saturating_mul(c1 - c0))
-    };
+    let area =
+        |u: Option<[u64; 4]>| u.map_or(0, |[r0, r1, c0, c1]| (r1 - r0).saturating_mul(c1 - c0));
     loop {
         buf.clear();
         match reader.read_event_into(&mut buf) {
@@ -651,11 +650,17 @@ fn ods_guard(bytes: &[u8]) -> Result<(), SheetError> {
                     col = col.saturating_add(cols);
                     if valued {
                         total = total.saturating_add(rows.saturating_mul(cols));
-                        let u = used.get_or_insert([next_row - rows.min(next_row), next_row, first_col, col]);
+                        let u = used.get_or_insert([
+                            next_row - rows.min(next_row),
+                            next_row,
+                            first_col,
+                            col,
+                        ]);
                         u[1] = u[1].max(next_row);
                         u[2] = u[2].min(first_col);
                         u[3] = u[3].max(col);
-                        if total > MAX_ODS_CELLS || areas.saturating_add(area(used)) > MAX_ODS_AREA {
+                        if total > MAX_ODS_CELLS || areas.saturating_add(area(used)) > MAX_ODS_AREA
+                        {
                             return Err(SheetError::TooBig);
                         }
                     }
@@ -1662,10 +1667,15 @@ mod tests {
     #[test]
     fn ods_with_a_huge_area_between_valued_cells_is_too_big() {
         const HEAD: &str = r#"<?xml version="1.0" encoding="UTF-8"?><office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"><office:body><office:spreadsheet><table:table table:name="F">"#;
-        const TAIL: &str = "</table:table></office:spreadsheet></office:body></office:document-content>";
+        const TAIL: &str =
+            "</table:table></office:spreadsheet></office:body></office:document-content>";
         let cell = r#"<table:table-cell office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>"#;
         let row = format!("<table:table-row>{}</table:table-row>", cell.repeat(17));
-        let gap = |n: u32| format!(r#"<table:table-row table:number-rows-repeated="{n}"><table:table-cell table:number-columns-repeated="17"/></table:table-row>"#);
+        let gap = |n: u32| {
+            format!(
+                r#"<table:table-row table:number-rows-repeated="{n}"><table:table-cell table:number-columns-repeated="17"/></table:table-row>"#
+            )
+        };
         let book = |n: u32| read_book(&ods(&format!("{HEAD}{row}{}{row}{TAIL}", gap(n))));
         assert_eq!(book(1_000_000).map(|_| ()), Err(SheetError::TooBig));
         assert!(book(1_000).is_ok());

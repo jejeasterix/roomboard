@@ -4828,17 +4828,36 @@ mod tests {
     fn qt_align_attribute_is_read() {
         let one = |p: &str| -> (Align, bool) {
             let html = format!("&lt;body&gt;{p}&lt;/body&gt;");
-            let xml = ubz_page(&format!(r#"<foreignObject ub:type="text" x="0" y="0" width="100" height="20"><itemTextContent>{html}</itemTextContent></foreignObject>"#));
+            let xml = ubz_page(&format!(
+                r#"<foreignObject ub:type="text" x="0" y="0" width="100" height="20"><itemTextContent>{html}</itemTextContent></foreignObject>"#
+            ));
             let (pages, warnings) = read(&xml, Dialect::Ubz, 1);
             let Item::Text { align, .. } = &pages[0].items[0] else {
                 panic!("texte attendu");
             };
-            (*align, warnings.join(" ").contains("mise en forme de texte réduite"))
+            (
+                *align,
+                warnings
+                    .join(" ")
+                    .contains("mise en forme de texte réduite"),
+            )
         };
-        assert_eq!(one(r#"&lt;p align="center"&gt;a&lt;/p&gt;"#), (Align::Center, false));
-        assert_eq!(one(r#"&lt;p align="right"&gt;a&lt;/p&gt;"#), (Align::Right, false));
-        assert_eq!(one(r#"&lt;p align="justify"&gt;a&lt;/p&gt;"#), (Align::Start, true));
-        assert_eq!(one(r#"&lt;p align="center"&gt;a&lt;/p&gt;&lt;p&gt;b&lt;/p&gt;"#), (Align::Center, true));
+        assert_eq!(
+            one(r#"&lt;p align="center"&gt;a&lt;/p&gt;"#),
+            (Align::Center, false)
+        );
+        assert_eq!(
+            one(r#"&lt;p align="right"&gt;a&lt;/p&gt;"#),
+            (Align::Right, false)
+        );
+        assert_eq!(
+            one(r#"&lt;p align="justify"&gt;a&lt;/p&gt;"#),
+            (Align::Start, true)
+        );
+        assert_eq!(
+            one(r#"&lt;p align="center"&gt;a&lt;/p&gt;&lt;p&gt;b&lt;/p&gt;"#),
+            (Align::Center, true)
+        );
     }
 
     /// R5-5 : un objet que `parse` refuserait saute seul, le fichier reste lu.
@@ -4856,10 +4875,31 @@ mod tests {
             }
         };
         let runs = "&lt;b&gt;a&lt;/b&gt;b".repeat(MAX_SPANS as usize / 2 + 1);
-        ok("segments", &format!(r#"<foreignObject ub:type="text" x="0" y="0" width="100" height="20"><itemTextContent>&lt;body&gt;&lt;p&gt;{runs}&lt;/p&gt;&lt;/body&gt;</itemTextContent></foreignObject>"#), Dialect::Ubz);
-        ok("rideau", r#"<g transform="scale(10)"><curtain x="3e38" y="3e38" width="10" height="10"/></g>"#, Dialect::Ubz);
-        ok("dégradé", r##"<linearGradient id="g"><stop offset="0" stop-color="#ff0000"/><stop offset="1" stop-color="#0000ff"/></linearGradient><ellipse cx="0" cy="0" rx="2e38" ry="1" fill="url(#g)"/>"##, Dialect::Notebook);
-        ok("sommets", &format!(r#"<polygon fill="none" stroke="black" points="{}"/>"#, "0 0 ".repeat(MAX_POINTS as usize)), Dialect::Ubz);
+        ok(
+            "segments",
+            &format!(
+                r#"<foreignObject ub:type="text" x="0" y="0" width="100" height="20"><itemTextContent>&lt;body&gt;&lt;p&gt;{runs}&lt;/p&gt;&lt;/body&gt;</itemTextContent></foreignObject>"#
+            ),
+            Dialect::Ubz,
+        );
+        ok(
+            "rideau",
+            r#"<g transform="scale(10)"><curtain x="3e38" y="3e38" width="10" height="10"/></g>"#,
+            Dialect::Ubz,
+        );
+        ok(
+            "dégradé",
+            r##"<linearGradient id="g"><stop offset="0" stop-color="#ff0000"/><stop offset="1" stop-color="#0000ff"/></linearGradient><ellipse cx="0" cy="0" rx="2e38" ry="1" fill="url(#g)"/>"##,
+            Dialect::Notebook,
+        );
+        ok(
+            "sommets",
+            &format!(
+                r#"<polygon fill="none" stroke="black" points="{}"/>"#,
+                "0 0 ".repeat(MAX_POINTS as usize)
+            ),
+            Dialect::Ubz,
+        );
         assert!(bad.is_empty(), "{bad:#?}");
     }
 
@@ -4867,7 +4907,9 @@ mod tests {
     #[test]
     fn too_many_attributes_skip_the_object() {
         let many: String = (0..MAX_ATTRS).map(|k| format!(r#" a{k}="1""#)).collect();
-        let xml = ubz_page(&format!(r#"<rect{many} x="1" y="1" width="2" height="2" stroke="black"/><rect x="5" y="5" width="2" height="2" stroke="black"/>"#));
+        let xml = ubz_page(&format!(
+            r#"<rect{many} x="1" y="1" width="2" height="2" stroke="black"/><rect x="5" y="5" width="2" height="2" stroke="black"/>"#
+        ));
         let (pages, _) = read(&xml, Dialect::Ubz, 1);
         assert_eq!(pages[0].items.len(), 1);
     }
@@ -4875,7 +4917,9 @@ mod tests {
     /// R5-8 : `x`, `y` d'un texte avec unité, lus comme ceux d'un `rect`.
     #[test]
     fn text_position_with_unit_is_read() {
-        let xml = ubz_page(r#"<text x="10px" y="30pt">a</text><foreignObject ub:type="text" x="12px" y="3pt" width="100" height="20"><itemTextContent>b</itemTextContent></foreignObject>"#);
+        let xml = ubz_page(
+            r#"<text x="10px" y="30pt">a</text><foreignObject ub:type="text" x="12px" y="3pt" width="100" height="20"><itemTextContent>b</itemTextContent></foreignObject>"#,
+        );
         let (pages, warnings) = read(&xml, Dialect::Ubz, 1);
         assert_eq!(pages[0].items.len(), 2, "{warnings:?}");
     }
