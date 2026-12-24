@@ -10,3 +10,5 @@ krilla = { version = "0.8", default-features = false, features = ["simple-text",
 quick-xml = { version = "0.42", default-features = false }
 roomboard-core = { path = "../roomboard-core" }
 sha2 = "0.10"
+# Table des caractères d'une police (OS5) ; déjà tirée par krilla.
+ttf-parser = { version = "0.25", default-features = false }

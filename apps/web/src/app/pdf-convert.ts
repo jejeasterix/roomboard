@@ -14,7 +14,7 @@ import { officeMimeOf, officeStemOf } from "../platform/office-import";
 import { PDF_ENCRYPTED_MESSAGE, PdfEncryptedError } from "../platform/pdf-render";
 import { stem } from "./board-files";
 import { typed } from "./container-io";
-import { exportPdf as assemblePdf, PDF_CUT_MESSAGE, PDF_OUTSIDE_FRAMES_MESSAGE, PDF_RASTER_MESSAGE, PDF_RASTER_MISSING_MESSAGE, type ExportResult, type OverlayProducer, type PdfLib, type RasterPage } from "./pdf-export";
+import { exportPdf as assemblePdf, PDF_CUT_MESSAGE, PDF_MISSING_GLYPHS_MESSAGE, PDF_OUTSIDE_FRAMES_MESSAGE, PDF_RASTER_MESSAGE, PDF_RASTER_MISSING_MESSAGE, type ExportResult, type OverlayProducer, type PdfLib, type RasterPage } from "./pdf-export";
 
 /** C12 : avis de l'import PDF (PF7) ; réexportés par `workspace.ts`. */
 export const PDF_NO_PAGE_MESSAGE = "PDF sans page";
@@ -133,6 +133,7 @@ export async function writePdfFile(doc: CoreDocument, assets: Pick<AssetStore, "
     if (r.rasterized) notices.push(PDF_RASTER_MESSAGE);
     if (r.rasterMissing) notices.push(PDF_RASTER_MISSING_MESSAGE);
     if (r.cut) notices.push(PDF_CUT_MESSAGE);
+    if (r.missingGlyphs) notices.push(PDF_MISSING_GLYPHS_MESSAGE);
     if (r.outsideFrames) notices.push(PDF_OUTSIDE_FRAMES_MESSAGE);
     return { ...r, notices };
   } finally {
