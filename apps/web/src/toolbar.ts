@@ -136,6 +136,8 @@ export const TOOL_TABLE: Readonly<Record<ToolId, ToolEntry>> = Object.freeze({
   solids: { label: "Solides", choice: "solids" },
   // OK25 (D13) : Zone quadrillée (grille limitée à un rectangle), onglet « Maths », après la Courbe.
   "grid-zone": { label: "Zone quadrillée", choice: "grid-zone" },
+  // OH46 M4 (H15) : Formule, onglet « Maths » de la boîte ou barre par l'éditeur de profil (tableau seul), sans lettre.
+  formula: { label: "Formule", choice: "formula" },
 });
 
 /** Actions connues : celles de l'ancienne barre (inventaire du plan du lot 5b), et « Grille » (C9 éditeur). */

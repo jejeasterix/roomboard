@@ -6178,6 +6178,55 @@ describe("OH49 moteur : remplacer un élément, outil Solides (cadrage #10 corri
     expect(doc.elementIds(page)).toEqual([a, m, c]);
   });
 
+  it("OS6 (F1-7) replaceElement : une image garde transparence, lien, « glisser une copie » et réglages ; le rognage part", () => {
+    const { engine, doc, page, a, c } = three();
+    const image = (id: string, w: number): Command => ({ type: "AddImage", page, asset: { id: id.repeat(64), name: "formule.png", mime: "image/png", size: 3 }, w, h: 100, matrix: M });
+    const old = doc.apply(image("a", 200)).ids[0] ?? "";
+    doc.apply({ type: "Restack", ids: [old], to: 1 });
+    const before = doc.elementIds(page);
+    doc.apply({ type: "SetStyle", ids: [old], patch: { opacity: 40, link: "https://exemple.fr/", dragCopy: true } });
+    doc.apply({ type: "SetImageParams", id: old, params: { crop: [0, 0, 100, 100], flipX: true, brightness: 20 }, matrix: M });
+    const look = doc.element(old)?.look;
+    expect(look).toMatchObject({ opacity: 40, dragCopy: true });
+    const next = engine.replaceElement(old, image("b", 300)) ?? "";
+    const v = doc.element(next);
+    expect(v?.look).toEqual(look);
+    expect(v?.kind === "image" ? v.image : null).toMatchObject({ asset: "b".repeat(64), w: 300, flipX: true, brightness: 20 });
+    expect(v?.kind === "image" ? v.image.crop : null).toBeUndefined();
+    expect(v?.transform).toEqual(M);
+    expect(doc.elementIds(page)).toEqual(before.map((id) => (id === old ? next : id)));
+    engine.undo();
+    expect(doc.elementIds(page)).toEqual(before);
+    expect([a, c].every((id) => doc.element(id) !== null)).toBe(true);
+  });
+
+  it("OS6 replaceElement : membre d'un groupe dans un groupe, le remplaçant y reste ; une étape", () => {
+    const { engine, doc, page, a, m, c } = three();
+    const free = doc.apply(addModel(page, "d")).ids[0] ?? "";
+    doc.apply({ type: "Group", ids: [a, m] });
+    doc.apply({ type: "Group", ids: [m, c] });
+    const path = (id: string) => doc.element(id)?.group;
+    expect([path(a)?.length, path(m)?.length, path(c)?.length]).toEqual([2, 2, 1]);
+    const next = engine.replaceElement(m, addModel(page, "b")) ?? "";
+    expect(path(next)).toHaveLength(2);
+    expect(path(next)).toEqual(path(a));
+    expect(path(c)).toEqual([path(next)?.[0]]);
+    expect(path(free)).toBeUndefined();
+    expect(doc.elementIds(page)).toEqual([a, next, c, free]);
+    engine.undo();
+    expect(doc.elementIds(page)).toEqual([a, m, c, free]);
+    expect(path(m)).toHaveLength(2);
+  });
+
+  it("OS6 replaceElement : seul membre restant de son groupe : remplacé, sans groupe", () => {
+    const { engine, doc, page, a, m } = three();
+    doc.apply({ type: "Group", ids: [a, m] });
+    doc.apply({ type: "Delete", ids: [a] });
+    const next = engine.replaceElement(m, addModel(page, "b"));
+    expect(next).not.toBeNull();
+    expect(doc.element(next ?? "")?.group).toBeUndefined();
+  });
+
   it("OH49 replaceElement : refus du cœur (boîte invalide) → null, rien d'écrit, version inchangée", () => {
     const { engine, doc, page, a, m, c } = three();
     const v0 = doc.version();
@@ -6739,5 +6788,63 @@ describe("OK16 · diagramme lié à un tableau (M16, DA-2)", () => {
     engine.run({ type: "Delete", ids: [table] });
     expect(chartIds()).toHaveLength(1);
     expect(() => cell(1, 1, "3")).not.toThrow();
+  });
+});
+
+describe("OH46 M4 : outil Formule", () => {
+  const formulaAsset = { id: "f".repeat(64), name: "formule.png", mime: "image/png", size: 10 };
+  function formulaEngine() {
+    const doc = realCore.blank();
+    const asks: unknown[] = [];
+    const tools: ToolFactories = {
+      pen: (ctx) => fakeTool("pen", [], ctx),
+      eraser: (ctx) => fakeTool("eraser", [], ctx),
+      select: (ctx) => createSelectTool(ctx),
+    };
+    const engine = createEngine({ doc, renderer: new FakeRenderer(), frames: new Frames(), tools, formula: (ask) => asks.push(ask) });
+    engine.resize(1280, 720, 1);
+    return { doc, engine, asks, page: engine.state().page };
+  }
+
+  it("un toucher sur la page ouvre l'éditeur au point touché (monde), sans rien écrire", () => {
+    const { engine, asks } = formulaEngine();
+    engine.setTool("formula");
+    expect(engine.state().tool).toBe("formula");
+    const v = engine.state().version;
+    engine.sink.begin(1, "formula", [{ ...sample, x: 400, y: 300 }], "touch");
+    engine.sink.close(1, "end");
+    const [wx, wy] = screenToWorld(engine.camera(), 400, 300);
+    expect(asks).toEqual([{ kind: "new", at: [wx, wy] }]);
+    expect(engine.state().version).toBe(v);
+  });
+
+  it("un glisser n'ouvre rien ; un contact annulé non plus", () => {
+    const { engine, asks } = formulaEngine();
+    engine.setTool("formula");
+    engine.sink.begin(1, "formula", [{ ...sample, x: 400, y: 300 }], "touch");
+    engine.sink.extend(1, [{ ...sample, x: 480, y: 300 }], []);
+    engine.sink.close(1, "end");
+    engine.sink.begin(2, "formula", [{ ...sample, x: 400, y: 300 }], "touch");
+    engine.sink.close(2, "cancel");
+    expect(asks).toEqual([]);
+  });
+
+  it("au clavier : outil Formule, Entrée ouvre l'éditeur au centre de la vue (H15)", () => {
+    const { engine, asks } = formulaEngine();
+    engine.setTool("formula");
+    expect(engine.key(key("Enter"))).toBe(true);
+    const [cx, cy] = screenToWorld(engine.camera(), 640, 360);
+    expect(asks).toEqual([{ kind: "new", at: [cx, cy] }]);
+  });
+
+  it("Entrée sur la formule choisie : elle se rouvre (#29) ; sur une image ordinaire : la touche passe", () => {
+    const { engine, doc, asks, page } = formulaEngine();
+    const f = doc.apply({ type: "AddImage", page, asset: formulaAsset, w: 400, h: 200, matrix: [0.25, 0, 0, 0.25, 100, 100] }).ids[0] ?? "";
+    const photo = doc.apply({ type: "AddImage", page, asset: { ...formulaAsset, id: "e".repeat(64), name: "photo.png" }, w: 40, h: 20, matrix: [1, 0, 0, 1, 500, 100] }).ids[0] ?? "";
+    engine.select([photo]);
+    expect(engine.key(key("Enter"))).toBe(false);
+    engine.select([f]);
+    expect(engine.key(key("Enter"))).toBe(true);
+    expect(asks).toEqual([{ kind: "edit", id: f }]);
   });
 });

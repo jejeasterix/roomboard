@@ -296,6 +296,42 @@ démarrage ; `fflate` ne sert qu'au Worker de lecture des ZIP (`apps/web/src/pla
 
 `@types/three` (0.187.0, MIT) ne sert qu'à la compilation et n'entre pas dans `dist`.
 
+## Paquets npm de l'application (OH46 M4, éditeur de formule)
+
+`mathlive` (version figée, aucune dépendance) est chargé par import dynamique à l'ouverture de l'éditeur de formule
+(`apps/web/src/platform/mathlive-load.ts`, morceau `mathlive-*.js`), jamais au démarrage. Ses polices (20 fichiers
+`KaTeX_*.woff2`, dépôt https://github.com/KaTeX/katex-fonts, MIT) et ses deux feuilles (`mathlive-static.css`,
+`mathlive-fonts.css`) sont copiées dans `dist/mathlive/` par `vite.config.ts` et servies par l'application ; ses sons ne
+sont pas copiés. Une formule posée est une image PNG : l'affichage, l'export et la CLI ne chargent pas MathLive.
+
+| paquet | version | licence | dépôt |
+|---|---|---|---|
+| mathlive | 0.111.4 | MIT | https://github.com/arnog/mathlive |
+
+## Texte de licence : mathlive 0.111.4 (MIT)
+
+```
+Copyright (c) 2017 - present Arno Gourdol. All rights reserved.
+ 
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of this software and associated documentation files (the "Software"), 
+to deal in the Software without restriction, including without limitation 
+the rights to use, copy, modify, merge, publish, distribute, sublicense, 
+and/or sell copies of the Software, and to permit persons to whom the 
+Software is furnished to do so, subject to the following conditions:
+ 
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+ 
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, 
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER 
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING 
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER 
+DEALINGS IN THE SOFTWARE.
+```
+
 ## Paquets npm de l'application (OG11, rendu « dessiné à la main »)
 
 `roughjs` calcule le tracé des styles Artiste et Caricaturiste (`apps/web/src/engine/render/sketch.ts`) par
@@ -755,6 +791,7 @@ recopiés dans `apps/web/src/ui/icons.ts`.
   `arrow-left-to-line`, `move-horizontal`, `rotate-3d`, `scan`, `sun`, `contrast`, `rotate-ccw`.
 - Instruments de maths (OH45) : `ruler` (Règle), `triangle-right` (Équerre), `drafting-compass` (Compas), lues au même commit `7981a0798a` par `gh api`, recopiées telles quelles ; le Rapporteur est dessiné pour RoomBoard dans la même grille.
 - Calculatrice (OH46) : `calculator`, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
+- Formule (OH46 M4) : `radical`, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
 - Polygone et Géoplan (OH47) : `pentagon` (Polygone), `grip` (Géoplan, nommée `grip-dots` dans RoomBoard : `grip` y est déjà la poignée à six points), lues au même commit `7981a0798a` par `gh api`, recopiées telles quelles.
 - Barre de l'élément (OH47) : `locate-fixed` (Centre de rotation), `copy-check` (Garder la figure de départ), lues au même commit `7981a0798a` par `gh api`, recopiées telles quelles.
 - Table de multiplication (OH48) : `grid-3x3`, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.

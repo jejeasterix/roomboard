@@ -77,9 +77,9 @@ describe("OH16 : la Note dans les outils de classe", () => {
 describe("OH45 : onglet « Maths » du registre", () => {
   it("OH45 (DA-5) : onglet « Maths » : Règle, Équerre, Rapporteur, Compas, Calculatrice, Polygone, Géoplan ; « Classe » par défaut inchangé", () => {
     expect(CLASS_TABS.map((t) => [t.id, t.label])).toEqual([["classe", "Classe"], ["maths", "Maths"]]);
-    expect(items("maths").map((i) => [i.id, i.label])).toEqual([["ruler", "Règle"], ["set-square", "Équerre"], ["protractor", "Rapporteur"], ["compass", "Compas"], ["calculator", "Calculatrice"], ["polygon", "Polygone"], ["geoboard", "Géoplan"], ["times-table", "Table de multiplication"], ["number-line", "Droite graduée"], ["fractions", "Fractions"], ["base-ten", "Blocs de base dix"], ["money", "Monnaie"], ["solids", "Solides"], ["curve", "Courbe"], ["grid-zone", "Zone quadrillée"]]); // OK25 : + Zone quadrillée
-    // OH49 : Solides, juste après Monnaie ; OK16 : Courbe, en fin d'onglet.
-    expect(items("maths").at(-1)!.id).toBe("grid-zone");
+    expect(items("maths").map((i) => [i.id, i.label])).toEqual([["ruler", "Règle"], ["set-square", "Équerre"], ["protractor", "Rapporteur"], ["compass", "Compas"], ["calculator", "Calculatrice"], ["polygon", "Polygone"], ["geoboard", "Géoplan"], ["times-table", "Table de multiplication"], ["number-line", "Droite graduée"], ["fractions", "Fractions"], ["base-ten", "Blocs de base dix"], ["money", "Monnaie"], ["solids", "Solides"], ["curve", "Courbe"], ["grid-zone", "Zone quadrillée"], ["formula", "Formule"]]); // OK25 : + Zone quadrillée ; OH46 M4 : + Formule
+    // OH49 : Solides, juste après Monnaie ; OK16 : Courbe, en fin d'onglet ; OH46 M4 : Formule, tout à la fin.
+    expect(items("maths").at(-1)!.id).toBe("formula");
     expect(classToolsOf("maths").every((c) => c.tab === "maths")).toBe(true);
   });
   it("OH45 (#27) : les quatre actions appellent HostTargets.instrument ; hôte partiel : sans effet", () => {

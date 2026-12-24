@@ -1,0 +1,29 @@
+- toolbar:
+  - tablist:
+    - tab "Nombres" [selected]
+    - tab "Fractions et racines"
+    - tab "Symboles"
+- button "sept": "7"
+- button "huit": "8"
+- button "neuf": "9"
+- button "plus": +
+- button "moins": −
+- button "quatre": "4"
+- button "cinq": "5"
+- button "six": "6"
+- button "fois": ×
+- button "divisé par": ÷
+- button "un": "1"
+- button "deux": "2"
+- button "trois": "3"
+- button "égal": =
+- button "parenthèse ouvrante": (
+- button "zéro": "0"
+- button "virgule": ","
+- button "parenthèse fermante": )
+- button "flèche gauche":
+  - img
+- button "flèche droite":
+  - img
+- button "effacer":
+  - img

@@ -28,7 +28,8 @@ export async function newPage(browser, base, { scale = 1, query = URL_QS, fold =
   await openOptionSections(page);
   // OJ10 : script d'init facultatif (simulation de Safari), posé avant le chargement de la page.
   if (init) await ctx.addInitScript(init);
-  const cdp = await ctx.newCDPSession(page);
+  // CDP : Chromium seulement (OK70 : l'essai du clavier de maths tourne aussi sous WebKit).
+  const cdp = browser.browserType().name() === "chromium" ? await ctx.newCDPSession(page) : null;
   await page.goto(`${base}${query}`);
   await page.waitForSelector('#stage[data-ready="1"]', { timeout: 30000 });
   await frames(page);

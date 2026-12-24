@@ -69,6 +69,8 @@ export const CLASS_TOOLS: readonly ClassTool[] = Object.freeze([
   { item: action("curve"), tab: "maths" },
   // OK25 (D13) : Zone quadrillée, après la Courbe : aucune vignette d'avant ne change de place.
   { item: tool("grid-zone"), tab: "maths", hint: "un quadrillage sur une partie de la page" },
+  // OH46 M4 : formule.
+  { item: tool("formula"), tab: "maths" },
 ]);
 
 /** Vignettes de l'onglet ; `hidden` : ids que la machine ne sait pas faire (OJ61 : « Enregistrer » si le moteur refuse). */

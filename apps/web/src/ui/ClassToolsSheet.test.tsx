@@ -90,12 +90,12 @@ describe("planche « Outils de classe » : onglets (OH45, DA-5)", () => {
     expect(document.querySelector("[role='tablist']")).not.toBeNull();
     expect(tiles()).toHaveLength(17);
   });
-  it("OH45 : toucher « Maths » : cinq vignettes Règle, Équerre, Rapporteur, Compas, Calculatrice ; toucher Règle pose la règle", () => {
+  it("OH45 : toucher « Maths » : six vignettes Règle, Équerre, Rapporteur, Compas, Calculatrice, Formule ; toucher Règle pose la règle", () => {
     const { tabs, tiles, onTab, host, close } = setupTabs();
     fireEvent.click(tabs()[1]!);
     expect(onTab).toHaveBeenCalledWith("maths");
-    expect(tiles().map((t) => t.dataset["classTool"])).toEqual(["ruler", "set-square", "protractor", "compass", "calculator", "polygon", "geoboard", "times-table", "number-line", "fractions", "base-ten", "money", "solids", "curve", "grid-zone"]);
-    expect(tiles().map((t) => t.querySelector(".rb-class-tool-label")!.textContent)).toEqual(["Règle", "Équerre", "Rapporteur", "Compas", "Calculatrice", "Polygone", "Géoplan", "Table de multiplication", "Droite graduée", "Fractions", "Blocs de base dix", "Monnaie", "Solides", "Courbe", "Zone quadrillée"]);
+    expect(tiles().map((t) => t.dataset["classTool"])).toEqual(["ruler", "set-square", "protractor", "compass", "calculator", "polygon", "geoboard", "times-table", "number-line", "fractions", "base-ten", "money", "solids", "curve", "grid-zone", "formula"]);
+    expect(tiles().map((t) => t.querySelector(".rb-class-tool-label")!.textContent)).toEqual(["Règle", "Équerre", "Rapporteur", "Compas", "Calculatrice", "Polygone", "Géoplan", "Table de multiplication", "Droite graduée", "Fractions", "Blocs de base dix", "Monnaie", "Solides", "Courbe", "Zone quadrillée", "Formule"]);
     fireEvent.click(tiles()[0]!);
     expect(close).toHaveBeenCalledWith(false);
     expect(host.runAction).toHaveBeenCalledWith("ruler");
@@ -118,7 +118,7 @@ describe("planche « Outils de classe » : onglets (OH45, DA-5)", () => {
   it("OH45 (#25) : l'App rend le dernier onglet de la séance : ouverture sur Maths", () => {
     const { tabs, tiles } = setupTabs("maths");
     expect(tabs()[1]!.getAttribute("aria-selected")).toBe("true");
-    expect(tiles()).toHaveLength(15); // OH49 : Solides ; OK16 : Courbe ; OK25 : Zone quadrillée
+    expect(tiles()).toHaveLength(16); // OH49 : Solides ; OK16 : Courbe ; OK25 : Zone quadrillée ; OH46 M4 : Formule
   });
 });
 
@@ -129,6 +129,16 @@ describe("planche « Outils de classe » : rideau, projecteur, loupe (OH13, #31)
     render(() => <ClassToolsSheet view={covered} host={host} anchor={() => null} close={vi.fn()} />);
     expect(document.querySelector('[data-class-tool="curtain"]')!.getAttribute("aria-pressed")).toBe("true");
     expect(document.querySelector('[data-class-tool="spotlight"]')!.getAttribute("aria-pressed")).toBe("false");
+  });
+});
+
+describe("OL27 : vignettes en boutons simples (motif Invoke sous Windows)", () => {
+  it("aucune vignette Maths n'est une bascule ; l'outil en cours porte aria-current", () => {
+    const formula = () => ({ ...view(), tool: "formula" });
+    render(() => <ClassToolsSheet view={formula} host={{ setTool: vi.fn(), runAction: vi.fn() }} anchor={() => null} close={vi.fn()} initialTab="maths" />);
+    const tiles = [...document.querySelectorAll("[data-class-tool]")];
+    expect(tiles.filter((t) => t.hasAttribute("aria-pressed") || t.hasAttribute("role"))).toEqual([]);
+    expect(tiles.filter((t) => t.getAttribute("aria-current") === "true").map((t) => t.getAttribute("data-class-tool"))).toEqual(["formula"]);
   });
 });
 

@@ -79,6 +79,20 @@ describe("HelpPanel", () => {
     ] as const) for (const part of [label, touch, keys]) expect(text(id), id).toContain(part);
     expect(document.querySelector("[data-shortcut-id='calculator'] kbd")!.textContent).toBe("N");
   });
+  it("OH46 M4 : lignes « Formule » de la section « Maths », doigt puis clavier ; Entrée dans les raccourcis", () => {
+    render(() => <HelpPanel close={() => undefined} />);
+    const text = (id: string) => document.querySelector(`[data-group='Maths'] [data-gesture-id='${id}']`)!.textContent!;
+    for (const [id, label, touch, keys] of [
+      ["formula", "Formule", "onglet Maths, puis toucher la page", "Entrée"],
+      ["formula-fraction", "Fraction", "a/b", "/"],
+      ["formula-power", "Exposant d'une formule", "x²", "^"],
+      ["formula-root", "Racine", "√", "Alt+R"],
+      ["formula-boxes", "Passer d'une case à l'autre", "Toucher la case", "← →"],
+      ["formula-done", "Terminer", "Terminé", "Échap"],
+      ["formula-edit", "Modifier une formule", "Double toucher", "Entrée sur la formule choisie"],
+    ] as const) for (const part of [label, touch, keys]) expect(text(id), id).toContain(part);
+    expect(document.querySelector("[data-shortcut-id='formula-edit'] kbd")!.textContent).toBe("Entrée");
+  });
   it("OH47 Aide : le groupe Maths montre Polygone, Angles, Centre de rotation, Géoplan, Élastique", () => {
     render(() => <HelpPanel close={() => undefined} />);
     const text = (id: string) => document.querySelector(`[data-group='Maths'] [data-gesture-id='${id}']`)!.textContent!;

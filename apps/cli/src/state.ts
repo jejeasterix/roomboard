@@ -2,9 +2,11 @@
  * État `roomboard-cli/1` (cadrage cli, DA4) : enveloppe fixe, vues du cœur sans transformation. `version`, `canUndo`,
  * `canRedo` décrivent la session en mémoire (repartent de zéro à chaque ouverture) ; seuls `pages` et `assets` décrivent
  * le contenu, toute comparaison d'états porte sur eux. `points` : traits seulement, sous `--points`.
+ * OH46 M4 : une image posée par l'outil Formule porte `formula` (sa source, lue dans le bloc `roomboard-formule` du PNG).
  */
 import type { AssetInfo, CoreDocument, ElementView, PageView } from "../../web/src/core/api";
 import type { AssetStore } from "../../web/src/core/asset-store";
+import { formulaSourceOf, isFormulaAsset } from "../../web/src/formula/formula-file";
 import { readActivityAsset, rowsOf, titleOf } from "../../web/src/activities/activity-file";
 import { blockTitle, readWebAsset } from "../../web/src/web/web-file";
 import { CliError, SCHEMA } from "./contract";
@@ -17,6 +19,18 @@ export function pageOf(tab: { readonly doc: CoreDocument }, page: string | undef
   return id;
 }
 
+/** Sources des formules du document (asset → source) : images `formule.png` dont le PNG porte le bloc. */
+export async function formulaSources(doc: CoreDocument, assets: Pick<AssetStore, "get">): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  for (const a of doc.citedAssets()) {
+    if (!isFormulaAsset(a)) continue;
+    const blob = assets.get(a.id);
+    const src = blob === undefined ? null : formulaSourceOf(new Uint8Array(await blob.arrayBuffer()));
+    if (src !== null) out.set(a.id, src);
+  }
+  return out;
+}
+
 /** OI69 : page web ou bloc de code lu dans l'image de l'élément (iTXt) ; jamais le code ni la marque dans l'état. */
 export type WebState =
   | { readonly type: "page"; readonly url: string; readonly title: string; readonly card: boolean }
@@ -26,7 +40,7 @@ export type WebState =
 export type ActivityState =
   | { readonly model: string; readonly version: number; readonly title: string; readonly rows: number; readonly known: true }
   | { readonly model: string; readonly version: number; readonly known: false };
-export type ElementState = ElementView & { readonly points?: readonly number[]; readonly web?: WebState; readonly activity?: ActivityState };
+export type ElementState = ElementView & { readonly points?: readonly number[]; readonly formula?: string; readonly web?: WebState; readonly activity?: ActivityState };
 
 /** Parcours commun : les éléments image dont l'asset est lisible, avec le nom de l'asset et ses octets. */
 async function* carriers(doc: CoreDocument, assets: AssetStore): AsyncGenerator<{ readonly id: string; readonly name: string; readonly bytes: Uint8Array }> {
@@ -90,7 +104,7 @@ export interface CliState {
   readonly nameLists: readonly NameListState[];
 }
 
-export function stateOf(doc: CoreDocument, file: string | null, opts: { readonly page?: string | undefined; readonly points?: boolean; readonly names?: boolean; readonly web?: ReadonlyMap<string, WebState>; readonly activity?: ReadonlyMap<string, ActivityState> } = {}): CliState {
+export function stateOf(doc: CoreDocument, file: string | null, opts: { readonly page?: string | undefined; readonly points?: boolean; readonly names?: boolean; readonly formulas?: ReadonlyMap<string, string>; readonly web?: ReadonlyMap<string, WebState>; readonly activity?: ReadonlyMap<string, ActivityState> } = {}): CliState {
   const ids = doc.pageIds();
   if (opts.page !== undefined && !ids.includes(opts.page)) throw new CliError("command", `page inconnue : ${opts.page}`);
   const pages = ids.flatMap((id, index): PageState[] => {
@@ -100,6 +114,10 @@ export function stateOf(doc: CoreDocument, file: string | null, opts: { readonly
     const elements = doc.elementIds(id).flatMap((e): ElementState[] => {
       const view = doc.element(e);
       if (view === null) return [];
+      if (view.kind === "image") {
+        const formula = opts.formulas?.get(view.image.asset);
+        if (formula !== undefined) return [{ ...view, formula }];
+      }
       const web = opts.web?.get(e);
       if (web !== undefined) return [{ ...view, web }];
       const activity = opts.activity?.get(e);

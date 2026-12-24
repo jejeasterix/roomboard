@@ -12,6 +12,13 @@ import { stampOf } from "../app/my-backgrounds";
 import type { TouchLog } from "../engine/input/contact-log";
 import { appShortcut, calculatorKey, eraserModeKey, coverKey, gridKey, instrumentKey, photoKey, recordKey, textKey } from "../engine/input/keys";
 import { CalculatorLayer } from "./CalculatorLayer";
+import { FormulaLayer, type FormulaAskView } from "./FormulaLayer";
+import { FORMULA_EVENT, type FormulaKitLoader, type RenderedFormula } from "../formula/kit";
+import { formulaOf } from "../formula/formula-file";
+import { placeFormula } from "../formula/pose";
+import { unitOf } from "../engine/maths/kind";
+import { worldToScreen } from "../engine/camera";
+import type { FormulaAsk } from "../engine/engine";
 import { placeCalculation } from "../calculator/place";
 import type { Calculator } from "../core/calculator";
 import { createInstrumentHost } from "../app/instrument-host";
@@ -166,6 +173,8 @@ export interface AppProps {
   readonly present?: { readonly fullscreen: FullscreenPort; readonly f5: boolean };
   /** OH46 (M3) : calculatrice (lecteur d'expressions du cœur) ; absente (tests anciens) : l'action n'ouvre rien. */
   readonly calculator?: Calculator;
+  /** OH46 M4 : chargeur de MathLive (`platform/mathlive-load.ts`, passé par l'amorce) ; absent : l'outil Formule n'ouvre rien. */
+  readonly formula?: FormulaKitLoader;
   /** OJ61 (O19) : enregistrer le tableau en vidéo ; `probe` dit si le moteur enregistre vraiment (essai d'une fraction de
    *  seconde, au démarrage) ; absent, ou essai refusé : « Enregistrer » ne s'affiche pas. */
   readonly record?: { readonly env: RecordEnv; readonly files: TypedFiles; probe(): Promise<boolean> };
@@ -382,6 +391,10 @@ export function App(props: AppProps): JSX.Element {
   const optionSettings = props.device ?? createDeviceSettings(null);
   // OH45 (DA-6) : instruments d'un onglet, réglages sur le poste ; dernier onglet de la boîte pendant la séance (#25).
   /** OH46 : calculatrice ouverte ; sa place est retenue par onglet (session de tableau) et oubliée à la fermeture (H14). */
+  /** OH46 M4 : éditeur de formule ouvert (demande du moteur, onglet et page qui l'ont faite, place du cadre et source).
+   *  `color` : celle de la formule rouverte ; `textColor` : couleur courante à l'ouverture. */
+  interface FormulaOpen { readonly ask: FormulaAsk; readonly tab: TabSession; readonly page: string; readonly view: FormulaAskView; readonly color?: string; readonly textColor: string }
+  const [formulaOpen, setFormulaOpen] = createSignal<FormulaOpen | null>(null);
   // OJ7 : chaque clic sur « Calculatrice » en ouvre une neuve (son état, sa place, sa fermeture), posée à côté des autres fenêtres.
   // OJ7-R2 : `slot` est son rang (le premier libre) : fermer la première ne renumérote pas les autres.
   interface CalcWin { readonly id: number; readonly slot: number; at: Point | null }
@@ -517,6 +530,55 @@ export function App(props: AppProps): JSX.Element {
     tick();
     state();
     return ws.active().board;
+  };
+  // OH46 M4 (#27, #29) : l'outil Formule (toucher la page) ou la sélection (double toucher, Entrée) demandent l'éditeur.
+  // Rouvrir lit la source dans le fichier de l'image (bloc `roomboard-formule`) ; une image sans bloc reste une image.
+  const onFormulaAsk = (e: Event): void => {
+    const ask = (e as CustomEvent<FormulaAsk>).detail;
+    if (props.formula === undefined || annotating() || formulaOpen() !== null) return;
+    const tab = ws.active();
+    const b = tab.board;
+    const m = props.stages.getBoundingClientRect();
+    const s = b.stage.getBoundingClientRect();
+    const toMount = (wx: number, wy: number): { x: number; y: number } => {
+      const [x, y] = worldToScreen(b.engine.camera(), wx, wy);
+      return { x: x + s.left - m.left, y: y + s.top - m.top };
+    };
+    const from = { ask, tab, page: b.engine.state().page, textColor: b.engine.textStyle().color };
+    if (ask.kind === "new") {
+      setFormulaOpen({ ...from, view: { at: toMount(ask.at[0], ask.at[1]), source: "" } });
+      return;
+    }
+    const el = b.doc.element(ask.id);
+    const blob = el?.kind === "image" ? tab.assets.get(el.image.asset) : undefined;
+    const box = b.doc.bounds([ask.id]);
+    if (blob === undefined || box === null) return;
+    void blob.arrayBuffer().then((buf) => {
+      const f = formulaOf(new Uint8Array(buf));
+      if (f === null || formulaOpen() !== null || ws.active() !== tab) return;
+      setFormulaOpen({ ...from, ...(f.color === undefined ? {} : { color: f.color }), view: { at: toMount((box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2), source: f.source } });
+    });
+  };
+  props.stages.addEventListener(FORMULA_EVENT, onFormulaAsk);
+  onCleanup(() => props.stages.removeEventListener(FORMULA_EVENT, onFormulaAsk));
+  const closeFormula = (): void => {
+    setFormulaOpen(null);
+    focusStage(props.stages);
+  };
+  /** Couleur courante changée depuis l'ouverture : c'est elle ; sinon celle de la formule rouverte (OS6, F1-7). */
+  const formulaTextColor = (o: FormulaOpen): string => o.tab.board.engine.textStyle().color;
+  const recolored = (o: FormulaOpen): boolean => formulaTextColor(o) !== o.textColor;
+  // Fonction, pas un ternaire dans le JSX : Solid en ferait un `createMemo` lu après la fermeture (« Stale read »).
+  const formulaColor = (o: FormulaOpen): string => (recolored(o) ? formulaTextColor(o) : (o.color ?? o.textColor));
+  /** La formule rendue se pose dans l'onglet et la page qui l'ont demandée, même s'ils ne se voient plus (une étape) ;
+   *  un échec est levé : le calque reste ouvert avec la saisie (OS6, F1-1, F1-3, F1-4). */
+  const poseFormula = async ({ ask, tab, page }: FormulaOpen, rendered: RenderedFormula, wanted: () => boolean): Promise<void> => {
+    if (!ws.tabs.list().some((t) => t.session === tab)) throw new Error("Son onglet est fermé.");
+    const e = tab.board.engine;
+    const seen = (): boolean => e.state().page === page;
+    const id = await placeFormula({ doc: tab.board.doc, page, assets: tab.assets, run: (c) => e.run(c), replaceElement: (old, c) => e.replaceElement(old, c), wanted, select: (id) => { if (seen()) e.select(unitOf(tab.board.doc, page, id)); } }, rendered, ask);
+    if (id === null) throw new Error("Sa page ou la formule d'origine n'existe plus.");
+    if (ws.active() !== tab || !seen()) showToast({ text: "La formule est posée sur la page où elle a été ouverte." });
   };
 
   // OS11 (U3-2) : moteur, document et scène de l'onglet montré, gardés tant qu'il ne change pas : une couche qui lit `board()` se
@@ -1542,6 +1604,23 @@ export function App(props: AppProps): JSX.Element {
               obstacles={() => [...islands(), ...popoverRects()]}
               notify={(text) => showToast({ text })}
             />
+          </Show>
+          {/* OH46 M4 : éditeur de formule, calque de .rb-stages ; MathLive chargé à son ouverture seulement. */}
+          <Show when={!annotating() && props.formula !== undefined ? formulaOpen() : null}>
+            {(open) => (
+              <FormulaLayer
+                load={props.formula!}
+                mount={props.stages}
+                ask={open().view}
+                size={open().tab.board.engine.textStyle().size}
+                color={formulaColor(open())}
+                recolored={recolored(open())}
+                place={(r, wanted) => poseFormula(open(), r, wanted)}
+                close={closeFormula}
+                leave={(draft) => setFormulaOpen((o) => (o === null ? null : { ...o, view: { ...o.view, draft } }))}
+                notify={(text) => showToast({ tone: "info", text })}
+              />
+            )}
           </Show>
           {/* OH46 (M3, DA-5) : calculatrice, calque de .rb-stages ; pose un texte ordinaire sur la page ; aucune en annotation. */}
           <Show when={!annotating() && props.calculator !== undefined}>

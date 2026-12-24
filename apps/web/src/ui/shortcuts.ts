@@ -139,6 +139,8 @@ export const SHORTCUTS: readonly Shortcut[] = Object.freeze([
   s("photo", "Outils", "Photo d'une zone", "Alt+Maj+P"),
   // OJ61 (O19) : lance l'enregistrement, puis l'arrête ; lue par `recordKey` (App).
   s("record", "Outils", "Enregistrer le tableau en vidéo", "Alt+Maj+E"),
+  // OH46 M4 (#34) : la Formule n'a pas de lettre (H15) ; Entrée sur la formule choisie la rouvre (`enterAction`).
+  s("formula-edit", "Outils", "Modifier une formule", "Entrée"),
   s("ephemeral-pen", "Outils", "Stylo éphémère", "P, puis Tab vers le panneau"),
   s("palm-eraser", "Outils", "Gomme automatique à la paume", "Ctrl+Maj+H"),
   // OJ85 (déc. 9) : rangée Gomme ; Maj+E lue par `eraserModeKey`, Ctrl+Maj+X par `appShortcut` (App).
@@ -246,6 +248,14 @@ export const MATHS_GESTURES: readonly GridGesture[] = Object.freeze([
   // OK16 (M16) : diagramme depuis un tableau, doigt puis clavier.
   { id: "chart", label: "Diagramme", touch: "Choisir le tableau, toucher « Diagramme » : des barres se posent à côté et suivent les nombres du tableau", keys: "Tableau choisi : Maj+F10 (ou Menu), Entrée" },
   { id: "chart-type", label: "Barres ou camembert", touch: "Choisir le diagramme, toucher « Barres » ou « Camembert »", keys: "Maj+F10, flèches jusqu'au bouton, Entrée" },
+  // OH46 M4 : éditeur de formule (touches lues par MathLive, Échap et Entrée par l'éditeur et le moteur).
+  { id: "formula", label: "Formule", touch: "Outils de classe, onglet Maths, puis toucher la page", keys: "Ctrl+Maj+O, onglet Maths ; puis Entrée : au centre de la vue" },
+  { id: "formula-fraction", label: "Fraction", touch: "a/b, onglet « Fractions et racines »", keys: "/" },
+  { id: "formula-power", label: "Exposant d'une formule", touch: "x², onglet « Fractions et racines »", keys: "^" },
+  { id: "formula-root", label: "Racine", touch: "√, onglet « Fractions et racines »", keys: "Alt+R" },
+  { id: "formula-boxes", label: "Passer d'une case à l'autre", touch: "Toucher la case", keys: "← →" },
+  { id: "formula-done", label: "Terminer", touch: "Terminé", keys: "Échap" },
+  { id: "formula-edit", label: "Modifier une formule", touch: "Double toucher sur la formule", keys: "Entrée sur la formule choisie" },
 ]);
 
 /** OH14 (#30) : gestes de la fenêtre du temps, doigt puis clavier ; même forme que `INSTRUMENT_GESTURES`. Hors de

@@ -54,6 +54,8 @@ import { a4FitSize, a4Size, addFrame, carriedIds, frameAt, frameAwareBounds, fra
 import { NO_LIVE, type FillTool, type FrameTool, type GestureTool, type GridZoneTool, type LeaveReason, type LivePart, type MathsTool, type NoteTool, type PointTool, type PolygonTool, type SelectionTool, type SolidsTool, type TableTool, type ToolContext, type TraceTool } from "./tools/tool";
 import { latticeOf, near, step as gridStep, type Dir, type Lattice, type Pt } from "./tools/grid-walk";
 import { magnetOn, magnetPoint } from "./tools/magnet";
+import { createFormulaTool } from "./tools/formula";
+import { isFormulaAsset } from "../formula/formula-file";
 import type { ChartLinks } from "../charts/chart-links";
 import { CHART_ASSET_NAME, type ChartType } from "../charts/chart-file";
 
@@ -264,6 +266,9 @@ export interface EngineDeps {
   readonly play?: (id: string) => boolean;
   /** OH12 (#23) : le stylo peut s'effacer seul ; absent = faux (annotation du bureau : l'encre dure toujours). */
   readonly ephemeralInk?: boolean;
+  /** OH46 M4 : ouvrir l'éditeur de formule, neuve au point touché (monde) ou pour rouvrir l'image `id` ; absent : outil
+   *  Formule inerte. */
+  readonly formula?: (ask: FormulaAsk) => void;
   /** OH49 (DA-1) : crochets des solides (relief fabriqué par le code) tenus par la session ; absent : aucun solide. */
   readonly solids?: SolidHooks;
   /** OK25 (D13) : pose d'une zone quadrillée du modèle `template`, tenue par la session ; absent : outil inerte. */
@@ -281,6 +286,9 @@ export interface SolidHooks {
   /** Vue éclatée : touche `key` (flèche) pour la pièce choisie du solide `id` ; vrai si elle l'a prise (la pièce est déplacée ou tournée). */
   pieceKey?(id: string, key: string): boolean;
 }
+
+/** OH46 M4 : demande d'ouverture de l'éditeur de formule. */
+export type FormulaAsk = { readonly kind: "new"; readonly at: readonly [number, number] } | { readonly kind: "edit"; readonly id: string };
 
 /**
  * Raccourcis de page (DA9) pris avant le moteur : hors champ de saisie et hors IME (`pageKey`). Une touche tenue
@@ -1704,6 +1712,13 @@ export function createEngine(deps: EngineDeps): Engine {
         const to = fresh;
         // OH49 (relecture) : la case du tableau et les bouts des lignes attachés passent au nouvel id, avant la
         // suppression de l'ancien (qui les détacherait), par les commandes existantes.
+        // OS6 (F1-7) : l'aspect (transparence, lien, glisser une copie) suit ; pour une image, ses réglages aussi, sauf le
+        // rognage, compté en pixels de l'ancienne.
+        if (old?.look !== undefined) step({ type: "SetStyle", ids: [to], patch: old.look });
+        if (old?.kind === "image") {
+          const { asset: _a, w: _w, h: _h, sourceAsset: _s, crop: _c, ...params } = old.image;
+          if (Object.keys(params).length > 0) step({ type: "SetImageParams", id: to, params, matrix: old.transform });
+        }
         if (old?.cell !== undefined) step({ type: "PlaceInCell", ids: [to], matrix: old.transform, cell: old.cell, sizes: [] });
         const moved = (b: LineBinding | undefined): LineBinding | null => (b === undefined ? null : { id: b.id === id ? to : b.id, fx: b.fx, fy: b.fy });
         for (const lid of before) {
@@ -1711,6 +1726,11 @@ export function createEngine(deps: EngineDeps): Engine {
           if (v?.kind !== "shape" || !isSegment(v.shape.shape) || (v.shape.start?.id !== id && v.shape.end?.id !== id)) continue;
           step({ type: "SetLinePoints", id: lid, points: worldPoints(v).flat(), start: moved(v.shape.start), end: moved(v.shape.end) });
         }
+        // OS6 : le nouvel id entre dans les groupes de l'ancien. Le cœur n'a pas « rejoindre un groupe » : chaque niveau est
+        // défait, de l'extérieur vers l'intérieur, puis refait avec lui dans l'autre sens (ids de groupe neufs).
+        const mates = (old?.group ?? []).map((g, level) => before.filter((x) => x !== id && doc.element(x)?.group?.[level] === g));
+        for (const m of mates) step({ type: "Ungroup", ids: [id, ...m] });
+        for (const m of mates.reverse()) if (m.length > 0) step({ type: "Group", ids: [to, ...m] });
         step({ type: "Delete", ids: [id] });
         step({ type: "Restack", ids: [fresh], to: rank });
       } finally {
@@ -2064,6 +2084,7 @@ export function createEngine(deps: EngineDeps): Engine {
     insert: (src) => commit(() => doc.insertFragment(src, pageId, 0, 0), false),
     // OG90 : un texte ; OG33 : le texte d'une forme.
     editText: (id) => void (enterTextEdit(id) || editShapeText(id) || openFrameName(id)),
+    editFormula: (id) => deps.formula?.({ kind: "edit", id }),
     notice: (m) => {
       error = m;
       emit();
@@ -2113,6 +2134,13 @@ export function createEngine(deps: EngineDeps): Engine {
     return textTool.openLabel(id);
   }
   const shapeTool = (k: ShapeKind): GestureTool => deps.tools.shape?.(ctx, k, () => item) ?? inertTool();
+  /** OH46 M4 : image posée par l'outil Formule (asset `formule.png`), hors groupe. */
+  const isFormulaImage = (id: string): boolean => {
+    const v = doc.element(id);
+    if (v?.kind !== "image" || (v.group?.length ?? 0) > 0) return false;
+    const a = doc.asset(v.image.asset);
+    return a !== null && isFormulaAsset(a);
+  };
   const tools: Record<DrawTool, GestureTool> = {
     pen: deps.tools.pen(penCtx, () => item),
     eraser: deps.tools.eraser(ctx),
@@ -2129,6 +2157,7 @@ export function createEngine(deps: EngineDeps): Engine {
     laser: deps.tools.laser?.(fadingCtx) ?? inertTool(),
     trace: traceTool,
     point: pointTool,
+    formula: deps.formula === undefined ? inertTool() : createFormulaTool(ctx, (at) => deps.formula?.({ kind: "new", at })),
     polygon: polygonTool,
     "sticky-note": noteTool,
     frame: frameTool,
@@ -3031,6 +3060,11 @@ export function createEngine(deps: EngineDeps): Engine {
         exitLineEdit();
         return true;
       }
+      // OH46 M4 (H15) : outil Formule au clavier : Entrée ouvre l'éditeur au centre de la vue (l'équivalent du toucher).
+      if (enterAction(e) && tool === "formula" && deps.formula !== undefined && viewW > 0 && viewH > 0) {
+        deps.formula({ kind: "new", at: screenToWorld(camera, viewW / 2, viewH / 2) });
+        return true;
+      }
       // OG33 (choix 9) : Entrée sur une forme seule choisie ouvre son texte ; OG90 : sur un texte seul, sa saisie (l'équivalent
       // clavier du double-clic).
       if (enterAction(e) && lineEditor === null && tool === "select" && !imageBusy) {
@@ -3038,6 +3072,11 @@ export function createEngine(deps: EngineDeps): Engine {
         // OI82 (D19) : une activité seule choisie se joue ; `play` faux : la touche suit son chemin d'avant.
         if (deps.play !== undefined && sel.length === 1 && selectionWebOf(sel)?.type === "activite" && deps.play(sel[0]!)) return true;
         if (sel.length === 1 && (enterTextEdit(sel[0]!) || editShapeText(sel[0]!) || openFrameName(sel[0]!))) return true;
+        // OH46 M4 (#29) : Entrée sur la formule choisie la rouvre, l'équivalent clavier du double toucher.
+        if (sel.length === 1 && deps.formula !== undefined && isFormulaImage(sel[0]!)) {
+          deps.formula({ kind: "edit", id: sel[0]! });
+          return true;
+        }
         // OH48 (#15, DA-4) : Entrée sur un tableau seul choisi : outil Tableau, première case ombrée active, saisie fermée.
         if (sel.length === 1 && doc.element(sel[0]!)?.kind === "table") {
           const id = sel[0]!;

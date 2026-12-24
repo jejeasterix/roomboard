@@ -91,16 +91,16 @@ describe("profile-edit (C1, DAC1-1)", () => {
       const tools = bar(p).groups.flatMap((g) => g.items).flatMap((i) => (i.kind === "tool" && i.tool !== undefined ? [i.tool] : []));
       expect(tools, id).not.toContain("diamond");
       const offered = catalog(p, "outils").filter((e) => e.kind === "tool");
-      expect(offered.map((e) => e.ref), id).toEqual(["diamond", "trace", "laser", "point", "polygon", "sticky-note", "frame", "times-table", "number-line", "fractions", "base-ten", "money", "solids", "grid-zone"]); // OG73 ; OH49 : Solides proposé ; OI68 : Cadre après le polygone : le Point est proposé, comme le Tracé
+      expect(offered.map((e) => e.ref), id).toEqual(["diamond", "trace", "laser", "point", "polygon", "sticky-note", "frame", "times-table", "number-line", "fractions", "base-ten", "money", "solids", "grid-zone", "formula"]); // OG73 ; OH49 : Solides proposé ; OI68 : Cadre après le polygone : le Point est proposé, comme le Tracé
       const added = bar(addItem(p, "outils", offered[0]!)).groups.flatMap((g) => g.items).find((i) => i.tool === "diamond");
       expect(added, id).toMatchObject({ kind: "tool", tool: "diamond", label: "Losange" });
     }
   });
 
   it("catalogue : barre tools = outils et actions absents ; barre pages = actions seules (P15)", () => {
-    expect(catalog(DEFAUT, "outils").map((e) => e.ref)).toEqual(["diamond", "trace", "laser", "point", "polygon", "sticky-note", "frame", "times-table", "number-line", "fractions", "base-ten", "money", "solids", "grid-zone", "undo", "redo", "page-add", "page-remove", "page-insert-file", "page-duplicate", "edit-original", "export-pdf", "export-pdf-pages", "recognize-text", "export-iwb", "export-ubz", "fit-page", "file-new", "file-open", "file-import", "file-save", "file-save-as", "settings", "help", "page-clear", "bars-reset", "profiles", "grid", "grid-toggle", "library", "class-tools", "ephemeral-pen", "present", "ruler", "set-square", "protractor", "compass", "calculator", "geoboard", "curve", "web-page", "code-block", "timer", "stopwatch", "clock", "dice", "name-draw", "curtain", "spotlight", "magnifier", "photo", "record"]); // OJ61 : Enregistrer en fin ; OH17 : Photo en fin ; OI68 : « Cadre » après le polygone, « Exporter en PDF (pages entières) » après l'export PDF ; OI61 : « Remettre les barres à leur place » avant les profils ; OH46 : calculatrice en fin ; OH45 : quatre instruments en fin ; OH14 : trois outils du temps à la suite ; OH15 : Dés, Tirage au sort en fin ; OH13 : trois outils de la couche à la suite ; OG69 : « Afficher la grille » proposé (îlot « Annuler et vue » par défaut)
+    expect(catalog(DEFAUT, "outils").map((e) => e.ref)).toEqual(["diamond", "trace", "laser", "point", "polygon", "sticky-note", "frame", "times-table", "number-line", "fractions", "base-ten", "money", "solids", "grid-zone", "formula", "undo", "redo", "page-add", "page-remove", "page-insert-file", "page-duplicate", "edit-original", "export-pdf", "export-pdf-pages", "recognize-text", "export-iwb", "export-ubz", "fit-page", "file-new", "file-open", "file-import", "file-save", "file-save-as", "settings", "help", "page-clear", "bars-reset", "profiles", "grid", "grid-toggle", "library", "class-tools", "ephemeral-pen", "present", "ruler", "set-square", "protractor", "compass", "calculator", "geoboard", "curve", "web-page", "code-block", "timer", "stopwatch", "clock", "dice", "name-draw", "curtain", "spotlight", "magnifier", "photo", "record"]); // OJ61 : Enregistrer en fin ; OH17 : Photo en fin ; OI68 : « Cadre » après le polygone, « Exporter en PDF (pages entières) » après l'export PDF ; OI61 : « Remettre les barres à leur place » avant les profils ; OH46 : calculatrice en fin ; OH45 : quatre instruments en fin ; OH14 : trois outils du temps à la suite ; OH15 : Dés, Tirage au sort en fin ; OH13 : trois outils de la couche à la suite ; OG69 : « Afficher la grille » proposé (îlot « Annuler et vue » par défaut)
     const simple = catalog(SIMPLE, "outils");
-    expect(simple.filter((e) => e.kind === "tool").map((e) => e.ref)).toEqual(["select", "rect", "diamond", "ellipse", "line", "trace", "arrow", "text", "table", "fill", "laser", "point", "polygon", "sticky-note", "frame", "times-table", "number-line", "fractions", "base-ten", "money", "solids", "grid-zone"]);
+    expect(simple.filter((e) => e.kind === "tool").map((e) => e.ref)).toEqual(["select", "rect", "diamond", "ellipse", "line", "trace", "arrow", "text", "table", "fill", "laser", "point", "polygon", "sticky-note", "frame", "times-table", "number-line", "fractions", "base-ten", "money", "solids", "grid-zone", "formula"]);
     const pages = catalog(DEFAUT, "pages");
     expect(pages.every((e) => e.kind === "action")).toBe(true);
     expect(pages.map((e) => e.ref)).not.toContain("page-next");
@@ -372,6 +372,7 @@ describe("personnalisation-1a T2 : ancre, repli, mode de page neuve, catalogue d
     expect(catalog(DEFAUT, "outils").map((e) => e.ref)).toContain("laser");
     const ann = DEFAUT.toolbars.find((b) => b.role === "annotation")!;
     expect(catalog(DEFAUT, ann.id).map((e) => e.ref)).not.toContain("laser");
+    expect(catalog(DEFAUT, ann.id).map((e) => e.ref)).not.toContain("formula"); // OH46 M4 : la Formule non plus
   });
 
   it("OH45 (#28) : les quatre instruments sont offerts à une barre du tableau, jamais à une barre de rôle annotation", () => {
