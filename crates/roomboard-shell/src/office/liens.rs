@@ -178,6 +178,7 @@ pub fn has_outside_link(doc: impl Read + Seek) -> Result<bool, ConvertError> {
 
 /// `meta:template` dont l'adresse est relative ou sur un disque à lettre.
 fn local_odf_template(e: &BytesStart) -> Result<bool, ConvertError> {
+    // vocabulaire : nom de balise XML, jamais montré
     if e.local_name().as_ref() != "template" {
         return Ok(false);
     }
