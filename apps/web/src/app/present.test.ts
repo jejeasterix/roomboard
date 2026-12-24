@@ -243,3 +243,22 @@ describe("OI68 présentation des cadres", () => {
     expect(eng.presentFrame).not.toHaveBeenCalled();
   });
 });
+
+describe("OR90 (W1-9) : onglet changé pendant la présentation", () => {
+  it("la présentation se termine sur l'onglet quitté ; le nouvel onglet n'est pas touché", () => {
+    const a = fakeEngine("pen");
+    const b = fakeEngine("select");
+    let active = a.eng;
+    const p = createPresenter({ screen: fakeScreen().screen, engine: () => active, f5: false });
+    p.enter();
+    p.follow();
+    expect(p.active()).toBe(true);
+    active = b.eng;
+    p.follow();
+    expect(p.active()).toBe(false);
+    expect(a.eng.setTool).toHaveBeenLastCalledWith("pen");
+    expect(a.eng.presentFrame).toHaveBeenLastCalledWith(false, null);
+    expect(b.eng.setTool).not.toHaveBeenCalled();
+    expect(b.eng.presentFrame).not.toHaveBeenCalled();
+  });
+});

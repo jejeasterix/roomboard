@@ -21,6 +21,8 @@ export interface Presenter {
   exit(): void;
   key(e: KeyboardEvent): boolean;
   swipe(dir: "next" | "prev"): void;
+  /** OR90 (W1-9) : à un changement d'onglet ; la présentation de l'onglet quitté se termine. */
+  follow(): void;
   onChange(cb: (on: boolean) => void): () => void;
 }
 export type PresentKey = "enter" | "next" | "prev" | "exit";
@@ -77,6 +79,8 @@ export function swipeDir(dx: number, dy: number, ms: number): "next" | "prev" | 
 export function createPresenter(deps: PresenterDeps): Presenter {
   let on = false;
   let before: { tool: string; inkFade: ItemStyle["inkFade"] } | null = null;
+  /** OR90 (W1-9) : moteur de l'onglet présenté ; la sortie lui rend son état, même si un autre onglet est devenu actif. */
+  let entered: PresentEngine | null = null;
   const subs = new Set<(on: boolean) => void>();
   let shown: string | null = null;
   /** Ajuste la vue au cadre montré, ou à la page entière s'il n'y en a pas (ou plus). */
@@ -119,6 +123,7 @@ export function createPresenter(deps: PresenterDeps): Presenter {
     enter(from) {
       if (on) return;
       const e = deps.engine();
+      entered = e;
       before = { tool: e.tool(), inkFade: e.itemStyle().inkFade };
       on = true;
       e.setTool("hand");
@@ -132,7 +137,8 @@ export function createPresenter(deps: PresenterDeps): Presenter {
     exit() {
       if (!on) return;
       on = false;
-      const e = deps.engine();
+      const e = entered ?? deps.engine();
+      entered = null;
       if (before !== null) {
         e.setTool(before.tool as Parameters<PresentEngine["setTool"]>[0]);
         // T9 (I2) : `setItemStyle` prévient `onItemStyle` (style gardé sur l'appareil) ; `patchOf` ignore `inkFade` :
@@ -158,6 +164,9 @@ export function createPresenter(deps: PresenterDeps): Presenter {
       return true;
     },
     swipe: (dir) => { if (on) go(dir); },
+    follow() {
+      if (on && deps.engine() !== entered) p.exit();
+    },
     onChange(cb) {
       subs.add(cb);
       return () => subs.delete(cb);
