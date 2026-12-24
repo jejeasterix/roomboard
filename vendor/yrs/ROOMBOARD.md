@@ -21,8 +21,8 @@
 
 ## Limite connue, non corrigée
 
-Un texte supprimé puis récupéré, retouché, puis annulé **au-delà de sa récupération** peut encore revenir mélangé, ou garder un bout de
-la retouche : « le petit chat dort » → « le petit chat » → supprimer, annuler → « le tout petit chat » → annuler deux fois. Même résultat
+Un texte supprimé puis récupéré, puis annulé **au-delà de sa récupération**, le plus souvent après une retouche, revient encore mélangé,
+garde un bout de la retouche ou, rarement, perd des lettres. À chaque fois avec cette suite : « le petit chat dort » → « le petit chat » → supprimer, annuler → « le tout petit chat » → annuler deux fois. Même résultat
 avec `yrs` 0.28.2 sans correctif. Sur 12 000 séances au hasard, contrôlées à chaque annulation : 648 fausses avec la crate publiée, 366 avec
 cette copie. Un essai plus profond ramène ce nombre à 6, mais réécrit une partie de l'annulation : non retenu ici. Test prêt, ignoré :
 `text_undone_past_its_recovery_keeps_its_order`.

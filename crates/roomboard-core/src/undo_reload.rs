@@ -414,8 +414,9 @@ mod tests {
 
     /// Défaut de yrs 0.28.2 (`undo.rs`, `try_process`), corrigé dans la copie embarquée (`vendor/yrs/ROOMBOARD.md`, OS12) : les
     /// morceaux à refaire étaient parcourus dans l'ordre d'un `HashSet`, donc au hasard. Un texte modifié revenait mélangé : à l'écran après « supprimer, annuler » (deux fois sur cinq), ou
-    /// seulement dans le fichier relu après « tout annuler, tout rétablir » (trois fois sur cent). Avec les deux tests
-    /// suivants, il décide du retrait de la copie : tous doivent rester verts avec une yrs publiée.
+    /// seulement dans le fichier relu après « tout annuler, tout rétablir » (trois fois sur cent). Il décide du retrait
+    /// de la copie avec `text_split_after_a_redo_survives_delete_and_undo` et `random_text_sessions_survive_undo` : tous trois
+    /// doivent rester verts avec une yrs publiée.
     #[test]
     fn edited_text_survives_undo_in_order() {
         for _ in 0..200 {
