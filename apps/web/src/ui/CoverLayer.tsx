@@ -60,6 +60,8 @@ export function CoverLayer(props: CoverLayerProps): JSX.Element {
     onCleanup(() => {
       offCam();
       offState();
+      // Onglet quitté : sa page n'est plus suivie ; elle sera relue au retour.
+      shownOf.delete(e);
     });
   });
   const view = (): Bounds => {
