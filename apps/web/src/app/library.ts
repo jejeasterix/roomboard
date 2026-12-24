@@ -398,7 +398,7 @@ export function resourceKindReader(
     let kind: ContainerKind;
     try {
       try {
-        kind = core.manifestKind((await codec.read(new Blob([bytes as BlobPart]))).manifest);
+        kind = core.manifestKind((await codec.read(bytes)).manifest);
       } catch (e) {
         if (!(e instanceof CodecUnavailableError)) throw e;
         kind = core.containerKind(bytes);

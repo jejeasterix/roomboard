@@ -188,7 +188,7 @@ export const formatsWith = (open: () => unknown): FormatsBinding => {
   const fail = (): never => {
     throw new Error("non appelé");
   };
-  return { ContainerReader: { open: fail }, write_container: fail, BoardReader: { open }, write_board_xml: () => [], notebook_order: () => [] } as unknown as FormatsBinding;
+  return { ContainerReader: { open: fail }, ContainerWriter: { open: fail }, BoardReader: { open }, write_board_xml: () => [], notebook_order: () => [] } as unknown as FormatsBinding;
 };
 
 /**

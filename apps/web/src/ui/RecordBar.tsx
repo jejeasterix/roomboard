@@ -10,6 +10,7 @@
  */
 import { createSignal, onCleanup, onMount, Show, type Accessor, type JSX } from "solid-js";
 import { elapsedText, RECORD_SAID, type Recording, type RecordStart } from "../trace/recording";
+import type { Video } from "../trace/video-store";
 import { Icon } from "./IconButton";
 
 export const RECORD_LABELS = Object.freeze({
@@ -37,7 +38,7 @@ export interface RecordBarProps {
   setSound(on: boolean): void;
   start(sound: boolean): Promise<RecordStart>;
   /** Faux : boîte annulée. Lève si l'écriture échoue. */
-  save(video: Blob): Promise<boolean>;
+  save(video: Video): Promise<boolean>;
   say(text: string): void;
   close(): void;
   /** Rend le focus au tableau. */
@@ -54,7 +55,9 @@ export function RecordBar(props: RecordBarProps): JSX.Element {
   const [elapsed, setElapsed] = createSignal(0);
   const [note, setNote] = createSignal<string | null>(null);
   let rec: Recording | null = null;
-  let video: Blob | null = null;
+  let video: Video | null = null;
+  /** OS12 : dite avec « Vidéo enregistrée. », car la barre et sa phrase disparaissent alors. */
+  let cutShort: string | null = null;
   let timer: ReturnType<typeof setInterval> | undefined;
   let alive = true;
   let root: HTMLDivElement | undefined;
@@ -76,7 +79,7 @@ export function RecordBar(props: RecordBarProps): JSX.Element {
     setPhase("starting");
     const r = await props.start(props.sound());
     if (!alive) {
-      if (r.ok) void r.recording.stop();
+      if (r.ok) void r.recording.stop().then((v) => v.drop());
       return;
     }
     if (!r.ok) {
@@ -103,7 +106,7 @@ export function RecordBar(props: RecordBarProps): JSX.Element {
     if (!alive) return;
     if (saved) {
       video = null;
-      props.say(RECORD_SAID.saved);
+      props.say(cutShort === null ? RECORD_SAID.saved : `${RECORD_SAID.saved} ${cutShort}`);
       props.close();
     } else {
       // Le bouton touché a disparu : sans focus dans la page, il va à « Enregistrer la vidéo ».
@@ -118,6 +121,7 @@ export function RecordBar(props: RecordBarProps): JSX.Element {
     clearInterval(timer);
     setPhase("saving");
     video = await rec.stop();
+    cutShort = rec.cutShort();
     rec = null;
     if (alive) await save();
   };
@@ -127,6 +131,7 @@ export function RecordBar(props: RecordBarProps): JSX.Element {
     else if (rec.state() === "paused") rec.resume();
   };
   const drop = (): void => {
+    video?.drop();
     video = null;
     props.say(RECORD_SAID.dropped);
     props.close();
@@ -233,7 +238,8 @@ export function RecordBar(props: RecordBarProps): JSX.Element {
     alive = false;
     clearInterval(timer);
     // Barre retirée en plein enregistrement : tout s'arrête, rien ne reste ouvert (micro compris).
-    if (rec !== null) void rec.stop();
+    if (rec !== null) void rec.stop().then((v) => v.drop());
+    video?.drop();
     node.remove();
   });
   return null;

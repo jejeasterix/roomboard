@@ -3,15 +3,20 @@
 // S2 (coque simulée) : texte tapé, Ctrl+S sur un fichier déjà connu, sans quitter la zone : le fichier porte le texte, la
 // zone reste ouverte et la suite de la frappe y va. S4 : titre « enregistrement en cours » tant que l'écriture dure.
 // S4 bis (navigateur) : fermeture pendant une saisie jamais validée : la page est retenue. S5 : une erreur non rattrapée montre
-// un avis ; une panique du module Wasm, une boîte, une seule fois. Code : 0 réussi, 1 échec, 2 outil absent.
+// un avis ; une panique du module Wasm, une boîte, une seule fois. S6 (OS12, coque simulée) : gros document par morceaux ;
+// écriture sans réponse, la question de fermeture paraît seule. Code : 0 réussi, 1 échec, 2 outil absent.
 import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { crc32, deflateSync } from "node:zlib";
 import { installerCoqueSimulee } from "./coque-simulee.mjs";
 import { DIST, Echec, foldOptions, frames, item, loadPlaywright, ROOT, serve, stageBox, VIEWPORT } from "./commun.mjs";
 
+const { unzipSync } = createRequire(join(ROOT, "apps", "web", "package.json"))("fflate");
 const LABEL = "OS4 ne rien perdre";
 const CLI = join(ROOT, "apps", "cli", "dist", "roomboard.mjs");
 const ZONE = "#texte-edition";
@@ -20,8 +25,8 @@ const check = (cond, msg) => {
   if (!cond) throw new Echec(msg);
   console.log(`ok — ${msg}`);
 };
-const jusqua = async (lire, msg) => {
-  for (let i = 0; i < 100; i++) {
+const jusqua = async (lire, msg, secondes = 5) => {
+  for (let i = 0; i < secondes * 20; i++) {
     if (await lire()) return check(true, msg);
     await new Promise((r) => setTimeout(r, 50));
   }
@@ -78,6 +83,63 @@ async function saisie(browser, base, tmp) {
   await context.close();
 }
 
+/** PNG de bruit, plus lourd que deux morceaux de la coque (8 Mio) : rien ne s'y compresse. */
+function bruitPng(w, h) {
+  const bloc = (type, data) => {
+    const b = Buffer.alloc(12 + data.length);
+    b.writeUInt32BE(data.length, 0);
+    b.write(type, 4, "latin1");
+    data.copy(b, 8);
+    b.writeUInt32BE(crc32(b.subarray(4, 8 + data.length)), 8 + data.length);
+    return b;
+  };
+  const tete = Buffer.from([0, 0, 0, 0, 0, 0, 0, 0, 8, 2, 0, 0, 0]);
+  tete.writeUInt32BE(w, 0);
+  tete.writeUInt32BE(h, 4);
+  const lignes = randomBytes((1 + w * 3) * h);
+  for (let y = 0; y < h; y++) lignes[y * (1 + w * 3)] = 0;
+  return Buffer.concat([Buffer.from("\x89PNG\r\n\x1a\n", "latin1"), bloc("IHDR", tete), bloc("IDAT", deflateSync(lignes, { level: 0 })), bloc("IEND", Buffer.alloc(0))]);
+}
+
+/** OS12 (H16) : un gros document part par morceaux ; un morceau sans réponse ne retient pas la fermeture. */
+async function grosDocument(browser, base, tmp) {
+  const context = await browser.newContext({ viewport: VIEWPORT });
+  const page = await context.newPage();
+  let muet = false;
+  const coque = await installerCoqueSimulee(context, page, {
+    convert: async () => Promise.reject("failed"),
+    originals: [],
+    octets: [],
+    dir: tmp,
+    avantMorceau: (n) => (muet && n === 1 ? new Promise(() => undefined) : null),
+  });
+  await ouvrir(page, base);
+  const photo = join(tmp, "bruit.png");
+  const octets = bruitPng(2800, 2400);
+  writeFileSync(photo, octets);
+  await coque.deposer([photo]);
+  await jusqua(() => (coque.titres.at(-1) ?? "").startsWith("•"), "S6 : la grande photo est posée", 30);
+  await page.keyboard.press("Control+s");
+  await jusqua(() => coque.ecrits.length === 1, "S6 : le gros document est écrit", 30);
+  check(coque.commandes.has("save_piece") && !coque.commandes.has("save_document"), "S6 : il est parti par morceaux, jamais en un seul appel");
+  const image = Object.entries(unzipSync(readFileSync(coque.ecrits[0]))).find(([nom]) => nom.startsWith("assets/"));
+  check(image !== undefined && Buffer.from(image[1]).equals(octets), "S6 : la photo est dans le fichier, à l'octet près");
+  check(contenu(coque.ecrits[0]).includes('"image"'), "S6 : la CLI relit le document");
+  muet = true;
+  await taper(page, "suite");
+  await page.keyboard.press("Control+s");
+  await jusqua(() => (coque.titres.at(-1) ?? "").includes("enregistrement en cours"), "S6 : un morceau reste sans réponse, l'écriture dure");
+  const question = () => coque.messages.some((m) => m.includes("Fermer quand même"));
+  const debut = Date.now();
+  await page.evaluate(() => window.__coqueEmettre("tauri://close-requested", null));
+  check(!question(), "S6 : la fermeture attend d'abord l'écriture");
+  await page.waitForTimeout(9000);
+  await jusqua(question, `S6 : « Fermer quand même ? » paraît sans second geste (${Date.now() - debut} ms)`);
+  await jusqua(() => coque.commandes.has("plugin:window|destroy"), "S6 : réponse Oui : la fenêtre se ferme");
+  check(contenu(coque.ecrits[0]).includes('"image"') && !contenu(coque.ecrits[0]).includes("suite"), "S6 : le fichier d'avant est intact");
+  await context.close();
+}
+
 async function fermeture(browser, base) {
   const context = await browser.newContext({ viewport: VIEWPORT });
   const page = await context.newPage();
@@ -129,6 +191,7 @@ async function main() {
     browser = await pw.chromium.launch({ args: ["--no-sandbox"] });
     const base = `http://127.0.0.1:${server.address().port}/`;
     await saisie(browser, base, tmp);
+    await grosDocument(browser, base, tmp);
     await fermeture(browser, base);
     await filet(browser, base);
     console.log(`${LABEL} : OK`);

@@ -40,6 +40,7 @@ import { BUILTIN_PROFILES } from "../toolbar-profiles";
 import { realCore } from "../test-support/real-core";
 import { realFormats } from "../test-support/real-formats";
 import { createPageCodec } from "../platform/container";
+import { CLOSE_WAIT_MS } from "../platform/write-wait";
 import { isShipped, type FaceKey } from "../core/fonts";
 import type { FontLoader } from "../platform/font-loader";
 import { clearToast, currentToast } from "../ui/toast";
@@ -119,7 +120,7 @@ beforeEach(() => {
   codec = {
     read: vi.fn<ContainerCodec["read"]>(async (b) => {
       // Le vrai cœur exige un vrai manifeste et un vrai `document.ybin` : on les tire du fichier entier, selon son type (C4).
-      const bytes = new Uint8Array(await b.arrayBuffer());
+      const bytes = b instanceof Uint8Array ? b : new Uint8Array(await b.arrayBuffer());
       const kind = realCore.containerKind(bytes);
       const d = kind === "fragment" ? realCore.loadFragment(bytes) : kind === "grid" ? realCore.loadGrid(bytes) : realCore.load(bytes);
       const parts = partsOf(d, kind);
@@ -3448,6 +3449,35 @@ describe("ne rien perdre à l'enregistrement et à la fermeture (OS4)", () => {
     await ws.quitRequested(quit);
     expect(quit).toHaveBeenCalledTimes(1);
     expect(shell.confirm.mock.calls.map((c) => c[0])).toEqual([STILL_WRITING_MESSAGE, STILL_WRITING_MESSAGE]);
+  });
+  it("OS12 : écriture sans réponse : Cmd+Q et la croix d'un onglet posent la question seuls, au bout de CLOSE_WAIT_MS", async () => {
+    const ws = await setupWorkspace();
+    host.save.mockImplementationOnce(async (encode, t) => {
+      await encode(t);
+      return new Promise(() => undefined);
+    });
+    void ws.active().files.run("save");
+    await flush();
+    const quit = vi.fn(async () => undefined);
+    const asked = () => shell.confirm.mock.calls.map((c) => c[0]);
+    vi.useFakeTimers();
+    try {
+      answer = false;
+      const id = ws.tabs.active()!.id;
+      const kept = ws.close(id);
+      await vi.advanceTimersByTimeAsync(CLOSE_WAIT_MS);
+      expect([await kept, asked()]).toEqual([false, [STILL_WRITING_MESSAGE]]);
+      answer = true;
+      const quitting = ws.quitRequested(quit);
+      await vi.advanceTimersByTimeAsync(CLOSE_WAIT_MS);
+      await quitting;
+      expect([quit.mock.calls.length, asked().length]).toEqual([1, 2]);
+      const closed = ws.close(id);
+      await vi.advanceTimersByTimeAsync(CLOSE_WAIT_MS);
+      expect([await closed, asked().length]).toEqual([true, 3]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it("H4 : onglet et Cmd+Q attendent l'écriture en cours, sans question une fois le fichier écrit", async () => {
     const ws = await setupWorkspace();

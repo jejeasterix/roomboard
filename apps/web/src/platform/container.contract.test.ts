@@ -28,6 +28,19 @@ describe("contrat du module formats (R8)", () => {
     expect(Array.from(new Uint8Array(await back.assets[0]![1].arrayBuffer()))).toEqual(Array.from(png));
   });
 
+  it("OS12 : plusieurs assets, écrits et relus un par un ; tous là, dans l'ordre des empreintes", async () => {
+    const codec = createPageCodec(async () => binding);
+    const assets = await Promise.all(
+      ["video/mp4", "image/bmp", "application/pdf", "image/svg+xml"].map(async (mime, i) => {
+        const bytes = new Uint8Array(70_000 + i).fill(i + 1);
+        return { id: await sha256(bytes), mime, blob: new Blob([bytes]) };
+      }),
+    );
+    const back = await codec.read(await codec.write(MANIFEST, YBIN, assets));
+    expect(back.warnings).toEqual([]);
+    expect(back.assets.map(([id, b]) => [id, b.size])).toEqual(assets.map((a) => [a.id, a.blob.size]).sort());
+  });
+
   it("empreinte fausse : écriture refusée avec le message du conteneur", async () => {
     const codec = createPageCodec(async () => binding);
     await expect(codec.write(MANIFEST, YBIN, [{ id: "0".repeat(64), mime: "image/png", blob: new Blob([new Uint8Array([1])]) }]))

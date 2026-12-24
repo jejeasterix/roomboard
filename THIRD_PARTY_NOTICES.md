@@ -3,6 +3,11 @@
 Dépendances tierces ajoutées par les chantiers d'usage (U39). Relevé : `cargo metadata` sur `Cargo.lock`.
 Contrôle scripté : `scripts/controle-licences.mjs` (crates et paquets npm, développement compris), appelé par `scripts/verifier.sh` après `pnpm install` ; exceptions écrites une fois dans `scripts/licences-acceptees.json` (`caniuse-lite`, CC-BY-4.0, données de build).
 
+## Copie embarquée : `yrs` (OS12)
+
+`vendor/yrs` : `yrs` 0.28.2, MIT, Copyright (c) 2020 Bartosz Sypytkowski et Kevin Jahns, https://github.com/y-crdt/y-crdt. Copie modifiée ;
+différences et condition de retrait dans `vendor/yrs/ROOMBOARD.md`, licence dans `vendor/yrs/LICENSE`.
+
 ## Crate `roomboard-formats` (C2, empreinte SHA-256 des assets)
 
 Crates apportés par `sha2` et absents de l'arbre de `roomboard-core` (`cargo tree -e normal,build --target all`).

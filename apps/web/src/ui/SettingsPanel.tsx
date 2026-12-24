@@ -20,7 +20,7 @@ import { siteHostOf } from "../web/web-sites";
 import { Icon } from "./IconButton";
 import "./settings.css";
 
-export const RELOAD_DIRTY_MESSAGE = "Recharger : les onglets non enregistrés seront perdus. Continuer ?";
+export const RELOAD_DIRTY_MESSAGE = "Recharger : ce qui n'est pas enregistré (onglets, vidéo du tableau) sera perdu. Continuer ?";
 
 /** design-l4 (L4-14) : libellés du bouton du cadre de l'annotation. */
 export const FRAME_LABELS = Object.freeze({ on: "Cadre de l'annotation : affiché", off: "Cadre de l'annotation : masqué" });
