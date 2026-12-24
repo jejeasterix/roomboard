@@ -923,7 +923,7 @@ fn text(c: &mut Cursor<'_>) -> Result<Item, BoardError> {
         Spacing {
             line_height: ((LINE_MILLI_MIN..=LINE_MILLI_MAX).contains(&line)
                 && line != LINE_MILLI_NEUTRAL)
-                .then(|| line as f32 / 1000.0),
+                .then_some(line as f32 / 1000.0),
             before: space(before),
             after: space(after),
         }
