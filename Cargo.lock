@@ -1731,6 +1731,7 @@ dependencies = [
  "quick-xml 0.42.0",
  "roomboard-core",
  "sha2",
+ "ttf-parser",
 ]
 
 [[package]]

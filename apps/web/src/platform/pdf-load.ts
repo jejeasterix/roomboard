@@ -42,8 +42,24 @@ export interface PdfjsModule {
 
 /** Lien `PdfjsBinding` d'un module pdf.js chargé : seule définition, la page (`loadPdfjs`) et la CLI l'appellent. */
 export function pdfjsBinding(pdfjs: PdfjsModule, options: Record<string, unknown>): PdfjsBinding {
+  // OS5 (P2-1) : tous les documents partagent un Worker, et pdf.js refuse d'en ouvrir un tant qu'un autre se ferme
+  // (« the worker is being destroyed ») : `open` attend les fermetures en cours, échec compris.
+  const closing = new Set<Promise<void>>();
+  const getDocument = (p: { data: Uint8Array } & Record<string, unknown>): PdfjsLoadingTask => {
+    const task = pdfjs.getDocument(p);
+    const destroy = (): Promise<void> => {
+      const end = task.destroy();
+      const settled: Promise<void> = end.then(() => undefined, () => undefined).finally(() => closing.delete(settled));
+      closing.add(settled);
+      return end;
+    };
+    return { promise: task.promise, destroy };
+  };
   return {
-    open: (data) => openPdfDocument((p) => pdfjs.getDocument(p), data, options),
+    async open(data) {
+      while (closing.size > 0) await Promise.all(closing);
+      return openPdfDocument(getDocument, data, options);
+    },
     isPasswordError: (e) => e instanceof pdfjs.PasswordException || (e as { name?: unknown } | null)?.name === "PasswordException",
   };
 }

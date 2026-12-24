@@ -304,6 +304,13 @@ pub fn read_qt_html(html: &str) -> QtText {
                     if aligned(attrs) {
                         out.reduced = true;
                     }
+                    // OS5 (R5-2) : Qt écrit une ligne vide `<p style="-qt-paragraph-type:empty;…"><br /></p>` : le `<p>`
+                    // fait déjà la ligne, son `<br />` n'en ajoute pas une seconde.
+                    if attrs.contains("-qt-paragraph-type:empty") {
+                        if let Some(after) = rest.trim_start().strip_prefix("<br") {
+                            rest = after.find('>').map_or("", |k| &after[k + 1..]);
+                        }
+                    }
                 }
                 "br" => push(&mut out, '\n', &cur),
                 "span" | "b" | "strong" | "i" | "em" | "u" | "font" => {
@@ -334,6 +341,21 @@ mod tests {
     use super::*;
 
     const DOCTYPE: &str = r#"<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.0//EN" "http://www.w3.org/TR/REC-html40/strict.dtd">"#;
+
+    /// OS5 (R5-2) : `QTextDocument::toHtml` : une ligne vide en reste une ; un `<br />` dans un paragraphe reste un saut.
+    #[test]
+    fn qt_empty_paragraph_is_one_blank_line() {
+        let empty = r#"<p style="-qt-paragraph-type:empty; margin-top:0px; -qt-block-indent:0; text-indent:0px;"><br /></p>"#;
+        let read = |body: &str| -> String {
+            let t = read_qt_html(&format!("<html><body style=\"\">\n{body}</body></html>"));
+            t.spans.iter().map(|s| s.text.as_str()).collect()
+        };
+        assert_eq!(read(&format!("<p>A</p>\n{empty}\n<p>B</p>")), "A\n\nB");
+        assert_eq!(
+            read(&format!("<p>A</p>\n{empty}\n{empty}\n<p>B<br />C</p>")),
+            "A\n\n\nB\nC"
+        );
+    }
 
     /// Forme écrite par `write.rs` (T9) : le texte d'une copie `.ubz` se relit à l'identique.
     #[test]

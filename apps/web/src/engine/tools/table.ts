@@ -431,13 +431,14 @@ export function createTableTool(ctx: ToolContext, editor: TextEditorHost, picker
     ctx.stateChanged?.();
   };
 
-  /** Grille choisie (T6) : coin au point, décalé à gauche si le tableau dépasse la largeur de la page (T4, x ≥ 0). */
+  /** Grille choisie (T6) : coin au point, décalé à gauche si le tableau dépasse la largeur de la page (T4, x ≥ 0) ; page
+   *  « Infini » (OS5, E2-3) : pas de cadre, toujours au point. */
   const create = (x: number, y: number, cols: number, rows: number): void => {
     const page = ctx.page();
-    const width = ctx.doc.page(page)?.width;
-    if (width === undefined) return;
+    const view = ctx.doc.page(page);
+    if (!view) return;
     const st = style();
-    const x0 = Math.max(0, Math.min(x, width - cols * TABLE_COL_WIDTH));
+    const x0 = view.mode === "infinite" ? x : Math.max(0, Math.min(x, view.width - cols * TABLE_COL_WIDTH));
     const id = ctx.run({ type: "AddTable", page, x: x0, y, cols, rows, colWidth: TABLE_COL_WIDTH, rowHeight: TABLE_ROW_HEIGHT, color: st.color, size: st.size })?.ids[0];
     const el = id === undefined ? null : ctx.doc.element(id);
     if (id === undefined || el?.kind !== "table") return;

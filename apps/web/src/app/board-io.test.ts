@@ -179,6 +179,17 @@ describe("board-io : document importé (C13, D7, D8b)", () => {
     expect(t.text.spans).toEqual([{ text: "Bonjour ", attrs: { bold: true } }, { text: "monde", attrs: { size: 64, color: "#ff0000", font: "Liberation Sans" } }]);
   });
 
+  it("OS5 (R5-3) : code 19 : opacité posée sur la forme, le trait et l'image ; devant un texte, nulle ou seule : refusé", async () => {
+    const shape = [3, 0, 1, 0, 0, 1, 0, 0, 10, 20, 110, 70, 255, 0, 0, 4, 1, 0, 0, 255];
+    const stroke = [4, 1, 0, 0, 1, 0, 0, 0, 128, 0, 3, 2, 0, 0, 1, 10, 10, 0.5];
+    const pages = decodeBoardList(Float32Array.from([1, 19, 50, ...shape, 19, 30, ...stroke, 19, 20, 6, 1, 0, 0, 1, 0, 0, 10, 20, 128, 64, 0, ...shape]), ["images/a.png"]);
+    const r = await buildBoardDocument(realCore, pages, new Map([["images/a.png", PNG]]), deps());
+    expect(viewsOf(r.doc).map((v) => ("look" in v ? v.look : v) as { opacity?: number }).map((l) => l.opacity)).toEqual([50, 30, 20, undefined]);
+    expect(r.warnings).toEqual([]);
+    for (const ops of [[1, 19, 0, ...shape], [1, 19, 50, 7, 8], [1, 19, 50]]) {
+      expect(() => decodeBoardList(Float32Array.from(ops), [])).toThrow("liste de tableau invalide");
+    }
+  });
   it("C13 : trait : points placés par la matrice, épaisseur à l'échelle", async () => {
     const r = await buildBoardDocument(realCore, onePage([{ kind: "stroke", m: [2, 0, 0, 2, 100, 0], color: "#000000", width: 3, points: [0, 0, 1, 10, 5, 0.5] }]), new Map(), deps());
     const s = viewsOf(r.doc)[0]!;
