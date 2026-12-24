@@ -265,6 +265,10 @@ export class RecordingContext2D {
     const k = this.drawn.length - 1;
     if (k >= 0) this.drawn[k] = (this.drawn[k] ?? 0) + 1;
   }
+  /** OS15 (E3-10) : jamais `push(...)` d'un contour : la limite d'arguments du moteur ferait échouer tout l'export. */
+  private pushAll(values: readonly number[]): void {
+    for (const v of values) this.ops.push(v);
+  }
   fill(a?: RecordingPath | CanvasFillRule, b?: CanvasFillRule): void {
     const path = a instanceof RecordingPath ? a : this.path;
     const rule = typeof a === "string" ? a : b;
@@ -273,7 +277,8 @@ export class RecordingContext2D {
     const paint = this.paint(this.st.fill);
     // OG23 : une peinture d'alpha nul n'enregistre rien (krilla écrirait sinon un opérateur d'opacité 0 au PDF).
     if (paint[3] === 0) return;
-    this.ops.push(OP.fill, ...this.st.m, ...paint, rule === "evenodd" ? 1 : 0, ...path.encode());
+    this.ops.push(OP.fill, ...this.st.m, ...paint, rule === "evenodd" ? 1 : 0);
+    this.pushAll(path.encode());
     this.count();
   }
   /** Code 9 (OH68 D24) : matrice, géométrie et arrêts du dégradé, alpha de chaque arrêt × `globalAlpha`. Sans arrêt ou
@@ -284,9 +289,14 @@ export class RecordingContext2D {
     if (g.degenerate || stops.every((s) => s[4] === 0)) return; // OG23 : tout transparent, rien au PDF
     const evenOdd = rule === "evenodd" ? 1 : 0;
     const one = stops.length === 1 ? stops[0] : undefined;
-    if (one !== undefined) this.ops.push(OP.fill, ...this.st.m, ...one.slice(1), evenOdd, ...path.encode());
-    else if (stops.length > STOPS_MAX) throw new RangeError(`dégradé de ${stops.length} arrêts : ${STOPS_MAX} au plus à l'export`);
-    else this.ops.push(OP.gradient, ...this.st.m, g.kind, ...g.geo, stops.length, ...stops.flat(), evenOdd, ...path.encode());
+    if (one !== undefined) {
+      this.ops.push(OP.fill, ...this.st.m, ...one.slice(1), evenOdd);
+      this.pushAll(path.encode());
+    } else if (stops.length > STOPS_MAX) throw new RangeError(`dégradé de ${stops.length} arrêts : ${STOPS_MAX} au plus à l'export`);
+    else {
+      this.ops.push(OP.gradient, ...this.st.m, g.kind, ...g.geo, stops.length, ...stops.flat(), evenOdd);
+      this.pushAll(path.encode());
+    }
     this.count();
   }
   stroke(p?: RecordingPath): void {
@@ -295,11 +305,13 @@ export class RecordingContext2D {
     const s = this.st;
     const paint = this.paint(s.stroke);
     if (paint[3] === 0) return; // OG23 : trait transparent, aucun `S` au PDF
-    this.ops.push(OP.stroke, ...s.m, ...paint, s.lineWidth, CAP[s.lineCap] ?? 0, JOIN[s.lineJoin] ?? 0, s.dash.length, ...s.dash, s.dashOffset, ...path.encode());
+    this.ops.push(OP.stroke, ...s.m, ...paint, s.lineWidth, CAP[s.lineCap] ?? 0, JOIN[s.lineJoin] ?? 0, s.dash.length, ...s.dash, s.dashOffset);
+    this.pushAll(path.encode());
     this.count();
   }
   clip(rule?: CanvasFillRule): void {
-    this.ops.push(OP.clip, ...this.st.m, rule === "evenodd" ? 1 : 0, ...this.path.encode());
+    this.ops.push(OP.clip, ...this.st.m, rule === "evenodd" ? 1 : 0);
+    this.pushAll(this.path.encode());
   }
   fillRect(x: number, y: number, w: number, h: number): void {
     const p = new RecordingPath();
