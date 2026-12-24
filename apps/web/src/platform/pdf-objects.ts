@@ -967,13 +967,16 @@ function textOf(page: PdfjsObjectsPage, tc: PdfjsTextContent, runs: readonly Run
     if (best !== null) owner.set(best, items.length - 1);
   }
 
+  // `reduce`, pas `Math.min(...tableau)` : une très longue ligne dépasse la limite d'arguments du moteur (P2-7).
+  const least = (ns: readonly number[]): number => ns.reduce((m, n) => Math.min(m, n), Infinity);
+  const most = (ns: readonly number[]): number => ns.reduce((m, n) => Math.max(m, n), -Infinity);
   const lineOf = (seg: readonly number[]): PdfTextLine => {
     const ts = seg.map((i) => items[i]!);
-    const x = Math.min(...ts.map((t) => t.x));
-    const y = Math.min(...ts.map((t) => t.y));
-    const r = Math.max(...ts.map((t) => t.x + t.w));
-    const bt = Math.max(...ts.map((t) => t.y + t.h));
-    return { x: r2(x), y: r2(y), w: r2(r - x), h: r2(bt - y), baseline: ts[0]!.baseline, size: Math.max(...ts.map((t) => t.size)), angle: ts[0]!.angle, items: [...seg] };
+    const x = least(ts.map((t) => t.x));
+    const y = least(ts.map((t) => t.y));
+    const r = most(ts.map((t) => t.x + t.w));
+    const bt = most(ts.map((t) => t.y + t.h));
+    return { x: r2(x), y: r2(y), w: r2(r - x), h: r2(bt - y), baseline: ts[0]!.baseline, size: most(ts.map((t) => t.size)), angle: ts[0]!.angle, items: [...seg] };
   };
   const flatIds = items.map((_, i) => i).filter((i) => items[i]!.angle === 0).sort((i, j) => items[i]!.baseline - items[j]!.baseline || items[i]!.x - items[j]!.x);
   const used = new Set<number>();
@@ -1009,7 +1012,7 @@ function textOf(page: PdfjsObjectsPage, tc: PdfjsTextContent, runs: readonly Run
       const last = lines[grp[grp.length - 1]!]!;
       let next = -1;
       let nd = Infinity;
-      const bx = Math.min(...grp.map((k) => lines[k]!.x)); // bord gauche du paragraphe, fixe pendant la recherche
+      const bx = least(grp.map((k) => lines[k]!.x)); // bord gauche du paragraphe, fixe pendant la recherche
       for (let j = 0; j < lines.length; j++) {
         if (taken.has(j)) continue;
         const n = lines[j]!;
@@ -1038,10 +1041,10 @@ function textOf(page: PdfjsObjectsPage, tc: PdfjsTextContent, runs: readonly Run
       taken.add(next);
     }
     const L = grp.map((k) => lines[k]!);
-    const x = Math.min(...L.map((l) => l.x));
-    const y = Math.min(...L.map((l) => l.y));
-    const r = Math.max(...L.map((l) => l.x + l.w));
-    const bt = Math.max(...L.map((l) => l.y + l.h));
+    const x = least(L.map((l) => l.x));
+    const y = least(L.map((l) => l.y));
+    const r = most(L.map((l) => l.x + l.w));
+    const bt = most(L.map((l) => l.y + l.h));
     let align: PdfTextBlock["align"] = "left";
     if (L.length > 1) {
       const mid = L.slice(0, -1);

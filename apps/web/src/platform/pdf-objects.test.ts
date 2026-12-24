@@ -541,3 +541,19 @@ describe("simplifyRing sur un très long tracé (P2-7)", () => {
     expect(simplifyRing([5, 0, 10, 0, 10, 10, 0, 10, 0, 0, 2, 0])).toEqual([10, 0, 10, 10, 0, 10, 0, 0]);
   });
 });
+
+describe("très longue ligne de texte", () => {
+  it("200 000 tronçons sur une ligne : boîte calculée sans déborder la pile", async () => {
+    const items = Array.from({ length: 200_000 }, (_, i) => ({ str: "a", fontName: "F1", transform: [10, 0, 0, 10, 2 * i, 100], width: 1, height: 10 }));
+    const none = { has: () => false, get: () => null };
+    const page: PdfjsObjectsPage = {
+      getViewport: () => ({ width: 400_000, height: 792, transform: [1, 0, 0, -1, 0, 792] }),
+      getTextContent: () => Promise.resolve({ items, styles: {} }),
+      getOperatorList: () => Promise.resolve({ fnArray: [], argsArray: [] }),
+      objs: none,
+      commonObjs: none,
+    };
+    const p = await extractPdfPage(page, {});
+    expect(p.lines.map((l) => [l.x, l.w, l.size, l.items.length])).toEqual([[0, 399_999, 10, 200_000]]);
+  });
+});
