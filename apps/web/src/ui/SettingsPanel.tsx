@@ -55,7 +55,7 @@ export interface SettingsPanelProps {
 /** OJ41 (T14 d'OI69) : mots montrés de la liste des sites autorisés. */
 export const SITES_TEXT = Object.freeze({
   empty: "Aucune liste : toutes les pages web s'affichent.",
-  filled: "Seuls ces sites s'affichent. Les autres restent en carte.",
+  filled: "Seuls ces sites s'affichent. Les autres restent en carte. La liste vaut pour l'adresse de départ : une page affichée peut mener ailleurs.",
   placeholder: "Adresse du site",
   bad: "Cette adresse n'est pas celle d'un site.",
   twice: "Ce site est déjà dans la liste.",
