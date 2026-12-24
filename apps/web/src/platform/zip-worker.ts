@@ -99,30 +99,17 @@ export function unzipEntries(
 ): Array<{ path: string; bytes: Uint8Array }> {
   let count = 0;
   let total = 0;
-  let tooBig = false;
-  let malformed = false;
+  // Lever depuis le filtre arrête `unzipSync` tout de suite : un compte ZIP64 mensonger ne fait pas 2^32 tours (P1-5).
   const files = unzipSync(data, {
     filter(f) {
-      count++;
-      if (count > limits.entries) {
-        tooBig = true;
-        return false;
-      }
-      if (tooBig || malformed || !keep(f.name)) return false;
-      if (f.compression === 0 && f.size !== f.originalSize) {
-        malformed = true;
-        return false;
-      }
+      if (++count > limits.entries) throw new Error(ZIP_TOO_BIG_MESSAGE);
+      if (!keep(f.name)) return false;
+      if (f.compression === 0 && f.size !== f.originalSize) throw new Error(ZIP_MALFORMED_MESSAGE);
       total += Math.max(f.size, f.originalSize);
-      if (total > limits.bytes) {
-        tooBig = true;
-        return false;
-      }
+      if (total > limits.bytes) throw new Error(ZIP_TOO_BIG_MESSAGE);
       return true;
     },
   });
-  if (malformed) throw new Error(ZIP_MALFORMED_MESSAGE);
-  if (tooBig) throw new Error(ZIP_TOO_BIG_MESSAGE);
   return Object.entries(files)
     .map(([name, bytes]) => ({ path: normalize(name), bytes }))
     .filter((e) => e.path !== "");

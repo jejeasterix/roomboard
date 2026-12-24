@@ -84,8 +84,17 @@ pub(crate) fn outline_with(points: &[InkPoint], style: &InkStyle, last: bool) ->
     // `get_stroke` de freedraw, en deux temps : les points lissés servent à redresser la calotte de départ.
     let stroke = get_stroke_points(&input, &options);
     let mut poly = get_stroke_outline_points(&stroke, &options);
-    if poly.len() < 3 {
-        return dot(first, style);
+    // Sept sommets ou moins (contour refermé) : freedraw n'a que la calotte de départ (points trop proches du premier à
+    // pression légère), soit un demi-disque. Moins de douze sur un trait plus court qu'épais : le côté droit est vide,
+    // donc pas de calotte de fin (petit arc serré). Dans les deux cas, un disque au rayon de la pression.
+    let r = outline_radius_with(style.width, first.pressure, style.constant);
+    // Longueur des points reçus : `running_length` de freedraw recompte le début à chaque point écarté.
+    let length: f32 = points
+        .windows(2)
+        .map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y))
+        .sum();
+    if poly.len() <= 7 || (poly.len() < 12 && length < 2.0 * r) {
+        return dot(first, r);
     }
     turn_start_cap_backward(&mut poly, &stroke);
     poly.iter()
@@ -135,9 +144,8 @@ fn turn_start_cap_backward(poly: &mut [[f64; 2]], stroke: &[StrokePoint]) {
     }
 }
 
-/// Repli pour un point isolé : disque à 16 côtés de diamètre `width`.
-fn dot(p: &InkPoint, style: &InkStyle) -> Vec<f32> {
-    let r = (style.width / 2.0).max(0.5);
+/// Repli pour un point isolé : disque à 16 côtés de rayon `r`.
+fn dot(p: &InkPoint, r: f32) -> Vec<f32> {
     (0..16)
         .flat_map(|i| {
             let a = i as f32 * std::f32::consts::TAU / 16.0;
@@ -394,6 +402,53 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    /// R3-5 (OR90) : un point à pression légère est rond, pas un demi-disque.
+    #[test]
+    fn light_pressure_point_is_round() {
+        let s = InkStyle {
+            width: 12.0,
+            constant: false,
+        };
+        let o = outline(
+            &[InkPoint {
+                x: 0.0,
+                y: 0.0,
+                pressure: 0.2,
+            }],
+            &s,
+        );
+        for (x, y) in [(2.0, 0.0), (-2.0, 0.0), (0.0, 2.0), (0.0, -2.0)] {
+            assert!(point_in_polygon(&o, x, y), "vide en ({x}, {y})");
+        }
+    }
+
+    /// PR 235 : un petit arc plus court que le trait est épais, sans calotte de fin (8 sommets) : un disque.
+    #[test]
+    fn short_tight_arc_is_round() {
+        let s = InkStyle {
+            width: 12.0,
+            constant: false,
+        };
+        let pts: Vec<InkPoint> = (0..10)
+            .map(|i| {
+                let a = -2.7 * i as f32 / 9.0;
+                InkPoint {
+                    x: 1.8 * a.cos(),
+                    y: 1.8 * a.sin(),
+                    pressure: 0.2,
+                }
+            })
+            .collect();
+        let o = outline(&pts, &s);
+        for (dx, dy) in [(3.0, 0.0), (-3.0, 0.0), (0.0, 3.0), (0.0, -3.0)] {
+            assert!(
+                point_in_polygon(&o, 1.8 + dx, dy),
+                "vide en ({dx}, {dy}) du premier point, {} sommets",
+                o.len() / 2
+            );
         }
     }
 }

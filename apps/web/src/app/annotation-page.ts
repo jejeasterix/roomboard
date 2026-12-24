@@ -53,6 +53,21 @@ export function mountAnnotationFrame(doc: Document): (on: boolean) => void {
   };
 }
 
+/** Avis d'erreur de la fenêtre `annotate` (reste d'OS4) : un texte posé sur le bureau, qui ne prend aucun appui ; rend la
+ *  fonction qui l'écrit. `ms` absent : il reste. */
+export function mountAnnotationNotice(doc: Document): (text: string, ms?: number) => void {
+  const el = doc.createElement("div");
+  el.className = "rb-annot-notice";
+  el.setAttribute("role", "alert");
+  doc.body.append(el);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return (text, ms) => {
+    clearTimeout(timer);
+    el.textContent = text;
+    if (ms !== undefined) timer = setTimeout(() => (el.textContent = ""), ms);
+  };
+}
+
 /** Vue publiée : les champs de `ToolbarView` que l'état du moteur porte (sans la sélection ni le tableau), et le style
  *  courant (OG11), que `ToolbarView` ne porte pas. */
 export type AnnotationView = ToolbarView & { readonly itemStyle?: ItemStyle };
@@ -141,6 +156,8 @@ export function createAnnotationPage(d: AnnotationPageDeps): AnnotationPage {
   let pending: AnnotationCommand[] = [];
   /** Génération du sondage : un sondage en vol d'une génération révolue ne touche plus à la fenêtre. */
   let pollGen = 0;
+  /** OR90 (W2-9) : génération de l'appel `cursor` en vol : sous charge, les réponses ne s'empilent ni ne se croisent. */
+  let inFlight: number | null = null;
   const offs: Array<() => void> = [];
 
   const targets: HostTargets = {
@@ -167,7 +184,14 @@ export function createAnnotationPage(d: AnnotationPageDeps): AnnotationPage {
     const b = board;
     if (b === null) return;
     const gen = pollGen;
-    const at = await d.cursor();
+    if (inFlight === gen) return;
+    inFlight = gen;
+    let at: readonly [number, number] | null;
+    try {
+      at = await d.cursor();
+    } finally {
+      if (inFlight === gen) inFlight = null;
+    }
     if (gen !== pollGen) return;
     let hit = false;
     if (at !== null) {
@@ -294,7 +318,10 @@ export function createAnnotationPage(d: AnnotationPageDeps): AnnotationPage {
       return;
     }
     if (board === null) return;
-    if (m.kind === "setTool") host.setTool(m.tool, m.preset);
+    if (m.kind === "resume") {
+      stopped = false; // OR90 (W2-9)
+      follow(board.engine.state().tool);
+    } else if (m.kind === "setTool") host.setTool(m.tool, m.preset);
     else if (m.kind === "runAction") host.runAction(m.id);
     else if (m.kind === "fillColor") host.fillColor(m.color);
     else if (m.kind === "fillTolerance") host.fillTolerance(m.value);

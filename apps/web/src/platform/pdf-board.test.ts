@@ -496,3 +496,18 @@ describe("OH68 T15 : détourage à l'import (D10, D15, coupe 2 de D34)", () => {
     expect(r.page.objects).toMatchObject([{ kind: "image" }]);
   });
 });
+
+describe("pointes de flèche (P2-7)", () => {
+  it("chaque contour plein n'est simplifié qu'une fois, quel que soit le nombre de traits", () => {
+    let reads = 0;
+    const blob = Array.from({ length: 8 }, (_, i) => [500 + 10 * Math.cos(i), 300 + 10 * Math.sin(i)]).flat();
+    const sub = { kind: "poly" as const, closed: true, box: [490, 290, 20, 20] as const, get points() { reads++; return blob; } };
+    const lines = Array.from({ length: 50 }, (_, i) => path({ subpaths: [{ kind: "line", points: [0, i, 100, i], closed: false, box: [0, i, 100, 0] }], stroke: "#000000" }));
+    const count = (strokes: PdfPath[]): number => {
+      reads = 0;
+      pdfPageToBoard(page([], [], [], { paths: [path({ subpaths: [sub], fill: "#000000" }), ...strokes] }), 0);
+      return reads;
+    };
+    expect(count(lines)).toBe(count(lines.slice(0, 1)));
+  });
+});
