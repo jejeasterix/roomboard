@@ -411,6 +411,18 @@ describe("coque : dépôt, lancement, sortie (T86)", () => {
     const f = ipcFake({ "/tmp/l1.roomboard": 5, "/tmp/l2.roomboard": 6 });
     const files = await launchFiles(f.ipc);
     expect(files.map((x) => [x.name, x.size])).toEqual([["l1.roomboard", 5], ["l2.roomboard", 6]]);
+    expect(files.map((x) => x.openedBySystem)).toEqual([true, true]);
+  });
+
+  it("OS14 : un dépôt n'est « ouvert par le système » que si la coque le dit (second lancement, Finder)", async () => {
+    const f = ipcFake({ "/tmp/a.roomboard": 5 });
+    const handler = vi.fn();
+    host(f.ipc, 1).onDrop(handler);
+    await tick();
+    f.listeners.get(DROPPED_EVENT)!({ payload: { paths: ["/tmp/a.roomboard"], position: null } });
+    f.listeners.get(DROPPED_EVENT)!({ payload: { paths: ["/tmp/a.roomboard"], position: null, opened: true } });
+    await tick();
+    expect(handler.mock.calls.map((c) => c[0][0].openedBySystem === true)).toEqual([false, true]);
   });
 
   it("onQuitRequested écoute QUIT_EVENT ; quitApp invoque quit_app", async () => {

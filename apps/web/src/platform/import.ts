@@ -116,7 +116,9 @@ function roomboardHandler(deps: ImportDeps): ImportHandler {
         await ctx.notify(openFailedMessage(f.name, e));
         return "failed";
       }
-      return (await deps.openDocument({ name: f.name, bytes, target: null, path: f.path ?? null })) ? "opened" : "failed";
+      // OS14 : ouvert par le système, il s'enregistre à son chemin ; déposé, jamais (CL5b-4).
+      const target: SaveTarget | null = f.openedBySystem === true && f.path ? { kind: "tauri", name: f.name, path: f.path } : null;
+      return (await deps.openDocument({ name: f.name, bytes, target, path: f.path ?? null })) ? "opened" : "failed";
     },
   };
 }

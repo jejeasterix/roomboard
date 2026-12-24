@@ -48,6 +48,8 @@ export interface ReadResult {
   readonly doc: CoreDocument;
   readonly assets: AssetStore;
   readonly unread: boolean;
+  /** OS14 : le conteneur a écarté une partie du fichier : le réécrire la perdrait. */
+  readonly partial?: boolean;
   /** C4 : type lu (un parmi ceux demandés). */
   readonly kind: ReadKind;
 }
@@ -194,7 +196,7 @@ export function createContainerIO(deps: ContainerIODeps): ContainerIO {
       if (contents.warnings.length > 0) await say(`${name} : ${contents.warnings.join(" ; ")}`);
       if (k === "document" && links) await relinkAll(name, doc, assets, docPath, known);
       // un asset cité mais ignoré par le conteneur (trop gros…) : marqué, Enregistrer refusé (R30)
-      return { doc, assets, unread: missingOf(doc, assets).length > 0, kind: k };
+      return { doc, assets, unread: missingOf(doc, assets).length > 0, partial: contents.warnings.length > 0, kind: k };
     },
   };
 }

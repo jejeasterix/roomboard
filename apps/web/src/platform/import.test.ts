@@ -34,6 +34,13 @@ describe("importFiles (T86, usage § 8 point 12, Q1)", () => {
     expect(notify).not.toHaveBeenCalled();
   });
 
+  it("OS14 : un .roomboard ouvert par le système (double-clic, lancement) s'enregistre à son chemin", async () => {
+    const openDocument = vi.fn(async () => true);
+    const f = { ...file("Cours.roomboard", new Uint8Array([1])), path: "/c/Cours.roomboard", openedBySystem: true };
+    await createImporter({ openDocument, notify: vi.fn(async () => undefined) }).importFiles([f]);
+    expect(openDocument).toHaveBeenCalledWith({ name: "Cours.roomboard", bytes: new Uint8Array([1]), target: { kind: "tauri", name: "Cours.roomboard", path: "/c/Cours.roomboard" }, path: "/c/Cours.roomboard" });
+  });
+
   it("fichier non reconnu : message, document intact (TIFF : prochaine version, R14, R28)", async () => {
     const openDocument = vi.fn(async () => true);
     const notify = vi.fn(async (_m: string) => undefined);

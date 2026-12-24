@@ -71,7 +71,7 @@ fn open_original_takes_a_raw_body_and_opens_from_rust() {
         "x-roomboard-name",
         "originals::decode_name",
         "originals::open_detached",
-        "grant_and_emit(&app, &[path], None)",
+        "grant_and_emit(&app, &[path], None, false)",
         "roomboard://original-changed",
     ] {
         assert!(MAIN_RS.contains(needle), "{needle} absent de main.rs");

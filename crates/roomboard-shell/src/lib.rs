@@ -222,6 +222,12 @@ pub fn check_linked_media(path: &Path, size: u64) -> Result<PathBuf, ReadError> 
     Ok(c)
 }
 
+/// OS14 : document que l'application enregistre sur place quand le système le lui fait ouvrir.
+pub fn is_document(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("roomboard"))
+}
+
 /// Arguments du lancement (sans le programme) dont l'extension est associée ; options (`-…`) ignorées.
 pub fn launch_paths<I: IntoIterator<Item = String>>(args: I, extensions: &[&str]) -> Vec<PathBuf> {
     args.into_iter()

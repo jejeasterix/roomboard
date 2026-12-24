@@ -10,8 +10,8 @@ use roomboard_shell::office::{self, Converter, Search, CONVERT_TIMEOUT};
 use roomboard_shell::originals::{self, Originals};
 use roomboard_shell::save;
 use roomboard_shell::{
-    check_linked_media, launch_paths, read_granted, sha256_granted, size_granted, GrantedPaths,
-    ReadError, ASSOCIATED_EXTENSIONS,
+    check_linked_media, is_document, launch_paths, read_granted, sha256_granted, size_granted,
+    GrantedPaths, ReadError, ASSOCIATED_EXTENSIONS,
 };
 use serde::Serialize;
 use tauri::{AppHandle, DragDropEvent, Emitter, Manager, RunEvent, Runtime, State, WindowEvent};
@@ -49,6 +49,8 @@ struct Point {
 struct DropPayload {
     paths: Vec<String>,
     position: Option<Point>,
+    /// OS14 : ouvert par le système (second lancement, Finder), pas déposé.
+    opened: bool,
 }
 
 /// Fichiers du lancement : rendus une fois à la page (`launch_files`) ; après, une ouverture passe par l'événement.
@@ -155,10 +157,22 @@ async fn relink_media(
 }
 
 #[tauri::command]
-fn launch_files(launch: State<'_, Launch>) -> Vec<String> {
+fn launch_files<R: Runtime>(app: AppHandle<R>, launch: State<'_, Launch>) -> Vec<String> {
     let mut l = launch.0.lock().unwrap_or_else(|e| e.into_inner());
     l.1 = true;
-    std::mem::take(&mut l.0)
+    let files = std::mem::take(&mut l.0);
+    allow_documents(&app, &files.iter().map(PathBuf::from).collect::<Vec<_>>());
+    files
+}
+
+/// OS14 : un document ouvert par le système (double-clic, lancement) est un choix de l'utilisateur : « Enregistrer » le
+/// réécrit. La portée d'écriture ne gagne que ce fichier (chemin canonique déjà accordé), jamais son dossier.
+fn allow_documents<R: Runtime>(app: &AppHandle<R>, paths: &[PathBuf]) {
+    for p in paths.iter().filter(|p| is_document(p)) {
+        if let Err(e) = app.fs_scope().allow_file(p) {
+            eprintln!("RoomBoard : {} s'enregistrera sous un autre nom ({e})", p.display());
+        }
+    }
 }
 
 #[tauri::command]
@@ -322,19 +336,23 @@ fn reimport_original(app: AppHandle, office: State<'_, Office>, id: String) -> R
         .originals
         .path_of(&id)
         .ok_or_else(|| "original inconnu".to_string())?;
-    grant_and_emit(&app, &[path], None);
+    grant_and_emit(&app, &[path], None, false);
     Ok(())
 }
 
 /// Accorde d'abord, émet ensuite (CL5b-13) : la page ne lit jamais un chemin pas encore accordé.
-fn grant_and_emit<R: Runtime>(app: &AppHandle<R>, paths: &[PathBuf], position: Option<Point>) {
+fn grant_and_emit<R: Runtime>(app: &AppHandle<R>, paths: &[PathBuf], position: Option<Point>, opened: bool) {
     let kept = app.state::<GrantedPaths>().grant(paths.iter().cloned());
     if kept.is_empty() {
         return;
     }
+    if opened {
+        allow_documents(app, &kept);
+    }
     let payload = DropPayload {
         paths: strings(&kept),
         position,
+        opened,
     };
     if let Err(e) = app.emit(DROPPED_EVENT, payload) {
         eprintln!("RoomBoard : dépôt non transmis ({e})");
@@ -348,7 +366,7 @@ fn open_files<R: Runtime>(app: &AppHandle<R>, paths: Vec<PathBuf>) {
     let mut l = launch.0.lock().unwrap_or_else(|e| e.into_inner());
     if l.1 {
         drop(l);
-        grant_and_emit(app, &paths, None);
+        grant_and_emit(app, &paths, None, true);
     } else {
         let kept = app.state::<GrantedPaths>().grant(paths);
         l.0.extend(strings(&kept));
@@ -746,7 +764,7 @@ fn main() {
                     x: position.x,
                     y: position.y,
                 };
-                grant_and_emit(window.app_handle(), paths, Some(at));
+                grant_and_emit(window.app_handle(), paths, Some(at), false);
             }
             // C11a (P13) : Alt+F4 ou Cmd+W sur `annotate` : comme Échap, la page principale sort de l'annotation.
             WindowEvent::CloseRequested { api, .. } if window.label() == ANNOTATE => {
@@ -889,7 +907,9 @@ mod tests {
         std::fs::create_dir_all(&dir).expect("dossier");
         std::fs::write(dir.join("a.roomboard"), b"x").expect("fichier");
         let file = strings(&[dir.join("a.roomboard").canonicalize().expect("canonique")]);
+        std::fs::write(dir.join("voisin.roomboard"), b"v").expect("voisin");
         let app = mock_builder()
+            .plugin(tauri_plugin_fs::init())
             .manage(GrantedPaths::default())
             .manage(Launch(Mutex::new((Vec::new(), false))))
             .build(mock_context(noop_assets()))
@@ -897,7 +917,7 @@ mod tests {
         let args = || ["roomboard.exe", "--option", "a.roomboard", "note.txt", "absent.roomboard"].map(String::from).to_vec();
         let cwd = dir.to_string_lossy().into_owned();
         on_second_launch(app.handle(), args(), cwd.clone());
-        assert_eq!(launch_files(app.state::<Launch>()), file);
+        assert_eq!(launch_files(app.handle().clone(), app.state::<Launch>()), file);
         let (tx, rx) = std::sync::mpsc::channel();
         app.listen_any(DROPPED_EVENT, move |e| {
             let _ = tx.send(e.payload().to_string());
@@ -906,6 +926,38 @@ mod tests {
         let payload: serde_json::Value =
             serde_json::from_str(&rx.recv_timeout(Duration::from_secs(5)).expect("émis")).expect("JSON");
         assert_eq!(payload["paths"], serde_json::json!(file));
+        std::fs::remove_dir_all(&dir).expect("retiré");
+    }
+
+    /// OS14 : un `.roomboard` ouvert par le système s'enregistre sur place : lui seul, ni son voisin ni son dossier ;
+    /// un dépôt n'ouvre aucun droit d'écriture (CL5b-4).
+    #[test]
+    fn only_a_document_opened_by_the_system_becomes_writable() {
+        let dir = std::env::temp_dir().join(format!("roomboard-ecriture-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("dossier");
+        for name in ["lance.roomboard", "second.roomboard", "depose.roomboard", "voisin.roomboard", "cible.txt", "item.rbitem"] {
+            std::fs::write(dir.join(name), b"x").expect("fichier");
+        }
+        let app = mock_builder()
+            .plugin(tauri_plugin_fs::init())
+            .manage(GrantedPaths::default())
+            .manage(Launch(Mutex::new((Vec::new(), false))))
+            .build(mock_context(noop_assets()))
+            .expect("application");
+        let writable = |name: &str| app.fs_scope().is_allowed(dir.join(name));
+        open_files(app.handle(), vec![dir.join("lance.roomboard"), dir.join("item.rbitem")]);
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(dir.join("cible.txt"), dir.join("lien.roomboard")).expect("lien");
+            open_files(app.handle(), vec![dir.join("lien.roomboard")]);
+        }
+        launch_files(app.handle().clone(), app.state::<Launch>());
+        open_files(app.handle(), vec![dir.join("second.roomboard")]);
+        grant_and_emit(app.handle(), &[dir.join("depose.roomboard")], None, false);
+        assert!(writable("lance.roomboard") && writable("second.roomboard"));
+        for name in ["depose.roomboard", "voisin.roomboard", "cible.txt", "item.rbitem", "neuf.roomboard"] {
+            assert!(!writable(name), "{name}");
+        }
         std::fs::remove_dir_all(&dir).expect("retiré");
     }
 

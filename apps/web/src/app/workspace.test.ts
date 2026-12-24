@@ -426,6 +426,20 @@ describe("espace de travail : ouvrir et nouveau (CL5b-3, Q1)", () => {
     expect(host.save.mock.calls.map((c) => c[1])).toEqual([{ kind: "tauri", name: "a.roomboard", path: "/cours/a.roomboard" }]);
   });
 
+  it("OS14 : ouvert par le système, Ctrl+S écrit à son chemin ; un fichier lu en partie demande où enregistrer", async () => {
+    const path = "/cours/a.roomboard";
+    for (const warnings of [[], ["fichier ignoré : assets/x.png (nom de fichier invalide)"]]) {
+      codec.read.mockResolvedValueOnce({ ...partsOf(realCore.blank()), assets: [], warnings });
+      const ws = await setupWorkspace({ kind: "tauri" });
+      await ws.importFiles([{ name: "a.roomboard", size: 1, mime: "", path, openedBySystem: true, head: async () => new Uint8Array([9]), blob: async () => new Blob([new Uint8Array([9])]) }]);
+      const tab = ws.active();
+      expect(tab.files.name()).toBe("a.roomboard");
+      drawOn(tab);
+      expect(await tab.files.run("save")).toBe(true);
+      expect(host.save.mock.calls.map((c) => c[1])).toEqual([warnings.length === 0 ? { kind: "tauri", name: "a.roomboard", path } : { kind: "ask", name: "a.roomboard" }]);
+    }
+  });
+
   it("Ctrl+N : un onglet vierge, l'onglet modifié reste tel quel", async () => {
     const ws = await setupWorkspace();
     const first = ws.active();
