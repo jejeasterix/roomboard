@@ -325,3 +325,21 @@ describe("zipJobReply (cli-lot2, D20)", () => {
     });
   });
 });
+
+describe("compte d'entrées ZIP64 mensonger (P1-5)", () => {
+  it("arrêt à la borne, sans parcourir les entrées annoncées", () => {
+    const z = new Uint8Array(98);
+    const v = new DataView(z.buffer);
+    v.setUint32(0, 0x06064b50, true);
+    v.setUint32(32, 3_000_000, true); // fin ZIP64 : compte d'entrées
+    v.setUint32(56, 0x07064b50, true); // localisateur ZIP64 (position 0)
+    v.setUint32(76, 0x06054b50, true);
+    v.setUint16(84, 1, true);
+    let seen = 0;
+    expect(() => unzipEntries(z, () => (seen++, true), { entries: 10, bytes: 1000 })).toThrow(ZIP_TOO_BIG_MESSAGE);
+    let calls = 0;
+    const t0 = performance.now();
+    expect(() => unzipEntries(z, () => (calls++, false), { entries: 10, bytes: 1000 })).toThrow(ZIP_TOO_BIG_MESSAGE);
+    expect(performance.now() - t0).toBeLessThan(50);
+  });
+});
