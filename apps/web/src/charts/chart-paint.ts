@@ -31,6 +31,7 @@ export function niceTicks(min: number, max: number): number[] {
   const hi = Math.max(0, max);
   if (!(hi - lo > 0) || !Number.isFinite(hi - lo)) return [0, 1];
   let p = 10 ** Math.floor(Math.log10((hi - lo) / 5));
+  if (!(p > 0)) return [0, 1]; // OS15 (E3-8) : écart dénormalisé : un pas nul bouclerait sans fin
   for (;;) {
     for (const n of NICE) {
       const step = n * p;

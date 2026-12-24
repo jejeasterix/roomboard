@@ -2650,3 +2650,15 @@ describe("OI68 cadres : coupe, habillage, rien à l'export", () => {
     expect(clipped(log, log.indexOf("fill #111111"))).toBe(false);
   });
 });
+
+describe("OS15 (E3-9)", () => {
+  it("changer de page libère les contours de la page quittée", () => {
+    const { r, calls } = make({ a: square, b: square });
+    r.drawScene({ id: "p1", elementIds: ["a"] }, IDENTITY, new Set());
+    r.drawScene({ id: "p1", elementIds: ["a"] }, IDENTITY, new Set());
+    expect(calls).toEqual(["a"]);
+    r.drawScene({ id: "p2", elementIds: ["b"] }, IDENTITY, new Set());
+    r.drawScene({ id: "p1", elementIds: ["a"] }, IDENTITY, new Set());
+    expect(calls).toEqual(["a", "b", "a"]);
+  });
+});

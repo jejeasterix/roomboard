@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Gradient } from "../core/api";
 import { colorAt } from "../core/gradient";
-import { subpathObjects } from "./pdf-board-shapes";
+import { cutObjects, subpathObjects } from "./pdf-board-shapes";
 import type { PdfSubpath } from "./pdf-objects";
 
 const S = 2;
@@ -24,5 +24,15 @@ describe("OH68 : liseré d'une forme à dégradé (repli : le cœur refuse une l
   it("aplat sans dégradé ni contour : inchangé (contour de la couleur du remplissage)", () => {
     const [o] = subpathObjects(RECT, "#123456", null, 0, S, null);
     expect(o).toMatchObject({ color: "#123456", width: 0.5 * S, fill: "#123456" });
+  });
+});
+
+describe("très long tracé sous un détourage (P2-7)", () => {
+  it("300 000 points : pas de débordement de pile", () => {
+    const points: number[] = [];
+    for (let i = 0; i < 300_000; i++) points.push(i / 1000, (i % 2) * 5);
+    const sub: PdfSubpath = { kind: "poly", points, closed: false, box: [0, 0, 300, 5] };
+    const q = { op: 0, order: 0, fill: null, stroke: "#000000", width: 1, fillAlpha: 1, strokeAlpha: 1, subpaths: [sub] };
+    expect(cutObjects(q, [-1, -1, 400, -1, 400, 10, -1, 10], null, "#000000", 1, 1, null).length).toBeGreaterThan(0);
   });
 });

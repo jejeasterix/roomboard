@@ -77,3 +77,32 @@ describe("OI9 : polices d'un document Word", () => {
     expect(await wordFontNotices(new Blob([strToU8("pas un zip")]), new Blob([]), () => false)).toEqual([]);
   });
 });
+
+describe("OR90 (W2-7) : styles.xml hostile", () => {
+  it("balises jamais fermées : lecture en temps linéaire", () => {
+    for (const open of ['<w:style w:styleId="a">', "<w:docDefaults>", "<w:rFonts "]) {
+      const bytes = docx({ "word/document.xml": `<w:document ${W}/>`, "word/styles.xml": open.repeat(60_000) });
+      const t = performance.now();
+      expect(docxFonts(bytes)).toEqual([]);
+      expect(performance.now() - t).toBeLessThan(1000);
+    }
+  }, 120_000);
+
+  it("nom de balise prolongé répété (`<w:styleA`) : `>` n'est pas cherché à chaque fois", () => {
+    const bytes = docx({ "word/document.xml": `<w:document ${W}/>`, "word/styles.xml": `${"<w:styleA".repeat(300_000)}>` });
+    const t = performance.now();
+    expect(docxFonts(bytes)).toEqual([]);
+    expect(performance.now() - t).toBeLessThan(3000);
+  }, 120_000);
+
+  it("16 000 styles w:default chaînés par basedOn : lecture linéaire", () => {
+    const styles = Array.from(
+      { length: 16000 },
+      (_, i) => `<w:style w:styleId="s${i}" w:default="1"><w:basedOn w:val="s${i + 1}"/><w:rPr><w:rFonts w:ascii="Arial"/></w:rPr></w:style>`,
+    ).join("");
+    const docx = zipSync({ "word/styles.xml": strToU8(`<w:styles>${styles}</w:styles>`) });
+    const t = performance.now();
+    expect(docxFonts(docx)).toEqual(["Arial"]);
+    expect(performance.now() - t).toBeLessThan(3000);
+  }, 120000);
+});

@@ -74,6 +74,8 @@ const fontName = (family: string): string | null => {
 function arrowTips(paths: readonly PdfPath[]): { readonly absorbed: Set<number>; readonly tip: Map<number, readonly [number, number]> } {
   const absorbed = new Set<number>();
   const tip = new Map<number, readonly [number, number]>();
+  // Chaque contour n'est simplifié qu'une fois, pas à chaque trait (P2-7).
+  const rings = new Map<number, readonly number[]>();
   paths.forEach((q, i) => {
     const sub = onlySub(q);
     if (sub?.kind !== "line" || q.stroke === null || q.gradient !== undefined) return;
@@ -81,7 +83,8 @@ function arrowTips(paths: readonly PdfPath[]): { readonly absorbed: Set<number>;
     for (let j = 0; j < paths.length; j++) {
       const t = paths[j]!;
       if (j === i || absorbed.has(j) || t.fill !== q.stroke || t.subpaths.length !== 1 || t.gradient !== undefined || t.pattern === true) continue;
-      const tri = simplifyRing(t.subpaths[0]!.points);
+      const tri = rings.get(j) ?? simplifyRing(t.subpaths[0]!.points);
+      rings.set(j, tri);
       if (tri.length !== 6) continue;
       const vs = [0, 1, 2].map((k) => [tri[2 * k]!, tri[2 * k + 1]!] as const);
       const near = Math.min(...vs.map(([x, y]) => Math.hypot(x - ex, y - ey)));

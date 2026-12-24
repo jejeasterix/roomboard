@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { cleanup, render } from "@solidjs/testing-library";
+import { createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CoverCommand, CurtainView } from "../core/api";
 import { realCore } from "../test-support/real-core";
@@ -66,8 +67,9 @@ function setup(curtain: CurtainView | null, o: { obstacles?: readonly Rect[]; pr
   const host = createCoverHost();
   const store = host.of({ engine, doc, stage });
   const obstacles = o.obstacles ?? [];
+  const [current, setEngine] = createSignal<CoverEngine>(engine);
   const { unmount } = render(() => (
-    <CoverLayer engine={() => engine} doc={() => doc} stage={() => stage} mount={mount} store={() => store} presenting={() => o.presenting === true} obstacles={() => obstacles} />
+    <CoverLayer engine={current} doc={() => doc} stage={() => stage} mount={mount} store={() => store} presenting={() => o.presenting === true} obstacles={() => obstacles} />
   ));
   /** Page montrée changée (page tournée), puis l'état notifié comme le moteur. */
   const show = (id: string): void => {
@@ -78,7 +80,7 @@ function setup(curtain: CurtainView | null, o: { obstacles?: readonly Rect[]; pr
   const redraw = (): void => {
     for (const cb of redraws) cb();
   };
-  return { doc, page, engine, mount, store, show, redraw, guard: () => guard, dispose: unmount };
+  return { doc, page, engine, mount, store, show, redraw, guard: () => guard, setEngine, dispose: unmount };
 }
 const handles = (m: HTMLElement) => [...m.querySelectorAll<HTMLElement>("[data-cover-handle]")];
 const pointer = (type: string, x: number, y: number, id = 1) =>
@@ -147,6 +149,16 @@ describe("CoverLayer — rideau (OH13, #15, #17, #22, #25, #37)", () => {
       expect(h.getAttribute("tabindex")).toBe("0");
       expect(h.hasAttribute("data-cover-ctl")).toBe(true);
     }
+    t.dispose();
+  });
+  it("onglet quitté puis repris : la page montrée est relue, pas celle gardée à la sortie (reste d'OS11)", () => {
+    const t = setup({ top: 300, bottom: null, left: null, right: null });
+    expect(t.guard()!(500, 400)).toBe(true);
+    const other = { ...t.engine, onState: () => () => undefined, state: () => ({ page: "ailleurs", tool: "pen", version: 0 }) } as unknown as CoverEngine;
+    t.setEngine(() => other);
+    t.show("page-sans-rideau"); // la page de l'onglet quitté change pendant qu'il n'est pas écouté
+    t.setEngine(() => t.engine);
+    expect(t.guard()!(500, 400)).toBe(false);
     t.dispose();
   });
   it("OH13 garde : vraie dans la zone couverte, fausse dans la zone découverte (#17)", () => {

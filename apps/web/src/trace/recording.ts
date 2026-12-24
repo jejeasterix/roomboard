@@ -131,12 +131,19 @@ function composer(env: RecordEnv, w: number, h: number): { readonly canvas: HTML
     ctx.globalAlpha = 1;
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(0, 0, w, h);
-    if (scene !== null) ctx.drawImage(scene, 0, 0, w, h);
+    if (scene !== null) fitted(scene);
     if (live !== null) {
       const o = Number.parseFloat(live.style?.opacity ?? "");
       ctx.globalAlpha = Number.isFinite(o) ? o : 1;
-      ctx.drawImage(live, 0, 0, w, h);
+      fitted(live);
     }
+  };
+  /** OS15 (E3-11) : la scène a pu changer de taille depuis le départ : à son rapport, centrée (moins de 2 px : plein). */
+  const fitted = (src: HTMLCanvasElement): void => {
+    const k = Math.min(w / src.width, h / src.height);
+    const dw = w - src.width * k < 2 ? w : src.width * k;
+    const dh = h - src.height * k < 2 ? h : src.height * k;
+    ctx?.drawImage(src, (w - dw) / 2, (h - dh) / 2, dw, dh);
   };
   const paint = (t?: number): void => {
     if (!on) return;
