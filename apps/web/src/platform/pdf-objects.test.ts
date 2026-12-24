@@ -535,6 +535,20 @@ describe("OS5 : résultats faux de l'import modifiable (revue OR90, P2-2 à P2-6
     expect(visible(await extract(await d.save(), 1))).toEqual(["Reponse 42"]);
   });
 
+  it.each([["masqué d'abord", 0, ["42"]], ["visible d'abord", 1, ["Reponse 42 cm"]]] as const)("P2-6 : ligne de deux Tj réunie par pdf.js, « 42 » sur l'autre calque (%s) : chacun garde le sien", async (_n, order, shown) => {
+    const d = await pdfLib.PDFDocument.create();
+    const page = d.addPage([612, 792]);
+    const off = d.context.register(d.context.obj({ Type: "OCG", Name: pdfLib.PDFString.of("A") }));
+    d.catalog.set(pdfLib.PDFName.of("OCProperties"), d.context.obj({ OCGs: [off], D: { OFF: [off] } }));
+    const font = page.node.newFontDictionary("F1", d.context.register(d.context.obj({ Type: "Font", Subtype: "Type1", BaseFont: "Helvetica", Encoding: "WinAnsiEncoding" })));
+    page.node.Resources()!.set(pdfLib.PDFName.of("Properties"), d.context.obj({ MC0: off }));
+    const line = [pdfLib.beginText(), pdfLib.setFontAndSize(font, 12), pdfLib.setTextMatrix(1, 0, 0, 1, 72, 700), tj("Reponse 42 "), tj("cm"), pdfLib.endText()];
+    const alone = text(font, 123.36, 700, "42");
+    const hidden = (ops: pdfLib.PDFOperator[]): pdfLib.PDFOperator[] => [pdfLib.PDFOperator.of("BDC" as pdfLib.PDFOperatorNames, [pdfLib.PDFName.of("OC"), pdfLib.PDFName.of("MC0")]), ...ops, pdfLib.endMarkedContent()];
+    page.pushOperators(...(order === 0 ? [...hidden(line), ...alone] : [...line, ...hidden(alone)]));
+    expect(visible(await extract(await d.save(), 1))).toEqual(shown);
+  });
+
   it("P2-5 : coche ZapfDingbats du texte de la page lue « ✔ »", async () => {
     const d = await pdfLib.PDFDocument.create();
     const page = d.addPage([612, 792]);

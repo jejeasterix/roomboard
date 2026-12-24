@@ -917,7 +917,7 @@ function textOf(page: PdfjsObjectsPage, tc: PdfjsTextContent, runs: readonly Run
       const perp = Math.abs(-dx * Math.sin(r.ang) + dy * Math.cos(r.ang));
       if (perp > 1.5 || along < -1.5 || (along > r.adv * Math.abs(r.scale || 1) + 1.5 && along > Math.abs(r.adv) + 1.5)) continue;
       const differs = layered && other(r, it.str, along);
-      if (layered && !differs && r === previous && plain(r.str).includes(plain(it.str), rendered.get(r))) kept = along;
+      if (layered && !differs && r === previous && rendered.has(r) && plain(r.str).includes(plain(it.str), rendered.get(r))) kept = along;
       const dd = perp * 10 + Math.abs(along) + (differs ? 20 : 0);
       if (dd < bd || (dd === bd && r === previous)) {
         bd = dd;
