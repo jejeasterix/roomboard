@@ -1,6 +1,6 @@
 /**
  * Réglages du moteur (lot 3b) : échelons 2 à 4 de DA9, paume (D18, D39) et doigt (D18). Seul endroit où ils se
- * lisent : l'adresse (`?echelons=`, `?paume=`, `?doigt=`) les donne au démarrage, la barre les change ensuite.
+ * lisent : l'adresse (`?echelons=`, `?paume=`, `?doigt=`, `?essais=`) les donne au démarrage, la barre les change ensuite.
  * Échelon 1 toujours allumé ; échelon 5 (WebView2) au lot 5 ; échelon 6 interdit (le chemin de l'encre ne traverse
  * jamais la frontière page ↔ Rust natif). Défauts : un échelon que rien de mesuré ne demande est éteint (S1, OC56, OC66).
  */
@@ -26,9 +26,49 @@ export interface EngineSettings {
   readonly palm: PalmSetting;
   /** Doigt seul après un stylet vu : pan = déplace la vue (D18), draw = trace. */
   readonly finger: FingerSetting;
+  // OS17 : essais de fluidité (groupe B d'OR90, aperçus d'OS11). Leur effet dépend du matériel : éteints par défaut,
+  // appliqués sans recharger la page.
+  /** B1 : la toile vive n'efface que la boîte de ce qu'elle portait. */
+  readonly liveBox: Switch;
+  /** B3 : toile de scène sans alpha tant qu'aucun cadre web ne vit sur la page. */
+  readonly opaqueScene: Switch;
+  /** B4 : l'opacité du trait vif est dessinée, pas posée en CSS sur la toile. */
+  readonly inkAlpha: Switch;
+  /** B5 : tampon des toiles borné à 2560 × 1440 pixels, étiré (écart à D17). */
+  readonly boundedSurface: Switch;
+  /** B6 : plein écran hors présentation. */
+  readonly fullscreen: Switch;
+  /** OS11 : le contenu de la scène est gardé en image pendant un geste d'édition. */
+  readonly gesturePreview: Switch;
 }
 
 export type SettingKey = keyof EngineSettings;
+
+/** Essais de fluidité ajoutés par OS17, dans l'ordre du panneau (après É3 et É4, qui rechargent la page). */
+export const TRIAL_KEYS = ["liveBox", "opaqueScene", "inkAlpha", "boundedSurface", "fullscreen", "gesturePreview"] as const;
+export type TrialKey = (typeof TRIAL_KEYS)[number];
+
+/** Mot de chaque essai dans l'adresse (`?essais=effacement,opaque`). */
+const TRIAL_WORDS: Record<TrialKey, string> = {
+  liveBox: "effacement",
+  opaqueScene: "opaque",
+  inkAlpha: "surligneur",
+  boundedSurface: "reduite",
+  fullscreen: "plein-ecran",
+  gesturePreview: "gestes",
+};
+
+const TRIAL_LABELS: Record<TrialKey, readonly [name: string, on: string, off: string]> = {
+  liveBox: ["Effacement limité au trait", "allumé", "éteint"],
+  opaqueScene: ["Fond opaque", "allumé", "éteint"],
+  inkAlpha: ["Surligneur peint transparent", "allumé", "éteint"],
+  boundedSurface: ["Image réduite à 1440p", "allumée", "éteinte"],
+  fullscreen: ["Plein écran", "allumé", "éteint"],
+  gesturePreview: ["Image gardée pendant les gestes", "allumée", "éteinte"],
+};
+
+const trialValues = (on: (k: TrialKey) => boolean): Record<TrialKey, Switch> =>
+  Object.fromEntries(TRIAL_KEYS.map((k) => [k, on(k) ? "on" : "off"])) as Record<TrialKey, Switch>;
 
 export const DEFAULT_SETTINGS: EngineSettings = {
   prediction: "auto",
@@ -36,10 +76,11 @@ export const DEFAULT_SETTINGS: EngineSettings = {
   webgl: "off",
   palm: "strict",
   finger: "pan",
+  ...trialValues(() => false),
 };
 
 /** Ordre de la barre : réglages à chaud d'abord, puis les échelons. */
-export const SETTING_KEYS: readonly SettingKey[] = ["finger", "palm", "prediction", "inkTrail", "webgl"];
+export const SETTING_KEYS: readonly SettingKey[] = ["finger", "palm", "prediction", "inkTrail", "webgl", ...TRIAL_KEYS];
 
 /** Réglages pris au chargement (présentateur d'encre, contexte du canvas) : les changer recharge la page. */
 export function needsReload(key: SettingKey): boolean {
@@ -123,7 +164,10 @@ export function parseSettings(search: string): ParsedSettings {
     if (v) finger = v;
     else errors.push(`doigt inconnu : ${d} (vue ou trace)`);
   }
-  return { settings: { prediction, inkTrail, webgl, palm, finger }, errors };
+  const words = new Set((params.get("essais") ?? "").split(",").map((w) => w.trim().toLowerCase()).filter((w) => w !== ""));
+  const trials = trialValues((k) => words.delete(TRIAL_WORDS[k]));
+  for (const w of words) errors.push(`essai inconnu : ${w}`);
+  return { settings: { prediction, inkTrail, webgl, palm, finger, ...trials }, errors };
 }
 
 /**
@@ -135,6 +179,7 @@ export function settingsSearch(s: EngineSettings, keep = ""): string {
   params.delete("echelons");
   params.delete("paume");
   params.delete("doigt");
+  params.delete("essais");
   const parts: string[] = [];
   const rest = params.toString();
   if (rest !== "") parts.push(rest);
@@ -145,6 +190,8 @@ export function settingsSearch(s: EngineSettings, keep = ""): string {
   if (tokens.length > 0) parts.push(`echelons=${tokens.join(",")}`);
   if (s.palm !== DEFAULT_SETTINGS.palm) parts.push(`paume=${wordOf(PALM_WORDS, s.palm)}`);
   if (s.finger !== DEFAULT_SETTINGS.finger) parts.push(`doigt=${wordOf(FINGER_WORDS, s.finger)}`);
+  const trials = TRIAL_KEYS.filter((k) => s[k] === "on").map((k) => TRIAL_WORDS[k]);
+  if (trials.length > 0) parts.push(`essais=${trials.join(",")}`);
   return parts.length === 0 ? "" : `?${parts.join("&")}`;
 }
 
@@ -174,6 +221,8 @@ export function cycleSetting(s: EngineSettings, key: SettingKey): EngineSettings
       return { ...s, palm: s.palm === "strict" ? "lenient" : "strict" };
     case "finger":
       return { ...s, finger: s.finger === "pan" ? "draw" : "pan" };
+    default:
+      return { ...s, [key]: s[key] === "on" ? "off" : "on" };
   }
 }
 
@@ -215,9 +264,13 @@ export function settingLabel(key: SettingKey, s: EngineSettings, e: EffectiveEch
       // OJ81 : en native, la prédiction TS tient tant que le navigateur ne donne aucun point prédit (`withPrediction`).
       return `É2 prédiction : auto (${e.prediction ? "TS" : "native bornée, sinon TS"})`;
     case "inkTrail":
-      return `É3 traînée : ${INK_LABELS[e.inkTrail]}`;
+      return `Pointe tracée par Windows : ${INK_LABELS[e.inkTrail]}`;
     case "webgl":
-      return `É4 WebGL2 : ${WEBGL_LABELS[e.webgl]}`;
+      return `Trait en cours par WebGL2 : ${WEBGL_LABELS[e.webgl]}`;
+    default: {
+      const [name, on, off] = TRIAL_LABELS[key];
+      return `${name} : ${s[key] === "on" ? on : off}`;
+    }
   }
 }
 

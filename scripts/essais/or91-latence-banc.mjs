@@ -15,6 +15,7 @@
 // `--decor pdf` ouvre le PDF dans un onglet neuf : les traits du tableau n'y sont pas.
 // Options : --dist <dossier> · --traits <n> (tableau de n traits, fabriqué par la CLI construite) · --tableau <fichier.roomboard> · --vue LxH · --dpr n · --cpu n · --gestes a,b,c
 //   · --decor cadre|son|pdf (posé avant les gestes) · --lettres n · --barre-pages (barre des pages dépliée) · --json <fichier> · --etiquette <texte>
+//   · --essais <mots> (OS17 : essais de fluidité, `?essais=`)
 import { readFileSync, writeFileSync } from "node:fs";
 import { performance } from "node:perf_hooks";
 import { join, resolve } from "node:path";
@@ -50,6 +51,8 @@ const LABEL = opt("--etiquette", "");
 const CHANNEL = opt("--navigateur", "");
 const HEADED = args.includes("--fenetre");
 const CDP = opt("--cdp", "");
+/** OS17 : essais de fluidité allumés (`?essais=`), par exemple `--essais gestes` ; vide : aucun. */
+const ESSAIS = opt("--essais", "");
 
 function probes() {
   const w = window;
@@ -291,7 +294,7 @@ async function main() {
   const base = `http://127.0.0.1:${server.address().port}`;
   const browser = CDP ? await pw.chromium.connectOverCDP(CDP) : await pw.chromium.launch({ args: ["--no-sandbox", "--autoplay-policy=no-user-gesture-required"], headless: !HEADED, ...(CHANNEL ? { channel: CHANNEL } : {}) });
   const charge = (() => { try { return readFileSync("/proc/loadavg", "utf8").split(" ").slice(0, 3).join(" "); } catch { return "inconnue (hors Linux)"; } })();
-  const out = { etiquette: LABEL, dist: DIST, tableau: BOARD, vue: `${VW}x${VH}`, dpr: DPR, cpu: CPU, charge, gestes: [] };
+  const out = { etiquette: LABEL, essais: ESSAIS, dist: DIST, tableau: BOARD, vue: `${VW}x${VH}`, dpr: DPR, cpu: CPU, charge, gestes: [] };
   try {
     const ctx = CDP ? browser.contexts()[0] : await browser.newContext({ viewport: { width: VW, height: VH }, deviceScaleFactor: DPR, hasTouch: true });
     const page = CDP ? ctx.pages()[0] : await ctx.newPage();
@@ -301,8 +304,9 @@ async function main() {
     if (!CDP && DECOR !== "son") await foldOptions(page); // le bouton Lecture est dans le panneau d'options
     const cdp = await ctx.newCDPSession(page);
     await cdp.send("Performance.enable", { timeDomain: "threadTicks" });
-    if (CDP) await page.reload();
-    else await page.goto(`${base}/?fichiers=repli`);
+    if (CDP && ESSAIS !== "") await page.goto(`${page.url().split("?")[0]}?essais=${ESSAIS}`);
+    else if (CDP) await page.reload();
+    else await page.goto(`${base}/?fichiers=repli${ESSAIS === "" ? "" : `&essais=${ESSAIS}`}`);
     await page.waitForSelector('#stage[data-ready="1"]', { timeout: 60000 });
     await frames(page);
     // Environnement graphique : dit si le rendu est matériel ou logiciel, et ce que la toile vive a obtenu.
