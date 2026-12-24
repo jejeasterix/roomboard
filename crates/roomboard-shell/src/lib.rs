@@ -77,16 +77,24 @@ impl GrantedPaths {
     /// Windows, aucun chemin ne joint de serveur par son seul texte.
     pub fn access(&self, path: &Path, doc: Option<&str>) -> media_path::Access {
         #[cfg(windows)]
-        {
-            let opened = self.opened.lock().unwrap_or_else(|e| e.into_inner());
-            let trusted = opened.iter().map(String::as_str).chain(doc);
-            media_path::access(&path.to_string_lossy(), trusted, media_path::local_drive)
-        }
+        return self.judge(path, doc, media_path::local_drive);
         #[cfg(not(windows))]
         {
             let _ = (path, doc);
             media_path::Access::Open
         }
+    }
+
+    #[cfg(any(windows, test))]
+    fn judge(
+        &self,
+        path: &Path,
+        doc: Option<&str>,
+        local_drive: impl Fn(char) -> bool,
+    ) -> media_path::Access {
+        let opened = self.opened.lock().unwrap_or_else(|e| e.into_inner());
+        let trusted = opened.iter().map(String::as_str).chain(doc);
+        media_path::access(&path.to_string_lossy(), trusted, local_drive)
     }
 
     /// OS9 (H11) : média ouvert par un geste, chemin tel que la page le connaît (`Z:\\…`, pas sa forme canonique) : sa racine
@@ -237,6 +245,18 @@ mod tests {
         let _ = fs::remove_dir_all(&d);
         fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    /// OS9 (H11) : un média ouvert par un geste fait connaître sa racine, telle que la page l'écrit ; elle seule.
+    #[test]
+    fn remembered_media_root_is_not_asked_again() {
+        use media_path::Access;
+        let g = GrantedPaths::default();
+        let judge = |p: &str| g.judge(Path::new(p), None, |d| d == 'C');
+        assert_eq!(judge(r"Z:\a.mp4"), Access::Ask);
+        g.remember(Path::new(r"Z:\a.mp4"));
+        assert_eq!(judge(r"Z:\b.mp4"), Access::Open);
+        assert_eq!(judge(r"\\ecole\cours\a.mp4"), Access::Ask);
     }
 
     #[test]

@@ -27,7 +27,7 @@ fn root_of(path: &str) -> Option<Root> {
             .then(|| Root::Share(server.to_lowercase(), name.to_lowercase()))
     };
     if let Some(rest) = path.strip_prefix(r"\\?\") {
-        match rest.strip_prefix(r"UNC\") {
+        match rest.strip_prefix(r"UNC\").filter(|_| !path.contains('/')) {
             Some(unc) => share(unc),
             None => drive(rest),
         }
@@ -122,6 +122,7 @@ mod tests {
             "//?/UNC/pirate/p/a.mp4",
             "//?/C:/a.mp4",
             r"\\?\unc\pirate\p\a.mp4",
+            r"\\?\UNC\pirate/p\x\a.mp4",
             r"\\.\UNC\pirate\p\a.mp4",
             r"\\?\GLOBALROOT\Device\Mup\pirate\p\a.mp4",
             r"\??\UNC\pirate\p\a.mp4",
@@ -152,5 +153,16 @@ mod tests {
         ] {
             assert_eq!(judge(p, &[doc]), Access::Ask, "{p}");
         }
+    }
+
+    /// Disque système et lettre absente (clé retirée) : ouvrir ne joint aucun serveur.
+    #[cfg(windows)]
+    #[test]
+    fn system_and_absent_letters_are_local() {
+        assert!(local_drive('C'));
+        let absent = ('D'..='Z')
+            .rev()
+            .find(|d| !std::path::Path::new(&format!("{d}:\\")).exists());
+        assert!(local_drive(absent.expect("une lettre libre")));
     }
 }

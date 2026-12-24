@@ -6,6 +6,7 @@ use std::fs::{self, File};
 use std::io::{Cursor, Read};
 use std::path::Path;
 
+use quick_xml::events::attributes::Attribute;
 use quick_xml::events::{BytesStart, Event};
 use quick_xml::{Reader, Writer, XmlVersion};
 use zip::write::SimpleFileOptions;
@@ -40,7 +41,7 @@ fn kind_of(name: &str) -> Option<Kind> {
     if last.ends_with(".rels") {
         Some(Kind::Relations)
     } else {
-        matches!(last, "content.xml" | "styles.xml").then_some(Kind::Odf)
+        matches!(last, "content.xml" | "styles.xml" | "meta.xml").then_some(Kind::Odf)
     }
 }
 
@@ -91,23 +92,84 @@ fn cut_element<'a>(e: BytesStart<'a>, kind: Kind) -> Result<BytesStart<'a>, Conv
         if hit {
             out.push_attribute((a.key.as_ref(), cut_target(kind)));
         } else {
-            out.push_attribute(a);
+            // quick-xml recopie la valeur entre guillemets doubles sans la protéger : `z:a='" href="http://…'` y deviendrait
+            // un vrai lien.
+            out.push_attribute(Attribute {
+                key: a.key,
+                value: a.value.replace('"', "&quot;").into(),
+            });
         }
     }
     Ok(out)
 }
 
-/// RTF : modèle attaché (`\template`, demandé par Word dès l'ouverture) et mise à jour forcée d'un objet lié
-/// (`\objupdate`) rendus inconnus de Word, qui les ignore ; même longueur, le reste du fichier ne bouge pas.
-pub fn cut_rtf(path: &Path) -> Result<(), ConvertError> {
-    let mut rtf = fs::read(path).map_err(io)?;
-    for word in [&b"\\template"[..], b"\\objupdate"] {
-        let mut from = 0;
-        while let Some(i) = rtf[from..].windows(word.len()).position(|w| w == word) {
-            from += i + word.len();
-            rtf[from - 1] = b'x';
+/// Champs d'un RTF recalculés par Word sans rien ouvrir. Tout autre (`INCLUDEPICTURE`, `LINK`, nom coupé ou codé) garde son
+/// dernier résultat.
+const RTF_FIELDS: [&[u8]; 12] = [
+    b"PAGE",
+    b"NUMPAGES",
+    b"SECTIONPAGES",
+    b"PAGEREF",
+    b"REF",
+    b"TOC",
+    b"HYPERLINK",
+    b"SEQ",
+    b"DATE",
+    b"TIME",
+    b"SYMBOL",
+    b"EQ",
+];
+
+/// Vrai si l'instruction de champ qui suit `\fldinst` commence par un nom de `RTF_FIELDS`, écrit d'un seul tenant.
+fn safe_field(mut rest: &[u8]) -> bool {
+    loop {
+        match rest {
+            [b'{' | b' ' | b'\r' | b'\n', tail @ ..] => rest = tail,
+            [b'\\', c, ..] if c.is_ascii_alphabetic() => {
+                let end = rest[1..]
+                    .iter()
+                    .position(|c| !c.is_ascii_alphanumeric() && *c != b'-')
+                    .map_or(rest.len(), |n| n + 1);
+                // `\u73 ?` écrit une lettre : jamais sauté comme un réglage de texte.
+                if rest[1] == b'u' && rest.get(2).is_some_and(|c| !c.is_ascii_alphabetic()) {
+                    return false;
+                }
+                rest = &rest[end..];
+            }
+            _ => break,
         }
     }
+    let end = rest
+        .iter()
+        .position(|c| !c.is_ascii_alphabetic())
+        .unwrap_or(rest.len());
+    RTF_FIELDS
+        .iter()
+        .any(|f| f.eq_ignore_ascii_case(&rest[..end]))
+}
+
+/// RTF : ce que Word irait chercher est rendu inconnu de lui, donc ignoré : modèle attaché (demandé dès l'ouverture), mise à
+/// jour forcée d'un objet, image de forme liée, champ hors de `RTF_FIELDS`. Même longueur, le reste ne bouge pas.
+fn cut_rtf_bytes(rtf: &mut [u8]) {
+    // `\\template` est du texte ; avec des données binaires, un `\` d'avant ne prouve rien : tout est coupé.
+    let binary = rtf.windows(4).any(|w| w == b"\\bin");
+    for word in [&b"\\template"[..], b"\\objupdate", b"pibName", b"\\fldinst"] {
+        let mut from = 0;
+        while let Some(i) = rtf[from..].windows(word.len()).position(|w| w == word) {
+            let at = from + i;
+            from = at + word.len();
+            let before = rtf[..at].iter().rev().take_while(|c| **c == b'\\').count();
+            let text = word[0] == b'\\' && before % 2 == 1 && !binary;
+            if !text && !(word == b"\\fldinst" && safe_field(&rtf[from..])) {
+                rtf[from - 1] = b'x';
+            }
+        }
+    }
+}
+
+pub fn cut_rtf(path: &Path) -> Result<(), ConvertError> {
+    let mut rtf = fs::read(path).map_err(io)?;
+    cut_rtf_bytes(&mut rtf);
     fs::write(path, rtf).map_err(io)
 }
 
@@ -238,16 +300,77 @@ mod tests {
         assert!(!x.contains("p.example"), "{x}");
     }
 
+    /// Valeur entre apostrophes qui porte des guillemets : elle reste une valeur.
     #[test]
-    fn rtf_template_and_forced_object_update_are_disarmed() {
-        let f = std::env::temp_dir().join(format!("rb-liens-{}.rtf", std::process::id()));
-        fs::write(&f, b"{\\rtf1{\\*\\template http://p.example/m}{\\object\\objautlink\\objupdate}\\'e9 x\\template}").unwrap();
-        cut_rtf(&f).unwrap();
-        assert_eq!(
-            fs::read(&f).unwrap(),
-            b"{\\rtf1{\\*\\templatx http://p.example/m}{\\object\\objautlink\\objupdatx}\\'e9 x\\templatx}"
+    fn quotes_inside_a_value_never_become_attributes() {
+        let odf = cut(
+            "<d:image z:a='\" xlink:href=\"http://p.example/x.png'/>",
+            Kind::Odf,
         );
-        fs::remove_file(&f).unwrap();
+        assert_eq!(
+            odf,
+            "<d:image z:a=\"&quot; xlink:href=&quot;http://p.example/x.png\"/>"
+        );
+        let x = cut(&rels(&format!("<Relationship Id=\"i\" Type=\"{R}/image\" TargetMode=\"External\" z='\" Target=\"http://p.example/x.png'/>")), Kind::Relations);
+        assert!(
+            x.contains("z=\"&quot; Target=&quot;http://p.example/x.png\""),
+            "{x}"
+        );
+        let title = cut("<s:style s:display-name='Titre \"A\"'/>", Kind::Odf);
+        assert_eq!(title, "<s:style s:display-name=\"Titre &quot;A&quot;\"/>");
+    }
+
+    fn rtf(s: &str) -> String {
+        let mut b = s.as_bytes().to_vec();
+        cut_rtf_bytes(&mut b);
+        String::from_utf8(b).unwrap()
+    }
+
+    #[test]
+    fn rtf_words_that_fetch_are_disarmed() {
+        for (from, to) in [
+            (
+                r"{\*\template http://p.example/m}",
+                r"{\*\templatx http://p.example/m}",
+            ),
+            (
+                r"{\object\objautlink\objupdate}",
+                r"{\object\objautlink\objupdatx}",
+            ),
+            (
+                r"{\sp{\sn pibName}{\sv http://p.example/x}}",
+                r"{\sp{\sn pibNamx}{\sv http://p.example/x}}",
+            ),
+            (r"\bin1 \\template", r"\bin1 \\templatx"),
+        ] {
+            assert_eq!(rtf(from), to);
+        }
+        for i in [
+            r#" INCLUDEPICTURE "http://p.example/x.png" \\d"#,
+            r"{\b\f1 {INCLUDE}PICTURE x}",
+            r"{\rtlch PA}{GEX}",
+            r"{\u73 ?NCLUDEPICTURE x}",
+            r"{\'49NCLUDEPICTURE x}",
+            r"{\*\x LINK Excel}",
+            "",
+        ] {
+            assert!(
+                rtf(&format!(r"{{\*\fldinst{i}}}")).starts_with(r"{\*\fldinsx"),
+                "{i}"
+            );
+        }
+    }
+
+    #[test]
+    fn rtf_ordinary_text_and_fields_are_kept() {
+        for s in [
+            r"C:\\templates\\cours \'e9",
+            r"{\field{\*\fldinst PAGE}{\fldrslt 1}}",
+            r#"{\field{\*\fldinst {\rtlch\fcs1 \af0 \insrsid42  HYPERLINK "https://e.example/" }}{\fldrslt x}}"#,
+            r"{\field{\*\fldinst{\lang1036 TOC \\o}}{\fldrslt x}}",
+        ] {
+            assert_eq!(rtf(s), s);
+        }
     }
 
     #[test]
