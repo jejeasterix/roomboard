@@ -360,9 +360,25 @@ export function App(props: AppProps): JSX.Element {
   const stopBlockEdit = ws.onBlockEdit?.((id) => {
     const found = ws.codeBlockOf(id);
     if (found === null) return;
-    setCodeTarget({ id, ...found });
-    setPanel("code");
+    // OS13 (U2-4) : un brouillon de profil se quitte avec sa question, comme pour tout autre panneau.
+    leaveEditor(() => {
+      setCodeTarget({ id, ...found });
+      setPanel("code");
+    });
   });
+  // OS13 (U2-1) : une feuille écrit dans l'onglet où elle s'est ouverte, et ne se ferme que si l'écriture a réussi.
+  let sheetTab: string | null = null;
+  createEffect(
+    on(panel, (p) => {
+      if (p === "code" || p === "activity") sheetTab = ws.tabs.active()?.id ?? null;
+    }),
+  );
+  const writeSheet = async (write: () => Promise<boolean>): Promise<boolean> => {
+    if (sheetTab !== null) ws.tabs.activate(sheetTab);
+    const ok = await write();
+    if (ok) setPanel(null);
+    return ok;
+  };
   const stopActivityEdit = ws.onActivityEdit?.((id) => {
     const activity = ws.activityOf(id);
     if (activity !== null) openActivity({ id, activity });
@@ -1813,26 +1829,24 @@ export function App(props: AppProps): JSX.Element {
           </div>
         )}
       </Show>
-      <Show when={panel() === "code"}>
+      {/* OS13 (U2-3) : remontée si la cible change : le texte montré est toujours celui du bloc écrit. */}
+      <Show when={panel() === "code" ? (codeTarget() ?? true) : false} keyed>
+        {(opened) => {
+        const target = opened === true ? null : opened;
+        return (
         <CodeBlockEditor
-          initial={codeTarget()?.block ?? null}
-          trusted={codeTarget()?.trusted ?? true}
+          initial={target?.block ?? null}
+          trusted={target?.trusted ?? true}
           blocHostUrl={blocHostUrlFor(globalThis)}
-          onPlace={(b) => {
-            setPanel(null);
-            void ws.placeCodeBlock(b);
-          }}
-          onSave={(b, trust) => {
-            const target = codeTarget();
-            setPanel(null);
-            setCodeTarget(null);
-            if (target !== null) void ws.saveCodeBlock(target.id, b, trust);
-          }}
+          onPlace={(b) => writeSheet(() => ws.placeCodeBlock(b))}
+          onSave={(b, trust) => writeSheet(() => (target === null ? Promise.resolve(false) : ws.saveCodeBlock(target.id, b, trust)))}
           onCancel={() => {
             setPanel(null);
             setCodeTarget(null);
           }}
         />
+        );
+        }}
       </Show>
       <Show when={panel() === "activity"}>
         <ActivityEditor
@@ -1843,14 +1857,10 @@ export function App(props: AppProps): JSX.Element {
             const code = m === null ? undefined : modelCodes.get(m.id);
             return code === undefined ? null : activityBlock(a, code);
           }}
-          place={(a) => {
-            setPanel(null);
-            void ws.placeActivity(a, null, clearOptions());
-          }}
+          place={(a) => writeSheet(() => ws.placeActivity(a, null, clearOptions()))}
           save={(a) => {
             const target = activityTarget();
-            setPanel(null);
-            if (target !== null) void ws.saveActivity(target.id, a);
+            return writeSheet(() => (target === null ? Promise.resolve(false) : ws.saveActivity(target.id, a)));
           }}
           close={() => setPanel(null)}
           {...(ws.copyActivityAsCode === undefined ? {} : { copyAsCode: (a: Activity) => void ws.copyActivityAsCode?.(a, activityTarget()?.id ?? null)?.then((ok) => { if (ok) setPanel(null); }) })}

@@ -241,6 +241,8 @@ function fakeTab(name: string, over: Partial<Record<string, unknown>> = {}): Fak
   };
 }
 
+const blockEdit: { ask: ((id: string) => void) | null } = { ask: null };
+
 function fakeWorkspace(first: FakeTab): Workspace {
   const fontsStop = vi.fn();
   let n = 0;
@@ -249,6 +251,10 @@ function fakeWorkspace(first: FakeTab): Workspace {
   return {
     tabs,
     active: () => tabs.active()!.session,
+    onBlockEdit: (cb: (id: string) => void) => {
+      blockEdit.ask = cb;
+      return () => undefined;
+    },
     openDocument: vi.fn(async () => true),
     bindWindows: vi.fn(),
     newBlank: vi.fn(async () => undefined),
@@ -1322,6 +1328,21 @@ describe("App — profils (C1)", () => {
     expect(container.querySelector('[data-toolbar="outils"]')?.getAttribute("data-dock")).toBe("floating");
   });
 
+  it("OS13 (U2-4) : brouillon modifié, « Modifier » un bloc : la même question ; Non : l'éditeur de profils reste", async () => {
+    blockEdit.ask = null;
+    const { container, workspace } = renderApp();
+    (workspace as unknown as Record<string, unknown>)["codeBlockOf"] = () => ({ block: { v: 1, type: "code", html: "", css: "", js: "", settings: [] }, trusted: true });
+    openEditor(container);
+    click(container.querySelector(dockTile("left")));
+    vi.mocked(shell.confirm).mockClear();
+    vi.mocked(shell.confirm).mockResolvedValueOnce(false);
+    blockEdit.ask!("A");
+    expect(shell.confirm).toHaveBeenCalledWith("Abandonner les changements du profil « Par défaut » ?");
+    await new Promise((r) => setTimeout(r, 0));
+    expect(container.querySelector("[data-profile-editor]")).not.toBeNull();
+    expect(container.querySelector("[data-code-sheet]")).toBeNull();
+  });
+
   it("design-l3 L3-32 : brouillon égal, Réglages : aucune question, Réglages ouverts dans le même tour", () => {
     const { container } = renderApp();
     openEditor(container);
@@ -2322,5 +2343,29 @@ describe("OS13 (U1-10) : raccourcis globaux sous une boîte modale", () => {
     document.body.append(box);
     card.dispatchEvent(new KeyboardEvent("keydown", { key: "?", bubbles: true, cancelable: true }));
     expect(container.querySelector(".rb-help-panel")).toBeNull();
+  });
+});
+
+describe("OS13 (U2-1, U2-3) : éditeur de bloc", () => {
+  const bloc = (html: string) => ({ v: 1, type: "code", html, css: "", js: "", settings: [] });
+  const submit = (): void => click(document.querySelector("[data-code-submit]"));
+  const html = (): string => document.querySelector<HTMLTextAreaElement>("#rb-code-html")!.value;
+
+  it("écriture refusée : la feuille reste ; réussie : elle se ferme ; une seconde demande montre le second bloc", async () => {
+    blockEdit.ask = null;
+    const { workspace } = renderApp();
+    const ws = workspace as unknown as Record<string, unknown>;
+    const save = vi.fn(async () => false);
+    ws["saveCodeBlock"] = save;
+    ws["codeBlockOf"] = (id: string) => ({ block: bloc(`<p>${id}</p>`), trusted: true });
+    blockEdit.ask!("A");
+    blockEdit.ask!("B");
+    expect(html()).toBe("<p>B</p>");
+    submit();
+    await vi.waitFor(() => expect(document.querySelector("[data-code-sheet] [role=alert]")).not.toBeNull());
+    save.mockResolvedValue(true);
+    submit();
+    await vi.waitFor(() => expect(document.querySelector("[data-code-sheet]")).toBeNull());
+    expect((save.mock.calls[0] as unknown as [string])[0]).toBe("B");
   });
 });

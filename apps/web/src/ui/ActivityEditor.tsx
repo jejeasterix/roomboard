@@ -27,8 +27,8 @@ export interface ActivityEditorProps {
   /** Bloc que l'aperçu joue pour cette activité (code du type + réglages) ; null : rien à jouer. Branché par T11. */
   blockOf(a: Activity): CodeBlock | null;
   readonly catalog?: Catalog;
-  place(a: Activity): void; // création : « Poser dans la page »
-  save(a: Activity): void; // modification : « Enregistrer »
+  place(a: Activity): void | Promise<boolean>; // création : « Poser dans la page »
+  save(a: Activity): void | Promise<boolean>; // modification : « Enregistrer »
   close(): void; // feuille fermée (Annuler, Échap, croix) ; l'appelant la retire
   copyAsCode?(a: Activity): void; // « Voir et modifier le code » : absent, le bouton n'existe pas
   pickFile?(): Promise<Blob | null>; // choix d'une image ; absent : le sélecteur de fichiers du navigateur
@@ -172,8 +172,13 @@ export function ActivityEditor(props: ActivityEditorProps): JSX.Element {
       return;
     }
     posted = true;
-    if (props.initial === null) props.place(b.activity);
-    else props.save(b.activity);
+    const done = props.initial === null ? props.place(b.activity) : props.save(b.activity);
+    // OS13 (U2-1) : écriture refusée : la feuille reste, avec les lignes tapées.
+    void done?.catch(() => false).then((ok) => {
+      if (ok) return;
+      posted = false;
+      setNote("L'activité n'a pas été enregistrée. Votre saisie est gardée ici.");
+    });
   };
   const choose = (id: string): void => {
     const cur = act();

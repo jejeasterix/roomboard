@@ -208,3 +208,25 @@ describe("CodeBlockEditor", () => {
     for (const b of m.container.querySelectorAll("button")) expect(b.className).toContain("rb-code-button");
   });
 });
+
+describe("OS13 (U2-1, U2-2) : écriture confirmée et fond inerte", () => {
+  it("U2-2 : boîte modale, fond inerte ; il revient au démontage", () => {
+    const behind = document.body.appendChild(document.createElement("button"));
+    const m = mount();
+    expect(m.container.querySelector("[data-code-sheet]")!.getAttribute("aria-modal")).toBe("true");
+    expect(behind.hasAttribute("inert")).toBe(true);
+    m.unmount();
+    expect(behind.hasAttribute("inert")).toBe(false);
+    behind.remove();
+  });
+  it("U2-1 : écriture refusée : la feuille le dit et un nouvel essai reste possible", async () => {
+    const m = mount({ initial: block() });
+    m.onSave.mockResolvedValue(false);
+    fireEvent.click(m.btn("Enregistrer"));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(m.alert()).toContain("n'a pas été enregistré");
+    fireEvent.click(m.btn("Enregistrer"));
+    expect(m.onSave).toHaveBeenCalledTimes(2);
+  });
+});
