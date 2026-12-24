@@ -10,7 +10,7 @@ Worktree : /home/adminjd/taches/os12 (clone)   Branche : feat/os12-yrs   Base : 
 Cadrage : docs/plans/os12-memoire-cadrage.md
 
 ## Compteurs
-correctifs de fin 0/2
+correctifs de fin 2/2
 
 ## Tâches
 | id | dépend | fichiers touchés | qui | état | preuve |
