@@ -31,12 +31,12 @@ export function TabsBar(props: TabsBarProps): JSX.Element {
     [],
     { equals: (a, b) => a.length === b.length && a.every((id, i) => id === b[i]) },
   );
-  // OS13 (U1-7) : un seul arrêt de tabulation (l'onglet montré, sinon le premier) ; ← → passent le focus, Entrée et Espace montrent.
+  // OS13 (U1-7) : un seul arrêt de tabulation (l'onglet montré, sinon le premier) ; ← → passent le focus, Entrée montre.
   const stop = (): string | undefined => (ids().includes(props.active() ?? "") ? props.active()! : ids()[0]);
   const onKey = (e: KeyboardEvent, id: string): void => {
     if (e.target !== e.currentTarget) return; // « Fermer » garde ses touches
     const step = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0;
-    if (step === 0 && e.key !== "Enter" && e.key !== " ") return;
+    if (step === 0 && e.key !== "Enter") return; // Espace reste à la page (espace + glisser) : son appui bref active l'onglet
     e.preventDefault();
     e.stopPropagation();
     if (step === 0) return props.activate(id);

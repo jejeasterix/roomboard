@@ -168,7 +168,8 @@ export function createResourceLibrary(deps: LibraryDeps): ResourceLibrary {
         thumbnail: present.has(`${p.path}.png`) ? `${p.path}.png` : null,
         ...(r.files.root === "ready" && typeof meta["model"] === "string" ? { model: meta["model"] } : {}),
       };
-      // OS13 (U2-6) : ressource inchangée : même objet, sa carte (et sa vignette lue) reste en place.
+      // OS13 (U2-6) : ressource inchangée : même objet, sa carte (et sa vignette lue) reste en place. Limite : le port ne
+      // donne ni date ni taille, une image `.png` remplacée sous le même nom n'est relue qu'à la réouverture du panneau.
       const same = r.entries.find((e) => e.path === entry.path);
       entries.push(same !== undefined && JSON.stringify(same) === JSON.stringify(entry) ? same : entry);
     }

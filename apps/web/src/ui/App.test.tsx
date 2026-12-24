@@ -2384,3 +2384,35 @@ describe("OS13 (U2-9) : panneaux au clavier", () => {
     expect(document.activeElement?.tagName).toBe("BUTTON");
   });
 });
+
+describe("OS13 : relecture", () => {
+  const spyWrites = (tab: ReturnType<typeof fakeTab>) => {
+    const heard: ((c: { pages: string[]; full: boolean }) => void)[] = [];
+    (tab.engine as unknown as { onWrite: unknown }).onWrite = (cb: (typeof heard)[number]) => {
+      heard.push(cb);
+      return () => undefined;
+    };
+    return (c: { pages: string[]; full: boolean }) => heard.forEach((cb) => cb(c));
+  };
+  it("M1 : écriture avant l'ouverture de la barre : « Annuler » refait quand même sa vignette", async () => {
+    thumbsMade.length = 0;
+    const tab = fakeTab("a.roomboard");
+    const write = spyWrites(tab);
+    const { container } = renderApp({ tab });
+    write({ pages: ["p2"], full: false });
+    click(container.querySelector('button[data-item="page-number"]'));
+    await vi.waitFor(() => expect(thumbsMade).toHaveLength(1));
+    write({ pages: [], full: true });
+    expect(thumbsMade[0]!.invalidate.mock.calls.at(-1)).toEqual([["p2"]]);
+  });
+  it("M4 : flèches et Entrée sur un panneau ouvert ne vont pas au tableau", async () => {
+    const { container } = renderApp();
+    click(container.querySelector('button[data-item="settings"]'));
+    const box = container.querySelector("#reglages")!.closest<HTMLElement>(".rb-popover")!;
+    const seen = vi.fn();
+    window.addEventListener("keydown", seen);
+    for (const key of ["ArrowDown", "Enter", "Delete"]) box.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    window.removeEventListener("keydown", seen);
+    expect(seen).not.toHaveBeenCalled();
+  });
+});

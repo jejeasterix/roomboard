@@ -350,7 +350,7 @@ async function s2(browser, base, mode, tmp) {
   await marquee(page, [340, 200], [780, 400]);
   await waitAttr(page, "data-selection", "2");
   await openPicker(page, mode, "background");
-  await press(page, mode, `[data-color-picker] button[aria-label="${PALE_BLUE}"]`);
+  await press(page, mode, `[data-color-picker] button[data-color="${PALE_BLUE}"]`);
   await closePicker(page);
   s = await saved(page, tmp, `s2c-${mode}.roomboard`);
   const fills = rects(s.elements).map((e) => e.shape.fill);
@@ -386,7 +386,7 @@ async function s2pipette(browser, base, mode, tmp) {
   await marquee(page, [580, 220], [800, 400]);
   await waitAttr(page, "data-selection", "1");
   await openPicker(page, mode, "background");
-  await press(page, mode, `[data-color-picker] button[aria-label="${PALE_BLUE}"]`);
+  await press(page, mode, `[data-color-picker] button[data-color="${PALE_BLUE}"]`);
   await closePicker(page);
   await choose(page, mode, "fillStyle", "solid");
   await useTool(page, mode, "rect");

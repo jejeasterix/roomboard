@@ -30,7 +30,10 @@ const EDITABLE = new Set(["INPUT", "TEXTAREA", "SELECT"]);
 const NON_TEXT_INPUTS = new Set(["range", "checkbox", "radio", "button", "submit", "reset", "color", "file", "image"]);
 /** OS13 (U1-10) : la touche vient d'une boîte modale : le tableau caché ne doit rien en faire. */
 export function inModal(target: unknown): boolean {
-  return (target as { closest?: (s: string) => unknown } | null)?.closest?.('[aria-modal="true"]') != null;
+  const at = target as { closest?: (s: string) => unknown; matches?: (s: string) => boolean; ownerDocument?: { querySelector(s: string): unknown } } | null;
+  if (at?.closest?.('[aria-modal="true"]') != null) return true;
+  // Focus tombé sur la page (un bouton de la boîte vient de disparaître) : la boîte ouverte garde la touche.
+  return at?.matches?.("body") === true && at.ownerDocument?.querySelector('[aria-modal="true"]') != null;
 }
 
 export const inEditable = (t: KeyLike["target"]): boolean => {

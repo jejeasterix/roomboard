@@ -60,6 +60,13 @@ export function ActivityEditor(props: ActivityEditorProps): JSX.Element {
   const [act, setAct] = createSignal<Activity | null>(start);
   const [confirming, setConfirming] = createSignal(false);
   const [note, setNote] = createSignal<string | null>(null);
+  /** La question prend le focus et le rend au champ quand elle part (sinon il tombe sur la page). */
+  const askFocus = (el: HTMLElement): void => {
+    const from = el.ownerDocument.activeElement;
+    queueMicrotask(() => el.focus());
+    onCleanup(() => queueMicrotask(() => from instanceof HTMLElement && from.isConnected && from.focus()));
+  };
+  let writing = false;
   const [stopped, setStopped] = createSignal(false);
   const model = createMemo<ActivityModel | null>(() => {
     const a = act();
@@ -165,7 +172,7 @@ export function ActivityEditor(props: ActivityEditorProps): JSX.Element {
   };
   const submit = (): void => {
     const a = act();
-    if (a === null || posted) return;
+    if (a === null || posted || writing) return;
     const b = buildActivity(a, cat);
     if (!b.ok) {
       setNote(b.message);
@@ -174,7 +181,10 @@ export function ActivityEditor(props: ActivityEditorProps): JSX.Element {
     posted = true;
     const done = props.initial === null ? props.place(b.activity) : props.save(b.activity);
     // OS13 (U2-1) : écriture refusée : la feuille reste, avec les lignes tapées.
-    void done?.catch(() => false).then((ok) => {
+    if (done === undefined) return;
+    writing = true;
+    void done.catch(() => false).then((ok) => {
+      writing = false;
       if (ok) return;
       posted = false;
       setNote("L'activité n'a pas été enregistrée. Votre saisie est gardée ici.");
@@ -365,7 +375,7 @@ export function ActivityEditor(props: ActivityEditorProps): JSX.Element {
         <Show when={confirming()} fallback={<Show when={note()}>{(n) => <p role="alert">{n()}</p>}</Show>}>
           <div class="rb-activity-confirm" role="alert">
             <span>{MSG_LEAVE}</span>
-            <button type="button" class="rb-activity-button" data-act="keep-editing" ref={(el) => queueMicrotask(() => el.focus())} onClick={() => setConfirming(false)}>Continuer à modifier</button>
+            <button type="button" class="rb-activity-button" data-act="keep-editing" ref={(el) => askFocus(el)} onClick={() => setConfirming(false)}>Continuer à modifier</button>
             <button type="button" class="rb-activity-button rb-activity-primary" data-act="leave" onClick={leave}>Fermer sans garder</button>
           </div>
         </Show>

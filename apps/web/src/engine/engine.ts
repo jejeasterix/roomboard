@@ -3629,6 +3629,7 @@ export function createEngine(deps: EngineDeps): Engine {
       closeAll("abort");
       loop.stop();
       stateListeners.clear();
+      writeListeners.clear();
       drawnListeners.clear();
       cameraListeners.clear();
       itemListeners.clear();

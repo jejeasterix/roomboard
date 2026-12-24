@@ -224,20 +224,29 @@ export function App(props: AppProps): JSX.Element {
     if (focused instanceof HTMLElement && props.stages.contains(focused)) focused.blur();
   };
 
+  /** OS13 (U1-5) : suivi des écritures de chaque onglet dès son ouverture, barre des pages dépliée ou non. */
+  const watched = new WeakSet<TabSession>();
+  const layouts = new WeakMap<TabSession, Map<string, PageLayout>>();
+  const watchWrites = (t: TabSession): void => {
+    if (watched.has(t)) return;
+    watched.add(t);
+    // Annuler et rétablir ne nomment aucune page (`full`) : ils ne touchent que les pages déjà écrites depuis l'ouverture.
+    const written = new Set<string>();
+    const kept = new Map<string, PageLayout>();
+    layouts.set(t, kept);
+    t.board.engine.onWrite((w) => {
+      for (const id of w.pages) written.add(id);
+      const pages = w.full ? [...written] : w.pages;
+      for (const id of pages) kept.delete(id);
+      thumbsOf.get(t)?.invalidate(pages);
+    });
+  };
   /** Miniatures de page, un cache par onglet (DA7) ; libéré avec l'onglet. */
   const thumbsOf = new Map<TabSession, PageThumbs>();
   const thumbsFor = (t: TabSession): PageThumbs => {
     let c = thumbsOf.get(t);
     if (c === undefined) {
-      const made = createPageThumbs((id, w, signal) => ws.pageThumb(t, id, w, signal));
-      // OS13 (U1-5) : DA7, les pages de chaque écriture de cet onglet, montrées ou non, avant l'état publié.
-      // Annuler et rétablir ne nomment aucune page (`full`) : ils ne touchent que les pages déjà écrites depuis l'ouverture.
-      const written = new Set<string>();
-      t.board.engine.onWrite((w) => {
-        for (const id of w.pages) written.add(id);
-        made.invalidate(w.full ? [...written] : w.pages);
-      });
-      c = made;
+      c = createPageThumbs((id, w, signal) => ws.pageThumb(t, id, w, signal));
       thumbsOf.set(t, c);
     }
     return c;
@@ -287,6 +296,7 @@ export function App(props: AppProps): JSX.Element {
         filesWatch.delete(s);
       }
     }
+    for (const s of alive) watchWrites(s);
     for (const s of alive) if (!filesWatch.has(s)) filesWatch.set(s, s.files.onChange(() => bump()));
     bump();
   };
@@ -360,6 +370,8 @@ export function App(props: AppProps): JSX.Element {
     });
   };
   const onPanelKey = (e: KeyboardEvent): void => {
+    // Focus sur le panneau lui-même : flèches (défilement natif), Entrée et Suppr ne vont pas à la sélection du tableau.
+    if (e.target === e.currentTarget && ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Enter", "Delete", "Backspace"].includes(e.key)) e.stopPropagation();
     if (e.key !== "Escape" || e.defaultPrevented || e.isComposing) return;
     e.preventDefault();
     e.stopPropagation();
@@ -1212,7 +1224,7 @@ export function App(props: AppProps): JSX.Element {
     const onShortcut = (e: KeyboardEvent): void => {
       const key = { key: e.key, code: e.code, ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey, altKey: e.altKey, isComposing: e.isComposing, target: e.target instanceof HTMLElement ? e.target : null };
       // OS13 (U1-10) : sous une boîte modale, aucun raccourci ; seul Ctrl+Maj+F agit (il referme « Fonds »).
-      if (inModal(e.target) && appShortcut(key) !== "backgrounds") return;
+      if (inModal(e.target) && (appShortcut(key) !== "backgrounds" || panel() === "code" || panel() === "activity")) return;
       // OG69 (G4, G5 ; HE5 levée) : Ctrl+' bascule la grille, Ctrl+Maj+' ouvre le Créateur, Alt+G bascule l'aimant.
       const grid = annotating() ? null : gridKey(key);
       // Créateur ouvert : la grille du document ne change pas sous le brouillon (Ctrl+', Alt+G sans effet ; Ctrl+Maj+' le ferme).
@@ -1398,8 +1410,16 @@ export function App(props: AppProps): JSX.Element {
     layoutOf: (id) => {
       tick();
       state();
-      const page = ws.active().board.doc.page(id);
-      return page === null ? "landscape" : pageLayoutOf(page);
+      // Appelée par chaque miniature à chaque état publié : relue du document seulement après une écriture de la page.
+      const t = ws.active();
+      const kept = layouts.get(t);
+      let layout = kept?.get(id);
+      if (layout === undefined) {
+        const page = t.board.doc.page(id);
+        layout = page === null ? "landscape" : pageLayoutOf(page);
+        if (page !== null) kept?.set(id, layout);
+      }
+      return layout;
     },
     // Le mode d'une page change son cadre : sa miniature gardée est refaite, même sans version neuve.
     thumb: async (id, width) => thumbsFor(ws.active()).get(id, width, pagesPort.layoutOf(id)),
