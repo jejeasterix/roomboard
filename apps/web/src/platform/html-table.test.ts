@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
-import { tableFromHtml, tsvGrid } from "./html-table";
+import { cellText, tableFromHtml, tsvGrid } from "./html-table";
 
 const parse = (s: string): Document => new DOMParser().parseFromString(s, "text/html");
 const grid = (html: string) => tableFromHtml(html, parse);
@@ -117,5 +117,16 @@ describe("texte tabulé collé (point 15, D22)", () => {
     expect([g?.rows, g?.cols, g?.sourceRows, g?.sourceCols, g?.cells.length]).toEqual([64, 64, 70, 70, 4096]);
     const cut = tsvGrid(`${"x".repeat(2001)}\tb\n`);
     expect([cut?.cutCells, Array.from(cut?.cells[0] ?? "").length]).toEqual([true, 2001]);
+  });
+});
+
+describe("grosse cellule (P1-6)", () => {
+  it("la lecture s'arrête une fois la borne de la cellule dépassée", () => {
+    let read = 0;
+    const text = (s: string) => ({ nodeType: 3, get nodeValue() { read++; return s; } });
+    const cell = { childNodes: [text("x".repeat(100_000)), ...Array.from({ length: 1000 }, () => text("y"))] };
+    const out = cellText(cell as unknown as Element);
+    expect(out.startsWith("xxx")).toBe(true);
+    expect(read).toBe(1);
   });
 });

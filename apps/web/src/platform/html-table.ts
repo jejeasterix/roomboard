@@ -37,6 +37,8 @@ export interface TableGrid {
 // vocabulaire : noms de balises ignorées, jamais montrés
 const SKIP = new Set(["SCRIPT", "STYLE", "TEMPLATE", "NOSCRIPT"]);
 const BLOCK = new Set(["P", "DIV", "LI"]);
+/** La lecture d'une cellule s'arrête passé ce nombre d'unités : bien au-delà de la coupe à 2 000 caractères (P1-6). */
+const CELL_READ_MAX = 8 * MAX_CELL_CHARS;
 const TEXT_NODE = 3;
 const ELEMENT_NODE = 1;
 
@@ -58,8 +60,9 @@ export function cellText(cell: Element): string {
     if (out !== "" && !out.endsWith("\n")) out += "\n";
   };
   const walk = (n: Node): void => {
+    if (out.length > CELL_READ_MAX) return;
     if (n.nodeType === TEXT_NODE) {
-      (n.nodeValue ?? "").split(/[ \t\n\r\f]+/).forEach((p, i) => {
+      (n.nodeValue ?? "").slice(0, CELL_READ_MAX + 1).split(/[ \t\n\r\f]+/).forEach((p, i) => {
         if (i > 0) space();
         out += p.replace(/ /g, " ");
       });
