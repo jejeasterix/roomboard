@@ -2822,9 +2822,8 @@ mod tests {
         );
     }
 
-    /// N13 : aucune panique sur une entrée hostile ; un flux rendu est toujours relu par `board::parse`.
-    #[test]
-    fn read_never_panics_on_mutated_entries() {
+    /// Fichier d'une page qui porte un trait, une forme, un texte, une image et un groupe.
+    fn full_page() -> Vec<(String, Vec<u8>)> {
         let resources = [
             points(101, &[(1.0, 2.0), (3.0, 4.0)]),
             Res {
@@ -2891,7 +2890,13 @@ mod tests {
                     .integer(REF_38, 104),
             )
             .put_node(group, vec![(50_015, Obj::new(ids::GROUP, 0).stream())]);
-        let good = flipchart(document(), &resources, vec![sheet]);
+        flipchart(document(), &resources, vec![sheet])
+    }
+
+    /// N13 : aucune panique sur une entrée hostile ; un flux rendu est toujours relu par `board::parse`.
+    #[test]
+    fn read_never_panics_on_mutated_entries() {
+        let good = full_page();
         let (pages, _) = pages_of(&good);
         assert_eq!(pages[0].items.len(), 3, "{:?}", pages[0].items);
         for (e, (_, data)) in good.iter().enumerate() {
@@ -2907,5 +2912,21 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// OS10 : plusieurs octets changés, retirés ou ajoutés à la fois, dans une ou plusieurs entrées.
+    #[test]
+    fn read_never_panics_on_damaged_entries() {
+        let good = full_page();
+        crate::hasard::run("flipchart", |r| {
+            let mut entries = good.clone();
+            for _ in 0..1 + r.below(3) {
+                let e = r.below(entries.len());
+                entries[e].1 = crate::hasard::mutate_bytes(&entries[e].1, r);
+            }
+            if let Ok(list) = run(&entries, 1) {
+                board::parse(&list).expect("flux rendu relisible");
+            }
+        });
     }
 }

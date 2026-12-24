@@ -5,6 +5,7 @@ pub mod capabilities;
 pub mod commands;
 pub mod copy;
 pub mod cover;
+mod decode;
 pub mod document;
 pub mod element;
 pub mod expr;

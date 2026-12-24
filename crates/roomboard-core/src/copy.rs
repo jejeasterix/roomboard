@@ -12,8 +12,8 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 use yrs::types::AsPrelim;
 use yrs::{
-    Any, Array, ArrayPrelim, ArrayRef, Doc, In, Map, MapPrelim, MapRef, Out, ReadTxn, StateVector,
-    Transact, TransactionMut,
+    Any, Array, ArrayPrelim, ArrayRef, Doc, In, Map, MapPrelim, MapRef, Out, ReadTxn, Transact,
+    TransactionMut,
 };
 
 use crate::commands::{Change, CommandError};
@@ -201,9 +201,7 @@ fn copy_asset_meta<T: ReadTxn>(
 
 /// Relit un `Doc` brut que l'on vient d'écrire en `Document` neuf (historique vide, D37).
 fn decode(doc: &Doc) -> Result<Document, CommandError> {
-    let bytes = doc
-        .transact()
-        .encode_state_as_update_v1(&StateVector::default());
+    let bytes = crate::decode::encode_v1(&doc.transact());
     // Un document que l'on vient d'écrire se relit toujours ; une erreur ici serait un défaut du cœur.
     Document::from_update_v1(&bytes).map_err(|_| CommandError::BadFormat)
 }

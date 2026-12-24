@@ -273,13 +273,16 @@ pub fn anchor(b: &BindBox, fixed: [f64; 2]) -> (f64, f64) {
 }
 
 /// Écritures d'une ligne (DA-1) : partie linéaire de `t` gardée, translation = premier point, (w, h) = dernier point,
-/// points intérieurs locaux (absents s'il n'y en a pas) ; liaisons écrites ou retirées. `world` a au moins deux points.
+/// points intérieurs locaux (absents s'il n'y en a pas) ; liaisons écrites ou retirées. Moins de deux points : refusé.
 pub(crate) fn line_writes(
     t: &Transform,
     world: &[(f64, f64)],
     start: Option<&BindInput>,
     end: Option<&BindInput>,
 ) -> Result<Vec<(&'static str, Option<In>)>, CommandError> {
+    if world.len() < 2 {
+        return Err(CommandError::BadPoints);
+    }
     let p0 = world[0];
     let inv = invert(&[t[0], t[1], t[2], t[3], 0.0, 0.0]).ok_or(CommandError::BadMatrix)?;
     let local: Vec<(f64, f64)> = world
@@ -407,6 +410,7 @@ pub fn elbow_route(a: ElbowEnd, b: ElbowEnd) -> Vec<(f64, f64)> {
 /// Points confondus et points alignés sur un même axe retirés (les bouts restent).
 fn simplify(pts: Vec<(f64, f64)>) -> Vec<(f64, f64)> {
     let mut out: Vec<(f64, f64)> = Vec::with_capacity(pts.len());
+    let last = pts.last().copied();
     for p in pts {
         if out
             .last()
@@ -422,6 +426,10 @@ fn simplify(pts: Vec<(f64, f64)>) -> Vec<(f64, f64)> {
                 out.pop();
             }
         }
+        out.push(p);
+    }
+    // Tous les points confondus (moins de 1e-9) : le bout d'arrivée reste, une route a toujours deux points.
+    if let (1, Some(p)) = (out.len(), last) {
         out.push(p);
     }
     out
