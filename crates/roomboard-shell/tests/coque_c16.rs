@@ -32,7 +32,7 @@ fn office_commands_are_registered_and_thin() {
         );
     }
     for needle in [
-        "office::convert_granted(",
+        "office::convert_with(",
         "office::release_conversion(",
         "office::purge_conversions(",
         "originals::purge(",
@@ -273,13 +273,13 @@ fn office_state_carries_the_shipped_fonts() {
         assert!(MAIN_RS.contains(needle), "{needle} absent de main.rs");
     }
     let call = MAIN_RS
-        .split("office::convert_granted(")
+        .split("office::convert_with(")
         .nth(1)
         .and_then(|s| s.split("CONVERT_TIMEOUT").next())
-        .expect("appel de convert_granted");
+        .expect("appel de convert_with");
     assert!(
         call.trim_end().ends_with("office.fonts.as_deref(),"),
-        "les polices ne précèdent pas le délai dans convert_granted"
+        "les polices ne précèdent pas le délai dans convert_with"
     );
 }
 

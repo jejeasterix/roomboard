@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { OfficeConvertError } from "../../web/src/platform/office-import";
+import { convertFailureMessage, OfficeConvertError } from "../../web/src/platform/office-import";
 import { main } from "./main";
 import { BINARY_MISSING, convertOfficeFile, NO_SOFFICE, officeBinary, processCommands } from "./office-node";
 import { describeWasm, memoryIO, stampOf, tmpDir, XLSX_FIXTURE, warmModules, type Json } from "./testing";
@@ -188,6 +188,31 @@ describeWasm("S2 — Office impossible : code 3, rien écrit (convert, state)", 
     const io = memoryIO([], { ...env, ROOMBOARD_OFFICE: bin });
     expect(await main(["convert", docx, join(dir, "x.roomboard")], io)).toBe(1);
     expect(io.errors()[0].error).toEqual({ code: "format", message: "Import impossible (x.docx) : la conversion en PDF a échoué" });
+  });
+});
+
+describeWasm("OS14 — Word seul : un .doc n'est pas confié à Word sans demande (convert, import)", () => {
+  beforeAll(warmModules);
+  it("word-consent du binaire : code 1, message avec ROOMBOARD_WORD_RESEAU, rien écrit", async () => {
+    const { dir, env } = scratch();
+    const bin = join(dir, "faux-office");
+    writeFileSync(bin, `#!/bin/sh\nif [ "$1" = "--check" ]; then echo "racine : ${join(dir, "r")}"; exit 0; fi\necho "word-consent" >&2\nexit 1\n`);
+    chmodSync(bin, 0o755);
+    const doc = join(dir, "vieux.doc");
+    writeFileSync(doc, Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]));
+    const out = join(dir, "x.roomboard");
+    const io = memoryIO([], { ...env, ROOMBOARD_OFFICE: bin });
+    expect(await main(["convert", doc, out], io)).toBe(1);
+    expect(io.errors()[0].error).toEqual({ code: "format", message: convertFailureMessage("vieux.doc", "word-consent") });
+    expect(io.errors()[0].error.message).toContain("ROOMBOARD_WORD_RESEAU=1");
+    expect(existsSync(out)).toBe(false);
+    const a = join(dir, "a.roomboard");
+    expect(await main(["new", a], memoryIO())).toBe(0);
+    const before = readFileSync(a);
+    const imported = memoryIO([], { ...env, ROOMBOARD_OFFICE: bin });
+    expect(await main(["import", a, doc], imported)).toBe(1);
+    expect(JSON.stringify([imported.stdout, imported.stderr])).toContain("ROOMBOARD_WORD_RESEAU=1");
+    expect(readFileSync(a)).toEqual(before);
   });
 });
 

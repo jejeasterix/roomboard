@@ -153,11 +153,11 @@ export async function officeConverter(ipc: TauriIpc): Promise<boolean> {
 /** C16 (O35) : conversion par la coque ; le PDF accordé est lu par morceaux (`read_granted_file`), puis
  *  `release_conversion` retire l'accord et le dossier, que la lecture réussisse ou non. Rejet de la coque (chaîne) :
  *  `OfficeConvertError(code)`. */
-export async function convertOffice(ipc: TauriIpc, path: string): Promise<Blob> {
+export async function convertOffice(ipc: TauriIpc, path: string, word = false): Promise<Blob> {
   type Converted = { readonly id: string; readonly pdf: string; readonly size: number };
   let converted: Converted;
   try {
-    converted = await ipc.invoke<Converted>("convert_office", { path });
+    converted = await ipc.invoke<Converted>("convert_office", word ? { path, word } : { path });
   } catch (e) {
     throw new OfficeConvertError(typeof e === "string" ? e : "failed");
   }

@@ -499,6 +499,12 @@ describe("coque : Office (C16)", () => {
   }
   const tick = () => new Promise((r) => setTimeout(r, 0));
 
+  it("OS14 : convertOffice avec accord : convert_office(path, word)", async () => {
+    const f = officeIpc();
+    await convertOffice(f.ipc, "/home/u/vieux.doc", true);
+    expect(f.calls[0]).toEqual({ cmd: "convert_office", args: { path: "/home/u/vieux.doc", word: true }, options: undefined });
+  });
+
   it("convertOffice : convert_office(path), PDF lu par morceaux, release_conversion(id) à la fin (O35)", async () => {
     const f = officeIpc({ size: READ_CHUNK + 2 });
     const blob = await convertOffice(f.ipc, "/home/u/cours.docx");

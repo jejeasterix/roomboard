@@ -85,7 +85,9 @@ export interface ImportDeps {
   readonly model3d?: Model3dDeps;
   /** C16 (O4, O35) : conversion par la coque du fichier `path` en PDF ; absente (web, iPad) : « exportez en PDF depuis
    *  Office », `.xlsx` en valeurs. Rejette `OfficeConvertError` (code de la coque). */
-  convertOffice?(path: string): Promise<Blob>;
+  convertOffice?(path: string, word?: boolean): Promise<Blob>;
+  /** OS14 : question oui / non (accord avant de confier un `.doc` ou un `.rtf` à Word) ; absente (CLI) : refus. */
+  confirm?(message: string): Promise<boolean>;
   /** C16 (O5, O16) : ouvre le PDF converti dans un nouvel onglet, l'original gardé ; false si refusé (avis déjà dit). */
   openOffice?(file: OfficeOpenFile): Promise<boolean>;
   /** C16 (O24) : la coque a un convertisseur ; faux : « installez LibreOffice ou Microsoft Office » sans lire le fichier,
@@ -299,6 +301,7 @@ export function createImporter(deps: ImportDeps): Importer {
   };
   const convertOffice = deps.convertOffice?.bind(deps);
   const openOffice = deps.openOffice?.bind(deps);
+  const confirm = deps.confirm?.bind(deps);
   // C14 (M11) : `media` avant `image` ; `sniffMedia` laisse à l'image tout en-tête que `sniffImage` revendique.
   return importerOf(
     [
@@ -318,7 +321,7 @@ export function createImporter(deps: ImportDeps): Importer {
       ...(convertOffice && openOffice
         ? deps.officeConverter === false
           ? [officeNoConverterHandler(), ...(sheet ? [officeSheetNoConverterHandler(sheet)] : [])]
-          : [officeHandler({ convert: convertOffice, open: openOffice, ...(sheet ? { sheet } : {}) })]
+          : [officeHandler({ convert: convertOffice, open: openOffice, ...(confirm ? { confirm } : {}), ...(sheet ? { sheet } : {}) })]
         : [officeWebHandler()]),
       ...(sheet ? [sheet] : []),
       ...(model3d ? [zip3dHandler(model3d, shared3d), companionHandler()] : []), // après `sheet` : `.xlsx` d'abord

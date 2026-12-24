@@ -6,6 +6,8 @@
 //! 2 usage, 3 aucun convertisseur.
 //! `ROOMBOARD_FONTS=<dossier>` (OH1, D22) : polices copiées dans le profil LibreOffice de chaque conversion ; absent ou
 //! pas un dossier : aucune.
+//! `ROOMBOARD_WORD_RESEAU=1` (OS14) : sans LibreOffice, accepte de confier un `.doc` ou un `.rtf` à Word (`word-consent`
+//! sinon, code 1).
 //! `ROOMBOARD_OFFICE_PATH_ONLY=1` : seul `PATH` cherche le convertisseur (essais ; builds de debug seulement).
 //! Racine de travail : `$XDG_CACHE_HOME/roomboard-office` (absolu), sinon `$HOME/.cache/roomboard-office`, jamais
 //! `temp_dir()` (partagé). Au démarrage, les conversions des processus morts sont purgées ; à la fin, seule la conversion
@@ -17,7 +19,7 @@ use std::process::ExitCode;
 #[cfg(not(windows))]
 use roomboard_shell::office::purge_conversions;
 use roomboard_shell::office::{
-    convert_granted, find_converter, release_conversion, ConvertError, Converter, Search,
+    convert_with, find_converter, release_conversion, ConvertError, Converter, Search,
     CONVERT_TIMEOUT,
 };
 use roomboard_shell::GrantedPaths;
@@ -43,7 +45,6 @@ fn fonts_dir() -> Option<PathBuf> {
 fn describe(c: &Converter) -> String {
     match c {
         Converter::LibreOffice(p) => p.display().to_string(),
-        #[cfg(windows)]
         Converter::MsOffice => "Microsoft Office (COM)".to_string(),
     }
 }
@@ -61,13 +62,16 @@ fn check(c: Option<&Converter>, root: &Path) -> ExitCode {
 fn convert(c: Option<&Converter>, input: &Path, output: &Path, root: &Path) -> ExitCode {
     let granted = GrantedPaths::default();
     granted.grant([input.to_path_buf()]);
-    match convert_granted(
+    // OS14 : sans dialogue, un `.doc` ou un `.rtf` ne va à Word que sur demande explicite.
+    let word_ok = std::env::var_os("ROOMBOARD_WORD_RESEAU").is_some_and(|v| v == "1");
+    match convert_with(
         &granted,
         input,
         c,
         root,
         fonts_dir().as_deref(),
         CONVERT_TIMEOUT,
+        word_ok,
     ) {
         Ok(done) => {
             let copied = std::fs::copy(&done.pdf, output);
@@ -86,6 +90,11 @@ fn convert(c: Option<&Converter>, input: &Path, output: &Path, root: &Path) -> E
         Err(ConvertError::NoProgram) => {
             eprintln!("{NO_PROGRAM}");
             ExitCode::from(3)
+        }
+        Err(ConvertError::WordConsent) => {
+            eprintln!("{}", ConvertError::WordConsent);
+            eprintln!("Word peut joindre un serveur nommé par ce fichier : installez LibreOffice, ou posez ROOMBOARD_WORD_RESEAU=1");
+            ExitCode::from(1)
         }
         Err(e) => {
             eprintln!("{e}");

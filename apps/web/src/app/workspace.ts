@@ -184,7 +184,7 @@ export interface WorkspaceDeps {
   readonly ubzFiles?: TypedFiles;
   /** C16 (O4, O35) : conversion d'un fichier Office de la coque en PDF (lu par morceaux, dossier libéré) ; absent (web) :
    *  « exportez en PDF depuis Office ». Transmis à l'importeur. */
-  convertOffice?(path: string): Promise<Blob>;
+  convertOffice?(path: string, word?: boolean): Promise<Blob>;
   /** C16 (O24) : la coque a un convertisseur ; faux : « installez… » sans lire le fichier, `.xlsx` en valeurs. Absent : vrai. Transmis à l'importeur. */
   readonly officeConverter?: boolean;
   /** C16 (O20) : envoie l'original à la coque, qui l'ouvre avec l'application du système. */
@@ -712,6 +712,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
     ...(convertOffice && deps.pdf
       ? {
           convertOffice,
+          confirm: ask,
           ...(deps.officeConverter === undefined ? {} : { officeConverter: deps.officeConverter }),
           openOffice: (f: OfficeOpenFile) => ws.openPdf({ name: f.name, blob: f.pdf, original: f.original }),
         }

@@ -589,6 +589,15 @@ try {
   const lesDeux = cli(["apply", fondsDoc, '{"op":"background","id":"ardoise","page":"$page:0","pages":"all"}', "--out", ko]);
   verifie("background page et pages ensemble : code 2, rien écrit", lesDeux.code === 2 && !existsSync(ko), lesDeux.brut);
 
+  // OS14 — Word seul : sans ROOMBOARD_WORD_RESEAU, un .doc est refusé (code 1), rien écrit ; l'aide dit la variable.
+  const motus = join(dir, "faux-word");
+  writeFileSync(motus, `#!/bin/sh\nif [ "$1" = "--check" ]; then echo "racine : ${join(dir, "racine-word")}"; exit 0; fi\necho "word-consent" >&2\nexit 1\n`, { mode: 0o755 });
+  const vieux = join(dir, "vieux.doc");
+  writeFileSync(vieux, Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]));
+  const cw = cli(["convert", vieux, join(dir, "vieux.roomboard")], undefined, { ROOMBOARD_OFFICE: motus });
+  verifie("OS14 : .doc sans accord : code 1, message avec ROOMBOARD_WORD_RESEAU=1, rien écrit", cw.code === 1 && String(cw.err?.error?.message).includes("ROOMBOARD_WORD_RESEAU=1") && !existsSync(join(dir, "vieux.roomboard")), cw.brut);
+  verifie("OS14 : l'aide nomme ROOMBOARD_WORD_RESEAU", cli(["--help"]).brut.includes("ROOMBOARD_WORD_RESEAU=1"));
+
   // D79 — Ctrl-C pendant une conversion : transmis au binaire, sortie 130, une ligne {"error":…}
   const faux = join(dir, "faux-office");
   const marque = join(dir, "faux-office.pid");
