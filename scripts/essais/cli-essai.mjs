@@ -1163,6 +1163,20 @@ try {
     verifie("OS4 : apply et run --save refusent d'enregistrer sans l'image non lue", refus.code === 1 && refusRun.code === 1 && refus.brut.includes("images non lues") && refusRun.brut.includes("images non lues"), `${refus.brut} ${refusRun.brut}`);
     verifie("OS4 : fichier intact", empreinte(f) === avant);
   }
+  {
+    // OS14 (R7-5, R7-7) : ligne brute mal formée refusée (code 1), fichier intact, au lieu d'être convertie.
+    const f = join(dir, "os14.roomboard");
+    const table = { type: "AddTable", page: "$page:0", x: 0, y: 0, cols: 2, rows: 2, colWidth: 100, rowHeight: 40, color: "#000000", size: 20 };
+    verifie("OS14 : new", cli(["new", f]).code === 0);
+    const avant = empreinte(f);
+    const nul = cli(["apply", f, JSON.stringify({ ...table, x: null })]);
+    verifie("OS14 : AddTable x null refusé", nul.code === 1 && empreinte(f) === avant, nul.brut);
+    verifie("OS14 : AddTable bien formé", cli(["apply", f, JSON.stringify(table)]).code === 0);
+    const lu = etat(f);
+    const t = lu.pages[0].elements.find((e) => e.kind === "table");
+    const plage = cli(["apply", f, JSON.stringify({ type: "SetTableFill", id: t.id, row: t.table.rows[0].id, col: t.table.cols[0].id, to: { row: t.table.rows[1].id }, fill: "#ff0000" })]);
+    verifie("OS14 : SetTableFill à un seul coin refusé", plage.code === 1, plage.brut);
+  }
   console.log("CLI : OK");
 } catch (e) {
   console.log(`CLI : ÉCHEC — ${e instanceof Error ? e.message : String(e)}`);
