@@ -6988,9 +6988,17 @@ describe("OI81-L3 pont sans perte : le cœur refuse lui-même (vrai module wasm)
 // Lignes brutes de la CLI : le type TS ne protège pas, le pont doit refuser au lieu de convertir.
 describe("OS14 : lignes brutes mal formées refusées par le pont", () => {
   const sha = "ab".repeat(32);
+  const png = { id: sha, name: "a.png", mime: "image/png", size: 10 };
+  const mp4 = { id: sha, name: "a.mp4", mime: "video/mp4", size: 10 };
+  const I = [1, 0, 0, 1, 0, 0] as const;
   const doc = (): { d: CoreDocument; page: string } => {
     const d = realCore.blank();
     return { d, page: first(d) };
+  };
+  const withAt = (o: unknown, [head = "", ...rest]: readonly string[], v: unknown): unknown => {
+    const r = o as Record<string, unknown>;
+    if (Array.isArray(o)) return o.map((x, i) => (String(i) === head ? (rest.length === 0 ? v : withAt(x, rest, v)) : x));
+    return { ...r, [head]: rest.length === 0 ? v : withAt(r[head], rest, v) };
   };
   const added = (d: CoreDocument, cmd: Command): string => d.apply(cmd).ids[0] ?? "";
 
@@ -7005,5 +7013,63 @@ describe("OS14 : lignes brutes mal formées refusées par le pont", () => {
       const cmd = { type: "SetTableFill", id, row, col, to, fill: "#ff0000" } as unknown as Command;
       unchanged(d, () => expect(messageOf(() => d.apply(cmd)), JSON.stringify(Object.keys(to))).toBe(TABLE_MESSAGE));
     }
+  });
+
+  it("nombres : null, texte ou booléen refusés, jamais convertis (R7-7)", () => {
+    const { d, page } = doc();
+    const shape = { type: "AddShape", page, shape: "rect", x0: 0, y0: 0, x1: 10, y1: 10, style, fill: null };
+    const text = { type: "SetText", page, id: null, x: 0, y: 0, content: "a", color: "#000000", size: 36, boxWidth: 100, boxHeight: 50 };
+    const image = { type: "AddImage", page, asset: png, w: 10, h: 10, matrix: I };
+    const media = { type: "AddMedia", page, asset: mp4, linked: null, mediaType: "video", w: 10, h: 10, duration: 5, poster: null, matrix: I };
+    const table = { type: "AddTable", page, x: 0, y: 0, cols: 2, rows: 2, colWidth: 100, rowHeight: 40, color: "#000000", size: 20 };
+    const mediaId = added(d, media as unknown as Command);
+    const tableId = added(d, table as unknown as Command);
+    const set = { type: "SetMedia", id: mediaId, trimStart: 1, trimEnd: 4, loop: false, volume: 0.5 };
+    const sizes = { type: "SetTableSizes", id: tableId, colWidth: 120, rowHeight: 50 };
+    const backdrop = { type: "SetBackdrop", page, backdrop: { asset: png, w: 10, h: 10, fit: "width" } };
+    const glb = { id: sha, name: "a.glb", mime: "model/gltf-binary", size: 10 };
+    const model = { type: "AddModel3d", page, asset: glb, format: "glb", files: [], w: 10, h: 10, yaw: 0, pitch: 0, snapshot: png, matrix: I };
+    const modelId = added(d, model as unknown as Command);
+    const view = { type: "SetModel3dView", id: modelId, yaw: 10, pitch: 10, snapshot: png };
+    const imageId = added(d, image as unknown as Command);
+    const fillImage = { type: "Fill", page, target: { kind: "image", id: imageId, asset: png }, color: "#ff0000" };
+    const zone = { type: "Fill", page, target: { kind: "zone", x: 500, y: 500, tol: 4 }, color: "#ff0000" };
+    const cases: readonly (readonly [Record<string, unknown>, readonly string[]])[] = [
+      [shape, ["x0", "y0", "x1", "y1"]],
+      [{ ...shape, style }, ["style.width"]],
+      [text, ["x", "y", "size", "boxWidth", "boxHeight"]],
+      [image, ["w", "h", "asset.size"]],
+      [media, ["w", "h", "duration", "asset.size"]],
+      [{ ...media, poster: png }, ["poster.size"]],
+      [set, ["trimStart", "trimEnd", "volume"]],
+      [table, ["x", "y", "colWidth", "rowHeight", "size"]],
+      [sizes, ["colWidth", "rowHeight"]],
+      [zone, ["target.x", "target.y", "target.tol"]],
+      [backdrop, ["backdrop.asset.size"]],
+      [model, ["asset.size", "snapshot.size"]],
+      [{ ...model, files: [{ path: "a.bin", asset: png }] }, ["files.0.asset.size"]],
+      [view, ["snapshot.size"]],
+      [fillImage, ["target.asset.size"]],
+    ];
+    const accepted: string[] = [];
+    for (const [cmd, keys] of cases) {
+      for (const key of keys) {
+        const path = key.split(".");
+        for (const bad of [null, "3", true]) {
+          // `trimEnd` null vaut « jusqu'à la fin ».
+          if (key === "trimEnd" && bad === null) continue;
+          const raw = withAt(cmd, path, bad) as Command;
+          const v = d.version();
+          try {
+            d.apply(raw);
+          } catch {
+            continue;
+          }
+          accepted.push(`${String(cmd["type"])}.${key}=${JSON.stringify(bad)}`);
+          if (d.version() !== v) d.undo();
+        }
+      }
+    }
+    expect(accepted).toEqual([]);
   });
 });
