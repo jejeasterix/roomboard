@@ -10,7 +10,7 @@ import { specOf, type BoardSession } from "../app/board-session";
 import { PDF_PAGE_KIND, type Change, type Command, type GridView, type ImageData, type PageLayout } from "../core/api";
 import { stampOf } from "../app/my-backgrounds";
 import type { TouchLog } from "../engine/input/contact-log";
-import { appShortcut, calculatorKey, eraserModeKey, coverKey, gridKey, instrumentKey, photoKey, recordKey, textKey } from "../engine/input/keys";
+import { appShortcut, calculatorKey, eraserModeKey, coverKey, gridKey, inModal, instrumentKey, photoKey, recordKey, textKey } from "../engine/input/keys";
 import { CalculatorLayer } from "./CalculatorLayer";
 import { placeCalculation } from "../calculator/place";
 import type { Calculator } from "../core/calculator";
@@ -225,6 +225,23 @@ export function App(props: AppProps): JSX.Element {
     if (focused instanceof HTMLElement && props.stages.contains(focused)) focused.blur();
   };
 
+  /** OS13 (U1-5) : suivi des écritures de chaque onglet dès son ouverture, barre des pages dépliée ou non. */
+  const watched = new WeakSet<TabSession>();
+  const layouts = new WeakMap<TabSession, Map<string, PageLayout>>();
+  const watchWrites = (t: TabSession): void => {
+    if (watched.has(t)) return;
+    watched.add(t);
+    // Annuler et rétablir ne nomment aucune page (`full`) : ils ne touchent que les pages déjà écrites depuis l'ouverture.
+    const written = new Set<string>();
+    const kept = new Map<string, PageLayout>();
+    layouts.set(t, kept);
+    t.board.engine.onWrite((w) => {
+      for (const id of w.pages) written.add(id);
+      const pages = w.full ? [...written] : w.pages;
+      for (const id of pages) kept.delete(id);
+      thumbsOf.get(t)?.invalidate(pages);
+    });
+  };
   /** Miniatures de page, un cache par onglet (DA7) ; libéré avec l'onglet. */
   const thumbsOf = new Map<TabSession, PageThumbs>();
   const thumbsFor = (t: TabSession): PageThumbs => {
@@ -280,6 +297,7 @@ export function App(props: AppProps): JSX.Element {
         filesWatch.delete(s);
       }
     }
+    for (const s of alive) watchWrites(s);
     for (const s of alive) if (!filesWatch.has(s)) filesWatch.set(s, s.files.onChange(() => bump()));
     bump();
   };
@@ -287,7 +305,7 @@ export function App(props: AppProps): JSX.Element {
   const stopTabs = ws.tabs.onChange(follow);
   // « ? » ouvre l'Aide (hors champ, sans Ctrl ni Alt, hors composition) ; l'écoute est ici : le panneau est à l'état de la page.
   const helpKey = (e: KeyboardEvent): void => {
-    if (!isHelpKey(e) || annotating()) return;
+    if (!isHelpKey(e) || annotating() || inModal(e.target)) return;
     e.preventDefault();
     leaveEditor(() => setPanel((cur) => (cur === "help" ? null : "help")));
   };
@@ -310,7 +328,7 @@ export function App(props: AppProps): JSX.Element {
   // T39 : l'élément qui a ouvert l'Aide (le bouton ☰ pour une ligne du menu ; rien pour « ? ») la retrouve à la fermeture ;
   // sans lui, la scène : le focus ne tombe jamais sur le corps de la page. `createComputed` : avant que le panneau ne prenne le focus.
   // OG69 (G1) : même règle pour le panneau de la grille (bouton Grille, ☰, ou la scène après Ctrl+Maj+').
-  const RETURNS_FOCUS: ReadonlySet<Panel> = new Set<Panel>(["help", "grid"]);
+  const RETURNS_FOCUS: ReadonlySet<Panel> = new Set<Panel>(["help", "grid", "profiles", "settings", "library"]);
   let helpOpener: HTMLElement | null = null;
   /** OG69 (relecture) : panneau fermé par un changement d'onglet, de page ou de version (E8) : le focus reste où il est
    *  (sur la scène qui vient d'écrire), il ne saute pas au bouton ouvreur. */
@@ -345,6 +363,21 @@ export function App(props: AppProps): JSX.Element {
       { defer: true },
     ),
   );
+  // OS13 (U2-9) : un panneau prend le focus à son ouverture (sans l'ôter à ce qu'il a déjà choisi) ; Échap le ferme.
+  const focusPanel = (el: HTMLElement): void => {
+    el.tabIndex = -1;
+    queueMicrotask(() => {
+      if (!el.contains(el.ownerDocument.activeElement)) el.focus({ preventScroll: true });
+    });
+  };
+  const onPanelKey = (e: KeyboardEvent): void => {
+    // Focus sur le panneau lui-même : flèches (défilement natif), Entrée et Suppr ne vont pas à la sélection du tableau.
+    if (e.target === e.currentTarget && ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "PageUp", "PageDown", "Home", "End", "Enter", "Delete", "Backspace"].includes(e.key)) e.stopPropagation();
+    if (e.key !== "Escape" || e.defaultPrevented || e.isComposing) return;
+    e.preventDefault();
+    e.stopPropagation();
+    leaveEditor(() => setPanel(null));
+  };
   const stopClipboard = ws.onClipboard(() => bump());
   createEffect(() => {
     if (panel() !== "code") setCodeTarget(null);
@@ -353,9 +386,25 @@ export function App(props: AppProps): JSX.Element {
   const stopBlockEdit = ws.onBlockEdit?.((id) => {
     const found = ws.codeBlockOf(id);
     if (found === null) return;
-    setCodeTarget({ id, ...found });
-    setPanel("code");
+    // OS13 (U2-4) : un brouillon de profil se quitte avec sa question, comme pour tout autre panneau.
+    leaveEditor(() => {
+      setCodeTarget({ id, ...found });
+      setPanel("code");
+    });
   });
+  // OS13 (U2-1) : une feuille écrit dans l'onglet où elle s'est ouverte, et ne se ferme que si l'écriture a réussi.
+  let sheetTab: string | null = null;
+  createEffect(
+    on(panel, (p) => {
+      if (p === "code" || p === "activity") sheetTab = ws.tabs.active()?.id ?? null;
+    }),
+  );
+  const writeSheet = async (write: () => Promise<boolean>): Promise<boolean> => {
+    if (sheetTab !== null) ws.tabs.activate(sheetTab);
+    const ok = await write();
+    if (ok) setPanel(null);
+    return ok;
+  };
   const stopActivityEdit = ws.onActivityEdit?.((id) => {
     const activity = ws.activityOf(id);
     if (activity !== null) openActivity({ id, activity });
@@ -755,7 +804,7 @@ export function App(props: AppProps): JSX.Element {
     // OJ83 : le détourage de l'onglet, lié à cette image et à la page montrée à l'ouverture (le panneau se ferme si elle change).
     // Lu sans suivre l'état : relire `state()` ici remonterait le panneau (et fermerait la séance) à chaque état publié.
     const page = untrack(state).page;
-    const run = (c: Command): Change | null => b.engine.run(c);
+    const run = (c: Command): Change | null => edit.keep(() => b.engine.run(c));
     // Une séance sans détourage (faux des essais d'avant OJ83) : pas de section « Fond ».
     const d = b.detourage as BoardSession["detourage"] | undefined;
     const fond: FondPanel | undefined =
@@ -1177,6 +1226,8 @@ export function App(props: AppProps): JSX.Element {
   onMount(() => {
     const onShortcut = (e: KeyboardEvent): void => {
       const key = { key: e.key, code: e.code, ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey, altKey: e.altKey, isComposing: e.isComposing, target: e.target instanceof HTMLElement ? e.target : null };
+      // OS13 (U1-10) : sous une boîte modale, aucun raccourci ; seul Ctrl+Maj+F agit (il referme « Fonds »).
+      if (inModal(e.target) && (appShortcut(key) !== "backgrounds" || panel() === "code" || panel() === "activity")) return;
       // OG69 (G4, G5 ; HE5 levée) : Ctrl+' bascule la grille, Ctrl+Maj+' ouvre le Créateur, Alt+G bascule l'aimant.
       const grid = annotating() ? null : gridKey(key);
       // Créateur ouvert : la grille du document ne change pas sous le brouillon (Ctrl+', Alt+G sans effet ; Ctrl+Maj+' le ferme).
@@ -1359,8 +1410,22 @@ export function App(props: AppProps): JSX.Element {
     },
     addAfter: (id) => void ws.active().board.engine.addPage(id),
     setLayout: (m: PageLayout) => void ws.active().board.engine.setPageMode(m),
-    // Le mode de la page montrée change son cadre : sa miniature gardée est refaite, même sans version neuve.
-    thumb: async (id, width) => thumbsFor(ws.active()).get(id, width, id === state().page ? (state().pageLayout ?? "landscape") : undefined),
+    layoutOf: (id) => {
+      tick();
+      state();
+      // Appelée par chaque miniature à chaque état publié : relue du document seulement après une écriture de la page.
+      const t = ws.active();
+      const kept = layouts.get(t);
+      let layout = kept?.get(id);
+      if (layout === undefined) {
+        const page = t.board.doc.page(id);
+        layout = page === null ? "landscape" : pageLayoutOf(page);
+        if (page !== null) kept?.set(id, layout);
+      }
+      return layout;
+    },
+    // Le mode d'une page change son cadre : sa miniature gardée est refaite, même sans version neuve.
+    thumb: async (id, width) => thumbsFor(ws.active()).get(id, width, pagesPort.layoutOf(id)),
   };
   /** Onglet Calques : lignes de la page montrée, sélection et glisser branchés sur le moteur. */
   const [layersDue, bumpLayers] = createSignal(undefined, { equals: false });
@@ -1382,14 +1447,6 @@ export function App(props: AppProps): JSX.Element {
       if (t !== null) b.engine.restack(t.ids, t.to);
     },
   };
-  /** DA7 : une écriture sur la page montrée refait sa miniature (les autres restent gardées). */
-  createEffect(
-    on(
-      () => state().version,
-      () => thumbsFor(ws.active()).invalidate([state().page]),
-      { defer: true },
-    ),
-  );
   const BY_ROLE: Readonly<Record<string, (bar: Bar, collapsed?: Accessor<boolean>, expand?: () => void) => JSX.Element>> = {
     pages: (bar, collapsed, expand) => {
       createEffect(() => setSidebarOpen(collapsed === undefined || !collapsed()));
@@ -1697,7 +1754,7 @@ export function App(props: AppProps): JSX.Element {
         </Show>
       </div>
       <Show when={panel() === "settings"}>
-        <div class="rb-popover">
+        <div class="rb-popover" ref={focusPanel} onKeyDown={onPanelKey}>
           <SettingsPanel
             store={props.settings}
             effective={() => board().effective()}
@@ -1718,6 +1775,7 @@ export function App(props: AppProps): JSX.Element {
       <Show when={panel() === "profiles"}>
         <div class="rb-popover" data-panel="menu-profils">
           <ProfileMenu
+            close={() => setPanel(null)}
             profiles={props.active.profiles}
             activeId={() => profile().id}
             canResetCurrent={() => actions.canResetCurrent()}
@@ -1756,7 +1814,7 @@ export function App(props: AppProps): JSX.Element {
         {(saved) => {
           const focus = takeProfileFocus();
           return (
-            <div class="rb-popover" data-panel="profils">
+            <div class="rb-popover" data-panel="profils" ref={focusPanel} onKeyDown={onPanelKey}>
               <ProfileEditor
                 profile={saved}
                 origin={originOf(saved, BUILTIN_PROFILES)}
@@ -1814,26 +1872,24 @@ export function App(props: AppProps): JSX.Element {
           </div>
         )}
       </Show>
-      <Show when={panel() === "code"}>
+      {/* OS13 (U2-3) : remontée si la cible change : le texte montré est toujours celui du bloc écrit. */}
+      <Show when={panel() === "code" ? (codeTarget() ?? true) : false} keyed>
+        {(opened) => {
+        const target = opened === true ? null : opened;
+        return (
         <CodeBlockEditor
-          initial={codeTarget()?.block ?? null}
-          trusted={codeTarget()?.trusted ?? true}
+          initial={target?.block ?? null}
+          trusted={target?.trusted ?? true}
           blocHostUrl={blocHostUrlFor(globalThis)}
-          onPlace={(b) => {
-            setPanel(null);
-            void ws.placeCodeBlock(b);
-          }}
-          onSave={(b, trust) => {
-            const target = codeTarget();
-            setPanel(null);
-            setCodeTarget(null);
-            if (target !== null) void ws.saveCodeBlock(target.id, b, trust);
-          }}
+          onPlace={(b) => writeSheet(() => ws.placeCodeBlock(b))}
+          onSave={(b, trust) => writeSheet(() => (target === null ? Promise.resolve(false) : ws.saveCodeBlock(target.id, b, trust)))}
           onCancel={() => {
             setPanel(null);
             setCodeTarget(null);
           }}
         />
+        );
+        }}
       </Show>
       <Show when={panel() === "activity"}>
         <ActivityEditor
@@ -1844,14 +1900,10 @@ export function App(props: AppProps): JSX.Element {
             const code = m === null ? undefined : modelCodes.get(m.id);
             return code === undefined ? null : activityBlock(a, code);
           }}
-          place={(a) => {
-            setPanel(null);
-            void ws.placeActivity(a, null, clearOptions());
-          }}
+          place={(a) => writeSheet(() => ws.placeActivity(a, null, clearOptions()))}
           save={(a) => {
             const target = activityTarget();
-            setPanel(null);
-            if (target !== null) void ws.saveActivity(target.id, a);
+            return writeSheet(() => (target === null ? Promise.resolve(false) : ws.saveActivity(target.id, a)));
           }}
           close={() => setPanel(null)}
           {...(ws.copyActivityAsCode === undefined ? {} : { copyAsCode: (a: Activity) => void ws.copyActivityAsCode?.(a, activityTarget()?.id ?? null)?.then((ok) => { if (ok) setPanel(null); }) })}
@@ -1865,7 +1917,7 @@ export function App(props: AppProps): JSX.Element {
       </Show>
       <Show when={panel() === "library" ? props.library : undefined}>
         {(lib) => (
-          <div class="rb-popover" data-panel="library">
+          <div class="rb-popover" data-panel="library" ref={focusPanel} onKeyDown={onPanelKey}>
             <LibraryPanel
               library={lib().library}
               shared={lib().shared}

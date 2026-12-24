@@ -76,6 +76,9 @@ function Button(props: { item: ToolItem; ctx: Ctx; onPress: () => void }): JSX.E
   );
 }
 
+/** OS13 (U1-11) : nom lu de chaque rôle de barre ; l'identifiant interne n'est jamais montré. */
+const BAR_NAMES: Readonly<Record<string, string>> = { tools: "Outils", menu: "Menu", history: "Historique", panels: "Panneaux", annotation: "Annotation" };
+
 /** Zone de dépôt (design-l4, L4-11) : icône, libellé en `rb-sr` (le `textContent` reste le libellé), infobulle de L1. */
 function Drop(props: { item: ToolItem; ctx: Ctx }): JSX.Element {
   let el: HTMLDivElement | undefined;
@@ -88,6 +91,8 @@ function Drop(props: { item: ToolItem; ctx: Ctx }): JSX.Element {
     <>
       <div
         class="rb-drop"
+        role="group"
+        aria-label={props.item.label}
         data-item={props.item.id}
         ref={el}
         {...tipPointerHandlers(tip)}
@@ -462,7 +467,7 @@ export function Toolbar(props: ToolbarProps): JSX.Element {
       data-size={props.size()}
       data-collapsed={props.collapsed?.() === true ? "1" : undefined}
       role="toolbar"
-      aria-label={props.bar.id}
+      aria-label={BAR_NAMES[props.bar.role] ?? "Barre d'outils"}
     >
       <For each={items()}>{(item) => RENDER[item.kind](item, ctx)}</For>
       <Show when={CONTEXT_ROLES.has(props.bar.role)}>

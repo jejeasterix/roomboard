@@ -98,3 +98,22 @@ describe("ProfileMenu — commandes (C1, P22)", () => {
     expect(props.choose).not.toHaveBeenCalled();
   });
 });
+
+describe("OS13 (U1-9) : menu Profil au clavier", () => {
+  it("focus sur le profil actif, flèches entre les lignes actives, Échap ferme sans remonter", () => {
+    const close = vi.fn();
+    const { container } = menu({ activeId: () => "b", close });
+    const at = (): string => document.activeElement?.textContent ?? "";
+    expect(at()).toBe("Beta");
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+    expect(at()).toBe("Modifier…");
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowUp" });
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowUp" });
+    expect(at()).toBe("Alpha");
+    const seen = vi.fn();
+    container.addEventListener("keydown", seen);
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(close).toHaveBeenCalledOnce();
+    expect(seen).not.toHaveBeenCalled();
+  });
+});

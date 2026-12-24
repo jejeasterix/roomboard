@@ -25,6 +25,7 @@ function fakeEdit(pick: string | null = "#ffffff") {
     restore: vi.fn(() => true),
     mode: () => mode,
     keepsDraft: vi.fn((_v: number) => false),
+    keep: (w: () => null) => w(),
     close: vi.fn(),
     thumbnail: vi.fn((_size: number): globalThis.ImageData | null => null),
   } satisfies ImageEdit;

@@ -468,3 +468,30 @@ it("OS11 : page changée pendant qu'un autre onglet est montré : au retour, les
   setTab(0);
   expect(gOf(r.id)).toBeNull();
 });
+
+describe("OS13 (U3-5, U3-9) : instruments", () => {
+  it("U3-9 : un glisser mesure la scène une fois, pas à chaque mouvement", () => {
+    const { store, stage } = setup();
+    const r = store.pose("ruler", "p1", [200, 300], scale);
+    const measure = vi.fn(() => new DOMRect(0, 0, 1000, 800));
+    stage.getBoundingClientRect = measure;
+    const hit = hitOf(r.id);
+    hit.dispatchEvent(pointer("pointerdown", 200, 300));
+    for (const x of [210, 220, 230, 240]) hit.dispatchEvent(pointer("pointermove", x, 300));
+    expect(measure).toHaveBeenCalledTimes(1); // à l'appui seulement ; le relâché relit la mise en page une fois libre
+    hit.dispatchEvent(pointer("pointerup", 240, 300));
+  });
+  it("U3-5 : instrument retiré sous le doigt puis remis par Annuler : un doigt le déplace encore, sans le tourner", () => {
+    const { store, steps } = setup();
+    const r = store.pose("ruler", "p1", [200, 300], scale);
+    hitOf(r.id).dispatchEvent(pointer("pointerdown", 200, 300, 7));
+    store.remove(r.id);
+    steps.at(-1)!.undo();
+    const before = store.get(r.id)!;
+    const hit = hitOf(r.id);
+    hit.dispatchEvent(pointer("pointerdown", 200, 300, 8));
+    hit.dispatchEvent(pointer("pointermove", 260, 340, 8));
+    expect(store.get(r.id)!.angle).toBe(before.angle);
+    expect(store.get(r.id)!.x).toBeCloseTo(before.x + 60);
+  });
+});
