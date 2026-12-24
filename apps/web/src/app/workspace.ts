@@ -26,7 +26,7 @@ import { PAGE_HEIGHT, PAGE_WIDTH, pageFrame, pageLayoutOf } from "../engine/page
 import type { PdfEngine, PdfFile, TileBitmap } from "../engine/render/pdf-port";
 import { createClipboard, INTERNAL_ONLY_MESSAGE, NEWER_ITEMS_MESSAGE, TOO_BIG_ITEMS_MESSAGE, type Clipboard, type ItemsRefusal } from "../platform/clipboard";
 import { createWriteWait } from "../platform/write-wait";
-import { PDF_EXTENSION, RBITEM_EXTENSION, ROOMBOARD_EXTENSION, type DroppedFile, type FileHost, type HostKind, type Notify, type OpenedFile, type Point, type SaveTarget, type ShellPort } from "../platform/files";
+import { PDF_EXTENSION, RBITEM_EXTENSION, ROOMBOARD_EXTENSION, type DroppedFile, type FileHost, type HostKind, type Notify, type OpenedFile, type Point, type SaveTarget, type ShellPort, UNTITLED } from "../platform/files";
 import { baseName } from "../platform/host-tauri";
 import { screenToWorld } from "../engine/camera";
 import { drawWebCard } from "../web/web-card";
@@ -484,12 +484,14 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
   };
 
   /** Shell d'un onglet : aucune garde (celle de la fenêtre suffit), titre transmis seulement s'il est montré. */
-  const tabShell = (slot: Slot): ShellPort => ({
+  const tabShell = (slot: Slot, kind: TabOptions["kind"]): ShellPort => ({
     confirm: (m) => shell.confirm(m),
     notify: (...a) => shell.notify(...a),
     guardClose: () => () => undefined,
     openLink: (url) => shell.openLink?.(url),
-    setTitle(title) {
+    setTitle(raw) {
+      // OS18 : l'onglet d'annotation sans nom se lit « Annotation », comme dans la barre d'onglets (C11a, P3).
+      const title = kind === "annotation" ? raw.replace(UNTITLED, "Annotation") : raw;
       slot.title = title;
       if (slot.tab !== null && tabs.active()?.session === slot.tab) shell.setTitle(title);
     },
@@ -652,7 +654,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       saveBlocked: () => (missingOf(board.doc, assets).length > 0 ? UNREAD_ASSETS_MESSAGE : null),
       versions: board.engine,
       host: tabHost,
-      shell: tabShell(slot),
+      shell: tabShell(slot, opts.kind),
       opened,
       ...(opts.dirty === true ? { dirty: true } : {}),
       openInTab: (f) => ws.openDocument(f),

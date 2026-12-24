@@ -2771,6 +2771,14 @@ describe("C11a : onglet d'annotation (P3, P4, P13, P17, P25)", () => {
     expect(log.indexOf(`deactivate ${n}`)).toBeGreaterThanOrEqual(0);
     expect(log.indexOf(`deactivate ${n}`)).toBeLessThan(log.indexOf(`dispose ${n}`));
   });
+  it("OS18 : titre de la fenêtre, onglet d'annotation sans nom : « Annotation », aussi après le retour de son encre", async () => {
+    const ws = await setupWorkspace();
+    await ws.annotationTab();
+    ws.tabs.activate(ws.tabs.list().find((t) => t.kind === "annotation")!.id);
+    expect(shell.setTitle).toHaveBeenLastCalledWith("Annotation — RoomBoard");
+    expect(await ws.replaceAnnotation(validBytes())).toBe(true);
+    expect(shell.setTitle).toHaveBeenLastCalledWith("• Annotation — RoomBoard");
+  });
   it("replaceAnnotation : octets illisibles → false, onglet gardé", async () => {
     const ws = await setupWorkspace();
     const a = (await ws.annotationTab())!;
