@@ -77,3 +77,14 @@ describe("OI9 : polices d'un document Word", () => {
     expect(await wordFontNotices(new Blob([strToU8("pas un zip")]), new Blob([]), () => false)).toEqual([]);
   });
 });
+
+describe("OR90 (W2-7) : styles.xml hostile", () => {
+  it("balises jamais fermées : lecture en temps linéaire", () => {
+    for (const open of ['<w:style w:styleId="a">', "<w:docDefaults>", "<w:rFonts "]) {
+      const bytes = docx({ "word/document.xml": `<w:document ${W}/>`, "word/styles.xml": open.repeat(60_000) });
+      const t = performance.now();
+      expect(docxFonts(bytes)).toEqual([]);
+      expect(performance.now() - t).toBeLessThan(1000);
+    }
+  }, 120_000);
+});

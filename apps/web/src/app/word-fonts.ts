@@ -28,7 +28,35 @@ const attr = (tag: string, name: string): string | null => {
   const m = new RegExp(`\\s${name}=(?:"([^"]*)"|'([^']*)')`).exec(tag);
   return m === null ? null : unescape(m[1] ?? m[2] ?? "");
 };
-const tags = (xml: string, name: string): string[] => xml.match(new RegExp(`<${name}\\b[^>]*>`, "g")) ?? [];
+/** Balises ouvrantes `<name …>` avec leur fin. OR90 (W2-7) : lecture par `indexOf`, linéaire même si une balise n'est
+ *  jamais fermée (une expression régulière repartirait de chaque ouverture jusqu'à la fin du texte). */
+function openings(xml: string, name: string): { tag: string; end: number }[] {
+  const out: { tag: string; end: number }[] = [];
+  const start = `<${name}`;
+  for (let i = xml.indexOf(start); i !== -1; ) {
+    const gt = xml.indexOf(">", i);
+    if (gt === -1) break;
+    const next = xml[i + start.length] ?? "";
+    if (!/\w/.test(next)) out.push({ tag: xml.slice(i, gt + 1), end: gt + 1 });
+    i = xml.indexOf(start, /\w/.test(next) ? i + 1 : gt + 1);
+  }
+  return out;
+}
+const tags = (xml: string, name: string): string[] => openings(xml, name).map((o) => o.tag);
+/** Éléments `<name …>contenu</name>` ; s'arrête au premier sans fin. */
+function elements(xml: string, name: string): { open: string; body: string }[] {
+  const out: { open: string; body: string }[] = [];
+  const close = `</${name}>`;
+  let done = 0;
+  for (const o of openings(xml, name)) {
+    if (o.end <= done) continue;
+    const at = xml.indexOf(close, o.end);
+    if (at === -1) break;
+    out.push({ open: o.tag, body: xml.slice(o.end, at) });
+    done = at + close.length;
+  }
+  return out;
+}
 
 /** Police latine d'un `w:rFonts` : la police du thème d'abord (`w:asciiTheme`, ECMA-376 : elle passe avant `w:ascii`),
  *  puis `w:ascii`, puis `w:hAnsi`. */
@@ -80,11 +108,10 @@ export function docxFonts(docx: Uint8Array): string[] {
     }
   }
   const styles = text("word/styles.xml");
-  const defaults = /<w:docDefaults>([\s\S]*?)<\/w:docDefaults>/.exec(styles)?.[1] ?? "";
+  const defaults = elements(styles, "w:docDefaults")[0]?.body ?? "";
   for (const t of tags(defaults, "w:rFonts")) add(runFont(t, theme));
   const byId = new Map<string, { font: string | null; basedOn: string | null }>();
-  for (const m of styles.matchAll(/(<w:style\b[^>]*>)([\s\S]*?)<\/w:style>/g)) {
-    const [open = "", body = ""] = [m[1], m[2]];
+  for (const { open, body } of elements(styles, "w:style")) {
     const id = attr(open, "w:styleId");
     if (id === null) continue;
     if (["1", "true", "on"].includes(attr(open, "w:default") ?? "")) used.add(id);
