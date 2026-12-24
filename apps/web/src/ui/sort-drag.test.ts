@@ -149,8 +149,7 @@ describe("sort-drag (design-l3, L3-13, L3-14)", () => {
     const { rows, scroller } = list(5, { top: 0, bottom: 300 });
     const d = drag(rows, scroller, 3);
     d.to(mid(3) + 20);
-    await new Promise((r) => setTimeout(r, 80));
-    expect(scroller.scrollTop).toBeGreaterThan(0);
+    await vi.waitFor(() => expect(scroller.scrollTop).toBeGreaterThan(0));
     d.up(mid(3) + 20);
     const stopped = scroller.scrollTop;
     await new Promise((r) => setTimeout(r, 80));
