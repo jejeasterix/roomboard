@@ -333,7 +333,6 @@ interface Slot {
   tab: TabSession | null;
   id: string;
   title: string;
-  /** Onglet aux assets non lus (R30) : Enregistrer refusé. */
   /** M31 : chemin absolu de chaque lien tenté à l'ouverture, par id (le magasin passe avant) ; repris au retour d'annotation (OE77). */
   readonly lost: ReadonlyMap<string, string>;
 }
@@ -670,7 +669,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       if (opts.replace !== undefined) {
         // C11a (P4) : même entrée (id, sorte, place, actif) ; jamais `close` + `openDocument`, qui déplaceraient l'onglet.
         const old = tabs.list().find((t) => t.id === opts.replace);
-        if (old === undefined || tabs.replace(opts.replace, tab) === null) throw new Error("onglet d'annotation introuvable");
+        if (old === undefined || tabs.replace(opts.replace, tab) === null) throw new Error("onglet à remplacer introuvable");
         replaced = old.session;
         id = opts.replace;
       } else {
@@ -774,11 +773,18 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
   const openFile = async (file: Parameters<Workspace["openDocument"]>[0], opts: TabOptions = {}): Promise<boolean> => {
     const name = baseName(file.name); // jamais un chemin affiché (`\\?\C:\…` compris)
     const already = await tabOfTarget(file.target);
-    if (already !== null) {
-      tabs.activate(already);
+    /** Onglet du même fichier dont les modifications interdisent le rechargement : montré, et c'est dit. */
+    const keep = async (id: string): Promise<boolean | null> => {
+      const open = tabs.list().find((t) => t.id === id);
+      if (open === undefined || !unsaved(open.session)) return null;
+      tabs.activate(id);
+      await say(`${name} est déjà ouvert avec des modifications non enregistrées.`);
       return true;
-    }
-    if (tabs.full()) {
+    };
+    if (already !== null) {
+      const kept = await keep(already);
+      if (kept !== null) return kept;
+    } else if (tabs.full()) {
       await say(TOO_MANY_TABS);
       return false;
     }
@@ -787,7 +793,15 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
     const read = await io.read(name, file.bytes, "document", docPath);
     const lost = takeLost(docPath, read?.doc);
     if (read === null) return false;
-    const added = (await addTab(read.doc, { name, target: file.target }, read.assets, lost, opts)) !== null;
+    // Onglet du même fichier, non modifié : rechargé avec les octets relus (fermé pendant la lecture : onglet neuf).
+    const replace = already !== null && tabs.list().some((t) => t.id === already) ? already : undefined;
+    if (replace !== undefined && (await keep(replace)) !== null) {
+      read.doc.free(); // modifié pendant la lecture
+      return true;
+    }
+    const added =
+      (await addTab(read.doc, { name, target: file.target }, read.assets, lost, replace === undefined ? opts : { ...opts, replace })) !== null;
+    if (added && replace !== undefined) tabs.activate(replace);
     // OJ7 : les fenêtres du temps du fichier se rouvrent (arrêtées) ; un fichier sans elles s'ouvre comme avant.
     const saved = added && windows !== null ? fenetresOf(file.bytes) : null;
     if (saved !== null) windows?.restore(saved);
@@ -1042,7 +1056,11 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
           }
         }
         // OR90 (W1-8) : origine ou annotation fermée pendant l'attente : documents libérés, rien n'est envoyé.
-        if ([src, origin?.session].some((t) => t != null && released.has(t))) return null;
+        if (origin !== undefined && released.has(origin.session)) {
+          await say("Envoi abandonné : l'onglet d'origine a été fermé.");
+          return null;
+        }
+        if (src !== null && released.has(src)) return null;
         const ink = src === null || inkPage === null ? null : { doc: src.board.doc, page: inkPage };
         doc = capturePage(core, ink, backdrop, o.view?.matrix ?? IDENTITY_MATRIX);
       } catch (e) {

@@ -16,6 +16,7 @@ import {
   EXIT_TIMEOUT_MS,
   INK_BACK_MESSAGE,
   INK_BACK_TAB_MESSAGE,
+  FREEZE_LATE_MESSAGE,
   INK_LOST_MESSAGE,
   INK_PENDING_MESSAGE,
   sendTarget,
@@ -357,7 +358,7 @@ export function createAnnotationController<T>(d: AnnotationDeps<T>): AnnotationC
         // `annotate` garde la séance et son encre : la sortie la redemandera.
         if (got === null || got === LATE) {
           d.windows.send({ kind: "resume" }); // OR90 (W2-9)
-          await d.say(INK_LOST_MESSAGE);
+          await d.say(FREEZE_LATE_MESSAGE);
           return;
         }
         // OR90 (W2-9) : `annotate` a cessé son sondage à la collecte ; sans rechargement, `resume` le relance.

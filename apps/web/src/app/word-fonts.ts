@@ -34,11 +34,15 @@ function openings(xml: string, name: string): { tag: string; end: number }[] {
   const out: { tag: string; end: number }[] = [];
   const start = `<${name}`;
   for (let i = xml.indexOf(start); i !== -1; ) {
+    // Nom prolongé (`<w:styles`) : écarté avant de chercher `>`, sinon sa répétition est quadratique.
+    if (/\w/.test(xml[i + start.length] ?? "")) {
+      i = xml.indexOf(start, i + 1);
+      continue;
+    }
     const gt = xml.indexOf(">", i);
     if (gt === -1) break;
-    const next = xml[i + start.length] ?? "";
-    if (!/\w/.test(next)) out.push({ tag: xml.slice(i, gt + 1), end: gt + 1 });
-    i = xml.indexOf(start, /\w/.test(next) ? i + 1 : gt + 1);
+    out.push({ tag: xml.slice(i, gt + 1), end: gt + 1 });
+    i = xml.indexOf(start, gt + 1);
   }
   return out;
 }

@@ -78,10 +78,10 @@ export function createReconnaissance(deps: DepsReconnaissance): Reconnaissance {
     let sources: readonly SourceLue[] | null = null;
     try {
       sources = await obtenir(ctl.signal, cible);
+      // OR90 (W2-10) : onglet fermé : son document est libéré, plus rien n'en est lu ni dit.
+      if (!cible.vivant()) return;
       if (sources === null) throw new Error("image introuvable");
       const lues = sources;
-      // OR90 (W2-10) : onglet fermé : son document est libéré, plus rien n'en est lu.
-      if (!cible.vivant()) return;
       const couleur = cible.couleur();
       const commandes: CommandeTexte[] = [];
       const caches: ReturnType<typeof commandesCache> = [];
@@ -109,7 +109,7 @@ export function createReconnaissance(deps: DepsReconnaissance): Reconnaissance {
       if (change === null) deps.say(ECHEC_LECTURE);
       else cible.engine.select(change.ids.filter((id) => !idsCaches.has(id))); // le texte posé seul : glisser le texte ne doit pas emporter le cache
     } catch (e) {
-      if (!ctl.signal.aborted && !estAnnulation(e)) deps.say(ECHEC_LECTURE);
+      if (!ctl.signal.aborted && !estAnnulation(e) && cible.vivant()) deps.say(ECHEC_LECTURE);
     } finally {
       // Les sources appartiennent à la lecture : bitmaps fermées, quelle que soit l'issue.
       fermerSources(sources ?? []);
