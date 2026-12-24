@@ -8,7 +8,8 @@ plus un texte. Gabarit : courte. Source : revue OR90 (`main` @ `a822b372`), ordr
 |---|---|---|---|---|
 | D1 | copie de `yrs` | embarquée dans `vendor/yrs` par `[patch.crates-io]` : ni 0.28.2 (dernière publiée) ni `main` de y-crdt ne corrigent | ordre OS12 ; crates.io et dépôt relus le 24/12/2026 | oui |
 | D2 | copie entière | telle que publiée, bancs compris : `diff -r` ne montre que les correctifs | ordre OS12 (« avec le seul correctif ») | oui |
-| D3 | types emboîtés supprimés | corrigé dans la copie (pile explicite, même ordre) : une trentaine de lignes, test rouge puis vert | ordre OS12, PR 231 | oui |
+| D5 | second correctif d'ordre | l'ordre fixe seul rend une autre séquence fausse à chaque fois (relecture : 200 sur 200, contre 90 sur 200 au hasard) ; `redo` saute donc un morceau déjà remplacé dans sa liste. Écart à « le seul correctif » de l'ordre, pour le même défaut | relecture OS12 ; mesures ci-contre | oui |
+| D3 | types emboîtés supprimés | corrigé dans la copie (pile explicite) : une trentaine de lignes, test rouge puis vert | ordre OS12, PR 231 | oui |
 | D4 | `Cursor::read_exact` | cité seulement : `decode.rs` le contourne déjà | ordre OS12, PR 231 | oui |
 
 ## Scénarios

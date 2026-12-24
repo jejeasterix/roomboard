@@ -414,8 +414,8 @@ mod tests {
 
     /// Défaut de yrs 0.28.2 (`undo.rs`, `try_process`), corrigé dans la copie embarquée (`vendor/yrs/ROOMBOARD.md`, OS12) : les
     /// morceaux à refaire étaient parcourus dans l'ordre d'un `HashSet`, donc au hasard. Un texte modifié revenait mélangé : à l'écran après « supprimer, annuler » (deux fois sur cinq), ou
-    /// seulement dans le fichier relu après « tout annuler, tout rétablir » (trois fois sur cent). Ils sont parcourus dans l'ordre
-    /// des suppressions, comme le fait Yjs. Ce test décide du retrait de la copie : il doit rester vert avec une yrs publiée.
+    /// seulement dans le fichier relu après « tout annuler, tout rétablir » (trois fois sur cent). Avec les deux tests
+    /// suivants, il décide du retrait de la copie : tous doivent rester verts avec une yrs publiée.
     #[test]
     fn edited_text_survives_undo_in_order() {
         for _ in 0..200 {
@@ -447,6 +447,97 @@ mod tests {
             while d.can_redo() && d.redo() {
                 reloads(&d, "tout annulé, puis rétabli");
             }
+        }
+    }
+
+    /// Même défaut par une autre voie (OS12) : un morceau rétabli puis coupé par une modification servait de repère à la place
+    /// de ses voisins. Avec un ordre fixe mais sans ce second correctif, ce texte revenait mélangé à chaque fois.
+    #[test]
+    fn text_split_after_a_redo_survives_delete_and_undo() {
+        let mut d = Document::blank();
+        let p = d.page_ids()[0].clone();
+        let write = |d: &mut Document, id: Option<String>, s: &str| {
+            d.apply(text(&p, id, s)).expect("texte").ids[0].clone()
+        };
+        let t = write(&mut d, None, "le chat dort");
+        write(&mut d, Some(t.clone()), "le chat noir dort");
+        assert!(d.undo() && d.redo());
+        write(&mut d, Some(t.clone()), "le chat noir et blanc dort");
+        write(&mut d, Some(t.clone()), "le chat noXYZir et blanc dort");
+        let before = roots(&d).undoable;
+        d.apply(Command::Delete { ids: vec![t] }).expect("supprimé");
+        assert!(d.undo());
+        same(
+            "texte mélangé",
+            "Delete, annulée",
+            &before,
+            &roots(&d).undoable,
+        );
+        reloads(&d, "supprimé, annulé");
+        // « Supprimer » reste à rétablir : seules les étapes d'avant reviennent.
+        let steps = std::iter::repeat(()).take_while(|_| d.undo()).count();
+        assert!((0..steps).all(|_| d.redo()));
+        same(
+            "texte mélangé",
+            "tout annulé, tout rétabli",
+            &before,
+            &roots(&d).undoable,
+        );
+    }
+
+    /// Séances au hasard, à graine fixe : un texte écrit, raccourci, mis en gras, annulé, rétabli, supprimé puis récupéré
+    /// revient toujours tel qu'il était.
+    #[test]
+    fn random_text_sessions_survive_undo() {
+        let mut seed: u64 = 0x9E37_79B9_7F4A_7C15;
+        let mut pick = move |n: usize| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed % n as u64) as usize
+        };
+        for session in 0..1000 {
+            let mut d = Document::blank();
+            let p = d.page_ids()[0].clone();
+            let mut now: Vec<char> = "abcdef".chars().collect();
+            let made = d.apply(text(&p, None, "abcdef")).expect("texte");
+            let t = made.ids[0].clone();
+            let mut log = format!("séance {session}");
+            for _ in 0..10 {
+                let kind = pick(6);
+                let before = roots(&d).undoable;
+                match kind {
+                    0 | 1 => {
+                        let at = pick(now.len() + 1);
+                        now.splice(at..at, "XYZ".chars());
+                    }
+                    2 if now.len() > 4 => {
+                        let at = pick(now.len() - 2);
+                        now.drain(at..at + 2);
+                    }
+                    3 | 4 => {
+                        let steps = (0..=pick(3)).take_while(|_| d.undo()).count();
+                        assert!((0..steps).all(|_| d.redo()));
+                        log += &format!(" ; annulé et rétabli {steps} fois");
+                    }
+                    _ => {
+                        d.apply(Command::Delete {
+                            ids: vec![t.clone()],
+                        })
+                        .expect("supprimé");
+                        assert!(d.undo());
+                        log += " ; supprimé, annulé";
+                    }
+                }
+                if kind < 2 || (kind == 2 && before == roots(&d).undoable) {
+                    let s: String = now.iter().collect();
+                    log += &format!(" ; {s}");
+                    d.apply(text(&p, Some(t.clone()), &s)).expect("modifié");
+                } else {
+                    same("texte mélangé", &log, &before, &roots(&d).undoable);
+                }
+            }
+            reloads(&d, &log);
         }
     }
 

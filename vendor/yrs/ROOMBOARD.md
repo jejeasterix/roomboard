@@ -7,10 +7,14 @@
 
 ## Différences
 
-1. `src/undo.rs` (`try_process`) : les morceaux à refaire sont parcourus dans l'ordre des suppressions, plus dans celui d'un `HashSet`.
-   Sans cela, un texte modifié revient mélangé après « Annuler ». Test : `edited_text_survives_undo_in_order`.
-2. `src/transaction.rs` (`delete`), `src/block.rs` et `src/gc.rs` (`gc`) : pile explicite à la place de la récursion, même ordre de
-   parcours. Sans cela, des types emboîtés sur des milliers de niveaux et marqués supprimés débordent la pile.
+1. Un texte modifié revenait mélangé après « Annuler ». Deux causes, deux correctifs :
+   - `src/undo.rs` (`try_process`) : les morceaux à refaire sont parcourus dans l'ordre où `yrs` les range (client, puis horloge), plus
+     dans celui d'un `HashSet`. Test : `edited_text_survives_undo_in_order` ;
+   - `src/block.rs` (`redo`, `replaced_in_place`) : un morceau déjà remplacé dans sa liste ne sert plus de repère. Son remplaçant a pu
+     être coupé depuis, et seul son premier fragment était trouvé. Tests : `text_split_after_a_redo_survives_delete_and_undo`,
+     `random_text_sessions_survive_undo`.
+2. `src/transaction.rs` (`delete`), `src/block.rs` et `src/gc.rs` (`gc`) : pile explicite à la place de la récursion. `delete`
+   garde l'ordre de parcours ; `gc` marque les mêmes blocs dans un autre ordre, sans effet. Sans cela, des types emboîtés sur des milliers de niveaux et marqués supprimés débordent la pile.
    Test : `deeply_nested_deleted_types_do_not_overflow_the_stack`.
 3. `Cargo.toml` : `[lints.rust] warnings = "allow"` (une dépendance par chemin n'a pas le silence d'une crate publiée). Fichiers
    retirés : `.gitignore`, `.cargo_vcs_info.json`.
@@ -19,7 +23,7 @@ Contrôle : `diff -r ~/.cargo/registry/src/*/yrs-0.28.2 vendor/yrs`.
 
 ## Retrait
 
-Dès qu'une version publiée corrige le point 1 : retirer ce dossier, le bloc `[patch.crates-io]` et l'exclusion du `Cargo.toml` racine, puis
+Dès qu'une version publiée passe les trois tests du point 1 : retirer ce dossier, le bloc `[patch.crates-io]` et l'exclusion du `Cargo.toml` racine, puis
 rejouer `cargo test -p roomboard-core`. Si le point 2 n'y est pas corrigé, son test arrête la suite : le document fabriqué qui le
 déclenche n'est écrit par aucune version de RoomBoard, le retrait reste donc permis, avec la limite réécrite dans `decode.rs`.
-Signalement prêt, non envoyé : rapport `os12-yrs-signalement.md`.
+Rien n'a été signalé à y-crdt : le texte est prêt, l'envoi est une décision de Jérôme.

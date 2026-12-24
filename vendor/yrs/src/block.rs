@@ -540,6 +540,11 @@ impl ItemPtr {
             right = Some(self_ptr);
             // find next cloned_redo items
             while let Some(left_item) = left.clone().as_deref() {
+                let p = left_item.parent.as_branch().and_then(|p| p.item);
+                if parent_block != p && left_item.replaced_in_place(txn) {
+                    left = left_item.left.clone();
+                    continue;
+                }
                 let mut left_trace = left;
                 while let Some(trace) = left_trace.as_deref() {
                     let p = trace.parent.as_branch().and_then(|p| p.item);
@@ -565,6 +570,11 @@ impl ItemPtr {
             }
 
             while let Some(right_item) = right.clone().as_deref() {
+                let p = right_item.parent.as_branch().and_then(|p| p.item);
+                if parent_block != p && right_item.replaced_in_place(txn) {
+                    right = right_item.right.clone();
+                    continue;
+                }
                 let mut right_trace = right;
                 // trace redone until parent matches
                 while let Some(trace) = right_trace.as_deref() {
@@ -1563,6 +1573,17 @@ impl Item {
             | if self.parent_sub.is_some() { HAS_PARENT_SUB } else { 0 }
             | (self.content.get_ref_number() & 0b1111);
         info
+    }
+
+    /// True if this block has been redone within its own parent. The replacement sits in the same list and is met on its own;
+    /// it may have been split since, so following `redone` from here would only give its first fragment.
+    fn replaced_in_place(&self, txn: &TransactionMut) -> bool {
+        let redone = self.redone.as_ref();
+        redone
+            .and_then(|id| txn.store.blocks.get_item(id))
+            .map_or(false, |new| {
+                new.parent.as_branch() == self.parent.as_branch()
+            })
     }
 
     pub(crate) fn gc(&mut self, collector: &mut GCCollector) {
