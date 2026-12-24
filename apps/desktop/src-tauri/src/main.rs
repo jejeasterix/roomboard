@@ -785,4 +785,53 @@ mod tests {
         assert_eq!(std::fs::read_dir(&dir).expect("dossier").count(), 2);
         std::fs::remove_dir_all(&dir).expect("retiré");
     }
+
+    /// OS8 (T1-2) : la vraie configuration (capacités et manifeste de `build.rs`), chaque commande de `generate_handler!`, les
+    /// deux fenêtres. Une commande oubliée dans `build.rs` ou dans une capacité est refusée à la page : ce test la nomme.
+    #[test]
+    fn each_window_reaches_only_its_own_commands() {
+        let app = mock_builder()
+            .plugin(tauri_plugin_dialog::init())
+            .plugin(tauri_plugin_fs::init())
+            .invoke_handler(|invoke| {
+                invoke.resolver.resolve(());
+                true
+            })
+            .build(tauri::generate_context!())
+            .expect("application");
+        let window = |label: &str| {
+            app.get_webview_window(label).unwrap_or_else(|| {
+                WebviewWindowBuilder::new(&app, label, WebviewUrl::default())
+                    .build()
+                    .expect("fenêtre")
+            })
+        };
+        let (main, annotate) = (window(MAIN), window(ANNOTATE));
+        let reaches = |window: &tauri::WebviewWindow<tauri::test::MockRuntime>, cmd: &str| {
+            let request = tauri::webview::InvokeRequest {
+                cmd: cmd.into(),
+                callback: CallbackFn(0),
+                error: CallbackFn(1),
+                url: window.url().expect("adresse"),
+                body: InvokeBody::default(),
+                headers: Default::default(),
+                invoke_key: INVOKE_KEY.to_string(),
+            };
+            get_ipc_response(window, request).is_ok()
+        };
+        let commands: Vec<&str> = include_str!("main.rs")
+            .split("generate_handler![\n")
+            .nth(1)
+            .and_then(|s| s.split(']').next())
+            .expect("generate_handler!")
+            .split(',')
+            .map(str::trim)
+            .collect();
+        assert!(commands.len() > 20, "{commands:?}");
+        for c in commands {
+            let own = ["annotation_cursor", "annotation_ignore"].contains(&c);
+            assert_eq!(reaches(&main, c), c != "annotation_cursor", "{c}, fenêtre principale");
+            assert_eq!(reaches(&annotate, c), own, "{c}, fenêtre d'annotation");
+        }
+    }
 }
