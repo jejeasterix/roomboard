@@ -229,41 +229,76 @@ impl Drop for Draft {
     }
 }
 
+/// Fichier attendant un morceau, ou en cours d'écriture dans un autre fil (chemin de son temporaire).
+enum Slot {
+    Ready(Draft),
+    Busy(PathBuf),
+}
+
 /// Fichiers que la page envoie par morceaux, par numéro. Un morceau refusé abandonne le fichier.
 #[derive(Default)]
 pub struct Drafts {
-    open: Mutex<HashMap<u64, Draft>>,
+    open: Mutex<HashMap<u64, Slot>>,
     next: AtomicU64,
 }
 
 impl Drafts {
-    fn all(&self) -> MutexGuard<'_, HashMap<u64, Draft>> {
+    fn all(&self) -> MutexGuard<'_, HashMap<u64, Slot>> {
         self.open.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     pub fn add(&self, draft: Draft) -> u64 {
         let id = self.next.fetch_add(1, Ordering::Relaxed);
-        self.all().insert(id, draft);
+        self.all().insert(id, Slot::Ready(draft));
         id
     }
 
-    /// Sorti de la liste : l'écriture ne retient pas les autres fichiers.
-    pub fn take(&self, id: u64) -> Result<Draft, SaveError> {
-        self.all()
-            .remove(&id)
-            .ok_or_else(|| SaveError::Io(io::Error::other("enregistrement abandonné")))
+    /// Sort le fichier `id` et garde sa place : l'écriture ne retient pas les autres, `abandon` et `clear` la voient.
+    fn take(&self, id: u64) -> Result<Draft, SaveError> {
+        let mut all = self.all();
+        match all.remove(&id) {
+            Some(Slot::Ready(draft)) => {
+                all.insert(id, Slot::Busy(draft.tmp.clone()));
+                Ok(draft)
+            }
+            busy => {
+                all.extend(busy.map(|b| (id, b)));
+                Err(SaveError::Io(io::Error::other("enregistrement abandonné")))
+            }
+        }
     }
 
     pub fn write(&self, id: u64, bytes: &[u8]) -> Result<(), SaveError> {
         let mut draft = self.take(id)?;
-        draft.write(bytes)?;
-        self.all().insert(id, draft);
-        Ok(())
+        let done = draft.write(bytes);
+        let mut all = self.all();
+        // Abandonné pendant l'écriture : la place n'est plus là, le fichier est retiré.
+        if all.remove(&id).is_some() && done.is_ok() {
+            all.insert(id, Slot::Ready(draft));
+        }
+        done
     }
 
-    /// La fenêtre se ferme : aucun temporaire ne reste.
+    pub fn commit(&self, id: u64) -> Result<(), SaveError> {
+        let done = self.take(id)?.commit();
+        self.all().remove(&id);
+        done
+    }
+
+    pub fn abandon(&self, id: u64) {
+        let slot = self.all().remove(&id);
+        drop(slot);
+    }
+
+    /// La fenêtre se ferme : aucun temporaire ne reste, celui d'un morceau en cours d'écriture compris (Windows le retire
+    /// quand il est refermé, au plus tard à la fin du processus).
     pub fn clear(&self) {
-        self.all().clear();
+        let all = std::mem::take(&mut *self.all());
+        for slot in all.into_values() {
+            if let Slot::Busy(tmp) = slot {
+                let _ = fs::remove_file(tmp);
+            }
+        }
     }
 }
 
@@ -406,12 +441,47 @@ mod tests {
         all.write(lost, b"perdu").expect("morceau");
         all.write(kept, b"deux").expect("morceau");
         assert_eq!(fs::read(&p).expect("lu"), b"ancien");
-        drop(all.take(lost).expect("abandonné"));
+        all.abandon(lost);
         assert!(all.write(lost, b"trop tard").is_err());
-        all.take(kept).expect("fini").commit().expect("enregistré");
+        all.commit(kept).expect("enregistré");
         assert_eq!(fs::read(&p).expect("lu"), b"un, deux");
         open();
         all.clear();
+        assert_eq!(names(&d), ["a.roomboard"]);
+        fs::remove_dir_all(&d).expect("retiré");
+    }
+
+    /// OS12 : abandon, puis fermeture, pendant qu'un morceau s'écrit dans un autre fil : aucun temporaire ne reste.
+    #[test]
+    fn a_piece_in_flight_leaves_nothing_behind() {
+        let d = dir("envol");
+        let p = d.join("a.roomboard");
+        fs::write(&p, b"ancien").expect("ancien");
+        let all = Drafts::default();
+        let open = || all.add(Draft::open(&p, |_| true).expect("ouvert"));
+        // Ce que fait `write` autour de l'écriture, arrêté au milieu.
+        let (id, other) = (open(), open());
+        let mut piece = all.take(id).expect("en vol");
+        piece.write(b"tard").expect("écrit");
+        all.abandon(id);
+        assert!(all.all().remove(&id).is_none(), "la place est rendue");
+        drop(piece);
+        assert_eq!(names(&d).len(), 2, "l'autre fichier n'est pas touché");
+        let piece = all.take(other).expect("en vol");
+        assert!(all.write(other, b"x").is_err(), "un morceau à la fois");
+        all.clear();
+        assert_eq!(
+            names(&d),
+            ["a.roomboard"],
+            "retiré sans attendre l'écriture"
+        );
+        drop(piece);
+        // Fermeture pendant la fin : le remplacement échoue, l'ancien fichier est intact.
+        let id = open();
+        let last = all.take(id).expect("en vol");
+        all.clear();
+        assert!(last.commit().is_err());
+        assert_eq!(fs::read(&p).expect("lu"), b"ancien");
         assert_eq!(names(&d), ["a.roomboard"]);
         fs::remove_dir_all(&d).expect("retiré");
     }

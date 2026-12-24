@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 import { IMPORT_FILTER, STILL_WRITING_MESSAGE, type SaveTarget } from "./files";
 import {
   baseName,
-  CLOSE_WAIT_MS,
   DRAFT_HEADER,
   NO_ANSWER_MESSAGE,
   PIECE_MS,
@@ -31,6 +30,7 @@ import {
   type TauriFs,
   type TauriWindow,
 } from "./host-tauri";
+import { CLOSE_WAIT_MS } from "./write-wait";
 import { OfficeConvertError } from "./office-import";
 
 function fakes(o: { openPath?: string | null; savePath?: string | null; pickPaths?: string[]; answer?: boolean; failWrite?: boolean } = {}) {
@@ -601,22 +601,21 @@ describe("enregistrer et fermer sans perte (OS4, H3, H4)", () => {
     }
   });
 
-  it("OS12 : réponse Non : la fenêtre attend encore, et se ferme à la fin de l'écriture ; boîte native en panne : la page demande", async () => {
+  it("OS12 : réponse Non : la fenêtre reste ouverte, et la demande suivante attend de nouveau ; boîte native en panne : la page demande", async () => {
     const f = fakes();
     const page: string[] = [];
     f.dialog.ask = async () => { throw new Error("boîte indisponible"); };
-    let end = (): void => undefined;
-    const writing = new Promise<void>((r) => (end = r));
-    createTauriShell(f.dialog, f.win, (m) => (page.push(m), false)).guardClose(() => false, "Abandonner ?", undefined, () => writing);
+    createTauriShell(f.dialog, f.win, (m) => (page.push(m), false)).guardClose(() => false, "Abandonner ?", undefined, () => new Promise<void>(() => undefined));
     await f.tick();
     vi.useFakeTimers();
     try {
-      let done = false;
-      const closed = f.close().finally(() => (done = true));
-      await vi.advanceTimersByTimeAsync(CLOSE_WAIT_MS * 3);
-      expect([page, done]).toEqual([[STILL_WRITING_MESSAGE], false]);
-      end();
-      expect(await closed).toBe(false);
+      for (const n of [1, 2]) {
+        const closed = f.close();
+        await vi.advanceTimersByTimeAsync(CLOSE_WAIT_MS);
+        expect(await closed).toBe(true);
+        expect(page).toHaveLength(n);
+      }
+      expect(page[0]).toBe(STILL_WRITING_MESSAGE);
     } finally {
       vi.useRealTimers();
     }

@@ -15,11 +15,11 @@ import {
   type Point,
   type SaveTarget,
   LINK_OPEN_FAILED,
-  STILL_WRITING_MESSAGE,
   type ShellPort,
 } from "./files";
 import { OfficeConvertError, type OriginalChange } from "./office-import";
 import { validLink } from "../core/look";
+import { createWriteWait } from "./write-wait";
 
 export interface DialogFilter {
   readonly name: string;
@@ -77,8 +77,6 @@ export interface TauriIpc {
   emitTo?<T>(target: string, event: string, payload: T): Promise<void>;
 }
 
-/** OS12 (H16) : attente d'une écriture à la fermeture, avant de demander s'il faut fermer quand même. */
-export const CLOSE_WAIT_MS = 10_000;
 export const DROPPED_EVENT = "roomboard://dropped";
 export const QUIT_EVENT = "roomboard://quit-requested";
 export const READ_CHUNK = 8 * 1024 * 1024;
@@ -336,42 +334,16 @@ export function createTauriShell(
     guardClose(isDirty, message, divert, writing) {
       let stop: (() => void) | null = null;
       let stopped = false;
-      /** OS4 (H4) : une fermeture attend la fin de l'écriture ; la suivante, ou `CLOSE_WAIT_MS` (OS12, H16), demande s'il faut
-       *  fermer quand même (une écriture peut ne jamais finir) ; pendant cette question, les autres sont ignorées. */
-      let waiting = false;
-      let forcing = false;
-      const force = async (): Promise<boolean> => {
-        if (forcing) return false;
-        forcing = true;
-        const yes = await askClose(STILL_WRITING_MESSAGE);
-        forcing = false;
-        return yes;
-      };
+      const written = createWriteWait(askClose);
       void win
         .onCloseRequested(async (e) => {
-          if (waiting) {
-            if (!(await force())) e.preventDefault();
-            return;
-          }
           if (divert?.() === true) {
             e.preventDefault();
             return;
           }
-          const pending = writing?.() ?? null;
-          if (pending !== null) {
-            waiting = true;
-            const ended = pending.finally(() => {
-              waiting = false;
-            });
-            let timer: ReturnType<typeof setTimeout> | undefined;
-            const late = new Promise<true>((resolve) => {
-              timer = setTimeout(() => resolve(true), CLOSE_WAIT_MS);
-            });
-            const slow = (await Promise.race([ended, late])) === true;
-            clearTimeout(timer);
-            if (slow && (await force())) return;
-            await ended; // « non », ou question déjà posée par une autre demande : la fenêtre attend encore
-          }
+          const end = await written.end(writing?.() ?? null);
+          if (end === "stay") e.preventDefault();
+          if (end !== "written") return;
           if (!isDirty()) return;
           if (!(await askClose(message))) e.preventDefault();
         })

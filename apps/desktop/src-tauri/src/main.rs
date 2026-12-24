@@ -138,12 +138,24 @@ async fn save_piece(
 
 #[tauri::command]
 async fn save_commit(drafts: State<'_, Drafts>, id: u64) -> Result<(), String> {
-    drafts.take(id).and_then(Draft::commit).map_err(err)
+    drafts.commit(id).map_err(err)
 }
 
 #[tauri::command]
 async fn save_abandon(drafts: State<'_, Drafts>, id: u64) -> Result<(), String> {
-    drafts.take(id).map(drop).map_err(err)
+    drafts.abandon(id);
+    Ok(())
+}
+
+/// Retire les temporaires à la fermeture. Un disque qui ne répond plus ne la retient pas : 2 s au plus.
+fn clear_drafts<R: Runtime>(app: &AppHandle<R>) {
+    let (done, wait) = std::sync::mpsc::channel();
+    let app = app.clone();
+    std::thread::spawn(move || {
+        app.state::<Drafts>().clear();
+        let _ = done.send(());
+    });
+    let _ = wait.recv_timeout(Duration::from_secs(2));
 }
 
 /// Lie une vidéo : empreinte SHA-256 par morceaux (M27), puis accord du seul fichier au protocole d'assets (M28).
@@ -803,7 +815,7 @@ fn main() {
             }
             // C11a (P13) : `main` détruite : `annotate` aussi, aucun processus caché ne reste.
             WindowEvent::Destroyed if window.label() == MAIN => {
-                window.state::<Drafts>().clear();
+                clear_drafts(window.app_handle());
                 if let Some(w) = window.app_handle().get_webview_window(ANNOTATE) {
                     let _ = w.destroy();
                 }

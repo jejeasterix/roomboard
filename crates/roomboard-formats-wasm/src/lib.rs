@@ -83,7 +83,7 @@ impl ContainerWriter {
     }
 }
 
-/// Octets bout à bout découpés par `sizes` ; la somme doit faire le compte .
+/// Octets bout à bout découpés par `sizes` ; la somme doit faire le compte.
 fn split<'a>(bytes: &'a [u8], sizes: &[u32], what: &str) -> Result<Vec<&'a [u8]>, String> {
     let total: u64 = sizes.iter().map(|&s| u64::from(s)).sum();
     if total != bytes.len() as u64 {

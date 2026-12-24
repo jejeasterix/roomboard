@@ -169,9 +169,9 @@ const inGb = (n: number): string => (n / 1024 ** 3).toFixed(1).replace(".", ",")
 export const tooHeavyMessage = (total: number): string =>
   `ce document est trop lourd (${inGb(total)} Go de vidéos, d'images et de PDF, ${inGb(CONTAINER_MAX_BYTES)} Go au plus). Retirez une vidéo, ou partagez-le en deux documents`;
 
-/** Le module s'arrête (`RuntimeError`) quand sa mémoire ne suffit plus ; le document ouvert, lui, n'a rien. */
+/** Le module s'arrête (`RuntimeError`), ou la page refuse la place (`RangeError`), quand la mémoire ne suffit plus ; le document ouvert, lui, n'a rien. */
 export const OUT_OF_MEMORY_MESSAGE = "la mémoire ne suffit pas pour ce document : fermez d'autres onglets ou retirez une vidéo";
-const readable = (e: unknown): unknown => (e instanceof WebAssembly.RuntimeError ? new Error(OUT_OF_MEMORY_MESSAGE, { cause: e }) : e);
+const readable = (e: unknown): unknown => (e instanceof WebAssembly.RuntimeError || e instanceof RangeError ? new Error(OUT_OF_MEMORY_MESSAGE, { cause: e }) : e);
 function orTooHeavy<T>(f: () => T): T {
   try {
     return f();
@@ -244,8 +244,9 @@ export function createPageCodec(load: () => Promise<FormatsBinding>): ContainerC
       const total = assets.reduce((n, a) => n + a.blob.size, 0);
       if (total > CONTAINER_MAX_BYTES) throw new Error(tooHeavyMessage(total)); // avant toute lecture
       const mod = await binding();
+      // Place : le contenu, 1 pour mille (un fichier déjà compressé grossit un peu) et 1 Kio d'en-têtes par fichier.
+      const out = orTooHeavy(() => createBytes(Math.ceil(total * 1.001) + manifest.byteLength + ybin.byteLength + 1024 * (assets.length + 1)));
       const writer = orTooHeavy(() => mod.ContainerWriter.open(manifest, ybin));
-      const out = createBytes(total + manifest.byteLength + ybin.byteLength + 1024 * (assets.length + 1));
       try {
         for (const a of assets) out.add(writer.add(a.id, a.mime, new Uint8Array(await a.blob.arrayBuffer())));
       } catch (e) {

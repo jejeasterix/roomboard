@@ -4,7 +4,8 @@
 - Le `.roomboard` s'écrit et se lit un fichier à la fois dans le module Wasm (`ContainerWriter`, `ContainerReader`).
 - La page l'envoie à la coque par morceaux de 8 Mio (`save_open`, `save_piece`, `save_commit`, `save_abandon`). La cible n'est remplacée
   qu'au dernier appel, comme avec `save_document`, gardé pour un fichier d'un seul morceau.
-- Une écriture encore en cours 10 s après une demande de fermeture fait paraître « Fermer quand même ? » sans second geste. Un morceau
+- Une écriture encore en cours 10 s après une demande de fermeture (fenêtre, Cmd+Q, onglet) fait paraître « Fermer quand même ? » sans second
+  geste. Un morceau
   sans réponse pendant 2 min fait échouer l'enregistrement : l'utilisateur peut enregistrer ailleurs.
 - Au-delà de 1,5 Go de vidéos, d'images et de PDF, l'enregistrement est refusé avant de commencer, avec la taille et le remède.
 
@@ -36,6 +37,9 @@ Dossier `C:\essai-os12`, avec 2 Go libres. Ne jamais prendre un original. Releve
 | G2 | Rouvrir | Fermer RoomBoard, rouvrir `lourd.roomboard`, lire une vidéo | toutes les vidéos sont là ; noter la durée et la mémoire | |
 | G3 | Remplacer | Un trait, Ctrl+S, pendant l'écriture ouvrir `C:\essai-os12` | un `.roomboard-…tmp` grossit ; `lourd.roomboard` ne change qu'à la fin ; aucun `.tmp` ensuite | |
 | G4 | Fermer pendant l'écriture | Copier `lourd.roomboard` sur une clé USB lente, l'y ouvrir, un trait, Ctrl+S, croix aussitôt | écriture finie en moins de 10 s : la fenêtre se ferme ; sinon « Fermer quand même ? » paraît seul | |
-| G5 | Répondre Non, puis Oui | Même geste que G4 : « Non », attendre ; recommencer : « Oui » | Non : la fenêtre attend et se ferme à la fin de l'écriture. Oui : elle se ferme tout de suite, le fichier de la clé se rouvre tel qu'il était, aucun `.tmp` ne reste | |
-| G6 | Clé retirée | Même geste, retirer la clé pendant l'écriture | un message d'échec en 2 min au plus ; « Enregistrer sous » vers `C:` passe | |
+| G5 | Répondre Non, puis Oui | Même geste que G4 : « Non », attendre ; recommencer : « Oui » | Non : la fenêtre reste ouverte et l'enregistrement continue. Oui : elle se ferme tout de suite, le fichier de la clé se rouvre tel qu'il était, aucun `.tmp` ne reste | |
+| G6 | Clé retirée | Même geste, retirer la clé pendant l'écriture | un message d'échec, en 2 min au plus pendant l'envoi ; la toute fin (mise à l'abri sur le disque) n'a pas de délai, la fermeture reste possible ; « Enregistrer sous » vers `C:` passe | |
 | G7 | Trop lourd | Ajouter des vidéos au-delà de 1,5 Go, Ctrl+S | « ce document est trop lourd (…) », aucun fichier touché ; après retrait d'une vidéo, Ctrl+S passe | |
+
+Limite connue : si le fichier ne peut être remplacé que sur place (dossier sans droit de création, fichier tenu par un autre programme),
+fermer de force pendant cette réécriture peut l'abîmer. Le cas existait avant (OS4, D4).
