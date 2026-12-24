@@ -1907,6 +1907,7 @@ mod tests {
         assert_eq!(d.version(), v);
     }
 
+    // S11 : une zone coupée est refusée sans écriture ; la zone entière déplacée (même ordre interne) passe.
     #[test]
     fn reorder_refuses_cut_merge() {
         let mut d = Document::blank();

@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { realCore } from "../test-support/real-core";
-import { isCorePanic } from "./panic";
+import { describe, expect, it, vi } from "vitest";
+import { realCore, realWasm } from "../test-support/real-core";
+import { CoreLostError, isCorePanic } from "./panic";
 
 const NOW = "2026-12-23T12:00:00Z";
 const thrown = (f: () => unknown): unknown => {
@@ -64,6 +64,21 @@ describe("panique du cœur (OS4, R7-1)", () => {
     expect(doc.undo().full).toBe(true);
     expect(doc.elementIds(page)).not.toContain(added);
     doc.free();
+  });
+  // Panique dans une transaction : yrs garde son verrou et la poignée ne rend rien (prouvé côté Rust,
+  // `rescue_opens_the_last_finished_write`) ; ici, ce que la page reçoit alors.
+  it("écriture coupée dans une transaction : l'erreur dit que le document est perdu", () => {
+    const { doc, id } = board();
+    cutShort(() => doc.apply({ type: "Delete", ids: [id] }));
+    const open = vi.spyOn(realWasm.Rescue.prototype, "open").mockReturnValue(undefined);
+    try {
+      const e = thrown(() => doc.apply({ type: "Delete", ids: [id] }));
+      expect(e).toBeInstanceOf(CoreLostError);
+      expect(isCorePanic(e)).toBe(true);
+      expect(isCorePanic(thrown(() => doc.save(NOW, "0.1.0")))).toBe(true);
+    } finally {
+      open.mockRestore();
+    }
   });
   it("déroutement du module : reconnu", () => {
     expect(isCorePanic(new WebAssembly.RuntimeError("unreachable"))).toBe(true);

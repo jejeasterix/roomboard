@@ -20,7 +20,7 @@
 - Build Tauri Linux (lourd, un seul à la fois) : `pnpm --filter @roomboard/desktop tauri build` ; plus sur la VM depuis OJ15 : `gh workflow run build-desktop.yml --ref <branche>` (Linux et macOS sur GitHub)
 
 - Banc « annuler puis relire » (OS8) : `crates/roomboard-core/src/undo_reload.rs`. Dans les tests du cœur, chaque commande passée par `Document::apply` est rejouée sur une copie, annulée, relue, rétablie, relue ; une commande neuve entre dans sa séance (le `match` ne compile plus sans elle).
-- Aucun essai navigateur ne se rejoue lui-même (OS8) ; seul `ROOMBOARD_E2E_REJOUER` rejoue, sur GitHub, et le dit.
+- Aucun essai navigateur ne se rejoue lui-même (OS8) ; deux reposent un toucher perdu et l'écrivent (« REPOSÉ — », `oi68-cadres`, `og91-texte-fidele`) ; seul `ROOMBOARD_E2E_REJOUER` rejoue, sur GitHub, et le dit.
 
 ## Preuve visuelle
 Aucune automatique pour l'instant. Essais manuels : ENI avec Jérôme, Mac, PC (file d'attente du PC).

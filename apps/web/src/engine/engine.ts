@@ -4,7 +4,7 @@
  * au relâché (D38) ; toute erreur du cœur (dernière page, points invalides…) est attrapée et rendue dans l'état.
  * Lot 3b (D17) : outil main, barre d'espace tenue (lue par le routeur), caméra par page ; historique des images borné.
  */
-import { isCorePanic } from "../core/panic";
+import { CoreLostError, isCorePanic } from "../core/panic";
 import type { WebIndex } from "../web/web-index";
 import { createImageEdit, type ImageEdit, type ImageEditSession } from "./tools/image-edit";
 import { createFadingInk } from "./fading-ink";
@@ -1516,8 +1516,9 @@ export function createEngine(deps: EngineDeps): Engine {
     try {
       change = follow(write());
     } catch (e) {
-      // OS4 (R7-1) : panique du cœur : le relire lèverait encore ; le filet de la page (`crash-notice.ts`) prévient.
-      if (isCorePanic(e)) throw e;
+      // Panique du cœur : le filet de la page (`crash-notice.ts`) prévient. OS8 : document rouvert, son historique est vide et la
+      // dernière écriture finie peut manquer à l'écran : scène et boutons suivent d'abord. Perdu, le relire lèverait encore.
+      if (e instanceof CoreLostError) throw e;
       trackSteps(v0);
       // Un lot refusé au milieu garde ses écritures déjà faites : la scène est rafraîchie comme après une écriture réussie.
       if (doc.version() !== v0) {
@@ -1529,8 +1530,10 @@ export function createEngine(deps: EngineDeps): Engine {
         pruneAngles();
         requestScene();
       }
-      error = e instanceof Error ? e.message : String(e);
+      const panic = isCorePanic(e);
+      if (!panic) error = e instanceof Error ? e.message : String(e);
       emit();
+      if (panic) throw e;
       return null;
     }
     trackSteps(v0);

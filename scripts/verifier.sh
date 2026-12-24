@@ -48,6 +48,7 @@ for a in "$@"; do
   esac
 done
 # T1-5 (OS8) : un nom mal écrit dans ROOMBOARD_E2E_SEULS donnerait un e2e vert qui n'a rien joué ; refusé avant toute étape.
+[ -z "${ROOMBOARD_E2E_SEULS:-}" ] || ROOMBOARD_E2E_SEULS=$(echo $ROOMBOARD_E2E_SEULS) # une espace entre deux noms ; que des blancs : vide, tout est joué
 for n in $([ "$E2E" != 1 ] || echo "${ROOMBOARD_E2E_SEULS:-}"); do
   grep -qE "^ *essai(_mesure)? scripts/essais/${n//./[.]}( |$)" scripts/verifier.sh || { echo "verifier.sh : essai inconnu dans ROOMBOARD_E2E_SEULS : $n" >&2; exit 2; }
 done

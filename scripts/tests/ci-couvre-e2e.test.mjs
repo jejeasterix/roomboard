@@ -151,6 +151,12 @@ test("la CI a sauté un essai de plus que prévu : rejeu, l'essai est nommé", (
   refuse(lancer({ journal: saute("c3-groupes-navigateur.mjs") + JOURNAL }), /sauté.*c3-groupes-navigateur\.mjs/);
 });
 
+test("un toucher reposé par un essai : couverte, et c'est dit", () => {
+  const r = lancer({ journal: "2026-12-05T17:50:01Z REPOSÉ — toucher jamais arrivé à la page : x\n" + JOURNAL });
+  assert.equal(r.code, 0, r.sortie);
+  assert.match(r.sortie, /1 toucher\(s\) reposé/);
+});
+
 test("journal coupé au début (un saut attendu manque) : rejeu", () => {
   refuse(lancer({ journal: SAUTES.slice(1).map(saute).join("") + FIN }), /journal.*incomplet/);
 });

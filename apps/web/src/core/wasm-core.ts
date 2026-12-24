@@ -42,7 +42,7 @@ import { cleanPatch } from "./rich-text";
 import type * as Wasm from "../wasm/roomboard_wasm";
 import { isShapeKind } from "./shapes";
 import { gradientParts } from "./gradient";
-import { isCorePanic } from "./panic";
+import { CoreLostError, isCorePanic } from "./panic";
 
 export type WasmModule = Pick<typeof Wasm, "Document" | "StrokeBuilder" | "version">;
 
@@ -654,21 +654,18 @@ class WasmCoreDocument implements CoreDocument {
   }
 
   private rescue: Wasm.Rescue;
-  /** Document perdu par une panique : gardé, le ramasse-miettes le libérerait et lèverait l'erreur d'emprunt. */
-  private readonly lost: Wasm.Document[] = [];
   /** OS8 : une panique pendant une écriture ne rend jamais l'emprunt du document. Il est rouvert à sa dernière écriture finie
-   *  (historique vide) : enregistrer marche encore. L'erreur part quand même, la page la dit. */
+   *  (historique vide) : enregistrer marche encore. L'erreur part quand même, la page la dit. `CoreLostError` : illisible. */
   private write<T>(act: () => T): T {
     try {
       return act();
     } catch (e) {
-      const again = isCorePanic(e) ? this.rescue.open() : undefined;
-      if (again !== undefined) {
-        this.lost.push(this.d);
-        this.d = again;
-        this.rescue.free();
-        this.rescue = again.rescue();
-      }
+      if (!isCorePanic(e)) throw e;
+      const again = this.rescue.open();
+      if (again === undefined) throw new CoreLostError(e);
+      this.d = again;
+      this.rescue.free();
+      this.rescue = again.rescue();
       throw e;
     }
   }

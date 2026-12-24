@@ -80,7 +80,8 @@ function verifier(teteDemandee) {
   } catch {
     // le numéro n'est qu'une citation : la preuve est le run
   }
-  return `${numero}, run ${passe.databaseId} ${passe.url} (tête ${court(tete)} contient main ${court(main)})`;
+  const reposes = journal.match(/REPOSÉ — .*/g)?.length ?? 0; // toucher perdu, reposé par l'essai : ni un rejeu ni un silence
+  return `${numero}, run ${passe.databaseId} ${passe.url} (tête ${court(tete)} contient main ${court(main)}${reposes > 0 ? ` ; ${reposes} toucher(s) reposé(s) par un essai` : ""})`;
 }
 
 export { verifier };
