@@ -10,7 +10,17 @@ export const area2 = (r: readonly number[]): number => {
   return a;
 };
 
-/** Anneau x, y à plat, ≥ 3 sommets, sans sommet rentrant (colinéaires admis). */
+/** Vrai si l'anneau ne fait qu'un tour : le sens en x change au plus deux fois (un pentagramme : quatre). */
+function singleTurn(ring: readonly number[]): boolean {
+  const signs: number[] = [];
+  for (let i = 0, n = ring.length / 2; i < n; i++) {
+    const dx = ring[2 * ((i + 1) % n)]! - ring[2 * i]!;
+    if (Math.abs(dx) >= 1e-9) signs.push(Math.sign(dx));
+  }
+  return signs.filter((s, i) => s !== signs[(i + 1) % signs.length]).length <= 2;
+}
+
+/** Anneau x, y à plat, ≥ 3 sommets, sans sommet rentrant (colinéaires admis), en un seul tour. */
 export function isConvex(ring: readonly number[]): boolean {
   const n = ring.length / 2;
   if (n < 3) return false;
@@ -29,7 +39,7 @@ export function isConvex(ring: readonly number[]): boolean {
     if (sign === 0) sign = Math.sign(z);
     else if (Math.sign(z) !== sign) return false;
   }
-  return sign !== 0;
+  return sign !== 0 && singleTurn(ring);
 }
 
 /** Côté intérieur de l'arête (a → b) d'un convexe de sens `s` (signe de l'aire). */

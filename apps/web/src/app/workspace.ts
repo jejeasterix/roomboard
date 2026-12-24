@@ -333,8 +333,6 @@ interface Slot {
   tab: TabSession | null;
   id: string;
   title: string;
-  /** Onglet aux assets non lus (R30) : Enregistrer refusé. */
-  unread: boolean;
   /** M31 : chemin absolu de chaque lien tenté à l'ouverture, par id (le magasin passe avant) ; repris au retour d'annotation (OE77). */
   readonly lost: ReadonlyMap<string, string>;
 }
@@ -390,18 +388,22 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
     return true;
   };
   /** OI69 : ce que la pose d'un élément web demande à un onglet (une étape d'annulation, jamais `Fill`). */
+  // OR90 (W1-8) : la pose attend (secret, carte, empreinte) ; onglet fermé entre-temps : document libéré, rien n'est lu.
   const webDeps = (t: TabSession): WebPlaceDeps => ({
     assets: t.assets,
     runAll: (cmds) => {
+      if (released.has(t)) return [];
       const change = t.board.engine.runAll(cmds);
       return change === null ? [] : change.ids.filter((id) => !change.removed.includes(id));
     },
     element: (id) => {
+      if (released.has(t)) return null;
       const el = t.board.doc.element(id);
       const page = t.board.doc.pageIds().find((p) => t.board.doc.elementIds(p).includes(id));
       return el?.kind === "image" && page !== undefined ? { page, el } : null;
     },
     rank: (id) => {
+      if (released.has(t)) return 0;
       const page = t.board.doc.pageIds().find((p) => t.board.doc.elementIds(p).includes(id));
       return page === undefined ? 0 : t.board.doc.elementIds(page).indexOf(id);
     },
@@ -614,7 +616,6 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
     doc: CoreDocument,
     opened: { readonly name: string; readonly target: SaveTarget | null } | null,
     assets: AssetStore = makeAssets(),
-    unread = false,
     lost: ReadonlyMap<string, string> = new Map(),
     opts: TabOptions = {},
   ): Promise<TabSession | null> {
@@ -630,7 +631,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       await say(`Nouvel onglet impossible : ${messageOf(e)}`);
       return null;
     }
-    const slot: Slot = { tab: null, id: "", title: "", unread, lost };
+    const slot: Slot = { tab: null, id: "", title: "", lost };
     // PC3 : hôte de l'onglet ; la cible choisie par la boîte fixe les chemins relatifs des médias liés avant l'encodage.
     const tabHost: FileHost = {
       kind: host.kind,
@@ -648,7 +649,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       importFiles: (f) => ws.importFiles(f, null),
       exportPdf: () => ws.exportPdf(),
       settle: () => void held(tab),
-      saveBlocked: () => (slot.unread || missingOf(board.doc, assets).length > 0 ? UNREAD_ASSETS_MESSAGE : null),
+      saveBlocked: () => (missingOf(board.doc, assets).length > 0 ? UNREAD_ASSETS_MESSAGE : null),
       versions: board.engine,
       host: tabHost,
       shell: tabShell(slot),
@@ -755,22 +756,26 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
   let exporting = false;
   const quitWait = createWriteWait(ask);
   let diverter: ((files: readonly DroppedFile[]) => Promise<void>) | null = null;
-  /** OS14 : ouvertures en cours par chemin cible ; deux double-clics rapprochés ne font pas deux onglets. */
+  /** OS14 : ouvertures en cours par chemin ; le contrôle « déjà ouvert » d'un double-clic attend l'onglet du précédent. */
   const opening = new Map<string, Promise<boolean>>();
+  /** OR90 (W1-6) : onglet déjà ouvert sur le même fichier (chemin de la coque, ou poignée du navigateur) : deux onglets
+   *  sur une cible s'écrasent à l'enregistrement, ce qu'un avis dit. */
+  const tabOfTarget = async (target: SaveTarget | null): Promise<string | null> => {
+    for (const t of tabs.list()) {
+      const other = t.session.files.target();
+      if (target?.kind === "tauri" && other?.kind === "tauri" && other.path === target.path) return t.id;
+      if (target?.kind === "fsa" && other?.kind === "fsa") {
+        const h = target.handle as { isSameEntry?(o: unknown): Promise<boolean> };
+        if (other.handle === target.handle || (await h.isSameEntry?.(other.handle)) === true) return t.id;
+      }
+    }
+    return null;
+  };
   const openFile = async (file: Parameters<Workspace["openDocument"]>[0], opts: TabOptions = {}): Promise<boolean> => {
     const path = file.target?.kind === "tauri" ? file.target.path : null;
     if (path === null) return openTab(file, opts);
-    // OS14 : un seul onglet par cible d'écriture, sinon le Ctrl+S du second écraserait le travail enregistré du premier.
     // Sans `await` quand rien n'est en cours : sinon deux appels simultanés passeraient tous deux le contrôle.
     for (let busy = opening.get(path); busy !== undefined; busy = opening.get(path)) await busy.catch(() => false);
-    const same = tabs.list().find((t) => {
-      const target = t.session.files.target();
-      return target?.kind === "tauri" && target.path === path;
-    });
-    if (same !== undefined) {
-      tabs.activate(same.id);
-      return true;
-    }
     const done = openTab(file, opts);
     opening.set(path, done);
     try {
@@ -790,12 +795,15 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
     const read = await io.read(name, file.bytes, "document", docPath);
     const lost = takeLost(docPath, read?.doc);
     if (read === null) return false;
-    // OS14 : lu en partie (double-clic, lancement ou Ctrl+O) : jamais réécrit sans le demander.
-    const kept = read.unread || read.partial === true ? null : file.target;
-    const added = (await addTab(read.doc, { name, target: kept }, read.assets, read.unread, lost, opts)) !== null;
+    const already = await tabOfTarget(file.target); // cherché avant l'ajout : le nouvel onglet porterait la même cible
+    // OS14 : lu en partie (double-clic, lancement ou Ctrl+O), ou cible déjà tenue par un onglet : jamais réécrit sans le
+    // demander.
+    const kept = read.unread || read.partial === true || already !== null ? null : file.target;
+    const added = (await addTab(read.doc, { name, target: kept }, read.assets, lost, opts)) !== null;
     // OJ7 : les fenêtres du temps du fichier se rouvrent (arrêtées) ; un fichier sans elles s'ouvre comme avant.
     const saved = added && windows !== null ? fenetresOf(file.bytes) : null;
     if (saved !== null) windows?.restore(saved);
+    if (added && already !== null) await say(`${name} est déjà ouvert dans un autre onglet : cette copie demandera où l'enregistrer.`);
     return added;
   };
   const ws: Workspace = {
@@ -982,7 +990,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
         await say(TOO_MANY_TABS);
         return null;
       }
-      return addTab(core.blank(), null, makeAssets(), false, new Map(), { kind: "annotation", activate: false });
+      return addTab(core.blank(), null, makeAssets(), new Map(), { kind: "annotation", activate: false });
     },
     bindWindows(bridge) {
       windows = bridge;
@@ -1007,7 +1015,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       const lost = takeLost(null, read?.doc);
       if (read === null) return false;
       const opened = { name: old.files.name(), target: old.files.target() };
-      return (await addTab(read.doc, opened, read.assets, read.unread, lost, { kind: "annotation", dirty: true, replace: entry.id })) !== null;
+      return (await addTab(read.doc, opened, read.assets, lost, { kind: "annotation", dirty: true, replace: entry.id })) !== null;
     },
     async setAnnotationBackdrop(image, page) {
       const tab = annotationEntry()?.session;
@@ -1046,6 +1054,12 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
             backdrop = frozen;
           }
         }
+        // OR90 (W1-8) : origine ou annotation fermée pendant l'attente : documents libérés, rien n'est envoyé.
+        if (origin !== undefined && released.has(origin.session)) {
+          await say("Envoi abandonné : l'onglet d'origine a été fermé.");
+          return null;
+        }
+        if (src !== null && released.has(src)) return null;
         const ink = src === null || inkPage === null ? null : { doc: src.board.doc, page: inkPage };
         doc = capturePage(core, ink, backdrop, o.view?.matrix ?? IDENTITY_MATRIX);
       } catch (e) {
@@ -1065,7 +1079,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
         } finally {
           doc.free();
         }
-        const tab = await addTab(fresh, { name: CAPTURE_TAB_NAME, target: null }, assets, false, new Map(), { dirty: true });
+        const tab = await addTab(fresh, { name: CAPTURE_TAB_NAME, target: null }, assets, new Map(), { dirty: true });
         return tab === null ? null : { to, page: 1 };
       }
       const target = origin.session;
@@ -1105,7 +1119,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       const thumb = deps.thumbnail;
       if (thumb === undefined || released.has(tab)) return null;
       const pdfPages = thumbPdfPages(tab);
-      return renderPageThumb(tab.board.doc, tab.assets, pageId, width, pdfPages === undefined ? thumb : { ...thumb, pdfPages }, signal);
+      return renderPageThumb(tab.board.doc, tab.assets, pageId, width, { ...thumb, ...(pdfPages === undefined ? {} : { pdfPages }), alive: () => !released.has(tab) }, signal);
     },
     pasteTable: (html) => pasteGrid(html, (h) => tableFromHtml(h, parseHtml)),
     pasteText: (text) => pasteGrid(text, tsvGrid),
@@ -1158,6 +1172,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
         await say(e instanceof Error ? e.message : missingModelFile(a.modele));
         return false;
       }
+      if (released.has(t)) return false;
       // la copie se pose à côté de l'original (boîte de l'élément décalée de 40) ; sans original : boîte de l'activité au centre
       const el = from === null ? null : t.board.doc.element(from);
       let matrix: Matrix;
@@ -1433,13 +1448,12 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
   }
 
   const stopTabs = tabs.onChange(show);
-  // Premier document : `startDocument` l'a lu par `core.load` (attente IndexedDB) ; s'il cite des images, elles ne
-  // sont pas lues et l'onglet est marqué (R30, HR20).
+  // Premier document : `startDocument` l'a lu par `core.load` (attente IndexedDB) ; les images qu'il cite ne sont pas
+  // lues : `missingOf` refuse alors d'enregistrer (R30, HR20).
   const first = await addTab(
     deps.first.doc,
     deps.first.opened === null ? null : { name: baseName(deps.first.opened.name), target: deps.first.opened.target },
     makeAssets(),
-    deps.first.doc.citedAssets().length > 0,
   );
   if (first === null) throw new Error("RoomBoard : premier onglet impossible");
   if (deps.first.error !== null) {

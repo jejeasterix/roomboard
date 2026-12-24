@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { unknownKindMessage } from "../core/api";
 import { ZIP_MAX_BYTES, ZIP_MAX_ENTRIES, ZIP_TOO_BIG_MESSAGE } from "./model3d-import";
-import { buildPack, PACK_MANIFEST, PACK_NEWER_MESSAGE, PACK_NOT_ROOMBOARD_MESSAGE, PACK_UNSAFE_PATH_MESSAGE, packMissingMessage, readPack, type PackItem, type ZipFile } from "./rbpack";
+import { buildPack, PACK_DAMAGED_MESSAGE, PACK_MANIFEST, PACK_NEWER_MESSAGE, PACK_NOT_ROOMBOARD_MESSAGE, PACK_UNSAFE_PATH_MESSAGE, packMissingMessage, readPack, type PackItem, type ZipFile } from "./rbpack";
 
 const enc = (s: string) => new TextEncoder().encode(s);
 const item = (path: string, over: Partial<PackItem> = {}): PackItem => ({
@@ -112,5 +112,13 @@ describe("C4 : paquet .rbpack", () => {
     expect(() => readPack(withThumb("items/x.rbitem.png", base.filter((f) => f.path !== "items/x.rbitem.png")))).toThrow(packMissingMessage("items/x.rbitem.png"));
     expect(readPack(withThumb(null)).items[0]!.thumbnail).toBeNull();
     expect(readPack(withThumb("items/x.rbitem.png")).items[0]!.thumbnail).toEqual(enc("png:x"));
+  });
+});
+
+describe("manifeste à chemins répétés (P1-4)", () => {
+  it("refusé comme paquet abîmé", () => {
+    const m = { format: "roomboard", formatVersion: 1, kind: "pack", name: "x", items: [{ path: "items/a.rbitem" }, { path: "items/a.rbitem" }] };
+    const files = [{ path: PACK_MANIFEST, bytes: new TextEncoder().encode(JSON.stringify(m)) }, { path: "items/a.rbitem", bytes: new Uint8Array([1]) }];
+    expect(() => readPack(files)).toThrow(PACK_DAMAGED_MESSAGE);
   });
 });

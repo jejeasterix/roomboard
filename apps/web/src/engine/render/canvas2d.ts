@@ -653,6 +653,7 @@ export function paintText(ctx: CanvasRenderingContext2D, lines: readonly RichLin
 }
 
 export class Canvas2DRenderer implements Renderer {
+  private cachedPage: string | null = null;
   private readonly paths = new Map<string, Path2D | null>();
   /** Tracés roughjs par id (clé : forme, taille, remplissage, couleur, épaisseur, aspect, graine), invalidés comme `paths`. */
   private readonly sketches = new Map<string, SketchPlan>();
@@ -797,6 +798,11 @@ export class Canvas2DRenderer implements Renderer {
   drawScene(page: PageView, camera: Camera, hidden: ReadonlySet<string>, overlay: EditOverlay = EMPTY_OVERLAY): void {
     this.fitSceneAlpha(page);
     if (this.appendStrokes(page, camera, hidden, overlay)) return;
+    // OS15 (E3-9) : les contours et les lignes de la page quittée sont rendus (mémoire native) ; refaits au retour.
+    if (page.id !== this.cachedPage) {
+      for (const cache of [this.paths, this.strokeBoxes, this.sketches, this.labelLines, this.textLines, this.cellLines]) cache.clear();
+      this.cachedPage = page.id;
+    }
     // Scène en cours : tant qu'elle n'est pas finie, aucun trait ne s'y peint seul (une exception la laisserait à moitié peinte).
     this.painted = null;
     const ctx = this.scene;

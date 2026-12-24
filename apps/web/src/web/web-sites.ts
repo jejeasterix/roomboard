@@ -68,7 +68,8 @@ export function siteHostOf(input: string): string | null {
   return /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host) ? host : null;
 }
 
-/** Liste de sites autorisés des Réglages : vide, tout est permis ; sinon l'hôte de l'adresse est un hôte de la liste ou l'un de ses sous-domaines. */
+/** Liste de sites autorisés des Réglages : vide, tout est permis ; sinon l'hôte de l'adresse est un hôte de la liste ou l'un de ses sous-domaines.
+ *  Limite (X1-11) : seule l'adresse enregistrée est contrôlée ; liens et redirections de la page ne le sont pas. */
 export function isSiteAllowed(url: string, sites: readonly string[]): boolean {
   if (sites.length === 0) return true;
   const host = siteHostOf(url);

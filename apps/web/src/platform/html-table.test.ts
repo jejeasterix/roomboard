@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
-import { tableFromHtml, tsvGrid } from "./html-table";
+import { cellText, tableFromHtml, tsvGrid } from "./html-table";
 
 const parse = (s: string): Document => new DOMParser().parseFromString(s, "text/html");
 const grid = (html: string) => tableFromHtml(html, parse);
@@ -117,5 +117,27 @@ describe("texte tabulé collé (point 15, D22)", () => {
     expect([g?.rows, g?.cols, g?.sourceRows, g?.sourceCols, g?.cells.length]).toEqual([64, 64, 70, 70, 4096]);
     const cut = tsvGrid(`${"x".repeat(2001)}\tb\n`);
     expect([cut?.cutCells, Array.from(cut?.cells[0] ?? "").length]).toEqual([true, 2001]);
+  });
+});
+
+describe("grosse cellule (P1-6)", () => {
+  it("de longs blancs ne coupent pas le texte qui les suit, insécables compris", () => {
+    const cell = (s: string) => ({ childNodes: [{ nodeType: 3, nodeValue: s }] }) as unknown as Element;
+    expect(cellText(cell(`a${" ".repeat(100_000)}b`))).toBe("a b");
+    expect(cellText(cell(`a${"\u00a0".repeat(200_000)}b`))).toBe(`a${" ".repeat(200_000)}b`);
+  });
+
+  it("un seul nœud de très nombreux mots : lu jusqu'à la borne seulement", () => {
+    const cell = { childNodes: [{ nodeType: 3, nodeValue: "a ".repeat(200_000) }] } as unknown as Element;
+    expect(cellText(cell).length).toBeLessThan(20_000);
+  });
+
+  it("la lecture s'arrête une fois la borne de la cellule dépassée", () => {
+    let read = 0;
+    const text = (s: string) => ({ nodeType: 3, get nodeValue() { read++; return s; } });
+    const cell = { childNodes: [text("x".repeat(100_000)), ...Array.from({ length: 1000 }, () => text("y"))] };
+    const out = cellText(cell as unknown as Element);
+    expect(out.startsWith("xxx")).toBe(true);
+    expect(read).toBe(1);
   });
 });

@@ -1000,3 +1000,20 @@ describe("outil Texte — saisie écrite sans être fermée, cas limites (OS4, r
     });
   }
 });
+
+describe("OS15 (E2-9)", () => {
+  it("geste abandonné (pincement) : la boîte neuve vide se referme, rien d'écrit", () => {
+    const { tool, runs } = setup();
+    tool.begin(1, [at(100, 100)]);
+    tool.close(1, "abort");
+    expect(tool.editing()).toBeNull();
+    expect(runs).toEqual([]);
+  });
+  it("geste abandonné sur un texte existant : la saisie reste", () => {
+    const { tool, doc, page } = setup();
+    doc.apply({ type: "SetText", page, id: null, x: 100, y: 100, content: "chat", color: "#000000", size: 36, boxWidth: 600, boxHeight: 45 });
+    tool.begin(1, [at(105, 110)]);
+    tool.close(1, "abort");
+    expect(tool.editing()).not.toBeNull();
+  });
+});
