@@ -260,8 +260,8 @@ describe("ActivityEditor : Poser", () => {
   });
   it("la question qui part ne reprend pas le focus à un champ pris entre-temps", async () => {
     const m = mount({ initial: quiz() });
-    const first = m.cell(0, "question") as HTMLElement;
-    const other = m.cell(0, "bonne") as HTMLElement;
+    const first = m.cell(0, "question");
+    const other = m.cell(0, "bonne");
     m.type(first, "autre");
     first.focus();
     m.key(m.q("[data-activity-editor]"), "Escape");

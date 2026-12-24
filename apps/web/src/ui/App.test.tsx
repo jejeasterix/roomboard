@@ -2439,8 +2439,8 @@ describe("OS13 : relecture", () => {
     };
     click(container.querySelector('button[data-item="settings"]'));
     press(container.querySelector("#reglages")!.closest(".rb-popover")!.querySelector("button")!);
-    keyDown({ key: "Escape", code: "Escape" });
-    keyDown({ key: "?", code: "Slash", shiftKey: true });
+    container.querySelector("#reglages")!.closest(".rb-popover")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true, cancelable: true }));
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "?", code: "Slash", shiftKey: true, bubbles: true, cancelable: true }));
     press(container.querySelector(".rb-help-panel")!);
     expect(seen).not.toHaveBeenCalled();
   });
