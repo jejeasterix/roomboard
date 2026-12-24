@@ -1834,3 +1834,24 @@ describe("OH49 Sélection : solide choisi seul (cadrage #5)", () => {
     expect(b).not.toBe(a);
   });
 });
+
+describe("OS15 (E2-7)", () => {
+  it("ligne choisie, appui sur une case ombrée puis glisser : l'aperçu montre le tableau, pas la ligne", () => {
+    const s = setup();
+    const p = s.doc.pageIds()[0] ?? "";
+    const id = s.doc.apply({ type: "AddTable", page: p, x: 100, y: 100, cols: 2, rows: 2, colWidth: 240, rowHeight: 64, color: "#000000", size: 36 }).ids[0] ?? "";
+    const v = s.doc.element(id);
+    if (v?.kind !== "table") throw new Error("tableau");
+    const cell = { row: v.table.rows[0]?.id ?? "", col: v.table.cols[0]?.id ?? "" };
+    s.doc.apply({ type: "SetTableShade", id, from: cell, to: cell, shade: "#94a3b8" });
+    const line = s.doc.apply({ type: "AddShape", page: p, shape: "line", x0: 700, y0: 400, x1: 900, y1: 400, style: { color: "#000000", width: 4 }, fill: null }).ids[0] ?? "";
+    s.tool.setSelection([line]);
+    s.tool.begin(1, [at(150, 130)]);
+    s.tool.extend(1, [at(151, 130)], []);
+    s.tool.live();
+    s.tool.extend(1, [at(190, 130)], []);
+    const live = s.tool.live();
+    expect(s.tool.selection()).toEqual([id]);
+    expect(live.overlay?.ghosts.map((g) => g.id)).toEqual([id]);
+  });
+});
