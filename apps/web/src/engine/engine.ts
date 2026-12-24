@@ -1465,8 +1465,7 @@ export function createEngine(deps: EngineDeps): Engine {
     return same ? e.s : state();
   }
 
-  deps.web?.onChange(() => emit());
-  deps.charts?.onChange(() => emit());
+  const unsubscribe = [deps.web?.onChange(() => emit()), deps.charts?.onChange(() => emit())];
   const redrawListeners = new Set<() => void>();
   function requestScene(): void {
     sceneDirty = true;
@@ -1835,6 +1834,10 @@ export function createEngine(deps: EngineDeps): Engine {
     try {
       const more = applyEach(cmds, t);
       return more === null ? change : mergeChange(change, more);
+    } catch (e) {
+      // OS15 (E1-6) : suivi refusé : l'écriture de l'utilisateur est faite ; un début de suivi écrit repeint tout.
+      if (e instanceof CoreLostError || isCorePanic(e)) throw e;
+      return doc.version() === change.version ? change : { ...change, full: true, version: doc.version() };
     } finally {
       lotWidth += t.steps;
     }
@@ -3623,6 +3626,9 @@ export function createEngine(deps: EngineDeps): Engine {
       requestScene(); // une image de plus : la couche vive se vide
     },
     dispose() {
+      for (const off of unsubscribe) off?.();
+      settlePick(null);
+      redrawListeners.clear();
       clearFading();
       lineEditor = null;
       imageEdit?.close();
