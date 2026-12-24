@@ -110,7 +110,7 @@ la noter avant de la remplacer.
 2. **Avant (0.1.2)** : écrire « Bonjour la classe » deux fois, vite, puis tracer trois longs traits rapides.
    Question : **le trait suit-il la pointe ?** Noter aussi : le début des lettres arrive-t-il en retard ?
 3. **Après (coque reconstruite)** : mêmes gestes, même tableau. Même question.
-4. Après seulement : « Réglages » → « É3 traînée » → allumée (la page se recharge). Mêmes gestes. Le trait colle-t-il
+4. Après seulement : « Réglages » → « Essais de fluidité » → « Pointe tracée par Windows » → allumée (la page se recharge). Mêmes gestes. Le trait colle-t-il
    mieux, ou une pointe fine différente se voit-elle devant l'encre ? Si « sans effet » : l'API manque dans WebView2.
 5. Réponse attendue, une phrase par étape : « suit », « suit mieux », « toujours en retard au début des lettres »,
    « toujours en retard pendant le trait ». Le retard pendant le trait renvoie à H1-H2 et à l'échelon 3 ; le retard au

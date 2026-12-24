@@ -63,6 +63,16 @@ export function setLiveOpacity(canvas: unknown, opacity: number | undefined): vo
   if (style.opacity !== v) style.opacity = v;
 }
 
+/** OS17 : essais de fluidité du rendu (réglages), tous éteints par défaut. */
+export interface RenderTrials {
+  readonly liveBox: boolean;
+  readonly inkAlpha: boolean;
+  readonly opaqueScene: boolean;
+  readonly gesturePreview: boolean;
+}
+
+export const NO_TRIALS: RenderTrials = { liveBox: false, inkAlpha: false, opaqueScene: false, gesturePreview: false };
+
 export const EMPTY_LIVE: LiveLayer = { strokes: [], erasers: [] };
 
 /** Ce que le rendu lit du document : vue d'un élément, contour local, lignes de la grille et, pour l'aperçu de l'éditeur,
