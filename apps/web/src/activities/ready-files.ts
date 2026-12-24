@@ -34,7 +34,12 @@ const refused = async (): Promise<never> => {
 
 export function createReadyLibraryFiles(load: () => Promise<readonly ReadyActivity[]>): LibraryFiles {
   let loaded: Promise<readonly ReadyActivity[]> | null = null;
-  const all = (): Promise<readonly ReadyActivity[]> => (loaded ??= load());
+  // Un chargement raté n'est pas gardé : l'appel suivant réessaie (X1-8).
+  const all = (): Promise<readonly ReadyActivity[]> =>
+    (loaded ??= load().catch((e: unknown) => {
+      loaded = null;
+      throw e;
+    }));
   return {
     root: "ready",
     async list() {

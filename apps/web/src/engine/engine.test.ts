@@ -6742,6 +6742,58 @@ describe("OK16 · diagramme lié à un tableau (M16, DA-2)", () => {
   });
 });
 
+describe("OS15 (E1-6, E1-7)", () => {
+  const boot = (extra: Partial<Parameters<typeof createEngine>[0]> = {}) => {
+    const doc = realCore.blank();
+    const frames = new Frames();
+    const engine = createEngine({ doc, renderer: new FakeRenderer(), frames, tools: { pen: (ctx) => fakeTool("pen", [], ctx), eraser: (ctx) => fakeTool("eraser", [], ctx) }, ...extra });
+    return { doc, engine, frames, page: engine.state().page };
+  };
+
+  it("E1-6 : un suivi refusé par le cœur laisse l'écriture réussie : pas de null, pas d'erreur", () => {
+    const follow = () => [{ type: "SetShapeLabel", id: "absent", label: "x" } as Command];
+    const { doc, engine, page } = boot({ curves: { follow } });
+    const c = engine.run({ type: "CommitStroke", page, points: new Float32Array([10, 10, 0.5, 20, 20, 0.5]), style: PEN });
+    expect(c?.ids).toHaveLength(1);
+    expect(engine.state().error).toBeNull();
+    expect(doc.elementIds(page)).toHaveLength(1);
+  });
+
+  it("E1-6 : suivi à deux commandes, la seconde refusée : un seul annuler défait le tout, rétablir le refait", () => {
+    let page = "";
+    const follow = () => [
+      { type: "CommitStroke", page, points: new Float32Array([30, 30, 0.5, 40, 40, 0.5]), style: PEN } as Command,
+      { type: "SetShapeLabel", id: "absent", label: "x" } as Command,
+    ];
+    const booted = boot({ curves: { follow } });
+    const { doc, engine } = booted;
+    page = booted.page;
+    const c = engine.run({ type: "CommitStroke", page, points: new Float32Array([10, 10, 0.5, 20, 20, 0.5]), style: PEN });
+    expect(c).not.toBeNull();
+    expect(engine.state().error).toBeNull();
+    expect(doc.elementIds(page)).toHaveLength(2);
+    engine.undo();
+    expect(doc.elementIds(page)).toHaveLength(0);
+    engine.redo();
+    expect(doc.elementIds(page)).toHaveLength(2);
+  });
+
+  it("E1-7 : dispose rend les abonnements (web, diagrammes, redessin) et la pipette", async () => {
+    const off: string[] = [];
+    const web = { peek: () => undefined, load: async () => null, onChange: () => () => void off.push("web") };
+    const charts = { onChange: () => () => void off.push("charts"), follow: () => [] };
+    const { engine } = boot({ web: web as never, charts: charts as never });
+    const redrawn = vi.fn();
+    engine.onRedraw(redrawn);
+    const picked = engine.pickColor();
+    engine.dispose();
+    expect(off.sort()).toEqual(["charts", "web"]);
+    expect(await picked).toBeNull();
+    engine.redraw();
+    expect(redrawn).not.toHaveBeenCalled();
+  });
+});
+
 describe("OS13 (U1-5) : onWrite", () => {
   it("annonce les pages de chaque écriture, page non montrée comprise ; annuler annonce « full »", () => {
     const { doc, engine } = setup();

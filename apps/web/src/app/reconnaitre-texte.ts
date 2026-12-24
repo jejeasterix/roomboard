@@ -78,6 +78,8 @@ export function createReconnaissance(deps: DepsReconnaissance): Reconnaissance {
     let sources: readonly SourceLue[] | null = null;
     try {
       sources = await obtenir(ctl.signal, cible);
+      // OR90 (W2-10) : onglet fermé : son document est libéré, plus rien n'en est lu ni dit.
+      if (!cible.vivant()) return;
       if (sources === null) throw new Error("image introuvable");
       const lues = sources;
       const couleur = cible.couleur();
@@ -89,7 +91,7 @@ export function createReconnaissance(deps: DepsReconnaissance): Reconnaissance {
           signal: ctl.signal,
           onProgress: (p) => set({ enCours: true, pourcent: Math.round((100 * (i + Math.min(1, Math.max(0, p)))) / lues.length) }),
         });
-        if (ctl.signal.aborted) return;
+        if (ctl.signal.aborted || !cible.vivant()) return;
         const poses = lignesVersCommandes(lignes, { ...s, couleur });
         commandes.push(...poses);
         // Seule une source dont du texte a été lu est cachée : une photo sans texte reste visible.
@@ -107,7 +109,7 @@ export function createReconnaissance(deps: DepsReconnaissance): Reconnaissance {
       if (change === null) deps.say(ECHEC_LECTURE);
       else cible.engine.select(change.ids.filter((id) => !idsCaches.has(id))); // le texte posé seul : glisser le texte ne doit pas emporter le cache
     } catch (e) {
-      if (!ctl.signal.aborted && !estAnnulation(e)) deps.say(ECHEC_LECTURE);
+      if (!ctl.signal.aborted && !estAnnulation(e) && cible.vivant()) deps.say(ECHEC_LECTURE);
     } finally {
       // Les sources appartiennent à la lecture : bitmaps fermées, quelle que soit l'issue.
       fermerSources(sources ?? []);

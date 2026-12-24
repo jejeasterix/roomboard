@@ -57,3 +57,11 @@ describe("annotation de bureau à l'exécution (C11a, P16, P29)", () => {
     expect(runtimeCapabilities({ desktopAnnotation: true }, { tauri: true, annotationSupported: false, forceAnnotation: true }).desktopAnnotation).toBe(false);
   });
 });
+
+describe("iPad dans la coque (X1-10)", () => {
+  it("agent « iPad » ou « Macintosh » à écran tactile : ipados", () => {
+    expect(detectPlatform({ tauri: true, userAgent: "Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X)" })).toBe("ipados");
+    expect(detectPlatform({ tauri: true, userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", touchPoints: 5 })).toBe("ipados");
+    expect(detectPlatform({ tauri: true, userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)", touchPoints: 0 })).toBe("macos");
+  });
+});

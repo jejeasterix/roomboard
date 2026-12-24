@@ -48,6 +48,9 @@ type Rec = Record<string, unknown>;
 const rec = (v: unknown): Rec | null => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Rec) : null);
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
+const fitsF32 = (v: unknown): boolean =>
+  typeof v === "number" ? Number.isFinite(Math.fround(v)) : typeof v !== "object" || v === null || Object.values(v).every(fitsF32);
+
 /** Avertissements `page N : K <libellé>`, comptés par (page, sorte), dans l'ordre de première apparition. */
 class Notes {
   private readonly rows = new Map<string, { page: number; label: Label; n: number }>();
@@ -253,6 +256,8 @@ function readPage(p: Rec | null, n: number, olf: Rec, notes: Notes, count: { lea
   const scale = PAGE_WIDTH / w;
   // D16 : contrôlé à chaque objet, avant que le fichier entier ne devienne des objets.
   const push = (o: BoardObject): void => {
+    // P1-3 : le flux est en f32 ; un nombre qui y déborde ferait refuser tout le fichier.
+    if (!fitsF32(o)) return notes.add(n, SKIPPED_LABEL);
     if (++count.leaves > BOARD_MAX_OBJECTS) throw new Error(BOARD_OBJECTS_MESSAGE);
     objects.push(o);
   };

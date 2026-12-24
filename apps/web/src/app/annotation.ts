@@ -16,6 +16,7 @@ import {
   EXIT_TIMEOUT_MS,
   INK_BACK_MESSAGE,
   INK_BACK_TAB_MESSAGE,
+  FREEZE_LATE_MESSAGE,
   INK_LOST_MESSAGE,
   INK_PENDING_MESSAGE,
   sendTarget,
@@ -356,14 +357,17 @@ export function createAnnotationController<T>(d: AnnotationDeps<T>): AnnotationC
         const got = await within(d.windows.collect(), timeout);
         // `annotate` garde la séance et son encre : la sortie la redemandera.
         if (got === null || got === LATE) {
-          await d.say(INK_LOST_MESSAGE);
+          d.windows.send({ kind: "resume" }); // OR90 (W2-9)
+          await d.say(FREEZE_LATE_MESSAGE);
           return;
         }
+        // OR90 (W2-9) : `annotate` a cessé son sondage à la collecte ; sans rechargement, `resume` le relance.
+        const resume = (): void => d.windows.send({ kind: "resume" });
         /** Page dont le fond vient d'être posé (retiré si le rechargement échoue). */
         let posed: number | null = null;
         try {
           // Remplacement refusé : poser le fond puis recharger l'ancien document effacerait les traits de la séance.
-          if (got.changed && (await d.replaceAnnotation(got.bytes)) !== true) return;
+          if (got.changed && (await d.replaceAnnotation(got.bytes)) !== true) return resume();
           const page = got.view?.page ?? 0; // P13 : vue absente : page 0
           const kept = await d.setAnnotationBackdrop?.(image, page);
           if (image !== null) {
@@ -374,7 +378,7 @@ export function createAnnotationController<T>(d: AnnotationDeps<T>): AnnotationC
             } else posed = page;
           }
           const tab = await d.annotationTab();
-          if (tab === null) return;
+          if (tab === null) return resume();
           await d.windows.load({ document: await d.encodeTab(tab), opaque: !toLive, ...frameOf(), ...palmOf() });
           set({ frozen: !toLive });
           sendSession(st.pointer === "mouse" ? "select" : lastDraw);
@@ -383,6 +387,7 @@ export function createAnnotationController<T>(d: AnnotationDeps<T>): AnnotationC
           // Le fond posé n'est retiré que si l'état était vivant : en « Recapturer » (figé → figé), `annotate` reste figé
           // et l'onglet garde un fond (le nouveau ; l'ancien n'est plus disponible sous forme d'image).
           if (posed !== null && !wasFrozen) await d.setAnnotationBackdrop?.(null, posed).catch(() => false);
+          resume();
           await d.say(annotationFailedMessage(messageOf(e)));
         }
       }).finally(() => {

@@ -248,19 +248,30 @@ function breakParagraph(pieces: readonly Piece[], boxWidth: number, measure: Mea
       out.push(trimEnd(line));
       line = /^\s+$/.test(token) ? [] : range;
     }
-    while (graphemePieces(trimEnd(line)).length > 1 && widthOf(trimEnd(line), measure) > boxWidth) {
-      // par graphème (jamais au milieu d'un emoji) ; recherche dichotomique : la largeur croît avec le préfixe
-      const points = graphemePieces(line);
+    if (widthOf(trimEnd(line), measure) <= boxWidth) continue;
+    // Mot plus large que la boîte : coupé par graphème (jamais au milieu d'un emoji). OS15 (E1-8) : avance par rang, sans
+    // reconstruire ni mesurer tout le reste à chaque ligne (un mot très long sans espace coûtait le carré de sa longueur).
+    const points = graphemePieces(line);
+    let end = points.length;
+    while (end > 0 && points[end - 1]!.text.trim() === "") end--;
+    let from = 0;
+    const over = (n: number): boolean => widthOf(append([], points.slice(from, from + n)), measure) > boxWidth;
+    while (end - from > 1) {
+      // sondes doublées, puis recherche dichotomique : la largeur croît avec le préfixe
+      let n = Math.min(2, end - from);
+      while (!over(n) && n < end - from) n = Math.min(2 * n, end - from);
+      if (!over(n)) break;
       let lo = 1;
-      let hi = points.length - 1;
+      let hi = n - 1;
       while (lo < hi) {
         const mid = Math.ceil((lo + hi) / 2);
-        if (widthOf(append([], points.slice(0, mid)), measure) > boxWidth) hi = mid - 1;
+        if (over(mid)) hi = mid - 1;
         else lo = mid;
       }
-      out.push(append([], points.slice(0, lo)));
-      line = append([], points.slice(lo));
+      out.push(append([], points.slice(from, from + lo)));
+      from += lo;
     }
+    if (from > 0) line = append([], points.slice(from));
   }
   out.push(trimEnd(line));
   return out;
