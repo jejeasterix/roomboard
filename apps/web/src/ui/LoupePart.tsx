@@ -50,6 +50,14 @@ export function createLoupeParts(p: CoverPartProps): LoupeParts {
     const [a, b] = [...touches.values()];
     return a !== undefined && b !== undefined ? Math.hypot(a[0] - b[0], a[1] - b[1]) : 0;
   };
+  /** OS13 (U3-5) : abandon de chaque geste en cours, joué quand la loupe quitte le DOM sous un doigt. */
+  const stops = new Map<number, () => void>();
+  const release = (): void => {
+    for (const stop of stops.values()) stop();
+    stops.clear();
+    touches.clear();
+    pinch = null;
+  };
   const onDown = (e: PointerEvent, how: "move" | "size"): void => {
     const l0 = loupe();
     if (l0 === null || e.button > 0) return;
@@ -58,9 +66,11 @@ export function createLoupeParts(p: CoverPartProps): LoupeParts {
     touches.set(e.pointerId, p.toStage(e));
     if (touches.size === 2) pinch = { z0: l0.zoom, d0: dist() };
     let prev = p.toStage(e);
-    startPointerGesture(e, {
+    // OS13 (U3-9) : la scène est mesurée à l'appui, pas à chaque mouvement.
+    const off = [e.clientX - prev[0], e.clientY - prev[1]] as const;
+    stops.set(e.pointerId, startPointerGesture(e, {
       move(m) {
-        const pt = p.toStage(m);
+        const pt: readonly [number, number] = [m.clientX - off[0], m.clientY - off[1]];
         touches.set(m.pointerId ?? e.pointerId, pt);
         const l = loupe();
         if (l === null) return;
@@ -69,15 +79,16 @@ export function createLoupeParts(p: CoverPartProps): LoupeParts {
           prev = pt;
           return;
         }
-        if (how === "move") set(moveLoupe(l, pt[0] - prev[0], pt[1] - prev[1]));
+        if (how === "move") set(moveLoupe(l, pt[0] - prev[0], pt[1] - prev[1], p.view()));
         else set(resizeLoupe(l, Math.hypot(pt[0] - l.x, pt[1] - l.y)));
         prev = pt;
       },
       finish() {
         touches.delete(e.pointerId);
+        stops.delete(e.pointerId);
         if (touches.size < 2) pinch = null;
       },
-    });
+    }));
   };
   const px = (v: number): string => `${Math.round(v)}px`;
 
@@ -123,7 +134,7 @@ export function createLoupeParts(p: CoverPartProps): LoupeParts {
         set(null);
         p.stage().focus();
       } else if (ctrl && (e.key === "ArrowUp" || e.key === "ArrowDown")) set(resizeLoupe(l, l.r + (e.key === "ArrowUp" ? 1 : -1) * LOUPE_SIZE_STEP_PX));
-      else if (!ctrl && !e.altKey && dir !== undefined) set(moveLoupe(l, dir[0] * step, dir[1] * step));
+      else if (!ctrl && !e.altKey && dir !== undefined) set(moveLoupe(l, dir[0] * step, dir[1] * step, p.view()));
       else if (!ctrl && (e.key === "+" || e.key === "=")) set({ ...l, zoom: zoomStep(l.zoom, 1) });
       else if (!ctrl && (e.key === "-" || e.key === "−")) set({ ...l, zoom: zoomStep(l.zoom, -1) });
       else taken = false;
@@ -143,6 +154,7 @@ export function createLoupeParts(p: CoverPartProps): LoupeParts {
             style={{ left: px(l().x - l().r), top: px(l().y - l().r), width: px(2 * l().r), height: px(2 * l().r) }}
             ref={(el) => {
               zone = el;
+              onCleanup(release);
               el.addEventListener("pointerdown", (ev) => onDown(ev, "move"));
               el.addEventListener("keydown", onKey);
             }}

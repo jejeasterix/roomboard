@@ -185,3 +185,26 @@ describe("LoupePart — loupe (OH13, #16, #24, #27, #28)", () => {
     t.dispose();
   });
 });
+
+describe("OS13 (U3-5, U3-7) : loupe", () => {
+  it("U3-5 : fermée pendant qu'un doigt la tient, puis rouverte : un seul doigt la déplace encore", () => {
+    const t = setup();
+    t.store.setLoupe(LOUPE);
+    t.q("[data-cover-loupe]").dispatchEvent(pointer("pointerdown", 500, 300, 7));
+    t.q<HTMLButtonElement>("button[data-cover-loupe-close]").click();
+    t.store.setLoupe(LOUPE);
+    const z = t.q("[data-cover-loupe]");
+    z.dispatchEvent(pointer("pointerdown", 500, 300, 8));
+    z.dispatchEvent(pointer("pointermove", 560, 300, 8));
+    expect(t.store.loupe()).toMatchObject({ x: 560, y: 300, zoom: 2 });
+    t.dispose();
+  });
+  it("U3-7 : les flèches ne la sortent pas de la scène", () => {
+    const t = setup();
+    t.store.setLoupe({ ...LOUPE, x: 5, y: 5 });
+    press(t.q("[data-cover-loupe]"), "ArrowLeft", { shiftKey: true });
+    press(t.q("[data-cover-loupe]"), "ArrowUp", { shiftKey: true });
+    expect(t.store.loupe()).toMatchObject({ x: 0, y: 0 });
+    t.dispose();
+  });
+});

@@ -122,3 +122,15 @@ describe("createPageThumbs (DA7)", () => {
     expect(render).toHaveBeenCalledTimes(2);
   });
 });
+
+it("OS13 (U1-4) : une demande dépassée par une autre largeur de la même page n'est pas rendue", async () => {
+  const seen: number[] = [];
+  const t = createPageThumbs(async (_id, w) => {
+    seen.push(w);
+    return new Blob(["x"]);
+  });
+  const all = [t.get("p", 100), t.get("p", 110), t.get("p", 120)];
+  await Promise.all(all);
+  expect(seen).toEqual([120]);
+  t.dispose();
+});

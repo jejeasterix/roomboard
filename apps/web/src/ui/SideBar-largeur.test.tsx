@@ -20,6 +20,7 @@ function setup(o: { anchor?: "side-start" | "side-end"; side?: "start" | "end"; 
     ids: () => ["a", "b"],
     shown: () => "a",
     layout,
+    layoutOf: () => "landscape" as const,
     fixedByBackdrop: () => false,
     show: vi.fn(),
     move: vi.fn(),
