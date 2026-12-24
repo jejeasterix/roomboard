@@ -123,7 +123,7 @@ export function createImageEdit(deps: ImageEditDeps): ImageEditSession {
   const own = new Set<number>();
   // OJ83 (D7, D12) : pinceau armé, trait en cours (monde, puis pixels de la photo) et curseur clavier (monde).
   let brush: { readonly spec: BrushSpec; readonly onTrait: (t: Trait) => void } | null = null;
-  // OS15 (E2-8) : l'image est lue à l'ouverture du trait (`el`), plus à chaque échantillon.
+  // OS15 (E2-8) : l'image est lue à l'ouverture du trait (`el`), relue sur `changed`, pas à chaque échantillon.
   let stroke: { world: number[]; source: number[]; readonly keyboard: boolean; readonly el: ImageElement | null } | null = null;
   let cursor: [number, number] | null = null;
 
@@ -422,6 +422,8 @@ export function createImageEdit(deps: ImageEditDeps): ImageEditSession {
     },
     keepsDraft: (v) => writing || own.has(v),
     changed(v) {
+      // OS15 (E2-8) : l'image peut changer pendant un trait au clavier (panneau, annuler) : elle est relue.
+      if (stroke !== null) stroke = { ...stroke, el: current() };
       if (!open || writing || own.has(v)) return;
       pixelDraft = null;
       refresh();

@@ -157,3 +157,19 @@ describe("OS15 (E2-8)", () => {
     expect(element).not.toHaveBeenCalled();
   });
 });
+
+describe("OS15 (E2-8, relecture)", () => {
+  it("retournement en cours de trait au clavier : la suite du trait part sur les pixels retournés", () => {
+    let el = { kind: "image", id: "i", transform: [1, 0, 0, 1, 0, 0], image: { asset: "a", w: 200, h: 100 } } as unknown as ImageElement;
+    const ctx = { doc: { element: () => el }, camera: () => ({ zoom: 1, tx: 0, ty: 0 }), run: vi.fn(), stateChanged: vi.fn(), requestFrame: vi.fn() };
+    const edit = createImageEdit({ ctx: ctx as never, id: "i", setPreview: vi.fn(), colorAt: () => null, closed: vi.fn() });
+    const traits: { points: number[] }[] = [];
+    edit.brush({ mode: "retirer", taillePx: 10 }, (t) => void traits.push(t as never));
+    edit.brushPress(); // posé au centre (100, 50)
+    el = { ...el, image: { ...el.image, flipX: true } } as ImageElement;
+    edit.changed(1);
+    edit.brushMove(5, 0); // affiché x = 160, pixel de la photo x = 40
+    edit.brushPress();
+    expect(traits[0]!.points).toEqual([100, 50, 40, 50]);
+  });
+});

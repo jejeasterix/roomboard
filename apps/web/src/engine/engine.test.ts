@@ -6759,6 +6759,25 @@ describe("OS15 (E1-6, E1-7)", () => {
     expect(doc.elementIds(page)).toHaveLength(1);
   });
 
+  it("E1-6 : suivi à deux commandes, la seconde refusée : un seul annuler défait le tout, rétablir le refait", () => {
+    let page = "";
+    const follow = () => [
+      { type: "CommitStroke", page, points: new Float32Array([30, 30, 0.5, 40, 40, 0.5]), style: PEN } as Command,
+      { type: "SetShapeLabel", id: "absent", label: "x" } as Command,
+    ];
+    const booted = boot({ curves: { follow } });
+    const { doc, engine } = booted;
+    page = booted.page;
+    const c = engine.run({ type: "CommitStroke", page, points: new Float32Array([10, 10, 0.5, 20, 20, 0.5]), style: PEN });
+    expect(c).not.toBeNull();
+    expect(engine.state().error).toBeNull();
+    expect(doc.elementIds(page)).toHaveLength(2);
+    engine.undo();
+    expect(doc.elementIds(page)).toHaveLength(0);
+    engine.redo();
+    expect(doc.elementIds(page)).toHaveLength(2);
+  });
+
   it("E1-7 : dispose rend les abonnements (web, diagrammes, redessin) et la pipette", async () => {
     const off: string[] = [];
     const web = { peek: () => undefined, load: async () => null, onChange: () => () => void off.push("web") };

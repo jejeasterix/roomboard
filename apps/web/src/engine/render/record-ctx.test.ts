@@ -316,6 +316,13 @@ describe("OS15 (E3-10)", () => {
     expect(() => {
       ctx.fill(p);
       ctx.stroke(p);
+      // `clip` découpe le chemin courant : le même long contour y est retracé.
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      for (let i = 0; i < 200_000; i++) ctx.lineTo(i, i % 7);
+      ctx.clip();
     }).not.toThrow();
+    // Trois fois le chemin entier (200 000 segments de 3 nombres), plus les en-têtes.
+    expect(ctx.encode().ops.length).toBeGreaterThan(3 * 3 * 200_000);
   });
 });
