@@ -164,6 +164,8 @@ export function BackgroundsDialog(props: BackgroundsDialogProps): JSX.Element {
   };
   const STEPS: Readonly<Record<string, () => number>> = { ArrowLeft: () => -1, ArrowRight: () => 1, ArrowUp: () => -columns(), ArrowDown: () => columns() };
   const onCardKey = (e: KeyboardEvent, c: BackgroundCard, i: number): void => {
+    // OS13 (U2-9) : un choix au clavier n'est pas la fin d'un glisser.
+    if (e.key === " ") moved = false;
     if (e.key === "Enter") {
       e.preventDefault();
       choose(c, e.shiftKey || all());

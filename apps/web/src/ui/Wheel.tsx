@@ -13,7 +13,7 @@ export const MAX_PARTS = 40;
 export const LABEL_CHARS = 12;
 export const SPIN_MS = 3500;
 const R = 96;
-const COLORS = ["var(--rf-navy-500)", "var(--rf-violet-600)", "var(--rf-navy-700)", "var(--rf-violet-400)"];
+const COLORS = ["var(--rf-navy-500)", "var(--rf-violet-600)", "var(--rf-navy-700)"];
 
 export interface WheelProps {
   readonly names: readonly string[];

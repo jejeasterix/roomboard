@@ -89,6 +89,17 @@ export function InstrumentLayer(props: InstrumentLayerProps): JSX.Element {
   const [preview, setPreview] = createSignal<{ readonly origin: Instrument; readonly sweep: number } | null>(null);
   const [said, say] = createSignal("");
   const holds = new Map<string, Hold>();
+  /** OS13 (U3-5) : gestes en cours et leur instrument, abandonnés quand il quitte le DOM sous le doigt. */
+  const stops = new Map<() => void, string>();
+  const drop = (id: string): void => {
+    for (const [stop, of] of stops) {
+      if (of !== id) continue;
+      stop();
+      stops.delete(stop);
+    }
+    holds.delete(id);
+    if (holds.size === 0) measured = null;
+  };
   let arc: { readonly id: string; readonly origin: Instrument; sweep: number } | null = null;
   let alt = false;
   let focused: string | null = null;
@@ -106,8 +117,10 @@ export function InstrumentLayer(props: InstrumentLayerProps): JSX.Element {
     return p;
   };
   const geoOf = (i: Instrument): Geo => instrumentGeo(cam(), props.doc(), i, props.store().prefs().unit);
+  /** OS13 (U3-9) : scène mesurée une fois par geste. */
+  let measured: DOMRect | null = null;
   const world = (e: { readonly clientX: number; readonly clientY: number }): Pt => {
-    const r = props.stage().getBoundingClientRect();
+    const r = measured ?? props.stage().getBoundingClientRect();
     return screenToWorld(cam(), e.clientX - r.left, e.clientY - r.top);
   };
   // Aimant de la grille par `magnet.ts` seul (décision 0337) : un état `grid.snap`, Alt le coupe.
@@ -190,6 +203,8 @@ export function InstrumentLayer(props: InstrumentLayerProps): JSX.Element {
     if (i === null) return;
     e.stopPropagation();
     alt = e.altKey;
+    if (holds.size === 0) measured = null;
+    measured ??= props.stage().getBoundingClientRect();
     s.choose(id);
     (e.currentTarget as Element | null)?.closest<SVGGElement>("[data-instrument]")?.focus?.();
     const w = world(e);
@@ -207,7 +222,7 @@ export function InstrumentLayer(props: InstrumentLayerProps): JSX.Element {
       h.two = { i0: h.base, a0: h.touches[0]!.now, b0: t.now };
     }
     const hold = h;
-    startPointerGesture(e, {
+    const stop: () => void = startPointerGesture(e, {
       accept: () => !hold.held,
       move(m) {
         alt = m.altKey;
@@ -220,9 +235,12 @@ export function InstrumentLayer(props: InstrumentLayerProps): JSX.Element {
         live(hold);
       },
       finish(u) {
+        stops.delete(stop);
         end(hold, t, u === null);
+        if (holds.size === 0) measured = null;
       },
     });
+    stops.set(stop, id);
   };
   const onWheel = (e: WheelEvent): void => {
     e.preventDefault();
@@ -373,13 +391,17 @@ export function InstrumentLayer(props: InstrumentLayerProps): JSX.Element {
   win()?.addEventListener("resize", onResize);
   onCleanup(() => win()?.removeEventListener("resize", onResize));
 
+  /** OS13 (U3-9) : dernier cadre lu ; pendant un geste, la scène ne bouge pas. */
+  let shownBox: { x: number; y: number; w: number; h: number } | null = null;
   const box = () => {
     tick();
     // OS11 (U3-2) : rien à montrer : aucune lecture de mise en page à chaque trait relâché.
     if (ids().length === 0 && preview() === null) return { x: 0, y: 0, w: 0, h: 0 };
-    const s = props.stage().getBoundingClientRect();
+    if (measured !== null && shownBox !== null) return shownBox;
+    const s = measured ?? props.stage().getBoundingClientRect();
     const m = props.mount.getBoundingClientRect();
-    return { x: s.left - m.left, y: s.top - m.top, w: s.width, h: s.height };
+    shownBox = { x: s.left - m.left, y: s.top - m.top, w: s.width, h: s.height };
+    return shownBox;
   };
   const ids = (): string[] => {
     tick();
@@ -436,6 +458,7 @@ export function InstrumentLayer(props: InstrumentLayerProps): JSX.Element {
               return { x, y, text };
             };
             const wire = (g: SVGGElement): void => {
+              onCleanup(() => drop(id));
               g.addEventListener("keydown", (e) => onKey(id, e));
               g.addEventListener("contextmenu", (e) => onContext(id, e));
               g.addEventListener("focusout", () => finishArc());

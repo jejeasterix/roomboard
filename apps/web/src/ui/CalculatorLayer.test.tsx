@@ -222,3 +222,11 @@ describe("OJ7-R2 : repère de rang et place rangée", () => {
   });
 });
 
+
+it("OS13 (U3-7) : la scène rétrécit : la calculatrice reste dedans", () => {
+  const t = setup({ x: 900, y: 700 });
+  t.mount.getBoundingClientRect = () => new DOMRect(0, 0, 400, 500);
+  window.dispatchEvent(new Event("resize"));
+  expect(parseFloat(t.root.style.left)).toBeLessThan(400);
+  expect(parseFloat(t.root.style.top)).toBeLessThan(500);
+});
