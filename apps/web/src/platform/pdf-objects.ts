@@ -882,7 +882,7 @@ function textOf(page: PdfjsObjectsPage, tc: PdfjsTextContent, runs: readonly Run
   const sourceOf = (l: PdfTextLine): number => sources[l.items[0]!]!;
   /** OS5 (P2-6) : page à calque masqué : un passage d'un autre texte, au même endroit, passe après. */
   const layered = runs.some((r) => r.hidden);
-  const plain = (v: string): string => v.normalize("NFKC").replace(/\s/g, "");
+  const plain = (v: string): string => v.normalize("NFKC").replace(/[\s\p{Cf}]/gu, "");
   /** Place du dernier tronçon de chaque passage : un tronçon de plus, pas plus loin, vient d'un autre passage. */
   const reached = new Map<Run, number>();
   const other = (r: Run, str: string, along: number): boolean => {
@@ -932,7 +932,8 @@ function textOf(page: PdfjsObjectsPage, tc: PdfjsTextContent, runs: readonly Run
     if (best !== null) {
       reached.set(best, far);
       const found = plain(best.str).indexOf(plain(it.str), rendered.get(best));
-      if (found >= 0) rendered.set(best, found + plain(it.str).length);
+      // Morceau réuni par pdf.js, introuvable d'un tenant : le passage est tenu pour lu en entier.
+        rendered.set(best, found >= 0 ? found + plain(it.str).length : plain(best.str).length);
     }
     previous = best;
     if (best === null) {

@@ -71,15 +71,11 @@ impl GrantedPaths {
                 continue;
             }
             set.insert(c.clone());
-            kept.push(c.clone());
+            kept.push(c);
             // OS18 (D2 d'OS9) : un document est aussi connu par le chemin qu'on a nommé : sous Windows, la forme canonique
             // d'un lecteur réseau est `\\?\UNC\…`, où `Z:` ne se reconnaît plus.
-            if p.extension()
-                .is_some_and(|e| e.eq_ignore_ascii_case("roomboard"))
-            {
+            if is_document(&p) {
                 self.remember(&p);
-                // Sens inverse : ouvert par `Z:`, le lien écrit par la coque est la forme `\\?\UNC\…` (aucun accès de plus).
-                self.remember(&c);
             }
         }
         kept
@@ -301,10 +297,7 @@ mod tests {
         fs::write(&video, b"x").unwrap();
         let g = GrantedPaths::default();
         assert_eq!(g.grant([doc.clone(), video]).len(), 2);
-        let named = HashSet::from([
-            doc.to_string_lossy().into_owned(),
-            doc.canonicalize().unwrap().to_string_lossy().into_owned(),
-        ]);
+        let named = HashSet::from([doc.to_string_lossy().into_owned()]);
         assert_eq!(*g.opened.lock().unwrap(), named);
     }
 
