@@ -147,7 +147,7 @@ async fn save_abandon(drafts: State<'_, Drafts>, id: u64) -> Result<(), String> 
     Ok(())
 }
 
-/// Retire les temporaires à la fermeture. Un disque qui ne répond plus ne la retient pas : 2 s au plus.
+/// Retire les temporaires à la sortie. Un disque qui ne répond plus ne la retient pas : 2 s au plus.
 fn clear_drafts<R: Runtime>(app: &AppHandle<R>) {
     let (done, wait) = std::sync::mpsc::channel();
     let app = app.clone();
@@ -420,6 +420,14 @@ fn on_second_launch<R: Runtime>(app: &AppHandle<R>, args: Vec<String>, cwd: Stri
             eprintln!("RoomBoard : fenêtre non ramenée devant ({e})");
         }
     }
+}
+
+/// OS12 : toute sortie passe par `Exit` (dernière fenêtre fermée, `quit_app`, Cmd+Q) : les temporaires partent là.
+fn on_event<R: Runtime>(app: &AppHandle<R>, event: RunEvent) {
+    if let RunEvent::Exit = event {
+        clear_drafts(app);
+    }
+    on_run_event(app, event);
 }
 
 /// macOS : fichiers ouverts par le Finder (association), et Cmd+Q gardé (CL5b-15) : la page demande si un onglet
@@ -815,7 +823,6 @@ fn main() {
             }
             // C11a (P13) : `main` détruite : `annotate` aussi, aucun processus caché ne reste.
             WindowEvent::Destroyed if window.label() == MAIN => {
-                clear_drafts(window.app_handle());
                 if let Some(w) = window.app_handle().get_webview_window(ANNOTATE) {
                     let _ = w.destroy();
                 }
@@ -824,7 +831,7 @@ fn main() {
         })
         .build(tauri::generate_context!())
         .expect("error while building RoomBoard");
-    app.run(on_run_event);
+    app.run(on_event);
 }
 
 /// OS4 (H3) : la commande jouée par le vrai canal de Tauri (corps brut, en-tête, portée du plugin fs), sans fenêtre.
@@ -936,6 +943,9 @@ mod tests {
         assert!(call("save_piece", InvokeBody::Raw(vec![1]), Some(id)).is_err());
         let id: u64 = open().expect("ouvert").deserialize().expect("numéro");
         call("save_abandon", json(serde_json::json!({ "id": id })), None).expect("abandonné");
+        assert_eq!(std::fs::read_dir(&dir).expect("dossier").count(), 1);
+        open().expect("ouvert");
+        on_event(app.handle(), RunEvent::Exit);
         assert_eq!(std::fs::read_dir(&dir).expect("dossier").count(), 1);
         std::fs::remove_dir_all(&dir).expect("retiré");
     }

@@ -1,7 +1,7 @@
 /**
- * Fermer pendant un enregistrement (OS4, H4 ; OS12, H16) : une seule règle pour la fenêtre, la sortie de l'application et un
- * onglet. On attend la fin de l'écriture ; au bout de `CLOSE_WAIT_MS`, ou à une seconde demande, on propose de fermer quand
- * même, car une écriture peut ne jamais finir. Pendant la question, les autres demandes ne font rien.
+ * Fermer pendant un enregistrement (OS4, H4 ; OS12, H16) : la même règle pour la fenêtre, la sortie de l'application et un
+ * onglet, chacun avec sa propre attente. On attend la fin de l'écriture ; au bout de `CLOSE_WAIT_MS`, ou à une seconde demande, on propose de fermer quand
+ * même, car une écriture peut ne jamais finir. Pendant la question, les autres demandes de même genre ne font rien.
  */
 import { STILL_WRITING_MESSAGE } from "./files";
 

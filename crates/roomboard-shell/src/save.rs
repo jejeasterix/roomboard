@@ -235,6 +235,16 @@ enum Slot {
     Busy(PathBuf),
 }
 
+impl Slot {
+    /// Retire le temporaire, celui d'un morceau en cours d'écriture compris (Windows l'efface quand il est refermé, au plus
+    /// tard à la fin du processus).
+    fn discard(self) {
+        if let Slot::Busy(tmp) = self {
+            let _ = fs::remove_file(tmp);
+        }
+    }
+}
+
 /// Fichiers que la page envoie par morceaux, par numéro. Un morceau refusé abandonne le fichier.
 #[derive(Default)]
 pub struct Drafts {
@@ -287,18 +297,13 @@ impl Drafts {
 
     pub fn abandon(&self, id: u64) {
         let slot = self.all().remove(&id);
-        drop(slot);
+        slot.into_iter().for_each(Slot::discard);
     }
 
-    /// La fenêtre se ferme : aucun temporaire ne reste, celui d'un morceau en cours d'écriture compris (Windows le retire
-    /// quand il est refermé, au plus tard à la fin du processus).
+    /// L'application se ferme : aucun temporaire ne reste.
     pub fn clear(&self) {
         let all = std::mem::take(&mut *self.all());
-        for slot in all.into_values() {
-            if let Slot::Busy(tmp) = slot {
-                let _ = fs::remove_file(tmp);
-            }
-        }
+        all.into_values().for_each(Slot::discard);
     }
 }
 
@@ -464,9 +469,13 @@ mod tests {
         let mut piece = all.take(id).expect("en vol");
         piece.write(b"tard").expect("écrit");
         all.abandon(id);
-        assert!(all.all().remove(&id).is_none(), "la place est rendue");
+        assert_eq!(
+            names(&d).len(),
+            2,
+            "retiré tout de suite, l'autre fichier reste"
+        );
+        assert!(all.write(id, b"x").is_err());
         drop(piece);
-        assert_eq!(names(&d).len(), 2, "l'autre fichier n'est pas touché");
         let piece = all.take(other).expect("en vol");
         assert!(all.write(other, b"x").is_err(), "un morceau à la fois");
         all.clear();
