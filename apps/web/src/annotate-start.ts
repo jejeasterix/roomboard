@@ -3,7 +3,7 @@
  * page d'annotation branchée sur les événements de la coque. Ni fichier ni boîte : le document arrive en base64 et
  * repart en base64 (DA1) ; aucun point d'encre ne sort de la page (GC1).
  */
-import { createAnnotationPage, mountAnnotationFrame } from "./app/annotation-page";
+import { createAnnotationPage, mountAnnotationFrame, mountAnnotationNotice } from "./app/annotation-page";
 import { createBoardSession, type SessionShared } from "./app/board-session";
 import { createContainerIO } from "./app/container-io";
 import type { CoreFactory } from "./core/api";
@@ -17,6 +17,12 @@ import { createPageCodec } from "./platform/container";
 import { loadFormatsModule } from "./platform/container-load";
 import { APP_VERSION } from "./platform/controller";
 import type { TauriIpc } from "./platform/host-tauri";
+import { installCrashNotice } from "./ui/crash-notice";
+
+export const ANNOTATION_ERROR_NOTICE =
+  "Une erreur est survenue pendant l'annotation. Quittez l'annotation, puis vérifiez vos traits.";
+export const ANNOTATION_PANIC_NOTICE =
+  "RoomBoard a rencontré une erreur grave : vos derniers traits sont peut-être perdus. Quittez l'annotation, puis relancez RoomBoard.";
 
 export async function startAnnotateWindow(core: CoreFactory, ipc: TauriIpc, keyOf: (e: KeyboardEvent) => KeyLike): Promise<void> {
   const emitTo = ipc.emitTo;
@@ -29,6 +35,9 @@ export async function startAnnotateWindow(core: CoreFactory, ipc: TauriIpc, keyO
   root.append(stages);
   // design-l4 (L4-12) : cadre violet de 3 px, élément du DOM de cette fenêtre ; montré ou caché par chaque document reçu.
   const frame = mountAnnotationFrame(document);
+  // Reste d'OS4 : ni boîte ni bandeau dans cette fenêtre ; une erreur s'y lit sur un texte posé, sans appui pris.
+  const notice = mountAnnotationNotice(document);
+  installCrashNotice(window, { grave: async () => notice(ANNOTATION_PANIC_NOTICE), notice: () => notice(ANNOTATION_ERROR_NOTICE, 8000) });
   const parsed = parseSettings(window.location.search);
   const measureCtx = document.createElement("canvas").getContext("2d");
   const measure = measureOrFallback(measureCtx);

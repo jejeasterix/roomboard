@@ -53,6 +53,21 @@ export function mountAnnotationFrame(doc: Document): (on: boolean) => void {
   };
 }
 
+/** Avis d'erreur de la fenêtre `annotate` (reste d'OS4) : un texte posé sur le bureau, qui ne prend aucun appui ; rend la
+ *  fonction qui l'écrit. `ms` absent : il reste. */
+export function mountAnnotationNotice(doc: Document): (text: string, ms?: number) => void {
+  const el = doc.createElement("div");
+  el.className = "rb-annot-notice";
+  el.setAttribute("role", "alert");
+  doc.body.append(el);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return (text, ms) => {
+    clearTimeout(timer);
+    el.textContent = text;
+    if (ms !== undefined) timer = setTimeout(() => (el.textContent = ""), ms);
+  };
+}
+
 /** Vue publiée : les champs de `ToolbarView` que l'état du moteur porte (sans la sélection ni le tableau), et le style
  *  courant (OG11), que `ToolbarView` ne porte pas. */
 export type AnnotationView = ToolbarView & { readonly itemStyle?: ItemStyle };
