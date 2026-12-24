@@ -65,10 +65,12 @@ enum Sort {
     Pattern,
     Hatch,
     Gradient,
+    Fill,
+    Opacity,
     Unreadable,
 }
 
-const LABELS: [(Sort, &str, &str); 30] = [
+const LABELS: [(Sort, &str, &str); 32] = [
     (
         Sort::Doctype,
         "déclaration DOCTYPE ignorée",
@@ -169,6 +171,16 @@ const LABELS: [(Sort, &str, &str); 30] = [
         Sort::Gradient,
         "dégradé non lu (première couleur gardée)",
         "dégradés non lus (première couleur gardée)",
+    ),
+    (
+        Sort::Fill,
+        "remplissage non lu (laissé vide)",
+        "remplissages non lus (laissés vides)",
+    ),
+    (
+        Sort::Opacity,
+        "transparence du contour non gardée (celle du fond)",
+        "transparences du contour non gardées (celle du fond)",
     ),
     (
         Sort::Unreadable,
@@ -454,10 +466,16 @@ struct Style {
     text_align: Option<String>,
     /// OI63 : couleur d'un arrêt de dégradé.
     stop_color: Option<String>,
+    /// OS5 (R5-3) : `opacity` de l'élément et de ses groupes, multipliées ; nulle : ignorée, SMART écrit `opacity="0"`
+    /// sur du texte visible.
+    opacity: Option<f32>,
 }
 
 impl Style {
     fn set(&mut self, k: &str, v: &str) {
+        if v.trim() == "inherit" {
+            return;
+        }
         let v = Some(v.trim().to_string());
         match k.trim() {
             "fill" => self.fill = v,
@@ -472,11 +490,13 @@ impl Style {
             "text-decoration" => self.text_decoration = v,
             "text-align" => self.text_align = v,
             "stop-color" => self.stop_color = v,
+            "opacity" => self.opacity = Some(alpha(v.as_deref())).filter(|a| *a > 0.0),
             _ => {}
         }
     }
     fn inherit(&self, n: &Node) -> Style {
         let mut s = self.clone();
+        s.opacity = None;
         for (k, v) in &n.attrs {
             s.set(k, v);
         }
@@ -486,6 +506,9 @@ impl Style {
                     s.set(k, v);
                 }
             }
+        }
+        if let Some(outer) = self.opacity {
+            s.opacity = Some(outer * s.opacity.unwrap_or(1.0));
         }
         s
     }
@@ -653,6 +676,7 @@ fn finite(it: &Item) -> bool {
         }
         Item::Image { m, x, y, w, h, .. } => ok(m) && ok(&[*x, *y, *w, *h]),
         Item::Group(items) => items.iter().all(finite),
+        Item::Faded(_, it) => finite(it),
     }
 }
 
@@ -717,32 +741,159 @@ fn is_bold(v: &str) -> bool {
     v == "bold" || v == "bolder" || v.parse::<u32>().is_ok_and(|w| w >= 600)
 }
 
-const NAMED: [(&str, Rgb); 22] = [
-    ("black", [0, 0, 0]),
-    ("white", [255, 255, 255]),
-    ("red", [255, 0, 0]),
-    ("green", [0, 128, 0]),
-    ("blue", [0, 0, 255]),
-    ("yellow", [255, 255, 0]),
-    ("purple", [128, 0, 128]),
-    ("pink", [255, 192, 203]),
-    ("orange", [255, 165, 0]),
-    ("grey", [128, 128, 128]),
-    ("gray", [128, 128, 128]),
-    ("brown", [165, 42, 42]),
-    ("lime", [0, 255, 0]),
-    ("aqua", [0, 255, 255]),
-    ("cyan", [0, 255, 255]),
-    ("fuchsia", [255, 0, 255]),
-    ("magenta", [255, 0, 255]),
-    ("maroon", [128, 0, 0]),
-    ("navy", [0, 0, 128]),
-    ("olive", [128, 128, 0]),
-    ("silver", [192, 192, 192]),
-    ("teal", [0, 128, 128]),
+/// OS5 (R5-1) : les 148 noms de couleur de SVG et CSS.
+const NAMED: [(&str, u32); 148] = [
+    ("aliceblue", 0xf0f8ff),
+    ("antiquewhite", 0xfaebd7),
+    ("aqua", 0x00ffff),
+    ("aquamarine", 0x7fffd4),
+    ("azure", 0xf0ffff),
+    ("beige", 0xf5f5dc),
+    ("bisque", 0xffe4c4),
+    ("black", 0x000000),
+    ("blanchedalmond", 0xffebcd),
+    ("blue", 0x0000ff),
+    ("blueviolet", 0x8a2be2),
+    ("brown", 0xa52a2a),
+    ("burlywood", 0xdeb887),
+    ("cadetblue", 0x5f9ea0),
+    ("chartreuse", 0x7fff00),
+    ("chocolate", 0xd2691e),
+    ("coral", 0xff7f50),
+    ("cornflowerblue", 0x6495ed),
+    ("cornsilk", 0xfff8dc),
+    ("crimson", 0xdc143c),
+    ("cyan", 0x00ffff),
+    ("darkblue", 0x00008b),
+    ("darkcyan", 0x008b8b),
+    ("darkgoldenrod", 0xb8860b),
+    ("darkgray", 0xa9a9a9),
+    ("darkgreen", 0x006400),
+    ("darkgrey", 0xa9a9a9),
+    ("darkkhaki", 0xbdb76b),
+    ("darkmagenta", 0x8b008b),
+    ("darkolivegreen", 0x556b2f),
+    ("darkorange", 0xff8c00),
+    ("darkorchid", 0x9932cc),
+    ("darkred", 0x8b0000),
+    ("darksalmon", 0xe9967a),
+    ("darkseagreen", 0x8fbc8f),
+    ("darkslateblue", 0x483d8b),
+    ("darkslategray", 0x2f4f4f),
+    ("darkslategrey", 0x2f4f4f),
+    ("darkturquoise", 0x00ced1),
+    ("darkviolet", 0x9400d3),
+    ("deeppink", 0xff1493),
+    ("deepskyblue", 0x00bfff),
+    ("dimgray", 0x696969),
+    ("dimgrey", 0x696969),
+    ("dodgerblue", 0x1e90ff),
+    ("firebrick", 0xb22222),
+    ("floralwhite", 0xfffaf0),
+    ("forestgreen", 0x228b22),
+    ("fuchsia", 0xff00ff),
+    ("gainsboro", 0xdcdcdc),
+    ("ghostwhite", 0xf8f8ff),
+    ("gold", 0xffd700),
+    ("goldenrod", 0xdaa520),
+    ("gray", 0x808080),
+    ("green", 0x008000),
+    ("greenyellow", 0xadff2f),
+    ("grey", 0x808080),
+    ("honeydew", 0xf0fff0),
+    ("hotpink", 0xff69b4),
+    ("indianred", 0xcd5c5c),
+    ("indigo", 0x4b0082),
+    ("ivory", 0xfffff0),
+    ("khaki", 0xf0e68c),
+    ("lavender", 0xe6e6fa),
+    ("lavenderblush", 0xfff0f5),
+    ("lawngreen", 0x7cfc00),
+    ("lemonchiffon", 0xfffacd),
+    ("lightblue", 0xadd8e6),
+    ("lightcoral", 0xf08080),
+    ("lightcyan", 0xe0ffff),
+    ("lightgoldenrodyellow", 0xfafad2),
+    ("lightgray", 0xd3d3d3),
+    ("lightgreen", 0x90ee90),
+    ("lightgrey", 0xd3d3d3),
+    ("lightpink", 0xffb6c1),
+    ("lightsalmon", 0xffa07a),
+    ("lightseagreen", 0x20b2aa),
+    ("lightskyblue", 0x87cefa),
+    ("lightslategray", 0x778899),
+    ("lightslategrey", 0x778899),
+    ("lightsteelblue", 0xb0c4de),
+    ("lightyellow", 0xffffe0),
+    ("lime", 0x00ff00),
+    ("limegreen", 0x32cd32),
+    ("linen", 0xfaf0e6),
+    ("magenta", 0xff00ff),
+    ("maroon", 0x800000),
+    ("mediumaquamarine", 0x66cdaa),
+    ("mediumblue", 0x0000cd),
+    ("mediumorchid", 0xba55d3),
+    ("mediumpurple", 0x9370db),
+    ("mediumseagreen", 0x3cb371),
+    ("mediumslateblue", 0x7b68ee),
+    ("mediumspringgreen", 0x00fa9a),
+    ("mediumturquoise", 0x48d1cc),
+    ("mediumvioletred", 0xc71585),
+    ("midnightblue", 0x191970),
+    ("mintcream", 0xf5fffa),
+    ("mistyrose", 0xffe4e1),
+    ("moccasin", 0xffe4b5),
+    ("navajowhite", 0xffdead),
+    ("navy", 0x000080),
+    ("oldlace", 0xfdf5e6),
+    ("olive", 0x808000),
+    ("olivedrab", 0x6b8e23),
+    ("orange", 0xffa500),
+    ("orangered", 0xff4500),
+    ("orchid", 0xda70d6),
+    ("palegoldenrod", 0xeee8aa),
+    ("palegreen", 0x98fb98),
+    ("paleturquoise", 0xafeeee),
+    ("palevioletred", 0xdb7093),
+    ("papayawhip", 0xffefd5),
+    ("peachpuff", 0xffdab9),
+    ("peru", 0xcd853f),
+    ("pink", 0xffc0cb),
+    ("plum", 0xdda0dd),
+    ("powderblue", 0xb0e0e6),
+    ("purple", 0x800080),
+    ("rebeccapurple", 0x663399),
+    ("red", 0xff0000),
+    ("rosybrown", 0xbc8f8f),
+    ("royalblue", 0x4169e1),
+    ("saddlebrown", 0x8b4513),
+    ("salmon", 0xfa8072),
+    ("sandybrown", 0xf4a460),
+    ("seagreen", 0x2e8b57),
+    ("seashell", 0xfff5ee),
+    ("sienna", 0xa0522d),
+    ("silver", 0xc0c0c0),
+    ("skyblue", 0x87ceeb),
+    ("slateblue", 0x6a5acd),
+    ("slategray", 0x708090),
+    ("slategrey", 0x708090),
+    ("snow", 0xfffafa),
+    ("springgreen", 0x00ff7f),
+    ("steelblue", 0x4682b4),
+    ("tan", 0xd2b48c),
+    ("teal", 0x008080),
+    ("thistle", 0xd8bfd8),
+    ("tomato", 0xff6347),
+    ("turquoise", 0x40e0d0),
+    ("violet", 0xee82ee),
+    ("wheat", 0xf5deb3),
+    ("white", 0xffffff),
+    ("whitesmoke", 0xf5f5f5),
+    ("yellow", 0xffff00),
+    ("yellowgreen", 0x9acd32),
 ];
 
-/// Couleur SVG : `#rgb`, `#rrggbb`, `#rrggbbaa`, `rgb(r,g,b)` (entiers ou pourcentages), nom de base.
+/// Couleur SVG : `#rgb`, `#rrggbb`, `#rrggbbaa`, `rgb(r,g,b)`, `rgba(r,g,b,a)` (entiers ou pourcentages), nom.
 fn color_of(s: &str) -> Option<Rgb> {
     let s = s.trim();
     if let Some(h) = s.strip_prefix('#') {
@@ -762,9 +913,14 @@ fn color_of(s: &str) -> Option<Rgb> {
             _ => None,
         };
     }
-    if let Some(inner) = s.strip_prefix("rgb(").and_then(|r| r.strip_suffix(')')) {
+    if s.eq_ignore_ascii_case("currentcolor") {
+        return Some(BLACK); // valeur de départ de `color`, que ces formats n'écrivent pas
+    }
+    let list = |head: &str| s.strip_prefix(head).and_then(|r| r.strip_suffix(')'));
+    let (rgb, rgba) = (list("rgb("), list("rgba("));
+    if let Some(inner) = rgb.or(rgba) {
         let parts: Vec<&str> = inner.split(',').map(str::trim).collect();
-        if parts.len() != 3 {
+        if parts.len() != if rgba.is_some() { 4 } else { 3 } {
             return None;
         }
         let comp = |p: &str| -> Option<u8> {
@@ -779,41 +935,120 @@ fn color_of(s: &str) -> Option<Rgb> {
     NAMED
         .iter()
         .find(|(n, _)| n.eq_ignore_ascii_case(s))
-        .map(|(_, c)| *c)
+        .map(|&(_, c)| [(c >> 16) as u8, (c >> 8) as u8, c as u8])
 }
 
-/// Remplissage SVG : absent = noir ; `none`, `transparent` ou opacité 0 : aucun.
+/// OS5 (R5-3) : opacité écrite, nombre ou pourcentage, bornée à [0, 1] ; absente ou illisible : 1.
+fn alpha(v: Option<&str>) -> f32 {
+    let read = |v: &str| match v.trim().strip_suffix('%') {
+        Some(p) => p.trim().parse::<f32>().ok().map(|p| p / 100.0),
+        None => v.trim().parse::<f32>().ok(),
+    };
+    v.and_then(read)
+        .filter(|a| a.is_finite())
+        .map_or(1.0, |a| a.clamp(0.0, 1.0))
+}
+
+/// Opacité d'une peinture : `fill-opacity` ou `stroke-opacity`, et le quatrième nombre de `rgba(…)`.
+fn paint_alpha(color: Option<&str>, opacity: Option<&str>) -> f32 {
+    let own = color
+        .and_then(|c| c.trim().strip_prefix("rgba("))
+        .and_then(|c| c.strip_suffix(')'))
+        .and_then(|c| c.split(',').nth(3));
+    alpha(own) * alpha(opacity)
+}
+
+/// Couleur `c` d'opacité `a` posée sur le blanc de la page (un fond de page est opaque).
+fn over_white(c: Rgb, a: f32) -> Rgb {
+    c.map(|v| (f32::from(v) * a + 255.0 * (1.0 - a)).round() as u8)
+}
+
+/// Remplissage SVG : absent = noir ; `none`, `transparent` ou opacité 0 : aucun ; non compris (OS5, R5-1) : aucun, jamais
+/// noir, et l'appelant le dit (`unread_fill`).
 fn fill_of(s: &Style) -> Option<Rgb> {
-    if s.fill_opacity
-        .as_deref()
-        .and_then(|o| o.parse::<f32>().ok())
-        == Some(0.0)
-    {
+    if fill_alpha(s) == 0.0 {
         return None;
     }
     match s.fill.as_deref() {
         None => Some(BLACK),
-        Some("none") | Some("transparent") => None,
-        Some(v) => Some(color_of(v).unwrap_or(BLACK)),
+        Some(v) => color_of(v),
     }
+}
+
+fn fill_alpha(s: &Style) -> f32 {
+    paint_alpha(s.fill.as_deref(), s.fill_opacity.as_deref())
+}
+
+/// Opacité du remplissage d'un `rect` qui devient le fond de la page.
+fn page_alpha(s: &Style) -> f32 {
+    fill_alpha(s) * s.opacity.unwrap_or(1.0)
+}
+
+fn stroke_alpha(s: &Style) -> f32 {
+    paint_alpha(s.stroke.as_deref(), s.stroke_opacity.as_deref())
+}
+
+/// Remplissage demandé que `color_of` ne comprend pas (`url(…)`, `hsl(…)`, nom inconnu).
+fn unread_fill(s: &Style) -> bool {
+    let asked = |v: &str| v != "none" && v != "transparent" && color_of(v).is_none();
+    fill_alpha(s) > 0.0 && s.fill.as_deref().is_some_and(asked)
+}
+
+/// Contour peint : couleur comprise, ni opacité ni épaisseur nulle.
+fn painted_stroke(s: &Style) -> Option<Rgb> {
+    let width = s.stroke_width.as_deref().and_then(length).unwrap_or(1.0);
+    s.stroke
+        .as_deref()
+        .and_then(color_of)
+        .filter(|_| stroke_alpha(s) > 0.0 && width > 0.0)
 }
 
 /// D9 : contour absent, `none`, d'épaisseur 0 ou d'opacité 0 → couleur du remplissage, épaisseur 1.
 fn outline(s: &Style, fill: Option<Rgb>) -> (Rgb, f32) {
-    let width = s.stroke_width.as_deref().and_then(length).unwrap_or(1.0);
-    let hidden = s
-        .stroke_opacity
-        .as_deref()
-        .and_then(|o| o.parse::<f32>().ok())
-        == Some(0.0);
-    match s
-        .stroke
-        .as_deref()
-        .filter(|v| *v != "none" && *v != "transparent")
-        .and_then(color_of)
-    {
-        Some(c) if !hidden && width > 0.0 => (c, width),
-        _ => (fill.unwrap_or(BLACK), 1.0),
+    match painted_stroke(s) {
+        Some(c) => (c, s.stroke_width.as_deref().and_then(length).unwrap_or(1.0)),
+        None => (fill.unwrap_or(BLACK), 1.0),
+    }
+}
+
+/// OS5 (R5-1) : ni remplissage ni contour, dits tous les deux : la forme ne se voit pas, elle n'est pas un contour noir.
+fn invisible(s: &Style) -> bool {
+    let off = |v: &Option<String>| matches!(v.as_deref(), Some("none" | "transparent"));
+    (off(&s.fill) || fill_alpha(s) == 0.0) && (off(&s.stroke) || stroke_alpha(s) == 0.0)
+}
+
+/// OS5 (R5-3) : opacité d'un objet lu, en pourcentage. RoomBoard n'en a qu'une par objet : celle du remplissage s'il y en
+/// a un, sinon celle du contour ; `true` : le contour en avait une autre, visible (couleur différente).
+fn opacity_of(s: &Style, it: &Item) -> (u8, bool) {
+    let fill = match it {
+        Item::Shape { fill, .. } | Item::Polygon { fill, .. } => *fill,
+        Item::Image { .. } => return (percent(s.opacity.unwrap_or(1.0)), false),
+        _ => None,
+    };
+    let (inner, edge) = (fill_alpha(s), stroke_alpha(s));
+    let whole = s.opacity.unwrap_or(1.0);
+    match (fill, painted_stroke(s)) {
+        (None, Some(_)) => (percent(whole * edge), false),
+        (Some(f), Some(c)) => (
+            percent(whole * inner),
+            c != f && percent(inner) != percent(edge),
+        ),
+        (_, None) if inner > 0.0 => (percent(whole * inner), false),
+        (_, None) => (percent(whole), false), // contour de D9, seul
+    }
+}
+
+/// 1 à 100 : une opacité lue nulle ne passe pas ici (rien n'est peint).
+fn percent(a: f32) -> u8 {
+    (a * 100.0).round().clamp(1.0, 100.0) as u8
+}
+
+/// `it` d'opacité `o` ; un groupe (sous-chemins d'un `path`) la donne à chacun de ses objets.
+fn faded(it: Item, o: u8) -> Item {
+    match it {
+        _ if o >= 100 => it,
+        Item::Group(items) => Item::Group(items.into_iter().map(|i| faded(i, o)).collect()),
+        it => Item::Faded(o, Box::new(it)),
     }
 }
 
@@ -1272,12 +1507,15 @@ fn pressure_stroke(n: &Node, c: &Ctx) -> Option<Item> {
     if max <= 0.0 || !max.is_finite() {
         return None;
     }
-    Some(Item::Stroke {
+    // OS5 (R5-3) : surligneur : OpenBoard écrit `fill-opacity` sur chaque polygone.
+    let style = c.style.inherit(polys[0]);
+    let stroke = Item::Stroke {
         m: c.m,
         color,
         width: max,
         points: pts.iter().map(|&(x, y, w)| [x, y, w / max]).collect(),
-    })
+    };
+    Some(faded(stroke, percent(page_alpha(&style))))
 }
 
 /// Éléments connus qui ne dessinent rien : `Some(Some(sorte))` à dire, `Some(None)` muets ; `None` : type inconnu.
@@ -1553,7 +1791,7 @@ impl<'a> State<'a> {
         if self.dialect == Dialect::Notebook {
             justify(&mut style, n);
         }
-        let ctx = Ctx {
+        let mut ctx = Ctx {
             m: compose(&c.m, &local),
             style,
             no: c.no,
@@ -1564,7 +1802,22 @@ impl<'a> State<'a> {
         if let Some(i) = &id {
             self.flags(i, c.no);
         }
+        let filled = matches!(
+            n.name.as_str(),
+            "rect" | "circle" | "ellipse" | "polygon" | "path"
+        );
+        // OI79, OS5 (R5-1) : hachure : la forme pleine de sa couleur moyenne, avec un avis seulement si elle a rempli une
+        // forme ou le fond (ni `fill-opacity` nul, ni forme illisible, ni fond déjà posé).
+        let hatch = pattern_ref(&ctx.style)
+            .filter(|_| filled && self.dialect == Dialect::Notebook)
+            .and_then(|id| self.patterns.get(id))
+            .and_then(|p| hatch_color(p));
+        if let Some([r, g, b]) = hatch {
+            ctx.style.fill = Some(format!("#{r:02x}{g:02x}{b:02x}"));
+        }
+        let had_bg = bg.is_some();
         let got: Got = match n.name.as_str() {
+            _ if filled && invisible(&ctx.style) => Ok(None),
             "g" => return self.group(n, &ctx, id, out, bg),
             "a" => {
                 let href = n.attr("href").unwrap_or("");
@@ -1584,23 +1837,7 @@ impl<'a> State<'a> {
                     && pattern_ref(&ctx.style).is_some()
                     && self.gradient_ref(&ctx).is_none() =>
             {
-                // OI79 : hachure : un `rect` plein de sa couleur moyenne, avec un avis seulement si elle a rempli une
-                // forme ou le fond (ni `fill-opacity` nul, ni `rect` illisible, ni fond déjà posé).
-                let hatch = pattern_ref(&ctx.style)
-                    .and_then(|id| self.patterns.get(id))
-                    .and_then(|p| hatch_color(p));
-                let Some([r, g, b]) = hatch else {
-                    return self.pattern(&ctx, out, bg);
-                };
-                let mut ctx = ctx;
-                ctx.style.fill = Some(format!("#{r:02x}{g:02x}{b:02x}"));
-                let (first_child, had_bg) = (out.is_empty(), bg.is_some());
-                let got = self.rect(n, &ctx, id.as_deref(), first_child, bg);
-                let painted = matches!(got, Ok(Some(_))) || (!had_bg && bg.is_some());
-                if painted && fill_of(&ctx.style).is_some() {
-                    self.notes.add(ctx.no, Sort::Hatch);
-                }
-                got
+                return self.pattern(&ctx, out, bg);
             }
             "rect" => {
                 let first_child = out.is_empty();
@@ -1626,9 +1863,25 @@ impl<'a> State<'a> {
                 Ok(None)
             }
         };
+        if filled && (matches!(got, Ok(Some(_))) || (!had_bg && bg.is_some())) {
+            if hatch.is_some() && fill_of(&ctx.style).is_some() {
+                self.notes.add(c.no, Sort::Hatch);
+            } else if unread_fill(&ctx.style) && self.gradient_ref(&ctx).is_none() {
+                self.notes.add(c.no, Sort::Fill);
+            }
+        }
         match got {
             Ok(Some(item)) if !finite(&item) => self.notes.add(c.no, Sort::Unreadable),
             Ok(Some(item)) => {
+                let item = if filled || matches!(n.name.as_str(), "line" | "polyline" | "image") {
+                    let (o, other) = opacity_of(&ctx.style, &item);
+                    if other {
+                        self.notes.add(c.no, Sort::Opacity);
+                    }
+                    faded(item, o)
+                } else {
+                    item
+                };
                 if self.dialect == Dialect::Iwb
                     && !matches!(n.name.as_str(), "rect" | "image")
                     && id
@@ -1758,7 +2011,10 @@ impl<'a> State<'a> {
         let full = full_page(n);
         if self.dialect == Dialect::Notebook && full && shader.is_none() {
             if bg.is_none() {
-                *bg = fill_of(&c.style);
+                *bg = fill_of(&c.style).map(|f| over_white(f, page_alpha(&c.style)));
+                if bg.is_none() && unread_fill(&c.style) {
+                    self.notes.add(c.no, Sort::Fill);
+                }
             }
             return Ok(None);
         }
@@ -1797,7 +2053,7 @@ impl<'a> State<'a> {
             };
         if wants_bg {
             if let Some(color) = fill.filter(|_| self.covers(&c.m, x, y, w, h)) {
-                *bg = Some(color);
+                *bg = Some(over_white(color, page_alpha(&c.style)));
                 return Ok(None);
             }
             if self.dialect == Dialect::Iwb {
@@ -1836,7 +2092,7 @@ impl<'a> State<'a> {
     /// OI79 : dégradé cité qui remplit vraiment (`fill-opacity` nul : rien à remplir, dégradé ou non). Pas dans
     /// `gradient_ref` : l'aiguillage du `rect` s'en sert pour séparer dégradé et motif.
     fn painted_gradient(&self, c: &Ctx) -> Option<&'a Node> {
-        self.gradient_ref(c).filter(|_| fill_of(&c.style).is_some())
+        self.gradient_ref(c).filter(|_| fill_alpha(&c.style) > 0.0)
     }
 
     /// OI74 : remplissage d'une forme SMART de boîte `bbox` (calculée seulement s'il y a un dégradé) : dégradé cité et
@@ -3879,6 +4135,126 @@ mod tests {
                     stops: vec![(0.0, [125, 158, 192]), (1.0, [192, 192, 192])],
                 }),
             }]
+        );
+    }
+
+    /// OS5 (R5-1) : un remplissage que le lecteur ne comprend pas n'est jamais noir : vide, avec un avis ; une hachure
+    /// SMART prend sa couleur moyenne sur toute forme ; les noms de couleur SVG et `rgba(…)` sont lus.
+    #[test]
+    fn unreadable_fill_is_never_black() {
+        let hatch = r##"<defs><pattern id="P" st_hbfgcolor="#000000" st_hbbkcolor="#ffffff" st_hbstyle="12"/></defs>"##;
+        for body in [
+            r##"<ellipse cx="60" cy="45" rx="50" ry="25" fill="url(#P)" stroke="#ff0000"/>"##,
+            r##"<polygon points="0,0 50,0 25,40" fill="url(#P)" stroke="#ff0000"/>"##,
+            r##"<path d="M 0 0 L 50 0 L 25 40 Z" fill="url(#P)" stroke="#ff0000"/>"##,
+        ] {
+            let (pages, warnings) = nb(&format!("{hatch}{body}"));
+            assert!(
+                matches!(&pages[0].items[..], [Item::Shape { fill, .. } | Item::Polygon { fill, .. }] if *fill == Some([128, 128, 128])),
+                "{body} : {:?}",
+                pages[0].items
+            );
+            assert_eq!(
+                warnings,
+                ["page 1 : 1 hachure rendue par sa couleur moyenne"]
+            );
+        }
+        let one = |attrs: &str| {
+            let body = format!(r##"<svg:rect width="10" height="10" {attrs}/>"##);
+            let (mut pages, warnings) = read(&iwb(&body, ""), Dialect::Iwb, 1);
+            (pages.remove(0).items, warnings)
+        };
+        for attrs in [
+            r#"fill="hsl(10,20%,30%)""#,
+            r##"fill="url(#g)""##,
+            r#"fill="bogus""#,
+        ] {
+            let (got, warnings) = one(attrs);
+            assert!(
+                matches!(&got[..], [Item::Shape { fill: None, .. }]),
+                "{attrs} : {got:?}"
+            );
+            assert_eq!(
+                warnings,
+                ["page 1 : 1 remplissage non lu (laissé vide)"],
+                "{attrs}"
+            );
+        }
+        for (attrs, want) in [
+            (r#"fill="lightblue""#, [173, 216, 230]),
+            (r#"fill="DarkRed""#, [139, 0, 0]),
+            (r#"fill="rgba(1,2,3,1)""#, [1, 2, 3]),
+            (r#"fill="currentColor""#, [0, 0, 0]),
+        ] {
+            let (got, warnings) = one(attrs);
+            assert!(
+                matches!(&got[..], [Item::Shape { fill: Some(c), .. }] if *c == want),
+                "{attrs} : {got:?}"
+            );
+            assert!(warnings.is_empty(), "{attrs} : {warnings:?}");
+        }
+        for attrs in [
+            r#"fill="none" stroke="none""#,
+            r#"fill="red" fill-opacity="0" stroke="none""#,
+        ] {
+            assert!(one(attrs).0.is_empty(), "forme invisible : {attrs}");
+        }
+    }
+
+    /// OS5 (R5-3) : l'opacité écrite par le fichier est lue (surligneur d'OpenBoard : `polygon` à `fill-opacity`, trait à
+    /// `stroke-opacity`, groupe de polygones) ; une seule opacité par objet : celle du fond, avec un avis si le contour en
+    /// montrait une autre.
+    #[test]
+    fn opacity_is_read() {
+        let fade = |body: &str| {
+            let (pages, warnings) = read(&iwb(body, ""), Dialect::Iwb, 1);
+            let got = match &pages[0].items[..] {
+                [Item::Faded(o, _)] => *o,
+                [_] => 100,
+                other => panic!("{body} : {other:?}"),
+            };
+            (got, warnings.len())
+        };
+        for (attrs, want) in [
+            (r#"fill="red" fill-opacity="0.5""#, (50, 0)),
+            (r#"fill="red" fill-opacity="50%""#, (50, 0)),
+            (r#"fill="rgba(255,0,0,0.25)""#, (25, 0)),
+            (r#"fill="red" opacity="0.5" fill-opacity="0.5""#, (25, 0)),
+            (r#"fill="none" stroke="red" stroke-opacity="0.3""#, (30, 0)),
+            // OpenBoard : contour de la couleur du fond, d'opacité retouchée contre l'anticrénelage.
+            (
+                r##"fill="#ffff00" fill-opacity="0.50" stroke="#ffff00" stroke-width="1" stroke-opacity="0.08""##,
+                (50, 0),
+            ),
+            (r#"fill="red" fill-opacity="0.5" stroke="blue""#, (50, 1)),
+            (r#"fill="red" stroke="blue" stroke-opacity="0.5""#, (100, 1)),
+            (r#"fill="red" opacity="0""#, (100, 0)),
+            (r#"fill="red" fill-opacity="0""#, (100, 0)), // contour seul (D9)
+            (r#"fill="red" fill-opacity="1""#, (100, 0)),
+        ] {
+            let body = format!(r#"<svg:polygon points="0,0 50,0 25,40" {attrs}/>"#);
+            assert_eq!(fade(&body), want, "{attrs}");
+        }
+        assert_eq!(
+            fade(r#"<svg:polyline points="0,0 50,0" stroke="red" stroke-opacity="0.5"/>"#),
+            (50, 0)
+        );
+        assert_eq!(
+            fade(r#"<svg:line x2="50" stroke="red" stroke-opacity="0.5"/>"#),
+            (50, 0)
+        );
+        let quad =
+            r##"<svg:polygon points="0,0 10,0 10,4 0,4" fill="#ffff00" fill-opacity="0.5"/>"##;
+        let xml = iwb(&format!(r#"<svg:g opacity="0.5">{quad}{quad}</svg:g>"#), "");
+        let list = read_svg(xml.as_bytes(), Dialect::Iwb, 1).expect("lecture");
+        assert!(
+            matches!(&items(&xml)[..], [Item::Group(g)] if g.iter().all(|i| matches!(i, Item::Faded(25, _)))),
+            "opacité du groupe multipliée"
+        );
+        assert_eq!(
+            parse(&list).map(|p| encode(&p).ops),
+            Ok(list.ops),
+            "code 19 relu et réécrit"
         );
     }
 

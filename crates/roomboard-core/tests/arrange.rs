@@ -786,3 +786,33 @@ fn rotate_bound_arrow_follows() {
     );
     assert_eq!(json(&d, &b), b_before, "et le rectangle");
 }
+
+/// OS5 (R3-4) : aligner, répartir, retourner et tourner d'un quart de tour emmènent aussi les flèches liées, dans la même
+/// étape ; une flèche dont aucune cible ne bouge reste telle quelle.
+#[test]
+fn arrange_bound_arrow_follows() {
+    for how in [
+        ArrangeHow::AlignTop,
+        ArrangeHow::RotateCw,
+        ArrangeHow::FlipH,
+    ] {
+        let mut d = blank();
+        let a = add_rect(&mut d, 0.0, 0.0, 100.0, 60.0);
+        let b = add_rect(&mut d, 400.0, 300.0, 520.0, 340.0);
+        let arrow = add_bound_arrow(&mut d, &a, &b);
+        let before = line_world(&d, &arrow);
+        let ch = arrange(&mut d, &[&a, &b], how).expect("disposition");
+        assert!(ch.ids.contains(&arrow), "{how:?} : {:?}", ch.ids);
+        let end = *line_world(&d, &arrow).last().expect("bout");
+        let bb = sbox(&d, &b);
+        assert!(
+            end.0 > bb.x0 - 20.0
+                && end.0 < bb.x1 + 20.0
+                && end.1 > bb.y0 - 20.0
+                && end.1 < bb.y1 + 20.0,
+            "{how:?} : bout {end:?} loin de {bb:?}"
+        );
+        assert!(d.undo());
+        assert_eq!(line_world(&d, &arrow), before, "{how:?} : une seule étape");
+    }
+}

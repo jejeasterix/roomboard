@@ -15,7 +15,7 @@ import { layoutRich, measureOrFallback, richBoxHeight } from "../engine/text-lay
 import { insetBottom, TABLE_LINE_WIDTH, TABLE_PADDING } from "../engine/table-geom";
 import { colorAt, encodeGradient, gradientFrame, toUnit } from "../core/gradient";
 import { applyMatrix, composeMatrix, det, flattenPath, isSegment, lineGeomOf, linePath, MAX_INNER_POINTS, scaledWidth } from "../core/shapes";
-import { encodeBoardList, type BoardListData, type BoardListPage, type BoardObject } from "../platform/board-list";
+import { encodeBoardList, type BoardListData, type BoardListPage, type BoardObject, type FadedObject } from "../platform/board-list";
 import { normalBoardPath, type BoardDialect, type BoardPart, type BoardReadOptions, type BoardSourceFormat } from "../platform/board-reader";
 import type { ImageKind } from "../platform/image-decode";
 import { IMAGE_MIME, sniffImage, type ImageDecoder } from "../platform/image-import";
@@ -437,7 +437,14 @@ async function placeTable(ctx: Ctx, o: BoardTable): Promise<string[]> {
 }
 
 /** Ids écrits pour `o` (tous les objets d'un groupe) ; un groupe de deux unités au moins devient `Group` (D13). */
-async function place(ctx: Ctx, o: BoardObject): Promise<string[]> {
+async function place(ctx: Ctx, o: FadedObject): Promise<string[]> {
+  const ids = await placeOpaque(ctx, o);
+  // OS5 (R5-3) : surligneur, forme transparente.
+  if (o.opacity !== undefined && ids.length > 0) run(ctx, { type: "SetStyle", ids, patch: { opacity: o.opacity } });
+  return ids;
+}
+
+async function placeOpaque(ctx: Ctx, o: BoardObject): Promise<string[]> {
   switch (o.kind) {
     case "table":
       return placeTable(ctx, o);

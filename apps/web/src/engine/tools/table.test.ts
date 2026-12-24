@@ -159,6 +159,13 @@ describe("outil Tableau (C10a)", () => {
     expect(s.changes()).toBeGreaterThan(0);
   });
 
+  it("OS5 (E2-3) : page « Infini » : le tableau naît au point cliqué, à droite comme à gauche du cadre", () => {
+    for (const x of [3000, -2000]) {
+      const s = setup();
+      s.doc.apply({ type: "SetPageMode", page: s.page, mode: "infinite" });
+      expect(s.doc.element(s.create(x, 100, 3, 3))?.transform[4]).toBe(x);
+    }
+  });
   it("tableau qui dépasserait la largeur de page : décalé à gauche, x ≥ 0 (T4, GC12)", () => {
     const s = setup();
     s.create(1800, 50, 4, 2);

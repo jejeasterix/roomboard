@@ -54,6 +54,8 @@ pub const OP_SPOTLIGHT: f32 = 17.0;
 /// y1, r1, n (2 à 32), (offset, r, g, b)×n` (`BOARD_GRADIENT_OP` de `board-list.ts`). Écrit par le lecteur SMART
 /// seulement (OI63, OI74) ; `parse` le lit après une forme ou un polygone (`OP_POLYGON`), l'export (`write.rs`) l'ignore.
 pub const OP_GRADIENT: f32 = 18.0;
+/// OS5 (R5-3) : opacité, en pourcentage de 1 à 99, écrite devant une forme, un trait, un polygone ou une image.
+pub const OP_OPACITY: f32 = 19.0;
 /// OH13 : ombre par défaut du projecteur, en millièmes (`DEFAULT_SHADE` de `cover.rs` × 1000, recopiée : ce module ne
 /// parle que le flux plat).
 pub const DEFAULT_SHADE_MILLI: u32 = 750;
@@ -280,6 +282,8 @@ pub enum Item {
         href: String,
     },
     Group(Vec<Item>),
+    /// OS5 (R5-3) : objet d'opacité 1 à 99 %, lu seulement (jamais écrit à l'export).
+    Faded(u8, Box<Item>),
 }
 
 /// Type d'un niveau de grille : code = rang dans `GRID_KINDS` du cœur (`squares`, `lines`, `dots`).
@@ -592,6 +596,10 @@ impl Encoder {
                     self.item(i);
                 }
                 self.ops.push(OP_GROUP_END);
+            }
+            Item::Faded(o, it) => {
+                self.ops.extend_from_slice(&[OP_OPACITY, f32::from(*o)]);
+                self.item(it);
             }
         }
     }
@@ -1014,7 +1022,7 @@ pub fn parse(list: &BoardList) -> Result<Vec<Page>, BoardError> {
     let mut stack: Vec<Vec<Item>> = Vec::new();
     while !c.done() {
         let at = c.i;
-        match c.int(17)? {
+        match c.int(19)? {
             1 => {
                 if !stack.is_empty() {
                     return Err(bad(format!("groupe ouvert à la page suivante ({at})")));
@@ -1131,6 +1139,18 @@ pub fn parse(list: &BoardList) -> Result<Vec<Page>, BoardError> {
                 if page.spotlight.replace(spot).is_some() {
                     return Err(bad(format!("deux projecteurs sur une page ({at})")));
                 }
+            }
+            19 => {
+                let o = c.int(99)? as u8;
+                let it = match c.int(17)? {
+                    _ if o == 0 => return Err(bad(format!("opacité nulle à {at}"))),
+                    3 => shape(&mut c)?,
+                    4 => stroke(&mut c)?,
+                    6 => image(&mut c)?,
+                    11 => polygon(&mut c)?,
+                    code => return Err(bad(format!("opacité devant le code {code} à {at}"))),
+                };
+                push(&mut pages, &mut stack, Item::Faded(o, Box::new(it)))?;
             }
             // OP_ALIGN (12) et OP_SPACING (14) ne sont que des suffixes de texte, jamais en tête.
             code => return Err(bad(format!("code inconnu {code} à {at}"))),

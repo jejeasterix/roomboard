@@ -179,19 +179,20 @@ impl Parser<'_> {
     }
     fn expr(&mut self) -> Result<f64, ExprError> {
         let mut v = self.term()?;
+        // OS5 (R2-1) : plus grand terme de la somme ; un résultat de l'ordre de son arrondi (« 0,1 + 0,2 − 0,3 ») vaut 0.
+        let mut top = v.abs();
         loop {
-            match self.peek() {
-                Some(Tok::Plus) => {
-                    self.at += 1;
-                    let t = self.term()?;
-                    v = self.fin(v + t)?;
-                }
-                Some(Tok::Minus) => {
-                    self.at += 1;
-                    let t = self.term()?;
-                    v = self.fin(v - t)?;
-                }
+            let minus = match self.peek() {
+                Some(Tok::Plus) => false,
+                Some(Tok::Minus) => true,
                 _ => return Ok(v),
+            };
+            self.at += 1;
+            let t = self.term()?;
+            top = top.max(t.abs());
+            v = self.fin(if minus { v - t } else { v + t })?;
+            if v.abs() < top * 8.0 * f64::EPSILON {
+                v = 0.0;
             }
         }
     }
@@ -357,6 +358,28 @@ mod tests {
 
     fn ok(s: &str) -> f64 {
         evaluate(s).unwrap_or_else(|e| panic!("{s:?} : {e:?}"))
+    }
+
+    /// OS5 (R2-1) : une somme qui devrait valoir 0 rend 0, pas le reste d'arrondi ; un petit terme écrit reste.
+    #[test]
+    fn cancellation_residue_is_zero() {
+        for s in [
+            "0,1 + 0,2 − 0,3",
+            "0,3 − 0,1 − 0,2",
+            "1 − 0,9 − 0,1",
+            "3 × 0,1 − 0,3",
+            "√2 × √2 − 2",
+            "100000,1 − 100000 − 0,1",
+        ] {
+            assert_eq!(evaluate(s), Ok(0.0), "{s}");
+        }
+        for (s, v) in [
+            ("1000000 + 0,00000001 − 1000000", 1e-8),
+            ("1 − 0,999999999999", 1e-12),
+        ] {
+            let got = evaluate(s).expect(s);
+            assert!((got - v).abs() < v * 0.02, "{s} : {got}");
+        }
     }
 
     #[test]

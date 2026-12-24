@@ -280,8 +280,8 @@ impl Document {
     /// étendus à tous leurs membres de la page (règle de `cmd_group`), en une transaction : une étape. Ids dédoublonnés ;
     /// premier id inconnu : `UnknownElement` ; aucun id : aucune étape ; pages mêlées : `MixedPages` ; composée
     /// invalide : `BadMatrix` avant toute écriture (règle de `cmd_transform`). `Change.ids` : les ids bougés, triés.
-    /// OG33 : `planner` rend aussi la matrice pleine ; donnée (`Rotate`), les flèches liées suivent dans la même
-    /// transaction et leurs ids s'ajoutent après, comme dans `cmd_transform` ; `None` (`Arrange`) : aucun suivi.
+    /// OG33, OS5 (R3-4) : les flèches liées suivent dans la même transaction et leurs ids s'ajoutent après, comme dans
+    /// `cmd_transform` ; `planner` rend la matrice pleine si tout bouge en bloc (`Rotate`), pour leurs points intérieurs.
     /// `&dyn Fn` : le corps n'est compilé qu'une fois (marge Wasm).
     fn arrange_with(
         &mut self,
@@ -366,7 +366,7 @@ impl Document {
         }
         let units: Vec<Unit> = units.into_iter().map(|(_, u)| u).collect();
         // 4. Plan, composées contrôlées avant toute écriture.
-        let (moves, follow) = planner(&units);
+        let (moves, full) = planner(&units);
         if moves.is_empty() {
             return Ok(self.unchanged());
         }
@@ -388,10 +388,7 @@ impl Document {
             for (p, c) in &writes {
                 p.element.insert(&mut txn, "transform", transform_to_any(c));
             }
-            match follow {
-                Some(m) => crate::linear::follow(self, &mut txn, &moved, Some(&m)),
-                None => Vec::new(),
-            }
+            crate::linear::follow(self, &mut txn, &moved, full.as_ref())
         };
         crate::order::sort_stable_by(&mut moved, String::cmp);
         moved.dedup();
