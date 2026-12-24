@@ -87,4 +87,11 @@ describe("OR90 (W2-7) : styles.xml hostile", () => {
       expect(performance.now() - t).toBeLessThan(1000);
     }
   }, 120_000);
+
+  it("nom de balise prolongé répété (`<w:styleA`) : `>` n'est pas cherché à chaque fois", () => {
+    const bytes = docx({ "word/document.xml": `<w:document ${W}/>`, "word/styles.xml": `${"<w:styleA".repeat(300_000)}>` });
+    const t = performance.now();
+    expect(docxFonts(bytes)).toEqual([]);
+    expect(performance.now() - t).toBeLessThan(3000);
+  }, 120_000);
 });

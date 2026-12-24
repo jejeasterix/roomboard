@@ -297,4 +297,23 @@ describe("OR90 (W2-10) : onglet fermé pendant la lecture", () => {
     expect(say).not.toHaveBeenCalled();
     expect(lire).not.toHaveBeenCalled();
   });
+
+  it("onglet fermé puis lecture en échec : aucun avis", async () => {
+    let open = true;
+    const { r, say } = setup({
+      vivant: () => open,
+      lire: async () => {
+        open = false;
+        throw new Error("x");
+      },
+    });
+    await r.reconnaitreImage("i1");
+    expect(say).not.toHaveBeenCalled();
+  });
+
+  it("onglet fermé, image introuvable : aucun avis", async () => {
+    const { r, say } = setup({ vivant: () => false, charger: async () => null });
+    await r.reconnaitreImage("i1");
+    expect(say).not.toHaveBeenCalled();
+  });
 });

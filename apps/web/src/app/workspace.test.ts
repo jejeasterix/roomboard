@@ -3489,8 +3489,29 @@ describe("OR90 (W1-6, W1-8, W1-10) : même fichier, onglet fermé pendant une at
     expect(await ws.openDocument(tauri("/d/a.roomboard"))).toBe(true);
     expect(ws.tabs.list()).toHaveLength(n);
     expect(ws.active()).toBe(a);
+    expect(shell.notify).toHaveBeenLastCalledWith("a.roomboard est déjà ouvert avec des modifications non enregistrées.");
     expect(await ws.openDocument(tauri("/d/b.roomboard"))).toBe(true);
     expect(ws.tabs.list()).toHaveLength(n + 1);
+  });
+
+  it("W1-6 : onglet non modifié : rechargé avec les octets relus du disque, même onglet", async () => {
+    const ws = await setupWorkspace();
+    await ws.openDocument(tauri("/d/a.roomboard"));
+    const id = ws.tabs.active()!.id;
+    const old = ws.active();
+    await ws.newBlank();
+    const n = ws.tabs.list().length;
+    const d = realCore.blank();
+    d.apply({ type: "AddPage", after: d.pageIds()[0]! });
+    const bytes = d.save("2026-11-20T00:00:00Z", "test");
+    d.free();
+    expect(await ws.openDocument({ ...tauri("/d/a.roomboard"), bytes })).toBe(true);
+    expect(ws.tabs.list()).toHaveLength(n);
+    expect(ws.tabs.active()!.id).toBe(id);
+    expect(ws.active()).not.toBe(old);
+    expect(ws.active().board.doc.pageIds()).toHaveLength(2);
+    expect(ws.active().files.isDirty()).toBe(false);
+    expect(shell.notify).not.toHaveBeenCalled();
   });
 
   it("W1-6 : navigateur, même poignée de fichier (isSameEntry) : un seul onglet", async () => {
@@ -3518,6 +3539,7 @@ describe("OR90 (W1-6, W1-8, W1-10) : même fichier, onglet fermé pendant une at
     expect(await ws.close(originId)).toBe(true);
     release();
     await expect(sent).resolves.toBeNull();
+    expect(shell.notify).toHaveBeenLastCalledWith("Envoi abandonné : l'onglet d'origine a été fermé.");
   });
 
   it("W1-8 : onglet fermé pendant la préparation d'un élément web : ni lecture ni écriture du document libéré", async () => {
