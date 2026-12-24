@@ -2,7 +2,12 @@
 resolver = "2"
 members = ["crates/roomboard-core", "crates/roomboard-wasm", "crates/roomboard-shell", "crates/roomboard-formats", "crates/roomboard-formats-wasm"]
 # src-tauri est exclu : son build monte à ~7,5 Go de RAM. Il a son propre Cargo.lock.
-exclude = ["apps/desktop/src-tauri"]
+# `vendor/yrs` (OS12) : copie d'une crate tierce, ni formatée ni contrôlée par clippy.
+exclude = ["apps/desktop/src-tauri", "vendor/yrs"]
+
+# OS12 : yrs 0.28.2 avec deux correctifs, décrits dans vendor/yrs/ROOMBOARD.md (différence, condition de retrait).
+[patch.crates-io]
+yrs = { path = "vendor/yrs" }
 
 [workspace.package]
 version = "0.1.0"

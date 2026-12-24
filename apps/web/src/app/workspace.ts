@@ -17,7 +17,6 @@ import {
   APP_VERSION,
   createFileController,
   DISCARD_MESSAGE,
-  STILL_WRITING_MESSAGE,
   messageOf,
   UNREAD_ASSETS_MESSAGE,
   type FileController,
@@ -26,6 +25,7 @@ import {
 import { PAGE_HEIGHT, PAGE_WIDTH, pageFrame, pageLayoutOf } from "../engine/page";
 import type { PdfEngine, PdfFile, TileBitmap } from "../engine/render/pdf-port";
 import { createClipboard, INTERNAL_ONLY_MESSAGE, NEWER_ITEMS_MESSAGE, TOO_BIG_ITEMS_MESSAGE, type Clipboard, type ItemsRefusal } from "../platform/clipboard";
+import { createWriteWait } from "../platform/write-wait";
 import { PDF_EXTENSION, RBITEM_EXTENSION, ROOMBOARD_EXTENSION, type DroppedFile, type FileHost, type HostKind, type Notify, type OpenedFile, type Point, type SaveTarget, type ShellPort } from "../platform/files";
 import { baseName } from "../platform/host-tauri";
 import { screenToWorld } from "../engine/camera";
@@ -752,9 +752,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
   };
 
   let exporting = false;
-  /** OS4 (H4) : une sortie attend la fin d'une écriture ; une autre demande s'il faut sortir quand même. */
-  let quitWaits = false;
-  let quitAsks = false;
+  const quitWait = createWriteWait(ask);
   let diverter: ((files: readonly DroppedFile[]) => Promise<void>) | null = null;
   const openFile = async (file: Parameters<Workspace["openDocument"]>[0], opts: TabOptions = {}): Promise<boolean> => {
     const name = baseName(file.name); // jamais un chemin affiché (`\\?\C:\…` compris)
@@ -1349,23 +1347,9 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
     async quitRequested(quit) {
       const a = gate();
       if (a !== null && a.state().active) await a.exit(); // P25 : sortie d'abord (document récupéré)
-      const pending = anyWriting();
-      if (pending !== null) {
-        // Seconde demande pendant l'attente (écriture sans fin sur un partage coupé) : sortir quand même, au choix.
-        if (quitWaits) {
-          if (quitAsks) return;
-          quitAsks = true;
-          const force = await ask(STILL_WRITING_MESSAGE);
-          quitAsks = false;
-          if (force) await quit();
-          return;
-        }
-        quitWaits = true;
-        await pending.finally(() => {
-          quitWaits = false;
-        });
-      }
-      if (anyUnsaved() && !(await ask(DISCARD_MESSAGE))) return;
+      const end = await quitWait.end(anyWriting());
+      if (end === "stay") return;
+      if (end === "written" && anyUnsaved() && !(await ask(DISCARD_MESSAGE))) return;
       await quit();
     },
     async editOriginal() {
@@ -1406,8 +1390,9 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
     const entry = tabs.list().find((t) => t.id === id);
     if (entry === undefined) return false;
     const tab = entry.session;
-    await tab.files.writing();
-    if (unsaved(tab) && !(await ask(DISCARD_MESSAGE))) return false;
+    const end = await createWriteWait(ask).end(tab.files.writing());
+    if (end === "stay") return false;
+    if (end === "written" && unsaved(tab) && !(await ask(DISCARD_MESSAGE))) return false;
     if (tabs.list().length === 1 && (await addTab(core.blank(deps.pageMode?.()), null)) === null) return false;
     if (tabs.remove(id) === null) return false;
     release(tab);
@@ -1440,7 +1425,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
     const a = gate();
     const quit = deps.quit;
     // OS4 (H4) : la sortie détournée attend une écriture : la fermeture suivante demande s'il faut sortir quand même.
-    if (diverting && quitWaits && quit !== undefined) void ws.quitRequested(quit);
+    if (diverting && quitWait.waiting() && quit !== undefined) void ws.quitRequested(quit);
     if (a === null || !a.state().active) return diverting;
     if (diverting) return true;
     diverting = true;

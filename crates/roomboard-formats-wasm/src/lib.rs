@@ -1,4 +1,4 @@
-//! Liaison wasm-bindgen du second module Wasm (R8, DAR1) : conteneur `.roomboard` (`container::read`, `container::write`,
+//! Liaison wasm-bindgen du second module Wasm (R8, DAR1) : conteneur `.roomboard` (`container::Reader`, `container::Writer`,
 //! chargé par la page au premier besoin, R10) et feuilles d'un classeur (`sheet::read_book`, C10b, OG92, lues
 //! dans un Worker jetable, DAB4) ; pages vectorielles en PDF (`pdf::write_pages`, C12, PF22, Worker jetable). Chaque
 //! fonction exposée délègue à une fonction `_inner` sans JsValue, seule testée en natif (hors wasm32, tout appel à JS
@@ -14,24 +14,20 @@ use roomboard_formats::pdf::{missing_pages, write_pages, DisplayList, ImageInput
 use roomboard_formats::pixels::{self, Transparent};
 use wasm_bindgen::prelude::*;
 
-/// Fichier lu : manifeste, `document.ybin`, assets triés par empreinte, avertissements en français (K11).
+/// Fichier lu : manifeste, `document.ybin`, puis les assets un par un (`next`, `bytes`) et les avertissements en français
+/// (K11). OS12 (H16) : un seul asset est décompressé à la fois, et le fichier n'est pas recopié.
 #[wasm_bindgen]
 pub struct ContainerReader {
-    manifest: Vec<u8>,
-    ybin: Vec<u8>,
-    assets: Vec<(String, Vec<u8>)>,
-    warnings: Vec<String>,
+    reader: container::Reader<Vec<u8>>,
+    bytes: Vec<u8>,
 }
 
 impl ContainerReader {
-    /// `container::read` ; le message d'erreur est le `Display` du cœur.
-    pub fn open_inner(file: &[u8]) -> Result<ContainerReader, String> {
-        let u = container::read(file).map_err(|e| e.to_string())?;
+    /// Le message d'erreur est le `Display` du cœur.
+    pub fn open_inner(file: Vec<u8>) -> Result<ContainerReader, String> {
         Ok(ContainerReader {
-            manifest: u.parts.manifest,
-            ybin: u.parts.ybin,
-            assets: u.assets,
-            warnings: u.warnings,
+            reader: container::Reader::new(file).map_err(|e| e.to_string())?,
+            bytes: Vec::new(),
         })
     }
 }
@@ -39,85 +35,55 @@ impl ContainerReader {
 #[wasm_bindgen]
 impl ContainerReader {
     /// Lève une Error au message du cœur (« ce fichier n'est pas un document RoomBoard », « … endommagé : … »).
-    pub fn open(file: &[u8]) -> Result<ContainerReader, JsError> {
+    pub fn open(file: Vec<u8>) -> Result<ContainerReader, JsError> {
         Self::open_inner(file).map_err(|m| JsError::new(&m))
     }
     pub fn manifest(&self) -> Vec<u8> {
-        self.manifest.clone()
+        self.reader.parts().manifest.clone()
     }
     pub fn ybin(&self) -> Vec<u8> {
-        self.ybin.clone()
+        self.reader.parts().ybin.clone()
     }
-    pub fn asset_count(&self) -> u32 {
-        self.assets.len() as u32
+    /// Lit l'asset suivant et rend son empreinte ; ses octets par `bytes`. Rien : tout est lu.
+    pub fn next_asset(&mut self) -> Option<String> {
+        let (id, bytes) = self.reader.next_asset()?;
+        self.bytes = bytes;
+        Some(id)
     }
-    pub fn asset_id(&self, i: u32) -> Option<String> {
-        self.assets.get(i as usize).map(|(id, _)| id.clone())
+    /// Octets de l'asset que `next_asset` vient de nommer, rendus une fois.
+    pub fn bytes(&mut self) -> Vec<u8> {
+        std::mem::take(&mut self.bytes)
     }
-    pub fn asset_bytes(&self, i: u32) -> Option<Vec<u8>> {
-        self.assets.get(i as usize).map(|(_, b)| b.clone())
-    }
+    /// Complets quand `next_asset` ne rend plus rien.
     pub fn warnings(&self) -> Vec<String> {
-        self.warnings.clone()
+        self.reader.warnings().to_vec()
     }
 }
 
-/// Assets bout à bout dans `bytes`, découpés par `sizes` ; `ids`, `mimes`, `sizes` de même longueur.
-pub fn write_container_inner(
-    manifest: &[u8],
-    ybin: &[u8],
-    ids: &[String],
-    mimes: &[String],
-    sizes: &[u32],
-    bytes: &[u8],
-) -> Result<Vec<u8>, String> {
-    if ids.len() != mimes.len() || ids.len() != sizes.len() {
-        return Err(format!(
-            "fichiers incohérents : {} empreintes, {} types, {} tailles",
-            ids.len(),
-            mimes.len(),
-            sizes.len()
-        ));
-    }
-    let total: u64 = sizes.iter().map(|&s| u64::from(s)).sum();
-    if total != bytes.len() as u64 {
-        return Err(format!(
-            "fichiers incohérents : {total} octets annoncés, {} reçus",
-            bytes.len()
-        ));
-    }
-    let mut at = 0usize;
-    let mut assets = Vec::with_capacity(ids.len());
-    for ((id, mime), &size) in ids.iter().zip(mimes).zip(sizes) {
-        let end = at + size as usize;
-        assets.push(AssetBytes {
-            id: id.as_str(),
-            mime: mime.as_str(),
-            bytes: &bytes[at..end],
-        });
-        at = end;
-    }
-    let parts = Parts {
-        manifest: manifest.to_vec(),
-        ybin: ybin.to_vec(),
-    };
-    container::write(&parts, &assets).map_err(|e| e.to_string())
-}
-
-/// Écrit le `.roomboard` : manifeste et `document.ybin` du cœur, puis les assets (K12). Lève une Error lisible.
+/// Écrit un `.roomboard` un asset à la fois (OS12, H16) : les morceaux rendus, mis bout à bout, sont le document. Une
+/// Error arrête l'écriture : ce qui a été rendu avant ne vaut rien.
 #[wasm_bindgen]
-pub fn write_container(
-    manifest: &[u8],
-    ybin: &[u8],
-    ids: Vec<String>,
-    mimes: Vec<String>,
-    sizes: Vec<u32>,
-    bytes: &[u8],
-) -> Result<Vec<u8>, JsError> {
-    write_container_inner(manifest, ybin, &ids, &mimes, &sizes, bytes).map_err(|m| JsError::new(&m))
+pub struct ContainerWriter(container::Writer);
+
+#[wasm_bindgen]
+impl ContainerWriter {
+    pub fn open(manifest: Vec<u8>, ybin: Vec<u8>) -> Result<ContainerWriter, JsError> {
+        container::Writer::new(&Parts { manifest, ybin })
+            .map(ContainerWriter)
+            .map_err(|e| JsError::new(&e.to_string()))
+    }
+    /// Assets dans l'ordre de leurs empreintes, chacun une fois.
+    pub fn add(&mut self, id: &str, mime: &str, bytes: &[u8]) -> Result<Vec<u8>, JsError> {
+        self.0
+            .add(&AssetBytes { id, mime, bytes })
+            .map_err(|e| JsError::new(&e.to_string()))
+    }
+    pub fn finish(self) -> Result<Vec<u8>, JsError> {
+        self.0.finish().map_err(|e| JsError::new(&e.to_string()))
+    }
 }
 
-/// Octets bout à bout découpés par `sizes` ; la somme doit faire le compte (même contrôle que `write_container_inner`).
+/// Octets bout à bout découpés par `sizes` ; la somme doit faire le compte.
 fn split<'a>(bytes: &'a [u8], sizes: &[u32], what: &str) -> Result<Vec<&'a [u8]>, String> {
     let total: u64 = sizes.iter().map(|&s| u64::from(s)).sum();
     if total != bytes.len() as u64 {
@@ -599,104 +565,29 @@ mod tests {
     }
 
     #[test]
-    fn write_then_open_keeps_parts_and_asset() {
-        let p = format::save_parts(&doc(), &meta()).expect("parts");
+    fn reader_gives_parts_then_each_asset_once() {
+        let parts = format::save_parts(&doc(), &meta()).expect("parts");
         let png = b"\x89PNG\r\n\x1a\nfaux".to_vec();
         let id = sha256_hex(&png);
-        let file = write_container_inner(
-            &p.manifest,
-            &p.ybin,
-            std::slice::from_ref(&id),
-            &["image/png".to_string()],
-            &[png.len() as u32],
-            &png,
-        )
-        .expect("écrit");
-        let r = ContainerReader::open_inner(&file).expect("lu");
-        assert_eq!(
-            (r.manifest(), r.ybin()),
-            (p.manifest.clone(), p.ybin.clone())
-        );
-        assert_eq!(
-            (r.asset_count(), r.asset_id(0), r.asset_bytes(0)),
-            (1, Some(id), Some(png))
-        );
-        assert_eq!((r.asset_id(1), r.asset_bytes(1)), (None, None));
+        let asset = AssetBytes {
+            id: &id,
+            mime: "image/png",
+            bytes: &png,
+        };
+        let file = container::write(&parts, &[asset]).expect("écrit");
+        let mut r = ContainerReader::open_inner(file).expect("lu");
+        assert_eq!((r.manifest(), r.ybin()), (parts.manifest, parts.ybin));
+        assert_eq!((r.next_asset(), r.bytes()), (Some(id), png));
+        assert_eq!((r.next_asset(), r.bytes()), (None, Vec::new()));
         assert!(r.warnings().is_empty());
-    }
-
-    #[test]
-    fn assets_are_cut_by_sizes_and_sorted() {
-        let p = format::save_parts(&doc(), &meta()).expect("parts");
-        let (a, b) = (b"premier".to_vec(), b"second!!".to_vec());
-        let (ia, ib) = (sha256_hex(&a), sha256_hex(&b));
-        let all = [a.clone(), b.clone()].concat();
-        let file = write_container_inner(
-            &p.manifest,
-            &p.ybin,
-            &[ia.clone(), ib.clone()],
-            &["image/png".to_string(), "image/gif".to_string()],
-            &[a.len() as u32, b.len() as u32],
-            &all,
-        )
-        .expect("écrit");
-        let r = ContainerReader::open_inner(&file).expect("lu");
-        let mut want = vec![(ia, a), (ib, b)];
-        want.sort();
-        let got: Vec<(String, Vec<u8>)> = (0..r.asset_count())
-            .map(|i| {
-                (
-                    r.asset_id(i).expect("id"),
-                    r.asset_bytes(i).expect("octets"),
-                )
-            })
-            .collect();
-        assert_eq!(got, want);
-    }
-
-    #[test]
-    fn inconsistent_lists_are_refused() {
-        let p = format::save_parts(&doc(), &meta()).expect("parts");
-        assert_eq!(
-            write_container_inner(&p.manifest, &p.ybin, &["a".into()], &[], &[1], b"x"),
-            Err("fichiers incohérents : 1 empreintes, 0 types, 1 tailles".to_string())
-        );
-        assert_eq!(
-            write_container_inner(&p.manifest, &p.ybin, &[], &[], &[], b"x"),
-            Err("fichiers incohérents : 0 octets annoncés, 1 reçus".to_string())
-        );
-    }
-
-    #[test]
-    fn wrong_id_is_refused_by_the_container() {
-        let p = format::save_parts(&doc(), &meta()).expect("parts");
-        let id = "0".repeat(64);
-        let e = write_container_inner(
-            &p.manifest,
-            &p.ybin,
-            &[id],
-            &["image/png".into()],
-            &[1],
-            b"x",
-        )
-        .expect_err("refusé");
-        assert!(e.contains("ne correspond pas à son empreinte"), "{e}");
     }
 
     #[test]
     fn garbage_is_not_roomboard() {
         assert_eq!(
-            ContainerReader::open_inner(b"pas un zip").err(),
+            ContainerReader::open_inner(b"pas un zip".to_vec()).err(),
             Some("ce fichier n'est pas un document RoomBoard".to_string())
         );
-    }
-
-    #[test]
-    fn without_assets_bytes_equal_core_save() {
-        let d = doc();
-        let p = format::save_parts(&d, &meta()).expect("parts");
-        let file = write_container_inner(&p.manifest, &p.ybin, &[], &[], &[], &[]).expect("écrit");
-        assert_eq!(file, format::save(&d, &meta()).expect("save"));
     }
 
     #[test]
