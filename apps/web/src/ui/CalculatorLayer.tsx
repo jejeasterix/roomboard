@@ -69,6 +69,10 @@ export function CalculatorLayer(props: CalculatorLayerProps): JSX.Element {
   const start0 = props.start;
   let home = clamp(start0 ?? { x: bounds().w / 2, y: bounds().h / 2 });
   const [pos, setPos] = createSignal<Point>(home);
+  // OS13 (U3-7) : scène rétrécie : la calculatrice reste dedans.
+  const onResize = (): void => void setPos(clamp(pos()));
+  window.addEventListener("resize", onResize);
+  onCleanup(() => window.removeEventListener("resize", onResize));
   props.placed?.(home);
   const commit = (p: Point): void => {
     setPos(p);

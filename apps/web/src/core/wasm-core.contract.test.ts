@@ -4290,7 +4290,7 @@ describe("contrat C6b : vrai module wasm", () => {
     d.free();
   });
 
-  it("enregistré puis relu : sourceAsset gardé ; cités : original et version courante ; métadonnée intermédiaire gardée", () => {
+  it("enregistré puis relu : sourceAsset gardé ; cités : original et version courante ; métadonnée intermédiaire gardée dans la séance seule (OS10)", () => {
     const d = f.blank();
     const p = first(d);
     const id = retouched(d, p);
@@ -4300,7 +4300,8 @@ describe("contrat C6b : vrai module wasm", () => {
     const r = f.load(d.save("2026-11-21T00:00:00Z", "0.1.0"));
     expect(imageOf(r, id)).toMatchObject({ asset: LAST.id, sourceAsset: ABC });
     expect(r.citedAssets().map((a) => a.id)).toEqual([ABC, LAST.id].sort());
-    expect(r.asset(NEXT.id)).toEqual(NEXT);
+    expect(d.asset(NEXT.id)).toEqual(NEXT);
+    expect(r.asset(NEXT.id)?.name).not.toBe(NEXT.name);
     r.free();
     d.free();
   });

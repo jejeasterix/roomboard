@@ -28,6 +28,8 @@ export interface PagesPort {
   readonly ids: Accessor<readonly string[]>;
   readonly shown: Accessor<string>;
   readonly layout: Accessor<PageLayout>;
+  /** OS13 (U1-4) : disposition de la page `id`, montrée ou non : sa miniature prend sa forme. */
+  layoutOf(id: string): PageLayout;
   /** Vrai si le cadre est fixé par le fond PDF (infobulle « cadre fixé par le fond PDF »). */
   readonly fixedByBackdrop: Accessor<boolean>;
   show(id: string): void;
@@ -181,11 +183,11 @@ export function SideBar(props: SideBarProps): JSX.Element {
   // URL révoquée avant son chargement donnerait ERR_FILE_NOT_FOUND).
   onMount(measure);
   /** Largeur du tampon : la largeur réelle de la miniature (la place utile de la ligne, mesurée, au plus THUMB_CSS) × devicePixelRatio. */
-  const bufferWidth = (): number => {
+  const bufferWidth = (id: string): number => {
     // OI60 : la vignette prend la place utile de la ligne, au plus son gabarit ; rien de mesuré : le gabarit.
     const box = lineWidth() > 0 ? Math.min(lineWidth(), THUMB_CSS[thumbSize()]) : THUMB_CSS[thumbSize()];
     // Boîte 16:9 ; la page y est contenue : sa largeur est la hauteur de la boîte divisée par son rapport hauteur / largeur.
-    const shown = (box * 9) / 16 / PAGE_RATIOS[pages.layout()];
+    const shown = (box * 9) / 16 / PAGE_RATIOS[pages.layoutOf(id)];
     return Math.round(shown * pixelRatio());
   };
   const index = (id: string): number => pages.ids().indexOf(id);
@@ -204,6 +206,8 @@ export function SideBar(props: SideBarProps): JSX.Element {
   const openMenu = (id: string, el: HTMLElement): void => {
     const r = el.getBoundingClientRect();
     setMenu({ id, x: Math.round(r.right + 8), y: Math.round(r.top) });
+    // OS13 (U1-8) : le menu prend le focus ; les flèches et Échap agissent sur lui, pas sur les miniatures.
+    queueMicrotask(() => root?.querySelector<HTMLButtonElement>('[data-side-menu] [role="menuitem"]:not(:disabled)')?.focus());
   };
   const closeMenu = (): void => {
     setMenu(null);
@@ -471,12 +475,12 @@ export function SideBar(props: SideBarProps): JSX.Element {
       onKeyDown={onRootKey}
     >
       <div role="tablist" class="rb-side-tabs" aria-label="Barre latérale" onKeyDown={onTabKey}>
-        <div class="rb-tab" role="tab" tabIndex={0} data-side-tab="pages" aria-selected={tab() === "pages" ? "true" : "false"} onClick={() => openTab("pages")} onKeyDown={(e) => onTabActivate(e, "pages")}>
+        <div class="rb-tab" role="tab" id="rb-side-tab-pages" aria-controls="rb-side-pane-pages" tabIndex={tab() === "pages" ? 0 : -1} data-side-tab="pages" aria-selected={tab() === "pages" ? "true" : "false"} onClick={() => openTab("pages")} onKeyDown={(e) => onTabActivate(e, "pages")}>
           <Icon name="dock-left" />
           <span class="rb-tab-title">Pages</span>
         </div>
         <Show when={layers !== undefined}>
-          <div class="rb-tab" role="tab" tabIndex={0} data-side-tab="calques" aria-selected={tab() === "calques" ? "true" : "false"} onClick={() => openTab("calques")} onKeyDown={(e) => onTabActivate(e, "calques")}>
+          <div class="rb-tab" role="tab" id="rb-side-tab-calques" aria-controls="rb-side-pane-calques" tabIndex={tab() === "calques" ? 0 : -1} data-side-tab="calques" aria-selected={tab() === "calques" ? "true" : "false"} onClick={() => openTab("calques")} onKeyDown={(e) => onTabActivate(e, "calques")}>
             <Icon name="layers" />
             <span class="rb-tab-title">Calques</span>
           </div>
@@ -496,7 +500,7 @@ export function SideBar(props: SideBarProps): JSX.Element {
         </For>
       </div>
       <div class="rb-side-body" hidden={props.collapsed()}>
-        <div class="rb-side-pane" data-pane="pages" hidden={tab() !== "pages"}>
+        <div class="rb-side-pane" id="rb-side-pane-pages" role="tabpanel" aria-labelledby="rb-side-tab-pages" data-pane="pages" hidden={tab() !== "pages"}>
         <div class="rb-side-group" data-side-mode title={pages.fixedByBackdrop() ? FIXED_BY_BACKDROP : undefined}>
           <RadioChoices<PageLayout> name="page-mode" label="Mode de la page" look="segment" iconOnly options={MODES} value={pages.layout()} choose={(m) => pages.setLayout(m)} />
         </div>
@@ -533,7 +537,7 @@ export function SideBar(props: SideBarProps): JSX.Element {
               >
                 <span class="rb-page-num">{n() + 1}</span>
                 <span class="rb-page-img">
-                  <Thumb id={id} width={bufferWidth} live={() => !props.collapsed() && tab() === "pages"} pages={pages} version={() => (props.view() as { version?: number }).version} layout={pages.layout} />
+                  <Thumb id={id} width={() => bufferWidth(id)} live={() => !props.collapsed() && tab() === "pages"} pages={pages} version={() => (props.view() as { version?: number }).version} layout={() => pages.layoutOf(id)} />
                 </span>
               </button>
             )}
@@ -544,7 +548,7 @@ export function SideBar(props: SideBarProps): JSX.Element {
         </div>
         </div>
         <Show when={layers !== undefined}>
-          <div class="rb-side-pane" data-pane="calques" hidden={!showLayers()}>
+          <div class="rb-side-pane" id="rb-side-pane-calques" role="tabpanel" aria-labelledby="rb-side-tab-calques" data-pane="calques" hidden={!showLayers()}>
             <div ref={layerList} class="rb-layers-list" role="group" aria-label="Éléments de la page, du premier plan à l'arrière-plan">
               <For each={layerRows()}>
                 {(row) => (
@@ -606,8 +610,11 @@ export function SideBar(props: SideBarProps): JSX.Element {
                   data-menu={it.key}
                   disabled={it.disabled}
                   onClick={() => {
+                    const from = m().id;
                     closeMenu();
                     it.run();
+                    // Le bouton focalisé disparaît avec le menu : retour à la miniature (page retirée : la page montrée).
+                    queueMicrotask(() => (rows().find((r) => r.dataset["pageId"] === from) ?? rows().find((r) => r.tabIndex === 0))?.focus());
                   }}
                 >
                   {it.label}

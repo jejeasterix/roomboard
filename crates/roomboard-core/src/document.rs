@@ -628,6 +628,31 @@ impl Document {
         crate::decode::encode_v1(&self.doc.transact())
     }
 
+    /// État à écrire dans un fichier (OS10) : celui qu'un rechargement donnerait. L'historique de la séance retient le contenu
+    /// de tout ce qui a été supprimé ou annulé ; une copie relue, sans historique, le laisse au ramasse-miettes de yrs. Les
+    /// métadonnées des fichiers joints que plus rien ne cite (nom d'une image retirée, chemin d'un média) partent aussi. Les
+    /// identifiants du document vivant sont gardés, à la différence d'une recopie dans un `Doc` neuf
+    /// (`encode_v1_without_name_lists`) : le fichier et la séance restent deux états du même document. Pour un futur
+    /// collaboratif : le retrait d'une métadonnée, lui, est une suppression ; fusionner ce fichier dans une séance qui a annulé
+    /// la suppression de l'image y rendrait l'image sans son nom.
+    pub fn encode_v1_compacted(&self) -> Result<Vec<u8>, DecodeError> {
+        let copy = Self::from_update_v1(&self.encode_v1())?;
+        let cited: BTreeSet<String> = copy.cited_assets().into_iter().map(|a| a.id).collect();
+        {
+            let mut txn = copy.doc.transact_mut();
+            let unused: Vec<String> = copy
+                .assets
+                .keys(&txn)
+                .filter(|k| !cited.contains(*k))
+                .map(String::from)
+                .collect();
+            for id in unused {
+                copy.assets.remove(&mut txn, &id);
+            }
+        }
+        Ok(copy.encode_v1())
+    }
+
     /// Décode un état v1 ; `History` est recréée après : rien de chargé ne s'annule (D37).
     pub fn from_update_v1(bytes: &[u8]) -> Result<Self, DecodeError> {
         let doc = Doc::new();

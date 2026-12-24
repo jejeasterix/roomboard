@@ -6741,3 +6741,27 @@ describe("OK16 · diagramme lié à un tableau (M16, DA-2)", () => {
     expect(() => cell(1, 1, "3")).not.toThrow();
   });
 });
+
+describe("OS13 (U1-5) : onWrite", () => {
+  it("annonce les pages de chaque écriture, page non montrée comprise ; annuler annonce « full »", () => {
+    const { doc, engine } = setup();
+    engine.addPage();
+    const pages = doc.pageIds();
+    const seen: Change[] = [];
+    const stop = engine.onWrite((c) => seen.push(c));
+    const from = engine.state().page;
+    const level = { kind: "squares", spacingX: 40, spacingY: 40, originX: 0, originY: 0, color: "#94a3b8", line: "solid", lineWidth: 1, snap: true, visible: true } as const;
+    engine.run({ type: "ApplyGrid", pages, grid: { visible: true, snap: true, above: false, levels: [level] }, newPages: false, from });
+    const style = { kind: "pen", color: "#000000", width: 2, opacity: 1 } as never;
+    const id = engine.run({ type: "AddShape", page: pages[0]!, shape: "rect", x0: 0, y0: 0, x1: 10, y1: 10, style, fill: null } as never)?.ids[0]!;
+    engine.run({ type: "Delete", ids: [id] });
+    engine.undo();
+    expect(seen.map((c) => c.full)).toEqual([false, false, false, true]);
+    expect(seen[0]!.pages).toEqual(expect.arrayContaining([...pages]));
+    expect(seen[1]!.pages).toEqual([pages[0]]);
+    expect(seen[2]!.pages).toEqual([pages[0]]);
+    stop();
+    engine.redo();
+    expect(seen).toHaveLength(4);
+  });
+});

@@ -26,7 +26,7 @@ const view = (over: Partial<ToolbarView> = {}): ToolbarView => ({ tool: "pen", c
 
 const CAPS: RuntimeCapabilities = { desktopAnnotation: false, multiWindow: false, dropPaths: false, officeConverter: false };
 
-function setup(o: { collapsed?: boolean; fixed?: boolean; layout?: PageLayout; thumb?: "s" | "m" | "l"; bar?: Toolbar; caps?: RuntimeCapabilities } = {}) {
+function setup(o: { collapsed?: boolean; fixed?: boolean; layout?: PageLayout; thumb?: "s" | "m" | "l"; bar?: Toolbar; caps?: RuntimeCapabilities; portraits?: readonly string[] } = {}) {
   const [shown, setShown] = createSignal("a");
   const [layout, setLayout] = createSignal<PageLayout>(o.layout ?? "landscape");
   const [fixed] = createSignal(o.fixed ?? false);
@@ -34,6 +34,7 @@ function setup(o: { collapsed?: boolean; fixed?: boolean; layout?: PageLayout; t
     ids: () => IDS,
     shown,
     layout,
+    layoutOf: (id: string): PageLayout => (o.portraits?.includes(id) === true ? "portrait" : layout()),
     fixedByBackdrop: fixed,
     show: vi.fn((id: string) => setShown(id)),
     move: vi.fn(),
@@ -482,5 +483,40 @@ describe("SideBar — onglet Calques (T14)", () => {
     const css = readFileSync(join(__dirname, "rb.css"), "utf8");
     const rule = (sel: string): string => css.split("\n").find((l) => l.startsWith(`${sel} {`)) ?? "";
     expect(rule(".rb-side .rb-layer")).toMatch(/min-block-size: var\(--rb-btn-s\)/);
+  });
+});
+
+describe("OS13 : vignettes, menu et onglets de la barre latérale", () => {
+  const widths = (pages: { thumb: ReturnType<typeof vi.fn> }): number[] => pages.thumb.mock.calls.map((c) => (c as unknown as [string, number])[1]);
+
+  it("U1-4 : chaque page demande la largeur de sa propre disposition, pas celle de la page montrée", async () => {
+    const { pages } = setup({ portraits: ["b"] });
+    await vi.advanceTimersByTimeAsync(0);
+    const [a, b, c] = widths(pages);
+    expect(a).toBe(c);
+    expect(b).toBeLessThan(a! / 2);
+  });
+
+  it("U1-8 : le menu d'une miniature prend le focus à l'ouverture et le rend à la miniature après un choix", async () => {
+    const { container, thumbs } = setup();
+    thumbs()[1]!.focus();
+    fireEvent.keyDown(thumbs()[1]!, { key: "F10", shiftKey: true });
+    await vi.advanceTimersByTimeAsync(0);
+    const first = container.querySelector<HTMLButtonElement>('[data-side-menu] [data-menu="add-after"]')!;
+    expect(document.activeElement).toBe(first);
+    first.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(document.activeElement).toBe(thumbs()[1]);
+  });
+
+  it("U1-11 : un seul arrêt de tabulation entre les deux onglets, chacun relié à son volet", () => {
+    const layers: LayersPort = { rows: () => [], selected: () => [], select: vi.fn(), drop: vi.fn() };
+    const r = render(() => <SideBar bar={bar} collapsed={() => false} caps={() => CAPS} view={() => view()} host={{ runAction: vi.fn() } as unknown as ToolbarHost} layers={layers} pages={setup().pages} />);
+    const tabs = [...r.container.querySelectorAll<HTMLElement>('[role="tab"]')];
+    expect(tabs.map((t) => t.tabIndex)).toEqual([0, -1]);
+    for (const t of tabs) {
+      const pane = r.container.querySelector(`[id="${t.getAttribute("aria-controls")}"]`);
+      expect(pane?.getAttribute("role")).toBe("tabpanel");
+    }
   });
 });
