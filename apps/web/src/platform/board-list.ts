@@ -8,6 +8,8 @@ import type { CellInset, CurtainView, Gradient, GridKind, GridLevel, GridView, M
 
 /** `BoardError::TooBig` (`board.rs`). */
 export const BOARD_OBJECTS_MESSAGE = "fichier de tableau trop gros (plus de 100 000 éléments)";
+/** `BoardError::TooManyPages` (`board.rs`), à l'écriture d'une copie. */
+export const BOARD_PAGES_MESSAGE = "fichier de tableau trop gros (plus de 500 pages)";
 /** D16 : borne par fichier (`.ubz` : toutes pages ensemble). */
 export const BOARD_MAX_OBJECTS = 100_000;
 /** Libellés (singulier, pluriel) des objets illisibles, que la page et le lecteur Rust écrivent à l'identique. */

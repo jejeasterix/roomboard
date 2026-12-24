@@ -73,6 +73,11 @@ describe("Worker des tableaux (C13, D1, D6)", () => {
     expect(boardErrorMessage(42, BOARD_WRITE_FAILED_MESSAGE)).toBe(BOARD_WRITE_FAILED_MESSAGE);
   });
 
+  it("PR 236 : le refus « plus de 500 pages » de l'écriture est rendu tel quel", () => {
+    const pages = "fichier de tableau trop gros (plus de 500 pages)";
+    expect(boardErrorMessage(new Error(pages), BOARD_WRITE_FAILED_MESSAGE)).toBe(pages);
+  });
+
   it("C13 : checkBoardParts et checkBoardFiles refusent les formes inattendues", () => {
     expect(() => checkBoardParts({ parts: "x" })).toThrow(BOARD_FAILED_MESSAGE);
     expect(() => checkBoardParts({ parts: [{ ops: new Float32Array(), texts: [1], warnings: [] }] })).toThrow(BOARD_FAILED_MESSAGE);
