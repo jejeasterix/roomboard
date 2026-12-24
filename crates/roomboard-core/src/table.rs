@@ -989,6 +989,13 @@ impl Document {
             );
             (cell, merges_of(&raw, &txn), same)
         };
+        // F2 : une case couverte ne reçoit pas de texte (stocké invisible, réapparu à la défusion par ligne retirée).
+        let covered = merges.iter().any(|m| {
+            (m.r0..=m.r1).contains(&r) && (m.c0..=m.c1).contains(&c) && (m.r0, m.c0) != (r, c)
+        });
+        if covered && !content.is_empty() {
+            return Err(CommandError::BadTable);
+        }
         // F7 : sur une ancre de plusieurs lignes, la hauteur exigée vaut pour la zone ; sa dernière ligne grandit.
         let (z0, z1) = merges
             .iter()

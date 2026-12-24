@@ -2089,9 +2089,8 @@ impl Document {
             return Err(CommandError::BadStyle);
         }
         let elements = self.page_elements_or_err(page)?;
-        if let Some(l) = cell {
-            self.check_cell_target(page, l)?;
-        }
+        let resolved = cell.map(|l| self.check_cell_target(page, l)).transpose()?;
+        let cell = resolved.as_ref();
         let (local, (ox, oy)) = to_local(&dedup(&from_flat(flat)));
         let id = yrs::uuid_v4().to_string();
         {

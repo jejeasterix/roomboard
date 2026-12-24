@@ -569,25 +569,34 @@ impl Document {
     }
 
     /// Case visée (D35) : tableau connu, même page, ligne et colonne connues, case sans `shade` ; sinon `BadTable`.
+    /// Une case couverte par une fusion vaut son ancre (F2) : le lien rendu est celui à écrire.
     pub(crate) fn check_cell_target(
         &self,
         page: &str,
         l: &[String; 3],
-    ) -> Result<(), CommandError> {
+    ) -> Result<[String; 3], CommandError> {
         let (tpage, _, raw) = self.table_of(&l[0])?;
         if tpage != page {
             return Err(CommandError::BadTable);
         }
-        raw.ranks((l[1].as_str(), l[2].as_str()))
+        let (r, c) = raw
+            .ranks((l[1].as_str(), l[2].as_str()))
             .ok_or(CommandError::BadTable)?;
-        let shaded = {
+        let (link, shaded) = {
             let txn = self.read();
-            read_cell(&txn, raw.cells.as_ref(), &l[1], &l[2]).is_some_and(|x| x.shade.is_some())
+            let (r, c) = crate::table::merges_of(&raw, &txn)
+                .iter()
+                .find(|m| (m.r0..=m.r1).contains(&r) && (m.c0..=m.c1).contains(&c))
+                .map_or((r, c), |m| (m.r0, m.c0));
+            let link = [l[0].clone(), raw.rows[r].id.clone(), raw.cols[c].id.clone()];
+            let shaded = read_cell(&txn, raw.cells.as_ref(), &link[1], &link[2])
+                .is_some_and(|x| x.shade.is_some());
+            (link, shaded)
         };
         if shaded {
             return Err(CommandError::BadTable);
         }
-        Ok(())
+        Ok(link)
     }
 
     /// `PlaceInCell` (D3) : refus dans l'ordre du plan (T1a) ; puis une transaction : tailles et suivi des autres objets
@@ -649,9 +658,8 @@ impl Document {
             return Err(CommandError::BadTable);
         }
         // 5. Case visée : tableau connu, même page, ligne et colonne connues, case sans `shade` (D35).
-        if let Some(l) = cell {
-            self.check_cell_target(&page, l)?;
-        }
+        let resolved = cell.map(|l| self.check_cell_target(&page, l)).transpose()?;
+        let cell = resolved.as_ref();
         // 6. Tableaux des tailles, dans l'ordre d'apparition.
         let mut tables: Vec<TableSizes> = Vec::new();
         for s in sizes {
