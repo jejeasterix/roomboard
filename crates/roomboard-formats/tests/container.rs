@@ -489,3 +489,54 @@ fn read_stops_at_the_total_budget() {
 fn default_asset_limit_is_512_mib() {
     assert_eq!(MAX_ASSET_BYTES, 512 * 1024 * 1024);
 }
+
+/// OS12 (H16) : les morceaux rendus par `Writer` donnent les octets de `write`, et chacun part avant le suivant : la mémoire
+/// suit le plus gros fichier. Entrées stockées et compressées mêlées.
+#[test]
+fn pieces_put_end_to_end_are_the_file() {
+    let bodies: Vec<Vec<u8>> = (0..6u8).map(|i| vec![i; 40_000 + i as usize]).collect();
+    let mut assets: Vec<(String, &str, &[u8])> = bodies
+        .iter()
+        .zip(["video/mp4", "image/bmp"].iter().cycle())
+        .map(|(b, m)| (sha256_hex(b), *m, b.as_slice()))
+        .collect();
+    assets.sort();
+    let all: Vec<AssetBytes> = assets
+        .iter()
+        .map(|(id, mime, bytes)| AssetBytes { id, mime, bytes })
+        .collect();
+    let p = parts();
+    let mut w = container::Writer::new(&p).expect("ouvert");
+    let mut file = Vec::new();
+    let mut given = 0;
+    for (i, a) in all.iter().enumerate() {
+        file.extend(w.add(a).expect("ajouté"));
+        // Tout ce qui précède est rendu, à l'en-tête gardé près.
+        assert!(file.len() + 1024 >= given, "fichier {i} : retenu");
+        given += if a.mime == "video/mp4" {
+            a.bytes.len()
+        } else {
+            0
+        };
+    }
+    file.extend(w.finish().expect("fini"));
+    assert!(file == container::write(&p, &all).expect("write"));
+    let u = container::read(&file).expect("relu");
+    assert_eq!((u.assets.len(), u.warnings.len()), (6, 0));
+}
+
+#[test]
+fn writer_refuses_a_file_out_of_order_or_twice() {
+    let (a, b) = (b"un".to_vec(), b"deux".to_vec());
+    let mut l = [(sha256_hex(&a), a), (sha256_hex(&b), b)];
+    l.sort();
+    let of = |i: usize| AssetBytes {
+        id: &l[i].0,
+        mime: "image/png",
+        bytes: &l[i].1,
+    };
+    let mut w = container::Writer::new(&parts()).expect("ouvert");
+    w.add(&of(1)).expect("premier");
+    assert!(w.add(&of(1)).is_err());
+    assert!(w.add(&of(0)).is_err());
+}

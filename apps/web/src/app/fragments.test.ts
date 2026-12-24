@@ -39,7 +39,7 @@ function memoryCodec(): ContainerCodec {
       return new Uint8Array([0xfe, n]);
     },
     async read(file) {
-      const b = new Uint8Array(await file.arrayBuffer());
+      const b = file instanceof Uint8Array ? file : new Uint8Array(await file.arrayBuffer());
       const c = b[0] === 0xfe ? store.get(b[1] ?? 0) : undefined;
       if (c === undefined) throw new CodecUnavailableError(new Error("pas un conteneur de test"));
       return c;

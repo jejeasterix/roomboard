@@ -123,7 +123,7 @@ describe("superposition vectorielle (C12, PF22)", () => {
   });
 
   it("garde hasPdfWriter ; module sans écrivain : réponse { error }, Worker arrêté, PNG en repli (PC14)", async () => {
-    const old = { ContainerReader: { open: () => { throw new Error("x"); } }, write_container: () => new Uint8Array() } as unknown as FormatsBinding;
+    const old = { ContainerReader: { open: () => { throw new Error("x"); } }, ContainerWriter: { open: () => { throw new Error("x"); } } } as unknown as FormatsBinding;
     expect([hasPdfWriter(old), hasPdfWriter({ ...old, write_pdf_pages: () => new Uint8Array() } as FormatsBinding)]).toEqual([false, true]);
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const { spawn, made } = fakeWorkers([(w) => w.onmessage?.({ data: { error: "module de l'écrivain PDF indisponible" } })]);

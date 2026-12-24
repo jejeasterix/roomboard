@@ -23,8 +23,9 @@ export interface ContainerContents {
 
 export interface ContainerCodec {
   /** Lève `CodecUnavailableError` si le module ne se charge pas ; une Error au message du cœur si le fichier est refusé. */
-  read(file: Blob): Promise<ContainerContents>;
-  /** Manifeste et `document.ybin` de `saveParts`, puis les assets ; lève si une empreinte ne correspond pas. */
+  read(file: Blob | Uint8Array): Promise<ContainerContents>;
+  /** Manifeste et `document.ybin` de `saveParts`, puis les assets ; lève si une empreinte ne correspond pas, ou si le tout
+   *  dépasse `CONTAINER_MAX_BYTES`. */
   write(manifest: Uint8Array, ybin: Uint8Array, assets: readonly ContainerAsset[]): Promise<Uint8Array>;
 }
 
@@ -39,24 +40,25 @@ export class CodecUnavailableError extends Error {
 export interface ReaderBinding {
   manifest(): Uint8Array;
   ybin(): Uint8Array;
-  asset_count(): number;
-  asset_id(i: number): string | undefined;
-  asset_bytes(i: number): Uint8Array | undefined;
+  /** Lit l'asset suivant : son empreinte, ou rien quand tout est lu. */
+  next_asset(): string | undefined;
+  /** Octets de l'asset que `next_asset` vient de nommer. */
+  bytes(): Uint8Array;
   warnings(): string[];
+  free(): void;
+}
+
+/** Forme de l'écrivain généré (`ContainerWriter`, OS12) : morceaux du fichier, à mettre bout à bout. */
+export interface WriterBinding {
+  add(id: string, mime: string, bytes: Uint8Array): Uint8Array;
+  finish(): Uint8Array;
   free(): void;
 }
 
 /** Forme du module généré (`apps/web/src/wasm-formats/roomboard_formats_wasm.js`), après son initialisation. */
 export interface FormatsBinding {
   readonly ContainerReader: { open(file: Uint8Array): ReaderBinding };
-  write_container(
-    manifest: Uint8Array,
-    ybin: Uint8Array,
-    ids: string[],
-    mimes: string[],
-    sizes: Uint32Array,
-    bytes: Uint8Array,
-  ): Uint8Array;
+  readonly ContainerWriter: { open(manifest: Uint8Array, ybin: Uint8Array): WriterBinding };
 }
 
 /** Module `formats` avec la lecture des classeurs (C10b, F28) : servi seulement dans le Worker de `sheet-worker.ts`. */
@@ -158,6 +160,51 @@ export function hasBoardReader(m: FormatsBinding): m is BoardFormatsBinding {
   return typeof b.BoardReader?.open === "function" && typeof b.write_board_xml === "function" && typeof b.notebook_order === "function";
 }
 
+/**
+ * OS12 (H16) : contenu qu'un document peut porter (images, vidéos, PDF). Au-delà, l'enregistrement est refusé avant de
+ * commencer : le fichier risquerait de ne plus se rouvrir. Mesures : docs/essais/os12-gros-documents.md.
+ */
+export const CONTAINER_MAX_BYTES = 1.5 * 1024 ** 3;
+const inGb = (n: number): string => (n / 1024 ** 3).toFixed(1).replace(".", ",");
+export const tooHeavyMessage = (total: number): string =>
+  `ce document est trop lourd (${inGb(total)} Go de vidéos, d'images et de PDF, ${inGb(CONTAINER_MAX_BYTES)} Go au plus). Retirez une vidéo, ou partagez-le en deux documents`;
+
+/** Le module s'arrête (`RuntimeError`), ou la page refuse la place (`RangeError`), quand la mémoire ne suffit plus ; le document ouvert, lui, n'a rien. */
+export const OUT_OF_MEMORY_MESSAGE = "la mémoire ne suffit pas pour ce document : fermez d'autres onglets ou retirez une vidéo";
+const readable = (e: unknown): unknown => (e instanceof WebAssembly.RuntimeError || e instanceof RangeError ? new Error(OUT_OF_MEMORY_MESSAGE, { cause: e }) : e);
+function orTooHeavy<T>(f: () => T): T {
+  try {
+    return f();
+  } catch (e) {
+    throw readable(e);
+  }
+}
+/** Rend l'objet du module, sauf après un arrêt : il reste emprunté, et `free` cacherait la cause sous la sienne. */
+function released(o: { free(): void }, e: unknown): unknown {
+  if (!(e instanceof WebAssembly.RuntimeError)) o.free();
+  return readable(e);
+}
+
+const byId = (a: readonly [string, ...unknown[]], b: readonly [string, ...unknown[]]): number => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
+
+/** Morceaux mis bout à bout dans une place réservée d'avance : jamais deux copies du document en mémoire. */
+function createBytes(expected: number): { add(piece: Uint8Array): void; all(): Uint8Array } {
+  let to = new Uint8Array(expected);
+  let at = 0;
+  return {
+    add(piece) {
+      if (at + piece.byteLength > to.byteLength) {
+        const wider = new Uint8Array(at + piece.byteLength + expected);
+        wider.set(to.subarray(0, at));
+        to = wider;
+      }
+      to.set(piece, at);
+      at += piece.byteLength;
+    },
+    all: () => to.subarray(0, at),
+  };
+}
+
 export function createPageCodec(load: () => Promise<FormatsBinding>): ContainerCodec {
   let loading: Promise<FormatsBinding> | null = null;
   const binding = async (): Promise<FormatsBinding> => {
@@ -172,37 +219,41 @@ export function createPageCodec(load: () => Promise<FormatsBinding>): ContainerC
   return {
     async read(file) {
       const mod = await binding();
-      const reader = mod.ContainerReader.open(new Uint8Array(await file.arrayBuffer()));
+      const bytes = file instanceof Uint8Array ? file : new Uint8Array(await file.arrayBuffer());
+      const reader = orTooHeavy(() => mod.ContainerReader.open(bytes));
       try {
         const assets: Array<readonly [string, Blob]> = [];
-        for (let i = 0; i < reader.asset_count(); i++) {
-          const id = reader.asset_id(i);
-          const bytes = reader.asset_bytes(i);
-          // wasm-bindgen rend un tableau neuf sur un ArrayBuffer à lui : le Blob le prend sans copie.
-          if (id !== undefined && bytes !== undefined) assets.push([id, new Blob([bytes as Uint8Array<ArrayBuffer>])] as const);
-        }
-        return { manifest: reader.manifest(), ybin: reader.ybin(), assets, warnings: reader.warnings() };
-      } finally {
+        // wasm-bindgen rend un tableau neuf sur un ArrayBuffer à lui.
+        for (let id = reader.next_asset(); id !== undefined; id = reader.next_asset()) assets.push([id, new Blob([reader.bytes() as Uint8Array<ArrayBuffer>])]);
+        assets.sort(byId);
+        const contents = { manifest: reader.manifest(), ybin: reader.ybin(), assets, warnings: reader.warnings() };
         reader.free();
+        return contents;
+      } catch (e) {
+        throw released(reader, e);
       }
     },
-    async write(manifest, ybin, assets) {
-      const mod = await binding();
-      const chunks = await Promise.all(assets.map(async (a) => new Uint8Array(await a.blob.arrayBuffer())));
-      const bytes = new Uint8Array(chunks.reduce((n, c) => n + c.byteLength, 0));
-      let at = 0;
-      for (const c of chunks) {
-        bytes.set(c, at);
-        at += c.byteLength;
+    async write(manifest, ybin, given) {
+      // Un asset une fois, dans l'ordre des empreintes ; en double : le plus petit type gagne (règle de `container::write`).
+      const byKey = new Map<string, ContainerAsset>();
+      for (const a of given) {
+        const same = byKey.get(a.id);
+        if (same === undefined || a.mime < same.mime) byKey.set(a.id, a);
       }
-      return mod.write_container(
-        manifest,
-        ybin,
-        assets.map((a) => a.id),
-        assets.map((a) => a.mime),
-        Uint32Array.from(chunks, (c) => c.byteLength),
-        bytes,
-      );
+      const assets = [...byKey.values()].sort((a, b) => byId([a.id], [b.id]));
+      const total = assets.reduce((n, a) => n + a.blob.size, 0);
+      if (total > CONTAINER_MAX_BYTES) throw new Error(tooHeavyMessage(total)); // avant toute lecture
+      const mod = await binding();
+      // Place : le contenu, 1 pour mille (un fichier déjà compressé grossit un peu) et 1 Kio d'en-têtes par fichier.
+      const out = orTooHeavy(() => createBytes(Math.ceil(total * 1.001) + manifest.byteLength + ybin.byteLength + 1024 * (assets.length + 1)));
+      const writer = orTooHeavy(() => mod.ContainerWriter.open(manifest, ybin));
+      try {
+        for (const a of assets) out.add(writer.add(a.id, a.mime, new Uint8Array(await a.blob.arrayBuffer())));
+      } catch (e) {
+        throw released(writer, e);
+      }
+      out.add(orTooHeavy(() => writer.finish())); // `finish` consomme l'écrivain, erreur comprise
+      return out.all();
     },
   };
 }
