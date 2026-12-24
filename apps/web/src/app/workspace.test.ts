@@ -839,7 +839,7 @@ describe("espace de travail : conteneur, repli et images (R7, R12, R30, S3, S4)"
     expect(host.save).not.toHaveBeenCalled();
   });
 
-  it("premier document (attente IndexedDB, core.load) qui cite des images : Enregistrer refusé (R30, HR20)", async () => {
+  it("premier document (donné à l'ouverture) qui cite des images : Enregistrer refusé (R30, HR20)", async () => {
     const ws = await setupWorkspace({ first: docWithImage() });
     expect(await ws.active().files.run("save")).toBe(false);
     expect(shell.notify).toHaveBeenCalledWith(UNREAD_ASSETS_MESSAGE);

@@ -19,7 +19,7 @@ export interface ChartLinks {
   create(tableId: string, page: string, type: ChartType, at: readonly [number, number]): Command[];
   /** Même place, autre type ; vide si l'id n'est pas un diagramme lu ou s'il a déjà ce type. */
   retype(id: string, page: string, type: ChartType): Command[];
-  /** Lit tous les diagrammes de la page (au changement de page et à chaque version du document). */
+  /** Lit tous les diagrammes de la page (à l'ouverture, au changement de page et à chaque version). */
   preload(page: string): void;
   onChange(fn: () => void): () => void;
 }
