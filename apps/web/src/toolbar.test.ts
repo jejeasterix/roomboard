@@ -714,3 +714,19 @@ describe("OI61 : bars-reset", () => {
     expect(ACTION_TABLE["bars-reset"]?.label).toBe("Remettre les barres à leur place");
   });
 });
+
+describe("identifiants de barre (X1-7)", () => {
+  const withIds = (a: string, b: string) => {
+    const bar = (id: string) => ({ id, role: "libre", dock: "top", groups: [] });
+    return parseProfile({ format: "roomboard-profile", schema: 1, id: "p", label: "P", toolbars: [bar(a), bar(b)] });
+  };
+  it("deux barres au même identifiant : refusé", () => {
+    expect("errors" in withIds("a", "a")).toBe(true);
+  });
+  it.each(["avec espace", 'avec"guillemet', "a.b"])("forme refusée : %s", (id) => {
+    expect("errors" in withIds("a", id)).toBe(true);
+  });
+  it("lettres accentuées, chiffres, tiret et souligné admis", () => {
+    expect("errors" in withIds("a", "élève_2-b")).toBe(false);
+  });
+});

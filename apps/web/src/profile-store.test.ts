@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MAX_JSON_DEPTH } from "./json-depth";
-import { ACTIVE_KEY, PROFILES_KEY, browserKeyValue, createProfileStore, type KeyValue } from "./profile-store";
+import { ACTIVE_KEY, PROFILES_KEY, UNREADABLE_PROFILE_MESSAGE, browserKeyValue, createProfileStore, type KeyValue } from "./profile-store";
 import { parseProfile, serializeProfile } from "./toolbar";
 import { BUILTIN_PROFILES, DEFAULT_PROFILE_JSON } from "./toolbar-profiles";
 
@@ -279,5 +279,24 @@ describe("magasin : écriture refusée (T11)", () => {
     expect(kv.map.has(PROFILES_KEY)).toBe(false);
     s.save(user("sain"));
     expect(s.get("sain")).not.toBeNull();
+  });
+});
+
+describe("profil stocké illisible (X1-6)", () => {
+  const broken = { schema: 1, id: "casse", label: "" };
+  const kvWith = () => {
+    const kv = fakeKv();
+    kv.setItem(PROFILES_KEY, JSON.stringify([userJson("bon"), broken]));
+    return kv;
+  };
+  it("gardé tel quel au prochain enregistrement", () => {
+    const kv = kvWith();
+    const s = createProfileStore(kv, BUILTIN_PROFILES);
+    s.save(s.get("bon")!);
+    expect((JSON.parse(kv.map.get(PROFILES_KEY)!) as unknown[])[1]).toEqual(broken);
+  });
+  it("l'écart est à dire à l'utilisateur", () => {
+    expect(createProfileStore(kvWith(), BUILTIN_PROFILES).notice()).toBe(UNREADABLE_PROFILE_MESSAGE);
+    expect(createProfileStore(fakeKv(), BUILTIN_PROFILES).notice()).toBeNull();
   });
 });

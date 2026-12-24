@@ -474,6 +474,8 @@ function parseBar(raw: unknown, path: string, ctx: Ctx): Toolbar | null {
   if (includes(RESERVED_BAR_IDS, id)) {
     ctx.errors.push(`${path}.id : « ${id} » est réservé à la grille (${RESERVED_BAR_IDS.join(", ")})`);
   }
+  // X1-7 : l'identifiant sert de clé d'îlot et de nom de zone CSS.
+  if (id !== "" && !/^[\p{L}\p{N}_-]+$/u.test(id)) ctx.errors.push(`${path}.id : lettres, chiffres, « - » et « _ » seulement`);
   const role = nonEmptyField(raw, "role", path, ctx);
   let dock: Dock = "top";
   if (includes(DOCKS, raw.dock)) dock = raw.dock;
@@ -646,12 +648,13 @@ export function parseProfile(json: unknown): ParsedProfile {
   const catalog = isVersion(json.catalog, 0) ? json.catalog : undefined;
   if (json.catalog !== undefined && catalog === undefined) ctx.warnings.push(`profil.catalog : ${show(json.catalog)} ignoré, entier ≥ 0 attendu`);
   const iface = parseInterface(json.interface, ctx);
-  const toolbars = ensureProfilesAccess(
-    list(json, "toolbars", "profil", ctx)
-      .map((b, i) => parseBar(b, `toolbars[${i}]`, ctx))
-      .filter((b): b is Toolbar => b !== null),
-    ctx,
-  );
+  const bars = list(json, "toolbars", "profil", ctx)
+    .map((b, i) => parseBar(b, `toolbars[${i}]`, ctx))
+    .filter((b): b is Toolbar => b !== null);
+  bars.forEach((b, i) => {
+    if (bars.findIndex((o) => o.id === b.id) < i) ctx.errors.push(`toolbars : « ${b.id} » en double`);
+  });
+  const toolbars = ensureProfilesAccess(bars, ctx);
   const presets = parsePresets(json.presets, ctx);
   const behavior = parseBehavior(json.behavior, ctx);
   if (ctx.errors.length > 0) return { errors: ctx.errors };

@@ -35,9 +35,13 @@ export interface ProfileStore {
   /** Rend `id` actif ; lève pour un id inconnu. Faux si le choix n'a pas pu être écrit (il reste en mémoire). */
   setActive(id: string): boolean;
   warnings(): readonly string[];
+  /** À dire à l'utilisateur au démarrage : un profil gardé sur l'appareil n'a pas pu être lu (X1-6) ; null sinon. */
+  notice(): string | null;
 }
 
 /** `kv` null (stockage absent ou qui lève) : mémoire seule. */
+export const UNREADABLE_PROFILE_MESSAGE = "Un profil enregistré sur cet appareil n'a pas pu être lu : il n'apparaît pas dans la liste, et il est conservé.";
+
 export function createProfileStore(kv: KeyValue | null, builtins: readonly Profile[]): ProfileStore {
   const warnings: string[] = [];
   const builtinIds = new Set(builtins.map((b) => b.id));
@@ -76,6 +80,8 @@ export function createProfileStore(kv: KeyValue | null, builtins: readonly Profi
     }
   };
 
+  /** Entrées refusées à la lecture, réécrites telles quelles : un enregistrement ne les efface pas (X1-6). */
+  const unread: unknown[] = [];
   const raw = read(PROFILES_KEY);
   if (raw !== null) {
     let arr: unknown;
@@ -90,6 +96,7 @@ export function createProfileStore(kv: KeyValue | null, builtins: readonly Profi
         const r = parseProfile(entry);
         if ("errors" in r) {
           warnings.push(`profil stocké écarté : ${r.errors.join(" ; ")}`);
+          unread.push(entry);
         } else if (saved.some((u) => u.id === r.profile.id)) {
           warnings.push(`profil stocké écarté : ${r.profile.id} en double`);
         } else {
@@ -108,7 +115,7 @@ export function createProfileStore(kv: KeyValue | null, builtins: readonly Profi
     const json = next.map(serializeProfile);
     const deep = json.findIndex((p) => valueTooDeep(p));
     if (deep >= 0) throw new RangeError(`profil ${next[deep]!.id} trop imbriqué (plus de ${MAX_JSON_DEPTH} niveaux)`);
-    const text = JSON.stringify(json);
+    const text = JSON.stringify([...json, ...unread.filter((e) => !valueTooDeep(e))]);
     if (kv !== null) kv.setItem(PROFILES_KEY, text);
     saved = next;
   };
@@ -117,6 +124,7 @@ export function createProfileStore(kv: KeyValue | null, builtins: readonly Profi
   const all = (): Profile[] => [...builtins.map((b) => copyOf(b.id) ?? b), ...saved.filter((p) => !builtinIds.has(p.id))];
 
   return {
+    notice: () => (unread.length > 0 ? UNREADABLE_PROFILE_MESSAGE : null),
     list: () => all(),
     get: (id) => all().find((p) => p.id === id) ?? null,
     isBuiltin: (id) => builtinIds.has(id),
