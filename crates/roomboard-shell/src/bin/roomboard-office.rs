@@ -6,7 +6,7 @@
 //! 2 usage, 3 aucun convertisseur.
 //! `ROOMBOARD_FONTS=<dossier>` (OH1, D22) : polices copiées dans le profil LibreOffice de chaque conversion ; absent ou
 //! pas un dossier : aucune.
-//! `ROOMBOARD_WORD_RESEAU=1` (OS14) : sans LibreOffice, accepte de confier un `.doc` ou un `.rtf` à Word (`word-consent`
+//! `ROOMBOARD_WORD_RESEAU=1` (OS14) : sans LibreOffice, accepte de confier à Word un `.doc`, un `.rtf` ou un document qui en inclut un (`word-consent`
 //! sinon, code 1).
 //! `ROOMBOARD_OFFICE_PATH_ONLY=1` : seul `PATH` cherche le convertisseur (essais ; builds de debug seulement).
 //! Racine de travail : `$XDG_CACHE_HOME/roomboard-office` (absolu), sinon `$HOME/.cache/roomboard-office`, jamais

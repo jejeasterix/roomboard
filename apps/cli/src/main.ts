@@ -68,7 +68,7 @@ const REFS =
 const ENV =
   "ROOMBOARD_NOW=<millisecondes depuis 1970> : date du manifeste (essais reproductibles), sinon l'heure du système ; " +
   "ROOMBOARD_OFFICE=<chemin> : binaire roomboard-office des fichiers Office, sinon target/debug/ puis target/release/ du dépôt ; " +
-  "ROOMBOARD_WORD_RESEAU=1 : sans LibreOffice, un .doc ou un .rtf est confié à Word, qui peut joindre un serveur (refus, code 1, sinon)";
+  "ROOMBOARD_WORD_RESEAU=1 : sans LibreOffice, un .doc, un .rtf ou un .docx qui en inclut un est confié à Word, qui peut joindre un serveur (refus, code 1, sinon)";
 const usageLines = (): string[] => [...Object.values(USAGE), USAGE_HELP].map((u) => `roomboard ${u}`);
 
 const none = (args: readonly string[], name: keyof typeof USAGE): void => {

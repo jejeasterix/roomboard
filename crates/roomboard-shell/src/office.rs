@@ -664,7 +664,8 @@ pub fn convert_with(
 /// Convertit en PDF un fichier accordé (O8 à O12, O35). Refus dans l'ordre : non accordé, extension, taille, en-tête,
 /// aucun convertisseur ; puis copie sous `source.<ext>` dans un dossier neuf, lancement, contrôle et accord de la
 /// sortie. Tout échec supprime le dossier. OH1 (D22) : `fonts` : polices livrées copiées dans le profil LibreOffice ;
-/// ignoré par PowerPoint (COM). OS14 : Word seul, un `.doc` ou un `.rtf` est refusé (`WordConsent`).
+/// ignoré par PowerPoint (COM). OS14 : Word seul, un `.doc`, un `.rtf` ou un document qui en inclut un (`aFChunk`) est
+/// refusé (`WordConsent`).
 pub fn convert_granted(
     g: &GrantedPaths,
     path: &Path,
@@ -698,11 +699,13 @@ fn convert(
         return Err(ConvertError::NotOffice);
     }
     let converter = c.ok_or(ConvertError::NoProgram)?;
-    if !word_ok
-        && *converter == Converter::MsOffice
-        && WORD_UNCUT_EXTENSIONS.contains(&ext.as_str())
-    {
-        return Err(ConvertError::WordConsent);
+    if !word_ok && *converter == Converter::MsOffice {
+        file.rewind().map_err(io)?;
+        if WORD_UNCUT_EXTENSIONS.contains(&ext.as_str())
+            || (ZIP_EXTENSIONS.contains(&ext.as_str()) && liens::has_alt_chunk(&mut file)?)
+        {
+            return Err(ConvertError::WordConsent);
+        }
     }
     let _one = CONVERT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let (id, dir) = new_conversion_dir(work_root)?;
@@ -870,6 +873,40 @@ mod tests {
             let r = convert_with(&g, &src, Some(&word), &work, None, CONVERT_TIMEOUT, true);
             assert_eq!(r.err(), Some(ConvertError::NotOffice), "{name}");
         }
+    }
+
+    /// OS14 : un `.docx` qui inclut un RTF, un `.doc` ou une page HTML (`w:altChunk`, relation `aFChunk`) le fait lire par
+    /// Word, liens non coupés : même accord que pour un `.doc`.
+    #[cfg(unix)]
+    #[test]
+    fn word_alone_never_opens_an_alt_chunk_without_consent() {
+        use std::io::Write;
+        const R: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+        let d = dir("alt-chunk");
+        let work = d.join("travail");
+        let word = Converter::MsOffice;
+        let docx = |kind: &str| {
+            let mut z = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+            z.start_file(
+                "word/_rels/document.xml.rels",
+                zip::write::SimpleFileOptions::default(),
+            )
+            .unwrap();
+            write!(z, "<Relationships><Relationship Id=\"c\" Type=\"{R}{kind}\" Target=\"a.rtf\"/></Relationships>").unwrap();
+            z.finish().unwrap().into_inner()
+        };
+        for (name, kind) in [("a.docx", "/aFChunk"), ("b.docx", "&#47;aFChunk")] {
+            let (g, src) = granted(&d, name, &docx(kind));
+            let ask = convert_granted(&g, &src, Some(&word), &work, None, CONVERT_TIMEOUT);
+            assert_eq!(ask.err(), Some(ConvertError::WordConsent), "{name}");
+            assert!(!work.exists(), "{name} : rien n'est préparé");
+            let ok = convert_with(&g, &src, Some(&word), &work, None, CONVERT_TIMEOUT, true);
+            assert_eq!(ok.err(), Some(ConvertError::NoProgram), "{name}");
+            let _ = fs::remove_dir_all(&work);
+        }
+        let (g, src) = granted(&d, "image.docx", &docx("/image"));
+        let r = convert_granted(&g, &src, Some(&word), &work, None, CONVERT_TIMEOUT);
+        assert_eq!(r.err(), Some(ConvertError::NoProgram));
     }
 
     /// OS14 : n'est tué qu'un processus créé par l'activation COM (fils de `svchost`), jamais celui que l'utilisateur

@@ -313,7 +313,7 @@ fn office_converter(office: State<'_, Office>) -> bool {
 
 /// O8 à O12, O35 : conversion hors du fil principal (jusqu'à 120 s, une à la fois) ; le PDF accordé est lu ensuite par
 /// `read_granted_file`, puis libéré par `release_conversion`. Rejet : code stable (`no-program`, `timeout`, …).
-/// OS14 : `word` : l'utilisateur accepte de confier un `.doc` ou un `.rtf` à Word (code `word-consent` sinon).
+/// OS14 : `word` : l'utilisateur accepte de confier à Word un `.doc`, un `.rtf` ou un document qui en inclut un (code `word-consent` sinon).
 #[tauri::command]
 async fn convert_office(app: AppHandle, path: String, word: Option<bool>) -> Result<ConvertedPayload, String> {
     let handle = app.clone();
