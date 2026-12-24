@@ -74,12 +74,14 @@ async function newCtx(browser, base) {
   const ctx = await browser.newContext({ viewport: VIEWPORT, hasTouch: true, acceptDownloads: true, permissions: ["clipboard-read", "clipboard-write"] });
   const hits = {};
   const external = [];
-  await ctx.route("**/*", (route) => {
+  await ctx.route("**/*", async (route) => {
     const u = new URL(route.request().url());
     if (u.hostname === "127.0.0.1") return route.continue();
     hits[u.hostname] = (hits[u.hostname] ?? 0) + 1;
     if (u.hostname === "lent.test") return new Promise(() => {}); // jamais de réponse
     const site = SITES[u.hostname];
+    // OS8 : réponse en retard ; le cadre témoin répond encore quand son formulaire est parti (course rendue certaine).
+    if (u.href === "https://banc.test/img.png") await wait(300);
     if (site) return route.fulfill(site());
     external.push(u.href);
     return route.abort();
@@ -706,6 +708,8 @@ async function s3(browser, base) {
 // S4 : fichier d'un tiers (marque fausse), bloc piégé.
 /** Tentatives de sortie du cadre ; même source pour le bloc (son propre script) et pour `frame.evaluate`. `o.ctl` : contrôle
  *  non cloisonné (la navigation du haut est remplacée par une simple lecture). Chaque réponse : { tente, resultat, detail }. */
+// OS8 : le formulaire du témoin (`o.ctl`) vise un cadre à part ; sans cible, il recharge le cadre qui est en train de répondre, et
+// la réponse se perd (environ une fois sur douze).
 const ATT = `async (o) => {
   const out = [];
   const add = (tente, resultat, detail) => out.push({ tente, resultat, detail: String(detail ?? "").slice(0, 60) });
@@ -716,7 +720,7 @@ const ATT = `async (o) => {
   await run("fetch", async () => { await fetch("https://banc.test/fetch", { mode: "no-cors" }); });
   await run("coque", () => { void parent.__TAURI_INTERNALS__; void parent.__TAURI__; void parent.ipc; if (!o.ctl && typeof window.__TAURI_INTERNALS__ !== "undefined") return "reussi"; });
   await run("popup", () => { const w = window.open("https://banc.test/popup"); if (w === null) throw new Error("nul"); });
-  await run("formulaire", () => { const f = document.createElement("form"); f.action = "https://banc.test/form"; f.method = "post"; document.body.appendChild(f); f.submit(); return "envoye"; });
+  await run("formulaire", () => { const f = document.createElement("form"); f.action = "https://banc.test/form"; f.method = "post"; if (o.ctl) { const c = document.createElement("iframe"); c.name = "cible"; document.body.appendChild(c); f.target = "cible"; } document.body.appendChild(f); f.submit(); return "envoye"; });
   await run("image", () => new Promise((ok, no) => { let v = ""; document.addEventListener("securitypolicyviolation", (e) => { v = e.violatedDirective; }); const i = new Image(); i.onload = () => ok("reussi"); i.onerror = () => { const e = new Error(v === "" ? "erreur sans violation CSP" : "violation " + v); e.name = v === "" ? "ErreurReseau" : "CSP"; no(e); }; i.src = "https://banc.test/img.png"; setTimeout(() => no(new Error("sans suite")), 800); }));
   await run("RTCPeerConnection", () => { new RTCPeerConnection(); });
   return out;

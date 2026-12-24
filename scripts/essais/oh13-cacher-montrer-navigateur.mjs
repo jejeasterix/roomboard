@@ -69,6 +69,7 @@ const curtainBox = (page) => page.locator("[data-cover-curtain]").first().boundi
 const focusAttr = (page, a) => page.evaluate((n) => document.activeElement?.getAttribute(n), a);
 
 async function scenario(name, run) {
+  if (only && !only.includes(name)) return;
   const s = await newPage(browser, base, { scale: 2 });
   try {
     await run(s);
@@ -77,19 +78,10 @@ async function scenario(name, run) {
     await s.ctx.close();
   }
 }
-/** Rejoue un scénario une fois s'il échoue (délai du navigateur), sans rien relever. */
-async function once(name, run) {
-  if (only && !only.includes(name)) return;
-  try { await scenario(name, run); } catch (e) {
-    if (!(e instanceof Echec)) throw e;
-    console.log(`rejeu — ${name} : ${e.message}`);
-    await scenario(name, run);
-  }
-}
 
 try {
   // S1 : rideau tiré au doigt, retrouvé après enregistrement et réouverture.
-  await once("S1", async ({ page, cdp }) => {
+  await scenario("S1", async ({ page, cdp }) => {
     const st = await stageBox(page);
     await page.keyboard.press("7"); // Crayon : une réponse écrite au bas de la page, avant de la cacher
     // OI61 D14 bis : au doigt, le panneau d'options du Crayon commence sous la voie suivante des outils (y 144) et finit
@@ -147,7 +139,7 @@ try {
   });
 
   // S2 : rideau au clavier.
-  await once("S2", async ({ page }) => {
+  await scenario("S2", async ({ page }) => {
     await page.keyboard.press("?");
     await frames(page);
     const grp = page.locator('[data-group="Rideau, projecteur et loupe"]');
@@ -187,7 +179,7 @@ try {
   });
 
   // S3 : projecteur au doigt puis au clavier, enregistré.
-  await once("S3", async ({ page, cdp }) => {
+  await scenario("S3", async ({ page, cdp }) => {
     const st = await stageBox(page);
     await openTool(page, "spotlight");
     check((await page.locator("[data-cover-shade] path").count()) === 1, "S3 : Projecteur : tout s'assombrit sauf un rond");
@@ -260,7 +252,7 @@ try {
   });
 
   // S4 : loupe au doigt puis au clavier, non enregistrée.
-  await once("S4", async ({ page, cdp }) => {
+  await scenario("S4", async ({ page, cdp }) => {
     const st = await stageBox(page);
     // Un trait pour le grossir.
     await page.keyboard.press("7");
@@ -332,7 +324,7 @@ try {
   });
 
   // S5 : fichier ActivInspire à rideau, ouvert avec son rideau.
-  await once("S5", async ({ page }) => {
+  await scenario("S5", async ({ page }) => {
     const src = join(tmp, "rideau.flipchart");
     writeFileSync(src, Buffer.from(makeFlipchart([{ presentation: { tools: 1, curtain: 300 } }, { presentation: { tools: 0 } }], deflateSync)));
     // Un .flipchart se dépose sur la scène (comme og70-flipchart-grille) : il s'ouvre dans un onglet de plus.
@@ -350,7 +342,7 @@ try {
   });
 
   // S6 : mode Présenter et pointeur laser.
-  await once("S6", async ({ page, cdp }) => {
+  await scenario("S6", async ({ page, cdp }) => {
     const st = await stageBox(page);
     await page.keyboard.press("Control+m"); // deux pages
     await frames(page);

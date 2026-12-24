@@ -42,6 +42,7 @@ import { cleanPatch } from "./rich-text";
 import type * as Wasm from "../wasm/roomboard_wasm";
 import { isShapeKind } from "./shapes";
 import { gradientParts } from "./gradient";
+import { CoreLostError, isCorePanic } from "./panic";
 
 export type WasmModule = Pick<typeof Wasm, "Document" | "StrokeBuilder" | "version">;
 
@@ -648,7 +649,26 @@ export function toImageParams(i: Record<string, unknown>): ImageParams {
 }
 
 class WasmCoreDocument implements CoreDocument {
-  constructor(private readonly d: Wasm.Document, private readonly mod: WasmModule) {}
+  constructor(private d: Wasm.Document, private readonly mod: WasmModule) {
+    this.rescue = d.rescue();
+  }
+
+  private rescue: Wasm.Rescue;
+  /** OS8 : une panique pendant une écriture ne rend jamais l'emprunt du document. Il est rouvert à sa dernière écriture finie
+   *  (historique vide) : enregistrer marche encore. L'erreur part quand même, la page la dit. `CoreLostError` : illisible. */
+  private write<T>(act: () => T): T {
+    try {
+      return act();
+    } catch (e) {
+      if (!isCorePanic(e)) throw e;
+      const again = this.rescue.open();
+      if (again === undefined) throw new CoreLostError(e);
+      this.d = again;
+      this.rescue.free();
+      this.rescue = again.rescue();
+      throw e;
+    }
+  }
 
   pageIds(): string[] { return this.d.page_ids(); }
   // OR90 : listes d'ids gardées par version du document. Un trait relâché les relisait 30 fois (N chaînes par le pont
@@ -678,7 +698,8 @@ class WasmCoreDocument implements CoreDocument {
     return { id: v["id"], fixed: [Number(f[0]), Number(f[1])], onOutline: v["onOutline"], anchors: a.map((p: unknown) => (Array.isArray(p) ? [Number(p[0]), Number(p[1])] as const : [0, 0] as const)) };
   }
 
-  apply(cmd: Command): Change {
+  apply(cmd: Command): Change { return this.write(() => this.send(cmd)); }
+  private send(cmd: Command): Change {
     switch (cmd.type) {
       case "SetLinePoints":
         return toChange(this.d.set_line_points(cmd.id, new Float64Array(cmd.points),
@@ -988,7 +1009,7 @@ class WasmCoreDocument implements CoreDocument {
       return { id: x["id"], path: x["path"] };
     });
   }
-  relinkAssets(links: readonly LinkedAsset[]): number { return this.d.relink_assets(links.map((l) => l.id), links.map((l) => l.path)); }
+  relinkAssets(links: readonly LinkedAsset[]): number { return this.write(() => this.d.relink_assets(links.map((l) => l.id), links.map((l) => l.path))); }
   points(id: string): Float32Array | null { return this.d.points(id) ?? null; }
   outline(id: string): Float32Array | null { return this.d.outline(id) ?? null; }
   fillRings(id: string): Float32Array | null { return this.d.fill_rings(id) ?? null; }
@@ -1006,8 +1027,8 @@ class WasmCoreDocument implements CoreDocument {
   idsInRect(page: string, r: Bounds): string[] { return this.d.ids_in_rect(page, r.x0, r.y0, r.x1, r.y1); }
   bounds(ids: readonly string[]): Bounds | null { return toBounds(this.d.bounds([...ids])); }
   snapBox(ids: readonly string[]): Bounds | null { return toBounds(this.d.snap_box([...ids])); }
-  undo(): Change { return toChange(this.d.undo()); }
-  redo(): Change { return toChange(this.d.redo()); }
+  undo(): Change { return this.write(() => toChange(this.d.undo())); }
+  redo(): Change { return this.write(() => toChange(this.d.redo())); }
   canUndo(): boolean { return this.d.can_undo(); }
   canRedo(): boolean { return this.d.can_redo(); }
   version(): number { return this.d.version(); }
@@ -1020,8 +1041,8 @@ class WasmCoreDocument implements CoreDocument {
     return src.d;
   }
   extract(page: string, ids: readonly string[]): CoreDocument { return new WasmCoreDocument(this.d.extract(page, [...ids]), this.mod); }
-  insertFragment(src: CoreDocument, page: string, dx: number, dy: number): Change { return toChange(this.d.insert_fragment(this.other(src), page, dx, dy)); }
-  insertPages(src: CoreDocument, after: string): Change { return toChange(this.d.insert_pages(this.other(src), after)); }
+  insertFragment(src: CoreDocument, page: string, dx: number, dy: number): Change { return this.write(() => toChange(this.d.insert_fragment(this.other(src), page, dx, dy))); }
+  insertPages(src: CoreDocument, after: string): Change { return this.write(() => toChange(this.d.insert_pages(this.other(src), after))); }
   saveFragment(now: string, appVersion: string, name: string): Uint8Array { return this.d.save_fragment(now, appVersion, name); }
   saveFragmentParts(now: string, appVersion: string, name: string): readonly [Uint8Array, Uint8Array] {
     return takeParts(this.d.save_fragment_parts(now, appVersion, name));
@@ -1051,7 +1072,10 @@ class WasmCoreDocument implements CoreDocument {
     };
   }
 
-  free(): void { this.d.free(); }
+  free(): void {
+    this.rescue.free();
+    this.d.free();
+  }
 
   snapPoint(page: string, x: number, y: number): readonly [number, number] | null {
     const v: unknown = this.d.snap_point(page, x, y);

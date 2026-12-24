@@ -124,6 +124,7 @@ async function analyse(page, { file, bytes }, name, shotName = null) {
 const toast = (page, text) => page.waitForFunction((t) => [...document.querySelectorAll(".rb-toast-text")].some((e) => e.textContent?.includes(t)), text, { timeout: 10000 }).then(() => true, () => false);
 
 async function scenario(name, run) {
+  if (only && !only.includes(name)) return;
   const s = await newPage(browser, base, { scale: 2 });
   try {
     await run(s);
@@ -132,18 +133,10 @@ async function scenario(name, run) {
     await s.ctx.close();
   }
 }
-async function once(name, run) {
-  if (only && !only.includes(name)) return;
-  try { await scenario(name, run); } catch (e) {
-    if (!(e instanceof Echec)) throw e;
-    console.log(`rejeu — ${name} : ${e.message}`);
-    await scenario(name, run);
-  }
-}
 
 try {
   // S1 : au doigt.
-  await once("S1", async ({ page, cdp }) => {
+  await scenario("S1", async ({ page, cdp }) => {
     const st = await stageBox(page);
     await ink(page, cdp, st);
     await tap(page, item("class-tools"));
@@ -190,7 +183,7 @@ try {
   });
 
   // S2 : au clavier.
-  await once("S2", async ({ page, cdp }) => {
+  await scenario("S2", async ({ page, cdp }) => {
     const st = await stageBox(page);
     await ink(page, cdp, st);
     await page.keyboard.press("Control+Shift+O");
@@ -229,7 +222,7 @@ try {
   });
 
   // S3 : page cachée pendant l'enregistrement.
-  await once("S3", async ({ page, cdp }) => {
+  await scenario("S3", async ({ page, cdp }) => {
     const st = await stageBox(page);
     await ink(page, cdp, st);
     await page.keyboard.press("Alt+Shift+E");
@@ -250,7 +243,7 @@ try {
     await analyse(page, v, "S3");
   });
   // S4 : en Présenter, la barre rouge ne couvre pas la barre de présentation.
-  await once("S4", async ({ page, cdp }) => {
+  await scenario("S4", async ({ page, cdp }) => {
     const st = await stageBox(page);
     await ink(page, cdp, st);
     await page.keyboard.press("Alt+Shift+E");

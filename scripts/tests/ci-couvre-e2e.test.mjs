@@ -2,7 +2,7 @@
 // `git` et `gh` sont simulés (un dossier de faux exécutables dans PATH) : aucun réseau, aucun vrai dépôt.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -12,13 +12,19 @@ const TETE = "a".repeat(40);
 const MAIN = "b".repeat(40);
 const PASSE = { databaseId: 111, status: "completed", conclusion: "success", attempt: 1, createdAt: "2026-12-05T17:35:05Z", headSha: TETE, url: "https://gh/run/111" };
 
+/** Les essais que la CI saute, lus dans verifier.sh (verifier-e2e.test.sh compare cette liste à ci.yml). */
+const SAUTES = /^E2E_SAUTES_PAR_CI="(.*)"$/m.exec(readFileSync(new URL("../verifier.sh", import.meta.url), "utf8"))[1].split(" ");
+const saute = (n) => `2026-12-05T17:50:01Z verifier.sh : SAUTÉ (ROOMBOARD_E2E_SAUTER) : scripts/essais/${n} ; il reste joué par l'e2e de la VM\n`;
+const FIN = "2026-12-05T17:55:01Z verifier.sh : e2e OK\n";
+const JOURNAL = SAUTES.map(saute).join("") + FIN;
+
 /** Un état du monde ; `situation` remplace les valeurs par défaut (une PR verte, tête qui contient main, aucun essai rejoué). */
 function monde(situation = {}) {
   const s = {
     sale: "",
     runsPr: [PASSE],
     jobs: [{ databaseId: 1, name: "suite (verifier.sh)", conclusion: "success" }, { databaseId: 2, name: "e2e (verifier.sh --e2e)", conclusion: "success" }],
-    journal: "verifier.sh : e2e OK\n",
+    journal: JOURNAL,
     mainTip: MAIN,
     ancetre: 0, // code de `git merge-base --is-ancestor main tête` : 0 contient, 1 ne contient pas, 128 objet inconnu (puis 0 après le fetch)
     numeroPr: 195,
@@ -131,8 +137,28 @@ test("tâche e2e absente : rejeu", () => {
 });
 
 test("un essai rejoué par la CI (rouge puis vert) : rejeu, l'essai est nommé", () => {
-  const journal = "2026-12-05T17:50:01Z verifier.sh : REJOUÉ (ROOMBOARD_E2E_REJOUER=1) : scripts/essais/c3-groupes-navigateur.mjs a rendu 1 au premier passage\n";
+  const journal = "2026-12-05T17:50:01Z verifier.sh : REJOUÉ (ROOMBOARD_E2E_REJOUER=1) : scripts/essais/c3-groupes-navigateur.mjs a rendu 1 au premier passage\n" + JOURNAL;
   refuse(lancer({ journal }), /rejoué 1 essai.*c3-groupes-navigateur\.mjs.*ne rejoue jamais/);
+});
+
+// T1-3 (OS8) : la preuve est une marque positive, pas l'absence d'une chaîne.
+test("journal vide ou coupé avant la fin (gh rend 0) : rejeu", () => {
+  refuse(lancer({ journal: "" }), /journal.*sans « e2e OK »/);
+  refuse(lancer({ journal: SAUTES.map(saute).join("") }), /journal.*sans « e2e OK »/);
+});
+
+test("la CI a sauté un essai de plus que prévu : rejeu, l'essai est nommé", () => {
+  refuse(lancer({ journal: saute("c3-groupes-navigateur.mjs") + JOURNAL }), /sauté.*c3-groupes-navigateur\.mjs/);
+});
+
+test("un toucher reposé par un essai : couverte, et c'est dit", () => {
+  const r = lancer({ journal: "2026-12-05T17:50:01Z REPOSÉ — toucher jamais arrivé à la page : x\n" + JOURNAL });
+  assert.equal(r.code, 0, r.sortie);
+  assert.match(r.sortie, /1 toucher\(s\) reposé/);
+});
+
+test("journal coupé au début (un saut attendu manque) : rejeu", () => {
+  refuse(lancer({ journal: SAUTES.slice(1).map(saute).join("") + FIN }), /journal.*incomplet/);
 });
 
 test("modifications non validées dans l'arbre : rejeu", () => {

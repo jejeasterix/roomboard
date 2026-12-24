@@ -63,7 +63,26 @@ async function touch(page, cdp, path) {
 const drag = (page, cdp, from, to) => touch(page, cdp, line(from, to));
 const wait = (page, ms) => page.waitForTimeout(ms);
 const center = async (page, sel) => { const b = await page.locator(sel).first().boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
-const tap = async (page, sel) => { await page.locator(sel).first().waitFor({ state: "visible", timeout: 15000 }); const c = await center(page, sel); await tapAt(page, ...c); await wait(page, 250); };
+/** Touche `sel`. OS8 : un toucher envoyé juste après un rechargement s'est perdu deux fois de suite sur GitHub. La page note ses contacts
+ *  (`noterContacts`) : jamais arrivé jusqu'à elle, le toucher est reposé et c'est dit ; arrivé sans effet, l'essai reste rouge. */
+const tap = async (page, sel) => {
+  await page.locator(sel).first().waitFor({ state: "visible", timeout: 15000 });
+  const recus = () => page.evaluate(() => window.__contacts?.filter((c) => c.includes("pointerdown")).length ?? null);
+  const avant = await recus();
+  await tapAt(page, ...(await center(page, sel)));
+  await wait(page, 250);
+  if (avant !== null && (await recus()) === avant) {
+    console.log(`REPOSÉ — toucher jamais arrivé à la page : ${sel}`);
+    await tapAt(page, ...(await center(page, sel)));
+    await wait(page, 250);
+  }
+};
+const noterContacts = (page) => page.addInitScript(() => {
+  window.__contacts = [];
+  for (const type of ["pointerdown", "pointerup", "pointercancel", "click"]) {
+    addEventListener(type, (e) => window.__contacts.push(`${Math.round(e.timeStamp)} ${type} ${e.target instanceof Element ? e.target.closest("button")?.outerHTML.slice(0, 90) ?? e.target.tagName : ""}`), true);
+  }
+});
 const tapPt = async (page, p) => { await tapAt(page, p[0], p[1]); await wait(page, 350); };
 
 // --- Scène : caméra, cadres ---------------------------------------------------------------------------------------------
@@ -131,6 +150,7 @@ const posOf = (e) => { const t = e.transform ?? [1, 0, 0, 1, 0, 0]; return [t[4]
 async function scenario(name, size, run) {
   const s = await newPage(browser, base, { scale: 2, size });
   await watchToasts(s.page);
+  await noterContacts(s.page);
   await s.page.reload();
   await s.page.waitForSelector('#stage[data-ready="1"]', { timeout: 30000 });
   await frames(s.page);
@@ -147,7 +167,9 @@ async function infinite(page) {
   const opened = await openSideOf(page, MODE);
   if (!opened && (await page.locator(MODE).count()) === 0) await tap(page, '[data-island="pages"] [data-side-tab="pages"]');
   await tap(page, `${MODE} [data-choice="infinite"]`);
-  await waitAttr(page, "data-page-mode", "infinite");
+  await waitAttr(page, "data-page-mode", "infinite").catch(async (e) => {
+    throw new Echec(`${e.message} ; contacts reçus par la page :\n  ${(await page.evaluate(() => window.__contacts)).join("\n  ")}`);
+  });
   if (await page.locator('[data-island="pages"] [data-island-collapse]').count()) await page.locator('[data-island="pages"] [data-island-collapse]').first().click().catch(() => {});
   await frames(page);
   await wait(page, 200);
