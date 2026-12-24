@@ -129,6 +129,8 @@ export async function answered(call: Promise<void>): Promise<void> {
 export interface DropPayload {
   readonly paths: readonly string[];
   readonly position: Point | null;
+  /** OS14 : second lancement ou Finder, pas un glisser-déposer. */
+  readonly opened?: boolean;
 }
 
 /** Fichier accordé par la coque : lu par `read_granted_file`, par morceaux (jamais par `plugin-fs`). */
@@ -155,12 +157,17 @@ export function grantedFile(ipc: TauriIpc, path: string, size: number): DroppedF
   };
 }
 
-async function filesOf(ipc: TauriIpc, paths: readonly string[]): Promise<DroppedFile[]> {
-  return Promise.all(paths.map(async (p) => grantedFile(ipc, p, await ipc.invoke<number>("granted_file_size", { path: p }))));
+async function filesOf(ipc: TauriIpc, paths: readonly string[], openedBySystem: boolean): Promise<DroppedFile[]> {
+  return Promise.all(
+    paths.map(async (p) => {
+      const f = grantedFile(ipc, p, await ipc.invoke<number>("granted_file_size", { path: p }));
+      return openedBySystem ? { ...f, openedBySystem } : f;
+    }),
+  );
 }
 
 export async function launchFiles(ipc: TauriIpc): Promise<DroppedFile[]> {
-  return filesOf(ipc, await ipc.invoke<string[]>("launch_files"));
+  return filesOf(ipc, await ipc.invoke<string[]>("launch_files"), true);
 }
 export const onQuitRequested = (ipc: TauriIpc, cb: () => void): Promise<() => void> => ipc.listen(QUIT_EVENT, () => cb());
 /** T35 : lien d'élément ouvert par la coque ; schéma contrôlé dans `roomboard_shell::links`, ouverture par la crate `open`. */
@@ -191,11 +198,11 @@ export async function officeConverter(ipc: TauriIpc): Promise<boolean> {
 /** C16 (O35) : conversion par la coque ; le PDF accordé est lu par morceaux (`read_granted_file`), puis
  *  `release_conversion` retire l'accord et le dossier, que la lecture réussisse ou non. Rejet de la coque (chaîne) :
  *  `OfficeConvertError(code)`. */
-export async function convertOffice(ipc: TauriIpc, path: string): Promise<Blob> {
+export async function convertOffice(ipc: TauriIpc, path: string, word = false): Promise<Blob> {
   type Converted = { readonly id: string; readonly pdf: string; readonly size: number };
   let converted: Converted;
   try {
-    converted = await ipc.invoke<Converted>("convert_office", { path });
+    converted = await ipc.invoke<Converted>("convert_office", word ? { path, word } : { path });
   } catch (e) {
     throw new OfficeConvertError(typeof e === "string" ? e : "failed");
   }
@@ -253,8 +260,8 @@ export function createTauriHost(
     onDrop(handler: DropHandler): () => void {
       if (ipc === null) return () => undefined;
       const sub = ipc.listen<DropPayload>(DROPPED_EVENT, (e) => {
-        const { paths, position } = e.payload;
-        filesOf(ipc, paths).then(
+        const { paths, position, opened } = e.payload;
+        filesOf(ipc, paths, opened === true).then(
           (files) => {
             if (files.length > 0) handler(files, position && { x: position.x / dpr(), y: position.y / dpr() });
           },
