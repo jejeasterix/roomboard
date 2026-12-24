@@ -1,7 +1,7 @@
 // OJ7 : fenêtres du temps enregistrées dans le `.roomboard` (entrée `fenetres.dat`, écrite et lue côté page).
 import { unzipSync, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
-import { decodeFenetres, encodeFenetres, FENETRES_ENTRY, fenetresOf, withFenetres, type Fenetres } from "./fenetres-file";
+import { decodeFenetres, encodeFenetres, FENETRES_ENTRY, FENETRES_MAX_BYTES, fenetresOf, readZipEntry, withFenetres, type Fenetres } from "./fenetres-file";
 
 const enc = (s: string): Uint8Array => new TextEncoder().encode(s);
 const base = (): Uint8Array => zipSync({ "manifest.json": [enc('{"format":"roomboard"}'), { level: 6, mtime: new Date(1980, 0, 1) }], "document.ybin": [new Uint8Array([1, 2, 3, 4]), { level: 0, mtime: new Date(1980, 0, 1) }] });
@@ -42,6 +42,12 @@ describe("fenetres.dat dans le conteneur", () => {
     const bad = JSON.stringify({ version: 1, time: [{ tab: "autre", rect: null, session: {} }, ...sample().time] });
     expect(decodeFenetres(enc(bad))?.time).toHaveLength(2);
     expect(decodeFenetres(encodeFenetres(sample()))).toEqual(sample());
+  });
+  it("entrée plus grosse que la borne : jamais décompressée (OS10, W2-3)", () => {
+    const bomb = zipSync({ [FENETRES_ENTRY]: new Uint8Array(FENETRES_MAX_BYTES + 1) });
+    expect(bomb.length).toBeLessThan(1000);
+    expect(readZipEntry(bomb, FENETRES_ENTRY)).toBeNull();
+    expect(readZipEntry(zipSync({ [FENETRES_ENTRY]: new Uint8Array(FENETRES_MAX_BYTES) }), FENETRES_ENTRY)).toHaveLength(FENETRES_MAX_BYTES);
   });
   it("un octet quelconque n'est pas un ZIP : rendu tel quel", () => {
     const junk = new Uint8Array([1, 2, 3]);

@@ -168,10 +168,12 @@ export function appendZipEntry(zip: Uint8Array, name: string, data: Uint8Array):
   return out;
 }
 
+/** Entrée `name`, ou null (absente, illisible, ou au-delà de `FENETRES_MAX_BYTES` : `fflate` réserve la taille annoncée, le
+ *  contrôle passe donc avant la décompression ; OS10, W2-3). */
 export function readZipEntry(zip: Uint8Array, name: string): Uint8Array | null {
   if (directoryOf(zip) === null) return null;
   try {
-    return unzipSync(zip, { filter: (f) => f.name === name })[name] ?? null;
+    return unzipSync(zip, { filter: (f) => f.name === name && Math.max(f.size, f.originalSize) <= FENETRES_MAX_BYTES })[name] ?? null;
   } catch {
     return null;
   }

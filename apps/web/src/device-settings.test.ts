@@ -142,6 +142,10 @@ describe("design-l2 T11 : clé d'îlot", () => {
     expect(islandKey("mon profil", "outils/a")).toBe("roomboard.ilot.mon%20profil.outils%2Fa");
     expect(islandKey("defaut", "outils")).toBe("roomboard.ilot.defaut.outils");
   });
+  it("identifiant à demi-codet isolé : une clé, jamais d'exception (OS10, H17)", () => {
+    expect(createDeviceSettings(null).island("x\ud800", "outils")).toEqual(NO_ISLAND);
+    expect(islandKey("chat 🐱", "outils")).toBe("roomboard.ilot.chat%20%F0%9F%90%B1.outils");
+  });
 });
 
 describe("device-settings : style courant (OG11 déc. 23)", () => {

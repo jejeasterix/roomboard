@@ -5,10 +5,9 @@ use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
 
 use yrs::types::text::YChange;
-use yrs::updates::decoder::Decode;
 use yrs::{
     Any, Array, ArrayPrelim, ArrayRef, Doc, Hook, In, Map, MapPrelim, MapRef, Out, ReadTxn,
-    SharedRef, StateVector, Text, Transact, Transaction, TransactionMut, Update,
+    SharedRef, StateVector, Text, Transact, Transaction, TransactionMut,
 };
 
 use crate::asset::{is_asset_id, AssetInfo, AssetRef};
@@ -649,7 +648,8 @@ impl Document {
 
     /// Décode un état v1 ; `History` est recréée après : rien de chargé ne s'annule (D37).
     pub fn from_update_v1(bytes: &[u8]) -> Result<Self, DecodeError> {
-        let update = Update::decode_v1(bytes).map_err(|e| DecodeError::Update(format!("{e:?}")))?;
+        let update =
+            crate::decode::update_v1(bytes).map_err(|e| DecodeError::Update(format!("{e:?}")))?;
         let doc = Doc::new();
         let (meta, pages, assets) = roots(&doc);
         {
@@ -657,6 +657,8 @@ impl Document {
             txn.apply_update(update)
                 .map_err(|e| DecodeError::Update(format!("{e:?}")))?;
         }
+        doc.get_or_insert_map("covers"); // typée avant le contrôle, comme les trois autres
+        crate::decode::check_types(&doc.transact()).map_err(|e| DecodeError::Update(e.into()))?;
         let found = {
             let txn = doc.transact();
             out_f64(meta.get(&txn, "schema"))

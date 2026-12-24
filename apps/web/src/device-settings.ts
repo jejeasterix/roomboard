@@ -94,8 +94,9 @@ function parseSections(raw: string | null): Sections {
 /** design-l2 (L2-7, DA-L2-3) : position et repli d'un îlot, par profil et par barre, sur le poste ; jamais dans le
  *  profil (format `.rbprofile` inchangé). Valeur : JSON `{ "x", "y", "collapsed" }`, champs facultatifs. */
 export const ISLAND_KEY_PREFIX = "roomboard.ilot.";
-/** Chaque partie encodée (`encodeURIComponent`) : un identifiant avec espace ou barre oblique reste une seule partie. */
-const part = (s: string): string => encodeURIComponent(s).replaceAll(".", "%2E");
+/** Chaque partie encodée (`encodeURIComponent`) : un identifiant avec espace ou barre oblique reste une seule partie. Un demi-codet
+ *  isolé, qui la ferait lever, est remplacé (OS10, H17). */
+const part = (s: string): string => encodeURIComponent(s.replace(/\p{Surrogate}/gu, "\uFFFD")).replaceAll(".", "%2E");
 export const islandKey = (profileId: string, barId: string): string => `${ISLAND_KEY_PREFIX}${part(profileId)}.${part(barId)}`;
 
 /** `at` null : aucune position (îlot dans sa voie) ; `collapsed` null : état de départ du profil. */

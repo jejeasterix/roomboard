@@ -14,14 +14,21 @@ fn lerp(a: InkPoint, b: InkPoint, t: f32) -> InkPoint {
     }
 }
 
+/// Points ajoutés au plus à un trait par `densify` : 65 536 unités de long au pas le plus fin (0,25). Au-delà (coordonnée
+/// aberrante d'un fichier), le reste du trait garde ses propres points.
+const MAX_ADDED_POINTS: usize = 1 << 18;
+
 /// Densifie la ligne médiane : deux points consécutifs à plus de `step` reçoivent des points intermédiaires
-/// (un trait rapide aux points espacés est quand même coupé).
+/// (un trait rapide aux points espacés est quand même coupé), `MAX_ADDED_POINTS` en tout.
 fn densify(points: &[InkPoint], step: f32) -> Vec<InkPoint> {
     let mut out = Vec::with_capacity(points.len());
+    let mut room = MAX_ADDED_POINTS;
     for (i, &a) in points.iter().enumerate() {
         out.push(a);
         if let Some(&b) = points.get(i + 1) {
             let k = ((b.x - a.x).hypot(b.y - a.y) / step).ceil() as usize;
+            let k = k.min(room + 1);
+            room -= k.saturating_sub(1);
             for s in 1..k {
                 out.push(lerp(a, b, s as f32 / k as f32));
             }
