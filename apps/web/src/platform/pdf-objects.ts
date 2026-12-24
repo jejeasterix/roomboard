@@ -888,8 +888,11 @@ function textOf(page: PdfjsObjectsPage, tc: PdfjsTextContent, runs: readonly Run
     const [p, q] = [plain(r.str), plain(str)];
     return (!p.includes(q) && !q.includes(p)) || along <= (reached.get(r) ?? -Infinity);
   };
-  /** Passage retenu pour le morceau précédent : à égalité, il l'emporte (TJ coupé sur un calque visible). */
+  /** Passage retenu pour le morceau précédent : à égalité, il l'emporte (TJ coupé sur un calque visible). Sur une page à
+   *  calque masqué, il le reste tant que le texte qu'il n'a pas encore rendu contient la suite, plus loin. */
   let previous: Run | null = null;
+  /** Longueur (`plain`) du texte de chaque passage déjà rendue par des morceaux. */
+  const rendered = new Map<Run, number>();
   for (const raw of tc.items) {
     const it = raw as Partial<PdfjsTextItem> | null;
     if (typeof it?.str !== "string" || it.str === "" || typeof it.fontName !== "string") continue;
@@ -903,6 +906,8 @@ function textOf(page: PdfjsObjectsPage, tc: PdfjsTextContent, runs: readonly Run
     let best: Run | null = null;
     let bd = Infinity;
     let far = 0;
+    /** Place du morceau dans la suite de `previous`, page à calque masqué. */
+    let kept: number | null = null;
     for (const r of runs) {
       if (r.fontId !== it.fontName || !Number.isFinite(r.ox)) continue;
       const dx = e - r.ox;
@@ -910,14 +915,24 @@ function textOf(page: PdfjsObjectsPage, tc: PdfjsTextContent, runs: readonly Run
       const along = dx * Math.cos(r.ang) + dy * Math.sin(r.ang);
       const perp = Math.abs(-dx * Math.sin(r.ang) + dy * Math.cos(r.ang));
       if (perp > 1.5 || along < -1.5 || (along > r.adv * Math.abs(r.scale || 1) + 1.5 && along > Math.abs(r.adv) + 1.5)) continue;
-      const dd = perp * 10 + Math.abs(along) + (layered && other(r, it.str, along) ? 20 : 0);
+      const differs = layered && other(r, it.str, along);
+      if (layered && !differs && r === previous && plain(r.str).includes(plain(it.str), rendered.get(r))) kept = along;
+      const dd = perp * 10 + Math.abs(along) + (differs ? 20 : 0);
       if (dd < bd || (dd === bd && r === previous)) {
         bd = dd;
         best = r;
         far = along;
       }
     }
-    if (best !== null) reached.set(best, far);
+    if (kept !== null) {
+      best = previous;
+      far = kept;
+    }
+    if (best !== null) {
+      reached.set(best, far);
+      const found = plain(best.str).indexOf(plain(it.str), rendered.get(best));
+      if (found >= 0) rendered.set(best, found + plain(it.str).length);
+    }
     previous = best;
     if (best === null) {
       for (const r of runs) {

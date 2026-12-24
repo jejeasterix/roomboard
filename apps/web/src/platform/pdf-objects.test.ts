@@ -504,7 +504,7 @@ describe("OS5 : résultats faux de l'import modifiable (revue OR90, P2-2 à P2-6
     }
   });
 
-  it("P2-6 : calque masqué d'un seul tenant dessiné d'abord, visible en TJ coupé : rien n'est perdu", async () => {
+  it.each([0, 0.01, 3])("P2-6 : calque masqué d'un seul tenant dessiné d'abord, décalé de %s pt, visible en TJ coupé : rien n'est perdu", async (shift) => {
     const d = await pdfLib.PDFDocument.create();
     const page = d.addPage([612, 792]);
     const groups = ["A", "B"].map((n) => d.context.register(d.context.obj({ Type: "OCG", Name: pdfLib.PDFString.of(n) })));
@@ -512,12 +512,27 @@ describe("OS5 : résultats faux de l'import modifiable (revue OR90, P2-2 à P2-6
     const font = page.node.newFontDictionary("F1", d.context.register(d.context.obj({ Type: "Font", Subtype: "Type1", BaseFont: "Helvetica", Encoding: "WinAnsiEncoding" })));
     page.node.Resources()!.set(pdfLib.PDFName.of("Properties"), d.context.obj({ MC0: groups[0]!, MC1: groups[1]! }));
     const cut = d.context.obj([pdfLib.PDFString.of("Exercice"), -900, pdfLib.PDFString.of("1")]) as pdfLib.PDFArray;
-    const inLayer = (mc: string, show: pdfLib.PDFOperator): pdfLib.PDFOperator[] => [
+    const inLayer = (mc: string, x: number, show: pdfLib.PDFOperator): pdfLib.PDFOperator[] => [
       pdfLib.PDFOperator.of("BDC" as pdfLib.PDFOperatorNames, [pdfLib.PDFName.of("OC"), pdfLib.PDFName.of(mc)]),
-      pdfLib.beginText(), pdfLib.setFontAndSize(font, 12), pdfLib.setTextMatrix(1, 0, 0, 1, 72, 700), show, pdfLib.endText(), pdfLib.endMarkedContent(),
+      pdfLib.beginText(), pdfLib.setFontAndSize(font, 12), pdfLib.setTextMatrix(1, 0, 0, 1, x, 700), show, pdfLib.endText(), pdfLib.endMarkedContent(),
     ];
-    page.pushOperators(...inLayer("MC0", tj("Exercice 1")), ...inLayer("MC1", pdfLib.PDFOperator.of("TJ" as pdfLib.PDFOperatorNames, [cut])));
+    page.pushOperators(...inLayer("MC0", 72 + shift, tj("Exercice 1")), ...inLayer("MC1", 72, pdfLib.PDFOperator.of("TJ" as pdfLib.PDFOperatorNames, [cut])));
     expect(visible(await extract(await d.save(), 1))).toEqual(["Exercice", "1"]);
+  });
+
+  // « 42 » commence à 57,6 pt en Courier (pdf.js coupe à l'espace), à 51,36 pt en Helvetica (un seul morceau).
+  it.each([["Courier", 129.6], ["Helvetica", 123.36]])("P2-6 : %s, texte masqué dessiné après, sur un mot du texte visible : toujours masqué", async (BaseFont, x) => {
+    const d = await pdfLib.PDFDocument.create();
+    const page = d.addPage([612, 792]);
+    const off = d.context.register(d.context.obj({ Type: "OCG", Name: pdfLib.PDFString.of("A") }));
+    d.catalog.set(pdfLib.PDFName.of("OCProperties"), d.context.obj({ OCGs: [off], D: { OFF: [off] } }));
+    const font = page.node.newFontDictionary("F1", d.context.register(d.context.obj({ Type: "Font", Subtype: "Type1", BaseFont, Encoding: "WinAnsiEncoding" })));
+    page.node.Resources()!.set(pdfLib.PDFName.of("Properties"), d.context.obj({ MC0: off }));
+    page.pushOperators(
+      ...text(font, 72, 700, "Reponse 42"),
+      pdfLib.PDFOperator.of("BDC" as pdfLib.PDFOperatorNames, [pdfLib.PDFName.of("OC"), pdfLib.PDFName.of("MC0")]), ...text(font, x, 700, "42"), pdfLib.endMarkedContent(),
+    );
+    expect(visible(await extract(await d.save(), 1))).toEqual(["Reponse 42"]);
   });
 
   it("P2-5 : coche ZapfDingbats du texte de la page lue « ✔ »", async () => {
