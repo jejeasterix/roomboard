@@ -12,8 +12,12 @@ use sha2::{Digest, Sha256};
 pub const ASSETS_DIR: &str = "assets/";
 
 /// Taille décompressée maximale d'une entrée `assets/` : 512 Mio. Au-delà, l'entrée est ignorée avec un avertissement
-/// « trop gros », sans erreur (la lecture ne remplit jamais la mémoire d'une bombe de décompression).
+/// « trop gros », sans erreur.
 pub const MAX_ASSET_BYTES: u64 = 512 * 1024 * 1024;
+
+/// Taille décompressée maximale de toutes les entrées `assets/` d'un fichier : 2 Gio, la moitié de la mémoire d'un module
+/// Wasm. Avec `MAX_ASSET_BYTES`, la lecture ne remplit jamais la mémoire d'une bombe de décompression (OS10, R6-2).
+pub const MAX_ASSETS_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 
 /// (type MIME, extension, stored) : « stored » pour les contenus déjà compressés (K12).
 const TYPES: [(&str, &str, bool); 14] = [
@@ -113,12 +117,13 @@ pub fn write(parts: &Parts, assets: &[AssetBytes<'_>]) -> Result<Vec<u8>, Format
 /// `assets/<id>.<ext>` ; empreinte recalculée ; écart, nom invalide, sous-dossier ou doublon : ignoré avec un
 /// avertissement ; autres entrées ignorées (HK9).
 pub fn read(file: &[u8]) -> Result<Unpacked, FormatError> {
-    read_limited(file, MAX_ASSET_BYTES, u64::MAX)
+    read_limited(file, MAX_ASSET_BYTES, MAX_ASSETS_BYTES)
 }
 
-/// `read` avec une limite par entrée paramétrable (tests) ; `read` passe `MAX_ASSET_BYTES`.
+/// `read` avec une limite par entrée (`max`) et une limite pour toutes (`total`) paramétrables (tests). `total` compte
+/// chaque octet décompressé, entrées rejetées ensuite comprises ; au premier dépassement, le reste est ignoré d'un bloc.
 #[doc(hidden)]
-pub fn read_limited(file: &[u8], max: u64, _total: u64) -> Result<Unpacked, FormatError> {
+pub fn read_limited(file: &[u8], max: u64, total: u64) -> Result<Unpacked, FormatError> {
     let format::Opened {
         mut archive, parts, ..
     } = format::open(file)?;
@@ -129,6 +134,7 @@ pub fn read_limited(file: &[u8], max: u64, _total: u64) -> Result<Unpacked, Form
         .collect();
     let mut assets: BTreeMap<String, Vec<u8>> = BTreeMap::new();
     let mut warnings = Vec::new();
+    let mut left = total;
     for name in names {
         let rest = &name[ASSETS_DIR.len()..];
         let id = rest.split_once('.').map_or(rest, |(id, _)| id);
@@ -140,12 +146,19 @@ pub fn read_limited(file: &[u8], max: u64, _total: u64) -> Result<Unpacked, Form
             continue;
         }
         let read = match archive.by_name(&name) {
-            Ok(f) => format::read_bounded(f, max),
+            Ok(f) => format::read_bounded(f, max.min(left)),
             Err(e) => Err(format::BoundedReadError::Io(e.to_string())),
         };
         let bytes = match read {
             Ok(b) => b,
+            Err(format::BoundedReadError::TooLarge) if left < max => {
+                warnings.push(format!(
+                    "fichiers ignorés à partir de {name} (contenu total trop gros : plus de {total} octets)"
+                ));
+                break;
+            }
             Err(format::BoundedReadError::TooLarge) => {
+                left -= max;
                 warnings.push(format!(
                     "fichier ignoré : {name} (trop gros : plus de {max} octets)"
                 ));
@@ -156,6 +169,7 @@ pub fn read_limited(file: &[u8], max: u64, _total: u64) -> Result<Unpacked, Form
                 continue;
             }
         };
+        left -= bytes.len() as u64;
         if sha256_hex(&bytes) != id {
             warnings.push(format!(
                 "fichier ignoré : {name} (contenu différent de son empreinte)"

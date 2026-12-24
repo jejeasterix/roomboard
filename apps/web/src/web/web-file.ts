@@ -140,10 +140,20 @@ export function readWebAsset(png: Uint8Array, name: string): WebContent | null {
 export function settingValues(b: CodeBlock): Record<string, SettingValue> {
   return Object.fromEntries(b.settings.map((s) => [s.name, s.value]));
 }
+/** Longueur lue d'un titre, balises comprises. */
+const TITLE_SOURCE_MAX = 4000;
 const clean = (s: string): string => [...s.replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim()].slice(0, TITLE_MAX).join("");
+/** Texte entre la première balise ouvrante trouvée par `open` et la fermeture qui la suit à moins de `TITLE_SOURCE_MAX`
+ *  caractères ; vide sinon. Aucun retour arrière sur tout le HTML : un bloc reçu ne fige pas la page (OS10, H18). */
+function inside(html: string, open: RegExp, close: RegExp): string {
+  const m = open.exec(html);
+  if (m === null) return "";
+  const from = m.index + m[0].length;
+  const source = html.slice(from, from + TITLE_SOURCE_MAX);
+  const end = source.search(close);
+  return end < 0 ? "" : clean(source.slice(0, end));
+}
 /** `<title>`, sinon premier `<h1>`, sinon « Bloc de code » ; lecture par expression, sans DOM. */
 export function blockTitle(b: CodeBlock): string {
-  const t = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(b.html);
-  const h = /<h1[^>]*>([\s\S]*?)<\/h1>/i.exec(b.html);
-  return clean(t?.[1] ?? "") || clean(h?.[1] ?? "") || "Bloc de code";
+  return inside(b.html, /<title[^<>]*>/i, /<\/title>/i) || inside(b.html, /<h1[^<>]*>/i, /<\/h1>/i) || "Bloc de code";
 }

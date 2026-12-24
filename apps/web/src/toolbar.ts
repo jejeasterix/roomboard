@@ -344,6 +344,13 @@ function nonEmptyField(raw: Raw, key: string, path: string, ctx: Ctx): string {
   return "";
 }
 
+/** Identifiant : chaîne non vide, sans demi-codet isolé (il entre dans une clé encodée ; OS10, H17). */
+function idField(raw: Raw, path: string, ctx: Ctx): string {
+  const id = nonEmptyField(raw, "id", path, ctx);
+  if (/\p{Surrogate}/u.test(id)) ctx.errors.push(`${path}.id : caractère invalide`);
+  return id;
+}
+
 function list(raw: Raw, key: string, path: string, ctx: Ctx): readonly unknown[] {
   const v = raw[key];
   if (Array.isArray(v)) return v;
@@ -411,7 +418,7 @@ function parseItem(raw: unknown, path: string, ctx: Ctx): ToolItem | null {
     ctx.errors.push(`${path} : ensemble de réglages attendu`);
     return null;
   }
-  const id = nonEmptyField(raw, "id", path, ctx);
+  const id = idField(raw, path, ctx);
   if (id !== "") {
     if (ctx.seen.has(id)) ctx.errors.push(`doublon : ${id}`);
     ctx.seen.add(id);
@@ -451,7 +458,7 @@ function parseGroup(raw: unknown, path: string, ctx: Ctx): ToolbarGroup | null {
     ctx.errors.push(`${path} : ensemble de réglages attendu`);
     return null;
   }
-  const id = nonEmptyField(raw, "id", path, ctx);
+  const id = idField(raw, path, ctx);
   const items = list(raw, "items", path, ctx)
     .map((it, i) => parseItem(it, `${path}.items[${i}]`, ctx))
     .filter((it): it is ToolItem => it !== null);
@@ -463,7 +470,7 @@ function parseBar(raw: unknown, path: string, ctx: Ctx): Toolbar | null {
     ctx.errors.push(`${path} : ensemble de réglages attendu`);
     return null;
   }
-  const id = nonEmptyField(raw, "id", path, ctx);
+  const id = idField(raw, path, ctx);
   if (includes(RESERVED_BAR_IDS, id)) {
     ctx.errors.push(`${path}.id : « ${id} » est réservé à la grille (${RESERVED_BAR_IDS.join(", ")})`);
   }
@@ -490,7 +497,7 @@ function parsePreset(raw: unknown, path: string, ctx: Ctx): Preset | null {
     ctx.errors.push(`${path} : ensemble de réglages attendu`);
     return null;
   }
-  const id = nonEmptyField(raw, "id", path, ctx);
+  const id = idField(raw, path, ctx);
   const label = nonEmptyField(raw, "label", path, ctx);
   const color = optionalString(raw, "color", path, ctx);
   const width = optionalPositive(raw, "width", path, ctx);
@@ -632,7 +639,7 @@ export function parseProfile(json: unknown): ParsedProfile {
       `profil ${json.schema}.${minor} plus récent que ${PROFILE_SCHEMA}.${PROFILE_MINOR} : clés inconnues conservées`,
     );
   }
-  const id = nonEmptyField(json, "id", "profil", ctx);
+  const id = idField(json, "profil", ctx);
   const label = nonEmptyField(json, "label", "profil", ctx);
   const basedOn = json.basedOn;
   if (basedOn !== undefined && !isNonEmpty(basedOn)) ctx.errors.push("profil.basedOn : chaîne non vide attendue");
