@@ -14,7 +14,7 @@ import { createAssetStore } from "../core/asset-store";
 import type { PdfEngine, PdfFile, TileBitmap } from "../engine/render/pdf-port";
 import { createClipboard } from "../platform/clipboard";
 import { CodecUnavailableError, type ContainerCodec, type ContainerContents } from "../platform/container";
-import { APP_VERSION, DISCARD_MESSAGE, UNREAD_ASSETS_MESSAGE } from "../platform/controller";
+import { APP_VERSION, DISCARD_MESSAGE, STILL_WRITING_MESSAGE, UNREAD_ASSETS_MESSAGE } from "../platform/controller";
 import type { DropHandler, DroppedFile, FileHost, HostKind, NoticeKind, OpenedFile, SaveTarget } from "../platform/files";
 import { PASTE_MAX_CHARS, PASTE_TOO_BIG, tsvGrid, type TableGrid } from "../platform/html-table";
 import { NOT_OFFICE_PAGE_MESSAGE, OFFICE_VALUES_MESSAGE, OfficeConvertError, originalChangedMessage } from "../platform/office-import";
@@ -87,13 +87,16 @@ let answer: boolean;
 let guard: () => boolean;
 let guardStops: number;
 let divert: (() => boolean) | null;
+let writing: () => Promise<void> | null;
+/** OS4 (H2) : ce que fait `engine.checkpoint` du faux moteur ; vrai : composition en cours. */
+let checkpoint: (doc: CoreDocument) => boolean;
 let dropHandler: DropHandler | null;
 let dropStops: number;
 let opening: OpenedFile | null;
 let shell: {
   confirm: ReturnType<typeof vi.fn<(m: string) => Promise<boolean>>>;
   notify: ReturnType<typeof vi.fn<(m: string, kind?: NoticeKind) => Promise<void>>>;
-  guardClose: ReturnType<typeof vi.fn<(isDirty: () => boolean, message: string, divert?: () => boolean) => () => void>>;
+  guardClose: ReturnType<typeof vi.fn<(isDirty: () => boolean, message: string, divert?: () => boolean, writing?: () => Promise<void> | null) => () => void>>;
   setTitle: ReturnType<typeof vi.fn<(t: string) => void>>;
 };
 let host: FileHost & { save: ReturnType<typeof vi.fn<(e: (t: SaveTarget) => Promise<Uint8Array>, t: SaveTarget) => Promise<SaveTarget | null>>> };
@@ -107,6 +110,8 @@ beforeEach(() => {
   guard = () => false;
   guardStops = 0;
   divert = null;
+  writing = () => null;
+  checkpoint = () => false;
   dropHandler = null;
   dropStops = 0;
   opening = null;
@@ -126,8 +131,9 @@ beforeEach(() => {
   shell = {
     confirm: vi.fn(async (_m: string) => answer),
     notify: vi.fn(async (_m: string, _kind?: NoticeKind) => undefined),
-    guardClose: vi.fn((isDirty: () => boolean, _message: string, d?: () => boolean) => {
+    guardClose: vi.fn((isDirty: () => boolean, _message: string, d?: () => boolean, w?: () => Promise<void> | null) => {
       guard = isDirty;
+      writing = w ?? (() => null);
       divert = d ?? null;
       return () => {
         guardStops += 1;
@@ -162,6 +168,7 @@ function fakeSession(doc: CoreDocument): FakeBoard {
       ungroup: vi.fn(() => true),
       duplicateSelection: vi.fn(() => true),
       deleteSelection: vi.fn(() => true),
+      checkpoint: () => checkpoint(doc),
       camera: () => ({ zoom: 1, tx: 0, ty: 0 }),
       run: (cmd: Command) => {
         const c = doc.apply(cmd);
@@ -584,7 +591,7 @@ describe("espace de travail : fermeture et garde (CL5b-5, CL5b-6)", () => {
     drawOn(ws.active());
     expect(guard()).toBe(true);
     expect(shell.guardClose).toHaveBeenCalledTimes(1);
-    expect(shell.guardClose).toHaveBeenCalledWith(expect.any(Function), DISCARD_MESSAGE, expect.any(Function));
+    expect(shell.guardClose).toHaveBeenCalledWith(expect.any(Function), DISCARD_MESSAGE, expect.any(Function), expect.any(Function));
     expect(await ws.active().files.run("save")).toBe(true);
     expect(guard()).toBe(false);
     drawOn(first); // onglet caché modifié : la fenêtre reste gardée
@@ -966,7 +973,7 @@ describe("espace de travail : tableau collé et classeur (C10b)", () => {
 
 describe("espace de travail — C3", () => {
   const selectAll = (tab: TabSession): string[] => {
-    const ids = tab.board.doc.elementIds(tab.board.doc.pageIds()[0]!);
+    const ids = [...tab.board.doc.elementIds(tab.board.doc.pageIds()[0]!)];
     (tab.board.engine as unknown as { select(ids: string[]): void }).select(ids);
     return ids;
   };
@@ -1908,7 +1915,7 @@ describe("espace de travail : médias (C14)", () => {
     readsLinked("/cours/videos/clip.webm");
     await ws.openDocument({ name: "a.roomboard", bytes: new Uint8Array([9]), target: DOC_TARGET });
     const tab = ws.active();
-    const ids = tab.board.doc.elementIds(tab.board.doc.pageIds()[0]!);
+    const ids = [...tab.board.doc.elementIds(tab.board.doc.pageIds()[0]!)];
     (tab.board.engine as unknown as { select(ids: string[]): void }).select(ids);
     await ws.copySelection(false);
     expect(shell.notify).toHaveBeenCalledWith("Copie impossible : vidéo liée : copie non prise en charge, déposez le fichier à nouveau");
@@ -3320,5 +3327,132 @@ describe("espace de travail : polices livrées (OH1, D13 à D16)", () => {
     expect(order).toHaveLength(1);
     ws.dispose();
     expect(f.listeners()).toBe(0);
+  });
+});
+
+describe("ne rien perdre à l'enregistrement et à la fermeture (OS4)", () => {
+  /** Une saisie ouverte : écrite une fois par `checkpoint`. */
+  const typing = (): void => {
+    let open = true;
+    checkpoint = (doc) => {
+      if (open) doc.apply({ type: "SetText", page: doc.pageIds()[0]!, id: null, x: 0, y: 0, content: "bonjour", color: "#000000", size: 36, boxWidth: 600, boxHeight: 45 });
+      open = false;
+      return false;
+    };
+  };
+  it("H2 : Ctrl+S pendant une saisie : le texte est dans le fichier", async () => {
+    const ws = await setupWorkspace();
+    typing();
+    expect(await ws.active().files.run("save")).toBe(true);
+    expect(strokes(ws.active())).toBe(1);
+    expect(ws.active().files.isDirty()).toBe(false);
+    const back = realCore.load(saved[0]!); // sans image : fichier du cœur, relu tel quel
+    expect(back.elementIds(back.pageIds()[0]!)).toHaveLength(1);
+  });
+  it("H2 : fermeture de la fenêtre ou de l'onglet pendant une saisie : le document compte comme modifié", async () => {
+    const ws = await setupWorkspace();
+    typing();
+    expect(guard()).toBe(true);
+    const other = await setupWorkspace();
+    typing();
+    answer = false;
+    expect(await other.close(other.tabs.active()!.id)).toBe(false);
+    expect(shell.confirm).toHaveBeenCalledTimes(1);
+  });
+  it("H2 : composition IME en cours : rien d'écrit, mais la fermeture pose la question", async () => {
+    await setupWorkspace();
+    checkpoint = () => true;
+    expect(guard()).toBe(true);
+  });
+  it("R7-1 : cœur en panne, saisie ouverte : enregistrer passe encore, et la fermeture pose la question au lieu de lever", async () => {
+    const ws = await setupWorkspace();
+    checkpoint = () => {
+      throw new Error("recursive use of an object detected which would lead to unsafe aliasing in rust");
+    };
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    expect(await ws.active().files.run("saveAs")).toBe(true);
+    expect(saved).toHaveLength(1);
+    expect(guard()).toBe(true);
+    vi.mocked(console.warn).mockRestore();
+  });
+  it("W2-5 : une saisie ouverte dans l'onglet d'annotation change sa version ; retenue, elle n'est jamais égale", async () => {
+    const ws = await setupWorkspace();
+    expect(ws.annotationVersion()).toBeNull();
+    await ws.annotationTab();
+    const before = ws.annotationVersion();
+    typing();
+    expect(ws.annotationVersion()).not.toBe(before);
+    checkpoint = () => true;
+    expect(ws.annotationVersion()).toBeNaN();
+  });
+  it("W2-5 : l'encre récupérée dans un nouvel onglet compte comme non enregistrée : la fermer pose la question", async () => {
+    const ws = await setupWorkspace();
+    expect(await ws.openRecovered(validBytes())).toBe(true);
+    expect([ws.active().files.isDirty(), guard()]).toEqual([true, true]);
+    answer = false;
+    expect(await ws.close(ws.tabs.active()!.id)).toBe(false);
+    expect(shell.confirm).toHaveBeenCalledWith(DISCARD_MESSAGE);
+  });
+  it("H4 : croix en annotation pendant une écriture sans fin : la croix suivante propose de fermer quand même", async () => {
+    const quit = vi.fn(async () => undefined);
+    let active = true;
+    const gate = { state: () => ({ active }), exit: async () => { active = false; } } as unknown as AnnotationControl;
+    const ws = await setupWorkspace({ annotation: () => gate, quit });
+    host.save.mockImplementationOnce(async (encode, t) => {
+      await encode(t);
+      return new Promise(() => undefined);
+    });
+    void ws.active().files.run("save");
+    expect(divert!()).toBe(true);
+    await flush();
+    expect(quit).not.toHaveBeenCalled();
+    expect(divert!()).toBe(true);
+    await flush();
+    expect(shell.confirm.mock.calls.map((c) => c[0])).toEqual([STILL_WRITING_MESSAGE]);
+    expect(quit).toHaveBeenCalledTimes(1);
+  });
+  it("H4 : seconde sortie pendant l'attente : une question, « Fermer quand même » sort aussitôt", async () => {
+    const ws = await setupWorkspace();
+    host.save.mockImplementationOnce(async (encode, t) => {
+      await encode(t);
+      return new Promise(() => undefined); // écriture sans fin
+    });
+    void ws.active().files.run("save");
+    const quit = vi.fn(async () => undefined);
+    void ws.quitRequested(quit);
+    await flush();
+    expect(quit).not.toHaveBeenCalled();
+    answer = false;
+    await ws.quitRequested(quit);
+    expect(quit).not.toHaveBeenCalled();
+    answer = true;
+    await ws.quitRequested(quit);
+    expect(quit).toHaveBeenCalledTimes(1);
+    expect(shell.confirm.mock.calls.map((c) => c[0])).toEqual([STILL_WRITING_MESSAGE, STILL_WRITING_MESSAGE]);
+  });
+  it("H4 : onglet et Cmd+Q attendent l'écriture en cours, sans question une fois le fichier écrit", async () => {
+    const ws = await setupWorkspace();
+    const tab = ws.active();
+    drawOn(tab);
+    let end!: () => void;
+    const slow = new Promise<void>((r) => { end = r; });
+    host.save.mockImplementationOnce(async (encode, t) => {
+      await encode(t);
+      await slow;
+      return { kind: "download", name: t.name };
+    });
+    const run = tab.files.run("save");
+    expect(writing()).not.toBeNull();
+    const quit = vi.fn(async () => undefined);
+    const quitting = ws.quitRequested(quit);
+    const closing = ws.close(ws.tabs.active()!.id);
+    await flush();
+    expect([quit.mock.calls.length, ws.tabs.list()[0]!.session === tab]).toEqual([0, true]);
+    end();
+    await Promise.all([run, quitting, closing]);
+    expect(quit).toHaveBeenCalledTimes(1);
+    expect(await closing).toBe(true);
+    expect(shell.confirm).not.toHaveBeenCalled();
+    expect(writing()).toBeNull();
   });
 });

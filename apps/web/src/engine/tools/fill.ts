@@ -164,6 +164,10 @@ export function createFillTool(ctx: ToolContext, color: () => string | null, mea
       return { ...NO_LIVE, overlay: { ...EMPTY_OVERLAY, cells: { color: color(), rings, cursor: g === undefined ? (cursor?.ring ?? null) : null } } };
     },
     active: () => presses.size > 0,
+    // OR91 (A7) : le curseur de case ne reste pas à l'écran une fois l'outil quitté.
+    leave(reason) {
+      if (reason === "tool") cursor = null;
+    },
     key(e: KeyLike): boolean {
       const l = latticeNow();
       if (l === null) return false;

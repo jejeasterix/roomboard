@@ -12,6 +12,7 @@ import { recodeImage } from "../activities/image-recode";
 import { createBlocBridge, type BlocBridge } from "../web/bloc-bridge";
 import { settingValues, type CodeBlock, type Row } from "../web/web-file";
 import { Icon } from "./IconButton";
+import { inertBehind } from "./modal-inert";
 import "./activity.css";
 
 export const ACTIVITY_PREVIEW_DELAY_MS = 400;
@@ -80,7 +81,6 @@ export function ActivityEditor(props: ActivityEditorProps): JSX.Element {
   let frame: HTMLIFrameElement | null = null;
   let lastCode = "";
   let timer: ReturnType<typeof setTimeout> | null = null;
-  let back: HTMLElement | null = null;
   let posted = false;
 
   const blockNow = (): CodeBlock | null => {
@@ -146,7 +146,7 @@ export function ActivityEditor(props: ActivityEditorProps): JSX.Element {
   };
 
   onMount(() => {
-    back = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    if (root !== undefined) onCleanup(inertBehind(root));
     if (act() === null) root?.querySelector<HTMLElement>("[data-activity-type]")?.focus();
     else root?.querySelector<HTMLElement>('[data-act="titre"]')?.focus();
     preview();
@@ -158,7 +158,6 @@ export function ActivityEditor(props: ActivityEditorProps): JSX.Element {
 
   const leave = (): void => {
     props.close();
-    back?.focus?.();
   };
   const cancel = (): void => {
     if (changed()) setConfirming(true);

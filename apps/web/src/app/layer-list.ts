@@ -113,6 +113,64 @@ export function layerRows(doc: Reader, page: string, solidOf?: SolidOf): readonl
   return above ? [...gridRow, ...mobile, backdrop] : [...mobile, ...gridRow, backdrop];
 }
 
+/** OR91 (A8) : temps mort sans écriture avant de refaire la liste quand seuls des traits sont venus au-dessus. */
+export const LAYERS_IDLE_MS = 700;
+
+/** Lignes gardées de l'onglet Calques. */
+export interface LayerRowsCache {
+  rows(doc: Reader & Pick<CoreDocument, "version">, page: string, solidOf?: SolidOf): readonly LayerRow[];
+  dispose(): void;
+}
+
+const sameRow = (a: LayerRow, b: LayerRow): boolean =>
+  a.label === b.label && a.kind === b.kind && a.icon === b.icon && a.fixed === b.fixed && a.ids.length === b.ids.length && a.ids.every((id, i) => id === b.ids[i]);
+
+/**
+ * OR91 (A8) : un trait relâché relisait toute la page pour refaire la liste, juste quand la lettre suivante commence. Des
+ * traits écrits au-dessus de la pile n'entrent dans la liste qu'après `LAYERS_IDLE_MS` sans écriture (`refresh` la fait
+ * relire) ; tout autre changement la refait tout de suite (plus d'écritures que de traits venus : autre chose a changé). Une ligne inchangée garde son objet : sa rangée reste en place.
+ */
+export function createLayerRows(refresh: () => void): LayerRowsCache {
+  let last: { readonly doc: Reader; readonly page: string; readonly version: number; readonly stack: readonly string[]; readonly rows: readonly LayerRow[] } | null = null;
+  let waiting: { readonly version: number; readonly timer: ReturnType<typeof setTimeout> } | null = null;
+  let due = false;
+  const stop = (): void => {
+    if (waiting !== null) clearTimeout(waiting.timer);
+    waiting = null;
+  };
+  /** `stack` = la pile montrée, puis au moins un élément, tous des traits libres. */
+  const strokesAdded = (doc: Reader, shown: readonly string[], stack: readonly string[]): boolean =>
+    stack.length > shown.length &&
+    shown.every((id, i) => stack[i] === id) &&
+    stack.slice(shown.length).every((id) => {
+      const el = doc.element(id);
+      return el?.kind === "stroke" && outerGroup(el) === null;
+    });
+  return {
+    rows(doc, page, solidOf) {
+      const stack = doc.elementIds(page);
+      const version = doc.version();
+      if (!due && last !== null && last.doc === doc && last.page === page && version - last.version === stack.length - last.stack.length && strokesAdded(doc, last.stack, stack)) {
+        if (waiting?.version !== version) {
+          stop();
+          waiting = { version, timer: setTimeout(() => { waiting = null; due = true; refresh(); }, LAYERS_IDLE_MS) };
+        }
+        return last.rows;
+      }
+      stop();
+      due = false;
+      const old = new Map((last?.rows ?? []).map((r) => [r.key, r] as const));
+      const rows = layerRows(doc, page, solidOf).map((r) => {
+        const o = old.get(r.key);
+        return o !== undefined && sameRow(o, r) ? o : r;
+      });
+      last = { doc, page, version, stack, rows };
+      return rows;
+    },
+    dispose: stop,
+  };
+}
+
 /** Rang de chaque id de `stack` une fois `block` retiré. */
 function restIndex(stack: readonly string[], block: ReadonlySet<string>): Map<string, number> {
   const out = new Map<string, number>();
@@ -121,12 +179,19 @@ function restIndex(stack: readonly string[], block: ReadonlySet<string>): Map<st
 }
 
 /**
- * Glisser d'une ligne : `slot` = rang de lâcher dans la liste des lignes mobiles sans la ligne tirée (premier plan = 0,
+ * Glisser d'une ligne : `rank` = rang de lâcher dans la liste des lignes mobiles sans la ligne tirée (premier plan = 0,
  * même convention que `startSortDrag`). Rend `Restack` pour le bloc de la ligne ; null si la ligne ne bouge pas.
+ * `shown` (OR91) : clés mobiles montrées au début du geste. La pile a pu changer depuis (traits écrits juste avant) : la
+ * ligne se pose sous la première encore là de celles qui étaient au-dessus du lâcher, à défaut sur celle du dessous.
  */
-export function dropTarget(doc: Reader, page: string, key: string, slot: number): { readonly ids: string[]; readonly to: number } | null {
+export function dropTarget(doc: Reader, page: string, key: string, rank: number, shown?: readonly string[]): { readonly ids: string[]; readonly to: number } | null {
   const { list, stack } = units(doc, page);
   const from = list.findIndex((u) => u.key === key);
+  const now = list.filter((u) => u.key !== key).map((u) => u.key);
+  const others = (shown ?? []).filter((k) => k !== key);
+  const above = others.slice(0, rank).reverse().find((k) => now.includes(k));
+  const next = others.slice(rank).find((k) => now.includes(k));
+  const slot = above !== undefined ? now.indexOf(above) + 1 : rank > 0 && next !== undefined ? now.indexOf(next) : rank;
   if (from < 0 || slot === from) return null;
   const moved = list[from]!;
   const order = list.filter((_, i) => i !== from);

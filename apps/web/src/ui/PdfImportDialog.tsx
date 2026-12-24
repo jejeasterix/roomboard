@@ -8,9 +8,10 @@
  * OH69 (D11, D12) : `word` (document Word, PowerPoint ou tableur converti, OI75) : titre « Comment importer ce document ? », libellés gardés, une
  * phrase de plus au détail de « Garder la page telle quelle ».
  */
-import { createSignal, onMount, Show, type JSX } from "solid-js";
+import { createSignal, onCleanup, onMount, Show, type JSX } from "solid-js";
 import type { PdfImportMode } from "../app/pdf-mode";
 import { ENGINE_KEYS } from "../app/table-picker";
+import { inertBehind } from "./modal-inert";
 import { RadioChoices, type RadioOption } from "./RadioChoices";
 
 export const PDF_DIALOG_TITLE = "Comment importer ce PDF ?";
@@ -54,7 +55,10 @@ export function PdfImportDialog(props: PdfImportDialogProps): JSX.Element {
   const title = (): string => (props.word === true ? PDF_DIALOG_WORD_TITLE : PDF_DIALOG_TITLE);
   let dialog: HTMLDivElement | undefined;
   const focusChoice = (): void => dialog?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')?.focus();
-  onMount(() => queueMicrotask(focusChoice));
+  onMount(() => {
+    if (dialog !== undefined) onCleanup(inertBehind(dialog));
+    queueMicrotask(focusChoice);
+  });
   // Le voile n'est pas focalisable : touché, il enverrait le focus sur body, hors de `onKey`, et Suppr irait au moteur
   // (keydown de main.ts), donc à la sélection derrière. Défaut empêché, et focus ramené s'il est déjà parti.
   const onVeilDown = (e: Event): void => {

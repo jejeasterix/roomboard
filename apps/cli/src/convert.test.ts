@@ -191,3 +191,14 @@ describeWasm("caractérisation cli-partage (D7, D8) : export d'un tableau par la
     expect(existsSync(out)).toBe(false);
   });
 });
+
+describeWasm("OS4 (R8-4) — enregistrer un document dont une image n'a pas été lue", () => {
+  it("refusé comme dans la page : UNREAD_ASSETS_MESSAGE, code command, rien d'écrit", async () => {
+    const s = await nodeSession(memoryIO());
+    const tab = s.newTab().session;
+    tab.doc.apply({ type: "AddImage", page: tab.doc.pageIds()[0]!, asset: { id: "ab".repeat(32), name: "a.png", mime: "image/png", size: 3 }, w: 10, h: 10, matrix: [1, 0, 0, 1, 0, 0] });
+    const out = join(tmpDir(), "x.roomboard");
+    await expect(s.save(tab, out)).rejects.toMatchObject({ code: "command", message: UNREAD_ASSETS_MESSAGE });
+    expect(existsSync(out)).toBe(false);
+  });
+});

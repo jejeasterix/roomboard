@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { CoreDocument } from "../core/api";
+import { CORE_DOWN_MESSAGE } from "../core/panic";
 import { realCore } from "../test-support/real-core";
 import {
   APP_VERSION,
@@ -120,6 +121,7 @@ interface SetupOptions {
   readonly answer?: boolean;
   readonly encode?: FileControllerDeps["encode"];
   readonly saveBlocked?: FileControllerDeps["saveBlocked"];
+  readonly settle?: (doc: CoreDocument, v: { bump(): void }) => void;
   readonly importFiles?: FileControllerDeps["importFiles"];
   readonly openInTab?: FileControllerDeps["openInTab"];
   readonly newTab?: FileControllerDeps["newTab"];
@@ -136,6 +138,7 @@ function setup(o: SetupOptions = {}) {
     importFiles: o.importFiles ?? (async () => undefined),
     ...(o.saveBlocked ? { saveBlocked: o.saveBlocked } : {}),
     ...(o.dirty ? { dirty: true } : {}),
+    ...(o.settle ? { settle: () => o.settle?.(doc, versions) } : {}),
     versions,
     host: h.host,
     shell: s.shell,
@@ -579,5 +582,57 @@ describe("C11a : onglet remplacé (P4)", () => {
   });
   it("sans dirty : état initial « non modifié » (rien ne change)", () => {
     expect(setup().ctl.isDirty()).toBe(false);
+  });
+});
+
+describe("saisie ouverte et écriture en cours (OS4, H2, H4)", () => {
+  it("H2 : la saisie ouverte est écrite avant l'encodage ; le fichier la porte et l'onglet n'est plus modifié", async () => {
+    const { ctl, h } = setup({ settle: (doc, v) => stroke(doc, v) });
+    expect(await ctl.run("save")).toBe(true);
+    const back = realCore.load([...h.files.values()][0]!);
+    expect(back.elementIds(back.pageIds()[0]!)).toHaveLength(1);
+    expect(ctl.isDirty()).toBe(false);
+  });
+  it("H4 : l'écriture en cours se voit (promesse et titre), puis se termine", async () => {
+    const gate = deferred<Uint8Array>();
+    const { ctl, s } = setup({ encode: () => gate.promise });
+    expect(ctl.writing()).toBeNull();
+    const run = ctl.run("save");
+    const pending = ctl.writing();
+    expect(pending).not.toBeNull();
+    expect(s.log.titles.at(-1)).toBe("Sans titre.roomboard — enregistrement en cours — RoomBoard");
+    let done = false;
+    void pending!.then(() => { done = true; });
+    await Promise.resolve();
+    expect(done).toBe(false);
+    gate.resolve(new Uint8Array([1]));
+    expect(await run).toBe(true);
+    await pending;
+    expect(ctl.writing()).toBeNull();
+    expect(s.log.titles.at(-1)).toBe("Sans titre.roomboard — RoomBoard");
+  });
+  it("H4 : échec d'écriture : la promesse se résout après le message, le document reste modifié", async () => {
+    const { ctl, s, doc, versions } = setup({ encode: async () => { throw new Error("disque plein"); } });
+    stroke(doc, versions);
+    const run = ctl.run("save");
+    const pending = ctl.writing();
+    await pending;
+    expect(s.log.notes).toEqual(["Enregistrement impossible : disque plein"]);
+    expect([await run, ctl.isDirty(), ctl.writing()]).toEqual([false, true, null]);
+    expect(s.log.titles.at(-1)).toBe("• Sans titre.roomboard — RoomBoard");
+  });
+  it("H4 : boîte « Enregistrer sous » ouverte : pas encore une écriture", async () => {
+    const box = deferred<SaveTarget | null>();
+    const { ctl, h } = setup();
+    h.onSave(box);
+    const run = ctl.run("saveAs");
+    expect(ctl.writing()).toBeNull();
+    box.resolve(null);
+    expect(await run).toBe(false);
+  });
+  it("R7-1 : cœur en panne : l'échec est dit en clair, jamais muet", async () => {
+    const { ctl, s } = setup({ saveBlocked: () => { throw new WebAssembly.RuntimeError("unreachable"); } });
+    expect(await ctl.run("saveAs")).toBe(false);
+    expect(s.log.notes).toEqual([`Enregistrement impossible : ${CORE_DOWN_MESSAGE}`]);
   });
 });

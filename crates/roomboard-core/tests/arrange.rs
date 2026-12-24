@@ -786,3 +786,57 @@ fn rotate_bound_arrow_follows() {
     );
     assert_eq!(json(&d, &b), b_before, "et le rectangle");
 }
+
+/// OS5 (R3-4) : aligner, répartir, retourner et tourner d'un quart de tour emmènent aussi les flèches liées, dans la même
+/// étape ; une flèche dont aucune cible ne bouge reste telle quelle.
+#[test]
+fn arrange_bound_arrow_follows() {
+    for how in [
+        ArrangeHow::AlignTop,
+        ArrangeHow::RotateCw,
+        ArrangeHow::FlipH,
+    ] {
+        let mut d = blank();
+        let a = add_rect(&mut d, 0.0, 0.0, 100.0, 60.0);
+        let b = add_rect(&mut d, 400.0, 300.0, 520.0, 340.0);
+        let arrow = add_bound_arrow(&mut d, &a, &b);
+        let before = line_world(&d, &arrow);
+        let ch = arrange(&mut d, &[&a, &b], how).expect("disposition");
+        assert!(ch.ids.contains(&arrow), "{how:?} : {:?}", ch.ids);
+        let end = *line_world(&d, &arrow).last().expect("bout");
+        let bb = sbox(&d, &b);
+        assert!(
+            end.0 > bb.x0 - 20.0
+                && end.0 < bb.x1 + 20.0
+                && end.1 > bb.y0 - 20.0
+                && end.1 < bb.y1 + 20.0,
+            "{how:?} : bout {end:?} loin de {bb:?}"
+        );
+        assert!(d.undo());
+        assert_eq!(line_world(&d, &arrow), before, "{how:?} : une seule étape");
+    }
+}
+
+/// OS5 : flèche sélectionnée avec ses deux formes : ses liaisons restent, même vers la forme qui sert de référence et ne
+/// bouge pas.
+#[test]
+fn arrange_keeps_bindings_of_a_selected_arrow() {
+    for how in [
+        ArrangeHow::AlignTop,
+        ArrangeHow::AlignLeft,
+        ArrangeHow::AlignBottom,
+        ArrangeHow::FlipV,
+    ] {
+        let mut d = blank();
+        let a = add_rect(&mut d, 0.0, 0.0, 100.0, 60.0);
+        let b = add_rect(&mut d, 400.0, 300.0, 520.0, 340.0);
+        let arrow = add_bound_arrow(&mut d, &a, &b);
+        arrange(&mut d, &[&a, &b, &arrow], how).expect("disposition");
+        let s = &json(&d, &arrow)["shape"];
+        assert_eq!(
+            (s["start"]["id"].as_str(), s["end"]["id"].as_str()),
+            (Some(a.as_str()), Some(b.as_str())),
+            "{how:?}"
+        );
+    }
+}

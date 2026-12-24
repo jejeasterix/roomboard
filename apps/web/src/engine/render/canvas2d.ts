@@ -60,7 +60,7 @@ function paintRingHandle(ctx: CanvasRenderingContext2D, x: number, y: number, ac
   }
   ctx.restore();
 }
-import { copyBadgeBox, linkBadgeBox, paintCopyBadge, paintLinkBadge, paintMoveHandle, paintRotateHandle } from "./link-badge";
+import { copyBadgeBox, linkBadgeBox, type LinkBadge, paintCopyBadge, paintLinkBadge, paintMoveHandle, paintRotateHandle } from "./link-badge";
 import { moveHandlePoint, rotateHandlePoint } from "../tools/handles";
 import type { BackdropPainter, BackdropState, EraserPreview, GridPreview, ImagePreview, LiveLayer, LiveStrokeView, PageView, Renderer, SceneSource } from "./renderer";
 import { setLiveOpacity } from "./renderer";
@@ -172,6 +172,19 @@ function sceneKey(page: PageView, camera: Camera): string {
 /** OJ81 : trait qu'on peut peindre seul au-dessus d'une scène : ni badge de lien ni badge de copie (peints après tous les éléments). */
 const appendableStroke = (el: ElementView | null): el is ElementView => el !== null && el.kind === "stroke" && el.look?.link === undefined && el.look?.dragCopy !== true;
 
+/**
+ * OR91 (A4, A7) : ce qui reste montré pendant l'écriture au-dessus des éléments, sans empêcher un trait qui ne le touche pas de
+ * se peindre seul : marque du centre de rotation, bords et noms des cadres, badges, voile de la présentation.
+ */
+interface Above {
+  readonly key: string;
+  readonly frames: readonly SlideFrame[];
+  readonly badges: readonly LinkBadge[];
+}
+/** Habillage que le Stylo laisse montré : aucune autre partie n'est permise. */
+const isQuietOverlay = ({ center: _center, framesHidden: _hidden, frameMask: _mask, ...rest }: EditOverlay): boolean => isEmptyOverlay(rest);
+const quietKey = (o: EditOverlay): string => JSON.stringify([o.center ?? null, o.framesHidden === true, o.frameMask ?? null]);
+
 export const SELECTION_COLOR = "#1e3a8a";
 export const BAND_FILL = "rgba(30, 58, 138, 0.08)";
 export const HANDLE_FILL = "#ffffff";
@@ -201,6 +214,8 @@ export const FRAME_CLASH = "#E74C3C"; // --rf-danger
 export const FRAME_NAME_FONT = `500 14px ${TEXT_FONT_FAMILY}`;
 /** Écart entre le nom et le bord haut du cadre, en px d'écran. */
 const FRAME_NAME_GAP = 6;
+/** Hauteur, au-dessus d'un cadre, où son nom se peint (écart et ligne de 14 px, jambages compris). */
+const FRAME_NAME_BAND = 30;
 export const UNKNOWN_LABEL = "élément non pris en charge";
 /** Voile hors du cadre de rognage (C5, I28). */
 export const CROP_VEIL = "rgba(15, 23, 42, 0.5)";
@@ -639,10 +654,10 @@ export class Canvas2DRenderer implements Renderer {
   private centres: { version: number; byId: Map<string, readonly [number, number] | null> } | null = null;
   private readonly fonts: FontGate | null;
   /**
-   * OJ81 : dernière scène peinte en entier, quand rien n'y est peint au-dessus des éléments (ni habillage, ni grille au-dessus,
-   * ni badge, ni cadre de diapositive) ; null sinon. Un trait écrit ensuite au-dessus s'y peint seul (`appendStrokes`).
+   * OJ81 : dernière scène peinte en entier, quand rien n'y est peint au-dessus des éléments, sauf `above` (OR91) ; null sinon
+   * (habillage d'édition, grille au-dessus). Un trait écrit ensuite au-dessus s'y peint seul (`appendStrokes`).
    */
-  private painted: { readonly key: string; readonly ids: Set<string> } | null = null;
+  private painted: { readonly key: string; readonly ids: Set<string>; readonly above: Above } | null = null;
   /** OJ81 : ids écrits depuis la dernière scène (tous neufs tant que `painted` tient). */
   private fresh = new Set<string>();
 
@@ -748,8 +763,10 @@ export class Canvas2DRenderer implements Renderer {
     if (grid && grid.above) paintGrid(ctx, grid, camera, this.sx, this.sy, this.dpr);
     this.paintAxesOf(ctx, page, true, camera, this.sx, axesRect);
     this.paintOverlayChrome(ctx, overlay, camera.zoom);
-    this.paintLinkBadges(ctx, linked, camera);
-    this.paintCopyBadges(ctx, [...new Set([...copyable, ...(overlay.copyBadges ?? [])])], camera);
+    const links = this.badgesOf(linked, linkBadgeBox, camera);
+    const copies = this.badgesOf([...new Set([...copyable, ...(overlay.copyBadges ?? [])])], copyBadgeBox, camera);
+    this.paintBadges(ctx, links, paintLinkBadge);
+    this.paintBadges(ctx, copies, paintCopyBadge); // OG23 (T11) : après les badges de lien
     this.paintMoveHandle(ctx, overlay, camera);
     this.paintRotateHandle(ctx, overlay, camera);
     this.paintFrameChrome(ctx, frames, overlay, camera);
@@ -757,9 +774,9 @@ export class Canvas2DRenderer implements Renderer {
     this.images?.endScene?.();
     // OJ81 : rien n'est peint au-dessus des éléments → un trait écrit ensuite pourra s'y peindre seul.
     const above = grid?.above === true || (page.grid ?? this.source.page?.(page.id)?.grid ?? null)?.above === true;
-    const bare = frames.length === 0 && linked.length === 0 && copyable.length === 0 && !above && hidden.size === 0;
-    const clean = !this.forExport && this.gridPreview === null && this.imagePreview === null && isEmptyOverlay(overlay);
-    this.painted = bare && clean ? { key: sceneKey(page, camera), ids: new Set(page.elementIds) } : null;
+    const bare = !above && hidden.size === 0;
+    const clean = !this.forExport && this.gridPreview === null && this.imagePreview === null && isQuietOverlay(overlay);
+    this.painted = bare && clean ? { key: sceneKey(page, camera), ids: new Set(page.elementIds), above: { key: quietKey(overlay), frames, badges: [...links, ...copies] } } : null;
     this.fresh.clear();
   }
 
@@ -778,21 +795,49 @@ export class Canvas2DRenderer implements Renderer {
     if (ids.length !== last.ids.size + fresh.size) return false;
     let i = 0;
     for (const id of last.ids) if (ids[i++] !== id) return false;
-    if (!isEmptyOverlay(overlay) || sceneKey(page, camera) !== last.key) return false;
+    if (!isQuietOverlay(overlay) || quietKey(overlay) !== last.above.key || sceneKey(page, camera) !== last.key) return false;
     const views: ElementView[] = [];
     for (; i < ids.length; i++) {
       const id = ids[i] ?? "";
       const el = fresh.has(id) ? this.source.element(id) : null;
-      if (!appendableStroke(el)) return false;
+      if (!appendableStroke(el) || !this.clearOfAbove(el.id, last.above, overlay, camera)) return false;
       views.push(el);
     }
     this.setView(this.scene, camera);
     for (const el of views) {
-      this.paintElement(this.scene, el, null);
+      this.paintClipped(this.scene, el, last.above.frames);
       last.ids.add(el.id);
     }
     fresh.clear();
     return true;
+  }
+
+  /** OR91 (A4, A7) : le trait `id` ne touche rien de ce qui est peint au-dessus des éléments (px CSS, bords lissés compris). */
+  private clearOfAbove(id: string, above: Above, o: EditOverlay, camera: Camera): boolean {
+    const mask = o.framesHidden === true ? (o.frameMask ?? null) : null;
+    const frames = o.framesHidden === true ? [] : above.frames;
+    if (o.center === undefined && mask === null && frames.length === 0 && above.badges.length === 0) return true;
+    const w = this.source.bounds?.([id]) ?? null;
+    if (w === null) return false;
+    const onScreen = (b: Bounds, pad: number): Bounds => {
+      const [x0, y0] = worldToScreen(camera, b.x0, b.y0);
+      const [x1, y1] = worldToScreen(camera, b.x1, b.y1);
+      return { x0: x0 - pad, y0: y0 - pad, x1: x1 + pad, y1: y1 + pad };
+    };
+    const s = onScreen(w, 2);
+    const apart = (b: Bounds): boolean => s.x1 < b.x0 || s.x0 > b.x1 || s.y1 < b.y0 || s.y0 > b.y1;
+    const inside = (b: Bounds): boolean => s.x0 > b.x0 && s.x1 < b.x1 && s.y0 > b.y0 && s.y1 < b.y1;
+    if (o.center !== undefined) {
+      const { x, y } = o.center;
+      if (!apart(onScreen({ x0: x, y0: y, x1: x, y1: y }, ORIGIN_RING_PX + 1))) return false;
+    }
+    if (mask !== null && !inside(onScreen(mask, -1))) return false;
+    // Bord d'un cadre (1 px) et son nom, posé au-dessus du bord haut.
+    const clear = (f: SlideFrame): boolean => {
+      const edge = onScreen(f.rect, 1);
+      return inside(onScreen(f.rect, -1)) || apart({ ...edge, y0: edge.y0 - FRAME_NAME_BAND });
+    };
+    return frames.every(clear) && above.badges.every((b) => apart({ x0: b.x, y0: b.y, x1: b.x + b.size, y1: b.y + b.size }));
   }
 
   /** OJ81 : la prochaine scène est peinte en entier (bitmap, tuile, image de média ou police arrivés hors du document). */
@@ -800,29 +845,21 @@ export class Canvas2DRenderer implements Renderer {
     this.painted = null;
   }
 
-  /** T18 (déc. 38) : badge des éléments liés, en px CSS au pixel de l'appareil, au-dessus du chrome ; jamais à l'export. */
-  private paintLinkBadges(ctx: CanvasRenderingContext2D, ids: readonly string[], camera: Camera): void {
-    const bounds = this.source.bounds;
-    if (this.forExport || ids.length === 0 || bounds === undefined) return;
-    ctx.save();
-    ctx.setTransform(this.sx, 0, 0, this.sy, 0, 0);
-    for (const id of ids) {
-      const b = bounds.call(this.source, [id]);
-      if (b !== null) paintLinkBadge(ctx, linkBadgeBox(b, camera, this.dpr), SELECTION_COLOR);
-    }
-    ctx.restore();
+  /** Boîtes (px CSS) des badges de `ids` : lien (T18, déc. 38) ou « copie » (OG23, T11) ; aucune à l'export. */
+  private badgesOf(ids: readonly string[], place: typeof linkBadgeBox, camera: Camera): LinkBadge[] {
+    if (this.forExport) return [];
+    return ids.flatMap((id) => {
+      const b = this.source.bounds?.([id]) ?? null;
+      return b === null ? [] : [place(b, camera, this.dpr)];
+    });
   }
 
-  /** OG23 (T11) : badge « copie » des objets `dragCopy`, au coin haut gauche, après les badges de lien ; jamais à l'export. */
-  private paintCopyBadges(ctx: CanvasRenderingContext2D, ids: readonly string[], camera: Camera): void {
-    const bounds = this.source.bounds;
-    if (this.forExport || ids.length === 0 || bounds === undefined) return;
+  /** Badges en px CSS au pixel de l'appareil, au-dessus du chrome. */
+  private paintBadges(ctx: CanvasRenderingContext2D, badges: readonly LinkBadge[], paint: typeof paintLinkBadge): void {
+    if (badges.length === 0) return;
     ctx.save();
     ctx.setTransform(this.sx, 0, 0, this.sy, 0, 0);
-    for (const id of ids) {
-      const b = bounds.call(this.source, [id]);
-      if (b !== null) paintCopyBadge(ctx, copyBadgeBox(b, camera, this.dpr), SELECTION_COLOR);
-    }
+    for (const b of badges) paint(ctx, b, SELECTION_COLOR);
     ctx.restore();
   }
 

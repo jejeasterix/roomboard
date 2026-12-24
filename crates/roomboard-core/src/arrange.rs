@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 
 use yrs::{Array, Map, MapRef, Out};
 
-use crate::commands::{valid_matrix, Change, CommandError};
+use crate::commands::{read_shape, valid_matrix, Change, CommandError};
 use crate::document::Document;
 use crate::element::{compose, out_string, out_transform, read_group, transform_to_any, Transform};
 use crate::media::MEDIA_KIND;
@@ -96,10 +96,10 @@ fn push_unit(u: &Unit, dx: f64, dy: f64, out: &mut Vec<(String, Transform)>) {
 }
 
 /// Matrice à composer à gauche de la transformation de chaque élément ; identité omise. Vide : rien ne bouge (D38).
-pub(crate) fn plan(units: &[Unit], how: ArrangeHow) -> Vec<(String, Transform)> {
+pub(crate) fn plan(units: &[Unit], how: ArrangeHow) -> Planned {
     let boxes: Vec<Bounds> = units.iter().filter_map(box_of).collect();
     if boxes.len() != units.len() || boxes.is_empty() {
-        return Vec::new();
+        return (Vec::new(), None);
     }
     let sel = boxes.iter().skip(1).fold(boxes[0], |a, b| a.union(*b));
     let (cx, cy) = ((sel.x0 + sel.x1) / 2.0, (sel.y0 + sel.y1) / 2.0);
@@ -108,7 +108,7 @@ pub(crate) fn plan(units: &[Unit], how: ArrangeHow) -> Vec<(String, Transform)> 
     match how {
         AlignLeft | AlignCenter | AlignRight | AlignTop | AlignMiddle | AlignBottom => {
             if units.len() < 2 {
-                return Vec::new();
+                return (Vec::new(), None);
             }
             for (u, b) in units.iter().zip(&boxes) {
                 let (dx, dy) = match how {
@@ -124,7 +124,7 @@ pub(crate) fn plan(units: &[Unit], how: ArrangeHow) -> Vec<(String, Transform)> 
         }
         DistributeH | DistributeV => {
             if units.len() < 3 {
-                return Vec::new();
+                return (Vec::new(), None);
             }
             let h = how == DistributeH;
             let start = |b: &Bounds| if h { b.x0 } else { b.y0 };
@@ -140,10 +140,10 @@ pub(crate) fn plan(units: &[Unit], how: ArrangeHow) -> Vec<(String, Transform)> 
             if step < 0.0 {
                 // Excalidraw : écart négatif, répartition par les centres ; les boîtes des deux extrêmes ne bougent pas.
                 let Some(i0) = order.iter().position(|&i| start(&boxes[i]) == start(&sel)) else {
-                    return Vec::new();
+                    return (Vec::new(), None);
                 };
                 let Some(i1) = order.iter().position(|&i| end(&boxes[i]) == end(&sel)) else {
-                    return Vec::new();
+                    return (Vec::new(), None);
                 };
                 let s = (mid(&boxes[order[i1]]) - mid(&boxes[order[i0]])) / (n - 1.0);
                 let mut pos = mid(&boxes[order[i0]]);
@@ -172,9 +172,10 @@ pub(crate) fn plan(units: &[Unit], how: ArrangeHow) -> Vec<(String, Transform)> 
                 _ => [0.0, -1.0, 1.0, 0.0, cx - cy, cy + cx],
             };
             apply_full(units, full, &mut out);
+            return (out, Some(full));
         }
     }
-    out
+    (out, None)
 }
 
 /// Matrice `full` aux membres de portée `Matrix`, translation de leur centre aux membres `Place` (H5).
@@ -260,11 +261,13 @@ struct Picked {
     reach: Reach,
     element: MapRef,
     transform: Transform,
+    /// Ligne ou flèche : jamais comptée comme bougée si elle ne l'est pas (ses liaisons se rompraient).
+    segment: bool,
 }
 
 impl Document {
     pub fn cmd_arrange(&mut self, ids: &[String], how: ArrangeHow) -> Result<Change, CommandError> {
-        self.arrange_with(ids, &|units| (plan(units, how), None))
+        self.arrange_with(ids, &|units| plan(units, how))
     }
 
     /// OG33 (lot 2b) : `Rotate` ; angle non fini : `BadMatrix` avant toute lecture ; sinon les règles de `cmd_arrange`,
@@ -280,8 +283,8 @@ impl Document {
     /// étendus à tous leurs membres de la page (règle de `cmd_group`), en une transaction : une étape. Ids dédoublonnés ;
     /// premier id inconnu : `UnknownElement` ; aucun id : aucune étape ; pages mêlées : `MixedPages` ; composée
     /// invalide : `BadMatrix` avant toute écriture (règle de `cmd_transform`). `Change.ids` : les ids bougés, triés.
-    /// OG33 : `planner` rend aussi la matrice pleine ; donnée (`Rotate`), les flèches liées suivent dans la même
-    /// transaction et leurs ids s'ajoutent après, comme dans `cmd_transform` ; `None` (`Arrange`) : aucun suivi.
+    /// OG33, OS5 (R3-4) : les flèches liées suivent dans la même transaction et leurs ids s'ajoutent après, comme dans
+    /// `cmd_transform` ; `planner` rend la matrice pleine si tout bouge en bloc (`Rotate`), pour leurs points intérieurs.
     /// `&dyn Fn` : le corps n'est compilé qu'une fois (marge Wasm).
     fn arrange_with(
         &mut self,
@@ -331,7 +334,9 @@ impl Document {
                     let Some(transform) = out_transform(element.get(&txn, "transform")) else {
                         continue;
                     };
+                    let segment = read_shape(&txn, &element).is_some_and(|s| s.kind.is_segment());
                     picked.push(Picked {
+                        segment,
                         id,
                         outer,
                         reach,
@@ -366,7 +371,7 @@ impl Document {
         }
         let units: Vec<Unit> = units.into_iter().map(|(_, u)| u).collect();
         // 4. Plan, composées contrôlées avant toute écriture.
-        let (moves, follow) = planner(&units);
+        let (moves, full) = planner(&units);
         if moves.is_empty() {
             return Ok(self.unchanged());
         }
@@ -388,10 +393,11 @@ impl Document {
             for (p, c) in &writes {
                 p.element.insert(&mut txn, "transform", transform_to_any(c));
             }
-            match follow {
-                Some(m) => crate::linear::follow(self, &mut txn, &moved, Some(&m)),
-                None => Vec::new(),
-            }
+            // Une forme de la sélection déjà en place (référence de l'alignement) compte comme bougée : une flèche de la
+            // sélection lui reste liée.
+            let mut with = moved.clone();
+            with.extend(picked.iter().filter(|p| !p.segment).map(|p| p.id.clone()));
+            crate::linear::follow(self, &mut txn, &with, full.as_ref())
         };
         crate::order::sort_stable_by(&mut moved, String::cmp);
         moved.dedup();

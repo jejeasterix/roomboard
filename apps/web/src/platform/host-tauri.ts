@@ -16,6 +16,7 @@ import {
   type Point,
   type SaveTarget,
   LINK_OPEN_FAILED,
+  STILL_WRITING_MESSAGE,
   type ShellPort,
 } from "./files";
 import { OfficeConvertError, type OriginalChange } from "./office-import";
@@ -38,6 +39,12 @@ export interface TauriDialog {
 export interface TauriFs {
   readFile(path: string): Promise<Uint8Array>;
   writeFile(path: string, data: Uint8Array): Promise<void>;
+}
+
+export interface TauriDocumentFs extends TauriFs {
+  /** OS4 (H3) : document écrit par la coque (`save_document`) : temporaire puis renommage, l'ancien fichier reste entier
+   *  tant que le nouveau n'est pas complet. `writeFile` (plugin-fs), lui, vide le fichier avant d'écrire. */
+  saveDocument(path: string, data: Uint8Array): Promise<void>;
 }
 
 /** C4 (D7, DA3) : dossiers de la bibliothèque (`Documents/RoomBoard/Ressources`, dossier partagé choisi). */
@@ -82,6 +89,8 @@ export const READ_CHUNK = 8 * 1024 * 1024;
 export const ORIGINAL_CHANGED_EVENT = "roomboard://original-changed";
 /** C16 (O20) : nom de l'original, encodé en pourcentage (lu par `originals::decode_name`). */
 export const NAME_HEADER = "x-roomboard-name";
+/** OS4 (H3) : chemin du document à enregistrer, encodé en pourcentage. */
+export const PATH_HEADER = "x-roomboard-path";
 
 /** Positions en pixels physiques ; la coque accorde les chemins avant d'émettre (CL5b-13). */
 export interface DropPayload {
@@ -197,7 +206,7 @@ export interface TauriFileHost extends FileHost {
 
 export function createTauriHost(
   dialog: TauriDialog,
-  fs: TauriFs,
+  fs: TauriDocumentFs,
   ipc: TauriIpc | null = null,
   dpr: () => number = () => 1,
 ): TauriFileHost {
@@ -250,7 +259,7 @@ export function createTauriHost(
         if (path === null) return null;
       }
       const chosen: SaveTarget = { kind: "tauri", name: baseName(path), path };
-      await fs.writeFile(path, await encode(chosen));
+      await fs.saveDocument(path, await encode(chosen));
       return chosen;
     },
   };
@@ -275,14 +284,33 @@ export function createTauriShell(
     },
     confirm: (message) => dialog.ask(message, { title: APP_TITLE, kind: "warning" }),
     notify: (message, kind = "error") => dialog.message(message, { title: APP_TITLE, kind }),
-    guardClose(isDirty, message, divert) {
+    guardClose(isDirty, message, divert, writing) {
       let stop: (() => void) | null = null;
       let stopped = false;
+      /** OS4 (H4) : une fermeture attend la fin de l'écriture ; la suivante demande s'il faut fermer quand même (une
+       *  écriture peut ne jamais finir, sur un partage coupé) ; pendant cette question, les autres sont ignorées. */
+      let waiting = false;
+      let forcing = false;
       void win
         .onCloseRequested(async (e) => {
+          if (waiting) {
+            const asked = !forcing;
+            forcing = true;
+            const force = asked && (await dialog.ask(STILL_WRITING_MESSAGE, { title: APP_TITLE, kind: "warning" }).catch(() => false));
+            if (asked) forcing = false;
+            if (!force) e.preventDefault();
+            return;
+          }
           if (divert?.() === true) {
             e.preventDefault();
             return;
+          }
+          const pending = writing?.() ?? null;
+          if (pending !== null) {
+            waiting = true;
+            await pending.finally(() => {
+              waiting = false;
+            });
           }
           if (!isDirty()) return;
           try {
@@ -318,7 +346,7 @@ export function createTauriShell(
 /** Ports réels de la coque (imports dynamiques : absents du bundle du navigateur). Prouvé par l'essai T78. */
 export async function loadTauriPorts(): Promise<{
   dialog: TauriDialog;
-  fs: TauriFs;
+  fs: TauriDocumentFs;
   win: TauriWindow;
   ipc: TauriIpc;
   assetUrl: (path: string) => string;
@@ -352,6 +380,7 @@ export async function loadTauriPorts(): Promise<{
     fs: {
       readFile: (p) => f.readFile(p),
       writeFile: (p, data) => f.writeFile(p, data),
+      saveDocument: (p, data) => core.invoke<void>("save_document", data, { headers: { [PATH_HEADER]: encodeURIComponent(p) } }),
     },
     win: {
       onCloseRequested: (h) => current.onCloseRequested(h),

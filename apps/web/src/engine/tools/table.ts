@@ -375,8 +375,16 @@ export function createTableTool(ctx: ToolContext, editor: TextEditorHost, picker
     opened = null;
     gate.reset();
     editor.close();
-    // R6 : texte et segments inchangés : aucune commande ; mise en forme seule (S6) : la commande part.
-    if (content !== o.initial || !sameSpans(spans, o.initialSpans)) {
+    writeCell(o, content, spans);
+    refresh();
+    ctx.stateChanged?.();
+  }
+
+  /** Écrit la case ; faux si la commande est refusée. R6 : texte et segments inchangés : aucune commande ; mise en forme
+   *  seule (S6) : la commande part. */
+  function writeCell(o: Opened, content: string, spans: readonly TextSpan[]): boolean {
+    if (content === o.initial && sameSpans(spans, o.initialSpans)) return true;
+    return (
       ctx.run({
         type: "SetTableCell",
         id: o.ref.id,
@@ -385,10 +393,8 @@ export function createTableTool(ctx: ToolContext, editor: TextEditorHost, picker
         content,
         rowHeight: cellHeight(headerSpans(o.table, o.row, spans), o.size, o.colWidth, measure, o.inset),
         spans,
-      });
-    }
-    refresh();
-    ctx.stateChanged?.();
+      }) !== null
+    );
   }
 
   /** Ouvre la saisie sur la cellule active : cadre aligné de la zone (`cellTextFrame`, D15 ; HB3 : fixé à l'ouverture),
@@ -425,13 +431,14 @@ export function createTableTool(ctx: ToolContext, editor: TextEditorHost, picker
     ctx.stateChanged?.();
   };
 
-  /** Grille choisie (T6) : coin au point, décalé à gauche si le tableau dépasse la largeur de la page (T4, x ≥ 0). */
+  /** Grille choisie (T6) : coin au point, décalé à gauche si le tableau dépasse la largeur de la page (T4, x ≥ 0) ; page
+   *  « Infini » (OS5, E2-3) : pas de cadre, toujours au point. */
   const create = (x: number, y: number, cols: number, rows: number): void => {
     const page = ctx.page();
-    const width = ctx.doc.page(page)?.width;
-    if (width === undefined) return;
+    const view = ctx.doc.page(page);
+    if (!view) return;
     const st = style();
-    const x0 = Math.max(0, Math.min(x, width - cols * TABLE_COL_WIDTH));
+    const x0 = view.mode === "infinite" ? x : Math.max(0, Math.min(x, view.width - cols * TABLE_COL_WIDTH));
     const id = ctx.run({ type: "AddTable", page, x: x0, y, cols, rows, colWidth: TABLE_COL_WIDTH, rowHeight: TABLE_ROW_HEIGHT, color: st.color, size: st.size })?.ids[0];
     const el = id === undefined ? null : ctx.doc.element(id);
     if (id === undefined || el?.kind !== "table") return;
@@ -1010,6 +1017,18 @@ export function createTableTool(ctx: ToolContext, editor: TextEditorHost, picker
     },
     requestCommit() {
       gate.request();
+    },
+    checkpoint() {
+      const o = opened;
+      if (o === null) return false;
+      if (gate.composing()) return true;
+      const content = editor.value();
+      const spans = editor.spans();
+      // `opened` peut être retiré par la commande elle-même (`prune`) : la séance n'est mise à jour que si elle vit encore.
+      if (!writeCell(o, content, spans)) return true;
+      if (opened === o) opened = { ...o, initial: content, initialSpans: spans };
+      refresh();
+      return false;
     },
     format(a) {
       if (opened !== null && !gate.composing()) editor.format(a);

@@ -29,6 +29,12 @@ describe("pressKey", () => {
     expect(more).toEqual({ input: "84+", result: null });
     expect(press(done, ch("5")).input).toBe("5");
   });
+  it("OS5 (X1-3) : résultat négatif repris devant ^ entre parenthèses ; devant les autres signes, tel quel", () => {
+    const done: CalcState = { input: "3−8", result: { ok: true, value: -5 } };
+    expect(press(done, ch("^"), ch("2")).input).toBe("(−5)^2");
+    expect(press(done, ch("+")).input).toBe("−5+");
+    expect(press({ input: "2+3", result: { ok: true, value: 5 } }, ch("^")).input).toBe("5^");
+  });
   it("back et clear", () => {
     const s = press(EMPTY_CALC, ch("1"), ch("2"), { kind: "back" });
     expect(s.input).toBe("1");

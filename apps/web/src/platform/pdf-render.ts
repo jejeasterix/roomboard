@@ -36,6 +36,8 @@ export interface PdfjsDocument {
   readonly numPages: number;
   getPage(pageNumber: number): Promise<PdfjsPage>;
   getMetadata(): Promise<{ readonly info: unknown }>;
+  /** Calques du document (contenu optionnel) : `isVisible(groupe)`. */
+  getOptionalContentConfig?(): Promise<{ isVisible(group: unknown): boolean }>;
   destroy(): Promise<void>;
 }
 export interface PdfjsBinding {

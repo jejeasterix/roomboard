@@ -9,7 +9,7 @@ import type { ToolbarHost } from "../app/toolbar-host";
 import type { RuntimeCapabilities, Toolbar, ToolItem } from "../toolbar";
 import type { ToolbarView } from "./item-state";
 import type { LayerRow } from "../app/layer-list";
-import { SideBar, THUMB_CSS, type LayersPort, type PagesPort } from "./SideBar";
+import { SideBar, THUMB_CSS, THUMB_IDLE_MS, type LayersPort, type PagesPort } from "./SideBar";
 
 const item = (action: string): ToolItem => ({ id: action, kind: "action", action, label: action, requires: [], rest: {} });
 const bar: Toolbar = {
@@ -44,9 +44,10 @@ function setup(o: { collapsed?: boolean; fixed?: boolean; layout?: PageLayout; t
     thumb: vi.fn(async () => "blob:vignette"),
   } satisfies PagesPort;
   const host = { runAction: vi.fn() } as unknown as ToolbarHost;
+  const [written, setWritten] = createSignal(0);
   const store = { sidebar: vi.fn(() => ({ tab: "pages" as const, thumb: o.thumb ?? ("m" as const) })), setSidebar: vi.fn() };
   const expand = vi.fn();
-  const r = render(() => <SideBar bar={o.bar ?? bar} collapsed={() => o.collapsed ?? false} caps={() => o.caps ?? CAPS} expand={expand} view={() => view()} host={host} pages={pages} store={store} />);
+  const r = render(() => <SideBar bar={o.bar ?? bar} collapsed={() => o.collapsed ?? false} caps={() => o.caps ?? CAPS} expand={expand} view={() => view({ version: written() } as Partial<ToolbarView>)} host={host} pages={pages} store={store} />);
   const thumbs = (): HTMLButtonElement[] => [...r.container.querySelectorAll<HTMLButtonElement>(".rb-pages-list [data-page]")];
   // happy-dom ne calcule aucune mise en page : rectangles posés à la main (ligne i : [i × 100, i × 100 + 100[).
   thumbs().forEach((b, i) => {
@@ -57,7 +58,7 @@ function setup(o: { collapsed?: boolean; fixed?: boolean; layout?: PageLayout; t
   const list = r.container.querySelector<HTMLElement>(".rb-pages-list")!;
   Object.defineProperty(list, "scrollTop", { get: () => 0, set: () => undefined });
   list.getBoundingClientRect = () => new DOMRect(0, 0, 160, 3 * ROW);
-  return { ...r, pages, host, store, thumbs, expand };
+  return { ...r, pages, host, store, thumbs, expand, setWritten };
 }
 const ptr = (type: string, y: number, pointerType = "mouse"): PointerEvent => {
   const e = new PointerEvent(type, { clientX: 20, clientY: y, pointerId: 1, bubbles: true });
@@ -283,6 +284,22 @@ describe("SideBar (T10)", () => {
     Object.defineProperty(window, "devicePixelRatio", { value: dpr, configurable: true });
   });
 
+  it("OR91 miniatures : une écriture attend le temps mort, chaque écriture le repousse ; avant la première image, demande tout de suite", async () => {
+    const { pages, setWritten } = setup();
+    pages.thumb.mockClear();
+    setWritten(1); // la première image n'est pas encore arrivée
+    expect(pages.thumb).toHaveBeenCalledTimes(IDS.length);
+    await vi.advanceTimersByTimeAsync(0);
+    pages.thumb.mockClear();
+    setWritten(2);
+    await vi.advanceTimersByTimeAsync(THUMB_IDLE_MS - 1);
+    setWritten(3);
+    await vi.advanceTimersByTimeAsync(THUMB_IDLE_MS - 1);
+    expect(pages.thumb).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(pages.thumb).toHaveBeenCalledTimes(IDS.length);
+  });
+
   it("miniatures : un changement de mode de la page redessine ses miniatures", async () => {
     const { pages } = setup();
     await vi.advanceTimersByTimeAsync(0);
@@ -454,7 +471,7 @@ describe("SideBar — onglet Calques (T14)", () => {
     group.dispatchEvent(ptr("pointerdown", 150));
     group.dispatchEvent(ptr("pointermove", 20));
     group.dispatchEvent(ptr("pointerup", 20));
-    expect(layers.drop).toHaveBeenCalledWith("group:g", 0);
+    expect(layers.drop).toHaveBeenCalledWith("group:g", 0, ["c", "group:g"]);
     expect(layers.select).not.toHaveBeenCalled();
   });
 

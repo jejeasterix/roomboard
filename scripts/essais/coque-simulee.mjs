@@ -106,7 +106,7 @@ function coquePage() {
  * @param {import("playwright").BrowserContext} context
  * @param {import("playwright").Page} page
  * @param {{ convert(path: string): Promise<string>, originals: string[], octets?: Buffer[], dir: string }} o
- * @returns {Promise<{ deposer(paths: string[]): Promise<void>, messages: string[], ecrits: string[], commandes: Set<string>, ecoutes: Set<string>, inconnues: string[] }>}
+ * @returns {Promise<{ deposer(paths: string[]): Promise<void>, messages: string[], ecrits: string[], titres: string[], commandes: Set<string>, ecoutes: Set<string>, inconnues: string[] }>}
  */
 export async function installerCoqueSimulee(context, page, o) {
   if (page.context() !== context) throw new Error("coque simulée : la page n'appartient pas au contexte donné");
@@ -114,6 +114,8 @@ export async function installerCoqueSimulee(context, page, o) {
   const conversions = new Map();
   const messages = [];
   const ecrits = [];
+  /** OS4 : titres de la fenêtre, dans l'ordre. */
+  const titres = [];
   const commandes = new Set();
   const ecoutes = new Set();
   const inconnues = [];
@@ -211,8 +213,22 @@ export async function installerCoqueSimulee(context, page, o) {
       ecrits.push(path);
       return { valeur: null };
     },
+    // OS4 : `save_document` (main.rs) : corps brut, chemin encodé dans l'en-tête `x-roomboard-path`, même portée que la
+    // boîte. `o.avantEcriture` (attente posée par l'essai) : écriture lente.
+    save_document: async (args, headers) => {
+      if (typeof args.__octets !== "string") return { erreur: "corps brut attendu" };
+      const path = decodeURIComponent(headers?.["x-roomboard-path"] ?? "");
+      if (!portee.has(path)) return { erreur: "fichier non accordé" };
+      await o.avantEcriture?.();
+      writeFileSync(path, Buffer.from(args.__octets, "base64"));
+      ecrits.push(path);
+      return { valeur: null };
+    },
     // api window.js : titre de la fenêtre.
-    "plugin:window|set_title": () => ({ valeur: null }),
+    "plugin:window|set_title": ({ value }) => {
+      titres.push(String(value));
+      return { valeur: null };
+    },
     // api path.js:345 (`documentDir`) : appelé au démarrage par main.ts:331 et :341 (host-tauri.ts:372). Rejet, comme le
     // vrai greffon quand le dossier Documents manque (`Error::UnknownPath`, « unknown path ») : la page passe par le repli
     // K8 (`mineOrMemory`, library.ts:411-418), « Mes ressources » et « Mes fonds » en mémoire, avis dans `messages`.
@@ -252,6 +268,7 @@ export async function installerCoqueSimulee(context, page, o) {
     },
     messages,
     ecrits,
+    titres,
     commandes,
     ecoutes,
     inconnues,

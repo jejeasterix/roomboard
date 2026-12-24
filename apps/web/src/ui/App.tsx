@@ -85,7 +85,7 @@ import { createUnfoldTarget } from "./unfold-target";
 import { SolidBar, type SolidControls } from "./SolidBar";
 import { NO_WEBGL_MESSAGE } from "../platform/model3d-import";
 import { MODEL3D_FAILED_MESSAGE } from "../platform/model-sessions";
-import { dropTarget, layerRows } from "../app/layer-list";
+import { createLayerRows, dropTarget } from "../app/layer-list";
 import { SideBar, type LayersPort, type PagesPort } from "./SideBar";
 import { createPageThumbs, type PageThumbs } from "./page-thumbs";
 import { PdfImportDialog } from "./PdfImportDialog";
@@ -1405,18 +1405,22 @@ export function App(props: AppProps): JSX.Element {
     thumb: async (id, width) => thumbsFor(ws.active()).get(id, width, id === state().page ? (state().pageLayout ?? "landscape") : undefined),
   };
   /** Onglet Calques : lignes de la page montrée, sélection et glisser branchés sur le moteur. */
+  const [layersDue, bumpLayers] = createSignal(undefined, { equals: false });
+  const layerRows = createLayerRows(() => bumpLayers());
+  onCleanup(() => layerRows.dispose());
   const layersPort: LayersPort = {
     rows: () => {
       tick();
       state();
+      layersDue();
       // OH49 (GC3) : un solide porte son nom dans la liste.
-      return layerRows(ws.active().board.doc, state().page, (id) => ws.active().board.solidOf(id));
+      return layerRows.rows(ws.active().board.doc, state().page, (id) => ws.active().board.solidOf(id));
     },
     selected: () => state().selection ?? [],
     select: (ids) => ws.active().board.engine.select(ids),
-    drop: (key, slot) => {
+    drop: (key, slot, shown) => {
       const b = ws.active().board;
-      const t = dropTarget(b.doc, state().page, key, slot);
+      const t = dropTarget(b.doc, state().page, key, slot, shown);
       if (t !== null) b.engine.restack(t.ids, t.to);
     },
   };
@@ -1748,6 +1752,7 @@ export function App(props: AppProps): JSX.Element {
             effective={() => board().effective()}
             notes={props.notes}
             diagnostics={() => board().choice.diagnostics()}
+            graphics={() => board().graphics()}
             search={() => props.stages.ownerDocument.defaultView?.location.search ?? ""}
             navigate={(search) => props.navigate(search)}
             anyDirty={() => ws.anyDirty()}

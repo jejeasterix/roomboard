@@ -142,6 +142,19 @@ describe("superposition vectorielle (C12, PF22)", () => {
     warn.mockRestore();
   });
 
+  it("OS5 (R6-3) : caractère absent de la police : PNG pour cette page seulement, les autres restent vectorielles", async () => {
+    const asked: string[][] = [];
+    const png: OverlayProducer = { pages: async (r) => (asked.push(r.map((q) => q.pageId)), r.map(() => ({ kind: "png" as const, bytes: new Uint8Array([4]) }))) };
+    const { spawn } = fakeWorkers([(w) => w.onmessage?.({ data: { bytes: new Uint8Array([7]), missing: [1] } })]);
+    const out = await fallbackOverlay(producer(workerPdfWriter(spawn), (ctx) => ctx.fillRect(0, 0, 10, 10)), png).pages([req("p1"), req("p2"), req("p3")]);
+    expect(out.map((o) => o?.kind)).toEqual(["pdf", "png", "pdf"]);
+    expect(asked).toEqual([["p2"]]);
+    // Image impossible : le vectoriel reste, marqué pour l'avis de l'export.
+    const again = fakeWorkers([(w) => w.onmessage?.({ data: { bytes: new Uint8Array([7]), missing: [0] } })]);
+    const refused: OverlayProducer = { pages: async () => Promise.reject(new Error("PNG impossible")) };
+    expect(await fallbackOverlay(producer(workerPdfWriter(again.spawn), (ctx) => ctx.fillRect(0, 0, 10, 10)), refused).pages([req("p1")])).toEqual([{ kind: "pdf", bytes: new Uint8Array([7]), index: 0, missing: true }]);
+  });
+
   it("vrai module formats : aucune image, texte en police, une page par requête (S5)", async () => {
     const mod = formats;
     expect(hasPdfWriter(mod)).toBe(true);

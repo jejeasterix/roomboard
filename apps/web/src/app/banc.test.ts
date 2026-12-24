@@ -58,6 +58,7 @@ function setupWith(durations: number[]) {
     environment: ENV,
     coreVersion: "0.1.0",
     echelons: () => "2:off,3:off,4:off",
+    graphics: () => ({ engine: "ANGLE", scene: [3840, 2160], live: [3840, 2160], sceneAlpha: true, desynchronized: false }),
     now: () => "2026-11-19T09:00:00.000Z",
   };
   const fire = (g: GestureEvent): void => {
@@ -118,7 +119,7 @@ describe("createAppBench", () => {
     const { bench } = setup();
     expect(PANEL_RECENT_FRAMES).toBe(600);
     const text = panelText(bench.report(PANEL_RECENT_FRAMES));
-    expect(text.split("\n")).toHaveLength(4);
+    expect(text.split("\n")).toHaveLength(5);
     expect(text).toContain("les 600 dernières images au plus");
   });
 
@@ -130,7 +131,7 @@ describe("createAppBench", () => {
     tag = "2:on,3:off,4:repli";
     expect(bench.report().echelons).toBe("2:on,3:off,4:repli");
     const text = panelText(bench.report(PANEL_RECENT_FRAMES));
-    expect(text.split("\n")).toHaveLength(4);
+    expect(text.split("\n")).toHaveLength(5);
     expect(text.split("\n")[0]).toBe("Banc (géométrie du produit, cœur 0.1.0, échelons 2:on,3:off,4:repli)");
   });
 });

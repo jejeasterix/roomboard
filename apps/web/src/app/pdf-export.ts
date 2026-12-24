@@ -36,9 +36,11 @@ export const PDF_CUT_MESSAGE = "du contenu hors des pages PDF n'est pas exporté
 export const PDF_RASTER_MISSING_MESSAGE = "page d'origine du PDF illisible : page vierge à la place";
 export const PDF_RASTER_MESSAGE = "PDF d'origine non recopié : pages en image";
 /** OI68 (D21) : un élément a son centre hors de tout cadre d'une page exportée par cadres. */
+/** OS5 (R6-3) : aucun repli en image (CLI) : le PDF garde un carré vide à la place du caractère. */
+export const PDF_MISSING_GLYPHS_MESSAGE = "des caractères absents de la police (✓, ∈, emoji…) sont des carrés vides dans le PDF";
 export const PDF_OUTSIDE_FRAMES_MESSAGE = "du contenu hors des cadres n'est pas exporté";
 
-export type PdfLib = Pick<typeof import("pdf-lib"), "PDFDocument" | "PDFObjectCopier" | "PDFPage" | "degrees" | "rgb">;
+export type PdfLib = Pick<typeof import("pdf-lib"), "PDFDocument" | "PDFObjectCopier" | "PDFName" | "PDFPage" | "degrees" | "rgb">;
 
 /** Ce que l'export lit d'un fond et d'un document : un `CoreDocument` s'y branche tel quel. */
 export interface ExportBackdrop {
@@ -49,7 +51,7 @@ export interface ExportBackdrop {
 }
 export interface ExportSource {
   pageIds(): string[];
-  elementIds(page: string): string[];
+  elementIds(page: string): readonly string[];
   bounds(ids: readonly string[]): Bounds | null;
   page(id: string): {
     readonly backdrop: ExportBackdrop | null;
@@ -71,7 +73,7 @@ export interface OverlayRequest {
   readonly rect: Bounds;
   readonly box: { readonly w: number; readonly h: number };
 }
-export type Overlay = { readonly kind: "png"; readonly bytes: Uint8Array } | { readonly kind: "pdf"; readonly bytes: Uint8Array; readonly index: number };
+export type Overlay = { readonly kind: "png"; readonly bytes: Uint8Array } | { readonly kind: "pdf"; readonly bytes: Uint8Array; readonly index: number; /** OS5 (R6-3) : un caractère de la page manque à la police. */ readonly missing?: true };
 /** Producteur interchangeable (DAPF3, PC6) : une réponse par requête, dans l'ordre ; null : rien à poser. */
 export interface OverlayProducer {
   pages(requests: readonly OverlayRequest[]): Promise<readonly (Overlay | null)[]>;
@@ -105,6 +107,8 @@ export interface ExportResult {
   readonly rasterMissing: boolean;
   /** OI68 (D21) : un élément d'une page exportée par cadres a son centre hors de tout cadre (`PDF_OUTSIDE_FRAMES_MESSAGE`). */
   readonly outsideFrames: boolean;
+  /** OS5 (R6-3) : une page écrite porte un caractère absent de sa police (`PDF_MISSING_GLYPHS_MESSAGE`). */
+  readonly missingGlyphs?: true;
 }
 
 export type Quarter = 0 | 90 | 180 | 270;
@@ -290,6 +294,10 @@ export async function exportPdf(doc: ExportSource, assets: Pick<AssetStore, "get
           const original = srcPages[w.index];
           if (original === undefined) throw new Error(`page ${w.index + 1} illisible dans le PDF d'origine`);
           const node = copier.copy(original.node);
+          // OS5 (W2-2) : page d'origine reprise deux fois (page dupliquée) : le copieur rend le même tableau `/Contents` aux
+          // deux copies ; chacune a le sien, sinon chaque superposition se pose sur les deux.
+          const contents = node.Contents();
+          if (contents !== undefined && "asArray" in contents) node.set(lib.PDFName.of("Contents"), contents.clone(out.context));
           result.set(w.pos, lib.PDFPage.of(node, out.context.register(node), out));
         } catch {
           // page abîmée : absente du résultat (repli en image) ; ses objets partiels sont retirés
@@ -393,5 +401,5 @@ export async function exportPdf(doc: ExportSource, assets: Pick<AssetStore, "get
   }
   const bytes = await out.save({ useObjectStreams: false });
   if (!deps.alive()) return null;
-  return { bytes, pages: pages.length, cut, annotated, rasterized, rasterMissing, outsideFrames };
+  return { bytes, pages: pages.length, cut, annotated, rasterized, rasterMissing, outsideFrames, ...(overlays.some((o) => o?.kind === "pdf" && o.missing) ? { missingGlyphs: true as const } : {}) };
 }

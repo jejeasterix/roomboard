@@ -690,6 +690,29 @@ describe("contrat C2 : vrai module wasm", () => {
   const image = (d: CoreDocument, p: string, asset: AssetRef = png, matrix: Matrix = I): string =>
     d.apply({ type: "AddImage", page: p, asset, w: 640, h: 480, matrix }).ids[0] ?? "";
 
+  it("OR91 : vues et listes d'ids gardées pour une version (même objet, liste gelée), refaites après écriture, annulation, rétablissement", () => {
+    const d = f.blank();
+    const p = first(d);
+    const a = image(d, p);
+    const [view, ids, kinds] = [d.element(a), d.elementIds(p), d.elementIdsOfKind(p, "image")];
+    expect(d.element(a)).toBe(view);
+    expect(d.elementIds(p)).toBe(ids);
+    expect(d.elementIdsOfKind(p, "image")).toBe(kinds);
+    expect(Object.isFrozen(ids) && Object.isFrozen(kinds)).toBe(true);
+    d.apply({ type: "Transform", ids: [a], matrix: [1, 0, 0, 1, 7, 0] });
+    expect(d.element(a)?.transform[4]).toBe(7);
+    const b = image(d, p);
+    expect(d.elementIds(p)).toEqual([a, b]);
+    expect(ids).toEqual([a]);
+    d.undo();
+    expect([d.element(b), d.elementIds(p), d.elementIdsOfKind(p, "image")]).toEqual([null, [a], [a]]);
+    d.undo();
+    expect(d.element(a)).toEqual(view);
+    d.redo();
+    expect(d.element(a)?.transform[4]).toBe(7);
+    d.free();
+  });
+
   it("AddImage : une étape, vue image sans style, une seule métadonnée pour deux images (S2)", () => {
     const d = f.blank();
     const p = first(d);

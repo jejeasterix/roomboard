@@ -6,11 +6,14 @@ import type { Change, ElementView } from "../../core/api";
 import { IDENTITY } from "../camera";
 import { Canvas2DRenderer } from "./canvas2d";
 import { asCtx, FakeCtx } from "./fake-ctx";
+import { FRAME_KIND, isFrameView } from "../frames";
 import { EMPTY_OVERLAY } from "./overlay";
 import type { PageView, SceneSource } from "./renderer";
 
 const fakePath = (): Path2D => ({ moveTo() {}, lineTo() {}, closePath() {} }) as unknown as Path2D;
 const square = new Float32Array([0, 0, 10, 0, 10, 10, 0, 10]);
+/** Cadre de diapositive de (200, 200) à (500, 400). */
+const frame = { id: "f", kind: "unknown", transform: [1, 0, 0, 1, 200, 200], unknown: { sourceKind: FRAME_KIND, w: 300, h: 200 } } as unknown as ElementView;
 const stroke = (id: string, extra: Partial<ElementView> = {}): ElementView =>
   ({ id, kind: "stroke", transform: [1, 0, 0, 1, 5, 6], style: { color: "#112233", width: 4 }, ...extra }) as ElementView;
 
@@ -129,6 +132,25 @@ describe("Canvas2DRenderer — trait ajouté peint seul (OJ81)", () => {
     expect(full(draw(c, { ...page("a", "b"), grid }))).toBe(true);
   });
 
+  it("OR91 : marque du centre de rotation montrée : trait loin d'elle peint seul ; trait qui la touche, marque bougée ou parue : scène entière", () => {
+    const at = (x: number, y = 30) => ({ ...EMPTY_OVERLAY, center: { x, y, active: false } });
+    const run = (base: typeof EMPTY_OVERLAY, next: typeof EMPTY_OVERLAY): boolean => {
+      const views: Record<string, ElementView> = { a: stroke("a"), b: stroke("b") };
+      const scene = new FakeCtx();
+      const src: SceneSource = { element: (id) => views[id] ?? null, outline: () => square, bounds: () => ({ x0: 5, y0: 6, x1: 15, y1: 16 }) };
+      const c = { r: new Canvas2DRenderer(asCtx(scene), asCtx(new FakeCtx()), src, { makePath: fakePath }), scene, views };
+      c.r.resize(200, 100, 2);
+      draw(c, page("a"), cam, new Set(), base);
+      c.r.invalidate(added("b"));
+      return full(draw(c, page("a", "b"), cam, new Set(), next));
+    };
+    expect(run(at(60), at(60))).toBe(false);
+    expect(run(at(20, 12), at(20, 12))).toBe(true); // anneau de 12 px à zoom 2 : il touche le trait
+    expect(run(at(60), at(61))).toBe(true);
+    expect(run(EMPTY_OVERLAY, at(60))).toBe(true);
+    expect(run(at(60), EMPTY_OVERLAY)).toBe(true);
+  });
+
   it("export : toujours la scène entière", () => {
     const views = { a: stroke("a"), b: stroke("b") };
     const scene = new FakeCtx();
@@ -151,13 +173,52 @@ describe("Canvas2DRenderer — trait ajouté peint seul (OJ81)", () => {
     expect(full(draw(c, page("a", "b")))).toBe(true);
   });
 
-  it("scène entière quand la scène de base porte un badge (élément lié ou copiable)", () => {
-    for (const look of [{ link: "https://exemple.fr" }, { dragCopy: true }]) {
-      const c = make({ a: stroke("a", { look } as Partial<ElementView>), b: stroke("b") });
-      draw(c, page("a"));
-      c.r.invalidate(added("b"));
-      expect(full(draw(c, page("a", "b")))).toBe(true);
+  /** Scène avec `a` (et un cadre), puis trait `b` de boîte `box` : la seconde scène est-elle entière ? Vue à zoom 1, sans décalage. */
+  const withAbove = (views: Record<string, ElementView>, box: readonly [number, number, number, number], overlay = EMPTY_OVERLAY): { whole: boolean; log: string[] } => {
+    const all = { ...views, b: stroke("b") };
+    const boxes: Record<string, readonly [number, number, number, number]> = { a: [100, 100, 140, 140], b: box };
+    const scene = new FakeCtx();
+    const src: SceneSource = {
+      element: (id) => (all as Record<string, ElementView>)[id] ?? null,
+      outline: () => square,
+      bounds: ([id]) => { const k = boxes[id ?? ""]; return k === undefined ? null : { x0: k[0], y0: k[1], x1: k[2], y1: k[3] }; },
+    };
+    const c = { r: new Canvas2DRenderer(asCtx(scene), asCtx(new FakeCtx()), src, { makePath: fakePath }), scene, views: all };
+    c.r.resize(800, 600, 1);
+    const ids = Object.keys(views);
+    draw(c, page(...ids), IDENTITY, new Set(), overlay);
+    c.r.invalidate(added("b"));
+    const log = draw(c, page(...ids, "b"), IDENTITY, new Set(), overlay);
+    return { whole: full(log), log };
+  };
+
+  it("OR91 (A4) : badge (lien, copie) dans la scène : trait à l'écart peint seul, trait sous le badge : scène entière", () => {
+    for (const [look, x] of [[{ link: "https://exemple.fr" }, 150], [{ dragCopy: true }, 80]] as const) {
+      const a = { a: stroke("a", { look } as Partial<ElementView>) };
+      expect(withAbove(a, [300, 300, 320, 320]).whole).toBe(false);
+      expect(withAbove(a, [x, 80, x + 10, 95]).whole).toBe(true);
     }
+  });
+
+  it("OR91 (A4) : page à cadre : trait dedans (découpé) ou dehors peint seul ; sur le bord ou sous le nom : scène entière", () => {
+    const f = { f: frame };
+    expect(isFrameView(frame)).toBe(true);
+    const dedans = withAbove(f, [220, 220, 240, 240]);
+    expect(dedans.whole).toBe(false);
+    expect(dedans.log).toContain("clip");
+    const dehors = withAbove(f, [600, 400, 620, 420]);
+    expect(dehors.whole).toBe(false);
+    expect(dehors.log).not.toContain("clip");
+    expect(withAbove(f, [190, 220, 210, 240]).whole).toBe(true); // bord gauche
+    expect(withAbove(f, [220, 180, 240, 190]).whole).toBe(true); // nom, au-dessus du cadre
+  });
+
+  it("OR91 (A4) : présentation : trait dans le cadre montré peint seul, trait sur le voile : scène entière", () => {
+    const f = { f: frame };
+    const show = { ...EMPTY_OVERLAY, framesHidden: true, frameMask: { x0: 200, y0: 200, x1: 500, y1: 400 } };
+    expect(withAbove(f, [220, 220, 240, 240], show).whole).toBe(false);
+    expect(withAbove(f, [190, 220, 210, 240], show).whole).toBe(true);
+    expect(withAbove(f, [600, 400, 620, 420], show).whole).toBe(true);
   });
 
   it("scène entière quand le trait neuf est copiable (badge peint au-dessus de tout)", () => {

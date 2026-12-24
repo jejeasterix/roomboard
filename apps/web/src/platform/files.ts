@@ -131,6 +131,9 @@ export type Notify = (message: string, kind?: NoticeKind) => Promise<void>;
 /** T39 : message quand un lien d'élément n'a pas pu s'ouvrir (fenêtre bloquée, commande de la coque en échec). */
 export const LINK_OPEN_FAILED = "Le lien n'a pas pu s'ouvrir.";
 
+/** OS4 (H4) : seconde demande de fermeture pendant qu'une première attend la fin de l'écriture. */
+export const STILL_WRITING_MESSAGE = "L'enregistrement n'est pas terminé. Fermer quand même ?";
+
 /** Ce que la fenêtre offre autour des fichiers : question, message, fermeture gardée, titre. */
 export interface ShellPort {
   confirm(message: string): Promise<boolean>;
@@ -138,8 +141,9 @@ export interface ShellPort {
   /**
    * Garde la fermeture tant que `isDirty()` ou `divert()` (si fourni) est vrai ; rend la fonction qui retire la garde.
    * Le web retient `beforeunload` ; Tauri détourne la fermeture (`divert`) au lieu de la laisser aboutir.
+   * OS4 (H4) : `writing()` rend l'écriture de fichier en cours ; Tauri l'attend avant de lire `isDirty()`, le web retient la page.
    */
-  guardClose(isDirty: () => boolean, message: string, divert?: () => boolean): () => void;
+  guardClose(isDirty: () => boolean, message: string, divert?: () => boolean, writing?: () => Promise<void> | null): () => void;
   setTitle(title: string): void;
   /** T18 (déc. 38) : ouvre un lien `http://`, `https://` ou `mailto:` (`validLink`), seulement sur un geste de
    *  l'utilisateur ; tout autre schéma est ignoré. Jamais un `shell.open` générique. Absent : rien ne s'ouvre. */

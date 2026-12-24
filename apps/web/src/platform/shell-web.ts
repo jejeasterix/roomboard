@@ -26,9 +26,9 @@ export function createWebShell(w: WebShellWindow): ShellPort {
     notify: async (message) => {
       w.alert(message);
     },
-    guardClose(isDirty, _message, divert) {
+    guardClose(isDirty, _message, divert, writing) {
       const onBeforeUnload = (e: BeforeUnloadEventLike): void => {
-        if (divert?.() !== true && !isDirty()) return;
+        if (divert?.() !== true && !isDirty() && (writing?.() ?? null) === null) return;
         e.preventDefault();
         e.returnValue = "";
       };

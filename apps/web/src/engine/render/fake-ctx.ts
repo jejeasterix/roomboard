@@ -81,6 +81,7 @@ export class FakeCtx {
   font = "";
   textBaseline = "alphabetic";
   ellipse(): void { this.log.push("ellipse"); }
+  arc(_x: number, _y: number, _r: number): void { this.log.push("arc"); }
   readonly texts: DrawnText[] = [];
   fillText(text: string, x: number, y: number): void {
     this.log.push(`fillText ${text} ${x},${y}`);

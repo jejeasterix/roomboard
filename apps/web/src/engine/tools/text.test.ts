@@ -4,7 +4,7 @@ import { editSpans, plainSpans } from "../../core/rich-text";
 import type { FormatAction, FormatState } from "../rich-edit";
 import { realCore } from "../../test-support/real-core";
 import type { Measure, TextSpacing } from "../text-layout";
-import type { TextAlign } from "../../core/look";
+import type { Look, TextAlign } from "../../core/look";
 import type { InputSample } from "../input/sampler";
 import { createTextTool, type TextEditorHost, type TextEditSession, type TextStyle } from "./text";
 import type { ToolContext } from "./tool";
@@ -861,4 +861,142 @@ describe("outil Texte — texte d'une ligne qui s'élargit (OH73)", () => {
     click(100, 200);
     expect(tool.editing()?.grow).toBeUndefined();
   });
+});
+
+describe("outil Texte — saisie écrite sans être fermée (OS4, H2)", () => {
+  const texts = (s: ReturnType<typeof setup>) => s.doc.elementIds(s.page).map((id) => s.doc.element(id)).flatMap((e) => (e?.kind === "text" ? [e] : []));
+  it("boîte neuve : écrite, zone toujours ouverte ; la suite de la frappe va dans le même texte", () => {
+    const s = setup();
+    s.click(100, 100);
+    s.host.text = "bonjour";
+    expect(s.tool.checkpoint()).toBe(false);
+    expect(texts(s).map((e) => e.text.content)).toEqual(["bonjour"]);
+    expect([s.host.closed, s.host.opened.length]).toEqual([0, 1]);
+    const id = texts(s)[0]!.id;
+    expect(s.tool.editing()?.id).toBe(id);
+    expect([...s.tool.live().hidden]).toEqual([id]); // masqué sous la zone, comme un texte rouvert
+    s.host.text = "bonjour à tous";
+    s.tool.requestCommit();
+    expect(texts(s).map((e) => [e.id, e.text.content])).toEqual([[id, "bonjour à tous"]]);
+    expect(s.host.closed).toBe(1);
+  });
+  it("rien de neuf depuis la dernière écriture : aucune commande, ni au second appel ni à la validation", () => {
+    const s = setup();
+    s.click(100, 100);
+    expect(s.tool.checkpoint()).toBe(false); // boîte vide
+    s.host.text = "a";
+    s.tool.checkpoint();
+    s.tool.checkpoint();
+    s.tool.requestCommit();
+    expect(s.runs.map((c) => c.type)).toEqual(["SetText"]);
+  });
+  it("composition IME en cours : rien d'écrit, retenue signalée", () => {
+    const s = setup();
+    s.click(100, 100);
+    s.tool.compositionStart();
+    s.host.text = "に";
+    expect(s.tool.checkpoint()).toBe(true);
+    expect(s.runs).toEqual([]);
+    s.tool.compositionEnd();
+    expect(s.tool.checkpoint()).toBe(false);
+    expect(texts(s)).toHaveLength(1);
+  });
+  it("police d'une boîte neuve : gardée sur les segments écrits après la première écriture", () => {
+    const s = setup(narrow, 1, undefined, undefined, () => ({ color: "#000000", size: 36, font: "serif" }));
+    s.click(100, 100);
+    s.host.text = "a";
+    s.tool.checkpoint();
+    s.host.text = "ab";
+    s.tool.requestCommit();
+    expect(texts(s)[0]!.text.spans.every((x) => x.attrs.font === "serif")).toBe(true);
+  });
+  it("texte d'une forme : le libellé est écrit, la séance reste ouverte", () => {
+    const s = setup();
+    const id = s.doc.apply({ type: "AddShape", page: s.page, shape: "rect", x0: 0, y0: 0, x1: 400, y1: 300, style: { color: "#000000", width: 4 }, fill: null }).ids[0]!;
+    expect(s.tool.openLabel(id)).toBe(true);
+    s.host.text = "aire";
+    s.tool.checkpoint();
+    const el = s.doc.element(id);
+    expect(el?.kind === "shape" ? el.shape.label : null).toBe("aire");
+    expect([s.host.closed, s.tool.editing()?.shape]).toEqual([0, id]);
+  });
+  it("sans saisie ouverte : sans effet", () => {
+    const s = setup();
+    expect(s.tool.checkpoint()).toBe(false);
+    expect(s.runs).toEqual([]);
+  });
+});
+
+describe("outil Texte — saisie écrite sans être fermée, cas limites (OS4, relecture)", () => {
+  const add = (s: ReturnType<typeof setup>, content: string, boxWidth: number, look?: Look) =>
+    s.doc.apply({ type: "SetText", page: s.page, id: null, x: 100, y: 100, content, color: "#000000", size: 10, boxWidth, boxHeight: 13, ...(look ? { look } : {}) }).ids[0]!;
+  const textOf = (s: ReturnType<typeof setup>, id: string) => {
+    const e = s.doc.element(id);
+    return e?.kind === "text" ? { content: e.text.content, w: e.text.boxWidth, x: e.transform[4] } : null;
+  };
+  it("texte vidé puis retapé : jamais supprimé sous la zone ouverte, la suite est gardée ; validé vide, il est supprimé", () => {
+    const s = setup();
+    const id = add(s, "ancien", 600);
+    s.tool.edit(id);
+    s.host.text = "";
+    expect(s.tool.checkpoint()).toBe(true); // retenue : la fermeture posera la question
+    s.host.text = "nouveau";
+    expect(s.tool.checkpoint()).toBe(false);
+    s.tool.requestCommit();
+    expect(textOf(s, id)?.content).toBe("nouveau");
+    s.tool.edit(id);
+    s.host.text = "";
+    s.tool.requestCommit();
+    expect(s.doc.element(id)).toBeNull();
+  });
+  it("boîte neuve écrite puis vidée et retapée : le texte est gardé", () => {
+    const s = setup();
+    s.click(100, 100);
+    s.host.text = "un";
+    s.tool.checkpoint();
+    s.host.text = "";
+    s.tool.checkpoint();
+    s.host.text = "deux";
+    s.tool.requestCommit();
+    expect(s.doc.elementIds(s.page).map((i) => textOf(s, i)?.content)).toEqual(["deux"]);
+  });
+  it("commande refusée par le cœur : la saisie est dite retenue", () => {
+    const s = setup();
+    const id = add(s, "a", 600);
+    s.tool.edit(id);
+    s.doc.apply({ type: "Delete", ids: [id] });
+    s.host.text = "ab";
+    let held: boolean | null = null;
+    try {
+      held = s.tool.checkpoint();
+    } catch {
+      held = true; // le faux contexte laisse passer l'erreur du cœur ; le moteur, lui, la rend en null
+    }
+    expect(held).toBe(true);
+  });
+  for (const align of ["left", "center", "right"] as const) {
+    it(`texte d'une ligne qui s'élargit (${align}) : écrit en route, il finit comme sans écriture intermédiaire`, () => {
+      const run = (steps: readonly string[]) => {
+        const s = setup();
+        const id = add(s, "Titre", 60, align === "left" ? undefined : { textAlign: align });
+        s.tool.edit(id);
+        for (const t of steps) {
+          s.host.text = t;
+          s.tool.checkpoint();
+        }
+        s.tool.requestCommit();
+        return textOf(s, id);
+      };
+      const once = (t: string) => {
+        const s = setup();
+        const id = add(s, "Titre", 60, align === "left" ? undefined : { textAlign: align });
+        s.tool.edit(id);
+        s.host.text = t;
+        s.tool.requestCommit();
+        return textOf(s, id);
+      };
+      expect(run(["Titre plus long", "Titre encore plus long"])).toEqual(once("Titre encore plus long"));
+      expect(run(["Titre plus long", "Tit"])).toEqual(once("Tit"));
+    });
+  }
 });

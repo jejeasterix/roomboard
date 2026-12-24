@@ -1425,6 +1425,7 @@ function fakeTableTool(ctx: ToolContext, log: string[]) {
     compositionStart: () => undefined,
     compositionEnd: () => undefined,
     requestCommit: () => undefined,
+    checkpoint: () => false,
     format: (a) => {
       log.push(`table.format ${a.type}`);
     },
@@ -1795,6 +1796,7 @@ function fakeTextTool(ctx: ToolContext, log: string[]) {
     compositionStart: () => undefined,
     compositionEnd: () => undefined,
     requestCommit: () => undefined,
+    checkpoint: () => false,
     format: (a) => {
       log.push(`text.format ${a.type}`);
     },
@@ -3800,7 +3802,7 @@ describe("moteur — style courant, Dupliquer, Supprimer (OG11 T9)", () => {
     const three = () => {
       const s = styleSetup();
       const [a, b, c] = [s.addRect(), s.addRect(), s.addRect()] as [string, string, string];
-      const order = (): string[] => s.doc.elementIds(s.engine.state().page);
+      const order = (): readonly string[] => s.doc.elementIds(s.engine.state().page);
       return { ...s, a, b, c, order };
     };
     it("bringToFront une étape, ordre lu", () => {

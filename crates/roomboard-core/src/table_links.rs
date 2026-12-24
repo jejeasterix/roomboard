@@ -1534,6 +1534,24 @@ mod tests {
         assert_eq!(d.element_ids(&p), vec![o, t]);
     }
 
+    /// OR90 (R1-1) : annuler une mise en case qui a remonté l'objet, enregistrer, rouvrir : l'objet garde sa position.
+    #[test]
+    fn or90_undo_place_in_cell_lift_survives_reload() {
+        let mut d = Document::blank();
+        let p = first(&d);
+        let o = rect(&mut d, &p, 1000.0, 1000.0, 1100.0, 1100.0);
+        let t = table3(&mut d, &p);
+        place11(&mut d, &t, &o);
+        assert!(d.undo());
+        assert!(d.element(&o).is_some(), "en mémoire : correct");
+        let r = Document::from_update_v1(&d.encode_v1()).expect("relu");
+        assert_eq!(
+            r.element(&o),
+            d.element(&o),
+            "après enregistrement puis réouverture"
+        );
+    }
+
     // Défaut T2a : une ligne citée deux fois était contrôlée sur sa dernière taille mais écrite avec la première
     // différente ; la liste est refusée, rien d'écrit, aucune étape.
     #[test]

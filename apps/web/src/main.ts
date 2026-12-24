@@ -70,6 +70,7 @@ import { createActiveProfile } from "./ui/active-profile";
 import { mountApp, showStartError } from "./ui/App";
 import { tauriFullscreen, webFullscreen } from "./platform/fullscreen";
 import { createDeviceSettings } from "./device-settings";
+import { installCrashNotice } from "./ui/crash-notice";
 import { showNotice, showToast } from "./ui/toast";
 import { sentToBoardToast } from "./platform/annotation-port";
 import init, * as wasm from "./wasm/roomboard_wasm";
@@ -523,6 +524,8 @@ async function start(): Promise<void> {
     newId: () => `t${++tabCount}`,
   });
   editBlock = (id) => workspace.requestBlockEdit(id);
+  // OS4 (X1-4) : filet des erreurs d'après démarrage ; une panique du cœur passe par une boîte, le reste par un avis.
+  installCrashNotice(window, { grave: (m) => workspace.say(m), notice: showNotice });
   // OK75 : Annuler et Rétablir du menu Édition de la coque macOS (champ de saisie, éditeur de formule, sinon document).
   if (ipc !== null)
     await Promise.all([
@@ -607,6 +610,8 @@ async function start(): Promise<void> {
           annotationTab: () => workspace.annotationTab(),
           encodeTab: (t) => workspace.encodeTab(t),
           replaceAnnotation: (b) => workspace.replaceAnnotation(b),
+          annotationVersion: () => workspace.annotationVersion(),
+          openRecovered: (b) => workspace.openRecovered(b),
           activeTabId: () => workspace.tabs.active()?.id ?? null,
           showTab: (id) => void workspace.tabs.activate(id),
           importFiles: (f, at) => workspace.importFiles(f, at),
