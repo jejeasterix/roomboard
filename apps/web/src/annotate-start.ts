@@ -37,7 +37,7 @@ export async function startAnnotateWindow(core: CoreFactory, ipc: TauriIpc, keyO
   const frame = mountAnnotationFrame(document);
   // Reste d'OS4 : ni boîte ni bandeau dans cette fenêtre ; une erreur s'y lit sur un texte posé, sans appui pris.
   const notice = mountAnnotationNotice(document);
-  installCrashNotice(window, { grave: async () => notice(ANNOTATION_PANIC_NOTICE), notice: () => notice(ANNOTATION_ERROR_NOTICE, 8000) });
+  const rearmNotice = installCrashNotice(window, { grave: async () => notice(ANNOTATION_PANIC_NOTICE), notice: () => notice(ANNOTATION_ERROR_NOTICE, 8000) });
   const parsed = parseSettings(window.location.search);
   const measureCtx = document.createElement("canvas").getContext("2d");
   const measure = measureOrFallback(measureCtx);
@@ -72,7 +72,11 @@ export async function startAnnotateWindow(core: CoreFactory, ipc: TauriIpc, keyO
     makeSession: (doc, assets, opaque) => createBoardSession(doc, { ...shared, transparent: !opaque }, assets),
     cursor: () => ipc.invoke<[number, number] | null>("annotation_cursor"),
     ignore: (on) => ipc.invoke<void>("annotation_ignore", { ignore: on }),
-    frame,
+    // Appelé à chaque document reçu : l'avis ordinaire redevient disponible.
+    frame: (on) => {
+      rearmNotice();
+      frame(on);
+    },
     palmEraser: (on) => {
       palmEraser = on;
     },
