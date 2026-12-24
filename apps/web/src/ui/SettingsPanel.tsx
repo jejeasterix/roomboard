@@ -12,6 +12,7 @@ import {
   settingsSearch,
   type EffectiveEchelons,
   type SettingKey,
+  TRIAL_KEYS,
   type SettingsStore,
 } from "../engine/settings";
 import { LANGUES, type CodeLangue } from "../reconnaissance/langues";
@@ -125,7 +126,9 @@ const RELOAD_HINT = "Recharge la page : le dessin en cours est perdu";
 /** OG39 : sections du panneau, dans l'ordre ; chaque clé de `SETTING_KEYS` dans l'une d'elles, dans
  *  le même ordre (le test « un bouton par réglage » le vérifie). */
 const SAISIE: readonly SettingKey[] = ["finger", "palm"];
-const RENDU: readonly SettingKey[] = ["prediction", "inkTrail", "webgl"];
+const RENDU: readonly SettingKey[] = ["prediction"];
+/** OS17 : tout ce dont l'effet dépend du matériel, au même endroit. */
+const ESSAIS: readonly SettingKey[] = ["inkTrail", "webgl", ...TRIAL_KEYS];
 
 /** « Doigt : vue » → nom « Doigt », valeur « vue » ; le texte complet du bouton reste celui des essais. */
 function splitLabel(text: string): readonly [string, string] {
@@ -312,6 +315,10 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
         title="Affichage de l'encre"
       >
         <For each={RENDU}>{engineRow}</For>
+      </Section>
+      <Section id="essais" icon="sliders-horizontal" title="Essais de fluidité">
+        <p class="rb-set-hint">Leur effet dépend de l'écran : essayer un seul à la fois.</p>
+        <For each={ESSAIS}>{engineRow}</For>
         <p id="reglages-recharge" class="rb-set-hint">{RELOAD_HINT}</p>
       </Section>
       <Show when={device}>

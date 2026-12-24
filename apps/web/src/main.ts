@@ -43,6 +43,7 @@ import { keyOf } from "./key-of";
 import { createSpacePress } from "./engine/input/space-press";
 import { detectSupport } from "./engine/input/support";
 import { createSettingsStore, parseSettings } from "./engine/settings";
+import { bindFullscreenTrial } from "./app/render-trials";
 import { measureOrFallback } from "./engine/text-layout";
 import { browserFallbackDeps } from "./platform/host-repli";
 import { createPageCodec } from "./platform/container";
@@ -150,6 +151,8 @@ async function start(): Promise<void> {
   // et les fichiers de profil.
   const ports = tauri ? await loadTauriPorts() : null;
   const ipc: TauriIpc | null = ports === null ? null : ports.ipc;
+  // OS17 (B6) : plein écran à la demande ; son port est à part de celui de Présenter, qui ne quitte que le sien.
+  bindFullscreenTrial(settings, ports === null ? webFullscreen(document) : tauriFullscreen(ports.win));
   // Fichiers de profil (C1, P25) : boîtes natives dans la coque ; ailleurs <input type=file> et téléchargement.
   const profileFiles =
     ports === null ? createWebProfileFiles(browserFallbackDeps(document, URL)) : createTauriProfileFiles(ports.dialog, ports.fs);
