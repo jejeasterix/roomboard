@@ -565,7 +565,8 @@ export async function extractPdfPage(page: PdfjsObjectsPage, ops: PdfjsOps, visi
       adv += ((num(o?.width, 0) / 1000) * fsz + cs + (o?.isSpace === true ? ws : 0)) * hs;
       // Jamais `fontChar` : police standard chargée, pdf.js y met un caractère privé (U+E0xx).
       if (typeof o?.unicode !== "string") continue;
-      if (spaced && !/\s$/.test(str) && !/^\s/.test(o.unicode)) str += " ";
+      const written = str === "" && lastEnd?.annotation === annotations && lastEnd.spaced;
+      if (spaced && !written && !/\s$/.test(str) && !/^\s/.test(o.unicode)) str += " ";
       spaced = false;
       str += o.unicode;
     }

@@ -553,7 +553,8 @@ describe("OS5 : résultats faux de l'import modifiable (revue OR90, P2-2 à P2-6
     annot([100, 700, 500, 720], "BT /F 12 Tf 4 4 Td (Nom) Tj 200 0 Td (Paul) Tj ET");
     annot([100, 600, 500, 620], "BT /F 12 Tf 4 4 Td [(Bon) -400 ( jour)] TJ ET");
     annot([100, 500, 500, 520], "BT /F 12 Tf 4 4 Td (Le ) Tj 24 0 Td (soir) Tj ET");
-    expect(visible(await extract(await d.save(), 1))).toEqual(["Nom", "Paul", "Bon jour", "Le ", "soir"]);
+    annot([100, 400, 500, 420], "BT /F 12 Tf 4 4 Td (Bon ) Tj [-400 (jour)] TJ ET");
+    expect(visible(await extract(await d.save(), 1))).toEqual(["Nom", "Paul", "Bon jour", "Le ", "soir", "Bon jour"]);
   });
 
   it("P2-5 : case cochée en ZapfDingbats lue « ✔ » ; mots écartés sans espace écrite : séparés", async () => {
