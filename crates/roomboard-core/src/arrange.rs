@@ -265,6 +265,8 @@ struct Picked {
     transform: Transform,
     /// Ligne ou flèche : jamais comptée comme bougée si elle ne l'est pas (ses liaisons se rompraient).
     segment: bool,
+    /// Ligne liée aux deux bouts : les cibles.
+    ends: Option<[String; 2]>,
     /// Tableau : emporte les objets logés dans ses cases.
     table: bool,
 }
@@ -339,10 +341,16 @@ impl Document {
                     let Some(transform) = out_transform(element.get(&txn, "transform")) else {
                         continue;
                     };
-                    let table = out_string(element.get(&txn, "kind")).as_deref() == Some(TABLE_KIND);
-                    let segment = read_shape(&txn, &element).is_some_and(|s| s.kind.is_segment());
+                    let table =
+                        out_string(element.get(&txn, "kind")).as_deref() == Some(TABLE_KIND);
+                    let shape = read_shape(&txn, &element);
+                    let segment = shape.as_ref().is_some_and(|s| s.kind.is_segment());
+                    let ends = shape
+                        .filter(|_| segment)
+                        .and_then(|s| Some([s.start?.id, s.end?.id]));
                     picked.push(Picked {
                         segment,
+                        ends,
                         table,
                         id,
                         outer,
@@ -366,15 +374,24 @@ impl Document {
                 .iter()
                 .filter(|p| !p.table)
                 .filter(|p| {
-                    read_cell_link(&txn, &p.element)
-                        .is_some_and(|l| tables.contains(l[0].as_str()))
+                    read_cell_link(&txn, &p.element).is_some_and(|l| tables.contains(l[0].as_str()))
                 })
                 .map(|p| p.id.as_str())
                 .collect()
         };
         // 3. Boîtes d'accroche, puis unités par groupe extérieur (sinon l'id seul), dans l'ordre de première apparition.
         let mut units: Vec<(String, Unit)> = Vec::new();
-        for p in picked.iter().filter(|p| !lodged.contains(p.id.as_str())) {
+        // OS14 : une flèche dont les deux cibles sont sélectionnées les suit (5) sans être disposée : son tracé coudé
+        // serait déformé.
+        let held = |p: &Picked| {
+            p.ends
+                .as_ref()
+                .is_some_and(|e| e.iter().all(|id| picked.iter().any(|q| &q.id == id)))
+        };
+        for p in picked
+            .iter()
+            .filter(|p| !lodged.contains(p.id.as_str()) && !held(p))
+        {
             let Some(bounds) = self.snap_box(std::slice::from_ref(&p.id)) else {
                 continue;
             };

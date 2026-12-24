@@ -1040,9 +1040,17 @@ fn outline(s: &Style, fill: Option<Rgb>) -> (Rgb, f32) {
 
 /// OS5 (R5-1) : ni remplissage ni contour, dits tous les deux : la forme ne se voit pas, elle n'est pas un contour noir.
 fn invisible(s: &Style) -> bool {
-    let off = |v: &Option<String>| matches!(v.as_deref(), Some("none" | "transparent"));
+    (off(&s.fill) || fill_alpha(s) == 0.0) && unseen_stroke(s)
+}
+
+fn off(v: &Option<String>) -> bool {
+    matches!(v.as_deref(), Some("none" | "transparent"))
+}
+
+/// Contour écrit invisible : `none`, d'épaisseur 0 ou d'opacité 0 (absent : non, voir D9).
+fn unseen_stroke(s: &Style) -> bool {
     let flat = s.stroke_width.as_deref().and_then(length) == Some(0.0);
-    (off(&s.fill) || fill_alpha(s) == 0.0) && (off(&s.stroke) || flat || stroke_alpha(s) == 0.0)
+    off(&s.stroke) || flat || stroke_alpha(s) == 0.0
 }
 
 /// OS5 (R5-3) : opacité d'un objet lu, en pourcentage. RoomBoard n'en a qu'une par objet : celle du remplissage s'il y en
@@ -1852,6 +1860,15 @@ impl<'a> State<'a> {
         let had_bg = bg.is_some();
         let got: Got = match n.name.as_str() {
             _ if filled && invisible(&ctx.style) => Ok(None),
+            // OS14 : un trait n'a pas de surface : contour écrit invisible, rien à voir. Un `polyline` au fond écrit et
+            // visible reste tracé de ce fond (D9).
+            "line" if unseen_stroke(&ctx.style) => Ok(None),
+            "polyline"
+                if unseen_stroke(&ctx.style)
+                    && (ctx.style.fill.is_none() || fill_of(&ctx.style).is_none()) =>
+            {
+                Ok(None)
+            }
             "g" => return self.group(n, &ctx, id, out, bg),
             "a" => {
                 let href = n.attr("href").unwrap_or("");
@@ -1914,7 +1931,7 @@ impl<'a> State<'a> {
                     }
                     faded(item, o)
                 } else {
-                    if ctx.style.opacity.is_some_and(|o| o < 1.0) {
+                    if page_alpha(&ctx.style) < 1.0 {
                         self.notes.add(c.no, Sort::Opacity); // texte : gardé opaque, lisible
                     }
                     item
@@ -4255,6 +4272,35 @@ mod tests {
             r#"fill="none" stroke="red" stroke-width="0""#,
         ] {
             assert!(one(attrs).0.is_empty(), "forme invisible : {attrs}");
+        }
+    }
+
+    /// OS14 : un trait (`line`, `polyline`) au contour invisible n'est pas un trait noir ; un texte peint en transparence,
+    /// gardé opaque, le dit.
+    #[test]
+    fn invisible_lines_and_faded_text() {
+        for attrs in [
+            r#"stroke="none""#,
+            r##"stroke="#ff000000""##,
+            r#"stroke="red" stroke-opacity="0""#,
+            r#"stroke="red" stroke-width="0""#,
+        ] {
+            for body in [
+                format!(r#"<svg:line x2="50" {attrs}/>"#),
+                format!(r#"<svg:polyline points="0,0 50,0 50,20" {attrs}/>"#),
+            ] {
+                let (pages, _) = read(&iwb(&body, ""), Dialect::Iwb, 1);
+                assert!(pages[0].items.is_empty(), "{body}");
+            }
+        }
+        for attrs in [
+            r#"fill="red" fill-opacity="0.5""#,
+            r##"fill="#ff000080""##,
+            r#"fill="rgba(255,0,0,0.5)""#,
+        ] {
+            let body = format!(r#"<svg:text x="0" y="20" {attrs}>a</svg:text>"#);
+            let (_, warnings) = read(&iwb(&body, ""), Dialect::Iwb, 1);
+            assert_eq!(warnings, ["page 1 : 1 transparence non gardée"], "{attrs}");
         }
     }
 

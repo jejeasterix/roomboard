@@ -135,6 +135,15 @@ describe("superposition vectorielle (C12, PF22)", () => {
     warn.mockRestore();
   });
 
+  it("OS14 : image de repli d'une page impossible : le vecteur reste, l'erreur est journalisée", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const vec: OverlayProducer = { pages: async () => [{ kind: "pdf", bytes: new Uint8Array([7]), index: 0, missing: true }] };
+    const png: OverlayProducer = { pages: async () => Promise.reject(new Error("toile refusée")) };
+    expect(await fallbackOverlay(vec, png).pages([req("p1")])).toEqual([{ kind: "pdf", bytes: new Uint8Array([7]), index: 0, missing: true }]);
+    expect(String(warn.mock.calls[0]?.[0])).toContain("toile refusée");
+    warn.mockRestore();
+  });
+
   it("fallbackOverlay : vecteur réussi, PNG jamais appelé ; vecteur en échec, PNG et avertissement", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const pngPages = vi.fn(async (r: readonly unknown[]) => r.map(() => ({ kind: "png" as const, bytes: new Uint8Array([4]) })));

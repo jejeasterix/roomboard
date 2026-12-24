@@ -857,7 +857,12 @@ fn arrange_carries_objects_lodged_in_a_table() {
         let table = add_table(&mut d, 300.0, 0.0);
         let lodged = add_rect(&mut d, 320.0, 10.0, 360.0, 50.0);
         let v = json(&d, &table);
-        let line = |axis: &str| v["table"][axis][0]["id"].as_str().expect("ligne").to_string();
+        let line = |axis: &str| {
+            v["table"][axis][0]["id"]
+                .as_str()
+                .expect("ligne")
+                .to_string()
+        };
         d.apply(Command::PlaceInCell {
             ids: vec![lodged.clone()],
             matrix: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
@@ -883,5 +888,52 @@ fn arrange_carries_objects_lodged_in_a_table() {
         assert!(ch.ids.contains(&lodged), "{how:?} : {:?}", ch.ids);
         assert!(d.undo());
         assert_eq!(sbox(&d, &lodged), o0, "{how:?} : une seule étape");
+    }
+}
+
+/// OS14 : une flèche dont les deux cibles sont sélectionnées suit ses cibles, sans être disposée elle-même.
+#[test]
+fn arrange_does_not_move_an_arrow_between_two_selected_shapes() {
+    for how in [ArrangeHow::AlignTop, ArrangeHow::AlignBottom] {
+        let run = |with_arrow: bool| {
+            let mut d = blank();
+            let a = add_rect(&mut d, 0.0, 0.0, 100.0, 60.0);
+            let b = add_rect(&mut d, 400.0, 300.0, 520.0, 340.0);
+            let page = first_page(&d);
+            let bind = |id: &str, fx: f64| {
+                Some(BindInput {
+                    id: id.into(),
+                    fx,
+                    fy: 0.5,
+                })
+            };
+            let arrow = d
+                .apply(Command::AddShape {
+                    page,
+                    shape: ShapeKind::Arrow,
+                    x0: 100.0,
+                    y0: 30.0,
+                    x1: 400.0,
+                    y1: 320.0,
+                    style: pen(),
+                    fill: None,
+                    look: Look::default(),
+                    line: LineInit {
+                        points: vec![150.0, 570.0],
+                        start: bind(&a, 1.0),
+                        end: bind(&b, 0.0),
+                    },
+                })
+                .expect("flèche coudée")
+                .ids[0]
+                .clone();
+            let mut ids = vec![&a, &b];
+            if with_arrow {
+                ids.push(&arrow);
+            }
+            arrange(&mut d, &ids, how).expect("disposition");
+            line_world(&d, &arrow)
+        };
+        assert_eq!(run(true), run(false), "{how:?}");
     }
 }
