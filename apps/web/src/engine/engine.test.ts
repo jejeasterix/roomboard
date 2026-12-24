@@ -101,6 +101,10 @@ class FakeRenderer implements Renderer {
   repaint(): void {
     this.repaints++;
   }
+  mediaRepaints = 0;
+  repaintMedia(): void {
+    this.mediaRepaints++;
+  }
   readonly previews: (GridPreview | null)[] = [];
   setGridPreview(p: GridPreview | null): void {
     this.previews.push(p);
@@ -6650,6 +6654,20 @@ describe("OJ81 : trait écrit, scène peinte seulement pour lui", () => {
     const { engine, renderer } = setup();
     engine.redraw();
     expect(renderer.repaints).toBe(1);
+  });
+
+  it("OS73 · redrawMedia (image d'un lecteur) : repaintMedia seul, une scène, la loupe avertie", () => {
+    const { engine, renderer, frames } = setup();
+    const redrawn = vi.fn();
+    engine.onRedraw(redrawn);
+    frames.tick();
+    const scenes = renderer.scenes.length;
+    engine.redrawMedia();
+    frames.tick();
+    expect(renderer.mediaRepaints).toBe(1);
+    expect(renderer.repaints).toBe(0);
+    expect(renderer.scenes.length).toBe(scenes + 1);
+    expect(redrawn).toHaveBeenCalledTimes(1);
   });
 });
 

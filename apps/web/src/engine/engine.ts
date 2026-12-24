@@ -467,6 +467,8 @@ export interface Engine {
   topChanged(): boolean;
   /** Redessine la scène à la prochaine image (bitmap d'une image arrivé, R16). */
   redraw(): void;
+  /** OS73 : l'image d'un lecteur de média a avancé ; le rendu peut ne repeindre que sa boîte. */
+  redrawMedia(): void;
   /** Aperçu d'une grille non enregistrée sur la page montrée (C9 éditeur, DAE1) : rien n'est écrit ; null = aucune grille. */
   previewGrid(grid: GridView | null): void;
   /** Fin de l'aperçu : la grille du document revient ; sans aperçu, rien. Changer de page la coupe aussi (E8). */
@@ -3258,6 +3260,12 @@ export function createEngine(deps: EngineDeps): Engine {
     redraw() {
       // OJ81 : demandé hors du document (bitmap, tuile, média) : jamais la peinture d'un trait seul.
       renderer.repaint?.();
+      requestScene();
+      for (const cb of redrawListeners) cb();
+    },
+    redrawMedia() {
+      if (renderer.repaintMedia) renderer.repaintMedia();
+      else renderer.repaint?.();
       requestScene();
       for (const cb of redrawListeners) cb();
     },

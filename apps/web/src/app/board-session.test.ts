@@ -795,6 +795,21 @@ describe("session — médias (C14)", () => {
     s.dispose();
   });
 
+  it("OS73 : en lecture, seul le redessin du média est demandé ; en pause, la scène entière", async () => {
+    const { s, id, click } = await mediaSession();
+    click(100, 50);
+    const full = vi.spyOn(s.engine, "redraw");
+    const media = vi.spyOn(s.engine, "redrawMedia");
+    await s.media.toggle(id, spec(s));
+    expect(media).toHaveBeenCalled();
+    expect(full).not.toHaveBeenCalled();
+    media.mockClear();
+    await s.media.toggle(id, spec(s));
+    expect(full).toHaveBeenCalled();
+    expect(media).not.toHaveBeenCalled();
+    s.dispose();
+  });
+
   it("changement de page : lecteurs jetés, poster revenu (Review Focus 4)", async () => {
     const { s, f, id, click, page } = await mediaSession();
     click(100, 50);
