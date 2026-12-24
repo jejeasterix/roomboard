@@ -1015,6 +1015,14 @@ fn stroke_alpha(s: &Style) -> f32 {
     paint_alpha(s.stroke.as_deref(), s.stroke_opacity.as_deref())
 }
 
+/// Le texte ou l'un de ses `tspan` est peint en transparence.
+fn faded_text(n: &Node, s: &Style) -> bool {
+    page_alpha(s) < 1.0
+        || n.children
+            .iter()
+            .any(|c| matches!(c, Child::Node(k) if faded_text(k, &s.inherit(k))))
+}
+
 /// Remplissage demandé que `color_of` ne comprend pas (`url(…)`, `hsl(…)`, nom inconnu).
 fn unread_fill(s: &Style) -> bool {
     let asked = |v: &str| v != "none" && v != "transparent" && color_of(v).is_none();
@@ -1860,15 +1868,10 @@ impl<'a> State<'a> {
         let had_bg = bg.is_some();
         let got: Got = match n.name.as_str() {
             _ if filled && invisible(&ctx.style) => Ok(None),
-            // OS14 : un trait n'a pas de surface : contour écrit invisible, rien à voir. Un `polyline` au fond écrit et
-            // visible reste tracé de ce fond (D9).
+            // OS14 : un trait n'a pas de surface : contour écrit invisible, rien à voir. Un `polyline` ne disparaît que si
+            // son fond est lui aussi écrit invisible ; sinon il reste un trait (D9).
             "line" if unseen_stroke(&ctx.style) => Ok(None),
-            "polyline"
-                if unseen_stroke(&ctx.style)
-                    && (ctx.style.fill.is_none() || fill_of(&ctx.style).is_none()) =>
-            {
-                Ok(None)
-            }
+            "polyline" if invisible(&ctx.style) => Ok(None),
             "g" => return self.group(n, &ctx, id, out, bg),
             "a" => {
                 let href = n.attr("href").unwrap_or("");
@@ -1931,7 +1934,7 @@ impl<'a> State<'a> {
                     }
                     faded(item, o)
                 } else {
-                    if page_alpha(&ctx.style) < 1.0 {
+                    if faded_text(n, &ctx.style) {
                         self.notes.add(c.no, Sort::Opacity); // texte : gardé opaque, lisible
                     }
                     item
@@ -4287,11 +4290,24 @@ mod tests {
         ] {
             for body in [
                 format!(r#"<svg:line x2="50" {attrs}/>"#),
-                format!(r#"<svg:polyline points="0,0 50,0 50,20" {attrs}/>"#),
+                format!(r#"<svg:polyline points="0,0 50,0 50,20" fill="none" {attrs}/>"#),
             ] {
                 let (pages, _) = read(&iwb(&body, ""), Dialect::Iwb, 1);
                 assert!(pages[0].items.is_empty(), "{body}");
             }
+        }
+        // Sans `fill="none"`, le `polyline` reste un trait (D9).
+        for fill in ["", r#"fill="url(#absent)""#] {
+            let body = format!(r#"<svg:polyline points="0,0 50,0 50,20" stroke="none" {fill}/>"#);
+            let (pages, _) = read(&iwb(&body, ""), Dialect::Iwb, 1);
+            assert_eq!(pages[0].items.len(), 1, "{body}");
+        }
+        for body in [
+            r#"<svg:text x="0" y="20"><svg:tspan fill-opacity="0.5">a</svg:tspan></svg:text>"#,
+            r#"<svg:text x="0" y="20"><svg:tspan><svg:tspan opacity="0.5">a</svg:tspan></svg:tspan></svg:text>"#,
+        ] {
+            let (_, warnings) = read(&iwb(body, ""), Dialect::Iwb, 1);
+            assert_eq!(warnings, ["page 1 : 1 transparence non gardée"], "{body}");
         }
         for attrs in [
             r#"fill="red" fill-opacity="0.5""#,
