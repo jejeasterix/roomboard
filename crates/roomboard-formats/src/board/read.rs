@@ -19,6 +19,8 @@ use crate::pdf::ASCENT;
 const BLACK: Rgb = [0, 0, 0];
 const DEFAULT_SIZE: f32 = 16.0;
 const MAX_DEPTH: usize = 256;
+/// R5-7 : attributs lus par balise.
+const MAX_ATTRS: usize = 256;
 const BAD_FRAME: &str = "cadre de page invalide";
 /// D12 : rapport hauteur/largeur à partir duquel une page est portrait (Letter 1,29, A4 1,41, 9:16 1,78).
 const PORTRAIT_RATIO: f32 = 1.25;
@@ -267,6 +269,10 @@ fn node_of(e: &BytesStart<'_>) -> Node {
     let mut attrs = e.attributes();
     attrs.with_checks(false);
     for a in attrs {
+        if n.attrs.len() >= MAX_ATTRS {
+            n.bad = true;
+            break;
+        }
         let Ok(a) = a else {
             n.bad = true;
             continue;
@@ -4848,5 +4854,14 @@ mod tests {
         ok("dégradé", r##"<linearGradient id="g"><stop offset="0" stop-color="#ff0000"/><stop offset="1" stop-color="#0000ff"/></linearGradient><ellipse cx="0" cy="0" rx="2e38" ry="1" fill="url(#g)"/>"##, Dialect::Notebook);
         ok("sommets", &format!(r#"<polygon fill="none" stroke="black" points="{}"/>"#, "0 0 ".repeat(MAX_POINTS as usize)), Dialect::Ubz);
         assert!(bad.is_empty(), "{bad:#?}");
+    }
+
+    /// R5-7 : attributs d'une balise bornés (recherche des doublons en O(n²)) ; au-delà, l'objet saute.
+    #[test]
+    fn too_many_attributes_skip_the_object() {
+        let many: String = (0..MAX_ATTRS).map(|k| format!(r#" a{k}="1""#)).collect();
+        let xml = ubz_page(&format!(r#"<rect{many} x="1" y="1" width="2" height="2" stroke="black"/><rect x="5" y="5" width="2" height="2" stroke="black"/>"#));
+        let (pages, _) = read(&xml, Dialect::Ubz, 1);
+        assert_eq!(pages[0].items.len(), 1);
     }
 }

@@ -254,6 +254,9 @@ fn push(out: &mut QtText, ch: char, l: &Look) {
     });
 }
 
+/// R5-7 : imbrication de mise en forme suivie (comme l'arbre XML).
+const MAX_STACK: usize = 256;
+
 pub fn read_qt_html(html: &str) -> QtText {
     let mut out = QtText::default();
     let mut cur = Look::default();
@@ -326,7 +329,7 @@ pub fn read_qt_html(html: &str) -> QtText {
                     }
                 }
                 "br" => push(&mut out, '\n', &cur),
-                "span" | "b" | "strong" | "i" | "em" | "u" | "font" => {
+                "span" | "b" | "strong" | "i" | "em" | "u" | "font" if stack.len() < MAX_STACK => {
                     let l = tagged(&name, styled(&cur, attrs));
                     stack.push((name, cur.clone()));
                     cur = l;
@@ -447,5 +450,12 @@ mod tests {
             }]
         );
         assert_eq!(read_qt_html(""), QtText::default());
+    }
+
+    /// R5-7 : pile de mise en forme bornée ; au-delà, la balise est ignorée.
+    #[test]
+    fn formatting_stack_is_bounded() {
+        let t = read_qt_html(&format!("{}<b>x", "<span>".repeat(MAX_STACK)));
+        assert!(!t.spans[0].bold);
     }
 }
