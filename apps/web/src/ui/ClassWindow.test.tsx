@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { cleanup, render } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ClassWindow, clampPlace, startPlace, type ClassWindowProps } from "./ClassWindow";
@@ -84,4 +86,12 @@ describe("ClassWindow (DA-5)", () => {
     mount.querySelector<HTMLButtonElement>("[data-class-window-close]")!.click();
     expect(close).toHaveBeenCalledWith(true);
   });
+});
+
+it("OS13 (U3-8) : poignée nommée et annoncée ; teintes de la roue lisibles en blanc ; rideau et lecture annoncés justes", () => {
+  const src = (f: string) => readFileSync(join(__dirname, f), "utf8");
+  expect(src("ClassWindow.tsx")).toContain('role="group" tabIndex={0}');
+  expect(src("Wheel.tsx")).not.toContain("violet-400");
+  expect(src("CurtainPart.tsx")).toContain("aria-valuenow");
+  expect(src("LectureTexte.tsx")).toMatch(/rb-lecture-texte-pct" aria-hidden="true"/);
 });

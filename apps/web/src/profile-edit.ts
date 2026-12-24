@@ -228,6 +228,9 @@ export function addPreset(p: Profile, tool: ToolId): Profile {
   return withPresets(p, tool, [...list, { id, label: `Couleur ${list.length + 1}`, ...newPreset(tool), rest: {} }]);
 }
 
+/** OS13 (U2-8) : épaisseur la plus large d'un préréglage ; au-delà, un trait couvre la page. */
+export const PRESET_WIDTH_MAX = 100;
+
 /** Libellé vide, couleur vide, épaisseur ≤ 0 ou non finie : valeur gardée. */
 export function updatePreset(p: Profile, tool: ToolId, id: string, patch: PresetPatch): Profile {
   if (!Object.hasOwn(p.presets, tool)) return p;
@@ -238,7 +241,7 @@ export function updatePreset(p: Profile, tool: ToolId, id: string, patch: Preset
       if (x.id !== id) return x;
       const label = patch.label !== undefined && patch.label.trim() !== "" ? patch.label.trim() : x.label;
       const color = patch.color !== undefined && patch.color !== "" ? patch.color : x.color;
-      const width = patch.width !== undefined && Number.isFinite(patch.width) && patch.width > 0 ? patch.width : x.width;
+      const width = patch.width !== undefined && Number.isFinite(patch.width) && patch.width > 0 ? Math.min(patch.width, PRESET_WIDTH_MAX) : x.width;
       return { ...x, label, ...(color !== undefined ? { color } : {}), ...(width !== undefined ? { width } : {}) };
     }),
   );

@@ -41,6 +41,8 @@ export interface CoverPartProps extends CoverLayerProps {
   readonly page: Accessor<PageView | null>;
   /** Point de la fenêtre → px de la scène. */
   readonly toStage: (e: { readonly clientX: number; readonly clientY: number }) => readonly [number, number];
+  /** Mesure de la scène gardée le temps d'un geste (OS13, U3-9). */
+  readonly hold?: (on: boolean) => void;
   /** Scène → conteneur (barres). */
   readonly mountOffset: () => { readonly x: number; readonly y: number };
 }
@@ -82,8 +84,10 @@ export function CoverLayer(props: CoverLayerProps): JSX.Element {
   // Vue relue seulement si le document, la page ou la version change (`pageViewCache`).
   const readView = pageViewCache();
   const page = (): PageView | null => readView(props.doc(), shown());
+  let held: DOMRect | null = null;
+  const hold = (on: boolean): void => void (held = on ? props.stage().getBoundingClientRect() : null);
   const toStage = (e: { readonly clientX: number; readonly clientY: number }): readonly [number, number] => {
-    const r = props.stage().getBoundingClientRect();
+    const r = held ?? props.stage().getBoundingClientRect();
     return [e.clientX - r.left, e.clientY - r.top];
   };
   const mountOffset = (): { readonly x: number; readonly y: number } => {
@@ -113,7 +117,7 @@ export function CoverLayer(props: CoverLayerProps): JSX.Element {
     const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? r.height : 1;
     props.engine().wheel({ x: e.clientX - r.left, y: e.clientY - r.top, deltaX: e.deltaX * unit, deltaY: e.deltaY * unit, ctrlKey: e.ctrlKey || e.metaKey });
   };
-  const part: CoverPartProps = { ...props, tick, view, pageId, page, toStage, mountOffset };
+  const part: CoverPartProps = { ...props, tick, view, pageId, page, toStage, hold, mountOffset };
   const spot = createSpotlightParts(part);
   const loupe = createLoupeParts(part);
   const root = (

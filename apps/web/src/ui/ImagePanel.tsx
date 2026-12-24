@@ -445,6 +445,8 @@ export function ImagePanel(props: ImagePanelProps): JSX.Element {
           <LabelButton icon="pipette" label="Pipette" look="toggle" keys="I" pressed={mode() === "pick"} attrs={{ "data-image-action": "pick" }} onPress={pipette} />
           <span
             class="rb-imgedit-swatch"
+            role="img"
+            aria-label={draft().color === null ? "Aucune couleur piquée" : `Couleur piquée ${draft().color}`}
             data-image-color={draft().color ?? ""}
             data-empty={draft().color === null ? "" : undefined}
             style={draft().color === null ? {} : { background: draft().color! }}
