@@ -252,6 +252,20 @@ export async function installerCoqueSimulee(context, page, o) {
       if (brouillons[id]) brouillons[id].morceaux = null;
       return { valeur: null };
     },
+    // OS12 (E3-6) : vidéo du tableau, écrite par `save_piece` dans un fichier provisoire, rangée à la même portée.
+    video_open: () => {
+      brouillons.push({ path: null, morceaux: [] });
+      return { valeur: brouillons.length - 1 };
+    },
+    video_save: ({ id, path }) => {
+      const b = brouillons[id];
+      if (!b?.morceaux) return { erreur: "enregistrement abandonné" };
+      if (!portee.has(path)) return { erreur: "fichier non accordé" };
+      writeFileSync(path, Buffer.concat(b.morceaux));
+      b.morceaux = null;
+      ecrits.push(path);
+      return { valeur: null };
+    },
     // api window.js : titre de la fenêtre.
     "plugin:window|set_title": ({ value }) => {
       titres.push(String(value));
@@ -300,6 +314,8 @@ export async function installerCoqueSimulee(context, page, o) {
     commandes,
     ecoutes,
     inconnues,
+    /** OS12 : morceaux reçus et pas encore rangés, par fichier. */
+    enAttente: () => brouillons.map((b) => b.morceaux?.length ?? 0),
   };
 }
 

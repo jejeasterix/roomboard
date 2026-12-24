@@ -3,13 +3,14 @@ import { cleanup, fireEvent, render } from "@solidjs/testing-library";
 import { createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RECORD_SAID, type Recording, type RecordingState, type RecordStart } from "../trace/recording";
+import type { Video } from "../trace/video-store";
 import { RECORD_LABELS, RecordBar } from "./RecordBar";
 
 function fakeRecording(note: string | null = null) {
   let state: RecordingState = "recording";
   let n = note;
   const cbs: (() => void)[] = [];
-  const blob = new Blob([new Uint8Array([1, 2, 3])], { type: "video/webm" });
+  const video = { save: vi.fn(async () => true), drop: vi.fn() };
   const r: Recording & { hide(): void; die(): void } = {
     state: () => state,
     elapsed: () => 12_000,
@@ -25,7 +26,7 @@ function fakeRecording(note: string | null = null) {
     }),
     stop: vi.fn(async () => {
       state = "stopped";
-      return blob;
+      return video;
     }),
     onChange: (cb) => {
       cbs.push(cb);
@@ -41,12 +42,12 @@ function fakeRecording(note: string | null = null) {
       cbs.forEach((c) => c());
     },
   };
-  return { r, blob };
+  return { r, video };
 }
 
 const flush = () => new Promise((ok) => setTimeout(ok, 0));
 
-function setup(o: { readonly auto?: boolean; readonly start?: (sound: boolean) => Promise<RecordStart>; readonly save?: (b: Blob) => Promise<boolean> } = {}) {
+function setup(o: { readonly auto?: boolean; readonly start?: (sound: boolean) => Promise<RecordStart>; readonly save?: (v: Video) => Promise<boolean> } = {}) {
   const mount = document.createElement("div");
   document.body.appendChild(mount);
   const rec = fakeRecording();
@@ -144,7 +145,7 @@ describe("RecordBar (OJ61, O19)", () => {
     await flush();
     fireEvent.click(t.button(RECORD_LABELS.stop)!);
     await flush();
-    expect(t.save).toHaveBeenCalledWith(t.rec.blob);
+    expect(t.save).toHaveBeenCalledWith(t.rec.video);
     expect(t.say).toHaveBeenCalledWith(RECORD_SAID.saved);
     expect(t.close).toHaveBeenCalledTimes(1);
   });
@@ -164,6 +165,7 @@ describe("RecordBar (OJ61, O19)", () => {
     expect(t.save).toHaveBeenCalledTimes(2);
     fireEvent.click(t.button(RECORD_LABELS.drop)!);
     expect(t.say).toHaveBeenCalledWith(RECORD_SAID.dropped);
+    expect(t.rec.video.drop).toHaveBeenCalledTimes(1);
     expect(t.close).toHaveBeenCalledTimes(1);
   });
 
@@ -214,7 +216,8 @@ describe("RecordBar (OJ61, O19)", () => {
     t.rec.r.die();
     await flush();
     expect(t.rec.r.stop).toHaveBeenCalled();
-    expect(t.save).toHaveBeenCalledWith(t.rec.blob);
+    expect(t.save).toHaveBeenCalledWith(t.rec.video);
+    expect(t.say).toHaveBeenCalledWith(RECORD_SAID.interrupted);
     expect(t.close).toHaveBeenCalledTimes(1);
   });
 
@@ -230,6 +233,7 @@ describe("RecordBar (OJ61, O19)", () => {
     expect(t.pending()).toBe(true);
     cleanup();
     expect(t.unguard).toHaveBeenCalledTimes(1);
+    expect(t.rec.video.drop).toHaveBeenCalledTimes(1); // OS12 : aucun fichier provisoire ne reste
   });
 
   it("boîte annulée après un arrêt au clavier : le focus va à « Enregistrer la vidéo »", async () => {

@@ -36,6 +36,8 @@ const NAME_HEADER: &str = "x-roomboard-name";
 const PATH_HEADER: &str = "x-roomboard-path";
 /// OS12 : numéro du fichier envoyé par morceaux (`save_open`).
 const DRAFT_HEADER: &str = "x-roomboard-draft";
+/// OS12 : dossier des vidéos provisoires, dans le cache de l'application.
+const VIDEOS: &str = "videos";
 /// C16 (O23) : copies d'originaux gardées 7 jours.
 const ORIGINALS_KEEP: Duration = Duration::from_secs(7 * 24 * 3600);
 #[cfg(target_os = "macos")]
@@ -145,6 +147,29 @@ async fn save_commit(drafts: State<'_, Drafts>, id: u64) -> Result<(), String> {
 async fn save_abandon(drafts: State<'_, Drafts>, id: u64) -> Result<(), String> {
     drafts.abandon(id);
     Ok(())
+}
+
+/// OS12 (E3-6) : vidéo du tableau écrite au fil de l'eau (`save_piece`) dans un fichier provisoire du cache.
+#[tauri::command]
+async fn video_open<R: Runtime>(
+    app: AppHandle<R>,
+    drafts: State<'_, Drafts>,
+) -> Result<u64, String> {
+    let dir = app.path().app_cache_dir().map_err(err)?.join(VIDEOS);
+    Ok(drafts.add(Draft::scratch(&dir).map_err(err)?))
+}
+
+/// Range la vidéo finie au chemin choisi par la boîte ; en échec, elle reste pour un autre essai.
+#[tauri::command]
+async fn video_save<R: Runtime>(
+    app: AppHandle<R>,
+    drafts: State<'_, Drafts>,
+    id: u64,
+    path: String,
+) -> Result<(), String> {
+    drafts
+        .save_scratch(id, &PathBuf::from(path), |p| may_write(&app, p))
+        .map_err(err)
 }
 
 /// Retire les temporaires à la sortie. Un disque qui ne répond plus ne la retient pas : 2 s au plus.
@@ -768,6 +793,8 @@ fn main() {
             office::purge_conversions(&root);
             originals::purge(&root.join("originaux"), ORIGINALS_KEEP);
             capture::purge(&root);
+            // Vidéos provisoires d'une session arrêtée net.
+            let _ = std::fs::remove_dir_all(root.join(VIDEOS));
             app.manage(Office {
                 converter: office::find_converter(&Search::from_env()),
                 fonts: resolve_fonts(app.handle()),
@@ -785,6 +812,8 @@ fn main() {
             save_piece,
             save_commit,
             save_abandon,
+            video_open,
+            video_save,
             link_media,
             relink_media,
             launch_files,

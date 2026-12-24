@@ -19,6 +19,7 @@ import { createCoverHost } from "../app/cover-host";
 import { CoverLayer } from "./CoverLayer";
 import { PhotoLayer, type PhotoDestination } from "./PhotoLayer";
 import { RecordBar } from "./RecordBar";
+import type { VideoStore } from "../trace/video-store";
 import { RECORD_SAID, recordName, startRecording, type RecordEnv } from "../trace/recording";
 import { takePhoto } from "../trace/photo-take";
 import { browserExportCanvas } from "../app/pdf-overlay";
@@ -168,7 +169,7 @@ export interface AppProps {
   readonly calculator?: Calculator;
   /** OJ61 (O19) : enregistrer le tableau en vidéo ; `probe` dit si le moteur enregistre vraiment (essai d'une fraction de
    *  seconde, au démarrage) ; absent, ou essai refusé : « Enregistrer » ne s'affiche pas. */
-  readonly record?: { readonly env: RecordEnv; readonly files: TypedFiles; probe(): Promise<boolean> };
+  readonly record?: { readonly env: RecordEnv; store(): Promise<VideoStore>; probe(): Promise<boolean> };
 }
 
 type Panel = "settings" | "profiles" | "editor" | "grid" | "image" | "library" | "backgrounds" | "help" | "class-tools" | "web" | "code" | "activity";
@@ -493,6 +494,8 @@ export function App(props: AppProps): JSX.Element {
   const hiddenTools = (): ReadonlySet<string> => (recordOk() ? NONE_HIDDEN : RECORD_HIDDEN);
   /** Lance ou arrête, posée par la barre montée. */
   let recordToggle: (() => void) | null = null;
+  /** OS12 (U3-4) : vraie tant qu'une vidéo est en cours ou pas encore enregistrée ; un réglage qui recharge la page demande alors. */
+  let recordPending = (): boolean => false;
   const closeRecord = (): void => {
     setRecordHow(null);
     recordToggle = null;
@@ -1637,13 +1640,20 @@ export function App(props: AppProps): JSX.Element {
             auto={how === "key"}
             sound={recordSound}
             setSound={setRecordSound}
-            start={(sound) => startRecording(props.record!.env, { sound })}
-            save={(video) => props.record!.files.save(recordName(new Date()), video)}
+            start={(sound) => startRecording(props.record!.env, { sound, store: props.record!.store })}
+            save={(video) => video.save(recordName(new Date()))}
             say={(text) => showToast({ text })}
             close={closeRecord}
             leave={() => focusStage(props.stages)}
             bind={(toggle) => (recordToggle = toggle)}
-            guard={(pending) => props.shell.guardClose(pending, RECORD_SAID.closeWarning)}
+            guard={(pending) => {
+              recordPending = pending;
+              const lift = props.shell.guardClose(pending, RECORD_SAID.closeWarning);
+              return () => {
+                recordPending = () => false;
+                lift();
+              };
+            }}
           />
         )}
       </Show>
@@ -1696,7 +1706,7 @@ export function App(props: AppProps): JSX.Element {
             graphics={() => board().graphics()}
             search={() => props.stages.ownerDocument.defaultView?.location.search ?? ""}
             navigate={(search) => props.navigate(search)}
-            anyDirty={() => ws.anyDirty()}
+            anyDirty={() => ws.anyDirty() || recordPending()}
             confirm={(m) => props.shell.confirm(m)}
             {...(props.device !== undefined && props.active.capabilities().desktopAnnotation ? { device: props.device } : {})}
             palmEraser={optionSettings}

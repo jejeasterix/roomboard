@@ -436,6 +436,7 @@ if [ "$E2E" = 1 ]; then
   essai_ok "OK61 fond inerte"
   # OS4 : texte en cours de saisie enregistré par Ctrl+S (coque simulée), frappe gardée ; titre pendant l'écriture ; filet d'erreurs.
   essai scripts/essais/os4-ne-rien-perdre-navigateur.mjs
+  essai scripts/essais/os12-longues-seances-navigateur.mjs
   essai_ok "OS4 ne rien perdre"
   if [ -n "$ESSAIS_ROUGES" ]; then
     echo "verifier.sh : e2e ROUGE (ROOMBOARD_E2E_REJOUER=1), rouges après rejeu :$ESSAIS_ROUGES" >&2

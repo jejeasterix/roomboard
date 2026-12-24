@@ -112,7 +112,8 @@ export async function writeByShell(invoke: TauriIpc["invoke"], path: string, dat
   await invoke<void>("save_commit", { id });
 }
 
-async function answered(call: Promise<void>): Promise<void> {
+/** Rejette au bout de `PIECE_MS` sans réponse. */
+export async function answered(call: Promise<void>): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error(NO_ANSWER_MESSAGE)), PIECE_MS);

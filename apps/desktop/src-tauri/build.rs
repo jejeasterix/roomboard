@@ -8,6 +8,8 @@ const COMMANDS: &[&str] = &[
     "save_piece",
     "save_commit",
     "save_abandon",
+    "video_open",
+    "video_save",
     "link_media",
     "relink_media",
     "launch_files",

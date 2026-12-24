@@ -155,11 +155,17 @@ fn replace(tmp: &Path, target: &Path, exists: bool) -> io::Result<()> {
 /// Fichier en cours d'écriture (OS12, H16) : reçu en un ou plusieurs morceaux dans un temporaire, mis à la place de la cible
 /// par `commit`. Abandonné, il ne laisse rien et la cible est intacte.
 pub struct Draft {
-    target: PathBuf,
-    exists: bool,
+    /// Absente : fichier provisoire, sans place décidée (`Draft::scratch`).
+    target: Option<Target>,
     tmp: PathBuf,
     /// Fermé avant le renommage et avant le retrait (Windows les refuse sur un fichier ouvert).
     file: Option<File>,
+    len: u64,
+}
+
+struct Target {
+    path: PathBuf,
+    exists: bool,
     /// Le dossier de la cible refuse un fichier neuf : le temporaire est ailleurs, la seule écriture possible est sur place.
     aside: bool,
 }
@@ -185,17 +191,53 @@ impl Draft {
         };
         let (tmp, file) = made.map_err(SaveError::Io)?;
         Ok(Draft {
-            target,
-            exists,
+            target: Some(Target {
+                path: target,
+                exists,
+                aside,
+            }),
             tmp,
             file: Some(file),
-            aside,
+            len: 0,
         })
     }
 
+    /// Fichier provisoire de `dir` (vidéo en cours d'enregistrement) : sa place est demandée à la fin (`copy_to`).
+    pub fn scratch(dir: &Path) -> Result<Draft, SaveError> {
+        fs::create_dir_all(dir).map_err(SaveError::Io)?;
+        let (tmp, file) = create_temp(&dir.join("video")).map_err(SaveError::Io)?;
+        Ok(Draft {
+            target: None,
+            tmp,
+            file: Some(file),
+            len: 0,
+        })
+    }
+
+    /// Recopie le contenu à `path`, avec le même remplacement sûr. Ce fichier-ci reste : un échec se réessaie.
+    pub fn copy_to(
+        &self,
+        path: &Path,
+        in_scope: impl FnOnce(&Path) -> bool,
+    ) -> Result<(), SaveError> {
+        let mut to = Draft::open(path, in_scope)?;
+        let mut from = File::open(&self.tmp).map_err(SaveError::Io)?;
+        let file = to.file.as_mut().expect("ouvert jusqu'à `commit`");
+        io::copy(&mut from, file).map_err(SaveError::Io)?;
+        to.commit()
+    }
+
+    /// Un morceau est écrit en entier ou pas du tout : après un refus, ce qui précède reste bon.
     pub fn write(&mut self, bytes: &[u8]) -> Result<(), SaveError> {
         let file = self.file.as_mut().expect("ouvert jusqu'à `commit`");
-        file.write_all(bytes).map_err(SaveError::Io)
+        if let Err(e) = file.write_all(bytes) {
+            let _ = file
+                .set_len(self.len)
+                .and_then(|()| file.seek(SeekFrom::Start(self.len)));
+            return Err(SaveError::Io(e));
+        }
+        self.len += bytes.len() as u64;
+        Ok(())
     }
 
     pub fn commit(self) -> Result<(), SaveError> {
@@ -209,14 +251,17 @@ impl Draft {
         if let Some(file) = self.file.take() {
             sync(&file).map_err(SaveError::Io)?;
         }
-        if self.aside {
-            return in_place(&self.target, &self.tmp);
+        let Some(target) = &self.target else {
+            return Err(SaveError::Io(io::Error::other("aucune place choisie")));
+        };
+        if target.aside {
+            return in_place(&target.path, &self.tmp);
         }
-        match replace(&self.tmp, &self.target, self.exists) {
+        match replace(&self.tmp, &target.path, target.exists) {
             Ok(()) => Ok(()),
             // Cible tenue par un autre programme (Windows : antivirus, synchronisation) ou droits impossibles à recopier
             // (partage monté au nom d'un autre) : elle reste modifiable sur place.
-            Err(_) if self.exists => in_place(&self.target, &self.tmp),
+            Err(_) if target.exists => in_place(&target.path, &self.tmp),
             Err(e) => Err(SaveError::Io(e)),
         }
     }
@@ -245,7 +290,8 @@ impl Slot {
     }
 }
 
-/// Fichiers que la page envoie par morceaux, par numéro. Un morceau refusé abandonne le fichier.
+/// Fichiers que la page envoie par morceaux, par numéro. Un morceau refusé laisse le fichier tel qu'avant lui : la page
+/// l'abandonne (document) ou garde ce qui précède (vidéo).
 #[derive(Default)]
 pub struct Drafts {
     open: Mutex<HashMap<u64, Slot>>,
@@ -281,10 +327,31 @@ impl Drafts {
     pub fn write(&self, id: u64, bytes: &[u8]) -> Result<(), SaveError> {
         let mut draft = self.take(id)?;
         let done = draft.write(bytes);
+        self.put_back(id, draft);
+        done
+    }
+
+    /// Abandonné entre-temps : la place n'est plus là, le fichier est retiré.
+    fn put_back(&self, id: u64, draft: Draft) {
         let mut all = self.all();
-        // Abandonné pendant l'écriture : la place n'est plus là, le fichier est retiré.
-        if all.remove(&id).is_some() && done.is_ok() {
+        if all.remove(&id).is_some() {
             all.insert(id, Slot::Ready(draft));
+        }
+    }
+
+    /// Range à `path` le fichier provisoire `id`, retiré ensuite ; en échec, il reste pour un autre essai.
+    pub fn save_scratch(
+        &self,
+        id: u64,
+        path: &Path,
+        in_scope: impl FnOnce(&Path) -> bool,
+    ) -> Result<(), SaveError> {
+        let draft = self.take(id)?;
+        let done = draft.copy_to(path, in_scope);
+        if done.is_err() {
+            self.put_back(id, draft);
+        } else {
+            self.all().remove(&id);
         }
         done
     }
@@ -453,6 +520,46 @@ mod tests {
         open();
         all.clear();
         assert_eq!(names(&d), ["a.roomboard"]);
+        fs::remove_dir_all(&d).expect("retiré");
+    }
+
+    /// OS12 (E3-6) : la vidéo s'écrit à part ; rangée où l'utilisateur le dit, elle survit à un échec et part après.
+    #[test]
+    fn a_scratch_file_is_kept_until_it_is_saved() {
+        let d = dir("video");
+        let (cache, p) = (d.join("cache"), d.join("Tableau.webm"));
+        let all = Drafts::default();
+        let id = all.add(Draft::scratch(&cache).expect("ouvert"));
+        all.write(id, b"une ").expect("morceau");
+        all.write(id, b"heure").expect("morceau");
+        assert!(matches!(
+            all.save_scratch(id, &p, |_| false),
+            Err(SaveError::NotAllowed)
+        ));
+        let nowhere = d.join("absent").join("a.webm");
+        assert!(all.save_scratch(id, &nowhere, |_| true).is_err());
+        assert_eq!(names(&cache).len(), 1, "gardée après deux échecs");
+        all.save_scratch(id, &p, |_| true).expect("rangée");
+        assert_eq!(fs::read(&p).expect("lu"), b"une heure");
+        assert!(names(&cache).is_empty());
+        assert_eq!(names(&d), ["Tableau.webm", "cache"]);
+        fs::remove_dir_all(&d).expect("retiré");
+    }
+
+    /// Disque plein au milieu d'un morceau : ce qui précède reste, sans le bout de trop.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_refused_piece_leaves_the_previous_ones() {
+        let d = dir("plein");
+        let mut draft = Draft::scratch(&d).expect("ouvert");
+        draft.write(b"bon").expect("morceau");
+        // Refus obtenu par un descripteur en lecture seule.
+        let good = draft.file.replace(File::open(&draft.tmp).expect("lecture"));
+        assert!(draft.write(b"refus").is_err());
+        draft.file = good;
+        draft.write(b", puis bon").expect("morceau");
+        assert_eq!(fs::read(&draft.tmp).expect("lu"), b"bon, puis bon");
+        drop(draft);
         fs::remove_dir_all(&d).expect("retiré");
     }
 

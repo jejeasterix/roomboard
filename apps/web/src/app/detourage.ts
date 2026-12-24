@@ -11,7 +11,7 @@ import type { AssetStore } from "../core/asset-store";
 import type { ImageCache } from "../engine/render/image-cache";
 import type { DetourageRunner, ImageSource, ResultatPng } from "../detourage/lanceur";
 import type { Trait } from "../detourage/pixels";
-import { kindOfMime } from "../platform/image-import";
+import { kindOfMime, probeSize } from "../platform/image-import";
 import type { PixelBakeRunner } from "../platform/pixel-runner";
 import { pixelsOf } from "../core/image-params";
 import { messageOf } from "../platform/messages";
@@ -19,6 +19,10 @@ import { pngName } from "./image-fill";
 
 /** `#stage[data-detourage]` : "" rien fait ; calcul en route (`chargement`, `calcul`, `pinceau`) ; fin. */
 export type EtatDetourage = "" | "chargement" | "calcul" | "pinceau" | "pret" | "arret" | "abandon" | "echec" | "refus";
+
+/** OS12 (E3-7) : photo la plus grande acceptée. Le Worker en garde plusieurs copies décodées : 0,9 Go à 24 Mpx, 1,4 Go à
+ *  48 Mpx, 2,4 Go à 100 Mpx (mesures : docs/essais/os12-longues-seances.md). */
+export const DETOURAGE_MAX_PIXELS = 25_000_000;
 
 /** Mots montrés dans le panneau (D15) : aucun terme technique. */
 export const MESSAGES = {
@@ -32,6 +36,7 @@ export const MESSAGES = {
   rien: "Je n'ai pas trouvé de fond à retirer. Corrige au pinceau.",
   svg: "Pour une photo seulement.",
   absente: "La photo n'est plus là.",
+  tropGrande: "Photo trop grande pour cet outil. Réduis-la d'abord.",
 } as const;
 
 type Run = (c: Command) => Change | null;
@@ -110,6 +115,13 @@ export function createDetourage(deps: DetourageDeps): Detourage {
     return el?.kind === "image" ? el.image : null;
   };
   const mimeDe = (asset: string): string => deps.assets.get(asset)?.type || deps.doc.asset(asset)?.mime || "";
+  /** Taille lue dans l'en-tête, sans décoder ; illisible : laissée au Worker, qui refuse au-delà de 100 Mpx. */
+  const tropGrande = async (asset: string): Promise<boolean> => {
+    const blob = deps.assets.get(asset);
+    const kind = kindOfMime(mimeDe(asset));
+    const taille = blob === undefined || kind === null ? null : await probeSize(blob, kind);
+    return taille !== null && taille.w * taille.h > DETOURAGE_MAX_PIXELS;
+  };
   const source = (asset: string): ImageSource | null => {
     const blob = deps.assets.get(asset);
     return blob === undefined ? null : { cle: cles.get(asset) ?? asset, blob };
@@ -207,9 +219,10 @@ export function createDetourage(deps: DetourageDeps): Detourage {
           const i = imageDe(id);
           if (i === null) return set("refus", MESSAGES.absente);
           if (mimeDe(i.asset) === "image/svg+xml") return set("refus", MESSAGES.svg);
+          const jeton = deps.doc.version();
+          if (await tropGrande(i.asset)) return valable() ? set("refus", MESSAGES.tropGrande) : undefined;
           const r = lanceur();
           if (r === undefined) return set("echec", MESSAGES.echec);
-          const jeton = deps.doc.version();
           set("chargement", MESSAGES.chargement);
           let res: ResultatPng;
           let base: Base;
@@ -247,15 +260,17 @@ export function createDetourage(deps: DetourageDeps): Detourage {
         avecCalcul(async () => {
           cible = id;
           const i = imageDe(id);
+          if (i === null) return;
+          const jeton = deps.doc.version();
+          if (await tropGrande(i.asset)) return valable() ? set("refus", MESSAGES.tropGrande) : undefined;
           const r = lanceur();
-          if (i === null || r === undefined) return;
+          if (r === undefined) return;
           const brut = source(i.asset);
           if (brut === null) return;
           const connue = baseDe(id, i.asset);
           // « Retirer » n'a pas besoin des pixels d'avant : rien n'est envoyé ni décodé pour lui.
           const garder = trait.mode === "garder";
           const repli = !garder || i.sourceAsset === undefined ? null : source(i.sourceAsset);
-          const jeton = deps.doc.version();
           const sortie = `t${++n}`;
           let baseCuite: ImageSource | null = null;
           // Un trait n'a pas d'attente visible (D9 vaut pour « Retirer le fond ») : aucune phrase.

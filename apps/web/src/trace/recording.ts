@@ -5,6 +5,8 @@
 // Page masquée : `requestAnimationFrame` s'arrête et la vidéo se figerait (OJ56) ; l'enregistrement se met en pause seul.
 // Rien ne sort de la machine : le fichier part à la boîte d'enregistrement (coque) ou au téléchargement (navigateur).
 
+import type { Video, VideoStore } from "./video-store";
+
 /** Phrases montrées à l'écran, en mots de tous les jours. */
 export const RECORD_SAID = Object.freeze({
   hidden: "En pause : la fenêtre a été cachée. Touchez «\u00a0Reprendre\u00a0» pour continuer.",
@@ -17,6 +19,9 @@ export const RECORD_SAID = Object.freeze({
   dropped: "Vidéo jetée.",
   unavailable: "L'enregistrement en vidéo n'est pas possible sur cet ordinateur.",
   interrupted: "L'enregistrement s'est arrêté seul : la vidéo est gardée jusque-là.",
+  nearlyFull: "La vidéo est bientôt trop longue : elle s'arrêtera seule, et sera gardée.",
+  full: "La vidéo est trop longue : elle s'est arrêtée seule. Elle est gardée en entier.",
+  noRoom: "La vidéo s'est arrêtée : il n'y a plus de place sur le disque, ou il ne répond pas. Elle est gardée jusque-là.",
   closeWarning: "Une vidéo du tableau n'est pas encore enregistrée. Fermer quand même ? Elle sera perdue.",
 });
 
@@ -30,6 +35,8 @@ const FRAME_MS = 1000 / FPS - 2;
 const MAX_SIDE = 1920;
 /** Débit visé : un tableau change peu d'une image à l'autre. */
 const VIDEO_BPS = 2_500_000;
+/** Part de la place au-delà de laquelle la barre prévient. */
+const NEARLY_FULL = 0.9;
 /** Durée de l'essai du démarrage. */
 const PROBE_MS = 250;
 
@@ -103,7 +110,7 @@ export interface Recording {
   pause(): void;
   resume(): void;
   /** Arrête et rend la vidéo. */
-  stop(): Promise<Blob>;
+  stop(): Promise<Video>;
   onChange(cb: () => void): void;
 }
 
@@ -147,7 +154,7 @@ function composer(env: RecordEnv, w: number, h: number): { readonly canvas: HTML
   };
 }
 
-export async function startRecording(env: RecordEnv, opts: { readonly sound: boolean }): Promise<RecordStart> {
+export async function startRecording(env: RecordEnv, opts: { readonly sound: boolean; readonly store: () => Promise<VideoStore> }): Promise<RecordStart> {
   if (env.hidden()) return { ok: false, said: RECORD_SAID.hiddenStart };
   const { scene } = env.sources();
   if (scene === null) return { ok: false, said: RECORD_SAID.failed };
@@ -171,6 +178,12 @@ export async function startRecording(env: RecordEnv, opts: { readonly sound: boo
     return { ok: false, said: RECORD_SAID.failed };
   };
   if (type === null) return fail();
+  let store: VideoStore;
+  try {
+    store = await opts.store();
+  } catch {
+    return fail();
+  }
   const size = recordSize(scene.width, scene.height);
   const comp = composer(env, size.w, size.h);
   release.push(() => comp.stop());
@@ -181,12 +194,21 @@ export async function startRecording(env: RecordEnv, opts: { readonly sound: boo
     rec = env.recorder(sound ? env.combine([...video.getTracks(), ...audio]) : video, type, VIDEO_BPS);
     rec.start(SLICE_MS);
   } catch {
+    void store.end(type).then((v) => v.drop());
     return fail();
   }
 
-  const chunks: Blob[] = [];
+  let bytes = 0;
   rec.ondataavailable = (e) => {
-    if (e.data.size > 0) chunks.push(e.data);
+    if (e.data.size === 0) return;
+    bytes += e.data.size;
+    store.add(e.data).catch(() => cut(RECORD_SAID.noRoom));
+    if (store.max === null || state === "stopped") return;
+    if (bytes >= store.max) cut(RECORD_SAID.full);
+    else if (bytes >= store.max * NEARLY_FULL && note !== RECORD_SAID.nearlyFull) {
+      note = RECORD_SAID.nearlyFull;
+      changed();
+    }
   };
   const listeners: (() => void)[] = [];
   const changed = (): void => listeners.forEach((cb) => cb());
@@ -200,18 +222,25 @@ export async function startRecording(env: RecordEnv, opts: { readonly sound: boo
   };
   // Écouteur posé dès le départ : un moteur qui s'arrête seul (erreur de l'encodeur) rend quand même la vidéo, et tout
   // est libéré (micro, boucle d'images).
-  const ended = new Promise<Blob>((ok) => {
+  const ended = new Promise<Video>((ok, ko) => {
     rec.onstop = () => {
       for (const r of release) r();
       release.length = 0;
       if (state !== "stopped") {
         settle();
-        note = RECORD_SAID.interrupted;
+        note = why ?? RECORD_SAID.interrupted;
         changed();
       }
-      ok(new Blob(chunks, { type: rec.mimeType || type }));
+      store.end(rec.mimeType || type).then(ok, ko);
     };
   });
+  /** Arrêt décidé ici (place épuisée) : même chemin qu'un moteur qui s'arrête seul. */
+  let why: string | null = null;
+  const cut = (said: string): void => {
+    if (why !== null || state === "stopped") return;
+    why = said;
+    if (rec.state !== "inactive") rec.stop();
+  };
   const pause = (why: string | null): void => {
     if (state !== "recording" || rec.state !== "recording") return;
     rec.pause();

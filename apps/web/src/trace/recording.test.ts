@@ -10,6 +10,8 @@ import {
   type RecordEnv,
   type RecorderLike,
 } from "./recording";
+import type { TauriIpc } from "../platform/host-tauri";
+import { memoryStore, shellStore, type Video, type VideoStore } from "./video-store";
 
 /** Faux `MediaRecorder` : rend un morceau de 3 octets par `requestData` ou à l'arrêt. */
 class FakeRecorder implements RecorderLike {
@@ -111,6 +113,17 @@ function env(over: Partial<RecordEnv> & { readonly fail?: string } = {}) {
   };
 }
 
+/** Vidéo gardée en mémoire, rendue en Blob par `video` : ce que recevrait la boîte d'enregistrement. */
+function kept(max?: number) {
+  let saved: Blob | null = null;
+  const memory = memoryStore({ save: async (_, b) => ((saved = b as Blob), true) }, max);
+  const video = async (r: { stop(): Promise<Video> }): Promise<Blob> => {
+    await (await r.stop()).save("a.webm");
+    return saved!;
+  };
+  return { store: async () => memory, video };
+}
+
 describe("recordType", () => {
   it("prend le WebM du moteur, jamais le MP4", () => {
     expect(recordType((t) => t !== "", false)).toBe("video/webm;codecs=vp8");
@@ -142,7 +155,7 @@ describe("recordName, recordSize, elapsedText", () => {
 describe("startRecording", () => {
   it("recopie la scène puis le trait vif avec son opacité, à chaque image", async () => {
     const f = env();
-    const rec = await startRecording(f.e, { sound: false });
+    const rec = await startRecording(f.e, { sound: false, store: kept().store });
     expect(rec.ok).toBe(true);
     // Une première image tout de suite (la vidéo ne commence pas vide), puis une par image du moteur.
     expect(f.drawn).toEqual(["fill", "scene@1", "interaction@0.5"]);
@@ -154,7 +167,7 @@ describe("startRecording", () => {
 
   it("au plus 30 images par seconde : un écran à 120 Hz ne recopie pas quatre fois plus", async () => {
     const f = env();
-    await startRecording(f.e, { sound: false });
+    await startRecording(f.e, { sound: false, store: kept().store });
     expect(f.drawn).toHaveLength(3);
     f.tick(1000);
     f.tick(1008);
@@ -166,7 +179,8 @@ describe("startRecording", () => {
 
   it("pause, reprise, durée sans la pause, puis un fichier non vide ; tout s'arrête", async () => {
     const f = env();
-    const r = await startRecording(f.e, { sound: false });
+    const k = kept();
+    const r = await startRecording(f.e, { sound: false, store: k.store });
     if (!r.ok) throw new Error("refus");
     const rec = r.recording;
     f.advance(2000);
@@ -177,7 +191,7 @@ describe("startRecording", () => {
     rec.resume();
     f.advance(1000);
     expect(rec.elapsed()).toBe(3000);
-    const blob = await rec.stop();
+    const blob = await k.video(rec);
     expect(blob.size).toBe(3);
     expect(blob.type).toBe("video/webm;codecs=vp8");
     expect(f.videoTrack.stopped).toBe(true);
@@ -187,7 +201,7 @@ describe("startRecording", () => {
 
   it("page masquée : pause seule, raison gardée ; reprise à la main", async () => {
     const f = env();
-    const r = await startRecording(f.e, { sound: false });
+    const r = await startRecording(f.e, { sound: false, store: kept().store });
     if (!r.ok) throw new Error("refus");
     const seen = vi.fn();
     r.recording.onChange(seen);
@@ -202,7 +216,8 @@ describe("startRecording", () => {
 
   it("moteur arrêté seul : l'état passe à « stopped », la phrase le dit, stop() rend la vidéo et libère tout", async () => {
     const f = env();
-    const r = await startRecording(f.e, { sound: false });
+    const k = kept();
+    const r = await startRecording(f.e, { sound: false, store: k.store });
     if (!r.ok) throw new Error("refus");
     const seen = vi.fn();
     r.recording.onChange(seen);
@@ -211,7 +226,7 @@ describe("startRecording", () => {
     expect(r.recording.note()).toBe(RECORD_SAID.interrupted);
     expect(seen).toHaveBeenCalled();
     expect(() => r.recording.pause()).not.toThrow();
-    const blob = await r.recording.stop();
+    const blob = await k.video(r.recording);
     expect(blob.size).toBe(2);
     expect(f.videoTrack.stopped).toBe(true);
     expect(f.hiddenCbs).toHaveLength(0);
@@ -219,12 +234,12 @@ describe("startRecording", () => {
 
   it("page déjà masquée au départ : refus en mots simples", async () => {
     const f = env({ hidden: () => true });
-    expect(await startRecording(f.e, { sound: false })).toEqual({ ok: false, said: RECORD_SAID.hiddenStart });
+    expect(await startRecording(f.e, { sound: false, store: kept().store })).toEqual({ ok: false, said: RECORD_SAID.hiddenStart });
   });
 
   it("avec le micro : la piste du son rejoint la vidéo, puis s'arrête avec elle", async () => {
     const f = env();
-    const r = await startRecording(f.e, { sound: true });
+    const r = await startRecording(f.e, { sound: true, store: kept().store });
     if (!r.ok) throw new Error("refus");
     expect(f.recorders[0]!.mimeType).toBe("video/webm;codecs=vp8,opus");
     const tracks = f.recorders[0]!.stream.getTracks() as unknown as FakeTrack[];
@@ -236,7 +251,7 @@ describe("startRecording", () => {
 
   it("micro refusé : vidéo sans le son, avec une phrase claire", async () => {
     const f = env({ microphone: async () => Promise.reject(new DOMException("denied", "NotAllowedError")) });
-    const r = await startRecording(f.e, { sound: true });
+    const r = await startRecording(f.e, { sound: true, store: kept().store });
     if (!r.ok) throw new Error("refus");
     expect(f.recorders[0]!.mimeType).toBe("video/webm;codecs=vp8");
     expect(r.recording.note()).toBe(RECORD_SAID.noMic);
@@ -244,13 +259,71 @@ describe("startRecording", () => {
 
   it("moteur qui refuse au démarrage : aucun message technique, tout est rendu", async () => {
     const f = env({ fail: "start" });
-    expect(await startRecording(f.e, { sound: false })).toEqual({ ok: false, said: RECORD_SAID.failed });
+    expect(await startRecording(f.e, { sound: false, store: kept().store })).toEqual({ ok: false, said: RECORD_SAID.failed });
     expect(f.videoTrack.stopped).toBe(true);
   });
 
   it("aucune scène : refus", async () => {
     const f = env({ sources: () => ({ scene: null, live: null }) });
-    expect(await startRecording(f.e, { sound: false })).toEqual({ ok: false, said: RECORD_SAID.failed });
+    expect(await startRecording(f.e, { sound: false, store: kept().store })).toEqual({ ok: false, said: RECORD_SAID.failed });
+  });
+});
+
+describe("OS12 : une longue vidéo (E3-6, U3-4)", () => {
+  const go = async (store: () => Promise<VideoStore>) => {
+    const f = env();
+    const r = await startRecording(f.e, { sound: false, store });
+    if (!r.ok) throw new Error("refus");
+    const give = (n: number) => f.recorders[0]!.ondataavailable?.({ data: new Blob([new Uint8Array(n)]) });
+    return { f, rec: r.recording, give };
+  };
+
+  it("navigateur : prévient à 90 % de la place, puis s'arrête seule ; la vidéo est gardée en entier", async () => {
+    const k = kept(100);
+    const { f, rec, give } = await go(k.store);
+    const seen = vi.fn();
+    rec.onChange(seen);
+    give(89);
+    expect([rec.note(), seen.mock.calls.length]).toEqual([null, 0]);
+    give(1);
+    expect([rec.note(), rec.state()]).toEqual([RECORD_SAID.nearlyFull, "recording"]);
+    give(10);
+    await vi.waitFor(() => expect(rec.state()).toBe("stopped"));
+    expect(rec.note()).toBe(RECORD_SAID.full);
+    expect((await k.video(rec)).size).toBe(103); // le dernier morceau du moteur compris
+    expect(f.videoTrack.stopped).toBe(true);
+  });
+
+  it("coque : disque plein : la vidéo s'arrête, le dit, et garde ce qui précède, sans trou", async () => {
+    const sent: string[] = [];
+    let pieces = 0;
+    const invoke = (async (cmd: string, args: unknown) => {
+      sent.push(cmd === "video_save" ? `${cmd} ${JSON.stringify(args)}` : cmd);
+      if (cmd === "save_piece" && ++pieces === 3) throw new Error("plus de place");
+      return cmd === "video_open" ? 4 : null;
+    }) as TauriIpc["invoke"];
+    let path: string | null = null;
+    const { rec, give } = await go(() => shellStore(invoke, { save: async () => path }));
+    for (let i = 0; i < 5; i++) give(1);
+    await vi.waitFor(() => expect(rec.state()).toBe("stopped"));
+    expect(rec.note()).toBe(RECORD_SAID.noRoom);
+    const video = await rec.stop();
+    expect(sent).toEqual(["video_open", "save_piece", "save_piece", "save_piece"]);
+    expect(await video.save("Tableau.webm")).toBe(false); // boîte annulée : rien d'écrit, la vidéo reste
+    path = "/x/Tableau.webm";
+    expect(await video.save("Tableau.webm")).toBe(true);
+    video.drop();
+    expect(sent.slice(4)).toEqual(['video_save {"id":4,"path":"/x/Tableau.webm"}', "save_abandon"]);
+  });
+
+  it("place refusée au départ, ou moteur en échec : pas d'enregistrement, aucun fichier provisoire ne reste", async () => {
+    const f = env();
+    expect(await startRecording(f.e, { sound: false, store: () => Promise.reject(new Error("cache")) })).toEqual({ ok: false, said: RECORD_SAID.failed });
+    expect(f.recorders).toHaveLength(0);
+    const drop = vi.fn();
+    const store: VideoStore = { max: null, add: async () => undefined, end: async () => ({ save: async () => true, drop }) };
+    await startRecording(env({ fail: "start" }).e, { sound: false, store: async () => store });
+    await vi.waitFor(() => expect(drop).toHaveBeenCalledTimes(1));
   });
 });
 
