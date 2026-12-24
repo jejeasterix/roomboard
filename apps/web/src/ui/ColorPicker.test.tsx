@@ -204,3 +204,10 @@ it("OS13 (U2-5) : #rgba, que le document refuse, n'est pas accepté par le champ
   expect(parseHex("f00")).toBe("#f00");
   expect(parseHex("#ff0000aa")).toBe("#ff0000aa");
 });
+
+it("OS13 (U2-9) : chaque case porte un nom de couleur, jamais son code", () => {
+  const r = render(() => <ColorPicker value={null} choose={() => {}} close={() => {}} anchor={document.body} />);
+  const names = [...r.container.querySelectorAll('[role="gridcell"]')].map((c) => c.getAttribute("aria-label")!);
+  expect(names.filter((n) => n.startsWith("#"))).toEqual([]);
+  expect(new Set(names).size).toBe(names.length);
+});

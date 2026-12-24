@@ -142,3 +142,9 @@ describe("OJ61 : vignettes cachées", () => {
     expect(ids.slice(-3)).toEqual(["photo", "sticky-note", "frame"]);
   });
 });
+
+it("OS13 (U2-9) : onglets reliés à leur volet ; l'onglet choisi nomme le volet", () => {
+  render(() => <ClassToolsSheet view={view} host={{ setTool: vi.fn(), runAction: vi.fn() }} anchor={() => null} close={vi.fn()} />);
+  const tab = document.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')!;
+  expect(document.getElementById(tab.getAttribute("aria-controls")!)?.getAttribute("role")).toBe("tabpanel");
+});

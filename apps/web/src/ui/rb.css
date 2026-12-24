@@ -216,6 +216,7 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 /* design-l2 (L2-15, D-DS2) : panneaux passagers en îlot (rayon 12, filet, ombre) ; Réglages et Grille sous la rangée
    du haut (88 px), à gauche ; Image à droite (C5, I26, inchangé). T16 : 16 px sous l'îlot d'outils quand il descend sur
    la voie suivante (--rb-pop-top, posé par App depuis IslandLayer ; 88 px sinon). */
+.rb-popover:focus { outline: none; }
 .rb-popover { grid-area: stage; align-self: start; justify-self: start; z-index: 3; max-width: calc(100% - 32px); max-height: calc(100% - var(--rb-pop-top, 88px) - 16px); overflow: auto; background: var(--rf-white); border: 0; border-radius: var(--rf-radius-xl); box-shadow: 0 0 0 1px var(--rf-gray-300), var(--rf-shadow-hover); margin: var(--rb-pop-top, 88px) 0 0 16px; }
 /* Panneau de l'image (C5, I26) : calé à droite, l'image déposée au centre ou à gauche reste visible. */
 .rb-popover[data-panel="image"] { justify-self: end; margin: var(--rb-pop-top, 88px) 16px 0 0; }

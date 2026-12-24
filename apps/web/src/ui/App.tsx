@@ -317,7 +317,7 @@ export function App(props: AppProps): JSX.Element {
   // T39 : l'élément qui a ouvert l'Aide (le bouton ☰ pour une ligne du menu ; rien pour « ? ») la retrouve à la fermeture ;
   // sans lui, la scène : le focus ne tombe jamais sur le corps de la page. `createComputed` : avant que le panneau ne prenne le focus.
   // OG69 (G1) : même règle pour le panneau de la grille (bouton Grille, ☰, ou la scène après Ctrl+Maj+').
-  const RETURNS_FOCUS: ReadonlySet<Panel> = new Set<Panel>(["help", "grid", "profiles"]);
+  const RETURNS_FOCUS: ReadonlySet<Panel> = new Set<Panel>(["help", "grid", "profiles", "settings", "library"]);
   let helpOpener: HTMLElement | null = null;
   /** OG69 (relecture) : panneau fermé par un changement d'onglet, de page ou de version (E8) : le focus reste où il est
    *  (sur la scène qui vient d'écrire), il ne saute pas au bouton ouvreur. */
@@ -352,6 +352,19 @@ export function App(props: AppProps): JSX.Element {
       { defer: true },
     ),
   );
+  // OS13 (U2-9) : un panneau prend le focus à son ouverture (sans l'ôter à ce qu'il a déjà choisi) ; Échap le ferme.
+  const focusPanel = (el: HTMLElement): void => {
+    el.tabIndex = -1;
+    queueMicrotask(() => {
+      if (!el.contains(el.ownerDocument.activeElement)) el.focus({ preventScroll: true });
+    });
+  };
+  const onPanelKey = (e: KeyboardEvent): void => {
+    if (e.key !== "Escape" || e.defaultPrevented || e.isComposing) return;
+    e.preventDefault();
+    e.stopPropagation();
+    leaveEditor(() => setPanel(null));
+  };
   const stopClipboard = ws.onClipboard(() => bump());
   createEffect(() => {
     if (panel() !== "code") setCodeTarget(null);
@@ -1711,7 +1724,7 @@ export function App(props: AppProps): JSX.Element {
         </Show>
       </div>
       <Show when={panel() === "settings"}>
-        <div class="rb-popover">
+        <div class="rb-popover" ref={focusPanel} onKeyDown={onPanelKey}>
           <SettingsPanel
             store={props.settings}
             effective={() => board().effective()}
@@ -1771,7 +1784,7 @@ export function App(props: AppProps): JSX.Element {
         {(saved) => {
           const focus = takeProfileFocus();
           return (
-            <div class="rb-popover" data-panel="profils">
+            <div class="rb-popover" data-panel="profils" ref={focusPanel} onKeyDown={onPanelKey}>
               <ProfileEditor
                 profile={saved}
                 origin={originOf(saved, BUILTIN_PROFILES)}
@@ -1874,7 +1887,7 @@ export function App(props: AppProps): JSX.Element {
       </Show>
       <Show when={panel() === "library" ? props.library : undefined}>
         {(lib) => (
-          <div class="rb-popover" data-panel="library">
+          <div class="rb-popover" data-panel="library" ref={focusPanel} onKeyDown={onPanelKey}>
             <LibraryPanel
               library={lib().library}
               shared={lib().shared}

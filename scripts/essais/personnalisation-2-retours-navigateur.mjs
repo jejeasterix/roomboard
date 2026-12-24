@@ -467,7 +467,7 @@ async function s2pdf(browser, base, tmp) {
   await press(page, "doigt", "[data-color-picker] [data-color-transparent]");
   await closePicker(page);
   await openPicker(page, "doigt", "background");
-  await press(page, "doigt", '[data-color-picker] button[aria-label="#ffec99"]');
+  await press(page, "doigt", '[data-color-picker] button[data-color="#ffec99"]');
   await closePicker(page);
   const s = await saved(page, tmp, "pdf.roomboard");
   const pdf = join(tmp, "pdf.pdf");

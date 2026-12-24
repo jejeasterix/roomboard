@@ -25,6 +25,9 @@ export interface ColorPickerProps {
 }
 
 const COLS = 5;
+/** OS13 (U2-9) : noms lus, dans l'ordre d'`OPEN_COLOR` ; la première ligne est neutre. */
+const NEUTRALS = ["blanc", "blanc cassé", "gris moyen", "gris ardoise", "noir"];
+const HUES = ["", "gris", "rouge", "rose", "mauve", "violet", "indigo", "bleu", "cyan", "bleu-vert", "vert", "vert clair", "jaune", "orange", "bronze"];
 const STEP: Readonly<Record<string, readonly [number, number]>> = {
   ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0],
 };
@@ -126,7 +129,8 @@ export function ColorPicker(props: ColorPickerProps): JSX.Element {
                     type="button"
                     role="gridcell"
                     class="rb-color-cell"
-                    aria-label={color}
+                    aria-label={r() === 0 ? NEUTRALS[c()] : `${HUES[r()]} ${c() + 1}`}
+                    data-color={color}
                     aria-selected={current() === color}
                     tabindex={r() * COLS + c() === 0 ? 0 : -1}
                     onFocus={(e) => cells().forEach((x) => x.setAttribute("tabindex", x === e.currentTarget ? "0" : "-1"))}

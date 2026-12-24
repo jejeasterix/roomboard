@@ -365,7 +365,7 @@ export function ActivityEditor(props: ActivityEditorProps): JSX.Element {
         <Show when={confirming()} fallback={<Show when={note()}>{(n) => <p role="alert">{n()}</p>}</Show>}>
           <div class="rb-activity-confirm" role="alert">
             <span>{MSG_LEAVE}</span>
-            <button type="button" class="rb-activity-button" data-act="keep-editing" onClick={() => setConfirming(false)}>Continuer à modifier</button>
+            <button type="button" class="rb-activity-button" data-act="keep-editing" ref={(el) => queueMicrotask(() => el.focus())} onClick={() => setConfirming(false)}>Continuer à modifier</button>
             <button type="button" class="rb-activity-button rb-activity-primary" data-act="leave" onClick={leave}>Fermer sans garder</button>
           </div>
         </Show>

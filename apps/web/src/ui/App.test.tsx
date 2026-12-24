@@ -2369,3 +2369,18 @@ describe("OS13 (U2-1, U2-3) : éditeur de bloc", () => {
     expect((save.mock.calls[0] as unknown as [string])[0]).toBe("B");
   });
 });
+
+describe("OS13 (U2-9) : panneaux au clavier", () => {
+  it("Réglages : focus dans le panneau à l'ouverture ; Échap le ferme et rend le focus au bouton", async () => {
+    const { container } = renderApp();
+    const button = container.querySelector<HTMLButtonElement>('button[data-item="settings"]')!;
+    button.focus();
+    click(button);
+    const box = container.querySelector("#reglages")!.closest<HTMLElement>(".rb-popover")!;
+    await vi.waitFor(() => expect(box.contains(document.activeElement)).toBe(true));
+    document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    expect(container.querySelector("#reglages")).toBeNull();
+    expect(document.activeElement).not.toBe(document.body); // le bouton ouvreur (ou ☰ pour une ligne du menu, T39)
+    expect(document.activeElement?.tagName).toBe("BUTTON");
+  });
+});
