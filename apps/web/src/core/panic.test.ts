@@ -46,6 +46,25 @@ describe("panique du cœur (OS4, R7-1)", () => {
     // Écrire, en revanche, lève l'erreur d'emprunt : reconnue comme une panique.
     expect(isCorePanic(thrown(() => doc.apply({ type: "Delete", ids: [id] })))).toBe(true);
   });
+  // OS8 : l'écriture coupée garde l'emprunt exclusif ; sans la poignée de secours, `save` lève l'erreur d'emprunt pour toujours.
+  it("écriture coupée en route : dite, puis le document revient à sa dernière écriture finie, enregistrable et modifiable", () => {
+    const { doc, id } = board();
+    const page = doc.pageIds()[0]!;
+    const shape = { type: "AddShape", page, shape: "rect", x0: 0, y0: 0, x1: 10, y1: 10, style: { color: "#000000", width: 4 }, fill: null } as const;
+    const v = doc.version();
+    expect(cutShort(() => doc.apply(shape))).toMatchObject({ message: "coupé" });
+    expect(isCorePanic(thrown(() => doc.apply({ type: "Delete", ids: [id] })))).toBe(true);
+    const ids = doc.elementIds(page);
+    expect(ids).toHaveLength(2);
+    expect(ids).toContain(id);
+    expect(doc.version()).toBeGreaterThan(v); // l'onglet reste « modifié »
+    expect(realCore.load(doc.save(NOW, "0.1.0")).elementIds(page)).toEqual(ids);
+    expect(doc.saveParts(NOW, "0.1.0")).toHaveLength(2);
+    const added = doc.apply(shape).ids[0]!;
+    expect(doc.undo().full).toBe(true);
+    expect(doc.elementIds(page)).not.toContain(added);
+    doc.free();
+  });
   it("déroutement du module : reconnu", () => {
     expect(isCorePanic(new WebAssembly.RuntimeError("unreachable"))).toBe(true);
   });

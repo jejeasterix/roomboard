@@ -5,7 +5,7 @@
 import { isCorePanic } from "../core/panic";
 
 export const CORE_PANIC_NOTICE =
-  "RoomBoard a rencontré une erreur grave : ce tableau ne peut plus être modifié. Essayez « Enregistrer sous » pour garder une copie, puis relancez RoomBoard.";
+  "RoomBoard a rencontré une erreur grave : votre dernière action est peut-être perdue. Gardez une copie avec « Enregistrer sous », puis relancez RoomBoard.";
 export const UNEXPECTED_ERROR_NOTICE = "Une erreur inattendue est survenue. Par prudence, enregistrez votre tableau.";
 
 export interface CrashTarget {

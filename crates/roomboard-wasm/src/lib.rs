@@ -5,13 +5,14 @@ use std::cell::RefCell;
 #[cfg(test)]
 use std::collections::BTreeMap;
 use std::fmt::Display;
+use std::rc::Rc;
 
 use roomboard_core::arrange::ArrangeHow;
 use roomboard_core::asset::AssetRef;
 use roomboard_core::capabilities::{capabilities as core_capabilities, Platform};
 use roomboard_core::commands::{rank, BackdropInput, Change, Command, CommandError, EraseMode};
 use roomboard_core::cover::{Curtain, SpotShape, Spotlight};
-use roomboard_core::document::Document as CoreDocument;
+use roomboard_core::document::{Document as CoreDocument, Rescue as CoreRescue};
 use roomboard_core::element::{
     Look, PageLayout, StrokeStyle, Transform, LINE_HEIGHT_MAX, LINE_HEIGHT_MIN, SPACE_MAX,
 };
@@ -724,10 +725,28 @@ fn grid_input(
 pub struct Document {
     core: CoreDocument,
     /// `RefCell` (OS4, R7-1) : `save` en `&self` reste possible après une panique pendant une lecture.
-    created: RefCell<Option<String>>,
+    created: Rc<RefCell<Option<String>>>,
     /// OR91 : ids et genres de la dernière page lue, pour une version du document. Un trait relâché demande la liste
     /// entière et cinq genres : un seul parcours de la page au lieu de six.
     kinds: RefCell<Option<PageKinds>>,
+}
+
+/// OS8 : poignée de secours d'un `Document`, prise à sa création ; après une panique du cœur, `open` le rouvre.
+#[wasm_bindgen]
+pub struct Rescue {
+    core: CoreRescue,
+    created: Rc<RefCell<Option<String>>>,
+}
+
+#[wasm_bindgen]
+impl Rescue {
+    /// Absent : la panique a coupé une écriture, rien n'est lisible.
+    pub fn open(&self) -> Option<Document> {
+        Some(Document::wrap(
+            self.core.open()?,
+            self.created.borrow().clone(),
+        ))
+    }
 }
 
 struct PageKinds {
@@ -784,6 +803,13 @@ impl Document {
     /// Lève une Error dont le message est le `Display` de `FormatError`.
     pub fn load(bytes: &[u8]) -> Result<Document, JsError> {
         Self::load_inner(bytes).map_err(fmt_err)
+    }
+
+    pub fn rescue(&self) -> Rescue {
+        Rescue {
+            core: self.core.rescue(),
+            created: Rc::clone(&self.created),
+        }
     }
 
     pub fn save(&self, now: String, app_version: String) -> Result<Vec<u8>, JsError> {
@@ -2172,7 +2198,7 @@ impl Document {
     fn wrap(core: CoreDocument, created: Option<String>) -> Document {
         Document {
             core,
-            created: RefCell::new(created),
+            created: Rc::new(RefCell::new(created)),
             kinds: RefCell::new(None),
         }
     }

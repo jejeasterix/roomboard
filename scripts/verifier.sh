@@ -431,6 +431,7 @@ if [ "$E2E" = 1 ]; then
   essai_ok "OK25 zone quadrillée"
   # OK61 : sous une boîte modale (import, Fonds), le fond sort de l'arbre d'accessibilité ; Tab reste dans la boîte.
   essai scripts/essais/ok61-modale-navigateur.mjs
+  essai scripts/essais/os8-accessibilite-navigateur.mjs
   essai_ok "OK61 fond inerte"
   # OS4 : texte en cours de saisie enregistré par Ctrl+S (coque simulée), frappe gardée ; titre pendant l'écriture ; filet d'erreurs.
   essai scripts/essais/os4-ne-rien-perdre-navigateur.mjs
