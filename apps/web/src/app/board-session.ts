@@ -361,6 +361,7 @@ async function buildBoardSession(
 
   // Bitmaps des images (R16) : le cache appelle `redraw` quand un bitmap arrive ; le moteur est créé plus bas.
   let redraw = (): void => undefined;
+  let redrawMedia = (): void => undefined;
   // C5 (I18, I24, I33) : un lanceur de pixels par onglet ; premier échec dit une fois dans #etat ; état dans data-pixels.
   let report = (_message: string): void => undefined;
   let remark = (): void => undefined;
@@ -620,6 +621,7 @@ async function buildBoardSession(
   activeTool = () => engine.tool();
   undo.push(() => engine.dispose());
   redraw = () => engine.redraw();
+  redrawMedia = () => engine.redrawMedia();
   report = (m) => engine.report(m);
 
   // Échelon 1 de DA9 : fusionnés et prédits ; pointerrawupdate coupé (pas de prédits sous Chromium avec lui).
@@ -818,7 +820,9 @@ async function buildBoardSession(
     el.video.src = shared.mediaUrl(path);
   };
   undo.push(players.onChange(() => {
-    redraw();
+    // OS73 : en lecture, seule la boîte du média est repeinte ; une image arrêtée (pause, fin) est une scène entière.
+    if (players.playing()) redrawMedia();
+    else redraw();
     markMedia();
   }));
   // C15 (X23) : orbite de l'objet 3D sélectionné ; fermée par Échap, sélection, page, onglet, annulation, suppression.

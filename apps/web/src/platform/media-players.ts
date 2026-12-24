@@ -58,6 +58,8 @@ export interface PlayerPorts {
 
 export interface MediaPlayers extends MediaFrames {
   state(id: string): MediaPlayState | null;
+  /** OS73 : un lecteur au moins est en lecture. */
+  playing(): boolean;
   toggle(id: string, media: MediaPlaySpec): Promise<void>;
   seek(id: string, t: number, media: MediaPlaySpec): Promise<void>;
   apply(id: string, media: MediaPlaySpec): void;
@@ -269,6 +271,9 @@ export function createMediaPlayers(ports: PlayerPorts): MediaPlayers {
       const p = players.get(id);
       if (p === undefined) return null;
       return { time: p.el?.video.currentTime ?? 0, playing: p.status === "lecture" };
+    },
+    playing() {
+      return [...players.values()].some((p) => p.status === "lecture");
     },
     state(id) {
       const p = players.get(id);

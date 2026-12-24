@@ -225,6 +225,7 @@ export function createImageEdit(deps: ImageEditDeps): ImageEditSession {
     const [bw, bh] = displaySize(el.image);
     return applyMatrix(el.transform, bw / 2, bh / 2);
   };
+  let kept: { readonly path: readonly number[]; readonly r: number; done: number; readonly strokes: { outline: Float32Array; color: string }[] } | null = null;
   /** Aperçu : « Retirer » comme un passage de gomme (la page se montre) ; « Garder » en tracé plein violet clair, disques
    *  aux points et bandes entre eux (la gomme peindrait la couleur de la page et ferait croire à un effacement). */
   const brushLive = (): LivePart => {
@@ -232,22 +233,27 @@ export function createImageEdit(deps: ImageEditDeps): ImageEditSession {
     const path = stroke !== null ? stroke.world : cursor !== null ? [...cursor] : null;
     if (path === null || path.length === 0) return NO_LIVE;
     if (brush?.spec.mode !== "garder") return { strokes: [], erasers: [{ path: new Float32Array(path), radius: r, mode: "partial" }], hidden: NO_LIVE.hidden };
-    const strokes: { outline: Float32Array; color: string }[] = [];
-    for (let i = 0; i + 1 < path.length; i += 2) {
-      const x = path[i]!, y = path[i + 1]!;
+    // OS73 (E2-8) : le chemin d'un trait ne fait que s'allonger ; seuls ses points neufs sont tracés (curseur clavier : un
+    // chemin neuf à chaque lecture).
+    if (kept === null || kept.path !== path || kept.r !== r) kept = { path, r, done: 0, strokes: [] };
+    const strokes = kept.strokes;
+    for (let i = kept.done; i + 1 < path.length; i += 2) {
+      const x2 = path[i]!, y2 = path[i + 1]!;
+      if (i > 0) {
+        const x = path[i - 2]!, y = path[i - 1]!, l = Math.hypot(x2 - x, y2 - y);
+        if (l !== 0) {
+          const nx = (-(y2 - y) / l) * r, ny = ((x2 - x) / l) * r;
+          strokes.push({ outline: new Float32Array([x + nx, y + ny, x2 + nx, y2 + ny, x2 - nx, y2 - ny, x - nx, y - ny]), color: BRUSH_KEEP_COLOR });
+        }
+      }
       const disque = new Float32Array(2 * BRUSH_DISC_SIDES);
       for (let j = 0; j < disque.length; j += 2) {
-        disque[j] = x + r * UNIT_DISC[j]!;
-        disque[j + 1] = y + r * UNIT_DISC[j + 1]!;
+        disque[j] = x2 + r * UNIT_DISC[j]!;
+        disque[j + 1] = y2 + r * UNIT_DISC[j + 1]!;
       }
       strokes.push({ outline: disque, color: BRUSH_KEEP_COLOR });
-      if (i + 3 < path.length) {
-        const x2 = path[i + 2]!, y2 = path[i + 3]!, l = Math.hypot(x2 - x, y2 - y);
-        if (l === 0) continue;
-        const nx = (-(y2 - y) / l) * r, ny = ((x2 - x) / l) * r;
-        strokes.push({ outline: new Float32Array([x + nx, y + ny, x2 + nx, y2 + ny, x2 - nx, y2 - ny, x - nx, y - ny]), color: BRUSH_KEEP_COLOR });
-      }
     }
+    kept.done = path.length;
     return { strokes, erasers: [], hidden: NO_LIVE.hidden };
   };
 

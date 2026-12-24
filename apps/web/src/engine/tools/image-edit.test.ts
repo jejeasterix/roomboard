@@ -187,3 +187,26 @@ describe("OS13 (U2-7) : une écriture du détourage garde les réglages non vali
     expect([during, edit.keepsDraft(7), edit.keepsDraft(8), change?.version]).toEqual([true, true, false, 7]);
   });
 });
+
+describe("OS73 (reste d'E2-8)", () => {
+  it("aperçu de « Garder » : d'une image à l'autre, les points déjà tracés ne sont pas recalculés ; même dessin", () => {
+    const el = { kind: "image", id: "i", transform: [1, 0, 0, 1, 0, 0], image: { asset: "a", w: 200, h: 100 } } as unknown as ImageElement;
+    let zoom = 1;
+    const ctx = { doc: { element: () => el }, camera: () => ({ zoom, tx: 0, ty: 0 }), run: vi.fn(), stateChanged: vi.fn(), requestFrame: vi.fn() };
+    const edit = createImageEdit({ ctx: ctx as never, id: "i", setPreview: vi.fn(), colorAt: () => null, closed: vi.fn() });
+    edit.brush({ mode: "garder", taillePx: 8 }, vi.fn());
+    const s = (x: number, y: number) => ({ x, y, pressure: 1, tiltX: 0, tiltY: 0, t: 0 });
+    edit.gesture.begin(1, [s(10, 10)]);
+    edit.gesture.extend(1, [s(20, 10)], []);
+    const first = [...edit.gesture.live().strokes];
+    edit.gesture.extend(1, [s(30, 10)], []);
+    const next = edit.gesture.live().strokes;
+    expect(next).toHaveLength(first.length + 2);
+    first.forEach((p, i) => expect(next[i]!.outline).toBe(p.outline));
+    // Zoom en cours de trait : le rayon change, tout est refait.
+    zoom = 2;
+    const zoomed = edit.gesture.live().strokes;
+    expect(zoomed).toHaveLength(next.length);
+    expect(zoomed[0]!.outline).not.toBe(next[0]?.outline);
+  });
+});

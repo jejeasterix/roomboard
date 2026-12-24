@@ -720,6 +720,11 @@ export class Canvas2DRenderer implements Renderer {
   private linked: { readonly page: string; readonly ids: readonly string[] } | null = null;
   /** OJ81 : ids écrits depuis la dernière scène (tous neufs tant que `painted` tient). */
   private fresh = new Set<string>();
+  /** OS73 : un lecteur de média a avancé depuis la dernière scène. */
+  private mediaDirty = false;
+  /** OS73 : médias de la dernière scène entière, et boîtes des traits sans lien ni badge, gardées comme leurs tracés. */
+  private mediaIds: readonly string[] = [];
+  private readonly plainBoxes = new Map<string, Bounds | null>();
 
   private readonly trials: () => RenderTrials;
   private readonly swapScene: ((alpha: boolean) => CanvasRenderingContext2D | null) | null;
@@ -797,10 +802,15 @@ export class Canvas2DRenderer implements Renderer {
 
   drawScene(page: PageView, camera: Camera, hidden: ReadonlySet<string>, overlay: EditOverlay = EMPTY_OVERLAY): void {
     this.fitSceneAlpha(page);
-    if (this.appendStrokes(page, camera, hidden, overlay)) return;
+    const media = this.mediaDirty;
+    this.mediaDirty = false;
+    const appended = this.appendStrokes(page, camera, hidden, overlay);
+    // OS73 : un média qui avance ne repeint que sa boîte, sauf si une écriture n'a pas pu se peindre seule.
+    if (!media && appended) return;
+    if (media && (appended || this.fresh.size === 0) && this.repaintMediaBoxes(page, camera, hidden, overlay)) return;
     // OS15 (E3-9) : les contours et les lignes de la page quittée sont rendus (mémoire native) ; refaits au retour.
     if (page.id !== this.cachedPage) {
-      for (const cache of [this.paths, this.strokeBoxes, this.sketches, this.labelLines, this.textLines, this.cellLines]) cache.clear();
+      for (const cache of [this.paths, this.strokeBoxes, this.plainBoxes, this.sketches, this.labelLines, this.textLines, this.cellLines]) cache.clear();
       this.cachedPage = page.id;
     }
     // Scène en cours : tant qu'elle n'est pas finie, aucun trait ne s'y peint seul (une exception la laisserait à moitié peinte).
@@ -843,7 +853,7 @@ export class Canvas2DRenderer implements Renderer {
 
   /** OS11 (CL4-1 tenue) : ce qui est sous le calque d'édition : pourtour, fonds, grille du dessous, éléments. Ne dépend que de la
    *  page, de la vue et des masqués. */
-  private paintUnder(ctx: CanvasRenderingContext2D, page: PageView, camera: Camera, hidden: ReadonlySet<string>): SceneContent {
+  private paintUnder(ctx: CanvasRenderingContext2D, page: PageView, camera: Camera, hidden: ReadonlySet<string>, skip?: (id: string) => boolean): SceneContent {
     this.zoom = camera.zoom;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     // Blanc d'abord : le canvas ignore une couleur qu'il ne sait pas lire (un nom CSS accepté par le cœur) ; on retient
@@ -873,7 +883,7 @@ export class Canvas2DRenderer implements Renderer {
     // OG73 (D13) : vues lues une fois ; les ensembles de cases se peignent d'abord, sous la grille, quel que soit leur rang.
     const views: [string, ElementView][] = [];
     for (const id of page.elementIds) {
-      if (hidden.has(id)) continue;
+      if (hidden.has(id) || skip?.(id) === true) continue;
       const el = this.source.element(id);
       if (el) views.push([id, el]);
     }
@@ -890,6 +900,7 @@ export class Canvas2DRenderer implements Renderer {
       if (el.look?.dragCopy === true) copyable.push(id);
     }
     this.linked = { page: page.id, ids: linked };
+    this.mediaIds = views.filter(([, el]) => el.kind === "media").map(([id]) => id);
     return { grid, axesRect, frames, copyable, links: this.badgesOf(linked, linkBadgeBox, camera) };
   }
 
@@ -955,6 +966,69 @@ export class Canvas2DRenderer implements Renderer {
     return true;
   }
 
+  /**
+   * OS73 (H8, L1-9, A5) : image suivante des médias de la page. La scène entière, découpée à leurs boîtes (au pixel entier du
+   * tampon ; la découpe change le lissage des bords des traits qui la traversent, cadrage OS73 D7) : ce qui les recouvre est repeint dans l'ordre. Mêmes conditions qu'un trait peint
+   * seul (`painted`) ; faux (scène entière) sinon. Un trait dont la boîte n'y touche pas n'est pas peint.
+   */
+  private repaintMediaBoxes(page: PageView, camera: Camera, hidden: ReadonlySet<string>, overlay: EditOverlay): boolean {
+    const last = this.painted;
+    const ids = page.elementIds;
+    if (last === null || hidden.size > 0 || ids.length !== last.ids.size) return false;
+    let i = 0;
+    for (const id of last.ids) if (ids[i++] !== id) return false;
+    if (!isQuietOverlay(overlay) || quietKey(overlay) !== last.above.key || sceneKey(page, camera) !== last.key) return false;
+    const ctx = this.scene;
+    const rects: (readonly [number, number, number, number])[] = [];
+    const worlds: Bounds[] = [];
+    for (const id of this.mediaIds) {
+      const b = this.source.bounds?.([id]) ?? null;
+      if (b === null) return false;
+      const [ax, ay] = worldToScreen(camera, b.x0, b.y0);
+      const [bx, by] = worldToScreen(camera, b.x1, b.y1);
+      // Deux px de plus : bords lissés.
+      const x0 = Math.max(0, Math.floor(ax * this.sx) - 2);
+      const y0 = Math.max(0, Math.floor(ay * this.sy) - 2);
+      const x1 = Math.min(ctx.canvas.width, Math.ceil(bx * this.sx) + 2);
+      const y1 = Math.min(ctx.canvas.height, Math.ceil(by * this.sy) + 2);
+      if (x1 <= x0 || y1 <= y0) continue;
+      rects.push([x0, y0, x1 - x0, y1 - y0]);
+      // Au moins la marge de la découpe, qui est en px du tampon.
+      const near = 4 / (camera.zoom * Math.min(1, this.sx, this.sy));
+      worlds.push({ x0: b.x0 - near, y0: b.y0 - near, x1: b.x1 + near, y1: b.y1 + near });
+    }
+    if (rects.length === 0) return true;
+    const away = (b: Bounds | null): boolean => b !== null && worlds.every((w) => b.x1 < w.x0 || b.x0 > w.x1 || b.y1 < w.y0 || b.y0 > w.y1);
+    // Un trait écarté n'est pas même lu (le cœur relit tout après une écriture). Un trait à lien ou « copie » est gardé :
+    // son badge, posé à côté de lui, peut toucher la boîte.
+    const skip = (id: string): boolean => {
+      let box = this.plainBoxes.get(id);
+      if (box === undefined) {
+        if (!appendableStroke(this.source.element(id))) return false;
+        this.plainBoxes.set(id, (box = this.source.bounds?.([id]) ?? null));
+      }
+      return away(box);
+    };
+    // Une exception laisserait la scène à moitié peinte : la suivante est alors entière.
+    this.painted = null;
+    ctx.save();
+    try {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.beginPath();
+      for (const r of rects) ctx.rect(...r);
+      ctx.clip();
+      this.paintOver(ctx, page, camera, overlay, this.paintUnder(ctx, page, camera, hidden, skip));
+      ctx.restore();
+    } catch (e) {
+      // La peinture interrompue a laissé des `save` ouverts : la largeur réécrite rend le contexte à neuf, sans découpe.
+      const w = ctx.canvas.width;
+      ctx.canvas.width = w;
+      throw e;
+    }
+    this.painted = last;
+    return true;
+  }
+
   /** OR91 (A4, A7) : le trait `id` ne touche rien de ce qui est peint au-dessus des éléments (px CSS, bords lissés compris). */
   private clearOfAbove(id: string, above: Above, o: EditOverlay, camera: Camera): boolean {
     const mask = o.framesHidden === true ? (o.frameMask ?? null) : null;
@@ -990,6 +1064,13 @@ export class Canvas2DRenderer implements Renderer {
   /** OJ81 : la prochaine scène est peinte en entier (bitmap, tuile, image de média ou police arrivés hors du document). */
   repaint(): void {
     this.painted = null;
+    this.dropKept();
+  }
+
+  /** OS73 : la prochaine scène ne repeint que les boîtes des médias, quand rien d'autre n'a changé. La copie gardée d'un
+   *  geste porte l'ancienne image : elle est jetée. */
+  repaintMedia(): void {
+    this.mediaDirty = true;
     this.dropKept();
   }
 
@@ -1681,6 +1762,7 @@ export class Canvas2DRenderer implements Renderer {
     if (change.full) {
       this.paths.clear();
       this.strokeBoxes.clear();
+      this.plainBoxes.clear();
       this.sketches.clear();
       this.textLines.clear();
       this.labelLines.clear();
@@ -1691,6 +1773,7 @@ export class Canvas2DRenderer implements Renderer {
     for (const id of [...change.ids, ...change.removed]) {
       this.paths.delete(id);
       this.strokeBoxes.delete(id);
+      this.plainBoxes.delete(id);
       this.sketches.delete(id);
       this.textLines.delete(id);
       this.labelLines.delete(id);
