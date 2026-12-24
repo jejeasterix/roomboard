@@ -128,7 +128,9 @@ export type AnnotationCommand =
   | { readonly kind: "runAction"; readonly id: string }
   | { readonly kind: "fillColor"; readonly color: string | null }
   | { readonly kind: "fillTolerance"; readonly value: number }
-  | { readonly kind: "textFormat"; readonly action: FormatAction };
+  | { readonly kind: "textFormat"; readonly action: FormatAction }
+  /** OR90 (W2-9) : collecte sans rechargement : `annotate` reprend son sondage du curseur. */
+  | { readonly kind: "resume" };
 
 export interface DocumentPayload {
   readonly base64: string;

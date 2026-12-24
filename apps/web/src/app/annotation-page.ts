@@ -141,6 +141,8 @@ export function createAnnotationPage(d: AnnotationPageDeps): AnnotationPage {
   let pending: AnnotationCommand[] = [];
   /** Génération du sondage : un sondage en vol d'une génération révolue ne touche plus à la fenêtre. */
   let pollGen = 0;
+  /** OR90 (W2-9) : génération de l'appel `cursor` en vol : sous charge, les réponses ne s'empilent ni ne se croisent. */
+  let inFlight: number | null = null;
   const offs: Array<() => void> = [];
 
   const targets: HostTargets = {
@@ -167,7 +169,14 @@ export function createAnnotationPage(d: AnnotationPageDeps): AnnotationPage {
     const b = board;
     if (b === null) return;
     const gen = pollGen;
-    const at = await d.cursor();
+    if (inFlight === gen) return;
+    inFlight = gen;
+    let at: readonly [number, number] | null;
+    try {
+      at = await d.cursor();
+    } finally {
+      if (inFlight === gen) inFlight = null;
+    }
     if (gen !== pollGen) return;
     let hit = false;
     if (at !== null) {
@@ -294,7 +303,10 @@ export function createAnnotationPage(d: AnnotationPageDeps): AnnotationPage {
       return;
     }
     if (board === null) return;
-    if (m.kind === "setTool") host.setTool(m.tool, m.preset);
+    if (m.kind === "resume") {
+      stopped = false; // OR90 (W2-9)
+      follow(board.engine.state().tool);
+    } else if (m.kind === "setTool") host.setTool(m.tool, m.preset);
     else if (m.kind === "runAction") host.runAction(m.id);
     else if (m.kind === "fillColor") host.fillColor(m.color);
     else if (m.kind === "fillTolerance") host.fillTolerance(m.value);

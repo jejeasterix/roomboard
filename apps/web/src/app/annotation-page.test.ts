@@ -408,3 +408,36 @@ describe("viewOf", () => {
     expect(v).toMatchObject({ pageMode: "page", pageLayout: "portrait" });
   });
 });
+
+describe("OR90 (W2-9) : annotate après une collecte sans rechargement", () => {
+  it("« resume » relance le sondage du curseur", async () => {
+    const h = setup();
+    await h.page.start();
+    h.c.send(ANNOTATION_EVENTS.document, { base64: blank() });
+    await flush();
+    h.c.send(ANNOTATION_EVENTS.command, { kind: "setTool", tool: "select" });
+    expect(h.polling()).toBe(true);
+    h.c.send(ANNOTATION_EVENTS.collect, { id: 1 });
+    await flush();
+    expect(h.polling()).toBe(false);
+    h.c.send(ANNOTATION_EVENTS.command, { kind: "resume" });
+    expect(h.polling()).toBe(true);
+  });
+});
+
+describe("OR90 (W2-9) : sondage du curseur", () => {
+  it("un appel encore en vol : le tick suivant n'en lance pas un second", async () => {
+    const h = setup({ gate: true });
+    await h.page.start();
+    h.c.send(ANNOTATION_EVENTS.document, { base64: blank() });
+    await flush();
+    h.c.send(ANNOTATION_EVENTS.command, { kind: "setTool", tool: "select" });
+    await h.tick();
+    await h.tick();
+    expect(h.calls.filter((c) => c === "cursor")).toHaveLength(1);
+    h.gates[0]!();
+    await flush();
+    await h.tick();
+    expect(h.calls.filter((c) => c === "cursor")).toHaveLength(2);
+  });
+});
