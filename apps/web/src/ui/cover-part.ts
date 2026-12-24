@@ -88,6 +88,7 @@ export function createCoverDrag<T>(p: CoverPartProps, write: (page: string, v: T
     setLive: (v) => void setLiveRaw(v === null ? null : { page: p.pageId(), value: v }),
     start(e, move) {
       const page = p.pageId();
+      p.hold?.(true); // OS13 (U3-9) : la scène est mesurée une fois par geste
       const stop = startPointerGesture(e, {
         move(m) {
           const v = move(m);
@@ -95,6 +96,7 @@ export function createCoverDrag<T>(p: CoverPartProps, write: (page: string, v: T
         },
         finish(u) {
           stops.delete(stop);
+          if (stops.size === 0) p.hold?.(false);
           const l = live();
           setLiveRaw(null);
           if (u !== null && l !== null) write(l.page, l.value);
@@ -105,6 +107,7 @@ export function createCoverDrag<T>(p: CoverPartProps, write: (page: string, v: T
     abort() {
       for (const stop of stops) stop();
       stops.clear();
+      p.hold?.(false);
       setLiveRaw(null);
     },
   };

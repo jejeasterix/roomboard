@@ -138,6 +138,9 @@ export function CurtainPart(p: CoverPartProps): JSX.Element {
                   role="separator"
                   aria-orientation={vertical(e) ? "horizontal" : "vertical"}
                   aria-label={CURTAIN_LABELS[e]}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={Math.round(Math.min(1, Math.max(0, vertical(e) ? ((spot(e)?.y ?? 0) - p.view().y0) / (p.view().y1 - p.view().y0 || 1) : ((spot(e)?.x ?? 0) - p.view().x0) / (p.view().x1 - p.view().x0 || 1))) * 100)}
                   tabindex="0"
                   style={{ left: px(spot(e)?.x ?? 0), top: px(spot(e)?.y ?? 0) }}
                   ref={(el) => {

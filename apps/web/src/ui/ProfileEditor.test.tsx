@@ -255,6 +255,12 @@ describe("ProfileEditor (C1, P20 ; design-l3)", () => {
     const pen = last(save).presets.pen!;
     expect(pen.map((x) => x.id)).toEqual(["rouge", "bleu", "couleur", "couleur-2"]);
     expect(pen[2]).toMatchObject({ color: "#16a34a", width: 6 });
+    // OS13 (U2-8) : une saisie refusée n'est pas laissée affichée ; une saisie trop grande est bornée.
+    const field = () => q<HTMLInputElement>('[data-edit-preset="couleur"] input[data-edit="preset-width"]');
+    setValue(field(), "-5");
+    expect(field().value).toBe("6");
+    setValue(field(), "1000000");
+    expect(field().value).toBe("100");
   });
 
   it("S4 : Rétablir les préréglages : trois couleurs ; Rétablir les barres : barre en haut, taille m, gomme revenue", () => {

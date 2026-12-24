@@ -144,6 +144,7 @@ describe("profile-edit (C1, DAC1-1)", () => {
     expect(edited.presets.pen![3]).toMatchObject({ label: "Vert", color: "#16a34a", width: 6 });
     expect(updatePreset(edited, "pen", "couleur", { width: 0, label: "  " }).presets.pen![3]).toMatchObject({ label: "Vert", width: 6 });
     expect(updatePreset(edited, "pen", "couleur", { width: Number.NaN }).presets.pen![3]!.width).toBe(6);
+    expect(updatePreset(edited, "pen", "couleur", { width: 1e9 }).presets.pen![3]!.width).toBe(100); // OS13 (U2-8)
     expect(pens(removePreset(edited, "pen", "noir"))).toEqual(["rouge", "bleu", "couleur", "couleur-2"]);
     expect(removePreset(DEFAUT, "text", "x")).toEqual(DEFAUT);
   });

@@ -858,14 +858,14 @@ async function s8(browser, base, mode, tmp) {
   let chosen;
   if (mode === "doigt") {
     const cell = page.locator("[data-color-picker] [role=gridcell]").nth(7);
-    chosen = await cell.getAttribute("aria-label");
+    chosen = await cell.getAttribute("data-color");
     const cb = await cell.boundingBox();
     await tapAt(page, cb.x + cb.width / 2, cb.y + cb.height / 2);
     await popup("[data-color-picker]").waitFor({ state: "hidden", timeout: 15000 });
   } else {
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("ArrowDown");
-    chosen = await page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
+    chosen = await page.evaluate(() => document.activeElement?.getAttribute("data-color"));
     await page.keyboard.press("Enter");
     await frames(page);
     await popup("[data-color-picker]").waitFor({ state: "hidden", timeout: 15000 });

@@ -144,7 +144,13 @@ export function PhotoLayer(props: PhotoLayerProps): JSX.Element {
       },
     ),
   );
+  // OS13 (U3-7) : la couche suit la scène quand la fenêtre change de taille.
+  const [resized, bumpResized] = createSignal(undefined, { equals: false });
+  const onResize = (): void => void bumpResized();
+  window.addEventListener("resize", onResize);
+  onCleanup(() => window.removeEventListener("resize", onResize));
   const offset = (): { readonly left: string; readonly top: string; readonly width: string; readonly height: string } => {
+    resized();
     const s = props.stage().getBoundingClientRect();
     const m = props.mount.getBoundingClientRect();
     return { left: px(s.left - m.left), top: px(s.top - m.top), width: px(s.width), height: px(s.height) };

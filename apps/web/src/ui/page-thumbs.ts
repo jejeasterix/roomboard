@@ -35,6 +35,8 @@ export function createPageThumbs(render: (pageId: string, width: number, signal:
   const versions = new Map<string, number>();
   const kept = new Map<string, Kept>();
   const forms = new Map<string, string>();
+  /** OS13 (U1-4) : dernière largeur demandée par page ; une demande dépassée n'est pas rendue. */
+  const wanted = new Map<string, number>();
   const pending = new Map<string, Promise<string | null>>();
   let queue: Promise<unknown> = Promise.resolve();
   let disposed = false;
@@ -56,7 +58,7 @@ export function createPageThumbs(render: (pageId: string, width: number, signal:
   /** Tâche de la file : rend la version courante ; invalidée pendant le rendu, elle recommence (l'ancienne jamais servie). */
   const run = async (page: string, width: number): Promise<string | null> => {
     for (;;) {
-      if (disposed) return null;
+      if (disposed || wanted.get(page) !== width) return null;
       const version = versionOf(page);
       const k = kept.get(page);
       if (k && k.version === version && k.width === width) return k.url;
@@ -88,6 +90,7 @@ export function createPageThumbs(render: (pageId: string, width: number, signal:
       forms.set(page, form);
       if (before !== undefined && before !== form) invalidate([page]);
     }
+    wanted.set(page, width);
     const version = versionOf(page);
     const k = kept.get(page);
     if (k && k.version === version && k.width === width) return Promise.resolve(k.url);
