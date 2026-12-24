@@ -64,6 +64,23 @@ fn no_opener_plugin_nor_watch_permission() {
     }
 }
 
+/// OS14 : le protocole d'assets de Tauri (qui résout un chemin avant de le refuser) n'est ni activé ni compilé ; le
+/// schéma `asset` est servi par `media_serve`.
+#[test]
+fn asset_scheme_is_served_by_the_shell_not_by_tauri() {
+    assert!(!DESKTOP_TOML.contains("protocol-asset"));
+    assert!(
+        !include_str!("../../../apps/desktop/src-tauri/tauri.conf.json").contains("assetProtocol")
+    );
+    for needle in [
+        "register_asynchronous_uri_scheme_protocol(\"asset\"",
+        "media_serve::respond(",
+        "granted.allow_media(",
+    ] {
+        assert!(MAIN_RS.contains(needle), "{needle} absent de main.rs");
+    }
+}
+
 #[test]
 fn open_original_takes_a_raw_body_and_opens_from_rust() {
     for needle in [

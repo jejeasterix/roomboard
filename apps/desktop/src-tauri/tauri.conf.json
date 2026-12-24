@@ -23,7 +23,6 @@
         "base-uri": "'self'",
         "form-action": "'none'"
       },
-      "assetProtocol": { "enable": true, "scope": [] },
       "dangerousDisableAssetCspModification": ["style-src"]
     }
   },

@@ -1,7 +1,7 @@
 //! Logique de la coque testable sans Tauri (lot 5b, CL5b-13, CL5b-14) : fichiers accordés à la page (dépôt,
 //! lancement), lecture bornée par morceaux, fichiers passés au lancement. Égalité stricte de chemins canoniques de
 //! fichiers : jamais un dossier, jamais une recherche par préfixe (contrairement à la portée de tauri-plugin-fs).
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
@@ -13,6 +13,7 @@ pub mod bloc;
 pub mod capture;
 pub mod links;
 pub mod media_path;
+pub mod media_serve;
 pub mod office;
 pub mod originals;
 pub mod save;
@@ -53,6 +54,8 @@ impl fmt::Display for ReadError {
 #[derive(Default)]
 pub struct GrantedPaths {
     paths: Mutex<HashSet<PathBuf>>,
+    /// OS14 : médias que le schéma `asset` sert : chemin tel que la page l'écrit, et canonique → canonique.
+    media: Mutex<HashMap<String, PathBuf>>,
     /// OS9 : médias liés déjà ouverts (`remember`).
     opened: Mutex<HashSet<String>>,
 }
@@ -102,6 +105,20 @@ impl GrantedPaths {
     pub fn remember(&self, path: &Path) {
         let mut opened = self.opened.lock().unwrap_or_else(|e| e.into_inner());
         opened.insert(path.to_string_lossy().into_owned());
+    }
+
+    /// OS14 : `canonical` devient lisible par le schéma `asset`, sous ce nom et sous `as_written`, celui de la page.
+    pub fn allow_media(&self, as_written: &Path, canonical: &Path) {
+        let mut media = self.media.lock().unwrap_or_else(|e| e.into_inner());
+        for name in [as_written, canonical] {
+            media.insert(name.to_string_lossy().into_owned(), canonical.to_path_buf());
+        }
+    }
+
+    /// OS14 : égalité stricte de texte, aucun accès au disque.
+    fn media(&self, asked: &str) -> Option<PathBuf> {
+        let media = self.media.lock().unwrap_or_else(|e| e.into_inner());
+        media.get(asked).cloned()
     }
 
     fn is_granted(&self, canonical: &Path) -> bool {

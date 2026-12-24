@@ -6,6 +6,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use roomboard_shell::media_path::Access;
+use roomboard_shell::media_serve;
 use roomboard_shell::office::{self, Converter, Search, CONVERT_TIMEOUT};
 use roomboard_shell::originals::{self, Originals};
 use roomboard_shell::save;
@@ -34,6 +35,12 @@ const ORIGINAL_CHANGED_EVENT: &str = "roomboard://original-changed";
 const NAME_HEADER: &str = "x-roomboard-name";
 /// OS4 (H3) : chemin du document à enregistrer, encodé en pourcentage par la page.
 const PATH_HEADER: &str = "x-roomboard-path";
+/// OS14 : origine de la page, seule admise à lire les octets d'un média (celle que le protocole de Tauri annonçait).
+const APP_ORIGIN: &str = if cfg!(windows) {
+    "http://tauri.localhost"
+} else {
+    "tauri://localhost"
+};
 /// C16 (O23) : copies d'originaux gardées 7 jours.
 const ORIGINALS_KEEP: Duration = Duration::from_secs(7 * 24 * 3600);
 #[cfg(target_os = "macos")]
@@ -105,7 +112,7 @@ async fn save_document<R: Runtime>(
     .map_err(|e| e.to_string())
 }
 
-/// Lie une vidéo : empreinte SHA-256 par morceaux (M27), puis accord du seul fichier au protocole d'assets (M28).
+/// Lie une vidéo : empreinte SHA-256 par morceaux (M27), puis accord du seul fichier au schéma `asset` (M28, OS14).
 /// Un chemin choisi par le sélecteur de fichiers est dans la portée fs : il devient accordé ici.
 #[tauri::command]
 async fn link_media(
@@ -119,9 +126,7 @@ async fn link_media(
         .ok_or_else(|| ReadError::NotGranted.to_string())?;
     let hash = sha256_granted(&granted, &c).map_err(|e| e.to_string())?;
     granted.remember(&p);
-    app.asset_protocol_scope()
-        .allow_file(&c)
-        .map_err(|e| e.to_string())?;
+    granted.allow_media(&p, &c);
     Ok(hash)
 }
 
@@ -130,7 +135,6 @@ async fn link_media(
 /// à l'utilisateur, puis rappelle avec `confirmed`.
 #[tauri::command]
 async fn relink_media(
-    app: AppHandle,
     granted: State<'_, GrantedPaths>,
     path: String,
     doc: Option<String>,
@@ -150,9 +154,7 @@ async fn relink_media(
     };
     granted.remember(&path);
     granted.grant([canonical.clone()]);
-    app.asset_protocol_scope()
-        .allow_file(&canonical)
-        .map_err(|e| e.to_string())?;
+    granted.allow_media(&path, &canonical);
     Ok(true)
 }
 
@@ -703,6 +705,27 @@ fn main() {
         .manage(Launch(Mutex::new((strings(&at_launch), false))))
         .manage(SavedGeometry::default())
         // C16 (O9, O23, O24) : racine privée dans le cache de l'application ; restes purgés ; convertisseur cherché une fois.
+        // OS14 : le schéma `asset` des médias liés, à la place du protocole de Tauri (`media_serve`) : un chemin non
+        // accordé est refusé sans être résolu, donc sans joindre le serveur d'un chemin réseau.
+        // vocabulaire : nom de schéma technique, jamais montré
+        .register_asynchronous_uri_scheme_protocol("asset", |ctx, request, responder| {
+            let app = ctx.app_handle().clone();
+            tauri::async_runtime::spawn_blocking(move || {
+                let range = request.headers().get("range").and_then(|v| v.to_str().ok());
+                let r = media_serve::respond(
+                    &app.state::<GrantedPaths>(),
+                    request.uri().path(),
+                    range,
+                    request.method() == tauri::http::Method::HEAD,
+                    APP_ORIGIN,
+                );
+                let mut b = tauri::http::Response::builder().status(r.status);
+                for (k, v) in r.headers {
+                    b = b.header(k, v);
+                }
+                responder.respond(b.body(r.body).unwrap_or_else(|_| tauri::http::Response::new(Vec::new())));
+            });
+        })
         // OI69 (DA-3, DA-5) : page hôte du bloc de code, d'origine opaque (`sandbox allow-scripts` en en-tête), servie
         // depuis le frontendDist sous `rbbloc://localhost/bloc-hote.html` (Windows : `http://rbbloc.cadre.localhost/…`, OS9).
         // Un seul chemin ; tout autre, ou des octets sans la marque de la page (repli de Tauri sur index.html) : 404.
