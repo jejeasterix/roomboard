@@ -1,5 +1,5 @@
 import { PDFDict, PDFDocument, PDFName, PDFStream } from "pdf-lib";
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { AssetInfo, TableData } from "../core/api";
 import { realCore } from "../test-support/real-core";
 import { realFormats } from "../test-support/real-formats";
@@ -65,6 +65,12 @@ function fakeWorkers(replies: readonly ((w: WorkerLike) => void)[]) {
   });
   return { spawn, made };
 }
+
+// Chargé avant les tests (comme `pdf-node.test.ts`, OH44) : à froid dans le corps du test, pdf.js lui faisait passer ses 5 s sous charge.
+let pdfjs: typeof import("pdfjs-dist/legacy/build/pdf.mjs");
+beforeAll(async () => {
+  pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+});
 
 describe("superposition vectorielle (C12, PF22)", () => {
   it("une page krilla par requête, à la boîte vue, en un seul appel ; page sans dessin : null", async () => {
@@ -196,7 +202,6 @@ describe("superposition vectorielle (C12, PF22)", () => {
     const kinds = xo === undefined ? [] : xo.keys().map((k) => String(xo.lookup(k, PDFStream).dict.get(PDFName.of("Subtype"))));
     expect(kinds).not.toContain("/Image");
     expect(res?.lookupMaybe(PDFName.of("Font"), PDFDict)?.keys().length ?? 0).toBeGreaterThan(0);
-    const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
     const task = pdfjs.getDocument({ data: bytes.slice() });
     const doc = await task.promise;
     const text = (await (await doc.getPage(1)).getTextContent()).items.map((it) => ("str" in it ? it.str : "")).join("");

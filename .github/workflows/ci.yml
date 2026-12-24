@@ -66,6 +66,51 @@ jobs:
           VERIFIER_COMPLET: '1'
         run: bash scripts/verifier.sh
 
+  # T1-2 (OS8) : la coque (`src-tauri`, hors du workspace Cargo) compilée et testée avant une release, commandes par fenêtre comprises.
+  # Windows : seul endroit, avant une release, où le code `cfg(windows)` de roomboard-shell (Office, capture) est compilé et testé.
+  coque:
+    name: coque (${{ matrix.os }})
+    if: ${{ !github.event.repository.private && !inputs.essais }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Paquets système de Tauri (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends libwebkit2gtk-4.1-dev libssl-dev librsvg2-dev
+
+      - name: Cache Cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            apps/desktop/src-tauri/target
+          key: coque-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'apps/desktop/src-tauri/Cargo.lock') }}
+          restore-keys: coque-${{ runner.os }}-
+
+      # Page d'attente à la place du build web : `generate_context!` veut un `frontendDist`, aucun test ne le lit.
+      - name: cargo test (coque, et roomboard-shell sous Windows)
+        shell: bash
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+          mkdir -p apps/web/dist
+          echo '<!doctype html><title>RoomBoard</title>' > apps/web/dist/index.html
+          cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml
+          if [ "$RUNNER_OS" = Windows ]; then
+            cargo test --locked -p roomboard-shell --target-dir apps/desktop/src-tauri/target
+          fi
+
   e2e:
     name: e2e (verifier.sh --e2e)
     if: ${{ !github.event.repository.private }}
