@@ -86,6 +86,12 @@ const unchanged = (d: CoreDocument, run: () => unknown): void => {
   expect(d.canUndo()).toBe(undo);
 };
 
+/** Document sur une fausse liaison : la poignée de secours (OS8), que le constructeur prend toujours, y est ajoutée. */
+function stubDoc(stub: { readonly Document: { blank(): object } }): CoreDocument {
+  const doc = Object.assign(stub.Document.blank(), { rescue: () => ({ open: () => undefined, free: () => undefined }) });
+  return createWasmCore({ ...stub, Document: { ...stub.Document, blank: () => doc } } as unknown as WasmModule).blank();
+}
+
 describe("contrôle de forme des valeurs venues de Wasm", () => {
   const change = { pages: ["p1"], ids: ["e1"], removed: [], full: false, version: 3 };
 
@@ -132,7 +138,7 @@ describe("contrôle de forme des valeurs venues de Wasm", () => {
     };
     const doc = { add_shape: record("add_shape"), set_text: record("set_text"), transform: record("transform") };
     const stub = { Document: { blank: () => doc, load: () => doc }, StrokeBuilder: class {}, version: () => "factice" };
-    const d = createWasmCore(stub as unknown as WasmModule).blank();
+    const d = stubDoc(stub);
     const pen = { color: "#1e40af", width: 4 };
     expect(() => d.apply({ type: "AddShape", page: "p1", shape: "rect", x0: 1, y0: 2, x1: 3, y1: 4, style: pen, fill: "#ff0000" }))
       .toThrow("Change invalide");
@@ -194,7 +200,7 @@ describe("contrôle de forme des valeurs venues de Wasm", () => {
     };
     const doc = { add_image: record("add_image"), set_backdrop: record("set_backdrop"), clear_backdrop: record("clear_backdrop") };
     const stub = { Document: { blank: () => doc, load: () => doc }, StrokeBuilder: class {}, version: () => "factice" };
-    const d = createWasmCore(stub as unknown as WasmModule).blank();
+    const d = stubDoc(stub);
     const a = { id: "a".repeat(64), name: "n.png", mime: "image/png", size: 3 };
     expect(() => d.apply({ type: "AddImage", page: "p1", asset: a, w: 2, h: 3, matrix: [1, 0, 0, 1, 4, 5] })).toThrow("Change invalide");
     expect(() => d.apply({ type: "SetBackdrop", page: "p1", backdrop: { asset: a, w: 10, h: 20, fit: "width" } })).toThrow("Change invalide");
@@ -1080,7 +1086,7 @@ describe("contrat C7 : contrôle de forme des valeurs venues de Wasm", () => {
     const calls: unknown[][] = [];
     const doc = { format_text: (...args: unknown[]): unknown => { calls.push(args); return drift; } };
     const stub = { Document: { blank: () => doc, load: () => doc }, StrokeBuilder: class {}, version: () => "factice" };
-    const d = createWasmCore(stub as unknown as WasmModule).blank();
+    const d = stubDoc(stub);
     expect(() => d.apply({ type: "FormatText", id: "e1", start: 3, len: 4, attrs: { bold: undefined, italic: true } })).toThrow("Change invalide");
     expect(() => d.apply({ type: "FormatText", id: "e1", start: -1, len: 1.5, attrs: {}, boxHeight: 60 })).toThrow("Change invalide");
     expect(calls).toEqual([["e1", 3, 4, { italic: true }, undefined], ["e1", 4294967295, 4294967295, {}, 60]]);
@@ -2905,7 +2911,7 @@ describe("contrôle de forme C7b (cellules, appels de la liaison)", () => {
       set_table_cell: (...args: unknown[]): unknown => (calls.push(args), ok),
     };
     const stub = { Document: { blank: () => doc, load: () => doc }, StrokeBuilder: class {}, version: () => "factice" };
-    const d = createWasmCore(stub as unknown as WasmModule).blank();
+    const d = stubDoc(stub);
     const spans = [{ text: "a", attrs: { bold: true, color: undefined } as unknown as TextAttrs }];
     d.apply({ type: "SetText", page: "p1", id: null, x: 0, y: 0, content: "a", color: "#000000", size: 36, boxWidth: 600, boxHeight: 45, spans });
     d.apply({ type: "SetText", page: "p1", id: null, x: 0, y: 0, content: "a", color: "#000000", size: 36, boxWidth: 600, boxHeight: 45 });
@@ -3106,7 +3112,7 @@ describe("contrôle de forme C6a", () => {
       edge_hit: (...args: unknown[]): boolean => (calls.push(["edge_hit", ...args]), true),
     };
     const stub = { Document: { blank: () => doc, load: () => doc }, StrokeBuilder: class {}, version: () => "factice" };
-    return { calls, d: createWasmCore(stub as unknown as WasmModule).blank() };
+    return { calls, d: stubDoc(stub) };
   };
 
   it("Fill : cible, id et couleur passés ; fond sans id ; null → undefined (Option::None)", () => {
@@ -4447,7 +4453,7 @@ describe("contrôle de forme C8 (fill)", () => {
       zone_cells: (...a: unknown[]) => (calls.push(["zone_cells", ...a]), 7),
     };
     const stub = { Document: { blank: () => doc, load: () => doc }, StrokeBuilder: class {}, version: () => "factice" };
-    const d = createWasmCore(stub as unknown as WasmModule).blank();
+    const d = stubDoc(stub);
     d.apply({ type: "Fill", page: "p1", target: { kind: "zone", x: 1, y: 2, tol: 3 }, color: null });
     d.apply({ type: "Fill", page: "p1", target: { kind: "zone", x: 1, y: 2, tol: 3 }, color: "#facc15" });
     expect(d.fillRings("f")).toBeNull();
@@ -4550,7 +4556,7 @@ describe("contrôle de forme OG73 (cells)", () => {
     const ok = { pages: ["p1"], ids: ["f"], removed: [], full: false, version: 1 };
     const doc = { fill_cells: (...a: unknown[]) => (calls.push(["fill_cells", ...a.map((v) => (v instanceof Float64Array ? [...v] : v))]), ok) };
     const stub = { Document: { blank: () => doc, load: () => doc }, StrokeBuilder: class {}, version: () => "factice" };
-    const d = createWasmCore(stub as unknown as WasmModule).blank();
+    const d = stubDoc(stub);
     d.apply({ type: "Fill", page: "p1", target: { kind: "cells", id: null, rings: [[0, 0, 4, 0, 0, 4]] }, color: "#dc2626" });
     d.apply({ type: "Fill", page: "p1", target: { kind: "cells", id: "f", rings: [[0, 0, 4, 0, 0, 4], sq(8, 0)] }, color: "#dc2626" });
     expect(calls).toEqual([
@@ -5258,7 +5264,7 @@ describe("contrôle de forme personnalisation-1b (ApplyBackground)", () => {
     const calls: unknown[][] = [];
     const doc = { apply_background: (...args: unknown[]): unknown => { calls.push(args); return drift; } };
     const stub = { Document: { blank: () => doc, load: () => doc }, StrokeBuilder: class {}, version: () => "factice" };
-    const d = createWasmCore(stub as unknown as WasmModule).blank();
+    const d = stubDoc(stub);
     expect(() => d.apply({ type: "ApplyBackground", pages: ["p1", "p2"], color: "#fbf7ec", backdrop: { asset: P1B_PNG, w: 3840, h: 2160, fit: "width" }, grid: P1B_GRID })).toThrow("Change invalide");
     expect(() => d.apply({ type: "ApplyBackground", pages: ["p1"], color: "#2f3e46", backdrop: null, grid: null })).toThrow("Change invalide");
     expect(calls).toEqual([
@@ -6222,7 +6228,7 @@ describe("contrôle de forme OG72 (ApplyGrid)", () => {
     const calls: unknown[][] = [];
     const doc = { apply_grid: (...args: unknown[]): unknown => { calls.push(args); return drift; } };
     const stub = { Document: { blank: () => doc, load: () => doc }, StrokeBuilder: class {}, version: () => "factice" };
-    const d = createWasmCore(stub as unknown as WasmModule).blank();
+    const d = stubDoc(stub);
     expect(() => d.apply({ type: "ApplyGrid", pages: ["p1", "p2"], grid: P1B_GRID, newPages: true, from: "p2" })).toThrow("Change invalide");
     expect(() => d.apply({ type: "ApplyGrid", pages: ["p1"], grid: null, newPages: false, from: "p1" })).toThrow("Change invalide");
     expect(calls).toEqual([
@@ -6373,7 +6379,7 @@ describe("contrôle de forme OH15 (SetNameLists)", () => {
     const calls: unknown[][] = [];
     const doc = { set_name_lists: (...args: unknown[]): unknown => { calls.push(args); return drift; } };
     const stub = { Document: { blank: () => doc, load: () => doc }, StrokeBuilder: class {}, version: () => "factice" };
-    const d = createWasmCore(stub as unknown as WasmModule).blank();
+    const d = stubDoc(stub);
     expect(() => d.apply({ type: "SetNameLists", lists: [{ id: "a", title: "Classe", names: ["Alice", "Bruno"] }, { id: "b", title: "", names: [] }] })).toThrow("Change invalide");
     expect(calls).toEqual([[["a", "b"], ["Classe", ""], new Uint32Array([2, 0]), ["Alice", "Bruno"]]]);
   });

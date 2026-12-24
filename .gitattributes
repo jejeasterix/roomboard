@@ -1,0 +1,2 @@
+# OS8 : aucune conversion de fins de ligne. Sous Windows, une copie en CRLF casse les tests qui lisent le texte d'un fichier.
+* -text

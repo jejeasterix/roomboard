@@ -1,3 +1,31 @@
+/// Chaque commande de la coque, sous le même nom que dans `generate_handler!` de `main.rs` : Tauri n'en laisse passer aucune
+/// qu'une capacité (`capabilities/*.json`, une par fenêtre) ne cite pas par `allow-<commande>`.
+const COMMANDS: &[&str] = &[
+    "read_granted_file",
+    "granted_file_size",
+    "save_document",
+    "link_media",
+    "relink_media",
+    "launch_files",
+    "quit_app",
+    "office_converter",
+    "convert_office",
+    "release_conversion",
+    "open_original",
+    "reimport_original",
+    "annotation_support",
+    "annotation_enter",
+    "annotation_exit",
+    "annotation_close",
+    "annotation_ignore",
+    "annotation_cursor",
+    "relaunch_compat",
+    "annotation_capture",
+    "release_capture",
+    "open_link",
+];
+
 fn main() {
-    tauri_build::build()
+    let app = tauri_build::AppManifest::new().commands(COMMANDS);
+    tauri_build::try_build(tauri_build::Attributes::new().app_manifest(app)).expect("tauri-build");
 }

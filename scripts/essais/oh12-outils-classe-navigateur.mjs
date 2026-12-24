@@ -54,14 +54,6 @@ async function scenario(name, run) {
     await s.ctx.close();
   }
 }
-/** Rejoue un scénario une fois s'il échoue (délai du navigateur), sans rien relever. */
-async function once(name, run) {
-  try { await scenario(name, run); } catch (e) {
-    if (!(e instanceof Echec)) throw e;
-    console.log(`rejeu — ${name} : ${e.message}`);
-    await scenario(name, run);
-  }
-}
 /** Netteté § 10 : rangée du milieu d'une icône, fond et encre lus à l'écran. */
 async function sharp(page, sel, label, rowAt = 0.5) {
   const loc = page.locator(`${sel} svg.rb-icon`).first();
@@ -78,7 +70,7 @@ async function sharp(page, sel, label, rowAt = 0.5) {
 }
 
 try {
-  await once("S1", async ({ page }) => {
+  await scenario("S1", async ({ page }) => {
     // Au doigt.
     await tap(page, item("class-tools"));
     check(await page.locator("[data-class-tools]").count() === 1, "S1 : la planche s'ouvre au doigt");
@@ -160,7 +152,7 @@ try {
     await shot(page, '[data-island="tools"], [data-toolbar="outils"]', "barre-outils");
   });
 
-  await once("S2", async ({ page, cdp }) => {
+  await scenario("S2", async ({ page, cdp }) => {
     const version = await attr(page, "data-version");
     await page.keyboard.press("k");
     await waitAttr(page, "data-tool", "laser");
@@ -181,7 +173,7 @@ try {
     check(elements.length === 0, "S2 : fichier relu par la CLI : aucun élément");
   });
 
-  await once("S3", async ({ page, cdp }) => {
+  await scenario("S3", async ({ page, cdp }) => {
     const version = await attr(page, "data-version");
     await page.keyboard.press("p");
     await waitAttr(page, "data-tool", "pen");
@@ -237,7 +229,7 @@ try {
     check(kept.elements.length === 1, "S3 : « Reste » : le trait s'enregistre (1 élément)");
   });
 
-  await once("S4", async ({ page, cdp }) => {
+  await scenario("S4", async ({ page, cdp }) => {
     await addPages(page, 2);
     await page.keyboard.press("PageUp");
     await page.keyboard.press("PageUp");
@@ -290,7 +282,7 @@ try {
     check((await attr(page, "data-tool")) === before, `S4 : l'outil d'avant est rendu (${before})`);
   });
 
-  await once("S5", async ({ page }) => {
+  await scenario("S5", async ({ page }) => {
     await addPages(page, 2);
     await page.keyboard.press("PageUp");
     await page.keyboard.press("PageUp");
@@ -322,7 +314,7 @@ try {
     check((await islandBoxes(page)).length > 0, "S5 : Échap : sortie, barres revenues");
   });
 
-  await once("S6", async ({ page }) => {
+  await scenario("S6", async ({ page }) => {
     await page.keyboard.press("?");
     await page.waitForSelector('[aria-label="Aide — raccourcis"]');
     await frames(page);

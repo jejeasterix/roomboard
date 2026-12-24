@@ -99,14 +99,7 @@ async function main() {
       console.error(`${LABEL} : outil absent — Chromium de Playwright : ${e instanceof Error ? e.message.split("\n")[0] : e}`);
       return 2;
     }
-    try {
-      await scenario(browser, base);
-    } catch (e) {
-      // Un délai dépassé est rejoué une fois avant d'être jugé.
-      if (!(e instanceof Echec) || !e.message.includes("(délai")) throw e;
-      console.log(`délai dépassé, rejoué une fois (${e.message})`);
-      await scenario(browser, base);
-    }
+    await scenario(browser, base);
     console.log(`${LABEL} : OK`);
     return 0;
   } catch (e) {
