@@ -455,8 +455,8 @@ fn on_event<R: Runtime>(app: &AppHandle<R>, event: RunEvent) {
     on_run_event(app, event);
 }
 
-/// macOS : fichiers ouverts par le Finder (association), et Cmd+Q gardé (CL5b-15) : la page demande si un onglet
-/// est modifié, puis appelle `quit_app`. Sans fenêtre `main` (dernière fenêtre fermée), personne ne répondrait :
+/// macOS : fichiers ouverts par le Finder (association), et sortie demandée par Tauri gardée (CL5b-15) : la page demande
+/// si un onglet est modifié, puis appelle `quit_app`. Cmd+Q ne passe pas par ici : voir `mac_menu` et `on_menu`. Sans fenêtre `main` (dernière fenêtre fermée), personne ne répondrait :
 /// la sortie n'est pas empêchée.
 #[cfg(target_os = "macos")]
 fn on_run_event<R: Runtime>(app: &AppHandle<R>, event: RunEvent) {

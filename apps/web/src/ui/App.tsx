@@ -370,9 +370,14 @@ export function App(props: AppProps): JSX.Element {
       if (!el.contains(el.ownerDocument.activeElement)) el.focus({ preventScroll: true });
     });
   };
+  /** Touches de page depuis un panneau : jamais au tableau (le défilement natif du panneau reste). */
+  const keepPageKeys = (e: KeyboardEvent): void => {
+    if (["PageUp", "PageDown", "Home", "End"].includes(e.key)) e.stopPropagation();
+  };
   const onPanelKey = (e: KeyboardEvent): void => {
-    // Touches de page : jamais au tableau depuis un panneau. Flèches, Entrée et Suppr : seulement quand le panneau lui-même a le focus (ses contrôles s'en servent).
-    if (["PageUp", "PageDown", "Home", "End"].includes(e.key) || (e.target === e.currentTarget && ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Enter", "Delete", "Backspace"].includes(e.key))) e.stopPropagation();
+    keepPageKeys(e);
+    // Flèches, Entrée et Suppr : seulement quand le panneau lui-même a le focus (ses contrôles s'en servent).
+    if (e.target === e.currentTarget && ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Enter", "Delete", "Backspace"].includes(e.key)) e.stopPropagation();
     if (e.key !== "Escape" || e.defaultPrevented || e.isComposing) return;
     e.preventDefault();
     e.stopPropagation();
@@ -1775,7 +1780,7 @@ export function App(props: AppProps): JSX.Element {
         </div>
       </Show>
       <Show when={panel() === "profiles"}>
-        <div class="rb-popover" data-panel="menu-profils">
+        <div class="rb-popover" data-panel="menu-profils" onKeyDown={keepPageKeys}>
           <ProfileMenu
             close={() => setPanel(null)}
             profiles={props.active.profiles}
@@ -1865,11 +1870,11 @@ export function App(props: AppProps): JSX.Element {
         </div>
       </Show>
       <Show when={panel() === "grid"}>
-        <div class="rb-popover">{gridPanelFor(ws.active().board)}</div>
+        <div class="rb-popover" onKeyDown={keepPageKeys}>{gridPanelFor(ws.active().board)}</div>
       </Show>
       <Show when={panel() === "image" ? imageTarget() : null}>
         {(id) => (
-          <div class="rb-popover" data-panel="image">
+          <div class="rb-popover" data-panel="image" onKeyDown={keepPageKeys}>
             {imagePanelFor(ws.active().board, id())}
           </div>
         )}
@@ -1912,7 +1917,9 @@ export function App(props: AppProps): JSX.Element {
         />
       </Show>
       <Show when={panel() === "web"}>
-        <WebPageSheet place={(text) => ws.addWebPage(text)} close={() => setPanel(null)} />
+        <div style={{ display: "contents" }} onKeyDown={keepPageKeys}>
+          <WebPageSheet place={(text) => ws.addWebPage(text)} close={() => setPanel(null)} />
+        </div>
       </Show>
       <Show when={panel() === "backgrounds" ? props.backgrounds : undefined}>
         {(ui) => <BackgroundsWindow ui={ui()} host={ws} close={() => setPanel(null)} />}

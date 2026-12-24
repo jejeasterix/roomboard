@@ -2437,11 +2437,15 @@ describe("OS13 : relecture", () => {
       for (const key of ["PageUp", "PageDown", "Home", "End"]) el.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
       window.removeEventListener("keydown", seen);
     };
+    const keyDown = (el: Element, key: string): void => void el.dispatchEvent(new KeyboardEvent("keydown", { key, code: key, bubbles: true, cancelable: true }));
     click(container.querySelector('button[data-item="settings"]'));
     press(container.querySelector("#reglages")!.closest(".rb-popover")!.querySelector("button")!);
     container.querySelector("#reglages")!.closest(".rb-popover")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true, cancelable: true }));
     document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "?", code: "Slash", shiftKey: true, bubbles: true, cancelable: true }));
     press(container.querySelector(".rb-help-panel")!);
+    keyDown(container.querySelector(".rb-help-panel")!, "Escape");
+    click(container.querySelector('button[data-item="grid"]'));
+    press(container.querySelector("#grille input, #grille button")!);
     expect(seen).not.toHaveBeenCalled();
   });
 });
