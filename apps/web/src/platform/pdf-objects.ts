@@ -13,7 +13,9 @@ import { PAGE_WIDTH, type Gradient, type GradientStop, type Matrix } from "../co
 import { colorAt, GRADIENT_STOPS_MAX, reduceStops } from "../core/gradient";
 import { applyMatrix, composeMatrix, IDENTITY_MATRIX as IDENTITY } from "../core/shapes";
 
-export interface PdfjsTextItem { readonly str: string; readonly transform: readonly number[]; readonly width: number; readonly height: number; readonly fontName: string }
+export interface PdfjsTextItem { readonly str: string; readonly transform: readonly number[]; readonly width: number; readonly height: number; readonly fontName: string;
+  /** OS5 (P2-5) : rang de l'annotation qui porte ce tronçon (fait ici) ; absent : texte de la page. */
+  readonly annotation?: number }
 export interface PdfjsTextStyle { readonly fontFamily?: string; readonly ascent?: number; readonly descent?: number }
 export interface PdfjsTextContent { readonly items: readonly unknown[]; readonly styles: Readonly<Record<string, PdfjsTextStyle>> }
 export interface PdfjsObjs { has(id: string): boolean; get(id: string, callback?: (o: unknown) => void): unknown }
@@ -385,6 +387,9 @@ interface Run {
   readonly ang: number;
   readonly color: string;
   readonly invisible: boolean;
+  /** Caractères dessinés, et calque masqué (OS5, P2-6) : départagent deux textes posés au même endroit. */
+  readonly str: string;
+  readonly hidden: boolean;
 }
 /** Dernier tronçon de texte posé, non arrondi (recollement des fragments, `textOf`). */
 interface TextTail {
@@ -413,7 +418,19 @@ interface Graphic {
   smask: boolean;
   /** Repère de base du flux courant (ISO 32000-1 § 8.7.3, D21) : identité sur la page, CTM d'entrée d'une forme XObject. */
   base: Matrix;
+  /** OS5 (P2-4) : état du texte (ISO 32000-1 § 9.3), sauvé et rendu par `q` et `Q` comme le reste. */
+  fontId: string | null;
+  fsz: number;
+  leading: number;
+  cs: number;
+  ws: number;
+  hs: number;
+  rmode: number;
 }
+const START: Graphic = {
+  ctm: IDENTITY, fill: "#000000", stroke: "#000000", lw: 1, fa: 1, sa: 1, clip: [], paint: null, base: IDENTITY, smask: false,
+  fontId: null, fsz: 1, leading: 0, cs: 0, ws: 0, hs: 1, rmode: 0,
+};
 
 const FILL_OPS = ["fill", "eoFill", "fillStroke", "eoFillStroke", "closeFillStroke", "closeEOFillStroke", "rawFillPath"] as const;
 const STROKE_OPS = ["stroke", "closeStroke", "fillStroke", "eoFillStroke", "closeFillStroke", "closeEOFillStroke"] as const;
@@ -460,7 +477,8 @@ export function gradientOfIr(ir: unknown, m: Matrix): Gradient | null {
   };
 }
 
-export async function extractPdfPage(page: PdfjsObjectsPage, ops: PdfjsOps): Promise<PdfPageObjects> {
+/** `visible` (OS5, P2-6) : calque du PDF (groupe de contenu optionnel) montré par la configuration du document. */
+export async function extractPdfPage(page: PdfjsObjectsPage, ops: PdfjsOps, visible: (group: unknown) => boolean = () => true): Promise<PdfPageObjects> {
   const vp = page.getViewport({ scale: 1 });
   const VT = matrixOf(vp.transform) ?? IDENTITY;
   const tc = await page.getTextContent();
@@ -477,25 +495,29 @@ export async function extractPdfPage(page: PdfjsObjectsPage, ops: PdfjsOps): Pro
     showText: op("showText"), showSpaced: op("showSpacedText"), nextLineShow: op("nextLineShowText"), nextLineSpacingShow: op("nextLineSetSpacingShowText"),
     image: op("paintImageXObject"), imageRepeat: op("paintImageXObjectRepeat"), inline: op("paintInlineImageXObject"),
     mask: op("paintImageMaskXObject"), maskRepeat: op("paintImageMaskXObjectRepeat"), solidMask: op("paintSolidColorImageMask"),
+    beginMarked: op("beginMarkedContent"), beginMarkedProps: op("beginMarkedContentProps"), endMarked: op("endMarkedContent"),
+    beginAnnotation: op("beginAnnotation"), endAnnotation: op("endAnnotation"),
   };
   const paint = (names: readonly string[]): ReadonlySet<number> => new Set(codesOf(ops, names));
   const FILL = paint(FILL_OPS);
   const STROKE = paint(STROKE_OPS);
+  /** Peintures sautées dans un calque masqué ; un chemin garde son détourage, un texte son avance. */
+  const HIDEABLE: ReadonlySet<number> = new Set([O.shading, O.image, O.imageRepeat, O.inline, O.mask, O.maskRepeat, O.solidMask]);
   const CLOSE = paint(["closeStroke", "closeFillStroke", "closeEOFillStroke"]);
   /** Tolérance d'aplatissement d'un détourage : 0,25 unité de page (largeur de la page = `PAGE_WIDTH`). */
   const clipTol = (0.25 * vp.width) / PAGE_WIDTH;
 
-  let g: Graphic = { ctm: IDENTITY, fill: "#000000", stroke: "#000000", lw: 1, fa: 1, sa: 1, clip: [], paint: null, base: IDENTITY, smask: false };
+  let g: Graphic = { ...START };
   const stack: Graphic[] = [];
   let Tm: Matrix = IDENTITY;
   let Tlm: Matrix = IDENTITY;
-  let fontId: string | null = null;
-  let fsz = 1;
-  let leading = 0;
-  let cs = 0;
-  let ws = 0;
-  let hs = 1;
-  let rmode = 0;
+  /** Contenus balisés ouverts : faux, calque masqué (comme `contentVisible` de pdf.js). */
+  const marked: boolean[] = [];
+  let hidden = false;
+  /** OS5 (P2-5) : dans l'apparence d'une annotation, dont `getTextContent` ne rend pas le texte : tronçons faits ici. */
+  let annotation = false;
+  let annotations = 0;
+  const annotationItems: PdfjsTextItem[] = [];
   const runs: Run[] = [];
   /** OH68 (D15d) : passages de texte en mode 4 à 7 du bloc `BT … ET` courant (indices dans `runs`) : détourage posé à `ET`. */
   let textClipRuns: number[] = [];
@@ -511,18 +533,24 @@ export async function extractPdfPage(page: PdfjsObjectsPage, ops: PdfjsOps): Pro
   const count = (k: string): void => void (unsupported[k] = (unsupported[k] ?? 0) + 1);
   const toPage = (): Matrix => then(g.ctm, VT);
   const show = (glyphs: unknown): void => {
+    const { fontId, fsz, cs, ws, hs, rmode } = g;
     if (fontId === null || !Array.isArray(glyphs)) return;
     const start = then(Tm, g.ctm);
     let adv = 0;
+    let str = "";
     for (const gl of glyphs as unknown[]) {
       if (typeof gl === "number") {
         adv += (-gl / 1000) * fsz * hs;
         continue;
       }
-      const o = gl as { width?: unknown; isSpace?: unknown } | null;
+      const o = gl as { width?: unknown; isSpace?: unknown; unicode?: unknown } | null;
       adv += ((num(o?.width, 0) / 1000) * fsz + cs + (o?.isSpace === true ? ws : 0)) * hs;
+      if (typeof o?.unicode === "string") str += o.unicode;
     }
-    runs.push({ fontId, ox: start[4], oy: start[5], adv, scale: Math.hypot(start[0], start[1]), ang: Math.atan2(start[1], start[0]), color: g.fill, invisible: rmode === 3 });
+    const scale = Math.hypot(start[0], start[1]);
+    const invisible = rmode === 3 || hidden;
+    runs.push({ fontId, ox: start[4], oy: start[5], adv, scale, ang: Math.atan2(start[1], start[0]), color: g.fill, invisible, str, hidden });
+    if (annotation && !invisible) annotationItems.push({ str, transform: then([fsz * hs, 0, 0, fsz, 0, 0], start), width: Math.abs(adv) * scale, height: 0, fontName: fontId, annotation: annotations });
     if (rmode >= 4 && rmode <= 7) textClipRuns.push(runs.length - 1);
     Tm = then([1, 0, 0, 1, adv, 0], Tm);
   };
@@ -565,15 +593,16 @@ export async function extractPdfPage(page: PdfjsObjectsPage, ops: PdfjsOps): Pro
   const paintPath = (a: readonly unknown[], k: number): void => {
     const code = a[0];
     const raw = a[1];
-    const flat = (Array.isArray(raw) ? raw[0] : raw) as ArrayLike<number> | undefined;
-    if (typeof code !== "number" || flat === undefined || typeof flat.length !== "number") return;
+    const flat = (Array.isArray(raw) ? raw[0] : raw) as ArrayLike<number> | null | undefined;
+    // `null` (OS5, P2-2) : peinture sans chemin courant, rien à peindre.
+    if (typeof code !== "number" || flat === undefined || flat === null || typeof flat.length !== "number") return;
     if (code === O.clip || code === O.eoClip) {
       clips++; // détourage passé comme peinture du chemin : compté, jamais rendu (D14)
       return;
     }
     const doFill = FILL.has(code);
     const doStroke = STROKE.has(code);
-    if (!doFill && !doStroke) return;
+    if ((!doFill && !doStroke) || hidden) return;
     const m = toPage();
     const subs = subpathsOf(flat, m, CLOSE.has(code));
     if (subs.length === 0) return;
@@ -590,7 +619,31 @@ export async function extractPdfPage(page: PdfjsObjectsPage, ops: PdfjsOps): Pro
   for (let k = 0; k < list.fnArray.length; k++) {
     const fn = list.fnArray[k]!;
     const a = list.argsArray[k] ?? [];
+    if (hidden && HIDEABLE.has(fn)) continue;
     switch (fn) {
+      case O.beginMarked:
+      case O.beginMarkedProps:
+        marked.push(fn !== O.beginMarkedProps || a[0] !== "OC" || visible(a[1]));
+        hidden = marked.includes(false);
+        break;
+      case O.endMarked:
+        marked.pop();
+        hidden = marked.includes(false);
+        break;
+      case O.beginAnnotation: {
+        // [id, rect, transform, matrix, …] : état initial, puis repère de l'apparence (`beginAnnotation` de pdf.js).
+        const ctm = then(matrixOf(a[3]) ?? IDENTITY, matrixOf(a[2]) ?? IDENTITY);
+        stack.length = 0;
+        g = { ...START, ctm, base: ctm };
+        annotation = true;
+        annotations++;
+        break;
+      }
+      case O.endAnnotation:
+        stack.length = 0;
+        g = { ...START };
+        annotation = false;
+        break;
       case O.save:
         stack.push({ ...g });
         break;
@@ -683,29 +736,29 @@ export async function extractPdfPage(page: PdfjsObjectsPage, ops: PdfjsOps): Pro
         textClipRuns = [];
         break;
       case O.font:
-        fontId = typeof a[0] === "string" ? a[0] : null;
-        fsz = num(a[1], 1);
+        g.fontId = typeof a[0] === "string" ? a[0] : null;
+        g.fsz = num(a[1], 1);
         break;
       case O.charSpacing:
-        cs = num(a[0], 0);
+        g.cs = num(a[0], 0);
         break;
       case O.wordSpacing:
-        ws = num(a[0], 0);
+        g.ws = num(a[0], 0);
         break;
       case O.hScale:
-        hs = num(a[0], 100) / 100;
+        g.hs = num(a[0], 100) / 100;
         break;
       case O.leading:
-        leading = num(a[0], 0);
+        g.leading = num(a[0], 0);
         break;
       case O.renderMode:
-        rmode = num(a[0], 0);
+        g.rmode = num(a[0], 0);
         break;
       case O.moveText:
         moveLine(num(a[0], 0), num(a[1], 0));
         break;
       case O.leadingMoveText:
-        leading = -num(a[1], 0);
+        g.leading = -num(a[1], 0);
         moveLine(num(a[0], 0), num(a[1], 0));
         break;
       case O.textMatrix: {
@@ -718,20 +771,20 @@ export async function extractPdfPage(page: PdfjsObjectsPage, ops: PdfjsOps): Pro
         break;
       }
       case O.nextLine:
-        moveLine(0, -leading);
+        moveLine(0, -g.leading);
         break;
       case O.showText:
       case O.showSpaced:
         show(a[0]);
         break;
       case O.nextLineShow:
-        moveLine(0, -leading);
+        moveLine(0, -g.leading);
         show(a[0]);
         break;
       case O.nextLineSpacingShow:
-        ws = num(a[0], ws);
-        cs = num(a[1], cs);
-        moveLine(0, -leading);
+        g.ws = num(a[0], g.ws);
+        g.cs = num(a[1], g.cs);
+        moveLine(0, -g.leading);
         show(a[2]);
         break;
       case O.image:
@@ -749,8 +802,11 @@ export async function extractPdfPage(page: PdfjsObjectsPage, ops: PdfjsOps): Pro
       }
       case O.mask:
       case O.maskRepeat: {
-        const px = maskPixels(a[0], g.fill);
+        // OS5 (P2-3) : pdf.js 6 passe l'identifiant du masque dans `data`, plus ses octets.
+        const id = (a[0] as { data?: unknown } | null | undefined)?.data;
+        const px = maskPixels(typeof id === "string" ? await objectOf(page, id) : a[0], g.fill);
         if (px !== null) addImage(k, `mask-${++anonymous}`, px);
+        else count("imageWithoutData");
         break;
       }
       case O.solidMask: {
@@ -765,7 +821,7 @@ export async function extractPdfPage(page: PdfjsObjectsPage, ops: PdfjsOps): Pro
         break;
     }
   }
-  const { items, lines, blocks, owner } = textOf(page, tc, runs, VT);
+  const { items, lines, blocks, owner } = textOf(page, annotationItems.length === 0 ? tc : { ...tc, items: [...tc.items, ...annotationItems] }, runs, VT);
   // D15d : passages → tronçons ; anneaux = boîtes des tronçons. Aucun tronçon retrouvé : détourage vide (ignoré).
   for (const [k, c] of clipPaths.entries()) {
     if (c.text === undefined) continue;
@@ -789,6 +845,16 @@ function textOf(page: PdfjsObjectsPage, tc: PdfjsTextContent, runs: readonly Run
   /** Dernier tronçon posé, non arrondi : pdf.js 6.5 coupe une ligne à chaque espace de 0,6 em pile (Courier : comparaison
    *  flottante avec `spaceInFlowMax`) ; le fragment suivant, contigu et de même style, y est recollé. */
   let tail: TextTail | null = null;
+  /** OS5 (P2-5) : annotation de chaque tronçon (0 : la page) : une valeur saisie ne se joint pas au texte voisin. */
+  const sources: number[] = [];
+  const sourceOf = (l: PdfTextLine): number => sources[l.items[0]!]!;
+  /** OS5 (P2-6) : page à calque masqué : un passage d'un autre texte, au même endroit, passe après. */
+  const layered = runs.some((r) => r.hidden);
+  const plain = (v: string): string => v.normalize("NFKC").replace(/\s/g, "");
+  const other = (r: Run, str: string): boolean => {
+    const [p, q] = [plain(r.str), plain(str)];
+    return !p.includes(q) && !q.includes(p);
+  };
   for (const raw of tc.items) {
     const it = raw as Partial<PdfjsTextItem> | null;
     if (typeof it?.str !== "string" || it.str === "" || typeof it.fontName !== "string") continue;
@@ -808,7 +874,7 @@ function textOf(page: PdfjsObjectsPage, tc: PdfjsTextContent, runs: readonly Run
       const along = dx * Math.cos(r.ang) + dy * Math.sin(r.ang);
       const perp = Math.abs(-dx * Math.sin(r.ang) + dy * Math.cos(r.ang));
       if (perp > 1.5 || along < -1.5 || (along > r.adv * Math.abs(r.scale || 1) + 1.5 && along > Math.abs(r.adv) + 1.5)) continue;
-      const dd = perp * 10 + Math.abs(along);
+      const dd = perp * 10 + Math.abs(along) + (layered && other(r, it.str) ? 20 : 0);
       if (dd < bd) {
         bd = dd;
         best = r;
@@ -850,8 +916,9 @@ function textOf(page: PdfjsObjectsPage, tc: PdfjsTextContent, runs: readonly Run
     // Espace plus large que celle que pdf.js garde dans un item (`spaceInFlowMax`, 0,6 em) : un écart voulu, jamais recollé.
     const gap = it.str.trim() === "" && length > 0.6 * size + 0.05;
     const last = items[items.length - 1];
+    const source = it.annotation ?? 0;
     if (
-      tail !== null && last !== undefined && !tail.gap && !gap && tail.fontId === it.fontName && Math.abs(last.size - r2(size)) < 0.01 &&
+      tail !== null && source === sources[items.length - 1] && last !== undefined && !tail.gap && !gap && tail.fontId === it.fontName && Math.abs(last.size - r2(size)) < 0.01 &&
       Math.abs(last.angle - angle) < 1e-6 && last.color === color && last.invisible === invisible && last.italic === italic &&
       Math.hypot(base[0] - (tail.ox + tail.ux * tail.length), base[1] - (tail.oy + tail.uy * tail.length)) < Math.max(0.5, 0.05 * size)
     ) {
@@ -866,6 +933,7 @@ function textOf(page: PdfjsObjectsPage, tc: PdfjsTextContent, runs: readonly Run
       continue;
     }
     tail = { fontId: it.fontName, box, ox: base[0], oy: base[1], ux, uy, length, gap };
+    sources.push(source);
     items.push({
       x: r2(box.x), y: r2(box.y), w: r2(box.w), h: r2(box.h), str: it.str, font: fi.name, generic: fi.generic, size: r2(size),
       color, bold: fi.bold, italic, angle, ox: r2(base[0]), oy: r2(base[1]), length: r2(length), baseline: r2(base[1]), invisible,
@@ -893,6 +961,7 @@ function textOf(page: PdfjsObjectsPage, tc: PdfjsTextContent, runs: readonly Run
     for (const j of flatIds) {
       if (used.has(j)) continue;
       const u = items[j]!;
+      if (sources[j] !== sources[i]) continue;
       if (Math.abs(u.baseline - t.baseline) > Math.max(1, 0.3 * Math.min(t.size, u.size))) continue;
       if (u.x < right - 1 || u.x - right > 1.2 * Math.max(t.size, u.size)) continue;
       seg.push(j);
@@ -918,7 +987,7 @@ function textOf(page: PdfjsObjectsPage, tc: PdfjsTextContent, runs: readonly Run
       for (let j = 0; j < lines.length; j++) {
         if (taken.has(j)) continue;
         const n = lines[j]!;
-        if (n.angle !== 0) continue;
+        if (n.angle !== 0 || sourceOf(n) !== sourceOf(last)) continue;
         const dy = n.baseline - last.baseline;
         if (dy <= 0 || dy > 2 * Math.max(last.size, n.size)) continue;
         if (Math.abs(n.size - last.size) > 1.2) continue;

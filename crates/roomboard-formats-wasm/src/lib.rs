@@ -10,7 +10,7 @@ use roomboard_core::format::Parts;
 use roomboard_formats::board::{self, BoardList, Dialect};
 use roomboard_formats::container::{self, AssetBytes};
 use roomboard_formats::flipchart;
-use roomboard_formats::pdf::{write_pages, DisplayList, ImageInput};
+use roomboard_formats::pdf::{missing_pages, write_pages, DisplayList, ImageInput};
 use roomboard_formats::pixels::{self, Transparent};
 use wasm_bindgen::prelude::*;
 
@@ -174,6 +174,19 @@ pub fn write_pdf_pages(
 ) -> Result<Vec<u8>, JsError> {
     write_pdf_pages_inner(ops, texts, fonts, &font_sizes, images, &image_sizes)
         .map_err(|m| JsError::new(&m))
+}
+
+/// Pages du flux (rangs) dont un texte porte un caractère absent de sa police (OS5, R6-3) : un carré vide dans le PDF.
+#[wasm_bindgen]
+pub fn pdf_missing_pages(
+    ops: &[f32],
+    texts: Vec<String>,
+    fonts: &[u8],
+    font_sizes: Vec<u32>,
+) -> Result<Vec<u32>, JsError> {
+    let ops = ops.to_vec();
+    let fonts = split(fonts, &font_sizes, "polices").map_err(|m| JsError::new(&m))?;
+    missing_pages(&DisplayList { ops, texts }, &fonts).map_err(|e| JsError::new(&e.to_string()))
 }
 
 /// Tableau lu (C13, D1, D6) : flux BoardList d'un `content.xml`, d'un `.iwb` en SVG brut ou d'une page `.ubz`.

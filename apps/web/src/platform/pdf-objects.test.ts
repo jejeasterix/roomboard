@@ -38,7 +38,8 @@ async function extract(bytes: Uint8Array, n: number): Promise<PdfPageObjects> {
   const task = pdfjs.getDocument({ data: bytes.slice(), fontExtraProperties: true, isOffscreenCanvasSupported: false, verbosity: 0, standardFontDataUrl: FONTS });
   opened.push(task);
   const doc = await task.promise;
-  return extractPdfPage((await doc.getPage(n)) as unknown as PdfjsObjectsPage, pdfjs.OPS as unknown as PdfjsOps);
+  const layers = await doc.getOptionalContentConfig();
+  return extractPdfPage((await doc.getPage(n)) as unknown as PdfjsObjectsPage, pdfjs.OPS as unknown as PdfjsOps, (group) => layers.isVisible(group));
 }
 const one = (paths: readonly PdfPath[], kind: string, fill: string | null, stroke?: string | null): PdfPath | undefined =>
   paths.find((q) => q.subpaths.length === 1 && q.subpaths[0]!.kind === kind && q.fill === fill && (stroke === undefined || q.stroke === stroke));
@@ -405,5 +406,86 @@ describe("OJ42 : image déjà décodée par le navigateur (cadre `bitmap` de pdf
     };
     const r = await extractPdfPage(pageWith({ width: 2, height: 1, bitmap: {} }), OPS);
     expect([r.images.length, r.unsupported.imageWithoutData]).toEqual([0, 1]);
+  });
+});
+
+describe("OS5 : résultats faux de l'import modifiable (revue OR90, P2-2 à P2-6)", () => {
+  const visible = (p: PdfPageObjects): string[] => p.items.filter((t) => !t.invisible && t.str.trim() !== "").map((t) => t.str);
+  const save = pdfLib.pushGraphicsState;
+  const restore = pdfLib.popGraphicsState;
+  const text = (font: pdfLib.PDFName, x: number, y: number, s: string): pdfLib.PDFOperator[] => [pdfLib.beginText(), pdfLib.setFontAndSize(font, 12), pdfLib.setTextMatrix(1, 0, 0, 1, x, y), tj(s), pdfLib.endText()];
+
+  it("P2-2 : peinture sans chemin : ignorée, la suite est extraite", async () => {
+    const bytes = await rawPage(() => [pdfLib.fill(), fillHex("#ff0000"), pdfLib.rectangle(30, 30, 10, 10), pdfLib.fill()]);
+    expect((await extract(bytes, 1)).paths.map((q) => q.fill)).toEqual(["#ff0000"]);
+  });
+
+  it("P2-3, D11 : image 1 bit (/ImageMask) posée, peinte de la couleur de remplissage", async () => {
+    const bytes = await rawPage((_f, d) => {
+      const im = d.context.register(d.context.flateStream(new Uint8Array(8).fill(0x0f), { Type: "XObject", Subtype: "Image", Width: 8, Height: 8, ImageMask: true, BitsPerComponent: 1 }));
+      return [fillHex("#ff0000"), save(), pdfLib.concatTransformationMatrix(80, 0, 0, 80, 100, 100), pdfLib.drawObject(d.getPage(0).node.newXObject("Im", im)), restore()];
+    });
+    const [im, ...rest] = (await extract(bytes, 1)).images;
+    expect([im?.pxw, im?.pxh, im?.channels, rest.length]).toEqual([8, 8, 4, 0]);
+    expect([Array.from(im!.data.subarray(0, 4)), Array.from(im!.data.subarray(28, 32))]).toEqual([[255, 0, 0, 255], [255, 0, 0, 0]]);
+  });
+
+  it("P2-4 : 3 Tr, police et couleur posés entre q et Q ne débordent pas sur le texte qui suit", async () => {
+    const bytes = await rawPage((font) => [
+      pdfLib.beginText(), pdfLib.setFontAndSize(font, 12), pdfLib.endText(),
+      save(), pdfLib.beginText(), pdfLib.setFontAndSize(font, 30), pdfLib.setTextRenderingMode(pdfLib.TextRenderingMode.Invisible), pdfLib.setTextMatrix(1, 0, 0, 1, 72, 700), tj("cache"), pdfLib.endText(), restore(),
+      fillHex("#ff0000"), pdfLib.beginText(), pdfLib.setTextMatrix(1, 0, 0, 1, 72, 650), tj("visible"), pdfLib.endText(),
+    ]);
+    const p = await extract(bytes, 1);
+    expect(visible(p)).toEqual(["visible"]);
+    expect(p.items.find((t) => t.str === "visible")).toMatchObject({ size: 12, color: "#ff0000" });
+  });
+
+  it("P2-5 : champs de formulaire : cadre au Rect du champ, valeur saisie lue ; l'annotation suivante repart de l'état initial", async () => {
+    const d = await pdfLib.PDFDocument.create();
+    const page = d.addPage([612, 792]);
+    page.drawText("Nom :", { x: 260, y: 510, size: 12 });
+    for (const [k, y] of [500, 300].entries()) {
+      const f = d.getForm().createTextField(`champ${k}`);
+      f.setText(k === 0 ? "Bonjour" : "Au revoir");
+      f.addToPage(page, { x: 300, y, width: 200, height: 30, borderWidth: 1, borderColor: pdfLib.rgb(1, 0, 0), textColor: pdfLib.rgb(0, 0, 1) });
+    }
+    const p = await extract(await d.save(), 1);
+    const frames = p.paths.filter((q) => q.stroke === "#ff0000").map((q) => q.subpaths[0]!.box.map(Math.round));
+    expect(frames.map((b) => [Math.abs(b[0]! - 300) <= 1, Math.abs(b[1]! - 262) <= 1 || Math.abs(b[1]! - 462) <= 1])).toEqual([[true, true], [true, true]]);
+    expect(visible(p).sort()).toEqual(["Au revoir", "Bonjour", "Nom :"]);
+    // La valeur saisie est un texte à part, pas la suite de « Nom : ».
+    expect(p.lines.map((l) => l.items.map((k) => p.items[k]!.str).join("")).sort()).toEqual(["Au revoir", "Bonjour", "Nom :"]);
+    const value = p.items.find((t) => t.str === "Bonjour")!;
+    expect(value.color).toBe("#0000ff");
+    expect([value.x > 300 && value.x < 310, value.y > 262 && value.y + value.h < 292 + 6]).toEqual([true, true]);
+  });
+
+  it("P2-6 : calque masqué : ni forme, ni image, ni texte ; un texte visible au même endroit reste", async () => {
+    const d = await pdfLib.PDFDocument.create();
+    const page = d.addPage([612, 792]);
+    const layer = (Name: string): pdfLib.PDFRef => d.context.register(d.context.obj({ Type: "OCG", Name: pdfLib.PDFString.of(Name) }));
+    const [off, on] = [layer("Corrigé"), layer("Énoncé")];
+    d.catalog.set(pdfLib.PDFName.of("OCProperties"), d.context.obj({ OCGs: [off, on], D: { OFF: [off], Order: [off, on] } }));
+    const font = page.node.newFontDictionary("F1", d.context.register(d.context.obj({ Type: "Font", Subtype: "Type1", BaseFont: "Helvetica", Encoding: "WinAnsiEncoding" })));
+    const mask = d.context.register(d.context.flateStream(new Uint8Array(8), { Type: "XObject", Subtype: "Image", Width: 8, Height: 8, ImageMask: true, BitsPerComponent: 1 }));
+    const im = page.node.newXObject("Im", mask);
+    page.node.Resources()!.set(pdfLib.PDFName.of("Properties"), d.context.obj({ MC0: off, MC1: on }));
+    const inLayer = (mc: string, ops: pdfLib.PDFOperator[]): pdfLib.PDFOperator[] => [
+      pdfLib.PDFOperator.of("BDC" as pdfLib.PDFOperatorNames, [pdfLib.PDFName.of("OC"), pdfLib.PDFName.of(mc)]), ...ops, pdfLib.endMarkedContent(),
+    ];
+    page.pushOperators(
+      ...inLayer("MC0", [
+        fillHex("#ff0000"), pdfLib.rectangle(30, 30, 10, 10), pdfLib.fill(), ...text(font, 72, 700, "42"),
+        save(), pdfLib.concatTransformationMatrix(80, 0, 0, 80, 100, 100), pdfLib.drawObject(im), restore(),
+        pdfLib.PDFOperator.of("BMC" as pdfLib.PDFOperatorNames, [pdfLib.PDFName.of("Span")]), ...text(font, 72, 600, "secret"), pdfLib.endMarkedContent(),
+      ]),
+      ...inLayer("MC1", [fillHex("#0000ff"), pdfLib.rectangle(60, 30, 10, 10), pdfLib.fill(), ...text(font, 72, 700, "....")]),
+      ...text(font, 72, 500, "hors calque"),
+    );
+    const p = await extract(await d.save(), 1);
+    expect(p.paths.map((q) => q.fill)).toEqual(["#0000ff"]);
+    expect(p.images.length).toBe(0);
+    expect(visible(p)).toEqual(["....", "hors calque"]);
   });
 });

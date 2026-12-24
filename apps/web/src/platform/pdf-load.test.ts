@@ -53,6 +53,37 @@ describe("pdfjsBinding (cli-lot3, D32)", () => {
     expect(seen[0]?.["data"]).toBeInstanceOf(Uint8Array);
     await expect(doc.destroy()).resolves.toBeUndefined();
   });
+  it("OS5 (P2-1) : open attend la fermeture d'un autre document, réussie ou non (Worker partagé de pdf.js)", async () => {
+    // Règle de `PDFWorker.create` : lève tant qu'un `destroy()` du même Worker n'est pas fini.
+    let pending = 0;
+    let fails = false;
+    const binding = pdfjsBinding(
+      {
+        getDocument: () => {
+          if (pending > 0) throw new Error("PDFWorker.create - the worker is being destroyed.");
+          return {
+            promise: Promise.resolve({}),
+            destroy: async () => {
+              pending++;
+              await new Promise((r) => setTimeout(r, 5));
+              pending--;
+              if (fails) throw new Error("fermeture refusée");
+            },
+          };
+        },
+        PasswordException: Error,
+      },
+      {},
+    );
+    const [a, b] = [await binding.open(new Uint8Array()), await binding.open(new Uint8Array())];
+    void a.destroy();
+    const c = binding.open(new Uint8Array());
+    void b.destroy();
+    await expect(c).resolves.toBeDefined();
+    fails = true;
+    (await c).destroy().catch(() => undefined);
+    await expect(binding.open(new Uint8Array())).resolves.toBeDefined();
+  });
   it("pdfjsBinding — isPasswordError : instance de la classe donnée ou nom « PasswordException » ; toute autre erreur : faux", () => {
     class Pwd extends Error {}
     const binding = pdfjsBinding(

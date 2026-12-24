@@ -72,6 +72,8 @@ export function hasSheetReader(m: FormatsBinding): m is SheetFormatsBinding {
 /** Module `formats` avec l'écrivain PDF vectoriel (C12, PF22, krilla) : servi seulement dans `pdf-vector-worker.ts`. */
 export interface PdfFormatsBinding extends FormatsBinding {
   write_pdf_pages(ops: Float32Array, texts: string[], fonts: Uint8Array, font_sizes: Uint32Array, images: Uint8Array, image_sizes: Uint32Array): Uint8Array;
+  /** OS5 (R6-3) : pages (rangs) à caractère absent de la police, écrit en carré vide ; absente d'un module d'avant. */
+  pdf_missing_pages?(ops: Float32Array, texts: string[], fonts: Uint8Array, font_sizes: Uint32Array): Uint32Array;
 }
 
 /** Vrai si le module chargé expose `write_pdf_pages` (module construit après C12) ; faux : PNG en repli (PC14). */
@@ -91,14 +93,15 @@ export interface PdfJob {
 export const PDF_WRITER_MISSING_MESSAGE = "module de l'écrivain PDF indisponible";
 
 /**
- * Corps du Worker d'écriture PDF (cli-lot3, D38, DA13) : `{ bytes }` (tampon transféré) ou `{ error }`. Une panique Wasm
+ * Corps du Worker d'écriture PDF (cli-lot3, D38, DA13) : `{ bytes, missing }` (tampon transféré) ou `{ error }`. Une panique Wasm
  * (`RuntimeError`) est relancée (D29) : la coquille du Worker la rend en `{ error }`, `inlineWorker` en `onerror`.
  */
 export function pdfJobReply(mod: FormatsBinding, job: PdfJob): WorkerReply {
   try {
     if (!hasPdfWriter(mod)) throw new Error(PDF_WRITER_MISSING_MESSAGE);
     const bytes = mod.write_pdf_pages(job.ops, job.texts, job.fonts, job.fontSizes, job.images, job.imageSizes);
-    return { data: { bytes }, transfer: [bytes.buffer as ArrayBuffer] };
+    const missing = Array.from(mod.pdf_missing_pages?.(job.ops, job.texts, job.fonts, job.fontSizes) ?? []);
+    return { data: { bytes, missing }, transfer: [bytes.buffer as ArrayBuffer] };
   } catch (err) {
     if (err instanceof WebAssembly.RuntimeError) throw err; // D29 : la panique remonte (coquille ou inlineWorker)
     return { data: { error: err instanceof Error ? err.message : String(err) }, transfer: [] };

@@ -27,7 +27,8 @@ export const PDF_WRITE_FAILED_MESSAGE = "écriture du PDF interrompue";
 /** Faces 0 normal, 1 gras, 2 italique, 3 gras italique (table de T11), servies sous `./pdfjs/standard_fonts/` (T3). */
 export const PDF_FONT_FILES = ["LiberationSans-Regular.ttf", "LiberationSans-Bold.ttf", "LiberationSans-Italic.ttf", "LiberationSans-BoldItalic.ttf"] as const;
 
-export type PdfWriter = (list: RecordedList, fonts: readonly Uint8Array[], images: readonly Uint8Array[]) => Promise<Uint8Array>;
+/** `missing` (OS5, R6-3) : appelé avec les rangs des pages à caractère absent de la police, s'il y en a. */
+export type PdfWriter = (list: RecordedList, fonts: readonly Uint8Array[], images: readonly Uint8Array[], missing?: (pages: readonly number[]) => void) => Promise<Uint8Array>;
 
 export interface VectorOverlayDeps {
   readonly doc: BakeDoc & Pick<CoreDocument, "elementIds">;
@@ -58,7 +59,7 @@ const cat = (xs: readonly Uint8Array[]): Uint8Array => {
 /** Écriture dans un Worker jetable (patron C10b, `runOnce`) ; réponse `{ bytes }` ou `{ error }`. Octets copiés : la
  *  liste de l'appelant n'est pas détachée par le transfert. */
 export function workerPdfWriter(spawn: () => WorkerLike): PdfWriter {
-  return (list, fonts, images) => {
+  return (list, fonts, images, missing) => {
     const job: PdfJob = {
       ops: list.ops.slice(),
       texts: [...list.texts],
@@ -73,8 +74,11 @@ export function workerPdfWriter(spawn: () => WorkerLike): PdfWriter {
       [job.ops.buffer, job.fonts.buffer, job.images.buffer],
       PDF_WORKER_TIMEOUT_MS,
       (d) => {
-        const r = typeof d === "object" && d !== null ? (d as { bytes?: unknown; error?: unknown }) : {};
-        if (r.bytes instanceof Uint8Array) return r.bytes;
+        const r = typeof d === "object" && d !== null ? (d as { bytes?: unknown; missing?: unknown; error?: unknown }) : {};
+        if (r.bytes instanceof Uint8Array) {
+          if (Array.isArray(r.missing) && r.missing.length > 0) missing?.(r.missing as number[]);
+          return r.bytes;
+        }
         throw new Error(typeof r.error === "string" ? r.error : PDF_WRITE_FAILED_MESSAGE);
       },
       PDF_WRITE_FAILED_MESSAGE,
@@ -141,18 +145,24 @@ export function createVectorOverlay(deps: VectorOverlayDeps): OverlayProducer {
         if (blob === undefined) throw new Error(`image ${t.asset} absente`);
         bytes.push(t.mime === "image/png" || t.mime === "image/jpeg" ? new Uint8Array(await blob.arrayBuffer()) : await deps.toPng(typed(blob, t.mime), t.mime));
       }
-      const pdf = await deps.write(list, await deps.fonts(), bytes);
-      return requests.map((_, k): Overlay | null => ((list.drawn[k] ?? 0) === 0 ? null : { kind: "pdf", bytes: pdf, index: k }));
+      let missing: readonly number[] = [];
+      const pdf = await deps.write(list, await deps.fonts(), bytes, (pages) => void (missing = pages));
+      return requests.map((_, k): Overlay | null => ((list.drawn[k] ?? 0) === 0 ? null : { kind: "pdf", bytes: pdf, index: k, ...(missing.includes(k) ? { missing: true as const } : {}) }));
     },
   };
 }
 
-/** Vecteur d'abord, PNG en repli (PC14) : écrivain absent, panique, délai, image illisible. */
+/** Vecteur d'abord, PNG en repli (PC14) : écrivain absent, panique, délai, image illisible ; OS5 (R6-3) : PNG aussi pour
+ *  les seules pages dont un caractère (✓, ∈, emoji) manque à la police du PDF. */
 export function fallbackOverlay(primary: OverlayProducer, secondary: OverlayProducer): OverlayProducer {
   return {
     async pages(requests) {
       try {
-        return await primary.pages(requests);
+        const done = await primary.pages(requests);
+        const at = done.flatMap((o, k) => (o?.kind === "pdf" && o.missing ? [k] : []));
+        if (at.length === 0) return done;
+        const images = await secondary.pages(at.map((k) => requests[k]!));
+        return done.map((o, k) => (at.includes(k) ? (images[at.indexOf(k)] ?? null) : o));
       } catch (e) {
         // vocabulaire : journal de la console, jamais montré à l'utilisateur
         console.warn(`RoomBoard : superposition vectorielle impossible, image à la place (${e instanceof Error ? e.message : String(e)})`);

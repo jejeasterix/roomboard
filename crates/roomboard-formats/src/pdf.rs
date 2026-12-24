@@ -16,6 +16,7 @@ use krilla::paint::{
 use krilla::surface::Surface;
 use krilla::text::{Font, TextDirection};
 use krilla::{Data, Document, SerializeSettings};
+use ttf_parser::Face;
 
 /// Hauteur au-dessus de la ligne de base de Liberation Sans (hhea ascender 1854 / 2048) : `textBaseline = "top"`.
 pub const ASCENT: f32 = 0.905;
@@ -391,7 +392,7 @@ fn draw(
     s: &mut Surface<'_>,
     op: &Op,
     levels: &mut Vec<usize>,
-    fonts: &[Font],
+    fonts: &[(Font, Face<'_>)],
     images: &[Image],
     texts: &[String],
 ) {
@@ -534,7 +535,8 @@ fn draw(
             text,
             face,
         } => {
-            if let (Some(font), Some(t)) = (fonts.get(*face), texts.get(*text)) {
+            if let (Some((font, map)), Some(t)) = (fonts.get(*face), texts.get(*text)) {
+                let t = &writable(t, map);
                 s.push_transform(&tf(m));
                 s.set_stroke(None);
                 s.set_fill(Some(fill(*color, false)));
@@ -584,6 +586,44 @@ pub fn write_pages(
     write_pages_with(list, fonts, images, SerializeSettings::default())
 }
 
+/// OS5 (R6-3) : texte écrit avec la police `map` : espace qu'elle n'a pas (fine insécable des milliers) → espace simple,
+/// trait d'union insécable → « - », caractère sans dessin (liant, sélecteur de variante) → retiré. Un `.notdef` serait
+/// un carré vide.
+fn writable(t: &str, map: &Face<'_>) -> String {
+    t.chars()
+        .filter_map(|c| match c {
+            c if map.glyph_index(c).is_some() => Some(c),
+            c if c.is_whitespace() => Some(' '),
+            '\u{2010}' | '\u{2011}' => Some('-'),
+            '\u{ad}' | '\u{200b}'..='\u{200f}' | '\u{2060}' | '\u{fe00}'..='\u{fe0f}' => None,
+            c => Some(c),
+        })
+        .collect()
+}
+
+fn face(font: &[u8], i: usize) -> Result<Face<'_>, PdfWriteError> {
+    Face::parse(font, 0).map_err(|_| PdfWriteError::BadFont(i))
+}
+
+/// OS5 (R6-3) : rangs des pages dont un texte porte un caractère que sa police n'a pas (✓, ∈, emoji) : `write_pages`
+/// l'écrirait en carré vide ; l'appelant prend une image de la page, ou le dit.
+pub fn missing_pages(list: &DisplayList, fonts: &[&[u8]]) -> Result<Vec<u32>, PdfWriteError> {
+    let maps = (fonts.iter().enumerate())
+        .map(|(i, f)| face(f, i))
+        .collect::<Result<Vec<_>, _>>()?;
+    let lacks = |op: &Op| match op {
+        Op::Text { text, face, .. } => (list.texts.get(*text).zip(maps.get(*face)))
+            .is_some_and(|(t, m)| writable(t, m).chars().any(|c| m.glyph_index(c).is_none())),
+        _ => false,
+    };
+    let pages = parse(list, fonts.len(), usize::MAX)?;
+    Ok((0u32..)
+        .zip(&pages)
+        .filter(|(_, p)| p.ops.iter().any(lacks))
+        .map(|(k, _)| k)
+        .collect())
+}
+
 /// `write_pages` sous des réglages de sérialisation donnés (les tests lisent le flux de contenu non compressé).
 fn write_pages_with(
     list: &DisplayList,
@@ -598,7 +638,10 @@ fn write_pages_with(
     let fonts = fonts
         .iter()
         .enumerate()
-        .map(|(i, f)| Font::new(Data::from(f.to_vec()), 0).ok_or(PdfWriteError::BadFont(i)))
+        .map(|(i, f)| {
+            let font = Font::new(Data::from(f.to_vec()), 0).ok_or(PdfWriteError::BadFont(i))?;
+            Ok((font, face(f, i)?))
+        })
         .collect::<Result<Vec<_>, _>>()?;
     let images = images
         .iter()
@@ -658,6 +701,38 @@ mod tests {
     }
     fn has(b: &[u8], s: &str) -> bool {
         b.windows(s.len()).any(|w| w == s.as_bytes())
+    }
+
+    /// OS5 (R6-3) : pages à caractère absent de la police nommées ; espaces rares et caractères sans dessin écrits sans
+    /// `.notdef`.
+    #[test]
+    fn pages_with_missing_glyphs_are_named() {
+        let texts = [
+            "été → √2 ≤ α",
+            "✓ fait",
+            "1\u{202f}234\u{2009}m\u{200b}",
+            "x ∈ ℝ",
+            "😀",
+        ];
+        let mut ops = Vec::new();
+        for k in 0..texts.len() {
+            ops.extend([1.0, 300.0, 200.0, 7.0]);
+            ops.extend(ID);
+            ops.extend([0.0, 0.0, 0.0, 1.0, 24.0, 10.0, 10.0, 0.0, k as f32, 0.0]);
+        }
+        let l = list(&ops, &texts);
+        assert_eq!(missing_pages(&l, &[FONT]), Ok(vec![1, 3, 4]));
+        assert!(is_pdf(&write_pages(&l, &[FONT], &[]).expect("PDF")));
+        let map = Face::parse(FONT, 0).expect("police");
+        assert!(
+            map.glyph_index('\u{202f}').is_none(),
+            "la police n'a pas l'espace fine"
+        );
+        assert_eq!(writable(texts[2], &map), "1 234 m");
+        assert_eq!(
+            missing_pages(&l, &[&[1, 2]]),
+            Err(PdfWriteError::BadFont(0))
+        );
     }
 
     /// Flux témoin G1, joué aussi par `record-ctx.test.ts` (T12) : parité du codage.
