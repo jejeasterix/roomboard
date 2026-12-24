@@ -80,6 +80,8 @@ export function createReconnaissance(deps: DepsReconnaissance): Reconnaissance {
       sources = await obtenir(ctl.signal, cible);
       if (sources === null) throw new Error("image introuvable");
       const lues = sources;
+      // OR90 (W2-10) : onglet fermé : son document est libéré, plus rien n'en est lu.
+      if (!cible.vivant()) return;
       const couleur = cible.couleur();
       const commandes: CommandeTexte[] = [];
       const caches: ReturnType<typeof commandesCache> = [];
@@ -89,7 +91,7 @@ export function createReconnaissance(deps: DepsReconnaissance): Reconnaissance {
           signal: ctl.signal,
           onProgress: (p) => set({ enCours: true, pourcent: Math.round((100 * (i + Math.min(1, Math.max(0, p)))) / lues.length) }),
         });
-        if (ctl.signal.aborted) return;
+        if (ctl.signal.aborted || !cible.vivant()) return;
         const poses = lignesVersCommandes(lignes, { ...s, couleur });
         commandes.push(...poses);
         // Seule une source dont du texte a été lu est cachée : une photo sans texte reste visible.

@@ -266,3 +266,35 @@ describe("OJ7 : sélection après la lecture et page de la source", () => {
     expect(rang).toHaveBeenCalled();
   });
 });
+
+describe("OR90 (W2-10) : onglet fermé pendant la lecture", () => {
+  it("lecture abandonnée : ni avis, ni pose, ni lecture de la source suivante", async () => {
+    let open = true;
+    const { r, runAll, say, lire } = setup({
+      vivant: () => open,
+      lire: async () => {
+        open = false;
+        return [L("un", 0)];
+      },
+    });
+    await r.reconnaitreSources([source(), source("p2")]);
+    expect(lire).toHaveBeenCalledTimes(1);
+    expect(runAll).not.toHaveBeenCalled();
+    expect(say).not.toHaveBeenCalled();
+  });
+
+  it("onglet fermé pendant le chargement de l'image : le document libéré n'est pas relu", async () => {
+    const say = vi.fn();
+    const couleur = vi.fn(() => { throw new Error("null pointer passed to rust"); });
+    const lire = vi.fn(async () => [L("un", 0)]);
+    const r = createReconnaissance({
+      lire: lire as never,
+      langue: () => "fra",
+      cible: () => ({ couleur, engine: {} as never, charger: async () => source(), vivant: () => false }),
+      say,
+    });
+    await r.reconnaitreImage("i1");
+    expect(say).not.toHaveBeenCalled();
+    expect(lire).not.toHaveBeenCalled();
+  });
+});
