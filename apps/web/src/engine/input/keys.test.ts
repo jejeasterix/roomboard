@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ARRANGE_HOWS } from "../../core/arrange";
-import { noteKey, calculatorKey, coverKey, instrumentKey, appShortcut, arrangeKey, cellKey, gridKey, enterAction, rotateKey, editAction, inEditable, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, navKey, nudgeKey, objectKey, orderKey, pageKey, tableKey, toolKey, toShapeKey, photoKey, recordKey, TOOL_KEYS, objectMenuKey, type KeyLike } from "./keys";
+import { noteKey, calculatorKey, coverKey, instrumentKey, appShortcut, arrangeKey, cellKey, gridKey, enterAction, rotateKey, editAction, inEditable, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, navKey, nudgeKey, objectKey, orderKey, pageKey, tableKey, toolKey, toShapeKey, photoKey, recordKey, TOOL_KEYS, objectMenuKey, type KeyLike, inModal } from "./keys";
 
 const k = (key: string, mods: Partial<Omit<KeyLike, "key">> = {}): KeyLike => ({
   key,
@@ -730,4 +730,10 @@ describe("recordKey (OJ61)", () => {
     expect(recordKey(k("E", { altKey: true, shiftKey: true, code: "KeyE", isComposing: true }))).toBe(false);
     expect(recordKey(k("E", { altKey: true, shiftKey: true, code: "KeyE", target: { tagName: "INPUT" } }))).toBe(false);
   });
+});
+
+it("OS13 (U1-10, M3) : focus tombé sur la page alors qu'une boîte modale est ouverte : la touche reste à la boîte", () => {
+  const page = { matches: (s: string) => s === "body", ownerDocument: { querySelector: () => ({}) }, closest: () => null };
+  expect(inModal(page)).toBe(true);
+  expect(inModal({ ...page, ownerDocument: { querySelector: () => null } })).toBe(false);
 });

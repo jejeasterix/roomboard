@@ -173,3 +173,17 @@ describe("OS15 (E2-8, relecture)", () => {
     expect(traits[0]!.points).toEqual([100, 50, 40, 50]);
   });
 });
+
+describe("OS13 (U2-7) : une écriture du détourage garde les réglages non validés", () => {
+  it("keep : la version écrite est gardée, pendant et après l'écriture", () => {
+    const el = { kind: "image", id: "i", transform: [1, 0, 0, 1, 0, 0], image: { w: 10, h: 10, asset: "a", name: "a", mime: "image/png" } };
+    const ctx = { doc: { element: () => el }, camera: () => ({ zoom: 1, tx: 0, ty: 0 }), run: vi.fn(), stateChanged: vi.fn(), requestFrame: vi.fn() };
+    const edit = createImageEdit({ ctx: ctx as never, id: "i", setPreview: vi.fn(), colorAt: () => null, closed: vi.fn() });
+    let during = false;
+    const change = edit.keep(() => {
+      during = edit.keepsDraft(7);
+      return { pages: [], ids: [], removed: [], full: false, version: 7 };
+    });
+    expect([during, edit.keepsDraft(7), edit.keepsDraft(8), change?.version]).toEqual([true, true, false, 7]);
+  });
+});
