@@ -88,7 +88,7 @@ const lib = (o: { refuse?: boolean; damaged?: readonly number[] } = {}): PdfLib 
     return d;
   });
   const PDF = { create: (opts?: Parameters<typeof PDFDocument.create>[0]) => PDFDocument.create(opts), load } as unknown as PdfLib["PDFDocument"];
-  return { PDFDocument: PDF, PDFObjectCopier, PDFPage, degrees, rgb, loads: () => load.mock.calls.length };
+  return { PDFDocument: PDF, PDFObjectCopier, PDFName, PDFPage, degrees, rgb, loads: () => load.mock.calls.length };
 };
 /** Dépendances d'un export : la page d'origine se recopie, jamais en image (patron écarté (2), U34). */
 const deps = (o: { lib?: PdfLib; overlay?: OverlayProducer } & Partial<ExportDeps> = {}): ExportDeps => ({
@@ -668,5 +668,18 @@ describe("export PDF par cadre (OI68, D20-D22, DA5)", () => {
     const doc = framedSource([{ items: [{ x0: 0, y0: 0, x1: 10, y1: 10 }] }, { frames: [A4_RIGHT, A4_LEFT] }, { pdf: true, frames: [A4_LEFT] }]);
     const r = await done(exportPdf(doc, store({ [A]: await sourcePdf({ pages: 1 }) }), deps()));
     expectPages(await mediaBoxes(r.bytes), [[842, 473.625], LANDSCAPE, PORTRAIT, [612, 792]]);
+  });
+});
+
+describe("OS5 (W2-2) : page d'origine reprise par deux pages (page dupliquée)", () => {
+  it("chaque page exportée ne porte que sa superposition, polices partagées", async () => {
+    // pdf-lib écrit `/Contents` en tableau : cas d'un PDF annoté déjà exporté par RoomBoard.
+    const doc = source([{ backdrop: {}, elements: 1 }, { backdrop: {}, elements: 1 }]);
+    const r = await done(exportPdf(doc, store({ [A]: await sourcePdf({ pages: 1 }) }), deps()));
+    const streams = (await PDFDocument.load(r.bytes)).getPages().map((p) => (p.node.Contents() as PDFArray).asArray().map(String));
+    expect(streams.map((s) => s.length)).toEqual([4, 4]); // q, page d'origine, Q, une superposition
+    expect(streams[0]!.filter((s) => streams[1]!.includes(s)).length).toBeLessThan(4);
+    expect(streams[0]![3]).not.toBe(streams[1]![3]);
+    expect(await fontObjects(r.bytes)).toBe(1);
   });
 });

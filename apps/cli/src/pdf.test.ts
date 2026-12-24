@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, expect, it } from "vitest";
-import { PDF_CUT_MESSAGE, PDF_RASTER_MISSING_MESSAGE } from "../../web/src/app/pdf-export";
+import { PDF_CUT_MESSAGE, PDF_MISSING_GLYPHS_MESSAGE, PDF_RASTER_MISSING_MESSAGE } from "../../web/src/app/pdf-export";
 import { PDF_SCAN_MESSAGE } from "../../web/src/app/pdf-editable";
 import { PDF_WRITE_FAILED_MESSAGE } from "../../web/src/app/pdf-overlay-vector";
 import { UNREAD_ASSETS_MESSAGE } from "../../web/src/platform/controller";
@@ -281,6 +281,17 @@ describeWasm("S2 à S4 — écrire un PDF (cli-lot3)", () => {
     const io = memoryIO();
     expect(await main(["export", p, join(dir, "cut.pdf")], io)).toBe(0);
     expect(io.json()[0].notices).toEqual([PDF_CUT_MESSAGE]);
+  });
+  it("OS5 (R6-3) — caractère absent de la police : code 0, avis dans notices ; espace fine des milliers : aucun avis", async () => {
+    const dir = tmpDir();
+    for (const [content, notices] of [["✓ fait", [PDF_MISSING_GLYPHS_MESSAGE]], ["1\u202f234 €", undefined]] as const) {
+      const p = join(dir, "t.roomboard");
+      const set = { type: "SetText", page: "$page:0", id: null, x: 100, y: 100, content, color: "#000000", size: 36, boxWidth: 600, boxHeight: 50 };
+      expect(await main(["run", "--new", "--out", p], memoryIO([JSON.stringify(set)]))).toBe(0);
+      const io = memoryIO();
+      expect(await main(["export", p, join(dir, "t.pdf")], io)).toBe(0);
+      expect(io.json()[0].notices).toEqual(notices);
+    }
   });
   it("RF5 — op export vers .pdf dans run : une ligne kind pdf ; avec « page » : code 2", async () => {
     const dir = tmpDir();

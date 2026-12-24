@@ -109,6 +109,9 @@ export async function pdfObjectsJob(pdfjs: PdfjsObjectsModule, job: PdfObjectsJo
   }
   let sent: Promise<unknown> = Promise.resolve(null);
   try {
+    // OS5 (P2-6) : calques masqués par le document, comme la vue de la page ; illisibles : tout est montré.
+    const layers = await doc.getOptionalContentConfig?.().catch(() => null);
+    const visible = (group: unknown): boolean => layers?.isVisible(group) ?? true;
     const meta = await doc.getMetadata().catch(() => null);
     if (meta !== null && encryptedInfo(meta.info)) {
       emit(ENCRYPTED, []);
@@ -136,7 +139,7 @@ export async function pdfObjectsJob(pdfjs: PdfjsObjectsModule, job: PdfObjectsJo
     for (let n = 1; n <= pages; n++) {
       const t0 = performance.now();
       const page = await pageOf(doc, n);
-      const board = pdfPageToBoard(await extractPdfPage(page, pdfjs.OPS), n - 1);
+      const board = pdfPageToBoard(await extractPdfPage(page, pdfjs.OPS, visible), n - 1);
       // `ms` : extraction puis encodage de cette page, relevé à la fin de l'encodage (sans l'attente de la page précédente).
       const encoded = encodeBoardImages(board.pixels).then((images) => ({ images, ms: performance.now() - t0 }), (e: unknown) => ({ failure: failureOf(e) }));
       await settled();

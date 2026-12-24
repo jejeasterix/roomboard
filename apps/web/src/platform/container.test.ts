@@ -100,7 +100,7 @@ describe("pdfJobReply (cli-lot3, D38)", () => {
     const seen: unknown[][] = [];
     const out = new Uint8Array([1, 2, 3]);
     const r = pdfJobReply(withWriter((...a) => (seen.push(a), out)), j);
-    expect(r.data).toEqual({ bytes: out });
+    expect(r.data).toEqual({ bytes: out, missing: [] });
     expect(r.transfer).toEqual([out.buffer]);
     expect(seen).toEqual([[j.ops, j.texts, j.fonts, j.fontSizes, j.images, j.imageSizes]]);
   });

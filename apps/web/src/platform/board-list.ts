@@ -48,6 +48,9 @@ export const BOARD_TABLE_OP = 15;
  *  jamais à l'export (l'export n'émet jamais 18 ; 16 et 17 sont le rideau et le projecteur d'OH13) ; OI63, OI74 : le lecteur SMART
  *  de `board.rs` l'écrit après une forme ou un polygone (`path`, `ellipse`, `polygon`), repère du tableau. `18, kind 0|1, m×6, x0, y0, r0, x1, y1, r1, n (2..32), (offset, r, g, b)×n`. */
 export const BOARD_GRADIENT_OP = 18;
+/** OS5 (R5-3) : `19, opacité (1..99, en pourcentage)` devant une forme, un trait, un polygone ou une image ; écrit par les
+ *  lecteurs SVG de `board.rs`, jamais par `encodeBoardList`. */
+export const BOARD_OPACITY_OP = 19;
 /** `TABLE_MAX_LINES` de `core/api`, recopié : cette feuille n'importe que des types. */
 const TABLE_FLOW_LINES = 64;
 /** OH67 : zone fusionnée en rangs ; même forme que `GridMerge` (`html-table.ts:17`), écrite ici (feuille). */
@@ -67,6 +70,8 @@ export type BoardObject =
   | { readonly kind: "text"; readonly m: Matrix; readonly x: number; readonly y: number; readonly boxWidth: number; readonly boxHeight: number; readonly size: number; readonly color: string; readonly spans: readonly TextSpan[]; /** OG89 (D10), OG91 (D23) : absent = neutre. */ readonly align?: "center" | "right" | "justify"; /** OG91 (D23) : multiples de la taille ; absents = neutres (interligne 1,25, espaces 0). */ readonly lineHeight?: number; readonly spaceBefore?: number; readonly spaceAfter?: number }
   | { readonly kind: "image"; readonly m: Matrix; readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly path: string }
   | { readonly kind: "group"; readonly children: readonly BoardObject[] };
+/** OS5 (R5-3) : objet lu avec son opacité, 1 à 99 (`LookPatch.opacity`) ; absente : opaque. */
+export type FadedObject = BoardObject & { readonly opacity?: number };
 
 export interface BoardListPage {
   readonly background: string | null;
@@ -375,8 +380,8 @@ type DraftPage = { background: string | null; portrait?: true; fourThree?: true;
 
 /** Flux contrôlé en entier ; tout défaut lève `liste de tableau invalide : …` (règles de `board::parse`), sauf le code 15
  *  (OH67, tableau), qui n'existe que côté page : Rust le refuse (`board.rs:839`, code lu de 0 à 13, puis `:918`). Le
- *  code est lu ici de 0 à 17 : pour 14 ou 18 et plus, le message diffère de celui de Rust (« code inconnu 14 »,
- *  « entier de 0 à 17 attendu »). Plus de `budget` objets (feuilles) : lève `BOARD_OBJECTS_MESSAGE` dès le premier de trop. */
+ *  code est lu ici de 0 à 19 : pour 14, 18 ou 20 et plus, le message diffère de celui de Rust (« code inconnu 14 »,
+ *  « entier de 0 à 19 attendu »). Plus de `budget` objets (feuilles) : lève `BOARD_OBJECTS_MESSAGE` dès le premier de trop. */
 export function decodeBoardList(ops: ArrayLike<number>, texts: readonly string[], budget: number = Number.POSITIVE_INFINITY): BoardListPage[] {
   let leaves = 0;
   const c = new Cursor(ops, texts);
@@ -396,7 +401,7 @@ export function decodeBoardList(ops: ArrayLike<number>, texts: readonly string[]
   };
   while (!c.done()) {
     const at = c.i;
-    const code = c.int(17);
+    const code = c.int(BOARD_OPACITY_OP);
     switch (code) {
       case BOARD_OP.page: {
         if (stack.length > 0) throw bad(`groupe ouvert à la page suivante (${at})`);
@@ -486,6 +491,15 @@ export function decodeBoardList(ops: ArrayLike<number>, texts: readonly string[]
       case BOARD_TABLE_OP:
         push(readTable(c));
         break;
+      case BOARD_OPACITY_OP: {
+        const opacity = c.int(99);
+        if (opacity === 0) throw bad(`opacité nulle à ${at}`);
+        const read = { [BOARD_OP.shape]: () => c.shape(), [BOARD_OP.stroke]: () => c.stroke(), [BOARD_OP.polygon]: () => c.polygon(), [BOARD_OP.image]: () => c.image() }[c.int(17)];
+        if (read === undefined) throw bad(`opacité devant un autre élément à ${at}`);
+        const o: FadedObject = { ...read(), opacity };
+        push(o);
+        break;
+      }
       default:
         throw bad(`code inconnu ${code} à ${at}`);
     }

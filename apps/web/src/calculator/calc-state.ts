@@ -28,7 +28,8 @@ export function pressKey(s: CalcState, k: CalcKey, calc: Calculator): CalcState 
     case "char": {
       if (s.result?.ok) {
         const start = CONTINUING.includes(k.char) ? (reusable(s.result.value) ?? "") : "";
-        return { input: start + k.char, result: null };
+        // OS5 (X1-3) : la puissance passe avant le moins : « −5 » repris devant ^ s'écrit « (−5) ».
+        return { input: (k.char === "^" && start.startsWith("−") ? `(${start})` : start) + k.char, result: null };
       }
       return { input: s.input + k.char, result: null };
     }

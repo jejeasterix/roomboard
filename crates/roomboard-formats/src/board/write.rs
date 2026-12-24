@@ -123,6 +123,7 @@ fn bottom(it: &Item) -> f32 {
             lowest(m, [(*x, *y), (x + w, *y), (*x, y + h), (x + w, y + h)])
         }
         Item::Group(items) => items.iter().map(bottom).fold(f32::MIN, f32::max),
+        Item::Faded(_, it) => bottom(it),
     }
 }
 
@@ -450,6 +451,8 @@ impl Out {
                 }
                 self.s.push_str(&format!("</{p}g>"));
             }
+            // Lu seulement : la page n'écrit jamais le code 19.
+            Item::Faded(_, it) => self.item(it),
         }
     }
 }
