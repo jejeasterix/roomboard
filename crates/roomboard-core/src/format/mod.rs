@@ -212,7 +212,7 @@ pub fn entry_options(stored: bool) -> SimpleFileOptions {
         .last_modified_time(DateTime::default())
 }
 
-/// Manifeste et `document.ybin` de `doc` : `schema` recopié de `meta.schema`, heure venue de `meta` (D24).
+/// Manifeste et `document.ybin` de `doc`, sans contenu supprimé (`encode_v1_compacted`) : `schema` recopié de `meta.schema`, heure venue de `meta` (D24).
 pub fn save_parts(doc: &Document, meta: &SaveMeta) -> Result<Parts, FormatError> {
     let schema = doc
         .schema()
@@ -232,7 +232,10 @@ pub fn save_parts(doc: &Document, meta: &SaveMeta) -> Result<Parts, FormatError>
         serde_json::to_vec_pretty(&manifest).map_err(|e| FormatError::Corrupt(e.to_string()))?;
     Ok(Parts {
         manifest: json,
-        ybin: doc.encode_v1(),
+        // Un état que l'on ne sait pas relire donnerait un fichier qui ne s'ouvre pas : l'enregistrement est refusé.
+        ybin: doc.encode_v1_compacted().map_err(|_| {
+            FormatError::Corrupt("état du document illisible, rien n'est écrit".into())
+        })?,
     })
 }
 
