@@ -14,7 +14,7 @@
 // Geste « pixels » : mêmes gestes pas à pas (souris), une empreinte de la scène après chacun ; à comparer entre deux builds.
 // `--decor pdf` ouvre le PDF dans un onglet neuf : les traits du tableau n'y sont pas.
 // Options : --dist <dossier> · --traits <n> (tableau de n traits, fabriqué par la CLI construite) · --tableau <fichier.roomboard> · --vue LxH · --dpr n · --cpu n · --gestes a,b,c
-//   · --decor cadre|son|pdf (posé avant les gestes) · --lettres n · --barre-pages (barre des pages dépliée) · --json <fichier> · --etiquette <texte>
+//   · --decor cadre|son|video|pdf (posé avant les gestes) · --lettres n · --barre-pages (barre des pages dépliée) · --json <fichier> · --etiquette <texte>
 //   · --essais <mots> (OS17 : essais de fluidité, `?essais=`)
 import { readFileSync, writeFileSync } from "node:fs";
 import { performance } from "node:perf_hooks";
@@ -23,6 +23,7 @@ import { choosePdf, clickItem, DIST as DIST_ICI, dropFile, empreinteScene, foldO
 import { createRequire } from "node:module";
 import { wav } from "./fabriques/medias.mjs";
 import { pdfPages } from "./fabriques/pdf.mjs";
+import { webmAnime } from "./fabriques/webm.mjs";
 import { tableauTraits } from "./fabriques/traits.mjs";
 
 const args = process.argv.slice(2);
@@ -40,7 +41,7 @@ const GESTES = opt("--gestes", "ecriture").split(",");
 const LETTRES = Number(opt("--lettres", "24"));
 const HZ = Number(opt("--hz", "240"));
 const PAGES = args.includes("--barre-pages");
-/** Ce que porte la page en plus des traits : cadre de diapositive, son en lecture, fond PDF. */
+/** Ce que porte la page en plus des traits : cadre de diapositive, son ou vidéo en lecture, fond PDF. */
 const DECOR = opt("--decor", "");
 const JSON_OUT = opt("--json", "");
 const LABEL = opt("--etiquette", "");
@@ -301,7 +302,7 @@ async function main() {
     const errors = [];
     page.on("pageerror", (e) => errors.push(String(e)));
     await ctx.addInitScript(probes);
-    if (!CDP && DECOR !== "son") await foldOptions(page); // le bouton Lecture est dans le panneau d'options
+    if (!CDP && DECOR !== "son" && DECOR !== "video") await foldOptions(page); // le bouton Lecture est dans le panneau d'options
     const cdp = await ctx.newCDPSession(page);
     await cdp.send("Performance.enable", { timeDomain: "threadTicks" });
     if (CDP && ESSAIS !== "") await page.goto(`${page.url().split("?")[0]}?essais=${ESSAIS}`);
@@ -340,6 +341,15 @@ async function main() {
       await page.click(item("select"));
       await page.mouse.click(s.x + 340, s.y + 315);
       await page.click('[data-media="toggle"]', { timeout: 15000 });
+      await page.waitForFunction(() => [...document.querySelectorAll("#stage")].some((x) => (x.getAttribute("data-media") ?? "").includes("lecture")), null, { timeout: 15000 });
+    } else if (DECOR === "video") {
+      // OS73 : vidéo en boucle au milieu du haut de la page, loin des gestes d'écriture. Le dépôt la laisse choisie.
+      await dropFile(page, "#stage", "essai.webm", await webmAnime(ctx), "video/webm", [900, 300]);
+      await wait(1500);
+      await page.click(item("select"));
+      await page.mouse.click(800, 240);
+      await page.click('[data-media="loop"]:visible', { timeout: 15000 });
+      await page.click('[data-media="toggle"]:visible');
       await page.waitForFunction(() => [...document.querySelectorAll("#stage")].some((x) => (x.getAttribute("data-media") ?? "").includes("lecture")), null, { timeout: 15000 });
     } else if (DECOR === "pdf") {
       await dropFile(page, "#stage", "fond.pdf", await pdfPages(createRequire(join(ROOT, "apps", "web", "package.json"))("pdf-lib")), "application/pdf");
