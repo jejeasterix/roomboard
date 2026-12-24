@@ -18,8 +18,9 @@ export interface PdfFile {
   /** Taille de la page `index` (à partir de 0) en points, après /Rotate et CropBox. */
   pageSize(index: number): Promise<{ readonly w: number; readonly h: number }>;
   /** Tuile `tile` de la page `index` rendue à `scale` pixels par point ; rejet si `signal` est annulé. `filter` (OH68,
-   *  D18) : seules les opérations qu'il garde sont exécutées, fond transparent. */
-  renderTile(index: number, scale: number, tile: TileRect, signal: AbortSignal, filter?: PdfOpsFilter): Promise<TileBitmap>;
+   *  D18) : seules les opérations qu'il garde sont exécutées, fond transparent. `pause` (OS11) : appelée entre deux morceaux
+   *  du rendu avec la suite à lancer, tout de suite ou plus tard. */
+  renderTile(index: number, scale: number, tile: TileRect, signal: AbortSignal, filter?: PdfOpsFilter, pause?: (go: () => void) => void): Promise<TileBitmap>;
   /** OI75 : page rendue une fois (miniature) : ses opérations et images décodées sont libérées, la page est oubliée. */
   releasePage?(index: number): void;
   destroy(): void;

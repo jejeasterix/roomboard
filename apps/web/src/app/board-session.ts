@@ -193,6 +193,8 @@ const decodeBitmap: BitmapDecoder = async (blob) => (await decodeImage(blob, kin
 /** OH49 M14 : unités de page par centimètre, une page paysage de 1 920 unités valant 29,7 cm (A4) ; seule source d'échelle du patron. */
 export const UNITS_PER_CM = PAGE_WIDTH / 29.7;
 const UNFOLD_MS = 700;
+/** OS11 (E3-4) : repos après le dernier geste avant de reprendre le rendu des tuiles PDF (les lettres d'un mot se suivent de plus près). */
+const TILE_REST_MS = 200;
 const SOLID_NET_FAIL = "Le patron n'a pas pu être posé.";
 const SOLID_NET_NOTICE = "Patron posé sur une page neuve : exportez en PDF et imprimez en taille réelle (100 %).";
 
@@ -400,10 +402,24 @@ async function buildBoardSession(
     return blob === undefined || pdf === undefined ? null : pdf.open(blob);
   });
   let tiles: PdfTiles | null = null;
+  // OS11 (E3-4) : aucune tuile rendue pendant un geste d'outil ni juste après (entre deux lettres) ; reprise ensuite.
+  let restTimer: ReturnType<typeof setTimeout> | null = null;
+  const inkBusy = (): boolean => restTimer !== null || engine.inContact();
+  const inkRest = (): void => {
+    if (restTimer !== null) clearTimeout(restTimer);
+    restTimer = setTimeout(() => {
+      restTimer = null;
+      tiles?.resume();
+    }, TILE_REST_MS);
+  };
+  undo.push(() => {
+    if (restTimer !== null) clearTimeout(restTimer);
+    restTimer = null;
+  });
   /** Onglet montré : un dessin déjà demandé peut passer après `deactivate` (rAF avant ResizeObserver), sans rouvrir le PDF. */
   let active = false;
   const backdrop: BackdropPainter = {
-    paint: (ctx, b, camera, view, lane) => (active ? (tiles ??= createPdfTiles(openPdf, () => redraw())).paint(ctx, b, camera, view, lane) : "pret"),
+    paint: (ctx, b, camera, view, lane) => (active ? (tiles ??= createPdfTiles(openPdf, () => redraw(), undefined, inkBusy)).paint(ctx, b, camera, view, lane) : "pret"),
   };
   const freeTiles = (): void => {
     tiles?.dispose();
@@ -1697,6 +1713,7 @@ async function buildBoardSession(
   };
   stage.dataset["camera"] = cameraTag(engine.camera());
   undo.push(engine.onCamera(onCamera));
+  undo.push(engine.onContactEnd(inkRest));
   // OI69 (T5) : cadres vivants des pages web, au-dessus des canvas ; masqués tant que l'onglet n'est pas montré (décision 39).
   const webPlace: WebPlaceDeps = {
     assets,

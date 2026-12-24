@@ -45,11 +45,11 @@ export function sharePdfFiles(open: PdfOpener): PdfOpener {
         return {
           pageCount: f.pageCount,
           pageSize: (i) => f.pageSize(i),
-          async renderTile(i, scale, tile, signal, filter) {
+          async renderTile(i, scale, tile, signal, filter, pause) {
             if (!gone) held.add(i);
             e.rendering.set(i, (e.rendering.get(i) ?? 0) + 1);
             try {
-              return await f.renderTile(i, scale, tile, signal, filter);
+              return await f.renderTile(i, scale, tile, signal, filter, pause);
             } finally {
               const n = (e.rendering.get(i) ?? 1) - 1;
               if (n > 0) e.rendering.set(i, n);

@@ -15,6 +15,9 @@
  * écran 5K (dpr 2, palier 4 : jusqu'à 54 tuiles) : tuile prête, redessin, éviction d'une visible, sans fin, et le fond
  * n'arriverait jamais à « pret ». La vue réduite, le cache revient à 32.
  *
+ * OS11 (E3-4) : tant que `busy` (un trait en cours, et peu après), aucun rendu ne part, un rendu commencé s'arrête à son
+ * prochain morceau et une arrivée ne redessine pas : le fil principal reste à l'encre. `resume` reprend tout ensuite.
+ *
  * `dispose` (onglet désactivé ou fermé : board-session le fait puis recrée le cache au dessin suivant) libère tout,
  * bitmaps et PDF, et ferme aussitôt ce qui arrive après.
  */
@@ -52,6 +55,8 @@ export interface PdfTile {
 export interface PdfTiles {
   /** `lane` : couloir des rendus (défaut : l'écran). */
   paint(ctx: CanvasRenderingContext2D, backdrop: PdfBackdrop, camera: Camera, view: TileView, lane?: TileLane): TileState;
+  /** Fin de l'occupation : rendus arrêtés relancés, et un redessin si quelque chose a attendu. */
+  resume(): void;
   /** Onglet fermé ou désactivé (la session recrée le cache au dessin suivant) : rendus annulés, bitmaps fermés, PDF
    *  détruits, et tout ce qui arrive ensuite est fermé ou détruit aussitôt. */
   dispose(): void;
@@ -114,7 +119,7 @@ function tightSeams(): boolean {
   return (tight = p.getImageData(1, 1, 1, 1)?.data[3] === 255);
 }
 
-export function createPdfTiles(open: (asset: string) => Promise<PdfFile> | null, ready: () => void, seamsTight: () => boolean = tightSeams): PdfTiles {
+export function createPdfTiles(open: (asset: string) => Promise<PdfFile> | null, ready: () => void, seamsTight: () => boolean = tightSeams, busy: () => boolean = () => false): PdfTiles {
   const files = new Map<string, FileEntry>();
   /** Ordre d'insertion = ordre d'usage (LRU) : `take` remet une tuile servie en dernier. */
   const cache = new Map<string, TileBitmap>();
@@ -128,6 +133,17 @@ export function createPdfTiles(open: (asset: string) => Promise<PdfFile> | null,
   const kept = (k: string): boolean => all.some((l) => l.current.has(k));
   const rendering = (k: string): boolean => all.some((l) => l.inflight.has(k));
   let disposed = false;
+  /** OS11 : rendus arrêtés entre deux morceaux ; un départ ou un redessin a attendu. */
+  let paused: (() => void)[] = [];
+  let waiting = false;
+  const pause = (go: () => void): void => {
+    if (busy()) paused.push(go);
+    else go();
+  };
+  const arrived = (): void => {
+    if (busy()) waiting = true;
+    else ready();
+  };
 
   const fileFor = (asset: string): FileEntry => {
     const hit = files.get(asset);
@@ -147,13 +163,13 @@ export function createPdfTiles(open: (asset: string) => Promise<PdfFile> | null,
           return;
         }
         files.set(asset, { state: "ready", file });
-        ready();
+        arrived();
       },
       (e: unknown) => {
         if (disposed) return;
         files.set(asset, { state: "failed" });
         console.warn(`RoomBoard : PDF ${asset} illisible (${why(e)})`);
-        ready();
+        arrived();
       },
     );
     return entry;
@@ -198,20 +214,20 @@ export function createPdfTiles(open: (asset: string) => Promise<PdfFile> | null,
       if (inflight.get(t.key) === ctrl) inflight.delete(t.key);
       return disposed || ctrl.signal.aborted;
     };
-    file.renderTile(page, scale, t.px, ctrl.signal).then(
+    file.renderTile(page, scale, t.px, ctrl.signal, undefined, pause).then(
       (b) => {
         if (settle()) {
           b.close?.();
           return;
         }
         keep(t.key, b);
-        ready();
+        arrived();
       },
       (e: unknown) => {
         if (settle()) return;
         failed.add(t.key);
         console.warn(`RoomBoard : tuile ${t.key} non rendue (${why(e)})`);
-        ready();
+        arrived();
       },
     );
   };
@@ -271,14 +287,26 @@ export function createPdfTiles(open: (asset: string) => Promise<PdfFile> | null,
           continue;
         }
         missing += 1;
-        if (entry.state === "ready" && !rendering(t.key) && lane.inflight.size < MAX_RENDERS) start(lane.inflight, entry.file, page, scale, t);
+        if (entry.state !== "ready" || rendering(t.key) || lane.inflight.size >= MAX_RENDERS) continue;
+        if (busy()) waiting = true;
+        else start(lane.inflight, entry.file, page, scale, t);
       }
       trim();
       return broken ? "echec" : missing > 0 ? "attente" : "pret";
     },
+    resume() {
+      if (disposed || busy()) return;
+      const go = paused;
+      paused = [];
+      for (const g of go) g();
+      if (!waiting) return;
+      waiting = false;
+      ready();
+    },
     dispose() {
       if (disposed) return;
       disposed = true;
+      paused = [];
       release();
     },
   };
