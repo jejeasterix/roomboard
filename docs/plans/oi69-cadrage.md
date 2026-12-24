@@ -273,6 +273,9 @@ Niveau 1 — difficiles à défaire ou visibles des utilisateurs :
   et `http://ipc.localhost`, `window.ipc.postMessage`, `webkit.messageHandlers.ipc.postMessage`,
   `chrome.webview.postMessage`), est refusé : aucun navigateur ouvert, refus dans le journal de la coque. Si un canal passe,
   le JS des blocs est coupé dans la coque (HTML et CSS seuls) jusqu'au correctif.
+  *Corrigé par OS9 :* sous Windows, la clé est injectée dans tous les cadres, la barrière n'était donc pas elle. Les appels
+  étaient déjà arrêtés par la CSP du bloc et par WebView2 (un message de cadre n'arrive pas à la fenêtre). Le bloc est servi
+  depuis sous `http://rbbloc.cadre.localhost`, que Tauri tient pour distant : toute commande lui est refusée.
 - **H1-6** · YouTube dans la coque : la référence envoyée est `tauri://localhost` ou `http://tauri.localhost`, pas une
   adresse https. L'« Erreur 153 » est possible (piège `actcraft-youtube-erreur-153-sans-referer`). Le navigateur n'est pas
   touché. Repli : « Ouvrir dans le navigateur ». Essai coque manuel.

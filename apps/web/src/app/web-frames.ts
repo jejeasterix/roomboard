@@ -89,7 +89,10 @@ const BLOC_SANDBOX = "allow-scripts";
 export function blocHostUrlFor(g: typeof globalThis): string {
   const internals = (g as unknown as Record<string, unknown>)["__TAURI_INTERNALS__"] as { convertFileSrc?: (p: string, proto?: string) => string } | undefined;
   // vocabulaire : nom de fichier ou type technique, jamais montré
-  if (typeof internals?.convertFileSrc === "function") return internals.convertFileSrc("bloc-hote.html", "rbbloc");
+  // OS9 (H10) : Windows donne `http://rbbloc.localhost`, que Tauri tient pour local (toutes les commandes permises). Sous
+  // `rbbloc.cadre.localhost`, la coque sert la même page, mais un appel venu du cadre est distant : toute commande refusée.
+  // vocabulaire : nom de fichier ou type technique, jamais montré
+  if (typeof internals?.convertFileSrc === "function") return internals.convertFileSrc("bloc-hote.html", "rbbloc").replace("//rbbloc.localhost/", "//rbbloc.cadre.localhost/");
   // vocabulaire : nom de fichier ou type technique, jamais montré
   return new URL("bloc-hote.html", g.location.href).href;
 }
@@ -190,7 +193,7 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
   const win = doc.defaultView;
   const timers = deps.timers ?? { set: (fn, ms) => globalThis.setTimeout(fn, ms) as unknown as number, clear: (h) => globalThis.clearTimeout(h) };
   /** Page hôte servie par la coque (`rbbloc`) : le bloc se monte sans réseau ; dans le navigateur, il en faut un. */
-  const blocLocal = /^(?:rbbloc:|http:\/\/rbbloc\.localhost\/)/i.test(deps.blocHostUrl);
+  const blocLocal = /^(?:rbbloc:|http:\/\/rbbloc\.cadre\.localhost\/)/i.test(deps.blocHostUrl);
   const results = new Map<string, FinResult>();
   const host = doc.createElement("div");
   host.className = "rb-web-host";

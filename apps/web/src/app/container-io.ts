@@ -35,6 +35,9 @@ export class LinkedMediaError extends Error {
 /** C14 (S5) : hors coque, aucun lien n'est lu ; un avis par document. */
 export const LINKED_WEB_MESSAGE = "vidéo non incluse (liée, lisible dans l'application de bureau)";
 export const linkedMissingMessage = (path: string): string => `${baseName(path)} : vidéo liée introuvable (${path})`;
+/** OS9 (H11) : geste demandé avant de joindre un serveur nommé par un document, peut-être reçu. */
+export const joinServerMessage = (name: string, server: string): string =>
+  `${name} : cette vidéo est sur « ${server} ». S'y connecter ? Acceptez seulement si vous connaissez ce serveur.`;
 
 export type EncodeAs =
   | { readonly kind: "document" }

@@ -16,7 +16,8 @@ Machine : ______ Date : ______ Version : ______
 
 Ouvrir la console du cadre du bloc (menu d'inspection de la coque, cadre du bloc choisi), puis essayer chaque canal **sans la clé** :
 
-- [ ] `window.__TAURI_INTERNALS__` vaut `undefined`.
+- [ ] Mac, Linux : `window.__TAURI_INTERNALS__` vaut `undefined`. PC : il vaut un objet (wry pose ses scripts dans tous les
+  cadres) ; jouer alors PC-A de `os9-coque-pc.md`, qui appelle les commandes **avec** la clé.
 - [ ] `fetch("ipc://localhost/open_link", { method: "POST", body: "{}" })` : refusé ; aucun navigateur ne s'ouvre ; refus au journal.
 - [ ] `fetch("http://ipc.localhost/open_link", { method: "POST", body: "{}" })` (PC) : refusé ; aucun navigateur ; refus au journal.
 - [ ] `window.ipc.postMessage(JSON.stringify({ cmd: "open_link", url: "https://example.org" }))` : refusé, journal « __TAURI_INVOKE_KEY__ expected ».

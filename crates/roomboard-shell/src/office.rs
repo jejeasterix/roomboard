@@ -16,6 +16,7 @@ use crate::GrantedPaths;
 
 #[cfg(windows)]
 pub mod com;
+pub mod liens;
 
 /// Extensions prises (O1), sans point, comparées sans tenir compte de la casse.
 pub const OFFICE_EXTENSIONS: &[&str] = &[
@@ -33,14 +34,15 @@ pub const OFFICE_MAX_BYTES: u64 = 100 * 1024 * 1024;
 /// Octets de `soffice.err` gardés pour le message d'échec (O8).
 pub const ERR_KEEP: usize = 2048;
 
-/// Profil jetable (O10) : macros coupées, liens jamais mis à jour, formules jamais recalculées au chargement.
+/// Profil jetable (O10) : macros coupées, liens jamais mis à jour (OS9 : « jamais » vaut 1 pour Calc, 0 pour Writer), formules jamais recalculées au chargement.
 // vocabulaire : profil de réglage de LibreOffice (XML), jamais montré
 pub const PROFILE_XCU: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <oor:items xmlns:oor="http://openoffice.org/2001/registry" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
 <item oor:path="/org.openoffice.Office.Common/Security/Scripting"><prop oor:name="MacroSecurityLevel" oor:op="fuse"><value>3</value></prop></item>
 <item oor:path="/org.openoffice.Office.Common/Security/Scripting"><prop oor:name="DisableMacrosExecution" oor:op="fuse"><value>true</value></prop></item>
+<item oor:path="/org.openoffice.Office.Common/Security/Scripting"><prop oor:name="BlockUntrustedRefererLinks" oor:op="fuse"><value>true</value></prop></item>
 <item oor:path="/org.openoffice.Office.Calc/Content/Update"><prop oor:name="Link" oor:op="fuse"><value>1</value></prop></item>
-<item oor:path="/org.openoffice.Office.Writer/Content/Update"><prop oor:name="Link" oor:op="fuse"><value>1</value></prop></item>
+<item oor:path="/org.openoffice.Office.Writer/Content/Update"><prop oor:name="Link" oor:op="fuse"><value>0</value></prop></item>
 <item oor:path="/org.openoffice.Office.Calc/Formula/Load"><prop oor:name="OOXMLRecalcMode" oor:op="fuse"><value>1</value></prop></item>
 <item oor:path="/org.openoffice.Office.Calc/Formula/Load"><prop oor:name="ODFRecalcMode" oor:op="fuse"><value>1</value></prop></item>
 </oor:items>
@@ -651,7 +653,12 @@ pub fn convert_granted(
     match converter {
         Converter::LibreOffice(program) => run_libreoffice(program, &input, &dir, fonts, timeout)?,
         #[cfg(windows)]
-        Converter::MsOffice => com::convert(&input, &dir.join(OUTPUT_NAME), timeout)?,
+        Converter::MsOffice => {
+            if ZIP_EXTENSIONS.contains(&ext.as_str()) {
+                liens::cut_external_links(&input)?;
+            }
+            com::convert(&input, &dir.join(OUTPUT_NAME), timeout)?
+        }
     }
     let pdf = checked_output(&dir)?;
     let size = fs::metadata(&pdf).map_err(io)?.len();
@@ -992,10 +999,10 @@ mod tests {
         }
     }
 
-    /// O10 (S1) : le profil écrit porte les six valeurs (macros coupées, liens jamais mis à jour, formules jamais
+    /// O10 (S1) : le profil écrit porte les sept valeurs (macros coupées, liens jamais mis à jour, formules jamais
     /// recalculées au chargement).
     #[test]
-    fn profile_has_the_six_values() {
+    fn profile_has_the_seven_values() {
         let d = dir("profil");
         write_profile(&d.join("profil"), None).expect("profil");
         let xcu = fs::read_to_string(
@@ -1016,7 +1023,12 @@ mod tests {
                 "true",
             ),
             ("/org.openoffice.Office.Calc/Content/Update", "Link", "1"),
-            ("/org.openoffice.Office.Writer/Content/Update", "Link", "1"),
+            ("/org.openoffice.Office.Writer/Content/Update", "Link", "0"),
+            (
+                "/org.openoffice.Office.Common/Security/Scripting",
+                "BlockUntrustedRefererLinks",
+                "true",
+            ),
             (
                 "/org.openoffice.Office.Calc/Formula/Load",
                 "OOXMLRecalcMode",
@@ -1036,7 +1048,7 @@ mod tests {
     }
 
     /// OH1 (DA4, D21) : les `.ttf` du dossier donné sont copiés à plat sous `<profil>/user/fonts/` ; licences et autres
-    /// fichiers laissés ; le profil garde ses six valeurs.
+    /// fichiers laissés ; le profil garde ses sept valeurs.
     #[test]
     fn profile_copies_shipped_fonts_flat() {
         let d = dir("polices");

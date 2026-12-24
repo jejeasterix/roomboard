@@ -44,7 +44,7 @@ import { isShipped, type FaceKey } from "../core/fonts";
 import type { FontLoader } from "../platform/font-loader";
 import { clearToast, currentToast } from "../ui/toast";
 import { CODEC_FALLBACK_MESSAGE, createWorkspace, FONT_WAIT_MS, type TabSession, type Workspace, type WorkspaceDeps } from "./workspace";
-import { linkedMissingMessage, missingOf } from "./container-io";
+import { joinServerMessage, linkedMissingMessage, missingOf } from "./container-io";
 
 // Passe-plat : `placeWeb` observé (OI69 : un élément web posé n'est pas sélectionné).
 vi.mock("../web/web-place", async (importOriginal) => {
@@ -1868,9 +1868,28 @@ describe("espace de travail : médias (C14)", () => {
     const ws = await setupWorkspace({ kind: "tauri", relinkMedia });
     readsLinked("videos/clip.webm");
     expect(await ws.openDocument({ name: "a.roomboard", bytes: new Uint8Array([9]), target: DOC_TARGET })).toBe(true);
-    expect(relinkMedia).toHaveBeenCalledWith("/cours/videos/clip.webm", VIDEO_SIZE);
+    expect(relinkMedia).toHaveBeenCalledWith("/cours/videos/clip.webm", VIDEO_SIZE, "/cours/a.roomboard", false);
     expect(ws.active().assets.linked(VID)).toBe("/cours/videos/clip.webm");
     expect(shell.notify).not.toHaveBeenCalled();
+  });
+
+  it("OS9 (H11) : serveur jamais joint, rien sans un oui ; une réponse par serveur et par ouverture", async () => {
+    const PATH = "\\\\pirate\\p\\clip.webm";
+    const relinkMedia = vi.fn(async (_p: string, _s: number, _d: string | null, confirmed: boolean): Promise<boolean | "server"> => confirmed || "server");
+    const open = async (yes: boolean) => {
+      const ws = await setupWorkspace({ kind: "tauri", relinkMedia });
+      shell.confirm.mockClear();
+      shell.confirm.mockResolvedValueOnce(yes);
+      relinkMedia.mockClear();
+      readsLinked(PATH);
+      await ws.openDocument({ name: "a.roomboard", bytes: new Uint8Array([9]), target: DOC_TARGET });
+      expect(shell.confirm.mock.calls).toEqual([[joinServerMessage("clip.webm", "\\\\pirate\\p")]]);
+      return ws.active().assets.linked(VID);
+    };
+    expect(await open(false)).toBeUndefined();
+    expect(relinkMedia.mock.calls.map((c) => c[3])).toEqual([false]);
+    expect(await open(true)).toBe(PATH);
+    expect(relinkMedia.mock.calls.map((c) => c[3])).toEqual([false, true]);
   });
 
   it("M31 : un lien introuvable est gardé et réécrit relatif au nouveau dossier à « Enregistrer sous »", async () => {
@@ -1895,7 +1914,7 @@ describe("espace de travail : médias (C14)", () => {
     const ws = await setupWorkspace({ kind: "tauri", relinkMedia });
     readsLinked("videos/clip.webm");
     expect(await ws.openDocument({ name: "/cours/a.roomboard", bytes: new Uint8Array([9]), target: null, path: "/cours/a.roomboard" })).toBe(true);
-    expect(relinkMedia).toHaveBeenCalledWith("/cours/videos/clip.webm", VIDEO_SIZE);
+    expect(relinkMedia).toHaveBeenCalledWith("/cours/videos/clip.webm", VIDEO_SIZE, "/cours/a.roomboard", false);
     expect(ws.active().assets.linked(VID)).toBe("/cours/videos/clip.webm");
   });
 
@@ -2986,7 +3005,7 @@ describe("C11a — aller-retour bout à bout (S4)", () => {
       expect(strokes(w.annTab())).toBe(2); // la vidéo et le trait
       expect(w.annTab().files.isDirty()).toBe(true);
       expect(w.annTab().assets.linked(VID)).toBe(ABS);
-      expect(w.relinkMedia).toHaveBeenCalledWith(ABS, 300_000_000);
+      expect(w.relinkMedia).toHaveBeenCalledWith(ABS, 300_000_000, null, false);
       expect(shell.notify).not.toHaveBeenCalled();
       await saveAndReopen(w);
       expect(w.ws.active().assets.linked(VID)).toBe(ABS);
@@ -3009,7 +3028,7 @@ describe("C11a — aller-retour bout à bout (S4)", () => {
       await w.ctl.enter();
       await w.ctl.exit();
       expect(w.annTab().assets.linked(VID)).toBeUndefined();
-      expect(w.relinkMedia).toHaveBeenCalledWith(ABS, 300_000_000);
+      expect(w.relinkMedia).toHaveBeenCalledWith(ABS, 300_000_000, null, false);
       expect(shell.notify.mock.calls).toEqual([[linkedMissingMessage(ABS)]]);
       host.save.mockImplementationOnce(async (encode: (t: SaveTarget) => Promise<Uint8Array>) => {
         const t: SaveTarget = { kind: "tauri", name: "a.roomboard", path: "/b/a.roomboard" };
@@ -3029,7 +3048,7 @@ describe("C11a — aller-retour bout à bout (S4)", () => {
       w.relinkMedia.mockClear();
       await w.ctl.enter();
       await w.ctl.exit();
-      expect(w.relinkMedia).toHaveBeenCalledWith(ABS, 300_000_000);
+      expect(w.relinkMedia).toHaveBeenCalledWith(ABS, 300_000_000, null, false);
       expect(w.annTab().assets.linked(VID)).toBe(ABS);
       expect(shell.notify).not.toHaveBeenCalled();
       await saveAndReopen(w);

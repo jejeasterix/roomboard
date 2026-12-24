@@ -1,7 +1,8 @@
 //! Conversion par Microsoft Office (C16, O13) : Word, Excel ou PowerPoint par COM, liaison tardive (`IDispatch`), sur
 //! un fil STA dédié. Sous `cfg(windows)` seulement : prouvé par lecture sur la VM (aucune cible Windows installée),
 //! essai réel sur le PC (R2). Avant toute ouverture : `AutomationSecurity = 3` (`msoAutomationSecurityForceDisable`),
-//! alertes coupées ; ouverture en lecture seule, sans fenêtre, hors fichiers récents, liens non mis à jour. On ne ferme
+//! alertes coupées ; ouverture en lecture seule, sans fenêtre, hors fichiers récents, liens non mis à jour (OS9 : coupés
+//! avant, dans la copie, pour OOXML et ODF : `liens.rs`). On ne ferme
 //! que ce qu'on a ouvert ; on ne quitte l'application que si on l'a lancée ; au délai, seuls les processus Office
 //! apparus pendant la conversion sont tués (une instance ouverte avant par l'utilisateur ne l'est jamais, HO2-5).
 use std::collections::HashSet;
@@ -199,33 +200,61 @@ fn guarded(
     r
 }
 
+/// OS9 (R8-5) : ni lien ni champ mis à jour pendant `work` (seule protection d'un `doc` et d'un `rtf`) ; ce sont des
+/// réglages de l'utilisateur, gardés par Word à sa fermeture : remis ensuite.
+fn without_updates(
+    app: &Disp,
+    work: impl FnOnce() -> Result<(), ConvertError>,
+) -> Result<(), ConvertError> {
+    let options = app.get("Options")?;
+    let names = [
+        "UpdateLinksAtOpen",
+        "UpdateLinksAtPrint",
+        "UpdateFieldsAtPrint",
+    ];
+    let old = names
+        .iter()
+        .map(|n| options.value(n))
+        .collect::<Result<Vec<_>, _>>()?;
+    let off = names
+        .iter()
+        .try_for_each(|n| options.put(n, VARIANT::from(false)));
+    let r = off.and_then(|()| work());
+    for (n, v) in names.iter().zip(old) {
+        let _ = options.put(n, v);
+    }
+    r
+}
+
 fn export_word(app: &Disp, input: &Path, out: &Path) -> Result<(), ConvertError> {
     guarded(app, VARIANT::from(WD_ALERTS_NONE), || {
-        let doc = app.get("Documents")?.object(
-            "Open",
-            vec![
-                ("FileName", path_text(input)),
-                ("ConfirmConversions", VARIANT::from(false)),
-                ("ReadOnly", VARIANT::from(true)),
-                ("AddToRecentFiles", VARIANT::from(false)),
-                ("PasswordDocument", text("")),
-                ("Visible", VARIANT::from(false)),
-            ],
-        )?;
-        let r = doc
-            .call(
-                "ExportAsFixedFormat",
+        without_updates(app, || {
+            let doc = app.get("Documents")?.object(
+                "Open",
                 vec![
-                    ("OutputFileName", path_text(out)),
-                    ("ExportFormat", VARIANT::from(WD_FORMAT_PDF)),
+                    ("FileName", path_text(input)),
+                    ("ConfirmConversions", VARIANT::from(false)),
+                    ("ReadOnly", VARIANT::from(true)),
+                    ("AddToRecentFiles", VARIANT::from(false)),
+                    ("PasswordDocument", text("")),
+                    ("Visible", VARIANT::from(false)),
                 ],
-            )
-            .map(|_| ());
-        let _ = doc.call(
-            "Close",
-            vec![("SaveChanges", VARIANT::from(WD_DO_NOT_SAVE))],
-        );
-        r
+            )?;
+            let r = doc
+                .call(
+                    "ExportAsFixedFormat",
+                    vec![
+                        ("OutputFileName", path_text(out)),
+                        ("ExportFormat", VARIANT::from(WD_FORMAT_PDF)),
+                    ],
+                )
+                .map(|_| ());
+            let _ = doc.call(
+                "Close",
+                vec![("SaveChanges", VARIANT::from(WD_DO_NOT_SAVE))],
+            );
+            r
+        })
     })
 }
 

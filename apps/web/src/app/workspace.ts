@@ -46,12 +46,12 @@ import { createImporter, WEB_MAX_BYTES, type ImportReport } from "../platform/im
 import { NOT_OFFICE_PAGE_MESSAGE, originalChangedMessage, type OfficeOpenFile, type OriginalChange } from "../platform/office-import";
 import type { LinkedMedia } from "../platform/media-import";
 import type { Model3dDeps } from "../platform/model3d-handlers";
-import { isAbsoluteLink, relativeLink, resolveLink } from "../platform/media-link";
+import { isAbsoluteLink, linkRoot, relativeLink, resolveLink } from "../platform/media-link";
 import type { StartedDocument } from "../platform/mount";
 import { insertTableGrid } from "../platform/table-insert";
 import type { TypedFiles } from "../platform/typed-files";
 import type { BoardSession } from "./board-session";
-import { createContainerIO, missingOf, typed } from "./container-io";
+import { joinServerMessage, createContainerIO, missingOf, typed } from "./container-io";
 import { fenetresOf, withFenetres, type WindowsBridge } from "./fenetres-file";
 import { createFragmentOps, SELECTION_NAME, tabSessionView, type InsertOutcome } from "./fragments";
 import { IDENTITY_MATRIX } from "../core/shapes";
@@ -170,8 +170,9 @@ export interface WorkspaceDeps {
   rasterClose?(): void;
   /** C14 (M30) : lie un média déposé par son chemin (coque) ; transmis à l'importeur ; absent : aucun média lié. */
   linkMedia?(path: string): Promise<LinkedMedia>;
-  /** C14 (M31) : accorde à nouveau le fichier lié `path` s'il existe avec la taille `size` ; absent (web) : liens non lus. */
-  relinkMedia?(path: string, size: number): Promise<boolean>;
+  /** C14 (M31) : accorde à nouveau le fichier lié `path` s'il existe avec la taille `size` ; absent (web) : liens non lus.
+   *  OS9 (H11) : « server » : serveur jamais joint par un geste, rien d'ouvert ; à redemander avec `confirmed`. */
+  relinkMedia?(path: string, size: number, docPath: string | null, confirmed: boolean): Promise<boolean | "server">;
   /** C4 (D12) : vignette des ressources ajoutées ; absent : ressource sans vignette (pastille du type). */
   thumbnail?: ThumbDeps;
   /** C4 (U25, D19) : `.rbpack` déposé ou passé au lancement, importé dans la bibliothèque ; transmis à l'importeur. */
@@ -543,6 +544,8 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
   const relinkMedia = deps.relinkMedia;
   /** M31 : chemin absolu (résolu contre le dossier d'origine) de chaque lien tenté à l'ouverture, par `docPath` puis id. */
   const lostLinks = new Map<string, string>();
+  /** OS9 (H11) : réponses « se connecter à ce serveur ? », une par racine, oubliées après chaque ouverture. */
+  const serverAnswers = new Map<string, boolean>();
   /** M31 : lien absolu tel quel, relatif résolu par le chemin du document (null sans lui), puis accordé par la coque. */
   const relink = async (docPath: string | null, link: LinkedAsset, size: number): Promise<string | null> => {
     if (relinkMedia === undefined) return null;
@@ -550,13 +553,21 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
     if (abs === null) return null;
     lostLinks.set(`${docPath ?? ""}\0${link.id}`, abs);
     try {
-      return (await relinkMedia(abs, size)) ? abs : null;
+      let found = await relinkMedia(abs, size, docPath, false);
+      if (found === "server") {
+        const root = linkRoot(abs);
+        const yes = serverAnswers.get(root) ?? (await ask(joinServerMessage(baseName(abs), root)));
+        serverAnswers.set(root, yes);
+        found = yes && (await relinkMedia(abs, size, docPath, true));
+      }
+      return found === true ? abs : null;
     } catch {
       return null;
     }
   };
   /** M31 : liens tentés par la dernière lecture de `docPath`, retirés de `lostLinks` (ceux du magasin n'y servent pas). */
   const takeLost = (docPath: string | null, doc: CoreDocument | undefined): Map<string, string> => {
+    serverAnswers.clear();
     const lost = new Map<string, string>();
     for (const l of doc?.linkedAssets() ?? []) {
       const key = `${docPath ?? ""}\0${l.id}`;
