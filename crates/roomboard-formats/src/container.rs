@@ -113,12 +113,12 @@ pub fn write(parts: &Parts, assets: &[AssetBytes<'_>]) -> Result<Vec<u8>, Format
 /// `assets/<id>.<ext>` ; empreinte recalculée ; écart, nom invalide, sous-dossier ou doublon : ignoré avec un
 /// avertissement ; autres entrées ignorées (HK9).
 pub fn read(file: &[u8]) -> Result<Unpacked, FormatError> {
-    read_limited(file, MAX_ASSET_BYTES)
+    read_limited(file, MAX_ASSET_BYTES, u64::MAX)
 }
 
 /// `read` avec une limite par entrée paramétrable (tests) ; `read` passe `MAX_ASSET_BYTES`.
 #[doc(hidden)]
-pub fn read_limited(file: &[u8], max: u64) -> Result<Unpacked, FormatError> {
+pub fn read_limited(file: &[u8], max: u64, _total: u64) -> Result<Unpacked, FormatError> {
     let format::Opened {
         mut archive, parts, ..
     } = format::open(file)?;

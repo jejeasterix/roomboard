@@ -129,6 +129,17 @@ describe("profil de barre (T83, usage § 8)", () => {
     expect(errs(json)).toContain(`toolbars[0].id : « ${name} » est réservé à la grille (${RESERVED_BAR_IDS.join(", ")})`);
   });
 
+  it("identifiant à demi-codet isolé : refusé avec un message (OS10, H17)", () => {
+    const json = base();
+    (json as any).id = "x\ud800";
+    (json.toolbars as any[])[0].id = "y\udc00";
+    expect(errs(json)).toContain("profil.id : caractère invalide");
+    expect(errs(json)).toContain("toolbars[0].id : caractère invalide");
+    const emoji = base();
+    (emoji as any).id = "chat-🐱";
+    expect(errs(emoji)).toHaveLength(0);
+  });
+
   it("RESERVED_BAR_IDS couvre les noms de cases fixes de layoutFor ; tabs reste réservé (design-l2 L2-14)", () => {
     const names = [...new Set(layoutFor([]).areas.replace(/"/g, "").split(/\s+/))];
     expect(names).toEqual(["stage"]); // L2-14 : la grille ne garde que les bandes

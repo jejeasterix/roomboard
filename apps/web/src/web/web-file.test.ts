@@ -91,4 +91,12 @@ describe("web-file", () => {
     expect(blockTitle(code({ html: "<p>rien</p>" }))).toBe("Bloc de code");
     expect(blockTitle(code({ html: "<title>" + "z".repeat(300) + "</title>" }))).toHaveLength(200);
   });
+  it("blockTitle : un HTML hostile de 262 144 caractères ne fige pas la page (OS10, H18)", () => {
+    const hostile = ["<title>".repeat(37_000), "<title".repeat(43_000), `<title>${"<".repeat(262_000)}</title>`, `<h1>${"<".repeat(262_000)}</h1>`];
+    for (const html of hostile) {
+      const t0 = performance.now();
+      blockTitle(code({ html }));
+      expect(performance.now() - t0).toBeLessThan(500);
+    }
+  });
 });
