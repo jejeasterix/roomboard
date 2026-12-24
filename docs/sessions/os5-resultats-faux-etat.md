@@ -1,6 +1,6 @@
 # État — os5-resultats-faux
 
-Statut : en cours
+Statut : terminé — PR 227 et 228 fusionnées le 2026-12-24 ; commits 419a1a65 et 64beb931 relus (OS14), les deux majeurs corrigés.
 Gabarit : chantier
 Objectif : les calculs, alignements, exports et imports signalés par la revue OR90 rendent un résultat juste, ou le disent.
 Avancement : 2/2 lots codés

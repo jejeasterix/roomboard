@@ -217,7 +217,7 @@ type LookArgs = [string | undefined, number | undefined, number | undefined, str
 const lookArgs = (l: Look | undefined): LookArgs => [l?.strokeStyle, num(l?.roughness), num(l?.seed), l?.roundness, num(l?.opacity),
   l?.fillStyle, l?.startArrowhead, l?.endArrowhead, l?.textAlign, l?.link, l?.variability];
 
-/** OI81-L3 : nombre passé tel quel au pont en `f64` (rang, bord du rideau), jugé par le cœur. Contrôle de type
+/** OI81-L3 : nombre passé tel quel au pont en `f64` (rang, bord du rideau, coins, tailles), jugé par le cœur. Contrôle de type
  *  seulement : autre chose qu'un nombre (ligne brute de la CLI) part en NaN, refusé par le cœur, là où wasm-bindgen
  *  appliquerait `ToNumber` (« 2 » deviendrait 2). */
 const asNumber = (v: unknown): number => num(v) ?? Number.NaN;
@@ -735,7 +735,7 @@ class WasmCoreDocument implements CoreDocument {
       case "AddShape": {
         const l = cmd.look;
         return toChange(
-          this.d.add_shape(cmd.page, cmd.shape, cmd.x0, cmd.y0, cmd.x1, cmd.y1, cmd.style.color, cmd.style.width, cmd.fill ?? undefined,
+          this.d.add_shape(cmd.page, cmd.shape, asNumber(cmd.x0), asNumber(cmd.y0), asNumber(cmd.x1), asNumber(cmd.y1), cmd.style.color, asNumber(cmd.style.width), cmd.fill ?? undefined,
             ...lookArgs(l),
             l?.elbowed, cmd.points && cmd.points.length > 0 ? new Float64Array(cmd.points) : undefined,
             cmd.start?.id, cmd.start ? new Float64Array([cmd.start.fx, cmd.start.fy]) : undefined,
@@ -747,7 +747,7 @@ class WasmCoreDocument implements CoreDocument {
         // `look` est contrôlé, puis ignoré par le cœur sur un texte existant.
         const l = cmd.look;
         return toChange(
-          this.d.set_text(cmd.page, cmd.id ?? undefined, cmd.x, cmd.y, cmd.content, cmd.color, cmd.size, cmd.boxWidth, cmd.boxHeight, spansArg(cmd.spans),
+          this.d.set_text(cmd.page, cmd.id ?? undefined, asNumber(cmd.x), asNumber(cmd.y), cmd.content, cmd.color, asNumber(cmd.size), asNumber(cmd.boxWidth), asNumber(cmd.boxHeight), spansArg(cmd.spans),
             // OG91 (D10) : interligne et espaces après l'aspect commun, jamais dans `lookArgs` (il sert `add_shape` et
             // `commit_stroke`) ; non nombre : NaN, que le pont refuse.
             ...lookArgs(l), num(l?.lineHeight), num(l?.spaceBefore), num(l?.spaceAfter)),
@@ -783,7 +783,7 @@ class WasmCoreDocument implements CoreDocument {
       case "AddImage": {
         // Seule la référence de l'asset traverse la liaison, jamais ses octets (U4).
         const a = cmd.asset;
-        return toChange(this.d.add_image(cmd.page, a.id, a.name, a.mime, a.size, cmd.w, cmd.h, new Float64Array(cmd.matrix)));
+        return toChange(this.d.add_image(cmd.page, a.id, a.name, a.mime, asNumber(a.size), asNumber(cmd.w), asNumber(cmd.h), new Float64Array(cmd.matrix)));
       }
       case "AddMedia": {
         // Seule la référence des assets traverse la liaison ; poster absent : nom et type vides, taille 0, ignorés.
@@ -791,13 +791,13 @@ class WasmCoreDocument implements CoreDocument {
         const q = cmd.poster;
         return toChange(
           this.d.add_media(
-            cmd.page, a.id, a.name, a.mime, a.size, cmd.linked ?? undefined, cmd.mediaType, cmd.w, cmd.h, cmd.duration,
-            q?.id ?? undefined, q?.name ?? "", q?.mime ?? "", q?.size ?? 0, new Float64Array(cmd.matrix),
+            cmd.page, a.id, a.name, a.mime, asNumber(a.size), cmd.linked ?? undefined, cmd.mediaType, asNumber(cmd.w), asNumber(cmd.h), asNumber(cmd.duration),
+            q?.id ?? undefined, q?.name ?? "", q?.mime ?? "", q ? asNumber(q.size) : 0, new Float64Array(cmd.matrix),
           ),
         );
       }
       case "SetMedia":
-        return toChange(this.d.set_media(cmd.id, cmd.trimStart, cmd.trimEnd ?? undefined, cmd.loop, cmd.volume));
+        return toChange(this.d.set_media(cmd.id, asNumber(cmd.trimStart), num(cmd.trimEnd), cmd.loop, asNumber(cmd.volume)));
       case "AddModel3d": {
         // Seules les références des assets traversent la liaison ; liés en listes parallèles ; instantané absent : nom et
         // type vides, taille 0, ignorés.
@@ -806,21 +806,21 @@ class WasmCoreDocument implements CoreDocument {
         const files = cmd.files;
         return toChange(
           this.d.add_model3d(
-            cmd.page, a.id, a.name, a.mime, a.size, cmd.format,
+            cmd.page, a.id, a.name, a.mime, asNumber(a.size), cmd.format,
             files.map((x) => x.path), files.map((x) => x.asset.id), files.map((x) => x.asset.name), files.map((x) => x.asset.mime),
-            new Float64Array(files.map((x) => x.asset.size)),
-            cmd.w, cmd.h, cmd.yaw, cmd.pitch, q?.id ?? undefined, q?.name ?? "", q?.mime ?? "", q?.size ?? 0, new Float64Array(cmd.matrix),
+            new Float64Array(files.map((x) => asNumber(x.asset.size))),
+            cmd.w, cmd.h, cmd.yaw, cmd.pitch, q?.id ?? undefined, q?.name ?? "", q?.mime ?? "", q ? asNumber(q.size) : 0, new Float64Array(cmd.matrix),
           ),
         );
       }
       case "SetModel3dView": {
         const q = cmd.snapshot;
-        return toChange(this.d.set_model3d_view(cmd.id, cmd.yaw, cmd.pitch, q?.id ?? undefined, q?.name ?? "", q?.mime ?? "", q?.size ?? 0));
+        return toChange(this.d.set_model3d_view(cmd.id, cmd.yaw, cmd.pitch, q?.id ?? undefined, q?.name ?? "", q?.mime ?? "", q ? asNumber(q.size) : 0));
       }
       case "SetBackdrop": {
         const b = cmd.backdrop;
         if (b === null) return toChange(this.d.clear_backdrop(cmd.page));
-        return toChange(this.d.set_backdrop(cmd.page, b.asset.id, b.asset.name, b.asset.mime, b.asset.size, b.w, b.h, b.fit));
+        return toChange(this.d.set_backdrop(cmd.page, b.asset.id, b.asset.name, b.asset.mime, asNumber(b.asset.size), b.w, b.h, b.fit));
       }
       case "FormatText":
         // Clés à `undefined` retirées (T7) : serde-wasm-bindgen les lirait comme null, donc comme un retrait.
@@ -863,7 +863,7 @@ class WasmCoreDocument implements CoreDocument {
         const [visible, snap, above, kinds, colors, lines, nums] = gridArgs(g ?? NO_GRID);
         return toChange(
           this.d.apply_background(
-            [...cmd.pages], cmd.color, b?.asset.id ?? undefined, b?.asset.name ?? "", b?.asset.mime ?? "", b?.asset.size ?? 0,
+            [...cmd.pages], cmd.color, b?.asset.id ?? undefined, b?.asset.name ?? "", b?.asset.mime ?? "", b ? asNumber(b.asset.size) : 0,
             b?.w ?? 0, b?.h ?? 0, b?.fit ?? "width", g !== null, visible, snap, above, kinds, colors, lines, nums,
           ),
         );
@@ -875,7 +875,7 @@ class WasmCoreDocument implements CoreDocument {
       }
       case "AddTable":
         return toChange(
-          this.d.add_table(cmd.page, cmd.x, cmd.y, toU32(cmd.cols), toU32(cmd.rows), cmd.colWidth, cmd.rowHeight, cmd.color, cmd.size),
+          this.d.add_table(cmd.page, asNumber(cmd.x), asNumber(cmd.y), toU32(cmd.cols), toU32(cmd.rows), asNumber(cmd.colWidth), asNumber(cmd.rowHeight), cmd.color, asNumber(cmd.size)),
         );
       case "SetTableCell":
         return toChange(this.d.set_table_cell(cmd.id, cmd.row, cmd.col, cmd.content, cmd.rowHeight, spansArg(cmd.spans)));
@@ -884,7 +884,7 @@ class WasmCoreDocument implements CoreDocument {
       case "RemoveTableLine":
         return toChange(this.d.remove_table_line(cmd.id, cmd.axis === "row", cmd.line, cmd.to));
       case "SetTableSizes":
-        return toChange(this.d.set_table_sizes(cmd.id, cmd.colWidth, cmd.rowHeight));
+        return toChange(this.d.set_table_sizes(cmd.id, asNumber(cmd.colWidth), asNumber(cmd.rowHeight)));
       case "SetTableFill":
         // null → undefined : Option::None côté Rust.
         return toChange(this.d.set_table_fill(cmd.id, cmd.row, cmd.col, cmd.fill ?? undefined, cmd.to?.row, cmd.to?.col));
@@ -961,10 +961,10 @@ class WasmCoreDocument implements CoreDocument {
         // C6b (B2) : une image reçoit le nouvel asset à plat ; null → undefined : Option::None (« Aucune ») ; le fond n'a pas d'id.
         if (t.kind === "image") {
           const a = t.asset;
-          return toChange(this.d.fill_image(cmd.page, t.id, a.id, a.name, a.mime, a.size, cmd.color ?? undefined));
+          return toChange(this.d.fill_image(cmd.page, t.id, a.id, a.name, a.mime, asNumber(a.size), cmd.color ?? undefined));
         }
         // C8 (Q10) : zone fermée calculée par le cœur à l'écriture ; null → undefined : « Aucune ».
-        if (t.kind === "zone") return toChange(this.d.fill_zone(cmd.page, t.x, t.y, t.tol, cmd.color ?? undefined));
+        if (t.kind === "zone") return toChange(this.d.fill_zone(cmd.page, asNumber(t.x), asNumber(t.y), asNumber(t.tol), cmd.color ?? undefined));
         // OG73 (D4) : anneaux à plat `[n, x0, y0, …]` (miroir de `fillRings`) ; id null → undefined : neuf au rang 0.
         if (t.kind === "cells") return toChange(this.d.fill_cells(cmd.page, t.id ?? undefined, new Float64Array(t.rings.flatMap((r) => [r.length / 2, ...r])), cmd.color ?? undefined));
         return toChange(this.d.fill(cmd.page, t.kind, t.kind === "background" ? undefined : t.id, cmd.color ?? undefined));

@@ -1,11 +1,13 @@
 import * as pdfLib from "pdf-lib";
 import { crc32, deflateSync } from "node:zlib";
+import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { DEGRADES, DIAPOS, pdfDegrades, pdfDiapos, pdfPages, pdfPolices, pdfScan } from "../../../../scripts/essais/fabriques/pdf.mjs";
 import { colorAt } from "../core/gradient";
 import { extractPdfPage, gradientOfIr, paintCodes, simplifyRing, type PdfjsObjectsPage, type PdfjsOps, type PdfPageObjects, type PdfPath } from "./pdf-objects";
 
-const FONTS = new URL("../../node_modules/pdfjs-dist/standard_fonts/", import.meta.url).href;
+// Chemin réel : sous Node, pdf.js lit les polices avec `fs` et ne sait pas lire une URL `file://`.
+const FONTS = fileURLToPath(new URL("../../node_modules/pdfjs-dist/standard_fonts/", import.meta.url));
 function png(w: number, h: number, rgb: readonly [number, number, number]): Uint8Array {
   const chunk = (type: string, data: Buffer): Buffer => {
     const len = Buffer.alloc(4);
@@ -500,6 +502,73 @@ describe("OS5 : résultats faux de l'import modifiable (revue OR90, P2-2 à P2-6
       page.pushOperators(...[first, second].flatMap((t, k) => [pdfLib.PDFOperator.of("BDC" as pdfLib.PDFOperatorNames, [pdfLib.PDFName.of("OC"), pdfLib.PDFName.of(`MC${k}`)]), ...text(font, 72, 700, t), pdfLib.endMarkedContent()]));
       expect(visible(await extract(await d.save(), 1)), `${first} | ${second}`).toEqual([[first, second][shown]]);
     }
+  });
+
+  it.each([0, 0.01, 3])("P2-6 : calque masqué d'un seul tenant dessiné d'abord, décalé de %s pt, visible en TJ coupé : rien n'est perdu", async (shift) => {
+    const d = await pdfLib.PDFDocument.create();
+    const page = d.addPage([612, 792]);
+    const groups = ["A", "B"].map((n) => d.context.register(d.context.obj({ Type: "OCG", Name: pdfLib.PDFString.of(n) })));
+    d.catalog.set(pdfLib.PDFName.of("OCProperties"), d.context.obj({ OCGs: groups, D: { OFF: [groups[0]!] } }));
+    const font = page.node.newFontDictionary("F1", d.context.register(d.context.obj({ Type: "Font", Subtype: "Type1", BaseFont: "Helvetica", Encoding: "WinAnsiEncoding" })));
+    page.node.Resources()!.set(pdfLib.PDFName.of("Properties"), d.context.obj({ MC0: groups[0]!, MC1: groups[1]! }));
+    const cut = d.context.obj([pdfLib.PDFString.of("Exercice"), -900, pdfLib.PDFString.of("1")]) as pdfLib.PDFArray;
+    const inLayer = (mc: string, x: number, show: pdfLib.PDFOperator): pdfLib.PDFOperator[] => [
+      pdfLib.PDFOperator.of("BDC" as pdfLib.PDFOperatorNames, [pdfLib.PDFName.of("OC"), pdfLib.PDFName.of(mc)]),
+      pdfLib.beginText(), pdfLib.setFontAndSize(font, 12), pdfLib.setTextMatrix(1, 0, 0, 1, x, 700), show, pdfLib.endText(), pdfLib.endMarkedContent(),
+    ];
+    page.pushOperators(...inLayer("MC0", 72 + shift, tj("Exercice 1")), ...inLayer("MC1", 72, pdfLib.PDFOperator.of("TJ" as pdfLib.PDFOperatorNames, [cut])));
+    expect(visible(await extract(await d.save(), 1))).toEqual(["Exercice", "1"]);
+  });
+
+  // « 42 » commence à 57,6 pt en Courier (pdf.js coupe à l'espace), à 51,36 pt en Helvetica (un seul morceau).
+  it.each([["Courier", 129.6], ["Helvetica", 123.36]])("P2-6 : %s, texte masqué dessiné après, sur un mot du texte visible : toujours masqué", async (BaseFont, x) => {
+    const d = await pdfLib.PDFDocument.create();
+    const page = d.addPage([612, 792]);
+    const off = d.context.register(d.context.obj({ Type: "OCG", Name: pdfLib.PDFString.of("A") }));
+    d.catalog.set(pdfLib.PDFName.of("OCProperties"), d.context.obj({ OCGs: [off], D: { OFF: [off] } }));
+    const font = page.node.newFontDictionary("F1", d.context.register(d.context.obj({ Type: "Font", Subtype: "Type1", BaseFont, Encoding: "WinAnsiEncoding" })));
+    page.node.Resources()!.set(pdfLib.PDFName.of("Properties"), d.context.obj({ MC0: off }));
+    page.pushOperators(
+      ...text(font, 72, 700, "Reponse 42"),
+      pdfLib.PDFOperator.of("BDC" as pdfLib.PDFOperatorNames, [pdfLib.PDFName.of("OC"), pdfLib.PDFName.of("MC0")]), ...text(font, x, 700, "42"), pdfLib.endMarkedContent(),
+    );
+    expect(visible(await extract(await d.save(), 1))).toEqual(["Reponse 42"]);
+  });
+
+  it.each([["masqué d'abord", 0, ["42"]], ["visible d'abord", 1, ["Reponse 42 cm"]]] as const)("P2-6 : ligne de deux Tj réunie par pdf.js, « 42 » sur l'autre calque (%s) : chacun garde le sien", async (_n, order, shown) => {
+    const d = await pdfLib.PDFDocument.create();
+    const page = d.addPage([612, 792]);
+    const off = d.context.register(d.context.obj({ Type: "OCG", Name: pdfLib.PDFString.of("A") }));
+    d.catalog.set(pdfLib.PDFName.of("OCProperties"), d.context.obj({ OCGs: [off], D: { OFF: [off] } }));
+    const font = page.node.newFontDictionary("F1", d.context.register(d.context.obj({ Type: "Font", Subtype: "Type1", BaseFont: "Helvetica", Encoding: "WinAnsiEncoding" })));
+    page.node.Resources()!.set(pdfLib.PDFName.of("Properties"), d.context.obj({ MC0: off }));
+    const line = [pdfLib.beginText(), pdfLib.setFontAndSize(font, 12), pdfLib.setTextMatrix(1, 0, 0, 1, 72, 700), tj("Reponse 42 "), tj("cm"), pdfLib.endText()];
+    const alone = text(font, 123.36, 700, "42");
+    const hidden = (ops: pdfLib.PDFOperator[]): pdfLib.PDFOperator[] => [pdfLib.PDFOperator.of("BDC" as pdfLib.PDFOperatorNames, [pdfLib.PDFName.of("OC"), pdfLib.PDFName.of("MC0")]), ...ops, pdfLib.endMarkedContent()];
+    page.pushOperators(...(order === 0 ? [...hidden(line), ...alone] : [...line, ...hidden(alone)]));
+    expect(visible(await extract(await d.save(), 1))).toEqual(shown);
+  });
+
+  it("P2-5 : coche ZapfDingbats du texte de la page lue « ✔ »", async () => {
+    const d = await pdfLib.PDFDocument.create();
+    const page = d.addPage([612, 792]);
+    const font = page.node.newFontDictionary("F1", d.context.register(d.context.obj({ Type: "Font", Subtype: "Type1", BaseFont: "ZapfDingbats" })));
+    page.pushOperators(...text(font, 72, 700, "4%H"));
+    expect(visible(await extract(await d.save(), 1))).toEqual(["✔☎★"]);
+  });
+
+  it("P2-5 : annotation : pas d'espace pour un écart de plus de 1,2 em, ni en double", async () => {
+    const d = await pdfLib.PDFDocument.create();
+    const page = d.addPage([612, 792]);
+    const annot = (Rect: number[], content: string): void => {
+      const N = d.context.register(d.context.stream(content, { Type: "XObject", Subtype: "Form", BBox: [0, 0, 400, 20], Resources: { Font: { F: { Type: "Font", Subtype: "Type1", BaseFont: "Helvetica" } } } }));
+      page.node.addAnnot(d.context.register(d.context.obj({ Type: "Annot", Subtype: "Stamp", Rect, F: 4, AP: { N } })));
+    };
+    annot([100, 700, 500, 720], "BT /F 12 Tf 4 4 Td (Nom) Tj 200 0 Td (Paul) Tj ET");
+    annot([100, 600, 500, 620], "BT /F 12 Tf 4 4 Td [(Bon) -400 ( jour)] TJ ET");
+    annot([100, 500, 500, 520], "BT /F 12 Tf 4 4 Td (Le ) Tj 24 0 Td (soir) Tj ET");
+    annot([100, 400, 500, 420], "BT /F 12 Tf 4 4 Td (Bon ) Tj [-400 (jour)] TJ ET");
+    expect(visible(await extract(await d.save(), 1))).toEqual(["Nom", "Paul", "Bon jour", "Le ", "soir", "Bon jour"]);
   });
 
   it("P2-5 : case cochée en ZapfDingbats lue « ✔ » ; mots écartés sans espace écrite : séparés", async () => {

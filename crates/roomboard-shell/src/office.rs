@@ -2,6 +2,7 @@
 //! (O6, O7), arguments en liste (O8), dossier de travail privé (O9), profil jetable (O10), erreurs (O14). Le lancement,
 //! le délai et l'arbre de processus (O11, O12) suivent dans ce module ; la branche COM vit dans `office/com.rs`
 //! (`cfg(windows)`). Aucun interpréteur de commandes, jamais une chaîne de commande assemblée.
+use std::collections::HashSet;
 use std::ffi::OsString;
 use std::fmt;
 use std::fs;
@@ -27,6 +28,9 @@ pub const ZIP_EXTENSIONS: &[&str] = &["docx", "odt", "xlsx", "xlsm", "ods", "ppt
 pub const ZIP_MAGIC: [u8; 4] = [0x50, 0x4b, 0x03, 0x04];
 pub const RTF_MAGIC: &[u8] = b"{\\rtf";
 pub const CFB_MAGIC: [u8; 8] = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
+/// OS14 : formats dont Word suit les liens malgré ses réglages (essai du 24/12) et dont la copie ne se coupe pas : par
+/// LibreOffice, ou par Word avec l'accord de l'utilisateur seulement.
+pub const WORD_UNCUT_EXTENSIONS: &[&str] = &["doc", "rtf"];
 /// Délai d'une conversion (O11, U35).
 pub const CONVERT_TIMEOUT: Duration = Duration::from_secs(120);
 /// Plafond d'un fichier converti (O14) : 100 Mio, comme `OFFICE_MAX_BYTES` de la page.
@@ -54,6 +58,7 @@ pub enum ConvertError {
     NotGranted,
     TooLarge,
     NoProgram,
+    WordConsent,
     Timeout,
     Failed(String),
     NoOutput,
@@ -68,6 +73,7 @@ impl ConvertError {
             ConvertError::NotGranted => "not-granted",
             ConvertError::TooLarge => "too-large",
             ConvertError::NoProgram => "no-program",
+            ConvertError::WordConsent => "word-consent",
             ConvertError::Timeout => "timeout",
             ConvertError::Failed(_) => "failed",
             ConvertError::NoOutput => "no-output",
@@ -110,7 +116,7 @@ pub fn has_office_magic(ext: &str, head: &[u8]) -> bool {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Converter {
     LibreOffice(PathBuf),
-    #[cfg(windows)]
+    /// Trouvé sous Windows seulement ; ailleurs la conversion rend `NoProgram`.
     MsOffice,
 }
 
@@ -528,6 +534,17 @@ impl ProcessTree {
     }
 }
 
+/// OS14 : processus Office que la conversion a créés, seuls à tuer. `now` : (pid, fils de `svchost`, donc activé par
+/// COM) ; `narrow` : `before` a été pris juste avant `CoCreateInstance` et `now` juste après.
+pub fn launched(before: &HashSet<u32>, now: &[(u32, bool)], narrow: bool) -> Vec<u32> {
+    let new: Vec<&(u32, bool)> = now.iter().filter(|p| !before.contains(&p.0)).collect();
+    let alone = narrow && new.len() == 1;
+    new.into_iter()
+        .filter(|p| alone || p.1)
+        .map(|p| p.0)
+        .collect()
+}
+
 /// Attend la fin par `try_wait` toutes les 50 ms ; au délai, après la fin, ou si l'attente échoue, tue l'arbre entier,
 /// puis `wait()` (aucun zombie) ; au délai, `Timeout`.
 fn wait_tree(mut child: Child, timeout: Duration) -> Result<ExitStatus, ConvertError> {
@@ -600,6 +617,19 @@ fn run_libreoffice(
     Ok(())
 }
 
+#[cfg(windows)]
+fn ms_office(input: &Path, ext: &str, dir: &Path, timeout: Duration) -> Result<(), ConvertError> {
+    if ZIP_EXTENSIONS.contains(&ext) {
+        liens::cut_external_links(input)?;
+    }
+    com::convert(input, &dir.join(OUTPUT_NAME), timeout)
+}
+
+#[cfg(not(windows))]
+fn ms_office(_: &Path, _: &str, _: &Path, _: Duration) -> Result<(), ConvertError> {
+    Err(ConvertError::NoProgram)
+}
+
 /// `source.pdf` exigé fichier ordinaire (jamais un lien), directement sous le dossier canonique (O9).
 fn checked_output(dir: &Path) -> Result<PathBuf, ConvertError> {
     let pdf = dir.join(OUTPUT_NAME);
@@ -617,10 +647,25 @@ fn checked_output(dir: &Path) -> Result<PathBuf, ConvertError> {
     Ok(canon)
 }
 
+/// OS14 : comme `convert_granted`, avec l'accord de l'utilisateur pour confier un `.doc` ou un `.rtf` à Word.
+#[allow(clippy::too_many_arguments)]
+pub fn convert_with(
+    g: &GrantedPaths,
+    path: &Path,
+    c: Option<&Converter>,
+    work_root: &Path,
+    fonts: Option<&Path>,
+    timeout: Duration,
+    word_ok: bool,
+) -> Result<Converted, ConvertError> {
+    convert(g, path, c, work_root, fonts, timeout, word_ok)
+}
+
 /// Convertit en PDF un fichier accordé (O8 à O12, O35). Refus dans l'ordre : non accordé, extension, taille, en-tête,
 /// aucun convertisseur ; puis copie sous `source.<ext>` dans un dossier neuf, lancement, contrôle et accord de la
 /// sortie. Tout échec supprime le dossier. OH1 (D22) : `fonts` : polices livrées copiées dans le profil LibreOffice ;
-/// ignoré par PowerPoint (COM).
+/// ignoré par PowerPoint (COM). OS14 : Word seul, un `.doc`, un `.rtf` ou un document qui en inclut un (`aFChunk`) est
+/// refusé (`WordConsent`).
 pub fn convert_granted(
     g: &GrantedPaths,
     path: &Path,
@@ -628,6 +673,18 @@ pub fn convert_granted(
     work_root: &Path,
     fonts: Option<&Path>,
     timeout: Duration,
+) -> Result<Converted, ConvertError> {
+    convert(g, path, c, work_root, fonts, timeout, false)
+}
+
+fn convert(
+    g: &GrantedPaths,
+    path: &Path,
+    c: Option<&Converter>,
+    work_root: &Path,
+    fonts: Option<&Path>,
+    timeout: Duration,
+    word_ok: bool,
 ) -> Result<Converted, ConvertError> {
     let src = g.granted_path(path).ok_or(ConvertError::NotGranted)?;
     let ext = office_extension(&src).ok_or(ConvertError::NotOffice)?;
@@ -642,6 +699,14 @@ pub fn convert_granted(
         return Err(ConvertError::NotOffice);
     }
     let converter = c.ok_or(ConvertError::NoProgram)?;
+    if !word_ok && *converter == Converter::MsOffice {
+        file.rewind().map_err(io)?;
+        if WORD_UNCUT_EXTENSIONS.contains(&ext.as_str())
+            || (ZIP_EXTENSIONS.contains(&ext.as_str()) && liens::has_alt_chunk(&mut file)?)
+        {
+            return Err(ConvertError::WordConsent);
+        }
+    }
     let _one = CONVERT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let (id, dir) = new_conversion_dir(work_root)?;
     let guard = RemoveOnDrop(Some(dir.clone()));
@@ -652,13 +717,7 @@ pub fn convert_granted(
     drop(copy);
     match converter {
         Converter::LibreOffice(program) => run_libreoffice(program, &input, &dir, fonts, timeout)?,
-        #[cfg(windows)]
-        Converter::MsOffice => {
-            if ZIP_EXTENSIONS.contains(&ext.as_str()) {
-                liens::cut_external_links(&input)?;
-            }
-            com::convert(&input, &dir.join(OUTPUT_NAME), timeout)?
-        }
+        Converter::MsOffice => ms_office(&input, &ext, &dir, timeout)?,
     }
     let pdf = checked_output(&dir)?;
     let size = fs::metadata(&pdf).map_err(io)?.len();
@@ -783,6 +842,90 @@ mod tests {
         );
     }
 
+    /// OS14 : Word seul, un `.doc` ou un `.rtf` (leurs liens ne sont pas coupés) n'est ouvert qu'avec l'accord ; un
+    /// contenu déguisé est refusé avant, sur ses premiers octets.
+    #[cfg(unix)]
+    #[test]
+    fn word_alone_never_opens_doc_or_rtf_without_consent() {
+        let d = dir("word-accord");
+        let work = d.join("travail");
+        let word = Converter::MsOffice;
+        let cfb = CFB_MAGIC.to_vec();
+        for (name, bytes) in [
+            ("vieux.DOC", cfb.clone()),
+            ("note.rtf", b"{\\rtf1 x}".to_vec()),
+        ] {
+            let (g, src) = granted(&d, name, &bytes);
+            let ask = convert_granted(&g, &src, Some(&word), &work, None, CONVERT_TIMEOUT);
+            assert_eq!(ask.err(), Some(ConvertError::WordConsent), "{name}");
+            assert!(!work.exists(), "{name} : rien n'est préparé");
+            // Accord donné : Word est lancé (absent de cette machine : `no-program`).
+            let ok = convert_with(&g, &src, Some(&word), &work, None, CONVERT_TIMEOUT, true);
+            assert_eq!(ok.err(), Some(ConvertError::NoProgram), "{name}");
+            let _ = fs::remove_dir_all(&work);
+        }
+        for (name, bytes) in [
+            ("faux.docx", b"{\\rtf1 x}".to_vec()),
+            ("faux.odt", cfb),
+            ("faux.doc", b"{\\rtf1 x}".to_vec()),
+        ] {
+            let (g, src) = granted(&d, name, &bytes);
+            let r = convert_with(&g, &src, Some(&word), &work, None, CONVERT_TIMEOUT, true);
+            assert_eq!(r.err(), Some(ConvertError::NotOffice), "{name}");
+        }
+    }
+
+    /// OS14 : un `.docx` qui inclut un RTF, un `.doc` ou une page HTML (`w:altChunk`, relation `aFChunk`) le fait lire par
+    /// Word, liens non coupés : même accord que pour un `.doc`.
+    #[cfg(unix)]
+    #[test]
+    fn word_alone_never_opens_an_alt_chunk_without_consent() {
+        use std::io::Write;
+        const R: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+        let d = dir("alt-chunk");
+        let work = d.join("travail");
+        let word = Converter::MsOffice;
+        let docx = |kind: &str| {
+            let mut z = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+            z.start_file(
+                "word/_rels/document.xml.rels",
+                zip::write::SimpleFileOptions::default(),
+            )
+            .unwrap();
+            write!(z, "<Relationships><Relationship Id=\"c\" Type=\"{R}{kind}\" Target=\"a.rtf\"/></Relationships>").unwrap();
+            z.finish().unwrap().into_inner()
+        };
+        for (name, kind) in [("a.docx", "/aFChunk"), ("b.docx", "&#47;aFChunk")] {
+            let (g, src) = granted(&d, name, &docx(kind));
+            let ask = convert_granted(&g, &src, Some(&word), &work, None, CONVERT_TIMEOUT);
+            assert_eq!(ask.err(), Some(ConvertError::WordConsent), "{name}");
+            assert!(!work.exists(), "{name} : rien n'est préparé");
+            let ok = convert_with(&g, &src, Some(&word), &work, None, CONVERT_TIMEOUT, true);
+            assert_eq!(ok.err(), Some(ConvertError::NoProgram), "{name}");
+            let _ = fs::remove_dir_all(&work);
+        }
+        let (g, src) = granted(&d, "image.docx", &docx("/image"));
+        let r = convert_granted(&g, &src, Some(&word), &work, None, CONVERT_TIMEOUT);
+        assert_eq!(r.err(), Some(ConvertError::NoProgram));
+    }
+
+    /// OS14 : n'est tué qu'un processus créé par l'activation COM (fils de `svchost`), jamais celui que l'utilisateur
+    /// ouvre pendant la conversion ; dans la fenêtre étroite de `CoCreateInstance`, un seul nouveau suffit.
+    #[test]
+    fn only_the_process_the_conversion_created_is_killed() {
+        let before = HashSet::from([10]);
+        // (pid, fils de svchost) : 10 était là, 11 est le nôtre, 12 est ouvert par l'utilisateur pendant la conversion.
+        let now = [(10, true), (11, true), (12, false)];
+        assert_eq!(launched(&before, &now, false), [11]);
+        assert_eq!(launched(&before, &now, true), [11]);
+        assert_eq!(
+            launched(&before, &[(10, true), (12, false)], false),
+            [0u32; 0]
+        );
+        assert_eq!(launched(&before, &[(10, true), (13, false)], true), [13]);
+        assert_eq!(launched(&before, &[(10, true)], true), [0u32; 0]);
+    }
+
     /// O14 : codes rendus à la page, stables.
     #[test]
     fn error_codes_are_stable() {
@@ -791,6 +934,7 @@ mod tests {
             (ConvertError::NotGranted, "not-granted"),
             (ConvertError::TooLarge, "too-large"),
             (ConvertError::NoProgram, "no-program"),
+            (ConvertError::WordConsent, "word-consent"),
             (ConvertError::Timeout, "timeout"),
             (ConvertError::Failed("x".into()), "failed"),
             (ConvertError::NoOutput, "no-output"),

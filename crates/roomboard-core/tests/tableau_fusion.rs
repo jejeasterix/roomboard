@@ -3,7 +3,7 @@
 //! `ROOMBOARD_REGENERER_FIXTURES=1 cargo test -p roomboard-core --test tableau_fusion -- --test-threads=1`.
 use std::path::PathBuf;
 
-use roomboard_core::commands::Command;
+use roomboard_core::commands::{Command, CommandError};
 use roomboard_core::document::Document;
 use roomboard_core::format::{load, save, SaveMeta};
 
@@ -100,4 +100,40 @@ fn fusion_fixture_reads_one_merge_and_three_shades() {
     assert_eq!((t.merges[0].rows, t.merges[0].cols), (1, 2));
     assert_eq!(t.cells.iter().filter(|c| c.shade.is_some()).count(), 3);
     assert_eq!(t.cells[0].text, "Lundi");
+}
+
+/// R2-4 (OR90) : une case couverte par une fusion ramène à son ancre (logement, trait) et refuse un texte.
+#[test]
+fn covered_cell_resolves_to_its_anchor() {
+    let mut d = build();
+    let p = d.page_ids()[0].clone();
+    let table = d.element_ids(&p)[0].clone();
+    let t = d.element(&table).and_then(|v| v.table).expect("vue");
+    let row = t.rows[0].id.clone();
+    let (anchor, covered) = (t.cols[0].id.clone(), t.cols[1].id.clone());
+    let stroke = d
+        .apply(Command::CommitStroke {
+            page: p,
+            points: vec![0.0, 0.0, 0.5, 10.0, 10.0, 0.5],
+            style: roomboard_core::element::StrokeStyle {
+                color: "#000000".into(),
+                width: 4.0,
+            },
+            look: Default::default(),
+            cell: Some([table.clone(), row.clone(), covered.clone()]),
+        })
+        .expect("trait")
+        .ids[0]
+        .clone();
+    let link = d.element(&stroke).and_then(|v| v.cell).expect("lien");
+    assert_eq!(link[2], anchor, "trait lié à la case couverte");
+    let write = d.apply(Command::SetTableCell {
+        id: table,
+        row,
+        col: covered,
+        content: "caché".into(),
+        row_height: None,
+        spans: None,
+    });
+    assert_eq!(write.err(), Some(CommandError::BadTable));
 }

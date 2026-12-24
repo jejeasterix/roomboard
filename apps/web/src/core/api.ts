@@ -123,7 +123,8 @@ export type Command =
    *  d'accroche, en une étape ; portée et groupes comme `Arrange` (texte, tableau, média, objet 3D : place seule) ;
    *  flèches liées suivies dans la même étape ; angle nul modulo 360 : aucune étape ; non fini : « matrice invalide ». */
   | { readonly type: "Rotate"; readonly ids: readonly string[]; readonly angle: number }
-  /** OG11 : `look` écrit dans la même étape, assaini comme le cœur (`Look::sanitized`) ; nombres hors bornes : « style invalide ». */
+  /** OG11 : `look` écrit dans la même étape, assaini comme le cœur (`Look::sanitized`) ; nombres hors bornes : « style invalide ».
+   *  `look.dragCopy` n'est pas écrit à la création (ici, `AddShape`, `SetText`) : seul `SetStyle` le pose (OG23, T10). */
   | { readonly type: "CommitStroke"; readonly page: string; readonly points: Float32Array; readonly style: StrokeStyle; readonly look?: Look; readonly cell?: CellLink }
   | { readonly type: "Erase"; readonly page: string; readonly path: Float32Array; readonly radius: number; readonly mode: EraseMode }
   | { readonly type: "Delete"; readonly ids: readonly string[] }

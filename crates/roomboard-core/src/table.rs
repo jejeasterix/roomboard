@@ -19,7 +19,8 @@ use yrs::{
 use crate::commands::{valid_matrix, Change, CommandError};
 use crate::document::Document;
 use crate::element::{
-    finite_positive, fits_f32, out_f64, out_string, out_transform, transform_to_any, Transform,
+    cell_link_to_any, finite_positive, fits_f32, out_f64, out_string, out_transform,
+    transform_to_any, Transform,
 };
 use crate::rich_text::{self, valid_color, SpanInput, TextSpanView};
 pub const TABLE_KIND: &str = "table";
@@ -989,6 +990,13 @@ impl Document {
             );
             (cell, merges_of(&raw, &txn), same)
         };
+        // F2 : une case couverte ne reçoit pas de texte (stocké invisible, réapparu à la défusion par ligne retirée).
+        let covered = merges.iter().any(|m| {
+            (m.r0..=m.r1).contains(&r) && (m.c0..=m.c1).contains(&c) && (m.r0, m.c0) != (r, c)
+        });
+        if covered && !content.is_empty() {
+            return Err(CommandError::BadTable);
+        }
         // F7 : sur une ancre de plusieurs lignes, la hauteur exigée vaut pour la zone ; sa dernière ligne grandit.
         let (z0, z1) = merges
             .iter()
@@ -1313,6 +1321,7 @@ impl Document {
     }
 
     /// `MergeTableCells` (F3) : zones dedans dissoutes, couvertes retirées de `cells` (texte, `fill`, `shade`),
+    /// leurs objets ramenés à l'ancre,
     /// `span` posé sur l'ancre ; zone identique sans couverte à vider : aucune étape (PC10).
     pub(crate) fn cmd_merge_table_cells(
         &mut self,
@@ -1325,7 +1334,7 @@ impl Document {
         if (rect.r1 - rect.r0 + 1) * (rect.c1 - rect.c0 + 1) < 2 {
             return Err(CommandError::BadTable);
         }
-        let (merges, covered) = {
+        let (merges, covered, moved, shaded) = {
             let txn = self.read();
             let merges = merges_of(&raw, &txn);
             let mut covered = Vec::new();
@@ -1339,13 +1348,22 @@ impl Document {
                     }
                 }
             }
-            (merges, covered)
+            // Objets des cases couvertes : ils passent à l'ancre, ou sont déliés si elle est ombrée (lien refusé ensuite).
+            let moved = self.covered_links(&txn, &page, id, &raw, &rect);
+            let shaded = read_cell(
+                &txn,
+                raw.cells.as_ref(),
+                &raw.rows[rect.r0].id,
+                &raw.cols[rect.c0].id,
+            )
+            .is_some_and(|x| x.shade.is_some());
+            (merges, covered, moved, shaded)
         };
         if merges.iter().any(|m| m.overlaps(&rect) && !m.inside(&rect)) {
             return Err(CommandError::BadTable);
         }
         let inner: Vec<Merge> = merges.into_iter().filter(|m| m.inside(&rect)).collect();
-        if inner.as_slice() == [rect] && covered.is_empty() {
+        if inner.as_slice() == [rect] && covered.is_empty() && moved.is_empty() {
             return Ok(self.unchanged());
         }
         let anchor = raw.key(rect.r0, rect.c0);
@@ -1364,8 +1382,21 @@ impl Document {
                     insert_cell(&mut txn, &cells, anchor, "", vec![("span", In::Any(span))]);
                 }
             }
+            let link = [
+                id.to_string(),
+                raw.rows[rect.r0].id.clone(),
+                raw.cols[rect.c0].id.clone(),
+            ];
+            for (m, _) in &moved {
+                if shaded {
+                    m.remove(&mut txn, "cell");
+                } else {
+                    m.insert(&mut txn, "cell", cell_link_to_any(&link));
+                }
+            }
         }
-        Ok(self.table_done(page, id))
+        let moved = moved.into_iter().map(|(_, id)| id).collect();
+        Ok(self.table_done_with(page, id, moved))
     }
 
     /// `SplitTableCell` (F4) : « diviser = défusionner » ; le contenu reste dans la cellule en haut à gauche.

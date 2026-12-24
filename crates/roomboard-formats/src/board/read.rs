@@ -19,6 +19,8 @@ use crate::pdf::ASCENT;
 const BLACK: Rgb = [0, 0, 0];
 const DEFAULT_SIZE: f32 = 16.0;
 const MAX_DEPTH: usize = 256;
+/// R5-7 : attributs lus par balise.
+const MAX_ATTRS: usize = 256;
 const BAD_FRAME: &str = "cadre de page invalide";
 /// D12 : rapport hauteur/largeur à partir duquel une page est portrait (Letter 1,29, A4 1,41, 9:16 1,78).
 const PORTRAIT_RATIO: f32 = 1.25;
@@ -267,6 +269,10 @@ fn node_of(e: &BytesStart<'_>) -> Node {
     let mut attrs = e.attributes();
     attrs.with_checks(false);
     for a in attrs {
+        if n.attrs.len() >= MAX_ATTRS {
+            n.bad = true;
+            break;
+        }
         let Ok(a) = a else {
             n.bad = true;
             continue;
@@ -644,6 +650,10 @@ fn group_top(out: &mut Vec<(Option<String>, Item)>, ids: &[String]) {
 /// Tout nombre de l'objet est fini (produits et sommes de nombres finis compris).
 fn finite(it: &Item) -> bool {
     let ok = |v: &[f32]| v.iter().all(|x| x.is_finite());
+    let shaded = |g: &Option<Gradient>| {
+        g.as_ref()
+            .is_none_or(|g| ok(&g.m) && ok(&g.geo) && g.stops.iter().all(|s| s.0.is_finite()))
+    };
     match it {
         Item::Shape {
             m,
@@ -652,14 +662,19 @@ fn finite(it: &Item) -> bool {
             x1,
             y1,
             width,
+            gradient,
             ..
-        } => ok(m) && ok(&[*x0, *y0, *x1, *y1, *width]),
+        } => ok(m) && ok(&[*x0, *y0, *x1, *y1, *width]) && shaded(gradient),
         Item::Stroke {
             m, width, points, ..
         } => ok(m) && width.is_finite() && points.iter().all(|p| ok(p)),
         Item::Polygon {
-            m, width, points, ..
-        } => ok(m) && width.is_finite() && points.iter().all(|p| ok(p)),
+            m,
+            width,
+            points,
+            gradient,
+            ..
+        } => ok(m) && width.is_finite() && points.iter().all(|p| ok(p)) && shaded(gradient),
         Item::Text {
             m,
             x,
@@ -696,7 +711,14 @@ fn length_attr(n: &Node, k: &str, default: f32) -> Result<f32, Bad> {
 fn first(n: &Node, k: &str) -> Result<f32, Bad> {
     match n.attr(k) {
         None => Ok(0.0),
-        Some(v) => numbers(v).and_then(|l| l.first().copied()).ok_or(Bad),
+        // R5-8 : liste de longueurs (nombre nu, `px`, `pt`), comme les autres positions.
+        Some(v) => v
+            .split(|c: char| c.is_whitespace() || c == ',')
+            .filter(|t| !t.is_empty())
+            .map(length)
+            .collect::<Option<Vec<f32>>>()
+            .and_then(|l| l.first().copied())
+            .ok_or(Bad),
     }
 }
 
@@ -993,6 +1015,14 @@ fn stroke_alpha(s: &Style) -> f32 {
     paint_alpha(s.stroke.as_deref(), s.stroke_opacity.as_deref())
 }
 
+/// Le texte ou l'un de ses `tspan` est peint en transparence.
+fn faded_text(n: &Node, s: &Style) -> bool {
+    page_alpha(s) < 1.0
+        || n.children
+            .iter()
+            .any(|c| matches!(c, Child::Node(k) if faded_text(k, &s.inherit(k))))
+}
+
 /// Remplissage demandé que `color_of` ne comprend pas (`url(…)`, `hsl(…)`, nom inconnu).
 fn unread_fill(s: &Style) -> bool {
     let asked = |v: &str| v != "none" && v != "transparent" && color_of(v).is_none();
@@ -1018,9 +1048,17 @@ fn outline(s: &Style, fill: Option<Rgb>) -> (Rgb, f32) {
 
 /// OS5 (R5-1) : ni remplissage ni contour, dits tous les deux : la forme ne se voit pas, elle n'est pas un contour noir.
 fn invisible(s: &Style) -> bool {
-    let off = |v: &Option<String>| matches!(v.as_deref(), Some("none" | "transparent"));
+    (off(&s.fill) || fill_alpha(s) == 0.0) && unseen_stroke(s)
+}
+
+fn off(v: &Option<String>) -> bool {
+    matches!(v.as_deref(), Some("none" | "transparent"))
+}
+
+/// Contour écrit invisible : `none`, d'épaisseur 0 ou d'opacité 0 (absent : non, voir D9).
+fn unseen_stroke(s: &Style) -> bool {
     let flat = s.stroke_width.as_deref().and_then(length) == Some(0.0);
-    (off(&s.fill) || fill_alpha(s) == 0.0) && (off(&s.stroke) || flat || stroke_alpha(s) == 0.0)
+    off(&s.stroke) || flat || stroke_alpha(s) == 0.0
 }
 
 /// OS5 (R5-3) : opacité d'un objet lu, en pourcentage. RoomBoard n'en a qu'une par objet : celle du remplissage s'il y en
@@ -1729,7 +1767,13 @@ impl<'a> State<'a> {
         let page_h = self.frame.h * PAGE_WIDTH / self.frame.w;
         let low = |v: f32| if v <= 2.0 { None } else { Some(v) };
         let high = |v: f32, lim: f32| if v >= lim - 2.0 { None } else { Some(v) };
-        self.curtain = Some([low(y0), high(y1, page_h), low(x0), high(x1, PAGE_WIDTH)]);
+        let edges = [low(y0), high(y1, page_h), low(x0), high(x1, PAGE_WIDTH)];
+        // R5-5 : la matrice de scène peut faire déborder un bord fini.
+        if edges.iter().flatten().any(|v| !v.is_finite()) {
+            self.notes.add(c.no, Sort::Curtain);
+            return;
+        }
+        self.curtain = Some(edges);
     }
 
     fn page(&mut self, node: &'a Node, base: &Style, no: u32) -> Result<Page, BoardError> {
@@ -1824,6 +1868,10 @@ impl<'a> State<'a> {
         let had_bg = bg.is_some();
         let got: Got = match n.name.as_str() {
             _ if filled && invisible(&ctx.style) => Ok(None),
+            // OS14 : un trait n'a pas de surface : contour écrit invisible, rien à voir. Un `polyline` ne disparaît que si
+            // son fond est lui aussi écrit invisible ; sinon il reste un trait (D9).
+            "line" if unseen_stroke(&ctx.style) => Ok(None),
+            "polyline" if invisible(&ctx.style) => Ok(None),
             "g" => return self.group(n, &ctx, id, out, bg),
             "a" => {
                 let href = n.attr("href").unwrap_or("");
@@ -1886,7 +1934,7 @@ impl<'a> State<'a> {
                     }
                     faded(item, o)
                 } else {
-                    if ctx.style.opacity.is_some_and(|o| o < 1.0) {
+                    if faded_text(n, &ctx.style) {
                         self.notes.add(c.no, Sort::Opacity); // texte : gardé opaque, lisible
                     }
                     item
@@ -2212,6 +2260,10 @@ impl<'a> State<'a> {
                 points.push(p);
             }
         }
+        // R5-5 : la borne compte le point de fermeture.
+        if points.len() > MAX_POINTS as usize {
+            return Err(Bad);
+        }
         Ok(Some(Item::Stroke {
             m: c.m,
             color,
@@ -2446,6 +2498,10 @@ impl<'a> State<'a> {
         if qt.spans.iter().all(|s| s.text.trim().is_empty()) {
             return Ok(None);
         }
+        // R5-5 : même borne que `svg:text` ; au-delà, `parse` refuserait tout le fichier.
+        if qt.spans.len() > MAX_SPANS as usize {
+            return Err(Bad);
+        }
         let size = qt.size.unwrap_or(DEFAULT_SIZE);
         let (ew, eh) = estimate(&qt.spans, size);
         let (x, y) = (first(n, "x")?, first(n, "y")?);
@@ -2468,7 +2524,7 @@ impl<'a> State<'a> {
             size,
             color: qt.color.unwrap_or(BLACK),
             spans: qt.spans,
-            align: Align::Start,
+            align: qt.align,
             spacing: Spacing::default(),
         }))
     }
@@ -4222,6 +4278,48 @@ mod tests {
         }
     }
 
+    /// OS14 : un trait (`line`, `polyline`) au contour invisible n'est pas un trait noir ; un texte peint en transparence,
+    /// gardé opaque, le dit.
+    #[test]
+    fn invisible_lines_and_faded_text() {
+        for attrs in [
+            r#"stroke="none""#,
+            r##"stroke="#ff000000""##,
+            r#"stroke="red" stroke-opacity="0""#,
+            r#"stroke="red" stroke-width="0""#,
+        ] {
+            for body in [
+                format!(r#"<svg:line x2="50" {attrs}/>"#),
+                format!(r#"<svg:polyline points="0,0 50,0 50,20" fill="none" {attrs}/>"#),
+            ] {
+                let (pages, _) = read(&iwb(&body, ""), Dialect::Iwb, 1);
+                assert!(pages[0].items.is_empty(), "{body}");
+            }
+        }
+        // Sans `fill="none"`, le `polyline` reste un trait (D9).
+        for fill in ["", r#"fill="url(#absent)""#] {
+            let body = format!(r#"<svg:polyline points="0,0 50,0 50,20" stroke="none" {fill}/>"#);
+            let (pages, _) = read(&iwb(&body, ""), Dialect::Iwb, 1);
+            assert_eq!(pages[0].items.len(), 1, "{body}");
+        }
+        for body in [
+            r#"<svg:text x="0" y="20"><svg:tspan fill-opacity="0.5">a</svg:tspan></svg:text>"#,
+            r#"<svg:text x="0" y="20"><svg:tspan><svg:tspan opacity="0.5">a</svg:tspan></svg:tspan></svg:text>"#,
+        ] {
+            let (_, warnings) = read(&iwb(body, ""), Dialect::Iwb, 1);
+            assert_eq!(warnings, ["page 1 : 1 transparence non gardée"], "{body}");
+        }
+        for attrs in [
+            r#"fill="red" fill-opacity="0.5""#,
+            r##"fill="#ff000080""##,
+            r#"fill="rgba(255,0,0,0.5)""#,
+        ] {
+            let body = format!(r#"<svg:text x="0" y="20" {attrs}>a</svg:text>"#);
+            let (_, warnings) = read(&iwb(&body, ""), Dialect::Iwb, 1);
+            assert_eq!(warnings, ["page 1 : 1 transparence non gardée"], "{attrs}");
+        }
+    }
+
     /// OS5 (R5-3) : l'opacité écrite par le fichier est lue (surligneur d'OpenBoard : `polygon` à `fill-opacity`, trait à
     /// `stroke-opacity`, groupe de polygones) ; une seule opacité par objet : celle du fond, avec un avis si le contour en
     /// montrait une autre.
@@ -4785,5 +4883,106 @@ mod tests {
         );
         assert_eq!(pages[0].curtain, None);
         assert_eq!(warnings, vec!["page 1 : 1 rideau non lu".to_string()]);
+    }
+
+    /// R5-4 : Qt écrit l'alignement en attribut (`<p align="center">`) : lu pour la boîte entière.
+    #[test]
+    fn qt_align_attribute_is_read() {
+        let one = |p: &str| -> (Align, bool) {
+            let html = format!("&lt;body&gt;{p}&lt;/body&gt;");
+            let xml = ubz_page(&format!(
+                r#"<foreignObject ub:type="text" x="0" y="0" width="100" height="20"><itemTextContent>{html}</itemTextContent></foreignObject>"#
+            ));
+            let (pages, warnings) = read(&xml, Dialect::Ubz, 1);
+            let Item::Text { align, .. } = &pages[0].items[0] else {
+                panic!("texte attendu");
+            };
+            (
+                *align,
+                warnings
+                    .join(" ")
+                    .contains("mise en forme de texte réduite"),
+            )
+        };
+        assert_eq!(
+            one(r#"&lt;p align="center"&gt;a&lt;/p&gt;"#),
+            (Align::Center, false)
+        );
+        assert_eq!(
+            one(r#"&lt;p align="right"&gt;a&lt;/p&gt;"#),
+            (Align::Right, false)
+        );
+        assert_eq!(
+            one(r#"&lt;p align="justify"&gt;a&lt;/p&gt;"#),
+            (Align::Justify, false)
+        );
+        assert_eq!(
+            one(r#"&lt;p align="center"&gt;a&lt;/p&gt;&lt;p&gt;b&lt;/p&gt;"#),
+            (Align::Center, true)
+        );
+    }
+
+    /// R5-5 : un objet que `parse` refuserait saute seul, le fichier reste lu.
+    #[test]
+    fn out_of_bounds_objects_skip_the_object_only() {
+        let rect = r#"<rect x="5" y="5" width="2" height="2" fill="none" stroke="black"/>"#;
+        let mut bad = Vec::new();
+        let mut ok = |name: &str, body: &str, dialect: Dialect| {
+            let xml = ubz_page(&format!("{body}{rect}"));
+            let l = read_svg(xml.as_bytes(), dialect, 1).expect("lecture");
+            match parse(&l) {
+                Ok(p) if p[0].items.len() == 1 && p[0].curtain.is_none() => {}
+                Ok(p) => bad.push(format!("{name} : {} objets", p[0].items.len())),
+                Err(e) => bad.push(format!("{name} : {e}")),
+            }
+        };
+        let runs = "&lt;b&gt;a&lt;/b&gt;b".repeat(MAX_SPANS as usize / 2 + 1);
+        ok(
+            "segments",
+            &format!(
+                r#"<foreignObject ub:type="text" x="0" y="0" width="100" height="20"><itemTextContent>&lt;body&gt;&lt;p&gt;{runs}&lt;/p&gt;&lt;/body&gt;</itemTextContent></foreignObject>"#
+            ),
+            Dialect::Ubz,
+        );
+        ok(
+            "rideau",
+            r#"<g transform="scale(10)"><curtain x="3e38" y="3e38" width="10" height="10"/></g>"#,
+            Dialect::Ubz,
+        );
+        ok(
+            "dégradé",
+            r##"<linearGradient id="g"><stop offset="0" stop-color="#ff0000"/><stop offset="1" stop-color="#0000ff"/></linearGradient><ellipse cx="0" cy="0" rx="2e38" ry="1" fill="url(#g)"/>"##,
+            Dialect::Notebook,
+        );
+        ok(
+            "sommets",
+            &format!(
+                r#"<polygon fill="none" stroke="black" points="{}"/>"#,
+                "0 0 ".repeat(MAX_POINTS as usize)
+            ),
+            Dialect::Ubz,
+        );
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+
+    /// R5-7 : attributs d'une balise bornés (recherche des doublons en O(n²)) ; au-delà, l'objet saute.
+    #[test]
+    fn too_many_attributes_skip_the_object() {
+        let many: String = (0..MAX_ATTRS).map(|k| format!(r#" a{k}="1""#)).collect();
+        let xml = ubz_page(&format!(
+            r#"<rect{many} x="1" y="1" width="2" height="2" stroke="black"/><rect x="5" y="5" width="2" height="2" stroke="black"/>"#
+        ));
+        let (pages, _) = read(&xml, Dialect::Ubz, 1);
+        assert_eq!(pages[0].items.len(), 1);
+    }
+
+    /// R5-8 : `x`, `y` d'un texte avec unité, lus comme ceux d'un `rect`.
+    #[test]
+    fn text_position_with_unit_is_read() {
+        let xml = ubz_page(
+            r#"<text x="10px" y="30pt">a</text><foreignObject ub:type="text" x="12px" y="3pt" width="100" height="20"><itemTextContent>b</itemTextContent></foreignObject>"#,
+        );
+        let (pages, warnings) = read(&xml, Dialect::Ubz, 1);
+        assert_eq!(pages[0].items.len(), 2, "{warnings:?}");
     }
 }

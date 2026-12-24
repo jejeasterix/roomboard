@@ -11,7 +11,7 @@
  * processus, par `inlineWorker` ; une panique Wasm y est relancée, jamais rendue en `{ error }`.
  */
 import { normalArchivePath, type ZipFile } from "./archive-path";
-import { BOARD_OBJECTS_MESSAGE } from "./board-list";
+import { BOARD_OBJECTS_MESSAGE, BOARD_PAGES_MESSAGE } from "./board-list";
 import { hasBoardReader, hasFlipchartReader, type FormatsBinding } from "./container";
 import { runOnce, type WorkerLike, type WorkerReply } from "./one-shot-worker";
 
@@ -41,7 +41,7 @@ const KNOWN_PREFIXES = [DAMAGED_PREFIX, "liste de tableau invalide : ", "format 
 export function boardErrorMessage(err: unknown, failure: string): string {
   const m = err instanceof Error ? err.message : typeof err === "string" ? err : null;
   if (m === null) return failure;
-  return m === BOARD_OBJECTS_MESSAGE || KNOWN_PREFIXES.some((p) => m.startsWith(p)) ? m : failure;
+  return m === BOARD_OBJECTS_MESSAGE || m === BOARD_PAGES_MESSAGE || KNOWN_PREFIXES.some((p) => m.startsWith(p)) ? m : failure;
 }
 
 /** Un fichier XML lu : flux BoardList (le Worker rend un `Float32Array`), textes et avertissements du lecteur. */
