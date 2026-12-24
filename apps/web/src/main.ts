@@ -19,6 +19,7 @@ import type { ThumbDeps } from "./app/thumbnail";
 import { createTouchLog } from "./engine/input/contact-log";
 import { createBoardSession, createSharedItemStyle, type SessionShared } from "./app/board-session";
 import { pageShortcut, scrollShortcut } from "./engine/engine";
+import { inModal } from "./engine/input/keys";
 import { browserExportCanvas, createPngOverlay, overlayScale, type BakeImage } from "./app/pdf-overlay";
 import { createPixelRunner } from "./platform/pixel-runner";
 import type { RasterPage } from "./app/pdf-export";
@@ -535,6 +536,8 @@ async function start(): Promise<void> {
   window.addEventListener("pointermove", (e) => { if (e.buttons !== 0) spacePress.pointer(); }, true);
   const sidebar: { toggle?: (tab: "pages" | "calques") => void } = {};
   window.addEventListener("keydown", (e) => {
+    // OS13 (U1-10) : sous une boîte modale, lettres, Suppr et flèches ne vont pas au tableau caché ; Ctrl+S passe.
+    if (!e.ctrlKey && !e.metaKey && inModal(e.target)) return;
     let taken = workspace.active().board.engine.key(keyOf(e));
     // Raccourcis de page (DA9, H7) avant ceux de fichier ; la barre latérale est branchée par `sidebar.toggle` (T10).
     if (pageShortcut(keyOf(e), workspace.active().board.engine, sidebar.toggle)) taken = true;

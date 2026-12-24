@@ -10,7 +10,7 @@ import { specOf, type BoardSession } from "../app/board-session";
 import { PDF_PAGE_KIND, type Change, type Command, type GridView, type ImageData, type PageLayout } from "../core/api";
 import { stampOf } from "../app/my-backgrounds";
 import type { TouchLog } from "../engine/input/contact-log";
-import { appShortcut, calculatorKey, eraserModeKey, coverKey, gridKey, instrumentKey, photoKey, recordKey, textKey } from "../engine/input/keys";
+import { appShortcut, calculatorKey, eraserModeKey, coverKey, gridKey, inModal, instrumentKey, photoKey, recordKey, textKey } from "../engine/input/keys";
 import { CalculatorLayer } from "./CalculatorLayer";
 import { placeCalculation } from "../calculator/place";
 import type { Calculator } from "../core/calculator";
@@ -294,7 +294,7 @@ export function App(props: AppProps): JSX.Element {
   const stopTabs = ws.tabs.onChange(follow);
   // « ? » ouvre l'Aide (hors champ, sans Ctrl ni Alt, hors composition) ; l'écoute est ici : le panneau est à l'état de la page.
   const helpKey = (e: KeyboardEvent): void => {
-    if (!isHelpKey(e) || annotating()) return;
+    if (!isHelpKey(e) || annotating() || inModal(e.target)) return;
     e.preventDefault();
     leaveEditor(() => setPanel((cur) => (cur === "help" ? null : "help")));
   };
@@ -317,7 +317,7 @@ export function App(props: AppProps): JSX.Element {
   // T39 : l'élément qui a ouvert l'Aide (le bouton ☰ pour une ligne du menu ; rien pour « ? ») la retrouve à la fermeture ;
   // sans lui, la scène : le focus ne tombe jamais sur le corps de la page. `createComputed` : avant que le panneau ne prenne le focus.
   // OG69 (G1) : même règle pour le panneau de la grille (bouton Grille, ☰, ou la scène après Ctrl+Maj+').
-  const RETURNS_FOCUS: ReadonlySet<Panel> = new Set<Panel>(["help", "grid"]);
+  const RETURNS_FOCUS: ReadonlySet<Panel> = new Set<Panel>(["help", "grid", "profiles"]);
   let helpOpener: HTMLElement | null = null;
   /** OG69 (relecture) : panneau fermé par un changement d'onglet, de page ou de version (E8) : le focus reste où il est
    *  (sur la scène qui vient d'écrire), il ne saute pas au bouton ouvreur. */
@@ -1182,6 +1182,8 @@ export function App(props: AppProps): JSX.Element {
   onMount(() => {
     const onShortcut = (e: KeyboardEvent): void => {
       const key = { key: e.key, code: e.code, ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey, altKey: e.altKey, isComposing: e.isComposing, target: e.target instanceof HTMLElement ? e.target : null };
+      // OS13 (U1-10) : sous une boîte modale, aucun raccourci ; seul Ctrl+Maj+F agit (il referme « Fonds »).
+      if (inModal(e.target) && appShortcut(key) !== "backgrounds") return;
       // OG69 (G4, G5 ; HE5 levée) : Ctrl+' bascule la grille, Ctrl+Maj+' ouvre le Créateur, Alt+G bascule l'aimant.
       const grid = annotating() ? null : gridKey(key);
       // Créateur ouvert : la grille du document ne change pas sous le brouillon (Ctrl+', Alt+G sans effet ; Ctrl+Maj+' le ferme).
@@ -1714,6 +1716,7 @@ export function App(props: AppProps): JSX.Element {
       <Show when={panel() === "profiles"}>
         <div class="rb-popover" data-panel="menu-profils">
           <ProfileMenu
+            close={() => setPanel(null)}
             profiles={props.active.profiles}
             activeId={() => profile().id}
             canResetCurrent={() => actions.canResetCurrent()}

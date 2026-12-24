@@ -2311,3 +2311,16 @@ describe("OS13 (U1-5) : vignettes des pages écrites", () => {
     expect(thumbsMade[0]!.invalidate.mock.calls).toEqual([[["p2", "p3"]], [["p2", "p3"]]]);
   });
 });
+
+describe("OS13 (U1-10) : raccourcis globaux sous une boîte modale", () => {
+  it("« ? » depuis une boîte modale n'ouvre pas l'Aide", () => {
+    const { container, tab } = renderApp();
+    const box = document.createElement("div");
+    box.setAttribute("aria-modal", "true");
+    const card = document.createElement("button");
+    box.append(card);
+    document.body.append(box);
+    card.dispatchEvent(new KeyboardEvent("keydown", { key: "?", bubbles: true, cancelable: true }));
+    expect(container.querySelector(".rb-help-panel")).toBeNull();
+  });
+});

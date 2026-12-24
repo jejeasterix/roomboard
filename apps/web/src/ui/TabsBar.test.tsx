@@ -159,3 +159,25 @@ describe("TabsBar : netteté (T9)", () => {
     }
   });
 });
+
+describe("OS13 (U1-7) : onglets au clavier", () => {
+  it("un seul arrêt de tabulation ; flèches entre les onglets ; Entrée et Espace montrent ; le moteur ne voit pas ces touches", () => {
+    const { container, activate } = setup();
+    expect([tab(container, "a").tabIndex, tab(container, "b").tabIndex]).toEqual([0, -1]);
+    const seen = vi.fn();
+    window.addEventListener("keydown", seen);
+    tab(container, "a").focus();
+    fireEvent.keyDown(tab(container, "a"), { key: "ArrowRight" });
+    expect(document.activeElement).toBe(tab(container, "b"));
+    fireEvent.keyDown(tab(container, "b"), { key: "Enter" });
+    fireEvent.keyDown(tab(container, "b"), { key: " " });
+    expect(activate.mock.calls).toEqual([["b"], ["b"]]);
+    expect(seen).not.toHaveBeenCalled();
+    window.removeEventListener("keydown", seen);
+  });
+  it("Entrée sur « Fermer » reste au bouton : l'onglet n'est pas montré", () => {
+    const { container, activate } = setup();
+    fireEvent.keyDown(container.querySelector('[data-tab-close="b"]')!, { key: "Enter" });
+    expect(activate).not.toHaveBeenCalled();
+  });
+});

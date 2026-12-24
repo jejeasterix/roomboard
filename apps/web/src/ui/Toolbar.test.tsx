@@ -134,6 +134,7 @@ describe("Toolbar", () => {
     expect(el.getAttribute("data-toolbar")).toBe("outils");
     expect(el.getAttribute("data-dock")).toBe("floating");
     expect(el.getAttribute("role")).toBe("toolbar");
+    expect(el.getAttribute("aria-label")).toBe("Outils"); // OS13 (U1-11) : jamais l'identifiant interne
   });
   it("séparateur rendu role=separator", () => {
     const sep: ToolItem = { id: "s", kind: "separator", label: "", requires: [], rest: {} };
