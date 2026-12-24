@@ -1474,9 +1474,10 @@ export function createEngine(deps: EngineDeps): Engine {
   }
 
   function closeAll(how: CloseReason): void {
+    const held = owner.size > 0;
     for (const [id, g] of owner) g.close(id, how);
     owner.clear();
-    contactEnded();
+    if (held) contactEnded();
   }
   /** OS11 (E3-4) : plus aucun doigt, stylet ou bouton dans un geste d'outil. */
   const contactEnds = new Set<() => void>();

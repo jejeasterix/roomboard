@@ -590,6 +590,23 @@ describe("session — fond PDF (C12, PF15)", () => {
     s.dispose();
   });
 
+  it("OS11 (E3-4) : contact en cours, aucune tuile demandée malgré un zoom ; relâché, elles arrivent et le fond redevient net", async () => {
+    const pdf = pdfEngine();
+    const s = await pdfSession({ pdf: pdf.engine });
+    await vi.waitFor(() => expect(s.stage.dataset["fond"]).toBe("pret"), { timeout: 5000 });
+    const before = pdf.renderTile.mock.calls.length;
+    const at = (x: number) => [{ x, y: 100, pressure: 0.5, tiltX: 0, tiltY: 0, t: 0 }];
+    s.engine.sink.begin(1, "pen", at(100), "pen");
+    s.engine.view.zoomAt(320, 240, 4);
+    await vi.waitFor(() => expect(s.stage.dataset["fond"]).toBe("attente"), { timeout: 5000 });
+    await new Promise((r) => setTimeout(r, 60));
+    expect(pdf.renderTile.mock.calls.length).toBe(before);
+    s.engine.sink.close(1, "end");
+    await vi.waitFor(() => expect(s.stage.dataset["fond"]).toBe("pret"), { timeout: 5000 });
+    expect(pdf.renderTile.mock.calls.length).toBeGreaterThan(before);
+    s.dispose();
+  });
+
   it("après deactivate, un redimensionnement à 0 x 0 (ResizeObserver) ne rouvre pas le PDF (relecture T16)", async () => {
     const seen: Array<() => void> = [];
     vi.stubGlobal(

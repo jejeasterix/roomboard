@@ -520,7 +520,7 @@ export function App(props: AppProps): JSX.Element {
   };
 
   // OS11 (U3-2) : moteur, document et scène de l'onglet montré, gardés tant qu'il ne change pas : une couche qui lit `board()` se
-  // réabonnait et se recalculait à chaque état émis, donc à chaque trait relâché.
+  // réabonnait et se recalculait à chaque état émis, donc à chaque trait relâché. `PhotoLayer`, sans abonnement à elle, garde `board()`.
   const engineOf = createMemo(() => board().engine);
   const docOf = createMemo(() => board().doc);
   const stageOf = createMemo(() => board().stage);
@@ -1516,7 +1516,7 @@ export function App(props: AppProps): JSX.Element {
               {(how) => (
                 <PhotoLayer
                   how={how}
-                  stage={stageOf}
+                  stage={() => board().stage}
                   mount={props.stages}
                   take={photoTake}
                   close={closePhoto}

@@ -236,6 +236,9 @@ describe("OS11 : coût d'un geste au moteur", () => {
     s.engine.addPage();
     expect(s.engine.inContact()).toBe(false);
     expect(ends).toHaveBeenCalledTimes(2);
+    // Page changée sans contact : rien ne vient de finir (le fond PDF de la page neuve n'attend pas).
+    s.engine.prevPage();
+    expect(ends).toHaveBeenCalledTimes(2);
   });
 });
 

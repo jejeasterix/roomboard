@@ -349,6 +349,7 @@ export function InstrumentLayer(props: InstrumentLayerProps): JSX.Element {
   createEffect(() => {
     const e = props.engine();
     const s = props.store();
+    shownPage.delete(e); // la page a pu changer pendant qu'un autre onglet était montré
     const offCam = e.onCamera(() => bump());
     const offState = e.onState((s) => {
       shownPage.set(e, s.page);
