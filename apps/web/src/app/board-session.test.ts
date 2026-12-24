@@ -406,6 +406,14 @@ describe("createBoardSession (T93)", () => {
     expect(s.stage.dataset["webglPerdu"]).toBe("1");
   });
 
+  it("OS12 (E3-5) : toile de scène rendue vide par une perte de contexte : la page est repeinte en entier", async () => {
+    const s = await createBoardSession(realCore.blank(), shared);
+    const seen = vi.fn();
+    s.engine.onRedraw(seen);
+    s.stage.querySelector("canvas")!.dispatchEvent(new Event("contextrestored"));
+    expect(seen).toHaveBeenCalledTimes(1);
+  });
+
   it("bench() : options.inkTrail suit trail.status, echelons = echelonsTag(effective()), coreVersion = shared.coreVersion", async () => {
     const s = await createBoardSession(realCore.blank(), shared);
     const b = s.bench();

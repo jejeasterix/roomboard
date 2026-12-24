@@ -1,7 +1,7 @@
 //! Format natif `.roomboard` (D24, D25, DA3) : ZIP { manifest.json, document.ybin = état Yrs complet en v1 },
 //! dossier `assets/` écrit par `roomboard-formats` (K1). Dates des entrées ZIP fixes (1980-01-01) ; l'heure et la version de
 //! l'application viennent de l'appelant. `formatVersion` = disposition du conteneur ; `schema` = schéma du document.
-use std::io::{Cursor, Read, Write};
+use std::io::{Cursor, Read, Seek, Write};
 
 use serde::{Deserialize, Serialize};
 use zip::write::SimpleFileOptions;
@@ -177,8 +177,8 @@ fn read_capped(r: impl Read, max: u64) -> Result<Vec<u8>, Option<std::io::Error>
 
 /// Entrée `name` lue au plus à `max` octets ; absente : `Ok(None)` ; illisible (CRC, flux coupé) ou trop grosse :
 /// `Corrupt`.
-fn read_entry(
-    archive: &mut ZipArchive<Cursor<&[u8]>>,
+fn read_entry<T: AsRef<[u8]>>(
+    archive: &mut ZipArchive<Cursor<T>>,
     name: &str,
     max: u64,
 ) -> Result<Option<Vec<u8>>, FormatError> {
@@ -204,9 +204,10 @@ pub struct Parts {
     pub ybin: Vec<u8>,
 }
 
-/// Archive ouverte, manifeste déjà contrôlé, deux entrées lues (K2, arbitrage I1).
-pub struct Opened<'a> {
-    pub archive: ZipArchive<Cursor<&'a [u8]>>,
+/// Archive ouverte, manifeste déjà contrôlé, deux entrées lues (K2, arbitrage I1). `T` : octets prêtés, ou possédés par
+/// un lecteur qui rend les fichiers un par un (OS12).
+pub struct Opened<T> {
+    pub archive: ZipArchive<Cursor<T>>,
     pub manifest: Manifest,
     pub parts: Parts,
 }
@@ -265,10 +266,13 @@ fn save_parts_with_limit(
     })
 }
 
-/// Ouvre une archive neuve et y écrit `manifest.json` puis `document.ybin` ; l'écrivain est rendu ouvert pour que le
+/// Écrivain d'archive ouvert, rendu par `write_parts`.
+pub type ArchiveWriter<W> = ZipWriter<W>;
+
+/// Ouvre une archive neuve dans `to` et y écrit `manifest.json` puis `document.ybin` ; l'écrivain est rendu ouvert pour que le
 /// conteneur ajoute ses entrées `assets/` (arbitrage B1).
-pub fn write_parts(parts: &Parts) -> Result<ZipWriter<Cursor<Vec<u8>>>, FormatError> {
-    let mut w = ZipWriter::new(Cursor::new(Vec::new()));
+pub fn write_parts<W: Write + Seek>(to: W, parts: &Parts) -> Result<ArchiveWriter<W>, FormatError> {
+    let mut w = ZipWriter::new(to);
     w.start_file(MANIFEST, entry_options(false))
         .map_err(zip_err)?;
     w.write_all(&parts.manifest).map_err(io_err)?;
@@ -280,7 +284,7 @@ pub fn write_parts(parts: &Parts) -> Result<ZipWriter<Cursor<Vec<u8>>>, FormatEr
 
 /// Enregistre `doc` (sortie inchangée depuis le socle).
 pub fn save(doc: &Document, meta: &SaveMeta) -> Result<Vec<u8>, FormatError> {
-    let w = write_parts(&save_parts(doc, meta)?)?;
+    let w = write_parts(Cursor::new(Vec::new()), &save_parts(doc, meta)?)?;
     Ok(w.finish().map_err(zip_err)?.into_inner())
 }
 
@@ -347,16 +351,16 @@ pub fn container_kind(bytes: &[u8]) -> Result<&'static str, FormatError> {
 }
 
 /// Ouvre l'archive, contrôle le manifeste **avant** de chercher `document.ybin`, puis lit `document.ybin` ; bornes R20.
-pub fn open(bytes: &[u8]) -> Result<Opened<'_>, FormatError> {
+pub fn open<T: AsRef<[u8]>>(bytes: T) -> Result<Opened<T>, FormatError> {
     open_with_limits(bytes, MAX_MANIFEST_BYTES, MAX_DOCUMENT_BYTES)
 }
 
 /// `open` avec des bornes paramétrables (tests : un `document.ybin` de 256 Mio ne se fabrique pas dans un test).
-fn open_with_limits(
-    bytes: &[u8],
+fn open_with_limits<T: AsRef<[u8]>>(
+    bytes: T,
     max_manifest: u64,
     max_document: u64,
-) -> Result<Opened<'_>, FormatError> {
+) -> Result<Opened<T>, FormatError> {
     let mut archive = ZipArchive::new(Cursor::new(bytes)).map_err(|_| {
         // Copie interrompue : en-tête de la première entrée (le manifeste) présent, répertoire central perdu.
         let ours = bytes.starts_with(b"PK\x03\x04")
@@ -479,7 +483,10 @@ pub fn save_resource(
     kind: &'static str,
     name: &str,
 ) -> Result<Vec<u8>, FormatError> {
-    let w = write_parts(&save_resource_parts(doc, meta, kind, name)?)?;
+    let w = write_parts(
+        Cursor::new(Vec::new()),
+        &save_resource_parts(doc, meta, kind, name)?,
+    )?;
     Ok(w.finish().map_err(zip_err)?.into_inner())
 }
 
@@ -1013,7 +1020,7 @@ mod tests {
     fn save_is_write_parts_of_save_parts() {
         let d = with_strokes();
         let parts = save_parts(&d, &meta()).expect("parts");
-        let via = write_parts(&parts)
+        let via = write_parts(Cursor::new(Vec::new()), &parts)
             .expect("écrivain")
             .finish()
             .expect("fin")

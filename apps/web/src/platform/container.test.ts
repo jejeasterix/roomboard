@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import { CodecUnavailableError, createPageCodec, pdfJobReply, type FormatsBinding, type PdfJob, type ReaderBinding } from "./container";
+import { CodecUnavailableError, OUT_OF_MEMORY_MESSAGE, createPageCodec, pdfJobReply, type FormatsBinding, type PdfJob, type ReaderBinding } from "./container";
 
-function fakeBinding(o: { assets?: Array<[string, Uint8Array]>; warnings?: string[]; refuse?: string } = {}) {
+function fakeBinding(o: { assets?: Array<[string, Uint8Array]>; warnings?: string[]; refuse?: string; add?: Error } = {}) {
   const freed: number[] = [];
   const writes: unknown[][] = [];
   let opened = 0;
@@ -11,12 +11,12 @@ function fakeBinding(o: { assets?: Array<[string, Uint8Array]>; warnings?: strin
         if (o.refuse !== undefined) throw new Error(o.refuse);
         const n = ++opened;
         const assets = o.assets ?? [];
+        let at = -1;
         return {
           manifest: () => new Uint8Array([1]),
           ybin: () => file,
-          asset_count: () => assets.length,
-          asset_id: (i) => assets[i]?.[0],
-          asset_bytes: (i) => assets[i]?.[1],
+          next_asset: () => assets[++at]?.[0],
+          bytes: () => assets[at]![1],
           warnings: () => o.warnings ?? [],
           free: () => {
             freed.push(n);
@@ -24,9 +24,21 @@ function fakeBinding(o: { assets?: Array<[string, Uint8Array]>; warnings?: strin
         };
       },
     },
-    write_container: (...args) => {
-      writes.push(args);
-      return new Uint8Array([9, 9]);
+    ContainerWriter: {
+      open(...args) {
+        writes.push(args);
+        return {
+          add: (...a) => {
+            if (o.add !== undefined) throw o.add;
+            writes.push(a);
+            return new Uint8Array([writes.length]);
+          },
+          finish: () => new Uint8Array([9, 9]),
+          free: () => {
+            freed.push(-1);
+          },
+        };
+      },
     },
   };
   return { binding, freed, writes };
@@ -73,18 +85,40 @@ describe("codec du conteneur dans la page (R10, DAR1)", () => {
     expect(load).toHaveBeenCalledTimes(2);
   });
 
-  it("write : assets bout à bout, empreintes, types et tailles dans l'ordre reçu", async () => {
+  it("write : un asset à la fois, une fois chacun, dans l'ordre des empreintes ; morceaux bout à bout", async () => {
     const f = fakeBinding();
     const m = new Uint8Array([1]);
     const y = new Uint8Array([2]);
     const out = await createPageCodec(async () => f.binding).write(m, y, [
-      { id: "a", mime: "image/png", blob: blobOf(1, 2) },
       { id: "b", mime: "image/gif", blob: blobOf(3) },
+      { id: "a", mime: "image/png", blob: blobOf(1, 2) },
+      { id: "a", mime: "image/gif", blob: blobOf(1, 2) },
     ]);
-    expect(Array.from(out)).toEqual([9, 9]);
-    const [wm, wy, ids, mimes, sizes, bytes] = f.writes[0]!;
-    expect([wm, wy, ids, mimes]).toEqual([m, y, ["a", "b"], ["image/png", "image/gif"]]);
-    expect([Array.from(sizes as Uint32Array), Array.from(bytes as Uint8Array)]).toEqual([[2, 1], [1, 2, 3]]);
+    expect(Array.from(out)).toEqual([2, 3, 9, 9]);
+    expect(f.writes).toEqual([[m, y], ["a", "image/gif", new Uint8Array([1, 2])], ["b", "image/gif", new Uint8Array([3])]]);
+    expect(f.freed).toEqual([]); // `finish` l'a consommé
+  });
+
+  it("OS12 : document trop lourd refusé avant toute lecture, avec sa taille", async () => {
+    const load = vi.fn(async () => fakeBinding().binding);
+    const arrayBuffer = vi.fn();
+    const heavy = (id: string) => ({ id, mime: "video/mp4", blob: { size: 0.8 * 1024 ** 3, arrayBuffer } as unknown as Blob });
+    await expect(createPageCodec(load).write(new Uint8Array(), new Uint8Array(), [heavy("a"), heavy("b")])).rejects.toThrow("trop lourd (1,6 Go");
+    expect([load.mock.calls.length, arrayBuffer.mock.calls.length]).toEqual([0, 0]);
+  });
+
+  it("OS12 : écriture refusée, l'écrivain est rendu ; module arrêté faute de mémoire, c'est dit sans accuser le tableau", async () => {
+    const write = (add: Error) => {
+      const f = fakeBinding({ add });
+      return { f, done: createPageCodec(async () => f.binding).write(new Uint8Array(), new Uint8Array(), [{ id: "a", mime: "", blob: blobOf(1) }]) };
+    };
+    const refused = write(new Error("empreinte"));
+    await expect(refused.done).rejects.toThrow("empreinte");
+    expect(refused.f.freed).toEqual([-1]);
+    const down = write(new WebAssembly.RuntimeError("unreachable"));
+    await expect(down.done).rejects.toThrow(OUT_OF_MEMORY_MESSAGE);
+    await expect(down.done).rejects.not.toBeInstanceOf(WebAssembly.RuntimeError);
+    expect(down.f.freed).toEqual([]);
   });
 });
 
@@ -94,7 +128,7 @@ describe("pdfJobReply (cli-lot3, D38)", () => {
     throw new Error("non appelé");
   };
   const withWriter = (write: (...a: unknown[]) => Uint8Array): FormatsBinding =>
-    ({ ContainerReader: { open: fail }, write_container: fail, write_pdf_pages: write }) as unknown as FormatsBinding;
+    ({ ContainerReader: { open: fail }, ContainerWriter: { open: fail }, write_pdf_pages: write }) as unknown as FormatsBinding;
   it("pdfJobReply — réponse { bytes }, tampon transféré, arguments passés dans l'ordre", () => {
     const j = job();
     const seen: unknown[][] = [];
@@ -105,7 +139,7 @@ describe("pdfJobReply (cli-lot3, D38)", () => {
     expect(seen).toEqual([[j.ops, j.texts, j.fonts, j.fontSizes, j.images, j.imageSizes]]);
   });
   it("pdfJobReply — module sans écrivain : { error: « module de l'écrivain PDF indisponible » }", () => {
-    const r = pdfJobReply({ ContainerReader: { open: fail }, write_container: fail } as unknown as FormatsBinding, job());
+    const r = pdfJobReply({ ContainerReader: { open: fail }, ContainerWriter: { open: fail } } as unknown as FormatsBinding, job());
     expect(r).toEqual({ data: { error: "module de l'écrivain PDF indisponible" }, transfer: [] });
   });
   it("pdfJobReply — erreur ordinaire de krilla : { error: message }, rien de transféré", () => {
