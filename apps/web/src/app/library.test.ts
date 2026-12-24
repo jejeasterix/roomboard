@@ -420,3 +420,31 @@ describe("OI82 : racine « Activités prêtes » dans l'index", () => {
     expect("model" in lib.folder("mine", "").items[0]!).toBe(false);
   });
 });
+
+describe("OR90 (W1-7) : nom libre d'une ressource", () => {
+  it("deux ajouts du même nom lancés ensemble : deux fichiers", async () => {
+    const { lib } = libOf();
+    const [a, b] = await Promise.all([lib.add("mine", "", res("Moitié")), lib.add("mine", "", res("Moitié"))]);
+    expect(a.path).not.toBe(b.path);
+    expect(lib.folder("mine", "").items).toHaveLength(2);
+  });
+
+  it("index périmé : la ressource présente dans le stockage n'est pas écrasée", async () => {
+    const { lib, mine } = libOf();
+    await mine.write("moitie.rbitem", new Blob(["autre poste"]));
+    const e = await lib.add("mine", "", res("Moitié"));
+    expect(e.path).toBe("moitie (2).rbitem");
+    expect(await (await mine.read("moitie.rbitem")).text()).toBe("autre poste");
+  });
+
+  it("deux dossiers du même nom créés ensemble : deux chemins ; une écriture en échec libère son nom", async () => {
+    let fail = false;
+    const { lib } = libOf((f) => ({ ...f, write: (p, d) => (fail ? Promise.reject(new Error("plein")) : f.write(p, d)) }));
+    const [a, b] = await Promise.all([lib.mkdir("mine", "", "Maths"), lib.mkdir("mine", "", "Maths")]);
+    expect(a).not.toBe(b);
+    fail = true;
+    await expect(lib.add("mine", "", res("Moitié"))).rejects.toThrow("plein");
+    fail = false;
+    expect((await lib.add("mine", "", res("Moitié"))).path).toBe("moitie.rbitem");
+  });
+});
