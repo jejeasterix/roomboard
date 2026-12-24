@@ -2411,7 +2411,7 @@ describe("OS13 : relecture", () => {
     const box = container.querySelector("#reglages")!.closest<HTMLElement>(".rb-popover")!;
     const seen = vi.fn();
     window.addEventListener("keydown", seen);
-    for (const key of ["ArrowDown", "Enter", "Delete"]) box.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    for (const key of ["ArrowDown", "PageDown", "Home", "Enter", "Delete"]) box.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
     window.removeEventListener("keydown", seen);
     expect(seen).not.toHaveBeenCalled();
   });

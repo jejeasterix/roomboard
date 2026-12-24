@@ -62,7 +62,8 @@ export function ActivityEditor(props: ActivityEditorProps): JSX.Element {
   const [note, setNote] = createSignal<string | null>(null);
   /** La question prend le focus et le rend au champ quand elle part (sinon il tombe sur la page). */
   const askFocus = (el: HTMLElement): void => {
-    const from = el.ownerDocument.activeElement;
+    // `el` n'est pas encore inséré (document du gabarit) : le focus se lit sur la feuille.
+    const from = root?.ownerDocument.activeElement;
     queueMicrotask(() => el.focus());
     onCleanup(() => queueMicrotask(() => from instanceof HTMLElement && from.isConnected && from.focus()));
   };

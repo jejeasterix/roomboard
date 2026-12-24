@@ -181,7 +181,7 @@ describe("OS13 (U1-7) : onglets au clavier", () => {
   });
 });
 
-it("OS13 (M5) : Espace reste à la page (espace + glisser) ; un appui bref active l'onglet comme un bouton", () => {
+it("OS13 (M5) : Espace reste à la page (espace + glisser)", () => {
   const { container } = setup();
   const seen = vi.fn();
   window.addEventListener("keydown", seen);
