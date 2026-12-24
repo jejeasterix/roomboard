@@ -15,8 +15,7 @@
  */
 import type { Bounds, LinkDir, Matrix, ShapeElement, ElementView } from "../../core/api";
 import { planRotate, planRotateAbout, reachOfKind, rotationMatrix, rotationOf, splitCellGuests, type ArrangeMember } from "../../core/arrange";
-import { elbowedOf } from "../../core/look";
-import { IDENTITY_MATRIX, isClosedShape, isSegment } from "../../core/shapes";
+import { IDENTITY_MATRIX } from "../../core/shapes";
 import { normDeg } from "../../instruments/model";
 import { screenToWorld, worldToScreen } from "../camera";
 import { editAction, enterAction, nudgeKey } from "../input/keys";
