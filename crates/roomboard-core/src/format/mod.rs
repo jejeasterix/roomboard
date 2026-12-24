@@ -166,22 +166,25 @@ fn read_capped(r: impl Read, max: u64) -> Result<Vec<u8>, Option<std::io::Error>
     Ok(out)
 }
 
-/// Entrée `name` lue au plus à `max` octets ; absente ou illisible : `Ok(None)` (comme avant R20) ; trop grosse :
+/// Entrée `name` lue au plus à `max` octets ; absente : `Ok(None)` ; illisible (CRC, flux coupé) ou trop grosse :
 /// `Corrupt`.
 fn read_entry(
     archive: &mut ZipArchive<Cursor<&[u8]>>,
     name: &str,
     max: u64,
 ) -> Result<Option<Vec<u8>>, FormatError> {
-    let Ok(file) = archive.by_name(name) else {
-        return Ok(None);
+    let unreadable = || FormatError::Corrupt(format!("{name} illisible"));
+    let file = match archive.by_name(name) {
+        Ok(file) => file,
+        Err(zip::result::ZipError::FileNotFound) => return Ok(None),
+        Err(_) => return Err(unreadable()),
     };
     match read_capped(file, max) {
         Ok(bytes) => Ok(Some(bytes)),
         Err(None) => Err(FormatError::Corrupt(format!(
             "{name} trop gros : plus de {max} octets"
         ))),
-        Err(Some(_)) => Ok(None),
+        Err(Some(_)) => Err(unreadable()),
     }
 }
 
@@ -331,7 +334,18 @@ fn open_with_limits(
     max_manifest: u64,
     max_document: u64,
 ) -> Result<Opened<'_>, FormatError> {
-    let mut archive = ZipArchive::new(Cursor::new(bytes)).map_err(|_| FormatError::NotRoomboard)?;
+    let mut archive = ZipArchive::new(Cursor::new(bytes)).map_err(|_| {
+        // Copie interrompue : en-tête de la première entrée (le manifeste) présent, répertoire central perdu.
+        let ours = bytes.starts_with(b"PK\x03\x04")
+            && bytes
+                .get(30..)
+                .is_some_and(|b| b.starts_with(MANIFEST.as_bytes()));
+        if ours {
+            FormatError::Corrupt("fichier incomplet".into())
+        } else {
+            FormatError::NotRoomboard
+        }
+    })?;
     let raw = read_entry(&mut archive, MANIFEST, max_manifest)?.ok_or(FormatError::NotRoomboard)?;
     let manifest = check_manifest(&raw)?;
     let ybin = read_entry(&mut archive, DOCUMENT, max_document)?
@@ -1206,5 +1220,28 @@ mod tests {
         let b = Document::blank();
         let g = save_resource_parts(&b, &meta(), KIND_GRID, "g").expect("grille");
         assert!(g.ybin == b.encode_v1());
+    }
+
+    /// R4-5 (OR90) : un document abîmé est dit endommagé, ni « absent » ni « pas un document ».
+    #[test]
+    fn damaged_file_is_reported_as_damaged() {
+        let bytes = save(&with_strokes(), &meta()).expect("save");
+        let cut = load(&bytes[..bytes.len() / 2]).err();
+        assert!(
+            matches!(cut, Some(FormatError::Corrupt(_))),
+            "coupé : {cut:?}"
+        );
+        // Dernier octet des données de `document.ybin` faussé : CRC faux.
+        let mut z = zip::ZipArchive::new(Cursor::new(&bytes[..])).expect("zip");
+        let e = z.by_name(DOCUMENT).expect("entrée");
+        let at = (e.data_start().expect("début") + e.compressed_size() - 1) as usize;
+        drop(e);
+        let mut broken = bytes.clone();
+        broken[at] ^= 0xff;
+        let got = load(&broken).err();
+        assert!(
+            matches!(&got, Some(FormatError::Corrupt(m)) if m.contains("illisible")),
+            "CRC : {got:?}"
+        );
     }
 }
