@@ -59,7 +59,7 @@ Sous Windows, construire l'installeur comme `docs/essais/coque-windows.md` § 2 
 | 6 | Onglet « Nombres », toucher 1, puis **toucher la case du bas** au doigt, toucher 2 | 1 en haut, 2 en bas |
 | 7 | Toucher la flèche → du clavier de maths (sortir de la fraction), onglet « Fractions et racines », « √ », onglet « Nombres », 9 | une racine de 9 après la fraction |
 | 8 | Onglet « Fractions et racines », « x² », « Nombres », 2 | un exposant 2 |
-| 9 | Toucher « Terminé » | le cadre et le clavier se ferment ; la formule est sur la page, choisie, à la taille d'un texte. Si la pose échoue, un avis donne la cause, le cadre reste ouvert avec la formule et « Abandonner » paraît : noter le texte exact de l'avis, puis toucher « Terminé » de nouveau |
+| 9 | Toucher « Terminé » | le cadre et le clavier se ferment ; la formule est sur la page, choisie, à la taille d'un texte. Si la pose échoue, le cadre reste ouvert avec la formule, il en donne la cause et « Abandonner » paraît : noter le texte exact de l'avis, puis toucher « Terminé » de nouveau |
 | 10 | Pincer pour zoomer à 200 % | la formule reste nette (traits fins de la fraction et de la racine sans flou ni escalier) |
 | 11 | Double toucher sur la formule | le cadre se rouvre avec la formule, prête à modifier |
 | 12 | Au clavier (clavier Bluetooth de l'iPad, ou clavier du Mac et du PC) : `→` et `←` | le curseur passe d'une case à l'autre |
@@ -118,7 +118,7 @@ Pour chaque geste : conforme / écart (une ligne). En plus :
 Captures : `formule-ipad-clavier.png` (geste 3), `formule-ipad-zoom.png` (geste 10), `formule-windows-coque.png` (geste 9).
 
 ## 5. Si un geste échoue
-D'abord, lire l'avis : « La formule n'a pas pu être posée. » est suivi de la cause. Sur iPad, vérifier `isSecureContext`
+D'abord, lire l'avis écrit dans le cadre : « La formule n'a pas pu être posée. » est suivi de la cause. Sur iPad, vérifier `isSecureContext`
 (§ 2) avant d'accuser WebKit.
 
 Risque connu (cadrage DA-3) : la formule figée passe par une image SVG `foreignObject` dessinée sur une toile. Si WebKit

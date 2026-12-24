@@ -2336,7 +2336,7 @@ describe("OS6 : éditeur de formule et ses échecs (PR 133, F1-1, F1-3, F1-4, F1
     o.value.current = "x";
     const put = vi.spyOn(o.tab.session.assets, "put").mockRejectedValueOnce(new TypeError("subtle absent"));
     o.done();
-    await vi.waitFor(() => expect(toasts()).toContain("La formule n'a pas pu être posée. subtle absent"));
+    await vi.waitFor(() => expect(o.layer()?.textContent).toContain("La formule n'a pas pu être posée. subtle absent"));
     expect(o.layer()).not.toBeNull();
     expect(o.tab.engine["run"]).not.toHaveBeenCalled();
     o.done();
@@ -2364,7 +2364,7 @@ describe("OS6 : éditeur de formule et ses échecs (PR 133, F1-1, F1-3, F1-4, F1
     o.workspace.tabs.remove(first.id);
     o.value.current = "x";
     o.done();
-    await vi.waitFor(() => expect(toasts()).toContain("Son onglet est fermé."));
+    await vi.waitFor(() => expect(o.layer()?.textContent).toContain("Son onglet est fermé."));
     expect(o.layer()).not.toBeNull();
     expect(o.tab.engine["run"]).not.toHaveBeenCalled();
   });

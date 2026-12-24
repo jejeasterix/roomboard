@@ -101,7 +101,9 @@ try {
   await page.evaluate(() => { window.__digest = SubtleCrypto.prototype.digest; SubtleCrypto.prototype.digest = () => Promise.reject(new TypeError("essai : pas de contexte sûr")); });
   await page.keyboard.press("Escape");
   const said = await page.getByText("La formule n'a pas pu être posée.").first().waitFor({ state: "visible", timeout: 15000 }).then(() => true, () => false);
-  check(said, "F1-1 : pose échouée : un avis le dit");
+  const alert = editor(page).getByRole("alert");
+  const bare = said && (await alert.evaluate((e) => { const r = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }).catch(() => false));
+  check(bare, "F1-1 : pose échouée : le cadre dit pourquoi, rien ne couvre l'avis (clavier de maths affiché)");
   check((await editor(page).count()) === 1 && (await value(page)) === kept, "F1-1 : le cadre reste ouvert avec la formule tapée");
   check((await page.locator("[data-formula-abandon]").count()) === 1, "F1-1 : « Abandonner » permet d'en sortir");
   await page.evaluate(() => { SubtleCrypto.prototype.digest = window.__digest; });

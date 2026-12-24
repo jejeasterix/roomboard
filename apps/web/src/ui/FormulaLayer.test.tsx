@@ -98,15 +98,17 @@ describe("FormulaLayer (OH46 M4)", () => {
   });
 
   const done = (c: HTMLElement): HTMLElement => c.querySelector<HTMLElement>("[data-formula-done]")!;
+  /** Avis dans le cadre : un avis de la page serait caché par le clavier de maths. */
+  const said = (c: HTMLElement): string | undefined => c.querySelector('[data-formula] [role="alert"]')?.textContent ?? undefined;
   const abandon = (c: HTMLElement): HTMLElement | null => c.querySelector<HTMLElement>("[data-formula-abandon]");
 
   it("OS6 (F1-5) : rendu échoué : avis juste, le cadre reste avec la saisie, « Terminé » réessaie", async () => {
     const { kit, calls } = fakeKit("x");
     vi.mocked(kit.render).mockRejectedValueOnce(new Error("polices de la formule non chargées"));
-    const { container, place, close, notify } = await setup(kit);
+    const { container, place, close } = await setup(kit);
     expect(abandon(container)).toBeNull();
     fireEvent.click(done(container));
-    await vi.waitFor(() => expect(notify).toHaveBeenCalledWith(`${FORMULA_PLACE_ERROR} polices de la formule non chargées`));
+    await vi.waitFor(() => expect(said(container)).toBe(`${FORMULA_PLACE_ERROR} polices de la formule non chargées`));
     expect(close).not.toHaveBeenCalled();
     expect(calls).not.toContain("destroy");
     fireEvent.click(done(container));
@@ -116,10 +118,10 @@ describe("FormulaLayer (OH46 M4)", () => {
 
   it("OS6 (F1-1) : pose échouée : avis, le cadre reste ; « Abandonner » en sort sans rien poser", async () => {
     const { kit } = fakeKit("x");
-    const { container, place, close, notify } = await setup(kit);
+    const { container, place, close } = await setup(kit);
     place.mockRejectedValue(new TypeError("crypto.subtle absent"));
     fireEvent.click(done(container));
-    await vi.waitFor(() => expect(notify).toHaveBeenCalledWith(`${FORMULA_PLACE_ERROR} crypto.subtle absent`));
+    await vi.waitFor(() => expect(said(container)).toBe(`${FORMULA_PLACE_ERROR} crypto.subtle absent`));
     expect(close).not.toHaveBeenCalled();
     expect(abandon(container)?.textContent).toBe(ABANDON_LABEL);
     fireEvent.click(abandon(container)!);

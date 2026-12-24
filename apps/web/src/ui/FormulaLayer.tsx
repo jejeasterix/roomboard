@@ -52,6 +52,8 @@ export function FormulaLayer(props: FormulaLayerProps): JSX.Element {
   const [pos, setPos] = createSignal({ x: props.ask.at.x, y: props.ask.at.y });
   const [ready, setReady] = createSignal(false);
   const [stuck, setStuck] = createSignal(false);
+  /** Échec de la pose, dit dans le cadre : le clavier de maths cache les avis de la page. */
+  const [failure, setFailure] = createSignal<string | null>(null);
 
   /** Cadre centré sur le point touché, gardé dans le conteneur et au-dessus du clavier de maths. */
   const place = (): void => {
@@ -83,6 +85,7 @@ export function FormulaLayer(props: FormulaLayerProps): JSX.Element {
     if (source === props.ask.source && !props.recolored) return close();
     const { size, color } = props;
     busy = true;
+    setFailure(null);
     late = setTimeout(offerExit, STUCK_MS);
     try {
       const rendered = await (await props.load()).render(source, size, color);
@@ -90,7 +93,7 @@ export function FormulaLayer(props: FormulaLayerProps): JSX.Element {
       if (rendered !== null) await props.place(rendered, () => !done);
     } catch (e) {
       if (done) return;
-      props.notify(`${FORMULA_PLACE_ERROR} ${e instanceof Error ? e.message : String(e)}`);
+      setFailure(`${FORMULA_PLACE_ERROR} ${e instanceof Error ? e.message : String(e)}`);
       offerExit();
       field?.focus();
       return;
@@ -175,6 +178,7 @@ export function FormulaLayer(props: FormulaLayerProps): JSX.Element {
           {ABANDON_LABEL}
         </button>
       </Show>
+      <Show when={failure()}>{(text) => <p class="rb-formula-error" role="alert">{text()}</p>}</Show>
     </div>
   ) as HTMLDivElement;
   props.mount.append(el);

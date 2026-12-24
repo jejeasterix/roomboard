@@ -9,7 +9,8 @@ Questions à Jérôme : —
 Worktree : /home/adminjd/taches/os6-formule/roomboard   Branche : feat/oh46-formule   Base : origin/main @ 7f3afffa
 
 ## Décisions
-- D1 (F1-1, F1-5) : le cadre ne se ferme qu'après une pose réussie ; un échec donne un avis avec sa cause. Comme un échec
+- D1 (F1-1, F1-5) : le cadre ne se ferme qu'après une pose réussie ; un échec est dit dans le cadre, avec sa cause
+  (un avis de la page serait caché par le clavier de maths). Comme un échec
   durable laisserait le cadre ouvert sans fin, « Abandonner » paraît après un échec ou 2 s d'attente (F1-10).
 - D2 (F1-3, F1-4) : pose dans l'onglet et la page d'ouverture ; un avis le dit quand ils ne se voient plus. Onglet fermé ou
   page supprimée : rien n'est écrit, la saisie reste.
