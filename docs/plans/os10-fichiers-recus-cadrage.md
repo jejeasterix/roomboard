@@ -9,7 +9,7 @@ Gabarit : courte (10 questions au plus, deux PR). Source : revue OR90, « Lance 
 |---|---|---|---|
 | 1 | H12 | `simplify` garde toujours le dernier bout ; `line_writes` refuse moins de deux points | R3-1 |
 | 2 | H13 | `out_of_reach` (OR91) écarte déjà le trait lointain ; reste le trait proche : points ajoutés bornés par trait, mêmes points qu'avant sous la borne | R3-2, `ink/erase.rs` |
-| 3 | H14 | décodage par un `Decoder` du cœur : profondeur (64) et nombre (16 millions) des valeurs, longueurs annoncées ; types partagés contrôlés après lecture, sans récursion (profondeur, aucun type XML) ; au-delà : `Corrupt` | R4-1, trait public `yrs::updates::decoder::Decoder` |
+| 3 | H14 | décodage par un `Decoder` du cœur : profondeur (64) et nombre (16 millions) des valeurs, longueurs annoncées ; état incomplet refusé ; types partagés contrôlés après lecture, sans récursion (profondeur ; tables, listes et textes seulement) ; au-delà : `Corrupt` | R4-1, trait public `yrs::updates::decoder::Decoder` |
 | 4 | H15 | texte illisible : le champ entier est remplacé, rien n'est retiré à l'intérieur | R4-2 |
 | 5 | H17 | identifiant mal formé refusé à la lecture du profil ; clé d'îlot codée sans exception | X1-1 |
 | 6 | H18 | titre lu en une passe, sans retour arrière | X1-2 |
