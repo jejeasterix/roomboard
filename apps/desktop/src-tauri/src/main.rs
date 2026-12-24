@@ -1,6 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
@@ -192,6 +192,12 @@ fn clear_drafts<R: Runtime>(app: &AppHandle<R>) {
         let _ = done.send(());
     });
     let _ = wait.recv_timeout(Duration::from_secs(2));
+}
+
+/// OS76 : deux chemins d'onglets ouverts nomment-ils le même fichier ?
+#[tauri::command]
+async fn same_file(granted: State<'_, GrantedPaths>, a: String, b: String) -> Result<bool, String> {
+    Ok(granted.same_file(Path::new(&a), Path::new(&b)))
 }
 
 /// Lie une vidéo : empreinte SHA-256 par morceaux (M27), puis accord du seul fichier au schéma `asset` (M28, OS14).
@@ -899,6 +905,7 @@ fn main() {
             video_save,
             link_media,
             relink_media,
+            same_file,
             launch_files,
             quit_app,
             office_converter,

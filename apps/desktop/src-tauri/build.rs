@@ -12,6 +12,7 @@ const COMMANDS: &[&str] = &[
     "video_save",
     "link_media",
     "relink_media",
+    "same_file",
     "launch_files",
     "quit_app",
     "office_converter",

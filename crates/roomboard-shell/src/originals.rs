@@ -8,6 +8,7 @@ use std::sync::atomic::AtomicU64;
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime};
 
+use crate::office::liens;
 use crate::office::{
     ensure_private_dir, has_office_magic, io, new_numbered_dir, office_extension, word_reads_uncut,
     ConvertError, OFFICE_MAX_BYTES,
@@ -30,7 +31,12 @@ pub fn check_word_consent(name: &str, bytes: &[u8], word_ok: bool) -> Result<(),
     }
     let ext = office_extension(Path::new(name)).ok_or(ConvertError::NotOffice)?;
     // Fichier que l'analyse ne sait pas lire : on demande, au lieu de ne plus pouvoir l'ouvrir.
-    if word_reads_uncut(&ext, std::io::Cursor::new(bytes)).unwrap_or(true) {
+    // OS76 : la copie part telle quelle : pour un document Word, une cible hors de lui demande le même accord.
+    let cursor = || std::io::Cursor::new(bytes);
+    if word_reads_uncut(&ext, cursor()).unwrap_or(true)
+        || (matches!(ext.as_str(), "docx" | "odt")
+            && liens::has_outside_link(cursor()).unwrap_or(true))
+    {
         return Err(ConvertError::WordConsent);
     }
     Ok(())
@@ -262,6 +268,47 @@ mod tests {
         assert_eq!(ask("a.RTF", b"x"), consent);
         assert_eq!(ask("a.docx", &docx("aFChunk")), consent);
         assert_eq!(ask("b.docx", &docx("image")), None);
+        // OS76 : une cible hors du document (image liée) demande aussi l'accord ; un lien hypertexte, ou un modèle joint
+        // sur un disque à lettre, non.
+        let outside = |kind: &str, target: &str| {
+            let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+            zip.start_file(
+                "word/_rels/document.xml.rels",
+                zip::write::SimpleFileOptions::default(),
+            )
+            .unwrap();
+            write!(zip, "<Relationships><Relationship Id=\"r1\" Type=\"http://x/{kind}\" Target=\"{target}\" TargetMode=\"External\"/></Relationships>").unwrap();
+            zip.finish().unwrap().into_inner()
+        };
+        for target in [
+            "http://p.example/x.png",
+            r"\\serveur\s\x.png",
+            "file://serveur/s/x.png",
+        ] {
+            assert_eq!(
+                ask("d.docx", &outside("image", target)),
+                consent,
+                "{target}"
+            );
+        }
+        assert_eq!(
+            ask("e.docx", &outside("hyperlink", "http://p.example/")),
+            None
+        );
+        assert_eq!(
+            ask(
+                "f.docx",
+                &outside("attachedTemplate", "file:///C:\\Modeles\\Normal.dotm")
+            ),
+            None
+        );
+        assert_eq!(
+            ask(
+                "g.docx",
+                &outside("attachedTemplate", "http://p.example/m.dotm")
+            ),
+            consent
+        );
         assert_eq!(ask("c.docx", b"pas une archive"), consent);
         assert!(super::check_word_consent("a.doc", b"x", true).is_ok());
     }

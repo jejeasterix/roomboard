@@ -189,6 +189,8 @@ export interface WorkspaceDeps {
   readonly officeConverter?: boolean;
   /** C16 (O20) : envoie l'original à la coque, qui l'ouvre avec l'application du système. */
   openOriginal?(file: { readonly name: string; readonly blob: Blob }, word?: boolean): Promise<void>;
+  /** OS76 : la coque dit si deux chemins nomment le même fichier (lecteur réseau) ; absente (web) : le texte seul. */
+  sameFile?(a: string, b: string): Promise<boolean>;
   /** C16 (O22) : la coque accorde sa copie `id` et émet un dépôt ; la page ne nomme jamais un chemin. */
   reimportOriginal?(id: string): Promise<void>;
   /** C16 (O21) : « original modifié » émis par la coque ; rend le désabonnement. */
@@ -765,7 +767,10 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
   const tabOfTarget = async (target: SaveTarget | null): Promise<string | null> => {
     for (const t of tabs.list()) {
       const other = t.session.files.target();
-      if (target?.kind === "tauri" && other?.kind === "tauri" && pathKey(other.path) === pathKey(target.path)) return t.id;
+      if (target?.kind === "tauri" && other?.kind === "tauri") {
+        if (pathKey(other.path) === pathKey(target.path)) return t.id;
+        if ((await deps.sameFile?.(other.path, target.path).catch(() => false)) === true) return t.id;
+      }
       if (target?.kind === "fsa" && other?.kind === "fsa") {
         const h = target.handle as { isSameEntry?(o: unknown): Promise<boolean> };
         if (other.handle === target.handle || (await h.isSameEntry?.(other.handle)) === true) return t.id;

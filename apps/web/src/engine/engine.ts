@@ -560,6 +560,8 @@ export interface Engine {
   slideFrames(): readonly SlideFrame[];
   /** OI68 (T10, D24) : ajuste la caméra pour montrer `rect` en entier, centré sous le haut libre. */
   fitBounds(rect: Bounds): void;
+  /** OS76 : la vue est encore celle du dernier `fitPage` ou `fitBounds` (ni zoom ni défilement depuis). */
+  viewUntouched(): boolean;
   /** OI68 (T10, D25, D36) : présentation d'un cadre : sans bord ni nom, page voilée hors de ce cadre ; `(false, null)` rend tout. */
   presentFrame(on: boolean, id: string | null): void;
   /** OI68 (T7) : ferme l'îlot du nom sans écrire. */
@@ -833,6 +835,7 @@ export function createEngine(deps: EngineDeps): Engine {
   /** OG27 : dernier ajustement de chaque page (caméra et haut sous les îlots) ; une vue qui y est encore suit le haut. */
   /** Pages déjà ajustées à la vue : l'ajustement ne se fait qu'une fois par page (HL3-6, HL3b-7). */
   const fits = new Map<string, { readonly camera: Camera; readonly top: number }>();
+  let shownFit: Camera | null = null;
   const setFit = (id: string, c: Camera): void => {
     fits.set(id, { camera: c, top: fitTop() });
   };
@@ -3226,13 +3229,17 @@ export function createEngine(deps: EngineDeps): Engine {
       }
       const next = followTop(pageId, camera, top);
       if (next === null) return false;
+      if (shownFit !== null && sameCamera(camera, shownFit)) shownFit = next;
       setCamera(next);
       requestScene();
       return true;
     },
     slideFrames: () => slideFrames(doc, pageId),
     fitBounds(rect) {
-      if (viewW > 0 && viewH > 0) setCamera(fitFrame(viewW, viewH, rect, fitTop()));
+      if (viewW > 0 && viewH > 0) {
+        setCamera(fitFrame(viewW, viewH, rect, fitTop()));
+        shownFit = camera;
+      }
       requestScene();
     },
     presentFrame(on, id) {
@@ -3243,9 +3250,11 @@ export function createEngine(deps: EngineDeps): Engine {
       if (viewW > 0 && viewH > 0) {
         setCamera(fit(viewW, viewH));
         setFit(pageId, camera);
+        shownFit = camera;
       }
       requestScene();
     },
+    viewUntouched: () => shownFit !== null && sameCamera(camera, shownFit),
     redraw() {
       // OJ81 : demandé hors du document (bitmap, tuile, média) : jamais la peinture d'un trait seul.
       renderer.repaint?.();

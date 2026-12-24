@@ -48,7 +48,7 @@ import { measureOrFallback } from "./engine/text-layout";
 import { browserFallbackDeps } from "./platform/host-repli";
 import { createPageCodec } from "./platform/container";
 import { loadFormatsModule } from "./platform/container-load";
-import { convertOffice, launchFiles, linkMedia, loadTauriPorts, officeConverter, onOriginalChanged, onQuitRequested, openOriginal, quitApp, reimportOriginal, relinkMedia, type TauriIpc } from "./platform/host-tauri";
+import { convertOffice, launchFiles, linkMedia, loadTauriPorts, officeConverter, onOriginalChanged, onQuitRequested, openOriginal, quitApp, reimportOriginal, relinkMedia, sameFile, type TauriIpc } from "./platform/host-tauri";
 import { prepareHost } from "./platform/mount";
 import { browserSystemClipboard, createClipboard, handleCopy } from "./platform/clipboard";
 import { handlePaste } from "./platform/paste";
@@ -519,6 +519,7 @@ async function start(): Promise<void> {
           officeConverter: env.officeConverter,
           openOriginal: (f: { readonly name: string; readonly blob: Blob }, word?: boolean) => openOriginal(ipc, f.name, f.blob, word),
           reimportOriginal: (id: string) => reimportOriginal(ipc, id),
+          sameFile: (a: string, b: string) => sameFile(ipc, a, b),
           onOriginalChanged: (cb: (e: OriginalChange) => void) => onOriginalChanged(ipc, cb),
         }),
     now: () => new Date().toISOString(),

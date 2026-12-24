@@ -476,3 +476,14 @@ describe("OH68 D28 : dégradés et motifs hors des tableaux", () => {
     none(page(items, cells({ pattern: true })));
   });
 });
+
+describe("OS76 : très grand nombre de tronçons dans une case", () => {
+  it("200 000 tronçons sur une ligne de case : aucune pile débordée", () => {
+    const { paths, xs, ys } = G();
+    const many = Array.from({ length: 200_000 }, () => inCell("a", xs, ys, 0, 0));
+    // La ligne est donnée toute faite : l'aide `page` étale elle-même ses tronçons dans `Math.min`.
+    const base = page([many[0]!], paths);
+    const p = { ...base, items: many, lines: [{ ...base.lines[0]!, items: many.map((_, i) => i) }] };
+    expect(() => findPdfTables(p)).not.toThrow();
+  }, 60_000);
+});

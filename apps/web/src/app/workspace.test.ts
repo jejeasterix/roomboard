@@ -286,6 +286,7 @@ const k = (key: string, m: Partial<{ ctrlKey: boolean; metaKey: boolean; shiftKe
 const flush = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
 
 interface SetupOptions {
+  readonly sameFile?: (a: string, b: string) => Promise<boolean>;
   readonly pageMode?: WorkspaceDeps["pageMode"];
   readonly kind?: HostKind;
   readonly first?: CoreDocument;
@@ -357,6 +358,7 @@ async function setupWorkspace(o: SetupOptions = {}): Promise<Workspace> {
     makeSession: async (doc, _assets) => fakeSession(doc).board,
     makeAssets: () => (o.realHash === true ? createAssetStore() : createAssetStore(fakeHasher)),
     ...(o.pageMode ? { pageMode: o.pageMode } : {}),
+    ...(o.sameFile ? { sameFile: o.sameFile } : {}),
     ...(o.decode ? { decode: o.decode } : {}),
     ...(o.readSheet ? { readSheet: o.readSheet } : {}),
     ...(o.clipboard ? { clipboard: o.clipboard } : {}),
@@ -438,6 +440,17 @@ describe("espace de travail : ouvrir et nouveau (CL5b-3, Q1)", () => {
       expect(await tab.files.run("save")).toBe(true);
       expect(host.save.mock.calls.map((c) => c[1])).toEqual([warnings.length === 0 ? { kind: "tauri", name: "a.roomboard", path } : { kind: "ask", name: "a.roomboard" }]);
     }
+  });
+
+  it("OS76 : le même fichier par « Z:\\ » puis par « \\\\?\\UNC\\ » : la coque le reconnaît, second onglet sans cible", async () => {
+    const paths = ["Z:\\cours\\a.roomboard", "\\\\?\\UNC\\serveur\\partage\\cours\\a.roomboard"];
+    const dropped = (path: string) => ({ name: "a.roomboard", size: 1, mime: "", path, openedBySystem: true, head: async () => new Uint8Array([9]), blob: async () => new Blob([new Uint8Array([9])]) });
+    codec.read.mockResolvedValue({ ...partsOf(realCore.blank()), assets: [], warnings: [] });
+    const sameFile = vi.fn(async () => true);
+    const ws = await setupWorkspace({ kind: "tauri", sameFile });
+    for (const path of paths) await ws.importFiles([dropped(path)]);
+    expect(sameFile).toHaveBeenCalledWith(paths[0], paths[1]);
+    expect(ws.tabs.list().flatMap((t) => t.session.files.target() ?? [])).toEqual([{ kind: "tauri", name: "a.roomboard", path: paths[0] }]);
   });
 
   it("OS14 : un second double-clic sur un fichier déjà ouvert : second onglet sans cible, Ctrl+S demande où", async () => {

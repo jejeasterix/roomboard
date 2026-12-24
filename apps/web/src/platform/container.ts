@@ -165,9 +165,13 @@ export function hasBoardReader(m: FormatsBinding): m is BoardFormatsBinding {
  * commencer : le fichier risquerait de ne plus se rouvrir. Mesures : docs/essais/os12-gros-documents.md.
  */
 export const CONTAINER_MAX_BYTES = 1.5 * 1024 ** 3;
-const inGb = (n: number): string => (n / 1024 ** 3).toFixed(1).replace(".", ",");
-export const tooHeavyMessage = (total: number): string =>
-  `ce document est trop lourd (${inGb(total)} Go de vidéos, d'images et de PDF, ${inGb(CONTAINER_MAX_BYTES)} Go au plus). Retirez une vidéo, ou partagez-le en deux documents`;
+const inGb = (n: number, digits = 1): string => (n / 1024 ** 3).toFixed(digits).replace(".", ",");
+export function tooHeavyMessage(total: number): string {
+  // OS76 : « 1,5 Go (…), 1,5 Go au plus » : deux décimales quand les deux se confondent, le total arrondi au-dessus.
+  const close = inGb(total) === inGb(CONTAINER_MAX_BYTES);
+  const size = close ? inGb(Math.ceil((total / 1024 ** 3) * 100) / 100 * 1024 ** 3, 2) : inGb(total);
+  return `ce document est trop lourd (${size} Go de vidéos, d'images et de PDF, ${inGb(CONTAINER_MAX_BYTES, close ? 2 : 1)} Go au plus). Retirez une vidéo, ou partagez-le en deux documents`;
+}
 
 /** Le module s'arrête (`RuntimeError`), ou la page refuse la place (`RangeError`), quand la mémoire ne suffit plus ; le document ouvert, lui, n'a rien. */
 export const OUT_OF_MEMORY_MESSAGE = "la mémoire ne suffit pas pour ce document : fermez d'autres onglets ou retirez une vidéo";

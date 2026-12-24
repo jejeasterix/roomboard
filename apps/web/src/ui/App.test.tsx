@@ -892,6 +892,16 @@ describe("App — profils (C1)", () => {
     expect(container.querySelector(".rb-layout")?.getAttribute("data-mode")).toBe("board");
     expect(container.querySelectorAll("[data-toolbar]").length).toBeGreaterThan(0);
   });
+  it("OS76 : les touches de page d'« Outils de classe » ne vont pas au tableau", () => {
+    const { container } = renderApp();
+    click(container.querySelector('button[data-item="class-tools"]'));
+    const inside = document.querySelector("[data-class-tools] button")!;
+    const seen = vi.fn();
+    window.addEventListener("keydown", seen);
+    for (const key of ["PageUp", "PageDown", "Home", "End"]) inside.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    window.removeEventListener("keydown", seen);
+    expect(seen).not.toHaveBeenCalled();
+  });
   const presentProps = (f5: boolean): NonNullable<AppProps["present"]> => ({ fullscreen: { enter: async () => false, exit: async () => {}, onLeave: () => () => {} }, f5 });
   const keyDown = (init: KeyboardEventInit): KeyboardEvent => {
     const ev = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init });

@@ -174,6 +174,8 @@ export const onQuitRequested = (ipc: TauriIpc, cb: () => void): Promise<() => vo
 export const openLink = (ipc: TauriIpc, url: string): Promise<void> => ipc.invoke<void>("open_link", { url });
 
 /** C14 : accorde le fichier média choisi, rend son empreinte SHA-256 ; la coque ajoute le chemin à la portée du protocole d'assets. */
+/** OS76 : `Z:\\…` et `\\\\?\\UNC\\…` d'un même fichier ne se reconnaissent pas au texte : la coque compare. */
+export const sameFile = (ipc: TauriIpc, a: string, b: string): Promise<boolean> => ipc.invoke<boolean>("same_file", { a, b });
 export const linkMedia = (ipc: TauriIpc, path: string): Promise<string> => ipc.invoke<string>("link_media", { path });
 /** C14 : revérifie un média lié à l'ouverture (taille) et le ré-accorde ; false : introuvable. OS9 (H11) : « server » : il
  *  est sur un serveur qu'aucun geste n'a joint, rien n'a été ouvert ; `confirmed` : l'utilisateur a dit oui. */
