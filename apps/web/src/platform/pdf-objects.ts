@@ -429,6 +429,11 @@ interface Graphic {
 }
 /** Écart, en em, à partir duquel deux mots d'une annotation sont séparés. */
 const ANNOTATION_SPACE = 0.2;
+/** Codes ZapfDingbats qui ne suivent pas la règle `U+2700 + code - 0x20` (table de la police standard). */
+const DINGBAT_ODD: Readonly<Record<number, number>> = { 0x25: 0x260e, 0x2a: 0x261b, 0x2b: 0x261e, 0x48: 0x2605, 0x6c: 0x25cf, 0x6e: 0x25a0, 0x73: 0x25b2, 0x74: 0x25bc, 0x75: 0x25c6, 0x77: 0x25d7 };
+/** pdf.js laisse le code (« 4 ») dans le texte d'une police ZapfDingbats : rendu en Unicode (« ✔ ») ; un dingbat déjà
+ *  Unicode est gardé ; codes au-delà de 0x7E laissés tels quels. */
+const dingbat = (s: string): string => s.replace(/[!-~]/g, (c) => String.fromCodePoint(DINGBAT_ODD[c.charCodeAt(0)] ?? 0x2700 + c.charCodeAt(0) - 0x20));
 const START: Graphic = {
   ctm: IDENTITY, fill: "#000000", stroke: "#000000", lw: 1, fa: 1, sa: 1, clip: [], paint: null, base: IDENTITY, smask: false,
   fontId: null, fsz: 1, leading: 0, cs: 0, ws: 0, hs: 1, rmode: 0,
@@ -520,8 +525,7 @@ export async function extractPdfPage(page: PdfjsObjectsPage, ops: PdfjsOps, visi
   let annotation = false;
   let annotations = 0;
   const annotationItems: PdfjsTextItem[] = [];
-  const annotationFonts = new Map<string, FontInfo>();
-  let lastEnd: { readonly annotation: number; readonly x: number; readonly y: number } | null = null;
+  let lastEnd: { readonly annotation: number; readonly x: number; readonly y: number; readonly spaced: boolean } | null = null;
   const runs: Run[] = [];
   /** OH68 (D15d) : passages de texte en mode 4 à 7 du bloc `BT … ET` courant (indices dans `runs`) : détourage posé à `ET`. */
   let textClipRuns: number[] = [];
@@ -542,28 +546,34 @@ export async function extractPdfPage(page: PdfjsObjectsPage, ops: PdfjsOps, visi
     const start = then(Tm, g.ctm);
     let adv = 0;
     let str = "";
-    // ZapfDingbats : pdf.js laisse le code (« 4 ») dans `unicode` et le dessin (« ✔ ») dans `fontChar`.
-    const dingbats = annotation && /dingbats/i.test(fontInfoOf(page, tc.styles, fontId, annotationFonts).name);
+    /** Espace due à un recul de `TJ`, posée seulement si aucun des deux côtés n'en a déjà une. */
+    let spaced = false;
     for (const gl of glyphs as unknown[]) {
       if (typeof gl === "number") {
         adv += (-gl / 1000) * fsz * hs;
-        if (annotation && gl < -1000 * ANNOTATION_SPACE) str += " ";
+        if (annotation && gl < -1000 * ANNOTATION_SPACE) spaced = true;
         continue;
       }
-      const o = gl as { width?: unknown; isSpace?: unknown; unicode?: unknown; fontChar?: unknown } | null;
+      const o = gl as { width?: unknown; isSpace?: unknown; unicode?: unknown } | null;
       adv += ((num(o?.width, 0) / 1000) * fsz + cs + (o?.isSpace === true ? ws : 0)) * hs;
-      const drawn = dingbats ? o?.fontChar : o?.unicode;
-      if (typeof drawn === "string") str += drawn;
+      // Jamais `fontChar` : police standard chargée, pdf.js y met un caractère privé (U+E0xx).
+      if (typeof o?.unicode !== "string") continue;
+      if (spaced && !/\s$/.test(str) && !/^\s/.test(o.unicode)) str += " ";
+      spaced = false;
+      str += o.unicode;
     }
+    if (spaced && !/\s$/.test(str)) str += " ";
     const scale = Math.hypot(start[0], start[1]);
     const invisible = rmode === 3 || hidden;
     runs.push({ fontId, ox: start[4], oy: start[5], adv, scale, ang: Math.atan2(start[1], start[0]), color: g.fill, invisible, str, hidden });
     if (annotation && !invisible) {
       // Mot suivant de la même ligne, posé plus loin sans espace écrite : une espace, comme `getTextContent`.
       const gap = lastEnd === null || lastEnd.annotation !== annotations || Math.abs(start[5] - lastEnd.y) > 0.2 * fsz * scale ? 0 : start[4] - lastEnd.x;
-      const word = gap > ANNOTATION_SPACE * fsz * scale && !/^\s/.test(str) ? ` ${str}` : str;
+      // Au-delà de 1,2 em, les tronçons ne sont plus joints en une ligne : pas d'espace.
+      const apart = gap > ANNOTATION_SPACE * fsz * scale && gap <= 1.2 * fsz * scale;
+      const word = apart && !lastEnd!.spaced && !/^\s/.test(str) ? ` ${str}` : str;
       annotationItems.push({ str: word, transform: then([fsz * hs, 0, 0, fsz, 0, 0], start), width: Math.abs(adv) * scale, height: 0, fontName: fontId, annotation: annotations });
-      lastEnd = { annotation: annotations, x: start[4] + Math.abs(adv) * scale, y: start[5] };
+      lastEnd = { annotation: annotations, x: start[4] + Math.abs(adv) * scale, y: start[5], spaced: /\s$/.test(str) };
     }
     if (rmode >= 4 && rmode <= 7) textClipRuns.push(runs.length - 1);
     Tm = then([1, 0, 0, 1, adv, 0], Tm);
@@ -871,6 +881,8 @@ function textOf(page: PdfjsObjectsPage, tc: PdfjsTextContent, runs: readonly Run
     const [p, q] = [plain(r.str), plain(str)];
     return (!p.includes(q) && !q.includes(p)) || along <= (reached.get(r) ?? -Infinity);
   };
+  /** Passage retenu pour le morceau précédent : à égalité, il l'emporte (TJ coupé sur un calque visible). */
+  let previous: Run | null = null;
   for (const raw of tc.items) {
     const it = raw as Partial<PdfjsTextItem> | null;
     if (typeof it?.str !== "string" || it.str === "" || typeof it.fontName !== "string") continue;
@@ -892,13 +904,14 @@ function textOf(page: PdfjsObjectsPage, tc: PdfjsTextContent, runs: readonly Run
       const perp = Math.abs(-dx * Math.sin(r.ang) + dy * Math.cos(r.ang));
       if (perp > 1.5 || along < -1.5 || (along > r.adv * Math.abs(r.scale || 1) + 1.5 && along > Math.abs(r.adv) + 1.5)) continue;
       const dd = perp * 10 + Math.abs(along) + (layered && other(r, it.str, along) ? 20 : 0);
-      if (dd < bd) {
+      if (dd < bd || (dd === bd && r === previous)) {
         bd = dd;
         best = r;
         far = along;
       }
     }
     if (best !== null) reached.set(best, far);
+    previous = best;
     if (best === null) {
       for (const r of runs) {
         if (r.fontId !== it.fontName || Math.abs(r.oy - f) >= 1.5) continue;
@@ -929,11 +942,12 @@ function textOf(page: PdfjsObjectsPage, tc: PdfjsTextContent, runs: readonly Run
             const ys = [base[1], end[1], top[1]];
             return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
           })();
+    const str = /dingbats/i.test(fi.name) ? dingbat(it.str) : it.str;
     const color = best?.color ?? null;
     const invisible = best?.invisible ?? false;
     const italic = fi.italic || (Math.abs(b) < 1e-3 && Math.abs(c) > 0.1 * Math.abs(d)); // correction 3 : biais de la matrice
     // Espace plus large que celle que pdf.js garde dans un item (`spaceInFlowMax`, 0,6 em) : un écart voulu, jamais recollé.
-    const gap = it.str.trim() === "" && length > 0.6 * size + 0.05;
+    const gap = str.trim() === "" && length > 0.6 * size + 0.05;
     const last = items[items.length - 1];
     const source = it.annotation ?? 0;
     if (
@@ -947,14 +961,14 @@ function textOf(page: PdfjsObjectsPage, tc: PdfjsTextContent, runs: readonly Run
       const merged = { x: x0, y: y0, w: Math.max(prev.box.x + prev.box.w, box.x + box.w) - x0, h: Math.max(prev.box.y + prev.box.h, box.y + box.h) - y0 };
       const len = (base[0] - prev.ox) * prev.ux + (base[1] - prev.oy) * prev.uy + length;
       tail = { ...prev, box: merged, length: len };
-      items[items.length - 1] = { ...last, x: r2(merged.x), y: r2(merged.y), w: r2(merged.w), h: r2(merged.h), str: last.str + it.str, length: r2(len) };
+      items[items.length - 1] = { ...last, x: r2(merged.x), y: r2(merged.y), w: r2(merged.w), h: r2(merged.h), str: last.str + str, length: r2(len) };
       if (best !== null) owner.set(best, items.length - 1);
       continue;
     }
     tail = { fontId: it.fontName, box, ox: base[0], oy: base[1], ux, uy, length, gap };
     sources.push(source);
     items.push({
-      x: r2(box.x), y: r2(box.y), w: r2(box.w), h: r2(box.h), str: it.str, font: fi.name, generic: fi.generic, size: r2(size),
+      x: r2(box.x), y: r2(box.y), w: r2(box.w), h: r2(box.h), str, font: fi.name, generic: fi.generic, size: r2(size),
       color, bold: fi.bold, italic, angle, ox: r2(base[0]), oy: r2(base[1]), length: r2(length), baseline: r2(base[1]), invisible,
     });
     if (best !== null) owner.set(best, items.length - 1);

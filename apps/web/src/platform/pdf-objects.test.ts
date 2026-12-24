@@ -1,11 +1,13 @@
 import * as pdfLib from "pdf-lib";
 import { crc32, deflateSync } from "node:zlib";
+import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { DEGRADES, DIAPOS, pdfDegrades, pdfDiapos, pdfPages, pdfPolices, pdfScan } from "../../../../scripts/essais/fabriques/pdf.mjs";
 import { colorAt } from "../core/gradient";
 import { extractPdfPage, gradientOfIr, paintCodes, simplifyRing, type PdfjsObjectsPage, type PdfjsOps, type PdfPageObjects, type PdfPath } from "./pdf-objects";
 
-const FONTS = new URL("../../node_modules/pdfjs-dist/standard_fonts/", import.meta.url).href;
+// Chemin réel : sous Node, pdf.js lit les polices avec `fs` et ne sait pas lire une URL `file://`.
+const FONTS = fileURLToPath(new URL("../../node_modules/pdfjs-dist/standard_fonts/", import.meta.url));
 function png(w: number, h: number, rgb: readonly [number, number, number]): Uint8Array {
   const chunk = (type: string, data: Buffer): Buffer => {
     const len = Buffer.alloc(4);
@@ -500,6 +502,43 @@ describe("OS5 : résultats faux de l'import modifiable (revue OR90, P2-2 à P2-6
       page.pushOperators(...[first, second].flatMap((t, k) => [pdfLib.PDFOperator.of("BDC" as pdfLib.PDFOperatorNames, [pdfLib.PDFName.of("OC"), pdfLib.PDFName.of(`MC${k}`)]), ...text(font, 72, 700, t), pdfLib.endMarkedContent()]));
       expect(visible(await extract(await d.save(), 1)), `${first} | ${second}`).toEqual([[first, second][shown]]);
     }
+  });
+
+  it("P2-6 : calque masqué d'un seul tenant dessiné d'abord, visible en TJ coupé : rien n'est perdu", async () => {
+    const d = await pdfLib.PDFDocument.create();
+    const page = d.addPage([612, 792]);
+    const groups = ["A", "B"].map((n) => d.context.register(d.context.obj({ Type: "OCG", Name: pdfLib.PDFString.of(n) })));
+    d.catalog.set(pdfLib.PDFName.of("OCProperties"), d.context.obj({ OCGs: groups, D: { OFF: [groups[0]!] } }));
+    const font = page.node.newFontDictionary("F1", d.context.register(d.context.obj({ Type: "Font", Subtype: "Type1", BaseFont: "Helvetica", Encoding: "WinAnsiEncoding" })));
+    page.node.Resources()!.set(pdfLib.PDFName.of("Properties"), d.context.obj({ MC0: groups[0]!, MC1: groups[1]! }));
+    const cut = d.context.obj([pdfLib.PDFString.of("Exercice"), -900, pdfLib.PDFString.of("1")]) as pdfLib.PDFArray;
+    const inLayer = (mc: string, show: pdfLib.PDFOperator): pdfLib.PDFOperator[] => [
+      pdfLib.PDFOperator.of("BDC" as pdfLib.PDFOperatorNames, [pdfLib.PDFName.of("OC"), pdfLib.PDFName.of(mc)]),
+      pdfLib.beginText(), pdfLib.setFontAndSize(font, 12), pdfLib.setTextMatrix(1, 0, 0, 1, 72, 700), show, pdfLib.endText(), pdfLib.endMarkedContent(),
+    ];
+    page.pushOperators(...inLayer("MC0", tj("Exercice 1")), ...inLayer("MC1", pdfLib.PDFOperator.of("TJ" as pdfLib.PDFOperatorNames, [cut])));
+    expect(visible(await extract(await d.save(), 1))).toEqual(["Exercice", "1"]);
+  });
+
+  it("P2-5 : coche ZapfDingbats du texte de la page lue « ✔ »", async () => {
+    const d = await pdfLib.PDFDocument.create();
+    const page = d.addPage([612, 792]);
+    const font = page.node.newFontDictionary("F1", d.context.register(d.context.obj({ Type: "Font", Subtype: "Type1", BaseFont: "ZapfDingbats" })));
+    page.pushOperators(...text(font, 72, 700, "4%H"));
+    expect(visible(await extract(await d.save(), 1))).toEqual(["✔☎★"]);
+  });
+
+  it("P2-5 : annotation : pas d'espace pour un écart de plus de 1,2 em, ni en double", async () => {
+    const d = await pdfLib.PDFDocument.create();
+    const page = d.addPage([612, 792]);
+    const annot = (Rect: number[], content: string): void => {
+      const N = d.context.register(d.context.stream(content, { Type: "XObject", Subtype: "Form", BBox: [0, 0, 400, 20], Resources: { Font: { F: { Type: "Font", Subtype: "Type1", BaseFont: "Helvetica" } } } }));
+      page.node.addAnnot(d.context.register(d.context.obj({ Type: "Annot", Subtype: "Stamp", Rect, F: 4, AP: { N } })));
+    };
+    annot([100, 700, 500, 720], "BT /F 12 Tf 4 4 Td (Nom) Tj 200 0 Td (Paul) Tj ET");
+    annot([100, 600, 500, 620], "BT /F 12 Tf 4 4 Td [(Bon) -400 ( jour)] TJ ET");
+    annot([100, 500, 500, 520], "BT /F 12 Tf 4 4 Td (Le ) Tj 24 0 Td (soir) Tj ET");
+    expect(visible(await extract(await d.save(), 1))).toEqual(["Nom", "Paul", "Bon jour", "Le ", "soir"]);
   });
 
   it("P2-5 : case cochée en ZapfDingbats lue « ✔ » ; mots écartés sans espace écrite : séparés", async () => {
