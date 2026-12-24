@@ -63,7 +63,7 @@ function paintRingHandle(ctx: CanvasRenderingContext2D, x: number, y: number, ac
 import { copyBadgeBox, linkBadgeBox, type LinkBadge, paintCopyBadge, paintLinkBadge, paintMoveHandle, paintRotateHandle } from "./link-badge";
 import { moveHandlePoint, rotateHandlePoint } from "../tools/handles";
 import type { BackdropPainter, BackdropState, EraserPreview, GridPreview, ImagePreview, LiveLayer, LiveStrokeView, PageView, Renderer, SceneSource } from "./renderer";
-import { setLiveOpacity } from "./renderer";
+import { setLiveOpacity, NO_TRIALS, type RenderTrials } from "./renderer";
 import { cornerRadius, dashOf, diamondHead, hatched, headWings, seedOf, sketchShape, strokeWith, wingDashOf, type SketchMemo, type SketchPlan } from "./sketch";
 import { cellTextBoxes, paintTableGrid, type CellTextBox } from "./table-paint";
 
@@ -82,6 +82,12 @@ export interface FontGate {
 }
 
 export interface Canvas2DOptions {
+  /** OS17 : essais de fluidité, lus à chaque image ; absent : tous éteints. */
+  readonly trials?: () => RenderTrials;
+  /** OS17 (B3) : remplace la toile de scène par une neuve, avec ou sans alpha ; absent : la toile ne change pas. */
+  readonly swapScene?: (alpha: boolean) => CanvasRenderingContext2D | null;
+  /** OS11 : toile de travail où le contenu de la scène est gardé pendant un geste d'édition ; null : rien n'est gardé. */
+  readonly makeLayer?: (w: number, h: number) => CanvasRenderingContext2D | null;
   /** Fabrique de chemins : Node n'a pas Path2D, les tests en passent une fausse. */
   readonly makePath?: () => Path2D;
   /** Bitmaps des images par empreinte (R16, DAR2) ; absent : cadre gris. */
@@ -115,6 +121,34 @@ export function frameOfView(page: PageView): PageRect | null {
 
 export function exportPainterOptions(images: ImageSource, extra: Pick<Canvas2DOptions, "makePath"> = {}): Canvas2DOptions {
   return { images, ...extra, forExport: true };
+}
+
+type LiveBox = { readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number };
+
+/** OS17 (B1) : boîte, en px du tampon, des contours `strokes` sous la transformation courante de `ctx`, élargie de 2 px
+ *  (lissage des bords) ; `"all"` si elle ne se calcule pas (contexte sans `getTransform`, contour vide ou non fini). */
+function liveBoxOf(ctx: CanvasRenderingContext2D, strokes: readonly { readonly outline: ArrayLike<number> }[]): LiveBox | "all" {
+  if (typeof ctx.getTransform !== "function") return "all";
+  let x0 = Infinity;
+  let y0 = Infinity;
+  let x1 = -Infinity;
+  let y1 = -Infinity;
+  for (const { outline: o } of strokes) {
+    for (let i = 0; i + 1 < o.length; i += 2) {
+      const x = o[i] ?? Number.NaN;
+      const y = o[i + 1] ?? Number.NaN;
+      if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+    }
+  }
+  if (x0 > x1 || y0 > y1) return "all";
+  const m = ctx.getTransform();
+  // La vue n'a ni rotation ni échelle négative (`setView`).
+  const box = { x0: Math.floor(m.a * x0 + m.e) - 2, y0: Math.floor(m.d * y0 + m.f) - 2, x1: Math.ceil(m.a * x1 + m.e) + 2, y1: Math.ceil(m.d * y1 + m.f) + 2 };
+  return Number.isFinite(box.x0 + box.y0 + box.x1 + box.y1) ? box : "all";
 }
 
 /** Polygones fermés x, y alternés ; une paire non finie (NaN, NaN) commence un nouveau polygone. */
@@ -181,6 +215,23 @@ interface Above {
   readonly frames: readonly SlideFrame[];
   readonly badges: readonly LinkBadge[];
 }
+/** OS11 : ce que la peinture du calque lit du contenu déjà peint. */
+interface SceneContent {
+  readonly grid: GridLines | null;
+  readonly axesRect: Bounds | null;
+  readonly frames: readonly SlideFrame[];
+  readonly copyable: readonly string[];
+  readonly links: readonly LinkBadge[];
+}
+const sameIds = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean => a.size === b.size && [...a].every((id) => b.has(id));
+/** Toile de travail hors de la page ; null hors d'un navigateur. */
+const browserLayer = (w: number, h: number): CanvasRenderingContext2D | null => {
+  if (typeof document === "undefined") return null;
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  return c.getContext("2d");
+};
 /** Habillage que le Stylo laisse montré : aucune autre partie n'est permise. */
 const isQuietOverlay = ({ center: _center, framesHidden: _hidden, frameMask: _mask, ...rest }: EditOverlay): boolean => isEmptyOverlay(rest);
 const quietKey = (o: EditOverlay): string => JSON.stringify([o.center ?? null, o.framesHidden === true, o.frameMask ?? null]);
@@ -660,19 +711,33 @@ export class Canvas2DRenderer implements Renderer {
    * (habillage d'édition, grille au-dessus). Un trait écrit ensuite au-dessus s'y peint seul (`appendStrokes`).
    */
   private painted: { readonly key: string; readonly ids: Set<string>; readonly above: Above } | null = null;
+  /** OS11 : contenu de la dernière scène, sous le calque ; `image` : sa copie, dès la deuxième scène qui ne diffère que par le
+   *  calque. Jeté par tout ce qui change le contenu : écriture, arrivée (`repaint`), taille, aperçu de grille ou d'image. */
+  private kept: { readonly key: string; readonly ids: readonly string[]; readonly hidden: ReadonlySet<string>; readonly content: SceneContent; readonly image: CanvasRenderingContext2D | null } | null = null;
+  private readonly makeLayer: (w: number, h: number) => CanvasRenderingContext2D | null;
   /** OS11 (E1-2) : éléments liés de la dernière scène entière ; un trait peint seul n'a jamais de lien. */
   private linked: { readonly page: string; readonly ids: readonly string[] } | null = null;
   /** OJ81 : ids écrits depuis la dernière scène (tous neufs tant que `painted` tient). */
   private fresh = new Set<string>();
 
+  private readonly trials: () => RenderTrials;
+  private readonly swapScene: ((alpha: boolean) => CanvasRenderingContext2D | null) | null;
+  /** OS17 (B3) : la toile de scène courante garde son alpha. */
+  private sceneAlpha = true;
+  /** OS17 (B1) : boîte (px du tampon) de ce que la toile vive porte ; `null` : vide ; `"all"` : inconnue. */
+  private liveBox: LiveBox | "all" | null = "all";
+
   constructor(
-    private readonly scene: CanvasRenderingContext2D,
+    private scene: CanvasRenderingContext2D,
     /** Canvas d'interaction ; null quand WebGL2 le dessine (échelon 4, `webgl2.ts`). */
     private readonly live: CanvasRenderingContext2D | null,
     private readonly source: SceneSource,
     opts: Canvas2DOptions = {},
   ) {
     this.makePath = opts.makePath ?? (() => new Path2D());
+    this.makeLayer = opts.makeLayer ?? browserLayer;
+    this.trials = opts.trials ?? (() => NO_TRIALS);
+    this.swapScene = opts.swapScene ?? null;
     this.images = opts.images ?? null;
     this.media = opts.media ?? null;
     this.models = opts.models ?? null;
@@ -700,6 +765,23 @@ export class Canvas2DRenderer implements Renderer {
     this.sy = height > 0 ? h / height : dpr;
     this.gridCache.clear();
     this.painted = null;
+    this.liveBox = "all";
+    this.dropKept();
+  }
+
+  /** OS17 (B3) : toile sans alpha tant qu'aucun cadre web ne vit sur la page (un trou de scène doit laisser voir). */
+  private fitSceneAlpha(page: PageView): void {
+    if (this.swapScene === null || this.transparent) return;
+    const alpha = !this.trials().opaqueScene || page.elementIds.some((id) => this.webHoles?.live(id) === true);
+    if (alpha === this.sceneAlpha) return;
+    const next = this.swapScene(alpha);
+    if (next === null) return;
+    next.canvas.width = this.scene.canvas.width;
+    next.canvas.height = this.scene.canvas.height;
+    this.scene = next;
+    this.sceneAlpha = alpha;
+    this.painted = null;
+    this.dropKept();
   }
 
   colorAt(x: number, y: number): string | null {
@@ -713,11 +795,49 @@ export class Canvas2DRenderer implements Renderer {
   }
 
   drawScene(page: PageView, camera: Camera, hidden: ReadonlySet<string>, overlay: EditOverlay = EMPTY_OVERLAY): void {
+    this.fitSceneAlpha(page);
     if (this.appendStrokes(page, camera, hidden, overlay)) return;
     // Scène en cours : tant qu'elle n'est pas finie, aucun trait ne s'y peint seul (une exception la laisserait à moitié peinte).
     this.painted = null;
     const ctx = this.scene;
-    this.images?.beginScene?.(); // `data-pixels` ne compte que les images de cette scène (I33)
+    const key = sceneKey(page, camera);
+    const last = this.kept;
+    const same = last !== null && last.key === key && last.ids === page.elementIds && sameIds(last.hidden, hidden);
+    let content: SceneContent;
+    let copies: readonly LinkBadge[];
+    const keep = this.trials().gesturePreview;
+    if (keep && same && last.image !== null && last.image.isContextLost?.() !== true) {
+      content = last.content;
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalCompositeOperation = "copy";
+      ctx.drawImage(last.image.canvas, 0, 0);
+      ctx.restore();
+      this.setView(ctx, camera);
+      copies = this.paintOver(ctx, page, camera, overlay, content);
+    } else {
+      this.dropKept();
+      this.images?.beginScene?.(); // `data-pixels` ne compte que les images de cette scène (I33)
+      content = this.paintUnder(ctx, page, camera, hidden);
+      // Deuxième scène qui ne diffère que par le calque (un geste d'édition) : son contenu est gardé pour les suivantes.
+      const image = keep && same && !isQuietOverlay(overlay) ? this.copyOfScene(ctx) : null;
+      this.kept = { key, ids: page.elementIds, hidden: new Set(hidden), content, image };
+      copies = this.paintOver(ctx, page, camera, overlay, content);
+      this.images?.endScene?.();
+    }
+    // Geste fini : la copie (la taille de la toile) n'est pas gardée en mémoire.
+    if (isQuietOverlay(overlay) && this.kept?.image != null) this.dropKept();
+    // OJ81 : rien n'est peint au-dessus des éléments → un trait écrit ensuite pourra s'y peindre seul.
+    const above = content.grid?.above === true || (page.grid ?? this.source.page?.(page.id)?.grid ?? null)?.above === true;
+    const bare = !above && hidden.size === 0;
+    const clean = !this.forExport && this.gridPreview === null && this.imagePreview === null && isQuietOverlay(overlay);
+    this.painted = bare && clean ? { key, ids: new Set(page.elementIds), above: { key: quietKey(overlay), frames: content.frames, badges: [...content.links, ...copies] } } : null;
+    this.fresh.clear();
+  }
+
+  /** OS11 (CL4-1 tenue) : ce qui est sous le calque d'édition : pourtour, fonds, grille du dessous, éléments. Ne dépend que de la
+   *  page, de la vue et des masqués. */
+  private paintUnder(ctx: CanvasRenderingContext2D, page: PageView, camera: Camera, hidden: ReadonlySet<string>): SceneContent {
     this.zoom = camera.zoom;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     // Blanc d'abord : le canvas ignore une couleur qu'il ne sait pas lire (un nom CSS accepté par le cœur) ; on retient
@@ -764,11 +884,15 @@ export class Canvas2DRenderer implements Renderer {
       if (el.look?.dragCopy === true) copyable.push(id);
     }
     this.linked = { page: page.id, ids: linked };
+    return { grid, axesRect, frames, copyable, links: this.badgesOf(linked, linkBadgeBox, camera) };
+  }
+
+  /** Calque d'édition et habillage, par-dessus le contenu ; rend les badges « copie » peints. */
+  private paintOver(ctx: CanvasRenderingContext2D, page: PageView, camera: Camera, overlay: EditOverlay, { grid, axesRect, frames, copyable, links }: SceneContent): readonly LinkBadge[] {
     this.paintOverlayContent(ctx, overlay);
     if (grid && grid.above) paintGrid(ctx, grid, camera, this.sx, this.sy, this.dpr);
     this.paintAxesOf(ctx, page, true, camera, this.sx, axesRect);
     this.paintOverlayChrome(ctx, overlay, camera.zoom);
-    const links = this.badgesOf(linked, linkBadgeBox, camera);
     const copies = this.badgesOf([...new Set([...copyable, ...(overlay.copyBadges ?? [])])], copyBadgeBox, camera);
     this.paintBadges(ctx, links, paintLinkBadge);
     this.paintBadges(ctx, copies, paintCopyBadge); // OG23 (T11) : après les badges de lien
@@ -776,13 +900,21 @@ export class Canvas2DRenderer implements Renderer {
     this.paintRotateHandle(ctx, overlay, camera);
     this.paintFrameChrome(ctx, frames, overlay, camera);
     this.paintFrameMask(ctx, overlay, camera);
-    this.images?.endScene?.();
-    // OJ81 : rien n'est peint au-dessus des éléments → un trait écrit ensuite pourra s'y peindre seul.
-    const above = grid?.above === true || (page.grid ?? this.source.page?.(page.id)?.grid ?? null)?.above === true;
-    const bare = !above && hidden.size === 0;
-    const clean = !this.forExport && this.gridPreview === null && this.imagePreview === null && isQuietOverlay(overlay);
-    this.painted = bare && clean ? { key: sceneKey(page, camera), ids: new Set(page.elementIds), above: { key: quietKey(overlay), frames, badges: [...links, ...copies] } } : null;
-    this.fresh.clear();
+    return copies;
+  }
+
+  /** Copie de la scène telle qu'elle est ; null sans toile de travail (tests, contexte refusé). */
+  private copyOfScene(ctx: CanvasRenderingContext2D): CanvasRenderingContext2D | null {
+    const copy = this.forExport ? null : this.makeLayer(ctx.canvas.width, ctx.canvas.height);
+    copy?.drawImage(ctx.canvas, 0, 0);
+    return copy;
+  }
+
+  /** Oublie le contenu gardé et rend sa mémoire tout de suite. */
+  private dropKept(): void {
+    const image = this.kept?.image ?? null;
+    this.kept = null;
+    if (image !== null) image.canvas.width = image.canvas.height = 0;
   }
 
   /**
@@ -852,6 +984,7 @@ export class Canvas2DRenderer implements Renderer {
   /** OJ81 : la prochaine scène est peinte en entier (bitmap, tuile, image de média ou police arrivés hors du document). */
   repaint(): void {
     this.painted = null;
+    this.dropKept();
   }
 
   /** Boîtes (px CSS) des badges de `ids` : lien (T18, déc. 38) ou « copie » (OG23, T11) ; aucune à l'export. */
@@ -1510,17 +1643,30 @@ export class Canvas2DRenderer implements Renderer {
   drawLive(live: LiveLayer, camera: Camera): void {
     const ctx = this.live;
     if (!ctx) return;
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-    setLiveOpacity(ctx.canvas, live.opacity);
+    const { liveBox: boxed, inkAlpha } = this.trials();
+    // OS17 (B1) : essai allumé, seule la boîte peinte à l'image d'avant est effacée, et une toile vide n'est pas touchée.
+    const old = boxed ? this.liveBox : "all";
+    if (old !== null) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      if (old === "all") ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+      else ctx.clearRect(old.x0, old.y0, old.x1 - old.x0, old.y1 - old.y0);
+    }
+    this.liveBox = null;
+    // OS17 (B4) : essai allumé, l'opacité est dessinée ; la toile ne porte aucune opacité CSS.
+    setLiveOpacity(ctx.canvas, inkAlpha ? undefined : live.opacity);
     if (live.strokes.length === 0 && live.erasers.length === 0) return;
     this.setView(ctx, camera);
     const rect = visiblePageRect(camera, this.cssWidth, this.cssHeight, this.frame);
+    const alpha = inkAlpha && live.opacity !== undefined && live.opacity < 100 ? Math.max(0, live.opacity) / 100 : null;
+    if (alpha !== null) ctx.globalAlpha = alpha;
     for (const e of live.erasers) this.paintEraser(ctx, e, rect);
     for (const s of live.strokes) this.paintStroke(ctx, s);
+    if (alpha !== null) ctx.globalAlpha = 1;
+    this.liveBox = !boxed || live.erasers.length > 0 ? "all" : liveBoxOf(ctx, live.strokes);
   }
 
   invalidate(change: Change): void {
+    this.dropKept();
     // OJ81 : seuls des éléments neufs gardent possible la peinture d'un trait seul (`appendStrokes`).
     if (change.full || change.removed.length > 0 || change.ids.length === 0 || change.ids.some((id) => this.painted?.ids.has(id) === true)) this.painted = null;
     for (const id of change.ids) this.fresh.add(id);
@@ -1550,12 +1696,14 @@ export class Canvas2DRenderer implements Renderer {
   setGridPreview(p: GridPreview | null): void {
     this.gridPreview = p;
     this.painted = null;
+    this.dropKept();
     this.gridCache.clear();
   }
 
   setImagePreview(p: ImagePreview | null): void {
     this.imagePreview = p;
     this.painted = null;
+    this.dropKept();
   }
 
   /** Lignes que le cache demande : celles de l'aperçu sur sa page (DAE1), sinon celles du document. */

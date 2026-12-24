@@ -4,7 +4,7 @@ import { createSignal } from "solid-js";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createSettingsStore, DEFAULT_SETTINGS, SETTING_KEYS, type EffectiveEchelons } from "../engine/settings";
+import { createSettingsStore, DEFAULT_SETTINGS, SETTING_KEYS, TRIAL_KEYS, type EffectiveEchelons } from "../engine/settings";
 import type { GraphicsReadout } from "../engine/render/graphics";
 import type { RendererDiagnostics } from "../engine/render/select";
 import { createDeviceSettings, WEB_SITES_KEY, type DeviceSettings } from "../device-settings";
@@ -102,7 +102,7 @@ describe("SettingsPanel (T92)", () => {
     expect(g?.getAttribute("aria-label")).toBe("Réglages du moteur");
     for (const k of SETTING_KEYS) expect(btn(k)).toBeTruthy();
     expect(btn("finger").textContent).toBe("Doigt : vue");
-    expect(btn("webgl").textContent).toBe("É4 WebGL2 : éteint");
+    expect(btn("webgl").textContent).toBe("Trait en cours par WebGL2 : éteint");
   });
 
   it("réglage à chaud : un clic change le magasin et le libellé", () => {
@@ -126,6 +126,17 @@ describe("SettingsPanel (T92)", () => {
     expect(btn("webgl").title).toBe("Recharge la page : le dessin en cours est perdu");
     expect(btn("inkTrail").title).toBe("Recharge la page : le dessin en cours est perdu");
     expect(btn("palm").title).toBe("");
+  });
+
+  it("OS17 : un essai de fluidité s'allume au toucher, sans recharger", () => {
+    const { store, btn, navigate } = setup();
+    for (const k of TRIAL_KEYS) {
+      expect(btn(k).title).toBe("");
+      fireEvent.click(btn(k));
+      expect(store.get()[k]).toBe("on");
+    }
+    expect(btn("fullscreen").textContent).toBe("Plein écran : allumé");
+    expect(navigate).not.toHaveBeenCalled();
   });
 
   it("échelon 4 : recharge avec l'adresse quand rien n'est modifié", async () => {
@@ -243,7 +254,7 @@ describe("SettingsPanel : design des îlots (OG39)", () => {
   it("OG39 sections : « Stylet et doigt », « Lecture du texte », « Pages web », « Affichage de l'encre », « Annotation », chacune titrée avec une icône Lucide connue", () => {
     const { r } = both();
     const heads = [...r.container.querySelectorAll<HTMLElement>("#reglages .rb-set-h")];
-    expect(heads.map((h) => h.textContent)).toEqual(["Stylet et doigt", "Lecture du texte", "Pages web", "Affichage de l'encre", "Annotation", "Barres"]);
+    expect(heads.map((h) => h.textContent)).toEqual(["Stylet et doigt", "Lecture du texte", "Pages web", "Affichage de l'encre", "Essais de fluidité", "Annotation", "Barres"]);
     for (const h of heads) {
       const icon = h.querySelector("svg.rb-icon")?.getAttribute("data-icon") ?? "";
       expect(Object.hasOwn(ICONS, icon), icon).toBe(true);
@@ -255,7 +266,8 @@ describe("SettingsPanel : design des îlots (OG39)", () => {
     const { r } = both();
     const keys = (sec: string) => [...r.container.querySelectorAll(`#reglages [data-section="${sec}"] [data-reglage]`)].map((b) => b.getAttribute("data-reglage"));
     expect(keys("saisie")).toEqual(["finger", "palm", "gomme-paume"]);
-    expect(keys("rendu")).toEqual(["prediction", "inkTrail", "webgl"]);
+    expect(keys("rendu")).toEqual(["prediction"]);
+    expect(keys("essais")).toEqual(["inkTrail", "webgl", "liveBox", "opaqueScene", "inkAlpha", "boundedSurface", "fullscreen", "gesturePreview"]);
     expect(keys("annotation")).toEqual(["cadre"]);
   });
 
@@ -270,7 +282,7 @@ describe("SettingsPanel : design des îlots (OG39)", () => {
     expect(btn("finger").querySelector(".rb-set-name")?.textContent).toBe("Doigt");
     expect(btn("finger").querySelector(".rb-set-val")?.textContent).toBe("vue");
     expect(btn("finger").textContent).toBe("Doigt : vue");
-    expect(btn("webgl").querySelector(".rb-set-name")?.textContent).toBe("É4 WebGL2");
+    expect(btn("webgl").querySelector(".rb-set-name")?.textContent).toBe("Trait en cours par WebGL2");
     expect(btn("webgl").querySelector(".rb-set-val")?.textContent).toBe("éteint");
   });
 
