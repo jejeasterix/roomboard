@@ -119,7 +119,7 @@ beforeEach(() => {
   codec = {
     read: vi.fn<ContainerCodec["read"]>(async (b) => {
       // Le vrai cœur exige un vrai manifeste et un vrai `document.ybin` : on les tire du fichier entier, selon son type (C4).
-      const bytes = new Uint8Array(await b.arrayBuffer());
+      const bytes = b instanceof Uint8Array ? b : new Uint8Array(await b.arrayBuffer());
       const kind = realCore.containerKind(bytes);
       const d = kind === "fragment" ? realCore.loadFragment(bytes) : kind === "grid" ? realCore.loadGrid(bytes) : realCore.load(bytes);
       const parts = partsOf(d, kind);

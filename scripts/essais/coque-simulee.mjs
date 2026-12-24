@@ -114,6 +114,7 @@ export async function installerCoqueSimulee(context, page, o) {
   const conversions = new Map();
   const messages = [];
   const ecrits = [];
+  const brouillons = []; // OS12 : fichiers reçus par morceaux
   /** OS4 : titres de la fenêtre, dans l'ordre. */
   const titres = [];
   const commandes = new Set();
@@ -222,6 +223,33 @@ export async function installerCoqueSimulee(context, page, o) {
       await o.avantEcriture?.();
       writeFileSync(path, Buffer.from(args.__octets, "base64"));
       ecrits.push(path);
+      return { valeur: null };
+    },
+    // OS12 : gros fichier par morceaux (main.rs) : `save_open` à la même portée, `save_piece` en corps brut, numéro dans
+    // l'en-tête `x-roomboard-draft` ; la cible n'est écrite qu'à `save_commit`. `o.avantMorceau` : attente posée par l'essai.
+    save_open: ({ path }) => {
+      if (!portee.has(path)) return { erreur: "fichier non accordé" };
+      brouillons.push({ path, morceaux: [] });
+      return { valeur: brouillons.length - 1 };
+    },
+    save_piece: async (args, headers) => {
+      const b = brouillons[Number(headers?.["x-roomboard-draft"])];
+      if (typeof args.__octets !== "string") return { erreur: "corps brut attendu" };
+      if (!b?.morceaux) return { erreur: "enregistrement abandonné" };
+      await o.avantMorceau?.(b.morceaux.length);
+      b.morceaux.push(Buffer.from(args.__octets, "base64"));
+      return { valeur: null };
+    },
+    save_commit: ({ id }) => {
+      const b = brouillons[id];
+      if (!b?.morceaux) return { erreur: "enregistrement abandonné" };
+      writeFileSync(b.path, Buffer.concat(b.morceaux));
+      b.morceaux = null;
+      ecrits.push(b.path);
+      return { valeur: null };
+    },
+    save_abandon: ({ id }) => {
+      if (brouillons[id]) brouillons[id].morceaux = null;
       return { valeur: null };
     },
     // api window.js : titre de la fenêtre.

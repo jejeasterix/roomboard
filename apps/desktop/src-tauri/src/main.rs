@@ -8,7 +8,7 @@ use std::time::Duration;
 use roomboard_shell::media_path::Access;
 use roomboard_shell::office::{self, Converter, Search, CONVERT_TIMEOUT};
 use roomboard_shell::originals::{self, Originals};
-use roomboard_shell::save;
+use roomboard_shell::save::{self, Draft, Drafts};
 use roomboard_shell::{
     check_linked_media, launch_paths, read_granted, sha256_granted, size_granted, GrantedPaths,
     ReadError, ASSOCIATED_EXTENSIONS,
@@ -34,6 +34,8 @@ const ORIGINAL_CHANGED_EVENT: &str = "roomboard://original-changed";
 const NAME_HEADER: &str = "x-roomboard-name";
 /// OS4 (H3) : chemin du document à enregistrer, encodé en pourcentage par la page.
 const PATH_HEADER: &str = "x-roomboard-path";
+/// OS12 : numéro du fichier envoyé par morceaux (`save_open`).
+const DRAFT_HEADER: &str = "x-roomboard-draft";
 /// C16 (O23) : copies d'originaux gardées 7 jours.
 const ORIGINALS_KEEP: Duration = Duration::from_secs(7 * 24 * 3600);
 #[cfg(target_os = "macos")]
@@ -96,11 +98,52 @@ async fn save_document<R: Runtime>(
         .and_then(|v| v.to_str().ok())
         .and_then(originals::decode_name)
         .ok_or_else(|| "chemin absent".to_string())?;
-    save::save_document(&PathBuf::from(path), bytes, |p| {
-        app.fs_scope().is_allowed(p)
-            || app.path().document_dir().is_ok_and(|d| save::in_own_folders(p, &d))
-    })
-    .map_err(|e| e.to_string())
+    save::save_document(&PathBuf::from(path), bytes, |p| may_write(&app, p)).map_err(err)
+}
+
+fn may_write<R: Runtime>(app: &AppHandle<R>, p: &std::path::Path) -> bool {
+    app.fs_scope().is_allowed(p)
+        || app.path().document_dir().is_ok_and(|d| save::in_own_folders(p, &d))
+}
+
+/// OS12 (H16) : gros fichier envoyé par morceaux (un seul appel de 453 Mo reste sans réponse sous Windows, OS16). Même
+/// portée et même remplacement sûr que `save_document` : la cible ne change qu'à `save_commit`. Rend le numéro du fichier.
+#[tauri::command]
+async fn save_open<R: Runtime>(
+    app: AppHandle<R>,
+    drafts: State<'_, Drafts>,
+    path: String,
+) -> Result<u64, String> {
+    let draft = Draft::open(&PathBuf::from(path), |p| may_write(&app, p)).map_err(err)?;
+    Ok(drafts.add(draft))
+}
+
+/// Morceau suivant, en corps brut ; numéro dans l'en-tête `x-roomboard-draft`.
+#[tauri::command]
+async fn save_piece(
+    drafts: State<'_, Drafts>,
+    request: tauri::ipc::Request<'_>,
+) -> Result<(), String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("corps brut attendu".into());
+    };
+    let id = request
+        .headers()
+        .get(DRAFT_HEADER)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.parse().ok())
+        .ok_or_else(|| "numéro absent".to_string())?;
+    drafts.write(id, bytes).map_err(err)
+}
+
+#[tauri::command]
+async fn save_commit(drafts: State<'_, Drafts>, id: u64) -> Result<(), String> {
+    drafts.take(id).and_then(Draft::commit).map_err(err)
+}
+
+#[tauri::command]
+async fn save_abandon(drafts: State<'_, Drafts>, id: u64) -> Result<(), String> {
+    drafts.take(id).map(drop).map_err(err)
 }
 
 /// Lie une vidéo : empreinte SHA-256 par morceaux (M27), puis accord du seul fichier au protocole d'assets (M28).
@@ -682,6 +725,7 @@ fn main() {
         .manage(granted)
         .manage(Launch(Mutex::new((strings(&at_launch), false))))
         .manage(SavedGeometry::default())
+        .manage(Drafts::default())
         // C16 (O9, O23, O24) : racine privée dans le cache de l'application ; restes purgés ; convertisseur cherché une fois.
         // OI69 (DA-3, DA-5) : page hôte du bloc de code, d'origine opaque (`sandbox allow-scripts` en en-tête), servie
         // depuis le frontendDist sous `rbbloc://localhost/bloc-hote.html` (Windows : `http://rbbloc.cadre.localhost/…`, OS9).
@@ -717,6 +761,10 @@ fn main() {
             read_granted_file,
             granted_file_size,
             save_document,
+            save_open,
+            save_piece,
+            save_commit,
+            save_abandon,
             link_media,
             relink_media,
             launch_files,
@@ -755,6 +803,7 @@ fn main() {
             }
             // C11a (P13) : `main` détruite : `annotate` aussi, aucun processus caché ne reste.
             WindowEvent::Destroyed if window.label() == MAIN => {
+                window.state::<Drafts>().clear();
                 if let Some(w) = window.app_handle().get_webview_window(ANNOTATE) {
                     let _ = w.destroy();
                 }
@@ -826,6 +875,56 @@ mod tests {
         assert_eq!(save(&encode(&other), b"x").err(), Some("fichier non accordé".into()));
         assert_eq!(std::fs::read(&other).expect("lu"), b"ancien");
         assert_eq!(std::fs::read_dir(&dir).expect("dossier").count(), 2);
+        std::fs::remove_dir_all(&dir).expect("retiré");
+    }
+
+    /// OS12 (H16) : un gros fichier par morceaux, à la même portée ; la cible ne change qu'à la fin.
+    #[test]
+    fn a_file_sent_in_pieces_replaces_its_target_at_the_end() {
+        let dir = std::env::temp_dir().join(format!("roomboard-morceaux-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("dossier");
+        let app = mock_builder()
+            .plugin(tauri_plugin_fs::init())
+            .manage(Drafts::default())
+            .invoke_handler(tauri::generate_handler![save_open, save_piece, save_commit, save_abandon])
+            .build(mock_context(noop_assets()))
+            .expect("application");
+        let window = WebviewWindowBuilder::new(&app, MAIN, WebviewUrl::default())
+            .build()
+            .expect("fenêtre");
+        let call = |cmd: &str, body: InvokeBody, id: Option<u64>| {
+            let mut headers = tauri::http::HeaderMap::new();
+            if let Some(id) = id {
+                headers.insert(DRAFT_HEADER, id.into());
+            }
+            let request = tauri::webview::InvokeRequest {
+                cmd: cmd.into(),
+                callback: CallbackFn(0),
+                error: CallbackFn(1),
+                url: window.url().expect("adresse"),
+                body,
+                headers,
+                invoke_key: INVOKE_KEY.to_string(),
+            };
+            get_ipc_response(&window, request)
+        };
+        let json = |v: serde_json::Value| InvokeBody::Json(v);
+        let target = dir.join("Leçon 3.roomboard");
+        std::fs::write(&target, b"ancien").expect("ancien");
+        let open = || call("save_open", json(serde_json::json!({ "path": target })), None);
+        assert_eq!(open().err(), Some("fichier non accordé".into()));
+        app.fs_scope().allow_file(&target).expect("portée");
+        let id: u64 = open().expect("ouvert").deserialize().expect("numéro");
+        for piece in ["un, ", "deux"] {
+            call("save_piece", InvokeBody::Raw(piece.into()), Some(id)).expect("morceau");
+        }
+        assert_eq!(std::fs::read(&target).expect("lu"), b"ancien");
+        call("save_commit", json(serde_json::json!({ "id": id })), None).expect("fini");
+        assert_eq!(std::fs::read(&target).expect("lu"), b"un, deux");
+        assert!(call("save_piece", InvokeBody::Raw(vec![1]), Some(id)).is_err());
+        let id: u64 = open().expect("ouvert").deserialize().expect("numéro");
+        call("save_abandon", json(serde_json::json!({ "id": id })), None).expect("abandonné");
+        assert_eq!(std::fs::read_dir(&dir).expect("dossier").count(), 1);
         std::fs::remove_dir_all(&dir).expect("retiré");
     }
 

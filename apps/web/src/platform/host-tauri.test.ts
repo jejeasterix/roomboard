@@ -2,6 +2,11 @@ import { describe, expect, it, vi } from "vitest";
 import { IMPORT_FILTER, STILL_WRITING_MESSAGE, type SaveTarget } from "./files";
 import {
   baseName,
+  CLOSE_WAIT_MS,
+  DRAFT_HEADER,
+  NO_ANSWER_MESSAGE,
+  PIECE_MS,
+  writeByShell,
   convertOffice,
   createTauriHost,
   DROPPED_EVENT,
@@ -73,7 +78,7 @@ function fakes(o: { openPath?: string | null; savePath?: string | null; pickPath
     async writeFile(p, d) {
       if (o.failWrite) throw new Error("forbidden path: /home/j/x.roomboard");
       calls.writes.push(p);
-      disk.set(p, d.slice());
+      disk.set(p, d instanceof Uint8Array ? d.slice() : new Uint8Array(await d.arrayBuffer()));
     },
   };
   let handler: ((e: CloseEventLike) => Promise<void>) | null = null;
@@ -579,6 +584,44 @@ describe("enregistrer et fermer sans perte (OS4, H3, H4)", () => {
     await expect(createTauriHost(f.dialog, f.fs).save(async () => bytes, target)).rejects.toThrow();
     expect([...f.disk.get("/d/a.roomboard")!]).toEqual([1, 2, 3]);
   });
+  it("OS12 (H16) : une écriture sans réponse ne retient pas la fermeture : la question paraît seule au bout de CLOSE_WAIT_MS", async () => {
+    const f = fakes({ answer: true });
+    createTauriShell(f.dialog, f.win).guardClose(() => true, "Abandonner ?", undefined, () => new Promise<void>(() => undefined));
+    await f.tick();
+    vi.useFakeTimers();
+    try {
+      const closed = f.close();
+      await vi.advanceTimersByTimeAsync(CLOSE_WAIT_MS - 1);
+      expect(f.calls.ask).toEqual([]);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await closed).toBe(false);
+      expect(f.calls.ask).toEqual([[STILL_WRITING_MESSAGE, "warning"]]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("OS12 : réponse Non : la fenêtre attend encore, et se ferme à la fin de l'écriture ; boîte native en panne : la page demande", async () => {
+    const f = fakes();
+    const page: string[] = [];
+    f.dialog.ask = async () => { throw new Error("boîte indisponible"); };
+    let end = (): void => undefined;
+    const writing = new Promise<void>((r) => (end = r));
+    createTauriShell(f.dialog, f.win, (m) => (page.push(m), false)).guardClose(() => false, "Abandonner ?", undefined, () => writing);
+    await f.tick();
+    vi.useFakeTimers();
+    try {
+      let done = false;
+      const closed = f.close().finally(() => (done = true));
+      await vi.advanceTimersByTimeAsync(CLOSE_WAIT_MS * 3);
+      expect([page, done]).toEqual([[STILL_WRITING_MESSAGE], false]);
+      end();
+      expect(await closed).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("H4 : la fermeture attend l'écriture en cours, puis relit « modifié » ; une seconde fermeture demande s'il faut fermer quand même", async () => {
     const f = fakes({ answer: false });
     let end!: () => void;
@@ -602,5 +645,52 @@ describe("enregistrer et fermer sans perte (OS4, H3, H4)", () => {
     await f.tick();
     expect(await f.close()).toBe(true);
     expect(f.calls.ask).toEqual([["Abandonner ?", "warning"]]);
+  });
+});
+
+describe("OS12 (H16) : écriture par morceaux", () => {
+  const recorder = (answer: (cmd: string, n: number) => unknown = () => null) => {
+    const sent: { cmd: string; args: unknown; headers: Record<string, string> | undefined }[] = [];
+    const invoke = (async (cmd: string, args: unknown, o?: { headers: Record<string, string> }) => {
+      sent.push({ cmd, args: args instanceof Uint8Array ? args.slice() : args, headers: o?.headers });
+      return cmd === "save_open" ? 7 : answer(cmd, sent.length);
+    }) as TauriIpc["invoke"];
+    return { sent, invoke };
+  };
+  const big = (): Uint8Array<ArrayBuffer> => new Uint8Array(READ_CHUNK * 2 + 5).map((_, i) => i % 251);
+
+  it.each([["octets", big()], ["Blob", new Blob([big()])]])("%s : ouvrir, morceaux dans l'ordre, valider ; jamais tout en un appel", async (_, data) => {
+    const r = recorder();
+    await writeByShell(r.invoke, "/x/Leçon.roomboard", data);
+    expect(r.sent.map((c) => c.cmd)).toEqual(["save_open", "save_piece", "save_piece", "save_piece", "save_commit"]);
+    expect([r.sent[0]!.args, r.sent[4]!.args, r.sent[1]!.headers]).toEqual([{ path: "/x/Leçon.roomboard" }, { id: 7 }, { [DRAFT_HEADER]: "7" }]);
+    const pieces = r.sent.slice(1, 4).map((c) => c.args as Uint8Array);
+    expect(pieces.map((p) => p.length)).toEqual([READ_CHUNK, READ_CHUNK, 5]);
+    expect(Buffer.concat(pieces).equals(Buffer.from(big()))).toBe(true);
+  });
+
+  it("petit fichier : un seul appel, comme avant", async () => {
+    const r = recorder();
+    await writeByShell(r.invoke, "/x/a.webm", new Blob([bytes]));
+    expect(r.sent).toEqual([{ cmd: "save_document", args: bytes, headers: { "x-roomboard-path": encodeURIComponent("/x/a.webm") } }]);
+  });
+
+  it("morceau refusé (disque plein) : l'erreur est dite, le fichier est abandonné, jamais validé", async () => {
+    const r = recorder((cmd, n) => (cmd === "save_piece" && n === 3 ? Promise.reject(new Error("plus de place")) : null));
+    await expect(writeByShell(r.invoke, "/x/a.roomboard", big())).rejects.toThrow("plus de place");
+    expect(r.sent.map((c) => c.cmd)).toEqual(["save_open", "save_piece", "save_piece", "save_abandon"]);
+  });
+
+  it("morceau sans réponse : l'enregistrement échoue au bout de PIECE_MS, l'utilisateur peut enregistrer ailleurs", async () => {
+    const r = recorder((cmd) => (cmd === "save_piece" ? new Promise(() => undefined) : null));
+    vi.useFakeTimers();
+    try {
+      const failed = expect(writeByShell(r.invoke, "/x/a.roomboard", big())).rejects.toThrow(NO_ANSWER_MESSAGE);
+      await vi.advanceTimersByTimeAsync(PIECE_MS);
+      await failed;
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(r.sent.at(-1)?.cmd).toBe("save_abandon");
   });
 });

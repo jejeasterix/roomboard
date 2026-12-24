@@ -38,8 +38,8 @@ export interface TauriDialog {
 export interface TauriFs {
   readFile(path: string): Promise<Uint8Array>;
   /** OS4 (H3), OS9 : écrit par la coque (`save_document`), jamais par plugin-fs qui vide le fichier d'abord : temporaire puis
-   *  renommage, l'ancien fichier reste entier tant que le nouveau n'est pas complet. */
-  writeFile(path: string, data: Uint8Array): Promise<void>;
+   *  renommage, l'ancien fichier reste entier tant que le nouveau n'est pas complet. Un Blob n'est jamais lu en entier. */
+  writeFile(path: string, data: Uint8Array | Blob): Promise<void>;
 }
 
 /** C4 (D7, DA3) : dossiers de la bibliothèque (`Documents/RoomBoard/Ressources`, dossier partagé choisi). */
@@ -77,6 +77,8 @@ export interface TauriIpc {
   emitTo?<T>(target: string, event: string, payload: T): Promise<void>;
 }
 
+/** OS12 (H16) : attente d'une écriture à la fermeture, avant de demander s'il faut fermer quand même. */
+export const CLOSE_WAIT_MS = 10_000;
 export const DROPPED_EVENT = "roomboard://dropped";
 export const QUIT_EVENT = "roomboard://quit-requested";
 export const READ_CHUNK = 8 * 1024 * 1024;
@@ -86,6 +88,43 @@ export const ORIGINAL_CHANGED_EVENT = "roomboard://original-changed";
 export const NAME_HEADER = "x-roomboard-name";
 /** OS4 (H3) : chemin du document à enregistrer, encodé en pourcentage. */
 export const PATH_HEADER = "x-roomboard-path";
+
+/** OS12 (H16) : numéro du fichier envoyé par morceaux. */
+export const DRAFT_HEADER = "x-roomboard-draft";
+/** Un morceau de `READ_CHUNK` sans réponse au bout de ce délai : le support ne répond plus, l'enregistrement échoue. */
+export const PIECE_MS = 120_000;
+export const NO_ANSWER_MESSAGE = "le disque ne répond pas";
+
+/**
+ * Écriture par la coque. OS12 (H16) : au-delà d'un morceau, le fichier part par morceaux ; sous Windows, un seul appel de
+ * 453 Mo ne recevait jamais de réponse (OS16). La cible n'est remplacée qu'à `save_commit`.
+ */
+export async function writeByShell(invoke: TauriIpc["invoke"], path: string, data: Uint8Array | Blob): Promise<void> {
+  const size = data instanceof Uint8Array ? data.byteLength : data.size;
+  const piece = async (from: number): Promise<Uint8Array> =>
+    data instanceof Uint8Array ? data.subarray(from, from + READ_CHUNK) : new Uint8Array(await data.slice(from, from + READ_CHUNK).arrayBuffer());
+  if (size <= READ_CHUNK) return invoke<void>("save_document", await piece(0), { headers: { [PATH_HEADER]: encodeURIComponent(path) } });
+  const id = await invoke<number>("save_open", { path });
+  try {
+    for (let from = 0; from < size; from += READ_CHUNK) await answered(invoke<void>("save_piece", await piece(from), { headers: { [DRAFT_HEADER]: String(id) } }));
+  } catch (e) {
+    void invoke<void>("save_abandon", { id }).catch(() => undefined); // déjà abandonné par la coque si c'est elle qui refuse
+    throw e;
+  }
+  await invoke<void>("save_commit", { id });
+}
+
+async function answered(call: Promise<void>): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(NO_ANSWER_MESSAGE)), PIECE_MS);
+  });
+  try {
+    await Promise.race([call, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 /** Positions en pixels physiques ; la coque accorde les chemins avant d'émettre (CL5b-13). */
 export interface DropPayload {
@@ -272,6 +311,19 @@ export function createTauriShell(
   confirmPage: (message: string) => boolean = pageConfirm,
   openUrl?: (url: string) => Promise<unknown>,
 ): ShellPort {
+  /** `ask` et `message` passent par la même commande native : si l'une échoue, l'autre aussi. On se replie sur la boîte de
+   *  la page ; si elle échoue à son tour, on garde le document et la fenêtre reste ouverte. */
+  const askClose = async (message: string): Promise<boolean> => {
+    try {
+      return await dialog.ask(message, { title: APP_TITLE, kind: "warning" });
+    } catch {
+      try {
+        return confirmPage(message);
+      } catch {
+        return false;
+      }
+    }
+  };
   return {
     openLink(url) {
       if (validLink(url)) {
@@ -284,18 +336,21 @@ export function createTauriShell(
     guardClose(isDirty, message, divert, writing) {
       let stop: (() => void) | null = null;
       let stopped = false;
-      /** OS4 (H4) : une fermeture attend la fin de l'écriture ; la suivante demande s'il faut fermer quand même (une
-       *  écriture peut ne jamais finir, sur un partage coupé) ; pendant cette question, les autres sont ignorées. */
+      /** OS4 (H4) : une fermeture attend la fin de l'écriture ; la suivante, ou `CLOSE_WAIT_MS` (OS12, H16), demande s'il faut
+       *  fermer quand même (une écriture peut ne jamais finir) ; pendant cette question, les autres sont ignorées. */
       let waiting = false;
       let forcing = false;
+      const force = async (): Promise<boolean> => {
+        if (forcing) return false;
+        forcing = true;
+        const yes = await askClose(STILL_WRITING_MESSAGE);
+        forcing = false;
+        return yes;
+      };
       void win
         .onCloseRequested(async (e) => {
           if (waiting) {
-            const asked = !forcing;
-            forcing = true;
-            const force = asked && (await dialog.ask(STILL_WRITING_MESSAGE, { title: APP_TITLE, kind: "warning" }).catch(() => false));
-            if (asked) forcing = false;
-            if (!force) e.preventDefault();
+            if (!(await force())) e.preventDefault();
             return;
           }
           if (divert?.() === true) {
@@ -305,25 +360,20 @@ export function createTauriShell(
           const pending = writing?.() ?? null;
           if (pending !== null) {
             waiting = true;
-            await pending.finally(() => {
+            const ended = pending.finally(() => {
               waiting = false;
             });
+            let timer: ReturnType<typeof setTimeout> | undefined;
+            const late = new Promise<true>((resolve) => {
+              timer = setTimeout(() => resolve(true), CLOSE_WAIT_MS);
+            });
+            const slow = (await Promise.race([ended, late])) === true;
+            clearTimeout(timer);
+            if (slow && (await force())) return;
+            await ended; // « non », ou question déjà posée par une autre demande : la fenêtre attend encore
           }
           if (!isDirty()) return;
-          try {
-            const ok = await dialog.ask(message, { title: APP_TITLE, kind: "warning" });
-            if (!ok) e.preventDefault();
-          } catch {
-            // `ask` et `message` passent par la même commande native : si l'une échoue, l'autre aussi. On se replie sur
-            // la boîte de la page ; si elle échoue à son tour, on garde le document et la fenêtre reste ouverte.
-            let ok = false;
-            try {
-              ok = confirmPage(message);
-            } catch {
-              ok = false;
-            }
-            if (!ok) e.preventDefault();
-          }
+          if (!(await askClose(message))) e.preventDefault();
         })
         .then((un) => {
           if (stopped) un();
@@ -376,7 +426,7 @@ export async function loadTauriPorts(): Promise<{
     },
     fs: {
       readFile: (p) => f.readFile(p),
-      writeFile: (p, data) => core.invoke<void>("save_document", data, { headers: { [PATH_HEADER]: encodeURIComponent(p) } }),
+      writeFile: (p, data) => writeByShell((cmd, args, options) => core.invoke(cmd, args, options === undefined ? undefined : { headers: { ...options.headers } }), p, data),
     },
     win: {
       onCloseRequested: (h) => current.onCloseRequested(h),

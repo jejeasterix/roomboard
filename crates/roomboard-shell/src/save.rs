@@ -2,11 +2,13 @@
 //! temporaire du même dossier, synchronisé, puis renommé sur la cible (même règle que `writeAtomic` de la CLI, D3).
 //! Repli sur place quand le dossier refuse un nouveau fichier ou que le renommage est refusé : l'ancien contenu est
 //! gardé en mémoire et remis si l'écriture échoue.
+use std::collections::HashMap;
 use std::fmt;
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, ErrorKind, Seek, SeekFrom, Write};
+use std::io::{self, ErrorKind, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 #[derive(Debug)]
 pub enum SaveError {
@@ -69,36 +71,31 @@ fn sync(f: &File) -> io::Result<()> {
     }
 }
 
-fn fill(mut f: File, bytes: &[u8]) -> io::Result<()> {
-    f.write_all(bytes)?;
-    sync(&f)
-}
-
 /// Réécrit `f` depuis le début, sans le vider d'abord : ses blocs restent à lui, l'ancien contenu peut donc y revenir.
-fn overwrite(f: &mut File, bytes: &[u8]) -> io::Result<()> {
+fn overwrite(f: &mut File, mut from: impl Read) -> io::Result<()> {
     f.seek(SeekFrom::Start(0))?;
-    f.write_all(bytes)?;
-    f.set_len(bytes.len() as u64)?;
+    let len = io::copy(&mut from, f)?;
+    f.set_len(len)?;
     sync(f)
 }
 
-/// Repli : écrit sur place ; en échec, remet l'ancien contenu.
-fn in_place(target: &Path, bytes: &[u8]) -> Result<(), SaveError> {
+/// Repli : recopie `tmp` sur place ; en échec, remet l'ancien contenu.
+fn in_place(target: &Path, tmp: &Path) -> Result<(), SaveError> {
+    let new = File::open(tmp).map_err(SaveError::Io)?;
     let old = fs::read(target).map_err(SaveError::Io)?;
     let mut f = OpenOptions::new()
         .write(true)
         .open(target)
         .map_err(SaveError::Io)?;
-    in_place_with(&mut f, &old, bytes, overwrite)
+    in_place_with(&mut f, &old, |f| overwrite(f, new))
 }
 
 fn in_place_with(
     f: &mut File,
     old: &[u8],
-    bytes: &[u8],
-    write: impl FnOnce(&mut File, &[u8]) -> io::Result<()>,
+    write: impl FnOnce(&mut File) -> io::Result<()>,
 ) -> Result<(), SaveError> {
-    write(f, bytes).map_err(|e| match overwrite(f, old) {
+    write(f).map_err(|e| match overwrite(f, old) {
         Ok(()) => SaveError::Io(e),
         Err(_) => SaveError::Damaged(e),
     })
@@ -136,6 +133,17 @@ pub fn save_document(
     save_with(path, bytes, in_scope, replace)
 }
 
+fn save_with(
+    path: &Path,
+    bytes: &[u8],
+    in_scope: impl FnOnce(&Path) -> bool,
+    replace: impl FnOnce(&Path, &Path, bool) -> io::Result<()>,
+) -> Result<(), SaveError> {
+    let mut draft = Draft::open(path, in_scope)?;
+    draft.write(bytes)?;
+    draft.commit_with(replace)
+}
+
 /// Met `tmp` à la place de `target`, avec les droits de l'ancien fichier s'il existe.
 fn replace(tmp: &Path, target: &Path, exists: bool) -> io::Result<()> {
     if exists {
@@ -144,42 +152,119 @@ fn replace(tmp: &Path, target: &Path, exists: bool) -> io::Result<()> {
     fs::rename(tmp, target)
 }
 
-fn save_with(
-    path: &Path,
-    bytes: &[u8],
-    in_scope: impl FnOnce(&Path) -> bool,
-    replace: impl FnOnce(&Path, &Path, bool) -> io::Result<()>,
-) -> Result<(), SaveError> {
-    let target = real_target(path).map_err(SaveError::Io)?;
-    if !in_scope(&target) {
-        return Err(SaveError::NotAllowed);
-    }
-    // Un fichier protégé en écriture reste refusé : le renommage, lui, passerait outre.
-    let exists = match OpenOptions::new().write(true).open(&target) {
-        Ok(_) => true,
-        Err(e) if e.kind() == ErrorKind::NotFound => false,
-        Err(e) => return Err(SaveError::Io(e)),
-    };
-    let (tmp, file) = match create_temp(&target) {
-        Ok(created) => created,
-        // Dossier sans droit de création, fichier modifiable : la seule écriture possible est sur place.
-        Err(e) if exists && e.kind() == ErrorKind::PermissionDenied => {
-            return in_place(&target, bytes)
+/// Fichier en cours d'écriture (OS12, H16) : reçu en un ou plusieurs morceaux dans un temporaire, mis à la place de la cible
+/// par `commit`. Abandonné, il ne laisse rien et la cible est intacte.
+pub struct Draft {
+    target: PathBuf,
+    exists: bool,
+    tmp: PathBuf,
+    /// Fermé avant le renommage et avant le retrait (Windows les refuse sur un fichier ouvert).
+    file: Option<File>,
+    /// Le dossier de la cible refuse un fichier neuf : le temporaire est ailleurs, la seule écriture possible est sur place.
+    aside: bool,
+}
+
+impl Draft {
+    /// `in_scope` juge la cible réelle avant toute écriture.
+    pub fn open(path: &Path, in_scope: impl FnOnce(&Path) -> bool) -> Result<Draft, SaveError> {
+        let target = real_target(path).map_err(SaveError::Io)?;
+        if !in_scope(&target) {
+            return Err(SaveError::NotAllowed);
         }
-        Err(e) => return Err(SaveError::Io(e)),
-    };
-    let done = match fill(file, bytes) {
-        Err(e) => Err(SaveError::Io(e)),
-        Ok(()) => match replace(&tmp, &target, exists) {
-            Ok(()) => return Ok(()),
+        // Un fichier protégé en écriture reste refusé : le renommage, lui, passerait outre.
+        let exists = match OpenOptions::new().write(true).open(&target) {
+            Ok(_) => true,
+            Err(e) if e.kind() == ErrorKind::NotFound => false,
+            Err(e) => return Err(SaveError::Io(e)),
+        };
+        let (made, aside) = match create_temp(&target) {
+            Err(e) if exists && e.kind() == ErrorKind::PermissionDenied => {
+                (create_temp(&std::env::temp_dir().join("roomboard")), true)
+            }
+            made => (made, false),
+        };
+        let (tmp, file) = made.map_err(SaveError::Io)?;
+        Ok(Draft {
+            target,
+            exists,
+            tmp,
+            file: Some(file),
+            aside,
+        })
+    }
+
+    pub fn write(&mut self, bytes: &[u8]) -> Result<(), SaveError> {
+        let file = self.file.as_mut().expect("ouvert jusqu'à `commit`");
+        file.write_all(bytes).map_err(SaveError::Io)
+    }
+
+    pub fn commit(self) -> Result<(), SaveError> {
+        self.commit_with(replace)
+    }
+
+    fn commit_with(
+        mut self,
+        replace: impl FnOnce(&Path, &Path, bool) -> io::Result<()>,
+    ) -> Result<(), SaveError> {
+        if let Some(file) = self.file.take() {
+            sync(&file).map_err(SaveError::Io)?;
+        }
+        if self.aside {
+            return in_place(&self.target, &self.tmp);
+        }
+        match replace(&self.tmp, &self.target, self.exists) {
+            Ok(()) => Ok(()),
             // Cible tenue par un autre programme (Windows : antivirus, synchronisation) ou droits impossibles à recopier
             // (partage monté au nom d'un autre) : elle reste modifiable sur place.
-            Err(_) if exists => in_place(&target, bytes),
+            Err(_) if self.exists => in_place(&self.target, &self.tmp),
             Err(e) => Err(SaveError::Io(e)),
-        },
-    };
-    let _ = fs::remove_file(&tmp);
-    done
+        }
+    }
+}
+
+impl Drop for Draft {
+    fn drop(&mut self) {
+        self.file = None;
+        let _ = fs::remove_file(&self.tmp); // déjà renommé : absent
+    }
+}
+
+/// Fichiers que la page envoie par morceaux, par numéro. Un morceau refusé abandonne le fichier.
+#[derive(Default)]
+pub struct Drafts {
+    open: Mutex<HashMap<u64, Draft>>,
+    next: AtomicU64,
+}
+
+impl Drafts {
+    fn all(&self) -> MutexGuard<'_, HashMap<u64, Draft>> {
+        self.open.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn add(&self, draft: Draft) -> u64 {
+        let id = self.next.fetch_add(1, Ordering::Relaxed);
+        self.all().insert(id, draft);
+        id
+    }
+
+    /// Sorti de la liste : l'écriture ne retient pas les autres fichiers.
+    pub fn take(&self, id: u64) -> Result<Draft, SaveError> {
+        self.all()
+            .remove(&id)
+            .ok_or_else(|| SaveError::Io(io::Error::other("enregistrement abandonné")))
+    }
+
+    pub fn write(&self, id: u64, bytes: &[u8]) -> Result<(), SaveError> {
+        let mut draft = self.take(id)?;
+        draft.write(bytes)?;
+        self.all().insert(id, draft);
+        Ok(())
+    }
+
+    /// La fenêtre se ferme : aucun temporaire ne reste.
+    pub fn clear(&self) {
+        self.all().clear();
+    }
 }
 
 #[cfg(test)]
@@ -308,6 +393,29 @@ mod tests {
         fs::remove_dir_all(&d).expect("retiré");
     }
 
+    /// OS12 (H16) : l'ancien fichier reste entier jusqu'au dernier morceau ; abandonné, rien ne reste.
+    #[test]
+    fn pieces_replace_the_file_only_at_the_end() {
+        let d = dir("morceaux");
+        let p = d.join("a.roomboard");
+        fs::write(&p, b"ancien").expect("ancien");
+        let all = Drafts::default();
+        let open = || all.add(Draft::open(&p, |_| true).expect("ouvert"));
+        let (kept, lost) = (open(), open());
+        all.write(kept, b"un, ").expect("morceau");
+        all.write(lost, b"perdu").expect("morceau");
+        all.write(kept, b"deux").expect("morceau");
+        assert_eq!(fs::read(&p).expect("lu"), b"ancien");
+        drop(all.take(lost).expect("abandonné"));
+        assert!(all.write(lost, b"trop tard").is_err());
+        all.take(kept).expect("fini").commit().expect("enregistré");
+        assert_eq!(fs::read(&p).expect("lu"), b"un, deux");
+        open();
+        all.clear();
+        assert_eq!(names(&d), ["a.roomboard"]);
+        fs::remove_dir_all(&d).expect("retiré");
+    }
+
     /// Temporaire laissé par un arrêt brutal : sauté, gardé, et l'enregistrement passe.
     #[test]
     fn leftover_temp_is_skipped() {
@@ -341,8 +449,8 @@ mod tests {
         let p = d.join("a.roomboard");
         fs::write(&p, b"ancien").expect("ancien");
         let mut f = OpenOptions::new().write(true).open(&p).expect("ouvert");
-        let r = in_place_with(&mut f, b"ancien", b"nouveau contenu", |f, b| {
-            f.write_all(&b[..9])?;
+        let r = in_place_with(&mut f, b"ancien", |f| {
+            f.write_all(b"nouveau c")?;
             Err(io::Error::from(ErrorKind::StorageFull))
         });
         assert!(matches!(r, Err(SaveError::Io(e)) if e.kind() == ErrorKind::StorageFull));
