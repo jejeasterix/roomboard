@@ -123,13 +123,15 @@ export function createImageEdit(deps: ImageEditDeps): ImageEditSession {
   const own = new Set<number>();
   // OJ83 (D7, D12) : pinceau armé, trait en cours (monde, puis pixels de la photo) et curseur clavier (monde).
   let brush: { readonly spec: BrushSpec; readonly onTrait: (t: Trait) => void } | null = null;
-  let stroke: { world: number[]; source: number[]; readonly keyboard: boolean } | null = null;
+  // OS15 (E2-8) : l'image est lue à l'ouverture du trait (`el`), plus à chaque échantillon.
+  let stroke: { world: number[]; source: number[]; readonly keyboard: boolean; readonly el: ImageElement | null } | null = null;
   let cursor: [number, number] | null = null;
 
   const current = (): ImageElement | null => {
     const el = ctx.doc.element(id);
     return el?.kind === "image" ? el : null;
   };
+  const strokeImage = (): ImageElement | null => (stroke === null ? current() : stroke.el);
   /** Aperçu posé : rognage (image entière et cadre), sinon brouillon sur la géométrie du document, sinon aucun. */
   function refresh(): void {
     const el = current();
@@ -176,7 +178,7 @@ export function createImageEdit(deps: ImageEditDeps): ImageEditSession {
   const pointerStroke = (): boolean => stroke !== null && !stroke.keyboard;
   /** Rayon du pinceau : en unités monde (aperçu) et en pixels de la photo (trait). */
   const radius = (): { world: number; source: number } => {
-    const el = current();
+    const el = strokeImage();
     const zoom = ctx.camera().zoom;
     const half = (brush?.spec.taillePx ?? 0) / 2;
     const k = el === null ? zoom : screenScale(zoom, el.transform);
@@ -185,7 +187,7 @@ export function createImageEdit(deps: ImageEditDeps): ImageEditSession {
   /** Point de la photo sous le point monde, sans bornage : un trait qui déborde garde son vrai chemin (le calcul du
    *  pinceau borne lui-même à la photo) ; jamais ramené sur le bord, où il effacerait une bande non touchée. */
   const sourcePoint = (wx: number, wy: number): [number, number] | null => {
-    const el = current();
+    const el = strokeImage();
     const inv = el === null ? null : invertMatrix(el.transform);
     if (el === null || inv === null) return null;
     const [sx, sy] = displayToSource(el.image, ...applyMatrix(inv, wx, wy));
@@ -255,7 +257,7 @@ export function createImageEdit(deps: ImageEditDeps): ImageEditSession {
         const [wx, wy] = screenToWorld(ctx.camera(), s.x, s.y);
         // Un appui hors de l'image n'ouvre aucun trait (D7).
         if (!onImage(wx, wy)) return;
-        stroke = { world: [], source: [], keyboard: false };
+        stroke = { world: [], source: [], keyboard: false, el: current() };
         addPoint(wx, wy);
         ctx.requestFrame?.();
         return;
@@ -410,7 +412,7 @@ export function createImageEdit(deps: ImageEditDeps): ImageEditSession {
       }
       cursor ??= centre();
       if (cursor === null) return false;
-      stroke = { world: [], source: [], keyboard: true };
+      stroke = { world: [], source: [], keyboard: true, el: current() };
       addPoint(...cursor);
       ctx.requestFrame?.();
       return true;
