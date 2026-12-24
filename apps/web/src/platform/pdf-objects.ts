@@ -933,7 +933,7 @@ function textOf(page: PdfjsObjectsPage, tc: PdfjsTextContent, runs: readonly Run
       reached.set(best, far);
       const found = plain(best.str).indexOf(plain(it.str), rendered.get(best));
       // Morceau réuni par pdf.js, introuvable d'un tenant : le passage est tenu pour lu en entier.
-        rendered.set(best, found >= 0 ? found + plain(it.str).length : plain(best.str).length);
+      rendered.set(best, found >= 0 ? found + plain(it.str).length : plain(best.str).length);
     }
     previous = best;
     if (best === null) {

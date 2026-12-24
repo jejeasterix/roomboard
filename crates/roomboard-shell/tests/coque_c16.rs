@@ -88,6 +88,8 @@ fn open_original_takes_a_raw_body_and_opens_from_rust() {
         "x-roomboard-name",
         "originals::decode_name",
         "originals::open_detached",
+        "originals::check_word_consent",
+        "x-roomboard-word",
         "grant_and_emit(&app, &[path], None, false)",
         "roomboard://original-changed",
     ] {

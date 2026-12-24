@@ -29,7 +29,8 @@ pub fn check_word_consent(name: &str, bytes: &[u8], word_ok: bool) -> Result<(),
         return Ok(());
     }
     let ext = office_extension(Path::new(name)).ok_or(ConvertError::NotOffice)?;
-    if word_reads_uncut(&ext, std::io::Cursor::new(bytes))? {
+    // Fichier que l'analyse ne sait pas lire : on demande, au lieu de ne plus pouvoir l'ouvrir.
+    if word_reads_uncut(&ext, std::io::Cursor::new(bytes)).unwrap_or(true) {
         return Err(ConvertError::WordConsent);
     }
     Ok(())
@@ -261,6 +262,7 @@ mod tests {
         assert_eq!(ask("a.RTF", b"x"), consent);
         assert_eq!(ask("a.docx", &docx("aFChunk")), consent);
         assert_eq!(ask("b.docx", &docx("image")), None);
+        assert_eq!(ask("c.docx", b"pas une archive"), consent);
         assert!(super::check_word_consent("a.doc", b"x", true).is_ok());
     }
 
