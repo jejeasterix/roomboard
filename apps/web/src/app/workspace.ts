@@ -47,7 +47,6 @@ import { NOT_OFFICE_PAGE_MESSAGE, originalChangedMessage, type OfficeOpenFile, t
 import type { LinkedMedia } from "../platform/media-import";
 import type { Model3dDeps } from "../platform/model3d-handlers";
 import { isAbsoluteLink, linkRoot, relativeLink, resolveLink } from "../platform/media-link";
-import type { StartedDocument } from "../platform/mount";
 import { insertTableGrid } from "../platform/table-insert";
 import type { TypedFiles } from "../platform/typed-files";
 import type { BoardSession } from "./board-session";
@@ -134,7 +133,8 @@ export interface WorkspaceDeps {
   readSheet?(file: Blob): Promise<TableGrid>;
   /** Lecture du HTML collé en document inerte (tests) ; défaut : `DOMParser` « text/html ». */
   parseHtml?(html: string): Document;
-  readonly first: StartedDocument;
+  /** Document du premier onglet. */
+  readonly first: CoreDocument;
   makeSession(doc: CoreDocument, assets: AssetStore): Promise<BoardSession>;
   /** Attendue après `host.onDrop` et avant `launch` (écart T87). */
   dropReady(): Promise<void>;
@@ -1429,18 +1429,8 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
   }
 
   const stopTabs = tabs.onChange(show);
-  // Premier document : `startDocument` l'a lu par `core.load` (attente IndexedDB) ; les images qu'il cite ne sont pas
-  // lues : `missingOf` refuse alors d'enregistrer (R30, HR20).
-  const first = await addTab(
-    deps.first.doc,
-    deps.first.opened === null ? null : { name: baseName(deps.first.opened.name), target: deps.first.opened.target },
-    makeAssets(),
-  );
+  const first = await addTab(deps.first, null, makeAssets());
   if (first === null) throw new Error("RoomBoard : premier onglet impossible");
-  if (deps.first.error !== null) {
-    first.board.stage.dataset["fichierErreur"] = deps.first.error;
-    void say(deps.first.error);
-  }
   // C11a (P25) : en annotation, fermeture refusée sans question, sortie, puis fermeture relancée (garde ordinaire).
   let diverting = false; // une sortie détournée en cours absorbe la suivante : une seule question
   const stopGuard = shell.guardClose(anyUnsaved, DISCARD_MESSAGE, () => {

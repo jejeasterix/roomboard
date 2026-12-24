@@ -23,7 +23,6 @@ import type { LinkedMedia } from "../platform/media-import";
 import { cubeGlb } from "../platform/model3d-fixtures";
 import type { ModelView } from "../platform/model-view";
 import { PdfEncryptedError } from "../platform/pdf-render";
-import type { StartedDocument } from "../platform/mount";
 import type { BoardSession } from "./board-session";
 import type { OverlayProducer, OverlayRequest } from "./pdf-export";
 import { NO_GRID_MESSAGE } from "./fragments";
@@ -289,7 +288,7 @@ const flush = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
 interface SetupOptions {
   readonly pageMode?: WorkspaceDeps["pageMode"];
   readonly kind?: HostKind;
-  readonly first?: StartedDocument;
+  readonly first?: CoreDocument;
   readonly onDrop?: FileHost["onDrop"];
   readonly dropReady?: WorkspaceDeps["dropReady"];
   readonly launch?: WorkspaceDeps["launch"];
@@ -354,7 +353,7 @@ async function setupWorkspace(o: SetupOptions = {}): Promise<Workspace> {
     kind: host.kind,
     shell,
     codec: o.codec ?? codec,
-    first: o.first ?? { doc: (o.core ?? realCore).blank(), opened: null, error: null },
+    first: o.first ?? (o.core ?? realCore).blank(),
     makeSession: async (doc, _assets) => fakeSession(doc).board,
     makeAssets: () => (o.realHash === true ? createAssetStore() : createAssetStore(fakeHasher)),
     ...(o.pageMode ? { pageMode: o.pageMode } : {}),
@@ -503,24 +502,6 @@ describe("espace de travail : marquage #stage par onglet (CL5b-2)", () => {
     expect([first.board.stage.dataset["modifie"], second.board.stage.dataset["modifie"]]).toEqual(["1", "0"]);
   });
 
-  it("erreur du premier document : data-fichier-erreur sur le premier onglet et message", async () => {
-    const error = "Ouverture impossible (faux.roomboard) : ce fichier n'est pas un document RoomBoard";
-    const ws = await setupWorkspace({ first: { doc: realCore.blank(), opened: null, error } });
-    const first = ws.active();
-    expect(first.board.stage.dataset["fichierErreur"]).toBe(error);
-    expect(shell.notify).toHaveBeenCalledWith(error);
-    await ws.newBlank();
-    expect(ws.active().board.stage.dataset["fichierErreur"]).toBeUndefined();
-  });
-
-  it("premier document ouvert depuis l'attente : nom repris sur le stage et le titre", async () => {
-    const doc = realCore.load(validBytes());
-    const ws = await setupWorkspace({
-      first: { doc, opened: { name: "cours.roomboard", bytes: validBytes(), target: { kind: "download", name: "cours.roomboard" } }, error: null },
-    });
-    expect(ws.active().board.stage.dataset["fichier"]).toBe("cours.roomboard");
-    expect(shell.setTitle).toHaveBeenLastCalledWith("cours.roomboard — RoomBoard");
-  });
 });
 
 describe("espace de travail : dépôt et lancement (T86, T87)", () => {
@@ -693,10 +674,9 @@ describe("espace de travail : onglet actif, titre, raccourcis, dispose", () => {
   });
 
   it("titre de la fenêtre : celui de l'onglet actif seulement", async () => {
-    const doc = realCore.load(validBytes());
-    const ws = await setupWorkspace({
-      first: { doc, opened: { name: "cours.roomboard", bytes: validBytes(), target: null }, error: null },
-    });
+    const ws = await setupWorkspace();
+    opening = { name: "cours.roomboard", bytes: validBytes(), target: { kind: "download", name: "cours.roomboard" } };
+    expect(await ws.active().files.run("open")).toBe(true);
     const first = ws.active();
     expect(shell.setTitle).toHaveBeenLastCalledWith("cours.roomboard — RoomBoard");
     await ws.newBlank();
@@ -704,7 +684,7 @@ describe("espace de travail : onglet actif, titre, raccourcis, dispose", () => {
     drawOn(first); // onglet caché : le titre de la fenêtre ne bouge pas
     expect(shell.setTitle).not.toHaveBeenCalledWith("• cours.roomboard — RoomBoard");
     expect(shell.setTitle).toHaveBeenLastCalledWith("Sans titre.roomboard — RoomBoard");
-    ws.tabs.activate(ws.tabs.list()[0]!.id);
+    ws.tabs.activate(ws.tabs.list()[1]!.id);
     expect(shell.setTitle).toHaveBeenLastCalledWith("• cours.roomboard — RoomBoard");
   });
 
@@ -860,7 +840,7 @@ describe("espace de travail : conteneur, repli et images (R7, R12, R30, S3, S4)"
   });
 
   it("premier document (attente IndexedDB, core.load) qui cite des images : Enregistrer refusé (R30, HR20)", async () => {
-    const ws = await setupWorkspace({ first: { doc: docWithImage(), opened: null, error: null } });
+    const ws = await setupWorkspace({ first: docWithImage() });
     expect(await ws.active().files.run("save")).toBe(false);
     expect(shell.notify).toHaveBeenCalledWith(UNREAD_ASSETS_MESSAGE);
   });
@@ -1582,7 +1562,7 @@ describe("espace de travail : PDF (C12)", () => {
 
   it("export : asset absent du magasin : UNREAD_ASSETS_MESSAGE, rien écrit (PF20)", async () => {
     const pdfFiles = files();
-    const ws = await setupWorkspace({ first: { doc: docWithImage(), opened: null, error: null }, pdfFiles, loadPdfLib, overlay: () => producer() });
+    const ws = await setupWorkspace({ first: docWithImage(), pdfFiles, loadPdfLib, overlay: () => producer() });
     expect(await ws.exportPdf()).toBe(false);
     expect(shell.notify).toHaveBeenCalledWith(UNREAD_ASSETS_MESSAGE);
     expect(pdfFiles.save).not.toHaveBeenCalled();
@@ -3588,7 +3568,7 @@ describe("OR90 (W1-6, W1-8, W1-10) : même fichier, onglet fermé pendant une at
   });
 
   it("W1-10 : image non lue : Enregistrer refusé tant qu'un élément la cite, permis une fois retiré (R30)", async () => {
-    const ws = await setupWorkspace({ first: { doc: docWithImage(), opened: null, error: null } });
+    const ws = await setupWorkspace({ first: docWithImage() });
     const tab = ws.active();
     expect(await tab.files.run("save")).toBe(false);
     const doc = tab.board.doc;
