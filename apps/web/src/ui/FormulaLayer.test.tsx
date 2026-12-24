@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { FormulaField, FormulaKit, RenderedFormula } from "../formula/kit";
-import { DONE_LABEL, FORMULA_LOAD_ERROR, FormulaLayer } from "./FormulaLayer";
+import { ABANDON_LABEL, DONE_LABEL, FORMULA_LOAD_ERROR, FORMULA_PLACE_ERROR, FormulaLayer, STUCK_MS } from "./FormulaLayer";
 
 afterEach(() => {
   cleanup();
@@ -34,17 +34,19 @@ function fakeKit(value = "\\frac12") {
   return { kit, calls, rendered };
 }
 
-async function setup(kit: FormulaKit | null, source = "") {
+async function setup(kit: FormulaKit | null, source = "", over: { draft?: string; recolored?: boolean; load?: () => Promise<FormulaKit> } = {}) {
   const mount = document.createElement("div");
   mount.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1000, height: 800, right: 1000, bottom: 800, x: 0, y: 0, toJSON: () => ({}) });
   document.body.append(mount);
-  const finish = vi.fn();
+  const place = vi.fn(async (_r: RenderedFormula, _wanted: () => boolean): Promise<void> => undefined);
+  const close = vi.fn();
+  const leave = vi.fn();
   const notify = vi.fn();
-  const load = vi.fn(() => (kit === null ? Promise.reject(new Error("réseau")) : Promise.resolve(kit)));
-  const r = render(() => <FormulaLayer load={load} mount={mount} ask={{ at: { x: 400, y: 300 }, source }} size={32} color="#182946" finish={finish} notify={notify} />, { container: mount });
+  const load = vi.fn(over.load ?? (() => (kit === null ? Promise.reject(new Error("réseau")) : Promise.resolve(kit))));
+  const r = render(() => <FormulaLayer load={load} mount={mount} ask={{ at: { x: 400, y: 300 }, source, ...(over.draft === undefined ? {} : { draft: over.draft }) }} size={32} color="#182946" recolored={over.recolored ?? false} place={place} close={close} leave={leave} notify={notify} />, { container: mount });
   await vi.waitFor(() => expect(load).toHaveBeenCalled());
   await new Promise((ok) => setTimeout(ok, 0));
-  return { ...r, finish, notify, load, mount };
+  return { ...r, place, close, leave, notify, load, mount };
 }
 
 describe("FormulaLayer (OH46 M4)", () => {
@@ -58,21 +60,23 @@ describe("FormulaLayer (OH46 M4)", () => {
     expect(container.querySelector("[data-formula-done]")?.textContent).toBe(DONE_LABEL);
   });
 
-  it("« Terminé » : rendu à la taille et la couleur du texte, puis finish(image, source)", async () => {
+  it("« Terminé » : rendu à la taille et la couleur du texte, puis pose et fermeture", async () => {
     const { kit, rendered } = fakeKit("\\frac12");
-    const { container, finish } = await setup(kit);
+    const { container, place, close } = await setup(kit);
     fireEvent.click(container.querySelector("[data-formula-done]")!);
-    await vi.waitFor(() => expect(finish).toHaveBeenCalledWith(rendered, "\\frac12"));
+    await vi.waitFor(() => expect(close).toHaveBeenCalledTimes(1));
+    expect(place).toHaveBeenCalledWith(rendered, expect.any(Function));
     expect(kit.render).toHaveBeenCalledWith("\\frac12", 32, "#182946");
   });
 
   it("Échap termine comme « Terminé », une seule fois", async () => {
     const { kit } = fakeKit("1");
-    const { container, finish } = await setup(kit);
+    const { container, place, close } = await setup(kit);
     const el = container.querySelector("[data-formula-field] math-field")!;
     fireEvent.keyDown(el, { key: "Escape" });
     fireEvent.keyDown(el, { key: "Escape" });
-    await vi.waitFor(() => expect(finish).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(close).toHaveBeenCalledTimes(1));
+    expect(place).toHaveBeenCalledTimes(1);
   });
 
   it("les touches restent dans l'éditeur : aucune n'atteint la fenêtre (outils, raccourcis)", async () => {
@@ -87,8 +91,130 @@ describe("FormulaLayer (OH46 M4)", () => {
   });
 
   it("MathLive ne se charge pas : un avis en clair, l'éditeur se ferme sans rien poser", async () => {
-    const { finish, notify } = await setup(null, "");
-    await vi.waitFor(() => expect(finish).toHaveBeenCalledWith(null, ""));
+    const { close, place, notify } = await setup(null, "");
+    await vi.waitFor(() => expect(close).toHaveBeenCalledTimes(1));
+    expect(place).not.toHaveBeenCalled();
     expect(notify.mock.calls[0]?.[0]).toContain(FORMULA_LOAD_ERROR);
+  });
+
+  const done = (c: HTMLElement): HTMLElement => c.querySelector<HTMLElement>("[data-formula-done]")!;
+  const abandon = (c: HTMLElement): HTMLElement | null => c.querySelector<HTMLElement>("[data-formula-abandon]");
+
+  it("OS6 (F1-5) : rendu échoué : avis juste, le cadre reste avec la saisie, « Terminé » réessaie", async () => {
+    const { kit, calls } = fakeKit("x");
+    vi.mocked(kit.render).mockRejectedValueOnce(new Error("polices de la formule non chargées"));
+    const { container, place, close, notify } = await setup(kit);
+    expect(abandon(container)).toBeNull();
+    fireEvent.click(done(container));
+    await vi.waitFor(() => expect(notify).toHaveBeenCalledWith(`${FORMULA_PLACE_ERROR} polices de la formule non chargées`));
+    expect(close).not.toHaveBeenCalled();
+    expect(calls).not.toContain("destroy");
+    fireEvent.click(done(container));
+    await vi.waitFor(() => expect(close).toHaveBeenCalledTimes(1));
+    expect(place).toHaveBeenCalledTimes(1);
+  });
+
+  it("OS6 (F1-1) : pose échouée : avis, le cadre reste ; « Abandonner » en sort sans rien poser", async () => {
+    const { kit } = fakeKit("x");
+    const { container, place, close, notify } = await setup(kit);
+    place.mockRejectedValue(new TypeError("crypto.subtle absent"));
+    fireEvent.click(done(container));
+    await vi.waitFor(() => expect(notify).toHaveBeenCalledWith(`${FORMULA_PLACE_ERROR} crypto.subtle absent`));
+    expect(close).not.toHaveBeenCalled();
+    expect(abandon(container)?.textContent).toBe(ABANDON_LABEL);
+    fireEvent.click(abandon(container)!);
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(place).toHaveBeenCalledTimes(1);
+  });
+
+  it("OS6 (F1-5) : rouverte sans changement : fermée sans rendu ; couleur changée : rendue", async () => {
+    const same = fakeKit("x^2");
+    const a = await setup(same.kit, "x^2");
+    fireEvent.click(done(a.container));
+    expect(a.close).toHaveBeenCalledTimes(1);
+    expect(same.kit.render).not.toHaveBeenCalled();
+    cleanup();
+    const other = fakeKit("x^2");
+    const b = await setup(other.kit, "x^2", { recolored: true });
+    fireEvent.click(done(b.container));
+    await vi.waitFor(() => expect(b.place).toHaveBeenCalledTimes(1));
+  });
+
+  it("OS6 (F1-10) : Échap pendant le chargement ferme sans poser ; MathLive arrivé ensuite n'est pas monté", async () => {
+    const { kit, calls } = fakeKit();
+    let arrive = (_k: FormulaKit): void => undefined;
+    const { container, close, place } = await setup(kit, "", { load: () => new Promise((ok) => { arrive = ok; }) });
+    expect(document.activeElement).toBe(container.querySelector("[data-formula]")); // sinon la touche va à la page
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(close).toHaveBeenCalledTimes(1);
+    arrive(kit);
+    await new Promise((ok) => setTimeout(ok, 0));
+    expect(calls).toEqual([]);
+    expect(place).not.toHaveBeenCalled();
+  });
+
+  it("OS6 (F1-10) : chargement ou rendu qui ne rend pas la main : « Abandonner » paraît après l'attente", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const mount = document.createElement("div");
+      document.body.append(mount);
+      const close = vi.fn();
+      render(() => <FormulaLayer load={() => new Promise(() => undefined)} mount={mount} ask={{ at: { x: 0, y: 0 }, source: "" }} size={32} color="#182946" recolored={false} place={async () => undefined} close={close} leave={() => undefined} notify={() => undefined} />, { container: mount });
+      expect(abandon(mount)).toBeNull();
+      vi.advanceTimersByTime(STUCK_MS);
+      fireEvent.click(abandon(mount)!);
+      expect(close).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("OS6 (F1-10) : rendu abandonné qui aboutit plus tard : rien n'est posé", async () => {
+    const { kit, rendered } = fakeKit("x");
+    let end = (_r: RenderedFormula): void => undefined;
+    vi.mocked(kit.render).mockImplementationOnce(() => new Promise((ok) => { end = ok; }));
+    const { container, place, close } = await setup(kit);
+    fireEvent.click(done(container));
+    await vi.waitFor(() => expect(abandon(container)).not.toBeNull(), { timeout: STUCK_MS + 2000 });
+    fireEvent.click(abandon(container)!);
+    end(rendered);
+    await new Promise((ok) => setTimeout(ok, 0));
+    expect(place).not.toHaveBeenCalled();
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it("OS6 (F1-8) : calque démonté pendant la saisie (annotation) : la saisie est rendue ; remonté, il la reprend", async () => {
+    const { kit, calls } = fakeKit("x+1");
+    const { unmount, leave, close } = await setup(kit, "x");
+    unmount();
+    expect(leave).toHaveBeenCalledWith("x+1");
+    expect(close).not.toHaveBeenCalled();
+    expect(calls.at(-1)).toBe("destroy");
+    const again = fakeKit("x+1");
+    await setup(again.kit, "x", { draft: "x+1" });
+    expect(again.calls[0]).toBe("mount x+1");
+  });
+
+  it("OS6 (F1-8) : démonté pendant la pose : elle n'est plus voulue (la saisie revient au remontage, sans doublon)", async () => {
+    const { kit } = fakeKit("x+1");
+    const { container, place, leave, unmount } = await setup(kit, "x");
+    place.mockImplementationOnce(() => new Promise(() => undefined));
+    fireEvent.click(done(container));
+    await vi.waitFor(() => expect(place).toHaveBeenCalledTimes(1));
+    const wanted = place.mock.calls[0]![1];
+    expect(wanted()).toBe(true);
+    unmount();
+    expect(wanted()).toBe(false);
+    expect(leave).toHaveBeenCalledWith("x+1");
+  });
+
+  it("OS6 (F1-8) : démonté pendant le chargement : rien n'est monté ensuite", async () => {
+    const { kit, calls } = fakeKit();
+    let arrive = (_k: FormulaKit): void => undefined;
+    const { unmount } = await setup(kit, "", { load: () => new Promise((ok) => { arrive = ok; }) });
+    unmount();
+    arrive(kit);
+    await new Promise((ok) => setTimeout(ok, 0));
+    expect(calls).toEqual([]);
   });
 });

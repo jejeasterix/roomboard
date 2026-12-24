@@ -52,6 +52,16 @@ describe("OK75 : Annuler et Rétablir du menu Édition de la coque macOS", () =>
       expect(d.pageKey).not.toHaveBeenCalled();
     }
   });
+  it("OS6 (F1-2) : focus dans un cadre (page web, bloc, activité) : ni le document derrière, ni la formule", () => {
+    for (const formulaOpen of [false, true]) {
+      const d = setup(document.createElement("iframe"), formulaOpen);
+      runEditCommand("undo", d);
+      runEditCommand("redo", d);
+      expect(d.pageKey).not.toHaveBeenCalled();
+      expect(d.execNative).not.toHaveBeenCalled();
+      if (d.formula !== null) expect(d.formula.executeCommand).not.toHaveBeenCalled();
+    }
+  });
   it("champ de saisie sans preneur de beforeinput : annuler natif", () => {
     const d = setup(el('<input type="text">'), false);
     runEditCommand("undo", d);

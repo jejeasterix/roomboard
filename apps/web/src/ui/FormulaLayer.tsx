@@ -1,11 +1,16 @@
 // Éditeur de formule (OH46 M4, cadrage #26 à #29, DA-3, H16) : calque DOM dans `.rb-stages`. Un cadre au point touché, le
 // clavier de maths de MathLive en bas de l'écran (trois onglets, touches de 64 px) ; « Terminé » ou Échap rendent la formule
-// en image (`kit.render`) et la passent à `finish`, qui la pose (une étape). MathLive n'est chargé qu'ici, à l'ouverture.
+// en image (`kit.render`) et la passent à `place`, qui la pose (une étape). MathLive n'est chargé qu'ici, à l'ouverture.
+// OS6 : le cadre ne se ferme qu'une fois la formule posée ; un échec laisse la saisie et montre « Abandonner ».
 import { Show, createSignal, onCleanup, onMount, type JSX } from "solid-js";
 import type { FormulaField, FormulaKitLoader, RenderedFormula } from "../formula/kit";
 
 export const FORMULA_LABEL = "Formule";
 export const DONE_LABEL = "Terminé";
+export const ABANDON_LABEL = "Abandonner";
+export const FORMULA_PLACE_ERROR = "La formule n'a pas pu être posée.";
+/** Attente (chargement, rendu, pose) au-delà de laquelle « Abandonner » paraît, ms. */
+export const STUCK_MS = 2000;
 export const FORMULA_LOAD_ERROR = "La formule ne s'est pas ouverte.";
 /** Marge entre le cadre et le clavier de maths, px. */
 const GAP = 16;
@@ -15,6 +20,8 @@ export interface FormulaAskView {
   readonly at: { readonly x: number; readonly y: number };
   /** Source à rouvrir ; "" pour une formule neuve. */
   readonly source: string;
+  /** Saisie en cours quand le calque a été démonté (annotation) ; reprise au remontage. */
+  readonly draft?: string;
 }
 
 export interface FormulaLayerProps {
@@ -24,8 +31,14 @@ export interface FormulaLayerProps {
   /** Taille et couleur du texte courant (la formule se pose comme un texte). */
   readonly size: number;
   readonly color: string;
-  /** Formule rendue (null : vide, rien à poser) ; la source va avec. */
-  finish(rendered: RenderedFormula | null, source: string): void;
+  /** Formule rouverte dont la couleur a été changée : rendue même si la source est la même. */
+  readonly recolored: boolean;
+  /** Pose la formule rendue, tant que `wanted` est vrai ; rejetée, le cadre reste ouvert avec la saisie. */
+  place(rendered: RenderedFormula, wanted: () => boolean): Promise<void>;
+  /** Fin de l'éditeur (posée, vide, inchangée ou abandonnée). */
+  close(): void;
+  /** Calque démonté sans fin d'édition : la saisie en cours. */
+  leave(draft: string): void;
   notify(text: string): void;
 }
 
@@ -34,8 +47,11 @@ export function FormulaLayer(props: FormulaLayerProps): JSX.Element {
   let host: HTMLDivElement | undefined;
   let field: FormulaField | null = null;
   let done = false;
+  let busy = false;
+  let late: ReturnType<typeof setTimeout> | undefined;
   const [pos, setPos] = createSignal({ x: props.ask.at.x, y: props.ask.at.y });
   const [ready, setReady] = createSignal(false);
+  const [stuck, setStuck] = createSignal(false);
 
   /** Cadre centré sur le point touché, gardé dans le conteneur et au-dessus du clavier de maths. */
   const place = (): void => {
@@ -50,26 +66,51 @@ export function FormulaLayer(props: FormulaLayerProps): JSX.Element {
     setPos({ x, y });
   };
 
-  const finish = async (): Promise<void> => {
-    if (done || field === null) return;
+  const offerExit = (): void => {
+    setStuck(true);
+    place();
+  };
+  const close = (): void => {
+    if (done) return;
     done = true;
+    props.close();
+  };
+
+  const finish = async (): Promise<void> => {
+    if (done || busy) return;
+    if (field === null) return close(); // MathLive n'est pas encore là : Échap sort
     const source = field.value();
-    const kit = await props.load();
-    let rendered: RenderedFormula | null = null;
+    if (source === props.ask.source && !props.recolored) return close();
+    const { size, color } = props;
+    busy = true;
+    late = setTimeout(offerExit, STUCK_MS);
     try {
-      rendered = await kit.render(source, props.size, props.color);
+      const rendered = await (await props.load()).render(source, size, color);
+      if (done) return;
+      if (rendered !== null) await props.place(rendered, () => !done);
     } catch (e) {
-      props.notify(`${FORMULA_LOAD_ERROR} ${e instanceof Error ? e.message : String(e)}`);
+      if (done) return;
+      props.notify(`${FORMULA_PLACE_ERROR} ${e instanceof Error ? e.message : String(e)}`);
+      offerExit();
+      field?.focus();
+      return;
+    } finally {
+      clearTimeout(late);
+      busy = false;
     }
-    props.finish(rendered, source);
+    close(); // hors du `try` : une erreur de fermeture n'est pas un échec de pose, elle ne se tait pas
   };
 
   onMount(() => {
+    root?.focus(); // MathLive pas encore là : Échap doit arriver au cadre, pas à la page
+    late = setTimeout(offerExit, STUCK_MS);
     void props
       .load()
       .then((kit) => {
         if (done || host === undefined) return;
-        field = kit.mount(host, props.ask.source);
+        clearTimeout(late);
+        setStuck(false);
+        field = kit.mount(host, props.ask.draft ?? props.ask.source);
         field.onKeyboard(place);
         field.showKeyboard();
         field.focus();
@@ -82,12 +123,15 @@ export function FormulaLayer(props: FormulaLayerProps): JSX.Element {
         });
       })
       .catch((e: unknown) => {
+        if (done) return;
         props.notify(`${FORMULA_LOAD_ERROR} ${e instanceof Error ? e.message : String(e)}`);
-        done = true;
-        props.finish(null, props.ask.source);
+        close();
       });
   });
   onCleanup(() => {
+    clearTimeout(late);
+    if (!done && field !== null) props.leave(field.value());
+    done = true;
     field?.destroy();
     field = null;
   });
@@ -113,6 +157,7 @@ export function FormulaLayer(props: FormulaLayerProps): JSX.Element {
       data-formula
       data-ready={ready() ? "1" : "0"}
       role="dialog"
+      tabindex="-1"
       aria-label={FORMULA_LABEL}
       style={{ left: `${pos().x}px`, top: `${pos().y}px` }}
       onKeyDown={(e) => e.stopPropagation()}
@@ -123,6 +168,11 @@ export function FormulaLayer(props: FormulaLayerProps): JSX.Element {
       <Show when={ready()}>
         <button type="button" class="rb-formula-done" data-formula-done onClick={() => void finish()}>
           {DONE_LABEL}
+        </button>
+      </Show>
+      <Show when={stuck()}>
+        <button type="button" class="rb-formula-done rb-formula-abandon" data-formula-abandon onClick={close}>
+          {ABANDON_LABEL}
         </button>
       </Show>
     </div>

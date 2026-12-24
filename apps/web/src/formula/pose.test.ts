@@ -11,10 +11,15 @@ function target() {
   const selected: string[][] = [];
   const t: FormulaTarget = {
     doc,
-    page: () => page,
+    page,
     assets: { put: vi.fn(async () => "a".repeat(64)) },
     run: (cmd) => { batches.push([cmd]); return doc.apply(cmd); },
-    runAll: (cmds) => { batches.push([...cmds]); let last = null; for (const c of cmds) last = doc.apply(c); return last; },
+    replaceElement: vi.fn((id: string, add: Command) => {
+      const made = doc.apply(add).ids[0]!;
+      doc.apply({ type: "Delete", ids: [id] });
+      return made;
+    }),
+    wanted: () => true,
     select: (ids) => void selected.push([...ids]),
   };
   return { doc, page, t, batches, selected };
@@ -31,18 +36,21 @@ describe("poser une formule (OH46 M4, #26, #28)", () => {
     expect(selected).toEqual([[id]]);
   });
 
-  it("modifier : une seule liste (Delete, AddImage, Restack), même rang, la nouvelle est choisie", async () => {
+  it("modifier : remplacée par le moteur (une étape), même matrice, la nouvelle est choisie", async () => {
     const { doc, page, t, batches, selected } = target();
-    const below = doc.apply({ type: "AddShape", page, shape: "rect", x0: 0, y0: 0, x1: 10, y1: 10, style: { color: "#000000", width: 2 }, fill: null }).ids[0]!;
-    const old = await placeFormula(t, rendered, { kind: "new", at: [500, 300] });
-    const above = doc.apply({ type: "AddShape", page, shape: "rect", x0: 0, y0: 0, x1: 10, y1: 10, style: { color: "#000000", width: 2 }, fill: null }).ids[0]!;
+    const old = (await placeFormula(t, rendered, { kind: "new", at: [500, 300] }))!;
+    const matrix = doc.element(old)!.transform;
     batches.length = 0;
-    const id = await placeFormula(t, { ...rendered, w: 600 }, { kind: "edit", id: old! });
-    expect(batches).toHaveLength(1);
-    expect(batches[0]!.map((c) => c.type)).toEqual(["Delete", "AddImage", "Restack"]);
-    expect(doc.element(old!)).toBeNull();
-    expect(doc.elementIds(page)).toEqual([below, id, above]);
+    const id = await placeFormula(t, { ...rendered, w: 600 }, { kind: "edit", id: old });
+    expect(batches).toEqual([]);
+    expect(t.replaceElement).toHaveBeenCalledWith(old, expect.objectContaining({ type: "AddImage", page, w: 600, h: 200, matrix }));
     expect(selected.at(-1)).toEqual([id]);
+  });
+
+  it("OS6 : éditeur quitté pendant l'écriture de l'image : rien n'est posé", async () => {
+    const { t, batches } = target();
+    expect(await placeFormula({ ...t, wanted: () => false }, rendered, { kind: "new", at: [0, 0] })).toBeNull();
+    expect(batches).toEqual([]);
   });
 
   it("modifier une formule disparue entre-temps : rien n'est écrit", async () => {

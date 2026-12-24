@@ -31,7 +31,7 @@ const check = (cond, msg) => { if (!cond) throw new Echec(`échec — ${msg}`); 
 const TABS = {
   "Nombres": ["sept", "huit", "neuf", "plus", "moins", "quatre", "cinq", "six", "fois", "divisé par", "un", "deux", "trois", "égal", "parenthèse ouvrante", "zéro", "virgule", "parenthèse fermante", "flèche gauche", "flèche droite", "effacer"],
   "Fractions et racines": ["fraction", "exposant", "indice", "racine carrée", "racine n-ième", "parenthèses", "système", "flèche gauche", "flèche droite", "effacer"],
-  "Symboles": ["pi", "inférieur ou égal", "supérieur ou égal", "différent de", "environ égal", "degré", "angle", "parallèle", "perpendiculaire", "euro", "x", "y", "a", "b", "effacer"],
+  "Symboles": ["inférieur à", "supérieur à", "inférieur ou égal", "supérieur ou égal", "différent de", "environ égal", "pi", "degré", "angle", "parallèle", "perpendiculaire", "euro", "x", "y", "a", "b", "effacer"],
 };
 
 const key = (page, name) => page.locator(".ML__keyboard").getByRole("button", { name, exact: true });

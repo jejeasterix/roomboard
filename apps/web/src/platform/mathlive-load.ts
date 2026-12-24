@@ -47,8 +47,8 @@ const LAYOUTS = [
   {
     label: "Symboles",
     rows: [
-      ["\\pi", "\\le", "\\ge", "\\ne", "\\approx"],
-      ["\\degree", "\\angle", "\\parallel", "\\perp", "€"],
+      [{ latex: "<", label: "&lt;" }, { latex: ">", label: "&gt;" }, "\\le", "\\ge", "\\ne", "\\approx"],
+      ["\\pi", "\\degree", "\\angle", "\\parallel", "\\perp", "€"],
       ["x", "y", "a", "b", "[backspace]"],
     ],
   },
@@ -63,7 +63,7 @@ const KEY_NAMES: Readonly<Record<string, string>> = {
   "{,}": "virgule",
   "\\frac{#@}{#?}": "fraction", "#@^{#?}": "exposant", "#@_{#?}": "indice", "\\sqrt{#0}": "racine carrée", "\\sqrt[#?]{#0}": "racine n-ième",
   "\\left(#0\\right)": "parenthèses", "\\begin{cases}#0\\\\#?\\end{cases}": "système",
-  "\\pi": "pi", "\\le": "inférieur ou égal", "\\ge": "supérieur ou égal", "\\ne": "différent de", "\\approx": "environ égal",
+  "<": "inférieur à", ">": "supérieur à", "\\pi": "pi", "\\le": "inférieur ou égal", "\\ge": "supérieur ou égal", "\\ne": "différent de", "\\approx": "environ égal",
   "\\degree": "degré", "\\angle": "angle", "\\parallel": "parallèle", "\\perp": "perpendiculaire", "€": "euro",
 };
 /** Touches du clavier de maths : à caractère (`.MLK__keycap`) ou d'action (flèches, effacer). */
@@ -98,11 +98,14 @@ async function base64Of(url: string): Promise<string> {
   return btoa(bin);
 }
 
-async function renderCss(base: string): Promise<{ readonly css: string; readonly faces: readonly FontFaceKey[] }> {
+async function renderCss(base: string): Promise<{ readonly css: string; readonly staticCss: string; readonly faces: readonly FontFaceKey[] }> {
   const [fontCss, staticCss] = await Promise.all(["mathlive-fonts.css", "mathlive-static.css"].map(async (f) => (await fetch(`${base}${f}`)).text()));
   const rels = [...new Set([...(fontCss ?? "").matchAll(/url\((fonts\/[^)]+)\)/g)].map((m) => m[1]!))];
   const fonts = new Map(await Promise.all(rels.map(async (rel) => [rel, await base64Of(`${base}${rel}`)] as const)));
-  return { css: inlineFonts(fontCss ?? "", fonts) + (staticCss ?? ""), faces: fontFaces(fontCss ?? "") };
+  // Les polices de la feuille statique ont une adresse relative, morte dans le SVG comme sous la mesure (404) : retirées,
+  // celles de `fontCss` (en `data:`) et de la page les remplacent.
+  const rules = (staticCss ?? "").replace(/@font-face\s*\{[^}]*\}/g, "");
+  return { css: inlineFonts(fontCss ?? "", fonts) + rules, staticCss: rules, faces: fontFaces(fontCss ?? "") };
 }
 
 /** Attend que chaque police de l'image ait encré son témoin : `decode()` rend la main avant (Chromium, texte invisible
@@ -212,7 +215,7 @@ async function open(): Promise<FormulaKit> {
   ml.MathfieldElement.soundsDirectory = null;
   ml.MathfieldElement.keypressSound = null;
   ml.MathfieldElement.plonkSound = null;
-  const { css, faces } = await renderCss(base);
+  const { css, staticCss, faces } = await renderCss(base);
   const keyboard = window.mathVirtualKeyboard;
   keyboard.layouts = LAYOUTS;
   keyboard.editToolbar = "none";
@@ -227,16 +230,10 @@ async function open(): Promise<FormulaKit> {
     mf.menuItems = [];
     mf.popoverPolicy = "off";
     mf.inlineShortcuts = {};
-    mf.keybindings = [...mf.keybindings, { key: "alt+[KeyR]", command: ["insert", "\\sqrt{#0}"] }];
+    // OS6 (F1-6) : aucun raccourci ne change de mode ; « \\ » et la touche `IntlBackslash` (« < » d'un clavier AZERTY de PC,
+    // « @ » d'un Mac français) ouvraient la saisie de la source.
+    mf.keybindings = [...mf.keybindings.filter((k) => !(Array.isArray(k.command) && k.command[0] === "switchMode")), { key: "alt+[KeyR]", command: ["insert", "\\sqrt{#0}"] }];
     mf.value = source;
-    // La barre oblique inverse ouvrirait la saisie de la source : refusée.
-    const noSource = (e: KeyboardEvent): void => {
-      if (e.key === "\\") {
-        e.preventDefault();
-        e.stopPropagation();
-      }
-    };
-    mf.addEventListener("keydown", noSource, { capture: true });
     const listeners = new Set<() => void>();
     const changed = (): void => {
       for (const cb of listeners) cb();
@@ -268,7 +265,6 @@ async function open(): Promise<FormulaKit> {
         document.removeEventListener("pointercancel", notePointer, true);
         realPointerDown = false;
         document.removeEventListener("click", pressWithoutPointer, true);
-        mf.removeEventListener("keydown", noSource, { capture: true });
         keyboard.hide({ animate: false });
         if (current === mf) current = null;
         mf.remove();
@@ -282,7 +278,10 @@ async function open(): Promise<FormulaKit> {
     inner.innerHTML = ml.convertLatexToMarkup(source, { defaultMode: "math" });
     const probe = document.createElement("div");
     probe.style.cssText = `position:fixed;left:-100000px;top:0;display:inline-block;font-size:${size}px;padding:${PAD}px;line-height:normal`;
-    probe.append(inner);
+    // OS6 (F1-9) : mesurée sous la feuille du SVG, à l'abri de celle que MathLive ne pose dans la page que clavier affiché.
+    const sheet = document.createElement("style");
+    sheet.textContent = staticCss;
+    probe.attachShadow({ mode: "open" }).append(sheet, inner);
     document.body.append(probe);
     try {
       await document.fonts.ready;
@@ -303,7 +302,7 @@ async function open(): Promise<FormulaKit> {
       g.drawImage(img, 0, 0, w, h, 0, 0, w, h); // la formule seule, sans la bande des témoins
       const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, "image/png"));
       if (blob === null) throw new Error("image de la formule impossible");
-      const png = withFormulaSource(new Uint8Array(await blob.arrayBuffer()), source);
+      const png = withFormulaSource(new Uint8Array(await blob.arrayBuffer()), source, { color });
       if (formulaSourceOf(png) !== source) throw new Error("source de la formule illisible dans l'image");
       return { png, w: canvas.width, h: canvas.height };
     } finally {

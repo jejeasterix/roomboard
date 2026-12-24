@@ -76,8 +76,11 @@ export function inlineFonts(fontCss: string, fonts: ReadonlyMap<string, string>)
   });
 }
 
+/** Couleur qu'une formule accepte : `#rgb` ou `#rrggbb`. */
+export const isFormulaColor = (c: unknown): c is string => typeof c === "string" && /^#[0-9a-f]{3}(?:[0-9a-f]{3})?$/i.test(c);
+
 export function formulaSvg(p: FormulaSvgInput): string {
-  if (!/^#[0-9a-f]{3}(?:[0-9a-f]{3})?$/i.test(p.color)) throw new Error(`couleur refusée : ${p.color}`);
+  if (!isFormulaColor(p.color)) throw new Error(`couleur refusée : ${p.color}`);
   const n = (x: number): number => Math.max(1, Math.ceil(x));
   const style = `display:inline-block;font-size:${p.size}px;padding:${p.pad}px;color:${p.color};line-height:normal`;
   const faces = p.faces ?? [];

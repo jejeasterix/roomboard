@@ -1683,6 +1683,13 @@ export function createEngine(deps: EngineDeps): Engine {
         const to = fresh;
         // OH49 (relecture) : la case du tableau et les bouts des lignes attachés passent au nouvel id, avant la
         // suppression de l'ancien (qui les détacherait), par les commandes existantes.
+        // OS6 (F1-7) : l'aspect (transparence, lien, glisser une copie) suit ; pour une image, ses réglages aussi, sauf le
+        // rognage, compté en pixels de l'ancienne.
+        if (old?.look !== undefined) step({ type: "SetStyle", ids: [to], patch: old.look });
+        if (old?.kind === "image") {
+          const { asset: _a, w: _w, h: _h, sourceAsset: _s, crop: _c, ...params } = old.image;
+          if (Object.keys(params).length > 0) step({ type: "SetImageParams", id: to, params, matrix: old.transform });
+        }
         if (old?.cell !== undefined) step({ type: "PlaceInCell", ids: [to], matrix: old.transform, cell: old.cell, sizes: [] });
         const moved = (b: LineBinding | undefined): LineBinding | null => (b === undefined ? null : { id: b.id === id ? to : b.id, fx: b.fx, fy: b.fy });
         for (const lid of before) {

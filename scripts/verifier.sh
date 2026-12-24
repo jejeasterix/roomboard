@@ -428,6 +428,10 @@ if [ "$E2E" = 1 ]; then
   # OH46 M4 : outil Formule (S7 au doigt hors réseau, S8 au clavier, export PDF), sous la CSP de la coque.
   essai scripts/essais/formule-navigateur.mjs
   essai scripts/essais/formule-clavier-accessible.mjs
+  essai scripts/essais/formule-clavier-accessible.mjs --navigateur webkit
+  # OS6 : échec de pose sans perte, « < » d'un clavier AZERTY, taille sans clavier de maths, couleur gardée.
+  essai scripts/essais/os6-formule-robuste.mjs
+  essai scripts/essais/os6-formule-robuste.mjs --navigateur webkit
   # OK80 : Annuler et Rétablir du menu Édition de la coque macOS dans l'éditeur de formule, sous Chromium et WebKit.
   essai scripts/essais/formule-menu-annuler.mjs
   essai scripts/essais/formule-menu-annuler.mjs --navigateur webkit

@@ -1,8 +1,10 @@
 /**
  * OH46 M4 (cadrage #26, DA-3) : une formule posée est une image PNG ordinaire dont le fichier porte sa source dans un
- * bloc `iTXt` de clé `roomboard-formule` (texte non compressé, `{"v":1,"source":"…"}`). Toute version de RoomBoard, l'export
+ * bloc `iTXt` de clé `roomboard-formule` (texte non compressé, `{"v":1,"source":"…","color":"#rrggbb"}` ; couleur facultative). Toute version de RoomBoard, l'export
  * PDF, la CLI et les autres logiciels y voient une image ; seule la page sait la rouvrir. Aucun format ni commande neuve.
  */
+import { isFormulaColor } from "./svg";
+
 export const FORMULA_KEY = "roomboard-formule";
 /** Nom de l'asset d'une formule : filtre rapide (sans lire les octets) avant la lecture du bloc. */
 export const FORMULA_ASSET_NAME = "formule.png";
@@ -23,12 +25,12 @@ function crc32(b: Uint8Array): number {
 const isPng = (b: Uint8Array): boolean => b.length >= 33 && SIGNATURE.every((x, i) => b[i] === x);
 const u32 = (b: Uint8Array, at: number): number => new DataView(b.buffer, b.byteOffset + at, 4).getUint32(0);
 
-/** Copie du PNG avec le bloc de la source juste après IHDR. `key` et `version` : essais seulement. */
-export function withFormulaSource(png: Uint8Array, source: string, opts: { readonly key?: string; readonly version?: number } = {}): Uint8Array<ArrayBuffer> {
+/** Copie du PNG avec le bloc de la source (et de sa couleur) juste après IHDR. `key` et `version` : essais seulement. */
+export function withFormulaSource(png: Uint8Array, source: string, opts: { readonly color?: string; readonly key?: string; readonly version?: number } = {}): Uint8Array<ArrayBuffer> {
   if (!isPng(png) || String.fromCharCode(...png.subarray(12, 16)) !== "IHDR") throw new Error("PNG attendu");
   const enc = new TextEncoder();
   const key = enc.encode(opts.key ?? FORMULA_KEY);
-  const text = enc.encode(JSON.stringify({ v: opts.version ?? VERSION, source }));
+  const text = enc.encode(JSON.stringify({ v: opts.version ?? VERSION, source, color: opts.color }));
   // Mot-clé \0, compression 0, méthode 0, langue vide \0, mot-clé traduit vide \0, texte UTF-8.
   const data = new Uint8Array(key.length + 5 + text.length);
   data.set(key, 0);
@@ -49,8 +51,16 @@ export function withFormulaSource(png: Uint8Array, source: string, opts: { reado
   return out;
 }
 
-/** Source portée par le PNG, ou null (pas un PNG, aucun bloc, autre clé, version inconnue, texte illisible). */
-export function formulaSourceOf(png: Uint8Array): string | null {
+export interface FormulaData {
+  readonly source: string;
+  /** Couleur du rendu ; absente si le bloc n'en porte pas de valable. */
+  readonly color?: string;
+}
+
+export const formulaSourceOf = (png: Uint8Array): string | null => formulaOf(png)?.source ?? null;
+
+/** Formule portée par le PNG, ou null (pas un PNG, aucun bloc, autre clé, version inconnue, texte illisible). */
+export function formulaOf(png: Uint8Array): FormulaData | null {
   if (!isPng(png)) return null;
   const dec = new TextDecoder();
   let i = 8;
@@ -68,8 +78,9 @@ export function formulaSourceOf(png: Uint8Array): string | null {
         if (at <= 0) return null;
         try {
           const parsed: unknown = JSON.parse(dec.decode(data.subarray(at)));
-          const p = parsed as { v?: unknown; source?: unknown };
-          return p.v === VERSION && typeof p.source === "string" ? p.source : null;
+          const p = parsed as { v?: unknown; source?: unknown; color?: unknown };
+          if (p.v !== VERSION || typeof p.source !== "string") return null;
+          return { source: p.source, ...(isFormulaColor(p.color) ? { color: p.color } : {}) };
         } catch {
           return null;
         }

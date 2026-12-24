@@ -118,7 +118,12 @@ const chunkOf = (id: string): string | undefined =>
           ? "mathlive"
           : undefined;
 
+// OS6 (F1-1) : `vite preview` en https, pour l'essai sur iPad (`crypto.subtle` n'existe qu'en contexte sûr) : dossier de
+// `cle.pem` et `cert.pem` (docs/essais/formule-mac-pc.md § 2). Sans la variable, rien ne change.
+const CERT = process.env["ROOMBOARD_CERT"];
+
 export default defineConfig({
+  ...(CERT === undefined ? {} : { preview: { https: { key: readFileSync(join(CERT, "cle.pem")), cert: readFileSync(join(CERT, "cert.pem")) } } }),
   base: "./",
   plugins: [solid(), pdfjsAssets(), reconnaissanceAssets(), mathliveAssets()],
   worker: { format: "es" },

@@ -6155,6 +6155,28 @@ describe("OH49 moteur : remplacer un élément, outil Solides (cadrage #10 corri
     expect(doc.elementIds(page)).toEqual([a, m, c]);
   });
 
+  it("OS6 (F1-7) replaceElement : une image garde transparence, lien, « glisser une copie » et réglages ; le rognage part", () => {
+    const { engine, doc, page, a, c } = three();
+    const image = (id: string, w: number): Command => ({ type: "AddImage", page, asset: { id: id.repeat(64), name: "formule.png", mime: "image/png", size: 3 }, w, h: 100, matrix: M });
+    const old = doc.apply(image("a", 200)).ids[0] ?? "";
+    doc.apply({ type: "Restack", ids: [old], to: 1 });
+    const before = doc.elementIds(page);
+    doc.apply({ type: "SetStyle", ids: [old], patch: { opacity: 40, link: "https://exemple.fr/", dragCopy: true } });
+    doc.apply({ type: "SetImageParams", id: old, params: { crop: [0, 0, 100, 100], flipX: true, brightness: 20 }, matrix: M });
+    const look = doc.element(old)?.look;
+    expect(look).toMatchObject({ opacity: 40, dragCopy: true });
+    const next = engine.replaceElement(old, image("b", 300)) ?? "";
+    const v = doc.element(next);
+    expect(v?.look).toEqual(look);
+    expect(v?.kind === "image" ? v.image : null).toMatchObject({ asset: "b".repeat(64), w: 300, flipX: true, brightness: 20 });
+    expect(v?.kind === "image" ? v.image.crop : null).toBeUndefined();
+    expect(v?.transform).toEqual(M);
+    expect(doc.elementIds(page)).toEqual(before.map((id) => (id === old ? next : id)));
+    engine.undo();
+    expect(doc.elementIds(page)).toEqual(before);
+    expect([a, c].every((id) => doc.element(id) !== null)).toBe(true);
+  });
+
   it("OH49 replaceElement : refus du cœur (boîte invalide) → null, rien d'écrit, version inchangée", () => {
     const { engine, doc, page, a, m, c } = three();
     const v0 = doc.version();

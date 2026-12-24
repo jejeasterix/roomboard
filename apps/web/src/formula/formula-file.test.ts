@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FORMULA_ASSET_NAME, FORMULA_KEY, formulaSourceOf, isFormulaAsset, withFormulaSource } from "./formula-file";
+import { FORMULA_ASSET_NAME, FORMULA_KEY, formulaOf, formulaSourceOf, isFormulaAsset, withFormulaSource } from "./formula-file";
 
 /** PNG 1 × 1 RVBA minimal (IHDR, IDAT, IEND) : signature et blocs, crc justes. */
 const PNG_1X1 = Uint8Array.from(
@@ -23,6 +23,12 @@ describe("fichier d'une formule (OH46 M4, DA-3)", () => {
     const png = withFormulaSource(PNG_1X1, "\\frac{1}{2}");
     expect(chunks(png)).toEqual(["IHDR", "iTXt", "IDAT", "IEND"]);
     expect(formulaSourceOf(png)).toBe("\\frac{1}{2}");
+  });
+
+  it("OS6 (F1-7) : la couleur voyage avec la source ; absente ou hors #rgb, #rrggbb, elle est tue", () => {
+    expect(formulaOf(withFormulaSource(PNG_1X1, "x", { color: "#cc0000" }))).toEqual({ source: "x", color: "#cc0000" });
+    expect(formulaOf(withFormulaSource(PNG_1X1, "x"))).toEqual({ source: "x" });
+    expect(formulaOf(withFormulaSource(PNG_1X1, "x", { color: "red;}" }))).toEqual({ source: "x" });
   });
 
   it("garde l'UTF-8 et les guillemets de la source", () => {

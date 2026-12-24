@@ -31,6 +31,9 @@ import { clearToast, showToast } from "./toast";
 import type { ToolbarView } from "./item-state";
 import { parseProfile, type Profile, type Toolbar as Bar } from "../toolbar";
 import { layoutFor } from "./layout";
+import { withFormulaSource } from "../formula/formula-file";
+
+const PNG = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
 
 // Lus sur le disque : sous vitest, un import `?raw` de CSS rend une chaîne vide.
 const CSS = readFileSync(join(__dirname, "rb.css"), "utf8");
@@ -289,7 +292,7 @@ function fakeFiles(picks: ({ name: string; text: string } | null)[] = []) {
   } satisfies ProfileFiles;
 }
 
-function renderApp(opts: { tab?: FakeTab; profile?: string; caps?: RuntimeCapabilities; files?: ReturnType<typeof fakeFiles>; kv?: KeyValue; library?: AppProps["library"]; annotation?: AnnotationUi; device?: AppProps["device"]; backgrounds?: AppProps["backgrounds"]; sidebar?: AppProps["sidebar"]; present?: AppProps["present"]; calculator?: AppProps["calculator"]; bindScanReader?: AppProps["bindScanReader"] } = {}) {
+function renderApp(opts: { tab?: FakeTab; profile?: string; caps?: RuntimeCapabilities; files?: ReturnType<typeof fakeFiles>; kv?: KeyValue; library?: AppProps["library"]; annotation?: AnnotationUi; device?: AppProps["device"]; backgrounds?: AppProps["backgrounds"]; sidebar?: AppProps["sidebar"]; present?: AppProps["present"]; calculator?: AppProps["calculator"]; bindScanReader?: AppProps["bindScanReader"]; formula?: AppProps["formula"] } = {}) {
   const tab = opts.tab ?? fakeTab("Sans titre.roomboard");
   const workspace = fakeWorkspace(tab);
   const store = createProfileStore(opts.kv ?? null, BUILTIN_PROFILES);
@@ -325,6 +328,7 @@ function renderApp(opts: { tab?: FakeTab; profile?: string; caps?: RuntimeCapabi
         {...(opts.present ? { present: opts.present } : {})}
         {...(opts.calculator ? { calculator: opts.calculator } : {})}
         {...(opts.bindScanReader ? { bindScanReader: opts.bindScanReader } : {})}
+        {...(opts.formula ? { formula: opts.formula } : {})}
       />
     ),
     container,
@@ -2290,5 +2294,126 @@ describe("OH49 M14 App : la cible du dépliage suit le solide et l'onglet", () =
     await vi.waitFor(() => expect(label(container)).toBe("Déplier"));
     press(container, "d");
     expect(other.solid.animate.mock.calls).toEqual([[1]]);
+  });
+});
+
+describe("OS6 : éditeur de formule et ses échecs (PR 133, F1-1, F1-3, F1-4, F1-7, F1-8)", () => {
+  /** Faux MathLive : le champ vaut `value.current` ; le rendu note sa couleur. */
+  function formulaKit() {
+    const value = { current: "" };
+    const colors: string[] = [];
+    const formula: NonNullable<AppProps["formula"]> = async () => ({
+      version: "essai",
+      mount: (_host, source) => {
+        value.current = source;
+        return { value: () => value.current, focus: () => undefined, showKeyboard: () => undefined, hideKeyboard: () => undefined, keyboardTop: () => null, onKeyboard: () => undefined, destroy: () => undefined };
+      },
+      render: async (_source, _size, color) => {
+        colors.push(color);
+        return { png: new Uint8Array([1, 2, 3]), w: 80, h: 40 };
+      },
+    });
+    return { formula, value, colors };
+  }
+  const added = { pages: ["p"], ids: ["f1"], removed: [], full: false, version: 1 };
+  async function opened(over: { ask?: unknown; annotation?: AnnotationUi; tab?: FakeTab } = {}) {
+    const kit = formulaKit();
+    const tab = over.tab ?? fakeTab("A.roomboard");
+    Object.assign(tab.engine, { select: vi.fn(), replaceElement: vi.fn(() => "f2") });
+    tab.engine["run"]!.mockReturnValue(added);
+    const r = renderApp({ tab, formula: kit.formula, ...(over.annotation ? { annotation: over.annotation } : {}) });
+    r.stages.dispatchEvent(new CustomEvent("rb-formule", { detail: over.ask ?? { kind: "new", at: [100, 80] } }));
+    const layer = (): HTMLElement | null => r.stages.querySelector<HTMLElement>("[data-formula]");
+    await vi.waitFor(() => expect(layer()?.dataset["ready"]).toBe("1"));
+    const done = (): void => layer()!.querySelector<HTMLElement>("[data-formula-done]")!.click();
+    return { ...r, ...kit, tab, layer, done };
+  }
+  const toasts = (): string => document.body.textContent ?? "";
+  afterEach(() => clearToast());
+
+  it("F1-1 : l'image ne va pas au magasin : avis, l'éditeur reste ouvert ; réessayée, la formule se pose", async () => {
+    const o = await opened();
+    o.value.current = "x";
+    const put = vi.spyOn(o.tab.session.assets, "put").mockRejectedValueOnce(new TypeError("subtle absent"));
+    o.done();
+    await vi.waitFor(() => expect(toasts()).toContain("La formule n'a pas pu être posée. subtle absent"));
+    expect(o.layer()).not.toBeNull();
+    expect(o.tab.engine["run"]).not.toHaveBeenCalled();
+    o.done();
+    await vi.waitFor(() => expect(o.layer()).toBeNull());
+    expect(put).toHaveBeenCalledTimes(2);
+    expect(o.tab.engine["run"]).toHaveBeenCalledTimes(1);
+  });
+
+  it("F1-3 : onglet changé pendant la saisie : posée dans l'onglet d'origine, et dite", async () => {
+    const o = await opened();
+    const other = fakeTab("B.roomboard");
+    o.workspace.tabs.add("board", other.session, true);
+    o.value.current = "x";
+    o.done();
+    await vi.waitFor(() => expect(o.layer()).toBeNull());
+    expect(o.tab.engine["run"]).toHaveBeenCalledWith(expect.objectContaining({ type: "AddImage", page: "p" }));
+    expect(other.engine["run"]).not.toHaveBeenCalled();
+    expect(toasts()).toContain("La formule est posée sur la page où elle a été ouverte.");
+  });
+
+  it("F1-3 : onglet d'origine fermé : rien n'est écrit, la saisie reste, avis", async () => {
+    const o = await opened();
+    const first = o.workspace.tabs.list()[0]!;
+    o.workspace.tabs.add("board", fakeTab("B.roomboard").session, true);
+    o.workspace.tabs.remove(first.id);
+    o.value.current = "x";
+    o.done();
+    await vi.waitFor(() => expect(toasts()).toContain("Son onglet est fermé."));
+    expect(o.layer()).not.toBeNull();
+    expect(o.tab.engine["run"]).not.toHaveBeenCalled();
+  });
+
+  it("F1-4 : page changée pendant la saisie : posée sur la page d'ouverture, sans choix sur l'autre", async () => {
+    const o = await opened();
+    o.tab.emit({ page: "p2" });
+    o.value.current = "x";
+    o.done();
+    await vi.waitFor(() => expect(o.layer()).toBeNull());
+    expect(o.tab.engine["run"]).toHaveBeenCalledWith(expect.objectContaining({ page: "p" }));
+    expect(o.tab.engine["select"]).not.toHaveBeenCalled();
+  });
+
+  async function reopened() {
+    const png = withFormulaSource(PNG, "x", { color: "#cc0000" });
+    const tab = fakeTab("A.roomboard");
+    const asset = await tab.session.assets.put(new Blob([png], { type: "image/png" }));
+    const doc = tab.session.board.doc as unknown as Record<string, unknown>;
+    doc["element"] = () => ({ id: "f1", kind: "image", image: { asset, w: 80, h: 40 }, transform: [1, 0, 0, 1, 0, 0] });
+    doc["bounds"] = () => ({ x0: 0, y0: 0, x1: 80, y1: 40 });
+    return opened({ tab, ask: { kind: "edit", id: "f1" } });
+  }
+
+  it("F1-7 : formule rouge rouverte sous une couleur courante noire : elle reste rouge", async () => {
+    const o = await reopened();
+    o.value.current = "x+1";
+    o.done();
+    await vi.waitFor(() => expect(o.layer()).toBeNull());
+    expect(o.colors).toEqual(["#cc0000"]);
+    expect(o.tab.engine["replaceElement"]).toHaveBeenCalledWith("f1", expect.objectContaining({ type: "AddImage" }));
+  });
+
+  it("F1-7 : couleur choisie pendant l'édition : la formule la prend, source inchangée comprise", async () => {
+    const o = await reopened();
+    o.tab.engine["textStyle"]!.mockReturnValue({ color: "#0000cc" });
+    o.done();
+    await vi.waitFor(() => expect(o.layer()).toBeNull());
+    expect(o.colors).toEqual(["#0000cc"]);
+  });
+
+  it("F1-8 : annotation pendant la saisie : le calque s'efface, puis revient avec la saisie", async () => {
+    const ui = fakeAnnotationUi();
+    const o = await opened({ annotation: ui.ui });
+    o.value.current = "x+1";
+    ui.set({ active: true });
+    expect(o.layer()).toBeNull();
+    ui.set({ active: false });
+    await vi.waitFor(() => expect(o.layer()?.dataset["ready"]).toBe("1"));
+    expect(o.value.current).toBe("x+1");
   });
 });
