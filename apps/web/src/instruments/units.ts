@@ -30,10 +30,29 @@ export interface Tick {
   readonly label: string | null;
 }
 
+/** Écart le plus petit entre deux chiffres d'une graduation en cases, px d'écran (chiffres de 12 px). */
+export const MIN_LABEL_PX = 16;
+
+/** Plus petit nombre de cases « rond » (1, 2, 5, 10, 20…) qui tient `minPx` à l'écran ; null si la case n'a pas de taille. */
+function everyCells(cellPx: number, minPx: number): number | null {
+  if (!(cellPx > 0) || !Number.isFinite(cellPx)) return null;
+  if (cellPx >= minPx) return 1;
+  const decade = 10 ** Math.floor(Math.log10(minPx / cellPx));
+  const n = [1, 2, 5, 10].map((m) => m * decade).find((k) => k * cellPx >= minPx) ?? 10 * decade;
+  return Number.isSafeInteger(n) ? n : null;
+}
+
 export function ticksOf(length: number, scale: InstrumentScale, zoom: number): readonly Tick[] {
   const out: Tick[] = [];
   if (scale.unit === "cases" && scale.cell !== null) {
-    for (let k = 0; k * scale.cell <= length + 1e-9; k++) out.push({ at: k * scale.cell, level: 0, label: String(k) });
+    // OS11 (X1-5) : grille fine : un trait toutes les `step` cases, un trait long et chiffré toutes les `long` cases.
+    const step = everyCells(scale.cell * zoom, MIN_GRID_PX);
+    if (step === null) return out;
+    const long = Math.max(step, everyCells(scale.cell * zoom, MIN_LABEL_PX) ?? step);
+    for (let k = 0; k * scale.cell <= length + 1e-9; k += step) {
+      const chiffre = k % long === 0;
+      out.push({ at: k * scale.cell, level: chiffre ? 0 : 2, label: chiffre ? String(k) : null });
+    }
     return out;
   }
   const mm = scale.perMm;

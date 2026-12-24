@@ -1014,7 +1014,13 @@ class WasmCoreDocument implements CoreDocument {
   outline(id: string): Float32Array | null { return this.d.outline(id) ?? null; }
   fillRings(id: string): Float32Array | null { return this.d.fill_rings(id) ?? null; }
   zoneCells(page: string, tol: number): number { return this.d.zone_cells(page, tol); }
-  hitTest(page: string, x: number, y: number, tol: number): string | null { return this.d.hit_test(page, x, y, tol) ?? null; }
+  // OS11 (L2-6) : un appui de la Sélection demande deux fois la collision du même point (solide, puis outil).
+  private lastHit: { readonly key: string; readonly id: string | null } | null = null;
+  hitTest(page: string, x: number, y: number, tol: number): string | null {
+    const key = `${this.d.version()}|${page}|${x}|${y}|${tol}`;
+    if (this.lastHit?.key !== key) this.lastHit = { key, id: this.d.hit_test(page, x, y, tol) ?? null };
+    return this.lastHit.id;
+  }
   edgeHit(id: string, x: number, y: number, tol: number): boolean { return this.d.edge_hit(id, x, y, tol); }
   hitTestSolid(page: string, x: number, y: number, tol: number, edge: number): string | null { return this.d.hit_test_solid(page, x, y, tol, edge) ?? null; }
   hitTestPath(page: string, path: Float32Array, radius: number): string[] { return this.d.hit_test_path(page, path, radius); }
