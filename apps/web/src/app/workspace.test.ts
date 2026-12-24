@@ -3475,3 +3475,93 @@ describe("ne rien perdre à l'enregistrement et à la fermeture (OS4)", () => {
     expect(writing()).toBeNull();
   });
 });
+
+describe("OR90 (W1-6, W1-8, W1-10) : même fichier, onglet fermé pendant une attente, images non lues", () => {
+  const tauri = (path: string) => ({ name: path, bytes: validBytes(), target: { kind: "tauri", name: path, path } as SaveTarget });
+
+  it("W1-6 : le même fichier ouvert deux fois : un seul onglet, réactivé avec ses modifications", async () => {
+    const ws = await setupWorkspace();
+    expect(await ws.openDocument(tauri("/d/a.roomboard"))).toBe(true);
+    const a = ws.active();
+    drawOn(a);
+    await ws.newBlank();
+    const n = ws.tabs.list().length;
+    expect(await ws.openDocument(tauri("/d/a.roomboard"))).toBe(true);
+    expect(ws.tabs.list()).toHaveLength(n);
+    expect(ws.active()).toBe(a);
+    expect(await ws.openDocument(tauri("/d/b.roomboard"))).toBe(true);
+    expect(ws.tabs.list()).toHaveLength(n + 1);
+  });
+
+  it("W1-6 : navigateur, même poignée de fichier (isSameEntry) : un seul onglet", async () => {
+    const ws = await setupWorkspace();
+    const handle = (id: string) => ({ id, name: "a.roomboard", isSameEntry: async (o: { id: string }) => o.id === id });
+    const file = (id: string) => ({ name: "a.roomboard", bytes: validBytes(), target: { kind: "fsa", name: "a.roomboard", handle: handle(id) } as unknown as SaveTarget });
+    await ws.openDocument(file("x"));
+    const n = ws.tabs.list().length;
+    await ws.openDocument(file("x"));
+    expect(ws.tabs.list()).toHaveLength(n);
+    await ws.openDocument(file("y"));
+    expect(ws.tabs.list()).toHaveLength(n + 1);
+  });
+
+  it("W1-8 : onglet d'origine fermé pendant la mise au magasin d'une capture : rien envoyé, aucune erreur", async () => {
+    const ws = await setupWorkspace();
+    const origin = ws.active();
+    const originId = ws.tabs.active()!.id;
+    drawOn(origin);
+    await ws.annotationTab();
+    let release!: () => void;
+    const gate = new Promise<void>((ok) => (release = ok));
+    const blob = { type: "image/png", size: 3, arrayBuffer: async () => (await gate, new Uint8Array([1, 2, 3]).buffer) } as unknown as Blob;
+    const sent = ws.sendCapture({ to: "origin", origin: originId, image: { blob, width: 10, height: 10 }, view: null });
+    expect(await ws.close(originId)).toBe(true);
+    release();
+    await expect(sent).resolves.toBeNull();
+  });
+
+  it("W1-8 : onglet fermé pendant la préparation d'un élément web : ni lecture ni écriture du document libéré", async () => {
+    const ws = await setupWorkspace();
+    const id = ws.tabs.active()!.id;
+    let after: unknown[] = [];
+    vi.mocked(placeWeb).mockImplementationOnce(async (d) => {
+      await ws.close(id);
+      after = [d.element("x"), d.runAll([]), d.rank("x")];
+      return null;
+    });
+    expect(await ws.addWebPage("https://example.org/")).toBeNull();
+    expect(after).toEqual([null, [], 0]);
+  });
+
+  it("W1-8 : onglet fermé pendant le décodage d'une miniature : rien peint, null", async () => {
+    let decoded: (() => void) | undefined;
+    const paintContent = vi.fn();
+    const ctx = { fillStyle: "", fillRect: vi.fn() } as unknown as CanvasRenderingContext2D;
+    const thumbnail = {
+      canvas: () => ({ ctx, png: async () => new Uint8Array([0x89]), release() {} }),
+      painter: () => ({ paintContent }),
+      decode: () => new Promise<never>((ok) => (decoded = () => ok({ width: 1, height: 1, close() {} } as never))),
+    };
+    const ws = await setupWorkspace({ thumbnail });
+    const tab = ws.active();
+    const p = tab.board.doc.pageIds()[0]!;
+    const asset = await tab.assets.put(new Blob([new Uint8Array([1, 2, 3])], { type: "image/png" }));
+    tab.board.doc.apply({ type: "AddImage", page: p, asset: { id: asset, name: "a.png", mime: "image/png", size: 3 }, w: 10, h: 10, matrix: [1, 0, 0, 1, 0, 0] });
+    const thumb = ws.pageThumb(tab, p, 120);
+    await vi.waitFor(() => expect(typeof decoded).toBe("function"));
+    expect(await ws.close(ws.tabs.active()!.id)).toBe(true);
+    decoded!();
+    await expect(thumb).resolves.toBeNull();
+    expect(paintContent).not.toHaveBeenCalled();
+  });
+
+  it("W1-10 : image non lue : Enregistrer refusé tant qu'un élément la cite, permis une fois retiré (R30)", async () => {
+    const ws = await setupWorkspace({ first: { doc: docWithImage(), opened: null, error: null } });
+    const tab = ws.active();
+    expect(await tab.files.run("save")).toBe(false);
+    const doc = tab.board.doc;
+    doc.apply({ type: "Delete", ids: doc.elementIds(doc.pageIds()[0]!) });
+    fakeOf(tab).bump();
+    expect(await tab.files.run("save")).toBe(true);
+  });
+});
