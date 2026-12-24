@@ -633,3 +633,10 @@ describe("rb.css (OI82, constat 2 : panneau Bibliothèque aux jetons de la chart
     expect(rule(".rb-resource:focus-visible")).toContain("outline: 2px solid var(--rf-violet-600);");
   });
 });
+
+it("OS13 (U3-6) : calculatrice, Courbes, Dés et Tirage passent sous les menus des îlots ; Courbes sous la rangée haute", () => {
+  const chance = readFileSync(join(__dirname, "chance.css"), "utf8");
+  for (const sel of [".rb-calculator {", ".rb-curves {"]) expect(CSS.slice(CSS.indexOf(sel), CSS.indexOf("}", CSS.indexOf(sel)))).toContain("z-index: 3;");
+  expect(chance).toMatch(/\.rb-cw \{ position: absolute; z-index: 3;/);
+  expect(CSS).toMatch(/\.rb-curves \{[^}]*inset-block-start: var\(--rb-pop-top, 88px\)/);
+});
