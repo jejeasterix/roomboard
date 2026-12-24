@@ -39,7 +39,7 @@ export function AngleLayer(props: AngleLayerProps): JSX.Element {
   });
   const box = () => {
     // OS11 (U3-2) : aucun angle : aucune lecture de mise en page à chaque trait relâché.
-    if (marks().length === 0) return { left: "0px", top: "0px", width: "0px", height: "0px" };
+    if (marks().length === 0) return { left: "0", top: "0", width: "0", height: "0" };
     const s = props.stage().getBoundingClientRect();
     const m = props.mount.getBoundingClientRect();
     return { left: `${s.left - m.left}px`, top: `${s.top - m.top}px`, width: `${s.width}px`, height: `${s.height}px` };

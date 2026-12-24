@@ -8,11 +8,11 @@
 | id | titre | dépend de | fichiers touchés | worktree | qui | preuve | scénario | section |
 |----|-------|-----------|------------------|----------|-----|--------|----------|---------|
 | T1 | Appui, état, calques | — | engine.ts, canvas2d.ts, webgl2.ts, renderer.ts, wasm-core.ts, select.ts, table-geom.ts, App.tsx, InstrumentLayer.tsx et tests | partagé | session | comptes d'appels | S1, S2 | #t1 |
-| T2 | `requestFrame` propre, `leave` vérifié | T1 | engine.ts, tool.ts, shape.ts et tests | partagé | session | scènes comptées | S3 | #t2 |
+| T2 | `requestFrame` propre, `leave` vérifié | T1 | engine.ts et tests | partagé | session | scènes comptées | S3, S7 | #t2 |
 | T3 | Tuiles PDF hors du trait | T2 | pdf-tiles.ts, pdf-render.ts, pdf-port.ts, engine.ts, board-session.ts et tests | partagé | session | aucun `start` pendant un contact | S4 | #t3 |
 | T4 | Loupe | T1 | canvas2d.ts et tests | partagé | session | traits hors du disque non peints | S5 | #t4 |
 | T5 | Règle en cases | — | units.ts et tests | partagé | session | nombre de graduations borné | S6 | #t5 |
-| T6 | Contenu gardé pendant l'aperçu (PR 2) | T1 à T5 | canvas2d.ts et tests | partagé | session | pixels identiques, contenu peint deux fois | S7 | #t6 |
+| T6 | Contenu gardé pendant l'aperçu — abandonnée (D13) | T1 à T5 | canvas2d.ts et tests | partagé | session | mesure dos à dos | — | #t6 |
 
 ### Tâche T1 — Appui, état, calques
 `Renderer.linkedShown?(): { page, ids } | null` ; `scrollState` lit le haut gardé ; `state()` d'un abonné rend l'état émis ;
@@ -26,4 +26,4 @@ Boîtes des traits par id dans `Canvas2DRenderer`, jetées par `invalidate`.
 ### Tâche T5 — Règle en cases
 `ticksOf`, branche « cases ».
 ### Tâche T6 — Contenu gardé pendant l'aperçu
-Dans `drawScene` : contenu, image gardée, calque. Abandon si le gain mesuré ne paie pas les 33 Mo.
+Essayée, mesurée, abandonnée : cadrage, D13.

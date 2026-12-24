@@ -2,7 +2,7 @@
 
 **Demande** (Jérôme, 23/12) : « Lance toutes les corrections, amélioration et suggestions que tu as proposées. Travail en
 autonomie total je regarde quand tu auras fini. » Objet : les ralentissements laissés par OR91, sans changer un pixel.
-Gabarit : courte, deux PR (T1 à T5, puis T6). Sources : revue OR90 (notes de zone), OR91 (`or91-latence-cadrage.md`).
+Gabarit : courte, une PR (T1 à T5) ; T6 abandonnée (D13). Sources : revue OR90 (notes de zone), OR91 (`or91-latence-cadrage.md`).
 
 ## Décisions
 
@@ -20,7 +20,8 @@ Gabarit : courte, deux PR (T1 à T5, puis T6). Sources : revue OR90 (notes de zo
 | D10 | E3-4 | pendant un contact et 200 ms après, aucun rendu de tuile ne part, un rendu en cours s'arrête au prochain morceau (`onContinue` de pdf.js), une tuile arrivée attend pour repeindre | OR90 E3-4 ; durée : à revoir | oui |
 | D11 | U3-3 | la loupe garde la boîte des traits (jetée par `invalidate`, comme les tracés) et saute ceux qui sont hors du disque ; ni flou ni copie d'écran. Les autres genres se peignent toujours | OR90 U3-3, seconde voie | oui |
 | D12 | X1-5 | une graduation tous les n cases (1, 2, 5, 10…) pour garder 4 px entre deux traits et 16 px entre deux chiffres ; grille ordinaire : inchangée | OR90 X1-5 | oui |
-| D13 | point 5 | la scène d'avant le calque est gardée en image dès la deuxième scène qui ne diffère que par le calque ; ensuite, une copie puis le calque. Tout reste sur la toile de scène (CL4-1 tenue), donc mêmes pixels et même ordre | OR90 L2, option O5 | oui |
+| D13 | point 5 | **abandonné après mesure** : garder une copie de la scène d'avant le calque donne les mêmes pixels et divise le travail par image (7 → 0,6 ms à 1 500 traits), mais la copie bloque le fil principal 130 à 280 ms une fois par geste en 3840 × 2160 sans carte graphique, et l'intervalle entre images ne baisse pas. CL4-1 reste. Essai gardé hors du dépôt, à rejuger avec une vraie carte graphique | mesures OS11 | — |
+| D14 | point 4 | quitter le texte d'une note pour un autre outil laissait la note choisie, avec son cadre, sous le Stylo : `setTool` vide la sélection sauf vers l'outil Sélection. Trouvé par le test de D7 | `engine-cout.test.ts` | oui |
 
 ## Carte d'impact
 
@@ -30,7 +31,7 @@ Gabarit : courte, deux PR (T1 à T5, puis T6). Sources : revue OR90 (notes de zo
 - PDF : `pdf-tiles.ts`, `pdf-render.ts`, `pdf-port.ts`, `board-session.ts` (V). Miniatures et export : même `renderTile`, sans frein (V).
 - Interface : `App.tsx`, `InstrumentLayer.tsx`, `AngleLayer.tsx` (V). Instruments : `units.ts`, `ruler.ts`, `set-square.ts` (V).
 - Pont : `core/wasm-core.ts` (D2), partagé avec la CLI (V).
-- Effets de bord : fond PDF net plus tard si l'on écrit sans pause (test `pdf-tiles`) ; 33 Mo de plus pendant un geste d'édition en 3840 × 2160 (T6).
+- Effets de bord : fond PDF net plus tard si l'on écrit sans pause (test `pdf-tiles`).
 - Chantiers en cours : PR 133 (non touchée) ; d'autres lots d'OR90 peuvent toucher `App.tsx`, `select.ts`.
 - Réutilisé : `overlayKey`, `sameSet`, `sceneKey`, `slideFrames`, patron de `CoverLayer` (page de l'état émis), banc et essai de charge d'OR91.
 - Termes cherchés : requestFrame, requestScene, fitTop, topChanged, onCamera, ticksOf, tableAt, renderTile, setImagePreview, leave.
@@ -47,7 +48,7 @@ Gabarit : courte, deux PR (T1 à T5, puis T6). Sources : revue OR90 (notes de zo
 - S4 : fond PDF zoomé, écrire aussitôt : aucune tuile ne se rend pendant le trait ; le fond devient net après.
 - S5 : loupe ouverte, écrire et la déplacer : seuls les traits sous le disque sont repeints ; mêmes pixels.
 - S6 : règle sur une grille de 0,001 : elle se pose sans figer.
-- S7 : glisser, bande de sélection et forme en cours : le contenu n'est peint qu'au début du geste ; mêmes pixels.
+- S7 : note écrite, puis Stylo : le cadre de la note ne reste pas à l'écran.
 
 ## Hors périmètre
 
