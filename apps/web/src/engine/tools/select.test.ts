@@ -953,6 +953,37 @@ describe("OG33 lot 2b : poignée de rotation", () => {
       for (let i = 0; i < 6; i += 1) expect(w[i]).toBeCloseTo(want[i]!, 6);
     }
   });
+  it("poignée de rotation sans centre : tableau et objet logé choisis : le fantôme de l'objet est l'écrit", () => {
+    const { tool, rect, doc } = setup();
+    const page = doc.pageIds()[0]!;
+    const table = doc.apply({ type: "AddTable", page, x: 100, y: 100, cols: 2, rows: 2, colWidth: 240, rowHeight: 64, color: "#000000", size: 36 }).ids[0]!;
+    const v = doc.element(table);
+    if (v?.kind !== "table") throw new Error("tableau");
+    const a = rect(110, 110, 150, 140);
+    doc.apply({ type: "PlaceInCell", ids: [a], matrix: [1, 0, 0, 1, 0, 0], cell: [table, v.table.rows[0]!.id, v.table.cols[0]!.id], sizes: [] });
+    // Un second objet, à droite : le tableau tourne autour d'un centre qui n'est pas le sien, donc il se translate.
+    const b = rect(700, 100, 800, 200);
+    const ids = [table, a, b];
+    tool.setSelection(ids);
+    const before = doc.element(a)!.transform;
+    const f = doc.bounds(ids)!;
+    const h = rotateHandlePoint(f, 1);
+    const c = centre(f);
+    tool.begin(1, [at(h[0], h[1])]);
+    const end = turned(c[0], c[1], h, 90);
+    tool.extend(1, [at(end[0], end[1])], []);
+    const g = (tool.live().overlay?.ghosts ?? []).find((q) => q.id === a)?.matrix;
+    expect(g).toBeDefined();
+    tool.close(1, "end");
+    const w = doc.element(a)!.transform;
+    const o = before;
+    const want = [
+      g![0] * o[0] + g![2] * o[1], g![1] * o[0] + g![3] * o[1],
+      g![0] * o[2] + g![2] * o[3], g![1] * o[2] + g![3] * o[3],
+      g![0] * o[4] + g![2] * o[5] + g![4], g![1] * o[4] + g![3] * o[5] + g![5],
+    ];
+    for (let i = 0; i < 6; i += 1) expect(w[i]).toBeCloseTo(want[i]!, 6);
+  });
   // Second patron interdit (D28) : aucune lecture `element()` par image pendant le glisser ; membres lus au `begin`.
   it("poignée de rotation : pendant le glisser, aucun element() par image", () => {
     const { tool, rect, doc } = setup();
