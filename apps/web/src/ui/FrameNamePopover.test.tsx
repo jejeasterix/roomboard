@@ -57,4 +57,17 @@ describe("OI68 FrameNamePopover (T7)", () => {
     expect(m.submit).toHaveBeenCalledWith("Les fractions");
     expect(seen).toEqual([1]);
   });
+  it("raccourci de fichier sur un champ non modifié : le nom automatique n'est pas figé", () => {
+    const m = mount();
+    fireEvent.keyDown(m.input(), { key: "s", ctrlKey: true });
+    expect(m.submit).not.toHaveBeenCalled();
+    expect(m.close).toHaveBeenCalledTimes(1);
+  });
+  it("raccourci de fichier avec le focus sur « Valider » : le nom est écrit, une seule fois", () => {
+    const m = mount();
+    m.input().value = "Les fractions";
+    fireEvent.keyDown(m.container.querySelector("[data-frame-name-ok]")!, { key: "s", ctrlKey: true });
+    expect(m.submit).toHaveBeenCalledTimes(1);
+    expect(m.submit).toHaveBeenCalledWith("Les fractions");
+  });
 });
