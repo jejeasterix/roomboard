@@ -361,12 +361,13 @@ fn open_with_limits<T: AsRef<[u8]>>(
     max_manifest: u64,
     max_document: u64,
 ) -> Result<Opened<T>, FormatError> {
+    // Copie interrompue : en-tête de la première entrée (le manifeste) présent, répertoire central perdu.
+    let head = bytes.as_ref();
+    let ours = head.starts_with(b"PK\x03\x04")
+        && head
+            .get(30..)
+            .is_some_and(|b| b.starts_with(MANIFEST.as_bytes()));
     let mut archive = ZipArchive::new(Cursor::new(bytes)).map_err(|_| {
-        // Copie interrompue : en-tête de la première entrée (le manifeste) présent, répertoire central perdu.
-        let ours = bytes.starts_with(b"PK\x03\x04")
-            && bytes
-                .get(30..)
-                .is_some_and(|b| b.starts_with(MANIFEST.as_bytes()));
         if ours {
             FormatError::Corrupt("fichier incomplet".into())
         } else {
