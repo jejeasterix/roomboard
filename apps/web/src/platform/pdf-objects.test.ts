@@ -488,4 +488,40 @@ describe("OS5 : résultats faux de l'import modifiable (revue OR90, P2-2 à P2-6
     expect(p.images.length).toBe(0);
     expect(visible(p)).toEqual(["....", "hors calque"]);
   });
+
+  it("P2-6 : même texte, même place sur deux calques : le visible reste, quel que soit l'ordre", async () => {
+    for (const [first, second, shown] of [["Exercice 1", "Exercice 1", 1], ["Exercice 1", "Exercice 1", 0], ["4", "42", 1], ["Exercice 1 : corrige", "Exercice 1", 1]] as const) {
+      const d = await pdfLib.PDFDocument.create();
+      const page = d.addPage([612, 792]);
+      const groups = ["A", "B"].map((n) => d.context.register(d.context.obj({ Type: "OCG", Name: pdfLib.PDFString.of(n) })));
+      d.catalog.set(pdfLib.PDFName.of("OCProperties"), d.context.obj({ OCGs: groups, D: { OFF: [groups[1 - shown]!] } }));
+      const font = page.node.newFontDictionary("F1", d.context.register(d.context.obj({ Type: "Font", Subtype: "Type1", BaseFont: "Helvetica", Encoding: "WinAnsiEncoding" })));
+      page.node.Resources()!.set(pdfLib.PDFName.of("Properties"), d.context.obj({ MC0: groups[0]!, MC1: groups[1]! }));
+      page.pushOperators(...[first, second].flatMap((t, k) => [pdfLib.PDFOperator.of("BDC" as pdfLib.PDFOperatorNames, [pdfLib.PDFName.of("OC"), pdfLib.PDFName.of(`MC${k}`)]), ...text(font, 72, 700, t), pdfLib.endMarkedContent()]));
+      expect(visible(await extract(await d.save(), 1)), `${first} | ${second}`).toEqual([[first, second][shown]]);
+    }
+  });
+
+  it("P2-5 : case cochée en ZapfDingbats lue « ✔ » ; mots écartés sans espace écrite : séparés", async () => {
+    const d = await pdfLib.PDFDocument.create();
+    const page = d.addPage([612, 792]);
+    const annot = (Rect: number[], content: string, BaseFont: string): void => {
+      const N = d.context.register(d.context.stream(content, { Type: "XObject", Subtype: "Form", BBox: [0, 0, 200, 20], Resources: { Font: { F: { Type: "Font", Subtype: "Type1", BaseFont } } } }));
+      page.node.addAnnot(d.context.register(d.context.obj({ Type: "Annot", Subtype: "Stamp", Rect, F: 4, AP: { N } })));
+    };
+    annot([100, 700, 300, 720], "BT /F 12 Tf 4 4 Td (4) Tj ET", "ZapfDingbats");
+    annot([100, 600, 300, 620], "BT /F 12 Tf 4 4 Td [(Bon) -400 (jour)] TJ 60 0 Td (Paul) Tj ET", "Helvetica");
+    const p = await extract(await d.save(), 1);
+    expect(p.lines.map((l) => l.items.map((k) => p.items[k]!.str).join(""))).toEqual(["✔", "Bon jour Paul"]);
+  });
+
+  it("P2-3 : même masque posé deux fois : une seule clé d'image", async () => {
+    const bytes = await rawPage((_f, d) => {
+      const im = d.context.register(d.context.flateStream(new Uint8Array(8), { Type: "XObject", Subtype: "Image", Width: 8, Height: 8, ImageMask: true, BitsPerComponent: 1 }));
+      const name = d.getPage(0).node.newXObject("Im", im);
+      return [100, 300].flatMap((x) => [save(), pdfLib.concatTransformationMatrix(80, 0, 0, 80, x, 100), pdfLib.drawObject(name), restore()]);
+    });
+    const keys = (await extract(bytes, 1)).images.map((i) => i.key);
+    expect([keys.length, new Set(keys).size]).toEqual([2, 1]);
+  });
 });

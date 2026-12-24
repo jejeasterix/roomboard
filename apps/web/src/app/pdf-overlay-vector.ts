@@ -161,7 +161,8 @@ export function fallbackOverlay(primary: OverlayProducer, secondary: OverlayProd
         const done = await primary.pages(requests);
         const at = done.flatMap((o, k) => (o?.kind === "pdf" && o.missing ? [k] : []));
         if (at.length === 0) return done;
-        const images = await secondary.pages(at.map((k) => requests[k]!));
+        const images = await secondary.pages(at.map((k) => requests[k]!)).catch(() => null);
+        if (images === null) return done; // image impossible : le PDF garde ses carrés vides, et l'avis le dit
         return done.map((o, k) => (at.includes(k) ? (images[at.indexOf(k)] ?? null) : o));
       } catch (e) {
         // vocabulaire : journal de la console, jamais montré à l'utilisateur

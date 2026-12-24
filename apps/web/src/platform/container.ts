@@ -99,8 +99,10 @@ export const PDF_WRITER_MISSING_MESSAGE = "module de l'écrivain PDF indisponibl
 export function pdfJobReply(mod: FormatsBinding, job: PdfJob): WorkerReply {
   try {
     if (!hasPdfWriter(mod)) throw new Error(PDF_WRITER_MISSING_MESSAGE);
-    const bytes = mod.write_pdf_pages(job.ops, job.texts, job.fonts, job.fontSizes, job.images, job.imageSizes);
-    const missing = Array.from(mod.pdf_missing_pages?.(job.ops, job.texts, job.fonts, job.fontSizes) ?? []);
+    // OS5 : lettres et accents séparés (collage depuis macOS) réunis : la police a « é », pas toujours l'accent seul.
+    const texts = job.texts.map((t) => t.normalize("NFC"));
+    const bytes = mod.write_pdf_pages(job.ops, texts, job.fonts, job.fontSizes, job.images, job.imageSizes);
+    const missing = Array.from(mod.pdf_missing_pages?.(job.ops, texts, job.fonts, job.fontSizes) ?? []);
     return { data: { bytes, missing }, transfer: [bytes.buffer as ArrayBuffer] };
   } catch (err) {
     if (err instanceof WebAssembly.RuntimeError) throw err; // D29 : la panique remonte (coquille ou inlineWorker)

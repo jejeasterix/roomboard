@@ -595,7 +595,12 @@ fn writable(t: &str, map: &Face<'_>) -> String {
             c if map.glyph_index(c).is_some() => Some(c),
             c if c.is_whitespace() => Some(' '),
             '\u{2010}' | '\u{2011}' => Some('-'),
-            '\u{ad}' | '\u{200b}'..='\u{200f}' | '\u{2060}' | '\u{fe00}'..='\u{fe0f}' => None,
+            '\u{ad}'
+            | '\u{200b}'..='\u{200f}'
+            | '\u{202a}'..='\u{202e}'
+            | '\u{2060}'..='\u{2069}'
+            | '\u{fe00}'..='\u{fe0f}'
+            | '\u{feff}' => None,
             c => Some(c),
         })
         .collect()
@@ -710,7 +715,7 @@ mod tests {
         let texts = [
             "été → √2 ≤ α",
             "✓ fait",
-            "1\u{202f}234\u{2009}m\u{200b}",
+            "\u{feff}1\u{202f}234\u{2009}m\u{200b}\u{2069}",
             "x ∈ ℝ",
             "😀",
         ];

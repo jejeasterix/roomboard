@@ -78,7 +78,7 @@ const ITALIC = /ital|oblique|slant|-it\b|kursiv|\bit$/;
 function fontInfoOf(page: PdfjsObjectsPage, styles: PdfjsTextContent["styles"], id: string, cache: Map<string, FontInfo>): FontInfo {
   const known = cache.get(id);
   if (known !== undefined) return known;
-  type FontObject = { readonly name?: unknown; readonly bold?: unknown; readonly italic?: unknown };
+  type FontObject = { readonly name?: unknown; readonly bold?: unknown; readonly italic?: unknown; readonly ascent?: unknown; readonly descent?: unknown };
   let f: FontObject | null = null;
   try {
     f = page.commonObjs.has(id) ? (page.commonObjs.get(id) as FontObject | null) : null;
@@ -89,14 +89,14 @@ function fontInfoOf(page: PdfjsObjectsPage, styles: PdfjsTextContent["styles"], 
   const raw = typeof f?.name === "string" && f.name !== "" ? f.name : (style?.fontFamily ?? id);
   const name = raw.replace(/^[A-Z]{6}\+/, "");
   const low = name.toLowerCase();
-  const ascent = num(style?.ascent, 0.9);
+  const ascent = num(style?.ascent ?? f?.ascent, 0.9) /* police d'une annotation : absente de `styles` */;
   const info: FontInfo = {
     name,
     bold: BOLD.test(low) || f?.bold === true,
     italic: ITALIC.test(low) || f?.italic === true,
     generic: typeof style?.fontFamily === "string" ? style.fontFamily : null,
     ascent: ascent > 0 ? ascent : 0.9,
-    descent: num(style?.descent, -0.2),
+    descent: num(style?.descent ?? f?.descent, -0.2),
   };
   cache.set(id, info);
   return info;
@@ -427,6 +427,8 @@ interface Graphic {
   hs: number;
   rmode: number;
 }
+/** Écart, en em, à partir duquel deux mots d'une annotation sont séparés. */
+const ANNOTATION_SPACE = 0.2;
 const START: Graphic = {
   ctm: IDENTITY, fill: "#000000", stroke: "#000000", lw: 1, fa: 1, sa: 1, clip: [], paint: null, base: IDENTITY, smask: false,
   fontId: null, fsz: 1, leading: 0, cs: 0, ws: 0, hs: 1, rmode: 0,
@@ -518,6 +520,8 @@ export async function extractPdfPage(page: PdfjsObjectsPage, ops: PdfjsOps, visi
   let annotation = false;
   let annotations = 0;
   const annotationItems: PdfjsTextItem[] = [];
+  const annotationFonts = new Map<string, FontInfo>();
+  let lastEnd: { readonly annotation: number; readonly x: number; readonly y: number } | null = null;
   const runs: Run[] = [];
   /** OH68 (D15d) : passages de texte en mode 4 à 7 du bloc `BT … ET` courant (indices dans `runs`) : détourage posé à `ET`. */
   let textClipRuns: number[] = [];
@@ -538,19 +542,29 @@ export async function extractPdfPage(page: PdfjsObjectsPage, ops: PdfjsOps, visi
     const start = then(Tm, g.ctm);
     let adv = 0;
     let str = "";
+    // ZapfDingbats : pdf.js laisse le code (« 4 ») dans `unicode` et le dessin (« ✔ ») dans `fontChar`.
+    const dingbats = annotation && /dingbats/i.test(fontInfoOf(page, tc.styles, fontId, annotationFonts).name);
     for (const gl of glyphs as unknown[]) {
       if (typeof gl === "number") {
         adv += (-gl / 1000) * fsz * hs;
+        if (annotation && gl < -1000 * ANNOTATION_SPACE) str += " ";
         continue;
       }
-      const o = gl as { width?: unknown; isSpace?: unknown; unicode?: unknown } | null;
+      const o = gl as { width?: unknown; isSpace?: unknown; unicode?: unknown; fontChar?: unknown } | null;
       adv += ((num(o?.width, 0) / 1000) * fsz + cs + (o?.isSpace === true ? ws : 0)) * hs;
-      if (typeof o?.unicode === "string") str += o.unicode;
+      const drawn = dingbats ? o?.fontChar : o?.unicode;
+      if (typeof drawn === "string") str += drawn;
     }
     const scale = Math.hypot(start[0], start[1]);
     const invisible = rmode === 3 || hidden;
     runs.push({ fontId, ox: start[4], oy: start[5], adv, scale, ang: Math.atan2(start[1], start[0]), color: g.fill, invisible, str, hidden });
-    if (annotation && !invisible) annotationItems.push({ str, transform: then([fsz * hs, 0, 0, fsz, 0, 0], start), width: Math.abs(adv) * scale, height: 0, fontName: fontId, annotation: annotations });
+    if (annotation && !invisible) {
+      // Mot suivant de la même ligne, posé plus loin sans espace écrite : une espace, comme `getTextContent`.
+      const gap = lastEnd === null || lastEnd.annotation !== annotations || Math.abs(start[5] - lastEnd.y) > 0.2 * fsz * scale ? 0 : start[4] - lastEnd.x;
+      const word = gap > ANNOTATION_SPACE * fsz * scale && !/^\s/.test(str) ? ` ${str}` : str;
+      annotationItems.push({ str: word, transform: then([fsz * hs, 0, 0, fsz, 0, 0], start), width: Math.abs(adv) * scale, height: 0, fontName: fontId, annotation: annotations });
+      lastEnd = { annotation: annotations, x: start[4] + Math.abs(adv) * scale, y: start[5] };
+    }
     if (rmode >= 4 && rmode <= 7) textClipRuns.push(runs.length - 1);
     Tm = then([1, 0, 0, 1, adv, 0], Tm);
   };
@@ -805,7 +819,7 @@ export async function extractPdfPage(page: PdfjsObjectsPage, ops: PdfjsOps, visi
         // OS5 (P2-3) : pdf.js 6 passe l'identifiant du masque dans `data`, plus ses octets.
         const id = (a[0] as { data?: unknown } | null | undefined)?.data;
         const px = maskPixels(typeof id === "string" ? await objectOf(page, id) : a[0], g.fill);
-        if (px !== null) addImage(k, `mask-${++anonymous}`, px);
+        if (px !== null) addImage(k, typeof id === "string" ? `${id}-${g.fill}` : `mask-${++anonymous}`, px);
         else count("imageWithoutData");
         break;
       }
@@ -851,9 +865,11 @@ function textOf(page: PdfjsObjectsPage, tc: PdfjsTextContent, runs: readonly Run
   /** OS5 (P2-6) : page à calque masqué : un passage d'un autre texte, au même endroit, passe après. */
   const layered = runs.some((r) => r.hidden);
   const plain = (v: string): string => v.normalize("NFKC").replace(/\s/g, "");
-  const other = (r: Run, str: string): boolean => {
+  /** Place du dernier tronçon de chaque passage : un tronçon de plus, pas plus loin, vient d'un autre passage. */
+  const reached = new Map<Run, number>();
+  const other = (r: Run, str: string, along: number): boolean => {
     const [p, q] = [plain(r.str), plain(str)];
-    return !p.includes(q) && !q.includes(p);
+    return (!p.includes(q) && !q.includes(p)) || along <= (reached.get(r) ?? -Infinity);
   };
   for (const raw of tc.items) {
     const it = raw as Partial<PdfjsTextItem> | null;
@@ -867,6 +883,7 @@ function textOf(page: PdfjsObjectsPage, tc: PdfjsTextContent, runs: readonly Run
     // Correction 2 du prototype : le tronçon dessiné de même police le plus proche sur la même ligne, avant l'item.
     let best: Run | null = null;
     let bd = Infinity;
+    let far = 0;
     for (const r of runs) {
       if (r.fontId !== it.fontName || !Number.isFinite(r.ox)) continue;
       const dx = e - r.ox;
@@ -874,12 +891,14 @@ function textOf(page: PdfjsObjectsPage, tc: PdfjsTextContent, runs: readonly Run
       const along = dx * Math.cos(r.ang) + dy * Math.sin(r.ang);
       const perp = Math.abs(-dx * Math.sin(r.ang) + dy * Math.cos(r.ang));
       if (perp > 1.5 || along < -1.5 || (along > r.adv * Math.abs(r.scale || 1) + 1.5 && along > Math.abs(r.adv) + 1.5)) continue;
-      const dd = perp * 10 + Math.abs(along) + (layered && other(r, it.str) ? 20 : 0);
+      const dd = perp * 10 + Math.abs(along) + (layered && other(r, it.str, along) ? 20 : 0);
       if (dd < bd) {
         bd = dd;
         best = r;
+        far = along;
       }
     }
+    if (best !== null) reached.set(best, far);
     if (best === null) {
       for (const r of runs) {
         if (r.fontId !== it.fontName || Math.abs(r.oy - f) >= 1.5) continue;
