@@ -50,47 +50,65 @@ fn leaves_package(href: &str) -> bool {
     h.contains(':') || h.starts_with(['/', '\\']) || h.starts_with("..")
 }
 
-/// Nom de l'attribut à couper dans cet élément, s'il y en a un.
-fn cut_key(e: &BytesStart, kind: Kind) -> Result<Option<String>, ConvertError> {
-    let mut external = false;
-    let mut link = false;
-    let mut key = None;
+/// Vrai si la relation est externe et n'est pas un lien hypertexte. Noms entiers : un `x:Type` ajouté ne compte pas.
+fn cut_relation(e: &BytesStart) -> Result<bool, ConvertError> {
+    let (mut external, mut link) = (false, false);
     for a in e.attributes() {
         let a = a.map_err(failed)?;
         let value = a
             .normalized_value(XmlVersion::Implicit1_0)
             .map_err(failed)?;
-        match (kind, a.key.local_name().as_ref()) {
-            (Kind::Relations, "TargetMode") => {
-                external = value.trim().eq_ignore_ascii_case("external")
-            }
-            (Kind::Relations, "Type") => link = value.trim().ends_with("/hyperlink"),
-            (Kind::Relations, "Target") => key = Some(a.key.as_ref().to_string()),
-            (Kind::Odf, "href") if leaves_package(&value) => {
-                external = true;
-                link = e.local_name().as_ref() == "a";
-                key = Some(a.key.as_ref().to_string());
-            }
+        match a.key.as_ref() {
+            "TargetMode" => external = value.trim().eq_ignore_ascii_case("external"),
+            "Type" => link = value.trim().ends_with("/hyperlink"),
             _ => {}
         }
     }
-    Ok(key.filter(|_| external && !link))
+    Ok(external && !link)
 }
 
 fn cut_element<'a>(e: BytesStart<'a>, kind: Kind) -> Result<BytesStart<'a>, ConvertError> {
-    let Some(key) = cut_key(&e, kind)? else {
-        return Ok(e);
+    let cut = match kind {
+        Kind::Relations => cut_relation(&e)?,
+        Kind::Odf => e.local_name().as_ref() != "a",
     };
+    if !cut {
+        return Ok(e);
+    }
     let mut out = BytesStart::new(e.name().as_ref().to_string());
     for a in e.attributes() {
         let a = a.map_err(failed)?;
-        if a.key.as_ref() == key {
-            out.push_attribute((key.as_str(), cut_target(kind)));
+        let hit = match kind {
+            Kind::Relations => a.key.as_ref() == "Target",
+            Kind::Odf => {
+                a.key.local_name().as_ref() == "href"
+                    && leaves_package(
+                        &a.normalized_value(XmlVersion::Implicit1_0)
+                            .map_err(failed)?,
+                    )
+            }
+        };
+        if hit {
+            out.push_attribute((a.key.as_ref(), cut_target(kind)));
         } else {
             out.push_attribute(a);
         }
     }
     Ok(out)
+}
+
+/// RTF : modèle attaché (`\template`, demandé par Word dès l'ouverture) et mise à jour forcée d'un objet lié
+/// (`\objupdate`) rendus inconnus de Word, qui les ignore ; même longueur, le reste du fichier ne bouge pas.
+pub fn cut_rtf(path: &Path) -> Result<(), ConvertError> {
+    let mut rtf = fs::read(path).map_err(io)?;
+    for word in [&b"\\template"[..], b"\\objupdate"] {
+        let mut from = 0;
+        while let Some(i) = rtf[from..].windows(word.len()).position(|w| w == word) {
+            from += i + word.len();
+            rtf[from - 1] = b'x';
+        }
+    }
+    fs::write(path, rtf).map_err(io)
 }
 
 /// Réécrit une partie XML, liens externes coupés. UTF-8 seulement, sans DTD : un autre codage cacherait un lien.
@@ -200,6 +218,36 @@ mod tests {
         }
         let prefixed = cut(&format!("<p:Relationships xmlns:p=\"x\"><p:Relationship Id=\"i\" Type=\"{R}/attachedTemplate\" Target=\"http://p.example/m.dotm\" TargetMode=\"External\"></p:Relationship></p:Relationships>"), Kind::Relations);
         assert!(!prefixed.contains("p.example"), "{prefixed}");
+    }
+
+    /// Attributs d'un autre espace de noms : ils ne cachent ni le type, ni la cible, ni le mode.
+    #[test]
+    fn foreign_attributes_do_not_hide_a_link() {
+        for extra in [
+            "x:Type=\"a/hyperlink\"",
+            "x:Target=\"b\"",
+            "x:TargetMode=\"Internal\"",
+        ] {
+            let x = cut(&rels(&format!("<Relationship Id=\"i\" Type=\"{R}/image\" Target=\"http://p.example/x.png\" TargetMode=\"External\" {extra}/>")), Kind::Relations);
+            assert!(!x.contains("p.example"), "{x}");
+        }
+        let x = cut(
+            "<d:image xlink:href=\"http://p.example/x.png\" z:href=\"http://p.example/y.png\"/>",
+            Kind::Odf,
+        );
+        assert!(!x.contains("p.example"), "{x}");
+    }
+
+    #[test]
+    fn rtf_template_and_forced_object_update_are_disarmed() {
+        let f = std::env::temp_dir().join(format!("rb-liens-{}.rtf", std::process::id()));
+        fs::write(&f, b"{\\rtf1{\\*\\template http://p.example/m}{\\object\\objautlink\\objupdate}\\'e9 x\\template}").unwrap();
+        cut_rtf(&f).unwrap();
+        assert_eq!(
+            fs::read(&f).unwrap(),
+            b"{\\rtf1{\\*\\templatx http://p.example/m}{\\object\\objautlink\\objupdatx}\\'e9 x\\templatx}"
+        );
+        fs::remove_file(&f).unwrap();
     }
 
     #[test]

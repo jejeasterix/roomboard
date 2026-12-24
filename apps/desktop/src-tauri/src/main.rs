@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 
+use roomboard_shell::media_path::Access;
 use roomboard_shell::office::{self, Converter, Search, CONVERT_TIMEOUT};
 use roomboard_shell::originals::{self, Originals};
 use roomboard_shell::save;
@@ -115,6 +116,7 @@ async fn link_media(
         .grant_if_in_scope(&p, |p| app.fs_scope().is_allowed(p))
         .ok_or_else(|| ReadError::NotGranted.to_string())?;
     let hash = sha256_granted(&granted, &c).map_err(|e| e.to_string())?;
+    granted.remember(&p);
     app.asset_protocol_scope()
         .allow_file(&c)
         .map_err(|e| e.to_string())?;
@@ -134,14 +136,17 @@ async fn relink_media(
     confirmed: bool,
 ) -> Result<bool, String> {
     let path = PathBuf::from(path);
-    if !confirmed && !granted.may_open(&path, doc.as_deref()) {
-        return Err("server".into());
+    match granted.access(&path, doc.as_deref()) {
+        Access::Refused => return Ok(false),
+        Access::Ask if !confirmed => return Err("server".into()),
+        Access::Ask | Access::Open => {}
     }
     let canonical = match check_linked_media(&path, size) {
         Ok(c) => c,
         Err(ReadError::Io(_)) => return Ok(false),
         Err(e) => return Err(e.to_string()),
     };
+    granted.remember(&path);
     granted.grant([canonical.clone()]);
     app.asset_protocol_scope()
         .allow_file(&canonical)
@@ -679,7 +684,7 @@ fn main() {
         .manage(SavedGeometry::default())
         // C16 (O9, O23, O24) : racine privée dans le cache de l'application ; restes purgés ; convertisseur cherché une fois.
         // OI69 (DA-3, DA-5) : page hôte du bloc de code, d'origine opaque (`sandbox allow-scripts` en en-tête), servie
-        // depuis le frontendDist sous `rbbloc://localhost/bloc-hote.html` (Windows, Android : `http://rbbloc.localhost/…`).
+        // depuis le frontendDist sous `rbbloc://localhost/bloc-hote.html` (Windows : `http://rbbloc.cadre.localhost/…`, OS9).
         // Un seul chemin ; tout autre, ou des octets sans la marque de la page (repli de Tauri sur index.html) : 404.
         .register_uri_scheme_protocol("rbbloc", |ctx, request| {
             let path = request.uri().path().to_string();

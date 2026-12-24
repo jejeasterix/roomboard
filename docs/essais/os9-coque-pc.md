@@ -42,7 +42,9 @@ Avec Word seul (LibreOffice absent ou renommé). Serveur d'écoute : `node -e "r
 |---|---|---|---|
 | E1 | `.docx`, image liée (non enregistrée dans le document) vers `http://127.0.0.1:8099/x.png` | aucune ligne au serveur ; PDF importé, cadre vide à la place de l'image, reste de la page intact | |
 | E2 | Le même enregistré en `.odt` | comme E1 | |
-| E3 | Le même enregistré en `.rtf`, puis en `.doc` | aucune ligne. **À surveiller** : ces deux formats ne sont pas réécrits, seuls les réglages de Word les protègent | |
+| E3 | Le même enregistré en `.rtf`, puis en `.doc` | aucune ligne. **À surveiller** : l'image liée de ces deux formats n'est tenue que par les réglages de Word | |
+| E3b | `.rtf` contenant `{\*\template http://127.0.0.1:8099/m.dotm}` après `{\rtf1` ; puis un `.doc` dont le modèle attaché est `http://127.0.0.1:8099/m.dotm` | `.rtf` : aucune ligne. `.doc` : **requête probable**, rien ne la coupe ; si elle a lieu, réserver `.doc` à LibreOffice | |
+| E3c | `.docx` : image liée dont la relation porte le type `…/hyperlink` ; image VML ; champ `INCLUDEPICTURE` avec `w:updateFields` | aucune ligne | |
 | E4 | `.pptx` à image liée, `.xlsx` lié à un autre classeur | aucune ligne ; valeurs du classeur affichées | |
 | E5 | `.docx` ordinaire (images intégrées, liens hypertextes, modèle d'école) | PDF identique à celui de la 0.1.3 | |
 | E6 | Word, Options, Avancées, « Mise à jour des liaisons à l'ouverture », avant et après E1 | réglage inchangé | |

@@ -53,6 +53,8 @@ impl fmt::Display for ReadError {
 #[derive(Default)]
 pub struct GrantedPaths {
     paths: Mutex<HashSet<PathBuf>>,
+    /// OS9 : médias liés déjà ouverts (`remember`).
+    opened: Mutex<HashSet<String>>,
 }
 
 impl GrantedPaths {
@@ -71,21 +73,27 @@ impl GrantedPaths {
         kept
     }
 
-    /// OS9 (H11) : sous Windows, vrai si `path`, écrit dans le document `doc`, s'ouvre sans joindre un serveur nouveau :
-    /// lecteur local, ou racine du document ou d'un fichier déjà accordé. Ne touche jamais au chemin. Ailleurs : vrai.
-    pub fn may_open(&self, path: &Path, doc: Option<&str>) -> bool {
+    /// OS9 (H11) : ce que coûte l'ouverture de `path`, écrit dans le document `doc`, sans jamais toucher au chemin. Hors de
+    /// Windows, aucun chemin ne joint de serveur par son seul texte.
+    pub fn access(&self, path: &Path, doc: Option<&str>) -> media_path::Access {
         #[cfg(windows)]
         {
-            let set = self.paths.lock().unwrap_or_else(|e| e.into_inner());
-            let known: Vec<_> = set.iter().map(|p| p.to_string_lossy()).collect();
-            let trusted = known.iter().map(|k| k.as_ref()).chain(doc);
-            media_path::may_open(&path.to_string_lossy(), trusted, media_path::local_drive)
+            let opened = self.opened.lock().unwrap_or_else(|e| e.into_inner());
+            let trusted = opened.iter().map(String::as_str).chain(doc);
+            media_path::access(&path.to_string_lossy(), trusted, media_path::local_drive)
         }
         #[cfg(not(windows))]
         {
             let _ = (path, doc);
-            true
+            media_path::Access::Open
         }
+    }
+
+    /// OS9 (H11) : média ouvert par un geste, chemin tel que la page le connaît (`Z:\\…`, pas sa forme canonique) : sa racine
+    /// ne sera plus demandée.
+    pub fn remember(&self, path: &Path) {
+        let mut opened = self.opened.lock().unwrap_or_else(|e| e.into_inner());
+        opened.insert(path.to_string_lossy().into_owned());
     }
 
     fn is_granted(&self, canonical: &Path) -> bool {

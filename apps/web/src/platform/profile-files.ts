@@ -1,6 +1,6 @@
 /**
  * Port des fichiers de profil (C1, P25, DAC1-3), instance texte du port `typed-files.ts` (C3, DAZ4). Web (Chromium, repli, iPad) : `<input type=file>` et téléchargement de
- * l'hôte de repli. Coque : boîtes natives filtrées sur `rbprofile`, lecture et écriture par `plugin-fs` (portée limitée
+ * l'hôte de repli. Coque : boîtes natives filtrées sur `rbprofile`, lecture par `plugin-fs`, écriture par `save_document` (portée limitée
  * au chemin choisi : le chemin rendu par la boîte est écrit tel quel). `FileHost` reste réservé au `.roomboard`.
  */
 import { PROFILE_EXTENSION, PROFILE_MIME } from "../profile-file";

@@ -656,6 +656,8 @@ pub fn convert_granted(
         Converter::MsOffice => {
             if ZIP_EXTENSIONS.contains(&ext.as_str()) {
                 liens::cut_external_links(&input)?;
+            } else if ext == "rtf" {
+                liens::cut_rtf(&input)?;
             }
             com::convert(&input, &dir.join(OUTPUT_NAME), timeout)?
         }

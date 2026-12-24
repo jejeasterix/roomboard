@@ -14,7 +14,7 @@ Spec : `docs/plans/os9-coque-windows-cadrage.md`. Aucune release, aucun tag, auc
 | T6 | Essais PC | T1 à T5 | `docs/essais/os9-coque-pc.md`, `docs/essais/oi69-coque.md`, `docs/plans/oi69-cadrage.md` | partagé | session | relecture | S1 à S5 | #t6 |
 
 ### Tâche T1 — Chemins réseau
-`media_path::may_open(path, trusted, local_drive) -> bool`, pure ; `GrantedPaths::may_open(path, doc)`.
+`media_path::access(path, trusted, local_drive) -> Access`, pure ; `GrantedPaths::access(path, doc)`.
 ### Tâche T2 — Cadre du bloc non local
 `blocHostUrlFor` rend `http://rbbloc.cadre.localhost/bloc-hote.html` sous Windows ; `frame-src` suit.
 ### Tâche T3 — Liens externes Office
