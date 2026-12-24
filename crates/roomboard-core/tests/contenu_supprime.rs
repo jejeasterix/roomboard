@@ -226,3 +226,34 @@ fn file_and_session_still_merge() {
     sorted.sort();
     assert_eq!(sorted, ["Ajout de la séance", "Ajout du poste", "Commun"]);
 }
+
+/// Aller-retour de tous les fichiers de test : mêmes pages, mêmes éléments, mêmes fichiers joints cités.
+#[test]
+fn every_fixture_survives_a_save() {
+    let views = |d: &Document| {
+        let pages: Vec<_> = d.page_ids().iter().map(|p| d.page(p)).collect();
+        let ids = d.page_ids().into_iter().flat_map(|p| d.element_ids(&p));
+        let elements: Vec<_> = ids
+            .map(|id| (d.element(&id), d.stroke_points(&id), d.fill_rings(&id)))
+            .collect();
+        format!(
+            "{pages:?} {elements:?} {:?} {:?}",
+            d.cited_assets(),
+            d.name_lists()
+        )
+    };
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures");
+    let mut n = 0;
+    for entry in std::fs::read_dir(dir).expect("fixtures") {
+        let path = entry.expect("entrée").path();
+        if path.extension().is_none_or(|e| e != "roomboard") {
+            continue;
+        }
+        let bytes = std::fs::read(&path).expect("lecture");
+        let d = format::load(&bytes).expect("load");
+        let back = format::load(&format::save(&d, &meta()).expect("save")).expect("relu");
+        assert_eq!(views(&back), views(&d), "{}", path.display());
+        n += 1;
+    }
+    assert!(n >= 10, "{n} fichiers");
+}
