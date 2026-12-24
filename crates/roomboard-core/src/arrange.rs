@@ -7,7 +7,9 @@ use yrs::{Array, Map, MapRef, Out};
 
 use crate::commands::{read_shape, valid_matrix, Change, CommandError};
 use crate::document::Document;
-use crate::element::{compose, out_string, out_transform, read_group, transform_to_any, Transform};
+use crate::element::{
+    compose, out_string, out_transform, read_cell_link, read_group, transform_to_any, Transform,
+};
 use crate::media::MEDIA_KIND;
 use crate::model3d::MODEL3D_KIND;
 use crate::query::Bounds;
@@ -263,6 +265,8 @@ struct Picked {
     transform: Transform,
     /// Ligne ou flèche : jamais comptée comme bougée si elle ne l'est pas (ses liaisons se rompraient).
     segment: bool,
+    /// Tableau : emporte les objets logés dans ses cases.
+    table: bool,
 }
 
 impl Document {
@@ -285,6 +289,7 @@ impl Document {
     /// invalide : `BadMatrix` avant toute écriture (règle de `cmd_transform`). `Change.ids` : les ids bougés, triés.
     /// OG33, OS5 (R3-4) : les flèches liées suivent dans la même transaction et leurs ids s'ajoutent après, comme dans
     /// `cmd_transform` ; `planner` rend la matrice pleine si tout bouge en bloc (`Rotate`), pour leurs points intérieurs.
+    /// OS14 : les objets logés dans un tableau bougé le suivent (`with_linked`, comme `Transform`).
     /// `&dyn Fn` : le corps n'est compilé qu'une fois (marge Wasm).
     fn arrange_with(
         &mut self,
@@ -334,9 +339,11 @@ impl Document {
                     let Some(transform) = out_transform(element.get(&txn, "transform")) else {
                         continue;
                     };
+                    let table = out_string(element.get(&txn, "kind")).as_deref() == Some(TABLE_KIND);
                     let segment = read_shape(&txn, &element).is_some_and(|s| s.kind.is_segment());
                     picked.push(Picked {
                         segment,
+                        table,
                         id,
                         outer,
                         reach,
@@ -347,9 +354,27 @@ impl Document {
             }
             (page, picked)
         };
+        // Un objet logé dans un tableau sélectionné suit ce tableau (5) : jamais disposé pour son compte.
+        let lodged: BTreeSet<&str> = {
+            let txn = self.read();
+            let tables: BTreeSet<&str> = picked
+                .iter()
+                .filter(|p| p.table)
+                .map(|p| p.id.as_str())
+                .collect();
+            picked
+                .iter()
+                .filter(|p| !p.table)
+                .filter(|p| {
+                    read_cell_link(&txn, &p.element)
+                        .is_some_and(|l| tables.contains(l[0].as_str()))
+                })
+                .map(|p| p.id.as_str())
+                .collect()
+        };
         // 3. Boîtes d'accroche, puis unités par groupe extérieur (sinon l'id seul), dans l'ordre de première apparition.
         let mut units: Vec<(String, Unit)> = Vec::new();
-        for p in &picked {
+        for p in picked.iter().filter(|p| !lodged.contains(p.id.as_str())) {
             let Some(bounds) = self.snap_box(std::slice::from_ref(&p.id)) else {
                 continue;
             };
@@ -375,23 +400,28 @@ impl Document {
         if moves.is_empty() {
             return Ok(self.unchanged());
         }
-        let mut writes: Vec<(&Picked, Transform)> = Vec::with_capacity(moves.len());
+        let mut writes: Vec<(MapRef, String, Transform)> = Vec::with_capacity(moves.len());
         for (id, m) in &moves {
             let Some(p) = picked.iter().find(|p| p.id == *id) else {
                 continue;
             };
-            let c = compose(m, &p.transform);
-            if !valid_matrix(&c) {
-                return Err(CommandError::BadMatrix);
+            let mut targets = vec![(p.element.clone(), p.transform, page.clone(), p.id.clone())];
+            // Un tableau ne fait que se translater (H5) : ses objets logés prennent la même matrice.
+            self.with_linked(&self.read(), &mut targets);
+            for (element, transform, _, id) in targets {
+                let c = compose(m, &transform);
+                if !valid_matrix(&c) {
+                    return Err(CommandError::BadMatrix);
+                }
+                writes.push((element, id, c));
             }
-            writes.push((p, c));
         }
         // 5. Une seule transaction : une étape ; OG33 : suivi des flèches liées dedans, jamais après (n° 7, S1).
-        let mut moved: Vec<String> = writes.iter().map(|(p, _)| p.id.clone()).collect();
+        let mut moved: Vec<String> = writes.iter().map(|(_, id, _)| id.clone()).collect();
         let followed = {
             let mut txn = self.transact_local();
-            for (p, c) in &writes {
-                p.element.insert(&mut txn, "transform", transform_to_any(c));
+            for (element, _, c) in &writes {
+                element.insert(&mut txn, "transform", transform_to_any(c));
             }
             // Une forme de la sélection déjà en place (référence de l'alignement) compte comme bougée : une flèche de la
             // sélection lui reste liée.

@@ -840,3 +840,48 @@ fn arrange_keeps_bindings_of_a_selected_arrow() {
         );
     }
 }
+
+/// OS14 : aligner ou répartir un tableau emporte les objets logés dans ses cases ; un objet logé lui aussi sélectionné
+/// suit son tableau, une seule fois.
+#[test]
+fn arrange_carries_objects_lodged_in_a_table() {
+    for (how, pick_lodged) in [
+        (ArrangeHow::AlignLeft, false),
+        (ArrangeHow::AlignLeft, true),
+        (ArrangeHow::DistributeH, false),
+        (ArrangeHow::DistributeH, true),
+    ] {
+        let mut d = blank();
+        let left = add_rect(&mut d, 0.0, 500.0, 40.0, 540.0);
+        let right = add_rect(&mut d, 2000.0, 500.0, 2040.0, 540.0);
+        let table = add_table(&mut d, 300.0, 0.0);
+        let lodged = add_rect(&mut d, 320.0, 10.0, 360.0, 50.0);
+        let v = json(&d, &table);
+        let line = |axis: &str| v["table"][axis][0]["id"].as_str().expect("ligne").to_string();
+        d.apply(Command::PlaceInCell {
+            ids: vec![lodged.clone()],
+            matrix: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
+            cell: Some([table.clone(), line("rows"), line("cols")]),
+            sizes: vec![],
+            box_width: None,
+        })
+        .expect("logé");
+        let (t0, o0) = (sbox(&d, &table), sbox(&d, &lodged));
+        let mut ids = vec![&left, &table, &right];
+        if pick_lodged {
+            ids.push(&lodged);
+        }
+        let ch = arrange(&mut d, &ids, how).expect("disposition");
+        let (t1, o1) = (sbox(&d, &table), sbox(&d, &lodged));
+        let dx = t1.x0 - t0.x0;
+        assert!(dx.abs() > 1.0, "{how:?} : le tableau bouge");
+        assert!(
+            close(o1.x0 - o0.x0, dx) && close(o1.y0, o0.y0),
+            "{how:?}, logé sélectionné {pick_lodged} : objet {} au lieu de {dx}",
+            o1.x0 - o0.x0
+        );
+        assert!(ch.ids.contains(&lodged), "{how:?} : {:?}", ch.ids);
+        assert!(d.undo());
+        assert_eq!(sbox(&d, &lodged), o0, "{how:?} : une seule étape");
+    }
+}
