@@ -67,6 +67,10 @@ pub enum FormatError {
         supported: u32,
     },
     Corrupt(String),
+    /// Enregistrement refusé : `document.ybin` dépasserait la borne de lecture (R20).
+    TooLarge {
+        max: u64,
+    },
     /// `kind` inconnu de cette version (U8).
     UnknownKind {
         found: String,
@@ -88,6 +92,11 @@ impl std::fmt::Display for FormatError {
                 "document créé par une version plus récente de RoomBoard (version {found}, celle-ci lit jusqu'à la {supported})"
             ),
             FormatError::Corrupt(m) => write!(f, "document RoomBoard endommagé : {m}"),
+            FormatError::TooLarge { max } => write!(
+                f,
+                "document trop gros pour être rouvert (plus de {} Mio) : rien n'est écrit, retirez du contenu",
+                max / (1024 * 1024)
+            ),
             // D26 : un `.rbpack` ouvert comme document ou objet a un message à lui.
             FormatError::UnknownKind { found } if found == "pack" => write!(
                 f,
@@ -217,6 +226,15 @@ pub fn entry_options(stored: bool) -> SimpleFileOptions {
 
 /// Manifeste et `document.ybin` de `doc`, sans contenu supprimé (`encode_v1_compacted`) : `schema` recopié de `meta.schema`, heure venue de `meta` (D24).
 pub fn save_parts(doc: &Document, meta: &SaveMeta) -> Result<Parts, FormatError> {
+    save_parts_with_limit(doc, meta, MAX_DOCUMENT_BYTES)
+}
+
+/// `save_parts` avec une borne paramétrable (tests : 256 Mio ne se fabriquent pas dans un test).
+fn save_parts_with_limit(
+    doc: &Document,
+    meta: &SaveMeta,
+    max_document: u64,
+) -> Result<Parts, FormatError> {
     let schema = doc
         .schema()
         .ok_or_else(|| FormatError::Corrupt("meta.schema absent".into()))? as u32;
@@ -233,12 +251,17 @@ pub fn save_parts(doc: &Document, meta: &SaveMeta) -> Result<Parts, FormatError>
     };
     let json =
         serde_json::to_vec_pretty(&manifest).map_err(|e| FormatError::Corrupt(e.to_string()))?;
+    // Un état que l'on ne sait pas relire donnerait un fichier qui ne s'ouvre pas : l'enregistrement est refusé.
+    let ybin = doc
+        .encode_v1_compacted()
+        .map_err(|_| FormatError::Corrupt("état du document illisible, rien n'est écrit".into()))?;
+    // R20 : au-delà de la borne de lecture, le fichier enregistré ne se rouvrirait plus.
+    if ybin.len() as u64 > max_document {
+        return Err(FormatError::TooLarge { max: max_document });
+    }
     Ok(Parts {
         manifest: json,
-        // Un état que l'on ne sait pas relire donnerait un fichier qui ne s'ouvre pas : l'enregistrement est refusé.
-        ybin: doc.encode_v1_compacted().map_err(|_| {
-            FormatError::Corrupt("état du document illisible, rien n'est écrit".into())
-        })?,
+        ybin,
     })
 }
 
@@ -1242,6 +1265,19 @@ mod tests {
         assert!(
             matches!(&got, Some(FormatError::Corrupt(m)) if m.contains("illisible")),
             "CRC : {got:?}"
+        );
+    }
+
+    /// R4-6 (OR90) : ce qui ne se rouvrirait pas n'est pas écrit.
+    #[test]
+    fn save_refuses_a_document_too_big_to_reopen() {
+        let d = with_strokes();
+        let len = save_parts(&d, &meta()).expect("parts").ybin.len() as u64;
+        assert!(save_parts_with_limit(&d, &meta(), len).is_ok());
+        let got = save_parts_with_limit(&d, &meta(), len - 1).err();
+        assert!(
+            matches!(got, Some(FormatError::TooLarge { .. })),
+            "enregistré : {got:?}"
         );
     }
 }
