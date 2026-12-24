@@ -840,3 +840,157 @@ fn arrange_keeps_bindings_of_a_selected_arrow() {
         );
     }
 }
+
+/// OS14 : aligner ou répartir un tableau emporte les objets logés dans ses cases ; un objet logé lui aussi sélectionné
+/// suit son tableau, une seule fois.
+#[test]
+fn arrange_carries_objects_lodged_in_a_table() {
+    for (how, pick_lodged) in [
+        (ArrangeHow::AlignLeft, false),
+        (ArrangeHow::AlignLeft, true),
+        (ArrangeHow::DistributeH, false),
+        (ArrangeHow::DistributeH, true),
+    ] {
+        let mut d = blank();
+        let left = add_rect(&mut d, 0.0, 500.0, 40.0, 540.0);
+        let right = add_rect(&mut d, 2000.0, 500.0, 2040.0, 540.0);
+        let table = add_table(&mut d, 300.0, 0.0);
+        let lodged = add_rect(&mut d, 320.0, 10.0, 360.0, 50.0);
+        let v = json(&d, &table);
+        let line = |axis: &str| {
+            v["table"][axis][0]["id"]
+                .as_str()
+                .expect("ligne")
+                .to_string()
+        };
+        d.apply(Command::PlaceInCell {
+            ids: vec![lodged.clone()],
+            matrix: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
+            cell: Some([table.clone(), line("rows"), line("cols")]),
+            sizes: vec![],
+            box_width: None,
+        })
+        .expect("logé");
+        let (t0, o0) = (sbox(&d, &table), sbox(&d, &lodged));
+        let mut ids = vec![&left, &table, &right];
+        if pick_lodged {
+            ids.push(&lodged);
+        }
+        let ch = arrange(&mut d, &ids, how).expect("disposition");
+        let (t1, o1) = (sbox(&d, &table), sbox(&d, &lodged));
+        let dx = t1.x0 - t0.x0;
+        assert!(dx.abs() > 1.0, "{how:?} : le tableau bouge");
+        assert!(
+            close(o1.x0 - o0.x0, dx) && close(o1.y0, o0.y0),
+            "{how:?}, logé sélectionné {pick_lodged} : objet {} au lieu de {dx}",
+            o1.x0 - o0.x0
+        );
+        assert!(ch.ids.contains(&lodged), "{how:?} : {:?}", ch.ids);
+        assert!(d.undo());
+        assert_eq!(sbox(&d, &lodged), o0, "{how:?} : une seule étape");
+    }
+}
+
+/// OS14 : une flèche dont les deux cibles sont sélectionnées suit ses cibles, sans être disposée elle-même.
+#[test]
+fn arrange_does_not_move_an_arrow_between_two_selected_shapes() {
+    for how in [ArrangeHow::AlignTop, ArrangeHow::AlignBottom] {
+        let run = |with_arrow: bool| {
+            let mut d = blank();
+            let a = add_rect(&mut d, 0.0, 0.0, 100.0, 60.0);
+            let b = add_rect(&mut d, 400.0, 300.0, 520.0, 340.0);
+            let page = first_page(&d);
+            let bind = |id: &str, fx: f64| {
+                Some(BindInput {
+                    id: id.into(),
+                    fx,
+                    fy: 0.5,
+                })
+            };
+            let arrow = d
+                .apply(Command::AddShape {
+                    page,
+                    shape: ShapeKind::Arrow,
+                    x0: 100.0,
+                    y0: 30.0,
+                    x1: 400.0,
+                    y1: 320.0,
+                    style: pen(),
+                    fill: None,
+                    look: Look::default(),
+                    line: LineInit {
+                        points: vec![150.0, 570.0],
+                        start: bind(&a, 1.0),
+                        end: bind(&b, 0.0),
+                    },
+                })
+                .expect("flèche coudée")
+                .ids[0]
+                .clone();
+            let mut ids = vec![&a, &b];
+            if with_arrow {
+                ids.push(&arrow);
+            }
+            arrange(&mut d, &ids, how).expect("disposition");
+            line_world(&d, &arrow)
+        };
+        assert_eq!(run(true), run(false), "{how:?}");
+    }
+}
+
+/// OS14 : groupe {A, B, flèche A→B à point intérieur} aligné avec C : A et B reçoivent la même translation, la flèche
+/// entière aussi, point intérieur compris, et reste liée.
+#[test]
+fn align_group_translates_its_held_arrow() {
+    let mut d = blank();
+    let a = add_rect(&mut d, 100.0, 0.0, 150.0, 50.0);
+    let b = add_rect(&mut d, 400.0, 0.0, 450.0, 50.0);
+    let c = add_rect(&mut d, 0.0, 300.0, 50.0, 350.0);
+    let page = first_page(&d);
+    let bind = |id: &str, fx: f64| {
+        Some(BindInput {
+            id: id.into(),
+            fx,
+            fy: 0.5,
+        })
+    };
+    let arrow = d
+        .apply(Command::AddShape {
+            page,
+            shape: ShapeKind::Arrow,
+            x0: 150.0,
+            y0: 25.0,
+            x1: 400.0,
+            y1: 25.0,
+            style: pen(),
+            fill: None,
+            look: Look::default(),
+            line: LineInit {
+                points: vec![275.0, 150.0],
+                start: bind(&a, 1.0),
+                end: bind(&b, 0.0),
+            },
+        })
+        .expect("flèche")
+        .ids[0]
+        .clone();
+    d.apply(Command::Group {
+        ids: vec![a.clone(), b.clone(), arrow.clone()],
+    })
+    .expect("groupe");
+    let before = line_world(&d, &arrow);
+    let a0 = sbox(&d, &a).x0;
+    let change = arrange(&mut d, &[&a, &c], ArrangeHow::AlignLeft).expect("aligner");
+    let dx = sbox(&d, &a).x0 - a0;
+    assert!(dx < -50.0, "le groupe bouge : {dx}");
+    let after = line_world(&d, &arrow);
+    for (p, q) in after.iter().zip(&before) {
+        assert!(near(*p, (q.0 + dx, q.1)), "{after:?} contre {before:?}");
+    }
+    assert!(change.ids.contains(&arrow));
+    let s = &json(&d, &arrow)["shape"];
+    assert_eq!(
+        (s["start"]["id"].as_str(), s["end"]["id"].as_str()),
+        (Some(a.as_str()), Some(b.as_str()))
+    );
+}

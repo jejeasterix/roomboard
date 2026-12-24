@@ -28,6 +28,9 @@ export const OFFICE_VALUES_MESSAGE = "importé en valeurs ; installez LibreOffic
 /** OH69 (D10) : vrai pour toute page sans original, page modifiable d'un document Word comprise (l'original n'est gardé
  *  qu'en « Garder la page telle quelle », D9). */
 export const NOT_OFFICE_PAGE_MESSAGE = "cette page n'est pas liée à un fichier Word, Excel ou PowerPoint";
+/** OS14 : sans LibreOffice, un `.doc` ou un `.rtf` (leurs liens ne sont pas coupés) ne va à Word que sur cet accord. */
+export const wordConsentMessage = (name: string): string =>
+  `${name} : LibreOffice n'est pas installé. Pendant la conversion, Word peut joindre un serveur nommé par ce fichier. Le convertir avec Word ? Acceptez seulement si vous faites confiance à ce fichier.`;
 export const originalChangedMessage = (name: string): string => `${name} a été modifié. Le réimporter dans un nouvel onglet ?`;
 
 /** Rejet de la coque : `code` = `ConvertError::code` (Rust) : `no-program`, `timeout`, `failed`, `no-output`, … */
@@ -90,6 +93,8 @@ export function officeStemOf(name: string): string {
 
 /** O14 : message d'un rejet de la coque. */
 export function convertFailureMessage(name: string, code: string): string {
+  // OS14 : dit par la CLI seulement (la page pose la question `wordConsentMessage`).
+  if (code === "word-consent") return `${name} : non converti. LibreOffice n'est pas installé et Word peut joindre un serveur nommé par ce fichier ; installez LibreOffice, ou posez ROOMBOARD_WORD_RESEAU=1 pour accepter`;
   if (code === "no-program") return `${name} : ${OFFICE_INSTALL_MESSAGE}`;
   if (code === "timeout") return `${name} : ${OFFICE_TIMEOUT_MESSAGE}`;
   if (code === "too-large") return `${name} : ${OFFICE_TOO_BIG_MESSAGE}`;
@@ -120,8 +125,11 @@ export interface OriginalChange {
 }
 
 export interface OfficeHandlerDeps {
-  /** Conversion par la coque (PDF lu par morceaux, dossier libéré) ; rejette `OfficeConvertError` (code de la coque). */
-  convert(path: string): Promise<Blob>;
+  /** Conversion par la coque (PDF lu par morceaux, dossier libéré) ; rejette `OfficeConvertError` (code de la coque).
+   *  `word` (OS14) : l'utilisateur accepte de confier le fichier à Word. */
+  convert(path: string, word?: boolean): Promise<Blob>;
+  /** OS14 : question posée sur `word-consent` ; absente (CLI) : refus dit par `convertFailureMessage`. */
+  confirm?(message: string): Promise<boolean>;
   /** Ouvre le PDF converti dans un nouvel onglet, l'original gardé (O5, O16) ; false si refusé (avis déjà dit). */
   open(f: OfficeOpenFile): Promise<boolean>;
   /** Repli du `.xlsx` sans convertisseur ou sans chemin (O4, O14) : le gestionnaire `sheet` de C10b. */
@@ -148,7 +156,13 @@ export function officeHandler(deps: OfficeHandlerDeps): ImportHandler {
       }
       let pdf: Blob;
       try {
-        pdf = await deps.convert(path);
+        try {
+          pdf = await deps.convert(path);
+        } catch (e) {
+          if (officeErrorCode(e) !== "word-consent" || deps.confirm === undefined) throw e;
+          if (!(await deps.confirm(wordConsentMessage(f.name)))) return "failed"; // refus : rien n'est lancé
+          pdf = await deps.convert(path, true);
+        }
       } catch (e) {
         const code = officeErrorCode(e);
         const s = code === "no-program" ? asSheet(f) : null;

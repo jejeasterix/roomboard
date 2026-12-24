@@ -397,8 +397,8 @@ struct Reader<'a> {
     files: HashMap<&'a str, &'a [u8]>,
     /// Table des ressources du document : numéro → (entrée `.ir`, fichier de données).
     register: HashMap<u32, (String, String)>,
-    /// Objets `.ir` déjà lus (ou illisibles), par numéro.
-    resources: HashMap<u32, Option<StreamObject>>,
+    /// Objets `.ir` déjà lus (ou illisibles), par nom d'entrée : plusieurs numéros peuvent viser la même (R6-4).
+    resources: HashMap<String, Option<StreamObject>>,
     /// Flux `.io` de la page en cours lus, par chemin (vidés par `start_page`) : un nœud partagé ne relit ni ne réalloue le flux (avec ce qu'il a laissé de côté).
     ios: HashMap<String, Option<(Rc<StreamObject>, Stats)>>,
     notes: BTreeMap<(u32, Sort), u32>,
@@ -511,18 +511,18 @@ impl<'a> Reader<'a> {
 
     /// Objet `.ir` de la ressource `rid` : entrée de la table, sinon `<rid>.ir`.
     fn resource(&mut self, rid: u32) -> Option<&StreamObject> {
-        if !self.resources.contains_key(&rid) {
-            let entry = self
-                .register
-                .get(&rid)
-                .map(|r| r.0.clone())
-                .filter(|e| !e.is_empty())
-                .unwrap_or_else(|| format!("{rid}.ir"));
+        let entry = self
+            .register
+            .get(&rid)
+            .map(|r| r.0.clone())
+            .filter(|e| !e.is_empty())
+            .unwrap_or_else(|| format!("{rid}.ir"));
+        if !self.resources.contains_key(&entry) {
             let data = self.files.get(entry.as_str()).copied();
             let object = data.and_then(|d| self.stream(d));
-            self.resources.insert(rid, object);
+            self.resources.insert(entry.clone(), object);
         }
-        self.resources.get(&rid).and_then(Option::as_ref)
+        self.resources.get(&entry).and_then(Option::as_ref)
     }
 
     /// Fichier de données de la ressource `rid`, à la racine : fichier de la table, nom d'origine, puis `<rid>.png`…
@@ -923,6 +923,8 @@ impl<'a> Reader<'a> {
             .filter(|p| !p.is_empty())
             .map(|mut points| {
                 if !open && points.len() > 1 && points.first() != points.last() {
+                    // R6-5 : la borne compte le point de fermeture.
+                    points.truncate(MAX_POINTS as usize - 1);
                     points.push(points[0]);
                 }
                 Item::Stroke {
@@ -1381,7 +1383,8 @@ fn presentation(
     match p.tools {
         Some(1.0) => (
             Some([
-                p.curtain.filter(|v| v.is_finite()).map(scaled),
+                // R6-5 : fini après mise à l'échelle en `f32`, sinon bord absent.
+                p.curtain.map(scaled).filter(|v| v.is_finite()),
                 None,
                 None,
                 None,
@@ -1419,6 +1422,13 @@ fn presentation(
                     shade_milli: DEFAULT_SHADE_MILLI,
                 }
             };
+            // R6-5 : la conversion en `f32` peut donner `inf` ou une largeur nulle.
+            if ![out.x, out.y, out.w, out.h].iter().all(|v| v.is_finite())
+                || out.w <= 0.0
+                || out.h <= 0.0
+            {
+                return (None, None, Some(Sort::Spotlight));
+            }
             (None, Some(out), sort)
         }
         Some(0.0 | 3.0) | None => {
@@ -2928,5 +2938,56 @@ mod tests {
                 board::parse(&list).expect("flux rendu relisible");
             }
         });
+    }
+
+    /// R6-4 : deux numéros de la table qui nomment la même entrée `.ir` partagent un seul objet lu.
+    #[test]
+    fn a_resource_entry_is_read_once_for_all_its_numbers() {
+        let data = Obj::new(0, 1).points(RES_DATA, &[(0.0, 0.0)]).stream();
+        let files: Vec<(&str, &[u8])> = vec![("x.ir", &data)];
+        let mut reader = super::Reader::new(files.into_iter().collect(), super::LIMITS);
+        for id in [1, 2] {
+            reader.register.insert(id, ("x.ir".into(), String::new()));
+        }
+        let a = reader.resource(1).map(std::ptr::from_ref);
+        let b = reader.resource(2).map(std::ptr::from_ref);
+        assert!(a.is_some());
+        assert_eq!(a, b);
+    }
+
+    /// R6-5 : aucun flux que `board::parse` refuserait (l'import entier serait perdu).
+    #[test]
+    fn extreme_values_still_give_a_readable_flow() {
+        let mut bad = Vec::new();
+        let mut ok = |name: &str, entries: Vec<(String, Vec<u8>)>| {
+            if let Err(e) = board::parse(&run(&entries, 1).expect("lu")) {
+                bad.push(format!("{name} : {e}"));
+            }
+        };
+        let pts: Vec<(f64, f64)> = (0..crate::board::MAX_POINTS)
+            .map(|k| (f64::from(k), 0.0))
+            .collect();
+        let shape = Obj::new(ids::SHAPE, 0).points(49, &pts);
+        ok(
+            "contour refermé",
+            flipchart(
+                document(),
+                &[],
+                vec![Sheet::new(10).put(20, ids::SHAPE, shape)],
+            ),
+        );
+        ok(
+            "rideau",
+            sheet_with(|o| o.integer(PAGE_TOOLS, 1).real(PAGE_CURTAIN, 1e39)),
+        );
+        ok(
+            "projecteur",
+            sheet_with(|o| {
+                o.integer(PAGE_TOOLS, 2)
+                    .integer(PAGE_SPOT_MODE, 2)
+                    .float_rect(PAGE_SPOT, 0.0, 0.0, 3e38, 3e38)
+            }),
+        );
+        assert!(bad.is_empty(), "{bad:#?}");
     }
 }

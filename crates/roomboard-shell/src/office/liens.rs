@@ -4,7 +4,7 @@
 //! fichier absent : le document reste lisible, un cadre vide remplace l'image. Une partie illisible refuse la conversion.
 //! `doc` et `rtf` ne passent pas ici : trop d'écritures équivalentes s'y cachent (essai de coupure retiré, OS9).
 use std::fs::{self, File};
-use std::io::{Cursor, Read};
+use std::io::{Cursor, Read, Seek};
 use std::path::Path;
 
 use quick_xml::events::attributes::Attribute;
@@ -131,6 +131,45 @@ fn cut_part(xml: &[u8], kind: Kind) -> Result<Vec<u8>, ConvertError> {
         };
         out.write_event(event).map_err(failed)?;
     }
+}
+
+/// Vrai si une relation inclut un autre document (`w:altChunk`, type `…/aFChunk`) : Word lit ce RTF, `.doc` ou HTML
+/// sans que ses liens soient coupés ici. Mêmes refus que la coupure sur une partie illisible.
+pub fn has_alt_chunk(docx: impl Read + Seek) -> Result<bool, ConvertError> {
+    let mut zip = ZipArchive::new(docx).map_err(failed)?;
+    for i in 0..zip.len() {
+        let part = zip.by_index(i).map_err(failed)?;
+        if !matches!(
+            kind_of(&part.name().map_err(failed)?),
+            Some(Kind::Relations)
+        ) {
+            continue;
+        }
+        let mut xml = Vec::new();
+        part.take(PART_MAX + 1).read_to_end(&mut xml).map_err(io)?;
+        if xml.len() as u64 > PART_MAX {
+            return Err(ConvertError::TooLarge);
+        }
+        let xml = String::from_utf8(cut_part(&xml, Kind::Relations)?).map_err(failed)?;
+        let mut reader = Reader::from_str(&xml);
+        loop {
+            let e = match reader.read_event().map_err(failed)? {
+                Event::Eof => break,
+                Event::Start(e) | Event::Empty(e) => e,
+                _ => continue,
+            };
+            for a in e.attributes() {
+                let a = a.map_err(failed)?;
+                let value = a
+                    .normalized_value(XmlVersion::Implicit1_0)
+                    .map_err(failed)?;
+                if a.key.as_ref() == "Type" && value.trim().ends_with("/aFChunk") {
+                    return Ok(true);
+                }
+            }
+        }
+    }
+    Ok(false)
 }
 
 /// Réécrit le ZIP `path` sur place, liens externes coupés ; les autres entrées sont recopiées sans être décompressées.

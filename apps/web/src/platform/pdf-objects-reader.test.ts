@@ -1,4 +1,5 @@
 import * as pdfLib from "pdf-lib";
+import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { pdfPages, pdfScan } from "../../../../scripts/essais/fabriques/pdf.mjs";
 import { decodeBoardList } from "./board-list";
@@ -18,7 +19,7 @@ import {
 } from "./pdf-objects-reader";
 import { PdfEncryptedError } from "./pdf-render";
 
-const dir = (name: string): string => new URL(`../../node_modules/pdfjs-dist/${name}/`, import.meta.url).href;
+const dir = (name: string): string => fileURLToPath(new URL(`../../node_modules/pdfjs-dist/${name}/`, import.meta.url));
 const URLS = { cMapUrl: dir("cmaps"), standardFontDataUrl: dir("standard_fonts"), wasmUrl: dir("wasm") };
 const PNG_1PX = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
 let pdfjs: PdfjsObjectsModule;

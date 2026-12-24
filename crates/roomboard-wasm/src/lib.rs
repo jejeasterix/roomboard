@@ -1360,7 +1360,8 @@ impl Document {
     ) -> Result<JsValue, JsError> {
         let to = match (&to_row, &to_col) {
             (Some(r), Some(c)) => Some([r.as_str(), c.as_str()]),
-            _ => None,
+            (None, None) => None,
+            _ => return Err(cmd_err(CommandError::BadTable)),
         };
         change_js(self.set_table_fill_inner(id, [row, col], to, fill))
     }

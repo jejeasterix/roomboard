@@ -3,15 +3,15 @@
 //! essai réel sur le PC (R2). Avant toute ouverture : `AutomationSecurity = 3` (`msoAutomationSecurityForceDisable`),
 //! alertes coupées ; ouverture en lecture seule, sans fenêtre, hors fichiers récents, liens non mis à jour (OS9 : coupés
 //! avant, dans la copie, pour OOXML et ODF : `liens.rs`). On ne ferme
-//! que ce qu'on a ouvert ; on ne quitte l'application que si on l'a lancée ; au délai, seuls les processus Office
-//! apparus pendant la conversion sont tués (une instance ouverte avant par l'utilisateur ne l'est jamais, HO2-5).
+//! que ce qu'on a ouvert ; on ne quitte l'application que si on l'a lancée ; après un échec ou au délai,
+//! le processus Office créé par la conversion est tué (`launched`, OS14), jamais une instance de l'utilisateur.
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc;
+use std::sync::{mpsc, Arc, Mutex};
 use std::time::Duration;
 
 use windows::core::{IUnknown, BSTR, GUID, HSTRING, PCWSTR};
-use windows::Win32::Foundation::CloseHandle;
+use windows::Win32::Foundation::{CloseHandle, WAIT_OBJECT_0};
 use windows::Win32::System::Com::{
     CLSIDFromProgID, CoCreateInstance, CoInitializeEx, CoUninitialize, IDispatch,
     CLSCTX_LOCAL_SERVER, COINIT_APARTMENTTHREADED, DISPATCH_FLAGS, DISPATCH_METHOD,
@@ -21,10 +21,17 @@ use windows::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
 };
 use windows::Win32::System::Ole::{GetActiveObject, DISPID_PROPERTYPUT};
-use windows::Win32::System::Threading::{OpenProcess, TerminateProcess, PROCESS_TERMINATE};
+use windows::Win32::System::Threading::{
+    OpenProcess, TerminateProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE,
+};
 use windows::Win32::System::Variant::VARIANT;
 
-use super::{office_extension, office_path_text, ConvertError};
+use super::{launched, office_extension, office_path_text, ConvertError};
+
+/// Temps laissé à `Quit` avant de tuer le processus d'une conversion en échec.
+const QUIT_GRACE_MS: u32 = 5000;
+/// Processus Office créés par la conversion ; `None` tant que `CoCreateInstance` n'a pas rendu.
+type Owned = Arc<Mutex<Option<Vec<u32>>>>;
 
 /// `LOCALE_USER_DEFAULT`.
 const LCID: u32 = 0x0400;
@@ -315,7 +322,7 @@ fn export_powerpoint(app: &Disp, input: &Path, out: &Path) -> Result<(), Convert
 /// ouverte (partagée). Word et Excel sont « SingleUse » (KB 288902) : l'instance créée est toujours la nôtre, même si
 /// l'utilisateur en avait une ; l'oublier laisserait un `WINWORD.EXE` ou `EXCEL.EXE` caché.
 /// `CLSIDFromProgID` en échec (application non installée) : `NoProgram`, pour le repli de la page.
-fn run_app(app: App, input: &Path, out: &Path) -> Result<(), ConvertError> {
+fn run_app(app: App, input: &Path, out: &Path, owned: &Owned) -> Result<(), ConvertError> {
     // SAFETY : appels COM sur ce fil, initialisé STA par `sta`.
     let clsid = unsafe { CLSIDFromProgID(&HSTRING::from(app.prog_id())) }
         .map_err(|_| ConvertError::NoProgram)?;
@@ -323,9 +330,12 @@ fn run_app(app: App, input: &Path, out: &Path) -> Result<(), ConvertError> {
     // SAFETY : `active` reçoit une référence comptée, libérée à la sortie de portée.
     let running = unsafe { GetActiveObject(&clsid, None, &mut active) }.is_ok();
     drop(active);
+    let before = pids(&processes(app.image()));
     // SAFETY : création hors processus (serveur local) ; l'interface est libérée avec `d`.
     let disp: IDispatch =
         unsafe { CoCreateInstance(&clsid, None, CLSCTX_LOCAL_SERVER) }.map_err(com_err)?;
+    *owned.lock().unwrap_or_else(|e| e.into_inner()) =
+        Some(launched(&before, &processes(app.image()), true));
     let d = Disp(disp);
     let r = match app {
         App::Word => export_word(&d, input, out),
@@ -339,24 +349,24 @@ fn run_app(app: App, input: &Path, out: &Path) -> Result<(), ConvertError> {
     r
 }
 
-fn sta(app: App, input: &Path, out: &Path) -> Result<(), ConvertError> {
+fn sta(app: App, input: &Path, out: &Path, owned: &Owned) -> Result<(), ConvertError> {
     // SAFETY : fil dédié, initialisé STA ici et désinitialisé avant de rendre ; tout objet COM est libéré avant.
     unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }
         .ok()
         .map_err(com_err)?;
-    let r = run_app(app, input, out);
+    let r = run_app(app, input, out, owned);
     // SAFETY : pendant de `CoInitializeEx` ci-dessus.
     unsafe { CoUninitialize() };
     r
 }
 
-/// PID des processus `image` (sans tenir compte de la casse).
-fn pids_of(image: &str) -> HashSet<u32> {
-    let mut out = HashSet::new();
+/// Processus `image` (sans tenir compte de la casse) : (pid, fils de `svchost.exe`).
+fn processes(image: &str) -> Vec<(u32, bool)> {
+    let mut all: Vec<(u32, u32, String)> = Vec::new();
     // SAFETY : instantané possédé, fermé avant de rendre ; `dwSize` posé avant le premier appel.
     unsafe {
         let Ok(snap) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else {
-            return out;
+            return Vec::new();
         };
         let mut entry = PROCESSENTRY32W {
             dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
@@ -369,21 +379,38 @@ fn pids_of(image: &str) -> HashSet<u32> {
                 .iter()
                 .position(|&c| c == 0)
                 .unwrap_or(entry.szExeFile.len());
-            if String::from_utf16_lossy(&entry.szExeFile[..len]).eq_ignore_ascii_case(image) {
-                out.insert(entry.th32ProcessID);
-            }
+            all.push((
+                entry.th32ProcessID,
+                entry.th32ParentProcessID,
+                String::from_utf16_lossy(&entry.szExeFile[..len]),
+            ));
             ok = Process32NextW(snap, &mut entry).is_ok();
         }
         let _ = CloseHandle(snap);
     }
-    out
+    let services: HashSet<u32> = all
+        .iter()
+        .filter(|p| p.2.eq_ignore_ascii_case("svchost.exe"))
+        .map(|p| p.0)
+        .collect();
+    all.iter()
+        .filter(|p| p.2.eq_ignore_ascii_case(image))
+        .map(|p| (p.0, services.contains(&p.1)))
+        .collect()
 }
 
-fn kill(pid: u32) {
-    // SAFETY : poignée ouverte puis fermée ici ; seul un processus Office apparu pendant la conversion est visé.
+fn pids(processes: &[(u32, bool)]) -> HashSet<u32> {
+    processes.iter().map(|p| p.0).collect()
+}
+
+/// Attend la fin du processus `pid` pendant `grace_ms`, puis le tue.
+fn end(pid: u32, grace_ms: u32) {
+    // SAFETY : poignée ouverte puis fermée ici ; seul le processus créé par la conversion est visé.
     unsafe {
-        if let Ok(h) = OpenProcess(PROCESS_TERMINATE, false, pid) {
-            let _ = TerminateProcess(h, 1);
+        if let Ok(h) = OpenProcess(PROCESS_TERMINATE | PROCESS_SYNCHRONIZE, false, pid) {
+            if WaitForSingleObject(h, grace_ms) != WAIT_OBJECT_0 {
+                let _ = TerminateProcess(h, 1);
+            }
             let _ = CloseHandle(h);
         }
     }
@@ -397,25 +424,33 @@ pub fn available() -> bool {
         .any(|a| unsafe { CLSIDFromProgID(&HSTRING::from(a.prog_id())) }.is_ok())
 }
 
-/// Convertit `input` en `out` (même dossier de conversion, O9) par l'application de son extension ; au délai, rend
-/// `Timeout` après avoir tué les seuls processus de cette application apparus pendant la conversion.
+/// Convertit `input` en `out` (même dossier de conversion, O9) par l'application de son extension ; après un échec, ou
+/// au délai (`Timeout`), le processus créé pour la conversion ne survit pas (OS14).
 pub fn convert(input: &Path, out: &Path, timeout: Duration) -> Result<(), ConvertError> {
     let app = App::of(input).ok_or(ConvertError::NotOffice)?;
-    let before = pids_of(app.image());
+    let before = pids(&processes(app.image()));
+    let owned = Owned::default();
     let (tx, rx) = mpsc::channel();
     let (i, o): (PathBuf, PathBuf) = (input.to_path_buf(), out.to_path_buf());
+    let shared = owned.clone();
     std::thread::spawn(move || {
-        let _ = tx.send(sta(app, &i, &o));
+        let _ = tx.send(sta(app, &i, &o, &shared));
     });
-    match rx.recv_timeout(timeout) {
-        Ok(r) => r,
-        Err(_) => {
-            // Risque connu (HO2-5) : une instance de l'application ouverte par l'utilisateur pendant la conversion
-            // apparaît aussi dans la différence et sera tuée ; à vérifier sur le PC.
-            for pid in pids_of(app.image()).difference(&before) {
-                kill(*pid);
-            }
-            Err(ConvertError::Timeout)
+    let (result, grace_ms) = match rx.recv_timeout(timeout) {
+        Ok(r) => (r, QUIT_GRACE_MS),
+        Err(_) => (Err(ConvertError::Timeout), 0),
+    };
+    if result.is_err() {
+        let now = processes(app.image());
+        let ours = owned
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .take()
+            .unwrap_or_else(|| launched(&before, &now, false));
+        // Un pid déjà libéré n'est plus dans la liste de l'image : jamais tué.
+        for pid in ours.into_iter().filter(|p| pids(&now).contains(p)) {
+            end(pid, grace_ms);
         }
     }
+    result
 }

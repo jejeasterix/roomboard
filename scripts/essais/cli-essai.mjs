@@ -226,6 +226,7 @@ try {
       const nb = etat(out).pages[0].elements.length;
       verifie(`convert ${nom} : ${objets} objets en page 1`, nb === objets, String(nb));
     }
+    if (nom === "openboard.ubz") verifie(`convert ${nom} : texte centré (align de Qt)`, etat(out).pages[0].elements.some((x) => x.kind === "text" && x.look?.textAlign === "center"));
     if (avis !== null) verifie(`convert ${nom} : avis « ${avis} »`, cv.lignes[0].notices.join(" ").includes(avis), JSON.stringify(cv.lignes[0].notices));
   }
   // OH13 (S5, D15) : rideau posé par `run`, relu par `state` après `--out` ; `.flipchart` fabriqué à rideau converti.
@@ -588,6 +589,15 @@ try {
   const ko = join(dir, "fonds-ko.roomboard");
   const lesDeux = cli(["apply", fondsDoc, '{"op":"background","id":"ardoise","page":"$page:0","pages":"all"}', "--out", ko]);
   verifie("background page et pages ensemble : code 2, rien écrit", lesDeux.code === 2 && !existsSync(ko), lesDeux.brut);
+
+  // OS14 — Word seul : sans ROOMBOARD_WORD_RESEAU, un .doc est refusé (code 1), rien écrit ; l'aide dit la variable.
+  const motus = join(dir, "faux-word");
+  writeFileSync(motus, `#!/bin/sh\nif [ "$1" = "--check" ]; then echo "racine : ${join(dir, "racine-word")}"; exit 0; fi\necho "word-consent" >&2\nexit 1\n`, { mode: 0o755 });
+  const vieux = join(dir, "vieux.doc");
+  writeFileSync(vieux, Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]));
+  const cw = cli(["convert", vieux, join(dir, "vieux.roomboard")], undefined, { ROOMBOARD_OFFICE: motus });
+  verifie("OS14 : .doc sans accord : code 1, message avec ROOMBOARD_WORD_RESEAU=1, rien écrit", cw.code === 1 && String(cw.err?.error?.message).includes("ROOMBOARD_WORD_RESEAU=1") && !existsSync(join(dir, "vieux.roomboard")), cw.brut);
+  verifie("OS14 : l'aide nomme ROOMBOARD_WORD_RESEAU", cli(["--help"]).brut.includes("ROOMBOARD_WORD_RESEAU=1"));
 
   // D79 — Ctrl-C pendant une conversion : transmis au binaire, sortie 130, une ligne {"error":…}
   const faux = join(dir, "faux-office");
@@ -1162,6 +1172,20 @@ try {
     const refusRun = cli(["run", f, "--save", "--ops", "-"], `${JSON.stringify({ type: "AddPage", after: "$page:0" })}\n`);
     verifie("OS4 : apply et run --save refusent d'enregistrer sans l'image non lue", refus.code === 1 && refusRun.code === 1 && refus.brut.includes("images non lues") && refusRun.brut.includes("images non lues"), `${refus.brut} ${refusRun.brut}`);
     verifie("OS4 : fichier intact", empreinte(f) === avant);
+  }
+  {
+    // OS14 (R7-5, R7-7) : ligne brute mal formée refusée (code 1), fichier intact, au lieu d'être convertie.
+    const f = join(dir, "os14.roomboard");
+    const table = { type: "AddTable", page: "$page:0", x: 0, y: 0, cols: 2, rows: 2, colWidth: 100, rowHeight: 40, color: "#000000", size: 20 };
+    verifie("OS14 : new", cli(["new", f]).code === 0);
+    const avant = empreinte(f);
+    const nul = cli(["apply", f, JSON.stringify({ ...table, x: null })]);
+    verifie("OS14 : AddTable x null refusé", nul.code === 1 && empreinte(f) === avant, nul.brut);
+    verifie("OS14 : AddTable bien formé", cli(["apply", f, JSON.stringify(table)]).code === 0);
+    const lu = etat(f);
+    const t = lu.pages[0].elements.find((e) => e.kind === "table");
+    const plage = cli(["apply", f, JSON.stringify({ type: "SetTableFill", id: t.id, row: t.table.rows[0].id, col: t.table.cols[0].id, to: { row: t.table.rows[1].id }, fill: "#ff0000" })]);
+    verifie("OS14 : SetTableFill à un seul coin refusé", plage.code === 1, plage.brut);
   }
   console.log("CLI : OK");
 } catch (e) {

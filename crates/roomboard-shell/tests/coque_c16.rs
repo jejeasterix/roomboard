@@ -32,7 +32,7 @@ fn office_commands_are_registered_and_thin() {
         );
     }
     for needle in [
-        "office::convert_granted(",
+        "office::convert_with(",
         "office::release_conversion(",
         "office::purge_conversions(",
         "originals::purge(",
@@ -64,6 +64,23 @@ fn no_opener_plugin_nor_watch_permission() {
     }
 }
 
+/// OS14 : le protocole d'assets de Tauri (qui résout un chemin avant de le refuser) n'est ni activé ni compilé ; le
+/// schéma `asset` est servi par `media_serve`.
+#[test]
+fn asset_scheme_is_served_by_the_shell_not_by_tauri() {
+    assert!(!DESKTOP_TOML.contains("protocol-asset"));
+    assert!(
+        !include_str!("../../../apps/desktop/src-tauri/tauri.conf.json").contains("assetProtocol")
+    );
+    for needle in [
+        "register_asynchronous_uri_scheme_protocol(\"asset\"",
+        "media_serve::respond(",
+        "granted.allow_media(",
+    ] {
+        assert!(MAIN_RS.contains(needle), "{needle} absent de main.rs");
+    }
+}
+
 #[test]
 fn open_original_takes_a_raw_body_and_opens_from_rust() {
     for needle in [
@@ -71,7 +88,7 @@ fn open_original_takes_a_raw_body_and_opens_from_rust() {
         "x-roomboard-name",
         "originals::decode_name",
         "originals::open_detached",
-        "grant_and_emit(&app, &[path], None)",
+        "grant_and_emit(&app, &[path], None, false)",
         "roomboard://original-changed",
     ] {
         assert!(MAIN_RS.contains(needle), "{needle} absent de main.rs");
@@ -273,13 +290,13 @@ fn office_state_carries_the_shipped_fonts() {
         assert!(MAIN_RS.contains(needle), "{needle} absent de main.rs");
     }
     let call = MAIN_RS
-        .split("office::convert_granted(")
+        .split("office::convert_with(")
         .nth(1)
         .and_then(|s| s.split("CONVERT_TIMEOUT").next())
-        .expect("appel de convert_granted");
+        .expect("appel de convert_with");
     assert!(
         call.trim_end().ends_with("office.fonts.as_deref(),"),
-        "les polices ne précèdent pas le délai dans convert_granted"
+        "les polices ne précèdent pas le délai dans convert_with"
     );
 }
 

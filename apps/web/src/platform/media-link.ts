@@ -30,6 +30,14 @@ function parse(path: string): Parsed {
   return { kind: "posix", root: "/", segments: parts(p) };
 }
 
+/** Un même fichier, une même clé : `\\\\?\\` (rendu par `canonicalize`, pas par les boîtes de dialogue) et séparateurs
+ *  ignorés ; sans casse sous Windows. */
+export function pathKey(path: string): string {
+  const p = parse(path);
+  const key = [p.root, ...p.segments].join("/");
+  return p.kind === "posix" ? key : key.toLowerCase();
+}
+
 /** Racine d'un chemin absolu, comme on la montre : `\\\\serveur\\partage`, `Z:` ou `/`. */
 export const linkRoot = (path: string): string => parse(path).root;
 

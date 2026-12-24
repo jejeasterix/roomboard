@@ -5,7 +5,7 @@ import {
   CONVERSION_ATTR, convertFailureMessage, hasCfbMagic, isOfficeFile, isOfficeName, isWordName, NOT_OFFICE_PAGE_MESSAGE, OFFICE_EXPORT_MESSAGE,
   OFFICE_EXTENSIONS, OFFICE_FAILED_MESSAGE, OFFICE_INSTALL_MESSAGE, OFFICE_MAX_BYTES, OFFICE_TIMEOUT_MESSAGE, OFFICE_TOO_BIG_MESSAGE,
   OFFICE_VALUES_MESSAGE, OfficeConvertError, officeHandler, officeMimeOf, officeNoConverterHandler, officeSheetNoConverterHandler, officeStemOf, officeWebHandler, originalChangedMessage,
-  withConversionMark, WORD_EXTENSIONS,
+  withConversionMark, WORD_EXTENSIONS, wordConsentMessage,
 } from "./office-import";
 
 const PK = new Uint8Array([0x50, 0x4b, 3, 4, 7]);
@@ -121,6 +121,25 @@ describe("office-import (C16)", () => {
     expect(notify.mock.calls).toEqual([[`Import impossible (cours.docx) : ${OFFICE_FAILED_MESSAGE}`]]);
     expect(convertFailureMessage("a.pptx", "timeout")).toBe(`a.pptx : ${OFFICE_TIMEOUT_MESSAGE}`);
     expect(convertFailureMessage("a.pptx", "too-large")).toBe(`a.pptx : ${OFFICE_TOO_BIG_MESSAGE}`);
+  });
+
+  it("OS14 : « word-consent » : question avant Word ; oui : convert(path, true) ; non : rien n'est lancé ni dit", async () => {
+    for (const yes of [true, false]) {
+      const convert = vi.fn(async (_p: string, word?: boolean) => { if (word !== true) throw new OfficeConvertError("word-consent"); return PDF; });
+      const confirm = vi.fn(async (_m: string) => yes);
+      const h = officeHandler({ convert, confirm, open: async () => true });
+      const { c, notify } = ctx();
+      expect(await h.run(file("vieux.doc", "/x/vieux.doc", CFB), c)).toBe(yes ? "opened" : "failed");
+      expect(confirm.mock.calls).toEqual([[wordConsentMessage("vieux.doc")]]);
+      expect(wordConsentMessage("vieux.doc")).toContain("joindre un serveur");
+      expect(convert.mock.calls).toEqual(yes ? [["/x/vieux.doc"], ["/x/vieux.doc", true]] : [["/x/vieux.doc"]]);
+      expect(notify).not.toHaveBeenCalled();
+    }
+    const h = officeHandler({ convert: async () => { throw new OfficeConvertError("word-consent"); }, open: async () => true });
+    const { c, notify } = ctx();
+    expect(await h.run(file("note.rtf", "/x/note.rtf"), c)).toBe("failed");
+    expect(notify.mock.calls).toEqual([[convertFailureMessage("note.rtf", "word-consent")]]);
+    expect(convertFailureMessage("note.rtf", "word-consent")).toContain("ROOMBOARD_WORD_RESEAU=1");
   });
 
   it("office : .xlsx sans convertisseur (no-program) → classeur puis l'avis « importé en valeurs… » ; classeur en échec : aucun avis de plus (O4)", async () => {
