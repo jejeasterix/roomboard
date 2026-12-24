@@ -47,6 +47,10 @@ for a in "$@"; do
     *) echo "verifier.sh : option inconnue $a" >&2; exit 2 ;;
   esac
 done
+# T1-5 (OS8) : un nom mal écrit dans ROOMBOARD_E2E_SEULS donnerait un e2e vert qui n'a rien joué ; refusé avant toute étape.
+for n in $([ "$E2E" != 1 ] || echo "${ROOMBOARD_E2E_SEULS:-}"); do
+  grep -qE "^ *essai(_mesure)? scripts/essais/${n//./[.]}( |$)" scripts/verifier.sh || { echo "verifier.sh : essai inconnu dans ROOMBOARD_E2E_SEULS : $n" >&2; exit 2; }
+done
 if [ "$COMPLET" != 1 ]; then
   JOURNAL_COURT=${VERIFIER_JOURNAL:-$(mktemp)}
   unset VERIFIER_JOURNAL # un verifier.sh imbriqué (essai du verrou hérité) ne doit pas vider le journal de celui-ci

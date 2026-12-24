@@ -12,9 +12,11 @@
 //   3. elle est terminée, verte, à sa première tentative (un « Re-run failed jobs » cache le rouge de la tentative d'avant) ;
 //   4. sa tâche `e2e` est verte (sautée ou absente, par exemple dépôt privé : rejeu) ;
 //   5. aucun essai n'a été rejoué par la CI (ROOMBOARD_E2E_REJOUER, « REJOUÉ » dans le journal) : la VM ne rejoue jamais un rouge ;
+//      et ce journal est entier : il finit par « e2e OK » et saute exactement les essais prévus (E2E_SAUTES_PAR_CI de verifier.sh) ;
 //   6. l'arbre n'a aucune modification non validée (avec --tete, ce fait est sans objet).
 // La passe de GitHub saute des essais (ROOMBOARD_SANS_ESSAIS_TEMPS, ROOMBOARD_E2E_SAUTER de ci.yml) : verifier.sh les joue toujours.
 import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 class Refus extends Error {}
@@ -63,6 +65,13 @@ function verifier(teteDemandee) {
   const journal = lire("gh", ["run", "view", String(passe.databaseId), "--log", "--job", String(e2e.databaseId)]);
   const rejoues = journal.match(/REJOUÉ \(ROOMBOARD_E2E_REJOUER=1\) : \S+/g);
   if (rejoues) refus(`la CI a rejoué ${rejoues.length} essai(s) rouge(s) (${[...new Set(rejoues.map((l) => l.split(" : ")[1]))].join(", ")}) : la VM ne rejoue jamais un rouge`);
+  // T1-3 (OS8) : une preuve positive. Un journal vide ou coupé (gh rend 0) ne dit pas « rejoué » non plus.
+  if (!/verifier\.sh : e2e OK$/m.test(journal)) refus(`passe ${passe.databaseId} : journal de la tâche e2e sans « e2e OK » (vide ou coupé)`);
+  const sautes = new Set([...journal.matchAll(/verifier\.sh : SAUTÉ \([^)]*\) : (?:\S*\/)?(\S+)/g)].map((m) => m[1]));
+  const prevus = /^E2E_SAUTES_PAR_CI="(.*)"$/m.exec(readFileSync(new URL("./verifier.sh", import.meta.url), "utf8"))[1].split(" ");
+  const enTrop = [...sautes].filter((n) => !prevus.includes(n));
+  if (enTrop.length > 0) refus(`la CI a sauté ${enTrop.join(", ")}, que verifier.sh ne rejouerait pas ici`);
+  if (sautes.size < prevus.length) refus(`passe ${passe.databaseId} : journal de la tâche e2e incomplet (${sautes.size} essais sautés lus, ${prevus.length} attendus)`);
 
   let numero = "PR ?";
   try {
