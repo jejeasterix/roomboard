@@ -9,6 +9,7 @@ import {
   predictionSource,
   resolvePrediction,
   SETTING_KEYS,
+  TRIAL_KEYS,
   settingLabel,
   settingsSearch,
   type EffectiveEchelons,
@@ -19,7 +20,7 @@ const OFF: EffectiveEchelons = { prediction: false, inkTrail: "off", webgl: "off
 
 describe("réglages du moteur (lot 3b)", () => {
   it("défauts : prédiction auto, traînée et WebGL2 éteints, paume stricte, doigt qui déplace la vue", () => {
-    expect(DEFAULT_SETTINGS).toEqual({ prediction: "auto", inkTrail: "off", webgl: "off", palm: "strict", finger: "pan" });
+    expect(DEFAULT_SETTINGS).toEqual({ prediction: "auto", inkTrail: "off", webgl: "off", palm: "strict", finger: "pan", liveBox: "off", opaqueScene: "off", inkAlpha: "off", boundedSurface: "off", fullscreen: "off", gesturePreview: "off" });
     expect(parseSettings("")).toEqual({ settings: DEFAULT_SETTINGS, errors: [] });
     expect(parseSettings("?banc")).toEqual({ settings: DEFAULT_SETTINGS, errors: [] });
   });
@@ -97,7 +98,7 @@ describe("réglages du moteur (lot 3b)", () => {
         for (const webgl of ["on", "off"] as const)
           for (const palm of ["strict", "lenient"] as const)
             for (const finger of ["pan", "draw"] as const) {
-              const s: EngineSettings = { prediction, inkTrail, webgl, palm, finger };
+              const s: EngineSettings = { ...DEFAULT_SETTINGS, prediction, inkTrail, webgl, palm, finger };
               expect(parseSettings(settingsSearch(s))).toEqual({ settings: s, errors: [] });
             }
   });
@@ -129,7 +130,7 @@ describe("réglages du moteur (lot 3b)", () => {
   });
 
   it("needsReload : seuls les échelons 3 et 4 rechargent la page", () => {
-    expect(SETTING_KEYS).toEqual(["finger", "palm", "prediction", "inkTrail", "webgl"]);
+    expect(SETTING_KEYS).toEqual(["finger", "palm", "prediction", "inkTrail", "webgl", ...TRIAL_KEYS]);
     expect(SETTING_KEYS.filter((k) => needsReload(k))).toEqual(["inkTrail", "webgl"]);
   });
 
@@ -141,10 +142,10 @@ describe("réglages du moteur (lot 3b)", () => {
     expect(settingLabel("prediction", s, { ...OFF, prediction: true })).toBe("É2 prédiction : auto (TS)");
     expect(settingLabel("prediction", { ...s, prediction: "on" }, { ...OFF, prediction: true })).toBe("É2 prédiction : TS");
     expect(settingLabel("prediction", { ...s, prediction: "off" }, OFF)).toBe("É2 prédiction : aucune (native comprise)");
-    expect(settingLabel("inkTrail", s, OFF)).toBe("É3 traînée : éteinte");
-    expect(settingLabel("inkTrail", s, { ...OFF, inkTrail: "absent" })).toBe("É3 traînée : sans effet (navigator.ink absent)");
-    expect(settingLabel("webgl", s, OFF)).toBe("É4 WebGL2 : éteint");
-    expect(settingLabel("webgl", s, { ...OFF, webgl: "repli" })).toBe("É4 WebGL2 : repli Canvas 2D");
+    expect(settingLabel("inkTrail", s, OFF)).toBe("Pointe tracée par Windows : éteinte");
+    expect(settingLabel("inkTrail", s, { ...OFF, inkTrail: "absent" })).toBe("Pointe tracée par Windows : sans effet (navigator.ink absent)");
+    expect(settingLabel("webgl", s, OFF)).toBe("Trait en cours par WebGL2 : éteint");
+    expect(settingLabel("webgl", s, { ...OFF, webgl: "repli" })).toBe("Trait en cours par WebGL2 : repli Canvas 2D");
     expect(settingLabel("palm", s, OFF)).toBe("Paume : stricte");
     expect(settingLabel("palm", { ...s, palm: "lenient" }, OFF)).toBe("Paume : souple");
     expect(settingLabel("finger", s, OFF)).toBe("Doigt : vue");
@@ -164,5 +165,46 @@ describe("réglages du moteur (lot 3b)", () => {
     store.set(DEFAULT_SETTINGS);
     expect(seen).toHaveLength(1);
     expect(store.get()).toEqual(DEFAULT_SETTINGS);
+  });
+});
+
+describe("essais de fluidité (OS17)", () => {
+  const words = ["effacement", "opaque", "surligneur", "reduite", "plein-ecran", "gestes"];
+
+  it("six réglages neufs, tous éteints par défaut, sans rechargement", () => {
+    expect(TRIAL_KEYS).toEqual(["liveBox", "opaqueScene", "inkAlpha", "boundedSurface", "fullscreen", "gesturePreview"]);
+    expect(TRIAL_KEYS.map((k) => DEFAULT_SETTINGS[k])).toEqual(TRIAL_KEYS.map(() => "off"));
+    expect(TRIAL_KEYS.filter((k) => needsReload(k))).toEqual([]);
+    expect(parseSettings("").settings).toEqual(DEFAULT_SETTINGS);
+  });
+
+  it("?essais= allume chacun par son mot, et l'adresse le redonne", () => {
+    TRIAL_KEYS.forEach((key, i) => {
+      const parsed = parseSettings(`?essais=${words[i]}`);
+      expect(parsed.errors).toEqual([]);
+      expect(parsed.settings).toEqual({ ...DEFAULT_SETTINGS, [key]: "on" });
+      expect(settingsSearch(parsed.settings)).toBe(`?essais=${words[i]}`);
+      expect(cycleSetting(DEFAULT_SETTINGS, key)).toEqual(parsed.settings);
+      expect(cycleSetting(parsed.settings, key)).toEqual(DEFAULT_SETTINGS);
+    });
+    expect(settingsSearch(parseSettings(`?essais=${words.join(",")}`).settings)).toBe(`?essais=${words.join(",")}`);
+  });
+
+  it("un mot inconnu est signalé et ne change rien", () => {
+    const parsed = parseSettings("?essais=constructor");
+    expect(parsed.settings).toEqual(DEFAULT_SETTINGS);
+    expect(parsed.errors).toEqual([expect.stringContaining("essai inconnu : constructor")]);
+  });
+
+  it("libellés clairs", () => {
+    expect(TRIAL_KEYS.map((k) => settingLabel(k, DEFAULT_SETTINGS, OFF))).toEqual([
+      "Effacement limité au trait : éteint",
+      "Fond opaque : éteint",
+      "Surligneur peint transparent : éteint",
+      "Image réduite à 1440p : éteinte",
+      "Plein écran : éteint",
+      "Image gardée pendant les gestes : éteinte",
+    ]);
+    expect(settingLabel("fullscreen", { ...DEFAULT_SETTINGS, fullscreen: "on" }, OFF)).toBe("Plein écran : allumé");
   });
 });
