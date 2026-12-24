@@ -27,8 +27,8 @@ export interface ActivityEditorProps {
   /** Bloc que l'aperçu joue pour cette activité (code du type + réglages) ; null : rien à jouer. Branché par T11. */
   blockOf(a: Activity): CodeBlock | null;
   readonly catalog?: Catalog;
-  place(a: Activity): void; // création : « Poser dans la page »
-  save(a: Activity): void; // modification : « Enregistrer »
+  place(a: Activity): void | Promise<boolean>; // création : « Poser dans la page »
+  save(a: Activity): void | Promise<boolean>; // modification : « Enregistrer »
   close(): void; // feuille fermée (Annuler, Échap, croix) ; l'appelant la retire
   copyAsCode?(a: Activity): void; // « Voir et modifier le code » : absent, le bouton n'existe pas
   pickFile?(): Promise<Blob | null>; // choix d'une image ; absent : le sélecteur de fichiers du navigateur
@@ -60,6 +60,14 @@ export function ActivityEditor(props: ActivityEditorProps): JSX.Element {
   const [act, setAct] = createSignal<Activity | null>(start);
   const [confirming, setConfirming] = createSignal(false);
   const [note, setNote] = createSignal<string | null>(null);
+  /** La question prend le focus et le rend au champ quand elle part (sinon il tombe sur la page). */
+  const askFocus = (el: HTMLElement): void => {
+    // `el` n'est pas encore inséré (document du gabarit) : le focus se lit sur la feuille.
+    const from = root?.ownerDocument.activeElement;
+    queueMicrotask(() => el.focus());
+    onCleanup(() => queueMicrotask(() => from instanceof HTMLElement && from.isConnected && from.focus()));
+  };
+  let writing = false;
   const [stopped, setStopped] = createSignal(false);
   const model = createMemo<ActivityModel | null>(() => {
     const a = act();
@@ -165,15 +173,23 @@ export function ActivityEditor(props: ActivityEditorProps): JSX.Element {
   };
   const submit = (): void => {
     const a = act();
-    if (a === null || posted) return;
+    if (a === null || posted || writing) return;
     const b = buildActivity(a, cat);
     if (!b.ok) {
       setNote(b.message);
       return;
     }
     posted = true;
-    if (props.initial === null) props.place(b.activity);
-    else props.save(b.activity);
+    const done = props.initial === null ? props.place(b.activity) : props.save(b.activity);
+    // OS13 (U2-1) : écriture refusée : la feuille reste, avec les lignes tapées.
+    if (done === undefined) return;
+    writing = true;
+    void done.catch(() => false).then((ok) => {
+      writing = false;
+      if (ok) return;
+      posted = false;
+      setNote("L'activité n'a pas été enregistrée. Votre saisie est gardée ici.");
+    });
   };
   const choose = (id: string): void => {
     const cur = act();
@@ -360,7 +376,7 @@ export function ActivityEditor(props: ActivityEditorProps): JSX.Element {
         <Show when={confirming()} fallback={<Show when={note()}>{(n) => <p role="alert">{n()}</p>}</Show>}>
           <div class="rb-activity-confirm" role="alert">
             <span>{MSG_LEAVE}</span>
-            <button type="button" class="rb-activity-button" data-act="keep-editing" onClick={() => setConfirming(false)}>Continuer à modifier</button>
+            <button type="button" class="rb-activity-button" data-act="keep-editing" ref={(el) => askFocus(el)} onClick={() => setConfirming(false)}>Continuer à modifier</button>
             <button type="button" class="rb-activity-button rb-activity-primary" data-act="leave" onClick={leave}>Fermer sans garder</button>
           </div>
         </Show>

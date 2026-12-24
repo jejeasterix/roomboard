@@ -2,6 +2,7 @@
  *  s'aperçoit sans programme tant que l'activation n'a pas été confirmée (mêmes deux temps et mêmes mots que le tableau,
  *  `TRUST_STEPS` de `web-frames.ts`) ; « Enregistrer » ne réécrit la marque que si le bloc était sûr ou activé ici. Un
  *  aperçu qui change de page est arrêté comme sur le tableau (décision 27) : cadre retiré, « Relancer l'aperçu ». */
+import { inertBehind } from "./modal-inert";
 import { Show, createMemo, createSignal, onCleanup, onMount, type JSX } from "solid-js";
 import { TRUST_STEPS } from "../app/web-frames";
 import { createBlocBridge, type BlocBridge } from "../web/bloc-bridge";
@@ -13,8 +14,8 @@ export interface CodeBlockEditorProps {
   readonly initial: CodeBlock | null; // null : nouveau bloc
   readonly trusted: boolean; // marque vérifiée
   readonly blocHostUrl: string;
-  onPlace(b: CodeBlock): void;
-  onSave(b: CodeBlock, trust: "marquer" | "garder"): void;
+  onPlace(b: CodeBlock): void | Promise<boolean>;
+  onSave(b: CodeBlock, trust: "marquer" | "garder"): void | Promise<boolean>;
   onCancel(): void;
 }
 
@@ -88,7 +89,8 @@ export function CodeBlockEditor(props: CodeBlockEditorProps): JSX.Element {
   let bridge: BlocBridge | null = null;
   let frame: HTMLIFrameElement | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
-  let back: HTMLElement | null = null;
+  let root: HTMLDivElement | undefined;
+  let writing = false;
 
   const stopPreview = (): void => {
     bridge?.dispose();
@@ -129,7 +131,8 @@ export function CodeBlockEditor(props: CodeBlockEditorProps): JSX.Element {
     }, CODE_PREVIEW_DELAY_MS);
   };
   onMount(() => {
-    back = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    // OS13 (U2-2) : boîte modale : Tab reste dans la feuille, le tableau caché ne reçoit rien ; le focus revient à l'ouvreur.
+    if (root !== undefined) onCleanup(inertBehind(root));
     area?.focus();
     preview();
   });
@@ -145,7 +148,6 @@ export function CodeBlockEditor(props: CodeBlockEditorProps): JSX.Element {
   };
   const leave = (): void => {
     props.onCancel();
-    back?.focus?.();
   };
   const cancel = (): void => {
     if (changed()) setConfirming(true);
@@ -157,8 +159,15 @@ export function CodeBlockEditor(props: CodeBlockEditorProps): JSX.Element {
       setRefusal(b.message);
       return;
     }
-    if (ini === null) props.onPlace(b.block);
-    else props.onSave(b.block, props.trusted || activated() ? "marquer" : "garder");
+    if (writing) return;
+    const done = ini === null ? props.onPlace(b.block) : props.onSave(b.block, props.trusted || activated() ? "marquer" : "garder");
+    if (done === undefined) return;
+    // OS13 (U2-1) : la feuille n'est fermée qu'après une écriture réussie ; sinon le texte reste là, et c'est dit.
+    writing = true;
+    void done.catch(() => false).then((ok) => {
+      writing = false;
+      if (!ok) setRefusal("Le bloc n'a pas été enregistré. Votre texte est gardé ici : copiez-le avant de fermer.");
+    });
   };
   const activate = (): void => {
     setAsking(false);
@@ -185,7 +194,7 @@ export function CodeBlockEditor(props: CodeBlockEditorProps): JSX.Element {
     </div>
   );
   return (
-    <div class="rb-code-sheet" data-code-sheet role="dialog" aria-label="Bloc de code" onKeyDown={onKey}>
+    <div ref={root} class="rb-code-sheet" data-code-sheet role="dialog" aria-modal="true" aria-label="Bloc de code" onKeyDown={onKey}>
       <header class="rb-code-head">
         <h2 class="rb-code-title"><Icon name="code-xml" />Bloc de code</h2>
         <div class="rb-code-actions">
