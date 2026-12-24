@@ -1904,7 +1904,8 @@ impl Document {
         let index = self
             .page_index(page)
             .ok_or_else(|| CommandError::UnknownPage(page.to_string()))?;
-        if self.page_count() <= 1 {
+        // Pages lisibles seulement : une entrée abîmée de `pages` ne compte pas.
+        if self.page_ids().len() <= 1 {
             return Err(CommandError::LastPage);
         }
         let removed = self.element_ids(page);
@@ -5669,5 +5670,21 @@ pub(crate) mod tests {
             *color = "rgb(1, 2, 3)".into();
         }
         d.apply(edit).expect("texte modifié");
+    }
+
+    /// R1-5 (OR90) : une entrée de `pages` illisible ne permet pas de retirer la dernière page lisible.
+    #[test]
+    fn remove_page_keeps_the_last_readable_page() {
+        let mut d = Document::blank();
+        let p = d.page_ids()[0].clone();
+        {
+            let pages = d.pages_ref().clone();
+            let mut txn = d.transact_local();
+            pages.push_back(&mut txn, "abîmée");
+        }
+        assert_eq!(
+            d.apply(Command::RemovePage { page: p }),
+            Err(CommandError::LastPage)
+        );
     }
 }
