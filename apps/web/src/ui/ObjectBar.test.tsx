@@ -521,8 +521,7 @@ describe("barre d'objet — Symétrique, Cacher (OG73 T15, déménagés de la ra
     expect(btn(t, "mirror")!.getAttribute("aria-pressed")).toBe("true");
   });
   it("OG73 T15 : les deux boutons ont la cible de la barre (36 px, 44 px avec ::before), comme Dupliquer ; pressé : fond violet", () => {
-    // La cible de 48 px (`.rb-bar button.rb-target`) ne vaut que dans la barre d'outils ; dans la barre d'objet, sa cible de
-    // 44 px, la même pour chaque bouton, fait foi (OG41).
+    // Dans la barre d'objet, sa cible de 44 px, la même pour chaque bouton, fait foi (OG41).
     const t = setup({ ...ONE, mirrorable: true, hideable: true });
     const css = readFileSync(join(__dirname, "rb.css"), "utf8");
     expect(/\.rb-object-bar > button\.rb-ib \{[^}]*inline-size:\s*36px;[^}]*block-size:\s*36px/.test(css)).toBe(true);
