@@ -14,7 +14,7 @@ export function LectureTexte(props: { etat: Accessor<EtatLecture>; annuler(): vo
     <Show when={props.etat().enCours}>
       <div class="rb-lecture-texte" role="status">
         <span class="rb-lecture-texte-txt">{LECTURE_EN_COURS}</span>
-        <span class="rb-lecture-texte-pct">{props.etat().pourcent} %</span>
+        <span class="rb-lecture-texte-pct" aria-hidden="true">{props.etat().pourcent} %</span>
         <button type="button" onClick={() => props.annuler()}>{ANNULER}</button>
       </div>
     </Show>

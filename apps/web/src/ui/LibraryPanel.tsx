@@ -306,6 +306,8 @@ export function LibraryPanel(props: LibraryPanelProps): JSX.Element {
                 role="tab"
                 class="rb-library-tab"
                 data-lib-tab={id}
+                id={`rb-lib-tab-${id}`}
+                aria-controls="rb-lib-pane"
                 aria-selected={tab() === id}
                 tabindex={tab() === id ? 0 : -1}
                 onClick={() => chooseTab(id)}
@@ -323,6 +325,7 @@ export function LibraryPanel(props: LibraryPanelProps): JSX.Element {
           </For>
         </div>
       </Show>
+      <div id="rb-lib-pane" role={hasReady() ? "tabpanel" : undefined} aria-labelledby={hasReady() ? `rb-lib-tab-${tab()}` : undefined} style={{ display: "contents" }}>
       <div class="rb-library-search">
         <Icon name="search" />
         <input
@@ -379,6 +382,7 @@ export function LibraryPanel(props: LibraryPanelProps): JSX.Element {
           <For each={results()}>{(e) => <Card entry={e} library={props.library} place={props.place} remove={remove} showFolder readOnly={e.root === "ready"} />}</For>
         </div>
       </Show>
+      </div>
     </div>
   );
 }

@@ -5,7 +5,7 @@
  * Ctrl+Z, Ctrl+Y (I28). Le brouillon des pixels survit aux écritures géométriques (Retourner, Tourner, Valider le
  * rognage), qui n'écrivent que la géométrie avec les pixels du document (I27). C6b (B11) : `restore` écrit `restore: true` (avec un `sourceAsset`, l'asset d'origine revient).
  */
-import type { Bounds, ImageData, ImageElement, ImageParams, Matrix } from "../../core/api";
+import type { Change, Bounds, ImageData, ImageElement, ImageParams, Matrix } from "../../core/api";
 import { cropFromDisplay, screenScale, cropOf, displaySize, displayToSource, frameOf, geometryOf, paramsOf, pixelsOf, placeAfter, sourcePixelAt } from "../../core/image-params";
 import { applyMatrix, invertMatrix } from "../../core/shapes";
 import { screenToWorld } from "../camera";
@@ -44,6 +44,8 @@ export interface ImageEdit {
   brushPress?(): boolean;
   /** Vrai si l'écriture de la version `v` vient d'une retouche géométrique de cette séance (I27, I31). */
   keepsDraft(v: number): boolean;
+  /** OS13 (U2-7) : écriture du détourage sous la séance : les réglages non validés restent. */
+  keep(write: () => Change | null): Change | null;
   close(): void;
 }
 
@@ -419,6 +421,17 @@ export function createImageEdit(deps: ImageEditDeps): ImageEditSession {
       endStroke(false);
     },
     keepsDraft: (v) => writing || own.has(v),
+    keep(write) {
+      writing = true;
+      try {
+        const change = write();
+        if (change !== null) own.add(change.version);
+        return change;
+      } finally {
+        writing = false;
+        if (open) refresh();
+      }
+    },
     changed(v) {
       if (!open || writing || own.has(v)) return;
       pixelDraft = null;

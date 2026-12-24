@@ -18,8 +18,11 @@ export function pinchZoom(z0: LoupeZoom, ratio: number): LoupeZoom {
 export function resizeLoupe(l: Loupe, r: number): Loupe {
   return { ...l, r: Math.min(LOUPE_R.max, Math.max(LOUPE_R.min, r)) };
 }
-export function moveLoupe(l: Loupe, dx: number, dy: number): Loupe {
-  return { ...l, x: l.x + dx, y: l.y + dy };
+/** `view` (OS13, U3-7) : le centre reste dans la vue ; la loupe ne sort jamais de l'écran. */
+export function moveLoupe(l: Loupe, dx: number, dy: number, view?: { readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number }): Loupe {
+  const x = l.x + dx;
+  const y = l.y + dy;
+  return view === undefined ? { ...l, x, y } : { ...l, x: Math.min(view.x1, Math.max(view.x0, x)), y: Math.min(view.y1, Math.max(view.y0, y)) };
 }
 export function loupeHandle(l: Loupe): readonly [number, number] {
   return [l.x + l.r * Math.SQRT1_2, l.y + l.r * Math.SQRT1_2];

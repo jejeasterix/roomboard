@@ -101,6 +101,7 @@ function fakeTab(name: string, over: Partial<Record<string, unknown>> = {}): Fak
     camera: vi.fn(() => ({ zoom: 1, tx: 0, ty: 0 })),
     onCamera: vi.fn(() => () => undefined),
     onRedraw: vi.fn(() => () => undefined),
+    onWrite: vi.fn(() => () => undefined),
     selectionKeepOut: vi.fn(() => []),
     // OH47 : calque des angles (AngleLayer) monté à côté des instruments.
     angleMarks: vi.fn(() => []),
@@ -240,6 +241,8 @@ function fakeTab(name: string, over: Partial<Record<string, unknown>> = {}): Fak
   };
 }
 
+const blockEdit: { ask: ((id: string) => void) | null } = { ask: null };
+
 function fakeWorkspace(first: FakeTab): Workspace {
   const fontsStop = vi.fn();
   let n = 0;
@@ -248,6 +251,10 @@ function fakeWorkspace(first: FakeTab): Workspace {
   return {
     tabs,
     active: () => tabs.active()!.session,
+    onBlockEdit: (cb: (id: string) => void) => {
+      blockEdit.ask = cb;
+      return () => undefined;
+    },
     openDocument: vi.fn(async () => true),
     bindWindows: vi.fn(),
     newBlank: vi.fn(async () => undefined),
@@ -1321,6 +1328,21 @@ describe("App — profils (C1)", () => {
     expect(container.querySelector('[data-toolbar="outils"]')?.getAttribute("data-dock")).toBe("floating");
   });
 
+  it("OS13 (U2-4) : brouillon modifié, « Modifier » un bloc : la même question ; Non : l'éditeur de profils reste", async () => {
+    blockEdit.ask = null;
+    const { container, workspace } = renderApp();
+    (workspace as unknown as Record<string, unknown>)["codeBlockOf"] = () => ({ block: { v: 1, type: "code", html: "", css: "", js: "", settings: [] }, trusted: true });
+    openEditor(container);
+    click(container.querySelector(dockTile("left")));
+    vi.mocked(shell.confirm).mockClear();
+    vi.mocked(shell.confirm).mockResolvedValueOnce(false);
+    blockEdit.ask!("A");
+    expect(shell.confirm).toHaveBeenCalledWith("Abandonner les changements du profil « Par défaut » ?");
+    await new Promise((r) => setTimeout(r, 0));
+    expect(container.querySelector("[data-profile-editor]")).not.toBeNull();
+    expect(container.querySelector("[data-code-sheet]")).toBeNull();
+  });
+
   it("design-l3 L3-32 : brouillon égal, Réglages : aucune question, Réglages ouverts dans le même tour", () => {
     const { container } = renderApp();
     openEditor(container);
@@ -2290,5 +2312,107 @@ describe("OH49 M14 App : la cible du dépliage suit le solide et l'onglet", () =
     await vi.waitFor(() => expect(label(container)).toBe("Déplier"));
     press(container, "d");
     expect(other.solid.animate.mock.calls).toEqual([[1]]);
+  });
+});
+
+describe("OS13 (U1-5) : vignettes des pages écrites", () => {
+  it("les pages d'une écriture sont invalidées, montrées ou non ; annuler refait les pages déjà écrites", async () => {
+    thumbsMade.length = 0;
+    const tab = fakeTab("a.roomboard");
+    let told: ((c: { pages: string[]; full: boolean }) => void) | null = null;
+    (tab.engine as unknown as { onWrite: unknown }).onWrite = (cb: typeof told) => {
+      told = cb;
+      return () => undefined;
+    };
+    const { container } = renderApp({ tab });
+    click(container.querySelector('button[data-item="page-number"]'));
+    await vi.waitFor(() => expect(thumbsMade).toHaveLength(1));
+    told!({ pages: ["p2", "p3"], full: false });
+    told!({ pages: [], full: true });
+    expect(thumbsMade[0]!.invalidate.mock.calls).toEqual([[["p2", "p3"]], [["p2", "p3"]]]);
+  });
+});
+
+describe("OS13 (U1-10) : raccourcis globaux sous une boîte modale", () => {
+  it("« ? » depuis une boîte modale n'ouvre pas l'Aide", () => {
+    const { container, tab } = renderApp();
+    const box = document.createElement("div");
+    box.setAttribute("aria-modal", "true");
+    const card = document.createElement("button");
+    box.append(card);
+    document.body.append(box);
+    card.dispatchEvent(new KeyboardEvent("keydown", { key: "?", bubbles: true, cancelable: true }));
+    expect(container.querySelector(".rb-help-panel")).toBeNull();
+  });
+});
+
+describe("OS13 (U2-1, U2-3) : éditeur de bloc", () => {
+  const bloc = (html: string) => ({ v: 1, type: "code", html, css: "", js: "", settings: [] });
+  const submit = (): void => click(document.querySelector("[data-code-submit]"));
+  const html = (): string => document.querySelector<HTMLTextAreaElement>("#rb-code-html")!.value;
+
+  it("écriture refusée : la feuille reste ; réussie : elle se ferme ; une seconde demande montre le second bloc", async () => {
+    blockEdit.ask = null;
+    const { workspace } = renderApp();
+    const ws = workspace as unknown as Record<string, unknown>;
+    const save = vi.fn(async () => false);
+    ws["saveCodeBlock"] = save;
+    ws["codeBlockOf"] = (id: string) => ({ block: bloc(`<p>${id}</p>`), trusted: true });
+    blockEdit.ask!("A");
+    blockEdit.ask!("B");
+    expect(html()).toBe("<p>B</p>");
+    submit();
+    await vi.waitFor(() => expect(document.querySelector("[data-code-sheet] [role=alert]")).not.toBeNull());
+    save.mockResolvedValue(true);
+    submit();
+    await vi.waitFor(() => expect(document.querySelector("[data-code-sheet]")).toBeNull());
+    expect((save.mock.calls[0] as unknown as [string])[0]).toBe("B");
+  });
+});
+
+describe("OS13 (U2-9) : panneaux au clavier", () => {
+  it("Réglages : focus dans le panneau à l'ouverture ; Échap le ferme et rend le focus au bouton", async () => {
+    const { container } = renderApp();
+    const button = container.querySelector<HTMLButtonElement>('button[data-item="settings"]')!;
+    button.focus();
+    click(button);
+    const box = container.querySelector("#reglages")!.closest<HTMLElement>(".rb-popover")!;
+    await vi.waitFor(() => expect(box.contains(document.activeElement)).toBe(true));
+    document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    expect(container.querySelector("#reglages")).toBeNull();
+    expect(document.activeElement).not.toBe(document.body); // le bouton ouvreur (ou ☰ pour une ligne du menu, T39)
+    expect(document.activeElement?.tagName).toBe("BUTTON");
+  });
+});
+
+describe("OS13 : relecture", () => {
+  const spyWrites = (tab: ReturnType<typeof fakeTab>) => {
+    const heard: ((c: { pages: string[]; full: boolean }) => void)[] = [];
+    (tab.engine as unknown as { onWrite: unknown }).onWrite = (cb: (typeof heard)[number]) => {
+      heard.push(cb);
+      return () => undefined;
+    };
+    return (c: { pages: string[]; full: boolean }) => heard.forEach((cb) => cb(c));
+  };
+  it("M1 : écriture avant l'ouverture de la barre : « Annuler » refait quand même sa vignette", async () => {
+    thumbsMade.length = 0;
+    const tab = fakeTab("a.roomboard");
+    const write = spyWrites(tab);
+    const { container } = renderApp({ tab });
+    write({ pages: ["p2"], full: false });
+    click(container.querySelector('button[data-item="page-number"]'));
+    await vi.waitFor(() => expect(thumbsMade).toHaveLength(1));
+    write({ pages: [], full: true });
+    expect(thumbsMade[0]!.invalidate.mock.calls.at(-1)).toEqual([["p2"]]);
+  });
+  it("M4 : flèches et Entrée sur un panneau ouvert ne vont pas au tableau", async () => {
+    const { container } = renderApp();
+    click(container.querySelector('button[data-item="settings"]'));
+    const box = container.querySelector("#reglages")!.closest<HTMLElement>(".rb-popover")!;
+    const seen = vi.fn();
+    window.addEventListener("keydown", seen);
+    for (const key of ["ArrowDown", "PageDown", "Home", "Enter", "Delete"]) box.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    window.removeEventListener("keydown", seen);
+    expect(seen).not.toHaveBeenCalled();
   });
 });
