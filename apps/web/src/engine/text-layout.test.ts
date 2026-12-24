@@ -367,14 +367,15 @@ describe("OS15 (E1-8) : mot très long sans espace", () => {
         return super.segment(s);
       }
     }
-    Intl.Segmenter = Counting;
+    const intl = Intl as { Segmenter: typeof Intl.Segmenter };
+    intl.Segmenter = Counting;
     try {
       const lines = layoutRich(plainSpans("a".repeat(4000)), { size: 36 }, 200, (t) => t.length * 10);
       expect(lines).toHaveLength(200);
       expect(lines.every((l) => l.segments[0]?.text.length === 20)).toBe(true);
       expect(fed).toBeLessThan(5 * 4000);
     } finally {
-      Intl.Segmenter = Real;
+      intl.Segmenter = Real;
     }
   });
 });

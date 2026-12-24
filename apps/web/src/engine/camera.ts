@@ -83,6 +83,7 @@ export function fitWidth(viewW: number, viewH: number, pageW: number = PAGE_WIDT
 /** Cadre entier visible sous `top` px, centré ; réutilise `fitPage`. Vue vide : identité. */
 export function fitFrame(viewW: number, viewH: number, frame: PageRect, top: number, margin = 0.95): Camera {
   if (!(viewW > 0) || !(viewH - top > 0)) return IDENTITY;
+  if (![frame.x0, frame.y0, frame.x1, frame.y1].every(Number.isFinite)) return IDENTITY; // OS15 (E1-9)
   const w = frame.x1 - frame.x0;
   const h = frame.y1 - frame.y0;
   const c = fitPage(viewW, viewH - top, w, h, margin);
