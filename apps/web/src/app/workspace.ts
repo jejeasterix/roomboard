@@ -43,7 +43,7 @@ import type { CodeBlock } from "../web/web-file";
 import { PASTE_MAX_CHARS, PASTE_TOO_BIG, tableFromHtml, tsvGrid, type TableGrid } from "../platform/html-table";
 import { decodeImage, type ImageDecoder, type ImageTarget } from "../platform/image-import";
 import { createImporter, WEB_MAX_BYTES, type ImportReport } from "../platform/import";
-import { NOT_OFFICE_PAGE_MESSAGE, originalChangedMessage, type OfficeOpenFile, type OriginalChange } from "../platform/office-import";
+import { NOT_OFFICE_PAGE_MESSAGE, originalChangedMessage, wordOpenConsentMessage, type OfficeOpenFile, type OriginalChange } from "../platform/office-import";
 import type { LinkedMedia } from "../platform/media-import";
 import type { Model3dDeps } from "../platform/model3d-handlers";
 import { isAbsoluteLink, linkRoot, pathKey, relativeLink, resolveLink } from "../platform/media-link";
@@ -188,7 +188,7 @@ export interface WorkspaceDeps {
   /** C16 (O24) : la coque a un convertisseur ; faux : « installez… » sans lire le fichier, `.xlsx` en valeurs. Absent : vrai. Transmis à l'importeur. */
   readonly officeConverter?: boolean;
   /** C16 (O20) : envoie l'original à la coque, qui l'ouvre avec l'application du système. */
-  openOriginal?(file: { readonly name: string; readonly blob: Blob }): Promise<void>;
+  openOriginal?(file: { readonly name: string; readonly blob: Blob }, word?: boolean): Promise<void>;
   /** C16 (O22) : la coque accorde sa copie `id` et émet un dépôt ; la page ne nomme jamais un chemin. */
   reimportOriginal?(id: string): Promise<void>;
   /** C16 (O21) : « original modifié » émis par la coque ; rend le désabonnement. */
@@ -1412,7 +1412,14 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
         return false;
       }
       try {
-        await open({ name: info.name, blob });
+        const file = { name: info.name, blob };
+        try {
+          await open(file);
+        } catch (e) {
+          if (e !== "word-consent") throw e;
+          if (!(await ask(wordOpenConsentMessage(info.name)))) return false; // OS14 : refus, rien n'est ouvert
+          await open(file, true);
+        }
         return true;
       } catch (e) {
         await say(openFailedMessage(info.name, e));

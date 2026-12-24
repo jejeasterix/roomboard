@@ -522,7 +522,7 @@ async function start(): Promise<void> {
       : {
           convertOffice: (p: string, word?: boolean) => markConversion(() => convertOffice(ipc, p, word)),
           officeConverter: env.officeConverter,
-          openOriginal: (f: { readonly name: string; readonly blob: Blob }) => openOriginal(ipc, f.name, f.blob),
+          openOriginal: (f: { readonly name: string; readonly blob: Blob }, word?: boolean) => openOriginal(ipc, f.name, f.blob, word),
           reimportOriginal: (id: string) => reimportOriginal(ipc, id),
           onOriginalChanged: (cb: (e: OriginalChange) => void) => onOriginalChanged(ipc, cb),
         }),

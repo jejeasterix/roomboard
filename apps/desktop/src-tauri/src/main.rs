@@ -36,6 +36,8 @@ const ORIGINAL_CHANGED_EVENT: &str = "roomboard://original-changed";
 const NAME_HEADER: &str = "x-roomboard-name";
 /// OS4 (H3) : chemin du document à enregistrer, encodé en pourcentage par la page.
 const PATH_HEADER: &str = "x-roomboard-path";
+/// OS14 : présent quand l'utilisateur accepte d'ouvrir un original que Word lirait sans coupure des liens.
+const WORD_HEADER: &str = "x-roomboard-word";
 /// OS14 : origine de la page, seule admise à lire les octets d'un média (celle que le protocole de Tauri annonçait).
 const APP_ORIGIN: &str = if cfg!(windows) {
     "http://tauri.localhost"
@@ -380,6 +382,8 @@ async fn open_original(
         .and_then(|v| v.to_str().ok())
         .and_then(originals::decode_name)
         .ok_or_else(|| "nom absent".to_string())?;
+    let word_ok = request.headers().contains_key(WORD_HEADER);
+    originals::check_word_consent(&name, bytes, word_ok).map_err(|e| e.code().to_string())?;
     let (id, path) = office
         .originals
         .write(&name, bytes)

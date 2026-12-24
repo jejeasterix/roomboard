@@ -9,8 +9,8 @@ use std::sync::Mutex;
 use std::time::{Duration, SystemTime};
 
 use crate::office::{
-    ensure_private_dir, has_office_magic, io, new_numbered_dir, office_extension, ConvertError,
-    OFFICE_MAX_BYTES,
+    ensure_private_dir, has_office_magic, io, new_numbered_dir, office_extension, word_reads_uncut,
+    ConvertError, OFFICE_MAX_BYTES,
 };
 
 /// Longueur maximale d'un nom de copie, en caractères (O20).
@@ -22,6 +22,18 @@ const RESERVED: &[&str] = &[
     "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
     "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
 ];
+
+/// OS14 : l'application d'origine n'est pas connue d'avance (Word le plus souvent) et reçoit la copie telle quelle.
+pub fn check_word_consent(name: &str, bytes: &[u8], word_ok: bool) -> Result<(), ConvertError> {
+    if word_ok {
+        return Ok(());
+    }
+    let ext = office_extension(Path::new(name)).ok_or(ConvertError::NotOffice)?;
+    if word_reads_uncut(&ext, std::io::Cursor::new(bytes))? {
+        return Err(ConvertError::WordConsent);
+    }
+    Ok(())
+}
 
 /// Nom de copie sûr (O20) ; `None` s'il est vide ou réservé.
 pub fn safe_name(name: &str) -> Option<String> {
@@ -230,6 +242,28 @@ pub fn purge(root: &Path, older_than: Duration) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn original_read_uncut_by_word_needs_consent() {
+        use std::io::Write;
+        let docx = |kind: &str| {
+            let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+            zip.start_file(
+                "word/_rels/document.xml.rels",
+                zip::write::SimpleFileOptions::default(),
+            )
+            .unwrap();
+            write!(zip, "<Relationships><Relationship Id=\"r1\" Type=\"http://x/{kind}\" Target=\"a.rtf\"/></Relationships>").unwrap();
+            zip.finish().unwrap().into_inner()
+        };
+        let ask = |name: &str, bytes: &[u8]| super::check_word_consent(name, bytes, false).err();
+        let consent = Some(super::ConvertError::WordConsent);
+        assert_eq!(ask("a.doc", b"x"), consent);
+        assert_eq!(ask("a.RTF", b"x"), consent);
+        assert_eq!(ask("a.docx", &docx("aFChunk")), consent);
+        assert_eq!(ask("b.docx", &docx("image")), None);
+        assert!(super::check_word_consent("a.doc", b"x", true).is_ok());
+    }
+
     use super::*;
     use std::sync::atomic::Ordering;
 

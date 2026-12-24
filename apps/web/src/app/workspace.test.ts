@@ -17,7 +17,7 @@ import { CodecUnavailableError, type ContainerCodec, type ContainerContents } fr
 import { APP_VERSION, DISCARD_MESSAGE, STILL_WRITING_MESSAGE, UNREAD_ASSETS_MESSAGE } from "../platform/controller";
 import type { DropHandler, DroppedFile, FileHost, HostKind, NoticeKind, OpenedFile, SaveTarget } from "../platform/files";
 import { PASTE_MAX_CHARS, PASTE_TOO_BIG, tsvGrid, type TableGrid } from "../platform/html-table";
-import { NOT_OFFICE_PAGE_MESSAGE, OFFICE_VALUES_MESSAGE, OfficeConvertError, originalChangedMessage } from "../platform/office-import";
+import { NOT_OFFICE_PAGE_MESSAGE, OFFICE_VALUES_MESSAGE, OfficeConvertError, originalChangedMessage, wordOpenConsentMessage } from "../platform/office-import";
 import { createImporter, LATER_FORMAT_MESSAGE } from "../platform/import";
 import type { LinkedMedia } from "../platform/media-import";
 import { cubeGlb } from "../platform/model3d-fixtures";
@@ -2535,6 +2535,23 @@ describe("espace de travail : Office (C16)", () => {
     const arg = openOriginal.mock.calls[0]![0];
     expect(arg.name).toBe("cours.docx");
     expect(Array.from(new Uint8Array(await arg.blob.arrayBuffer()))).toEqual(Array.from(DOCX));
+  });
+
+  it("OS14 : « Modifier dans l'application d'origine » refusé « word-consent » : question ; oui : rouvert avec l'accord ; non : rien, sans avis d'échec", async () => {
+    const openOriginal = vi.fn(async (_f: { readonly name: string; readonly blob: Blob }, word?: boolean) => {
+      if (word !== true) throw "word-consent";
+    });
+    const ws = await setupWorkspace({ kind: "tauri", pdf: engine(), convertOffice: converting(), openOriginal });
+    await ws.importFiles([office("cours.docx")], null);
+    shell.notify.mockClear();
+    answer = false;
+    expect(await ws.editOriginal()).toBe(false);
+    expect(shell.confirm).toHaveBeenCalledWith(wordOpenConsentMessage("cours.docx"));
+    expect(openOriginal).toHaveBeenCalledTimes(1);
+    expect(shell.notify).not.toHaveBeenCalled();
+    answer = true;
+    expect(await ws.editOriginal()).toBe(true);
+    expect(openOriginal.mock.calls.at(-1)![1]).toBe(true);
   });
 
   it("page sans original : avis « cette page n'est pas liée à un fichier Word, Excel ou PowerPoint », rien envoyé (O19, OH69 D10)", async () => {
