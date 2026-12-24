@@ -382,7 +382,7 @@ impl Document {
         // 3. Boîtes d'accroche, puis unités par groupe extérieur (sinon l'id seul), dans l'ordre de première apparition.
         let mut units: Vec<(String, Unit)> = Vec::new();
         // OS14 : une flèche dont les deux cibles sont sélectionnées les suit (5) sans être disposée : son tracé coudé
-        // serait déformé.
+        // serait déformé (une translation commune des cibles, plus bas, ne déforme rien).
         let held = |p: &Picked| {
             p.ends
                 .as_ref()
@@ -413,7 +413,21 @@ impl Document {
         }
         let units: Vec<Unit> = units.into_iter().map(|(_, u)| u).collect();
         // 4. Plan, composées contrôlées avant toute écriture.
-        let (moves, full) = planner(&units);
+        let (mut moves, full) = planner(&units);
+        // Cibles d'une flèche tenue translatées ensemble : elle l'est aussi, points intérieurs compris.
+        if full.is_none() {
+            let of = |id: &String| moves.iter().find(|(i, _)| i == id).map(|(_, m)| *m);
+            let carried: Vec<(String, Transform)> = picked
+                .iter()
+                .filter(|p| held(p) && !lodged.contains(p.id.as_str()))
+                .filter_map(|p| {
+                    let [a, b] = p.ends.as_ref()?;
+                    let m = of(a)?;
+                    (of(b) == Some(m)).then(|| (p.id.clone(), m))
+                })
+                .collect();
+            moves.extend(carried);
+        }
         if moves.is_empty() {
             return Ok(self.unchanged());
         }

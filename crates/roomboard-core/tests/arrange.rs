@@ -937,3 +937,60 @@ fn arrange_does_not_move_an_arrow_between_two_selected_shapes() {
         assert_eq!(run(true), run(false), "{how:?}");
     }
 }
+
+/// OS14 : groupe {A, B, flèche A→B à point intérieur} aligné avec C : A et B reçoivent la même translation, la flèche
+/// entière aussi, point intérieur compris, et reste liée.
+#[test]
+fn align_group_translates_its_held_arrow() {
+    let mut d = blank();
+    let a = add_rect(&mut d, 100.0, 0.0, 150.0, 50.0);
+    let b = add_rect(&mut d, 400.0, 0.0, 450.0, 50.0);
+    let c = add_rect(&mut d, 0.0, 300.0, 50.0, 350.0);
+    let page = first_page(&d);
+    let bind = |id: &str, fx: f64| {
+        Some(BindInput {
+            id: id.into(),
+            fx,
+            fy: 0.5,
+        })
+    };
+    let arrow = d
+        .apply(Command::AddShape {
+            page,
+            shape: ShapeKind::Arrow,
+            x0: 150.0,
+            y0: 25.0,
+            x1: 400.0,
+            y1: 25.0,
+            style: pen(),
+            fill: None,
+            look: Look::default(),
+            line: LineInit {
+                points: vec![275.0, 150.0],
+                start: bind(&a, 1.0),
+                end: bind(&b, 0.0),
+            },
+        })
+        .expect("flèche")
+        .ids[0]
+        .clone();
+    d.apply(Command::Group {
+        ids: vec![a.clone(), b.clone(), arrow.clone()],
+    })
+    .expect("groupe");
+    let before = line_world(&d, &arrow);
+    let a0 = sbox(&d, &a).x0;
+    let change = arrange(&mut d, &[&a, &c], ArrangeHow::AlignLeft).expect("aligner");
+    let dx = sbox(&d, &a).x0 - a0;
+    assert!(dx < -50.0, "le groupe bouge : {dx}");
+    let after = line_world(&d, &arrow);
+    for (p, q) in after.iter().zip(&before) {
+        assert!(near(*p, (q.0 + dx, q.1)), "{after:?} contre {before:?}");
+    }
+    assert!(change.ids.contains(&arrow));
+    let s = &json(&d, &arrow)["shape"];
+    assert_eq!(
+        (s["start"]["id"].as_str(), s["end"]["id"].as_str()),
+        (Some(a.as_str()), Some(b.as_str()))
+    );
+}
