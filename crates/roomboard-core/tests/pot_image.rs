@@ -273,10 +273,10 @@ fn same_asset_is_no_step_and_refusals_keep_core_order() {
     assert_eq!(d.version(), v, "aucun refus n'écrit");
 }
 
-/// S2 : le fichier cite l'original et la version courante seulement ; la métadonnée de la version intermédiaire reste
-/// dans `assets` (C2 K3, aucun ménage implicite).
+/// S2 : le fichier cite l'original et la version courante seulement ; la métadonnée de la version intermédiaire n'y est plus
+/// (OS10, remplace C2 K3 : rien de supprimé ne reste dans le fichier), la séance la garde pour l'annulation.
 #[test]
-fn saved_file_cites_original_and_current_and_keeps_intermediate_meta() {
+fn saved_file_cites_original_and_current_and_drops_intermediate_meta() {
     let (mut d, p, id) = retouched();
     d.apply(fill(&p, &id, png(&hash('1')), Some(YELLOW)))
         .expect("premier");
@@ -286,11 +286,9 @@ fn saved_file_cites_original_and_current_and_keeps_intermediate_meta() {
     assert_eq!(cited(&d), want);
     let r = load(&save(&d, &meta()).expect("save")).expect("load");
     assert_eq!(cited(&r), want);
-    assert_eq!(
-        r.asset(&hash('1')).map(|a| a.mime),
-        Some("image/png".to_string()),
-        "métadonnée intermédiaire gardée (K3)"
-    );
+    let unknown = Document::blank().asset(&hash('1'));
+    assert_eq!(r.asset(&hash('1')), unknown, "partie du fichier");
+    assert_ne!(d.asset(&hash('1')), unknown, "gardée dans la séance");
     assert_eq!(image(&r, &id).source_asset.as_deref(), Some(ORIG));
 }
 

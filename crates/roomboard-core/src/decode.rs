@@ -41,8 +41,8 @@ pub(crate) fn encode_v1<T: ReadTxn>(txn: &T) -> Vec<u8> {
     encoder.to_vec()
 }
 
-/// Applique à `doc` un état v1 reçu. Refus : état illisible, incomplet (un morceau manque : le document s'ouvrirait amputé
-/// sans le dire) ou types que le cœur ne sait pas parcourir (`check_types`).
+/// Applique à `doc` un état v1 reçu. Refus : état illisible, incomplet (un morceau dont un autre dépend manque : le
+/// document s'ouvrirait amputé sans le dire) ou types que le cœur ne sait pas parcourir (`check_types`).
 pub(crate) fn apply(doc: &Doc, bytes: &[u8]) -> Result<(), String> {
     let update = update_v1(bytes).map_err(|e| format!("{e:?}"))?;
     let mut txn = doc.transact_mut();
