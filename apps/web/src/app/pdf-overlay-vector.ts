@@ -161,7 +161,11 @@ export function fallbackOverlay(primary: OverlayProducer, secondary: OverlayProd
         const done = await primary.pages(requests);
         const at = done.flatMap((o, k) => (o?.kind === "pdf" && o.missing ? [k] : []));
         if (at.length === 0) return done;
-        const images = await secondary.pages(at.map((k) => requests[k]!)).catch(() => null);
+        const images = await secondary.pages(at.map((k) => requests[k]!)).catch((e: unknown) => {
+          // vocabulaire : journal de la console, jamais montré à l'utilisateur
+          console.warn(`RoomBoard : image de repli impossible, superposition vectorielle gardée (${e instanceof Error ? e.message : String(e)})`);
+          return null;
+        });
         if (images === null) return done; // image impossible : le PDF garde ses carrés vides, et l'avis le dit
         return done.map((o, k) => (at.includes(k) ? (images[at.indexOf(k)] ?? null) : o));
       } catch (e) {
