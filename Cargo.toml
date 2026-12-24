@@ -9,12 +9,6 @@ version = "0.1.0"
 edition = "2021"
 license = "LicenseRef-PolyForm-Shield-1.0.0"
 
-# OS10 : yrs testé tel qu'il est livré. Ses contrôles de développement (débordement d'horloge d'un état abîmé) n'existent
-# pas dans le module Wasm ; ils faisaient échouer les tests par mutation sur un cas sans effet en production.
-[profile.dev.package.yrs]
-debug-assertions = false
-overflow-checks = false
-
 [profile.release]
 opt-level = "s"
 lto = true

@@ -5,12 +5,13 @@ use std::time::Instant;
 use roomboard_core::commands::{Command, EraseMode};
 use roomboard_core::document::Document;
 use roomboard_core::element::{Look, StrokeStyle};
-use roomboard_core::format::{self, zip::ZipWriter, FormatError, DOCUMENT, MANIFEST};
-use roomboard_core::linear::{elbow_route, ElbowEnd, LineInit};
+use roomboard_core::format::{self, zip::ZipWriter, FormatError, SaveMeta, DOCUMENT, MANIFEST};
+use roomboard_core::linear::{elbow_route, BindInput, ElbowEnd, LineInit};
 use roomboard_core::shape::ShapeKind;
+use yrs::updates::decoder::Decode;
 use yrs::{
     Any, Array, ArrayPrelim, Doc, In, Map, MapPrelim, MapRef, ReadTxn, StateVector, Text,
-    TextPrelim, Transact,
+    TextPrelim, Transact, Update,
 };
 
 fn encode(doc: &Doc) -> Vec<u8> {
@@ -51,6 +52,14 @@ fn state_of(elements: Vec<MapPrelim>) -> Vec<u8> {
         );
     }
     encode(&doc)
+}
+
+fn meta() -> SaveMeta {
+    SaveMeta {
+        app_version: "0.1.3".into(),
+        now: "n".into(),
+        created: None,
+    }
 }
 
 fn identity() -> In {
@@ -321,4 +330,140 @@ fn oversized_table_reads_as_unknown() {
     let e = d.element("t1").expect("l'élément reste là");
     assert!(e.table.is_none(), "lu comme un élément inconnu");
     assert!(t.elapsed().as_secs() < 1, "{:?}", t.elapsed());
+}
+
+/// Un état auquel il manque un morceau (l'élément cite un client absent) s'ouvrait amputé, sans un mot ; le réenregistrer
+/// aurait remplacé le fichier d'origine.
+#[test]
+fn incomplete_state_is_refused() {
+    let doc = Doc::with_client_id(1);
+    let meta = doc.get_or_insert_map("meta");
+    meta.insert(&mut doc.transact_mut(), "schema", 1.0);
+    meta.insert(&mut doc.transact_mut(), "x", 1.0);
+    let seen = doc.transact().state_vector();
+    meta.insert(&mut doc.transact_mut(), "x", 2.0);
+    let all = encode(&doc);
+    assert!(format::load(&file_of(&all)).is_ok());
+    // Seule la dernière écriture, sans celles dont elle dépend.
+    let last = doc.transact().encode_state_as_update_v1(&seen);
+    let other = Doc::with_client_id(2);
+    other
+        .get_or_insert_map("meta")
+        .insert(&mut other.transact_mut(), "schema", 1.0);
+    other
+        .transact_mut()
+        .apply_update(Update::decode_v1(&last).expect("état"))
+        .expect("en attente");
+    assert!(other.transact().store().pending_update().is_some());
+    assert_corrupt(&file_of(&encode(&other)));
+}
+
+/// Une liste qui porte du texte accentué : yrs la parcourt sans fin (il compte ses octets, puis ses caractères).
+#[test]
+fn accented_text_inside_a_list_is_refused() {
+    let mut ybin = state_of(vec![MapPrelim::from([
+        ("id", In::from("e1")),
+        ("content", In::from(TextPrelim::new("été à Noël"))),
+    ])]);
+    let key = b"\x07content\x02";
+    let at = ybin
+        .windows(key.len())
+        .position(|w| w == key)
+        .expect("clé content");
+    ybin[at + key.len() - 1] = 0;
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || tx.send(format::load(&file_of(&ybin)).err().map(|e| e.to_string())));
+    let e = rx
+        .recv_timeout(std::time::Duration::from_secs(5))
+        .expect("lecture sans fin");
+    assert!(e.is_some_and(|e| e.contains("endommagé")), "refusé");
+}
+
+/// H12 sans fichier fabriqué (OS8) : deux formes reliées par une flèche coudée, l'une déplacée jusqu'à ce que les bouts se
+/// confondent. Le document reste modifiable et enregistrable.
+#[test]
+fn moving_bound_shapes_until_the_ends_meet_does_not_panic() {
+    for (start, end) in [
+        ((1.0, 0.5), (0.0, 0.5)),
+        ((0.5, 1.0), (0.5, 0.0)),
+        ((1.0, 0.5), (0.5, 0.0)),
+    ] {
+        for gap in [0.0, 1e-13, 1e-10, 1e-6] {
+            let mut d = Document::blank();
+            let page = d.page_ids()[0].clone();
+            let rect = |d: &mut Document, x: f64| {
+                let c = Command::AddShape {
+                    page: page.clone(),
+                    shape: ShapeKind::Rect,
+                    x0: x,
+                    y0: 100.0,
+                    x1: x + 100.0,
+                    y1: 200.0,
+                    style: style(),
+                    fill: None,
+                    look: Look::default(),
+                    line: LineInit::default(),
+                };
+                d.apply(c).expect("forme").ids[0].clone()
+            };
+            let (a, b) = (rect(&mut d, 100.0), rect(&mut d, 500.0));
+            let bind = |id: &str, (fx, fy)| {
+                Some(BindInput {
+                    id: id.into(),
+                    fx,
+                    fy,
+                })
+            };
+            let arrow = d
+                .apply(Command::AddShape {
+                    page: page.clone(),
+                    shape: ShapeKind::Arrow,
+                    x0: 200.0,
+                    y0: 150.0,
+                    x1: 500.0,
+                    y1: 150.0,
+                    style: style(),
+                    fill: None,
+                    look: Look {
+                        elbowed: Some(true),
+                        ..Look::default()
+                    },
+                    line: LineInit {
+                        points: vec![],
+                        start: bind(&a, start),
+                        end: bind(&b, end),
+                    },
+                })
+                .expect("flèche")
+                .ids[0]
+                .clone();
+            let ends = |d: &Document| {
+                let e = d.element(&arrow).expect("flèche");
+                let s = e.shape.expect("forme");
+                (e.transform[4], e.transform[5], s.w, s.h)
+            };
+            // Deux pas : l'écart entre les bouts, marge des liaisons comprise, se lit après le premier.
+            for step in 0..3 {
+                let (_, _, w, h) = ends(&d);
+                let (dx, dy) = if step == 0 {
+                    (-300.0, 0.0)
+                } else {
+                    (gap - w, gap - h)
+                };
+                d.apply(Command::Transform {
+                    ids: vec![b.clone()],
+                    matrix: [1.0, 0.0, 0.0, 1.0, dx, dy],
+                })
+                .expect("déplacement");
+            }
+            let (_, _, w, h) = ends(&d);
+            assert!(w.abs() < 1e-3 && h.abs() < 1e-3, "bouts réunis : {w} {h}");
+            let file = format::save(&d, &meta()).expect("enregistrement");
+            assert_eq!(
+                format::load(&file).expect("relu").element_ids(&page).len(),
+                3
+            );
+            assert!(d.undo());
+        }
+    }
 }
