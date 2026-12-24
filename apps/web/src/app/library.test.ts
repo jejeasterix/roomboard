@@ -420,3 +420,17 @@ describe("OI82 : racine « Activités prêtes » dans l'index", () => {
     expect("model" in lib.folder("mine", "").items[0]!).toBe(false);
   });
 });
+
+it("OS13 (U2-6) : une relecture garde l'objet d'une ressource inchangée (les cartes ne sont pas remontées)", async () => {
+  const { lib, mine } = libOf();
+  await mine.write("a.rbitem", new Blob(["x"]));
+  await mine.write("b.rbitem", new Blob(["y"]));
+  await lib.refresh();
+  const before = lib.folder("mine", "").items;
+  await mine.write("b.rbitem.json", new Blob([JSON.stringify({ name: "Neuf" })]));
+  await lib.refresh();
+  const after = lib.folder("mine", "").items;
+  expect(after[0]).toBe(before[0]);
+  expect(after[1]).not.toBe(before[1]);
+  expect(after[1]!.name).toBe("Neuf");
+});

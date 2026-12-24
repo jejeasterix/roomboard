@@ -1,4 +1,4 @@
-import { For, Show, type Accessor, type JSX } from "solid-js";
+import { For, onMount, Show, type Accessor, type JSX } from "solid-js";
 import type { Profile } from "../toolbar";
 import { Icon } from "./IconButton";
 
@@ -17,6 +17,7 @@ export interface ProfileMenuProps {
   resetCurrent(): void;
   remove(): void;
   resetAll(): void;
+  close?(): void;
 }
 
 /** design-l3 (L3-22) : icône de chaque commande (table, jamais un branchement sur le nom). */
@@ -39,8 +40,29 @@ function Command(props: { name: keyof typeof COMMAND_ICONS; label: string; run: 
 }
 
 export function ProfileMenu(props: ProfileMenuProps): JSX.Element {
+  let root: HTMLDivElement | undefined;
+  // OS13 (U1-9) : patron des menus : focus à l'ouverture, ↑ ↓ entre les lignes actives, Échap ferme.
+  const rows = (): HTMLButtonElement[] => [...(root?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? [])];
+  onMount(() => (rows().find((b) => b.getAttribute("aria-checked") === "true") ?? rows()[0])?.focus());
+  const onKey = (e: KeyboardEvent): void => {
+    const step = e.key === "ArrowUp" ? -1 : e.key === "ArrowDown" ? 1 : 0;
+    if (step === 0 && e.key !== "Escape") return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (step === 0) return props.close?.();
+    const all = rows();
+    all[(all.indexOf(e.target as HTMLButtonElement) + step + all.length) % all.length]?.focus();
+  };
   return (
-    <div role="menu" data-profiles>
+    <div
+      role="menu"
+      data-profiles
+      ref={(el) => {
+        root = el;
+        // Écouteur natif : la touche s'arrête ici, avant la délégation de Solid et le moteur.
+        el.addEventListener("keydown", onKey);
+      }}
+    >
       <For each={props.profiles()}>
         {(p) => (
           <button

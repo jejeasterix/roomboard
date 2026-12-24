@@ -28,6 +28,14 @@ const EDITABLE = new Set(["INPUT", "TEXTAREA", "SELECT"]);
 
 /** Cible d'édition (champ, zone éditable) : ses touches lui appartiennent. Un bouton n'en est pas une. */
 const NON_TEXT_INPUTS = new Set(["range", "checkbox", "radio", "button", "submit", "reset", "color", "file", "image"]);
+/** OS13 (U1-10) : la touche vient d'une boîte modale : le tableau caché ne doit rien en faire. */
+export function inModal(target: unknown): boolean {
+  const at = target as { closest?: (s: string) => unknown; matches?: (s: string) => boolean; ownerDocument?: { querySelector(s: string): unknown } } | null;
+  if (at?.closest?.('[aria-modal="true"]') != null) return true;
+  // Focus tombé sur la page (un bouton de la boîte vient de disparaître) : la boîte ouverte garde la touche.
+  return at?.matches?.("body") === true && at.ownerDocument?.querySelector('[aria-modal="true"]') != null;
+}
+
 export const inEditable = (t: KeyLike["target"]): boolean => {
   if (t === null) return false;
   if (t.isContentEditable === true) return true;
@@ -174,7 +182,7 @@ export function enterAction(e: KeyLike): boolean {
   // OG90 : ni une Entrée déjà prise par un contrôle (`defaultPrevented`, carte de la bibliothèque).
   // OI82 : ni sur un `summary` (« Plus de réglages » s'ouvre à Entrée), ni dans une boîte modale (éditeur d'activité ouvert).
   if (e.target?.tagName?.toUpperCase() === "SUMMARY") return false;
-  if (e.target?.closest?.('[aria-modal="true"]') != null) return false;
+  if (inModal(e.target)) return false;
   return !inControl(e.target);
 }
 
