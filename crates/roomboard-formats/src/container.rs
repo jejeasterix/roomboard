@@ -121,7 +121,8 @@ pub fn read(file: &[u8]) -> Result<Unpacked, FormatError> {
 }
 
 /// `read` avec une limite par entrée (`max`) et une limite pour toutes (`total`) paramétrables (tests). `total` compte
-/// chaque octet décompressé, entrées rejetées ensuite comprises ; au premier dépassement, le reste est ignoré d'un bloc.
+/// chaque octet rendu par la décompression, entrées rejetées ensuite comprises (une entrée illisible ne garde rien et
+/// ne compte pas : des images abîmées n'écartent pas les bonnes) ; au premier dépassement, le reste est ignoré d'un bloc.
 #[doc(hidden)]
 pub fn read_limited(file: &[u8], max: u64, total: u64) -> Result<Unpacked, FormatError> {
     let format::Opened {

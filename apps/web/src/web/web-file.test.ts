@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { encodePng } from "../platform/png-encode";
+import { chronometrer, DELAI_TEST_MS, dureeSousLimite } from "../test-support/duree-sous-charge";
 import { withPngText } from "../platform/png-text";
 import { blockTitle, CODE_ASSET_NAME, decodeWeb, encodeWeb, isWebAssetName, PAGE_ASSET_NAME, readWebAsset, settingValues, WEB_KEY, type CodeBlock, type WebPage } from "./web-file";
 
@@ -91,12 +92,11 @@ describe("web-file", () => {
     expect(blockTitle(code({ html: "<p>rien</p>" }))).toBe("Bloc de code");
     expect(blockTitle(code({ html: "<title>" + "z".repeat(300) + "</title>" }))).toHaveLength(200);
   });
-  it("blockTitle : un HTML hostile de 262 144 caractères ne fige pas la page (OS10, H18)", () => {
+  it("blockTitle : un HTML hostile de 262 144 caractères ne fige pas la page (OS10, H18)", async () => {
     const hostile = ["<title>".repeat(37_000), "<title".repeat(43_000), `<title>${"<".repeat(262_000)}</title>`, `<h1>${"<".repeat(262_000)}</h1>`];
     for (const html of hostile) {
-      const t0 = performance.now();
-      blockTitle(code({ html }));
-      expect(performance.now() - t0).toBeLessThan(500);
+      await dureeSousLimite(500, () => chronometrer(() => void blockTitle(code({ html }))));
     }
-  });
+    expect(blockTitle(code({ html: `<h1><img src="data:${"A".repeat(200_000)}"> Titre</h1>` }))).toBe("Titre");
+  }, DELAI_TEST_MS);
 });

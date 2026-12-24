@@ -3,73 +3,60 @@
 //! kilo-octets débordait la pile, donc arrêtait le module Wasm et tous ses onglets.
 //!
 //! Limite connue : des types partagés emboîtés sur des milliers de niveaux et marqués supprimés débordent dans yrs même
-//! (`TransactionMut::delete`), pendant l'application, avant `too_deep`. Aucun document de RoomBoard n'en porte.
+//! (`TransactionMut::delete`), pendant l'application, avant `check_types`. Aucun document de RoomBoard n'en porte.
 use std::collections::HashMap;
 use std::sync::Arc;
 
 use yrs::encoding::read::{Cursor, Error, Read};
+use yrs::types::text::YChange;
 use yrs::updates::decoder::{Decode, Decoder};
-use yrs::{Any, Array, ClientID, Map, Out, ReadTxn, Update, ID};
+use yrs::{Any, Array, ClientID, Map, Out, ReadTxn, Text, Update, ID};
 
 /// Niveaux acceptés, pour les valeurs d'un champ comme pour les types partagés. Un document de RoomBoard en compte moins
 /// de dix ; la marge vaut pour les types d'une version plus récente.
 const MAX_DEPTH: u32 = 64;
 
+/// Valeurs acceptées dans un document (champs, et contenu des listes et des tables) : 16 octets de mémoire chacune, pour un
+/// seul octet de fichier. Au-delà, la mémoire du module Wasm déborderait. Un tableau très chargé en compte un million.
+const MAX_VALUES: usize = 1 << 24;
+
 /// État v1, lu par `Bounded`.
 pub(crate) fn update_v1(bytes: &[u8]) -> Result<Update, Error> {
-    Update::decode(&mut Bounded(Cursor::new(bytes)))
+    Update::decode(&mut Bounded {
+        cursor: Cursor::new(bytes),
+        values: MAX_VALUES,
+    })
 }
 
-/// Un type partagé est-il emboîté au-delà de `MAX_DEPTH` ? Pile explicite : la profondeur du fichier n'est pas celle de
-/// l'appel. Les textes ne sont pas ouverts : ils ne portent que des embeds, relus un par un.
-pub(crate) fn too_deep<T: ReadTxn>(txn: &T) -> bool {
+/// Types partagés que le cœur peut parcourir sans risque : ni emboîtés au-delà de `MAX_DEPTH`, ni XML (RoomBoard n'en
+/// écrit pas, et leurs parcours dans yrs sont récursifs). Pile explicite : la profondeur du fichier n'est pas celle de
+/// l'appel.
+pub(crate) fn check_types<T: ReadTxn>(txn: &T) -> Result<(), &'static str> {
     let mut todo: Vec<(Out, u32)> = txn.root_refs().map(|(_, o)| (o, 1)).collect();
     while let Some((o, depth)) = todo.pop() {
         if depth > MAX_DEPTH {
-            return true;
+            return Err("valeurs trop emboîtées");
         }
-        let shared = |o: &Out| matches!(o, Out::YMap(_) | Out::YArray(_));
+        let mut open = |o: Out| {
+            if !matches!(o, Out::Any(_)) {
+                todo.push((o, depth + 1));
+            }
+        };
         match o {
-            Out::YMap(m) => todo.extend(
-                m.values(txn)
-                    .flatten()
-                    .filter(shared)
-                    .map(|v| (v, depth + 1)),
-            ),
-            Out::YArray(a) => todo.extend(a.iter(txn).filter(shared).map(|v| (v, depth + 1))),
+            Out::YMap(m) => m.values(txn).flatten().for_each(open),
+            Out::YArray(a) => a.iter(txn).for_each(open),
+            Out::YText(t) => {
+                for d in t.diff(txn, YChange::identity) {
+                    open(d.insert);
+                }
+            }
+            Out::YXmlElement(_) | Out::YXmlFragment(_) | Out::YXmlText(_) => {
+                return Err("type XML inattendu");
+            }
             _ => {}
         }
     }
-    false
-}
-
-/// `Any::decode` de yrs (mêmes codes), avec un compteur de profondeur. Aucune place réservée d'après la longueur annoncée :
-/// la mémoire suit les octets vraiment lus.
-fn any<R: Read>(r: &mut R, depth: u32) -> Result<Any, Error> {
-    let tag = r.read_u8()?;
-    if depth >= MAX_DEPTH && matches!(tag, 117 | 118) {
-        return Err(Error::Custom("valeurs trop emboîtées".into()));
-    }
-    match tag {
-        118 => {
-            let len: usize = r.read_var()?;
-            let mut map = HashMap::new();
-            for _ in 0..len {
-                let key = r.read_string()?.to_owned();
-                map.insert(key, any(r, depth + 1)?);
-            }
-            Ok(Any::Map(Arc::new(map)))
-        }
-        117 => {
-            let len: usize = r.read_var()?;
-            let mut items = Vec::new();
-            for _ in 0..len {
-                items.push(any(r, depth + 1)?);
-            }
-            Ok(Any::Array(items.into()))
-        }
-        _ => Any::decode(&mut Tagged(Some(tag), r)),
-    }
+    Ok(())
 }
 
 /// Rend un octet déjà lu (le code d'une valeur simple), puis la suite de `R`.
@@ -88,12 +75,59 @@ impl<R: Read> Read for Tagged<'_, R> {
     }
 }
 
-/// `DecoderV1` de yrs (format v1, inchangé), avec trois contrôles de plus : la profondeur des valeurs, une longueur annoncée
+/// `DecoderV1` de yrs (format v1, inchangé), avec des contrôles de plus : la profondeur et le nombre des valeurs, une longueur annoncée
 /// au-delà des octets restants (le curseur de yrs l'additionne à sa position : sur 32 bits, en Wasm, la somme déborde et la
 /// lecture arrête le module), et les numéros de client, sur 53 bits (yrs ne le contrôle qu'en version de développement).
-struct Bounded<'a>(Cursor<'a>);
+struct Bounded<'a> {
+    cursor: Cursor<'a>,
+    /// Valeurs encore acceptées (`MAX_VALUES`).
+    values: usize,
+}
 
 impl Bounded<'_> {
+    /// `Any::decode` de yrs (mêmes codes), avec un compteur de profondeur et un compteur de valeurs.
+    fn any(&mut self, depth: u32) -> Result<Any, Error> {
+        self.values = self
+            .values
+            .checked_sub(1)
+            .ok_or_else(|| Error::Custom("trop de valeurs".into()))?;
+        let tag = self.read_u8()?;
+        if depth >= MAX_DEPTH && matches!(tag, 117 | 118) {
+            return Err(Error::Custom("valeurs trop emboîtées".into()));
+        }
+        match tag {
+            118 => {
+                let len = self.count()?;
+                let mut map = HashMap::new();
+                map.try_reserve(len)?;
+                for _ in 0..len {
+                    let key = self.read_string()?.to_owned();
+                    map.insert(key, self.any(depth + 1)?);
+                }
+                Ok(Any::Map(Arc::new(map)))
+            }
+            117 => {
+                let len = self.count()?;
+                let mut items = Vec::new();
+                items.try_reserve(len)?;
+                for _ in 0..len {
+                    items.push(self.any(depth + 1)?);
+                }
+                Ok(Any::Array(items.into()))
+            }
+            _ => Any::decode(&mut Tagged(Some(tag), self)),
+        }
+    }
+
+    /// Longueur annoncée d'une liste ou d'une table : jamais plus que les valeurs encore acceptées.
+    fn count(&mut self) -> Result<usize, Error> {
+        let len: usize = self.read_var()?;
+        if len > self.values {
+            return Err(Error::Custom("trop de valeurs".into()));
+        }
+        Ok(len)
+    }
+
     fn id(&mut self) -> Result<ID, Error> {
         let client = self.read_client()?;
         Ok(ID::new(client, self.read_var()?))
@@ -102,16 +136,16 @@ impl Bounded<'_> {
 
 impl Read for Bounded<'_> {
     fn read_exact(&mut self, len: usize) -> Result<&[u8], Error> {
-        if len > self.0.buf.len() - self.0.next {
+        if len > self.cursor.buf.len() - self.cursor.next {
             return Err(Error::EndOfBuffer(len));
         }
-        self.0.read_exact(len)
+        self.cursor.read_exact(len)
     }
 }
 
 impl Decoder for Bounded<'_> {
     fn read_any(&mut self) -> Result<Any, Error> {
-        any(self, 0)
+        self.any(0)
     }
 
     fn read_client(&mut self) -> Result<ClientID, Error> {
@@ -165,7 +199,7 @@ impl Decoder for Bounded<'_> {
     }
 
     fn read_to_end(&mut self) -> Result<&[u8], Error> {
-        let rest = self.0.buf.len() - self.0.next;
+        let rest = self.cursor.buf.len() - self.cursor.next;
         self.read_exact(rest)
     }
 }

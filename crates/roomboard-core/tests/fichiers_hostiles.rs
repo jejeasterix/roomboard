@@ -9,7 +9,8 @@ use roomboard_core::format::{self, zip::ZipWriter, FormatError, DOCUMENT, MANIFE
 use roomboard_core::linear::{elbow_route, ElbowEnd, LineInit};
 use roomboard_core::shape::ShapeKind;
 use yrs::{
-    Any, Array, ArrayPrelim, Doc, In, Map, MapPrelim, MapRef, ReadTxn, StateVector, Transact,
+    Any, Array, ArrayPrelim, Doc, In, Map, MapPrelim, MapRef, ReadTxn, StateVector, Text,
+    TextPrelim, Transact,
 };
 
 fn encode(doc: &Doc) -> Vec<u8> {
@@ -117,6 +118,56 @@ fn nested_shared_types_are_refused() {
     let file = file_of(&encode(&doc));
     std::mem::forget(doc);
     assert_corrupt(&file);
+}
+
+/// H14, même voie par les textes : un `Y.Text` porte aussi des types partagés, que `Text::diff` rend et que le cœur ouvre.
+#[test]
+fn shared_types_nested_through_texts_are_refused() {
+    let doc = Doc::with_client_id(1);
+    let meta = doc.get_or_insert_map("meta");
+    let pages = doc.get_or_insert_array("pages");
+    {
+        let mut t = doc.transact_mut();
+        meta.insert(&mut t, "schema", 1.0);
+        let mut m: MapRef = pages.push_back(&mut t, MapPrelim::default());
+        for _ in 0..100_000 {
+            let text = m.insert(&mut t, "content", TextPrelim::new(""));
+            m = text.insert_embed(&mut t, 0, MapPrelim::default());
+        }
+    }
+    let file = file_of(&encode(&doc));
+    std::mem::forget(doc);
+    assert_corrupt(&file);
+}
+
+/// Un document ne porte jamais de type XML : ses parcours récursifs dans yrs ne sont pas bornés.
+#[test]
+fn xml_types_are_refused() {
+    let mut ybin = state_of(vec![MapPrelim::from([(
+        "content",
+        In::Map(MapPrelim::default()),
+    )])]);
+    // Le type partagé suit sa clé : 1 = table, 4 = fragment XML.
+    let key = b"\x07content\x01";
+    let at = ybin
+        .windows(key.len())
+        .position(|w| w == key)
+        .expect("clé content");
+    ybin[at + key.len() - 1] = 4;
+    assert_corrupt(&file_of(&ybin));
+}
+
+/// 17 millions de valeurs nulles : 17 Ko compressés, 16 octets de mémoire chacune.
+#[test]
+fn too_many_values_are_refused() {
+    let doc = Doc::with_client_id(1);
+    let m = doc.get_or_insert_map("meta");
+    {
+        let mut t = doc.transact_mut();
+        m.insert(&mut t, "schema", 1.0);
+        m.insert(&mut t, "x", Any::Array(vec![Any::Null; 17_000_000].into()));
+    }
+    assert_corrupt(&file_of(&encode(&doc)));
 }
 
 /// H15 : un `Y.Text` qui porte une valeur, comptée par `len` mais que yrs ne sait pas retirer.

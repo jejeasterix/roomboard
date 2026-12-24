@@ -16,7 +16,7 @@ use roomboard_core::style::StylePatch;
 use roomboard_core::table::TableAxis;
 use yrs::updates::decoder::Decode;
 use yrs::{
-    Any, Array, ArrayPrelim, Doc, In, Map, MapPrelim, Number, Out, ReadTxn, StateVector,
+    Any, Array, ArrayPrelim, Doc, In, Map, MapPrelim, Number, Out, ReadTxn, StateVector, Text,
     TextPrelim, Transact, Update,
 };
 
@@ -345,7 +345,7 @@ fn hostile_scalar(r: &mut Rng) -> Any {
 /// Une valeur hostile pour un champ : simple, liste de nombres, octets, ou type partagé d'un autre genre.
 fn hostile(r: &mut Rng, seen: &[Any]) -> In {
     let scalar = hostile_scalar(r);
-    match r.below(10) {
+    match r.below(12) {
         0..=3 => In::Any(scalar),
         // Une valeur du même document, à une place qui n'est pas la sienne (id, matrice, points…).
         4 | 5 if !seen.is_empty() => In::Any(r.pick(seen).clone()),
@@ -422,7 +422,18 @@ fn mutate_fields(ybin: &[u8], r: &mut Rng) -> Vec<u8> {
             _ => None,
         };
         let new = new.unwrap_or_else(|| hostile(r, &seen));
-        m.insert(&mut t, key, new);
+        let placed = m.insert(&mut t, key, new);
+        // Un texte peut aussi porter une valeur ou un type partagé.
+        if let (Out::YText(text), true) = (&placed, r.below(2) == 0) {
+            match hostile(r, &seen) {
+                In::Any(a) => {
+                    text.insert_embed(&mut t, 3, a);
+                }
+                shared => {
+                    text.insert_embed(&mut t, 3, MapPrelim::from([("id", shared)]));
+                }
+            }
+        }
     }
     drop(t);
     let t = doc.transact();

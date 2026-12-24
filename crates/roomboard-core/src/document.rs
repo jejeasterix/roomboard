@@ -632,9 +632,8 @@ impl Document {
             txn.apply_update(update)
                 .map_err(|e| DecodeError::Update(format!("{e:?}")))?;
         }
-        if crate::decode::too_deep(&doc.transact()) {
-            return Err(DecodeError::Update("valeurs trop emboîtées".into()));
-        }
+        doc.get_or_insert_map("covers"); // typée avant le contrôle, comme les trois autres
+        crate::decode::check_types(&doc.transact()).map_err(|e| DecodeError::Update(e.into()))?;
         let found = {
             let txn = doc.transact();
             out_f64(meta.get(&txn, "schema"))
