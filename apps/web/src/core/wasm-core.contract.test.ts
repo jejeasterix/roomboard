@@ -7030,7 +7030,7 @@ describe("OS14 : lignes brutes mal formées refusées par le pont", () => {
     const glb = { id: sha, name: "a.glb", mime: "model/gltf-binary", size: 10 };
     const model = { type: "AddModel3d", page, asset: glb, format: "glb", files: [], w: 10, h: 10, yaw: 0, pitch: 0, snapshot: png, matrix: I };
     const modelId = added(d, model as unknown as Command);
-    const view = { type: "SetModel3dView", id: modelId, yaw: 10, pitch: 10, snapshot: png };
+    const view = { type: "SetModel3dView", id: modelId, yaw: 1, pitch: 1, snapshot: png };
     const imageId = added(d, image as unknown as Command);
     const fillImage = { type: "Fill", page, target: { kind: "image", id: imageId, asset: png }, color: "#ff0000" };
     const zone = { type: "Fill", page, target: { kind: "zone", x: 500, y: 500, tol: 4 }, color: "#ff0000" };
@@ -7051,6 +7051,10 @@ describe("OS14 : lignes brutes mal formées refusées par le pont", () => {
       [view, ["snapshot.size"]],
       [fillImage, ["target.asset.size"]],
     ];
+    // Chaque commande de base passe : sinon son refus après altération ne prouve rien.
+    for (const [cmd] of cases) {
+      expect(() => d.apply(cmd as unknown as Command), JSON.stringify(cmd)).not.toThrow();
+    }
     const accepted: string[] = [];
     for (const [cmd, keys] of cases) {
       for (const key of keys) {
