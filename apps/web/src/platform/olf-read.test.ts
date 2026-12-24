@@ -276,3 +276,21 @@ describe("readOlf (C13 lot 2, N8, N9, DA3)", () => {
     expect(max).toBeLessThanOrEqual(MAX_SPANS + 1);
   });
 });
+
+describe("nombres hors de la plage f32 (P1-3)", () => {
+  const read = (image: Record<string, unknown>, viewbox = "0 0 1920 1080") =>
+    readOlf(JSON.stringify({ olf: { pageset: [{ page: { viewbox, elements: [{ image }, { stroke: { stroke: "#000000", "pen-width": 2, points: "0,0 1,1" } }] } }] } }));
+  const finite32 = (o: unknown): boolean =>
+    typeof o === "number" ? Number.isFinite(Math.fround(o)) : typeof o === "object" && o !== null ? Object.values(o).every(finite32) : true;
+  it.each([
+    ["position", { source: "a.png", x: 1e39, y: 0, width: 10, height: 10 }, "0 0 1920 1080"],
+    ["matrice", { source: "a.png", x: 0, y: 0, width: 10, height: 10, matrix: "1e39,0,0,0,1,0,0,0,1" }, "0 0 1920 1080"],
+    ["échelle", { source: "a.png", x: 0, y: 0, width: 10, height: 10 }, "0 0 1e-40 1080"],
+  ])("%s démesurée : l'objet est écarté, le fichier s'ouvre", (_n, image, viewbox) => {
+    const r = read(image, viewbox);
+    expect(finite32(r.pages)).toBe(true);
+    expect(r.warnings.length).toBeGreaterThan(0);
+    // « échelle » touche toute la page ; ailleurs seul l'image est écartée, le trait voisin reste.
+    if (_n !== "échelle") expect(r.pages[0]!.objects).toHaveLength(1);
+  });
+});

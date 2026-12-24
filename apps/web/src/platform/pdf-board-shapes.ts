@@ -76,9 +76,12 @@ export function subVertices(sub: PdfSubpath): number[] {
 const polySub = (points: number[], closed: boolean, line = false): PdfSubpath => {
   const xs = points.filter((_, i) => i % 2 === 0),
     ys = points.filter((_, i) => i % 2 === 1);
-  const x = Math.min(...xs),
-    y = Math.min(...ys);
-  return { kind: line && points.length === 4 ? "line" : "poly", points, closed, box: [x, y, Math.max(...xs) - x, Math.max(...ys) - y] };
+  // `reduce`, pas `Math.min(...xs)` : la limite d'arguments du moteur (P2-7).
+  const x = xs.reduce((a, b) => Math.min(a, b), Infinity),
+    y = ys.reduce((a, b) => Math.min(a, b), Infinity);
+  const w = xs.reduce((a, b) => Math.max(a, b), -Infinity) - x,
+    h = ys.reduce((a, b) => Math.max(a, b), -Infinity) - y;
+  return { kind: line && points.length === 4 ? "line" : "poly", points, closed, box: [x, y, w, h] };
 };
 /** OH68 T15 (D15) : chemin sous un détourage convexe, coupé et resté modifiable — surfaces par `clipPolygon` (rectangle,
  *  ellipse : leurs sommets, polygone ensuite, dégradé gardé), contours par `clipPolyline` ; anneau vide : rien. */

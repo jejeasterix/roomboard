@@ -310,6 +310,7 @@ async function start(): Promise<void> {
   const env = {
     tauri,
     userAgent: navigator.userAgent,
+    touchPoints: navigator.maxTouchPoints,
     officeConverter: ipc === null ? false : await officeConverter(ipc),
     ...(tauri && support !== null ? { annotationSupported: support.supported } : {}),
     ...(fakeAnnotation ? { forceAnnotation: true } : {}),
@@ -318,7 +319,7 @@ async function start(): Promise<void> {
   // design-l4 (L4-14) : réglages de l'appareil, sur le même stockage que les profils (`roomboard.<zone>.<réglage>`).
   const device = createDeviceSettings(settingsKv);
   const store = createProfileStore(settingsKv, BUILTIN_PROFILES);
-  // Avertissements de l'amorce (profil stocké écarté, stockage illisible) : rien d'autre ne les lit.
+  // Avertissements de l'amorce (profil stocké écarté, stockage illisible), pour le détail.
   for (const w of store.warnings()) console.warn(w);
   const active = createActiveProfile(store, runtimeCapabilities(wasm.capabilities(detectPlatform(env)), env));
   let tabCount = 0;
@@ -393,6 +394,8 @@ async function start(): Promise<void> {
           () => createMemoryLibraryFiles("mine"),
         )
       : { files: typeof window.indexedDB === "undefined" ? createMemoryLibraryFiles("mine") : createIdbLibraryFiles(window.indexedDB, "mine"), notice: null };
+  const profileNotice = store.notice();
+  if (profileNotice !== null) void prepared.shell.notify(profileNotice);
   if (mine.notice !== null) void prepared.shell.notify(mine.notice);
   // personnalisation-1b (Q18, DA4) : « Mes fonds », troisième racine de la bibliothèque de l'appareil : IndexedDB (même
   // base) sur le web, `Documents/RoomBoard/Fonds` dans la coque ; repli en mémoire avec un avis (K8).
