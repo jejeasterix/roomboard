@@ -1093,7 +1093,7 @@ export function App(props: AppProps): JSX.Element {
     const el = tab.board.doc.element(id);
     if (el?.kind !== "image") return null;
     const s = await chargerImageLue(tab.board.engine.state().page, el.image, el.transform, { assets: tab.assets, decode: (b, k) => decodeImage(b, k) });
-    return s === null ? null : { ...s, idImage: id };
+    return s === null ? null : { ...s, idImage: id, transformImage: el.transform };
   };
   /** OI77 (D16) : cache de l'image d'origine : couleur du fond de la page lue ; rang juste au-dessus de l'image (0 pour le fond). */
   const caches = (tab: TabSession) => ({
@@ -1156,6 +1156,7 @@ export function App(props: AppProps): JSX.Element {
         couleur: () => tab.board.engine.textStyle().color,
         vivant: () => ws.tabs.list().some((t) => t.session === tab),
         charger: (id) => chargerElement(tab, id),
+        matrice: (id) => tab.board.doc.element(id)?.transform ?? null,
         cache: caches(tab),
       };
     },

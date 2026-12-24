@@ -317,3 +317,31 @@ describe("OR90 (W2-10) : onglet fermé pendant la lecture", () => {
     expect(say).not.toHaveBeenCalled();
   });
 });
+
+describe("OS18 (W2-10) : image déplacée pendant la lecture", () => {
+  it("le texte et son cache suivent l'image jusqu'à sa place du moment de la pose", async () => {
+    let place: Matrix = [1, 0, 0, 1, 0, 0];
+    const runAll = vi.fn((_c: readonly unknown[]) => ({ ids: [] }));
+    const r = createReconnaissance({
+      lire: async () => {
+        place = [1, 0, 0, 1, 500, 40]; // glissée pendant la lecture
+        return [L("un", 0)];
+      },
+      langue: () => "fra",
+      cible: () => ({
+        couleur: () => "#000000",
+        engine: { runAll, select: () => undefined } as never,
+        vivant: () => true,
+        charger: async () => ({ ...source(), idImage: "i1", transformImage: [1, 0, 0, 1, 0, 0] as Matrix }),
+        cache: { fond: () => "#ffffff", rang: () => 1 },
+        matrice: () => place,
+      }),
+      say: () => undefined,
+    });
+    await r.reconnaitreImage("i1");
+    const items = runAll.mock.calls[0]![0] as unknown[];
+    const lues = items.map((c) => (typeof c === "function" ? (c as (ids: string[]) => unknown)(["n"]) : c) as { type: string; matrix?: Matrix; x?: number; y?: number });
+    expect(lues.find((c) => c.type === "Transform")?.matrix).toEqual([1, 0, 0, 1, 500, 40]); // le cache
+    expect(lues.find((c) => c.type === "SetText")).toMatchObject({ x: 510, y: 40 });
+  });
+});
