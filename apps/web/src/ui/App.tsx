@@ -229,7 +229,15 @@ export function App(props: AppProps): JSX.Element {
   const thumbsFor = (t: TabSession): PageThumbs => {
     let c = thumbsOf.get(t);
     if (c === undefined) {
-      c = createPageThumbs((id, w, signal) => ws.pageThumb(t, id, w, signal));
+      const made = createPageThumbs((id, w, signal) => ws.pageThumb(t, id, w, signal));
+      // OS13 (U1-5) : DA7, les pages de chaque écriture de cet onglet, montrées ou non, avant l'état publié.
+      // Annuler et rétablir ne nomment aucune page (`full`) : ils ne touchent que les pages déjà écrites depuis l'ouverture.
+      const written = new Set<string>();
+      t.board.engine.onWrite((w) => {
+        for (const id of w.pages) written.add(id);
+        made.invalidate(w.full ? [...written] : w.pages);
+      });
+      c = made;
       thumbsOf.set(t, c);
     }
     return c;
@@ -1356,8 +1364,14 @@ export function App(props: AppProps): JSX.Element {
     },
     addAfter: (id) => void ws.active().board.engine.addPage(id),
     setLayout: (m: PageLayout) => void ws.active().board.engine.setPageMode(m),
-    // Le mode de la page montrée change son cadre : sa miniature gardée est refaite, même sans version neuve.
-    thumb: async (id, width) => thumbsFor(ws.active()).get(id, width, id === state().page ? (state().pageLayout ?? "landscape") : undefined),
+    layoutOf: (id) => {
+      tick();
+      state();
+      const page = ws.active().board.doc.page(id);
+      return page === null ? "landscape" : pageLayoutOf(page);
+    },
+    // Le mode d'une page change son cadre : sa miniature gardée est refaite, même sans version neuve.
+    thumb: async (id, width) => thumbsFor(ws.active()).get(id, width, pagesPort.layoutOf(id)),
   };
   /** Onglet Calques : lignes de la page montrée, sélection et glisser branchés sur le moteur. */
   const [layersDue, bumpLayers] = createSignal(undefined, { equals: false });
@@ -1379,14 +1393,6 @@ export function App(props: AppProps): JSX.Element {
       if (t !== null) b.engine.restack(t.ids, t.to);
     },
   };
-  /** DA7 : une écriture sur la page montrée refait sa miniature (les autres restent gardées). */
-  createEffect(
-    on(
-      () => state().version,
-      () => thumbsFor(ws.active()).invalidate([state().page]),
-      { defer: true },
-    ),
-  );
   const BY_ROLE: Readonly<Record<string, (bar: Bar, collapsed?: Accessor<boolean>, expand?: () => void) => JSX.Element>> = {
     pages: (bar, collapsed, expand) => {
       createEffect(() => setSidebarOpen(collapsed === undefined || !collapsed()));

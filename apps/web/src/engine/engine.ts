@@ -617,6 +617,8 @@ export interface Engine {
   onCamera(cb: (c: Camera) => void): () => void;
   /** OH13 F1 : chaque `redraw()` (arrivée d'une tuile PDF ou d'une image) ; la loupe s'y repeint. Rend le désabonnement. */
   onRedraw(cb: () => void): () => void;
+  /** OS13 (U1-5) : chaque écriture du document (annuler et rétablir compris), avant l'état publié. */
+  onWrite(cb: (change: Change) => void): () => void;
   prevPage(): boolean;
   wheel(e: WheelInput): void;
   /** OH13 (T10) : la page montrée peinte dans `ctx` pour le rectangle de la scène `rect` (px CSS) à `scale` px par px CSS
@@ -1468,6 +1470,11 @@ export function createEngine(deps: EngineDeps): Engine {
   deps.web?.onChange(() => emit());
   deps.charts?.onChange(() => emit());
   const redrawListeners = new Set<() => void>();
+  const writeListeners = new Set<(change: Change) => void>();
+  function wrote(change: Change): void {
+    renderer.invalidate(change);
+    for (const cb of writeListeners) cb(change);
+  }
   function requestScene(): void {
     sceneDirty = true;
     loop.start();
@@ -1547,7 +1554,7 @@ export function createEngine(deps: EngineDeps): Engine {
       trackSteps(v0);
       // Un lot refusé au milieu garde ses écritures déjà faites : la scène est rafraîchie comme après une écriture réussie.
       if (doc.version() !== v0) {
-        renderer.invalidate({ ...NO_CHANGE, full: true, version: doc.version() });
+        wrote({ ...NO_CHANGE, pages: doc.pageIds(), full: true, version: doc.version() });
         imageEdit?.changed(doc.version());
         followPages(before, showAppeared);
         selectTool.prune();
@@ -1560,7 +1567,7 @@ export function createEngine(deps: EngineDeps): Engine {
       return null;
     }
     trackSteps(v0);
-    renderer.invalidate(change);
+    wrote(change);
     imageEdit?.changed(doc.version());
     error = null;
     followPages(before, showAppeared);
@@ -1900,7 +1907,7 @@ export function createEngine(deps: EngineDeps): Engine {
     let change = which === "undo" ? doc.undo() : doc.redo();
     for (let i = 1; i < width; i++) change = mergeChange(change, which === "undo" ? doc.undo() : doc.redo());
     moveLot(which, width, doc.version() !== version);
-    renderer.invalidate(change);
+    wrote(change);
     // Rien à annuler ou à rétablir : aucune écriture, le brouillon de la retouche reste (I31).
     if (doc.version() !== version) imageEdit?.changed(doc.version());
     error = null;
@@ -3227,6 +3234,12 @@ export function createEngine(deps: EngineDeps): Engine {
       renderer.repaint?.();
       requestScene();
       for (const cb of redrawListeners) cb();
+    },
+    onWrite(cb) {
+      writeListeners.add(cb);
+      return () => {
+        writeListeners.delete(cb);
+      };
     },
     onRedraw(cb) {
       redrawListeners.add(cb);

@@ -101,6 +101,7 @@ function fakeTab(name: string, over: Partial<Record<string, unknown>> = {}): Fak
     camera: vi.fn(() => ({ zoom: 1, tx: 0, ty: 0 })),
     onCamera: vi.fn(() => () => undefined),
     onRedraw: vi.fn(() => () => undefined),
+    onWrite: vi.fn(() => () => undefined),
     selectionKeepOut: vi.fn(() => []),
     // OH47 : calque des angles (AngleLayer) monté à côté des instruments.
     angleMarks: vi.fn(() => []),
@@ -2290,5 +2291,23 @@ describe("OH49 M14 App : la cible du dépliage suit le solide et l'onglet", () =
     await vi.waitFor(() => expect(label(container)).toBe("Déplier"));
     press(container, "d");
     expect(other.solid.animate.mock.calls).toEqual([[1]]);
+  });
+});
+
+describe("OS13 (U1-5) : vignettes des pages écrites", () => {
+  it("les pages d'une écriture sont invalidées, montrées ou non ; annuler refait les pages déjà écrites", async () => {
+    thumbsMade.length = 0;
+    const tab = fakeTab("a.roomboard");
+    let told: ((c: { pages: string[]; full: boolean }) => void) | null = null;
+    (tab.engine as unknown as { onWrite: unknown }).onWrite = (cb: typeof told) => {
+      told = cb;
+      return () => undefined;
+    };
+    const { container } = renderApp({ tab });
+    click(container.querySelector('button[data-item="page-number"]'));
+    await vi.waitFor(() => expect(thumbsMade).toHaveLength(1));
+    told!({ pages: ["p2", "p3"], full: false });
+    told!({ pages: [], full: true });
+    expect(thumbsMade[0]!.invalidate.mock.calls).toEqual([[["p2", "p3"]], [["p2", "p3"]]]);
   });
 });
