@@ -644,6 +644,10 @@ fn group_top(out: &mut Vec<(Option<String>, Item)>, ids: &[String]) {
 /// Tout nombre de l'objet est fini (produits et sommes de nombres finis compris).
 fn finite(it: &Item) -> bool {
     let ok = |v: &[f32]| v.iter().all(|x| x.is_finite());
+    let shaded = |g: &Option<Gradient>| {
+        g.as_ref()
+            .is_none_or(|g| ok(&g.m) && ok(&g.geo) && g.stops.iter().all(|s| s.0.is_finite()))
+    };
     match it {
         Item::Shape {
             m,
@@ -652,14 +656,19 @@ fn finite(it: &Item) -> bool {
             x1,
             y1,
             width,
+            gradient,
             ..
-        } => ok(m) && ok(&[*x0, *y0, *x1, *y1, *width]),
+        } => ok(m) && ok(&[*x0, *y0, *x1, *y1, *width]) && shaded(gradient),
         Item::Stroke {
             m, width, points, ..
         } => ok(m) && width.is_finite() && points.iter().all(|p| ok(p)),
         Item::Polygon {
-            m, width, points, ..
-        } => ok(m) && width.is_finite() && points.iter().all(|p| ok(p)),
+            m,
+            width,
+            points,
+            gradient,
+            ..
+        } => ok(m) && width.is_finite() && points.iter().all(|p| ok(p)) && shaded(gradient),
         Item::Text {
             m,
             x,
@@ -1729,7 +1738,13 @@ impl<'a> State<'a> {
         let page_h = self.frame.h * PAGE_WIDTH / self.frame.w;
         let low = |v: f32| if v <= 2.0 { None } else { Some(v) };
         let high = |v: f32, lim: f32| if v >= lim - 2.0 { None } else { Some(v) };
-        self.curtain = Some([low(y0), high(y1, page_h), low(x0), high(x1, PAGE_WIDTH)]);
+        let edges = [low(y0), high(y1, page_h), low(x0), high(x1, PAGE_WIDTH)];
+        // R5-5 : la matrice de scène peut faire déborder un bord fini.
+        if edges.iter().flatten().any(|v| !v.is_finite()) {
+            self.notes.add(c.no, Sort::Curtain);
+            return;
+        }
+        self.curtain = Some(edges);
     }
 
     fn page(&mut self, node: &'a Node, base: &Style, no: u32) -> Result<Page, BoardError> {
@@ -2212,6 +2227,10 @@ impl<'a> State<'a> {
                 points.push(p);
             }
         }
+        // R5-5 : la borne compte le point de fermeture.
+        if points.len() > MAX_POINTS as usize {
+            return Err(Bad);
+        }
         Ok(Some(Item::Stroke {
             m: c.m,
             color,
@@ -2445,6 +2464,10 @@ impl<'a> State<'a> {
         }
         if qt.spans.iter().all(|s| s.text.trim().is_empty()) {
             return Ok(None);
+        }
+        // R5-5 : même borne que `svg:text` ; au-delà, `parse` refuserait tout le fichier.
+        if qt.spans.len() > MAX_SPANS as usize {
+            return Err(Bad);
         }
         let size = qt.size.unwrap_or(DEFAULT_SIZE);
         let (ew, eh) = estimate(&qt.spans, size);
@@ -4803,5 +4826,27 @@ mod tests {
         assert_eq!(one(r#"&lt;p align="right"&gt;a&lt;/p&gt;"#), (Align::Right, false));
         assert_eq!(one(r#"&lt;p align="justify"&gt;a&lt;/p&gt;"#), (Align::Start, true));
         assert_eq!(one(r#"&lt;p align="center"&gt;a&lt;/p&gt;&lt;p&gt;b&lt;/p&gt;"#), (Align::Center, true));
+    }
+
+    /// R5-5 : un objet que `parse` refuserait saute seul, le fichier reste lu.
+    #[test]
+    fn out_of_bounds_objects_skip_the_object_only() {
+        let rect = r#"<rect x="5" y="5" width="2" height="2" fill="none" stroke="black"/>"#;
+        let mut bad = Vec::new();
+        let mut ok = |name: &str, body: &str, dialect: Dialect| {
+            let xml = ubz_page(&format!("{body}{rect}"));
+            let l = read_svg(xml.as_bytes(), dialect, 1).expect("lecture");
+            match parse(&l) {
+                Ok(p) if p[0].items.len() == 1 && p[0].curtain.is_none() => {}
+                Ok(p) => bad.push(format!("{name} : {} objets", p[0].items.len())),
+                Err(e) => bad.push(format!("{name} : {e}")),
+            }
+        };
+        let runs = "&lt;b&gt;a&lt;/b&gt;b".repeat(MAX_SPANS as usize / 2 + 1);
+        ok("segments", &format!(r#"<foreignObject ub:type="text" x="0" y="0" width="100" height="20"><itemTextContent>&lt;body&gt;&lt;p&gt;{runs}&lt;/p&gt;&lt;/body&gt;</itemTextContent></foreignObject>"#), Dialect::Ubz);
+        ok("rideau", r#"<g transform="scale(10)"><curtain x="3e38" y="3e38" width="10" height="10"/></g>"#, Dialect::Ubz);
+        ok("dégradé", r##"<linearGradient id="g"><stop offset="0" stop-color="#ff0000"/><stop offset="1" stop-color="#0000ff"/></linearGradient><ellipse cx="0" cy="0" rx="2e38" ry="1" fill="url(#g)"/>"##, Dialect::Notebook);
+        ok("sommets", &format!(r#"<polygon fill="none" stroke="black" points="{}"/>"#, "0 0 ".repeat(MAX_POINTS as usize)), Dialect::Ubz);
+        assert!(bad.is_empty(), "{bad:#?}");
     }
 }
