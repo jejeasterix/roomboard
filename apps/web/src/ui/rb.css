@@ -208,6 +208,10 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 }
 @media (any-pointer: coarse) {
   .rb-island:not([data-grip="always"], .rb-options:not([data-collapsed])) > .rb-island-chrome[data-island-grip] { inline-size: 56px; block-size: 48px; min-block-size: 48px; }
+  /* OT35 : barre compactée sur un écran tactile de 1 280 px : 44 px de large, sinon elle descend sur une seconde rangée et prend 64 px à la page. */
+  .rb-island[data-compact="1"] > .rb-island-chrome { min-inline-size: 44px; }
+  /* Barre en bas, à 1 280 px : elle tient à côté de « Annuler et vue » au pixel près. */
+  .rb-corner[data-corner="bottom-start"] .rb-sep { margin-inline: 3px; }
 }
 /* L2-13 : rangée contextuelle en îlot séparé sous la barre (posé par Island.tsx), dans [data-toolbar] ; vide : cachée ;
    séparateur de tête masqué. */
@@ -379,7 +383,7 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-tabs { display: flex; flex-wrap: nowrap; align-items: center; gap: 4px; min-inline-size: 0; overflow-x: auto; scrollbar-width: none; }
 .rb-tabs::-webkit-scrollbar { display: none; }
 .rb-island > .rb-tabs { flex: 0 1 auto; min-inline-size: 0; }
-.rb-tab { display: inline-flex; align-items: center; gap: 8px; flex: none; block-size: 48px; min-height: var(--rb-tab-h); box-sizing: border-box; padding: 0 4px 0 16px; border-radius: var(--rf-radius-lg); font-size: 15px; font-weight: 500; color: var(--rf-gray-800); white-space: nowrap; cursor: pointer; }
+.rb-tab { display: inline-flex; align-items: center; gap: 4px; flex: none; block-size: 48px; min-height: var(--rb-tab-h); box-sizing: border-box; padding: 0 4px 0 12px; border-radius: var(--rf-radius-lg); font-size: 15px; font-weight: 500; color: var(--rf-gray-800); white-space: nowrap; cursor: pointer; }
 .rb-tab[aria-selected="true"] { background: var(--rf-violet-100); color: var(--rf-violet-700); font-weight: 600; }
 .rb-tab-dirty { flex: none; inline-size: 8px; block-size: 8px; border-radius: 50%; background: var(--rf-violet-600); }
 .rb-tab-close { display: grid; place-items: center; flex: none; inline-size: 44px; block-size: 44px; padding: 0; border: 0; border-radius: var(--rf-radius-md); background: transparent; color: var(--rf-text-muted-aa); cursor: pointer; }
@@ -1191,3 +1195,6 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-record-choice:focus-visible { outline: 2px solid var(--rf-white); outline-offset: 2px; }
 .rb-record-choice:disabled { opacity: 0.6; cursor: default; }
 .rb-record-note { margin: 0; padding: 0 var(--rf-space-sm) var(--rf-space-xs); font: 500 14px/20px var(--rf-font); inline-size: 0; min-inline-size: 100%; box-sizing: border-box; text-wrap: pretty; }
+/* OT35 (S4) : barre d'outils en bas : avis et barre d'enregistrement au-dessus d'elle et de sa rangée (16 + 56 + 8 + 56 + 12). */
+.rb-layout[data-barre-bas] > .rb-toasts { margin-block-end: 148px; }
+.rb-layout[data-barre-bas] .rb-record { inset-block-end: 148px; }

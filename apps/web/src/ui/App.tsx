@@ -363,7 +363,7 @@ export function App(props: AppProps): JSX.Element {
   props.bindFingerPanned?.(() => {
     if (fingerTold || annotating() || presenting()) return;
     fingerTold = true;
-    showToast({ tone: "info", text: "Le doigt déplace la page", action: { label: "Écrire au doigt", run: () => props.settings.set({ ...props.settings.get(), finger: "draw" }) } });
+    showToast({ tone: "info", icon: "hand", text: "Le doigt déplace la page", action: { label: "Écrire au doigt", run: () => props.settings.set({ ...props.settings.get(), finger: "draw" }) } });
   });
   /** Repli du panneau d'options : réglages d'appareil, ou mémoire seule quand l'hôte n'en fournit pas. */
   const optionSettings = props.device ?? createDeviceSettings(null);
@@ -1034,6 +1034,7 @@ export function App(props: AppProps): JSX.Element {
     <div
       class="rb-layout"
       data-mode={annotating() ? "annotation" : presenting() ? "present" : "board"}
+      data-barre-bas={barLow() && !annotating() && !presenting() ? "" : undefined}
       data-panneau={panel() === "editor" ? "profils" : undefined}
       style={{ "grid-template-areas": grid().areas, "grid-template-columns": grid().columns, "grid-template-rows": grid().rows, "--rb-pop-top": `${popTop()}px` }}
     >

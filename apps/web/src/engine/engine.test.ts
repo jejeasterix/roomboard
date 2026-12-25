@@ -6935,7 +6935,7 @@ describe("OT35 (S3) : surligneur", () => {
     engine.sink.close(1, "end");
     const id = doc.elementIds(engine.state().page)[0]!;
     const el = doc.element(id)!;
-    expect(el).toMatchObject({ kind: "stroke", style: { color: "#f472b6", width: 28 }, look: { opacity: 40, variability: "constant" } });
+    expect(el).toMatchObject({ kind: "stroke", style: { color: "#f472b6", width: 40 }, look: { opacity: 40, variability: "constant" } });
     expect(Object.keys(el.look ?? {}).sort()).toEqual(["opacity", "variability"]);
     expect(engine.itemStyle()).toMatchObject({ color: "#dc2626", width: 2 });
   });

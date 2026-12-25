@@ -35,7 +35,7 @@ Non touchés (V) : `crates/`, formats, CLI, exports (l'opacité d'un trait y est
 
 ## 4. Hypothèses à revoir
 1. Visibles : D3, D4 (ouverture seule), D7, D8 (place du bouton), D12.
-2. Autres : largeurs du surligneur 16, 28, 40 ; opacité 40 %.
+2. Autres : largeurs du surligneur 24, 40, 60 ; opacité 40 %.
 
 ## 5. Architecture
 Un surligneur est un second réglage du même outil d'encre, pas un type d'élément : un ancien RoomBoard le lit, la CLI et les exports n'ont rien à apprendre.

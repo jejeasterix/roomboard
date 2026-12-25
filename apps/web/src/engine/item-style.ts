@@ -45,15 +45,15 @@ export const HIGHLIGHT_OPACITY = 40;
 export const HIGHLIGHT_COLORS = Object.freeze([
   { color: "#facc15", label: "Jaune" }, { color: "#4ade80", label: "Vert clair" }, { color: "#f472b6", label: "Rose" }, { color: "#38bdf8", label: "Bleu clair" },
 ] as const);
-/** Fin, moyen, épais, en unités de page ; un texte par défaut a 36 de haut. */
-export const HIGHLIGHT_WIDTHS = Object.freeze([16, 28, 40] as const);
+/** Fin, moyen, épais, en unités de page ; une ligne de texte par défaut fait 45 de haut : le trait moyen la couvre. */
+export const HIGHLIGHT_WIDTHS = Object.freeze([24, 40, 60] as const);
 export const highlighterStyle = (s: ItemStyle): ItemStyle => ({
   ...s, color: s.highlightColor, width: s.highlightWidth, opacity: HIGHLIGHT_OPACITY, variability: "constant", inkFade: "off", straighten: false,
 });
 export const DEFAULT_ITEM_STYLE: ItemStyle = Object.freeze({
   color: "#000000", width: 4, background: null, strokeStyle: "solid", roughness: 0, roundness: "sharp", opacity: 100,
   fillStyle: "solid", startArrowhead: "none", endArrowhead: "arrow", textAlign: "left", lineHeight: LINE_HEIGHT_NEUTRAL, spaceAfter: 0, font: "default", fontSize: 36, variability: "variable", arrowType: "sharp", arrowBinding: true,
-  inkFade: "off", straighten: false, noteColor: "jaune", highlightColor: "#facc15", highlightWidth: 28,
+  inkFade: "off", straighten: false, noteColor: "jaune", highlightColor: "#facc15", highlightWidth: 40,
 });
 const KINDS: readonly string[] = ["solid", ...STROKE_STYLES];
 const ok: { readonly [K in keyof ItemStyle]: (v: unknown) => boolean } = {

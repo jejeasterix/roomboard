@@ -27,7 +27,7 @@ export const EDGE = 16;
 /** Écart entre deux îlots, et entre deux rangées. */
 export const GAP = 8;
 /** Largeur minimale de l'îlot des onglets (H8) ; OT35 (C8) : l'onglet actif, son titre court, sa croix et « + » y tiennent. */
-export const TABS_MIN = 200;
+export const TABS_MIN = 196;
 /** Largeur du panneau des profils (`--rb-sheet-w` de rb.css, repli quand la variable est illisible). */
 export const SHEET_W = 600;
 /** Côté d'un bouton par taille (jetons --rb-btn-s|m|l de rb.css, D-DS3). */
@@ -183,7 +183,8 @@ function nextLane(top: boolean, x: number, size: Box, y0: number, above: readonl
 /** OG19 (H0) : place de la rangée entre les groupes de coins, écart compris de chaque côté. */
 function between(area: Box, corners: Corners): { readonly x: number; readonly w: number } {
   const x = EDGE + corners.start + GAP;
-  return { x, w: area.w - EDGE - corners.end - GAP - x };
+  // OT35 : sans groupe à droite (rangée du bas), aucun écart à lui laisser.
+  return { x, w: area.w - EDGE - (corners.end > 0 ? corners.end + GAP : 0) - x };
 }
 
 /** OG19 (H0) : un îlot centré se compacte (boutons d'un cran plus étroits, écarts de 2 px, `data-compact`) seulement si

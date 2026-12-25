@@ -21,7 +21,7 @@ function Toast(props: { message: ToastMessage }): JSX.Element {
   return (
     <div class="rb-toast" ref={el} data-tone={info() ? "info" : undefined}>
       <span class="rb-toast-ok" aria-hidden="true">
-        <Icon name={info() ? INFO_ICON : TOAST_ICON} />
+        <Icon name={props.message.icon ?? (info() ? INFO_ICON : TOAST_ICON)} />
       </span>
       <span class="rb-toast-text">
         <span data-toast-text>{props.message.text}</span>

@@ -261,8 +261,8 @@ describe("OT35 : rangée du trait", () => {
     expect(on()).toEqual(["Jaune", "Moyen", "Surligneur"]);
     expect([q('[data-item="pen"]').getAttribute("aria-label"), q('[data-item="pen"]').getAttribute("aria-pressed")]).toEqual(["Surligneur", "true"]);
     fireEvent.click(container.querySelectorAll<HTMLButtonElement>("[data-row-colors] button")[2]!);
-    fireEvent.click(q('[data-row-width="40"]'));
-    expect(style.mock.calls).toEqual([[{ highlightColor: "#f472b6" }], [{ highlightWidth: 40 }]]);
+    fireEvent.click(q('[data-row-width="60"]'));
+    expect(style.mock.calls).toEqual([[{ highlightColor: "#f472b6" }], [{ highlightWidth: 60 }]]);
     fireEvent.click(q("[data-highlighter]"));
     expect(host.setTool).toHaveBeenLastCalledWith("pen");
   });

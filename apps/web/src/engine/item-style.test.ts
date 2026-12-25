@@ -17,7 +17,7 @@ describe("item-style", () => {
     expect(mergeItemStyle(DEFAULT_ITEM_STYLE, { opacity: 40 }).opacity).toBe(40);
   });
   it("défaut : Architecte, Droits, plein, opaque", () => {
-    expect(DEFAULT_ITEM_STYLE).toEqual({ color: "#000000", width: 4, background: null, strokeStyle: "solid", roughness: 0, roundness: "sharp", opacity: 100, fillStyle: "solid", startArrowhead: "none", endArrowhead: "arrow", textAlign: "left", lineHeight: 1.25, spaceAfter: 0, font: "default", fontSize: 36, variability: "variable", arrowType: "sharp", arrowBinding: true, inkFade: "off", straighten: false, noteColor: "jaune", highlightColor: "#facc15", highlightWidth: 28 });
+    expect(DEFAULT_ITEM_STYLE).toEqual({ color: "#000000", width: 4, background: null, strokeStyle: "solid", roughness: 0, roundness: "sharp", opacity: 100, fillStyle: "solid", startArrowhead: "none", endArrowhead: "arrow", textAlign: "left", lineHeight: 1.25, spaceAfter: 0, font: "default", fontSize: 36, variability: "variable", arrowType: "sharp", arrowBinding: true, inkFade: "off", straighten: false, noteColor: "jaune", highlightColor: "#facc15", highlightWidth: 40 });
   });
   it("parseItemStyle : couleur invalide refusée (color, background)", () => {
     expect(parseItemStyle(JSON.stringify({ ...DEFAULT_ITEM_STYLE, color: "red" }))?.color).toBe("red"); // nom CSS valide
@@ -116,7 +116,7 @@ describe("OT35 (S3) : surligneur", () => {
   });
   it("large, transparent, d'épaisseur constante, sans effacement ni redressement ; le Stylo garde ses réglages", () => {
     const s = { ...DEFAULT_ITEM_STYLE, color: "#dc2626", width: 2, inkFade: "10" as const, straighten: true };
-    expect(highlighterStyle(s)).toMatchObject({ color: "#facc15", width: 28, opacity: 40, variability: "constant", inkFade: "off", straighten: false });
+    expect(highlighterStyle(s)).toMatchObject({ color: "#facc15", width: 40, opacity: 40, variability: "constant", inkFade: "off", straighten: false });
     expect(s).toMatchObject({ color: "#dc2626", width: 2 });
   });
 });
