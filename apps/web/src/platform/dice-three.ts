@@ -25,7 +25,7 @@ import {
 import { DIE_KINDS, type DieKind } from "../chance/dice/kinds";
 import { DIE_LOOK, PIPS } from "../chance/dice/look";
 import { atlasGrid, cellHalf, dieMesh } from "../chance/dice/mesh";
-import { outline, planThrow, poseAt, tableFor, type TableView } from "../chance/dice/throw";
+import { handful, outline, planThrow, poseAt, tableFor, tumble, type TableView } from "../chance/dice/throw";
 import type { Dice3d } from "./dice-3d";
 import type { ModelView } from "./model-view";
 
@@ -124,7 +124,7 @@ export function createDice3d(view: ModelView): Dice3d | null {
     s.camera.projectionMatrix.makePerspective((-t.w / 2 - ex) * k, (t.w / 2 - ex) * k, (t.h / 2 - ey) * k, (-t.h / 2 - ey) * k, near, far);
     s.camera.projectionMatrixInverse.copy(s.camera.projectionMatrix).invert();
     const long = Math.max(t.w, t.h);
-    s.sun.position.set(-long * 0.5, long * 0.62, long);
+    s.sun.position.set(-long * 0.38, long * 0.46, long);
     const c = s.sun.shadow.camera;
     [c.left, c.right, c.top, c.bottom, c.near, c.far] = [-long * 0.62, long * 0.62, long * 0.62, -long * 0.62, long * 0.3, long * 1.9];
     c.updateProjectionMatrix();
@@ -136,6 +136,8 @@ export function createDice3d(view: ModelView): Dice3d | null {
     planThrow,
     poseAt,
     outline,
+    handful,
+    tumble,
     draw(dice, table, px) {
       const gl = shared();
       if (gl === null) return null;

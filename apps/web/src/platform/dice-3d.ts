@@ -3,7 +3,7 @@
  * `three`) sont chargés par `import()` au premier besoin, comme `model-view-three.ts` (GC17, X20).
  */
 import type { DieKind } from "../chance/dice/kinds";
-import type { outline, planThrow, poseAt, Pose, TableView, tableFor } from "../chance/dice/throw";
+import type { handful, outline, planThrow, poseAt, Pose, TableView, tableFor, tumble } from "../chance/dice/throw";
 import type { PixelSize } from "./model-view";
 
 export interface DrawnDie {
@@ -17,6 +17,8 @@ export interface Dice3d {
   readonly planThrow: typeof planThrow;
   readonly poseAt: typeof poseAt;
   readonly outline: typeof outline;
+  readonly handful: typeof handful;
+  readonly tumble: typeof tumble;
   /** Image des dés sur fond transparent, ombres comprises ; null si la 3D n'est plus là. */
   draw(dice: readonly DrawnDie[], table: TableView, px: PixelSize): CanvasImageSource | null;
   /** Rend la mémoire (formes, images, ombres, taille de la toile) ; le prochain `draw` refait tout. */

@@ -16,10 +16,11 @@ export interface TableView {
   readonly px: number;
   readonly eye: V3;
 }
-export function tableFor(cssW: number, cssH: number, kinds: readonly DieKind[]): TableView {
-  // Peu de dés : plus gros, pour le fond de la salle ; beaucoup : de la place pour rouler.
+/** `free` : part de l'écran que ni barre ni fenêtre ne couvre. */
+export function tableFor(cssW: number, cssH: number, kinds: readonly DieKind[], free = 1): TableView {
+  // Peu de dés : plus gros, pour le fond de la salle ; beaucoup, ou un écran encombré : de la place pour rouler.
   const room = kinds.reduce((a, k) => a + shapeOf(k).reach ** 2, 0);
-  const px = Math.max(24, (Math.min(cssW, cssH) * 0.168) / room ** 0.25);
+  const px = Math.max(24, (Math.min(cssW, cssH, 0.9 * Math.sqrt(cssW * cssH * free)) * 0.168) / room ** 0.25);
   const [w, h] = [cssW / px, cssH / px];
   const high = 2.5 * Math.max(h, w * 0.62);
   return { w, h, px, eye: [0, -0.32 * high, high] };
@@ -60,7 +61,7 @@ export interface Launch {
   readonly from: { readonly x: number; readonly y: number };
   /** Vitesse du doigt au lâcher, unités par seconde ; absente : un lancer vers le plus de place. */
   readonly velocity?: { readonly x: number; readonly y: number };
-  /** Un dé posé qui saute de sa place. */
+  /** Un dé posé qui saute sur place ou presque. */
   readonly hop?: boolean;
 }
 export interface ThrowRequest {
@@ -69,6 +70,8 @@ export interface ThrowRequest {
   readonly still?: readonly { readonly kind: DieKind; readonly pose: Pose }[];
   readonly table: TableView;
   readonly boxes: readonly Rect[];
+  /** Places à laisser libres à l'arrêt (le bandeau du résultat), que les dés traversent. */
+  readonly keep?: readonly Rect[];
   readonly launch: Launch;
   readonly random: RandomSource;
 }
@@ -85,7 +88,7 @@ const SHORTEST = 1.4;
 const LONGEST = 3.2;
 const MAX_TRIES = 90;
 /** Après cette attente (ms), et `MIN_TRIES` essais, le résultat s'affiche sans jet. */
-const PATIENCE = 600;
+const PATIENCE = 350;
 const MIN_TRIES = 12;
 /** Temps mis, en plein vol, à passer de la pose vue à la rotation du jet. */
 const EASE = 0.18;
@@ -130,13 +133,26 @@ export function poseAt(p: ThrowPlan, die: number, t: number): Pose {
   return { pos: [mix(0), mix(1), mix(2)], quat: mulQuat(body, slerpFromNone(d.turn, ease * ease * (3 - 2 * ease))) };
 }
 
-function bodies(r: ThrowRequest, pick: (a: number, b: number) => number): Body[] {
-  const { table, launch } = r;
-  const n = r.dice.length;
-  const wide = Math.max(...r.dice.map((d) => shapeOf(d.kind).reach)) + 0.05;
+/** Places des dés tenus dans la main : en rond sans se toucher, autour de `at` ramené dans la table. */
+export function handful(table: TableView, kinds: readonly DieKind[], at: { readonly x: number; readonly y: number }, turn: number): { x: number; y: number }[] {
+  const n = kinds.length;
+  const wide = Math.max(...kinds.map((k) => shapeOf(k).reach)) + 0.05;
   const ring = n === 1 ? 0 : wide / Math.sin(Math.PI / n);
   const [mx, my] = [Math.max(0, table.w / 2 - ring - wide - 0.4), Math.max(0, table.h / 2 - ring - wide - 0.4)];
-  const from = { x: Math.min(mx, Math.max(-mx, launch.from.x)), y: Math.min(my, Math.max(-my, launch.from.y)) };
+  const [x, y] = [Math.min(mx, Math.max(-mx, at.x)), Math.min(my, Math.max(-my, at.y))];
+  return kinds.map((_, i) => ({ x: x + ring * Math.cos(turn + (i * 2 * Math.PI) / n), y: y + ring * Math.sin(turn + (i * 2 * Math.PI) / n) }));
+}
+
+/** Dé `i` tourné de `angle` dans la main, chacun autour de son axe. */
+export function tumble(q: Quat, i: number, angle: number): Quat {
+  const a = norm([Math.cos(i * 2.4), Math.sin(i * 2.4), 0.5 + 0.3 * Math.cos(i)]);
+  const s = Math.sin(angle / 2);
+  return norm4(mulQuat([a[0] * s, a[1] * s, a[2] * s, Math.cos(angle / 2)], q));
+}
+
+function bodies(r: ThrowRequest, pick: (a: number, b: number) => number): Body[] {
+  const { table, launch } = r;
+  const { from } = launch;
   let dir: readonly [number, number];
   let speed: number;
   const v = launch.velocity;
@@ -155,12 +171,11 @@ function bodies(r: ThrowRequest, pick: (a: number, b: number) => number): Body[]
     dir = [(tx - from.x) / l, (ty - from.y) / l];
     speed = launch.hop === true ? pick(5, 9) : Math.min(24, Math.max(13, l * 2.4)) * pick(0.85, 1.15);
   }
-  const start = pick(0, 2 * Math.PI);
+  const hands = handful(table, r.dice.map((d) => d.kind), from, pick(0, 2 * Math.PI));
   return r.dice.map((d, i): Body => {
     const shape = shapeOf(d.kind);
-    const a = start + (i * 2 * Math.PI) / n;
     const quat = norm4([pick(-1, 1), pick(-1, 1), pick(-1, 1), pick(-1, 1)]);
-    const pose: Pose = d.start ?? { pos: [from.x + ring * Math.cos(a), from.y + ring * Math.sin(a), pick(4.2, 5.6)], quat };
+    const pose: Pose = d.start ?? { pos: [hands[i]!.x, hands[i]!.y, pick(4.2, 5.6)], quat };
     const k = speed * pick(0.85, 1.15);
     const turn = launch.hop === true ? pick(7, 13) : pick(8, 18);
     // Roulé dans le sens du lancer, plus un tour au hasard.
@@ -168,7 +183,7 @@ function bodies(r: ThrowRequest, pick: (a: number, b: number) => number): Body[]
     return {
       shape,
       ...pose,
-      velocity: [dir[0] * k + pick(-1.5, 1.5), dir[1] * k + pick(-1.5, 1.5), launch.hop === true ? pick(11, 14) : pick(-3, 3)],
+      velocity: [dir[0] * k + pick(-1.5, 1.5), dir[1] * k + pick(-1.5, 1.5), pose.pos[2] < 2 ? pick(11, 14) : pick(-3, 3)],
       spin: [-dir[1] * k * 0.6 + extra[0] * turn, dir[0] * k * 0.6 + extra[1] * turn, extra[2] * turn],
     };
   });
@@ -193,7 +208,7 @@ export function planThrow(r: ThrowRequest): ThrowPlan | null {
     const s = shapeOf(kind);
     if (rotate(pose.quat, s.reads[topFace(kind, pose.quat) - 1]!.axis)[2] < FLAT || Math.abs(pose.pos[2] - s.height) > 0.015) return false;
     const seen = outline(table, kind, pose);
-    return seen.x0 >= -table.w / 2 && seen.x1 <= table.w / 2 && seen.y0 >= -table.h / 2 && seen.y1 <= table.h / 2 && !r.boxes.some((b) => meets(seen, b));
+    return seen.x0 >= -table.w / 2 && seen.x1 <= table.w / 2 && seen.y0 >= -table.h / 2 && seen.y1 <= table.h / 2 && ![...r.boxes, ...(r.keep ?? [])].some((b) => meets(seen, b));
   };
   const t0 = performance.now();
   for (let tries = 1; tries <= MAX_TRIES; tries++) {

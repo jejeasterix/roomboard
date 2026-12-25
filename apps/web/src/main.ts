@@ -264,6 +264,11 @@ async function start(): Promise<void> {
   };
   // Objets 3D (C15, X20, DAX3) : three chargé au premier dépôt 3D ou au premier « Tourner », jamais au démarrage.
   const modelView = createModelViewLoader(async () => (await import("./platform/model-view-three")).createThreeModelView());
+  // OT76 : les dés, avec le même rendu ; chargés à l'ouverture de leur fenêtre.
+  const dice3d = async () => {
+    const [view, dice] = await Promise.all([modelView.load(), import("./platform/dice-three")]);
+    return dice.createDice3d(view);
+  };
   const spawnZipWorker = (): WorkerLike => asWorkerLike(new Worker(new URL("./platform/zip-worker.ts", import.meta.url), { type: "module" }));
   // OI69 (T8) : « Modifier » d'un bloc (double toucher du titre) ; le workspace n'existe qu'après les sessions.
   let editBlock: (id: string) => void = () => undefined;
@@ -697,6 +702,7 @@ async function start(): Promise<void> {
     device,
     sidebar,
     calculator,
+    dice3d,
     ...(record === undefined ? {} : { record }),
     present: { fullscreen: ports === null ? webFullscreen(document) : tauriFullscreen(ports.win), f5: ipc !== null },
     ...(ctl === null || windows === null

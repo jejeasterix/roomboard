@@ -104,18 +104,19 @@ try {
     await page.waitForSelector('[data-class-window="dice"]');
     lire("des", (await faces(page)).length);
     check((await faces(page)).length === 2, "S1 : fenêtre « Dés », 2 dés");
-    for (let i = 0; i < 3; i++) await tap(page, "[data-dice-more]");
+    for (let i = 0; i < 3; i++) await tap(page, '[data-dice-more="d6"]');
     check((await faces(page)).length === 5, "S1 : « + » trois fois : 5 dés");
-    for (let i = 0; i < 2; i++) await tap(page, "[data-dice-more]");
-    check((await faces(page)).length === 6 && (await page.locator("[data-dice-more]").isDisabled()), "S1 : 6 dés, « + » grisé");
+    for (let i = 0; i < 2; i++) await tap(page, '[data-dice-more="d6"]');
+    check((await faces(page)).length === 6 && (await page.locator('[data-dice-more="d6"]').isDisabled()), "S1 : 6 dés, « + » grisé");
     await tap(page, "[data-dice-roll]");
-    await page.waitForFunction(() => document.querySelector("[data-dice-faces]")?.getAttribute("data-rolling") === "0", null, { timeout: 5000 });
+    await page.waitForFunction(() => document.querySelector("[data-dice-faces]")?.getAttribute("data-rolling") === "0", null, { timeout: 30000 }); // OT76 : jet en 3D, lent sans carte graphique
     const f = await faces(page);
     const total = Number(await text(page, "[data-dice-total]"));
     lire("total", total);
     check(total >= 6 && total <= 36 && total === f.reduce((a, b) => a + b, 0), "S1 : total de 6 à 36, somme des faces lues");
     await shot(page, '[data-class-window="dice"]', "des");
     const n0 = await elementCount(page);
+    await tap(page, "[data-dice-tidy]"); // OT76 : les dés posés prennent les touchers du tableau
     await tap(page, "[data-dice-place]");
     check((await elementCount(page)) === n0 + 1, "S1 : « Poser sur la page » : un texte de plus");
     const { elements } = await saved(page, tmp, "s1.roomboard");
