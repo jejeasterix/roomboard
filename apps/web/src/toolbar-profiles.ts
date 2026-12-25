@@ -215,8 +215,7 @@ export const SIMPLE_PROFILE_JSON: Readonly<Record<string, unknown>> = deepFreeze
   interface: { buttonSize: "l" },
   toolbars: [
     // OT37 (C9, 25/12) : neuf boutons, menu compris, en une colonne à gauche. « Couleurs » ouvre les couleurs, les épaisseurs et
-    // le surligneur. « Barre en bas » n'a pas de sens pour une barre de côté. Les noms des groupes restent ceux d'avant : une
-    // copie personnelle ancienne y reçoit encore les boutons livrés depuis (`upgradeProfile`).
+    // le surligneur. « Barre en bas » n'a pas de sens pour une barre de côté.
     {
       id: "outils",
       role: "tools",
@@ -234,6 +233,30 @@ export const SIMPLE_PROFILE_JSON: Readonly<Record<string, unknown>> = deepFreeze
   ],
   presets: presets(),
   behavior: { startMode: "board", pageMode: "landscape" },
+});
+
+/** OT37 : barres du « Simple » livré jusqu'au catalogue 5, là où des boutons s'y sont ajoutés. `upgradeProfile` y lit la place
+ *  des boutons d'une copie personnelle écrite avant, qui ne ressemble pas au « Simple » d'aujourd'hui. */
+export const SIMPLE_BEFORE_OT37: { readonly until: number; readonly toolbars: Profile["toolbars"] } = deepFreeze({
+  until: 5,
+  toolbars: load({
+    format: "roomboard-profile",
+    schema: 1,
+    id: SIMPLE_PROFILE_ID,
+    label: "Simple",
+    toolbars: [
+      {
+        id: "outils",
+        role: "tools",
+        dock: "left",
+        groups: [
+          { id: "vue", items: [sep("sep-2"), action("fit-page", "Ajuster la page"), action("profiles", "Profil"), action("settings", "Réglages"), action("backgrounds", "Fonds"), annotationEntry(), action("class-tools", "Outils de classe")] },
+          { id: "pages", items: [action("page-prev", "Page précédente"), action("page-number", "Numéro de page"), action("page-next", "Page suivante")] },
+        ],
+      },
+      { ...pagesBar(), groups: [{ id: "pages", items: [...pagesBar().groups[0]!.items, action("page-insert-file", "Insérer des pages…"), ...EXPORT_ITEMS()] }] },
+    ],
+  }).toolbars,
 });
 
 /** « Annotation au démarrage » (U14, P9) : barres et préréglages de `defaut`, rabattu sur `board` sans la capacité. */

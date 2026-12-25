@@ -8,7 +8,7 @@ Source de rang 1 : le go de Jérôme du 25/12 sur la revue OS90 (C1 à C28, § 6
 
 | # | Point | Décision | Source | Réversible |
 |---|---|---|---|---|
-| D1 | Profil « Simple » | Barre d'outils en haut, en îlot : Stylo, Gomme, Sélection, Annuler, Couleurs, Outils de classe, Page précédente, Page suivante ; et le Menu. Neuf boutons. La barre des pages n'y est plus | C9, brief 2 | oui |
+| D1 | Profil « Simple » | Barre d'outils en îlot, en une colonne à gauche, où elle était déjà (décidé en codant : la revue, § 10, dit la rangée du haut hors de portée d'un jeune élève ; deux colonnes seulement sous 700 px de haut) : Stylo, Gomme, Sélection, Annuler, Couleurs, Outils de classe, Page précédente, Page suivante ; et le Menu. Neuf boutons. La barre des pages n'y est plus | C9, brief 2 | oui |
 | D2 | « Couleurs » | Action neuve `colors` : ouvre et ferme la rangée du trait (couleurs, palette, épaisseurs, surligneur). Le surligneur et les épaisseurs manquants d'OT35 sont donc à un toucher, sans dixième bouton. Au choix dans l'éditeur | brief 11 | oui |
 | D3 | « Barre en bas », Fonds, Profil, Retirer la page, Annotation dans « Simple » | Dans son menu | brief 11 | oui |
 | D4 | Profil personnel | Inchangé : aucune case ajoutée à `CATALOG_ADDITIONS` | brief 2 et 10 | oui |

@@ -41,7 +41,7 @@ export function createGridPanels(deps: {
     const b = ws.active().board;
     const page = b.engine.state().page;
     const cur = b.doc.page(page)?.grid ?? null;
-    if (cur !== null) lastGrid = cur;
+    if (cur?.visible === true) lastGrid = cur; // jamais la grille cachée d'« Aimant »
     b.engine.run({ type: "SetGrid", page, grid: cur === null ? { ...lastGrid, visible: true, snap: false } : { ...cur, visible: !cur.visible } });
   };
   /** Séance de la grille (E8, CR3) : moteur `b` figé à l'ouverture (jamais `ws.active()` au rappel : chaque onglet a son

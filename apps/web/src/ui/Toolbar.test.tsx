@@ -310,6 +310,12 @@ describe("OT35 : rangée du trait", () => {
       fireEvent.click(colors);
       expect(container.querySelectorAll("button")).toHaveLength(8);
     });
+    it("Tracé à l'élastique (Géoplan) : sa couleur est à lui ; « Couleurs » reprend le Stylo au lieu de s'enfoncer pour rien", () => {
+      const { colors, setTool, setView } = mount("trace");
+      setView({ ...VIEW, tool: "trace", elastic: "#dc2626", itemStyle: DEFAULT_ITEM_STYLE });
+      fireEvent.click(colors);
+      expect(setTool).toHaveBeenCalledWith("pen");
+    });
     it("Gomme active : « Couleurs » reprend le Stylo ; changer d'outil referme la rangée", () => {
       const { container, colors, setTool, setView } = mount("eraser");
       fireEvent.click(colors);
@@ -461,6 +467,16 @@ describe("Toolbar — rangée Format (C7b, R13)", () => {
       fireEvent.click(q('[data-format-size="72"]')!);
       expect(host.textFormat).toHaveBeenCalledWith({ type: "size", size: 72 });
       expect(style).not.toHaveBeenCalled();
+    });
+    it("une couleur hors des quatre pastilles se voit, avant et pendant la frappe", () => {
+      const { q, on, setView } = mount();
+      setView({ ...VIEW, tool: "text", itemStyle: { ...DEFAULT_ITEM_STYLE, color: "#EA580C" } });
+      expect(on()).toContain("Couleur en cours");
+      expect(q('[data-format-color="autre"] .rb-swatch')!.style.backgroundColor).toBe("#ea580c");
+      setView({ ...VIEW, tool: "text", itemStyle: DEFAULT_ITEM_STYLE, textFormat: { ...PLAIN, color: "#ea580c" } });
+      expect(on()).toEqual(["Taille 36", "Couleur en cours"]);
+      setView({ ...VIEW, tool: "text", itemStyle: DEFAULT_ITEM_STYLE, textFormat: { ...PLAIN, color: "#1d4ed8" } });
+      expect(on()).toEqual(["Taille 36", "Bleu"]);
     });
     it("C18 : « √ » montre ou cache les symboles de maths, sans prendre le focus ; absent en annotation du bureau", () => {
       const { q, toggle, setShown } = mount();

@@ -542,6 +542,12 @@ describe("zone de saisie riche (C7b)", () => {
     expect(c.count()).toBe(before + 2);
   });
 
+  it("OT37 : sans couleur posée, formatState dit la couleur du texte, jamais « default »", () => {
+    const { editor } = mount(() => counter().events);
+    editor.open({ ...withText([plain("Le chat")]), color: "#1D4ED8" }, IDENTITY);
+    expect(editor.formatState()?.color).toBe("#1d4ed8");
+  });
+
   it("zone fermée : un segment vide, formatState null, format sans effet", () => {
     const { zone, editor } = mount(() => null);
     expect([editor.value(), editor.spans(), editor.formatState()]).toEqual(["", [plain("")], null]);

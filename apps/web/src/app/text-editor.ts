@@ -475,7 +475,12 @@ export function createTextEditor(parent: HTMLElement, events: () => TextEditorEv
     format(a) {
       apply(a);
     },
-    formatState: () => (model === null ? null : model.formatState()),
+    // OT37 (§ 6 de la revue) : sans couleur posée sur la sélection, celle du texte, pas « default » : la barre montre la vraie.
+    formatState() {
+      if (model === null) return null;
+      const s = model.formatState();
+      return s.color === "default" && current !== null ? { ...s, color: current.color.toLowerCase() } : s;
+    },
     isOpen: () => opened,
     onSession(cb) {
       sessionCbs.add(cb);

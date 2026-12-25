@@ -532,7 +532,7 @@ export function Toolbar(props: ToolbarProps): JSX.Element {
   /** OT37 (C9) : avec un bouton « Couleurs », la rangée du trait attend son toucher ; elle se referme avec l'outil. */
   const onDemand = createMemo(() => items().some((i) => i.action === COLORS_ACTION));
   const [colorsOpen, setColorsOpen] = createSignal(false);
-  const colorful = createMemo(() => styleInRow(props.view().tool) || props.view().tool === "fill");
+  const colorful = createMemo(() => styleInRow(props.view().tool, props.view().elastic ?? null) || props.view().tool === "fill");
   createEffect(() => { if (!colorful()) setColorsOpen(false); });
   const colors = {
     open: colorsOpen,

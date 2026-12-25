@@ -174,7 +174,7 @@ export const ACTION_TABLE: Readonly<Record<ActionId, { readonly label: string }>
   grid: { label: "Grille" },
   // OG69 (G4) : bouton Grille de l'îlot de page ; l'appui long ouvre « Grille » (le Créateur).
   "grid-toggle": { label: "Afficher la grille" },
-  // OT37 (C9) : ouvre ou ferme la rangée des couleurs, des épaisseurs et du surligneur ; barres de rôle `tools` seulement.
+  // OT37 (C9) : ouvre ou ferme la rangée des couleurs, des épaisseurs et du surligneur ; première barre de rôle `tools` seulement.
   colors: { label: "Couleurs" },
   // OT37 : aimant de la grille, à côté du bouton Grille ; allumé ou éteint, grille montrée ou non.
   magnet: { label: "Aimant" },

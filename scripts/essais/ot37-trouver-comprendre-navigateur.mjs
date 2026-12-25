@@ -149,7 +149,8 @@ scenario("S4", { width: W, height: H }, async ({ page, photo }) => {
   await page.mouse.click(640, 330);
   await page.keyboard.type("Bonjour");
   await frames(page);
-  ok((await enfonces(page, "[data-island-context]")).includes("Taille 72"), "S4 : pendant la frappe, la rangée dit 72");
+  const dit = await enfonces(page, "[data-island-context]");
+  ok(dit.join() === "Taille 72,Bleu", `S4 : pendant la frappe, la rangée dit la vraie taille et la vraie couleur (${dit.join(", ")})`);
   ok(!(await page.isVisible("[data-math-symbols]")), "S4 : aucun symbole de maths pour « Bonjour »");
   await photo("texte-frappe-1280x800");
   await clic(page, "[data-format-symbols]");
