@@ -1,6 +1,6 @@
 # État — os76-restes
 
-Statut : en cours
+Statut : terminé (fusionné, PR 256)
 Gabarit : courte
 Objectif : Les 8 défauts trouvés sous Windows et restés de la revue sont corrigés, chacun prouvé par un test, sans autre changement visible.
 Avancement : 6/6 tâches terminées
