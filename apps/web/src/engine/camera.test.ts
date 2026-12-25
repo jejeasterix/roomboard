@@ -221,6 +221,14 @@ describe("OT74 : barre d'outils à taille réglée (`sized`)", () => {
     const [room] = freeRooms(stage, [menu, low]);
     expect([room!.y0, room!.y1]).toEqual([72 + 12, 260 - 12 - 8 - row]);
   });
+  it("à gauche, avec la barre des pages entre elle et sa rangée : la page commence après la rangée", () => {
+    const tools = { left: 16, right: 300, top: 80, bottom: 460, row, sized: true, side: true };
+    const pages = { left: 308, right: 364, top: 80, bottom: 240, side: true };
+    // Barre large : la barre des pages est alors au-delà du premier quart de la scène (480 px).
+    const wide = [{ ...tools, right: 600 }, { ...pages, left: 608, right: 664 }];
+    for (const list of [wide, [...wide].reverse()]) expect(freeRooms({ ...stage, right: 1920 }, list)[0]!.x0).toBe(664 + 8 + row + 12);
+    for (const list of [[tools, pages], [pages, tools]]) expect(freeRooms({ ...stage, right: 1920 }, list)[0]!.x0).toBe(364 + 8 + row + 12);
+  });
   it("au milieu ou sur un côté : comme les autres", () => {
     expect(topBelowIslands(stage, [menu, { left: 0, right: 400, top: 200, bottom: 340, row, sized: true }])).toBe(148);
     expect(topBelowIslands(stage, [menu, { left: 0, right: 200, top: 80, bottom: 500, row, sized: true, side: true }])).toBe(148);

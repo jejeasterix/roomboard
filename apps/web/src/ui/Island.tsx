@@ -6,7 +6,7 @@ import { iconFor } from "./icons";
 import { createIslandMotion, type IslandStore } from "./island-motion";
 import {
   BUTTON_PX, barMetrics, fitBarPx, EDGE, GAP, MOVABLE_ROLES, SHEET_W, TABS_MIN, compactOf, isCentered, laneOf, pixelPad, placeIsland, sheetLane, sideCorners, startOf, tabsWidth,
-  besideBar, beyondObstacles, withContextRow, visibleRects, type Anchor, type Box, type Corners, type Lane, type Orient, type Point, type Rect,
+  besideBar, beyondObstacles, withContextRow, visibleRects, type Anchor, type BarCell, type Box, type Corners, type Lane, type Orient, type Point, type Rect,
 } from "./island-place";
 import { createTip, placeTip } from "./tooltip";
 
@@ -207,8 +207,8 @@ export interface IslandProps {
   readonly corners: Accessor<Corners>;
   /** L2-16 : voie imposée par le panneau des profils ouvert ; null sinon. */
   readonly sheet: Accessor<Lane | null>;
-  /** OT74 : taille réglée des boutons (px) ; null ou absente : celle du profil (`data-size`). */
-  readonly px?: Accessor<number | null>;
+  /** OT74 : taille réglée ; null ou absente : celle du profil (`data-size`). */
+  readonly sized?: Accessor<BarSize | null>;
   /** Change quand le contenu de l'îlot peut changer de largeur (pages, outil) : remesure. */
   readonly watch?: Accessor<unknown>;
   onPlaced?(p: Placed | null): void;
@@ -227,12 +227,18 @@ export interface IslandProps {
 const shownItems = (bar: Bar): ToolItem[] => bar.groups.flatMap((g) => g.items).filter((i) => i.kind !== "separator" && i.hidden !== true);
 /** OI61 D12 (3) : seules les barres de boutons changent d'orientation (ni Pages, ni le menu). */
 const reorientable = (bar: Bar): boolean => bar.role !== "pages" && bar.role !== "menu";
-/** OT74 : boutons d'une barre, comptés pour sa place : un séparateur pour un tiers, compteur et zone de dépôt pour deux. */
-const barCount = (bar: Bar): number =>
-  Math.ceil(bar.groups.flatMap((g) => g.items).filter((i) => i.hidden !== true).reduce((n, i) => n + (i.kind === "separator" ? 0.3 : i.kind === "dropzone" || i.action === "page-number" ? 2 : 1), 0));
-/** OT74 (25/12) : part de la fenêtre laissée à la page à côté d'une barre réglée, écarts de 12 px compris (`engine/camera.ts`). */
-const PAGE_SHARE = 0.25;
+/** OT74 : taille réglée d'une barre (px par bouton) et ses éléments montrés, qui en font les rangées. */
+export interface BarSize { readonly px: number; readonly items: readonly ToolItem[] }
+const cellsOf = (items: readonly ToolItem[]): BarCell[] =>
+  items.map((i) => (i.kind === "separator" ? "separator" : i.kind === "dropzone" || i.action === "page-number" ? "wide" : "button"));
+/** OT74 (25/12) : ce qu'une barre réglée laisse à la page : un quart de la hauteur ; un cinquième de la largeur, 200 px au
+ *  moins (la page ne se réduit pas sous 192 px de large, `MIN_ZOOM`). */
+const PAGE_H = 0.25;
+const PAGE_W = 0.2;
+const PAGE_W_MIN = 200;
+/** Écarts de 12 px autour de la page ; à côté d'une barre verticale, la barre des pages et le panneau d'options replié. */
 const PAGE_GAPS = 24;
+const BESIDE_BAR = 2 * 64;
 const NO_ORIGIN: Point = Object.freeze({ x: 0, y: 0 });
 
 export function Island(props: IslandProps): JSX.Element {
@@ -254,12 +260,12 @@ export function Island(props: IslandProps): JSX.Element {
   /** Le panneau des profils ne repousse que l'îlot d'outils (L2-16) ; les autres îlots mobiles restent où ils sont. */
   const sheetLane_ = (): Lane | null => {
     const lane = props.bar.role === "tools" ? props.sheet() : null;
-    const want = props.px?.() ?? null;
+    const want = props.sized?.() ?? null;
     if (lane === null || want === null) return lane;
     // OT74 : trop petite pour la taille réglée : la barre garde sa place et sa taille sous le panneau (H13).
     const down = Math.max(0, props.area().h - EDGE - footOf() - lane.y);
-    const room = vertical() ? { along: down, across: lane.maxWidth } : { along: lane.maxWidth, across: down };
-    return fitBarPx(want, barCount(props.bar), room) === want ? lane : null;
+    const room = vertical() ? { along: down, across: lane.maxWidth, vertical: true } : { along: lane.maxWidth, across: down };
+    return fitBarPx(want.px, cellsOf(want.items), room) === want.px ? lane : null;
   };
   const footOf = (): number => ((props.corners().foot ?? 0) > 0 ? (props.corners().foot ?? 0) + GAP : 0);
   let el: HTMLDivElement | undefined;
@@ -287,15 +293,15 @@ export function Island(props: IslandProps): JSX.Element {
   const vertical = (): boolean => isSide(props.anchor) || (reorients && motion.orient() === "v");
   /** OT74 : taille montrée de la barre réglée ; seule source pour ses mesures, sa place et celle de la page (`data-bar-px`). */
   const px = createMemo((): number | null => {
-    const want = props.px?.() ?? null;
+    const want = props.sized?.() ?? null;
     const area = props.area();
-    if (want === null || area.w === 0 || area.h === 0 || sheetLane_() !== null) return want;
+    if (want === null || area.w === 0 || area.h === 0 || sheetLane_() !== null) return want?.px ?? null;
     const c = props.corners();
     const band = c.band > 0 ? c.band + GAP : 0;
     const room = vertical()
-      ? { along: area.h - 2 * EDGE - band - footOf(), across: area.w * (1 - PAGE_SHARE) - 2 * EDGE - (c.beside ?? 0) - PAGE_GAPS }
-      : { along: area.w - 2 * EDGE, across: area.h * (1 - PAGE_SHARE) - 2 * EDGE - 2 * band - PAGE_GAPS };
-    return fitBarPx(want, barCount(props.bar), room);
+      ? { along: area.h - 2 * EDGE - band - footOf(), across: area.w - Math.max(PAGE_W_MIN, area.w * PAGE_W) - 2 * EDGE - PAGE_GAPS - BESIDE_BAR, row: area.h - 2 * EDGE, vertical: true }
+      : { along: area.w - 2 * EDGE, across: area.h * (1 - PAGE_H) - 2 * EDGE - 2 * band - PAGE_GAPS, row: area.w - 2 * EDGE };
+    return fitBarPx(want.px, cellsOf(want.items), room);
   });
   const at = motion.at;
   const drag = motion.drag;
@@ -657,8 +663,8 @@ export interface IslandLayerProps {
   readonly profileId: Accessor<string>;
   readonly store?: IslandStore;
   readonly size: Accessor<ButtonSize>;
-  /** OT74 : taille réglée d'une barre (px) ; null : celle du profil. */
-  readonly barPx?: (bar: Bar) => number | null;
+  /** OT74 : taille réglée d'une barre ; null : celle du profil. */
+  readonly barSize?: (bar: Bar) => BarSize | null;
   /** L2-16 : panneau des profils ouvert. */
   readonly sheetOpen: Accessor<boolean>;
   readonly watch?: Accessor<unknown>;
@@ -907,7 +913,7 @@ export function IslandLayer(props: IslandLayerProps): JSX.Element {
         area={area}
         corners={side ? sideCornersOf(bar, anchor) : isCentered(anchor) ? centerCornersOf(bar, anchor) : anchor.startsWith("top") ? topCorners : bottomCorners}
         sheet={sheet}
-        {...(props.barPx !== undefined ? { px: () => props.barPx!(bar) } : {})}
+        {...(props.barSize !== undefined ? { sized: () => props.barSize!(bar) } : {})}
         {...(free(bar) ? {} : { origin: originOf(anchor) })}
         {...(props.active !== undefined ? { active: props.active } : {})}
         {...(props.onDone !== undefined ? { onDone: () => props.onDone?.() } : {})}

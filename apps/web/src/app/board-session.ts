@@ -10,7 +10,7 @@ import { SNAPSHOT_MIME, type Bounds, type CoreDocument, type Matrix, type PageLa
 import { createAssetStore, type AssetStore } from "../core/asset-store";
 import { displaySize } from "../core/image-params";
 import { freeRooms, topBelowIslands, type Camera, type IslandBox } from "../engine/camera";
-import { BUTTON_PX, GAP } from "../ui/island-place";
+import { BUTTON_PX, contextRowPx, EDGE, GAP } from "../ui/island-place";
 import type { ButtonSize } from "../toolbar";
 import { BAR_ISLAND, watchIslands } from "./island-watch";
 import { createPageScrollbar } from "./page-scrollbar";
@@ -555,7 +555,7 @@ async function buildBoardSession(
       const { left, top, right, bottom } = e.getBoundingClientRect();
       const row = e.querySelector("[data-island-context]");
       const px = barPxOf(e);
-      return { left, top, right, bottom, side: e.matches('[data-anchor^="side-"], [data-orient="v"]'), ...(row === null ? {} : { row: px === null ? rowOf(row.closest("[data-size]")) : px + 8 }), ...(px === null ? {} : { sized: true }) };
+      return { left, top, right, bottom, side: e.matches('[data-anchor^="side-"], [data-orient="v"]'), ...(row === null ? {} : { row: px === null ? rowOf(row.closest("[data-size]")) : contextRowPx(px, (e.matches('[data-orient="v"]') ? stage.clientHeight : stage.clientWidth) - 2 * EDGE) }), ...(px === null ? {} : { sized: true }) };
     });
   /** Aucune barre (présentation, annotation du bureau) : pas de panneau d'options non plus. */
   const freePlaces = (): readonly PageRect[] => {

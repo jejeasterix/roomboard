@@ -25,7 +25,7 @@ function setup(o: { b?: Bar; saved?: IslandState; sheet?: Lane | null; noStore?:
   const onPlaced = vi.fn();
   const b = o.b ?? bar("outils", "tools");
   const r = render(() => (
-    <Island bar={b} anchor={o.anchor ?? "top-center"} movable profileId="defaut" {...(o.noStore ? {} : { store: s })} area={area} corners={() => TOP} sheet={() => o.sheet ?? null} onPlaced={onPlaced} {...(o.px === undefined ? {} : { px: o.px })}>
+    <Island bar={b} anchor={o.anchor ?? "top-center"} movable profileId="defaut" {...(o.noStore ? {} : { store: s })} area={area} corners={() => TOP} sheet={() => o.sheet ?? null} onPlaced={onPlaced} {...(o.px === undefined ? {} : { sized: () => { const px = o.px!(); return px === null ? null : { px, items: b.groups.flatMap((g) => g.items) }; } })}>
       {(c) => <div data-toolbar={b.id} data-probe={c() ? "1" : "0"} />}
     </Island>
   ));

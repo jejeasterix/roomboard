@@ -1,0 +1,235 @@
+#!/usr/bin/env node
+// OT74 : taille de la barre d'outils au curseur, dans le profil. Application construite, Chromium sans tête.
+// S1 glisser, enregistrer, recharger, exporter, importer ; S2 sans réglage, « Rétablir les barres » ; S3 quatre écrans, quatre
+// tailles, cinq places : barre entière, boutons atteignables, page dégagée ; S4 doigt, clavier, nom lu, curseur atteignable.
+// `--dist <build>` : autre construction (celle de main échoue). `--captures <dossier>` : images. `--seul S3` : un scénario.
+// Code : 0 réussi, 1 échec, 2 outil absent.
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { clashes, Echec, frames, islandBoxes, item, loadPlaywright, serve } from "./commun.mjs";
+import { newPage } from "./gestes.mjs";
+
+const option = (nom) => (process.argv.includes(nom) ? process.argv[process.argv.indexOf(nom) + 1] : undefined);
+const captures = option("--captures");
+const seul = option("--seul");
+if (captures !== undefined) mkdirSync(captures, { recursive: true });
+const pw = await loadPlaywright();
+if (!pw) { console.error("Playwright absent (cache npx)"); process.exit(2); }
+const dist = option("--dist");
+const server = await serve(dist === undefined ? {} : { dist });
+const base = `http://127.0.0.1:${server.address().port}`;
+const tmp = mkdtempSync(join(tmpdir(), "roomboard-ot74-"));
+const browser = await pw.chromium.launch({ args: ["--no-sandbox"] });
+let failed = false;
+const suite = [];
+const scenario = (name, size, run) => suite.push({ name, size, run });
+async function jouer({ name, size, run }) {
+  const s = await newPage(browser, base, { size, fresh: true });
+  s.page.setDefaultTimeout(15000);
+  const log = [];
+  s.ok = (cond, msg) => { if (!cond) throw new Echec(`échec — ${msg}`); log.push(`ok — ${msg}`); };
+  s.photo = async (nom) => { if (captures !== undefined) await s.page.screenshot({ path: join(captures, `${nom}.png`) }); };
+  try {
+    await s.page.waitForTimeout(400); // îlots mesurés et posés
+    await run(s);
+    s.ok(s.errors.length === 0, `${name} : aucune erreur dans la page${s.errors.length ? ` (${s.errors.join(" | ")})` : ""}`);
+  } catch (e) {
+    failed = true;
+    log.push(`${name} : ${e instanceof Echec ? e.message : e.message.split("\n").slice(0, 2).join(" ")}`);
+    await s.photo(`echec-${name.replace(/[^\w]+/g, "-")}`);
+  } finally {
+    await s.ctx.close();
+  }
+  console.log(log.join("\n"));
+}
+
+const OUTILS = '[data-island="outils"]';
+const CURSEUR = 'input[data-edit="toolbar-px"]';
+const calme = async (page, ms = 200) => { await frames(page); await page.waitForTimeout(ms); };
+const clic = async (page, sel) => { await page.click(sel); await calme(page); };
+const editeur = async (page) => {
+  if ((await page.locator("[data-profile-editor]").count()) > 0) return;
+  const direct = page.locator(item("profiles")).first();
+  if (!(await direct.isVisible())) await page.click("[data-menu-toggle]");
+  await page.locator(item("profiles")).first().evaluate((b) => b.click()); // une barre déplacée peut couvrir ce bouton
+  await clic(page, '[data-profile-cmd="edit"]');
+};
+const enregistre = (page) => clic(page, 'button[data-edit="save"]');
+/** Taille réglée au curseur, profil enregistré. */
+const regle = async (page, px) => { await editeur(page); await page.fill(CURSEUR, String(px)); await enregistre(page); };
+const tailles = (page) => page.evaluate(() => {
+  const cote = (s) => { const e = document.querySelector(s); if (e === null) return null; const r = e.getBoundingClientRect(); return [r.width, r.height]; };
+  const barre = '[data-island="outils"] [data-item="pen"]';
+  return {
+    outil: cote(barre), icone: cote(`${barre} .rb-icon`), rangee: cote('[data-island-context] [data-row-width]'), couleur: cote("[data-island-context] [data-preset] .rb-swatch"),
+    chevron: cote('[data-island="outils"] > [data-island-collapse] .rb-icon'), menu: cote("[data-menu-toggle]"), annuler: cote('[data-item="undo"]'),
+    texte: Number.parseFloat(getComputedStyle(document.querySelector("#pages") ?? document.body).fontSize), px: document.querySelector('[data-island="outils"]').getAttribute("data-bar-px"),
+  };
+});
+/** Tout ce qui se voit de la barre et de sa rangée, bouton par bouton : hors de l'écran, sous autre chose, ou trop petit. */
+const defauts = (page) => page.evaluate(() => {
+  const w = innerWidth, h = innerHeight, out = [];
+  const barre = document.querySelector('[data-island="outils"]');
+  const boites = [barre, barre.querySelector("[data-island-context]")].filter((e) => e !== null && e.getBoundingClientRect().height > 0);
+  for (const e of boites) {
+    const r = e.getBoundingClientRect();
+    if (r.left < 0 || r.top < 0 || r.right > w || r.bottom > h) out.push(`${e.dataset.island ?? "rangée"} hors de l'écran (${[r.left, r.top, r.right, r.bottom].map(Math.round)})`);
+  }
+  for (const b of barre.querySelectorAll("button")) {
+    const r = b.getBoundingClientRect();
+    if (r.width === 0) continue;
+    const nom = b.getAttribute("aria-label");
+    const touche = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    if (touche === null || !b.contains(touche)) out.push(`« ${nom} » hors d'atteinte`);
+    if (!b.hasAttribute("data-island-grip") && (r.width < 44 || r.height < 44)) out.push(`« ${nom} » : ${r.width} × ${r.height}`);
+  }
+  return out;
+});
+/** Cadre blanc de la page, px de la fenêtre, lu sur la toile (sous les barres) ; null : aucun blanc. */
+const cadre = (page) => page.evaluate(() => {
+  const c = [...document.querySelectorAll("#scene")].find((x) => x.getBoundingClientRect().width > 0);
+  const r = c.getBoundingClientRect(), k = c.width / r.width;
+  const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+  let x0 = Infinity, y0 = Infinity, x1 = -1, y1 = -1;
+  for (let y = 0; y < c.height; y += 2) for (let x = 0; x < c.width; x += 2) {
+    const i = (y * c.width + x) * 4;
+    if (d[i] === 255 && d[i + 1] === 255 && d[i + 2] === 255) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  }
+  return x1 < 0 ? null : { x0: r.left + x0 / k, y0: r.top + y0 / k, x1: r.left + x1 / k, y1: r.top + y1 / k };
+});
+const surLaPage = (page, q) => page.evaluate((p) => [...document.querySelectorAll(".rb-island, [data-island-context]")].flatMap((e) => {
+  const r = e.getBoundingClientRect();
+  return r.width > 0 && r.left < p.x1 - 2 && r.right > p.x0 + 2 && r.top < p.y1 - 2 && r.bottom > p.y0 + 2 ? [e.dataset.island ?? e.className] : [];
+}), q);
+
+scenario("S1", { width: 1280, height: 800 }, async ({ page, ok, photo }) => {
+  const avant = await tailles(page);
+  await editeur(page);
+  await photo("editeur-1280x800");
+  await page.locator(CURSEUR).scrollIntoViewIfNeeded();
+  const r = await page.locator(CURSEUR).boundingBox();
+  const y = r.y + r.height / 2;
+  await page.mouse.move(r.x + 14, y);
+  await page.mouse.down();
+  const vues = [];
+  for (const part of [0.35, 0.6, 1]) { await page.mouse.move(r.x + r.width * part, y, { steps: 4 }); await calme(page); vues.push((await tailles(page)).outil[0]); }
+  ok(vues[0] < vues[1] && vues[1] < vues[2] && vues[2] === 96, `S1 : la barre grandit pendant le glisser (${vues.join(", ")} px)`);
+  await photo("editeur-96-1280x800");
+  await page.mouse.up();
+  ok((await page.textContent("[data-toolbar-percent]")) === "200 %", "S1 : 200 % écrit à côté du curseur");
+  await enregistre(page);
+  const t = await tailles(page);
+  ok(t.icone[0] === 48 && t.chevron[0] === 48 && t.rangee[0] === 96 && t.couleur[0] - 2 === 48, "S1 : icônes, chevron, rangée des couleurs et des épaisseurs suivent");
+  ok(Math.abs(t.texte - 2 * avant.texte) < 0.1, `S1 : le texte aussi (${avant.texte} puis ${t.texte} px)`);
+  ok(String(t.menu) === String(avant.menu) && String(t.annuler) === String(avant.annuler), "S1 : les autres barres ne changent pas");
+  await page.reload();
+  await page.waitForSelector('#stage[data-ready="1"]');
+  await calme(page, 500);
+  ok((await tailles(page)).outil[0] === 96, "S1 : rechargé : 96 px");
+  await editeur(page);
+  const d = page.waitForEvent("download");
+  await page.click('button[data-edit="export"]');
+  const f = join(tmp, "ot74.rbprofile");
+  await (await d).saveAs(f);
+  ok(JSON.parse(readFileSync(f, "utf8")).interface.toolbarPx === 96, "S1 : le profil exporté porte la taille");
+  await page.click('button[data-edit="reset-bars"]');
+  await enregistre(page);
+  ok((await tailles(page)).px === null, "S2 : « Rétablir les barres » retire le réglage");
+  ok(JSON.stringify(await tailles(page)) === JSON.stringify(avant), "S2 : la barre est comme avant");
+  await editeur(page);
+  const choix = page.waitForEvent("filechooser");
+  await page.click('button[data-edit="import"]');
+  await (await choix).setFiles(f);
+  await calme(page, 600);
+  if ((await page.locator("[data-profile-editor]").count()) > 0) await page.click('button[data-edit="close"]');
+  await calme(page);
+  ok((await tailles(page)).outil[0] === 96, "S1 : réimporté : 96 px");
+});
+
+scenario("S2 mesures égales", { width: 1920, height: 1080 }, async ({ page, ok }) => {
+  const lire = () => page.evaluate(() => [...document.querySelectorAll('[data-island="outils"], [data-island="outils"] button, [data-island="outils"] .rb-icon')].map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].join(); }).join("|"));
+  const avant = await lire();
+  const page0 = await cadre(page);
+  await regle(page, 48);
+  ok((await lire()) === avant && JSON.stringify(await cadre(page)) === JSON.stringify(page0), "S2 : à 100 %, chaque bouton et la page sont à la même place que « Moyens »");
+});
+
+const PLACES = [["haut", "top-center"], ["bas", "bottom-center"], ["gauche", "side-start"], ["droite", "side-end"]];
+for (const [w, h] of [[1280, 800], [1920, 1080], [820, 1180], [960, 540]]) {
+  for (const [place, ancre] of [...PLACES, ["flottante", "top-center"]]) {
+    scenario(`S3 ${w} × ${h}, ${place}`, { width: w, height: h }, async ({ page, ok, photo }) => {
+      await editeur(page);
+      await page.click(`[data-edit-bar="outils"] [data-edit="anchor"] [data-choice="${ancre}"]`);
+      await enregistre(page);
+      if (place === "flottante") {
+        const g = await page.locator(`${OUTILS} > [data-island-grip]`).boundingBox();
+        await page.mouse.move(g.x + g.width / 2, g.y + g.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(g.x + 90, h * 0.42, { steps: 6 });
+        await page.mouse.up();
+        await calme(page);
+      }
+      const vues = [];
+      for (const px of [44, 48, 64, 96]) {
+        await regle(page, px);
+        await calme(page, 250);
+        const quoi = `S3 ${w} × ${h}, ${place}, ${px} px`;
+        await photo(`${w}x${h}-${place}-${px}`);
+        const montre = Number((await tailles(page)).px);
+        // La page garde sa place : dans ces trois fenêtres, 96 px ne tient pas (cadrage D7).
+        ok(montre === px || (px === 96 && (h === 540 || (w === 820 && ancre.startsWith("side-")) || place === "flottante") && montre >= 64), `${quoi} : montrée à ${montre} px`);
+        const d = await defauts(page);
+        ok(d.length === 0, `${quoi} : barre et rangée entières, chaque bouton atteignable${d.length ? ` (${d.join(" ; ")})` : ""}`);
+        if (place !== "flottante") {
+          const croises = clashes(await islandBoxes(page));
+          ok(croises.length === 0, `${quoi} : aucune barre sur une autre${croises.length ? ` (${croises.join(", ")})` : ""}`);
+          const c = await cadre(page);
+          ok(c !== null && c.y1 - c.y0 >= 60 && c.x0 >= 0 && c.y1 <= h && c.x1 <= w, `${quoi} : la page est entière (${c === null ? "absente" : `${Math.round(c.x1 - c.x0)} × ${Math.round(c.y1 - c.y0)}`} px)`);
+          const sur = await surLaPage(page, c);
+          ok(sur.length === 0, `${quoi} : rien ne passe sous une barre${sur.length ? ` (${sur.join(", ")})` : ""}`);
+        }
+        vues.push(montre);
+      }
+      ok(vues.every((v, i) => i === 0 || v >= vues[i - 1]), `S3 ${w} × ${h}, ${place} : jamais plus petite quand le curseur monte (${vues.join(", ")})`);
+    });
+  }
+}
+
+for (const [w, h] of [[1280, 800], [820, 1180], [960, 540]]) {
+  scenario(`S4 ${w} × ${h}`, { width: w, height: h }, async ({ page, cdp, ok, photo }) => {
+    await editeur(page);
+    const c = page.getByRole("slider", { name: "Taille de la barre d'outils" });
+    await c.scrollIntoViewIfNeeded();
+    ok((await c.count()) === 1, `S4 ${w} × ${h} : curseur nommé « Taille de la barre d'outils »`);
+    await c.focus();
+    await page.keyboard.press("End");
+    await calme(page);
+    ok((await c.inputValue()) === "96" && (await c.getAttribute("aria-valuetext")) === "200 %", `S4 ${w} × ${h} : touche Fin : 200 %`);
+    await photo(`curseur-au-plus-grand-${w}x${h}`);
+    const b = await c.boundingBox();
+    const dessus = () => page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.getAttribute("data-edit"), [b.x + b.width / 2, b.y + b.height / 2]);
+    ok(b.height >= 44 && (await dessus()) === "toolbar-px", `S4 ${w} × ${h} : au plus grand, le curseur reste devant, ${b.height} px de haut`);
+    await page.keyboard.press("ArrowLeft");
+    ok((await c.inputValue()) === "92", `S4 ${w} × ${h} : flèche gauche : un cran`);
+    const doigt = (type, x) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: x === null ? [] : [{ x: b.x + b.width * x, y: b.y + b.height / 2 }] });
+    await doigt("touchStart", 0.92);
+    for (const x of [0.8, 0.6, 0.45, 0.3]) await doigt("touchMove", x);
+    await doigt("touchEnd", null);
+    await calme(page);
+    const v = Number(await c.inputValue());
+    ok(v >= 52 && v <= 64, `S4 ${w} × ${h} : glissé au doigt (${v} px)`);
+  });
+}
+
+try {
+  const reste = suite.filter((s) => seul === undefined || s.name.startsWith(seul));
+  // Trois pages à la fois : chaque scénario a son contexte, aucun ne mesure une durée.
+  await Promise.all([0, 1, 2].map(async () => { for (let s = reste.shift(); s !== undefined; s = reste.shift()) await jouer(s); }));
+} finally {
+  await browser.close();
+  server.close();
+  rmSync(tmp, { recursive: true, force: true });
+}
+console.log(failed ? "OT74 : ÉCHEC" : "OT74 : OK");
+process.exit(failed ? 1 : 0);

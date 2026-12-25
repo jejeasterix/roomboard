@@ -37,20 +37,48 @@ export const BUTTON_PX: Readonly<Record<ButtonSize, number>> = Object.freeze({ s
 export interface BarMetrics { readonly btn: number; readonly icon: number; readonly gap: number; readonly scale: number }
 export const barMetrics = (btn: number): BarMetrics => ({ btn, icon: 2 * Math.round(btn / 4), gap: Math.round(btn / 12), scale: btn / BUTTON_PX.m });
 
-/** OT74 : place offerte à une barre, px : le long de ses boutons, et en travers (ses rangées). */
-export interface BarRoom { readonly along: number; readonly across: number }
+/** Boutons de la rangée du trait du profil par défaut, séparateurs compris et un de marge. */
+const ROW_BUTTONS = 11;
+/** OT74 : épaisseur de la rangée des couleurs et des épaisseurs d'une barre réglée à `px`, sur `length` px : deux rangées ou
+ *  plus quand elle passe à la ligne. Constante d'un outil à l'autre : la page ne bouge pas. */
+export function contextRowPx(px: number, length: number): number {
+  const { gap } = barMetrics(px);
+  const lines = Math.ceil(ROW_BUTTONS / Math.max(1, Math.floor(length / (px + gap))));
+  return lines * (px + gap) - gap + 2 * 4;
+}
+/** OT74 : place offerte à une barre, px : le long de ses boutons, en travers (ses rangées), et longueur de sa rangée de
+ *  contexte, comptée en travers ; `row` absente : rangée masquée (éditeur de profils ouvert). `vertical` : rangées en colonnes. */
+export interface BarRoom { readonly along: number; readonly across: number; readonly row?: number; readonly vertical?: boolean }
+/** Élément d'une barre à ranger ; `wide` : compteur de pages et zone de dépôt, plus larges qu'un bouton. */
+export type BarCell = "button" | "wide" | "separator";
+/** Largeur d'un élément `wide`, en boutons (« 1 / 1 » : 1,7). */
+const WIDE = 1.8;
 /** Largeur tactile minimale de la poignée (`rb.css`, `any-pointer: coarse`), comptée partout. */
 const GRIP_MIN = 48;
-/** OT74 (25/12) : taille montrée d'une barre réglée à `want` px, pour `count` boutons : `want` si ses rangées et une
- *  rangée de contexte tiennent dans `room`, sinon la plus grande qui tient, par pas de 4 px, 44 au moins. Calculée, jamais mesurée : la taille ne peut pas
- *  osciller. Le réglage gagne sur le resserrement d'OT35 et d'OT37 (`compactOf`) ; il ne cède que là. */
-export function fitBarPx(want: number, count: number, room: BarRoom): number {
-  const fits = (px: number): boolean => {
-    const { icon, gap } = barMetrics(px);
-    const inner = room.along - 2 * 4 - Math.max(GRIP_MIN, icon) - px - 2 * gap;
-    const perLine = Math.floor((inner + gap) / (px + gap));
-    return perLine >= 1 && Math.ceil(count / perLine) * (px + gap) - gap + 2 * 4 + GAP + px + 2 * 4 <= room.across;
-  };
+/** OT74 : épaisseur d'une barre réglée à `px`, ses éléments rangés comme le fait le navigateur (`flex-wrap`). */
+function barAcross(px: number, cells: readonly BarCell[], room: BarRoom): number {
+  const { icon, gap } = barMetrics(px);
+  const inner = room.along - 2 * 4 - Math.max(GRIP_MIN, icon) - px - 2 * gap;
+  if (inner < px) return Infinity;
+  let used = 0;
+  let line = 0;
+  let across = 2 * 4 - gap;
+  for (const c of cells) {
+    const w = c === "separator" ? 1 + 2 * gap : c === "wide" && room.vertical !== true ? WIDE * px : px;
+    if (used > 0 && used + gap + w > inner) {
+      across += line + gap;
+      used = line = 0;
+    }
+    used += (used > 0 ? gap : 0) + w;
+    line = Math.max(line, c === "wide" && room.vertical === true ? WIDE * px : px);
+  }
+  return across + Math.max(line, px) + gap;
+}
+/** OT74 (25/12) : taille montrée d'une barre réglée à `want` px : `want` si ses rangées, et sa rangée de contexte, tiennent
+ *  dans `room`, sinon la plus grande qui tient, par pas de 4 px, 44 au moins. Calculée, jamais mesurée : la taille ne peut
+ *  pas osciller. Le réglage gagne sur le resserrement d'OT35 et d'OT37 (`compactOf`) ; il ne cède que là. */
+export function fitBarPx(want: number, cells: readonly BarCell[], room: BarRoom): number {
+  const fits = (px: number): boolean => barAcross(px, cells, room) + (room.row === undefined ? 0 : GAP + contextRowPx(px, room.row)) <= room.across;
   let px = want;
   while (px > TOOLBAR_PX.min && !fits(px)) px = Math.max(TOOLBAR_PX.min, px - TOOLBAR_PX.step);
   return px;

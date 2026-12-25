@@ -615,7 +615,7 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-note { margin: var(--rf-space-sm) 0 0; font-size: 14px; line-height: 20px; color: var(--rf-text-muted-aa); }
 /* OT74 : curseur de la barre d'outils : cible de 48 px ; au doigt, un glisser vertical fait défiler le panneau. */
 .rb-sheet-range { display: grid; grid-template-columns: 1fr 5ch; align-items: center; column-gap: var(--rf-space-md); margin-block-start: var(--rf-space-md); }
-.rb-sheet-range label { grid-column: 1 / -1; font-weight: 600; color: var(--rf-navy-500); }
+.rb-sheet-range label { grid-column: 1 / -1; margin-block-end: 6px; font-weight: 600; color: var(--rf-navy-500); }
 .rb-sheet-range input { min-inline-size: 0; block-size: 48px; margin: 0; accent-color: var(--rf-violet-600); cursor: pointer; touch-action: pan-y; }
 .rb-sheet-range [data-toolbar-percent] { text-align: end; font-variant-numeric: tabular-nums; }
 .rb-sheet-ghost { display: inline-flex; align-items: center; gap: var(--rf-space-sm); min-block-size: 48px; padding: 0 var(--rf-space-md); border: 0; border-radius: var(--rf-radius-lg); background: transparent; font-size: 15px; font-weight: 500; color: var(--rf-navy-500); cursor: pointer; }

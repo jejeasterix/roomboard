@@ -1113,7 +1113,10 @@ export function App(props: AppProps): JSX.Element {
         onDone={() => focusStage(props.stages)}
         {...(props.device !== undefined ? { store: props.device } : {})}
         size={size}
-        barPx={(bar) => (bar.id === firstToolsBar()?.id ? (profile().interface.toolbarPx ?? null) : null)}
+        barSize={(bar) => {
+          const px = bar.id === firstToolsBar()?.id ? profile().interface.toolbarPx : undefined;
+          return px === undefined ? null : { px, items: itemsForMode(bar, props.active.capabilities(), mode()) };
+        }}
         sheetOpen={() => panel() === "editor"}
         watch={islandWatch}
         extra={(sideStart, above, islands, foot) => (
