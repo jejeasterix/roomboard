@@ -858,7 +858,7 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-pdf-dialog button:focus-visible { outline: 2px solid var(--rf-violet-600); outline-offset: 2px; }
 @media (max-width: 560px) { .rb-pdf-dialog .rb-radios[data-look="card"] { grid-template-columns: 1fr; } }
 /* OH12 : outils de classe et Présenter. Planche : îlot blanc rayon 12, filet de la charte, ombre modale, vignettes 120 × 120. */
-.rb-class-tools { position: fixed; top: var(--rb-pop-top, 88px); z-index: 40; display: grid; grid-template-columns: repeat(3, 120px); gap: 8px; box-sizing: border-box; max-block-size: calc(100dvh - 16px); overflow-y: auto; overscroll-behavior: contain; padding: 16px; background: var(--rf-white); border: 1px solid var(--rf-gray-300); border-radius: 12px; box-shadow: var(--rf-shadow-modal); }
+.rb-class-tools { position: fixed; top: var(--rb-pop-top, 88px); z-index: 40; display: grid; grid-template-columns: repeat(var(--rb-class-cols, 6), 120px); align-content: start; gap: 8px; box-sizing: border-box; max-block-size: calc(100dvh - 16px); overflow-y: auto; overscroll-behavior: contain; padding: 16px; background: var(--rf-white); border: 1px solid var(--rf-gray-300); border-radius: 12px; box-shadow: var(--rf-shadow-modal); }
 .rb-class-tool { color: var(--rf-navy-500); inline-size: 120px; block-size: 120px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; box-sizing: border-box; padding: 8px; border: 0; border-radius: 8px; background: transparent; font: inherit; cursor: pointer; touch-action: manipulation; }
 .rb-class-tool:not(:disabled, [aria-pressed="true"]):hover { background: var(--rf-gray-50); }
 .rb-class-tool[aria-pressed="true"] { background: var(--rf-violet-100); color: var(--rf-violet-700); }
@@ -870,6 +870,14 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-class-tool-label { color: var(--rf-gray-800); font-size: 16px; line-height: 20px; }
 .rb-class-tool-hint { font-size: 14px; line-height: 18px; color: var(--rf-text-muted-aa); text-align: center; }
 /* OH45 (DA-5, #25) : onglets « Classe » et « Maths » sur toute la largeur de la planche ; 48 px au doigt (56 px de plus avec l'écart). */
+/* OT58 : titres des groupes de l'onglet Classe (maquette 2). */
+.rb-class-group { grid-column: 1 / -1; margin: 0; font-size: 14px; line-height: 20px; font-weight: 600; color: var(--rf-text-muted-aa); }
+/* OT58 : fenêtre trop basse : une ombre dit qu'il reste à défiler ; au bout, le cache blanc (qui défile avec) la couvre. */
+.rb-class-tools { background: linear-gradient(var(--rf-white) 40%, rgb(255 255 255 / 0)) top / 100% 48px no-repeat local, linear-gradient(rgb(255 255 255 / 0), var(--rf-white) 60%) bottom / 100% 48px no-repeat local, linear-gradient(rgb(24 41 70 / 0.18), rgb(24 41 70 / 0)) top / 100% 16px no-repeat scroll, linear-gradient(rgb(24 41 70 / 0), rgb(24 41 70 / 0.18)) bottom / 100% 16px no-repeat scroll, var(--rf-white); }
+.rb-class-search { grid-column: 1 / -1; box-sizing: border-box; inline-size: 100%; min-inline-size: 0; min-block-size: var(--rb-btn-m); padding: 0 12px; border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-lg); font: inherit; font-size: 16px; color: var(--rf-gray-800); }
+.rb-class-search::placeholder { color: var(--rf-text-muted-aa); }
+.rb-class-search:focus-visible { outline: 2px solid var(--rf-violet-600); outline-offset: 2px; }
+.rb-class-none { grid-column: 1 / -1; margin: 0; padding-block: 16px; font-size: 16px; color: var(--rf-gray-800); }
 .rb-class-tabs { grid-column: 1 / -1; display: flex; gap: 8px; }
 .rb-class-tab { min-block-size: var(--rb-btn-m); padding: 0 16px; border: 0; border-radius: 8px; background: transparent; color: var(--rf-gray-800); font: inherit; font-size: 16px; cursor: pointer; touch-action: manipulation; }
 .rb-class-tab:not([aria-selected="true"]):hover { background: var(--rf-gray-50); }

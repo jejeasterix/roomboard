@@ -8,8 +8,8 @@ const items = (tab: "classe" | "maths") => classToolsOf(tab).map((c) => c.item);
 
 describe("registre des outils de classe (OH12, DA-1)", () => {
   it("dix-sept outils, dans l'ordre de la planche (OJ61 : Enregistrer juste après la Photo ; OH14 : le temps après Présenter ; OH13 : Rideau, Projecteur, Loupe à la suite ; OH15 : Dés, Tirage au sort ; OI69 : Page web, Bloc de code ; OH16 : Note avant le Cadre ; OH17 : Photo avant la Note ; OI68 : Cadre en fin)", () => {
-    expect(items("classe").map((i) => i.id)).toEqual(["laser", "ephemeral-pen", "present", "timer", "stopwatch", "clock", "curtain", "spotlight", "magnifier", "dice", "name-draw", "web-page", "code-block", "photo", "record", "sticky-note", "frame"]);
-    expect(items("classe").map((i) => i.label)).toEqual(["Pointeur laser", "Stylo éphémère", "Présenter", "Minuteur", "Chronomètre", "Horloge", "Rideau", "Projecteur", "Loupe", "Dés", "Tirage au sort", "Page web", "Bloc de code", "Photo", "Enregistrer", "Note", "Cadre"]);
+    expect(items("classe").map((i) => i.id)).toEqual(["present", "laser", "ephemeral-pen", "curtain", "spotlight", "magnifier", "timer", "stopwatch", "clock", "dice", "name-draw", "sticky-note", "frame", "photo", "web-page", "record", "code-block"]);
+    expect(items("classe").map((i) => i.label)).toEqual(["Présenter", "Pointeur laser", "Stylo éphémère", "Rideau", "Projecteur", "Loupe", "Minuteur", "Chronomètre", "Horloge", "Dés", "Tirage au sort", "Note", "Cadre", "Photo", "Page web", "Enregistrer", "Bloc de code"]);
     expect(CLASS_TOOLS.find((c) => c.item.id === "ephemeral-pen")?.hint).toBe("l'encre qui s'efface seule");
   });
   it("OH14 : Minuteur, Chronomètre, Horloge ouvrent la même fenêtre sur leur onglet", () => {
@@ -49,28 +49,13 @@ describe("registre des outils de classe (OH12, DA-1)", () => {
   });
 });
 
-describe("OI68 : le Cadre dans les outils de classe", () => {
-  // Le Cadre juste après Présenter décalait la grille clavier (3 colonnes) : ↓ depuis la première vignette tombait sur
-  // lui au lieu du Minuteur (essai OH14 S2), et le Tirage au sort sortait des dix → de l'essai OH15 S4.
-  it("OI68 le Cadre est la dernière vignette de l'onglet Classe ; aucune vignette d'avant ne change de place", () => {
-    const ids = items("classe").map((i) => i.id);
-    expect(ids.at(-1)).toBe("frame");
-    expect(ids.filter((id) => id !== "frame")).toEqual(["laser", "ephemeral-pen", "present", "timer", "stopwatch", "clock", "curtain", "spotlight", "magnifier", "dice", "name-draw", "web-page", "code-block", "photo", "record", "sticky-note"]);
-    expect(ids[3]).toBe("timer");
-    expect(ids.indexOf("name-draw")).toBe(10);
-    expect(items("classe").at(-1)).toMatchObject({ kind: "tool", tool: "frame", label: "Cadre" });
-    expect(items("maths").some((i) => i.id === "frame")).toBe(false);
-  });
-});
-
-describe("OH16 : la Note dans les outils de classe", () => {
-  it("OH16 : Note juste avant le Cadre (OH17 : la Photo, OJ61 : Enregistrer, juste avant la Note), dix-sept vignettes, aucune vignette d'avant ne bouge", () => {
-    const ids = items("classe").map((i) => i.id);
-    expect(ids).toHaveLength(17); // OH17 : + Photo ; OJ61 : + Enregistrer, juste avant la Note
-    expect(ids.slice(-4)).toEqual(["photo", "record", "sticky-note", "frame"]);
-    expect(ids.slice(0, 13)).toEqual(["laser", "ephemeral-pen", "present", "timer", "stopwatch", "clock", "curtain", "spotlight", "magnifier", "dice", "name-draw", "web-page", "code-block"]);
-    expect(items("classe").at(-2)).toMatchObject({ kind: "tool", tool: "sticky-note", label: "Note" });
-    expect(items("maths").some((i) => i.id === "sticky-note")).toBe(false);
+// OI68 et OH16 tenaient des places fixes dans la planche ; OT58 (25/12/2026, maquette 2) les range par groupe.
+describe("OI68, OH16 : le Cadre et la Note dans les outils de classe", () => {
+  it("outils de l'onglet Classe seulement, avec leur libellé", () => {
+    for (const [id, label] of [["frame", "Cadre"], ["sticky-note", "Note"]]) {
+      expect(items("classe").find((i) => i.id === id)).toMatchObject({ kind: "tool", tool: id, label });
+      expect(items("maths").some((i) => i.id === id)).toBe(false);
+    }
   });
 });
 
@@ -125,7 +110,17 @@ describe("OJ61 : Enregistrer dans les outils de classe", () => {
   it("classToolsOf cache les vignettes que le moteur ne sait pas faire, sans déplacer les autres", () => {
     const ids = classToolsOf("classe", new Set(["record"])).map((c) => c.item.id);
     expect(ids).toHaveLength(16);
-    expect(ids.slice(-3)).toEqual(["photo", "sticky-note", "frame"]);
+    expect(ids.slice(-3)).toEqual(["photo", "web-page", "code-block"]);
     expect(classToolsOf("classe").map((c) => c.item.id)).toContain("record");
+  });
+});
+
+describe("OT58 (maquette 2) : la boîte de classe rangée en trois groupes", () => {
+  it("Montrer, Animer, Ajouter à la page ; « Bloc de code » reste dans la boîte", () => {
+    const by = (g: string) => classToolsOf("classe").filter((c) => c.group === g).map((c) => c.item.id);
+    expect(by("Montrer")).toEqual(["present", "laser", "ephemeral-pen", "curtain", "spotlight", "magnifier"]);
+    expect(by("Animer")).toEqual(["timer", "stopwatch", "clock", "dice", "name-draw"]);
+    expect(by("Ajouter à la page")).toEqual(["sticky-note", "frame", "photo", "web-page", "record", "code-block"]);
+    expect(items("classe").map((i) => i.id)).toEqual(["present", "laser", "ephemeral-pen", "curtain", "spotlight", "magnifier", "timer", "stopwatch", "clock", "dice", "name-draw", "sticky-note", "frame", "photo", "web-page", "record", "code-block"]);
   });
 });

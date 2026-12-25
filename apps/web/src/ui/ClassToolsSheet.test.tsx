@@ -15,18 +15,18 @@ afterEach(cleanup);
 describe("planche « Outils de classe » (OH12, O1)", () => {
   it("dix-sept vignettes (OH17 : Photo avant la Note ; OJ61 : Enregistrer après la Photo ; OH14 : le temps ; OH13 : Rideau, Projecteur, Loupe ; OH15 : Dés, Tirage au sort ; OI69 : Page web, Bloc de code ; OH16 : Note avant le Cadre ; OI68 : Cadre en fin), libellés et sous-texte, focus sur la première", () => {
     const { tiles } = setup();
-    expect(tiles.map((t) => t.dataset["classTool"])).toEqual(["laser", "ephemeral-pen", "present", "timer", "stopwatch", "clock", "curtain", "spotlight", "magnifier", "dice", "name-draw", "web-page", "code-block", "photo", "record", "sticky-note", "frame"]);
-    expect(tiles[1]!.textContent).toContain("Stylo éphémère");
-    expect(tiles[1]!.textContent).toContain("l'encre qui s'efface seule");
+    expect(tiles.map((t) => t.dataset["classTool"])).toEqual(["present", "laser", "ephemeral-pen", "curtain", "spotlight", "magnifier", "timer", "stopwatch", "clock", "dice", "name-draw", "sticky-note", "frame", "photo", "web-page", "record", "code-block"]);
+    expect(tiles[2]!.textContent).toContain("Stylo éphémère");
+    expect(tiles[2]!.textContent).toContain("l'encre qui s'efface seule");
     expect(document.activeElement).toBe(tiles[0]);
     expect(document.querySelector("[data-class-tools]")!.getAttribute("aria-label")).toBe("Outils de classe");
   });
   it("tap sur une vignette : lance et ferme", () => {
     const { host, close, tiles } = setup();
-    fireEvent.click(tiles[0]!);
+    fireEvent.click(tiles[1]!);
     expect(host.setTool).toHaveBeenCalledWith("laser");
     expect(close).toHaveBeenCalledWith(false);
-    fireEvent.click(tiles[2]!);
+    fireEvent.click(tiles[0]!);
     expect(host.runAction).toHaveBeenCalledWith("present");
   });
   it("flèches, Début, Fin : focus en 2D", () => {
@@ -38,18 +38,6 @@ describe("planche « Outils de classe » (OH12, O1)", () => {
     expect(document.activeElement).toBe(tiles[0]);
     fireEvent.keyDown(document.activeElement!, { key: "End" });
     expect(document.activeElement).toBe(tiles[16]); // OH14, OH13, OH15, OI69, OH16, OH17, OJ61 et OI68 : dix-sept vignettes dans l'onglet Classe
-  });
-  it("OI68 le Cadre ne décale pas la grille clavier : ↓ depuis la première, Minuteur (OH14 S2) ; dix →, Tirage au sort (OH15 S4) ; Fin, Cadre", () => {
-    setup();
-    const at = () => (document.activeElement as HTMLElement | null)?.dataset["classTool"];
-    expect(at()).toBe("laser");
-    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
-    expect(at()).toBe("timer");
-    fireEvent.keyDown(document.activeElement!, { key: "Home" });
-    for (let i = 0; i < 10; i++) fireEvent.keyDown(document.activeElement!, { key: "ArrowRight" });
-    expect(at()).toBe("name-draw");
-    fireEvent.keyDown(document.activeElement!, { key: "End" });
-    expect(at()).toBe("frame");
   });
   it("Échap : ferme et rend le focus ; Tab : ferme sans le rendre", () => {
     const { close, tiles } = setup();
@@ -66,8 +54,8 @@ describe("planche « Outils de classe » (OH12, O1)", () => {
   it("gridMove : grille de 3 colonnes", () => {
     expect(gridMove(0, "ArrowRight", 3)).toBe(1);
     expect(gridMove(2, "ArrowRight", 3)).toBe(2);
-    expect(gridMove(0, "ArrowDown", 6)).toBe(3);
-    expect(gridMove(4, "ArrowUp", 6)).toBe(1);
+    expect(gridMove(0, "ArrowDown", 6, 3)).toBe(3);
+    expect(gridMove(4, "ArrowUp", 6, 3)).toBe(1);
     expect(gridMove(1, "Home", 3)).toBe(0);
     expect(gridMove(0, "End", 5)).toBe(4);
     expect(gridMove(0, "a", 3)).toBeNull();
@@ -139,7 +127,7 @@ describe("OJ61 : vignettes cachées", () => {
     const ids = [...document.querySelectorAll<HTMLButtonElement>("[data-class-tool]")].map((t) => t.dataset["classTool"]);
     expect(ids).toHaveLength(16);
     expect(ids).not.toContain("record");
-    expect(ids.slice(-3)).toEqual(["photo", "sticky-note", "frame"]);
+    expect(ids.slice(-3)).toEqual(["photo", "web-page", "code-block"]);
   });
 });
 
@@ -147,4 +135,88 @@ it("OS13 (U2-9) : onglets reliés à leur volet ; l'onglet choisi nomme le volet
   render(() => <ClassToolsSheet view={view} host={{ setTool: vi.fn(), runAction: vi.fn() }} anchor={() => null} close={vi.fn()} />);
   const tab = document.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')!;
   expect(document.getElementById(tab.getAttribute("aria-controls")!)?.getAttribute("role")).toBe("tabpanel");
+});
+
+describe("OT58 : planche groupée", () => {
+  const open = () => render(() => <ClassToolsSheet view={view} host={{ setTool: vi.fn(), runAction: vi.fn() }} anchor={() => null} close={vi.fn()} />);
+  const at = () => (document.activeElement as HTMLElement | null)?.dataset["classTool"];
+  const key = (k: string) => fireEvent.keyDown(document.activeElement!, { key: k });
+  it("trois titres de groupe dans l'onglet Classe, aucun dans Maths", () => {
+    open();
+    expect([...document.querySelectorAll("[data-class-group]")].map((h) => h.textContent)).toEqual(["Montrer", "Animer", "Ajouter à la page"]);
+    fireEvent.click(document.querySelector("[data-class-tab='maths']")!);
+    expect(document.querySelectorAll("[data-class-group]")).toHaveLength(0);
+  });
+  it("flèches : ↓ et ↑ suivent les rangées montrées, groupes compris", () => {
+    open();
+    expect(at()).toBe("present");
+    key("ArrowDown");
+    expect(at()).toBe("timer");
+    key("ArrowDown");
+    expect(at()).toBe("sticky-note");
+    key("ArrowUp");
+    expect(at()).toBe("timer");
+    key("End"); key("ArrowUp");
+    expect(at()).toBe("name-draw"); // rangée « Animer » : cinq vignettes, la sixième colonne retombe sur la dernière
+  });
+});
+
+describe("OT58 (S2) : chercher un outil par son nom ou son usage", () => {
+  const open = () => {
+    const host = { setTool: vi.fn(), runAction: vi.fn() };
+    const close = vi.fn();
+    render(() => <ClassToolsSheet view={view} host={host} anchor={() => null} close={close} />);
+    const field = document.querySelector<HTMLInputElement>("[data-class-search]")!;
+    const type = (v: string) => fireEvent.input(field, { target: { value: v } });
+    const ids = () => [...document.querySelectorAll<HTMLButtonElement>("[data-class-tool]")].map((t) => t.dataset["classTool"]);
+    return { host, close, field, type, ids };
+  };
+  it("« compte à rebours » mène au minuteur, sans accents ni majuscules", () => {
+    const { type, ids } = open();
+    type("compte à rebours");
+    expect(ids()).toEqual(["timer"]);
+    type("COMPTE A REBOURS");
+    expect(ids()).toEqual(["timer"]);
+    type("éphemere");
+    expect(ids()).toEqual(["ephemeral-pen"]);
+  });
+  it("cherche dans les deux onglets, sans titres de groupe ; effacer rend l'onglet", () => {
+    const { type, ids } = open();
+    type("regle");
+    expect(ids()).toContain("ruler");
+    expect(document.querySelectorAll("[data-class-group]")).toHaveLength(0);
+    type("");
+    expect(ids()).toHaveLength(17);
+  });
+  it("rien trouvé : une phrase le dit", () => {
+    const { type, ids } = open();
+    type("xylophone");
+    expect(ids()).toEqual([]);
+    expect(document.querySelector("[data-class-none]")!.textContent).toBe("Aucun outil ne correspond.");
+  });
+  it("Entrée lance le premier ; ↓ va aux résultats ; Échap vide le champ puis ferme", () => {
+    const { host, close, field, type, ids } = open();
+    type("minuteur");
+    fireEvent.keyDown(field, { key: "ArrowDown" });
+    expect((document.activeElement as HTMLElement).dataset["classTool"]).toBe("timer");
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(field.value).toBe("");
+    expect(ids()).toHaveLength(17);
+    expect(close).not.toHaveBeenCalled();
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(close).toHaveBeenCalledWith(true);
+    type("minuteur");
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(host.runAction).toHaveBeenCalledWith("timer");
+  });
+  it("↑ depuis les onglets va au champ", () => {
+    const { field } = open();
+    fireEvent.keyDown(document.querySelector("[data-class-tab='classe']")!, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(field);
+  });
+  it("une vignette cachée ne se trouve pas", () => {
+    render(() => <ClassToolsSheet view={view} host={{ setTool: vi.fn(), runAction: vi.fn() }} anchor={() => null} close={vi.fn()} hidden={() => new Set(["record"])} />);
+    fireEvent.input(document.querySelector("[data-class-search]")!, { target: { value: "video" } });
+    expect(document.querySelector("[data-class-tool='record']")).toBeNull();
+  });
 });
