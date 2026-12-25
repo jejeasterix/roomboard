@@ -290,10 +290,26 @@ describe("OT57 deux doigts : aperçu, abandon, aimant", () => {
     expect([g()[4], g()[5]]).toEqual([31, 22]);
     s.setAlt(false);
     s.pinch.move([600, 400], [1000, 400]);
+    s.pinch.live(); // une image
     shift(31, 22);
     expect([g()[4], g()[5]]).toEqual([31, 22]);
     s.pinch.end(false);
     s.go([700, 400], [900, 400], [731, 422], [931, 422]);
     expect(s.doc.element(ids[0]!)!.transform[4]).toBeCloseTo(813 - 300 + want[0], 6);
+  });
+  it("les deux doigts arrivent l'un après l'autre dans la même image : l'écart passager ne compte ni comme une taille ni contre l'aimant", () => {
+    const s = setup();
+    const level = { kind: "squares", spacingX: 50, spacingY: 50, originX: 0, originY: 0, color: "#ccc", line: "solid", lineWidth: 1, visible: true, snap: true } as const;
+    s.doc.apply({ type: "SetGrid", page: s.page, grid: { visible: true, snap: true, above: false, levels: [level] } });
+    const ids = s.build(FRACTIONS, [813, 407]);
+    const want = s.doc.snapDelta(s.page, ids, 64, 0);
+    s.pinch.begin([760, 400], [840, 400]);
+    for (const dx of [32, 64]) {
+      s.pinch.move([760 + dx, 400], [840 + dx - 32, 400]);
+      s.pinch.move([760 + dx, 400], [840 + dx, 400]);
+      s.pinch.live();
+    }
+    s.pinch.end(true);
+    expect(s.doc.element(ids[0]!)!.transform.slice(0, 5)).toEqual([1, 0, 0, 1, 813 - 300 + want[0]]);
   });
 });

@@ -74,6 +74,8 @@ interface Held {
   readonly angle0: number;
   readonly a0: Pt;
   readonly b0: Pt;
+  /** Derniers doigts reçus, unités de page ; null : le plan est à jour, ou rien n'a encore bougé. */
+  next: readonly [Pt, Pt] | null;
   started: boolean;
   /** A tourné ou changé de taille : l'aimant se tait jusqu'à la fin du geste. */
   free: boolean;
@@ -162,6 +164,14 @@ export function createObjectPinch(deps: ObjectPinchDeps): ObjectPinch {
     });
   }
 
+  /** Calculé une fois par image et au relâché : les deux doigts arrivent l'un après l'autre, et l'écart passager entre les
+   *  deux passerait pour un changement de taille. */
+  function settle(h: Held): Held["plan"] {
+    if (h.next !== null) h.plan = planOf(h, ...h.next);
+    h.next = null;
+    return h.plan;
+  }
+
   /** Une `Transform` par matrice différente. */
   function commandsOf(plan: Held["plan"]): Command[] {
     const by = new Map<string, { ids: string[]; matrix: Matrix }>();
@@ -182,7 +192,7 @@ export function createObjectPinch(deps: ObjectPinchDeps): ObjectPinch {
       const found = unitUnder(a0, b0) ?? unitUnder(b0, a0);
       if (found === null) return false;
       const shape = viewsIn(doc, found.unit).find((v) => v.kind === "shape");
-      held = { ...found, a0, b0, angle0: shape === undefined ? 0 : matrixAngle(shape.transform), started: false, free: false, plan: [] };
+      held = { ...found, a0, b0, angle0: shape === undefined ? 0 : matrixAngle(shape.transform), next: null, started: false, free: false, plan: [] };
       return true;
     },
     move(a, b) {
@@ -190,7 +200,7 @@ export function createObjectPinch(deps: ObjectPinchDeps): ObjectPinch {
       const [wa, wb] = [world(a), world(b)];
       held.started ||= Math.max(spread(held.a0, wa), spread(held.b0, wb)) * deps.camera().zoom >= SLOP_PX;
       if (!held.started) return;
-      held.plan = planOf(held, wa, wb);
+      held.next = [wa, wb];
       deps.changed();
     },
     end(commit) {
@@ -198,17 +208,19 @@ export function createObjectPinch(deps: ObjectPinchDeps): ObjectPinch {
       held = null;
       if (h === null) return false;
       deps.changed();
-      const still = h.plan.some(([, m]) => m[0] !== 1 || m[1] !== 0 || m[4] !== 0 || m[5] !== 0);
       const here = new Set(doc.elementIds(deps.page()));
       // Changé d'ailleurs pendant le geste (annulation, suppression) : rien ne s'écrit.
-      if (!commit || !still || !h.ids.every((id) => here.has(id)) || !sameBox(h.box, doc.bounds(h.unit))) return false;
-      deps.run(commandsOf(h.plan));
+      if (!commit || !h.ids.every((id) => here.has(id)) || !sameBox(h.box, doc.bounds(h.unit))) return false;
+      const plan = settle(h);
+      if (!plan.some(([, m]) => m[0] !== 1 || m[1] !== 0 || m[4] !== 0 || m[5] !== 0)) return false;
+      deps.run(commandsOf(plan));
       return true;
     },
     active: () => held !== null,
     live() {
-      if (held === null || held.plan.length === 0) return NO_LIVE;
-      return { strokes: [], erasers: [], hidden: new Set(held.ids), overlay: { ...EMPTY_OVERLAY, ghosts: held.plan.map(([id, matrix]) => ({ id, matrix })) } };
+      const plan = held === null ? [] : settle(held);
+      if (held === null || plan.length === 0) return NO_LIVE;
+      return { strokes: [], erasers: [], hidden: new Set(held.ids), overlay: { ...EMPTY_OVERLAY, ghosts: plan.map(([id, matrix]) => ({ id, matrix })) } };
     },
   };
 }
