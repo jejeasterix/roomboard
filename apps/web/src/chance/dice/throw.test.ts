@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { rollDice } from "../random";
 import { request, seeded, TABLE, windowBox } from "../../test-support/dice-throws";
 import { mulQuat, shapeOf, type Quat } from "./shapes";
-import { planThrow, poseAt, topFace, type Pose } from "./throw";
+import { planThrow, poseAt, throwTries, topFace, type Pose } from "./throw";
 
 describe("OT76 : le jet", () => {
   it("même hasard, même jet", () => {
@@ -23,7 +23,7 @@ describe("OT76 : le jet", () => {
     };
     expect(run(24)).toBeGreaterThan(run(8) * 1.8);
   });
-  it("un dé seul se relance de sa place et de sa pose, les autres ne bougent pas et ne sont pas touchés", () => {
+  it("un dé seul se relance de sa place et de sa pose, les autres ne bougent pas", () => {
     const random = seeded(9);
     const first = planThrow(request(["d6", "d6", "d20"], random))!;
     const at = [0, 1, 2].map((i) => poseAt(first, i, first.duration));
@@ -76,9 +76,11 @@ describe("OT76 : le jet", () => {
     const mid = Math.floor(p.impacts.length / 2);
     expect(mean(p.impacts.slice(0, mid))).toBeGreaterThan(mean(p.impacts.slice(mid)));
   });
-  it("aucune place libre : aucun jet, sans faire attendre", () => {
-    const t0 = performance.now();
+  it("le calcul rend la main entre deux mouvements", () => {
+    const tries = throwTries(request(["d6", "d6"], seeded(1), { boxes: [{ x0: -99, x1: 99, y0: -99, y1: 99 }] }));
+    for (let i = 0; i < 20; i++) expect(tries.next()).toEqual({ done: false, value: undefined });
+  });
+  it("aucune place libre : aucun jet", () => {
     expect(planThrow(request(["d6", "d6"], seeded(1), { boxes: [{ x0: -99, x1: 99, y0: -99, y1: 99 }] }))).toBeNull();
-    expect(performance.now() - t0).toBeLessThan(2000);
   });
 });

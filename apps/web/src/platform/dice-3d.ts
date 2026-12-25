@@ -3,7 +3,7 @@
  * `three`) sont chargés par `import()` au premier besoin, comme `model-view-three.ts` (GC17, X20).
  */
 import type { DieKind } from "../chance/dice/kinds";
-import type { handful, outline, planThrow, poseAt, Pose, TableView, tableFor, tumble } from "../chance/dice/throw";
+import type { handful, outline, poseAt, Pose, TableView, tableFor, throwTries, tumble } from "../chance/dice/throw";
 import type { PixelSize } from "./model-view";
 
 export interface DrawnDie {
@@ -14,7 +14,7 @@ export interface Dice3d {
   /** Faux sans WebGL, ou contexte perdu. */
   available(): boolean;
   readonly tableFor: typeof tableFor;
-  readonly planThrow: typeof planThrow;
+  readonly throwTries: typeof throwTries;
   readonly poseAt: typeof poseAt;
   readonly outline: typeof outline;
   readonly handful: typeof handful;

@@ -25,7 +25,7 @@ import {
 import { DIE_KINDS, type DieKind } from "../chance/dice/kinds";
 import { DIE_LOOK, PIPS } from "../chance/dice/look";
 import { atlasGrid, cellHalf, dieMesh } from "../chance/dice/mesh";
-import { handful, outline, planThrow, poseAt, tableFor, tumble, type TableView } from "../chance/dice/throw";
+import { handful, outline, poseAt, tableFor, throwTries, tumble, type TableView } from "../chance/dice/throw";
 import type { Dice3d } from "./dice-3d";
 import type { ModelView } from "./model-view";
 
@@ -133,7 +133,7 @@ export function createDice3d(view: ModelView): Dice3d | null {
   return {
     available: () => shared() !== null,
     tableFor,
-    planThrow,
+    throwTries,
     poseAt,
     outline,
     handful,

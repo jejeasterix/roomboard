@@ -87,9 +87,6 @@ export interface ThrowPlan {
 const SHORTEST = 1.4;
 const LONGEST = 3.2;
 const MAX_TRIES = 90;
-/** Après cette attente (ms), et `MIN_TRIES` essais, le résultat s'affiche sans jet. */
-const PATIENCE = 350;
-const MIN_TRIES = 12;
 /** Temps mis, en plein vol, à passer de la pose vue à la rotation du jet. */
 const EASE = 0.18;
 const NONE: Quat = [0, 0, 0, 1];
@@ -193,7 +190,8 @@ const norm4 = (q: Quat): Quat => {
   return l < 1e-6 ? NONE : [q[0] / l, q[1] / l, q[2] / l, q[3] / l];
 };
 
-export function planThrow(r: ThrowRequest): ThrowPlan | null {
+/** Cherche un jet valable, un mouvement par tour : l'appelant rend la main ou renonce entre deux. null : aucun trouvé. */
+export function* throwTries(r: ThrowRequest): Generator<undefined, ThrowPlan | null> {
   const { table } = r;
   const still = (r.still ?? []).map((s): Body => ({ shape: shapeOf(s.kind), ...s.pose, velocity: [0, 0, 0], spin: [0, 0, 0], still: true }));
   // Bords un peu en retrait : le haut d'un dé posé contre un bord reste à l'écran.
@@ -210,9 +208,8 @@ export function planThrow(r: ThrowRequest): ThrowPlan | null {
     const seen = outline(table, kind, pose);
     return seen.x0 >= -table.w / 2 && seen.x1 <= table.w / 2 && seen.y0 >= -table.h / 2 && seen.y1 <= table.h / 2 && ![...r.boxes, ...(r.keep ?? [])].some((b) => meets(seen, b));
   };
-  const t0 = performance.now();
   for (let tries = 1; tries <= MAX_TRIES; tries++) {
-    if (tries > MIN_TRIES && performance.now() - t0 > PATIENCE) return null;
+    if (tries > 1) yield;
     const pick = dealer(randomInt(2 ** 32, r.random));
     const m = simulate({ edge, boxes: r.boxes }, [...bodies(r, pick), ...still], LONGEST, (i, pose) => !lands(i, pose));
     const duration = (m.count - 1) * FRAME;
@@ -232,4 +229,13 @@ export function planThrow(r: ThrowRequest): ThrowPlan | null {
     if (dice.length === n) return { frames: m.frames.slice(), dice, duration, impacts: m.impacts, tries };
   }
   return null;
+}
+
+/** Le même calcul d'un seul trait. */
+export function planThrow(r: ThrowRequest): ThrowPlan | null {
+  const tries = throwTries(r);
+  for (;;) {
+    const next = tries.next();
+    if (next.done === true) return next.value;
+  }
 }

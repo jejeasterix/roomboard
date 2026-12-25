@@ -5,7 +5,7 @@
  * Un seul jet sur le tableau : un jet d'une autre fenêtre range les dés de la première, dont le résultat reste affiché.
  */
 import { DIE_KINDS, type DieKind, type DieResult } from "../chance/dice/kinds";
-import type { Pose, Rect, TableView, ThrowPlan } from "../chance/dice/throw";
+import type { Pose, Rect, TableView, ThrowPlan, ThrowRequest } from "../chance/dice/throw";
 import { rollDice, type RandomSource } from "../chance/random";
 import type { Dice3d, Dice3dLoader } from "../platform/dice-3d";
 import type { DiceSoundPort } from "../platform/dice-sound";
@@ -60,6 +60,11 @@ const MAX_ADVANCE_S = 0.15;
 /** Image trop lente (ms) : trois de suite et la toile est dessinée moins fine, jusqu'à la moitié. */
 const SLOW_MS = 30;
 const COARSEST = 0.5;
+/** Attente au plus avant de donner le résultat sans jet (ms), et travail d'un trait avant de rendre la main. */
+const PATIENCE_MS = 1200;
+const STINT_MS = 10;
+/** Après l'arrêt, un toucher « à côté » n'est pas encore un ordre de ranger : deuxième doigt, paume (ms). */
+const GRACE_MS = 400;
 /** Durée lue pour la vitesse du lâcher. */
 const FLICK_MS = 90;
 
@@ -86,6 +91,7 @@ export function createDiceTable(deps: DiceTableDeps): DiceTable {
   /** Finesse de l'image pendant le vol (1 : celle de l'écran) ; les dés posés sont toujours dessinés fins. */
   let fine = 1;
   let slow = 0;
+  let restedAt = 0;
 
   const layer = doc.createElement("div");
   layer.className = "rb-dice-table";
@@ -154,6 +160,7 @@ export function createDiceTable(deps: DiceTableDeps): DiceTable {
     drop?.();
     drop = null;
     roll = null;
+    view = null;
     if (showing.get(mount) === me) showing.delete(mount);
     deps.sound()?.rest();
     show(p, results);
@@ -221,6 +228,7 @@ export function createDiceTable(deps: DiceTableDeps): DiceTable {
   const settle = (): void => {
     stop();
     roll = null;
+    restedAt = performance.now();
     layer.dataset["diceAt"] = centres();
     show("rested", readable());
     if (fine < 1) paint();
@@ -258,36 +266,59 @@ export function createDiceTable(deps: DiceTableDeps): DiceTable {
     else flat(readable());
   };
 
+  /** Premier jet valable de `asks`, essayés dans l'ordre, chacun sur sa part d'attente ; la page garde la main entre deux
+   *  mouvements. undefined : un autre ordre est arrivé. */
+  const search = async (mine: number, asks: readonly (() => ThrowRequest)[]): Promise<{ plan: ThrowPlan; table: TableView } | null | undefined> => {
+    const t0 = performance.now();
+    let since = t0;
+    for (const [i, ask] of asks.entries()) {
+      const r = ask();
+      const tries = gl!.throwTries(r);
+      for (;;) {
+        const next = tries.next();
+        if (next.done === true) {
+          if (next.value !== null) return { plan: next.value, table: r.table };
+          break;
+        }
+        const now = performance.now();
+        if (now - t0 > (PATIENCE_MS * (i + 1)) / asks.length) break;
+        if (now - since < STINT_MS) continue;
+        await new Promise((go) => win.setTimeout(go, 0));
+        if (mine !== order || gl === null || !gl.available()) return undefined;
+        since = performance.now();
+      }
+    }
+    return null;
+  };
   /** Lance les dés `which` de la table, les autres immobiles. */
-  const launch = (which: readonly number[], hand: Hand, starts: boolean, hop: boolean): void => {
-    const g = gl!;
-    deps.banner.style.setProperty("--rb-dice-big", `${big()}px`);
-    const request = (t: TableView, boxes: readonly Rect[], keep: readonly Rect[]): ThrowPlan | null =>
-      g.planThrow({
-        dice: which.map((i) => ({ kind: dice[i]!.kind, face: dice[i]!.face, ...(starts ? { start: dice[i]!.pose } : {}) })),
-        still: dice.flatMap((d, i) => (which.includes(i) ? [] : [{ kind: d.kind, pose: d.pose }])),
-        table: t,
-        boxes,
-        keep,
-        launch: { from: toTable(hand.at.x, hand.at.y, t), hop, ...(hand.velocity === undefined ? {} : { velocity: { x: hand.velocity.x / t.px, y: -hand.velocity.y / t.px } }) },
-        random: deps.random,
-      });
+  const launch = async (which: readonly number[], hand: Hand, starts: boolean, hop: boolean): Promise<void> => {
+    const mine = order;
     const t = view!;
+    deps.banner.style.setProperty("--rb-dice-big", `${big()}px`);
+    const request = (table: TableView, boxes: readonly Rect[], keep: readonly Rect[]): ThrowRequest => ({
+      dice: which.map((i) => ({ kind: dice[i]!.kind, face: dice[i]!.face, ...(starts ? { start: dice[i]!.pose } : {}) })),
+      still: dice.flatMap((d, i) => (which.includes(i) ? [] : [{ kind: d.kind, pose: d.pose }])),
+      table,
+      boxes,
+      keep,
+      launch: { from: toTable(hand.at.x, hand.at.y, table), hop, ...(hand.velocity === undefined ? {} : { velocity: { x: hand.velocity.x / table.px, y: -hand.velocity.y / table.px } }) },
+      random: deps.random,
+    });
+    const [own, o] = [deps.hand().getBoundingClientRect(), mount.getBoundingClientRect()];
     const all = busy(t);
-    let plan = request(t, all, [bannerRoom(t)]) ?? request(t, all, []);
-    if (plan === null && !starts) {
+    const small = tighter(t);
+    const found = await search(mine, [
+      () => request(t, all, [bannerRoom(t)]),
+      () => request(t, all, []),
       // Tableau très encombré : des dés plus petits, puis des dés qui évitent au moins leur fenêtre.
-      const small = tighter(t);
-      plan = request(small, busy(small), []);
-      if (plan !== null) view = small;
-    }
-    if (plan === null) {
-      const [own, o] = [deps.hand().getBoundingClientRect(), mount.getBoundingClientRect()];
-      plan = request(t, [boxOf({ x: own.left - o.left, y: own.top - o.top, w: own.width, h: own.height }, t)], []);
-    }
-    if (plan === null) return flat(readable());
+      ...(starts ? [] : [() => request(small, busy(small), [])]),
+      () => request(t, [boxOf({ x: own.left - o.left, y: own.top - o.top, w: own.width, h: own.height }, t)], []),
+    ]);
+    if (found === undefined || mine !== order) return;
+    if (found === null) return flat(readable());
+    view = found.table;
     stop();
-    roll = { plan, which, t: 0, last: null, heard: 0 };
+    roll = { plan: found.plan, which, t: 0, last: null, heard: 0 };
     enter();
     show("rolling", null);
     if (!pose(0)) return flat(readable());
@@ -298,6 +329,7 @@ export function createDiceTable(deps: DiceTableDeps): DiceTable {
   const ready = async (mine: number): Promise<boolean> => {
     if (deps.reducedMotion()) return false;
     gl ??= await deps.load().catch(() => null);
+    if (disposed) return false;
     if (gl !== null && off === null) off = gl.onLost(() => {
       if (layer.parentNode !== null && phase !== "away" && phase !== "flat") flat(readable());
     });
@@ -320,20 +352,22 @@ export function createDiceTable(deps: DiceTableDeps): DiceTable {
     const starts = held || (phase === "rested" && same(kinds));
     const results = draw(kinds);
     deps.sound()?.unlock();
-    if (!held && phase !== "rested") show("waiting", null);
+    if (!starts) drawn = false;
+    show("waiting", null);
     const ok = await ready(mine);
     if (mine !== order || disposed) return;
     if (!ok) return flat(results);
     if (!starts) view = freshView(kinds);
     drawn = true;
     dice = results.map((r, i) => ({ ...r, pose: starts ? dice[i]!.pose : { pos: [0, 0, -9], quat: [0, 0, 0, 1] } }));
-    launch(kinds.map((_, i) => i), hand, starts, false);
+    void launch(kinds.map((_, i) => i), hand, starts, false);
   };
   const again = (i: number, hand: Hand, hop: boolean): void => {
     order++;
     deps.sound()?.unlock();
     dice[i] = { ...draw([dice[i]!.kind])[0]!, pose: dice[i]!.pose };
-    launch([i], hand, true, hop);
+    show("waiting", null);
+    void launch([i], hand, true, hop);
   };
 
   /** Suit le doigt avec les dés `which` en main ; `done` reçoit la vitesse du lâcher, ou null si le geste est abandonné. */
@@ -342,6 +376,7 @@ export function createDiceTable(deps: DiceTableDeps): DiceTable {
     let past: { x: number; y: number; t: number }[] = [];
     let turn = 0;
     let holding = false;
+    const source = e.currentTarget as HTMLElement | null;
     const swing = (): void => {
       if (gl === null || view === null || phase !== "held") return;
       const l = which();
@@ -372,6 +407,15 @@ export function createDiceTable(deps: DiceTableDeps): DiceTable {
       finish: (u, dragged) => {
         drop = null;
         stop();
+        // Souris et stylet : le bouton gardait le pointeur, un clic suit le lâcher ; il finirait le jet à peine parti.
+        if (dragged && source !== null) {
+          const swallow = (c: Event): void => {
+            c.preventDefault();
+            c.stopImmediatePropagation();
+          };
+          source.addEventListener("click", swallow, { capture: true, once: true });
+          win.setTimeout(() => source.removeEventListener("click", swallow, true), 80);
+        }
         if (u === null) return done(null);
         if (!dragged) return tap();
         const t = performance.now();
@@ -400,6 +444,7 @@ export function createDiceTable(deps: DiceTableDeps): DiceTable {
       .sort((a, b) => a.d - b.d)[0];
     const finger: Hand = { at: { x: e.clientX, y: e.clientY } };
     if (near === undefined) {
+      if (performance.now() - restedAt < GRACE_MS) return;
       carry(e, () => false, () => [], () => leave("away", readable()), (h) => h !== null && leave("away", readable()));
       return;
     }
@@ -420,12 +465,12 @@ export function createDiceTable(deps: DiceTableDeps): DiceTable {
   // Tableau redimensionné : les places calculées ne valent plus.
   const watch = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => {
     const { w, h } = size();
-    if (view === null || phase === "away" || phase === "flat" || phase === "waiting") return;
+    if (view === null || phase === "away" || phase === "flat") return;
     if (Math.abs(w / view.px - view.w) > 0.02 || Math.abs(h / view.px - view.h) > 0.02) leave("away", readable());
   });
   watch?.observe(mount);
 
-  const me = { leave: () => leave("away", phase === "waiting" ? null : readable()) };
+  const me = { leave: () => leave("away", readable()) };
   return {
     roll(kinds) {
       if (phase === "rolling") return finish();
@@ -433,7 +478,7 @@ export function createDiceTable(deps: DiceTableDeps): DiceTable {
       void throwAll(kinds, windowHand(), false);
     },
     grab(kinds, e) {
-      if (phase === "rolling" || phase === "waiting" || phase === "held" || drop !== null) return;
+      if (e.button > 0 || phase === "rolling" || phase === "waiting" || phase === "held" || drop !== null) return;
       const mine = order;
       void ready(mine);
       carry(
@@ -455,7 +500,7 @@ export function createDiceTable(deps: DiceTableDeps): DiceTable {
       );
     },
     tidy: () => {
-      if (phase !== "away" && phase !== "flat") leave("away", phase === "waiting" ? null : readable());
+      if (phase !== "away" && phase !== "flat") leave("away", readable());
     },
     clear: () => leave("away", null),
     dispose() {

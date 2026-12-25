@@ -57,7 +57,8 @@ export function webDiceSound(win: Window): DiceSoundPort | null {
       start();
     },
     hit(on, strength) {
-      if (kit === null) return;
+      // Endormi : un choc programmé maintenant sonnerait au réveil, avec tous les autres.
+      if (kit === null || kit.ctx.state !== "running") return;
       const { ctx, out, noise } = kit;
       const t = ctx.currentTime;
       busy = busy.filter((end) => end > t);

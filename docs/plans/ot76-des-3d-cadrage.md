@@ -13,7 +13,7 @@ Base : `origin/main` @ `7dd33b68`.
 | 2 | Valeur juste | La trajectoire est calculée d'avance sans numéro. Chaque forme a un groupe de rotations qui la superpose à elle-même : on pose le dé dessiné tourné d'une de ces rotations, choisie pour que la face qui finit dessus porte la valeur tirée. Numérotation fixe, donc opposées = 7 toujours. | brief 3 | oui |
 | 3 | Jets refusés | Une trajectoire qui finit de travers, empilée, hors écran, sous une fenêtre ou trop longue est jetée avant d'être vue, et une autre est calculée. Aucune valable : résultat tout de suite (repli). | brief 3 | oui |
 | 4 | Physique | Calcul maison ou bibliothèque : voir « Choix de la physique » plus bas. | brief 2 | oui |
-| 5 | Rendu | Un seul `WebGLRenderer`, celui de `model-view-three.ts`, prêté au module `dice-view-three.ts` ; l'image est recopiée dans une toile 2D posée sur le tableau. GC17 devient : `three` n'est importé que par les modules `platform/*-three.ts`, toujours par `import()`. | brief 7 ; GC17, X20 | oui |
+| 5 | Rendu | Un seul `WebGLRenderer`, celui de `model-view-three.ts`, prêté au module `dice-three.ts` ; l'image est recopiée dans une toile 2D posée sur le tableau. GC17 devient : `three` n'est importé que par les modules `platform/*-three.ts`, toujours par `import()`. | brief 7 ; GC17, X20 | oui |
 | 6 | Vue | Caméra au-dessus, décentrée : le plan de la table se confond avec l'écran, une face posée n'est jamais déformée, et le bord avant des dés se voit. | brief 1 | oui |
 | 7 | Dé à 4 faces | Un numéro par sommet, écrit autour de la pointe : vu de dessus, on lit un seul grand numéro, au centre. | brief 8 | H1 |
 | 8 | Dé à 10 faces | Trapézoèdre pentagonal, 1 à 10, opposées = 11. | brief 8 | oui |

@@ -13,7 +13,7 @@ function fakeWin() {
     destination = {};
     constructor() { log.made++; }
     resume = async () => undefined;
-    suspend = async () => { log.suspended++; };
+    suspend = async () => { log.suspended++; this.state = "suspended"; };
     close = async () => { log.closed++; };
     createBuffer = (_c: number, n: number) => ({ getChannelData: () => new Float32Array(n) });
     createBufferSource = () => node({ buffer: null, playbackRate: param((v) => log.rates.push(v)), start: () => { log.started++; }, stop: () => undefined });
@@ -65,6 +65,9 @@ describe("OT76 : son des dés", () => {
       s.rest();
       vi.advanceTimersByTime(2000);
       expect(log.suspended).toBe(1);
+      const before = log.started;
+      s.hit("table", 1); // endormi : rien n'est mis en attente pour le réveil
+      expect(log.started).toBe(before);
       s.close();
       expect(log.closed).toBe(1);
     } finally {

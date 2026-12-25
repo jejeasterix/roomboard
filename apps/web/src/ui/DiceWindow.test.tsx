@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, render } from "@solidjs/testing-library";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { handful, outline, planThrow, poseAt, tableFor, tumble } from "../chance/dice/throw";
+import { handful, outline, poseAt, tableFor, throwTries, tumble } from "../chance/dice/throw";
 import type { DieKind } from "../chance/dice/kinds";
 import { createChanceSession } from "../chance/session";
 import type { RandomSource } from "../chance/random";
@@ -13,7 +13,7 @@ const cycle = (...xs: number[]): RandomSource => { let i = 0; return () => xs[i+
 beforeEach(() => void vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame", "performance"] }));
 afterEach(() => { cleanup(); document.body.innerHTML = ""; vi.useRealTimers(); });
 
-interface Opts { reduce?: boolean; random?: RandomSource; no3d?: boolean; kinds?: DieKind[]; mount?: HTMLElement; sound?: { on(): boolean; set(on: boolean): void } }
+interface Opts { load?: Promise<void>; reduce?: boolean; random?: RandomSource; no3d?: boolean; kinds?: DieKind[]; mount?: HTMLElement; sound?: { on(): boolean; set(on: boolean): void; onChange?(cb: () => void): () => void } }
 function open(o: Opts = {}) {
   const mount = o.mount ?? document.createElement("div");
   document.body.appendChild(mount);
@@ -26,7 +26,7 @@ function open(o: Opts = {}) {
   const view: Dice3d & { on: boolean; released: number } = {
     on: true, released: 0,
     available: () => view.on,
-    tableFor, planThrow, poseAt, outline, handful, tumble,
+    tableFor, throwTries, poseAt, outline, handful, tumble,
     draw: (dice) => { if (!view.on) return null; drawn.push(dice.map((d) => ({ ...d }))); return document.createElement("canvas"); },
     release: () => { view.released++; },
     onLost: (cb) => { lost = cb; return () => { lost = null; }; },
@@ -35,7 +35,7 @@ function open(o: Opts = {}) {
   const close = vi.fn();
   const r = render(() => (
     <DiceWindow mount={mount} session={session} random={o.random ?? seeded(4)} reducedMotion={() => o.reduce === true} place={place} close={close}
-      {...(o.no3d === true ? {} : { dice3d: async () => view })} {...(o.sound === undefined ? {} : { sound: o.sound })} />
+      {...(o.no3d === true ? {} : { dice3d: async () => { await o.load; return view; } })} {...(o.sound === undefined ? {} : { sound: o.sound })} />
   ));
   const roots = mount.querySelectorAll<HTMLElement>("[data-class-window='dice']");
   const root = roots[roots.length - 1]!;
@@ -165,6 +165,7 @@ describe("OT76 : le jet en 3D", () => {
     const [x, y] = centre(2);
     touch(table()!, x, y);
     touch(table()!, x, y, "pointerup");
+    await vi.advanceTimersByTimeAsync(20);
     expect(table()!.dataset["phase"]).toBe("rolling");
     await vi.advanceTimersByTimeAsync(4000);
     expect(faces().slice(0, 2)).toEqual(before.slice(0, 2));
@@ -204,6 +205,89 @@ describe("OT76 : le jet en 3D", () => {
     expect(drawn.at(-1)![0]!.pose.pos[0]).toBeGreaterThan(from + 0.4);
     await vi.advanceTimersByTimeAsync(4000);
     expect(total()).not.toBe("");
+  });
+  it("souris : le clic qui suit le lâcher ne finit pas le jet à peine parti", async () => {
+    const { q, touch, table } = open();
+    await vi.advanceTimersByTimeAsync(20);
+    const b = q<HTMLButtonElement>("[data-dice-roll]");
+    touch(b, 300, 400);
+    touch(b, 340, 400, "pointermove");
+    touch(b, 340, 400, "pointerup");
+    await vi.advanceTimersByTimeAsync(20);
+    expect(table()!.dataset["phase"]).toBe("rolling");
+    b.click();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(table()!.dataset["phase"]).toBe("rolling");
+    b.click(); // un vrai clic, plus tard, le termine
+    expect(table()!.dataset["phase"]).toBe("rested");
+  });
+  it("clic droit sur « Jeter les dés » : sans effet, les dés posés répondent encore", async () => {
+    const { q, start, touch, table } = open();
+    q("[data-dice-roll]").dispatchEvent(new PointerEvent("pointerdown", { pointerId: 1, button: 2, bubbles: true, cancelable: true }));
+    await start();
+    await vi.advanceTimersByTimeAsync(4000);
+    touch(table()!, 2, 798);
+    touch(table()!, 2, 798, "pointerup");
+    await vi.advanceTimersByTimeAsync(400);
+    expect(table()).toBeNull();
+  });
+  it("deuxième doigt juste après l'arrêt : les dés restent", async () => {
+    const { start, touch, table } = open();
+    await start();
+    touch(table()!, 5, 5);
+    touch(table()!, 2, 798);
+    touch(table()!, 2, 798, "pointerup");
+    expect(table()!.dataset["phase"]).toBe("rested");
+  });
+  it("Espace tenu ne relance pas en boucle", async () => {
+    const { root, table } = open();
+    const space = (repeat: boolean) => root.dispatchEvent(new KeyboardEvent("keydown", { key: " ", repeat, bubbles: true, cancelable: true }));
+    space(false);
+    await vi.advanceTimersByTimeAsync(40);
+    space(true);
+    expect(table()!.dataset["phase"]).toBe("rolling");
+  });
+  it("chargement lent : fermer avant la fin ne laisse rien ; un jet demandé attend la 3D puis part", async () => {
+    let go!: () => void;
+    const a = open({ load: new Promise<void>((r) => { go = r; }) });
+    await a.start();
+    a.unmount();
+    go();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(a.table()).toBeNull();
+    expect(a.drawn).toHaveLength(0);
+    let later!: () => void;
+    const b = open({ load: new Promise<void>((r) => { later = r; }) });
+    await b.start();
+    expect(b.total()).toBe("");
+    later();
+    await vi.advanceTimersByTimeAsync(40);
+    expect(b.table()!.dataset["phase"]).toBe("rolling");
+  });
+  it("tableau redimensionné pendant le jet : dés rangés, résultat gardé", async () => {
+    let resized!: () => void;
+    vi.stubGlobal("ResizeObserver", class { constructor(cb: () => void) { resized = cb; } observe() { /* essai */ } disconnect() { /* essai */ } });
+    try {
+      const { start, mount, table, total } = open();
+      await start();
+      resized();
+      expect(table()!.dataset["phase"]).toBe("rolling");
+      Object.defineProperty(mount, "clientWidth", { value: 900 });
+      resized();
+      await vi.advanceTimersByTimeAsync(400);
+      expect(table()).toBeNull();
+      expect(total()).not.toBe("");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+  it("clavier : « Ranger les dés » rend le focus à la fenêtre", async () => {
+    const { start, q, root } = open();
+    await start();
+    const b = q<HTMLButtonElement>("[data-dice-tidy]");
+    b.focus();
+    b.click();
+    expect(document.activeElement).toBe(root);
   });
   it("3D perdue pendant le jet : le résultat tiré s'affiche à plat ; perdue dés en main : aucun faux résultat", async () => {
     const a = open();
@@ -249,6 +333,19 @@ describe("OT76 : le jet en 3D", () => {
     b.click();
     expect(b.getAttribute("aria-pressed")).toBe("false");
     expect(set).toHaveBeenCalledWith(false);
+  });
+});
+
+describe("OT76 : son commun aux fenêtres", () => {
+  it("coupé dans l'une, il l'est dans l'autre", () => {
+    let on = true;
+    const watchers = new Set<() => void>();
+    const sound = { on: () => on, set: (v: boolean) => { on = v; for (const w of watchers) w(); }, onChange: (cb: () => void) => { watchers.add(cb); return () => void watchers.delete(cb); } };
+    const mount = document.createElement("div");
+    const a = open({ mount, sound });
+    const b = open({ mount, sound });
+    a.q("[data-dice-sound]").click();
+    expect(b.q("[data-dice-sound]").getAttribute("aria-pressed")).toBe("false");
   });
 });
 

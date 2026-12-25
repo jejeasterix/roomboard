@@ -118,6 +118,19 @@ try {
     await until(page, "rolling");
     await until(page, "rested");
     check((await faces(page)).every((v) => v >= 1), "S2 : lâchés, ils roulent et donnent leur résultat");
+    // À la souris : le clic qui suit le lâcher ne finit pas le jet (toute la trajectoire est jouée).
+    await tap(page, "[data-dice-tidy]");
+    await page.waitForTimeout(400);
+    await page.evaluate(() => { window.__clics = 0; document.addEventListener("click", () => { window.__clics++; }, true); });
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x - 120, y + 60, { steps: 6 });
+    check((await phase(page)) === "held", "S2 : à la souris aussi, les dés sont dans la main");
+    await page.mouse.up();
+    await until(page, "rolling");
+    await page.waitForTimeout(150);
+    check((await phase(page)) === "rolling" && (await page.evaluate(() => window.__clics)) === 1, "S2 : le clic du lâcher ne finit pas le jet");
+    await until(page, "rested");
   });
 
   await scenario("S3", async ({ page }) => {
@@ -144,9 +157,15 @@ try {
     await openDice(page);
     await tap(page, "[data-dice-roll]");
     await until(page, "rolling");
-    const b = await page.locator(TABLE).boundingBox();
-    await tapAt(page, b.x + 60, b.y + b.height - 60);
-    check((await phase(page)) === "rested", "S4 : toucher pendant le jet le termine tout de suite");
+    const sky = await page.evaluate(([t, d]) => {
+      const o = document.querySelector(t).getBoundingClientRect();
+      for (let y = o.bottom - 40; y > o.top; y -= 30) for (let x = o.left + 40; x < o.right - 40; x += 30) if (document.elementFromPoint(x, y)?.closest(t) !== null && document.elementFromPoint(x, y)?.closest(d) === null) return [x, y];
+      return null;
+    }, [TABLE, DICE]);
+    await page.waitForFunction((n) => window.__chocs >= n, 1, { timeout: 30000 });
+    await page.evaluate((t) => document.querySelector(t).addEventListener("pointerdown", (e) => { window.__avant = e.currentTarget.dataset.phase; }, { once: true, capture: true }), TABLE);
+    await tapAt(page, ...sky);
+    check((await page.evaluate(() => window.__avant)) === "rolling" && (await phase(page)) === "rested", "S4 : toucher le tableau pendant le jet le termine tout de suite");
     const heard = await page.evaluate(() => window.__chocs);
     await page.waitForTimeout(500);
     check((await page.evaluate(() => window.__chocs)) === heard, "S4 : plus aucun choc ne sonne ensuite");
@@ -164,7 +183,7 @@ try {
     check((await page.locator(DICE).count()) === 0, "S4 : la fenêtre se ferme");
   }, { init: countSounds });
 
-  await scenario("S5", async ({ page }) => {
+  await scenario("S5", async ({ page, cdp }) => {
     await page.keyboard.press("Control+Shift+O");
     await page.waitForSelector("[data-class-tools]");
     if ((await page.locator('[data-class-tool="solids"]').count()) === 0) await tap(page, '[data-class-tab="maths"]');
@@ -177,6 +196,18 @@ try {
     await page.waitForTimeout(1500);
     const clip = { x: Math.round(s.x + s.width * 0.3 - 130), y: Math.round(s.y + s.height * 0.6 - 130), width: 260, height: 260 };
     const shot = async () => (await page.screenshot({ clip, animations: "disabled", caret: "hide" })).toString("base64");
+    /** Tourné d'un doigt : le solide est redessiné par le rendu partagé, puis le tour est annulé. */
+    const turned = async () => {
+      await tapAt(page, s.x + s.width * 0.3, s.y + s.height * 0.6);
+      await page.waitForSelector("[data-solid-bar]", { timeout: 20000 });
+      await touchDrag(page, cdp, [s.width * 0.3, s.height * 0.6], [s.width * 0.3 + 80, s.height * 0.6 + 30]);
+      await page.waitForTimeout(1200);
+      const image = await shot();
+      await page.keyboard.press("ControlOrMeta+z");
+      await page.waitForTimeout(800);
+      return image;
+    };
+    const turnedBefore = await turned();
     const before = await shot();
     await openDice(page);
     await tap(page, "[data-dice-sound]");
@@ -189,6 +220,7 @@ try {
     await tap(page, `${DICE} [data-class-window-close]`);
     await page.waitForTimeout(300);
     check((await shot()) === before, "S5 : le solide de la page n'a pas changé d'un pixel après le jet");
+    check(turnedBefore !== before && (await turned()) === turnedBefore, "S5 : tourné après le jet, il est redessiné au pixel près comme avant");
     await openDice(page);
     check((await page.getAttribute("[data-dice-sound]", "aria-pressed")) === "false", "S5 : fenêtre rouverte : le son est toujours coupé");
     await tap(page, "[data-dice-sound]");

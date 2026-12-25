@@ -1264,7 +1264,7 @@ export function App(props: AppProps): JSX.Element {
                         session={chanceOf(w, b)}
                         random={random}
                         {...(props.dice3d === undefined ? {} : { dice3d: props.dice3d })}
-                        {...(props.device === undefined ? {} : { sound: { on: props.device.diceSound, set: (on: boolean) => void props.device!.setDiceSound(on) } })}
+                        {...(props.device === undefined ? {} : { sound: { on: props.device.diceSound, set: (on: boolean) => void props.device!.setDiceSound(on), onChange: props.device.onChange } })}
                         reducedMotion={reducedMotion}
                         place={(text) => placeText({ engine: b.engine, stage: b.stage, measure: b.measure }, text)}
                         close={(r) => closeChance(w, r)}

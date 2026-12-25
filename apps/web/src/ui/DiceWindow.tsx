@@ -28,7 +28,7 @@ export interface DiceWindowProps {
   /** OT76 : calcul et dessin 3D, chargés à l'ouverture ; absent : résultat à plat. */
   readonly dice3d?: Dice3dLoader;
   /** OT76 : son des dés, réglage de l'appareil ; absent : gardé le temps de la fenêtre. */
-  readonly sound?: { on(): boolean; set(on: boolean): void };
+  readonly sound?: { on(): boolean; set(on: boolean): void; onChange?(cb: () => void): () => void };
   reducedMotion(): boolean;
   place(text: string): string | null;
   close(refocus: boolean): void;
@@ -79,7 +79,10 @@ export function DiceWindow(props: DiceWindowProps): JSX.Element {
     reducedMotion: () => props.reducedMotion(),
     changed: setShown,
   });
+  // Une autre fenêtre de dés a changé le réglage.
+  const unwatch = props.sound?.onChange?.(() => setSoundOn(props.sound!.on()));
   onCleanup(() => {
+    unwatch?.();
     table.dispose();
     port?.close();
   });
@@ -90,13 +93,20 @@ export function DiceWindow(props: DiceWindowProps): JSX.Element {
     const before = s.dice();
     act();
     if (s.dice() !== before) table.clear();
+    keepFocus();
+  };
+  /** Un bouton qui se grise perd le focus : il revient à la fenêtre, qui garde ses touches. */
+  const keepFocus = (): void => {
+    const root = hand.closest<HTMLElement>(".rb-cw");
+    const now = props.mount.ownerDocument.activeElement;
+    if (now === null || now === props.mount.ownerDocument.body || (now instanceof HTMLButtonElement && now.disabled && root?.contains(now) === true)) root?.focus();
   };
   const count = (k: DieKind): number => s.dice().filter((x) => x === k).length;
   const key = (e: KeyboardEvent): boolean => {
     if (e.ctrlKey || e.metaKey || e.altKey) return false;
     if (e.key === "+" || e.key === "=" || e.code === "NumpadAdd") return change(() => s.addDie(s.currentDie())), true;
     if (e.key === "-" || e.key === "−" || e.code === "NumpadSubtract") return change(() => s.removeDie(s.currentDie())), true;
-    if ((e.key === " " || e.key === "Enter") && !isControl(e.target)) return roll(), true;
+    if ((e.key === " " || e.key === "Enter") && !isControl(e.target)) return e.repeat ? true : (roll(), true);
     return false;
   };
   const rolling = (): boolean => ["waiting", "held", "rolling"].includes(shown().phase);
@@ -107,9 +117,12 @@ export function DiceWindow(props: DiceWindowProps): JSX.Element {
   };
   const chosen = (): string => DIE_ORDER.filter((k) => count(k) > 0).map((k) => `${count(k)} ${count(k) > 1 ? "dés" : "dé"} à ${DIE_KINDS[k].short}`).join(", ");
   const toggleSound = (): void => {
-    if (soundOn()) port?.rest();
-    setSoundOn(!soundOn());
-    props.sound?.set(soundOn());
+    const on = !soundOn();
+    setSoundOn(on);
+    props.sound?.set(on);
+    // Remis pendant un jet : les chocs suivants sonnent.
+    if (on && shown().phase === "rolling") port?.unlock();
+    else port?.rest();
   };
   return (
     <ClassWindow kind="dice" title={props.rank === undefined ? "Dés" : `Dés ${props.rank}`} mount={props.mount} {...(props.arrange === undefined ? {} : { arrange: props.arrange })} start={s.place("dice")} moved={(p) => s.setPlace("dice", p)} close={props.close} key={key}>
@@ -142,14 +155,14 @@ export function DiceWindow(props: DiceWindowProps): JSX.Element {
         <span>Jeter les dés</span>
       </button>
       <div class="rb-dice-foot">
-        <output class="rb-dice-total" data-dice-total data-flat={shown().phase === "flat" ? "1" : "0"}>{total() ?? ""}</output>
+        <span class="rb-dice-total" data-dice-total data-flat={shown().phase === "flat" ? "1" : "0"}>{total() ?? ""}</span>
         <button type="button" data-dice-place disabled={total() === null} onClick={() => { const t = total(); if (t !== null) props.place(String(t)); }}>
           Poser sur la page
         </button>
       </div>
       <div class="rb-dice-foot">
         <button type="button" data-dice-sound aria-pressed={soundOn()} onClick={toggleSound}><Icon name="volume-2" /> Son</button>
-        <button type="button" data-dice-tidy disabled={!onTable()} onClick={() => table.tidy()}>Ranger les dés</button>
+        <button type="button" data-dice-tidy disabled={!onTable()} onClick={() => { table.tidy(); keepFocus(); }}>Ranger les dés</button>
       </div>
       <p class="rb-dice-said" role="status" aria-live="polite" data-dice-said>{said()}</p>
       <p class="rb-dice-said" aria-live="polite">{chosen()}</p>
