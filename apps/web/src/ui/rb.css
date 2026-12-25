@@ -682,6 +682,8 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 /* Rangée Format (C7b, R13) : G, I, S lisibles d'un coup d'œil ; mêmes cibles que la barre (--rb-btn), aucun saut de
    hauteur à l'ouverture ni à la validation (boutons toujours présents, seulement grisés). */
 .rb-format { font-variant-numeric: tabular-nums; }
+/* OT37 : la couleur en cours hors des pastilles, montrée comme choisie ; une information, pas un bouton. */
+.rb-bar .rb-format-current { display: inline-grid; place-items: center; flex: none; box-sizing: border-box; min-inline-size: var(--rb-btn); block-size: var(--rb-btn); border-radius: var(--rf-radius-lg); background: var(--rf-violet-100); }
 .rb-format[data-format="bold"] { font-weight: 700; }
 .rb-format[data-format="italic"] { font-style: italic; }
 .rb-format[data-format="underline"] { text-decoration: underline; }

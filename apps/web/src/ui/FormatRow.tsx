@@ -205,18 +205,9 @@ export function FormatRow(props: FormatRowProps): JSX.Element {
       </For>
       <Show when={other()}>
         {(c) => (
-          <button
-            type="button"
-            class="rb-ib rb-preset rb-format"
-            data-format-color="autre"
-            aria-label={CURRENT_COLOR_LABEL}
-            title={CURRENT_COLOR_LABEL}
-            aria-pressed={true}
-            onPointerDown={keep}
-            onMouseDown={keep}
-          >
+          <span class="rb-ib rb-format rb-format-current" role="img" data-format-color="autre" aria-label={CURRENT_COLOR_LABEL} title={CURRENT_COLOR_LABEL}>
             <span class="rb-swatch" aria-hidden="true" style={{ "background-color": c() }} />
-          </button>
+          </span>
         )}
       </Show>
       <Show when={next() !== null && props.palette !== undefined}>

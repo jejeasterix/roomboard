@@ -471,10 +471,12 @@ describe("Toolbar — rangée Format (C7b, R13)", () => {
     it("une couleur hors des quatre pastilles se voit, avant et pendant la frappe", () => {
       const { q, on, setView } = mount();
       setView({ ...VIEW, tool: "text", itemStyle: { ...DEFAULT_ITEM_STYLE, color: "#EA580C" } });
-      expect(on()).toContain("Couleur en cours");
+      expect(q('[data-format-color="autre"]')!.getAttribute("aria-label")).toBe("Couleur en cours");
+      expect([q('[data-format-color="autre"]')!.tagName, q('[data-format-color="autre"]')!.getAttribute("role")]).toEqual(["SPAN", "img"]); // une information, pas un bouton
       expect(q('[data-format-color="autre"] .rb-swatch')!.style.backgroundColor).toBe("#ea580c");
       setView({ ...VIEW, tool: "text", itemStyle: DEFAULT_ITEM_STYLE, textFormat: { ...PLAIN, color: "#ea580c" } });
-      expect(on()).toEqual(["Taille 36", "Couleur en cours"]);
+      expect(on()).toEqual(["Taille 36"]);
+      expect(q('[data-format-color="autre"]')).not.toBeNull();
       setView({ ...VIEW, tool: "text", itemStyle: DEFAULT_ITEM_STYLE, textFormat: { ...PLAIN, color: "#1d4ed8" } });
       expect(on()).toEqual(["Taille 36", "Bleu"]);
     });
