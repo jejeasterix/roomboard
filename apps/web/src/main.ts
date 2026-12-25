@@ -552,8 +552,9 @@ async function start(): Promise<void> {
     let accepted = false;
     window.addEventListener("beforeunload", (e) => {
       accepted = e.defaultPrevented && navigator.userActivation?.hasBeenActive === true && !workspace.writing();
-      setTimeout(() => (accepted = false)); // ne s'exécute que si la page reste
     });
+    // « Rester » : le geste suivant le prouve. Une minuterie, elle, passerait avant le départ de la page.
+    for (const type of ["pointerdown", "keydown"] as const) window.addEventListener(type, () => (accepted = false), true);
     window.addEventListener("pagehide", (e) => {
       if (accepted && !e.persisted) webRecovery.farewell(workspace.recoveryCopies());
     });
