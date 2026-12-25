@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Change, Command, CoreDocument, Matrix, TextElement } from "../../core/api";
 import type { Pt } from "../../core/shapes";
 import { realCore } from "../../test-support/real-core";
@@ -213,6 +213,21 @@ describe("OT57 deux doigts : qui prend le geste", () => {
       s.pinch.end(false);
       expect(s.pinch.begin(s.px([300, 200]), s.px(far))).toBe(false);
     }
+  });
+  it("droite graduée : un doigt posé entre deux dents, près de l'axe, la prend ; loin de l'axe, non", () => {
+    const s = setup({ zoom: 0.5, tx: 0, ty: 0 });
+    s.build(NUMBER_LINE, [1000, 400]);
+    for (const [dy, taken] of [[-28, true], [28, true], [-90, false]] as const) {
+      expect(s.pinch.begin(s.px([725, 400 + dy]), s.px([1025, 400 + dy]))).toBe(taken);
+      s.pinch.end(false);
+    }
+  });
+  it("un doigt sur un trait ordinaire : la page entière n'est pas relue", () => {
+    const s = setup();
+    s.doc.apply({ type: "AddShape", page: s.page, shape: "rect", x0: 100, y0: 100, x1: 300, y1: 300, style: { color: "#000", width: 2 }, fill: "#fff" });
+    const read = vi.spyOn(s.doc, "elementIds");
+    expect(s.pinch.begin([150, 200], [250, 200])).toBe(false);
+    expect(read).not.toHaveBeenCalled();
   });
   it("les deux doigts à côté de l'objet : la page garde le geste", () => {
     const s = setup();

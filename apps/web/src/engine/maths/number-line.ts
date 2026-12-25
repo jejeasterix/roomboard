@@ -2,8 +2,8 @@
  * OH48 M8 (#17 à #21, #25, DA-2, DA-6) : droite graduée. Un groupe d'éléments ordinaires : une flèche ouverte (l'axe et les
  * grandes graduations d'un seul tracé, dents de ±14, pointe 40 unités après la dernière), une ligne à dents de ±7 (les
  * petites graduations, s'il y en a), un texte par grande graduation (opacité 0 quand les nombres sont masqués : règle de
- * « Cacher »). Relue par sa forme (`readNumberLine`) : une droite déplacée se relit ; tournée ou mise à l'échelle, elle n'est
- * plus reconnue (R9) et reste un dessin ordinaire. T5 y ajoute le toucher d'un nombre, le point, le bond et le curseur.
+ * « Cacher »). Relue par sa forme (`readNumberLine`) : une droite déplacée, agrandie ou réduite (OT57) se relit ; tournée ou étirée, elle
+ * n'est plus reconnue (R9) et reste un dessin ordinaire. T5 y ajoute le toucher d'un nombre, le point, le bond et le curseur.
  */
 import type { CoreDocument, Matrix, ShapeElement } from "../../core/api";
 import { applyMatrix, linePath, type Pt } from "../../core/shapes";

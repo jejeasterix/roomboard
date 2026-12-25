@@ -745,6 +745,7 @@ function inertTable(): TableTool {
   return {
     ...inertTool(),
     cell: () => null,
+    typing: () => false,
     cellState: () => null,
     act() {},
     look() {},
@@ -1508,6 +1509,7 @@ export function createEngine(deps: EngineDeps): Engine {
   /** Montre une page : gestes abandonnés, caméra de la page quittée gardée (D17, HL3b-7), ajustée si jamais vue. */
   function switchTo(id: string): void {
     closeAll("abort");
+    pinch.end(false);
     // OG90 : page quittée pendant une saisie ouverte depuis Sélection : retour à Sélection, rien de l'ancienne page sélectionné.
     if (textFromSelect !== null) textFromSelect = [];
     leaveAll("page");
@@ -3167,7 +3169,7 @@ export function createEngine(deps: EngineDeps): Engine {
     objectPinch: {
       // Pipette, rognage, « Modifier les points », texte ou case en cours, zone sous le rideau : la page garde le geste.
       begin: (a, b) =>
-        pickDone === null && lineEditor === null && (imageEdit === null || imageEdit.mode() === "idle") && textTool.editing() === null && tableTool.cell() === null &&
+        pickDone === null && lineEditor === null && (imageEdit === null || imageEdit.mode() === "idle") && textTool.editing() === null && !tableTool.typing() &&
         coverGuard?.(a[0], a[1]) !== true && coverGuard?.(b[0], b[1]) !== true && pinch.begin(a, b),
       move: (a, b) => pinch.move(a, b),
       end: (commit) => void pinch.end(commit),

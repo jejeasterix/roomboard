@@ -11,7 +11,7 @@ import { planRotateAbout } from "../../core/arrange";
 import { composeMatrix, translateMatrix, type Pt } from "../../core/shapes";
 import { snapAngle } from "../../instruments/model";
 import { screenToWorld, type Camera } from "../camera";
-import { expandToGroups, viewsOf } from "../groups";
+import { expandToGroups, outerGroup, viewsOf, type GroupedView } from "../groups";
 import { blockKind } from "../maths/base-ten";
 import { readFraction } from "../maths/fractions";
 import { viewsIn } from "../maths/kind";
@@ -26,6 +26,8 @@ import { NO_LIVE, type LivePart } from "./tool";
 
 /** Le second doigt peut tomber à côté : une cible minimale du projet (48 px d'écran). Partagé avec les instruments. */
 export const PINCH_REACH_PX = 48;
+/** Une droite graduée est mince : un doigt la touche à une demi-cible de son tracé. */
+const AXIS_REACH_PX = 24;
 /** Part de la largeur et de la hauteur de la vue à partir de laquelle un objet laisse le geste à la page. */
 export const COVER_SHARE = 0.75;
 /** Rien ne bouge avant ce déplacement d'un doigt, px d'écran. */
@@ -112,11 +114,16 @@ export function createObjectPinch(deps: ObjectPinchDeps): ObjectPinch {
   /** L'objet touché par `on`, si `by` est dessus ou juste à côté et s'il laisse voir assez de page. */
   function unitUnder(on: Pt, by: Pt): Pick<Held, "unit" | "ids" | "allowed" | "box"> | null {
     const zoom = deps.camera().zoom;
-    const hit = doc.hitTest(deps.page(), on[0], on[1], SELECT_TOL_PX / zoom);
-    if (hit === null) return null;
-    const views = viewsOf(doc, doc.elementIds(deps.page()));
-    const unit = expandToGroups([hit], views);
+    const page = deps.page();
+    const direct = doc.hitTest(page, on[0], on[1], SELECT_TOL_PX / zoom);
+    const hit = direct ?? doc.hitTest(page, on[0], on[1], AXIS_REACH_PX / zoom);
+    const el = hit === null ? null : doc.element(hit);
+    if (el === null) return null;
+    // La page n'est lue que pour un groupe ou une table.
+    const views = (): GroupedView[] => viewsOf(doc, doc.elementIds(page));
+    const unit = outerGroup(el) === null ? [el.id] : expandToGroups([el.id], views());
     const allowed = allowedOf(unit);
+    if (direct === null && readNumberLine(doc, unit) === null) return null;
     const box = doc.bounds(unit);
     if (allowed === null || box === null) return null;
     const reach = PINCH_REACH_PX / zoom;
@@ -127,7 +134,7 @@ export function createObjectPinch(deps: ObjectPinchDeps): ObjectPinch {
     const shown = (lo: number, hi: number, v0: number, v1: number): number => (Math.min(hi, v1) - Math.max(lo, v0)) / (v1 - v0);
     if (shown(box.x0, box.x1, vx0, vx1) >= COVER_SHARE && shown(box.y0, box.y1, vy0, vy1) >= COVER_SHARE) return null;
     // Les objets logés dans les cases d'une table la suivent (emport du cœur) : l'aperçu les montre aussi.
-    const guests = views.filter((v) => v.cell !== undefined && unit.includes(v.cell[0]) && !unit.includes(v.id)).map((v) => v.id);
+    const guests = el.kind !== "table" ? [] : views().filter((v) => v.cell !== undefined && unit.includes(v.cell[0]) && !unit.includes(v.id)).map((v) => v.id);
     return { unit, ids: [...unit, ...guests], allowed, box };
   }
 

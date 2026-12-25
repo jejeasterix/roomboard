@@ -1545,6 +1545,7 @@ function fakeTableTool(ctx: ToolContext, log: string[]) {
     close: () => undefined,
     live: () => NO_LIVE,
     active: () => false,
+      typing: () => false,
     cell: () => (cell === null ? null : { id: cell.id, row: "r", col: "c" }),
     cellState: () => cell,
     act: (a) => {
@@ -6158,8 +6159,8 @@ describe("OH48 M11 Tout cacher et clavier du Tableau (moteur, #14, #15, DA-4)", 
   function tableEngine() {
     const doc = realCore.blank();
     const page = doc.pageIds()[0]!;
-    const host: TextEditorHost & { text: string } = {
-      text: "", open(s: TextEditSession) { host.text = s.initial; }, close() {}, value: () => host.text, spans: () => plainSpans(host.text), format: () => undefined, formatState: () => null,
+    const host: TextEditorHost & { text: string; typing: boolean } = {
+      text: "", typing: false, open(s: TextEditSession) { host.text = s.initial; host.typing = true; }, close() { host.typing = false; }, value: () => host.text, spans: () => plainSpans(host.text), format: () => undefined, formatState: () => null,
     };
     const picker: TablePicker = { open() {}, close() {}, isOpen: () => false };
     const tools: ToolFactories = {
@@ -6178,7 +6179,7 @@ describe("OH48 M11 Tout cacher et clavier du Tableau (moteur, #14, #15, DA-4)", 
       return e.table;
     };
     const open = (r: number, c: number): boolean => cellLook(table(), table().rows[r]!.id, table().cols[c]!.id).open;
-    return { engine, doc, id, table, open };
+    return { engine, doc, id, table, open, host };
   }
   it("OH48 M11 moteur : un tableau ombré choisi : « Tout cacher » ferme toutes les cases ombrées en une étape ; « Tout montrer » les rouvre", () => {
     const s = tableEngine();
@@ -6192,6 +6193,23 @@ describe("OH48 M11 Tout cacher et clavier du Tableau (moteur, #14, #15, DA-4)", 
     s.engine.tableShadeAll(false);
     expect(s.engine.tableShadeAll(true)).toBe(true);
     expect(shadeCounts(s.table())).toEqual({ open: 10, closed: 0 });
+  });
+  it("OT57 : outil Tableau, une case active : deux doigts prennent la table ; saisie d'une case ouverte : la page", () => {
+    const s = tableEngine();
+    s.engine.resize(1280, 720, 1);
+    s.engine.setTool("table");
+    const at = (x: number, y: number): [number, number] => [...worldToScreen(s.engine.camera(), x, y)];
+    const [a, b] = [at(530, 455), at(620, 455)]; // `a` : « 7 × k », case non ombrée
+    const press = (how: "abort" | "end"): void => {
+      s.engine.sink.begin(1, "table", [{ ...sample, x: a[0], y: a[1] }]);
+      s.engine.sink.close(1, how);
+    };
+    press("abort");
+    expect(s.engine.objectPinch.begin(a, b)).toBe(true);
+    s.engine.objectPinch.end(false);
+    for (let i = 0; i < 2 && !s.host.typing; i++) press("end");
+    expect(s.host.typing).toBe(true);
+    expect(s.engine.objectPinch.begin(a, b)).toBe(false);
   });
   it("OH48 M11 moteur : rien de choisi : ni « Tout cacher » ni « Tout montrer »", () => {
     const s = tableEngine();
@@ -6592,6 +6610,18 @@ describe("OH49 moteur : solide choisi seul, au doigt et au clavier (cadrage #5, 
     s.engine.objectPinch.move(p(-80), p(80));
     s.engine.objectPinch.end(false);
     expect(s.doc.version()).toBe(v1);
+  });
+  it("OT57 : page changée pendant le geste : aucun fantôme sur la nouvelle, rien d'écrit", () => {
+    const s = solo();
+    const c = s.mid();
+    s.engine.objectPinch.begin([c.x - 40, c.y], [c.x + 40, c.y]);
+    s.engine.objectPinch.move([c.x - 80, c.y], [c.x + 80, c.y]);
+    s.engine.addPage();
+    const v = s.doc.version();
+    s.flushFrame();
+    expect(s.shown().ghosts).toEqual([]);
+    s.engine.objectPinch.end(true);
+    expect(s.doc.version()).toBe(v);
   });
   it("OT57 : « Modifier les points », la pipette et le rideau laissent le geste à la page", () => {
     const s = solo();

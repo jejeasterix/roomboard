@@ -284,6 +284,18 @@ describe("OT57 : aimant de la grille à la pose", () => {
       }
     }
   });
+  it("zone quadrillée sur une page sans grille : la pièce posée dedans s'accroche à la zone ; posée dehors : sous le doigt", () => {
+    const s = setup(MATHS_KINDS.money!);
+    const zone = s.doc.apply({ type: "AddImage", page: s.page, asset: { id: "a".repeat(64), name: "zone-quadrillee.png", mime: "image/png", size: 9 }, w: 600, h: 500, matrix: [1, 0, 0, 1, 100, 100] }).ids[0]!;
+    s.doc.apply({ type: "SetZoneGrid", id: zone, grid: grid(true) });
+    const posed = (x: number, y: number): Bounds => {
+      s.tap(x, y);
+      return s.doc.snapBox(s.doc.elementIds(s.page).slice(-2))!;
+    };
+    expect(onNode(posed(413, 317))).toBe(true);
+    const out = posed(1013, 317);
+    expect((out.x0 + out.x1) / 2).toBeCloseTo(1013, 6);
+  });
   it("au clavier, une fraction posée sous la précédente ne remonte jamais dessus, même sur une grande grille", () => {
     const s = setup(MATHS_KINDS.fractions!, { tool: "fractions", view: [913, 517] });
     const g = grid(true);

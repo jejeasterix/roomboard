@@ -1001,6 +1001,16 @@ describe("OT57 routeur : deux doigts sur un outil de maths", () => {
     to(slid.router, 2, 290, 410);
     expect(slid.object$()).toEqual([]);
   });
+  it("après un stylet, le premier doigt a déjà fait glisser un peu la page : ce glissement est rendu si l'objet prend le geste, gardé sinon", () => {
+    for (const [second, view] of [[250, ["pan 15 0", "pan -15 0"]], [600, ["pan 15 0", "pan -15 0", "pan 15 0"]]] as const) {
+      const o = object();
+      penSeen(o.router, o.log);
+      down(o.router, 1, 150, 0);
+      to(o.router, 1, 165, 200);
+      down(o.router, 2, second, 400);
+      expect(o.view$()).toEqual(view);
+    }
+  });
   it("trois doigts serrés : la gomme gagne, l'objet n'est pas écrit", () => {
     const { router, log, object$ } = object("pen", { ...DEFAULT_ROUTER_OPTIONS, autoEraser: true });
     for (const [id, x] of [[1, 150], [2, 190], [3, 230]] as const) router.handle(ev("start", id, "touch", [s(x, 200, id * 10)], { contact: { width: 20, height: 20 } }));

@@ -161,6 +161,8 @@ export interface SelectionTool extends GestureTool {
 /** Outil Tableau (C10a) : cellule active tenue par ids, retirée par prune quand elle disparaît (I1). */
 export interface TableTool extends GestureTool {
   cell(): CellRef | null;
+  /** OT57 : une case est en cours de saisie (une case seulement active : faux). */
+  typing(): boolean;
   cellState(): TableCellState | null;
   act(a: TableAction): void;
   /** DS1 : une clé de case sur la plage, sinon la zone active ; une SetTableLook. */

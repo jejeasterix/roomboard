@@ -110,7 +110,7 @@ async function handle(s, label, at, { k = 1, turn = 0, d = [60, 40], gap = 50, t
   const { page, cdp } = s;
   let out;
   for (const tool of tools) {
-    if (tool === "pen" || tool === "select") await useTool(page, "doigt", tool);
+    if (["pen", "select", "table"].includes(tool)) await useTool(page, "doigt", tool);
     const c = await toScreen(page, at);
     const [cos, sin] = [Math.cos((turn * Math.PI) / 180) * gap * k, Math.sin((turn * Math.PI) / 180) * gap * k];
     const before = await state(page);
@@ -192,7 +192,7 @@ const parts = {
     check(near(angleOf(axis), 0, 1e-6) && near(scaleOf(axis), 0.7 * 1.05, 0.03), `droite graduée : taille × ${scaleOf(axis).toFixed(2)}, sans tourner`);
     await undo(page);
     await pose(page, "times-table", AT);
-    const table = await handle(s, "table de multiplication", AT, { k: 0.75, turn: 35, gap: 80 });
+    const table = await handle(s, "table de multiplication", AT, { k: 0.75, turn: 35, gap: 80, tools: ["pen", "table"] });
     const t = table.after.find((x) => x.kind === "table");
     check(near(angleOf(t), 0, 1e-6) && near(scaleOf(t), 0.75 * 1.05, 0.03), `table : taille × ${scaleOf(t).toFixed(2)}, sans tourner`);
     await s.ctx.close();

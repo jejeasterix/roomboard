@@ -22,9 +22,9 @@ export function magnetPoint(ctx: MagnetCtx, page: string, x: number, y: number):
 }
 
 /** OT57 : décalage qui accroche une boîte pas encore sur la page (pose) ; même règle que `snapDelta` du cœur pour un élément
- *  déplacé : coins et centre, le plus proche d'un nœud. [0, 0] si l'aimant est éteint ou si rien n'accroche. */
+ *  déplacé : coins et centre, le plus proche d'un nœud. [0, 0] si Alt est tenue ou si rien n'accroche (aimant de la page ou d'une zone quadrillée). */
 export function magnetBox(ctx: MagnetCtx, page: string, b: Bounds): Pt {
-  if (!magnetOn(ctx)) return [0, 0];
+  if (ctx.alt?.() === true) return [0, 0]; // sans aimant, ni de page ni de zone, `snapPoint` ne rend rien
   let best: Pt = [0, 0];
   let near = Infinity;
   for (const [x, y] of [[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1], [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2]] as const) {
