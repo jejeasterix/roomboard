@@ -3965,7 +3965,26 @@ describe("OT34 (C1) : départ de la page, relecture", () => {
     drawOn(tab);
     await vi.waitFor(() => expect([...s.copies.values()].filter((c) => c.document !== null)).toHaveLength(1), { timeout: 8000, interval: 50 });
     tab.board.doc.version = () => { throw new Error("cœur en panne"); };
-    const q = shell.guardClose.mock.calls.at(-1)! as unknown as [() => boolean];
     expect(ws.recoveryCopies()).toEqual([]);
   });
+});
+
+describe("OT34 (C1) : avis lu lentement", () => {
+  it("fichier déjà ouvert, message lu en 2,5 s (boîte native) : enregistré, aucune copie ne reste", async () => {
+    const s = recoveryShelf();
+    const one = await setupWorkspace({ recovery: s.store, kind: "tauri" });
+    await one.openDocument({ name: FILE.name, bytes: validBytes(), target: FILE });
+    drawOn(one.active());
+    await vi.waitFor(() => expect([...s.copies.values()].filter((c) => c.document !== null)).toHaveLength(1), { timeout: 8000, interval: 50 });
+    s.die();
+    one.dispose();
+    const two = await setupWorkspace({ recovery: s.store, kind: "tauri" });
+    await two.openDocument({ name: FILE.name, bytes: validBytes(), target: FILE });
+    const docs = await two.recoverable();
+    shell.notify.mockImplementationOnce(() => new Promise<void>((r) => setTimeout(r, 2500)));
+    await two.recover(docs);
+    await two.active().files.run("save");
+    await new Promise((r) => setTimeout(r, 300));
+    expect(s.copies.size).toBe(0);
+  }, 20000);
 });

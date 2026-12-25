@@ -279,7 +279,7 @@ impl Recovery {
             .into_iter()
             .flatten()
             .flatten()
-            .any(|e| e.path().join(DOCUMENT).exists());
+            .any(|e| e.path().is_dir() && e.path().join(DOCUMENT).try_exists().unwrap_or(true));
         if !kept {
             self.release(&self.own);
         }

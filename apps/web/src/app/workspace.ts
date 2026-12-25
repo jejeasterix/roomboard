@@ -995,6 +995,8 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
     async recover(docs) {
       if (offer === null) return;
       const start = tabs.list();
+      // Dit après la reprise : un avis qui attend une réponse laisserait l'onglet écrire une seconde copie avant d'adopter la sienne.
+      const twice: string[] = [];
       const opened = await offer.restore(docs, async (r) => {
         if (tabs.full()) {
           await say(TOO_MANY_TABS);
@@ -1003,10 +1005,11 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
         // Fichier déjà ouvert (double-clic au lancement, deux copies du même) : jamais deux onglets sur une cible (OR90).
         const already = r.target !== null && (await tabOfTarget(r.target)) !== null;
         const tab = await addTab(r.doc, { name: r.name, target: already ? null : r.target }, r.assets, r.links, { dirty: true });
-        if (tab !== null && already) await say(alreadyOpenMessage(r.name));
+        if (tab !== null && already) twice.push(r.name);
         if (tab !== null && r.windows !== null) windows?.restore(r.windows);
         return tab;
       });
+      for (const name of twice) await say(alreadyOpenMessage(name));
       // L'onglet vide du lancement, jamais touché, ne sert plus à rien.
       const only = start.length === 1 ? start[0]! : null;
       if (opened > 0 && only !== null && only.kind === "board" && only.session === first && !only.session.files.isDirty() && only.session.files.name() === UNTITLED && only.session.files.target() === null) await ws.close(only.id);
@@ -1015,7 +1018,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
     recoveryCopies: () => (recovery?.copies() ?? []).flatMap(([tab, copy]) => (broken(tab) ? [] : [copy])),
     writing: () => anyWriting() !== null,
     async discardCopies() {
-      for (const t of tabs.list()) abandon(t.session);
+      for (const t of tabs.list()) if (unsaved(t.session)) abandon(t.session); // la seule encre d'une annotation perdue reste
       await dropsDone();
     },
     async openRecent(path) {
