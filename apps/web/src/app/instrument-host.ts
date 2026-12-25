@@ -39,12 +39,13 @@ export function createInstrumentHost(deps: { prefs(): InstrumentPrefs; savePrefs
       const [x, y] = screenToWorld(b.engine.camera(), b.stage.clientWidth / 2 + off, b.stage.clientHeight / 2 + off);
       const scale = scaleOf(b.doc.page(page), s.prefs().unit);
       const camera = b.engine.camera();
-      const free = freeRect({ w: b.stage.clientWidth, h: b.stage.clientHeight }, deps.bars?.(b.stage) ?? []);
+      const area = { w: b.stage.clientWidth, h: b.stage.clientHeight };
+      const free = freeRect(area, deps.bars?.(b.stage) ?? []);
       s.pose(kind, page, [x, y], scale, (i) => {
         const geo = { zoom: camera.zoom, scale };
         // Jugé sans le décalage d'empilement, puis celui-ci est remis : deux instruments ramenés ne se confondent pas.
         const bare = { ...i, x: i.x - off / camera.zoom, y: i.y - off / camera.zoom };
-        const [dx, dy] = fitShift(camera, defOf(i.kind).edges(bare, geo), defOf(i.kind).hitShapes(bare, geo), { ...free, w: free.w - off, h: free.h - off });
+        const [dx, dy] = fitShift(camera, defOf(i.kind).edges(bare, geo), defOf(i.kind).hitShapes(bare, geo), { ...free, w: free.w - off, h: free.h - off }, { w: area.w - off, h: area.h - off });
         return { ...i, x: i.x + dx, y: i.y + dy };
       });
     },

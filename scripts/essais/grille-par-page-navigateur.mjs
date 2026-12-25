@@ -10,7 +10,7 @@
 import { mkdirSync, existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { choosePdf, clickItem, coqueCsp, DIST, dropFile, Echec, frames, gitSha, item, loadPlaywright, pageTo, ROOT, serve, TAB, VIEWPORT } from "./commun.mjs";
+import { attendreNouvelOnglet, gainDImport, choosePdf, clickItem, coqueCsp, DIST, dropFile, Echec, frames, gitSha, item, loadPlaywright, pageTo, ROOT, serve, TAB, VIEWPORT } from "./commun.mjs";
 
 const LABEL = "grille par page (OH62)";
 const FIXED = new Date("2026-11-29T08:00:00.000Z");
@@ -106,10 +106,11 @@ async function run(browser, base) {
   const cdp = await context.newCDPSession(page);
 
   // Fiche PDF A4, puis deux pages blanches.
-  const tabs = await page.locator(TAB).count();
+  const tabs = (await page.locator(TAB).count()) - 1 + (await gainDImport(page));
   await dropFile(page, "#stage", "fiche-a4.pdf", await a4Pdf(), "application/pdf");
   await choosePdf(page, "page");
   await page.waitForFunction((o) => document.querySelectorAll(o.sel).length === o.n, { sel: TAB, n: tabs + 1 }, { timeout: 30000 });
+  await attendreNouvelOnglet(page);
   await page.waitForSelector('#stage[data-fond="pret"]', { timeout: 30000 });
   await clickItem(page, "page-add");
   await clickItem(page, "page-add");

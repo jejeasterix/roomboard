@@ -27,8 +27,9 @@ export function freeRect(area: { readonly w: number; readonly h: number }, bars:
   return { x: left, y: top, w: Math.max(0, right - left), h: Math.max(0, bottom - top) };
 }
 
-/** Décalage (unités de la page) qui met dans `free` tout ce qu'on voit et saisit de l'instrument. */
-export function fitShift(camera: Camera, edges: readonly Edge[], hits: readonly HitShape[], free: ScreenRect): Pt {
+/** Décalage (unités de la page) qui met dans `free` tout ce qu'on voit et saisit de l'instrument ; trop grand pour elle,
+ *  dans la scène `area` entière (centré dans une place étroite, il sortirait de l'écran). */
+export function fitShift(camera: Camera, edges: readonly Edge[], hits: readonly HitShape[], free: ScreenRect, area: { readonly w: number; readonly h: number }): Pt {
   const xs: number[] = [];
   const ys: number[] = [];
   const point = (p: Pt, r = 0): void => {
@@ -48,9 +49,10 @@ export function fitShift(camera: Camera, edges: readonly Edge[], hits: readonly 
     else for (const p of h.pts) point(p);
   }
   if (xs.length === 0) return [0, 0];
-  const axis = (lo: number, hi: number, at: number, span: number): number => {
+  const axis = (lo: number, hi: number, freeAt: number, freeSpan: number, whole: number): number => {
+    const [at, span] = hi - lo > freeSpan - 2 * FIT_GAP ? [0, whole] : [freeAt, freeSpan];
     if (hi - lo > span - 2 * FIT_GAP) return at + span / 2 - (lo + hi) / 2;
     return Math.max(0, at + FIT_GAP - lo) + Math.min(0, at + span - FIT_GAP - hi);
   };
-  return [axis(Math.min(...xs), Math.max(...xs), free.x, free.w) / camera.zoom, axis(Math.min(...ys), Math.max(...ys), free.y, free.h) / camera.zoom];
+  return [axis(Math.min(...xs), Math.max(...xs), free.x, free.w, area.w) / camera.zoom, axis(Math.min(...ys), Math.max(...ys), free.y, free.h, area.h) / camera.zoom];
 }

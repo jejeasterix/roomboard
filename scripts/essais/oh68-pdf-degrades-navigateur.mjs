@@ -13,7 +13,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { choosePdf, clickItem, coqueCsp, DIST, dropFile, Echec, foldOptions, frames, item, loadPlaywright, pageTo, pdfMeasures, ROOT, serve, solidPng, stageMouse, TAB, VIEWPORT } from "./commun.mjs";
+import { attendreNouvelOnglet, gainDImport, choosePdf, clickItem, coqueCsp, DIST, dropFile, Echec, foldOptions, frames, item, loadPlaywright, pageTo, pdfMeasures, ROOT, serve, solidPng, stageMouse, TAB, VIEWPORT } from "./commun.mjs";
 import { DEGRADES, pdfDegrades, readLibs } from "./fabriques/pdf.mjs";
 
 const LABEL = "OH68 PDF dégradés";
@@ -140,10 +140,11 @@ async function scenario(page, url, { tmp, report }) {
     await frames(page);
   };
   const importPdf = async (name, bytes, poses) => {
-    const n = await tabs();
+    const n = (await tabs()) - 1 + (await gainDImport(page));
     await dropFile(page, "#stage", name, bytes, "application/pdf");
     await choosePdf(page, "editable");
     await waitTabs(n + 1);
+    await attendreNouvelOnglet(page);
     await waitPoses(poses);
     await fit();
   };
@@ -247,9 +248,10 @@ async function scenario(page, url, { tmp, report }) {
   await rectColors(rect2.transform[4], rect2.transform[5], w2, rect2.shape.h * rect2.transform[3], "agrandi (il s'étire)");
   // enregistrer puis rouvrir : dégradés identiques
   const file2 = join(tmp, "degrades-2.roomboard");
-  const n1 = await tabs();
+  const n1 = (await tabs()) - 1 + (await gainDImport(page));
   await dropFile(page, "#stage", "degrades-2.roomboard", await readFile(file2), "application/x-roomboard");
   await waitTabs(n1 + 1);
+  await attendreNouvelOnglet(page);
   await waitAttr("data-page", "1/4");
   const again = await save("degrades-rouvert.roomboard");
   const rectR = pageEls(again, 0).find((e) => e.kind === "shape" && e.shape.shape === "rect");
@@ -303,9 +305,10 @@ async function scenario(page, url, { tmp, report }) {
   }
   // réouverture du fichier enregistré : image détourée identique
   const fileS4 = join(tmp, "degrades-s4b-3.roomboard");
-  const n2 = await tabs();
+  const n2 = (await tabs()) - 1 + (await gainDImport(page));
   await dropFile(page, "#stage", "degrades-s4.roomboard", await readFile(fileS4), "application/x-roomboard");
   await waitTabs(n2 + 1);
+  await attendreNouvelOnglet(page);
   await waitAttr("data-page", "1/4");
   await pageTo(page, 4);
   await fit();

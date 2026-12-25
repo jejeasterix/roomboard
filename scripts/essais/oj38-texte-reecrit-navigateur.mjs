@@ -12,7 +12,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
-import { clickItem, coqueCsp, DIST, dropFile, Echec, foldOptions, frames, gitSha, item, loadPlaywright, pageTo, ROOT, serve, stageMouse, TAB, VIEWPORT } from "./commun.mjs";
+import { attendreNouvelOnglet, gainDImport, clickItem, coqueCsp, DIST, dropFile, Echec, foldOptions, frames, gitSha, item, loadPlaywright, pageTo, ROOT, serve, stageMouse, TAB, VIEWPORT } from "./commun.mjs";
 import { pdfTitresAlignes, TITRES_ALIGNES } from "./fabriques/pdf.mjs";
 
 const LABEL = "OJ38 texte réécrit";
@@ -107,12 +107,13 @@ async function scenario(page, url, tmp) {
   await page.goto(url);
   await page.waitForSelector("#stage");
   await frames(page);
-  const n0 = await page.locator(TAB).count();
+  const n0 = (await page.locator(TAB).count()) - 1 + (await gainDImport(page));
   await dropFile(page, "#stage", ownPdf === null ? "titres.pdf" : basename(ownPdf), ownPdf === null ? await pdfTitresAlignes(lib) : readFileSync(ownPdf), "application/pdf");
   await page.waitForSelector(DIALOG, { state: "visible", timeout: 30000 });
   await page.tap(`${DIALOG} [data-pdf-action="import"]`);
   await page.waitForSelector(DIALOG, { state: "detached", timeout: 30000 });
   await waitTabs(n0 + 1);
+  await attendreNouvelOnglet(page);
   await pageTo(page, 1);
   await clickItem(page, "fit-page").catch(() => undefined);
   await frames(page);

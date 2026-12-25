@@ -43,6 +43,15 @@ describe("hôte des instruments (OH45, #27)", () => {
     host.storeOf(b).setPrefs({ snap: false });
     expect(savePrefs).toHaveBeenCalledWith(expect.objectContaining({ snap: false, square: "30-60" }));
   });
+  it("OT36 (C24) : équerre plus large que la place libre à côté d'un panneau : elle reste dans la scène", () => {
+    const host = createInstrumentHost({ prefs: () => ({ ...DEFAULT_PREFS, square: "30-60" }), savePrefs: () => undefined, bars: () => [{ x: 0, y: 0, w: 300, h: 900 }] });
+    const b: InstrumentBoard = { ...board(), engine: { camera: () => ({ zoom: 0.667, tx: 0, ty: 0 }), state: () => ({ page: "p1" }) as never, pushSideStep: () => undefined }, stage: { clientWidth: 820, clientHeight: 1180 } };
+    host.pose(b, "set-square");
+    const i = host.storeOf(b).onPage("p1")[0]!;
+    const xs = defOf("set-square").edges(i, { zoom: 0.667, scale: scaleOf(null, i.unit) }).flatMap((e) => (e.kind === "segment" ? [e.a[0] * 0.667, e.b[0] * 0.667] : []));
+    expect(Math.min(...xs)).toBeGreaterThanOrEqual(0);
+    expect(Math.max(...xs)).toBeLessThanOrEqual(820);
+  });
   it("OT36 (C24) : chaque instrument s'ouvre entier entre les barres", () => {
     const bars = [{ x: 0, y: 0, w: 1280, h: 120 }, { x: 0, y: 730, w: 1280, h: 70 }];
     const host = createInstrumentHost({ prefs: () => DEFAULT_PREFS, savePrefs: () => undefined, bars: () => bars });

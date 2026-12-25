@@ -12,7 +12,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { clickItem, toastsSince, waitToast, watchToasts, coqueCsp, DIST, dropFile, Echec, foldOptions, frames, gitSha, item, loadPlaywright, pageTo, ROOT, serve, solidPng, stageMouse, TAB, VIEWPORT } from "./commun.mjs";
+import { attendreNouvelOnglet, gainDImport, clickItem, toastsSince, waitToast, watchToasts, coqueCsp, DIST, dropFile, Echec, foldOptions, frames, gitSha, item, loadPlaywright, pageTo, ROOT, serve, solidPng, stageMouse, TAB, VIEWPORT } from "./commun.mjs";
 import { DIAPOS, pdfDiapos, pdfPolices } from "./fabriques/pdf.mjs";
 
 const LABEL = "OH73 texte PDF";
@@ -97,12 +97,13 @@ async function scenario(page, url, tmp) {
   await frames(page);
 
   // ---- Titre d'une ligne réécrit plus long : une ligne pendant la frappe et après, rien sur le rectangle du dessous ----
-  const n0 = await tabs();
+  const n0 = (await tabs()) - 1 + (await gainDImport(page));
   await dropFile(page, "#stage", "diapos.pdf", await pdfDiapos(lib, solidPng(200, 150, [40, 120, 200])), "application/pdf");
   await page.waitForSelector(DIALOG, { state: "visible", timeout: 30000 });
   await page.tap(`${DIALOG} [data-pdf-action="import"]`);
   await page.waitForSelector(DIALOG, { state: "detached", timeout: 30000 });
   await waitTabs(n0 + 1);
+  await attendreNouvelOnglet(page);
   await pageTo(page, 2);
   await clickItem(page, "fit-page").catch(() => undefined);
   await frames(page);
@@ -134,7 +135,7 @@ async function scenario(page, url, tmp) {
   // ---- Avis de fin d'import en bulle : même phrase, lue au lecteur d'écran, aucune boîte du navigateur ----
   const polices = join(tmp, "polices.pdf");
   await writeFile(polices, await pdfPolices(lib));
-  const n1 = await tabs();
+  const n1 = (await tabs()) - 1 + (await gainDImport(page));
   const d0 = dialogs.length;
   const b0 = (await toastsSince(page)).length;
   const chooser = page.waitForEvent("filechooser");
@@ -143,6 +144,7 @@ async function scenario(page, url, tmp) {
   await page.waitForSelector(DIALOG, { state: "visible", timeout: 30000 });
   await page.keyboard.press("Enter");
   await waitTabs(n1 + 1);
+  await attendreNouvelOnglet(page);
   // Sur main (`avant`), aucune bulle : le constat continue avec ce qui a été vu.
   const avis = (await waitToast(page, b0, "Police Calibri absente : remplacée par ").catch((e) => (shotName === "avant" ? toastsSince(page, b0) : Promise.reject(e)))).join("\n");
   check(/^polices\.pdf : ouvert avec \d+ avertissements? :\n- Police Calibri absente : remplacée par /.test(avis), `avis en bulle, phrase d'OG99 (${avis.replace(/\n/g, " ⏎ ")})`);
