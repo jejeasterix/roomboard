@@ -103,6 +103,7 @@ import { cryptoSource } from "../chance/random";
 import { createChanceSession, type ChanceKind, type ChanceSession } from "../chance/session";
 import { placeText } from "../chance/place";
 import { DiceWindow } from "./DiceWindow";
+import type { Dice3dLoader } from "../platform/dice-3d";
 import { DrawWindow } from "./DrawWindow";
 import { Toasts } from "./Toasts";
 import { installTouchTap } from "./touch-tap";
@@ -167,6 +168,8 @@ export interface AppProps {
   readonly bindScanReader?: (read: () => boolean) => void;
   /** OH12 (DA-4, DA-5) : plein écran et F5 (coque seulement) ; absent : plein écran du navigateur, sans F5. */
   readonly present?: { readonly fullscreen: FullscreenPort; readonly f5: boolean };
+  /** OT76 : calcul et dessin des dés en 3D, chargés à l'ouverture des Dés ; absents : résultat à plat. */
+  readonly dice3d?: Dice3dLoader;
   /** OH46 (M3) : calculatrice (lecteur d'expressions du cœur) ; absente (tests anciens) : l'action n'ouvre rien. */
   readonly calculator?: Calculator;
   /** OJ61 (O19) : enregistrer le tableau en vidéo ; `probe` dit si le moteur enregistre vraiment (essai d'une fraction de
@@ -1260,6 +1263,8 @@ export function App(props: AppProps): JSX.Element {
                         arrange={arrangeFixed}
                         session={chanceOf(w, b)}
                         random={random}
+                        {...(props.dice3d === undefined ? {} : { dice3d: props.dice3d })}
+                        {...(props.device === undefined ? {} : { sound: { on: props.device.diceSound, set: (on: boolean) => void props.device!.setDiceSound(on), onChange: props.device.onChange } })}
                         reducedMotion={reducedMotion}
                         place={(text) => placeText({ engine: b.engine, stage: b.stage, measure: b.measure }, text)}
                         close={(r) => closeChance(w, r)}

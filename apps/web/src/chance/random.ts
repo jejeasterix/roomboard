@@ -28,9 +28,9 @@ export function randomInt(n: number, src: RandomSource): number {
   throw new Error(`randomInt : aucune valeur sous la limite après ${MAX_DRAWS} essais (source du hasard défaillante)`);
 }
 
-/** `count` faces de 1 à 6. */
-export function rollDice(count: number, src: RandomSource): number[] {
-  return Array.from({ length: count }, () => randomInt(6, src) + 1);
+/** Un numéro de face par dé, de 1 à `sides[i]` (OT76 : un dé de chaque sorte). */
+export function rollDice(sides: readonly number[], src: RandomSource): number[] {
+  return sides.map((n) => randomInt(n, src) + 1);
 }
 
 /** Un rang du réservoir `pool` (non vide). */

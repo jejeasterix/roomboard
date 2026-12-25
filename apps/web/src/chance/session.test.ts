@@ -1,14 +1,28 @@
 import { describe, expect, it } from "vitest";
-import { createChanceSession, MAX_DICE, MIN_DICE, START_DICE } from "./session";
+import { createChanceSession, MAX_DICE } from "./session";
 
 describe("chance/session (#9, #14)", () => {
-  it("dés : 2 au départ, bornés de 1 à 6", () => {
+  it("dés : deux à six faces au départ ; ajouter et retirer par sorte, de 1 à 6 en tout (OT76)", () => {
     const s = createChanceSession();
-    expect(s.diceCount()).toBe(START_DICE);
-    s.setDiceCount(9);
-    expect(s.diceCount()).toBe(MAX_DICE);
-    s.setDiceCount(0);
-    expect(s.diceCount()).toBe(MIN_DICE);
+    expect(s.dice()).toEqual(["d6", "d6"]);
+    s.addDie("d20");
+    expect(s.dice()).toEqual(["d6", "d6", "d20"]);
+    s.removeDie("d6");
+    s.removeDie("d6");
+    expect(s.dice()).toEqual(["d20"]);
+    s.removeDie("d20"); // jamais zéro dé
+    expect(s.dice()).toEqual(["d20"]);
+    for (let i = 0; i < 9; i++) s.addDie("d4");
+    expect(s.dice()).toHaveLength(MAX_DICE);
+  });
+  it("dés rangés par sorte ; sorte courante : la dernière touchée, puis une sorte présente", () => {
+    const s = createChanceSession();
+    expect(s.currentDie()).toBe("d6");
+    s.addDie("d4");
+    expect(s.dice()).toEqual(["d4", "d6", "d6"]);
+    expect(s.currentDie()).toBe("d4");
+    s.removeDie("d4");
+    expect(s.currentDie()).toBe("d6");
   });
   it("tirés par liste ; reset les vide", () => {
     const s = createChanceSession();
