@@ -63,7 +63,21 @@ Visibles : H1 lecture du dé à 4 faces ; H2 cases et « − » ; H3 un dé de l
 H4 toucher ailleurs range. Autres : une couleur de la charte par sorte ; dés agrandis quand ils sont peu nombreux.
 
 ## Choix de la physique
-Rempli par la tâche T3.
+**Retenu : calcul maison** (`chance/dice/physics.ts`, environ 400 lignes). Six dés, même table, mêmes départs, 60 jets par
+sorte, réglages d'usine pour les deux bibliothèques (elles n'ont pas été réglées aussi finement que le calcul maison) :
+
+| | maison | cannon-es 0.20.0 (MIT) | Rapier 0.21.0 (Apache-2.0) |
+|---|---|---|---|
+| poids réduit / compressé | 6 Ko / 3 Ko | 123 Ko / 36 Ko | 4,3 Mo / 1,65 Mo |
+| dés mal posés, six à 6 faces | 1,4 % | 16,1 % | 4,7 % |
+| dés mal posés, six à 10 faces | 3,1 % | 24,4 % | 18,6 % |
+| dés mal posés, six à 20 faces | 9,4 % | 25,0 % | 16,9 % |
+| temps d'un jet (VM), six à 20 faces | 47 ms | 87 ms | 39 ms |
+| entretien | à nous, couvert par 7 000 jets d'essai | dernière version en août 2022 | actif, module Wasm de plus |
+
+« Mal posé » : penché, ou sur un autre dé ; ces jets sont refusés avant d'être vus. Un petit calcul suffit parce que le besoin est étroit :
+six dés convexes, une table plane, aucun empilement à tenir. Les arêtes arrondies comptent dans les chocs. Limite : un seul point
+de contact entre deux dés ; il ne faudrait pas s'en servir pour empiler des solides.
 
 ## Scénarios d'acceptation
 - S1 Ouvrir les Dés, jeter : deux dés traversent le tableau, s'arrêtent à plat ; le total n'apparaît qu'à l'arrêt et vaut la somme des faces.

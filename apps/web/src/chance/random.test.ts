@@ -32,8 +32,9 @@ describe("chance/random (DA-3)", () => {
   it("n hors de 1..2^32 ou non entier : RangeError", () => {
     for (const n of [0, -1, 1.5, 2 ** 32 + 1, Number.NaN]) expect(() => randomInt(n, seq(0))).toThrow(RangeError);
   });
-  it("rollDice : faces de 1 à 6, autant que de dés", () => {
-    expect(rollDice(3, seq(0, 5, 11))).toEqual([1, 6, 6]);
+  it("rollDice : un numéro de face par dé, de 1 au nombre de faces de chacun (OT76)", () => {
+    expect(rollDice([6, 6, 6], seq(0, 5, 11))).toEqual([1, 6, 6]);
+    expect(rollDice([4, 20, 10], seq(3, 19, 10))).toEqual([4, 20, 1]);
   });
   it("drawIndex : un rang du réservoir", () => {
     expect(drawIndex([4, 7, 9], seq(1))).toBe(7);
