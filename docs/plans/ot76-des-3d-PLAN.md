@@ -14,7 +14,7 @@ chaînes en français simple ; couleurs de la charte ; styles dans `ui/dice.css`
 | T3 | Physique, jet valable, 1 000 jets, comparaison | T2 | chance/dice/physics.ts, throw.ts, tests, cadrage | partagé | session | `throw.test` 1 000 jets par sorte et mélange | S1, S2, S3 | T3 |
 | T4 | Rendu | T2 | platform/model-view.ts, model-view-three.ts, dice-three.ts, dice-mesh.ts, tests | partagé | session | `dice-mesh.test`, essai navigateur | S1, S5 | T4 |
 | T5 | Son | — | platform/audio-context.ts, chime.ts, dice-sound.ts, device-settings.ts, tests | partagé | session | `dice-sound.test`, `chime.test` | S4, S5 | T5 |
-| T6 | Table et fenêtre | T3, T4, T5 | ui/dice-table.ts, DieFace.tsx, DiceWindow.tsx, dice.css, chance.css, App.tsx, main.ts, shortcuts.ts, tests | partagé | session | `DiceWindow.test`, `dice-table.test` | S1 à S5 | T6 |
+| T6 | Table et fenêtre | T3, T4, T5 | ui/dice-table.ts, DieFace.tsx, DiceWindow.tsx, dice.css, chance.css, App.tsx, main.ts, shortcuts.ts, tests | partagé | session | `DiceWindow.test` | S1 à S5 | T6 |
 | T7 | Essai navigateur, captures, mesures | T6 | scripts/essais/ot76-des-3d-navigateur.mjs, oh15, verifier.sh | partagé | session | essai vert, captures | S1 à S5 | T7 |
 
 ### Tâche T1 — Sortes, tirage, séance

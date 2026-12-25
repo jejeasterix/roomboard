@@ -240,12 +240,24 @@ describe("OT76 : le jet en 3D", () => {
     expect(table()!.dataset["phase"]).toBe("rested");
   });
   it("Espace tenu ne relance pas en boucle", async () => {
-    const { root, table } = open();
+    const { root, table, q } = open();
     const space = (repeat: boolean) => root.dispatchEvent(new KeyboardEvent("keydown", { key: " ", repeat, bubbles: true, cancelable: true }));
     space(false);
     await vi.advanceTimersByTimeAsync(40);
     space(true);
     expect(table()!.dataset["phase"]).toBe("rolling");
+    // Entrée tenue, focus sur le bouton : la répétition est annulée, le navigateur n'en fait pas un clic.
+    const enter = new KeyboardEvent("keydown", { key: "Enter", repeat: true, bubbles: true, cancelable: true });
+    q("[data-dice-roll]").dispatchEvent(enter);
+    expect(enter.defaultPrevented).toBe(true);
+  });
+  it("« Poser sur la page » se grise quand un dé repart : le focus revient à la fenêtre", async () => {
+    const { start, q, root } = open();
+    await start();
+    await vi.advanceTimersByTimeAsync(4000);
+    q("[data-dice-place]").focus();
+    root.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true }));
+    expect(document.activeElement).toBe(root);
   });
   it("chargement lent : fermer avant la fin ne laisse rien ; un jet demandé attend la 3D puis part", async () => {
     let go!: () => void;

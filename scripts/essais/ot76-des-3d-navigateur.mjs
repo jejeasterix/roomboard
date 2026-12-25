@@ -157,17 +157,18 @@ try {
     await openDice(page);
     await tap(page, "[data-dice-roll]");
     await until(page, "rolling");
+    // En un seul aller-retour : le jet dure deux secondes environ.
     const sky = await page.evaluate(([t, d]) => {
-      const o = document.querySelector(t).getBoundingClientRect();
+      const layer = document.querySelector(t);
+      layer.addEventListener("pointerdown", () => { window.__avant = layer.dataset.phase; }, { once: true, capture: true });
+      const o = layer.getBoundingClientRect();
       for (let y = o.bottom - 40; y > o.top; y -= 30) for (let x = o.left + 40; x < o.right - 40; x += 30) if (document.elementFromPoint(x, y)?.closest(t) !== null && document.elementFromPoint(x, y)?.closest(d) === null) return [x, y];
       return null;
     }, [TABLE, DICE]);
-    await page.waitForFunction((n) => window.__chocs >= n, 1, { timeout: 30000 });
-    await page.evaluate((t) => document.querySelector(t).addEventListener("pointerdown", (e) => { window.__avant = e.currentTarget.dataset.phase; }, { once: true, capture: true }), TABLE);
     await tapAt(page, ...sky);
     check((await page.evaluate(() => window.__avant)) === "rolling" && (await phase(page)) === "rested", "S4 : toucher le tableau pendant le jet le termine tout de suite");
     const heard = await page.evaluate(() => window.__chocs);
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(500); // plus que le délai où un toucher est encore ignoré
     check((await page.evaluate(() => window.__chocs)) === heard, "S4 : plus aucun choc ne sonne ensuite");
     const spot = await emptySpot(page);
     await tapAt(page, ...spot);

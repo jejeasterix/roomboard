@@ -78,7 +78,10 @@ export function DiceWindow(props: DiceWindowProps): JSX.Element {
     random: props.random,
     sound: () => (soundOn() ? voice() : null),
     reducedMotion: () => props.reducedMotion(),
-    changed: setShown,
+    changed: (x) => {
+      setShown(x);
+      keepFocus(false);
+    },
   });
   // Une autre fenêtre de dés a changé le réglage.
   const unwatch = props.sound?.onChange?.(() => setSoundOn(props.sound!.on()));
@@ -97,17 +100,19 @@ export function DiceWindow(props: DiceWindowProps): JSX.Element {
     keepFocus();
   };
   /** Un bouton qui se grise perd le focus : il revient à la fenêtre, qui garde ses touches. */
-  const keepFocus = (): void => {
+  const keepFocus = (lost = true): void => {
     const root = hand.closest<HTMLElement>(".rb-cw");
     const now = props.mount.ownerDocument.activeElement;
-    if (now === null || now === props.mount.ownerDocument.body || (now instanceof HTMLButtonElement && now.disabled && root?.contains(now) === true)) root?.focus();
+    if ((lost && (now === null || now === props.mount.ownerDocument.body)) || (now instanceof HTMLButtonElement && now.disabled && root?.contains(now) === true)) root?.focus();
   };
   const count = (k: DieKind): number => s.dice().filter((x) => x === k).length;
   const key = (e: KeyboardEvent): boolean => {
     if (e.ctrlKey || e.metaKey || e.altKey) return false;
     if (e.key === "+" || e.key === "=" || e.code === "NumpadAdd") return change(() => s.addDie(s.currentDie())), true;
     if (e.key === "-" || e.key === "−" || e.code === "NumpadSubtract") return change(() => s.removeDie(s.currentDie())), true;
-    if ((e.key === " " || e.key === "Enter") && !isControl(e.target)) return e.repeat ? true : (roll(), true);
+    const go = e.key === " " || e.key === "Enter";
+    if (go && e.repeat && (e.target === hand || !isControl(e.target))) return true; // touche tenue : un seul jet
+    if (go && !isControl(e.target)) return roll(), true;
     return false;
   };
   const rolling = (): boolean => ["waiting", "held", "rolling"].includes(shown().phase);

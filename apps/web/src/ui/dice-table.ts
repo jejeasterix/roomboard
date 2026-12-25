@@ -228,12 +228,12 @@ export function createDiceTable(deps: DiceTableDeps): DiceTable {
   const settle = (): void => {
     stop();
     roll = null;
-    restedAt = performance.now();
     layer.dataset["diceAt"] = centres();
     show("rested", readable());
     if (fine < 1) paint();
     placeBanner();
     deps.sound()?.rest();
+    restedAt = performance.now();
   };
   /** Pose du jet à `t` ; faux si la 3D a disparu. */
   const pose = (t: number): boolean => {
@@ -434,6 +434,9 @@ export function createDiceTable(deps: DiceTableDeps): DiceTable {
     e.stopPropagation();
     if (phase === "rolling") return finish();
     if (phase !== "rested" || drop !== null || view === null || gl === null || e.button > 0) return;
+    // Heure du toucher, pas de son traitement : posé avant l'arrêt, il visait le jet.
+    const since = Math.min(e.timeStamp || Infinity, performance.now()) - restedAt;
+    if (since < 0) return;
     const p = toTable(e.clientX, e.clientY, view);
     // Un peu de marge autour du dé, pour le doigt ; le plus proche d'abord.
     const near = dice
@@ -445,7 +448,7 @@ export function createDiceTable(deps: DiceTableDeps): DiceTable {
       .sort((a, b) => a.d - b.d)[0];
     const finger: Hand = { at: { x: e.clientX, y: e.clientY } };
     if (near === undefined) {
-      if (performance.now() - restedAt < GRACE_MS) return;
+      if (since < GRACE_MS) return;
       carry(e, () => false, () => [], () => leave("away", readable()), (h) => h !== null && leave("away", readable()));
       return;
     }
