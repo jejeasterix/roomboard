@@ -26,3 +26,64 @@ changement de fenêtre (déjà là avant OT35) ; à 820 px, éditeur de profils 
 - Chromium sans tête lancé par Playwright cache les barres de défilement (`--hide-scrollbars`) : `ignoreDefaultArgs` pour les voir.
 - `position: sticky` sur l'onglet montré, dans une liste à peine plus large que lui, rend tous les autres inaccessibles.
 - OT36 (PR 261) touche `App.tsx`, `engine.ts`, `workspace.ts`, `commun.mjs` : intégrer main après sa fusion.
+
+## Notes du coffre à poser
+
+Chemin : `02_Decisions/2026-12-25-roomboard-page-dabord.md`
+
+```markdown
+---
+id: 2026-12-25-roomboard-page-dabord
+type: decision
+summary: "RoomBoard montre la page paysage entière entre les barres ; la pleine largeur est au second appui sur « Ajuster la page » ; couleurs et épaisseurs vivent dans la rangée de la barre."
+created: 2026-12-25
+status: actif
+evidence: "roomboard PR #262 ; docs/plans/ot35-page-dabord-cadrage.md"
+---
+
+# RoomBoard : la page d'abord (OT35, prise par l'agent sur la revue OS90)
+
+- Page paysage entière dans la place libre entre les barres. Second appui sur « Ajuster la page » : pleine largeur avec ascenseur. Le portrait garde la pleine largeur (choix de Jérôme du 27/11).
+- Quatre couleurs, la palette et trois épaisseurs sont dans la rangée de la barre (P19 renversée) ; le panneau ne les montre plus que pour un objet choisi.
+- Le panneau d'options part replié. Il s'ouvre seul pour les réglages qui n'existent que là (maths, cadre, note, média, 3D, élastique).
+- Le surligneur est un trait ordinaire, large et transparent : aucun format neuf, un RoomBoard 0.1.4 ouvre le fichier.
+- Seule la barre d'outils montre sa poignée en permanence ; les autres au survol, au focus clavier et à l'appui long.
+```
+
+Chemin : `04_Pieges/2026-12-25-playwright-cache-les-barres-de-defilement.md`
+
+```markdown
+---
+id: 2026-12-25-playwright-cache-les-barres-de-defilement
+type: piege
+summary: "Le Chromium sans tête de Playwright est lancé avec --hide-scrollbars : un essai ne voit jamais une barre de défilement épaisse."
+created: 2026-12-25
+status: actif
+evidence: "roomboard PR #262 ; scripts/essais/ot35-page-dabord-navigateur.mjs"
+---
+
+# Playwright cache les barres de défilement
+
+- Symptôme : une capture ne montre pas la barre épaisse que l'utilisateur voit.
+- Cause : Playwright ajoute `--hide-scrollbars` en mode sans tête.
+- Remède : `chromium.launch({ ignoreDefaultArgs: ["--hide-scrollbars"] })` dans l'essai qui les juge.
+```
+
+Chemin : `04_Pieges/2026-12-25-sticky-dans-une-liste-etroite.md`
+
+```markdown
+---
+id: 2026-12-25-sticky-dans-une-liste-etroite
+type: piege
+summary: "position: sticky sur l'élément actif d'une liste à peine plus large que lui rend tous les autres inaccessibles."
+created: 2026-12-25
+status: actif
+evidence: "roomboard PR #262 ; apps/web/src/ui/TabsBar.tsx"
+---
+
+# `sticky` sur l'onglet actif
+
+- Symptôme : à 1280 px, l'onglet actif reste visible, mais il couvre tous les autres, même en faisant défiler.
+- Cause : l'élément collant occupe presque toute la largeur de la liste.
+- Remède : ne pas coller l'onglet ; faire défiler la liste jusqu'à lui quand il change, et seulement à ce moment.
+```
