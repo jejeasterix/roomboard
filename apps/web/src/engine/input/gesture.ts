@@ -26,5 +26,13 @@ export interface ViewSink {
   zoomAt(x: number, y: number, factor: number): void;
 }
 
+/** OT57 : deux doigts sur un outil de maths, en px d'écran, le premier posé d'abord (`tools/object-pinch.ts`). `begin` :
+ *  vrai si l'objet les prend, sinon la page zoome ; `move` : aperçu ; `end` : vrai écrit (une étape), faux abandonne. */
+export interface ObjectPinchSink {
+  begin(a: readonly [number, number], b: readonly [number, number]): boolean;
+  move(a: readonly [number, number], b: readonly [number, number]): void;
+  end(commit: boolean): void;
+}
+
 /** Outil choisi dans la barre : un outil de dessin, ou la main (D17) qui fait de tout geste un déplacement de vue. */
 export type ToolChoice = DrawTool | "hand";

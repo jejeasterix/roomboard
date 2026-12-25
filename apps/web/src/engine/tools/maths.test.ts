@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Change, CoreDocument, ShapeElement } from "../../core/api";
+import type { Bounds, Change, CoreDocument, GridView, ShapeElement } from "../../core/api";
 import { realCore } from "../../test-support/real-core";
 import type { Pt } from "../../core/shapes";
 import type { InputSample } from "../input/sampler";
@@ -252,5 +252,58 @@ describe("OH48 outil Maths (DA-1)", () => {
     s.tool.key(key("ArrowRight"));
     s.tool.begin(2, [at(900, 900)]);
     expect(s.tool.live().overlay?.trace).toBeUndefined();
+  });
+});
+
+describe("OT57 : aimant de la grille à la pose", () => {
+  const grid = (snap: boolean): GridView => ({ visible: true, snap, above: false, levels: [{ kind: "squares", spacingX: 50, spacingY: 50, originX: 0, originY: 0, color: "#cccccc", line: "solid", lineWidth: 1, visible: true, snap: true }] });
+  const near = (v: number): number => Math.abs(v - 50 * Math.round(v / 50));
+  /** Un coin ou le centre de la boîte sur un nœud : la règle du déplacement au doigt (`snapDelta`). */
+  const onNode = (b: Bounds): boolean =>
+    ([[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1], [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2]] as const).some(([x, y]) => near(x) < 1e-4 && near(y) < 1e-4);
+
+  it("les cinq outils se posent sur un nœud quand il est allumé, au doigt, au glisser et au clavier, en une étape ; éteint : sous le doigt", () => {
+    for (const id of ["times-table", "number-line", "fractions", "base-ten", "money"] as const) {
+      for (const how of ["tap", "drag", "enter"] as const) {
+        const posed = (snap: boolean) => {
+          const s = setup(MATHS_KINDS[id]!, { tool: id, view: [913, 517] });
+          s.doc.apply({ type: "SetGrid", page: s.page, grid: grid(snap) });
+          if (how === "tap") s.tap(913, 517);
+          else if (how === "drag") s.drag([863, 487], [963, 547]);
+          else s.tool.key(key("Enter"));
+          return s;
+        };
+        const on = posed(true);
+        const ids = on.doc.elementIds(on.page);
+        const [a, b] = [on.doc.snapBox(ids)!, posed(false)];
+        const raw = b.doc.snapBox(b.doc.elementIds(b.page))!;
+        expect([id, how, onNode(a), onNode(raw)]).toEqual([id, how, true, false]);
+        expect(Math.hypot(a.x0 - raw.x0, a.y0 - raw.y0)).toBeLessThan(36);
+        on.doc.undo();
+        expect(on.doc.elementIds(on.page)).toHaveLength(0);
+      }
+    }
+  });
+  it("zone quadrillée sur une page sans grille : la pièce posée dedans s'accroche à la zone ; posée dehors : sous le doigt", () => {
+    const s = setup(MATHS_KINDS.money!);
+    const zone = s.doc.apply({ type: "AddImage", page: s.page, asset: { id: "a".repeat(64), name: "zone-quadrillee.png", mime: "image/png", size: 9 }, w: 600, h: 500, matrix: [1, 0, 0, 1, 100, 100] }).ids[0]!;
+    s.doc.apply({ type: "SetZoneGrid", id: zone, grid: grid(true) });
+    const posed = (x: number, y: number): Bounds => {
+      s.tap(x, y);
+      return s.doc.snapBox(s.doc.elementIds(s.page).slice(-2))!;
+    };
+    expect(onNode(posed(413, 317))).toBe(true);
+    const out = posed(1013, 317);
+    expect((out.x0 + out.x1) / 2).toBeCloseTo(1013, 6);
+  });
+  it("au clavier, une fraction posée sous la précédente ne remonte jamais dessus, même sur une grande grille", () => {
+    const s = setup(MATHS_KINDS.fractions!, { tool: "fractions", view: [913, 517] });
+    const g = grid(true);
+    s.doc.apply({ type: "SetGrid", page: s.page, grid: { ...g, levels: [{ ...g.levels[0]!, spacingX: 400, spacingY: 400 }] } });
+    s.tool.key(key("Enter"));
+    const first = s.doc.elementIds(s.page);
+    const y1 = s.doc.bounds(first)!.y1;
+    s.tool.key(key("Enter"));
+    expect(s.doc.bounds(s.doc.elementIds(s.page).filter((x) => !first.includes(x)))!.y0).toBeGreaterThanOrEqual(y1 - 3);
   });
 });

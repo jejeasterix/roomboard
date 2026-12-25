@@ -2,15 +2,15 @@
  * OH48 M8 (#17 à #21, #25, DA-2, DA-6) : droite graduée. Un groupe d'éléments ordinaires : une flèche ouverte (l'axe et les
  * grandes graduations d'un seul tracé, dents de ±14, pointe 40 unités après la dernière), une ligne à dents de ±7 (les
  * petites graduations, s'il y en a), un texte par grande graduation (opacité 0 quand les nombres sont masqués : règle de
- * « Cacher »). Relue par sa forme (`readNumberLine`) : une droite déplacée se relit ; tournée ou mise à l'échelle, elle n'est
- * plus reconnue (R9) et reste un dessin ordinaire. T5 y ajoute le toucher d'un nombre, le point, le bond et le curseur.
+ * « Cacher »). Relue par sa forme (`readNumberLine`) : une droite déplacée, agrandie ou réduite (OT57) se relit ; tournée ou étirée, elle
+ * n'est plus reconnue (R9) et reste un dessin ordinaire. T5 y ajoute le toucher d'un nombre, le point, le bond et le curseur.
  */
 import type { CoreDocument, Matrix, ShapeElement } from "../../core/api";
 import { applyMatrix, linePath, type Pt } from "../../core/shapes";
 import { coordText, nextPointName } from "../repere";
 import type { ShapePreview } from "../render/overlay";
 import { frenchNumber } from "../table-geom";
-import { addCenteredText, INK, isPlainMatrix, lineHeight, unitsOf, viewsIn, type MathsEnv, type MathsKind, type MathsWrite, type NumberLineOpts } from "./kind";
+import { addCenteredText, INK, lineHeight, unitsOf, viewsIn, type MathsEnv, type MathsKind, type MathsWrite, type NumberLineOpts } from "./kind";
 
 /** #18 : pas proposés. */
 export const STEPS: readonly number[] = Object.freeze([0.1, 0.25, 0.5, 1, 2, 5, 10, 25, 50, 100]);
@@ -145,9 +145,12 @@ export interface NumberLineRead {
   readonly denom: number | null;
   readonly numbers: readonly { readonly id: string; readonly i: number }[];
 }
-/** Sommets hauts des dents de `tooth` d'une ligne ou flèche sans rotation ni échelle (x de page), et l'y de l'axe. */
+/** OT57 : échelle d'une matrice sans rotation, égale dans les deux sens (deux doigts) ; null sinon. */
+const evenScale = (m: Matrix): number | null => (m[0] > 0 && Math.abs(m[1]) < 1e-6 && Math.abs(m[2]) < 1e-6 && Math.abs(m[0] - m[3]) < 1e-6 ? m[0] : null);
+/** Sommets hauts des dents de `tooth` d'une ligne ou flèche sans rotation ni étirement (x de page), et l'y de l'axe. */
 function teethOf(e: ShapeElement, tooth: number): { readonly y: number; readonly xs: number[] } | null {
-  if (!isPlainMatrix(e.transform)) return null;
+  const k = evenScale(e.transform);
+  if (k === null) return null;
   const p = linePath(e.shape.w, e.shape.h, e.shape.points ?? []).map(([x, y]) => applyMatrix(e.transform, x, y));
   const y = p[0]?.[1];
   if (y === undefined) return null;
@@ -155,7 +158,7 @@ function teethOf(e: ShapeElement, tooth: number): { readonly y: number; readonly
   for (let i = 0; i + 1 < p.length; i++) {
     const a = p[i]!;
     const b = p[i + 1]!;
-    if (Math.abs(a[0] - b[0]) < 0.5 && Math.abs(a[1] - (y - tooth)) < 0.5 && Math.abs(b[1] - (y + tooth)) < 0.5) xs.push(a[0]);
+    if (Math.abs(a[0] - b[0]) < 0.5 && Math.abs(a[1] - (y - k * tooth)) < 0.5 && Math.abs(b[1] - (y + k * tooth)) < 0.5) xs.push(a[0]);
   }
   return xs.length === 0 ? null : { y, xs };
 }
@@ -176,8 +179,9 @@ export function readNumberLine(doc: Pick<CoreDocument, "element">, ids: readonly
   const read: { readonly id: string; readonly i: number; readonly v: number }[] = [];
   let denom: number | null = null;
   for (const v of views) {
-    if (v.kind !== "text" || !isPlainMatrix(v.transform)) continue;
-    const cx = v.transform[4] + v.text.boxWidth / 2;
+    const k = v.kind === "text" ? evenScale(v.transform) : null;
+    if (v.kind !== "text" || k === null) continue;
+    const cx = v.transform[4] + (k * v.text.boxWidth) / 2;
     const i = Math.round((cx - xs[0]!) / gap);
     if (i < 0 || i >= xs.length || Math.abs(xs[i]! - cx) > gap / 2) continue;
     const value = parseValue(v.text.content);

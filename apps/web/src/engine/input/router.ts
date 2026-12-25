@@ -10,7 +10,7 @@
  */
 import type { TouchLog, TouchRefusal } from "./contact-log";
 import { DETECT_MS, eraserCircle, isLargeContact, isTightCluster, joinsCluster, type ContactBox } from "./contact";
-import type { CloseReason, DrawTool, GestureSink, ToolChoice, ViewSink } from "./gesture";
+import type { CloseReason, DrawTool, GestureSink, ObjectPinchSink, ToolChoice, ViewSink } from "./gesture";
 import { MATHS_TOOL_IDS } from "../maths/kind";
 import { pressureOf, type GestureEvent, type InputSample } from "./sampler";
 
@@ -33,14 +33,6 @@ export interface EraserRingView {
   readonly radius: number;
 }
 
-/** OH49 (#6) : pincement du solide choisi seul. `at` : (x, y) px d'écran dans sa boîte ; `scale` : aperçu, facteur depuis
- *  la pose des deux doigts ; `end` : vrai écrit la taille (une étape), faux l'abandonne. */
-export interface SolidPinch {
-  at(x: number, y: number): boolean;
-  scale(k: number): void;
-  end(commit: boolean): void;
-}
-
 export interface RouterDeps {
   /** Outil courant ; "hand" (outil main, D17) : tout geste déplace la vue. */
   currentTool(): ToolChoice;
@@ -54,9 +46,8 @@ export interface RouterDeps {
   readonly view: ViewSink;
   /** OG12 (n° 29, DA-6) : doigt tardif tenu pendant un geste au doigt = Maj ; absent : ignoré comme avant. */
   modifier?(held: boolean): void;
-  /** OH49 (#6) : un pincement dont les deux appuis sont dans la boîte du solide choisi seul change sa taille ; absent :
-   *  tout pincement est le zoom de la page. */
-  readonly solid?: SolidPinch;
+  /** OT57 : deux doigts sur un outil de maths le manient ; absent : tout pincement est le zoom de la page. */
+  readonly object?: ObjectPinchSink;
   /** OT35 (C5) : un doigt vient de déplacer la page parce qu'un stylet a servi (ni Main, ni espace tenu) ; une fois par glisser. */
   readonly fingerPanned?: () => void;
   /** OJ85 (déc. 3) : relevé des touchers (taille, gomme, annulation, raison d'un refus) ; absent : rien n'est relevé. */
@@ -111,7 +102,7 @@ interface PalmGroup {
 }
 
 /** OG25 (déc. 33) : outils sans effet au `begin`, seuls à pouvoir basculer. */
-const SWITCHABLE: ReadonlySet<ToolChoice> = new Set<ToolChoice>(["pen", "highlighter", "eraser", "rect", "diamond", "ellipse", "line", "arrow", "fill", "trace", "point", "polygon", ...MATHS_TOOL_IDS]); // OG71 (H-10) : le Tracé sur grille bascule aussi à la paume ; OG73 : le Point aussi ; OH48 : les outils de maths, comme le Polygone
+const SWITCHABLE: ReadonlySet<ToolChoice> = new Set<ToolChoice>(["pen", "highlighter", "eraser", "rect", "diamond", "ellipse", "line", "arrow", "fill", "trace", "point", "polygon", "solids", ...MATHS_TOOL_IDS]); // OG71 (H-10) : le Tracé sur grille bascule aussi à la paume ; OG73 : le Point aussi ; OH48 : les outils de maths, comme le Polygone ; OT57 : les Solides (une paume qui glissait en posait un)
 
 const lastOf = (samples: readonly InputSample[]): InputSample | undefined => samples[samples.length - 1];
 const boxOf = (t: Track): ContactBox => ({ x: t.x, y: t.y, width: t.w, height: t.h });
@@ -126,17 +117,20 @@ export function createRouter(opts: RouterOptions, deps: RouterDeps): Router {
   const touches = (role: Role): [number, Track][] =>
     [...tracks].filter(([, t]) => t.pointerType === "touch" && t.role === role);
 
-  /** OH49 (#6) : pincement du solide en cours (distance des deux doigts à la pose) ; null : zoom de la page. */
-  let solidPinch: { readonly d0: number } | null = null;
+  /** OT57 : les deux doigts tiennent un objet ; faux : zoom de la page. Main, espace tenu et page déjà en train de
+   *  défiler sous le premier doigt gardent le zoom. */
+  let onObject = false;
   const startPinch = (a: Track, b: Track): void => {
-    const d0 = Math.hypot(a.x - b.x, a.y - b.y);
-    const on = deps.solid !== undefined && d0 > 0 && deps.solid.at(a.x, a.y) && deps.solid.at(b.x, b.y);
-    solidPinch = on ? { d0 } : null;
+    onObject = false;
+    if (deps.object === undefined || a.choice === "hand" || a.held || b.held || Math.hypot(a.panX, a.panY) >= PAN_NOTICE_PX) return;
+    onObject = deps.object.begin([a.x, a.y], [b.x, b.y]);
+    // Le petit défilement déjà fait par le premier doigt est rendu à la page ; l'objet, lui, reste sous les doigts.
+    if (onObject && (a.panX !== 0 || a.panY !== 0)) deps.view.panBy(-a.panX, -a.panY);
   };
   const endPinch = (commit: boolean): void => {
-    if (solidPinch === null) return;
-    solidPinch = null;
-    deps.solid?.end(commit);
+    if (!onObject) return;
+    onObject = false;
+    deps.object?.end(commit);
   };
 
   const pinchPair = (): [Track, Track] | null => {
@@ -291,6 +285,11 @@ export function createRouter(opts: RouterOptions, deps: RouterDeps): Router {
     if (g.pointerType === "pen") {
       seenPen = true;
       closePalm("abort"); // OG25 (déc. 15) : une main posée pour écrire n'est pas une gomme
+      if (onObject) {
+        // OT57 : ni ne déplace l'objet ; ses doigts n'agissent plus jusqu'à leur lever.
+        endPinch(false);
+        for (const [, t] of touches("pinch")) t.role = "spent";
+      }
     }
     if (g.pointerType !== "touch") {
       if (tool === "hand" || held) {
@@ -390,12 +389,10 @@ export function createRouter(opts: RouterOptions, deps: RouterDeps): Router {
       }
     } else if (t.role === "pinch") {
       const pair = pinchPair();
-      if (pair && solidPinch !== null) {
-        // OH49 (#6) : la taille du solide suit l'écart des doigts ; la vue ne bouge pas.
+      if (pair && onObject) {
         t.x = s.x;
         t.y = s.y;
-        const d1 = Math.hypot(pair[0].x - pair[1].x, pair[0].y - pair[1].y);
-        if (d1 > 0) deps.solid?.scale(d1 / solidPinch.d0);
+        deps.object?.move([pair[0].x, pair[0].y], [pair[1].x, pair[1].y]);
       } else if (pair) {
         const [a, b] = pair;
         const cx0 = (a.x + b.x) / 2;
@@ -434,7 +431,7 @@ export function createRouter(opts: RouterOptions, deps: RouterDeps): Router {
       releaseLate();
     } else if (t.role === "pinch") {
       for (const [, other] of touches("pinch")) other.role = "ignored";
-      endPinch(g.kind !== "cancel");
+      endPinch(g.kind !== "cancel" && g.palm !== true);
     }
   };
 

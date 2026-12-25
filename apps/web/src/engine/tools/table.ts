@@ -615,6 +615,7 @@ export function createTableTool(ctx: ToolContext, editor: TextEditorHost, picker
       if (active !== null) setActive(null);
     },
     cell: () => active,
+    typing: () => opened !== null,
     cellState() {
       const at = locate(active);
       if (at === null) return null;
