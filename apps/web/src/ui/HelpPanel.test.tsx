@@ -189,3 +189,68 @@ describe("HelpPanel", () => {
     expect(sec.textContent).toContain("Avec le micro");
   });
 });
+
+describe("OT58 (C14) : une Aide qu'on peut parcourir", () => {
+  const open = () => {
+    render(() => <HelpPanel close={() => undefined} />);
+    const field = document.querySelector<HTMLInputElement>("[data-help-search]")!;
+    const type = (v: string) => fireEvent.input(field, { target: { value: v } });
+    const sections = () => [...document.querySelectorAll<HTMLDetailsElement>("details.rb-help-group")];
+    const shown = () => sections().filter((d) => !d.hidden);
+    return { field, type, sections, shown };
+  };
+  it("chaque section est repliée, son titre dans un summary", () => {
+    const { sections } = open();
+    expect(sections().length).toBeGreaterThan(10);
+    for (const d of sections()) {
+      expect(d.open, d.dataset["group"]).toBe(false);
+      expect(d.querySelector("summary h3")!.textContent).toBeTruthy();
+    }
+  });
+  it("chercher ouvre les sections qui répondent et ne garde que leurs lignes ; effacer replie tout", () => {
+    const { type, sections, shown } = open();
+    type("DUPLIQUER");
+    expect(shown().length).toBeGreaterThan(0);
+    expect(shown().every((d) => d.open)).toBe(true);
+    expect(shown().length).toBeLessThan(sections().length);
+    const rows = shown().flatMap((d) => [...d.querySelectorAll("li")]);
+    expect(rows.length).toBeGreaterThan(0);
+    for (const li of rows) expect(li.textContent!.toLowerCase()).toContain("dupliquer");
+    type("");
+    expect(shown()).toHaveLength(sections().length);
+    expect(sections().some((d) => d.open)).toBe(false);
+  });
+  it("le titre d'une section répond aussi, sans accents ; « stylo » trouve le Crayon", () => {
+    const { type, shown } = open();
+    type("activites");
+    const act = shown().find((d) => d.dataset["group"] === "Activités")!;
+    expect(act.querySelectorAll("li")).toHaveLength(ACTIVITY_GESTURES.length);
+    type("stylo");
+    expect(document.querySelector("[data-shortcut-id='tool-pen']")).not.toBeNull();
+  });
+  it("une recherche repart du haut du panneau", () => {
+    const { container } = render(() => <div><HelpPanel close={() => undefined} /></div>);
+    const scroller = container.firstElementChild as HTMLElement;
+    scroller.scrollTop = 300;
+    fireEvent.input(container.querySelector("[data-help-search]")!, { target: { value: "page" } });
+    expect(scroller.scrollTop).toBe(0);
+  });
+  it("rien trouvé : une phrase le dit ; Échap vide le champ sans fermer", () => {
+    const { field, type, shown } = open();
+    type("xylophone");
+    expect(shown()).toHaveLength(0);
+    expect(document.querySelector("[data-help-none]")!.textContent).toBe("Rien ne correspond dans l'aide.");
+    const escape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    field.dispatchEvent(escape);
+    expect(escape.defaultPrevented).toBe(true);
+    expect(field.value).toBe("");
+  });
+  it("aucune barre horizontale : chaque ligne s'empile et les touches passent à la ligne", () => {
+    const css = readFileSync(join(__dirname, "rb.css"), "utf8");
+    const rule = (sel: string) => new RegExp(`\\n${sel} \\{([^}]*)\\}`).exec(css)?.[1] ?? "";
+    expect(rule("\\.rb-help-group li")).toMatch(/grid-template-columns: minmax\(0, 1fr\)/);
+    expect(rule("\\.rb-help-group kbd")).not.toMatch(/nowrap/);
+    expect(rule("\\.rb-help-group kbd")).toMatch(/overflow-wrap: anywhere/);
+    expect(rule("\\.rb-help-group summary")).toMatch(/min-height: var\(--rb-btn-s\)/);
+  });
+});

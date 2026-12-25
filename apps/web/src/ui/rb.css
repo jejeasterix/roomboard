@@ -814,10 +814,25 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-help-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
 .rb-help-head h2 { margin: 0; font-size: 1.05em; }
 .rb-help-close { min-width: var(--rb-btn-s); min-height: var(--rb-btn-s); padding: 0 16px; border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-lg); background: transparent; color: inherit; }
-.rb-help-group h3 { margin: 12px 0 4px; font-size: 0.8125em; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--rf-text-muted-aa); }
-.rb-help-group ul { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--rf-gray-300); }
-.rb-help-group li { display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 36px; border-bottom: 1px solid var(--rf-gray-300); }
-.rb-help-group kbd { font: inherit; font-size: 0.875em; color: var(--rf-text-muted-aa); white-space: nowrap; }
+/* OT58 (C14) : titre et recherche restent en haut ; sections repliées ; chaque ligne s'empile, rien ne déborde. */
+.rb-help-top { position: sticky; inset-block-start: 0; z-index: 1; margin: -12px -16px 8px; padding: 12px 16px 8px; background: var(--rf-white); }
+.rb-help-search { box-sizing: border-box; inline-size: 100%; min-block-size: var(--rb-btn-s); padding: 0 12px; border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-lg); font: inherit; color: var(--rf-gray-800); }
+.rb-help-search::placeholder { color: var(--rf-text-muted-aa); }
+.rb-help-search:focus-visible { outline: 2px solid var(--rf-violet-600); outline-offset: 2px; }
+.rb-help-none { margin: 0; color: var(--rf-gray-800); }
+.rb-help-group summary { display: flex; align-items: center; gap: 8px; min-height: var(--rb-btn-s); border-bottom: 1px solid var(--rf-gray-300); cursor: pointer; list-style: none; touch-action: manipulation; }
+.rb-help-group summary::-webkit-details-marker { display: none; }
+.rb-help-group summary::after { content: "▸"; margin-inline-start: auto; color: var(--rf-text-muted-aa); }
+.rb-help-group[open] summary::after { content: "▾"; }
+.rb-help-group summary:focus-visible { outline: 2px solid var(--rf-violet-600); outline-offset: -2px; }
+.rb-help-group h3 { margin: 0; font-size: 1em; font-weight: 600; }
+.rb-help-group ul { margin: 0; padding: 0; list-style: none; }
+.rb-help-group li { display: grid; grid-template-columns: minmax(0, 1fr); row-gap: 2px; align-content: center; min-height: 36px; padding-block: 8px; border-bottom: 1px solid var(--rf-gray-300); overflow-wrap: anywhere; }
+.rb-help-group li[data-shortcut-id] { grid-template-columns: minmax(0, 1fr) auto; column-gap: 16px; align-items: center; padding-block: 4px; }
+.rb-help-group li[data-gesture-id] > :first-child { font-weight: 600; }
+.rb-help-group li[data-gesture-id] > .rb-help-touch::before { content: "Au doigt : "; }
+.rb-help-group li[data-gesture-id] > kbd::before { content: "Au clavier : "; }
+.rb-help-group kbd { font: inherit; font-size: 0.875em; color: var(--rf-text-muted-aa); overflow-wrap: anywhere; }
 /* OG23 (T7) : Aligner et Transformer, rangées de boutons Engine.arrange ; cible de 44 px au moins, quelle que soit la taille du profil. */
 .rb-options [data-option="align"] .rb-opt-btn, .rb-options [data-option="transform"] .rb-opt-btn { min-inline-size: 44px; min-block-size: 44px; }
 .rb-options [data-option="align"] .rb-opt-body, .rb-options [data-option="align"] .rb-opt-body > * { gap: 4px; }
@@ -896,7 +911,7 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-pdf-dialog button:focus-visible { outline: 2px solid var(--rf-violet-600); outline-offset: 2px; }
 @media (max-width: 560px) { .rb-pdf-dialog .rb-radios[data-look="card"] { grid-template-columns: 1fr; } }
 /* OH12 : outils de classe et Présenter. Planche : îlot blanc rayon 12, filet de la charte, ombre modale, vignettes 120 × 120. */
-.rb-class-tools { position: fixed; top: var(--rb-pop-top, 88px); z-index: 40; display: grid; grid-template-columns: repeat(3, 120px); gap: 8px; box-sizing: border-box; max-block-size: calc(100dvh - 16px); overflow-y: auto; overscroll-behavior: contain; padding: 16px; background: var(--rf-white); border: 1px solid var(--rf-gray-300); border-radius: 12px; box-shadow: var(--rf-shadow-modal); }
+.rb-class-tools { position: fixed; top: var(--rb-pop-top, 88px); z-index: 40; display: grid; grid-template-columns: repeat(var(--rb-class-cols, 6), 120px); align-content: start; gap: 8px; box-sizing: border-box; max-block-size: calc(100dvh - 16px); overflow-y: auto; overscroll-behavior: contain; padding: 16px; background: var(--rf-white); border: 1px solid var(--rf-gray-300); border-radius: 12px; box-shadow: var(--rf-shadow-modal); }
 .rb-class-tool { color: var(--rf-navy-500); inline-size: 120px; block-size: 120px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; box-sizing: border-box; padding: 8px; border: 0; border-radius: 8px; background: transparent; font: inherit; cursor: pointer; touch-action: manipulation; }
 .rb-class-tool:not(:disabled, [aria-pressed="true"]):hover { background: var(--rf-gray-50); }
 .rb-class-tool[aria-pressed="true"] { background: var(--rf-violet-100); color: var(--rf-violet-700); }
@@ -908,6 +923,14 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-class-tool-label { color: var(--rf-gray-800); font-size: 16px; line-height: 20px; }
 .rb-class-tool-hint { font-size: 14px; line-height: 18px; color: var(--rf-text-muted-aa); text-align: center; }
 /* OH45 (DA-5, #25) : onglets « Classe » et « Maths » sur toute la largeur de la planche ; 48 px au doigt (56 px de plus avec l'écart). */
+/* OT58 : titres des groupes de l'onglet Classe (maquette 2). */
+.rb-class-group { grid-column: 1 / -1; margin: 0; font-size: 14px; line-height: 20px; font-weight: 600; color: var(--rf-text-muted-aa); }
+/* OT58 : fenêtre trop basse : une ombre dit qu'il reste à défiler ; au bout, le cache blanc (qui défile avec) la couvre. */
+.rb-class-tools { background: linear-gradient(var(--rf-white) 40%, rgb(255 255 255 / 0)) top / 100% 48px no-repeat local, linear-gradient(rgb(255 255 255 / 0), var(--rf-white) 60%) bottom / 100% 48px no-repeat local, linear-gradient(rgb(24 41 70 / 0.18), rgb(24 41 70 / 0)) top / 100% 16px no-repeat scroll, linear-gradient(rgb(24 41 70 / 0), rgb(24 41 70 / 0.18)) bottom / 100% 16px no-repeat scroll, var(--rf-white); }
+.rb-class-search { grid-column: 1 / -1; box-sizing: border-box; inline-size: 100%; min-inline-size: 0; min-block-size: var(--rb-btn-m); padding: 0 12px; border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-lg); font: inherit; font-size: 16px; color: var(--rf-gray-800); }
+.rb-class-search::placeholder { color: var(--rf-text-muted-aa); }
+.rb-class-search:focus-visible { outline: 2px solid var(--rf-violet-600); outline-offset: 2px; }
+.rb-class-none { grid-column: 1 / -1; margin: 0; padding-block: 16px; font-size: 16px; color: var(--rf-gray-800); }
 .rb-class-tabs { grid-column: 1 / -1; display: flex; gap: 8px; }
 .rb-class-tab { min-block-size: var(--rb-btn-m); padding: 0 16px; border: 0; border-radius: 8px; background: transparent; color: var(--rf-gray-800); font: inherit; font-size: 16px; cursor: pointer; touch-action: manipulation; }
 .rb-class-tab:not([aria-selected="true"]):hover { background: var(--rf-gray-50); }
@@ -1019,19 +1042,6 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-instrument-bubble { fill: var(--rf-navy-500); font-family: Inter, sans-serif; font-size: 13px; font-variant-numeric: tabular-nums; paint-order: stroke; stroke: var(--rf-white); stroke-width: 4px; stroke-linejoin: round; }
 .rb-instrument-preview { stroke-linecap: round; stroke-linejoin: round; opacity: 0.6; }
 .rb-help-touch { color: var(--rf-text-muted-aa); }
-/* OI69 (rendu) : « Pages web et blocs de code », gestes longs : une pile (libellé, geste au doigt, touches) à la place de
-   trois colonnes écrasées dans 440 px. */
-.rb-help-group[data-group="Pages web et blocs de code"] li { display: grid; grid-template-columns: minmax(0, 1fr); row-gap: 2px; align-items: start; justify-content: stretch; padding-block: 8px; }
-.rb-help-group[data-group="Pages web et blocs de code"] li > :first-child { font-weight: 600; }
-.rb-help-group[data-group="Pages web et blocs de code"] li > .rb-help-touch::before { content: "Au doigt : "; }
-.rb-help-group[data-group="Pages web et blocs de code"] li > kbd { white-space: normal; overflow-wrap: anywhere; }
-.rb-help-group[data-group="Pages web et blocs de code"] li > kbd::before { content: "Au clavier : "; }
-/* OH46 : groupe Maths, gestes longs : grille à deux colonnes (libellé | geste au doigt, touches dessous), les touches
-   passent à la ligne au lieu de déborder. Les autres groupes gardent leur rangée. */
-.rb-help-group[data-group="Maths"] li { display: grid; grid-template-columns: 9em minmax(0, 1fr); grid-template-areas: "label touch" "label keys"; column-gap: 16px; row-gap: 2px; align-items: baseline; padding-block: 6px; }
-.rb-help-group[data-group="Maths"] li > :first-child { grid-area: label; align-self: center; }
-.rb-help-group[data-group="Maths"] li > .rb-help-touch { grid-area: touch; }
-.rb-help-group[data-group="Maths"] li > kbd { grid-area: keys; white-space: normal; overflow-wrap: anywhere; }
 .rb-instrument-measure { padding: 0 var(--rb-gap); color: var(--rf-navy-500); font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* OH46 (M2, DA-4) : rangée de symboles de maths pendant la saisie, défilable au doigt, touches de 48 px. */
 .rb-math-symbols { position: absolute; z-index: 4; box-sizing: border-box; display: flex; gap: 4px; padding: 4px; overflow-x: auto; touch-action: pan-x; overscroll-behavior: contain; background: var(--rf-white); border-radius: var(--rf-radius-xl); box-shadow: 0 0 0 1px var(--rf-gray-300), var(--rf-shadow-hover); }

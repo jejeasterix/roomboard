@@ -407,7 +407,7 @@ async function s4(browser, base, tmp) {
     await page.keyboard.press("?");
     await page.waitForSelector('[data-panel="aide"]', { state: "visible", timeout: 15000 });
     for (const [id, titre, touche] of [["line-edit", /Modifier les points/, keysText("Ctrl+Entrée")], ["linked-node", /Ajouter un élément relié/, keysText("Alt+Maj+")], ["no-binding", /Flèche sans liaison/, "Ctrl tenu"]]) {
-      const t = (await page.locator(`[data-panel="aide"] [data-shortcut-id="${id}"]`).innerText()).replace(/\s+/g, " ");
+      const t = (await page.locator(`[data-panel="aide"] [data-shortcut-id="${id}"]`).textContent()).replace(/\s+/g, " ");
       check(titre.test(t) && t.includes(touche), `S4 : l'Aide liste « ${t} »`);
     }
     await page.keyboard.press("Escape");

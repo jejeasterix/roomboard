@@ -49,7 +49,7 @@ describe("importFiles (T86, usage § 8 point 12, Q1)", () => {
     expect(openDocument).not.toHaveBeenCalled();
     expect(r.refused).toEqual(["photo.tif", "cours.mkv2"]);
     expect(notify).toHaveBeenCalledTimes(1);
-    expect(notify.mock.calls[0]![0]).toBe(`photo.tif, cours.mkv2 : RoomBoard ne sait pas ouvrir ces fichiers. Formats acceptés : ${IMPORT_EXTENSIONS.join(", ")}.`);
+    expect(notify.mock.calls[0]![0]).toBe("photo.tif, cours.mkv2 : RoomBoard ne sait pas ouvrir ces fichiers. Formats acceptés : images, vidéos et sons, documents RoomBoard.");
   });
 
   it("OT33 (C19) : un format accepté au contenu non reconnu n'est pas dit « format inconnu »", async () => {
@@ -251,7 +251,7 @@ describe("en-tête seul avant refus (OD56, T14, DAC5)", () => {
     expect(head).toHaveBeenCalledTimes(1);
     expect(head).toHaveBeenCalledWith(4096);
     expect(blob).not.toHaveBeenCalled();
-    expect(notify.mock.calls[0]![0]).toBe(refusedMessage(["notes.xyz"]));
+    expect(notify.mock.calls[0]![0]).toBe(refusedMessage(["notes.xyz"], ["images", "vidéos et sons", "documents RoomBoard"]));
   });
 
   it("reconnu : head puis blob une fois ; .roomboard : blob seul (reconnu par son nom)", async () => {
@@ -877,7 +877,7 @@ describe("importFiles : fichiers liés (C15, DAX2)", () => {
     const r = await importerOf([fake("png", log), fake("pdf", log), fake("fmod", log, true)], d).importFiles(files);
     expect(log).toEqual(["png:a.png[]", "pdf:doc.pdf[]", "fmod:m.fmod[]"]);
     expect(r.refused).toEqual(["notes.xyz"]);
-    expect(d.notify.mock.calls.map((c) => c[0])).toEqual([refusedMessage(["notes.xyz"])]);
+    expect(d.notify.mock.calls.map((c) => c[0])).toEqual([refusedMessage(["notes.xyz"], ["PDF"])]);
   });
 
   it("fichier seul : companions jamais appelé, ctx.companions vide", async () => {
@@ -1330,5 +1330,25 @@ describe("importFiles : .notebook, .olf et .flipchart (C13 lots 2 et 3)", () => 
     // Traité par le gestionnaire d'image, pas ouvert comme paperboard ; l'échec ordinaire n'a pas le message du refus.
     expect(report).toEqual({ opened: [], inserted: [], refused: ["a.png"], failed: [] });
     expect(notify).toHaveBeenCalledWith(refusedMessage(["a.png"]));
+  });
+});
+
+describe("OT58 (C19) : le message nomme des familles, seulement celles que la version ouverte accepte", () => {
+  const said = async (deps: Partial<Parameters<typeof createImporter>[0]>): Promise<string> => {
+    const notify = vi.fn(async (_m: string) => undefined);
+    await createImporter({ openDocument: vi.fn(async () => true), notify, ...deps }).importFiles([file("notes.xyz")]);
+    return notify.mock.calls[0]![0];
+  };
+  const all = { openPdf: vi.fn(async () => true), openBoard: vi.fn(async () => true), readSheet: vi.fn(), openOffice: vi.fn(async () => true) } as const;
+  const start = "notes.xyz : RoomBoard ne sait pas ouvrir ce fichier. Formats acceptés : images, PDF, vidéos et sons";
+  const end = "tableaux blancs d'autres logiciels, documents RoomBoard.";
+  it("web : aucun format Office, sauf les tableaux Excel", async () => {
+    expect(await said(all)).toBe(`${start}, tableaux Excel (.xlsx), ${end}`);
+  });
+  it("coque avec convertisseur : documents Word, Excel et PowerPoint", async () => {
+    expect(await said({ ...all, convertOffice: vi.fn() })).toBe(`${start}, documents Word, Excel et PowerPoint, ${end}`);
+  });
+  it("coque sans convertisseur : pas de documents Office", async () => {
+    expect(await said({ ...all, convertOffice: vi.fn(), officeConverter: false })).toBe(`${start}, tableaux Excel (.xlsx), ${end}`);
   });
 });
