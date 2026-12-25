@@ -15,6 +15,10 @@ const FRAME_HIDDEN = "non";
 export const PALM_ERASER_KEY = "roomboard.gomme.paume";
 const PALM_ERASER_OFF = "non";
 
+/** OT76 : son des dés ; « non » quand il est coupé ; absente (ou toute autre valeur) : allumé. */
+export const DICE_SOUND_KEY = "roomboard.des.son";
+const DICE_SOUND_OFF = "non";
+
 /** OI77 (D10) : langue de la lecture du texte (`fra` ou `eng`) ; absente ou inconnue : français. */
 export const TEXT_LANGUAGE_KEY = "roomboard.texte.langue";
 function parseTextLanguage(raw: string | null): CodeLangue {
@@ -196,6 +200,10 @@ export interface DeviceSettings {
   barLow(): boolean;
   /** Vrai si gardé sur l'appareil ; faux : mémoire seule. Prévient `onChange`. */
   setBarLow(on: boolean): boolean;
+  /** OT76 : son des dés allumé. */
+  diceSound(): boolean;
+  /** Vrai si gardé sur l'appareil ; faux : mémoire seule. Prévient `onChange`. */
+  setDiceSound(on: boolean): boolean;
   /** OT37 (C18) : symboles de maths montrés pendant la frappe. */
   mathSymbols(): boolean;
   /** Vrai si gardé sur l'appareil ; faux : mémoire seule. Prévient `onChange`. */
@@ -256,6 +264,7 @@ export function createDeviceSettings(kv: KeyValue | null): DeviceSettings {
   let frame = readFlag(kv, FRAME_KEY, FRAME_HIDDEN);
   let palmEraser = readFlag(kv, PALM_ERASER_KEY, PALM_ERASER_OFF);
   let barLow = !readFlag(kv, BAR_LOW_KEY, BAR_LOW);
+  let diceSound = readFlag(kv, DICE_SOUND_KEY, DICE_SOUND_OFF);
   let mathSymbols = !readFlag(kv, MATH_SYMBOLS_KEY, MATH_SYMBOLS_ON);
   let textLanguage = ((): CodeLangue => {
     try {
@@ -291,6 +300,13 @@ export function createDeviceSettings(kv: KeyValue | null): DeviceSettings {
     setBarLow(on) {
       barLow = on;
       const kept = keepFlag(kv, BAR_LOW_KEY, BAR_LOW, !on);
+      for (const cb of [...listeners]) cb();
+      return kept;
+    },
+    diceSound: () => diceSound,
+    setDiceSound(on) {
+      diceSound = on;
+      const kept = keepFlag(kv, DICE_SOUND_KEY, DICE_SOUND_OFF, on);
       for (const cb of [...listeners]) cb();
       return kept;
     },

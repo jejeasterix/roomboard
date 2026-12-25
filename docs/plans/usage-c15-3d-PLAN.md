@@ -109,7 +109,7 @@ port `ModelFrames` (DAX3) ; garde des URL de three (DAX4) ; ZIP lus par `fflate`
   `commun.mjs`) : ajouts localisés (variantes en fin d'énumération, bras voisins), aucune réorganisation.
 - GC16 Rapport : une ligne `Réutilisation : appelé <module>` ou `Réutilisation : écart — <pourquoi>` par ligne
   `Réutilise :` de la section ; N tests vus et noms attendus présents.
-- GC17 `three` n'est importé (valeur) que par `platform/model-view-three.ts`, `fflate` que par `platform/zip-worker.ts`
+- GC17 (revue le 2026-12-25, OT76 : `three` est aussi importé par `platform/dice-three.ts`, avec le même rendu) `three` n'est importé (valeur) que par `platform/model-view-three.ts`, `fflate` que par `platform/zip-worker.ts`
   (et les tests) : jamais au démarrage (X20).
 
 ## Review Focus

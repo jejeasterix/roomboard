@@ -1,5 +1,7 @@
 // OH14 (DA-5, cadrage #24) : son de fin synthétisé par Web Audio, aucun fichier. Le contexte naît au premier
 // « Démarrer » (`unlock`, un geste de l'utilisateur : règle de lecture automatique des navigateurs). Sans Web Audio : rien.
+import { audioOpener } from "./audio-context";
+
 export interface ChimePort {
   unlock(): void;
   play(): void;
@@ -13,26 +15,9 @@ export const CHIME_NOTES: readonly { readonly hz: number; readonly at: number }[
 export const CHIME_DECAY_S = 1.2;
 export const CHIME_GAIN = 0.2;
 
-type AudioCtor = new () => AudioContext;
-
 export function webChime(win: Window): ChimePort | null {
-  const w = win as Window & { AudioContext?: AudioCtor; webkitAudioContext?: AudioCtor };
-  const Ctor = w.AudioContext ?? w.webkitAudioContext;
-  if (Ctor === undefined) return null;
-  let ctx: AudioContext | null = null;
-  let broken = false;
-  const ensure = (): AudioContext | null => {
-    if (ctx === null && !broken) {
-      try {
-        ctx = new Ctor();
-      } catch {
-        broken = true;
-        return null;
-      }
-    }
-    if (ctx !== null && ctx.state === "suspended") void ctx.resume().catch(() => undefined);
-    return ctx;
-  };
+  const ensure = audioOpener(win);
+  if (ensure === null) return null;
   return {
     unlock() {
       ensure();
