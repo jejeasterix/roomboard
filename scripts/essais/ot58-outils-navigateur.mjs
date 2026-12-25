@@ -64,6 +64,9 @@ try {
     await page.locator("[data-class-search]").fill("loupe");
     await page.locator("[data-class-search]").press("Escape");
     check((await page.locator("[data-class-search]").inputValue()) === "", "Échap vide la recherche de la boîte, qui reste ouverte");
+    await page.locator("[data-class-search]").fill("e");
+    const large = await page.locator("[data-class-tools]").boundingBox();
+    check(large.y >= 0 && large.y + large.height <= 800, `beaucoup de résultats : la boîte reste dans la fenêtre (bas ${Math.round(large.y + large.height)})`);
     await page.locator("[data-class-search]").fill("compte à rebours");
     check((await page.locator("[data-class-tool]").count()) === 1, "« compte à rebours » : un seul outil");
     check((await page.locator("[data-class-search]").boundingBox()).height >= 44, "le champ fait au moins 44 px");

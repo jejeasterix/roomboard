@@ -13,7 +13,7 @@ Cadrage : docs/plans/ot58-outils-cadrage.md   Plan(s) : docs/plans/ot58-outils-P
 Base = main fusionnée et verte en CI ; suite complète jouée à la clôture.
 
 ## Compteurs
-vagues sans progrès 0/2 · correctifs de fin 0/2
+vagues sans progrès 0/2 · correctifs de fin 1/2
 
 ## Terminé quand
 4 tâches · relecture unique sans blocker ni major · verifier.sh complet · CI e2e verte + essais sautés un par un · PR mergée

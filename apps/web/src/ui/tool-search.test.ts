@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CLASS_TOOLS } from "../class-tools";
-import { classToolMatches, matches, searchable, USAGE_WORDS } from "./tool-search";
+import { classToolMatches, matches, namedFirst, searchable, USAGE_WORDS } from "./tool-search";
 
 const found = (q: string) => CLASS_TOOLS.filter((c) => classToolMatches(c, q)).map((c) => c.item.id);
 
@@ -19,5 +19,12 @@ describe("OT58 : recherche d'un outil", () => {
   it("chaque outil a ses mots d'usage", () => {
     for (const c of CLASS_TOOLS) expect(USAGE_WORDS[c.item.id], c.item.id).toBeTruthy();
     expect(Object.keys(USAGE_WORDS).sort()).toEqual(CLASS_TOOLS.map((c) => c.item.id).sort());
+  });
+});
+
+describe("OT58 : le nom cherché passe avant les mots d'usage", () => {
+  it.each(CLASS_TOOLS.map((c) => [c.item.label]))("« %s » : son outil est le premier", (label) => {
+    const ranked = namedFirst(CLASS_TOOLS.filter((c) => classToolMatches(c, label)), label);
+    expect(ranked[0]!.item.label).toBe(label);
   });
 });

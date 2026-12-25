@@ -220,3 +220,15 @@ describe("OT58 (S2) : chercher un outil par son nom ou son usage", () => {
     expect(document.querySelector("[data-class-tool='record']")).toBeNull();
   });
 });
+
+describe("OT58 (relecture) : « Dés » puis Entrée", () => {
+  it("lance les dés, pas le pointeur laser", () => {
+    const host = { setTool: vi.fn(), runAction: vi.fn() };
+    render(() => <ClassToolsSheet view={view} host={host} anchor={() => null} close={vi.fn()} />);
+    const field = document.querySelector<HTMLInputElement>("[data-class-search]")!;
+    fireEvent.input(field, { target: { value: "dés" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(host.runAction).toHaveBeenCalledWith("dice");
+    expect(host.setTool).not.toHaveBeenCalled();
+  });
+});

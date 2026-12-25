@@ -9,7 +9,7 @@ import { Icon } from "./IconButton";
 import { iconFor } from "./icons";
 import { itemState, type ToolbarView } from "./item-state";
 import { placeMenu } from "./MenuBar";
-import { classToolMatches } from "./tool-search";
+import { classToolMatches, namedFirst } from "./tool-search";
 
 export const SHEET_COLS = 6;
 export interface ClassToolsSheetProps {
@@ -55,7 +55,7 @@ export function ClassToolsSheet(props: ClassToolsSheetProps): JSX.Element {
   /** OT58 (S2) : la recherche porte sur les deux onglets ; l'enseignant ne sait pas où est rangé l'outil. */
   const tools = (): readonly ClassTool[] =>
     searching()
-      ? CLASS_TABS.flatMap((t) => classToolsOf(t.id, props.hidden?.())).filter((c) => classToolMatches(c, query()))
+      ? namedFirst(CLASS_TABS.flatMap((t) => classToolsOf(t.id, props.hidden?.())).filter((c) => classToolMatches(c, query())), query())
       : classToolsOf(tab(), props.hidden?.());
   const [cols, setCols] = createSignal(SHEET_COLS);
   /** OT58 : la planche montre ses groupes (Classe) ; Maths n'en a pas. */
@@ -92,6 +92,12 @@ export function ClassToolsSheet(props: ClassToolsSheetProps): JSX.Element {
     setTab(t);
     props.onTab?.(t);
     place();
+  };
+  /** La liste grandit sous la frappe : replacée seulement si elle sort de la fenêtre, pour ne pas bouger sous le doigt. */
+  const search = (value: string): void => {
+    setQuery(value);
+    const win = root!.ownerDocument.defaultView!;
+    if (root!.getBoundingClientRect().bottom > win.innerHeight) place();
   };
   const focusTab = (): void => tabButtons().find((b) => b.dataset["classTab"] === tab())?.focus();
   const onKey = (i: number, e: KeyboardEvent): void => {
@@ -177,7 +183,7 @@ export function ClassToolsSheet(props: ClassToolsSheetProps): JSX.Element {
         placeholder="Chercher un outil : minuteur, règle, fraction…"
         autocomplete="off"
         value={query()}
-        onInput={(e) => setQuery(e.currentTarget.value)}
+        onInput={(e) => search(e.currentTarget.value)}
         onKeyDown={onSearchKey}
       />
       <div class="rb-class-tabs" role="tablist" aria-label="Onglets de la boîte">

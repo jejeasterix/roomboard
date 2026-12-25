@@ -1,8 +1,8 @@
 // OT58 (S2) : trouver un outil par son nom ou son usage, et une ligne d'Aide, sans tenir compte des accents ni des majuscules.
+import { normalizeSearch } from "../app/library";
 import type { ClassTool } from "../class-tools";
 
-export const searchable = (text: string): string =>
-  text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().replace(/['’]/g, " ");
+export const searchable = (text: string): string => normalizeSearch(text).replace(/['’]/g, " ");
 
 /** Vrai quand chaque mot cherché se trouve dans le texte ; recherche vide : tout répond. */
 export function matches(query: string, text: string): boolean {
@@ -48,3 +48,11 @@ export const USAGE_WORDS: Readonly<Record<string, string>> = Object.freeze({
 
 export const classToolMatches = (c: ClassTool, query: string): boolean =>
   matches(query, `${c.item.label} ${c.hint ?? ""} ${USAGE_WORDS[c.item.id] ?? ""}`);
+
+/** Le nom exact d'abord, puis les noms qui répondent, puis les mots d'usage (« dés » se lit aussi dans « désigner »).
+ *  À rang égal, l'ordre de la planche reste. */
+export function namedFirst(tools: readonly ClassTool[], query: string): readonly ClassTool[] {
+  const rank = (c: ClassTool): number =>
+    searchable(c.item.label) === searchable(query).trim() ? 0 : matches(query, c.item.label) ? 1 : 2;
+  return [...tools].sort((a, b) => rank(a) - rank(b));
+}
