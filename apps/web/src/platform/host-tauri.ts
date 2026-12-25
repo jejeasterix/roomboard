@@ -343,7 +343,7 @@ export function createTauriShell(
     },
     confirm: (message) => dialog.ask(message, { title: APP_TITLE, kind: "warning" }),
     notify: (message, kind = "error") => dialog.message(message, { title: APP_TITLE, kind }),
-    guardClose(isDirty, message, divert, writing) {
+    guardClose(isDirty, message, divert, writing, settle) {
       let stop: (() => void) | null = null;
       let stopped = false;
       const written = createWriteWait(askClose);
@@ -357,7 +357,7 @@ export function createTauriShell(
           if (end === "stay") e.preventDefault();
           if (end !== "written") return;
           if (!isDirty()) return;
-          if (!(await askClose(message))) e.preventDefault();
+          if (!(await (settle === undefined ? askClose(message) : settle()))) e.preventDefault();
         })
         .then((un) => {
           if (stopped) un();

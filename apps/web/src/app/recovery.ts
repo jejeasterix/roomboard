@@ -1,0 +1,261 @@
+/**
+ * OT34 (C1) : suit les documents modifiés et tient leur copie de reprise. Une écriture part après `QUIET_MS` sans
+ * changement, `LATEST_MS` au plus tard, jamais pendant un contact (stylet, doigt, bouton), et d'autant moins souvent que
+ * l'encodage du document coûte cher (`COST_RATIO`). Médias d'abord, une seule fois chacun, puis le document : une copie
+ * visible est toujours complète. Un document redevenu « enregistré » perd sa copie. Aucun DOM, aucune plateforme.
+ */
+import type { AssetId } from "../core/asset-store";
+import { RECOVERY_MAX_BYTES, type CopyTarget, type RecoveryStore } from "../platform/recovery-store";
+import { encodeRecovery, type RecoveryDocument } from "./recovery-file";
+
+export const QUIET_MS = 1500;
+export const LATEST_MS = 8000;
+/** Attente quand un contact est en cours au moment d'écrire. */
+export const CONTACT_MS = 250;
+/** Deux encodages sont séparés d'au moins 50 fois la durée du dernier : 2 % du temps de la page au plus. */
+export const COST_RATIO = 50;
+/** Nouvel essai après un échec (disque plein, dossier refusé). */
+export const RETRY_MS = 60_000;
+
+export const RECOVERY_TOO_BIG_MESSAGE =
+  "Ce document est trop lourd (plus de 1 Go) : RoomBoard n'en garde pas de copie de reprise. Enregistrez-le souvent.";
+export const recoveryFailedMessage = (why: string): string => `RoomBoard n'arrive pas à garder une copie de reprise (${why}). Enregistrez votre document.`;
+
+export interface RecoverySnapshot extends RecoveryDocument {
+  readonly blobs: ReadonlyArray<readonly [AssetId, Blob]>;
+  readonly target: CopyTarget | null;
+}
+
+export interface RecoveryDeps<T> {
+  readonly store: RecoveryStore;
+  /** État présent du document, pris d'un coup ; null : rien à copier maintenant. Lève si le cœur est en panne. */
+  snapshot(tab: T): RecoverySnapshot | null;
+  /** Lèvent si le cœur est en panne : la copie déjà écrite est alors gardée. */
+  version(tab: T): number;
+  dirty(tab: T): boolean;
+  /** Un contact est en cours sur le tableau. */
+  busy(): boolean;
+  /** Dit une fois par document. */
+  warn(message: string): void;
+  readonly clock?: () => number;
+}
+
+export interface Recovery<T> {
+  /** Le document a peut-être changé : à appeler sans compter, le travail est différé. */
+  touch(tab: T): void;
+  /** Retire la copie (fermé sans enregistrer) ; se résout quand rien ne reste. */
+  drop(tab: T): Promise<void>;
+  /** Le document ne sera plus suivi ; sa copie reste sur le disque. */
+  leave(tab: T): void;
+  /** Onglet ouvert depuis la copie `copy` : il la garde et la met à jour. */
+  adopt(tab: T, copy: string, media: Iterable<readonly [AssetId, number]>, bytes: number): void;
+  /** Le document de `from` continue dans `to` (retour d'annotation). */
+  move(from: T, to: T): void;
+  /** Contenu déjà gardé en attente (« Plus tard ») : compté dans la limite. */
+  reserve(bytes: number): void;
+  /** Se résout quand les retraits en cours sont finis (fermeture de la fenêtre). */
+  settled(): Promise<void>;
+  /** Copies des documents ouverts ici. */
+  copies(): readonly string[];
+  dispose(): void;
+}
+
+interface Track {
+  copy: string | null;
+  /** Médias déjà dans la copie, avec leur taille. */
+  media: Map<AssetId, number>;
+  bytes: number;
+  written: number | null;
+  /** Dernière version vue par `touch` : un état publié sans changement du document ne repousse pas l'écriture. */
+  seen: number | null;
+  since: number | null;
+  timer: ReturnType<typeof setTimeout> | null;
+  notBefore: number;
+  running: Promise<void> | null;
+  abort: AbortController;
+  told: boolean;
+}
+
+export function createRecovery<T extends object>(d: RecoveryDeps<T>): Recovery<T> {
+  const now = d.clock ?? ((): number => performance.now());
+  const tracks = new Map<T, Track>();
+  const drops = new Set<Promise<void>>();
+  let reserved = 0;
+  const fresh = (): Track => ({ copy: null, media: new Map(), bytes: 0, written: null, seen: null, since: null, timer: null, notBefore: 0, running: null, abort: new AbortController(), told: false });
+  const trackOf = (tab: T): Track => {
+    let t = tracks.get(tab);
+    if (t === undefined) tracks.set(tab, (t = fresh()));
+    return t;
+  };
+  const tell = (t: Track, message: string): void => {
+    if (t.told) return;
+    t.told = true;
+    d.warn(message);
+  };
+  const stop = (t: Track): void => {
+    if (t.timer !== null) clearTimeout(t.timer);
+    t.timer = null;
+  };
+  const calm = async (): Promise<void> => {
+    while (d.busy()) await new Promise((r) => setTimeout(r, CONTACT_MS));
+  };
+  const others = (t: Track): number => [...tracks.values()].reduce((n, o) => (o === t ? n : n + o.bytes), reserved);
+
+  function plan(tab: T, t: Track): void {
+    if (t.running !== null) return; // relancé à la fin de l'écriture
+    stop(t);
+    const at = now();
+    t.since ??= at;
+    const due = Math.max(Math.min(at + QUIET_MS, t.since + LATEST_MS), t.notBefore);
+    t.timer = setTimeout(() => fire(tab, t), Math.max(0, due - at));
+  }
+
+  function fire(tab: T, t: Track): void {
+    t.timer = null;
+    if (d.busy()) {
+      t.timer = setTimeout(() => fire(tab, t), CONTACT_MS);
+      return;
+    }
+    const signal = t.abort.signal;
+    t.running = write(tab, t, signal)
+      .catch((e: unknown) => {
+        if (signal.aborted) return;
+        t.notBefore = now() + RETRY_MS;
+        tell(t, recoveryFailedMessage(e instanceof Error ? e.message : String(e)));
+      })
+      .finally(() => {
+        t.running = null;
+        if (!signal.aborted) touch(tab); // changé pendant l'écriture, ou échec à refaire
+      });
+  }
+
+  async function write(tab: T, t: Track, signal: AbortSignal): Promise<void> {
+    const before = now();
+    let version: number;
+    let s: RecoverySnapshot | null;
+    try {
+      version = d.version(tab);
+      s = d.snapshot(tab);
+    } catch (e) {
+      console.warn("RoomBoard : document illisible, dernière copie de reprise gardée", e);
+      t.notBefore = Infinity;
+      return;
+    }
+    t.since = null;
+    t.notBefore = now() + (now() - before) * COST_RATIO;
+    if (s === null) return;
+    const cited = s.blobs.reduce((n, [, b]) => n + b.size, s.ybin.byteLength);
+    if (cited + others(t) > RECOVERY_MAX_BYTES) {
+      t.written = version; // rien de plus à tenter avant un autre changement
+      tell(t, RECOVERY_TOO_BIG_MESSAGE);
+      return;
+    }
+    // Des médias retirés du document remplissent la copie : une copie neuve, puis l'ancienne s'en va.
+    const known = [...t.media.values()].reduce((n, v) => n + v, 0);
+    const missing = s.blobs.filter(([id]) => !t.media.has(id));
+    let old: string | null = null;
+    if (known + missing.reduce((n, [, b]) => n + b.size, s.ybin.byteLength) + others(t) > RECOVERY_MAX_BYTES) {
+      old = t.copy;
+      t.copy = null;
+      t.media = new Map();
+    }
+    const copy = (t.copy ??= await d.store.create());
+    for (const [id, blob] of s.blobs) {
+      if (t.media.has(id)) continue;
+      await calm();
+      signal.throwIfAborted();
+      await d.store.putMedia(copy, id, blob, calm, signal);
+      t.media.set(id, blob.size);
+    }
+    const bytes = await encodeRecovery(s);
+    signal.throwIfAborted();
+    const total = [...t.media.values()].reduce((n, v) => n + v, bytes.byteLength);
+    await d.store.putDocument(copy, bytes, s.target, total);
+    t.written = version;
+    t.bytes = total;
+    if (old !== null) await d.store.drop(old);
+  }
+
+  function touch(tab: T): void {
+    const t = tracks.get(tab);
+    let version: number;
+    try {
+      if (!d.dirty(tab)) {
+        if (t !== undefined && (t.copy !== null || t.running !== null || t.timer !== null)) void drop(tab).catch((e: unknown) => console.warn("RoomBoard : copie de reprise non retirée", e));
+        return;
+      }
+      version = d.version(tab);
+    } catch {
+      return; // cœur en panne : la dernière copie reste
+    }
+    if (t !== undefined && (t.written === version || (t.timer !== null && t.seen === version))) return;
+    const track = trackOf(tab);
+    track.seen = version;
+    plan(tab, track);
+  }
+
+  function drop(tab: T): Promise<void> {
+    const t = tracks.get(tab);
+    if (t === undefined) return Promise.resolve();
+    tracks.delete(tab);
+    stop(t);
+    t.abort.abort();
+    const done = (async () => {
+      await t.running;
+      if (t.copy !== null) await d.store.drop(t.copy);
+    })().finally(() => drops.delete(done));
+    drops.add(done);
+    return done;
+  }
+
+  const leave = (tab: T): void => {
+    const t = tracks.get(tab);
+    if (t === undefined) return;
+    tracks.delete(tab);
+    stop(t);
+    t.abort.abort();
+  };
+
+  return {
+    touch,
+    drop,
+    leave,
+    adopt(tab, copy, media, bytes) {
+      const t = trackOf(tab);
+      t.copy = copy;
+      t.media = new Map(media);
+      t.bytes = bytes;
+      try {
+        t.written = d.version(tab);
+      } catch {
+        // relu à la première modification
+      }
+    },
+    move(from, to) {
+      const t = tracks.get(from);
+      if (t === undefined) return;
+      leave(from);
+      const next = trackOf(to);
+      const settled = t.running;
+      next.copy = t.copy;
+      next.media = t.media;
+      next.bytes = t.bytes;
+      // Une écriture abandonnée finit d'abord : jamais deux écritures à la fois dans une copie.
+      if (settled !== null) {
+        next.running = settled.finally(() => {
+          next.running = null;
+          next.copy ??= t.copy;
+          if (!next.abort.signal.aborted) touch(to);
+        });
+      }
+    },
+    reserve(bytes) {
+      reserved += bytes;
+    },
+    settled: () => Promise.allSettled(drops).then(() => undefined),
+    copies: () => [...tracks.values()].flatMap((t) => t.copy ?? []),
+    dispose() {
+      for (const tab of [...tracks.keys()]) leave(tab);
+    },
+  };
+}

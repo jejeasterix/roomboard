@@ -144,8 +144,10 @@ export interface ShellPort {
    * Garde la fermeture tant que `isDirty()` ou `divert()` (si fourni) est vrai ; rend la fonction qui retire la garde.
    * Le web retient `beforeunload` ; Tauri détourne la fermeture (`divert`) au lieu de la laisser aboutir.
    * OS4 (H4) : `writing()` rend l'écriture de fichier en cours ; Tauri l'attend avant de lire `isDirty()`, le web retient la page.
+   * OT34 (C10) : `settle` pose la question à trois choix et rend vrai si la fenêtre peut se fermer ; Tauri l'appelle à la place de
+   * `message`. Le navigateur ne laisse pas une page poser la sienne : il garde sa question.
    */
-  guardClose(isDirty: () => boolean, message: string, divert?: () => boolean, writing?: () => Promise<void> | null): () => void;
+  guardClose(isDirty: () => boolean, message: string, divert?: () => boolean, writing?: () => Promise<void> | null, settle?: () => Promise<boolean>): () => void;
   setTitle(title: string): void;
   /** T18 (déc. 38) : ouvre un lien `http://`, `https://` ou `mailto:` (`validLink`), seulement sur un geste de
    *  l'utilisateur ; tout autre schéma est ignoré. Jamais un `shell.open` générique. Absent : rien ne s'ouvre. */

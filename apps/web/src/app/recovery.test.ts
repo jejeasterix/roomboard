@@ -1,0 +1,236 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { RECOVERY_MAX_BYTES, type RecoveryStore } from "../platform/recovery-store";
+import { decodeRecovery } from "./recovery-file";
+import { CONTACT_MS, createRecovery, LATEST_MS, QUIET_MS, RECOVERY_TOO_BIG_MESSAGE, RETRY_MS, type RecoverySnapshot } from "./recovery";
+
+const id = (c: string): string => c.repeat(64);
+/** Blob d'une taille annoncée, sans ses octets. */
+const heavy = (size: number): Blob => ({ size, type: "video/mp4" }) as Blob;
+
+function setup() {
+  const copies = new Map<string, { document: Uint8Array | null; media: string[] }>();
+  const log: string[] = [];
+  let next = 0;
+  let gate: Promise<void> | null = null;
+  let refuse: string | null = null;
+  const store: RecoveryStore = {
+    orphans: async () => [],
+    create: async () => {
+      const c = `moi/${++next}`;
+      copies.set(c, { document: null, media: [] });
+      return c;
+    },
+    async putMedia(c, m, _b, calm, signal) {
+      await calm();
+      await gate;
+      signal.throwIfAborted();
+      log.push(`média ${m[0]}`);
+      copies.get(c)!.media.push(m);
+    },
+    async putDocument(c, bytes) {
+      if (refuse !== null) throw new Error(refuse);
+      log.push("document");
+      copies.get(c)!.document = bytes;
+    },
+    readDocument: async (c) => copies.get(c)!.document!,
+    readMedia: async () => new Blob(),
+    target: async () => null,
+    async drop(c) {
+      log.push("retrait");
+      copies.delete(c);
+    },
+    stamp: async () => null,
+  };
+  const tab = { version: 0, saved: 0, blobs: [] as (readonly [string, Blob])[], broken: false };
+  const state = { busy: false, warned: [] as string[] };
+  const recovery = createRecovery<typeof tab>({
+    store,
+    snapshot: (t): RecoverySnapshot => {
+      if (t.broken) throw new Error("cœur en panne");
+      return { header: { name: "a", pages: 1, media: t.blobs.map(([i]) => ({ id: i, mime: "", size: 0 })), file: false }, manifest: new Uint8Array(1), ybin: new Uint8Array([t.version]), blobs: t.blobs, target: null };
+    },
+    version: (t) => {
+      if (t.broken) throw new Error("cœur en panne");
+      return t.version;
+    },
+    dirty: (t) => {
+      if (t.broken) throw new Error("cœur en panne");
+      return t.version !== t.saved;
+    },
+    busy: () => state.busy,
+    warn: (m) => state.warned.push(m),
+    clock: () => Date.now(),
+  });
+  const edit = (t = tab): void => {
+    t.version += 1;
+    recovery.touch(t);
+  };
+  const written = async (): Promise<number[]> => {
+    const all = [...copies.values()].filter((c) => c.document !== null);
+    return Promise.all(all.map(async (c) => (await decodeRecovery(c.document!)).ybin[0]!));
+  };
+  return { recovery, tab, edit, state, copies, log, written, hold: (p: Promise<void> | null) => (gate = p), refuse: (m: string | null) => (refuse = m) };
+}
+const pass = async (ms: number): Promise<void> => void (await vi.advanceTimersByTimeAsync(ms));
+
+describe("suivi des copies de reprise (OT34, C1)", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    // L'empreinte vraie finit hors des faux minuteurs, donc à un moment imprévisible ; elle a ses essais (`recovery-file`).
+    vi.spyOn(crypto.subtle, "digest").mockImplementation(async () => new ArrayBuffer(32));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it("un changement est copié après un court calme ; enregistré, la copie disparaît", async () => {
+    const s = setup();
+    s.edit();
+    await pass(QUIET_MS - 1);
+    expect(s.copies.size).toBe(0);
+    await pass(1);
+    expect(await s.written()).toEqual([1]);
+    s.tab.saved = 1;
+    s.recovery.touch(s.tab);
+    await pass(0);
+    expect(s.copies.size).toBe(0);
+  });
+  it("écriture sans pause : copiée quand même au bout de huit secondes", async () => {
+    const s = setup();
+    for (let t = 0; t < LATEST_MS; t += 500) {
+      s.edit();
+      await pass(500);
+    }
+    expect((await s.written()).length).toBe(1);
+  });
+  it("un état publié sans changement du document ne repousse pas la copie", async () => {
+    const s = setup();
+    s.edit();
+    await pass(QUIET_MS - 100);
+    s.recovery.touch(s.tab);
+    await pass(100);
+    expect(await s.written()).toEqual([1]);
+  });
+  it("jamais pendant un contact : la copie attend que le stylet se lève", async () => {
+    const s = setup();
+    s.edit();
+    s.state.busy = true;
+    await pass(QUIET_MS + LATEST_MS);
+    expect(s.copies.size).toBe(0);
+    s.state.busy = false;
+    await pass(CONTACT_MS);
+    expect(await s.written()).toEqual([1]);
+  });
+  it("un média est écrit une seule fois, avant le document", async () => {
+    const s = setup();
+    s.tab.blobs = [[id("a"), new Blob(["photo"])]];
+    s.edit();
+    await pass(QUIET_MS);
+    s.edit();
+    await pass(LATEST_MS);
+    expect(s.log).toEqual(["média a", "document", "document"]);
+    expect(await s.written()).toEqual([2]);
+  });
+  it("changé pendant une longue écriture : une seconde copie suit", async () => {
+    const s = setup();
+    let go = (): void => undefined;
+    s.hold(new Promise((r) => (go = r)));
+    s.tab.blobs = [[id("a"), new Blob(["film"])]];
+    s.edit();
+    await pass(QUIET_MS);
+    s.edit();
+    go();
+    await pass(0);
+    expect(await s.written()).toEqual([1]);
+    await pass(LATEST_MS);
+    expect(await s.written()).toEqual([2]);
+  });
+  it("fermé pendant l'écriture d'un média : rien ne reste", async () => {
+    const s = setup();
+    let go = (): void => undefined;
+    s.hold(new Promise((r) => (go = r)));
+    s.tab.blobs = [[id("a"), new Blob(["film"])]];
+    s.edit();
+    await pass(QUIET_MS);
+    const done = s.recovery.drop(s.tab);
+    go();
+    await done;
+    await pass(LATEST_MS);
+    expect(s.copies.size).toBe(0);
+    expect(s.state.warned).toEqual([]);
+  });
+  it("trop lourd : dit une fois, la copie d'avant reste", async () => {
+    const s = setup();
+    s.edit();
+    await pass(QUIET_MS);
+    s.tab.blobs = [[id("a"), heavy(RECOVERY_MAX_BYTES)]];
+    s.edit();
+    await pass(LATEST_MS);
+    s.edit();
+    await pass(LATEST_MS);
+    expect(s.state.warned).toEqual([RECOVERY_TOO_BIG_MESSAGE]);
+    expect(await s.written()).toEqual([1]);
+  });
+  it("vidéos remplacées l'une après l'autre : une copie neuve remplace celle qui déborde", async () => {
+    const s = setup();
+    for (const m of ["a", "b"]) {
+      s.tab.blobs = [[id(m), heavy(RECOVERY_MAX_BYTES * 0.6)]];
+      s.edit();
+      await pass(LATEST_MS);
+    }
+    expect([...s.copies.values()].map((c) => c.media)).toEqual([[id("b")]]);
+    expect(s.state.warned).toEqual([]);
+  });
+  it("disque plein : dit une fois, essayé de nouveau plus tard", async () => {
+    const s = setup();
+    s.refuse("disque plein");
+    s.edit();
+    await pass(QUIET_MS);
+    s.edit();
+    await pass(QUIET_MS);
+    expect(s.state.warned).toHaveLength(1);
+    expect(s.state.warned[0]).toContain("disque plein");
+    s.refuse(null);
+    await pass(RETRY_MS);
+    expect(await s.written()).toEqual([2]);
+  });
+  it("cœur en panne : la dernière copie reste, sans être retirée ni réécrite", async () => {
+    const s = setup();
+    s.edit();
+    await pass(QUIET_MS);
+    s.tab.broken = true;
+    s.recovery.touch(s.tab);
+    await pass(LATEST_MS);
+    expect(await s.written()).toEqual([1]);
+  });
+  it("document repris : la copie reprise sert encore, ses médias ne sont pas réécrits", async () => {
+    const s = setup();
+    s.copies.set("mort/1", { document: null, media: [id("a")] });
+    s.tab.version = 1;
+    s.tab.blobs = [[id("a"), new Blob(["photo"])]];
+    s.recovery.adopt(s.tab, "mort/1", [[id("a"), 5]], 10);
+    s.recovery.touch(s.tab);
+    await pass(LATEST_MS);
+    expect(s.log).toEqual([]);
+    s.edit();
+    await pass(QUIET_MS);
+    expect(s.log).toEqual(["document"]);
+    expect(s.recovery.copies()).toEqual(["mort/1"]);
+  });
+  it("document passé dans un autre onglet : même copie, écriture en cours comprise", async () => {
+    const s = setup();
+    let go = (): void => undefined;
+    s.hold(new Promise((r) => (go = r)));
+    s.tab.blobs = [[id("a"), new Blob(["fond"])]];
+    s.edit();
+    await pass(QUIET_MS);
+    const to = { ...s.tab, version: 7 };
+    s.recovery.move(s.tab, to);
+    s.recovery.touch(to);
+    go();
+    await pass(LATEST_MS);
+    expect([...s.copies.keys()]).toEqual(["moi/1"]);
+    expect(await s.written()).toEqual([7]);
+  });
+});
