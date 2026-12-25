@@ -527,7 +527,8 @@ describe("OT74 : taille réglée de la barre d'outils", () => {
     expect(contextRowPx(48, 1248)).toBe(56);
     expect(contextRowPx(96, 1248)).toBe(104);
     expect(contextRowPx(96, 788)).toBe(2 * 96 + 8 + 8);
-    expect(contextRowPx(96, 0)).toBeLessThan(2000);
+    // La plus longue (texte, dix-huit places) y tient toujours, à 44 px au moins : deux rangées de 44 à 820 px de large.
+    expect(contextRowPx(64, 788)).toBe(2 * 48 - 4 + 8);
   });
   it("fitBarPx : la taille choisie tant que la barre et sa rangée tiennent dans la place", () => {
     expect(fitBarPx(96, CELLS, { along: 1248, across: 416, row: 1248 })).toBe(96);

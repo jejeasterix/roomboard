@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // OT74 : taille de la barre d'outils au curseur, dans le profil. Application construite, Chromium sans tête.
 // S1 glisser, enregistrer, recharger, exporter, importer ; S2 sans réglage, « Rétablir les barres » ; S3 quatre écrans, quatre
-// tailles, cinq places : barre entière, boutons atteignables, page dégagée ; S4 doigt, clavier, nom lu, curseur atteignable.
+// tailles, neuf places, quatre outils : barre entière, boutons atteignables, page dégagée ; S4 doigt, clavier, nom lu, curseur atteignable.
 // S5 restes d'OT37 : menu dans une fenêtre basse, « √ » barre repliée.
 // `--dist <build>` : autre construction (celle de main échoue). `--captures <dossier>` : images. `--seul S3` : un scénario.
 // Code : 0 réussi, 1 échec, 2 outil absent.
@@ -156,14 +156,33 @@ scenario("S2 mesures égales", { width: 1920, height: 1080 }, async ({ page, ok 
   ok((await lire()) === avant && JSON.stringify(await cadre(page)) === JSON.stringify(page0), "S2 : à 100 %, chaque bouton et la page sont à la même place que « Moyens »");
 });
 
-const PLACES = [["haut", "top-center"], ["bas", "bottom-center"], ["gauche", "side-start"], ["droite", "side-end"]];
+/** Barre, rangée et page à la taille montrée, pour un outil. */
+const controle = async ({ page, ok }, quoi, [w, h], { ilots = true } = {}) => {
+  const d = await defauts(page);
+  ok(d.length === 0, `${quoi} : barre et rangée entières, chaque bouton atteignable${d.length ? ` (${d.join(" ; ")})` : ""}`);
+  if (!ilots) return;
+  const croises = clashes(await islandBoxes(page));
+  ok(croises.length === 0, `${quoi} : aucune barre sur une autre${croises.length ? ` (${croises.join(", ")})` : ""}`);
+  const c = await cadre(page);
+  ok(c !== null && c.y1 - c.y0 >= 60 && c.x0 >= 0 && c.y1 <= h && c.x1 <= w, `${quoi} : la page est entière (${c === null ? "absente" : `${Math.round(c.x1 - c.x0)} × ${Math.round(c.y1 - c.y0)}`} px)`);
+  const sur = await surLaPage(page, c);
+  ok(sur.length === 0, `${quoi} : rien ne passe sous une barre${sur.length ? ` (${sur.join(", ")})` : ""}`);
+};
+/** Place, sélecteur de l'éditeur, valeur, tailles essayées. */
+const PLACES = [
+  ["haut", "anchor", "top-center", [44, 48, 64, 96]], ["bas", "anchor", "bottom-center", [44, 48, 64, 96]], ["gauche", "anchor", "side-start", [44, 48, 64, 96]], ["droite", "anchor", "side-end", [44, 48, 64, 96]],
+  ["flottante", "anchor", "top-center", [44, 48, 64, 96]],
+  ["bord-haut", "dock", "top", [64, 96]], ["bord-bas", "dock", "bottom", [64, 96]], ["bord-gauche", "dock", "left", [64, 96]], ["bord-droit", "dock", "right", [64, 96]],
+];
 for (const [w, h] of [[1280, 800], [1920, 1080], [820, 1180], [960, 540]]) {
-  for (const [place, ancre] of [...PLACES, ["flottante", "top-center"]]) {
-    scenario(`S3 ${w} × ${h}, ${place}`, { width: w, height: h }, async ({ page, ok, photo }) => {
+  for (const [place, choix, valeur, essais] of PLACES) {
+    scenario(`S3 ${w} × ${h}, ${place}`, { width: w, height: h }, async (s) => {
+      const { page, ok, photo } = s;
+      const flotte = place === "flottante";
       await editeur(page);
-      await page.click(`[data-edit-bar="outils"] [data-edit="anchor"] [data-choice="${ancre}"]`);
+      await page.click(`[data-edit-bar="outils"] [data-edit="${choix}"] [data-choice="${valeur}"]`);
       await enregistre(page);
-      if (place === "flottante") {
+      if (flotte) {
         const g = await page.locator(`${OUTILS} > [data-island-grip]`).boundingBox();
         await page.mouse.move(g.x + g.width / 2, g.y + g.height / 2);
         await page.mouse.down();
@@ -172,24 +191,23 @@ for (const [w, h] of [[1280, 800], [1920, 1080], [820, 1180], [960, 540]]) {
         await calme(page);
       }
       const vues = [];
-      for (const px of [44, 48, 64, 96]) {
+      for (const px of essais) {
         await regle(page, px);
         await calme(page, 250);
         const quoi = `S3 ${w} × ${h}, ${place}, ${px} px`;
         await photo(`${w}x${h}-${place}-${px}`);
         const montre = Number((await tailles(page)).px);
-        // La page garde sa place : dans ces trois fenêtres, 96 px ne tient pas (cadrage D7).
-        ok(montre === px || (px === 96 && (h === 540 || (w === 820 && ancre.startsWith("side-")) || place === "flottante") && montre >= 64), `${quoi} : montrée à ${montre} px`);
-        const d = await defauts(page);
-        ok(d.length === 0, `${quoi} : barre et rangée entières, chaque bouton atteignable${d.length ? ` (${d.join(" ; ")})` : ""}`);
-        if (place !== "flottante") {
-          const croises = clashes(await islandBoxes(page));
-          ok(croises.length === 0, `${quoi} : aucune barre sur une autre${croises.length ? ` (${croises.join(", ")})` : ""}`);
-          const c = await cadre(page);
-          ok(c !== null && c.y1 - c.y0 >= 60 && c.x0 >= 0 && c.y1 <= h && c.x1 <= w, `${quoi} : la page est entière (${c === null ? "absente" : `${Math.round(c.x1 - c.x0)} × ${Math.round(c.y1 - c.y0)}`} px)`);
-          const sur = await surLaPage(page, c);
-          ok(sur.length === 0, `${quoi} : rien ne passe sous une barre${sur.length ? ` (${sur.join(", ")})` : ""}`);
+        // La page garde sa place : dans les petites fenêtres, 96 px peut ne pas tenir (cadrage D7).
+        ok(montre === px || (px === 96 && w < 1920 && montre >= 64), `${quoi} : montrée à ${montre} px`);
+        const stylo = await cadre(page);
+        await controle(s, quoi, [w, h], { ilots: !flotte });
+        for (const outil of px >= 64 && !flotte ? ["text", "fill", "eraser"] : []) {
+          await clic(page, `${OUTILS} ${item(outil)}`);
+          if (outil === "text") await photo(`${w}x${h}-${place}-${px}-texte`);
+          await controle(s, `${quoi}, ${outil}`, [w, h]);
+          ok(JSON.stringify(await cadre(page)) === JSON.stringify(stylo), `${quoi}, ${outil} : la page ne bouge pas quand l'outil change`);
         }
+        if (px >= 64 && !flotte) await clic(page, `${OUTILS} ${item("pen")}`);
         vues.push(montre);
       }
       ok(vues.every((v, i) => i === 0 || v >= vues[i - 1]), `S3 ${w} × ${h}, ${place} : jamais plus petite quand le curseur monte (${vues.join(", ")})`);
@@ -248,8 +266,8 @@ scenario("S5 restes d'OT37", { width: 1280, height: 640 }, async ({ page, ok, ph
 
 try {
   const reste = suite.filter((s) => seul === undefined || s.name.startsWith(seul));
-  // Trois pages à la fois : chaque scénario a son contexte, aucun ne mesure une durée.
-  await Promise.all([0, 1, 2].map(async () => { for (let s = reste.shift(); s !== undefined; s = reste.shift()) await jouer(s); }));
+  // Quatre pages à la fois : chaque scénario a son contexte, aucun ne mesure une durée.
+  await Promise.all([0, 1, 2, 3].map(async () => { for (let s = reste.shift(); s !== undefined; s = reste.shift()) await jouer(s); }));
 } finally {
   await browser.close();
   server.close();

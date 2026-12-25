@@ -21,7 +21,7 @@ import type { ProfileFiles } from "../platform/profile-files";
 import { createProfileStore, type KeyValue } from "../profile-store";
 import type { RuntimeCapabilities } from "../toolbar";
 import { BUILTIN_PROFILES } from "../toolbar-profiles";
-import { setDock } from "../profile-edit";
+import { setDock, setToolbarPx } from "../profile-edit";
 import { createActiveProfile } from "./active-profile";
 import { App, showStartError, type AnnotationUi, type AppProps } from "./App";
 import type { AnnotationControl, AnnotationState } from "../platform/annotation-port";
@@ -756,6 +756,21 @@ describe("App (T95)", () => {
     click(container.querySelector('[data-item="bars-reset"]'));
     expect(container.querySelector<HTMLElement>('[data-island="outils"]')!.dataset["anchor"]).toBe("top-center");
     expect(device.barLow()).toBe(false);
+  });
+  it("OT74 : taille choisie, barre posée « À gauche » : même bord, sa rangée s'ouvre à côté d'elle ; sans taille choisie, elle reste dans la barre", () => {
+    const { container, store, active } = renderApp();
+    const left = setDock(BUILTIN_PROFILES[0]!, "outils", "left");
+    store.save({ ...left, id: "gauche", label: "Gauche" });
+    store.save({ ...setToolbarPx(left, 96), id: "gauche96", label: "Gauche 96" });
+    const seen = () => {
+      const island = container.querySelector<HTMLElement>('[data-island="outils"]')!;
+      return [island.dataset["anchor"], island.dataset["orient"], island.dataset["barPx"], island.querySelector("[data-island-context]") !== null];
+    };
+    active.choose("gauche");
+    expect(seen()).toEqual(["side-start", "v", undefined, false]);
+    active.choose("gauche96");
+    expect(seen()).toEqual(["side-start", "v", "96", true]);
+    expect(container.querySelectorAll("[data-bar-px]")).toHaveLength(1);
   });
   it("OT35 (C12) : barre d'outils repliée : le panneau reprend couleur et épaisseur ; un panneau passager ouvert laisse la palette s'ouvrir", async () => {
     const device = createDeviceSettings(null);

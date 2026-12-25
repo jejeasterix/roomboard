@@ -13,8 +13,8 @@ export interface Box { readonly w: number; readonly h: number }
 /** Rangée de l'ancre : largeur occupée à gauche (`start`) et à droite (`end`) par les groupes de coins, hauteur de la
  *  rangée des coins (`band`, 0 sans coin). En haut, `start` compte l'îlot des onglets à sa largeur minimale, puis
  *  `#etat` non vide et son écart (T11). `foot` : hauteur de la rangée du bas (0 ou absent sans coin), que la voie
- *  latérale laisse libre (personnalisation-1a). */
-export interface Corners { readonly start: number; readonly end: number; readonly band: number; readonly foot?: number; readonly above?: readonly Rect[]; readonly beside?: number }
+ *  latérale laisse libre (personnalisation-1a). `aside` (OT74) : largeur des autres îlots latéraux non déplacés. */
+export interface Corners { readonly start: number; readonly end: number; readonly band: number; readonly foot?: number; readonly above?: readonly Rect[]; readonly beside?: number; readonly aside?: number }
 /** Rectangle d'un îlot, px de la case. `Corners.above` (voie latérale seulement, T16) : îlots de la rangée du haut posés
  *  hors des coins (l'îlot d'outils, sur la rangée ou descendu sur la voie suivante), que la voie passe dessous quand ils
  *  la surplombent. */
@@ -37,14 +37,18 @@ export const BUTTON_PX: Readonly<Record<ButtonSize, number>> = Object.freeze({ s
 export interface BarMetrics { readonly btn: number; readonly icon: number; readonly gap: number; readonly scale: number }
 export const barMetrics = (btn: number): BarMetrics => ({ btn, icon: 2 * Math.round(btn / 4), gap: Math.round(btn / 12), scale: btn / BUTTON_PX.m });
 
-/** Boutons de la rangée du trait du profil par défaut, séparateurs compris et un de marge. */
-const ROW_BUTTONS = 11;
-/** OT74 : épaisseur de la rangée des couleurs et des épaisseurs d'une barre réglée à `px`, sur `length` px : deux rangées ou
- *  plus quand elle passe à la ligne. Constante d'un outil à l'autre : la page ne bouge pas. */
+/** Places de la rangée du trait (couleurs, épaisseurs) et de la plus longue, celle du texte, séparateurs compris. */
+const STROKE_ROW = 11;
+const LONGEST_ROW = 18;
+/** OT74 : épaisseur gardée pour la rangée de contexte d'une barre réglée à `px`, sur `length` px : celle du trait à la taille
+ *  choisie, sur deux lignes s'il le faut, et au moins celle du texte à 44 px. Une rangée plus longue se resserre pour y tenir
+ *  (`Island.tsx`). Constante d'un outil à l'autre : la page ne bouge pas. */
 export function contextRowPx(px: number, length: number): number {
-  const { gap } = barMetrics(px);
-  const lines = Math.ceil(ROW_BUTTONS / Math.max(1, Math.floor(length / (px + gap))));
-  return lines * (px + gap) - gap + 2 * 4;
+  const across = (btn: number, places: number): number => {
+    const { gap } = barMetrics(btn);
+    return Math.ceil(places / Math.max(1, Math.floor(length / (btn + gap)))) * (btn + gap) - gap + 2 * 4;
+  };
+  return Math.max(across(px, STROKE_ROW), across(TOOLBAR_PX.min, LONGEST_ROW));
 }
 /** OT74 : place offerte à une barre, px : le long de ses boutons, en travers (ses rangées), et longueur de sa rangée de
  *  contexte, comptée en travers ; `row` absente : rangée masquée (éditeur de profils ouvert). `vertical` : rangées en colonnes. */

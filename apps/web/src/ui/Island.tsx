@@ -1,11 +1,11 @@
 import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount, type Accessor, type JSX } from "solid-js";
 import { ISLANDS_RESIZED, ISLAND_REMEASURE } from "../app/island-watch";
-import type { ButtonSize, ToolItem, Toolbar as Bar } from "../toolbar";
+import { TOOLBAR_PX, type ButtonSize, type ToolItem, type Toolbar as Bar } from "../toolbar";
 import { Icon, TipBubble, tipPointerHandlers } from "./IconButton";
 import { iconFor } from "./icons";
 import { createIslandMotion, type IslandStore } from "./island-motion";
 import {
-  BUTTON_PX, barMetrics, fitBarPx, EDGE, GAP, MOVABLE_ROLES, SHEET_W, TABS_MIN, compactOf, isCentered, laneOf, pixelPad, placeIsland, sheetLane, sideCorners, startOf, tabsWidth,
+  BUTTON_PX, barMetrics, contextRowPx, fitBarPx, EDGE, GAP, MOVABLE_ROLES, SHEET_W, TABS_MIN, compactOf, isCentered, laneOf, pixelPad, placeIsland, sheetLane, sideCorners, startOf, tabsWidth,
   besideBar, beyondObstacles, withContextRow, visibleRects, type Anchor, type BarCell, type Box, type Corners, type Lane, type Orient, type Point, type Rect,
 } from "./island-place";
 import { createTip, placeTip } from "./tooltip";
@@ -227,6 +227,25 @@ export interface IslandProps {
 const shownItems = (bar: Bar): ToolItem[] => bar.groups.flatMap((g) => g.items).filter((i) => i.kind !== "separator" && i.hidden !== true);
 /** OI61 D12 (3) : seules les barres de boutons changent d'orientation (ni Pages, ni le menu). */
 const reorientable = (bar: Bar): boolean => bar.role !== "pages" && bar.role !== "menu";
+/** OT74 : mesures d'une barre réglée, lues par `rb.css` (`[data-bar-px]`). */
+const barVars = (px: number): Readonly<Record<string, string>> => {
+  const m = barMetrics(px);
+  return { "--rb-bar-btn": `${m.btn}px`, "--rb-bar-icon": `${m.icon}px`, "--rb-bar-gap": `${m.gap}px`, "--rb-bar-scale": String(m.scale) };
+};
+/** OT74 : rangée de contexte `ctx` d'une barre réglée à `px` : la taille choisie si elle tient dans l'épaisseur gardée devant la
+ *  page (`contextRowPx`, sur `length` px), sinon la plus grande qui y tient, 44 px au moins (la rangée du texte). */
+function fitContext(ctx: HTMLElement, px: number | null, length: number, column: boolean): void {
+  if (px === null) {
+    for (const k of Object.keys(barVars(TOOLBAR_PX.min))) ctx.style.removeProperty(k);
+    return;
+  }
+  const max = contextRowPx(px, length);
+  for (let btn = px; ; btn -= TOOLBAR_PX.step) {
+    for (const [k, v] of Object.entries(barVars(btn))) ctx.style.setProperty(k, v);
+    const r = ctx.getBoundingClientRect();
+    if ((column ? r.width : r.height) <= max + 1 || btn - TOOLBAR_PX.step < TOOLBAR_PX.min) return;
+  }
+}
 /** OT74 : taille réglée d'une barre (px par bouton) et ses éléments montrés, qui en font les rangées. */
 export interface BarSize { readonly px: number; readonly items: readonly ToolItem[] }
 const cellsOf = (items: readonly ToolItem[]): BarCell[] =>
@@ -236,9 +255,10 @@ const cellsOf = (items: readonly ToolItem[]): BarCell[] =>
 const PAGE_H = 0.25;
 const PAGE_W = 0.2;
 const PAGE_W_MIN = 200;
-/** Écarts de 12 px autour de la page ; à côté d'une barre verticale, la barre des pages et le panneau d'options replié. */
+/** Écarts de 12 px autour de la page ; à côté d'une barre verticale, le panneau d'options replié et la barre des
+ *  pages (repliée au moins : le même). */
 const PAGE_GAPS = 24;
-const BESIDE_BAR = 2 * 64;
+const FOLDED = 64;
 const NO_ORIGIN: Point = Object.freeze({ x: 0, y: 0 });
 
 export function Island(props: IslandProps): JSX.Element {
@@ -299,7 +319,7 @@ export function Island(props: IslandProps): JSX.Element {
     const c = props.corners();
     const band = c.band > 0 ? c.band + GAP : 0;
     const room = vertical()
-      ? { along: area.h - 2 * EDGE - band - footOf(), across: area.w - Math.max(PAGE_W_MIN, area.w * PAGE_W) - 2 * EDGE - PAGE_GAPS - BESIDE_BAR, row: area.h - 2 * EDGE, vertical: true }
+      ? { along: area.h - 2 * EDGE - band - footOf(), across: area.w - Math.max(PAGE_W_MIN, area.w * PAGE_W) - 2 * EDGE - PAGE_GAPS - FOLDED - Math.max(FOLDED, c.aside ?? 0), row: area.h - 2 * EDGE, vertical: true }
       : { along: area.w - 2 * EDGE, across: area.h * (1 - PAGE_H) - 2 * EDGE - 2 * band - PAGE_GAPS, row: area.w - 2 * EDGE };
     return fitBarPx(want.px, cellsOf(want.items), room);
   });
@@ -422,6 +442,7 @@ export function Island(props: IslandProps): JSX.Element {
     const toRight = p.x + me.width / 2 < area.w / 2;
     const room = !beside ? area.w - barres - 2 * GAP : toRight ? area.w - p.x - me.width - GAP - EDGE : p.x - barres - GAP - EDGE;
     ctx.style.maxInlineSize = `${Math.max(0, Math.floor(room))}px`;
+    fitContext(ctx, px(), (beside ? area.h : props.area().w) - 2 * EDGE, beside);
     const r = ctx.getBoundingClientRect();
     const t = placeTip({ left: p.x, top: p.y, right: p.x + me.width, bottom: p.y + me.height }, { width: r.width, height: r.height }, { width: area.w, height: area.h }, GAP);
     // OT35 (S4) : îlot dans la moitié basse, la rangée s'ouvre vers le haut ; dessous, elle couvrirait les barres du bas.
@@ -553,7 +574,10 @@ export function Island(props: IslandProps): JSX.Element {
       () => [props.watch?.(), collapsed(), room(), px()],
       () => {
         cancelAnimationFrame(remeasure);
-        remeasure = requestAnimationFrame(measure);
+        remeasure = requestAnimationFrame(() => {
+          measure();
+          placeContext(); // OT74 : l'outil change la rangée, donc la taille qui y tient
+        });
       },
       { defer: true },
     ),
@@ -594,13 +618,7 @@ export function Island(props: IslandProps): JSX.Element {
     return (item === undefined ? null : iconFor(item)) ?? "down";
   };
 
-  /** OT74 : mesures de la barre réglée, lues par `rb.css` (`[data-bar-px]`). */
-  const barStyle = (): JSX.CSSProperties => {
-    const p = px();
-    if (p === null) return {};
-    const m = barMetrics(p);
-    return { "--rb-bar-btn": `${m.btn}px`, "--rb-bar-icon": `${m.icon}px`, "--rb-bar-gap": `${m.gap}px`, "--rb-bar-scale": String(m.scale) };
-  };
+  const barStyle = (): JSX.CSSProperties => (px() === null ? {} : barVars(px()!));
 
   return (
     <div
@@ -781,6 +799,9 @@ export function IslandLayer(props: IslandLayerProps): JSX.Element {
       }
       return sum;
     });
+  /** OT74 : largeur des autres îlots latéraux non déplacés (la barre des pages, dépliée ou non), écart compris. */
+  const asideOf = (bar: Bar): Accessor<number> =>
+    createMemo(() => Object.entries(sideBoxes()).reduce((sum, [id, p]) => (id === bar.id || p.moved || p.w <= 0 ? sum : sum + p.w + GAP), 0));
   /** Abscisse de l'îlot des onglets : après les îlots du menu et leur écart. */
   const startX = (): number => EDGE + menuBox().w + (menuBox().w > 0 ? GAP : 0);
   const topCorners = createMemo((): Corners => ({
@@ -802,9 +823,10 @@ export function IslandLayer(props: IslandLayerProps): JSX.Element {
   const sideBase = createMemo((): Corners => ({ start: 0, end: 0, band: topCorners().band, foot: foot() }));
   const sideCornersOf = (bar: Bar, anchor: Anchor): Accessor<Corners> => {
     const beside = besideOf(bar, anchor);
+    const aside = asideOf(bar);
     return createMemo(() => {
       const t = tools();
-      return { ...sideCorners(sideBase(), bar.role, t === null ? null : { x: t.x, y: t.y, w: t.w, h: t.h }), beside: beside() };
+      return { ...sideCorners(sideBase(), bar.role, t === null ? null : { x: t.x, y: t.y, w: t.w, h: t.h }), beside: beside(), aside: aside() };
     });
   };
   /** OI61 D16 : îlots centrés posés, par id de barre. */
@@ -852,7 +874,7 @@ export function IslandLayer(props: IslandLayerProps): JSX.Element {
    *  compris ; 0 sinon (à mi-hauteur, les avis restent en bas). */
   const low = createMemo((): number => {
     const t = tools();
-    return t === null || t.h <= 0 || t.y < area().h / 2 || t.y + t.h < area().h * 0.75 ? 0 : area().h - t.y + GAP + (t.px ?? BUTTON_PX[props.size()]) + 8 + 12;
+    return t === null || t.h <= 0 || t.y < area().h / 2 || t.y + t.h < area().h * 0.75 ? 0 : area().h - t.y + GAP + (t.px === undefined ? BUTTON_PX[props.size()] + 8 : contextRowPx(t.px, area().w - 2 * EDGE)) + 12;
   });
   createEffect(() => props.onLow?.(low()));
   const tabsMax = createMemo(() => {

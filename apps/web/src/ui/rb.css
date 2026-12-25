@@ -171,9 +171,16 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
    textes suivent, dans la barre, sa rangée de contexte, sa poignée et son chevron. Un îlot à taille choisie n'est jamais
    resserré : le réglage gagne sur OT35 (44 px sur les petits écrans) et OT37 (960 px). */
 .rb-island[data-bar-px] { gap: var(--rb-bar-gap); }
-.rb-island[data-bar-px] > .rb-bar { --rb-btn: var(--rb-bar-btn); --rb-icon: var(--rb-bar-icon); --rb-gap: calc(2 * var(--rb-bar-gap)); --rb-pad: calc(3 * var(--rb-bar-gap)); gap: var(--rb-bar-gap); font-size: calc(16px * var(--rb-bar-scale)); }
+.rb-island[data-bar-px] > .rb-bar, .rb-island[data-bar-px] .rb-context { --rb-btn: var(--rb-bar-btn); --rb-icon: var(--rb-bar-icon); --rb-gap: calc(2 * var(--rb-bar-gap)); --rb-pad: calc(3 * var(--rb-bar-gap)); gap: var(--rb-bar-gap); font-size: calc(16px * var(--rb-bar-scale)); }
 .rb-island[data-bar-px] > .rb-bar :is(.rb-context, .rb-row-group) { gap: var(--rb-bar-gap); }
 .rb-island[data-bar-px] > .rb-bar button { font-size: calc(40px / 3 * var(--rb-bar-scale)); }
+/* Rangée du texte : ses boutons suivent aussi, exposant et indice compris ; à côté d'une barre verticale, toute rangée est une colonne. */
+.rb-island[data-bar-px] .rb-context .rb-format { min-inline-size: var(--rb-btn); min-block-size: var(--rb-btn); }
+.rb-island[data-bar-px][data-orient="v"] .rb-context { flex-flow: column wrap; max-block-size: calc(100vh - 32px); }
+/* Tolérance du Pot dans une colonne : curseur debout, sinon la rangée s'élargit sur la page (le nom reste lu, `aria-label`). */
+.rb-island[data-bar-px][data-orient="v"] .rb-fill-tolerance { flex-direction: column; }
+.rb-island[data-bar-px][data-orient="v"] .rb-fill-tolerance-label { display: none; }
+.rb-island[data-bar-px][data-orient="v"] .rb-fill-tolerance input[type="range"] { writing-mode: vertical-lr; direction: rtl; min-block-size: 0; block-size: var(--rb-btn); }
 .rb-island[data-bar-px][data-orient="h"] .rb-sep { margin-inline: var(--rb-bar-gap); }
 .rb-island[data-bar-px][data-orient="v"] .rb-sep { margin-block: var(--rb-bar-gap); }
 .rb-island[data-bar-px] > .rb-island-chrome { --rb-icon: var(--rb-bar-icon); }

@@ -16,6 +16,8 @@ Jérôme, 25/12 : « Dans les paramètre de profil, autorise le réglage du scal
 | D8 | éditeur ouvert | la barre se range à gauche du panneau tant qu'elle y tient à sa taille ; sinon elle garde sa place et sa taille sous le panneau (règle H13) : le curseur, dans le panneau, reste devant | `island-place.ts` (`sheetLane`) | oui |
 | D9 | réserve de la page | `IslandBox.sized` : une barre réglée compte quelle que soit sa hauteur et réserve sa propre rangée, sur deux lignes ou deux colonnes s'il le faut (`contextRowPx`). Seule retouche d'`engine/` (`camera.ts`, non touché par OT70) : la règle « moins d'un tiers de la hauteur » y est écrite | `engine/camera.ts` (`topBelowIslands`) | oui |
 | D10 | Aide | aucune ligne : l'Aide ne parle pas de la taille des boutons | recherche texte ; brief, point 5 | oui |
+| D12 | barre posée « En haut », « En bas », « À gauche », « À droite » | avec une taille choisie, elle garde son bord mais sa rangée s'ouvre à côté d'elle, comme pour une barre flottante (`rowApart`) ; dans la barre, la rangée la grossirait à chaque outil et prendrait la page | relecture, majeur 1 | oui |
+| D13 | rangée longue (texte, tableau) | la place gardée est celle de la rangée des couleurs à la taille choisie, et au moins celle du texte à 44 px ; une rangée plus longue se resserre pour y tenir (texte à 60 px pour une barre de 96, à 1280 × 800). Réserver la plus longue à la taille choisie aurait pris un tiers de la page en permanence | relecture, majeur 2 | oui, à revoir |
 | D11 | restes d'OT37 | « √ » repris par le panneau d'options quand la barre est repliée ; un menu trop long pour la place sous son bouton s'y arrête et défile (toutes les fenêtres basses, pas seulement la copie du profil dans la coque) ; la rangée masquée rend le focus au premier outil | brief, point 6 | oui |
 
 ## 3. Carte d'impact
@@ -39,7 +41,8 @@ Jérôme, 25/12 : « Dans les paramètre de profil, autorise le réglage du scal
 
 ## 4. Hypothèses à revoir
 1. D7 : dans une petite fenêtre, une grande taille est montrée plus petite.
-2. D4 : l'annotation du bureau ne suit pas le curseur.
+2. D13 : la rangée du texte est parfois plus petite que la barre.
+3. D4 : l'annotation du bureau ne suit pas le curseur.
 
 ## 5. Décisions d'architecture
 Aucune : D5 étend le placement existant.

@@ -144,6 +144,28 @@ describe("Island (design-l2 L2-7 à L2-16)", () => {
     expect([island().hasAttribute("data-wrap"), island().getAttribute("data-bar-px")]).toEqual([false, "96"]);
   });
 
+  it("OT74 : une rangée trop longue pour la place réservée (texte) se resserre jusqu'à y tenir ; une courte garde la taille choisie", async () => {
+    const [cells, setCells] = createSignal(17);
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      if (this.classList.contains("rb-island")) return new DOMRect(0, 0, 1000, 208);
+      if (!(this instanceof HTMLElement) || !this.hasAttribute("data-island-context")) return new DOMRect(0, 0, 0, 0);
+      const btn = Number.parseInt(this.style.getPropertyValue("--rb-bar-btn") || "96", 10);
+      const step = btn + Math.round(btn / 12);
+      return new DOMRect(0, 0, 1000, Math.ceil((cells() * step) / Number.parseInt(this.style.maxInlineSize, 10)) * step - Math.round(btn / 12) + 8);
+    });
+    const { container } = render(() => (
+      <Island bar={bar("outils", "tools")} anchor="top-center" movable profileId="defaut" area={() => MID} corners={() => TOP} sheet={() => null} sized={() => ({ px: 96, items: [] })} watch={cells}>
+        {() => <div class="rb-bar"><div data-island-context /></div>}
+      </Island>
+    ));
+    const row = container.querySelector<HTMLElement>("[data-island-context]")!;
+    await new Promise((r) => setTimeout(r, 60));
+    expect(row.style.getPropertyValue("--rb-bar-btn")).toBe("68px"); // 17 × 74 = 1258 ≤ 1264
+    setCells(9);
+    await new Promise((r) => setTimeout(r, 60));
+    expect(row.style.getPropertyValue("--rb-bar-btn")).toBe("96px");
+  });
+
   it("OT74 (reste d'OT37) : la rangée qui se masque à côté du panneau des profils rend son focus à la barre", async () => {
     vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
       const h = this.hasAttribute("data-island-context") ? 200 : this.classList.contains("rb-island") ? 700 : 0;

@@ -184,6 +184,16 @@ function lowered(bar: Bar): Bar {
   return low;
 }
 
+/** OT74 : barre d'outils à taille choisie posée « En haut », « En bas », « À gauche » ou « À droite » : même bord, mais sa rangée
+ *  s'ouvre à côté d'elle, comme pour une barre flottante. Dans la barre, elle la grossirait à chaque outil et prendrait la page. */
+const APART = new WeakMap<Bar, Bar>();
+function rowApart(bar: Bar): Bar {
+  if (bar.dock === "floating") return bar;
+  let out = APART.get(bar);
+  if (out === undefined) APART.set(bar, (out = { ...bar, dock: "floating", anchor: startOf(bar).anchor }));
+  return out;
+}
+
 /** OT35 (S4) : la barre sans « Barre en bas » (profil dont la barre d'outils n'est pas en haut) ; la même si elle ne l'a pas. */
 const NO_LOW = new WeakMap<Bar, Bar>();
 function withoutLow(bar: Bar): Bar {
@@ -970,14 +980,20 @@ export function App(props: AppProps): JSX.Element {
   /** design-l3 (L3-3) : la page dessine le profil montré ; le mode de démarrage et l'envoi à `annotate` gardent le profil actif. */
   const profile = shownProfile;
   const size = () => profile().interface.buttonSize;
-  const firstToolsBar = createMemo(() => profile().toolbars.find((x) => x.role === "tools"));
+  /** OT74 : barres du profil montré ; la barre d'outils à taille choisie a sa rangée à part. */
+  const shownBars = createMemo((): readonly Bar[] => {
+    const bars = profile().toolbars;
+    const main = profile().interface.toolbarPx === undefined ? undefined : bars.find((b) => b.role === "tools");
+    return main === undefined ? bars : bars.map((b) => (b === main ? rowApart(b) : b));
+  });
+  const firstToolsBar = createMemo(() => shownBars().find((x) => x.role === "tools"));
   /** OT35 (S4) : seule une barre d'outils posée en haut par le profil descend ; ailleurs, « Barre en bas » ne se montre pas. */
   const canLower = createMemo(() => {
     const b = firstToolsBar();
     return b !== undefined && startOf(b).anchor === "top-center";
   });
   /** design-l4 (L4-3) : une barre de rôle `annotation` n'est jamais montrée au tableau, ni ancrée ni flottante. */
-  const boardBars = createMemo(() => profile().toolbars.filter((b) => b.role !== ANNOTATION_ROLE).map((b) => (!canLower() ? withoutLow(b) : barLow() && b === firstToolsBar() ? lowered(b) : b)));
+  const boardBars = createMemo(() => shownBars().filter((b) => b.role !== ANNOTATION_ROLE).map((b) => (!canLower() ? withoutLow(b) : barLow() && b === firstToolsBar() ? lowered(b) : b)));
   /** C11a (P20), design-l4 (L4-2) : en annotation, la seule barre montrée est `annotationBarOf` (barre d'annotation, sinon
    *  première barre `tools`, flottante posée en haut) : la même que `main.ts` mesure pour la bande de la coque. */
   const annotationBar = createMemo((): Bar | null => annotationBarOf(profile()));
