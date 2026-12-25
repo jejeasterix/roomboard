@@ -2,7 +2,7 @@
  * Entrée unique des fichiers (U23, R1) : dépôt web, dépôt dans la coque, collage, « Importer » et fichier passé au
  * lancement passent par `importFiles`. Registre par nature : `roomboard` (document, reconnu par l'extension) ouvre un
  * nouvel onglet (R2) ; `rbitem` (objet, nom + en-tête ZIP) s'insère comme une image ; `image` (objet, reconnue par ses octets) s'insère dans l'onglet actif au début de l'appel (R3).
- * Non reconnu : refusé avec `LATER_FORMAT_MESSAGE`. Hôtes web : 100 Mo au plus par fichier, contrôlé avant lecture (R15).
+ * Non reconnu : refusé avec `refusedMessage`. Hôtes web : 100 Mo au plus par fichier, contrôlé avant lecture (R15).
  * C12 (PF2, PF3) : `pdf` (document, reconnu par `%PDF-` dans le premier Kio) ouvre un nouvel onglet par `openPdf`.
  * C10b (F28) : `sheet` (objet, `.xlsx`/`.xlsm` et en-tête ZIP) lit la première feuille dans un Worker jetable et pose un tableau.
  * C14 (M10 à M15) : `media` (objet, reconnu par ses octets, avant `image`) ; MKV et AVI refusés avant lecture ; dans la
@@ -30,7 +30,16 @@ import { officeHandler, officeNoConverterHandler, officeSheetNoConverterHandler,
 /** Contrat d'un gestionnaire et aides sans registre : `import-handler.ts` (OF13, D5), réexportés ici pour leurs importeurs. */
 export { hasExtension, hasZipMagic, isSheetName, SHEET_MAX_BYTES, ZIP_MAGIC, type ImageTarget, type ImportContext, type ImportHandler, type ImportOutcome, type StageRect } from "./import-handler";
 
-export const LATER_FORMAT_MESSAGE = "format pris en charge dans une prochaine version";
+/** OT33 (C19) : message des fichiers qu'aucun gestionnaire ne reconnaît. La liste des formats est `IMPORT_EXTENSIONS`, le
+ *  registre offert par « Importer ». Une extension acceptée au contenu non reconnu est dite abîmée, pas inconnue. */
+export function refusedMessage(names: readonly string[]): string {
+  const known = names.filter((n) => IMPORT_EXTENSIONS.includes(extensionOf(n) as (typeof IMPORT_EXTENSIONS)[number]));
+  const unknown = names.filter((n) => !known.includes(n));
+  const parts: string[] = [];
+  if (unknown.length > 0) parts.push(`${unknown.join(", ")} : RoomBoard ne sait pas ouvrir ${unknown.length > 1 ? "ces fichiers" : "ce fichier"}. Formats acceptés : ${IMPORT_EXTENSIONS.join(", ")}.`);
+  if (known.length > 0) parts.push(`${known.join(", ")} : RoomBoard ne sait pas lire ${known.length > 1 ? "ces fichiers. Ils sont peut-être abîmés, protégés par un mot de passe, ou leur contenu ne correspond pas à leur nom." : "ce fichier. Il est peut-être abîmé, protégé par un mot de passe, ou son contenu ne correspond pas à son nom."}`);
+  return parts.join(" ");
+}
 /** Limite des hôtes web (R15) ; la coque n'en a pas. */
 export const WEB_MAX_BYTES = 100 * 1024 * 1024;
 /** Mineur C15 : contenus lus par la pré-passe et gardés pour la boucle, en octets au plus ; au-delà, relus (coque :
@@ -475,7 +484,7 @@ export function importerOf(registry: readonly ImportHandler[], deps: ImportDeps)
         }
       }
       if (tooBig.length > 0 && max !== null) await deps.notify(tooBigMessage(tooBig, max));
-      if (refused.length > 0) await deps.notify(`${refused.join(", ")} : ${LATER_FORMAT_MESSAGE}`);
+      if (refused.length > 0) await deps.notify(refusedMessage(refused));
       return { opened, inserted, refused: [...tooBig, ...refused], failed };
     },
   };

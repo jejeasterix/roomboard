@@ -45,8 +45,15 @@ export function ClassToolsSheet(props: ClassToolsSheetProps): JSX.Element {
   };
   const place = (): void => {
     const win = root!.ownerDocument.defaultView!;
-    const r = root!.getBoundingClientRect();
     const a = props.anchor();
+    // OT33 (C3) : hauteur bornée au plus grand côté libre du bouton (la barre reste visible) ; côté trop court : la fenêtre.
+    root!.style.maxHeight = "";
+    if (a !== null) {
+      const b = a.getBoundingClientRect();
+      const room = Math.max(win.innerHeight - b.bottom, b.top) - 16;
+      if (room >= 360) root!.style.maxHeight = `${Math.floor(room)}px`;
+    }
+    const r = root!.getBoundingClientRect();
     const pos = a !== null
       ? placeMenu(a.getBoundingClientRect(), { width: r.width, height: r.height }, { width: win.innerWidth, height: win.innerHeight })
       : { left: Math.round(Math.max(0, (win.innerWidth - r.width) / 2)), top: -1 };
@@ -93,6 +100,10 @@ export function ClassToolsSheet(props: ClassToolsSheetProps): JSX.Element {
     };
     doc.addEventListener("pointerdown", outside, true);
     onCleanup(() => doc.removeEventListener("pointerdown", outside, true));
+    // OT33 (C3) : fenêtre réduite, tournée ou zoomée, planche ouverte : hauteur et place recalculées.
+    const win = doc.defaultView!;
+    win.addEventListener("resize", place);
+    onCleanup(() => win.removeEventListener("resize", place));
   });
   return (
     <div ref={root} class="rb-class-tools" role="dialog" aria-label="Outils de classe" data-class-tools>

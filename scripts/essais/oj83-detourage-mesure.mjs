@@ -4,13 +4,14 @@
 // Deux usages :
 //   node scripts/essais/oj83-detourage-mesure.mjs            mesure sur cette machine (Chromium sans tête de Playwright),
 //                                                            1 fil (sans isolation) puis 4 fils (COOP/COEP) ; tableau.
-//   node scripts/essais/oj83-detourage-mesure.mjs --serveur [--port 8083]
-//                                                            sert la page sur le réseau local, pour l'iPad et le PC de
+//   node scripts/essais/oj83-detourage-mesure.mjs --serveur [--port 8083] [--reseau]
+//                                                            sert la page sur cette machine (127.0.0.1) ; OT33 (OK42) :
+//                                                            le réseau local seulement avec `--reseau`, pour l'iPad et le PC de
 //                                                            classe : ouvrir l'adresse affichée dans Safari ou Edge,
 //                                                            toucher « Mesurer », lire ou photographier le tableau.
 //                                                            `/mesure` : 1 fil (comme l'application) ; `/mesure?isole=1` :
 //                                                            page isolée (COOP/COEP), jusqu'à 4 fils.
-// Rien n'est écrit sur le disque ; aucune requête hors de cette machine. Code de sortie : 0, 1 échec, 2 outil absent.
+// Rien n'est écrit sur le disque ; aucune requête hors de cette machine (sauf `--serveur --reseau`, qui sert le réseau local). Code de sortie : 0, 1 échec, 2 outil absent.
 import { readdirSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import { createServer } from "node:http";
@@ -143,7 +144,13 @@ async function surCetteMachine() {
 async function surLeReseau() {
   const i = process.argv.indexOf("--port");
   const port = i > 0 ? Number(process.argv[i + 1]) : 8083;
-  await serveur("0.0.0.0", port);
+  // OT33 (OK42) : la boucle locale par défaut ; le réseau local seulement sur demande écrite.
+  const reseau = process.argv.includes("--reseau");
+  await serveur(reseau ? "0.0.0.0" : "127.0.0.1", port);
+  if (!reseau) {
+    console.log(`Page de mesure servie sur cette machine seulement : http://127.0.0.1:${port}/mesure\nPour l'iPad ou le PC : relancer avec --reseau. Arrêt : Ctrl+C.`);
+    return new Promise(() => undefined);
+  }
   const ips = Object.values(networkInterfaces()).flat().filter((a) => a && a.family === "IPv4" && !a.internal).map((a) => a.address);
   console.log("Page de mesure servie. Sur l'iPad ou le PC, ouvrir :");
   for (const ip of ips) console.log(`  http://${ip}:${port}/mesure            (1 fil, comme l'application)\n  http://${ip}:${port}/mesure?isole=1    (jusqu'à 4 fils)`);

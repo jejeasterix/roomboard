@@ -13,7 +13,7 @@ import { createFrameLoop, type FrameLoopDeps } from "../proto/frame-loop";
 import { fitFor, fitFrame, IDENTITY, panBy as panCamera, screenToWorld, worldToScreen, scrollBounds, scrollTo, zoomAt as zoomCamera, type Camera, type ScrollBounds } from "./camera";
 import type { CloseReason, DrawTool, GestureSink, ToolChoice, ViewSink } from "./input/gesture";
 import type { InputSample } from "./input/sampler";
-import { expandToGroups, selectionUnits, viewsOf, type GroupedView } from "./groups";
+import { expandToGroups, keepWholeGroups, selectionUnits, viewsOf, type GroupedView } from "./groups";
 import { mirrorPlan, planRotateAbout, splitCellGuests, type ArrangeHow, type ArrangeMember, type MirrorAxis } from "../core/arrange";
 import { cornersOf, vertexAngles, type AngleMark } from "./tools/angles";
 import { hasAxisLines, mirrorMembers } from "./tools/mirror";
@@ -3097,6 +3097,17 @@ export function createEngine(deps: EngineDeps): Engine {
       }
       if (action === "ungroup") {
         ungroup();
+        return true;
+      }
+      // OT33 (C6) : ce qu'un rectangle tiré sur toute la page prendrait, cadres compris (`selectCtx`, OI68) ; page vide, image
+      // en retouche ou présentation : rien, touche prise.
+      if (action === "select-all") {
+        const all = { x0: -1e12, y0: -1e12, x1: 1e12, y1: 1e12 };
+        const ids = imageBusy || presenting !== null ? [] : keepWholeGroups(selectCtx.doc.idsInRect(pageId, all), viewsOf(doc, doc.elementIds(pageId)));
+        if (ids.length > 0) {
+          exitLineEdit();
+          engine.select(ids);
+        }
         return true;
       }
       history(action);

@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { clickItem, coqueCsp, DIST, dropFile, Echec, frames, gitSha, inkIn, item, loadPlaywright, ROOT, serve, sha256, solidPng, stageMouse, TAB, VIEWPORT, zipEntries, foldOptions } from "./commun.mjs";
 
 const LABEL = "C2 image";
-const LATER = "format pris en charge dans une prochaine version";
+const LATER = "RoomBoard ne sait pas ouvrir ce fichier. Formats acceptés :"; // OT33 (C19)
 const FIXED = new Date("2026-11-20T08:00:00.000Z");
 const W = 200;
 const H = 150;
