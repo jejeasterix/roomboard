@@ -260,3 +260,52 @@ describe("MenuBar (design-l2 L2-6)", () => {
     expect(document.activeElement).not.toBe(toggle());
   });
 });
+
+describe("MenuBar : derniers fichiers (OT34, S5)", () => {
+  const FILES = [{ path: "/d/CM2/Leçon.roomboard", name: "Leçon.roomboard", folder: "CM2" }];
+  function withRecents(files = FILES) {
+    const open = vi.fn();
+    let kept = files;
+    const clear = vi.fn(async () => void (kept = []));
+    const items = [action("file-new", "Nouveau"), action("file-open", "Ouvrir"), action("grid", "Grille")];
+    const { container } = render(() => <MenuBar bar={bar()} items={() => items} view={() => VIEW} size={() => "m"} host={{ setTool: vi.fn(), runAction: vi.fn() }} recents={{ list: async () => kept, open, clear }} />);
+    const q = (s: string): HTMLButtonElement => container.querySelector<HTMLButtonElement>(s)!;
+    fireEvent.click(q("[data-menu-toggle]"));
+    return { container, q, open, clear, rows: () => [...container.querySelectorAll('[data-menu-list] button')].map((b) => b.getAttribute("data-item") ?? b.getAttribute("data-recent")) };
+  }
+  it("la ligne suit « Ouvrir » ; elle montre la liste, « Retour » rend le menu", async () => {
+    const m = withRecents();
+    expect(m.rows()).toEqual(["file-new", "file-open", "recents", "grid"]);
+    fireEvent.click(m.q('[data-item="recents"]'));
+    await tick();
+    expect(m.rows()).toEqual(["recents-back", FILES[0]!.path, "recents-clear"]);
+    expect(m.q("[data-recent]").textContent).toBe("LeçonCM2");
+    fireEvent.click(m.q('[data-item="recents-back"]'));
+    await tick();
+    expect([m.rows().length, focused()]).toEqual([4, "recents"]);
+  });
+  it("un fichier touché : ouvert, menu fermé", async () => {
+    const m = withRecents();
+    fireEvent.click(m.q('[data-item="recents"]'));
+    await tick();
+    fireEvent.click(m.q("[data-recent]"));
+    expect(m.open.mock.calls).toEqual([[FILES[0]!.path]]);
+    expect(m.q("[data-menu-list]").hidden).toBe(true);
+    expect(m.rows()).toContain("file-open");
+  });
+  it("vider la liste ; Échap revient au menu avant de le fermer", async () => {
+    const m = withRecents();
+    fireEvent.click(m.q('[data-item="recents"]'));
+    await tick();
+    fireEvent.click(m.q('[data-item="recents-clear"]'));
+    await tick();
+    expect(m.clear).toHaveBeenCalledTimes(1);
+    expect(m.container.querySelector(".rb-recent-empty")).not.toBeNull();
+    key("Escape");
+    await tick();
+    expect([m.rows().length, m.q("[data-menu-list]").hidden]).toEqual([4, false]);
+  });
+  it("sans la coque : aucune ligne de plus", () => {
+    expect(setup().row("recents")).toBeNull();
+  });
+});

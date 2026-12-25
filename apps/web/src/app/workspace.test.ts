@@ -14,6 +14,8 @@ import { createAssetStore } from "../core/asset-store";
 import type { PdfEngine, PdfFile, TileBitmap } from "../engine/render/pdf-port";
 import { createClipboard } from "../platform/clipboard";
 import { CodecUnavailableError, type ContainerCodec, type ContainerContents } from "../platform/container";
+import type { RecoveryStore } from "../platform/recovery-store";
+import { RECOVERY_DAMAGED_MESSAGE, recoveryRetargetMessage } from "./recovery-offer";
 import { APP_VERSION, DISCARD_MESSAGE, STILL_WRITING_MESSAGE, UNREAD_ASSETS_MESSAGE } from "../platform/controller";
 import type { DropHandler, DroppedFile, FileHost, HostKind, NoticeKind, OpenedFile, SaveTarget } from "../platform/files";
 import { PASTE_MAX_CHARS, PASTE_TOO_BIG, tsvGrid, type TableGrid } from "../platform/html-table";
@@ -43,7 +45,7 @@ import { CLOSE_WAIT_MS } from "../platform/write-wait";
 import { isShipped, type FaceKey } from "../core/fonts";
 import type { FontLoader } from "../platform/font-loader";
 import { clearToast, currentToast } from "../ui/toast";
-import { CODEC_FALLBACK_MESSAGE, createWorkspace, FONT_WAIT_MS, type TabSession, type Workspace, type WorkspaceDeps } from "./workspace";
+import { CODEC_FALLBACK_MESSAGE, createWorkspace, FONT_WAIT_MS, type TabSession, type Workspace, type UnsavedAnswer, type WorkspaceDeps } from "./workspace";
 import { joinServerMessage, linkedMissingMessage, missingOf } from "./container-io";
 
 // Passe-plat : `placeWeb` observé (OI69 : un élément web posé n'est pas sélectionné).
@@ -86,6 +88,7 @@ let boards: FakeBoard[];
 let answer: boolean;
 let guard: () => boolean;
 let guardStops: number;
+let settle: () => Promise<boolean>;
 let divert: (() => boolean) | null;
 let writing: () => Promise<void> | null;
 /** OS4 (H2) : ce que fait `engine.checkpoint` du faux moteur ; vrai : composition en cours. */
@@ -96,7 +99,7 @@ let opening: OpenedFile | null;
 let shell: {
   confirm: ReturnType<typeof vi.fn<(m: string) => Promise<boolean>>>;
   notify: ReturnType<typeof vi.fn<(m: string, kind?: NoticeKind) => Promise<void>>>;
-  guardClose: ReturnType<typeof vi.fn<(isDirty: () => boolean, message: string, divert?: () => boolean, writing?: () => Promise<void> | null) => () => void>>;
+  guardClose: ReturnType<typeof vi.fn<(isDirty: () => boolean, message: string, divert?: () => boolean, writing?: () => Promise<void> | null, settle?: () => Promise<boolean>) => () => void>>;
   setTitle: ReturnType<typeof vi.fn<(t: string) => void>>;
 };
 let host: FileHost & { save: ReturnType<typeof vi.fn<(e: (t: SaveTarget) => Promise<Uint8Array>, t: SaveTarget) => Promise<SaveTarget | null>>> };
@@ -131,8 +134,9 @@ beforeEach(() => {
   shell = {
     confirm: vi.fn(async (_m: string) => answer),
     notify: vi.fn(async (_m: string, _kind?: NoticeKind) => undefined),
-    guardClose: vi.fn((isDirty: () => boolean, _message: string, d?: () => boolean, w?: () => Promise<void> | null) => {
+    guardClose: vi.fn((isDirty: () => boolean, _message: string, d?: () => boolean, w?: () => Promise<void> | null, s?: () => Promise<boolean>) => {
       guard = isDirty;
+      settle = s ?? (async () => true);
       writing = w ?? (() => null);
       divert = d ?? null;
       return () => {
@@ -169,6 +173,7 @@ function fakeSession(doc: CoreDocument): FakeBoard {
       duplicateSelection: vi.fn(() => true),
       deleteSelection: vi.fn(() => true),
       checkpoint: () => checkpoint(doc),
+      inContact: () => false,
       camera: () => ({ zoom: 1, tx: 0, ty: 0 }),
       run: (cmd: Command) => {
         const c = doc.apply(cmd);
@@ -286,6 +291,10 @@ const k = (key: string, m: Partial<{ ctrlKey: boolean; metaKey: boolean; shiftKe
 const flush = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
 
 interface SetupOptions {
+  readonly askUnsaved?: WorkspaceDeps["askUnsaved"];
+  readonly saved?: WorkspaceDeps["saved"];
+  readonly recovery?: WorkspaceDeps["recovery"];
+  readonly recents?: WorkspaceDeps["recents"];
   readonly sameFile?: (a: string, b: string) => Promise<boolean>;
   readonly pageMode?: WorkspaceDeps["pageMode"];
   readonly kind?: HostKind;
@@ -389,6 +398,10 @@ async function setupWorkspace(o: SetupOptions = {}): Promise<Workspace> {
     ...(o.onOriginalChanged ? { onOriginalChanged: o.onOriginalChanged } : {}),
     ...(o.annotation ? { annotation: o.annotation } : {}),
     ...(o.quit ? { quit: o.quit } : {}),
+    ...(o.askUnsaved ? { askUnsaved: o.askUnsaved } : {}),
+    ...(o.saved ? { saved: o.saved } : {}),
+    ...(o.recovery ? { recovery: o.recovery } : {}),
+    ...(o.recents ? { recents: o.recents } : {}),
     dropReady: o.dropReady ?? (() => Promise.resolve()),
     ...(o.launch ? { launch: o.launch } : {}),
     now: () => "2026-11-20T00:00:00Z",
@@ -645,7 +658,7 @@ describe("espace de travail : fermeture et garde (CL5b-5, CL5b-6)", () => {
     drawOn(ws.active());
     expect(guard()).toBe(true);
     expect(shell.guardClose).toHaveBeenCalledTimes(1);
-    expect(shell.guardClose).toHaveBeenCalledWith(expect.any(Function), DISCARD_MESSAGE, expect.any(Function), expect.any(Function));
+    expect(shell.guardClose).toHaveBeenCalledWith(expect.any(Function), DISCARD_MESSAGE, expect.any(Function), expect.any(Function), expect.any(Function));
     expect(await ws.active().files.run("save")).toBe(true);
     expect(guard()).toBe(false);
     drawOn(first); // onglet caché modifié : la fenêtre reste gardée
@@ -3672,5 +3685,229 @@ describe("OR90 (W1-6, W1-8, W1-10) : même fichier, onglet fermé pendant une at
     doc.apply({ type: "Delete", ids: doc.elementIds(doc.pageIds()[0]!) });
     fakeOf(tab).bump();
     expect(await tab.files.run("save")).toBe(true);
+  });
+});
+
+describe("OT34 (C10) : fermer un document modifié, trois choix", () => {
+  const asked = (...answers: UnsavedAnswer[]) => vi.fn(async (_names: readonly string[]): Promise<UnsavedAnswer> => answers.shift() ?? "cancel");
+
+  it("Annuler : rien ne se ferme ; Ne pas enregistrer : fermé sans écrire ; Enregistrer : écrit puis fermé", async () => {
+    const askUnsaved = asked("cancel", "discard", "save");
+    const ws = await setupWorkspace({ askUnsaved });
+    drawOn(ws.active());
+    const id = ws.tabs.active()!.id;
+    expect([await ws.close(id), saved.length, ws.tabs.active()!.id]).toEqual([false, 0, id]);
+    expect([await ws.close(id), saved.length]).toEqual([true, 0]);
+    drawOn(ws.active());
+    const next = ws.tabs.active()!.id;
+    expect([await ws.close(next), saved.length]).toEqual([true, 1]);
+    expect(ws.tabs.active()!.id).not.toBe(next);
+    expect(askUnsaved.mock.calls[0]).toEqual([["Sans titre.roomboard"]]);
+    expect(shell.confirm).not.toHaveBeenCalled();
+  });
+  it("Enregistrer, puis boîte annulée ou écriture en échec : rien ne se ferme", async () => {
+    const ws = await setupWorkspace({ askUnsaved: asked("save", "save") });
+    drawOn(ws.active());
+    const id = ws.tabs.active()!.id;
+    host.save.mockResolvedValueOnce(null);
+    expect(await ws.close(id)).toBe(false);
+    host.save.mockRejectedValueOnce(new Error("disque plein"));
+    expect(await ws.close(id)).toBe(false);
+    expect(shell.notify.mock.calls.at(-1)?.[0]).toContain("disque plein");
+    expect([ws.tabs.active()!.id, ws.active().files.isDirty()]).toEqual([id, true]);
+  });
+  it("fenêtre : une seule question pour tous les documents, chacun enregistré ; un échec garde la fenêtre", async () => {
+    const askUnsaved = asked("save", "save");
+    const ws = await setupWorkspace({ askUnsaved });
+    drawOn(ws.active());
+    await ws.newBlank();
+    drawOn(ws.active());
+    host.save.mockResolvedValueOnce(null);
+    expect(await settle()).toBe(false);
+    expect(askUnsaved.mock.calls[0]![0]).toHaveLength(2);
+    expect(await settle()).toBe(true);
+    expect([saved.length, ws.anyDirty()]).toEqual([2, false]);
+  });
+  it("seconde demande pendant la question : la fenêtre reste, une seule boîte", async () => {
+    let reply = (_a: UnsavedAnswer): void => undefined;
+    const askUnsaved = vi.fn((_n: readonly string[]) => new Promise<UnsavedAnswer>((r) => (reply = r)));
+    const ws = await setupWorkspace({ askUnsaved });
+    drawOn(ws.active());
+    const first = settle();
+    expect(await settle()).toBe(false);
+    reply("discard");
+    expect(await first).toBe(true);
+    expect(askUnsaved).toHaveBeenCalledTimes(1);
+  });
+  it("changé pendant l'enregistrement : redemandé, jamais fermé sur un changement perdu", async () => {
+    const askUnsaved = asked("save", "cancel");
+    const ws = await setupWorkspace({ askUnsaved });
+    const tab = ws.active();
+    drawOn(tab);
+    host.save.mockImplementationOnce(async (encode, t) => {
+      await encode(t);
+      drawOn(tab, 40);
+      return { kind: "download", name: t.name };
+    });
+    expect(await ws.close(ws.tabs.active()!.id)).toBe(false);
+    expect(askUnsaved).toHaveBeenCalledTimes(2);
+  });
+  it("texte vidé, retenu par la zone : enregistré, la question ne revient pas sans fin", async () => {
+    checkpoint = () => true;
+    const askUnsaved = asked("save", "save", "save");
+    const ws = await setupWorkspace({ askUnsaved });
+    expect(await ws.close(ws.tabs.active()!.id)).toBe(true);
+    expect(askUnsaved).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("OT34 (C11) : « Enregistré »", () => {
+  it("dit après un enregistrement réussi, jamais après une boîte annulée ou un échec", async () => {
+    const said = vi.fn();
+    const ws = await setupWorkspace({ saved: said });
+    drawOn(ws.active());
+    host.save.mockResolvedValueOnce(null);
+    await ws.active().files.run("save");
+    host.save.mockRejectedValueOnce(new Error("disque plein"));
+    await ws.active().files.run("save");
+    expect(said).not.toHaveBeenCalled();
+    await ws.active().files.run("save");
+    expect(said).toHaveBeenCalledTimes(1);
+  });
+});
+
+/** Rangement en mémoire, commun à plusieurs « lancements » ; `die` fait de chaque copie celle d'un mort. */
+function recoveryShelf() {
+  interface Kept { document: Uint8Array | null; media: Map<string, Blob>; target: SaveTarget | null; alive: boolean }
+  const copies = new Map<string, Kept>();
+  let n = 0;
+  let targetChanged = false;
+  const store: RecoveryStore = {
+    orphans: async () => [...copies].filter(([, c]) => !c.alive && c.document !== null).map(([id, c]) => ({ id, saved: 1, bytes: c.document!.byteLength })),
+    async create() {
+      const id = `x/${++n}`;
+      copies.set(id, { document: null, media: new Map(), target: null, alive: true });
+      return id;
+    },
+    putMedia: async (id, m, b) => void copies.get(id)!.media.set(m, b),
+    putDocument: async (id, b, t) => void Object.assign(copies.get(id)!, { document: b, target: t?.target ?? null }),
+    readDocument: async (id) => copies.get(id)!.document!,
+    async readMedia(id, m) {
+      const b = copies.get(id)!.media.get(m);
+      if (b === undefined) throw new Error("absent");
+      return b;
+    },
+    target: async (id) => (targetChanged ? null : copies.get(id)!.target),
+    drop: async (id) => void copies.delete(id),
+    stamp: async () => "1",
+  };
+  const die = (): void => {
+    for (const c of copies.values()) c.alive = false;
+  };
+  return { store, copies, die, changed: () => (targetChanged = true) };
+}
+const FILE = { kind: "tauri", name: "cours.roomboard", path: "/d/cours.roomboard" } as const;
+
+describe("OT34 (C1) : reprise après un arrêt brutal", () => {
+  const copied = (s: ReturnType<typeof recoveryShelf>, count = 1): Promise<void> =>
+    vi.waitFor(() => expect([...s.copies.values()].filter((c) => c.document !== null)).toHaveLength(count), { timeout: 8000, interval: 50 });
+
+  it("dessiné, tué, relancé : proposé, repris « modifié » avec son fichier ; l'onglet vide s'en va ; enregistré, rien ne reste", async () => {
+    const s = recoveryShelf();
+    const one = await setupWorkspace({ recovery: s.store, kind: "tauri" });
+    await one.openDocument({ name: FILE.name, bytes: validBytes(), target: FILE });
+    drawOn(one.active());
+    await copied(s);
+    s.die();
+    const two = await setupWorkspace({ recovery: s.store, kind: "tauri" });
+    const docs = await two.recoverable();
+    expect(docs.map((d) => [d.name, d.pages])).toEqual([["cours.roomboard", 1]]);
+    await two.recover(docs);
+    const tab = two.active();
+    expect([two.tabs.list().length, strokes(tab), tab.files.name(), tab.files.isDirty()]).toEqual([1, 1, FILE.name, true]);
+    expect(tab.files.target()).toEqual(FILE);
+    expect(two.recoveryCopies()).toEqual(docs.map((d) => d.id)); // la même copie sert encore
+    await tab.files.run("save");
+    await vi.waitFor(() => expect(s.copies.size).toBe(0));
+  });
+  it("fichier changé entre-temps : repris sans cible, et dit", async () => {
+    const s = recoveryShelf();
+    const one = await setupWorkspace({ recovery: s.store, kind: "tauri" });
+    await one.openDocument({ name: FILE.name, bytes: validBytes(), target: FILE });
+    drawOn(one.active());
+    await copied(s);
+    s.die();
+    s.changed();
+    const two = await setupWorkspace({ recovery: s.store, kind: "tauri" });
+    await two.recover(await two.recoverable());
+    expect(two.active().files.target()).toBeNull();
+    expect(shell.notify.mock.calls.at(-1)?.[0]).toBe(recoveryRetargetMessage(FILE.name));
+  });
+  it("« Ne pas enregistrer » : la copie disparaît avant que l'onglet ne se ferme", async () => {
+    const s = recoveryShelf();
+    const ws = await setupWorkspace({ recovery: s.store, askUnsaved: async () => "discard" });
+    drawOn(ws.active());
+    await copied(s);
+    expect(await ws.close(ws.tabs.active()!.id)).toBe(true);
+    expect(s.copies.size).toBe(0);
+  });
+  it("cœur en panne, puis « Ne pas enregistrer » : la copie reste, seule trace du travail", async () => {
+    const s = recoveryShelf();
+    const ws = await setupWorkspace({ recovery: s.store, askUnsaved: async () => "discard" });
+    const tab = ws.active();
+    drawOn(tab);
+    await copied(s);
+    tab.board.doc.version = () => {
+      throw new Error("cœur en panne");
+    };
+    expect(await ws.close(ws.tabs.active()!.id)).toBe(true);
+    expect(s.copies.size).toBe(1);
+  });
+  it("copie abîmée : dite, retirée, et la bonne se propose quand même", async () => {
+    const s = recoveryShelf();
+    const one = await setupWorkspace({ recovery: s.store });
+    drawOn(one.active());
+    await copied(s);
+    s.copies.set("x/9", { document: new Uint8Array([1, 2, 3]), media: new Map(), target: null, alive: false });
+    s.die();
+    const two = await setupWorkspace({ recovery: s.store });
+    expect(await two.recoverable()).toHaveLength(1);
+    expect(shell.notify.mock.calls.map((c) => c[0])).toContain(RECOVERY_DAMAGED_MESSAGE);
+    expect(s.copies.has("x/9")).toBe(false);
+  });
+  it("« Supprimer » : les copies disparaissent ; rangement en panne : le démarrage continue", async () => {
+    const s = recoveryShelf();
+    const one = await setupWorkspace({ recovery: s.store });
+    drawOn(one.active());
+    await copied(s);
+    s.die();
+    const two = await setupWorkspace({ recovery: s.store });
+    await two.forget(await two.recoverable());
+    expect(s.copies.size).toBe(0);
+    const broken = await setupWorkspace({ recovery: { ...s.store, orphans: async () => Promise.reject(new Error("base refusée")) } });
+    expect(await broken.recoverable()).toEqual([]);
+  });
+  it("retour d'annotation : le document remplacé garde la même copie", async () => {
+    const s = recoveryShelf();
+    const ws = await setupWorkspace({ recovery: s.store });
+    drawOn((await ws.annotationTab())!);
+    await copied(s);
+    const before = ws.recoveryCopies();
+    const next = realCore.blank();
+    next.apply({ type: "CommitStroke", page: next.pageIds()[0]!, points: new Float32Array([0, 1, 0.5, 5, 1, 0.5]), style: { color: "#000000", width: 4 } });
+    expect(await ws.replaceAnnotation(next.save(NOW, "0.1.0"))).toBe(true);
+    expect(ws.recoveryCopies()).toEqual(before);
+  });
+});
+
+describe("OT34 (S5) : derniers fichiers", () => {
+  it("rouvert avec sa cible ; refusé par la coque : le message est dit, aucun onglet", async () => {
+    const open = vi.fn(async (_p: string): Promise<OpenedFile> => ({ name: FILE.name, bytes: validBytes(), target: FILE }));
+    const ws = await setupWorkspace({ kind: "tauri", recents: { list: async () => [], clear: async () => undefined, open } });
+    expect(await ws.openRecent(FILE.path)).toBe(true);
+    expect(ws.active().files.target()).toEqual(FILE);
+    open.mockRejectedValueOnce(new Error("cours.roomboard n'existe plus à cet endroit."));
+    expect(await ws.openRecent(FILE.path)).toBe(false);
+    expect([ws.tabs.list().length, shell.notify.mock.calls.at(-1)?.[0]]).toEqual([2, "cours.roomboard n'existe plus à cet endroit."]);
   });
 });

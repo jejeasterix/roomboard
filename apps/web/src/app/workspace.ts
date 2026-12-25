@@ -60,7 +60,11 @@ import { renderPageThumb, renderThumbnail, type ThumbDeps, type ThumbPdfPages } 
 import { createThumbPdfPages, type ThumbPdfCache } from "./thumb-pdf-pages";
 import { sharePdfFiles, type PdfOpener } from "../engine/render/pdf-shared";
 import { type OverlayProducer, type PdfLib, type RasterPage } from "./pdf-export";
-import { createTabs, TOO_MANY_TABS, type TabKind, type Tabs } from "./tabs";
+import { createRecovery, type RecoverySnapshot } from "./recovery";
+import { createRecoveryOffer, type RecoverableDocument } from "./recovery-offer";
+import type { CopyTarget, RecoveryStore } from "../platform/recovery-store";
+import type { RecentFiles } from "../platform/recent-files";
+import { createTabs, TOO_MANY_TABS, type TabEntry, type TabKind, type Tabs } from "./tabs";
 
 import type { SelectionAction } from "./toolbar-host";
 import type { BoardFile } from "./board-convert";
@@ -88,6 +92,13 @@ export const CAPTURE_TAB_NAME = "Capture du bureau";
 /** C11b (P25) : asset de la capture (empreinte SHA-256 par le magasin). */
 export const CAPTURE_ASSET_NAME = "capture-du-bureau.png";
 export const CAPTURE_MIME = "image/png";
+
+/** OT34 (C10) : réponse à « Enregistrer avant de fermer ? ». */
+export type UnsavedAnswer = "save" | "discard" | "cancel";
+/** OT34 (C1) : une saisie ouverte (texte, case) entre dans la copie au plus tard après ce temps. */
+export const TYPED_MS = 10_000;
+/** Un disque qui ne répond plus ne retient pas la fermeture. */
+const DROP_WAIT_MS = 2000;
 
 export interface TabSession {
   readonly board: BoardSession;
@@ -199,6 +210,14 @@ export interface WorkspaceDeps {
   annotation?(): AnnotationGate | null;
   /** C11a (P25) : sortie de l'application, relancée après la sortie de l'annotation ; absent (web) : rien n'est relancé. */
   quit?(): Promise<void>;
+  /** OT34 (C10) : question à trois choix, noms des documents modifiés ; absente (tests) : `shell.confirm`, sans « Enregistrer ». */
+  askUnsaved?(names: readonly string[]): Promise<UnsavedAnswer>;
+  /** OT34 (C11) : un document vient d'être enregistré. */
+  saved?(): void;
+  /** OT34 (C1) : rangement des copies de reprise ; absent (tests, stockage refusé) : aucune copie. */
+  readonly recovery?: RecoveryStore;
+  /** OT34 (S5) : derniers fichiers, tenus par la coque ; absent (web) : aucune liste. */
+  readonly recents?: RecentFiles;
   /** OH1 (D11 à D16) : chargeur des polices livrées de la page ; absent (tests) : ni attente, ni bandeau des polices. */
   readonly fonts?: FontLoader;
 }
@@ -316,6 +335,16 @@ export interface Workspace {
   /** OS4 (W2-5) : encre d'annotation arrivée en retard, dans un nouvel onglet « modifié » (elle n'est dans aucun fichier) ;
    *  faux si illisible ou 12 onglets ouverts (avis dit). */
   openRecovered(bytes: Uint8Array): Promise<boolean>;
+  /** OT34 (C1) : documents laissés par un RoomBoard arrêté net ; une copie abîmée est dite et retirée. Ne rejette jamais. */
+  recoverable(): Promise<readonly RecoverableDocument[]>;
+  /** OT34 : « Reprendre » : un onglet « modifié » par document ; à appeler pendant le geste. */
+  recover(docs: readonly RecoverableDocument[]): Promise<void>;
+  /** OT34 : « Supprimer » : les copies disparaissent. */
+  forget(docs: readonly RecoverableDocument[]): Promise<void>;
+  /** OT34 : copies des documents ouverts ici, abandonnées si la page se ferme après la question du navigateur. */
+  recoveryCopies(): readonly string[];
+  /** OT34 (S5) : rouvre un des derniers fichiers ; faux si refusé (avis dit). */
+  openRecent(path: string): Promise<boolean>;
   /** OS4 (W2-5) : version du document de l'onglet d'annotation ; null : aucun onglet. */
   annotationVersion(): number | null;
   /** C11b (P14) : pose (image) ou retire (null) le fond de la page `page` (rang ; absent : page montrée) de l'onglet
@@ -337,6 +366,8 @@ interface Slot {
   title: string;
   /** M31 : chemin absolu de chaque lien tenté à l'ouverture, par id (le magasin passe avant) ; repris au retour d'annotation (OE77). */
   readonly lost: ReadonlyMap<string, string>;
+  /** OT34 : fichier de l'onglet et son état à la dernière lecture ou écriture ; null : aucun, ou état inconnu. */
+  known: CopyTarget | null;
 }
 
 /** C14 (M30) : à l'enregistrement en coque, chaque lien connu du magasin est réécrit relatif au document cible ; hors
@@ -537,6 +568,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
     return cache;
   };
   const release = (tab: TabSession): void => {
+    recovery?.leave(tab); // abandonnée avant, sinon gardée (« Fermer quand même », cœur en panne)
     released.add(tab);
     thumbPdfs.get(tab)?.dispose();
     thumbPdfs.delete(tab);
@@ -616,6 +648,65 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
     insertFragment: async (rbitem, at, index, name) => (await fragments.insertResource(t, rbitem, baseName(name), at, index)) === "inserted",
   });
 
+  // OT34 (C1) : copie de reprise de chaque document modifié.
+  const store = deps.recovery;
+  const snapshot = (tab: TabSession): RecoverySnapshot | null => {
+    const slot = slots.get(tab);
+    if (slot === undefined) return null;
+    const { doc } = tab.board;
+    const linked = doc.linkedAssets();
+    const isLinked = new Set(linked.map((l) => l.id));
+    const cited = doc.citedAssets().filter((a) => !isLinked.has(a.id));
+    const blobs = tab.assets.pick(cited.map((a) => a.id)).present;
+    const mime = new Map(cited.map((a) => [a.id, a.mime]));
+    const [manifest, ybin] = doc.saveParts(deps.now(), APP_VERSION);
+    const target = tab.files.target();
+    return {
+      header: {
+        name: tab.files.name(),
+        annotation: tabs.list().some((t) => t.session === tab && t.kind === "annotation"),
+        pages: doc.pageIds().length,
+        media: blobs.map(([id, b]) => ({ id, mime: mime.get(id) ?? b.type, size: b.size })),
+        file: target !== null && target.kind !== "download",
+        links: Object.fromEntries(linked.map((l) => [l.id, tab.assets.linked(l.id) ?? slot.lost.get(l.id) ?? l.path])),
+        windows: windows?.snapshot() ?? null,
+      },
+      manifest,
+      ybin,
+      blobs,
+      target: slot.known?.target === target ? slot.known : null,
+    };
+  };
+  const recovery =
+    store === undefined
+      ? null
+      : createRecovery<TabSession>({
+          store,
+          snapshot,
+          version: (t) => t.board.doc.version(),
+          dirty: (t) => t.files.isDirty(),
+          busy: () => tabs.active()?.session.board.engine.inContact() ?? false,
+          warn: (m) => (deps.toast === undefined ? void say(m) : deps.toast(m)),
+        });
+  /** Retient l'état du fichier de l'onglet ; la coque le note aussi parmi les derniers fichiers. */
+  const know = async (slot: Slot, target: SaveTarget | null): Promise<void> => {
+    slot.known = null;
+    if (target === null || store === undefined) return;
+    const stamp = await store.stamp(target).catch(() => null);
+    if (stamp !== null) slot.known = { target, stamp };
+  };
+  const typing =
+    recovery === null
+      ? null
+      : setInterval(() => {
+          const engine = tabs.active()?.session.board.engine;
+          try {
+            if (engine !== undefined && !engine.inContact()) engine.checkpoint();
+          } catch {
+            // cœur en panne : déjà dit par le filet de la page
+          }
+        }, TYPED_MS);
+
   async function addTab(
     doc: CoreDocument,
     opened: { readonly name: string; readonly target: SaveTarget | null } | null,
@@ -635,7 +726,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       await say(`Nouvel onglet impossible : ${messageOf(e)}`);
       return null;
     }
-    const slot: Slot = { tab: null, id: "", title: "", lost };
+    const slot: Slot = { tab: null, id: "", title: "", lost, known: null };
     // PC3 : hôte de l'onglet ; la cible choisie par la boîte fixe les chemins relatifs des médias liés avant l'encodage.
     const tabHost: FileHost = {
       kind: host.kind,
@@ -653,6 +744,10 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       importFiles: (f) => ws.importFiles(f, null),
       exportPdf: () => ws.exportPdf(),
       settle: () => void held(tab),
+      saved(target) {
+        void know(slot, target);
+        deps.saved?.();
+      },
       saveBlocked: () => (missingOf(board.doc, assets).length > 0 ? UNREAD_ASSETS_MESSAGE : null),
       versions: board.engine,
       host: tabHost,
@@ -684,10 +779,16 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       await say(messageOf(e));
       return null;
     }
+    if (replaced !== null) recovery?.move(replaced, tab);
     if (replaced !== null) release(replaced); // après le `show()` de `tabs.replace` : désactivée avant d'être libérée
     slot.id = id;
     mark(slot);
-    files.onChange(() => mark(slot));
+    files.onChange(() => {
+      mark(slot);
+      recovery?.touch(tab);
+    });
+    void know(slot, files.target());
+    recovery?.touch(tab); // « modifié » d'emblée (envoi, retour d'annotation)
     return tab;
   }
 
@@ -732,6 +833,51 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
     } catch {
       return true; // cœur en panne (R7-1) : même sa version est illisible ; la question est posée, la fenêtre se ferme
     }
+  };
+  /** OT34 (C10) : rien n'empêche plus de fermer `entries` : tout est enregistré, ou l'enseignant abandonne ses changements (et
+   *  leur copie de reprise). Un enregistrement annulé ou en échec arrête tout. */
+  let settling = false;
+  const settle = async (entries: () => readonly TabEntry<TabSession>[]): Promise<boolean> => {
+    let left = entries().filter((t) => unsaved(t.session));
+    if (left.length > 0 && settling) return false; // la question est déjà à l'écran
+    settling ||= left.length > 0;
+    const mine = left.length > 0;
+    try {
+      while (left.length > 0) {
+        const names = left.map((t) => (t.kind === "annotation" ? t.session.files.name().replace(UNTITLED, "Annotation") : t.session.files.name()));
+        const answer = deps.askUnsaved === undefined ? ((await ask(DISCARD_MESSAGE)) ? "discard" : "cancel") : await deps.askUnsaved(names);
+        if (answer === "cancel") return false;
+        if (answer === "discard") {
+          for (const t of left) abandon(t.session);
+          break;
+        }
+        for (const t of left) {
+          tabs.activate(t.id); // la boîte d'enregistrement parle du document montré
+          if (!(await t.session.files.run("save"))) return false;
+        }
+        // Changé pendant l'écriture : redemandé. Une saisie retenue (texte vidé) ne l'est pas deux fois.
+        left = entries().filter((t) => {
+          try {
+            return t.session.files.isDirty();
+          } catch {
+            return true;
+          }
+        });
+      }
+      if (recovery !== null) await Promise.race([recovery.settled(), new Promise((r) => setTimeout(r, DROP_WAIT_MS))]);
+      return true;
+    } finally {
+      if (mine) settling = false;
+    }
+  };
+  /** Copie retirée, sauf si le cœur est en panne : l'enseignant n'a pas pu enregistrer, elle est tout ce qui lui reste. */
+  const abandon = (tab: TabSession): void => {
+    try {
+      tab.board.doc.version();
+    } catch {
+      return;
+    }
+    void recovery?.drop(tab).catch((e: unknown) => console.warn(`RoomBoard : copie de reprise non retirée (${messageOf(e)})`));
   };
   const anyUnsaved = (): boolean => tabs.list().filter((t) => unsaved(t.session)).length > 0; // tous écrits, sans s'arrêter au premier
   /** OS4 (H4) : écritures en cours, tous onglets ; null : aucune. */
@@ -815,8 +961,38 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
     if (added && already !== null) await say(`${name} est déjà ouvert dans un autre onglet : cette copie demandera où l'enregistrer.`);
     return added;
   };
+  const offer = store === undefined || recovery === null ? null : createRecoveryOffer({ store, recovery, io, core, say, ask, makeAssets, ...(deps.thumbnail ? { thumbnail: deps.thumbnail } : {}) });
   const ws: Workspace = {
     tabs,
+    recoverable: async () => offer?.list() ?? [],
+    async recover(docs) {
+      if (offer === null) return;
+      const start = tabs.list();
+      const opened = await offer.restore(docs, async (r) => {
+        if (tabs.full()) {
+          await say(TOO_MANY_TABS);
+          return null;
+        }
+        const tab = await addTab(r.doc, { name: r.name, target: r.target }, r.assets, r.links, { dirty: true });
+        if (tab !== null && r.windows !== null) windows?.restore(r.windows);
+        return tab;
+      });
+      // L'onglet vide du lancement, jamais touché, ne sert plus à rien.
+      const only = start.length === 1 ? start[0]! : null;
+      if (opened > 0 && only !== null && only.kind === "board" && only.session === first && !only.session.files.isDirty() && only.session.files.name() === UNTITLED && only.session.files.target() === null) await ws.close(only.id);
+    },
+    forget: async (docs) => offer?.forget(docs),
+    recoveryCopies: () => recovery?.copies() ?? [],
+    async openRecent(path) {
+      let file: OpenedFile;
+      try {
+        file = await deps.recents!.open(path);
+      } catch (e) {
+        await say(messageOf(e));
+        return false;
+      }
+      return ws.openDocument(file);
+    },
     active() {
       const tab = tabs.active();
       if (tab === null) throw new Error("aucun onglet");
@@ -1400,7 +1576,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       if (a !== null && a.state().active) await a.exit(); // P25 : sortie d'abord (document récupéré)
       const end = await quitWait.end(anyWriting());
       if (end === "stay") return;
-      if (end === "written" && anyUnsaved() && !(await ask(DISCARD_MESSAGE))) return;
+      if (end === "written" && !(await settle(() => tabs.list()))) return;
       await quit();
     },
     async editOriginal() {
@@ -1434,6 +1610,8 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       }
     },
     dispose() {
+      if (typing !== null) clearInterval(typing);
+      recovery?.dispose();
       stopGuard();
       stopDrop();
       stopOriginal();
@@ -1450,7 +1628,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
     const tab = entry.session;
     const end = await createWriteWait(ask).end(tab.files.writing());
     if (end === "stay") return false;
-    if (end === "written" && unsaved(tab) && !(await ask(DISCARD_MESSAGE))) return false;
+    if (end === "written" && !(await settle(() => tabs.list().filter((t) => t.id === id)))) return false;
     if (tabs.list().length === 1 && (await addTab(core.blank(deps.pageMode?.()), null)) === null) return false;
     if (tabs.remove(id) === null) return false;
     release(tab);
@@ -1484,7 +1662,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
         diverting = false;
       });
     return true;
-  }, anyWriting);
+  }, anyWriting, () => settle(() => tabs.list()));
   // C11a (P17, P18) : en annotation, tout dépôt natif sur la fenêtre principale compte comme un dépôt sur la zone.
   // personnalisation-1b (Q22) : fenêtre des fonds ouverte, le dépôt va à « Mes fonds » (dérivation posée par la fenêtre).
   const stopDrop = host.onDrop((files, at) => {
