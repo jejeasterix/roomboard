@@ -16,6 +16,8 @@ pub mod media_path;
 pub mod media_serve;
 pub mod office;
 pub mod originals;
+pub mod recents;
+pub mod recovery;
 pub mod save;
 
 /// Taille maximale d'un morceau lu par `read_granted` (8 Mio).

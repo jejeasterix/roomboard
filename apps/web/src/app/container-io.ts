@@ -76,6 +76,8 @@ export interface ContainerIO {
     known?: ReadonlyMap<string, string>,
     links?: boolean,
   ): Promise<ReadResult | null>;
+  /** OT34 (C1) : document rebâti depuis ses parties, déjà contrôlées ; lève si le cœur les refuse. `known` : comme `read`. */
+  restore(name: string, contents: Omit<ContainerContents, "warnings">, known: ReadonlyMap<string, string>): Promise<ReadResult>;
 }
 
 export const typed = (blob: Blob, mime: string | undefined): Blob =>
@@ -197,6 +199,13 @@ export function createContainerIO(deps: ContainerIODeps): ContainerIO {
       if (k === "document" && links) await relinkAll(name, doc, assets, docPath, known);
       // un asset cité mais ignoré par le conteneur (trop gros…) : marqué, Enregistrer refusé (R30)
       return { doc, assets, unread: missingOf(doc, assets).length > 0, partial: contents.warnings.length > 0, kind: k };
+    },
+    async restore(name, contents, known) {
+      const assets = deps.makeAssets();
+      const doc = loadParts("document", contents.manifest, contents.ybin);
+      for (const [id, blob] of contents.assets) assets.adopt(id, typed(blob, doc.asset(id)?.mime));
+      await relinkAll(name, doc, assets, null, known);
+      return { doc, assets, unread: missingOf(doc, assets).length > 0, kind: "document" };
     },
   };
 }

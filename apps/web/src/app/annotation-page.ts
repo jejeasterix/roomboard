@@ -17,6 +17,7 @@ import {
   ANNOTATION_EVENTS,
   CURSOR_POLL_MS,
   type AnnotationCommand,
+  type BackupPayload,
   type CollectPayload,
   type DocumentPayload,
   type ReturnedPayload,
@@ -26,6 +27,8 @@ import type { Profile } from "../toolbar";
 import { BUILTIN_PROFILES } from "../toolbar-profiles";
 import type { ToolbarView } from "../ui/item-state";
 import type { BoardSession } from "./board-session";
+import { createRecovery } from "./recovery";
+import { APP_VERSION } from "../platform/controller";
 import { createLocalToolbarHost, type HostTargets } from "./toolbar-host";
 
 /** P9 : clic à travers seulement hors objet et hors geste tenu. */
@@ -219,6 +222,29 @@ export function createAnnotationPage(d: AnnotationPageDeps): AnnotationPage {
       void setThrough(false).catch(() => undefined);
     }
   };
+  // OT34 (C1) : l'encre d'annotation ne vit qu'ici jusqu'à la sortie : elle part vers la principale, qui en tient la copie de
+  // reprise. Même cadence que les autres documents ; cette fenêtre n'écrit aucun fichier.
+  const safety = createRecovery<BoardSession>({
+    store: {
+      orphans: async () => [],
+      create: async () => "annotation",
+      putMedia: async () => undefined,
+      putDocument: (_copy, bytes) => d.channel.emit<BackupPayload>(ANNOTATION_EVENTS.backup, { base64: toBase64(bytes) }),
+      readDocument: () => Promise.reject(new Error("rien à relire ici")),
+      readMedia: () => Promise.reject(new Error("rien à relire ici")),
+      target: async () => null,
+      drop: async () => undefined,
+      stamp: async () => null,
+    },
+    snapshot: (b) => {
+      const [manifest, ybin] = b.doc.saveParts(new Date().toISOString(), APP_VERSION);
+      return { header: { name: "", pages: b.doc.pageIds().length, media: [], file: false }, manifest, ybin, blobs: [], target: null };
+    },
+    version: (b) => b.engine.state().version,
+    dirty: (b) => b.engine.state().version !== loaded,
+    busy: () => board?.engine.inContact() ?? false,
+    warn: (m) => console.warn(m),
+  });
   const publish = (s: EngineState): void => {
     void d.channel.emit(ANNOTATION_EVENTS.view, viewOf(s));
   };
@@ -230,6 +256,7 @@ export function createAnnotationPage(d: AnnotationPageDeps): AnnotationPage {
       stopPoll = null;
     }
     pollGen += 1;
+    if (board !== null) safety.leave(board);
     board?.dispose();
     board = null;
     assets = null;
@@ -278,7 +305,9 @@ export function createAnnotationPage(d: AnnotationPageDeps): AnnotationPage {
     stopState = b.engine.onState((s) => {
       follow(s.tool);
       publish(s);
+      if (!stopped) safety.touch(b);
     });
+    b.engine.onContactEnd(() => safety.contactEnded(b));
     follow(b.engine.state().tool);
     if (opaque) {
       through = null;
@@ -293,6 +322,7 @@ export function createAnnotationPage(d: AnnotationPageDeps): AnnotationPage {
     pollGen += 1;
     through = null;
     stopped = true;
+    if (board !== null) safety.leave(board); // le document entier part tout de suite
     const b = board;
     const a = assets;
     try {

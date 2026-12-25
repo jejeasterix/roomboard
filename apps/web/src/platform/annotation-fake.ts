@@ -189,6 +189,7 @@ export function createFakeAnnotationWindows(o: FakeAnnotationOptions = {}): Fake
         exits.delete(cb);
       };
     },
+    onBackup: () => () => undefined, // aucune seconde fenêtre : aucune encre en route
     async relaunchCompat() {
       log.push("relaunch");
     },

@@ -1,5 +1,5 @@
 import { For, onMount, type JSX } from "solid-js";
-import { ACTIVITY_GESTURES, PHOTO_GESTURES, RECORD_GESTURES, BAR_GESTURES, CHANCE_GESTURES, COVER_GESTURES, FRAME_GESTURES, GRID_GESTURES, INSTRUMENT_GESTURES, isMac, MATHS_GESTURES, macKeys, SIDE_BAR_GESTURES, SHORTCUTS, WEB_GESTURES, shortcutText, TIME_GESTURES, WRITE_GESTURES, type GridGesture, type Shortcut } from "./shortcuts";
+import { ACTIVITY_GESTURES, PHOTO_GESTURES, RECORD_GESTURES, BAR_GESTURES, CHANCE_GESTURES, COVER_GESTURES, FRAME_GESTURES, GRID_GESTURES, INSTRUMENT_GESTURES, isMac, KEEP_GESTURES, MATHS_GESTURES, macKeys, SIDE_BAR_GESTURES, SHORTCUTS, WEB_GESTURES, shortcutText, TIME_GESTURES, WRITE_GESTURES, type GridGesture, type Shortcut } from "./shortcuts";
 
 export interface HelpPanelProps {
   close(): void;
@@ -67,6 +67,7 @@ export function HelpPanel(props: HelpPanelProps): JSX.Element {
           </div>
         )}
       </For>
+      <GestureSection title="Garder son travail" rows={KEEP_GESTURES} attrs={{ "data-group": "Garder son travail" }} />
       <GestureSection title="Outils de la grille" rows={GRID_GESTURES} attrs={{ "data-grid-gestures": "" }} />
       <GestureSection title="Barres" rows={BAR_GESTURES} attrs={{ "data-bar-gestures": "" }} />
       <GestureSection title="Instruments" rows={INSTRUMENT_GESTURES} attrs={{ "data-group": "Instruments" }} />

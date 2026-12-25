@@ -9,6 +9,8 @@ use roomboard_shell::media_path::Access;
 use roomboard_shell::media_serve;
 use roomboard_shell::office::{self, Converter, Search, CONVERT_TIMEOUT};
 use roomboard_shell::originals::{self, Originals};
+use roomboard_shell::recents::{Found, Recents};
+use roomboard_shell::recovery::{self, Recovery};
 use roomboard_shell::save::{self, Draft, Drafts};
 use roomboard_shell::{
     check_linked_media, is_document, launch_paths, read_granted, sha256_granted, size_granted,
@@ -183,12 +185,157 @@ async fn video_save<R: Runtime>(
         .map_err(err)
 }
 
+/// OT34 (C1) : copies de reprise ; `None` : dossier de données inaccessible, RoomBoard marche sans elles et la page le dit.
+struct Reprise(Option<Recovery>);
+
+impl Reprise {
+    fn get(&self) -> Result<&Recovery, String> {
+        self.0.as_ref().ok_or_else(|| "dossier de données inaccessible".to_string())
+    }
+}
+
+#[derive(Serialize)]
+struct RecoveryCopy {
+    id: String,
+    saved: u64,
+    bytes: u64,
+}
+
+#[derive(Serialize)]
+struct RecoveryList {
+    /// Nom de cette instance : la page numérote ses copies dessous (`<own>/<numéro>`).
+    own: String,
+    copies: Vec<RecoveryCopy>,
+}
+
+/// Copies laissées par un RoomBoard mort, prises par celui-ci, et celles de cette instance (page rechargée).
+#[tauri::command]
+async fn recovery_list(reprise: State<'_, Reprise>) -> Result<RecoveryList, String> {
+    let r = reprise.get()?;
+    let copies = r.orphans().map_err(err)?;
+    Ok(RecoveryList {
+        own: r.own().to_string(),
+        copies: copies.into_iter().map(|c| RecoveryCopy { id: c.id, saved: c.saved, bytes: c.bytes }).collect(),
+    })
+}
+
+/// Fichier `name` de la copie, écrit ensuite par `save_piece`, puis `save_commit` ou `save_abandon`. Jamais un chemin.
+#[tauri::command]
+async fn recovery_open(
+    reprise: State<'_, Reprise>,
+    drafts: State<'_, Drafts>,
+    copy: String,
+    name: String,
+) -> Result<u64, String> {
+    Ok(drafts.add(reprise.get()?.write(&copy, &name).map_err(err)?))
+}
+
+#[tauri::command]
+async fn recovery_read(
+    reprise: State<'_, Reprise>,
+    copy: String,
+    name: String,
+    offset: u64,
+    len: u64,
+) -> Result<tauri::ipc::Response, String> {
+    let bytes = reprise.get()?.read(&copy, &name, offset, len).map_err(err)?;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
+#[tauri::command]
+async fn recovery_drop(reprise: State<'_, Reprise>, copy: String) -> Result<(), String> {
+    reprise.get()?.remove(&copy).map_err(err)
+}
+
+/// Retient le fichier du document copié : seulement un document déjà choisi par l'utilisateur (portée fs). Sans `path` : aucun.
+#[tauri::command]
+async fn recovery_target<R: Runtime>(
+    app: AppHandle<R>,
+    reprise: State<'_, Reprise>,
+    copy: String,
+    path: Option<String>,
+    stamp: String,
+) -> Result<(), String> {
+    let Some(path) = path else {
+        return reprise.get()?.clear_target(&copy).map_err(err);
+    };
+    let path = chosen(&app, path)?;
+    reprise.get()?.set_target(&copy, &path, &stamp).map_err(err)
+}
+
+/// Fichier du document repris, rendu à la portée d'écriture s'il n'a pas changé ; le chemin vient de la coque.
+#[tauri::command]
+async fn recovery_restore<R: Runtime>(
+    app: AppHandle<R>,
+    reprise: State<'_, Reprise>,
+    copy: String,
+) -> Result<Option<String>, String> {
+    let Some(path) = reprise.get()?.target(&copy).filter(|p| is_document(p)) else {
+        return Ok(None);
+    };
+    app.fs_scope().allow_file(&path).map_err(err)?;
+    Ok(Some(path.to_string_lossy().into_owned()))
+}
+
+/// Document que l'utilisateur a choisi dans une boîte ou ouvert depuis le système pendant cette séance.
+fn chosen<R: Runtime>(app: &AppHandle<R>, path: String) -> Result<PathBuf, String> {
+    let path = PathBuf::from(path);
+    if is_document(&path) && app.fs_scope().is_allowed(&path) {
+        Ok(path)
+    } else {
+        Err(ReadError::NotGranted.to_string())
+    }
+}
+
+/// OT34 (S5) : le document vient d'être ouvert ou enregistré ; rend l'état de son fichier (`recovery::stamp`).
+#[tauri::command]
+async fn recent_add<R: Runtime>(
+    app: AppHandle<R>,
+    recents: State<'_, Recents>,
+    path: String,
+) -> Result<String, String> {
+    let path = chosen(&app, path)?;
+    if let Err(e) = recents.add(&path) {
+        eprintln!("RoomBoard : liste des derniers fichiers non écrite ({e})");
+    }
+    recovery::stamp(&path).map_err(err)
+}
+
+#[tauri::command]
+async fn recent_list(recents: State<'_, Recents>) -> Result<Vec<String>, String> {
+    Ok(recents.list())
+}
+
+/// Rend `path` lisible et enregistrable s'il est dans la liste. Rejet : `gone` (disparu, retiré), `away` (dossier absent),
+/// `unknown` (jamais choisi : rien n'est ouvert).
+#[tauri::command]
+async fn recent_open<R: Runtime>(
+    app: AppHandle<R>,
+    recents: State<'_, Recents>,
+    path: String,
+) -> Result<(), String> {
+    match recents.find(&path).map_err(err)? {
+        Found::Ready if is_document(std::path::Path::new(&path)) => app.fs_scope().allow_file(&path).map_err(err),
+        Found::Gone => Err("gone".into()),
+        Found::Away => Err("away".into()),
+        _ => Err("unknown".into()),
+    }
+}
+
+#[tauri::command]
+async fn recent_clear(recents: State<'_, Recents>) -> Result<(), String> {
+    recents.clear().map_err(err)
+}
+
 /// Retire les temporaires à la sortie. Un disque qui ne répond plus ne la retient pas : 2 s au plus.
 fn clear_drafts<R: Runtime>(app: &AppHandle<R>) {
     let (done, wait) = std::sync::mpsc::channel();
     let app = app.clone();
     std::thread::spawn(move || {
         app.state::<Drafts>().clear();
+        if let Some(r) = app.try_state::<Reprise>().as_ref().and_then(|r| r.0.as_ref()) {
+            r.close();
+        }
         let _ = done.send(());
     });
     let _ = wait.recv_timeout(Duration::from_secs(2));
@@ -890,6 +1037,13 @@ fn main() {
             capture::purge(&root);
             // Vidéos provisoires d'une session arrêtée net.
             let _ = std::fs::remove_dir_all(root.join(VIDEOS));
+            // OT34 : données locales, jamais le profil itinérant : une copie peut peser des centaines de Mo.
+            let local = app.path().app_local_data_dir()?;
+            let reprise = Recovery::open(local.join("reprise"))
+                .map_err(|e| eprintln!("RoomBoard : aucune copie de reprise ({e})"))
+                .ok();
+            app.manage(Reprise(reprise));
+            app.manage(Recents::new(local.join("derniers-fichiers")));
             app.manage(Office {
                 converter: office::find_converter(&Search::from_env()),
                 fonts: resolve_fonts(app.handle()),
@@ -928,7 +1082,17 @@ fn main() {
             relaunch_compat,
             annotation_capture,
             release_capture,
-            open_link
+            open_link,
+            recovery_list,
+            recovery_open,
+            recovery_read,
+            recovery_drop,
+            recovery_target,
+            recovery_restore,
+            recent_add,
+            recent_list,
+            recent_open,
+            recent_clear
         ])
         .on_window_event(|window, event| match event {
             // C11a (P18) : seuls les dépôts de `main` (réduite à la barre en annotation) sont accordés et émis.
@@ -963,7 +1127,7 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tauri::ipc::{CallbackFn, InvokeBody};
+    use tauri::ipc::{CallbackFn, InvokeBody, InvokeResponseBody};
     use tauri::test::{get_ipc_response, mock_builder, mock_context, noop_assets, INVOKE_KEY};
 
     #[test]
@@ -1072,6 +1236,81 @@ mod tests {
         open().expect("ouvert");
         on_event(app.handle(), RunEvent::Exit);
         assert_eq!(std::fs::read_dir(&dir).expect("dossier").count(), 1);
+        std::fs::remove_dir_all(&dir).expect("retiré");
+    }
+
+    /// OT34 : la page écrit et relit une copie sans nommer de chemin, et ne rouvre qu'un fichier que la coque a retenu.
+    #[test]
+    fn copies_and_recent_files_never_open_a_path_from_the_page() {
+        let dir = std::env::temp_dir().join(format!("roomboard-reprise-coque-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("dossier");
+        let app = mock_builder()
+            .plugin(tauri_plugin_fs::init())
+            .manage(Drafts::default())
+            .manage(Reprise(Recovery::open(dir.join("reprise")).ok()))
+            .manage(Recents::new(dir.join("derniers-fichiers")))
+            .invoke_handler(tauri::generate_handler![
+                save_piece, save_commit, recovery_list, recovery_open, recovery_read, recovery_drop, recovery_target,
+                recovery_restore, recent_add, recent_list, recent_open, recent_clear
+            ])
+            .build(mock_context(noop_assets()))
+            .expect("application");
+        let window = WebviewWindowBuilder::new(&app, MAIN, WebviewUrl::default())
+            .build()
+            .expect("fenêtre");
+        let send = |cmd: &str, body: InvokeBody, id: Option<u64>| {
+            let mut headers = tauri::http::HeaderMap::new();
+            if let Some(id) = id {
+                headers.insert(DRAFT_HEADER, id.into());
+            }
+            let request = tauri::webview::InvokeRequest {
+                cmd: cmd.into(),
+                callback: CallbackFn(0),
+                error: CallbackFn(1),
+                url: window.url().expect("adresse"),
+                body,
+                headers,
+                invoke_key: INVOKE_KEY.to_string(),
+            };
+            get_ipc_response(&window, request)
+        };
+        let call = |cmd: &str, v: serde_json::Value| send(cmd, InvokeBody::Json(v), None);
+        let value = |r: Result<InvokeResponseBody, serde_json::Value>| r.expect("accepté").deserialize::<serde_json::Value>().expect("JSON");
+        let list = value(call("recovery_list", serde_json::json!({})));
+        assert_eq!(list["copies"], serde_json::json!([]));
+        let copy = format!("{}/1", list["own"].as_str().expect("instance"));
+        let id = value(call("recovery_open", serde_json::json!({ "copy": copy, "name": "document" }))).as_u64().expect("numéro");
+        send("save_piece", InvokeBody::Raw(b"trait".to_vec()), Some(id)).expect("morceau");
+        call("save_commit", serde_json::json!({ "id": id })).expect("rangé");
+        let read = call("recovery_read", serde_json::json!({ "copy": copy, "name": "document", "offset": 0, "len": 99 }));
+        assert!(matches!(read, Ok(InvokeResponseBody::Raw(b)) if b == b"trait"));
+        assert!(call("recovery_open", serde_json::json!({ "copy": "../x", "name": "document" })).is_err());
+        assert!(call("recovery_open", serde_json::json!({ "copy": copy, "name": "../../secret" })).is_err());
+
+        let file = dir.join("cours.roomboard");
+        std::fs::write(&file, b"lundi").expect("fichier");
+        let refused = Some(serde_json::json!("fichier non accordé"));
+        assert_eq!(call("recent_add", serde_json::json!({ "path": file })).err(), refused);
+        assert_eq!(call("recovery_target", serde_json::json!({ "copy": copy, "path": file, "stamp": "" })).err(), refused);
+        assert_eq!(call("recent_open", serde_json::json!({ "path": file })).err(), Some("unknown".into()));
+        assert!(!app.fs_scope().is_allowed(&file), "un refus n'ouvre rien");
+
+        app.fs_scope().allow_file(&file).expect("boîte");
+        let stamp = value(call("recent_add", serde_json::json!({ "path": file })));
+        call("recovery_target", serde_json::json!({ "copy": copy, "path": file, "stamp": stamp })).expect("retenue");
+        assert_eq!(value(call("recovery_restore", serde_json::json!({ "copy": copy }))), serde_json::json!(file));
+        std::fs::write(&file, b"mardi, ailleurs").expect("fichier");
+        assert_eq!(value(call("recovery_restore", serde_json::json!({ "copy": copy }))), serde_json::Value::Null);
+        assert_eq!(value(call("recent_list", serde_json::json!({}))), serde_json::json!([file]));
+        call("recent_open", serde_json::json!({ "path": file })).expect("dans la liste");
+        std::fs::remove_file(&file).expect("retiré");
+        assert_eq!(call("recent_open", serde_json::json!({ "path": file })).err(), Some("gone".into()));
+        assert_eq!(value(call("recent_list", serde_json::json!({}))), serde_json::json!([]));
+
+        call("recovery_drop", serde_json::json!({ "copy": copy })).expect("retirée");
+        on_event(app.handle(), RunEvent::Exit);
+        assert_eq!(std::fs::read_dir(dir.join("reprise")).expect("base").count(), 1, "seul le verrou commun reste");
         std::fs::remove_dir_all(&dir).expect("retiré");
     }
 

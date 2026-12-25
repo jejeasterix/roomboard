@@ -30,6 +30,16 @@ const COMMANDS: &[&str] = &[
     "annotation_capture",
     "release_capture",
     "open_link",
+    "recovery_list",
+    "recovery_open",
+    "recovery_read",
+    "recovery_drop",
+    "recovery_target",
+    "recovery_restore",
+    "recent_add",
+    "recent_list",
+    "recent_open",
+    "recent_clear",
 ];
 
 fn main() {

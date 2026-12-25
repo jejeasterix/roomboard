@@ -7,14 +7,27 @@ import { itemState, type ToolbarView } from "./item-state";
 import { ENGINE_KEYS } from "../app/table-picker";
 import { buttonShortcut } from "./shortcuts";
 import { TIP_GAP, createTip } from "./tooltip";
+import type { RecentFile } from "../platform/recent-files";
 
 /**
  * Rôle `menu` (design-l2, L2-6, D-DS1) : un bouton Menu ; la liste s'ouvre sous lui, lignes icône + libellé,
  * `button[role="menuitem"][data-item]` (état et libellé par `itemState`). La liste reste dans le DOM, `hidden` quand
  * elle est fermée. Clavier : focus sur la première ligne à l'ouverture, flèches (bouclage), Début, Fin, Entrée ou
  * Espace (bouton natif), Échap rend le focus au bouton, Tab ferme sans le rendre. Même rendu en bande. Styles : `[data-menu-list]` dans rb.css.
+ * OT34 (S5) : « Derniers fichiers », sous « Ouvrir », remplace les lignes par la liste des derniers fichiers et « Retour » : dix
+ * lignes de plus ne tiendraient pas dans la fenêtre. Coque seulement (`recents`).
  */
 export const MENU_LABEL = "Menu";
+export const RECENTS_LABEL = "Derniers fichiers";
+export const RECENTS_CLEAR_LABEL = "Vider la liste";
+export const RECENTS_EMPTY_LABEL = "Aucun fichier pour l'instant";
+
+/** Derniers fichiers vus du menu ; la liste est relue à chaque ouverture. */
+export interface MenuRecents {
+  list(): Promise<readonly RecentFile[]>;
+  open(path: string): void;
+  clear(): Promise<void>;
+}
 
 /** Rang de la ligne suivante par touche (table, jamais un branchement sur la touche) ; OG41 : partagée avec la barre d'objet. */
 export const MENU_STEP: Readonly<Record<string, (i: number, n: number) => number>> = {
@@ -43,6 +56,7 @@ export interface MenuBarProps {
   readonly view: Accessor<ToolbarView>;
   readonly size: Accessor<ButtonSize>;
   readonly host: Pick<ToolbarHost, "setTool" | "runAction">;
+  readonly recents?: MenuRecents;
 }
 
 function Row(props: { item: ToolItem; view: Accessor<ToolbarView>; press: () => void }): JSX.Element {
@@ -63,6 +77,8 @@ function Row(props: { item: ToolItem; view: Accessor<ToolbarView>; press: () => 
 
 export function MenuBar(props: MenuBarProps): JSX.Element {
   const [open, setOpen] = createSignal(false);
+  /** Derniers fichiers montrés à la place du menu ; null : le menu. */
+  const [recent, setRecent] = createSignal<readonly RecentFile[] | null>(null);
   const tip = createTip();
   let root: HTMLDivElement | undefined;
   let toggle: HTMLButtonElement | undefined;
@@ -70,6 +86,7 @@ export function MenuBar(props: MenuBarProps): JSX.Element {
   const rows = (): HTMLButtonElement[] => [...(list?.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]:not(:disabled)') ?? [])];
   const close = (refocus: boolean): void => {
     setOpen(false);
+    setRecent(null);
     if (refocus) toggle?.focus();
   };
   const place = (): void => {
@@ -78,6 +95,23 @@ export function MenuBar(props: MenuBarProps): JSX.Element {
     const at = placeMenu(toggle.getBoundingClientRect(), { width: r.width, height: r.height }, { width: window.innerWidth, height: window.innerHeight });
     list.style.left = `${at.left}px`;
     list.style.top = `${at.top}px`;
+  };
+  /** Change les lignes montrées, puis replace la liste et rend le focus à `row` (la première à défaut). */
+  const turn = (files: readonly RecentFile[] | null, row?: string): void => {
+    setRecent(files);
+    if (list !== undefined) list.scrollTop = 0;
+    queueMicrotask(() => {
+      place();
+      (row === undefined ? rows()[0] : list?.querySelector<HTMLButtonElement>(`[data-item="${row}"]`))?.focus();
+    });
+  };
+  const showRecents = (): void => {
+    void props.recents
+      ?.list()
+      .catch(() => [])
+      .then((files) => {
+        if (open()) turn(files);
+      });
   };
   /** Dernier geste dans la liste : à la souris, le focus n'est pas rendu au bouton Menu (son infobulle resterait). */
   let byPointer = false;
@@ -116,7 +150,8 @@ export function MenuBar(props: MenuBarProps): JSX.Element {
     }
     if (e.key === "Escape") {
       e.preventDefault();
-      close(true);
+      if (recent() !== null) turn(null, "recents");
+      else close(true);
       return;
     }
     if (!Object.hasOwn(MENU_STEP, e.key)) return;
@@ -136,7 +171,17 @@ export function MenuBar(props: MenuBarProps): JSX.Element {
       const preset = typeof it.options?.preset === "string" ? it.options.preset : undefined;
       return <Row item={it} view={props.view} press={choose(() => (preset === undefined ? props.host.setTool(it.tool ?? "") : props.host.setTool(it.tool ?? "", preset)))} />;
     },
-    action: (it) => <Row item={it} view={props.view} press={choose(() => props.host.runAction(it.action ?? ""))} />,
+    action: (it) => (
+      <>
+        <Row item={it} view={props.view} press={choose(() => props.host.runAction(it.action ?? ""))} />
+        <Show when={props.recents !== undefined && it.action === "file-open"}>
+          <button type="button" role="menuitem" data-item="recents" aria-haspopup="menu" onClick={showRecents}>
+            <Icon name="clock" />
+            <span>{RECENTS_LABEL}</span>
+          </button>
+        </Show>
+      </>
+    ),
     separator: () => <span class="rb-menu-sep" role="separator" />,
     dropzone: () => null,
   };
@@ -178,7 +223,32 @@ export function MenuBar(props: MenuBarProps): JSX.Element {
       </button>
       <TipBubble tip={tip} label={MENU_LABEL} anchor={() => toggle!} />
       <div ref={list} role="menu" aria-label={MENU_LABEL} data-menu-list hidden={!open()} onKeyDown={onKey} onPointerDown={() => (byPointer = true)}>
-        <For each={props.items()}>{(it) => RENDER[it.kind](it)}</For>
+        <Show when={recent()} fallback={<For each={props.items()}>{(it) => RENDER[it.kind](it)}</For>}>
+          {(files) => (
+            <>
+              <button type="button" role="menuitem" data-item="recents-back" onClick={() => turn(null, "recents")}>
+                <Icon name="chevron-left" />
+                <span>Retour</span>
+              </button>
+              <span class="rb-menu-sep" role="separator" />
+              <For each={files()} fallback={<p class="rb-recent-empty">{RECENTS_EMPTY_LABEL}</p>}>
+                {(f) => (
+                  <button type="button" role="menuitem" class="rb-recent" data-recent={f.path} title={f.path} onClick={choose(() => props.recents?.open(f.path))}>
+                    <span class="rb-recent-name">{f.name.replace(/\.roomboard$/i, "")}</span>
+                    <span class="rb-recent-folder">{f.folder}</span>
+                  </button>
+                )}
+              </For>
+              <Show when={files().length > 0}>
+                <span class="rb-menu-sep" role="separator" />
+                <button type="button" role="menuitem" data-item="recents-clear" onClick={() => void props.recents?.clear().then(showRecents)}>
+                  <span class="rb-menu-blank" aria-hidden="true" />
+                  <span>{RECENTS_CLEAR_LABEL}</span>
+                </button>
+              </Show>
+            </>
+          )}
+        </Show>
       </div>
     </div>
   );
