@@ -370,7 +370,8 @@ export function Island(props: IslandProps): JSX.Element {
       return;
     }
     const me = el.getBoundingClientRect();
-    const area = props.area();
+    // OT35 : à côté du panneau des profils, la rangée reste dans la voie de l'îlot (sinon ses boutons passent sous le panneau).
+    const area = p.wrap ? { ...props.area(), w: p.x + p.maxWidth } : props.area();
     const obstacles: Rect[] = [];
     for (const o of el.parentElement?.querySelectorAll<HTMLElement>('.rb-island[data-anchor^="side-"]') ?? []) {
       if (o === el) continue;

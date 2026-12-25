@@ -26,7 +26,7 @@ let failed = false;
 const ok = (cond, msg) => { if (!cond) throw new Echec(`échec — ${msg}`); console.log(`ok — ${msg}`); };
 
 async function scenario(name, size, run) {
-  const s = await newPage(browser, base, { size });
+  const s = await newPage(browser, base, { size, fresh: true });
   s.photo = async (nom) => { if (captures !== undefined) await s.page.screenshot({ path: join(captures, `${nom}.png`) }); };
   try {
     await s.page.waitForTimeout(400); // îlots mesurés et posés

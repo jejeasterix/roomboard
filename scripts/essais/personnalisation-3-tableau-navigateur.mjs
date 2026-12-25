@@ -233,9 +233,7 @@ async function scenario(page, url, { captures }) {
   // et déplacer le tableau le déplace du même pas.
   await page.click(item("pen"));
   await fr();
-  // L'îlot d'options du stylo (80..364 px) recouvre la case (1, 0) : on le replie, comme le ferait la main (sinon le doigt trace sur le panneau).
-  await page.click("[data-options-toggle]");
-  await fr();
+  // OT35 (C4) : l'îlot d'options part replié ; il ne couvre plus la case (1, 0).
   const s3_strokeA = screen(c, origin[0] + 60, origin[1] + ROW + 26);
   const s3_strokeB = screen(c, origin[0] + 200, origin[1] + ROW + 36);
   await touchDrag(s3_strokeA, s3_strokeB);

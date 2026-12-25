@@ -786,6 +786,27 @@ describe("OI61 : toutes les barres mobiles (T2)", () => {
     expect(s.setIsland).toHaveBeenCalledWith("defaut", "historique", expect.objectContaining({ at: { x: 32, y: 884 } }));
   });
 
+  it("OT35 : panneau des profils ouvert : la rangée du trait reste dans la voie de la barre, jamais sous le panneau", async () => {
+    sized({ outils: 300 });
+    const { container } = render(() => (
+      <IslandLayer
+        bars={() => DEFAULT}
+        render={(b) => <div data-toolbar={b.id}>{b.id === "outils" ? <div data-island-context /> : null}</div>}
+        head={<div data-tabs />}
+        status={<p id="etat" role="status" />}
+        profileId={() => "defaut"}
+        size={() => "m"}
+        sheetOpen={() => true}
+      />
+    ));
+    const bar = container.querySelector<HTMLElement>('[data-island="outils"]')!;
+    const row = bar.querySelector<HTMLElement>("[data-island-context]")!;
+    await Promise.resolve(); // la rangée se pose après la mesure de la barre
+    const px = (v: string): number => Number.parseInt(v, 10);
+    expect(bar.dataset["wrap"]).toBe("1");
+    expect(px(row.style.maxInlineSize)).toBeLessThanOrEqual(px(bar.style.left) + px(bar.style.maxInlineSize) - 16);
+  });
+
   it("libellé de poignée : coin dit remettre à sa place", () => {
     const corner = "Déplacer la barre (flèches ; Maj : grand pas ; Début : remettre à sa place)";
     expect(gripLabel("top-center")).toBe(GRIP_LABEL);

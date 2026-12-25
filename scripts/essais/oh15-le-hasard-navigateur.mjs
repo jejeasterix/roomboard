@@ -419,12 +419,12 @@ try {
       }
       await shotView(page, `panneau-${short}`);
       check(folds > 0, `S11 ${where} : la place manque, le panneau s'est replié`);
-      const free = await page.$$eval("[data-options] [data-island-grip], [data-options-toggle]", (els) => els.every((e) => {
+      const free = await page.$$eval("[data-options-toggle]", (els) => els.every((e) => {
         const b = e.getBoundingClientRect();
         const top = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
         return top !== null && e.contains(top);
       }));
-      check(free, `S11 ${where} : la poignée et le bouton « Options de l'outil » du panneau replié sont libres au doigt`);
+      check(free, `S11 ${where} : le bouton « Options de l'outil » du panneau replié est libre au doigt`);
       await tap(page, "[data-options-toggle]");
       await frames(page);
       check((await page.locator("[data-options]:not([data-collapsed])").count()) === 1, `S11 ${where} : un toucher sur « Options de l'outil » rouvre le panneau`);

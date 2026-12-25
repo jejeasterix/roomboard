@@ -18,7 +18,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync 
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { inflateSync } from "node:zlib";
-import { DIST, Echec, dropFile, frames, gitSha, inkIn, item, loadPlaywright, ROOT, rgbPng, serve, sha256, stageBox, stageMouse, TAB, VIEWPORT, zipEntries } from "./commun.mjs";
+import { DIST, Echec, dropFile, frames, gitSha, inkIn, item, loadPlaywright, optionSel, ROOT, rgbPng, serve, sha256, stageBox, stageMouse, TAB, unfoldOptions, VIEWPORT, zipEntries } from "./commun.mjs";
 import { useTool } from "./gestes.mjs";
 import { fringes, pixelsOf } from "./nettete.mjs";
 
@@ -51,6 +51,7 @@ async function newPage(browser, base, { scale = 1, query = URL_QS, size = VIEWPO
     if (m.type() === "error") errors.push(m.text());
   });
   page.on("dialog", (d) => void d.accept());
+  await unfoldOptions(page);
   const cdp = await ctx.newCDPSession(page);
   await page.goto(`${base}${query}`);
   await page.waitForSelector('#stage[data-ready="1"]', { timeout: 30000 });
@@ -136,7 +137,7 @@ async function press(page, mode, selector) {
     await frames(page);
   }
 }
-const opt = (key, value) => `${OPT} [data-option="${key}"] [data-option-value="${value}"]`;
+const opt = optionSel;
 const head = (key) => `${OPT} [data-option-head="${key}"]`;
 /** Section ouverte ? (`aria-expanded` de son en-tête). */
 const isOpen = async (page, key) => (await page.locator(head(key)).first().getAttribute("aria-expanded")) === "true";
@@ -147,7 +148,7 @@ async function openSection(page, mode, key) {
 }
 /** Choix dans une section (ouverte d'abord si besoin) : doigt ou clavier. */
 async function choose(page, mode, key, value) {
-  await openSection(page, mode, key);
+  if (key !== "strokeWidth") await openSection(page, mode, key); // OT35 : la largeur du trait est dans la barre, toujours visible
   await press(page, mode, opt(key, value));
 }
 const pressed = async (page, key, value) => {
@@ -227,7 +228,7 @@ async function s1(browser, base, mode) {
   lire("S1.sections", keys.join(","));
   const exp = async (k) => String(await isOpen(page, k));
   const hidden = (k) => page.$eval(`${OPT} #opt-body-${k}`, (el) => el.hidden);
-  check((await exp("strokeColor")) === "true" && (await exp("background")) === "true" && (await exp("strokeWidth")) === "true", "S1.1 : Trait, Arrière-plan et Largeur sont ouverts");
+  check((await exp("background")) === "true" && !keys.includes("strokeColor") && !keys.includes("strokeWidth"), "S1.1 : Arrière-plan est ouvert ; couleur et largeur du trait sont dans la barre (OT35)");
   for (const k of ["strokeStyle", "roughness", "roundness", "opacity"]) {
     check((await exp(k)) === "false" && (await hidden(k)) === true, `S1.1 : « ${k} » replié (aria-expanded false, corps hidden)`);
     check(await page.locator(head(k)).isVisible(), `S1.1 : l'en-tête « ${k} » reste visible`);
@@ -327,9 +328,9 @@ async function s2(browser, base, mode, tmp) {
   check(s.elements.length === 2 && s.elements.every((e) => e.style.color === "transparent"), "S2.1 : les deux rectangles ont color « transparent »");
   // Le style courant garde sa couleur : outil Stylo, un trait.
   await useTool(page, mode, "pen");
-  const on = await page.$$eval(`${OPT} [data-option="strokeColor"] [aria-pressed="true"]`, (els) => els.map((e) => e.getAttribute("data-option-value")));
+  const on = await page.$$eval('[data-row-colors] [aria-pressed="true"] .rb-swatch', (els) => els.map((e) => getComputedStyle(e).backgroundColor));
   lire("S2.pastille Stylo", on.join(","));
-  check(on.length === 1 && on[0] !== "transparent", "S2.1 : Stylo : une pastille d'avant est enfoncée, pas Transparent");
+  check(on.length === 1 && on[0] === "rgb(0, 0, 0)", "S2.1 : Stylo : une pastille d'avant est enfoncée, pas Transparent");
   await touchDrag(page, cdp, [400, 520], [700, 540]);
   s = await saved(page, tmp, `s2b-${mode}.roomboard`);
   const trait = s.elements.find((e) => e.kind === "stroke");
@@ -478,10 +479,10 @@ async function s3(browser, base, mode, tmp) {
   await useTool(page, mode, "pen");
   const keys = await page.$$eval(`${OPT} [data-option]`, (els) => els.map((e) => e.getAttribute("data-option")));
   lire("S3.sections", keys.join(","));
-  check(keys.join(",") === "strokeColor,strokeWidth,pressure,ink,straighten,opacity", "S3.1 : sections Trait, Largeur, Pression, Encre (OH12), Formes (OH16), Transparence");
-  const segs = await page.$$eval(`${OPT} [data-option="strokeWidth"] [data-option-value]`, (els) => els.map((e) => ({ icon: e.querySelector("svg") !== null, text: (e.textContent ?? "").trim() })));
+  check(keys.join(",") === "pressure,ink,straighten,opacity", "S3.1 : sections Pression, Encre (OH12), Formes (OH16), Transparence");
+  const segs = await page.$$eval("[data-row-widths] [data-row-width]", (els) => els.map((e) => ({ icon: e.querySelector("svg") !== null, text: (e.getAttribute("aria-label") ?? e.textContent ?? "").trim() })));
   lire("S3.largeur", JSON.stringify(segs));
-  check(segs.length === 3 && segs.every((x) => x.icon && x.text !== ""), "S3.1 : chaque segment de Largeur a une icône d'épaisseur et un mot");
+  check(segs.length === 3 && segs.every((x) => x.icon && x.text !== ""), "S3.1 : chaque largeur de la barre a une icône d'épaisseur et un mot");
   const icons = await page.$$eval(`${OPT} [data-option="pressure"] [data-option-value] svg`, (els) => els.length);
   check(icons === 2, "S3.1 : Pression montre deux icônes");
   const resume = (await page.locator(head("pressure")).innerText()).replace(/\s+/g, " ").trim();

@@ -377,7 +377,7 @@ async function s2() {
     const b = await bubble(page);
     lire("bulle", b?.text);
     check(b !== null && b.shown && b.text === "30°", `S2 : la bulle dit « 30° » pendant le geste (« ${b?.text} »)`);
-    check(b.bottom <= aim[1] - 40, `S2 : le bas de la bulle est à 40 px au moins au-dessus du doigt (${r1(aim[1] - b.bottom)} px)`);
+    check(b.bottom <= Math.round(aim[1]) - 40, /* le doigt du protocole est au pixel entier */ `S2 : le bas de la bulle est à 40 px au moins au-dessus du doigt (${r1(aim[1] - b.bottom)} px)`);
     await shot(page, "bulle-angle-ipad");
     await end();
     const t0 = Date.now();
@@ -512,8 +512,8 @@ async function s4(tag) {
     const tri = verts(closedOf(sv.elements)[0]);
     await pickAt(page, tri);
     check(true, "S4 : triangle posé et choisi");
-    // Appui long sur une partie vide.
-    const spot = [free.x1 - 90, free.y0 + 60];
+    // Appui long sur une partie vide (OT35 : page entière, la barre de l'objet choisi est juste au-dessus du triangle).
+    const spot = [free.x1 - 90, free.y0 + 240];
     await longPress(page, cdp, spot);
     await page.waitForSelector(`.rb-cell-menu[data-size="48"]`, { state: "visible", timeout: 15000 });
     const mb = await boxOf(page, menuItem("rotation-center"));
@@ -669,8 +669,9 @@ async function s5(tag) {
     const pitchPx = g.spacing * cz;
     lire(`pas-ecran${suffix}`, r1(pitchPx));
     const free = await freeArea(page);
-    const i0 = Math.ceil((free.x0 - (await node(0, 0))[0]) / pitchPx);
-    const j0 = Math.ceil((free.y0 + 20 - (await node(0, 0))[1]) / pitchPx);
+    // OT35 : page entière, l'aire libre peut commencer au-dessus de la page : jamais un nœud hors d'elle.
+    const i0 = Math.max(0, Math.ceil((free.x0 - (await node(0, 0))[0]) / pitchPx));
+    const j0 = Math.max(0, Math.ceil((free.y0 + 20 - (await node(0, 0))[1]) / pitchPx));
     // Vert : un carré de 2 × 2 cases.
     const green = '[data-option="elastic"] [data-option-value="#2f9e44"]';
     const gb = await boxOf(page, green);
@@ -682,7 +683,7 @@ async function s5(tag) {
     let rings = closedOf(sv.elements);
     L("elastique-vert", rings.length ? `${rings[0].style.color},${rings[0].style.width},${rings[0].shape.polygon ? "fermé" : "ouvert"}` : "absent");
     check(rings.length === 1 && rings[0].style.color === "#2f9e44" && rings[0].style.width === 8 && rings[0].shape.fill === null, "S5 : un élastique vert fermé, épaisseur 8, sans fond");
-    check(verts(rings[0]).length === 4, "S5 : le carré a quatre sommets");
+    check(verts(rings[0]).length === 4, `S5 : le carré a quatre sommets (${JSON.stringify(verts(rings[0]))})`);
     const aire = ((await page.locator("[data-trace-label]").first().textContent().catch(() => "")) ?? "").trim();
     L("elastique-aire", aire);
     check(/Aire/.test(aire), `S5 : l'aire est affichée (« ${aire} »)`);

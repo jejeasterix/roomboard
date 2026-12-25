@@ -8,7 +8,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Echec, DIST, MARGE_MIN_PRINCIPAL, ROOT, clickItem, frames, gridFine, item, loadPlaywright, serve } from "./commun.mjs";
+import { Echec, DIST, MARGE_MIN_PRINCIPAL, PALETTE, ROOT, clickItem, frames, gridFine, item, loadPlaywright, serve } from "./commun.mjs";
 import { OPT, attr, newPage, press, saved, tapAt, waitAttr } from "./gestes.mjs";
 import { fringes, pixelsOf } from "./nettete.mjs";
 
@@ -348,6 +348,8 @@ try {
     const rmid = centroid(r.body.slice(0, 4));
     const along = (t) => [rmid[0] + (t - 0.5) * (r.body[1][0] - r.body[0][0]), rmid[1] + (t - 0.5) * (r.body[1][1] - r.body[0][1])];
     let grip = null;
+    // OT35 : page entière, la barre de l'équerre choisie peut couvrir la règle : un toucher sur le bout gauche choisit la règle.
+    if ((await owner(along(0.05))) === "ruler") { await tapAt(page, ...along(0.05)); await wait(page, 150); }
     for (const t of [0.3, 0.25, 0.35, 0.2, 0.4, 0.7, 0.75, 0.65, 0.8]) if ((await owner(along(t))) === "ruler") { grip = along(t); break; }
     check(grip !== null, "S2 : un point de la règle reste découvert");
     await drag(page, cdp, grip, [grip[0], grip[1] + 250]);
@@ -504,7 +506,7 @@ try {
     await wait(page, 12000);
     check((await elements(page)) === n0 + 1, "S3 : douze secondes plus tard le trait reste (encre ordinaire)");
     // Pipette armée : « Tracer le cercle » est grisé.
-    await press(page, "doigt", `${OPT} [data-more-colors="strokeColor"]`);
+    await press(page, "doigt", PALETTE);
     await press(page, "doigt", "[data-color-picker] [data-color-pipette]");
     await tap(page, '[data-instrument][data-kind="compass"] .rb-instrument-hit');
     check(await page.isDisabled(barBtn("Tracer le cercle")), "S3 : pipette armée : « Tracer le cercle » est grisé");

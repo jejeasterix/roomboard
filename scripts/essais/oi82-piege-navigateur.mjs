@@ -235,12 +235,24 @@ async function passe(browser, { base, coque }, board) {
     await page.keyboard.press("Escape");
     await focusApp(page);
     await page.click(item("select"));
-    const titre = page.locator("#stage .rb-web-band .rb-web-title", { hasText: /^Activité$/ }).nth(1);
-    if ((await titre.count()) > 0) {
+    const titres = page.locator("#stage .rb-web-band .rb-web-title", { hasText: /^Activité$/ });
+    if ((await titres.count()) > 0) {
       // Depuis T20, la bande d'une activité passe sous la boîte : on touche le bas de la boîte (comme avant), au-dessus de sa bande.
-      const b = await titre.locator("xpath=ancestor::*[contains(@class,'rb-web-band')][1]").boundingBox();
+      // OT35 : la page part entière, le bloc de l'intrus peut couvrir une inconnue : on touche celle qui reste à découvert.
       const zoom = Number((await attrOf(page, "data-camera")).split(",")[0]);
-      await tapAt(page, b.x + (400 * zoom) / 2, b.y - (250 * zoom) * 0.1);
+      let point = null;
+      for (const i of [1, 0]) {
+        const b = await titres.nth(i).locator("xpath=ancestor::*[contains(@class,'rb-web-band')][1]").boundingBox();
+        const p = [b.x + (400 * zoom) / 2, b.y - (250 * zoom) * 0.1];
+        const couvert = await page.evaluate(([x, y]) => [...document.querySelectorAll("#stage .rb-web-host iframe")].some((f) => {
+          const r = f.getBoundingClientRect();
+          return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+        }), p);
+        if (!couvert && point === null) point = p;
+      }
+      check(point !== null, "une inconnue reste à découvert");
+      const [px, py] = point;
+      await tapAt(page, px, py);
       await until(async () => (await attrOf(page, "data-selection")) !== "0", 5000, "inconnue choisie").catch(async (e) => {
         throw new Echec(`${e.message} (sélection ${await attrOf(page, "data-selection")}, outil ${await attrOf(page, "data-tool")}, point ${await page.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y); return e ? e.tagName + "." + e.className : "rien"; }, [b.x + (400 * zoom) / 2, b.y - (250 * zoom) * 0.1])}, boîte ${JSON.stringify(b)}, bandes ${await page.evaluate(() => [...document.querySelectorAll("#stage .rb-web-band")].map((x) => x.className + ":" + x.textContent.slice(0, 60) + JSON.stringify(x.getBoundingClientRect())).join(" ; "))})`);
       });
