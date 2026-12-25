@@ -3,7 +3,7 @@
 Statut : en cours
 Gabarit : courte
 Objectif : Un enseignant trouve un outil sans connaître son nom, et tout ce qu'il lit lui parle.
-Avancement : 0/4 tâches terminées
+Avancement : 4/4 tâches terminées
 Étage : 3 (vague 1) — depuis 2026-12-25
 Questions à Jérôme : —
 Worktree : /home/adminjd/projets/roomboard-wt/ot58-outils   Branche : feat/ot58-outils   Base : origin/main @ de2531d7
