@@ -1,6 +1,7 @@
 // OT76 : forme exacte de chaque dé. Unité : l'arête du dé à six faces. Un dé est un noyau (polyèdre rétréci) entouré d'une
 // épaisseur `round` : ses arêtes et ses coins sont arrondis, dans le calcul des chocs comme à l'écran. Les faces plates
-// restent à leur place exacte. `reads` : direction qui pointe vers le haut quand le numéro i + 1 se lit. `turns` : rotations
+// restent à leur place exacte. Le dé à quatre faces a les pointes coupées, comme certains vrais dés : posé, sa pointe du
+// dessus est un petit plat qui porte le numéro, le seul visible d'en haut. `reads` : direction qui pointe vers le haut quand le numéro i + 1 se lit. `turns` : rotations
 // qui superposent la forme à elle-même ; elles servent à placer la valeur tirée sur la face qui finira dessus.
 import type { DieKind } from "./kinds";
 
@@ -41,7 +42,8 @@ export interface DieShape {
   readonly core: Float64Array;
   vertex(i: number): V3;
   readonly round: number;
-  readonly faces: readonly { readonly normal: V3; readonly verts: readonly number[] }[];
+  /** `dist` : du centre au plan de la face, arrondi compris. */
+  readonly faces: readonly { readonly normal: V3; readonly dist: number; readonly verts: readonly number[] }[];
   /** Normales des faces, sans doublon ni opposée. */
   readonly faceDirs: readonly V3[];
   readonly edges: readonly (readonly [number, number])[];
@@ -70,14 +72,19 @@ function kites(tip: number): V3[] {
   return [[0, 0, tip], [0, 0, -tip], ...ring];
 }
 
+const TIPS: readonly V3[] = [[1, 1, 1], [1, -1, -1], [-1, 1, -1], [-1, -1, 1]];
+/** Part de l'arête coupée à chaque pointe du dé à quatre faces. */
+const CUT = 0.36;
+const cutTips = TIPS.flatMap((p) => TIPS.filter((q) => q !== p).map((q): V3 => [p[0] + (q[0] - p[0]) * CUT, p[1] + (q[1] - p[1]) * CUT, p[2] + (q[2] - p[2]) * CUT]));
+
 /** Sommets, rayon de la boule qui les porte (taille vue), arrondi. */
 const RAW: Readonly<Record<DieKind, { readonly points: readonly V3[]; readonly size: number; readonly round: number }>> = {
-  d4: { points: [[1, 1, 1], [1, -1, -1], [-1, 1, -1], [-1, -1, 1]], size: 1.12, round: 0.06 },
+  d4: { points: cutTips, size: 1, round: 0.06 },
   d6: { points: cube, size: Math.sqrt(3) / 2, round: 0.11 },
-  d8: { points: cyc([1, 0, 0]).flatMap((p): V3[] => [p, scale(p, -1)]), size: 0.98, round: 0.07 },
-  d10: { points: kites(1.12), size: 1.03, round: 0.07 },
-  d12: { points: [...cube, ...signs((a, b) => cyc([0, a / PHI, b * PHI]))], size: 0.98, round: 0.06 },
-  d20: { points: signs((a, b) => cyc([0, a, b * PHI])), size: 1.08, round: 0.05 },
+  d8: { points: cyc([1, 0, 0]).flatMap((p): V3[] => [p, scale(p, -1)]), size: 1.02, round: 0.07 },
+  d10: { points: kites(1.12), size: 1, round: 0.07 },
+  d12: { points: [...cube, ...signs((a, b) => cyc([0, a / PHI, b * PHI]))], size: 0.93, round: 0.06 },
+  d20: { points: signs((a, b) => cyc([0, a, b * PHI])), size: 1.02, round: 0.05 },
 };
 
 /** Faces du polyèdre convexe : plans portés par trois sommets, tous les autres d'un seul côté. */
@@ -130,14 +137,14 @@ function turnOf(a: V3, b: V3, c: V3, d: V3): Quat {
 function readsOf(kind: DieKind, pts: readonly V3[], normals: readonly V3[]): DieRead[] {
   const up = (axis: V3): V3 => {
     const far = pts.map((p) => sub(p, scale(axis, dot(p, axis))));
-    // Vers un sommet de la face lue ; vers une autre pointe pour le dé à quatre faces.
+    // Vers un sommet de la face lue.
     const near = pts.map((p) => dot(p, axis));
     const top = Math.max(...near);
-    const pick = kind === "d4" ? near.findIndex((d) => d < 0) : kind === "d10" ? near.findIndex((d, i) => d > top - 1e-9 && i < 2) : near.findIndex((d) => d > top - 1e-9);
+    const pick = kind === "d10" ? near.findIndex((d, i) => d > top - 1e-9 && i < 2) : near.findIndex((d) => d > top - 1e-9);
     // Un cube se lit parallèle à ses côtés.
     return kind === "d6" ? (Math.abs(axis[2]) > 0.5 ? [0, 1, 0] : [0, 0, 1]) : norm(far[pick]!);
   };
-  if (kind === "d4") return pts.map((p) => ({ axis: norm(p), up: up(norm(p)) }));
+  if (kind === "d4") return TIPS.map((p) => ({ axis: norm(p), up: up(norm(p)) }));
   if (kind === "d6") {
     const x: V3[] = cyc([1, 0, 0]).sort((a, b) => b[0] - a[0] || b[1] - a[1]); // 1, 2, 3 : sens inverse des aiguilles autour de leur coin
     return [...x, ...[...x].reverse().map((a) => scale(a, -1))].map((axis) => ({ axis, up: up(axis) }));
@@ -157,8 +164,14 @@ function build(kind: DieKind): DieShape {
   const far = Math.max(...raw.points.map((p) => Math.hypot(...p)));
   const sharp = raw.points.map((p) => scale(p, raw.size / far));
   const hull = hullFaces(sharp);
-  const height = hull[0]!.dist;
-  const pts = sharp.map((p) => scale(p, 1 - raw.round / height));
+  const height = Math.min(...hull.map((f) => f.dist));
+  // Noyau : chaque plan reculé de l'arrondi ; un sommet est au croisement de trois de ses plans.
+  const pts = sharp.map((_, v): V3 => {
+    const [f, g, h] = hull.filter((x) => x.verts.includes(v)) as [(typeof hull)[0], (typeof hull)[0], (typeof hull)[0]];
+    const gh = cross(g.normal, h.normal);
+    const sum = [scale(gh, f.dist - raw.round), scale(cross(h.normal, f.normal), g.dist - raw.round), scale(cross(f.normal, g.normal), h.dist - raw.round)];
+    return scale([0, 1, 2].map((c) => sum.reduce((a, x) => a + x[c]!, 0)) as unknown as V3, 1 / dot(f.normal, gh));
+  });
   const edges: [number, number][] = [];
   for (const f of hull) f.verts.forEach((a, i) => {
     const b = f.verts[(i + 1) % f.verts.length]!;
@@ -198,7 +211,7 @@ function build(kind: DieKind): DieShape {
     core: Float64Array.from(pts.flat()),
     vertex: (i) => pts[i]!,
     round: raw.round,
-    faces: hull.map(({ normal, verts }) => ({ normal, verts })),
+    faces: hull,
     faceDirs,
     edges,
     edgeDirs,

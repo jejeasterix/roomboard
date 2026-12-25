@@ -5,6 +5,7 @@
 import type { Model3dFormat } from "../core/api";
 import type { SolidSpec } from "../engine/maths/solids";
 import type { ModelCamera } from "../engine/render/model-frames";
+import type { WebGLRenderer } from "three";
 export type { Model3dFormat };
 
 export interface ModelSource {
@@ -41,6 +42,8 @@ export interface ModelView {
   /** Vue éclatée : surligne les arêtes de la pièce `i` (null : aucune), réglage de séance jamais écrit dans le fichier. Facultatif. */
   highlightPiece?(m: LoadedModel, i: number | null): void;
   release(m: LoadedModel): void;
+  /** OT76 : le rendu et sa toile, prêtés aux dés le temps d'une image ; chaque `draw` redonne sa taille à la toile. null sans WebGL. */
+  shared?(): { readonly renderer: WebGLRenderer; readonly canvas: HTMLCanvasElement } | null;
   /** Contexte perdu (`webglcontextlost`) ; rend le désabonnement. */
   onLost(cb: () => void): () => void;
 }
