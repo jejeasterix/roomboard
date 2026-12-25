@@ -175,6 +175,7 @@ function fakeSession(doc: CoreDocument): FakeBoard {
       deleteSelection: vi.fn(() => true),
       checkpoint: () => checkpoint(doc),
       inContact: () => false,
+      onContactEnd: () => () => undefined,
       camera: () => ({ zoom: 1, tx: 0, ty: 0 }),
       run: (cmd: Command) => {
         const c = doc.apply(cmd);

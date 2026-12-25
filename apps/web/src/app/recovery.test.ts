@@ -137,6 +137,21 @@ describe("suivi des copies de reprise (OT34, C1)", () => {
     await pass(CONTACT_MS);
     expect(await s.written()).toEqual([1]);
   });
+  it("écriture continue, chaque relecture tombe sur un trait : la copie part à la levée du stylet", async () => {
+    const s = setup();
+    s.edit();
+    s.state.busy = true;
+    await pass(100);
+    // Levé 1 ms toutes les 250 ms, jamais au moment d'une relecture (multiples de 250 ms).
+    for (let i = 0; i < 40; i++) {
+      s.state.busy = false;
+      s.recovery.contactEnded(s.tab);
+      await pass(1);
+      s.state.busy = true;
+      await pass(CONTACT_MS - 1);
+    }
+    expect(await s.written()).toEqual([1]);
+  });
   it("un média est écrit une seule fois, avant le document", async () => {
     const s = setup();
     s.tab.blobs = [[id("a"), new Blob(["photo"])]];

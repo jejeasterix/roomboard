@@ -50,6 +50,9 @@ export interface RecoveryDeps<T> {
 export interface Recovery<T> {
   /** Le document a peut-être changé : à appeler sans compter, le travail est différé. */
   touch(tab: T): void;
+  /** Le contact vient de finir : une copie qui n'attendait que cela part tout de suite. Relire l'état de temps en temps ne suffit
+   *  pas : en écriture continue, chaque relecture peut tomber sur un trait. */
+  contactEnded(tab: T): void;
   /** Retire la copie (fermé sans enregistrer) ; se résout quand rien ne reste. */
   drop(tab: T): Promise<void>;
   /** Le document ne sera plus suivi ; sa copie reste sur le disque. */
@@ -83,6 +86,8 @@ interface Track {
   /** Durée du dernier encodage. */
   cost: number;
   running: Promise<void> | null;
+  /** Le moment est venu, un contact l'empêche. */
+  held: boolean;
   abort: AbortController;
   told: boolean;
 }
@@ -92,7 +97,7 @@ export function createRecovery<T extends object>(d: RecoveryDeps<T>): Recovery<T
   const tracks = new Map<T, Track>();
   const drops = new Set<Promise<void>>();
   let reserved = 0;
-  const fresh = (): Track => ({ copy: null, old: null, media: new Map(), bytes: 0, written: null, seen: null, since: null, timer: null, notBefore: 0, cost: 0, running: null, abort: new AbortController(), told: false });
+  const fresh = (): Track => ({ copy: null, old: null, media: new Map(), bytes: 0, written: null, seen: null, since: null, timer: null, notBefore: 0, cost: 0, running: null, held: false, abort: new AbortController(), told: false });
   const trackOf = (tab: T): Track => {
     let t = tracks.get(tab);
     if (t === undefined) tracks.set(tab, (t = fresh()));
@@ -113,7 +118,7 @@ export function createRecovery<T extends object>(d: RecoveryDeps<T>): Recovery<T
   const others = (t: Track): number => [...tracks.values()].reduce((n, o) => (o === t ? n : n + o.bytes), reserved);
 
   function plan(tab: T, t: Track): void {
-    if (t.running !== null) return; // relancé à la fin de l'écriture
+    if (t.running !== null || (t.held && t.timer !== null)) return; // relancé à la fin de l'écriture ; déjà due : elle part à la fin du contact
     stop(t);
     const at = now();
     t.since ??= at;
@@ -123,7 +128,8 @@ export function createRecovery<T extends object>(d: RecoveryDeps<T>): Recovery<T
 
   function fire(tab: T, t: Track): void {
     t.timer = null;
-    if (d.busy()) {
+    t.held = d.busy();
+    if (t.held) {
       t.timer = setTimeout(() => fire(tab, t), CONTACT_MS);
       return;
     }
@@ -228,6 +234,12 @@ export function createRecovery<T extends object>(d: RecoveryDeps<T>): Recovery<T
 
   return {
     touch,
+    contactEnded(tab) {
+      const t = tracks.get(tab);
+      if (t?.held !== true || t.timer === null) return;
+      stop(t);
+      fire(tab, t);
+    },
     drop,
     leave,
     adopt(tab, copy, media, bytes) {

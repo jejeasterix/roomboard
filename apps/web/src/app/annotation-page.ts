@@ -307,6 +307,7 @@ export function createAnnotationPage(d: AnnotationPageDeps): AnnotationPage {
       publish(s);
       if (!stopped) safety.touch(b);
     });
+    b.engine.onContactEnd(() => safety.contactEnded(b));
     follow(b.engine.state().tool);
     if (opaque) {
       through = null;

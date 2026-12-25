@@ -178,7 +178,7 @@ async function navigateur(pw, base, tmp) {
   check((await page.locator(REPRISE).count()) === 0 && (await copies(page)) === 0, "S3 : page quittée en acceptant : rien n'est proposé, rien ne reste");
 
   // Tué en dessinant sans pause : pendant la première copie (8 s au plus tard), puis pendant une suivante.
-  for (const [ms, sure] of [[8050, false], [9600, true]]) {
+  for (const [ms, sure] of [[8050, false], [12000, true]]) {
     let y = 260;
     const fin = Date.now() + ms;
     while (Date.now() < fin) await trait(page, (y = y > 560 ? 260 : y + 24));

@@ -800,6 +800,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       mark(slot);
       recovery?.touch(tab);
     });
+    if (recovery !== null) board.engine.onContactEnd(() => recovery.contactEnded(tab));
     void know(slot, files.target());
     recovery?.touch(tab); // « modifié » d'emblée (envoi, retour d'annotation)
     return tab;
