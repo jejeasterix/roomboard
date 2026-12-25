@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { CODE_NON_CONCLUANT, NonConcluant, mesurerSousCharge } from "./mesure-charge.mjs";
-import { DIST, Echec, ROOT, TAB, VIEWPORT, coqueCsp, frames, gitSha, inkIn, item, loadPlaywright, serve, stageBox, stageMouse , foldOptions } from "./commun.mjs";
+import { attendreNouvelOnglet, gainDImport, DIST, Echec, ROOT, TAB, VIEWPORT, coqueCsp, frames, gitSha, inkIn, item, loadPlaywright, serve, stageBox, stageMouse , foldOptions } from "./commun.mjs";
 
 const LABEL = "C8 pot zones";
 const FIXED = new Date("2026-11-21T08:00:00.000Z");
@@ -150,11 +150,12 @@ async function scenario(page, url, { captures, tmp }) {
     return file;
   };
   const openFile = async (file) => {
-    const before = await page.locator(TAB).count();
+    const before = (await page.locator(TAB).count()) - 1 + (await gainDImport(page));
     const chooser = page.waitForEvent("filechooser");
     await page.keyboard.press("Control+o");
     await (await chooser).setFiles(file);
     await page.waitForFunction((n) => document.querySelectorAll('[role="tab"][data-tab]').length === n, before + 1, { timeout: 15000 });
+    await attendreNouvelOnglet(page);
     await fr();
   };
   const strokeInk = () => inkIn(page, [ON_AB[0][0], ON_AB[0][1], ON_AB[1][0], ON_AB[1][1]]);
