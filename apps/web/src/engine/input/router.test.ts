@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { DrawTool, GestureSink, ToolChoice, ViewSink } from "./gesture";
+import type { DrawTool, GestureSink, ObjectPinchSink, ToolChoice, ViewSink } from "./gesture";
 import { createTouchLog, type TouchLog } from "./contact-log";
-import { createRouter, DEFAULT_ROUTER_OPTIONS, SECOND_FINGER_MS, type RouterOptions, type SolidPinch } from "./router";
+import { createRouter, DEFAULT_ROUTER_OPTIONS, SECOND_FINGER_MS, type RouterOptions } from "./router";
 import type { GestureEvent, GestureKind, InputSample } from "./sampler";
 
 const s = (x: number, y: number, t: number): InputSample => ({ x, y, pressure: 0.5, tiltX: 0, tiltY: 0, t });
@@ -909,9 +909,9 @@ describe("OG12 × OG25 : doigt tardif (Maj) ou membre de la paume", () => {
   });
 });
 
-describe("OH49 routeur : pincement sur le solide choisi seul (cadrage #6)", () => {
-  /** Boîte du solide choisi seul, en px d'écran : [100, 300] × [100, 300]. */
-  function solid() {
+describe("OT57 routeur : deux doigts sur un outil de maths", () => {
+  /** Objet en px d'écran : [100, 300] × [100, 300] ; `begin` y demande les deux doigts. */
+  function object(tool: ToolChoice = "pen", opts: RouterOptions = DEFAULT_ROUTER_OPTIONS, held = false) {
     const log: string[] = [];
     const gestures: GestureSink = {
       begin: (id, t) => log.push(`begin ${id} ${t}`),
@@ -919,47 +919,111 @@ describe("OH49 routeur : pincement sur le solide choisi seul (cadrage #6)", () =
       close: (id, how) => log.push(`close ${id} ${how}`),
     };
     const view: ViewSink = { panBy: (dx, dy) => log.push(`pan ${dx} ${dy}`), zoomAt: (_x, _y, f) => log.push(`zoom ${f}`) };
-    const pinch: SolidPinch = {
-      at: (x, y) => x >= 100 && x <= 300 && y >= 100 && y <= 300,
-      scale: (k) => log.push(`scale ${k}`),
+    const inside = ([x, y]: readonly [number, number]): boolean => x >= 100 && x <= 300 && y >= 100 && y <= 300;
+    const pinch: ObjectPinchSink = {
+      begin: (a, b) => inside(a) && inside(b),
+      move: (a, b) => log.push(`object ${a} ${b}`),
       end: (commit) => log.push(`end ${commit}`),
     };
-    const router = createRouter(DEFAULT_ROUTER_OPTIONS, { currentTool: () => "select", gestures, view, solid: pinch });
+    const router = createRouter(opts, { currentTool: () => tool, panHeld: () => held, gestures, view, object: pinch });
     const view$ = () => log.filter((l) => l.startsWith("zoom") || l.startsWith("pan"));
-    const solid$ = () => log.filter((l) => l.startsWith("scale") || l.startsWith("end"));
-    return { router, log, view$, solid$ };
+    const object$ = () => log.filter((l) => l.startsWith("object") || l.startsWith("end"));
+    return { router, log, view$, object$ };
   }
+  const down = (r: ReturnType<typeof createRouter>, id: number, x: number, t: number): void => r.handle(ev("start", id, "touch", [s(x, 200, t)]));
+  const to = (r: ReturnType<typeof createRouter>, id: number, x: number, t: number): void => r.handle(ev("move", id, "touch", [s(x, 200, t)]));
 
-  it("OH49 deux appuis dans la boîte du solide : échelle au solide (facteur depuis la pose), zoom non appelé ; relâché : écrit", () => {
-    const { router, log, view$, solid$ } = solid();
-    router.handle(ev("start", 1, "touch", [s(150, 200, 0)]));
-    router.handle(ev("start", 2, "touch", [s(250, 200, 10)]));
-    expect(log).toContain("close 1 abort");
-    router.handle(ev("move", 2, "touch", [s(350, 200, 20)]));
-    router.handle(ev("end", 2, "touch", []));
-    router.handle(ev("end", 1, "touch", []));
-    expect(view$()).toEqual([]);
-    expect(solid$()).toEqual(["scale 2", "end true"]);
+  it("deux appuis sur l'objet, quel que soit l'outil : le trait commencé est abandonné, l'objet suit, la page ne bouge pas ; relâché : écrit une fois", () => {
+    for (const tool of ["pen", "select", "fractions", "money", "solids"] as const) {
+      const { router, log, view$, object$ } = object(tool);
+      down(router, 1, 150, 0);
+      down(router, 2, 250, 10);
+      expect(log).toContain("close 1 abort");
+      to(router, 2, 350, 20);
+      router.handle(ev("end", 2, "touch", []));
+      to(router, 1, 500, 30);
+      router.handle(ev("end", 1, "touch", []));
+      expect(view$()).toEqual([]);
+      expect(object$()).toEqual(["object 150,200 350,200", "end true"]);
+    }
   });
-
-  it("OH49 un appui hors de la boîte : zoom de la page, le solide ne change pas", () => {
-    const { router, view$, solid$ } = solid();
-    router.handle(ev("start", 1, "touch", [s(150, 200, 0)]));
-    router.handle(ev("start", 2, "touch", [s(450, 200, 10)]));
-    router.handle(ev("move", 2, "touch", [s(750, 200, 20)]));
+  it("un appui ailleurs : zoom de la page, l'objet ne change pas", () => {
+    const { router, view$, object$ } = object();
+    down(router, 1, 150, 0);
+    down(router, 2, 450, 10);
+    to(router, 2, 750, 20);
     router.handle(ev("end", 2, "touch", []));
-    router.handle(ev("end", 1, "touch", []));
-    expect(solid$()).toEqual([]);
+    expect(object$()).toEqual([]);
     expect(view$().some((l) => l.startsWith("zoom"))).toBe(true);
   });
-
-  it("OH49 pincement du solide annulé : la taille n'est pas écrite", () => {
-    const { router, solid$ } = solid();
-    router.handle(ev("start", 1, "touch", [s(150, 200, 0)]));
-    router.handle(ev("start", 2, "touch", [s(250, 200, 10)]));
-    router.handle(ev("move", 2, "touch", [s(300, 200, 20)]));
-    router.handle(ev("cancel", 2, "touch", []));
-    expect(solid$()).toEqual(["scale 1.5", "end false"]);
+  it("doigt annulé, ou paume : rien d'écrit", () => {
+    for (const palm of [false, true]) {
+      const { router, object$ } = object();
+      down(router, 1, 150, 0);
+      down(router, 2, 250, 10);
+      router.handle(ev("cancel", 2, "touch", [], { palm }));
+      expect(object$()).toEqual(["end false"]);
+    }
+  });
+  it("un stylet qui se pose abandonne le geste, même si les doigts restent posés ; ils n'agissent plus", () => {
+    const { router, view$, object$ } = object();
+    down(router, 1, 150, 0);
+    down(router, 2, 250, 10);
+    to(router, 2, 280, 20);
+    router.handle(ev("start", 3, "pen", [s(600, 600, 30)]));
+    to(router, 2, 400, 40);
+    router.handle(ev("end", 2, "touch", []));
+    expect(object$()).toEqual(["object 150,200 280,200", "end false"]);
+    expect(view$()).toEqual([]);
+  });
+  it("Main ou espace tenu : la page garde le geste", () => {
+    for (const [tool, held] of [["hand", false], ["pen", true]] as const) {
+      const { router, view$, object$ } = object(tool, DEFAULT_ROUTER_OPTIONS, held);
+      down(router, 1, 150, 0);
+      down(router, 2, 250, 10);
+      to(router, 2, 290, 20);
+      expect(object$()).toEqual([]);
+      expect(view$().some((l) => l.startsWith("zoom"))).toBe(true);
+    }
+  });
+  it("après un stylet : deux doigts prennent l'objet, sauf si le premier faisait déjà défiler la page", () => {
+    const still = object();
+    penSeen(still.router, still.log);
+    down(still.router, 1, 150, 0);
+    down(still.router, 2, 250, 400);
+    to(still.router, 2, 290, 410);
+    expect(still.object$()).toEqual(["object 150,200 290,200"]);
+    const slid = object();
+    penSeen(slid.router, slid.log);
+    down(slid.router, 1, 110, 0);
+    to(slid.router, 1, 150, 200);
+    down(slid.router, 2, 250, 400);
+    to(slid.router, 2, 290, 410);
+    expect(slid.object$()).toEqual([]);
+  });
+  it("après un stylet, le premier doigt a déjà fait glisser un peu la page : ce glissement est rendu si l'objet prend le geste (cherché là où les doigts le voient), gardé sinon", () => {
+    for (const [second, view] of [[250, ["pan 15 0", "pan -15 0"]], [600, ["pan 15 0"]]] as const) {
+      const o = object();
+      penSeen(o.router, o.log);
+      down(o.router, 1, 150, 0);
+      to(o.router, 1, 165, 200);
+      down(o.router, 2, second, 400);
+      expect(o.view$()).toEqual(view);
+    }
+  });
+  it("trois doigts serrés : la gomme gagne, l'objet n'est pas écrit", () => {
+    const { router, log, object$ } = object("pen", { ...DEFAULT_ROUTER_OPTIONS, autoEraser: true });
+    for (const [id, x] of [[1, 150], [2, 190], [3, 230]] as const) router.handle(ev("start", id, "touch", [s(x, 200, id * 10)], { contact: { width: 20, height: 20 } }));
+    expect(object$()).toEqual(["end false"]);
+    expect(log.some((l) => l.includes("eraser"))).toBe(true);
+  });
+  it("OT57 (OT36) : une paume qui glisse avec l'outil Solides gomme, elle ne pose rien", () => {
+    const { router, log } = object("solids", { ...DEFAULT_ROUTER_OPTIONS, autoEraser: true });
+    router.handle(ev("start", 1, "touch", [s(600, 600, 0)], { contact: { width: 120, height: 120 } }));
+    router.handle(ev("move", 1, "touch", [s(700, 600, 60)], { contact: { width: 120, height: 120 } }));
+    router.handle(ev("end", 1, "touch", []));
+    expect(log.filter((l) => l.startsWith("begin"))).toEqual(["begin -1 eraser"]);
+    expect(log).not.toContain("close 1 end");
   });
 });
 

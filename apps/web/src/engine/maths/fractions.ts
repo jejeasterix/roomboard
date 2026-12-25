@@ -79,11 +79,17 @@ export interface FractionRead {
   readonly parts: readonly string[];
   readonly text: string | null;
 }
-/** #29 : rectangles : de gauche à droite (puis de haut en bas) ; autres formes : sens des aiguilles depuis midi autour du
+/** #29 : rectangles : de gauche à droite (puis de haut en bas), dans le sens de la barre si elle est tournée (OT57) ; autres formes : sens des aiguilles depuis midi autour du
  *  centre de l'ensemble. */
 function orderParts(doc: Pick<CoreDocument, "bounds">, parts: readonly ShapeElement[]): string[] {
   const cs = parts.map((p) => ({ id: p.id, c: centerOf(doc, [p.id]) ?? ([0, 0] as Pt) }));
-  if (parts.every((p) => p.shape.shape === "rect")) return cs.sort((a, b) => a.c[0] - b.c[0] || a.c[1] - b.c[1]).map((x) => x.id);
+  if (parts.every((p) => p.shape.shape === "rect")) {
+    const [ux, uy] = parts[0]!.transform;
+    const u = 1 / (Math.hypot(ux, uy) || 1);
+    const along = (p: Pt): number => Math.round((p[0] * ux + p[1] * uy) * u * 100);
+    const across = (p: Pt): number => p[1] * ux - p[0] * uy;
+    return cs.sort((a, b) => along(a.c) - along(b.c) || across(a.c) - across(b.c)).map((x) => x.id);
+  }
   const o = centerOf(doc, parts.map((p) => p.id)) ?? ([0, 0] as Pt);
   const angle = (p: Pt): number => {
     const a = Math.atan2(p[0] - o[0], o[1] - p[1]);

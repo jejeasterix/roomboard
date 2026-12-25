@@ -179,7 +179,7 @@ export const isMac = (): boolean => typeof navigator !== "undefined" && /Mac|iPh
 export const INSTRUMENT_GESTURES: readonly GridGesture[] = Object.freeze([
   { id: "pose", label: "Poser", touch: "Outils de classe, onglet Maths", keys: "J, Q, U, C" },
   { id: "move", label: "Déplacer", touch: "Glisser le corps (compas : la pointe)", keys: "↑ ↓ ← →, Maj : 1 cm" },
-  { id: "turn", label: "Tourner", touch: "Glisser la poignée, ou deux doigts posés dessus", keys: "Ctrl+← →" },
+  { id: "turn", label: "Tourner", touch: "Glisser la poignée, ou deux doigts : le premier dessus, le second dessus ou juste à côté", keys: "Ctrl+← →" },
   { id: "stretch", label: "Rallonger", touch: "Glisser un bout de la règle", keys: "+ −" },
   { id: "radius", label: "Rayon", touch: "Glisser la charnière du compas", keys: "+ −" },
   { id: "mark", label: "Marque", touch: "Glisser la pastille du rapporteur", keys: "+ −" },
@@ -225,11 +225,15 @@ export const MATHS_GESTURES: readonly GridGesture[] = Object.freeze([
   { id: "base-ten-break", label: "Casser, Faire une dizaine", touch: "Sélection : une dizaine ou une centaine, « Casser » ; dix unités ou dix dizaines, « Faire une dizaine » ou « Faire une centaine »", keys: "Maj+F10, flèches jusqu'au bouton, Entrée" },
   { id: "money", label: "Monnaie", touch: "Onglet Maths, « Monnaie » : − et + jusqu'à la pièce ou au billet, puis toucher la page ; billets marqués « pour jouer »", keys: "− et + changent la valeur ; Entrée pose au centre de la vue" },
   { id: "maths-stock", label: "Réserve à copier", touch: "Choisir un bloc ou une pièce, puis « Glisser une copie » dans le panneau d'options : chaque glisser en pose une copie", keys: "Tab jusqu'au panneau, « Glisser une copie », Espace" },
+  // OT57 : deux doigts posés sur l'outil, sans le choisir ; une ligne par famille.
+  { id: "two-fingers-fractions", label: "Fraction, pièce ou billet à deux doigts", touch: "Poser deux doigts dessus, sans rien choisir : déplacer, tourner, agrandir ou réduire", keys: "Outil Sélection : flèches pour déplacer, Alt+T pour tourner" },
+  { id: "two-fingers-line", label: "Droite graduée ou table à deux doigts", touch: "Poser deux doigts dessus, sans rien choisir : déplacer, agrandir ou réduire", keys: "Outil Sélection : flèches pour déplacer" },
+  { id: "two-fingers-blocks", label: "Bloc de base dix à deux doigts", touch: "Poser deux doigts dessus, sans rien choisir : déplacer ; sa taille ne change pas", keys: "Outil Sélection : flèches pour déplacer" },
   // OH49 (#15) : solides (chapitre 6, lot D), doigt puis clavier.
   { id: "solids", label: "Solides", touch: "Outils de classe, onglet Maths, « Solides » : choisir une vignette, puis toucher la page ; le solide est posé et choisi", keys: "Entrée pose au centre de la vue" },
   { id: "solid-turn", label: "Tourner", touch: "Un doigt sur le solide choisi le fait tourner", keys: "Flèches : 15° par appui" },
-  { id: "solid-move", label: "Déplacer", touch: "Glisser la poignée « Déplacer » du solide choisi", keys: "Maj+flèches" },
-  { id: "solid-size", label: "Agrandir", touch: "Deux doigts posés sur le solide choisi : l'écarter ou le rapprocher", keys: "+ et −" },
+  { id: "solid-move", label: "Déplacer", touch: "Deux doigts posés sur le solide, ou glisser la poignée « Déplacer » du solide choisi", keys: "Maj+flèches" },
+  { id: "solid-size", label: "Agrandir", touch: "Deux doigts posés sur le solide, sans le choisir : les écarter ou les rapprocher", keys: "+ et −" },
   { id: "solid-front", label: "Revenir de face", touch: "« Revenir de face » dans le panneau du solide", keys: "0" },
   { id: "solid-options", label: "Arêtes cachées et Couleur des faces", touch: "« Arêtes cachées » et « Couleur des faces » dans le panneau du solide", keys: "Tab jusqu'au bouton, Entrée" },
   // Vue éclatée des solides, doigt puis clavier.

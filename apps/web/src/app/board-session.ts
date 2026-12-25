@@ -242,7 +242,7 @@ export interface BoardSession {
   solidLineage(id: string): string;
   /** OH49 (#4, #13) : pose la sorte `kind` centrée en `at` (unités de page), une étape, instantané à 2 048, puis la
    *  Sélection la choisit ; rend l'id. Sans WebGL : rien n'est posé, avis `SOLID_NO_WEBGL`, null. */
-  poseSolid(kind: SolidKind, at: readonly [number, number]): Promise<string | null>;
+  poseSolid(kind: SolidKind, at: readonly [number, number], magnet?: boolean): Promise<string | null>;
   /** OK25 (D12) : quadrillage de la zone choisie seule au modèle `template` (une étape, même rang), nouvel id choisi. */
   applyZoneTemplate(template: string): Promise<void>;
   /** OH49 (#10) : « Arêtes cachées » (`hidden`) ou « Couleur des faces » (`colored`) du solide choisi : fichier neuf,
@@ -608,7 +608,7 @@ async function buildBoardSession(
     // OH49 (DA-1) : solides tenus par la session (index, pose, vue, rotation au doigt).
     solids: {
       of: (id) => solidOf(id),
-      pose: (k, at) => void poseSolid(k, at),
+      pose: (k, at, magnet) => void poseSolid(k, at, magnet),
       view: (id, v) => void viewSolid(id, v),
       orbit: (id, first) => void orbitSolid(id, first),
       pieceKey: (_id, key) => pieceKey(key),
@@ -665,12 +665,8 @@ async function buildBoardSession(
     view: engine.view,
     // OG12 T11 (n° 29) : le doigt posé pendant un geste au doigt vaut Maj pour l'outil (15°, proportions).
     modifier: (held) => engine.setTouchModifier(held),
-    // OH49 (#6) : deux doigts posés dans la boîte du solide choisi seul changent sa taille (une étape au relâché).
-    solid: {
-      at: (x, y) => engine.solidAt(x, y),
-      scale: (k) => engine.previewSolidScale(k),
-      end: (commit) => void engine.endSolidScale(commit),
-    },
+    // OT57 : deux doigts posés sur un outil de maths le manient (une étape au relâché).
+    object: engine.objectPinch,
     ...(shared.fingerPanned === undefined ? {} : { fingerPanned: shared.fingerPanned }),
     // OJ85 (déc. 3) : relevé des touchers de la fenêtre (panneau Réglages).
     ...(shared.touchLog === undefined ? {} : { touchLog: shared.touchLog }),

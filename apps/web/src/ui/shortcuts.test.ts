@@ -456,6 +456,17 @@ describe("OH49 : aide des solides", () => {
 });
 
 describe("OH49 M14 : aide du patron", () => {
+  it("OT57 : une ligne à deux doigts par famille d'outils de maths ; le solide n'a plus à être choisi ; le second doigt d'un instrument peut tomber à côté", () => {
+    const touch = (id: string): string => [...MATHS_GESTURES, ...INSTRUMENT_GESTURES].find((g) => g.id === id)?.touch ?? "";
+    expect(touch("two-fingers-fractions")).toMatch(/[Dd]eux doigts.*tourner.*agrandir/);
+    expect(touch("two-fingers-line")).toMatch(/[Dd]eux doigts.*agrandir/);
+    expect(touch("two-fingers-line")).not.toContain("tourner");
+    expect(touch("two-fingers-blocks")).toMatch(/[Dd]eux doigts.*déplacer/);
+    expect(touch("solid-move")).toMatch(/^Deux doigts/);
+    expect(touch("solid-size")).toMatch(/^Deux doigts/);
+    expect(touch("solid-size")).not.toContain("choisi :");
+    expect(touch("turn")).toContain("juste à côté");
+  });
   it("OH49 M14 MATHS_GESTURES : Déplier, Replier, Patron à imprimer, chacune avec geste et touche", () => {
     for (const l of ["Déplier, Replier", "Déplier pas à pas", "Patron à imprimer"]) {
       const g = MATHS_GESTURES.find((x) => x.label === l);
