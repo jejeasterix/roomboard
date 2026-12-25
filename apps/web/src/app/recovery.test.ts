@@ -42,11 +42,12 @@ function setup() {
     stamp: async () => null,
   };
   const tab = { version: 0, saved: 0, blobs: [] as (readonly [string, Blob])[], broken: false };
-  const state = { busy: false, warned: [] as string[] };
+  const state = { cost: 0, busy: false, warned: [] as string[] };
   const recovery = createRecovery<typeof tab>({
     store,
     snapshot: (t): RecoverySnapshot => {
       if (t.broken) throw new Error("cœur en panne");
+      vi.setSystemTime(Date.now() + state.cost);
       return { header: { name: "a", pages: 1, media: t.blobs.map(([i]) => ({ id: i, mime: "", size: 0 })), file: false }, manifest: new Uint8Array(1), ybin: new Uint8Array([t.version]), blobs: t.blobs, target: null };
     },
     version: (t) => {
@@ -103,6 +104,20 @@ describe("suivi des copies de reprise (OT34, C1)", () => {
       await pass(500);
     }
     expect((await s.written()).length).toBe(1);
+  });
+  it("document long à encoder : écritures espacées, et un vrai calme attendu plus longtemps", async () => {
+    const s = setup();
+    s.state.cost = 100;
+    s.edit();
+    await pass(QUIET_MS);
+    expect(await s.written()).toEqual([1]);
+    for (let t = 0; t < 19_000; t += 500) {
+      s.edit();
+      await pass(500);
+    }
+    expect(await s.written()).toEqual([1]);
+    await pass(QUIET_MS);
+    expect(await s.written()).toEqual([s.tab.version]);
   });
   it("un état publié sans changement du document ne repousse pas la copie", async () => {
     const s = setup();

@@ -61,6 +61,7 @@ import { createThumbPdfPages, type ThumbPdfCache } from "./thumb-pdf-pages";
 import { sharePdfFiles, type PdfOpener } from "../engine/render/pdf-shared";
 import { type OverlayProducer, type PdfLib, type RasterPage } from "./pdf-export";
 import { createRecovery, type RecoverySnapshot } from "./recovery";
+import { decodeRecovery, type RecoveryDocument } from "./recovery-file";
 import { createRecoveryOffer, type RecoverableDocument } from "./recovery-offer";
 import type { CopyTarget, RecoveryStore } from "../platform/recovery-store";
 import type { RecentFiles } from "../platform/recent-files";
@@ -335,6 +336,9 @@ export interface Workspace {
   /** OS4 (W2-5) : encre d'annotation arrivée en retard, dans un nouvel onglet « modifié » (elle n'est dans aucun fichier) ;
    *  faux si illisible ou 12 onglets ouverts (avis dit). */
   openRecovered(bytes: Uint8Array): Promise<boolean>;
+  /** OT34 (C1) : encre en cours dans la fenêtre d'annotation (fichier de `recovery-file.ts`) : elle entre dans la copie de
+   *  reprise de l'onglet d'annotation, dont le document ne change qu'à la sortie. */
+  backupAnnotation(bytes: Uint8Array): Promise<void>;
   /** OT34 (C1) : documents laissés par un RoomBoard arrêté net ; une copie abîmée est dite et retirée. Ne rejette jamais. */
   recoverable(): Promise<readonly RecoverableDocument[]>;
   /** OT34 : « Reprendre » : un onglet « modifié » par document ; à appeler pendant le geste. */
@@ -650,6 +654,8 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
 
   // OT34 (C1) : copie de reprise de chaque document modifié.
   const store = deps.recovery;
+  /** Encre reçue de la fenêtre d'annotation, plus récente que le document de l'onglet, et son rang. */
+  const ink = new WeakMap<TabSession, { readonly doc: RecoveryDocument; readonly n: number }>();
   const snapshot = (tab: TabSession): RecoverySnapshot | null => {
     const slot = slots.get(tab);
     if (slot === undefined) return null;
@@ -659,13 +665,14 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
     const cited = doc.citedAssets().filter((a) => !isLinked.has(a.id));
     const blobs = tab.assets.pick(cited.map((a) => a.id)).present;
     const mime = new Map(cited.map((a) => [a.id, a.mime]));
-    const [manifest, ybin] = doc.saveParts(deps.now(), APP_VERSION);
+    const drawn = ink.get(tab)?.doc;
+    const [manifest, ybin] = drawn === undefined ? doc.saveParts(deps.now(), APP_VERSION) : [drawn.manifest, drawn.ybin];
     const target = tab.files.target();
     return {
       header: {
         name: tab.files.name(),
         annotation: tabs.list().some((t) => t.session === tab && t.kind === "annotation"),
-        pages: doc.pageIds().length,
+        pages: drawn?.header.pages ?? doc.pageIds().length,
         media: blobs.map(([id, b]) => ({ id, mime: mime.get(id) ?? b.type, size: b.size })),
         file: target !== null && target.kind !== "download",
         links: Object.fromEntries(linked.map((l) => [l.id, tab.assets.linked(l.id) ?? slot.lost.get(l.id) ?? l.path])),
@@ -683,8 +690,9 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       : createRecovery<TabSession>({
           store,
           snapshot,
-          version: (t) => t.board.doc.version(),
-          dirty: (t) => t.files.isDirty(),
+          // Un rang d'encre vaut un changement : la partie entière reste celle du document.
+          version: (t) => t.board.doc.version() + (ink.get(t)?.n ?? 0) / 2 ** 20,
+          dirty: (t) => t.files.isDirty() || ink.has(t),
           busy: () => tabs.active()?.session.board.engine.inContact() ?? false,
           warn: (m) => (deps.toast === undefined ? void say(m) : deps.toast(m)),
         });
@@ -964,6 +972,13 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
   const offer = store === undefined || recovery === null ? null : createRecoveryOffer({ store, recovery, io, core, say, ask, makeAssets, ...(deps.thumbnail ? { thumbnail: deps.thumbnail } : {}) });
   const ws: Workspace = {
     tabs,
+    async backupAnnotation(bytes) {
+      const doc = await decodeRecovery(bytes);
+      const tab = annotationEntry()?.session;
+      if (tab === undefined || recovery === null) return;
+      ink.set(tab, { doc, n: (ink.get(tab)?.n ?? 0) + 1 });
+      recovery.touch(tab);
+    },
     recoverable: async () => offer?.list() ?? [],
     async recover(docs) {
       if (offer === null) return;

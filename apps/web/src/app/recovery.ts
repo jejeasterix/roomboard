@@ -14,12 +14,17 @@ export const LATEST_MS = 8000;
 export const CONTACT_MS = 250;
 /** Deux encodages sont séparés d'au moins 50 fois la durée du dernier : 2 % du temps de la page au plus. */
 export const COST_RATIO = 50;
+/** Écriture sans pause : un document coûteux à encoder attend plus longtemps un vrai calme (100 ms : 20 s au lieu de 8). */
+export const LATEST_RATIO = 200;
 /** Nouvel essai après un échec (disque plein, dossier refusé). */
 export const RETRY_MS = 60_000;
 
 export const RECOVERY_TOO_BIG_MESSAGE =
   "Ce document est trop lourd (plus de 1 Go) : RoomBoard n'en garde pas de copie de reprise. Enregistrez-le souvent.";
 export const recoveryFailedMessage = (why: string): string => `RoomBoard n'arrive pas à garder une copie de reprise (${why}). Enregistrez votre document.`;
+
+/** Durée lue par l'essai de coût et dans les outils du navigateur (`roomboard-reprise-…`), jamais montrée. */
+const measure = (what: "encodage" | "copie", start: number): void => void performance.measure(`roomboard-reprise-${what}`, { start, end: performance.now() });
 
 export interface RecoverySnapshot extends RecoveryDocument {
   readonly blobs: ReadonlyArray<readonly [AssetId, Blob]>;
@@ -71,6 +76,8 @@ interface Track {
   since: number | null;
   timer: ReturnType<typeof setTimeout> | null;
   notBefore: number;
+  /** Durée du dernier encodage. */
+  cost: number;
   running: Promise<void> | null;
   abort: AbortController;
   told: boolean;
@@ -81,7 +88,7 @@ export function createRecovery<T extends object>(d: RecoveryDeps<T>): Recovery<T
   const tracks = new Map<T, Track>();
   const drops = new Set<Promise<void>>();
   let reserved = 0;
-  const fresh = (): Track => ({ copy: null, media: new Map(), bytes: 0, written: null, seen: null, since: null, timer: null, notBefore: 0, running: null, abort: new AbortController(), told: false });
+  const fresh = (): Track => ({ copy: null, media: new Map(), bytes: 0, written: null, seen: null, since: null, timer: null, notBefore: 0, cost: 0, running: null, abort: new AbortController(), told: false });
   const trackOf = (tab: T): Track => {
     let t = tracks.get(tab);
     if (t === undefined) tracks.set(tab, (t = fresh()));
@@ -106,7 +113,7 @@ export function createRecovery<T extends object>(d: RecoveryDeps<T>): Recovery<T
     stop(t);
     const at = now();
     t.since ??= at;
-    const due = Math.max(Math.min(at + QUIET_MS, t.since + LATEST_MS), t.notBefore);
+    const due = Math.max(Math.min(at + QUIET_MS, t.since + Math.max(LATEST_MS, t.cost * LATEST_RATIO)), t.notBefore);
     t.timer = setTimeout(() => fire(tab, t), Math.max(0, due - at));
   }
 
@@ -131,6 +138,7 @@ export function createRecovery<T extends object>(d: RecoveryDeps<T>): Recovery<T
 
   async function write(tab: T, t: Track, signal: AbortSignal): Promise<void> {
     const before = now();
+    const started = performance.now();
     let version: number;
     let s: RecoverySnapshot | null;
     try {
@@ -141,8 +149,10 @@ export function createRecovery<T extends object>(d: RecoveryDeps<T>): Recovery<T
       t.notBefore = Infinity;
       return;
     }
+    measure("encodage", started);
     t.since = null;
-    t.notBefore = now() + (now() - before) * COST_RATIO;
+    t.cost = now() - before;
+    t.notBefore = now() + t.cost * COST_RATIO;
     if (s === null) return;
     const cited = s.blobs.reduce((n, [, b]) => n + b.size, s.ybin.byteLength);
     if (cited + others(t) > RECOVERY_MAX_BYTES) {
@@ -171,6 +181,7 @@ export function createRecovery<T extends object>(d: RecoveryDeps<T>): Recovery<T
     signal.throwIfAborted();
     const total = [...t.media.values()].reduce((n, v) => n + v, bytes.byteLength);
     await d.store.putDocument(copy, bytes, s.target, total);
+    measure("copie", started);
     t.written = version;
     t.bytes = total;
     if (old !== null) await d.store.drop(old);

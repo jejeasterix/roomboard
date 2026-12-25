@@ -15,7 +15,8 @@ import type { PdfEngine, PdfFile, TileBitmap } from "../engine/render/pdf-port";
 import { createClipboard } from "../platform/clipboard";
 import { CodecUnavailableError, type ContainerCodec, type ContainerContents } from "../platform/container";
 import type { RecoveryStore } from "../platform/recovery-store";
-import { RECOVERY_DAMAGED_MESSAGE, recoveryRetargetMessage } from "./recovery-offer";
+import { encodeRecovery } from "./recovery-file";
+import { RECOVERED_ANNOTATION, RECOVERY_DAMAGED_MESSAGE, recoveryRetargetMessage } from "./recovery-offer";
 import { APP_VERSION, DISCARD_MESSAGE, STILL_WRITING_MESSAGE, UNREAD_ASSETS_MESSAGE } from "../platform/controller";
 import type { DropHandler, DroppedFile, FileHost, HostKind, NoticeKind, OpenedFile, SaveTarget } from "../platform/files";
 import { PASTE_MAX_CHARS, PASTE_TOO_BIG, tsvGrid, type TableGrid } from "../platform/html-table";
@@ -3886,6 +3887,22 @@ describe("OT34 (C1) : reprise après un arrêt brutal", () => {
     expect(s.copies.size).toBe(0);
     const broken = await setupWorkspace({ recovery: { ...s.store, orphans: async () => Promise.reject(new Error("base refusée")) } });
     expect(await broken.recoverable()).toEqual([]);
+  });
+  it("encre de la fenêtre d'annotation : dans la copie, sans toucher au document ; reprise dans un onglet ordinaire", async () => {
+    const s = recoveryShelf();
+    const one = await setupWorkspace({ recovery: s.store });
+    const tab = (await one.annotationTab())!;
+    const drawn = realCore.blank();
+    drawn.apply({ type: "CommitStroke", page: drawn.pageIds()[0]!, points: new Float32Array([0, 1, 0.5, 5, 1, 0.5]), style: { color: "#000000", width: 4 } });
+    await one.backupAnnotation(await encodeRecovery({ header: { name: "", pages: 1, media: [], file: false }, ...partsOf(drawn) }));
+    await copied(s);
+    expect([strokes(tab), tab.files.isDirty()]).toEqual([0, false]);
+    s.die();
+    const two = await setupWorkspace({ recovery: s.store });
+    const docs = await two.recoverable();
+    expect(docs[0]!.name).toBe(RECOVERED_ANNOTATION);
+    await two.recover(docs);
+    expect([two.tabs.active()!.kind, strokes(two.active())]).toEqual(["board", 1]);
   });
   it("retour d'annotation : le document remplacé garde la même copie", async () => {
     const s = recoveryShelf();

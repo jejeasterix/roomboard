@@ -4,7 +4,9 @@ import { createAssetStore, type AssetStore } from "../core/asset-store";
 import { realCore } from "../test-support/real-core";
 import type { EngineState } from "../engine/engine";
 import { ANNOTATION_EVENTS } from "../platform/annotation-port";
-import { toBase64 } from "../platform/clipboard";
+import { fromBase64, toBase64 } from "../platform/clipboard";
+import { QUIET_MS } from "./recovery";
+import { decodeRecovery } from "./recovery-file";
 import { BUILTIN_PROFILES } from "../toolbar-profiles";
 import type { BoardSession } from "./board-session";
 import { createAnnotationPage, passThrough, viewMatrix, viewOf, type PageChannel } from "./annotation-page";
@@ -35,6 +37,7 @@ function fakeBoard(doc: CoreDocument) {
     onState: (cb: (s: EngineState) => void) => { cbs.add(cb); return () => cbs.delete(cb); },
     camera: () => ({ zoom: 1, tx: 0, ty: 0 }),
     checkpoint: vi.fn(() => false),
+    inContact: () => false,
     key: vi.fn(() => true),
     setTool: vi.fn((t: string) => { tool = t; for (const cb of cbs) cb(state()); }),
     setPenStyle: vi.fn(), setFillColor: vi.fn(), setFillTolerance: vi.fn(), undo: vi.fn(), redo: vi.fn(), textFormat: vi.fn(),
@@ -117,6 +120,30 @@ describe("page annotate (C11a, P2, P4, P9, P24)", () => {
     expect(boards[0]!.board.activate).toHaveBeenCalled();
     expect(c.out.at(-1)!.event).toBe(ANNOTATION_EVENTS.view);
     expect(c.out.at(-1)!.payload).toMatchObject({ tool: "pen", pageCount: 1 });
+  });
+  it("OT34 (C1) : l'encre part vers la principale peu après un trait, jamais sans changement ni après la collecte", async () => {
+    const { page, c, boards } = setup();
+    await page.start();
+    c.send(ANNOTATION_EVENTS.document, { base64: blank() });
+    await flush();
+    const backups = () => c.out.filter((m) => m.event === ANNOTATION_EVENTS.backup);
+    const draw = () => {
+      const doc = boards[0]!.board.doc;
+      doc.apply({ type: "CommitStroke", page: doc.pageIds()[0]!, points: new Float32Array([0, 1, 0.5, 5, 1, 0.5]), style: { color: "#000000", width: 4 } });
+      boards[0]!.engine.bump();
+    };
+    boards[0]!.engine.bump();
+    draw();
+    expect(backups()).toEqual([]);
+    await vi.waitFor(() => expect(backups()).toHaveLength(1), { timeout: 5000, interval: 50 });
+    const sent = await decodeRecovery(fromBase64((backups()[0]!.payload as { base64: string }).base64)!);
+    const read = realCore.loadParts(sent.manifest, sent.ybin);
+    expect(read.elementIds(read.pageIds()[0]!)).toHaveLength(1);
+    read.free();
+    draw();
+    c.send(ANNOTATION_EVENTS.collect, { id: 1 });
+    await new Promise((r) => setTimeout(r, QUIET_MS + 200));
+    expect(backups()).toHaveLength(1);
   });
   it("base64 illisible : ignoré, aucune session (RF3)", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);

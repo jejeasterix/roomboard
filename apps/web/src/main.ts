@@ -660,6 +660,9 @@ async function start(): Promise<void> {
           sent: (page) => showToast(sentToBoardToast(page)),
         });
   annotation = ctl;
+  windows?.onBackup((bytes) => {
+    if (ctl?.state().active === true) void workspace.backupAnnotation(bytes).catch((e: unknown) => console.warn(`RoomBoard : encre d'annotation non copiée (${messageOf(e)})`));
+  });
   if (windows !== null && support !== null) {
     void offerCompatRelaunch(support, active.profile().behavior.startMode, (m) => workspace.ask(m), () => windows.relaunchCompat()).catch((e: unknown) => {
       void workspace.say(annotationFailedMessage(messageOf(e)));
