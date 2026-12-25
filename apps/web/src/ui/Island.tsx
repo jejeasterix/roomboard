@@ -364,6 +364,7 @@ export function Island(props: IslandProps): JSX.Element {
   const placeContext = (): void => {
     const p = pos();
     const ctx = el?.querySelector<HTMLElement>("[data-island-context]");
+    if (ctx) ctx.style.visibility = ""; // OT37 : jamais masquée d'une place à l'autre
     if (el === undefined || p === null) return;
     if (ctx === null || ctx === undefined) {
       setCtxRect(null);
@@ -396,8 +397,8 @@ export function Island(props: IslandProps): JSX.Element {
     ctx.style.top = `${Math.round(at.y)}px`;
     // OT37 : barre serrée à côté du panneau des profils, sans place au-dessus ni dessous : la rangée couvrirait les outils ; masquée tant qu'il est ouvert.
     const covers = p.wrap && !beside && at.y < me.height && at.y + r.height > 0;
-    ctx.style.visibility = covers ? "hidden" : "";
     if (covers) {
+      ctx.style.visibility = "hidden";
       setCtxRect(null);
       return;
     }

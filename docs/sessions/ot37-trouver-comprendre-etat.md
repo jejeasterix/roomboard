@@ -1,6 +1,6 @@
 # État — ot37-trouver-comprendre
 
-Statut : en cours
+Statut : terminé
 Gabarit : chantier
 Objectif : Un enseignant trouve un outil sans connaître son nom, et tout ce qu'il lit lui parle.
 Avancement : 12/12 tâches terminées
@@ -10,7 +10,7 @@ Worktree : /home/adminjd/taches/ot37   Branche : feat/ot37-trouver-comprendre   
 Cadrage : docs/plans/ot37-trouver-comprendre-cadrage.md   Plan(s) : docs/plans/ot37-trouver-comprendre-PLAN.md
 
 ## Compteurs
-vagues sans progrès 0/2 · correctifs de fin 1/2
+vagues sans progrès 0/2 · correctifs de fin 2/2
 
 ## Pièges trouvés
 - OT58 (PR à venir) tient `ClassToolsSheet`, `HelpPanel`, `import`, `shortcuts` : T10 et T11 attendent sa fusion.
@@ -18,6 +18,10 @@ vagues sans progrès 0/2 · correctifs de fin 1/2
 ## Relecture unique (tour 1, tête 311c4397 ; correctifs a8d04478)
 - Trois `major`, corrigés : anciennes copies de Simple incomplètes ; cadrage D1 (barre à gauche, voulue) ; « Défaut » enfoncé pour un texte bleu.
 - Laissés, à dire au rapport : Pot sur page vide avec aimant caché (`engine/`, OT57) ; copie personnelle du profil par défaut dans la coque qui garde « Profil » ; « √ » hors d'atteinte du doigt barre repliée ; libellés morts d'`engine/settings.ts` ; « Toutes les pages » d'un fond efface la grille cachée ; textes, notes et cadres calés seulement au déplacement.
+
+## Relecture (tour 2, tête 7105269c)
+- Aucun `blocker` ni `major` sur « Bloc de code », les mots et les deux derniers placements. Corrigé : la rangée ne peut plus rester masquée après « Remettre les barres à leur place ».
+- Laissé (`minor`) : focus perdu si la rangée se masque pendant qu'elle a le focus clavier, éditeur de profil ouvert dans une fenêtre qu'on rétrécit.
 
 ## C20, mots changés
 - « Crayon » → « Stylo » (Aide) ; « crayon du compas » → « mine du compas ».
@@ -38,7 +42,7 @@ status: actif
 evidence: "apps/web/vocabulaire-interdit.json ; apps/web/src/vocabulaire.test.ts ; docs/plans/ot37-trouver-comprendre-cadrage.md (D15)"
 ---
 « Enregistrer » dit garder le document ou la vidéo, jamais filmer. Le compas a une « mine », pas un crayon.
-Les anciens mots font échouer la suite s'ils reviennent dans un texte visible. La recherche d'outil et l'Aide les comprennent encore.
+Les anciens mots font échouer la suite s'ils reviennent dans un texte visible. La recherche d'outil et l'Aide comprennent encore « crayon » et « enregistrer en vidéo ».
 Renverse le nom « Enregistrer » d'OJ61. Décidé par l'ouvrier d'après la revue de l'interface (C20) ; à confirmer par Jérôme.
 ```
 
