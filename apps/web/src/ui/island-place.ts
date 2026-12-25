@@ -1,5 +1,5 @@
 import { placeWithin } from "../app/table-picker";
-import type { ButtonSize, Toolbar } from "../toolbar";
+import { TOOLBAR_PX, type ButtonSize, type Toolbar } from "../toolbar";
 
 /**
  * Placement des îlots (design-l2, DA-L2-2) : pur, sans DOM, en px CSS entiers (L2-12 : jamais `translate(-50%)` ni
@@ -32,6 +32,29 @@ export const TABS_MIN = 196;
 export const SHEET_W = 600;
 /** Côté d'un bouton par taille (jetons --rb-btn-s|m|l de rb.css, D-DS3). */
 export const BUTTON_PX: Readonly<Record<ButtonSize, number>> = Object.freeze({ s: 44, m: 48, l: 64 });
+
+/** OT74 : mesures (px entiers) de la barre d'outils réglée à `btn` px par bouton ; 48 redonne « Moyens ». `scale` : texte. */
+export interface BarMetrics { readonly btn: number; readonly icon: number; readonly gap: number; readonly scale: number }
+export const barMetrics = (btn: number): BarMetrics => ({ btn, icon: 2 * Math.round(btn / 4), gap: Math.round(btn / 12), scale: btn / BUTTON_PX.m });
+
+/** OT74 : place offerte à une barre, px : le long de ses boutons, et en travers (ses rangées). */
+export interface BarRoom { readonly along: number; readonly across: number }
+/** Largeur tactile minimale de la poignée (`rb.css`, `any-pointer: coarse`), comptée partout. */
+const GRIP_MIN = 48;
+/** OT74 (25/12) : taille montrée d'une barre réglée à `want` px, pour `count` boutons : `want` si ses rangées et une
+ *  rangée de contexte tiennent dans `room`, sinon la plus grande qui tient, par pas de 4 px, 44 au moins. Calculée, jamais mesurée : la taille ne peut pas
+ *  osciller. Le réglage gagne sur le resserrement d'OT35 et d'OT37 (`compactOf`) ; il ne cède que là. */
+export function fitBarPx(want: number, count: number, room: BarRoom): number {
+  const fits = (px: number): boolean => {
+    const { icon, gap } = barMetrics(px);
+    const inner = room.along - 2 * 4 - Math.max(GRIP_MIN, icon) - px - 2 * gap;
+    const perLine = Math.floor((inner + gap) / (px + gap));
+    return perLine >= 1 && Math.ceil(count / perLine) * (px + gap) - gap + 2 * 4 + GAP + px + 2 * 4 <= room.across;
+  };
+  let px = want;
+  while (px > TOOLBAR_PX.min && !fits(px)) px = Math.max(TOOLBAR_PX.min, px - TOOLBAR_PX.step);
+  return px;
+}
 
 /** L2-5 : ancre d'une barre `floating` par rôle ; rôle inconnu : haut-droite après `panels` (H11). */
 export const ISLAND_ANCHORS: Readonly<Record<string, Anchor>> = Object.freeze({

@@ -41,6 +41,7 @@ import {
   setLabel,
   setPageMode,
   setStartMode,
+  setToolbarPx,
   updatePreset, PRESET_WIDTH_MAX,
   type CatalogEntry,
   type PresetField,
@@ -59,6 +60,7 @@ import {
   RETIRED_ACTIONS,
   presetsOf,
   START_MODES,
+  TOOLBAR_PX,
   TOOL_TABLE,
   type ActionId,
   type BarAnchor,
@@ -73,7 +75,7 @@ import {
   type ToolItem,
 } from "../toolbar";
 import { Icon, IconButton } from "./IconButton";
-import { MOVABLE_ROLES, anchorOf } from "./island-place";
+import { BUTTON_PX, MOVABLE_ROLES, anchorOf, barMetrics } from "./island-place";
 import { iconFor } from "./icons";
 import { POINTER_SUMMARY } from "./PointerSwitch";
 import { RadioChoices, type RadioOption } from "./RadioChoices";
@@ -115,8 +117,6 @@ const DOCK_ICONS: Readonly<Record<Dock, string>> = { top: "dock-top", bottom: "d
 /** L3-9 : sous la vignette « Flottante » de la barre montrée en annotation (`annotationBarOf` la pose en haut). */
 const ANNOTATION_DOCK_DETAIL: Partial<Record<Dock, string>> = { floating: "En annotation : en haut" };
 const SIZE_LABELS: Readonly<Record<ButtonSize, string>> = { s: "Petits", m: "Moyens", l: "Grands" };
-/** L3-8 : tailles de L1 en px (`rb.css`, `--rb-btn-*`), liées par un test ; le profil garde le jeton `s|m|l` (P12). */
-export const BUTTON_PX: Readonly<Record<ButtonSize, number>> = Object.freeze({ s: 44, m: 48, l: 64 });
 const START_CHOICES: Readonly<Record<StartMode, { readonly label: string; readonly icon: string; readonly detail: string }>> = {
   board: { label: "Tableau", icon: "board", detail: "RoomBoard s'ouvre sur le tableau." },
   "desktop-annotation": { label: "Annotation du bureau", icon: "annotate", detail: "La barre seule, sur le bureau." },
@@ -164,6 +164,9 @@ const UNKNOWN = "inconnu (version plus récente)";
 const ROW_SUMMARY: Partial<Record<ActionId, { readonly label: string; readonly icon: string }>> = { "annotation-pointer": POINTER_SUMMARY };
 /** Icône d'une ligne sans icône de table, par sorte. */
 const KIND_ICONS: Partial<Record<ItemKind, string>> = { dropzone: "drop" };
+/** OT74 : sous le curseur de la barre d'outils. */
+const TOOLBAR_SIZE_LABEL = "Taille de la barre d'outils";
+const TOOLBAR_SIZE_NOTE = "Sans réglage, elle suit la taille des boutons ; « Rétablir les barres » y revient. Dans une petite fenêtre, elle s'arrête à la taille qui laisse voir la page.";
 const START_NOTE = "Sans annotation possible (web, iPad, Wayland) : tableau.";
 const ANNOTATION_NOTE = "Montrée seulement en annotation du bureau : réglage visible à l'entrée suivante.";
 const SORT_HINT = "Flèches haut et bas pour déplacer ; Entrée pour Monter et Descendre";
@@ -461,6 +464,7 @@ export function ProfileEditor(props: ProfileEditorProps): JSX.Element {
   const [sorting, setSorting] = createSignal(false);
   const [said, setSaid] = createSignal("");
   const hint = createUniqueId();
+  const toolbarRange = createUniqueId();
   let root: HTMLElement | undefined;
   let profileSelect: HTMLSelectElement | undefined;
   /** Abandon du tri au pointeur en cours : l'éditeur démonté ne laisse ni écouteur sur `document` ni capture. */
@@ -572,6 +576,9 @@ export function ProfileEditor(props: ProfileEditorProps): JSX.Element {
     { equals: sameOptions },
   );
   const shownBar = (): Toolbar | undefined => draft().toolbars.find((b) => b.id === barId()) ?? draft().toolbars.find((b) => b.id === firstBar(draft()));
+  /** OT74 : taille de la barre d'outils, px par bouton ; sans réglage, celle des boutons. 100 % = « Moyens ». */
+  const toolbarPx = (): number => draft().interface.toolbarPx ?? BUTTON_PX[draft().interface.buttonSize];
+  const percent = (): string => `${Math.round(barMetrics(toolbarPx()).scale * 100)} %`;
   const floatBar = createMemo(() => annotationBarOf(draft())?.id);
   return (
     <aside ref={root} class="rb-sheet" data-profile-editor role="dialog" aria-label="Profils">
@@ -638,6 +645,25 @@ export function ProfileEditor(props: ProfileEditorProps): JSX.Element {
         <section data-edit-section="size">
           <h3>Taille des boutons</h3>
           <RadioChoices name="button-size" label="Taille des boutons" look="segment" options={SIZE_OPTIONS} value={draft().interface.buttonSize} choose={(s) => edit((p) => setButtonSize(p, s))} />
+          <div class="rb-sheet-range">
+            <label for={toolbarRange}>{TOOLBAR_SIZE_LABEL}</label>
+            <input
+              id={toolbarRange}
+              type="range"
+              data-edit="toolbar-px"
+              min={TOOLBAR_PX.min}
+              max={TOOLBAR_PX.max}
+              step={TOOLBAR_PX.step}
+              value={toolbarPx()}
+              aria-valuetext={percent()}
+              onInput={(e) => {
+                const px = e.currentTarget.valueAsNumber;
+                edit((p) => setToolbarPx(p, px));
+              }}
+            />
+            <span data-toolbar-percent aria-hidden="true">{percent()}</span>
+          </div>
+          <p class="rb-note">{TOOLBAR_SIZE_NOTE}</p>
         </section>
         <section data-edit-section="bars">
           <h3>Barres</h3>

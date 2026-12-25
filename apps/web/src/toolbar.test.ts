@@ -159,6 +159,21 @@ describe("profil de barre (T83, usage § 8)", () => {
     expect(e).toContain("buttonSize");
   });
 
+  it("OT74 : toolbarPx gardé de 44 à 96 ; absent, il n'est pas écrit ; faux ou hors bornes, lu absent avec un avertissement", () => {
+    const read = (interface_: unknown) => ok({ ...base(), interface: interface_ });
+    for (const px of [44, 48, 64, 96]) {
+      const { profile, warnings } = read({ buttonSize: "l", toolbarPx: px });
+      expect([profile.interface.toolbarPx, profile.interface.buttonSize, warnings]).toEqual([px, "l", []]);
+      expect((serializeProfile(profile) as any).interface).toEqual({ buttonSize: "l", toolbarPx: px });
+    }
+    expect((serializeProfile(read({ buttonSize: "m" }).profile) as any).interface).toEqual({ buttonSize: "m" });
+    for (const px of [43, 97, 0, -48, 48.5, "64", null, true, [64], { px: 64 }]) {
+      const { profile, warnings } = read({ buttonSize: "l", toolbarPx: px });
+      expect((serializeProfile(profile) as any).interface, String(px)).toEqual({ buttonSize: "l" });
+      expect(warnings.join(" ")).toContain("toolbarPx");
+    }
+  });
+
   it("capacité absente : élément masqué, startMode rabattu sur board", () => {
     const json = base();
     ((json.toolbars as any[])[0].groups[0].items as unknown[]).push({ id: "drop", kind: "dropzone", label: "Déposer", requires: ["dropPaths"] });

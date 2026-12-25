@@ -7,7 +7,8 @@ import { addPreset, setButtonSize, setDock, setHidden } from "../profile-edit";
 import { parseProfile, visibleItems, type Profile, type RuntimeCapabilities } from "../toolbar";
 import { BUILTIN_PROFILES, DEFAULT_PROFILE_JSON } from "../toolbar-profiles";
 import { POINTER_SEGMENTS, POINTER_SUMMARY } from "./PointerSwitch";
-import { BUTTON_PX, ProfileEditor } from "./ProfileEditor";
+import { BUTTON_PX } from "./island-place";
+import { ProfileEditor } from "./ProfileEditor";
 
 afterEach(cleanup);
 
@@ -515,6 +516,29 @@ describe("ProfileEditor : panneau latéral (design-l3)", () => {
     expect([...container.querySelectorAll('[data-edit="button-size"] [data-choice]')].map((b) => b.textContent)).toEqual(["Petits · 44", "Moyens · 48", "Grands · 64"]);
     const css = readFileSync(join(__dirname, "rb.css"), "utf8");
     for (const s of ["s", "m", "l"] as const) expect(css).toContain(`--rb-btn-${s}: ${BUTTON_PX[s]}px;`);
+  });
+
+  it("OT74 : curseur « Taille de la barre d'outils » : suit la taille choisie sans réglage, montre le % et l'aperçu pendant le glisser ; Rétablir les barres le retire", () => {
+    const { container, q, preview, save } = setup();
+    const range = (): HTMLInputElement => q<HTMLInputElement>('input[data-edit="toolbar-px"]');
+    expect([range().type, range().min, range().max, range().step]).toEqual(["range", "44", "96", "4"]);
+    expect(range().labels![0]!.textContent).toBe("Taille de la barre d'outils");
+    const read = (): (string | null)[] => [range().value, range().getAttribute("aria-valuetext"), q("[data-toolbar-percent]").textContent];
+    expect(read()).toEqual(["48", "100 %", "100 %"]);
+    fireEvent.click(q(seg("l")));
+    expect(read()).toEqual(["64", "133 %", "133 %"]);
+    expect(last(preview).interface.toolbarPx).toBeUndefined();
+    typeIn(range(), "96");
+    expect(read()).toEqual(["96", "200 %", "200 %"]);
+    expect(last(preview).interface).toMatchObject({ buttonSize: "l", toolbarPx: 96 });
+    fireEvent.click(q(seg("s")));
+    expect(range().value).toBe("96");
+    fireEvent.click(q('button[data-edit="save"]'));
+    expect(last(save).interface).toMatchObject({ buttonSize: "s", toolbarPx: 96 });
+    fireEvent.click(q('button[data-edit="reset-bars"]'));
+    expect(read()).toEqual(["48", "100 %", "100 %"]);
+    expect(last(preview).interface.toolbarPx).toBeUndefined();
+    expect(container.querySelectorAll('input[type="range"]')).toHaveLength(1);
   });
 
   it("L3-10 : cinq vignettes d'emplacement, icônes dock-* ; la barre d'outils de defaut n'a ni note ni détail d'annotation", () => {

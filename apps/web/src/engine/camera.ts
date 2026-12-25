@@ -60,9 +60,18 @@ export interface IslandBox extends VBox {
   readonly right?: number;
   readonly side?: boolean;
   readonly row?: number;
+  /** OT74 : barre d'outils à taille réglée : elle compte quelle que soit sa hauteur, et réserve sa propre rangée. */
+  readonly sized?: boolean;
 }
+/** Hauteur d'un îlot qui réserve le haut ou le bas : moins d'un tiers de la scène ; à taille réglée : le bord le plus proche. */
+const fitsEdge = (stage: VBox, b: IslandBox, edge: "top" | "bottom"): boolean => {
+  if (b.sized !== true) return b.bottom - b.top < (stage.bottom - stage.top) / 3;
+  const above = b.top - stage.top;
+  const below = stage.bottom - b.bottom;
+  return edge === "top" ? above <= below : below < above;
+};
 const isLow = (stage: VBox, b: IslandBox): boolean =>
-  b.side !== true && b.bottom > b.top && b.bottom - b.top < (stage.bottom - stage.top) / 3 && stage.bottom - b.bottom < (stage.bottom - stage.top) / 4;
+  b.side !== true && b.bottom > b.top && fitsEdge(stage, b, "bottom") && stage.bottom - b.bottom < (stage.bottom - stage.top) / 4;
 
 /** OF83 : haut de page, en px de scène, sous les îlots du haut (maquette 01 : y 152). Sous le plus bas d'entre eux, une
  *  rangée contextuelle est réservée, présente ou non (le cadrage ne change pas avec l'outil actif) : `contextGap` px
@@ -75,14 +84,16 @@ export function topBelowIslands(stage: VBox, islands: readonly IslandBox[], cont
   const h = stage.bottom - stage.top;
   let low = -Infinity;
   let row = Infinity;
+  let own = 0;
   for (const b of islands) {
     if (b.side === true) continue;
     const height = b.bottom - b.top;
-    if (!(height > 0) || b.top - stage.top >= h / 4 || height >= h / 3) continue;
+    if (!(height > 0) || b.top - stage.top >= h / 4 || !fitsEdge(stage, b, "top")) continue;
     low = Math.max(low, b.bottom - stage.top);
-    row = Math.min(row, height);
+    if (b.sized === true) own = Math.max(own, b.row ?? 0);
+    else row = Math.min(row, height);
   }
-  const reserve = islands.some((b) => b.row !== undefined && isLow(stage, b)) ? 0 : contextGap + row;
+  const reserve = islands.some((b) => b.row !== undefined && isLow(stage, b)) ? 0 : contextGap + Math.max(own, Number.isFinite(row) ? row : 0);
   return low === -Infinity ? min : Math.max(min, Math.ceil(low + reserve + gap));
 }
 

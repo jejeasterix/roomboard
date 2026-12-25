@@ -19,13 +19,13 @@ const TOP: Corners = { start: 208, end: 108, band: 56 };
 const store = (saved: IslandState = { at: null, collapsed: null }) =>
   ({ island: vi.fn(() => saved), setIsland: vi.fn(() => true) }) satisfies IslandStore;
 
-function setup(o: { b?: Bar; saved?: IslandState; sheet?: Lane | null; noStore?: boolean; anchor?: Anchor } = {}) {
+function setup(o: { b?: Bar; saved?: IslandState; sheet?: Lane | null; noStore?: boolean; anchor?: Anchor; px?: Accessor<number | null> } = {}) {
   const s = store(o.saved);
   const [area, setArea] = createSignal<Box>(MID);
   const onPlaced = vi.fn();
   const b = o.b ?? bar("outils", "tools");
   const r = render(() => (
-    <Island bar={b} anchor={o.anchor ?? "top-center"} movable profileId="defaut" {...(o.noStore ? {} : { store: s })} area={area} corners={() => TOP} sheet={() => o.sheet ?? null} onPlaced={onPlaced}>
+    <Island bar={b} anchor={o.anchor ?? "top-center"} movable profileId="defaut" {...(o.noStore ? {} : { store: s })} area={area} corners={() => TOP} sheet={() => o.sheet ?? null} onPlaced={onPlaced} {...(o.px === undefined ? {} : { px: o.px })}>
       {(c) => <div data-toolbar={b.id} data-probe={c() ? "1" : "0"} />}
     </Island>
   ));
@@ -115,6 +115,33 @@ describe("Island (design-l2 L2-7 à L2-16)", () => {
     // Panneau des profils ouvert : sa voie passe à la ligne, jamais compactée.
     const sheet = setup({ sheet: { x: 16, y: 80, maxWidth: 600 } });
     expect(sheet.island().hasAttribute("data-compact")).toBe(false);
+  });
+
+  it("OT74 : taille réglée : mesures sur l'îlot, suivies en direct, jamais compacté ; sans réglage : rien", () => {
+    natural(1006, 884);
+    const [px, setPx] = createSignal<number | null>(null);
+    const { island, onPlaced, setArea } = setup({ px });
+    expect([island().getAttribute("data-compact"), island().hasAttribute("data-bar-px")]).toEqual(["1", false]);
+    expect(island().getAttribute("style")).not.toContain("--rb-bar");
+    setPx(48);
+    expect([island().hasAttribute("data-compact"), island().getAttribute("data-bar-px")]).toEqual([false, "48"]);
+    setPx(96);
+    const v = (n: string): string => island().style.getPropertyValue(n);
+    expect([v("--rb-bar-btn"), v("--rb-bar-icon"), v("--rb-bar-gap"), v("--rb-bar-scale")]).toEqual(["96px", "48px", "8px", "2"]);
+    expect(onPlaced.mock.lastCall?.[0]).toMatchObject({ px: 96 });
+    setArea({ w: 300, h: 300 });
+    expect(island().getAttribute("data-bar-px")).toBe("44");
+    setPx(null);
+    expect(island().hasAttribute("data-bar-px")).toBe(false);
+  });
+
+  it("OT74 : panneau des profils ouvert : dans sa voie si la barre y tient à sa taille, sinon à sa place, à sa taille", () => {
+    const b: Bar = { ...bar("outils", "tools"), groups: [{ id: "g", rest: {}, items: Array.from({ length: 16 }, (_, i): ToolItem => ({ id: `t${i}`, kind: "tool", tool: "pen", label: "Stylo", requires: [], rest: {} })) }] };
+    const [px, setPx] = createSignal<number | null>(64);
+    const { island } = setup({ b, px, sheet: { x: 16, y: 80, maxWidth: 328 } });
+    expect([island().hasAttribute("data-wrap"), pos(island())[0]]).toEqual([true, "16px"]);
+    setPx(96);
+    expect([island().hasAttribute("data-wrap"), island().getAttribute("data-bar-px")]).toEqual([false, "96"]);
   });
 
   it("design-l2 L2-30 (a) : poignée et Replier hors de la partie qui défile ([data-toolbar])", () => {

@@ -206,3 +206,23 @@ describe("OS15 (E1-9)", () => {
     expect(fitFrame(800, 600, { x0: -Infinity, y0: 0, x1: 100, y1: 100 }, 0)).toEqual(IDENTITY);
   });
 });
+
+describe("OT74 : barre d'outils à taille réglée (`sized`)", () => {
+  const stage = { left: 0, right: 960, top: 0, bottom: 540 };
+  const menu = { left: 16, right: 72, top: 16, bottom: 72 };
+  const row = 96 + 8;
+  it("plus haute qu'un tiers de la scène, elle réserve quand même le haut, et sa propre rangée", () => {
+    const tall = { left: 16, right: 944, top: 80, bottom: 290 };
+    expect(topBelowIslands(stage, [menu, tall])).toBe(148); // sans réglage : inchangé
+    expect(topBelowIslands(stage, [menu, { ...tall, row, sized: true }])).toBe(290 + 8 + row + 12);
+  });
+  it("en bas, elle réserve le bas et sa rangée ; aucune rangée en haut", () => {
+    const low = { left: 16, right: 944, top: 260, bottom: 460, row, sized: true };
+    const [room] = freeRooms(stage, [menu, low]);
+    expect([room!.y0, room!.y1]).toEqual([72 + 12, 260 - 12 - 8 - row]);
+  });
+  it("au milieu ou sur un côté : comme les autres", () => {
+    expect(topBelowIslands(stage, [menu, { left: 0, right: 400, top: 200, bottom: 340, row, sized: true }])).toBe(148);
+    expect(topBelowIslands(stage, [menu, { left: 0, right: 200, top: 80, bottom: 500, row, sized: true, side: true }])).toBe(148);
+  });
+});

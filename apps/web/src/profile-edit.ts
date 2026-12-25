@@ -16,6 +16,7 @@ import {
   isProfilesAccess,
   resetPresets,
   serializeProfile,
+  TOOLBAR_PX,
   TOOL_TABLE,
   appendToLastGroup,
   presetsOf,
@@ -74,6 +75,13 @@ const withPresets = (p: Profile, tool: ToolId, list: readonly Preset[]): Profile
 export const setLabel = (p: Profile, label: string): Profile => ({ ...p, label });
 export const setStartMode = (p: Profile, mode: StartMode): Profile => ({ ...p, behavior: { ...p.behavior, startMode: mode } });
 export const setButtonSize = (p: Profile, size: ButtonSize): Profile => ({ ...p, interface: { ...p.interface, buttonSize: size } });
+/** OT74 : taille de la barre d'outils principale, bornée et au pas de `TOOLBAR_PX`. */
+export function setToolbarPx(p: Profile, px: number): Profile {
+  if (!Number.isFinite(px)) return p;
+  const { min, max, step } = TOOLBAR_PX;
+  const toolbarPx = Math.min(max, Math.max(min, min + Math.round((px - min) / step) * step));
+  return { ...p, interface: { ...p.interface, toolbarPx } };
+}
 export const setDock = (p: Profile, barId: string, dock: Dock): Profile => mapBar(p, barId, (b) => ({ ...b, dock }));
 /** personnalisation-1a (décisions 20, 22) : ancre de l'îlot ; null retire le champ (voie par défaut). */
 export const setAnchor = (p: Profile, barId: string, a: BarAnchor | null): Profile =>
@@ -261,9 +269,9 @@ export function removePreset(p: Profile, tool: ToolId, id: string): Profile {
   return withPresets(p, tool, left);
 }
 
-/** « Rétablir les barres » (U12) : barres et taille des boutons de l'origine ; le reste du profil ne bouge pas. */
+/** « Rétablir les barres » (U12) : barres, taille des boutons et de la barre d'outils (OT74) de l'origine ; le reste du profil ne bouge pas. */
 export function resetToolbars(p: Profile, from: Profile): Profile {
-  return { ...p, toolbars: from.toolbars, interface: { ...p.interface, buttonSize: from.interface.buttonSize } };
+  return { ...p, toolbars: from.toolbars, interface: { ...from.interface, rest: p.interface.rest } };
 }
 
 /** « Rétablir les préréglages » (U12) : chaque outil de `p` et de `from` repris de `from`. */
