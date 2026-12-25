@@ -204,6 +204,18 @@ export function zoneAt(shapes: readonly HitShape[], x: number, y: number): Zone 
   return best;
 }
 
+/** OT57 : (x, y) sur une zone de prise, ou à `reach` au plus (mêmes unités que les formes). */
+export function nearShapes(shapes: readonly HitShape[], x: number, y: number, reach: number): boolean {
+  const toSide = ([ax, ay]: Pt, [bx, by]: Pt): number => {
+    const [dx, dy] = [bx - ax, by - ay];
+    const len2 = dx * dx + dy * dy;
+    const t = len2 === 0 ? 0 : Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / len2));
+    return Math.hypot(x - ax - t * dx, y - ay - t * dy);
+  };
+  return shapes.some((s) =>
+    s.kind === "disc" ? Math.hypot(x - s.c[0], y - s.c[1]) <= s.r + reach : insidePoly(s.pts, x, y) || s.pts.some((p, i) => toSide(p, s.pts[(i + 1) % s.pts.length]!) <= reach));
+}
+
 /** Geste d'une zone, toujours depuis l'état de départ `i0` : corps et pointe déplacent (aimantés), poignée, tête et
  *  crayon tournent autour du point d'accroche (calés si `ctx.snap`) ; les autres zones vont à la sorte. */
 export function dragInstrument(def: Pick<KindDef, "drag">, i0: Instrument, zone: Zone, from: Pt, to: Pt, ctx: DragCtx): Instrument {

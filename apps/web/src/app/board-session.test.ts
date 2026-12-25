@@ -1609,6 +1609,21 @@ describe("OH49 session : solides (index solidOf, pose, interrupteurs)", () => {
     expect(s.doc.elementIds(page)).toEqual([]);
   });
 
+  it("OT57 poseSolid : aimant allumé : posé sur la grille ; éteint : sous le doigt", async () => {
+    const at = async (snap: boolean): Promise<readonly [number, number]> => {
+      const s = await createBoardSession(realCore.blank(), { ...shared, modelView: loader() });
+      const level = { kind: "squares", spacingX: 50, spacingY: 50, originX: 0, originY: 0, color: "#cccccc", line: "solid", lineWidth: 1, visible: true, snap: true } as const;
+      s.engine.run({ type: "SetGrid", page: s.engine.state().page, grid: { visible: true, snap, above: false, levels: [level] } });
+      const id = (await s.poseSolid("cube", [813, 517]))!;
+      const b = s.doc.bounds([id])!;
+      return [b.x0, b.y0];
+    };
+    const raw = await at(false);
+    const on = await at(true);
+    expect(on).not.toEqual(raw);
+    expect(Math.hypot(on[0] - raw[0], on[1] - raw[1])).toBeLessThan(36);
+  });
+
   it("OH49 document rouvert : solidOf null avant la lecture du fichier, puis la sorte (jamais une valeur périmée)", async () => {
     const assets = createAssetStore();
     const doc = realCore.blank();

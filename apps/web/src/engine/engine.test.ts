@@ -1272,6 +1272,22 @@ describe("createEngine", () => {
     engine.showPage(b);
     expect(engine.camera()).toEqual(zoomed);
   });
+  it("OT57 (OT35) : en pleine largeur, une page défilée suit la fenêtre : nouvelle largeur, même endroit de la page en haut", () => {
+    const { engine } = setup();
+    engine.resize(1000, 400, 1);
+    engine.toggleFit();
+    engine.scrollPageBy(60);
+    const topOf = (): number => (fitWidth(1000, 400).ty - engine.camera().ty) / engine.camera().zoom;
+    const read = topOf();
+    expect(read).toBeGreaterThan(0);
+    engine.resize(800, 400, 1);
+    expect(engine.camera().zoom).toBeCloseTo(fitWidth(800, 400).zoom, 9);
+    expect(topOf()).toBeCloseTo(read, 6);
+    engine.view.zoomAt(10, 10, 2);
+    const kept = engine.camera();
+    engine.resize(1000, 400, 1);
+    expect(engine.camera().zoom).toBe(kept.zoom);
+  });
   it("OT35 (C7) : la présentation montre la page entière même en pleine largeur (4:3) ; la fenêtre change, la pleine largeur suit", () => {
     const { engine } = setup();
     engine.setPageMode("four-three");
@@ -5207,6 +5223,20 @@ describe("OH12 : ce qui s'efface seul", () => {
       vi.useRealTimers();
     }
   });
+  it("OT57 (OT35) : l'encre éphémère ne pâlit pas pendant un trait de surligneur : l'opacité va au trait, pas à la couche", () => {
+    const { frames, renderer, engine, draw } = penEngine("3", true);
+    draw();
+    frames.tick();
+    const ink = renderer.lives.at(-1)!.strokes[0]!.color;
+    engine.sink.begin(2, "highlighter", [sample(100, 300)]);
+    engine.sink.extend(2, [sample(200, 300), sample(300, 300)], []);
+    frames.tick();
+    const live = renderer.lives.at(-1)!;
+    expect(live.opacity).toBeUndefined();
+    expect(live.strokes.map((x) => x.color)).toContain(ink);
+    expect(live.strokes.find((x) => x.color !== ink)?.color).toMatch(/^rgba\(250, 204, 21, 0\.\d+\)$/);
+    engine.dispose();
+  });
   it("T9 (I1) : aucune image pendant l'attente de 3 s ; le réveil relance le fondu, puis la boucle s'arrête", () => {
     vi.useFakeTimers();
     try {
@@ -6399,7 +6429,8 @@ describe("OH49 moteur : solide choisi seul, au doigt et au clavier (cadrage #5, 
         orbits.push({ id, first: [...first] });
       },
     };
-    const engine = createEngine({ doc, renderer: new FakeRenderer(), frames, tools, solids });
+    const renderer = new FakeRenderer();
+    const engine = createEngine({ doc, renderer, frames, tools, solids });
     engine.resize(800, 600, 1);
     frames.tick();
     const page = engine.state().page;
@@ -6423,7 +6454,10 @@ describe("OH49 moteur : solide choisi seul, au doigt et au clavier (cadrage #5, 
       const e = doc.element(m);
       return e !== null && e.kind === "model3d" ? [e.model3d.yaw, e.model3d.pitch] : [NaN, NaN];
     };
-    return { doc, engine, page, m: () => m, orbits, views, at, mid, pick, box, yawPitch, flush };
+    const flushFrame = (): void => frames.tick();
+    /** Dernière scène peinte : éléments masqués, fantômes, cadre de sélection. */
+    const shown = () => ({ hidden: renderer.scenes.at(-1)!.hidden, ghosts: renderer.overlays.at(-1)!.ghosts.map((g) => g.id), frame: renderer.overlays.at(-1)!.frame });
+    return { doc, engine, page, m: () => m, orbits, views, at, mid, pick, box, yawPitch, flush, flushFrame, shown };
   }
   const right = (s: InputSample, dx: number): InputSample => ({ ...s, x: s.x + dx });
 
@@ -6536,31 +6570,39 @@ describe("OH49 moteur : solide choisi seul, au doigt et au clavier (cadrage #5, 
     expect(s.orbits).toHaveLength(1);
   });
 
-  it("OH49 pincement : `solidAt` seulement dans la boîte du solide choisi seul ; aperçu sans écriture ; fin : une Transform (une étape), bornée ; annulé : rien", () => {
+  it("OT57 deux doigts sur un solide jamais choisi : aperçu sans écriture ni cadre, puis déplacé et agrandi en une étape ; abandonné : rien", () => {
     const s = solo();
     const c = s.mid();
-    expect(s.engine.solidAt(c.x, c.y)).toBe(false);
-    s.pick();
-    expect(s.engine.solidAt(c.x, c.y)).toBe(true);
-    const out = s.at(-400, -400);
-    expect(s.engine.solidAt(out.x, out.y)).toBe(false);
+    const p = (dx: number, dy = 0): readonly [number, number] => [c.x + dx, c.y + dy];
     const b0 = s.box();
     const w0 = (b0?.x1 ?? 0) - (b0?.x0 ?? 0);
     const v0 = s.doc.version();
-    s.engine.previewSolidScale(1.5);
-    s.engine.previewSolidScale(2);
+    expect(s.engine.objectPinch.begin(p(-40), p(40))).toBe(true);
+    s.engine.objectPinch.move(p(-80, 30), p(80, 30));
+    s.flushFrame();
     expect(s.doc.version()).toBe(v0);
-    expect(s.engine.endSolidScale(true)).toBe(true);
-    expect((s.box()?.x1 ?? 0) - (s.box()?.x0 ?? 0)).toBeCloseTo(w0 * 2, 3);
+    expect(s.shown()).toEqual({ hidden: [s.m()], ghosts: [s.m()], frame: null });
+    s.engine.objectPinch.end(true);
+    expect((s.box()?.x1 ?? 0) - (s.box()?.x0 ?? 0)).toBeCloseTo((w0 * 2) / 1.05, 3);
+    expect(s.orbits).toHaveLength(0);
     s.engine.undo();
     expect(s.box()).toEqual(b0);
-    s.engine.previewSolidScale(10);
-    s.engine.endSolidScale(true);
-    expect((s.box()?.x1 ?? 0) - (s.box()?.x0 ?? 0)).toBeCloseTo(1600, 3);
     const v1 = s.doc.version();
-    s.engine.previewSolidScale(0.5);
-    expect(s.engine.endSolidScale(false)).toBe(false);
+    s.engine.objectPinch.begin(p(-40), p(40));
+    s.engine.objectPinch.move(p(-80), p(80));
+    s.engine.objectPinch.end(false);
     expect(s.doc.version()).toBe(v1);
+  });
+  it("OT57 : « Modifier les points », la pipette et le rideau laissent le geste à la page", () => {
+    const s = solo();
+    const c = s.mid();
+    const a: readonly [number, number] = [c.x - 40, c.y];
+    const b: readonly [number, number] = [c.x + 40, c.y];
+    s.engine.setCoverGuard((x) => x > c.x);
+    expect(s.engine.objectPinch.begin(a, b)).toBe(false);
+    s.engine.setCoverGuard(null);
+    void s.engine.pickColor();
+    expect(s.engine.objectPinch.begin(a, b)).toBe(false);
   });
 
   it("OH49 relief importé (pas un solide) : le glisser le déplace, aucune orbite (GC2)", () => {

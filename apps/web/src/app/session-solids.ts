@@ -7,6 +7,7 @@ import { type AssetStore } from "../core/asset-store";
 import { type Engine } from "../engine/engine";
 import { type InputSample } from "../engine/input/sampler";
 import { type ModelCamera } from "../engine/render/model-frames";
+import { magnetBox } from "../engine/tools/magnet";
 import type { ModelOrbit, PieceDrag } from "../engine/tools/model-orbit";
 import type { Measure } from "../engine/text-layout";
 import { type ImageTarget } from "../platform/image-import";
@@ -114,7 +115,7 @@ export function createSessionSolids(deps: SessionSolidsDeps) {
       return null;
     }
   };
-  const poseSolid = async (kind: SolidKind, at: readonly [number, number]): Promise<string | null> => {
+  const poseSolid = async (kind: SolidKind, at: readonly [number, number], magnet = true): Promise<string | null> => {
     if ((await usableView()) === null) {
       engine.report(SOLID_NO_WEBGL);
       return null;
@@ -124,6 +125,7 @@ export function createSessionSolids(deps: SessionSolidsDeps) {
     solidIndex.set(await assets.put(main), spec);
     const id = await poseModel3d({ view: () => views.load(), readZip: async () => [] }, solidTarget, {
       main, name: `${SOLID_LABELS[kind]}.glb`, format: "glb", at, box: SOLID_BOX, longSide: SOLID_SNAPSHOT_LONG_SIDE,
+      settle: (b) => magnetBox({ doc, page: solidTarget.page, alt: () => !magnet }, solidTarget.page(), b),
     });
     if (id === null || disposed()) return null;
     engine.setTool("select");

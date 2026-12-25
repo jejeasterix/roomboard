@@ -9,15 +9,17 @@
  * `point.ts` (toucher, curseur qui disparaît au premier geste).
  */
 import type { Change } from "../../core/api";
-import type { Pt } from "../../core/shapes";
+import { translateMatrix, type Pt } from "../../core/shapes";
 import { screenToWorld } from "../camera";
 import type { CloseReason } from "../input/gesture";
 import { editAction, enterAction, inEditable, nudgeKey, type KeyLike } from "../input/keys";
 import type { MathsEnv, MathsKind, MathsOpts, MathsToolId, MathsWrite } from "../maths/kind";
+import { STACK_GAP } from "../maths/fractions";
 import { MATHS_KINDS } from "../maths/registry";
 import { EMPTY_OVERLAY, type ShapePreview, type TraceOverlay } from "../render/overlay";
 import { measureOrFallback, type Measure } from "../text-layout";
 import { composeInsert } from "./compose";
+import { magnetBox } from "./magnet";
 import { CURSOR_HOME_PX } from "./node-cursor";
 import { SELECT_TOL_PX } from "./select";
 import { MIN_SHAPE_PX } from "./shape";
@@ -75,9 +77,16 @@ export function createMathsTool(ctx: ToolContext, kindOf: () => MathsToolId, opt
   };
   /** G9 : une étape, un lot (`runAll`) ou un extrait composé puis inséré. */
   const write = (w: MathsWrite, page: string): Change | null => ("run" in w ? (ctx.runAll?.(w.run) ?? null) : composeInsert(ctx, page, w.compose));
-  const pose = (k: MathsKind, at: Pt, page: string): readonly string[] | null => {
+  /** OT57 : aimant allumé, l'objet se pose accroché, dans la même étape ; `under` : posé sous le précédent, il ne remonte pas dessus. */
+  const pose = (k: MathsKind, at: Pt, page: string, under = false): readonly string[] | null => {
     const e = env();
-    const ch = composeInsert(ctx, page, (add, fp, frag) => k.build(add, fp, at, e, frag));
+    const ch = composeInsert(ctx, page, (add, fp, frag) => {
+      const ids = k.build(add, fp, at, e, frag);
+      const box = ids === null ? null : frag.snapBox(ids);
+      const [dx, dy] = box === null ? [0, 0] : magnetBox(ctx, page, box);
+      if (ids !== null && (dx !== 0 || dy !== 0) && !(under && dy < -STACK_GAP)) add({ type: "Transform", ids: [...ids], matrix: translateMatrix(dx, dy) });
+      return ids;
+    });
     if (ch === null || ch.ids.length === 0) return null;
     posed.set(k.id, ch.ids);
     aimed = [];
@@ -145,8 +154,9 @@ export function createMathsTool(ctx: ToolContext, kindOf: () => MathsToolId, opt
       const page = ctx.page();
       const c = ctx.viewCenter?.() ?? screenToWorld(ctx.camera(), CURSOR_HOME_PX[0], CURSOR_HOME_PX[1]);
       const last = posed.get(k.id);
-      const where: Pt = k.enterAt?.(env(), [c[0], c[1]], last !== undefined && present(last) ? last : null) ?? [c[0], c[1]];
-      const ids = pose(k, where, page);
+      const under = k.enterAt !== undefined && last !== undefined && present(last);
+      const where: Pt = k.enterAt?.(env(), [c[0], c[1]], under ? last : null) ?? [c[0], c[1]];
+      const ids = pose(k, where, page, under);
       if (ids !== null) ctx.selectPosed?.(ids);
       return true;
     }

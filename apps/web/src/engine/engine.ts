@@ -7,11 +7,11 @@
 import { CoreLostError, isCorePanic } from "../core/panic";
 import type { WebIndex } from "../web/web-index";
 import { createImageEdit, type ImageEdit, type ImageEditSession } from "./tools/image-edit";
-import { createFadingInk } from "./fading-ink";
+import { createFadingInk, withAlpha } from "./fading-ink";
 import { NO_CHANGE, type Bounds, type CellLook, type Change, type Command, type CoreDocument, type CoverCommand, type GridView, type LineBinding, type Matrix, type PageLayout, type PageMode, type ShapeKind, type StrokeElement, type StrokeStyle } from "../core/api";
 import { createFrameLoop, type FrameLoopDeps } from "../proto/frame-loop";
 import { fitFor, fitFrame, isWhole, IDENTITY, panBy as panCamera, screenToWorld, worldToScreen, scrollBounds, scrollTo, zoomAt as zoomCamera, type Camera, type ScrollBounds } from "./camera";
-import type { CloseReason, DrawTool, GestureSink, ToolChoice, ViewSink } from "./input/gesture";
+import type { CloseReason, DrawTool, GestureSink, ObjectPinchSink, ToolChoice, ViewSink } from "./input/gesture";
 import type { InputSample } from "./input/sampler";
 import { expandToGroups, keepWholeGroups, selectionUnits, viewsOf, type GroupedView } from "./groups";
 import { mirrorPlan, planRotateAbout, splitCellGuests, type ArrangeHow, type ArrangeMember, type MirrorAxis } from "../core/arrange";
@@ -37,6 +37,7 @@ import { PAGE_BACKGROUND, pageFrame, pageLayoutOf, type PageRect } from "./page"
 import { DEFAULT_TEXT_SIZE } from "./text-layout";
 import type { TextStyle, TextTool } from "./tools/text";
 import type { TableAction, TableCellState } from "./table-geom";
+import { createObjectPinch } from "./tools/object-pinch";
 import { createModelOrbit, type ModelOrbit, type ModelOrbitSession, type PieceDrag } from "./tools/model-orbit";
 import { SELECT_TOL_PX } from "./tools/select";
 import { clampSides, DEFAULT_POLYGON, polygonSidesKey, stepSides, type PolygonOpts } from "./tools/polygon";
@@ -279,7 +280,8 @@ export interface EngineDeps {
  *  `id` (instantané compris, une étape) ; `orbit` ouvre la rotation au doigt de `id` avec les premiers échantillons. */
 export interface SolidHooks {
   of(id: string): SolidSpec | null;
-  pose(kind: SolidKind, at: readonly [number, number]): void;
+  /** `magnet` faux : Alt tenue, l'aimant de la grille est coupé (OT57). */
+  pose(kind: SolidKind, at: readonly [number, number], magnet: boolean): void;
   view(id: string, v: ModelCamera): void;
   orbit(id: string, first: readonly InputSample[]): void;
   /** Vue éclatée : touche `key` (flèche) pour la pièce choisie du solide `id` ; vrai si elle l'a prise (la pièce est déplacée ou tournée). */
@@ -436,12 +438,8 @@ export interface Engine {
   /** OG25 (déc. 23) : faux quand une retouche d'image (rognage, pipette) ou une orbite prend les gestes ; le routeur le
    *  lit avant de basculer en gomme automatique. */
   gesturesToTools(): boolean;
-  /** OH49 (#6) : (x, y) px d'écran dans la boîte du solide choisi seul (outil Sélection) ? */
-  solidAt(x: number, y: number): boolean;
-  /** OH49 (#6) : aperçu de la taille du solide choisi seul, facteur `k` depuis la pose (borné), sans écriture. */
-  previewSolidScale(k: number): void;
-  /** OH49 (#6) : fin du pincement ; `commit` : une `Transform` (une étape) ; vrai si la taille a changé. */
-  endSolidScale(commit: boolean): boolean;
+  /** OT57 : deux doigts sur un outil de maths de la page, choisi ou non (`tools/object-pinch.ts`). */
+  readonly objectPinch: ObjectPinchSink;
   /** Montre une page (caméra par page, D17) ; false si elle est inconnue. Les gestes en cours sont abandonnés. */
   showPage(id: string): boolean;
   /** Ajoute une page après la page montrée et la montre (D16, CL4-9) ; false si le cœur refuse. */
@@ -1041,21 +1039,18 @@ export function createEngine(deps: EngineDeps): Engine {
     run({ type: "Transform", ids: [id], matrix: m });
     return doc.version() !== version;
   }
-  /** OH49 (#6) : pincement du solide en cours (boîte à la pose, matrice de l'aperçu) ; null : aucun. */
-  let solidPinch: { readonly id: string; readonly box: Bounds; matrix: Matrix | null } | null = null;
-  /** OH49 (#6) : aperçu du pincement, peint comme le fantôme d'un glisser de la Sélection (l'original masqué). */
-  const pinchPreview: GestureTool = {
-    begin() {},
-    extend() {},
-    frame() {},
-    close() {},
-    live: () => {
-      const p = solidPinch;
-      if (p === null || p.matrix === null) return NO_LIVE;
-      return { strokes: [], erasers: [], hidden: new Set([p.id]), overlay: { ...EMPTY_OVERLAY, ghosts: [{ id: p.id, matrix: p.matrix }] } };
-    },
-    active: () => solidPinch !== null,
-  };
+  /** OT57 : objet tenu à deux doigts ; son aperçu est peint comme le fantôme d'un glisser de la Sélection. */
+  const pinch = createObjectPinch({
+    doc,
+    page: () => pageId,
+    camera: () => camera,
+    view: () => [viewW, viewH],
+    alt: () => altHeld,
+    isSolid: (id) => deps.solids?.of(id) != null,
+    run: (cmds) => void runAll(cmds),
+    changed: () => requestScene(),
+  });
+  const pinchPreview: GestureTool = { begin() {}, extend() {}, frame() {}, close() {}, live: () => pinch.live(), active: () => pinch.active() };
   /** OH49 (#7) : touches du solide choisi seul, avant les flèches de déplacement et les lettres d'outil : ← → `yaw` ∓ 15°,
    *  ↑ ↓ `pitch` ∓ 15° (borné), + − taille, 0 de face ; Maj+flèches passent au déplacement. Une étape par appui. */
   function solidKey(e: KeyLike): boolean {
@@ -2112,7 +2107,7 @@ export function createEngine(deps: EngineDeps): Engine {
     selectPosed: (ids) => engine.select(ids),
     // OH49 (#3, #4) : index des solides et pose, tenus par la session (`deps.solids`).
     solidOf: (id) => deps.solids?.of(id) ?? null,
-    poseSolid: (at) => deps.solids?.pose(solidKind, at),
+    poseSolid: (at) => deps.solids?.pose(solidKind, at, !altHeld),
     placeZone: (at) => deps.zones?.place(zoneTemplate, at),
   };
   /** OH12 : le module d'effacement va au laser, et au stylo seulement si la session le demande (`ephemeralInk`). */
@@ -2199,9 +2194,9 @@ export function createEngine(deps: EngineDeps): Engine {
     // OH71 : la poignée d'origine et le curseur du Point ne se peignent qu'avec l'outil Point.
     // OH48 (R4) : le curseur et l'aperçu de l'outil Maths ne se peignent qu'avec une de ses sortes.
     const shown = toolList.filter((t) => (t !== pointTool || tool === "point") && (t !== mathsTool || isMathsTool(tool)));
-    const withSolid = solidPinch === null ? shown : [...shown, pinchPreview];
+    const held = pinch.active() ? [...shown, pinchPreview] : shown;
     // OJ83 (D7) : la retouche peint son aperçu (trait et curseur du pinceau ; rien hors du mode pinceau).
-    const all = imageEdit !== null ? [...withSolid, imageEdit.gesture] : withSolid;
+    const all = imageEdit !== null ? [...held, imageEdit.gesture] : held;
     return lineEditor === null ? all : [...all.filter((t) => t !== selectTool), lineEditor];
   }
 
@@ -2215,7 +2210,8 @@ export function createEngine(deps: EngineDeps): Engine {
       ...(shown === undefined ? [] : [{ ...EMPTY_OVERLAY, framesHidden: true, frameMask: shown.rect }]),
     ]);
     // C5 (I28) : pendant le rognage, le cadre de la sélection cède la place au cadre de rognage.
-    return imageEdit?.mode() === "crop" ? { ...merged, frame: null, handles: false } : merged;
+    // OT57 : de même pendant qu'un objet est tenu à deux doigts (le cadre resterait à l'ancienne place).
+    return imageEdit?.mode() === "crop" || pinch.active() ? { ...merged, frame: null, handles: false } : merged;
   }
 
   function frame(now: number): void {
@@ -2255,8 +2251,10 @@ export function createEngine(deps: EngineDeps): Engine {
     // OH12 (G6) : un seul `fading.live` par image ; module vide, rien de concaténé.
     const fadingViews = fading.live(now, camera.zoom);
     const live = parts.flatMap((p) => p.strokes);
+    // OT57 : l'opacité de la couche pâlirait aussi l'encre éphémère ; elle passe alors dans la couleur du trait en cours.
+    const own = opacity !== undefined && fadingViews.length > 0;
     renderer.drawLive(
-      { strokes: fadingViews.length === 0 ? live : [...live, ...fadingViews], erasers: parts.flatMap((p) => p.erasers), ...(opacity !== undefined ? { opacity } : {}) },
+      { strokes: fadingViews.length === 0 ? live : [...(own ? live.map((s) => ({ ...s, color: withAlpha(s.color, opacity / 100) })) : live), ...fadingViews], erasers: parts.flatMap((p) => p.erasers), ...(opacity !== undefined && !own ? { opacity } : {}) },
       camera,
     );
     for (const cb of drawnListeners) cb(now);
@@ -3166,32 +3164,13 @@ export function createEngine(deps: EngineDeps): Engine {
     },
     panHeld: () => spaceHeld,
     gesturesToTools: () => !(imageEdit !== null && imageEdit.mode() !== "idle") && orbit === null,
-    solidAt(x, y) {
-      const id = soloSolid();
-      const b = id === null ? null : doc.bounds([id]);
-      if (b === null) return false;
-      const [wx, wy] = screenToWorld(camera, x, y);
-      return wx >= b.x0 && wx <= b.x1 && wy >= b.y0 && wy <= b.y1;
-    },
-    previewSolidScale(k) {
-      if (solidPinch === null) {
-        const id = soloSolid();
-        const box = id === null ? null : doc.bounds([id]);
-        if (id === null || box === null) return;
-        solidPinch = { id, box, matrix: null };
-      }
-      solidPinch.matrix = solidScaleMatrix(solidPinch.box, k);
-      requestScene();
-    },
-    endSolidScale(commit) {
-      const p = solidPinch;
-      if (p === null) return false;
-      solidPinch = null;
-      requestScene();
-      if (!commit || p.matrix === null || !doc.elementIds(pageId).includes(p.id)) return false;
-      const version = doc.version();
-      run({ type: "Transform", ids: [p.id], matrix: p.matrix });
-      return doc.version() !== version;
+    objectPinch: {
+      // Pipette, rognage, « Modifier les points », texte ou case en cours, zone sous le rideau : la page garde le geste.
+      begin: (a, b) =>
+        pickDone === null && lineEditor === null && (imageEdit === null || imageEdit.mode() === "idle") && textTool.editing() === null && tableTool.cell() === null &&
+        coverGuard?.(a[0], a[1]) !== true && coverGuard?.(b[0], b[1]) !== true && pinch.begin(a, b),
+      move: (a, b) => pinch.move(a, b),
+      end: (commit) => void pinch.end(commit),
     },
     showPage(id) {
       if (id === pageId) return true;
@@ -3688,7 +3667,14 @@ export function createEngine(deps: EngineDeps): Engine {
         } else {
           // OT35 : une page encore ajustée le reste dans la nouvelle vue.
           const view = doc.page(pageId);
-          if (wide && view !== null && isWhole(pageLayoutOf(view)) && sameCamera(camera, fits.get(pageId)!.camera)) engine.fitPage();
+          const was = fits.get(pageId)!.camera;
+          // OT57 : une page défilée en pleine largeur suit aussi, le même endroit en haut ; zoomée ou décalée à la main, elle reste.
+          if (wide && view !== null && isWhole(pageLayoutOf(view)) && camera.zoom === was.zoom && camera.tx === was.tx) {
+            const down = (camera.ty - was.ty) / was.zoom;
+            engine.fitPage();
+            const s = down === 0 ? null : scrollState();
+            if (s !== null) scrollCamera(scrollTo(camera, camera.ty + down * camera.zoom, s.bounds));
+          }
           else engine.topChanged();
         }
       }

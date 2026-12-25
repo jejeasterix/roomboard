@@ -61,6 +61,12 @@ export function rgba([r, g, b]: readonly [number, number, number], a: number): s
   return `rgba(${r}, ${g}, ${b}, ${Math.round(Math.min(1, Math.max(0, a)) * 1000) / 1000})`;
 }
 
+/** `color` à l'opacité `a` (0 à 1) ; une couleur illisible reste telle quelle. */
+export function withAlpha(color: string, a: number): string {
+  const rgb = rgbOf(color);
+  return rgb === null ? color : rgba(rgb, a);
+}
+
 const LASER_RGB = rgbOf(LASER_COLOR)!;
 
 /**

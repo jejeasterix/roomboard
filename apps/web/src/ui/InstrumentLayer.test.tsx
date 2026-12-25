@@ -134,6 +134,41 @@ describe("couche des instruments (OH45, DA-1)", () => {
     expect(store.get(r.id)!.angle).toBe(270);
     expect(steps).toHaveLength(2);
   });
+  describe("OT57 : second doigt à côté de l'instrument", () => {
+    const stamped = (e: PointerEvent, t: number): PointerEvent => Object.defineProperty(e, "timeStamp", { value: t });
+    function held() {
+      const s = setup();
+      const r = s.store.pose("ruler", "p1", [200, 300], scale);
+      const page = vi.fn();
+      s.stage.addEventListener("pointerdown", page);
+      hitOf(r.id).dispatchEvent(stamped(pointer("pointerdown", 600, 360, 1), 1000));
+      return { ...s, r, page };
+    }
+    it("à 30 px du bord, juste après le premier : il tourne la règle avec lui ; la page ne reçoit rien ; taille inchangée, une étape", () => {
+      const { store, steps, stage, r, page } = held();
+      stage.dispatchEvent(stamped(pointer("pointerdown", 800, 270, 2), 1080));
+      expect(page).not.toHaveBeenCalled();
+      expect(store.chosen()).toBe(r.id);
+      stage.dispatchEvent(pointer("pointermove", 700, 500, 2));
+      expect(store.get(r.id)!.angle).toBeGreaterThan(180);
+      stage.dispatchEvent(pointer("pointerup", 700, 500, 2));
+      hitOf(r.id).dispatchEvent(pointer("pointerup", 600, 360, 1));
+      expect(store.get(r.id)!.size).toBe(r.size);
+      expect(steps).toHaveLength(2);
+    });
+    it("trop loin, trop tard, ou au stylet : la page le reçoit (le trait le long du bord reste possible)", () => {
+      for (const [x, y, t, type] of [[800, 240, 1080, "touch"], [800, 270, 1200, "touch"], [800, 290, 1080, "pen"]] as const) {
+        const { store, stage, r, page } = held();
+        const e = new PointerEvent("pointerdown", { clientX: x, clientY: y, pointerId: 2, pointerType: type, bubbles: true, cancelable: true, button: 0, buttons: 1 });
+        stage.dispatchEvent(stamped(e, t));
+        expect(page).toHaveBeenCalledTimes(1);
+        stage.dispatchEvent(pointer("pointermove", 700, 500, 2));
+        expect(store.get(r.id)!.angle).toBe(0);
+        cleanup();
+        document.body.innerHTML = "";
+      }
+    });
+  });
   it("OH45 (#13) : la levée d'un des deux doigts n'arrête pas le geste de l'autre : il continue de la déplacer", () => {
     const { store, steps } = setup();
     const r = store.pose("ruler", "p1", [200, 300], scale);

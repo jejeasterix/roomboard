@@ -5,8 +5,9 @@
  * d'`addMedia`, aucune autre écriture : principal, liés et instantané partent dans la même commande (X7), jamais en
  * `AddImage`.
  */
-import { DEFAULT_MODEL3D_PITCH, DEFAULT_MODEL3D_YAW, SNAPSHOT_MIME, type AssetRef, type Change, type Command, type Matrix, type Model3dFormat } from "../core/api";
+import { DEFAULT_MODEL3D_PITCH, DEFAULT_MODEL3D_YAW, SNAPSHOT_MIME, type AssetRef, type Bounds, type Change, type Command, type Matrix, type Model3dFormat } from "../core/api";
 import { DEFAULT_CAMERA } from "../engine/render/model-frames";
+import { transformBounds } from "../engine/tools/handles";
 import { messageOf } from "./controller";
 import type { DroppedFile } from "./files";
 import { anchorOf, HEAD_BYTES, placement, visibleOf, type ImageTarget } from "./image-import";
@@ -123,7 +124,9 @@ async function addModel(
 export async function poseModel3d(
   deps: Model3dDeps,
   target: ImageTarget,
-  p: { readonly main: Blob; readonly name: string; readonly format: "glb"; readonly at: readonly [number, number]; readonly box: PixelBox; readonly longSide?: number },
+  p: { readonly main: Blob; readonly name: string; readonly format: "glb"; readonly at: readonly [number, number]; readonly box: PixelBox; readonly longSide?: number;
+    /** OT57 : décalage de la boîte posée (aimant de la grille). */
+    settle?(box: Bounds): readonly [number, number] },
 ): Promise<string | null> {
   try {
     const view = await deps.view();
@@ -132,7 +135,11 @@ export async function poseModel3d(
     const { snapshot } = await snapModel(view, { format: p.format, name: p.name, main, files: new Map() }, p.box, p.longSide);
     const done = await addModel(target, {
       main, name: p.name, format: p.format, files: [], snapshot, box: p.box,
-      matrix: () => placement(p.box.w, p.box.h, p.at, visibleOf(target.stageRect(), target.camera()), 0),
+      matrix: () => {
+        const m = placement(p.box.w, p.box.h, p.at, visibleOf(target.stageRect(), target.camera()), 0);
+        const [dx, dy] = p.settle?.(transformBounds(m, { x0: 0, y0: 0, x1: p.box.w, y1: p.box.h })) ?? [0, 0];
+        return [m[0], m[1], m[2], m[3], m[4] + dx, m[5] + dy];
+      },
     });
     return done === null || done === "closed" ? null : (done.ids[0] ?? null);
   } catch {

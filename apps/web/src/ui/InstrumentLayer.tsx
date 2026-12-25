@@ -5,7 +5,7 @@
  * Un groupe focalisable `[data-instrument]` par instrument de la page montrée ; ses zones de prise sont des chemins
  * transparents, seuls à recevoir les appuis (la bande de 16 px des bords reste à la page) ; la zone d'un appui se lit
  * par `zoneAt` (poignée, puis bout, puis corps), pas par le chemin touché. Un `startPointerGesture` par pointeur ; deux
- * doigts sur le même instrument le tournent et le déplacent ; un doigt pendant qu'un stylet trace le tient sans le
+ * doigts sur le même instrument (le second peut tomber juste à côté, OT57) le tournent et le déplacent ; un doigt pendant qu'un stylet trace le tient sans le
  * bouger. Écouteurs natifs posés sur les éléments (pas la délégation de Solid, qui passe par `document`) : un appui ou
  * une touche pris par l'instrument s'arrête à lui.
  */
@@ -16,13 +16,15 @@ import type { Engine, StrokeGuide } from "../engine/engine";
 import { objectMenuKey } from "../engine/input/keys";
 import type { InputSample } from "../engine/input/sampler";
 import { lineWidthPx } from "../engine/render/grid-paint";
+import { SECOND_FINGER_MS } from "../engine/input/router";
 import { latticeOf, step as gridStep, type Dir } from "../engine/tools/grid-walk";
 import { magnetOn, magnetPoint } from "../engine/tools/magnet";
+import { PINCH_REACH_PX } from "../engine/tools/object-pinch";
 import type { ToolContext } from "../engine/tools/tool";
 import { arcOfSweep, sweepStep } from "../instruments/compass";
 import { defOf } from "../instruments/kinds";
 import {
-  GUIDE_REACH_IN_PX, GUIDE_REACH_OUT_PX, arcWorld, dragInstrument, boxOfShapes, bubbleSpot, nearestEdge, normDeg, projectOn, screenPath, twoFinger, zoneAt,
+  GUIDE_REACH_IN_PX, GUIDE_REACH_OUT_PX, arcWorld, dragInstrument, boxOfShapes, bubbleSpot, nearestEdge, nearShapes, normDeg, projectOn, screenPath, twoFinger, zoneAt,
   type DragCtx, type Geo, type HitShape, type Instrument, type MeasureUnit, type PaintPart, type PaintView, type Pt, type Zone,
 } from "../instruments/model";
 import type { InstrumentStore } from "../instruments/store";
@@ -56,6 +58,8 @@ const DIR_VEC: Readonly<Record<Dir, Pt>> = { left: [-1, 0], right: [1, 0], up: [
 
 interface Touch {
   readonly pointerId: number;
+  /** Heure de l'appui (`timeStamp`). */
+  readonly t: number;
   start: Pt;
   now: Pt;
 }
@@ -215,7 +219,7 @@ export function InstrumentLayer(props: InstrumentLayerProps): JSX.Element {
       h = { id, origin: i, base: i, zone, touches: [], two: null, sweep: 0, last: i.angle, held: props.penInContact() };
       holds.set(id, h);
     } else if (h.touches.length >= 2) return;
-    const t: Touch = { pointerId: e.pointerId, start: w, now: w };
+    const t: Touch = { pointerId: e.pointerId, t: e.timeStamp, start: w, now: w };
     h.touches.push(t);
     if (h.touches.length === 2) {
       rebase(h);
@@ -241,6 +245,19 @@ export function InstrumentLayer(props: InstrumentLayerProps): JSX.Element {
       },
     });
     stops.set(stop, id);
+  };
+  /** OT57 : instrument tenu par un doigt posé il y a moins de `SECOND_FINGER_MS` et à `PINCH_REACH_PX` au plus duquel `e`
+   *  tombe : ce doigt est le second du geste. Plus tard, il trace (un doigt tient la règle, l'autre suit son bord) ; un
+   *  stylet n'est jamais pris. */
+  const besideHeld = (e: PointerEvent): string | null => {
+    if (e.pointerType !== "touch" || props.penInContact()) return null;
+    for (const [id, h] of holds) {
+      const i = props.store().get(id);
+      const first = h.touches[0];
+      if (i === null || first === undefined || h.touches.length !== 1 || h.held || e.timeStamp - first.t > SECOND_FINGER_MS) continue;
+      if (nearShapes(defOf(i.kind).hitShapes(i, geoOf(i)), ...world(e), PINCH_REACH_PX / cam().zoom)) return id;
+    }
+    return null;
   };
   const onWheel = (e: WheelEvent): void => {
     e.preventDefault();
@@ -514,7 +531,9 @@ export function InstrumentLayer(props: InstrumentLayerProps): JSX.Element {
     const s = props.store();
     if (s.chosen() === null) return;
     if ((e.target as Element | null)?.closest?.("[data-instrument], [data-instrument-bar]") != null) return;
-    s.choose(null);
+    const beside = props.stage().contains(e.target as Node | null) ? besideHeld(e) : null;
+    if (beside === null) s.choose(null);
+    else onDown(beside, e); // en capture : la page ne reçoit pas cet appui
   };
   onMount(() => {
     props.mount.appendChild(root);
