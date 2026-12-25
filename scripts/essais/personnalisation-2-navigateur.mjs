@@ -1041,13 +1041,10 @@ async function nettete2(browser, base) {
   await away();
   await calage(page, OPT, "panneau Texte", 3);
   for (const v of ["left", "center", "right"]) await icon(`icône align-${v}`, opt("textAlign", v));
-  const margins = await page.$$eval(`${OPT} [data-edit="font"] .rb-radio`, (els) => els.map((b) => {
-    const rb = b.getBoundingClientRect();
-    const rl = b.querySelector(".rb-radio-label").getBoundingClientRect();
-    return { name: b.getAttribute("data-choice"), left: rl.left - rb.left, right: rb.right - rl.right, h: rb.height };
-  }));
-  lire("marges des choix de Police", JSON.stringify(margins));
-  check(margins.length === 3 && margins.every((m) => m.left >= 8 - 0.01 && m.right >= 8 - 0.01 && m.h >= 44), "S7 : chaque choix de Police a 8 px de marge intérieure et une cible de 44 px au moins");
+  // OT37 (§ 6) : les polices sont dans la rangée du texte, chacune écrite avec elle-même.
+  const fonts = await page.$$eval("[data-format-font]", (els) => els.map((b) => { const r = b.getBoundingClientRect(); return { name: b.getAttribute("data-format-font"), w: r.width, h: r.height }; }));
+  lire("choix de Police", JSON.stringify(fonts));
+  check(fonts.length === 3 && fonts.every((m) => m.w >= 44 && m.h >= 44), "S7 : trois polices, chacune dans une cible de 44 px au moins");
   // Pointes (outil Flèche) : début et fin.
   await page.click(item("arrow"));
   await away();
