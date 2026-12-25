@@ -1645,7 +1645,9 @@ export class Canvas2DRenderer implements Renderer {
       ctx.restore();
     }
     if (o.guides && o.guides.length > 0) {
-      // OT70 : repères d'alignement : violet d'accent sur un liseré blanc, lisible sur fond clair, foncé et sur une image.
+      // OT70 : repères d'alignement : violet d'accent sur un liseré blanc, lisible sur fond clair, foncé et sur une image ;
+      // 12 px d'écran de plus à chaque bout : elle se voit même quand les deux objets se touchent.
+      const over = 12 * px;
       ctx.save();
       ctx.setLineDash([]);
       for (const [color, width] of [[HANDLE_FILL, 4], [TRACE_RING_COLOR, 2]] as const) {
@@ -1653,8 +1655,9 @@ export class Canvas2DRenderer implements Renderer {
         ctx.lineWidth = width * px;
         ctx.beginPath();
         for (const [x0, y0, x1, y1] of o.guides) {
-          ctx.moveTo(x0, y0);
-          ctx.lineTo(x1, y1);
+          const [ox, oy] = x0 === x1 ? [0, over] : [over, 0];
+          ctx.moveTo(x0 - ox, y0 - oy);
+          ctx.lineTo(x1 + ox, y1 + oy);
         }
         ctx.stroke();
       }

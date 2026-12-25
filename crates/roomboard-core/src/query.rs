@@ -3,7 +3,7 @@
 //! cache du document (`Document::cached_outline`) : calculés une fois par trait, partagés par le rendu, la collision
 //! et la gomme d'objet (constat du lot 2 : 194 ms pour 1 000 traits sans cache).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use yrs::{Array, Map, MapRef, Out, ReadTxn};
 
@@ -214,6 +214,8 @@ impl Document {
     }
 
     /// Boîte d'accroche d'un élément : une forme compte sa boîte géométrique, sans l'épaisseur du trait.
+    /// Jamais recopiée dans ses appelants : `read_form` y pèserait deux fois dans le module Wasm.
+    #[inline(never)]
     fn element_snap_box<T: ReadTxn>(&self, txn: &T, e: &MapRef) -> Option<Bounds> {
         match read_form(txn, e)? {
             Form::Shape { transform, shape } => {
@@ -236,8 +238,9 @@ impl Document {
     /// déplacé, ligne liée à un objet déplacé). Un trait libre n'est jamais lu au-delà de son genre et de son groupe.
     /// Les cadres, sans forme pour le cœur, sont ajoutés par la page.
     pub fn guide_boxes(&self, page: &str, view: Bounds, moving: &[String]) -> Vec<Bounds> {
-        #[derive(Default)]
-        struct Group {
+        /// Un groupe, ou un objet seul (`id` absent).
+        struct Unit {
+            id: Option<String>,
             members: Vec<MapRef>,
             object: bool,
             moves: bool,
@@ -245,52 +248,51 @@ impl Document {
         let txn = self.read();
         let moving: HashSet<&str> = moving.iter().map(String::as_str).collect();
         let has = |id: Option<String>| id.is_some_and(|id| moving.contains(id.as_str()));
-        let mut out = Vec::new();
-        let mut order = Vec::new();
-        let mut groups: HashMap<String, Group> = HashMap::new();
+        let mut units: Vec<Unit> = Vec::new();
         for e in self.page_maps(&txn, page) {
             let kind = out_string(e.get(&txn, "kind"));
             let ink = matches!(kind.as_deref(), Some(k) if k == "stroke" || k == FILL_KIND);
-            let group = read_group(&txn, &e).map(|mut g| g.swap_remove(0));
-            if ink && group.is_none() {
+            let id = read_group(&txn, &e).map(|mut g| g.swap_remove(0));
+            if ink && id.is_none() {
                 continue;
             }
             let moves = has(out_string(e.get(&txn, "id")))
                 || has(read_cell_link(&txn, &e).map(|[table, _, _]| table))
-                || [End::Start, End::End]
-                    .into_iter()
-                    .any(|end| has(read_binding(&txn, &e, end).map(|b| b.id)));
+                || has(read_binding(&txn, &e, End::Start).map(|b| b.id))
+                || has(read_binding(&txn, &e, End::End).map(|b| b.id));
             let hidden = out_small_int(e.get(&txn, "opacity"), 100.0) == Some(0.0);
-            match group {
-                Some(id) => {
-                    let g = groups.entry(id.clone()).or_insert_with(|| {
-                        order.push(id);
-                        Group::default()
-                    });
-                    g.moves |= moves;
-                    if !hidden {
-                        g.object |= !ink;
-                        g.members.push(e);
-                    }
-                }
-                None if !moves && !hidden => out.extend(self.element_snap_box(&txn, &e)),
-                None => {}
+            // Les membres d'un groupe se suivent presque toujours : le dernier d'abord.
+            let at = match &id {
+                Some(_) => units.iter().rposition(|u| u.id == id),
+                None => None,
+            };
+            let at = at.unwrap_or_else(|| {
+                units.push(Unit {
+                    id,
+                    members: Vec::new(),
+                    object: false,
+                    moves: false,
+                });
+                units.len() - 1
+            });
+            let unit = &mut units[at];
+            unit.moves |= moves;
+            if !hidden {
+                unit.object |= !ink;
+                unit.members.push(e);
             }
         }
-        out.extend(
-            order
-                .iter()
-                .filter_map(|id| groups.get(id))
-                .filter(|g| g.object && !g.moves)
-                .filter_map(|g| {
-                    g.members
-                        .iter()
-                        .filter_map(|e| self.element_snap_box(&txn, e))
-                        .reduce(Bounds::union)
-                }),
-        );
-        out.retain(|b| b.x1 >= view.x0 && b.x0 <= view.x1 && b.y1 >= view.y0 && b.y0 <= view.y1);
-        out
+        units
+            .iter()
+            .filter(|u| u.object && !u.moves)
+            .filter_map(|u| {
+                u.members
+                    .iter()
+                    .filter_map(|e| self.element_snap_box(&txn, e))
+                    .reduce(Bounds::union)
+            })
+            .filter(|b| b.x1 >= view.x0 && b.x0 <= view.x1 && b.y1 >= view.y0 && b.y0 <= view.y1)
+            .collect()
     }
 }
 
