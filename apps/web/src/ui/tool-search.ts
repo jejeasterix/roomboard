@@ -28,7 +28,7 @@ export const USAGE_WORDS: Readonly<Record<string, string>> = Object.freeze({
   photo: "capture découper copier une partie image",
   "web-page": "internet site adresse lien navigateur vidéo en ligne",
   record: "filmer vidéo capturer la leçon enregistrement micro",
-  "code-block": "programme informatique programmer script",
+  "code-block": "programme informatique programmer programmation",
   ruler: "mesurer tracer un trait droit longueur centimètres",
   "set-square": "angle droit perpendiculaire parallèle géométrie",
   protractor: "mesurer un angle degrés géométrie",

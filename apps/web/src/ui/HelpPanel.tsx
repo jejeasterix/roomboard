@@ -53,7 +53,7 @@ export function HelpPanel(props: HelpPanelProps): JSX.Element {
   const [query, setQuery] = createSignal("");
   const searching = () => query().trim() !== "";
   const all = sections();
-  const shortcutsOf = (x: Section): readonly Shortcut[] => (x.shortcuts ?? []).filter((r) => answers(query(), x.title, r.label, shortcutText(r.id, isMac())));
+  const shortcutsOf = (x: Section): readonly Shortcut[] => (x.shortcuts ?? []).filter((r) => answers(query(), x.title, r.label, shortcutText(r.id, isMac()) ?? ""));
   const gesturesOf = (x: Section): readonly GridGesture[] => (x.gestures ?? []).filter((g) => answers(query(), x.title, g.label, g.touch, macKeys(g.keys, isMac())));
   const empty = (x: Section): boolean => shortcutsOf(x).length + gesturesOf(x).length === 0;
   onMount(() => root?.focus());

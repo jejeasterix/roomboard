@@ -646,7 +646,7 @@ describe("espace de travail : dépôt et lancement (T86, T87)", () => {
     const version = first.board.engine.state().version;
     const report = await ws.importFiles([plainFile("image.tif")], null);
     expect(report.refused).toEqual(["image.tif"]);
-    expect(shell.notify).toHaveBeenCalledWith(refusedMessage(["image.tif"]));
+    expect(shell.notify).toHaveBeenCalledWith(refusedMessage(["image.tif"], ["images", "vidéos et sons", "documents RoomBoard"]));
     expect([ws.tabs.list().length, first.board.engine.state().version]).toEqual([1, version]);
   });
 });

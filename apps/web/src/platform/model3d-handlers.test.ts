@@ -237,7 +237,7 @@ describe("gestionnaire 3D (C15)", () => {
     const r = await createImporter({ openDocument: vi.fn(async () => true), notify, target: () => t.target })
       .importFiles([file("cube.glb", cubeGlb()), file("cube.mtl", cubeMtl()), file("a.zip", zipOf({ "a.glb": cubeGlb() }))], null);
     expect(r).toEqual({ opened: [], inserted: [], refused: ["cube.glb", "cube.mtl", "a.zip"], failed: [] });
-    expect(notify.mock.calls.map((c) => c[0])).toEqual([refusedMessage(["cube.glb", "cube.mtl", "a.zip"])]);
+    expect(notify.mock.calls.map((c) => c[0])).toEqual([refusedMessage(["cube.glb", "cube.mtl", "a.zip"], ["images", "vidéos et sons", "tableaux Excel (.xlsx)", "documents RoomBoard"])]);
     expect(t.cmds).toEqual([]);
   });
 
