@@ -7,6 +7,10 @@
  */
 import { OBJECT_BAR_GAP, placeObjectBar, type Box, type Rect } from "./island-place";
 
+export const MATH_SYMBOLS_LABEL = "Symboles de maths";
+/** OT37 (C18) : bouton « √ » : symboles montrés pendant la frappe, choix gardé sur l'appareil. */
+export interface SymbolsSwitch { shown(): boolean; toggle(): void }
+
 export interface MathSymbol { readonly char: string; readonly label: string }
 
 export const MATH_SYMBOLS: readonly MathSymbol[] = Object.freeze([

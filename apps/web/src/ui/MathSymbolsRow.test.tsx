@@ -33,7 +33,7 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-function setup(obstacles: readonly { x: number; y: number; w: number; h: number }[] = []) {
+function setup(obstacles: readonly { x: number; y: number; w: number; h: number }[] = [], on = true) {
   const calls: string[] = [];
   const events: TextEditorEvents = {
     compositionStart: () => calls.push("start"),
@@ -48,10 +48,11 @@ function setup(obstacles: readonly { x: number; y: number; w: number; h: number 
   const zone = editor.element;
   const cbs = new Set<(c: Camera) => void>();
   const engine = { onCamera: (cb: (c: Camera) => void) => (cbs.add(cb), () => void cbs.delete(cb)) };
-  render(() => <MathSymbolsRow editor={() => editor} engine={() => engine} mount={mount} obstacles={() => obstacles} />);
+  const [shown, setShown] = createSignal(on);
+  render(() => <MathSymbolsRow shown={shown} show={() => setShown(true)} editor={() => editor} engine={() => engine} mount={mount} obstacles={() => obstacles} />);
   const row = (): HTMLElement => mount.querySelector<HTMLElement>("[data-math-symbols]")!;
   const button = (c: string): HTMLButtonElement => row().querySelector<HTMLButtonElement>(`[data-math-symbol="${c}"]`)!;
-  return { calls, mount, editor, zone, row, button };
+  return { calls, mount, editor, zone, row, button, setShown };
 }
 
 describe("OH46 (M2) : rangée de symboles de maths", () => {
@@ -70,6 +71,21 @@ describe("OH46 (M2) : rangée de symboles de maths", () => {
     expect(all[8]!.getAttribute("aria-label")).toBe("Pi");
     editor.close();
     expect(row().hidden).toBe(true);
+  });
+
+  it("OT37 (C18) : cachée tant que l'enseignant ne la demande pas ; « √ » pendant la saisie, ou Ctrl+., la montre et l'arme", () => {
+    const { editor, zone, row, setShown } = setup([], false);
+    editor.open(session, IDENTITY);
+    expect(row().hidden).toBe(true);
+    zone.dispatchEvent(key("ArrowRight"));
+    expect(row().hidden).toBe(true);
+    zone.dispatchEvent(key(".", { ctrlKey: true }));
+    expect([row().hidden, row().dataset["armed"]]).toEqual([false, "1"]);
+    setShown(false);
+    expect(row().hidden).toBe(true);
+    setShown(true);
+    expect([row().hidden, row().dataset["armed"]]).toEqual([false, undefined]);
+    expect(row().style.visibility).not.toBe("hidden");
   });
 
   it("toucher π : insertText(\"π\") et pointerdown empêché (focus gardé)", () => {
@@ -171,7 +187,7 @@ describe("OH46 (M2) : rangée armée, accesseur de l'éditeur relu", () => {
     const editor = createTextEditor(mount, () => events);
     const engine = { onCamera: () => () => {} };
     const [tick, setTick] = createSignal(0);
-    render(() => <MathSymbolsRow editor={() => (tick(), editor)} engine={() => engine} mount={mount} obstacles={() => []} />);
+    render(() => <MathSymbolsRow shown={() => true} show={() => {}} editor={() => (tick(), editor)} engine={() => engine} mount={mount} obstacles={() => []} />);
     editor.open(session, IDENTITY);
     editor.element.dispatchEvent(key(".", { ctrlKey: true }));
     editor.element.dispatchEvent(key("ArrowRight"));

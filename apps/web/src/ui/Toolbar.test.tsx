@@ -253,7 +253,7 @@ describe("OT35 : rangée du trait", () => {
     setView({ ...VIEW, tool: "eraser", itemStyle: DEFAULT_ITEM_STYLE });
     expect(container.querySelector("[data-row-width]")).toBeNull();
   });
-  it("C12 : barre en bande (profil Simple, barre à gauche) : les préréglages seuls, couleur active marquée, aucune rangée élargie", () => {
+  it("C12 : barre en bande (profil personnel, barre à gauche) : les préréglages seuls, couleur active marquée, aucune rangée élargie", () => {
     const side: Bar = { ...outils, dock: "left" };
     const host: ToolbarHost = { ...setup().host, style: vi.fn(), palette: vi.fn() };
     cleanup();
@@ -288,6 +288,44 @@ describe("OT35 : rangée du trait", () => {
     expect(style.mock.calls).toEqual([[{ highlightColor: "#f472b6" }], [{ highlightWidth: 60 }]]);
     fireEvent.click(q("[data-highlighter]"));
     expect(host.setTool).toHaveBeenLastCalledWith("pen");
+  });
+  describe("OT37 (C9) : « Couleurs » du profil Simple", () => {
+    const simple = BUILTIN_PROFILES[1]!.toolbars.find((b) => b.id === "outils")!;
+    const mount = (tool: string) => {
+      const setTool = vi.fn();
+      const host: ToolbarHost = { ...setup().host, setTool, style: vi.fn(), palette: vi.fn() };
+      cleanup();
+      const [view, setView] = createSignal<ToolbarView>({ ...VIEW, tool, itemStyle: { ...DEFAULT_ITEM_STYLE, color: "#dc2626" } });
+      const { container } = render(() => <Toolbar bar={simple} caps={() => NO_CAPS} view={view} size={() => "l"} host={host} presets={() => PEN} />);
+      return { container, setTool, setView, colors: container.querySelector<HTMLButtonElement>('[data-item="colors"]')! };
+    };
+    it("au repos, huit boutons et aucune rangée ; un toucher ouvre couleurs, épaisseurs et surligneur ; un second referme", () => {
+      const { container, colors } = mount("pen");
+      expect(container.querySelectorAll("button")).toHaveLength(8);
+      expect(container.querySelector<HTMLElement>(".rb-colors-now")!.style.backgroundColor).toBe("#dc2626");
+      fireEvent.click(colors);
+      expect(colors.getAttribute("aria-pressed")).toBe("true");
+      expect(presetIds(container)).toEqual(["noir", "rouge", "bleu", "vert"]);
+      expect(container.querySelectorAll("[data-row-width], [data-highlighter]")).toHaveLength(4);
+      fireEvent.click(colors);
+      expect(container.querySelectorAll("button")).toHaveLength(8);
+    });
+    it("Tracé à l'élastique (Géoplan) : sa couleur est à lui ; « Couleurs » reprend le Stylo au lieu de s'enfoncer pour rien", () => {
+      const { colors, setTool, setView } = mount("trace");
+      setView({ ...VIEW, tool: "trace", elastic: "#dc2626", itemStyle: DEFAULT_ITEM_STYLE });
+      fireEvent.click(colors);
+      expect(setTool).toHaveBeenCalledWith("pen");
+    });
+    it("Gomme active : « Couleurs » reprend le Stylo ; changer d'outil referme la rangée", () => {
+      const { container, colors, setTool, setView } = mount("eraser");
+      fireEvent.click(colors);
+      expect(setTool).toHaveBeenCalledWith("pen");
+      setView({ ...VIEW, tool: "pen", itemStyle: DEFAULT_ITEM_STYLE });
+      expect(presetIds(container)).toHaveLength(4);
+      setView({ ...VIEW, tool: "select", itemStyle: DEFAULT_ITEM_STYLE });
+      setView({ ...VIEW, tool: "pen", itemStyle: DEFAULT_ITEM_STYLE });
+      expect(presetIds(container)).toEqual([]);
+    });
   });
   it("S4 : « Barre en bas » devient « Barre en haut »", () => {
     const { container, setV, host } = setup(historique);
@@ -358,10 +396,10 @@ describe("Toolbar — rangée du tableau (C10a, T10)", () => {
     expect(actionIds(container)).toEqual([]);
   });
 
-  it("sans cellule active : tout grisé ; une seule ligne : « − Ligne » grisé ; 64 colonnes : « + Colonne » grisé", () => {
+  it("OT37 (C17) : sans case active, aucune commande ; une seule ligne : « − Ligne » grisé ; 64 colonnes : « + Colonne » grisé", () => {
     const { container, setV } = setup();
     setV({ ...VIEW, tool: "table", tableCell: null });
-    expect([...container.querySelectorAll<HTMLButtonElement>("button[data-table-action], button[data-table-fill]")].every((b) => b.disabled)).toBe(true);
+    expect(container.querySelectorAll("button[data-table-action], button[data-table-fill]")).toHaveLength(0);
     setV({ ...VIEW, tool: "table", tableCell: { ...CELL, rows: 1, cols: 64 } });
     const q = (id: string) => container.querySelector<HTMLButtonElement>(`[data-table-action="${id}"]`)!;
     expect([q("table-row-remove").disabled, q("table-col-insert").disabled, q("table-row-insert").disabled]).toEqual([true, true, false]);
@@ -386,7 +424,7 @@ describe("Toolbar — rangée Format (C7b, R13)", () => {
     expect(container.querySelector("[data-format-sep]")).toBeNull();
     setV({ ...VIEW, tool: "text" });
     expect(container.querySelectorAll("button[data-format], button[data-format-size], button[data-format-color]")).toHaveLength(14);
-    setV({ ...VIEW, tool: "table", tableCell: null });
+    setV({ ...VIEW, tool: "table", tableCell: { id: "t", row: 0, col: 0, rows: 3, cols: 4 } });
     const buttons = [...container.querySelectorAll("button")];
     const lastFill = buttons.map((b) => b.hasAttribute("data-table-fill")).lastIndexOf(true);
     const firstFormat = buttons.findIndex((b) => b.hasAttribute("data-format"));
@@ -394,6 +432,75 @@ describe("Toolbar — rangée Format (C7b, R13)", () => {
     expect(firstFormat).toBeGreaterThan(lastFill);
     setV({ ...VIEW, tool: "pen" });
     expect(container.querySelector("[data-format-sep]")).toBeNull();
+  });
+
+  describe("OT37 (§ 6) : un seul endroit règle le texte, et la valeur montrée est la vraie", () => {
+    const mount = () => {
+      const style = vi.fn();
+      const toggle = vi.fn();
+      const [shown, setShown] = createSignal(false);
+      const host: ToolbarHost = { ...setup().host, style, palette: vi.fn(), symbols: { shown, toggle } };
+      cleanup();
+      const [view, setView] = createSignal<ToolbarView>({ ...VIEW, tool: "text", itemStyle: { ...DEFAULT_ITEM_STYLE, color: "#1d4ed8", fontSize: 48, font: "Georgia" } });
+      const { container } = render(() => <Toolbar bar={outils} caps={() => NO_CAPS} view={view} size={() => "m"} host={host} />);
+      const q = (s: string) => container.querySelector<HTMLButtonElement>(s);
+      const on = () => [...container.querySelectorAll('[data-island-context] [aria-pressed="true"]')].map((b) => b.getAttribute("aria-label"));
+      return { container, host, style, toggle, setShown, setView, q, on };
+    };
+    it("avant la frappe : la rangée montre et règle le style du prochain texte", () => {
+      const { q, on, style, host } = mount();
+      expect(on()).toEqual(["Police Georgia", "Taille 48", "Bleu"]);
+      expect(q('[data-format="bold"]')!.disabled).toBe(true);
+      fireEvent.click(q('[data-format-size="72"]')!);
+      fireEvent.click(q('[data-format-color="rouge"]')!);
+      fireEvent.click(q('[data-format-font="default"]')!);
+      expect(style.mock.calls).toEqual([[{ fontSize: 72 }], [{ color: "#dc2626" }], [{ font: "default" }]]);
+      fireEvent.click(q("[data-row-palette]")!);
+      expect(host.palette).toHaveBeenCalledTimes(1);
+      expect(host.textFormat).not.toHaveBeenCalled();
+    });
+    it("pendant la frappe : la rangée montre et règle le texte tapé (une note en 24 dit 24), sans police ni palette", () => {
+      const { q, on, style, host, setView } = mount();
+      setView({ ...VIEW, tool: "text", itemStyle: { ...DEFAULT_ITEM_STYLE, fontSize: 36 }, textFormat: { ...PLAIN, size: 24 } });
+      expect(on()).toEqual(["Taille 24", "Défaut"]);
+      expect([q("[data-row-palette]"), q("[data-format-font]")]).toEqual([null, null]);
+      fireEvent.click(q('[data-format-size="72"]')!);
+      expect(host.textFormat).toHaveBeenCalledWith({ type: "size", size: 72 });
+      expect(style).not.toHaveBeenCalled();
+    });
+    it("une couleur hors des quatre pastilles se voit, avant et pendant la frappe", () => {
+      const { q, on, setView } = mount();
+      setView({ ...VIEW, tool: "text", itemStyle: { ...DEFAULT_ITEM_STYLE, color: "#EA580C" } });
+      expect(q('[data-format-color="autre"]')!.getAttribute("aria-label")).toBe("Couleur en cours");
+      expect([q('[data-format-color="autre"]')!.tagName, q('[data-format-color="autre"]')!.getAttribute("role")]).toEqual(["SPAN", "img"]); // une information, pas un bouton
+      expect(q('[data-format-color="autre"] .rb-swatch')!.style.backgroundColor).toBe("#ea580c");
+      setView({ ...VIEW, tool: "text", itemStyle: DEFAULT_ITEM_STYLE, textFormat: { ...PLAIN, color: "#ea580c" } });
+      expect(on()).toEqual(["Taille 36"]);
+      expect(q('[data-format-color="autre"]')).not.toBeNull();
+      setView({ ...VIEW, tool: "text", itemStyle: DEFAULT_ITEM_STYLE, textFormat: { ...PLAIN, color: "#1d4ed8" } });
+      expect(on()).toEqual(["Taille 36", "Bleu"]);
+    });
+    it("C18 : « √ » montre ou cache les symboles de maths, sans prendre le focus ; absent en annotation du bureau", () => {
+      const { q, toggle, setShown } = mount();
+      const b = q("[data-format-symbols]")!;
+      expect([b.textContent, b.getAttribute("aria-label"), b.getAttribute("aria-pressed")]).toEqual(["√", "Symboles de maths", "false"]);
+      expect(fireEvent.pointerDown(b)).toBe(false);
+      fireEvent.click(b);
+      expect(toggle).toHaveBeenCalledTimes(1);
+      setShown(true);
+      expect(b.getAttribute("aria-pressed")).toBe("true");
+      cleanup();
+      const { container, setV } = setup();
+      setV({ ...VIEW, tool: "text" });
+      expect(container.querySelector("[data-format-symbols]")).toBeNull();
+    });
+    it("outil Tableau : la rangée du texte attend la frappe", () => {
+      const { container, setView } = mount();
+      setView({ ...VIEW, tool: "table", itemStyle: DEFAULT_ITEM_STYLE });
+      expect(container.querySelector("[data-format-sep]")).toBeNull();
+      setView({ ...VIEW, tool: "table", itemStyle: DEFAULT_ITEM_STYLE, textFormat: PLAIN });
+      expect(container.querySelector("[data-format-sep]")).not.toBeNull();
+    });
   });
 
   it("clic sur G : host.textFormat({ type: \"bold\" }) ; grisé sans séance", () => {

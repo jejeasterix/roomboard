@@ -512,15 +512,15 @@ describe("OH17 : Photo dans la table et l'Aide", () => {
 });
 
 describe("OJ61 : Enregistrer dans la table et l'Aide", () => {
-  it("OJ61 : une ligne « Enregistrer le tableau en vidéo », Alt+Maj+E, seule à porter ces touches", () => {
-    expect(SHORTCUTS.filter((x) => x.id === "record").map((x) => [x.group, x.label, x.keys])).toEqual([["Outils", "Enregistrer le tableau en vidéo", "Alt+Maj+E"]]);
+  it("OJ61 : une ligne « Filmer le tableau », Alt+Maj+E, seule à porter ces touches", () => {
+    expect(SHORTCUTS.filter((x) => x.id === "record").map((x) => [x.group, x.label, x.keys])).toEqual([["Outils", "Filmer le tableau", "Alt+Maj+E"]]);
     expect(SHORTCUTS.filter((x) => x.keys.split(", ").includes("Alt+Maj+E"))).toHaveLength(1);
   });
   it("OJ61 : RECORD_GESTURES : geste au doigt et touches pour chaque ligne, noms retenus, aucun mot technique", () => {
     expect(RECORD_GESTURES.map((g) => g.id)).toEqual(["record-open", "record-mic", "record-start", "record-pause", "record-stop", "record-leave"]);
     for (const g of RECORD_GESTURES) expect(g.touch.length > 0 && g.keys.length > 0, g.id).toBe(true);
     const text = RECORD_GESTURES.map((g) => `${g.label} ${g.touch} ${g.keys}`).join(" ");
-    for (const n of ["Enregistrer", "Avec le micro", "Pause", "Arrêter", "Espace", "Alt+Maj+E"]) expect(text).toContain(n);
+    for (const n of ["Filmer", "Avec le micro", "Pause", "Arrêter", "Espace", "Alt+Maj+E"]) expect(text).toContain(n);
     expect(/webm|overlay|flux|stream|canvas|toile|MediaRecorder|codec/i.test(text)).toBe(false);
   });
 });

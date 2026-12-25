@@ -13,9 +13,12 @@ describe("OT58 : recherche d'un outil", () => {
   });
   it.each([
     ["compte à rebours", "timer"], ["temps restant", "timer"], ["désigner un élève", "name-draw"], ["cacher la réponse", "curtain"],
-    ["mesurer un angle", "protractor"], ["cercle", "compass"], ["agrandir", "magnifier"], ["filmer", "record"], ["internet", "web-page"],
+    ["mesurer un angle", "protractor"], ["cercle", "compass"], ["agrandir", "magnifier"], ["filmer", "record"], ["enregistrer en vidéo", "record"], ["internet", "web-page"],
     ["angle droit", "set-square"], ["euros", "money"], ["post-it", "sticky-note"], ["plein écran", "present"], ["surface", "grid-zone"],
   ])("« %s » mène à %s", (q, id) => expect(found(q)).toContain(id));
+  it("OT37 : « Bloc de code » n'est pas trouvé, il se met dans une barre depuis le profil", () => {
+    for (const q of ["bloc de code", "programmer"]) expect(found(q)).toEqual([]);
+  });
   it("chaque outil a ses mots d'usage", () => {
     for (const c of CLASS_TOOLS) expect(USAGE_WORDS[c.item.id], c.item.id).toBeTruthy();
     expect(Object.keys(USAGE_WORDS).sort()).toEqual(CLASS_TOOLS.map((c) => c.item.id).sort());

@@ -1,3 +1,4 @@
+import { startOf } from "./ui/island-place";
 import { describe, expect, it } from "vitest";
 import {
   ANNOTATION_PROFILE_ID,
@@ -43,7 +44,7 @@ describe("profils livrés (T83, CL5b-9)", () => {
   it("design-l2 L2-4 : Grille et Réglages dans le groupe vue du menu de defaut et d'annotation ; absente de simple", () => {
     for (const id of ["defaut", "annotation"]) {
       const vue = builtinProfile(id)!.toolbars.find((b) => b.id === "menu")!.groups.find((g) => g.id === "vue")!;
-      expect(vue.items.slice(1).map((i) => i.id), id).toEqual(["help", "page-clear", "grid", "settings", "bars-reset", "menu-profiles"]);
+      expect(vue.items.slice(1).map((i) => i.id), id).toEqual(["help", "page-clear", "grid", "settings", "bars-reset"]);
     }
     expect(ids("simple")).not.toContain("grid");
   });
@@ -56,7 +57,7 @@ describe("profils livrés (T83, CL5b-9)", () => {
   it("toolbars en liste : chacune avec son dock (design-l2 L2-2)", () => {
     const d = builtinProfile("defaut")!;
     expect(d.toolbars.map((b) => [b.id, b.role, b.dock])).toEqual([["outils", "tools", "floating"], ["menu", "menu", "floating"], ["historique", "history", "floating"], ["panneaux", "panels", "floating"], ["pages", "pages", "floating"], ["annotation", "annotation", "top"]]);
-    expect(builtinProfile("simple")!.toolbars.map((b) => b.dock)).toEqual(["left", "floating", "left"]);
+    expect(builtinProfile("simple")!.toolbars.map((b) => b.dock)).toEqual(["floating", "floating", "left"]);
     expect(builtinProfile("simple")!.interface.buttonSize).toBe("l");
   });
 
@@ -71,12 +72,12 @@ describe("profils livrés (T83, CL5b-9)", () => {
     expect(builtinProfile("inconnu")).toBeNull();
   });
 
-  it("defaut : « Importer » après « Ouvrir » dans le groupe fichier du menu ; simple ne l'a pas (R18)", () => {
+  it("defaut : « Importer » après « Ouvrir » dans le groupe fichier du menu, simple compris (OT37) (R18)", () => {
     const fichier = builtinProfile("defaut")!.toolbars.find((b) => b.id === "menu")!.groups.find((g) => g.id === "fichier")!;
     const fichierIds = fichier.items.map((i) => i.id);
     expect(fichierIds.indexOf("file-import")).toBe(fichierIds.indexOf("file-open") + 1);
     expect(fichier.items.find((i) => i.id === "file-import")?.label).toBe("Importer");
-    expect(ids("simple")).not.toContain("file-import");
+    expect(ids("simple")).toContain("file-import");
   });
 
   it("un profil enregistré sans « Importer » ne le reçoit pas", () => {
@@ -116,10 +117,9 @@ describe("barre : Exporter en PDF (C12, PF19) et copies au format (C13, D17) —
       expect(others.some((i) => ["page-insert-file", "export-pdf", "export-pdf-pages", "export-iwb", "export-ubz"].includes(i.id)), id).toBe(false);
     }
   });
-  it("simple : en fin de la barre des pages, flottante", () => {
-    const pages = builtinProfile("simple")!.toolbars.find((b) => b.role === "pages")!;
-    expect(pages.dock).toBe("floating");
-    expect(pages.groups.flatMap((g) => g.items).slice(-4)).toEqual(tail);
+  it("simple (OT37) : dans son menu, en fin du groupe export", () => {
+    const menu = builtinProfile("simple")!.toolbars.find((b) => b.role === MENU_ROLE)!;
+    expect(menu.groups.find((g) => g.id === "export")!.items.slice(-4)).toEqual(tail);
   });
 });
 
@@ -202,14 +202,14 @@ describe("design-l4 : barres d'annotation livrées (L4-1, L4-5 à L4-7)", () => 
   });
   it("design-l4 T6 : L4-7 : simple, barre « annotation » à gauche, sans zone", () => {
     const p = builtinProfile("simple")!;
-    expect(p.toolbars.map((b) => [b.id, b.dock])).toEqual([["outils", "left"], ["pages", "floating"], ["annotation", "left"]]);
+    expect(p.toolbars.map((b) => [b.id, b.dock])).toEqual([["outils", "floating"], ["menu", "floating"], ["annotation", "left"]]);
     expect(flat(bar("simple", "annotation"))).toEqual([
       "annotation-pointer", "ann-sep-1", "ann-pen", "ann-eraser", "ann-sep-2", "ann-undo", "ann-sep-3", "annotation-freeze",
       "annotation-screen", "ann-sep-4", "annotation-send", "annotation-send-new", "ann-sep-5", "ann-desktop-annotation",
     ]);
   });
   it("design-l4 T6 : L4-5, H7 : la barre d'outils garde « Annotation du bureau » seule ; au tableau, ni « Souris » ni « Écran suivant »", () => {
-    for (const id of ["defaut", "simple", "annotation"]) {
+    for (const id of ["defaut", "annotation"]) {
       const outils = bar(id, "outils");
       expect(flat(outils).filter((x) => x.includes("annotation")), id).toEqual(["desktop-annotation"]);
       const board = itemsForMode(outils, ALL, "board").map((i) => i.id);
@@ -237,15 +237,20 @@ describe("design-l2 : profils fournis en îlots (L2-2 à L2-4)", () => {
     }
   });
   it("design-l2 L2-4 : menu, historique, panneaux et pages de defaut", () => {
-    expect(flat("defaut", "menu")).toEqual(["file-new", "file-open", "file-import", "file-save", "file-save-as", "sep-5", "page-insert-file", "export-pdf", "export-pdf-pages", "export-iwb", "export-ubz", "edit-original", "recognize-text", "sep-6", "help", "page-clear", "grid", "settings", "bars-reset", "menu-profiles"]);
+    expect(flat("defaut", "menu")).toEqual(["file-new", "file-open", "file-import", "file-save", "file-save-as", "sep-5", "page-insert-file", "export-pdf", "export-pdf-pages", "export-iwb", "export-ubz", "edit-original", "recognize-text", "sep-6", "help", "page-clear", "grid", "settings", "bars-reset"]);
     // OG69 (G4) : « Afficher la grille » à côté d'« Ajuster la page ».
-    expect(flat("defaut", "historique")).toEqual(["undo", "redo", "fit-page", "bar-low", "grid-toggle", "sep-classe", "class-tools"]);
+    expect(flat("defaut", "historique")).toEqual(["undo", "redo", "fit-page", "bar-low", "grid-toggle", "magnet", "sep-classe", "class-tools"]);
     expect(flat("defaut", "panneaux")).toEqual(["library", "profiles"]);
     expect(flat("defaut", "pages")).toEqual(["page-add", "page-duplicate", "page-remove"]);
   });
-  it("design-l2 L2-4, H1 : simple : outils et pages inchangés, pages en îlot", () => {
-    expect(flat("simple", "outils")).toEqual(["pen", "eraser", "hand", "sep-1", "undo", "redo", "sep-2", "fit-page", "profiles", "settings", "backgrounds", "desktop-annotation", "class-tools", "page-prev", "page-number", "page-next"]);
-    expect(flat("simple", "pages")).toEqual(["page-add", "page-duplicate", "page-remove", "page-insert-file", "export-pdf", "export-pdf-pages", "export-iwb", "export-ubz"]);
+  it("OT37 (C9) : simple : neuf boutons, menu compris ; le menu porte fichiers, export, fonds, réglages et Profil", () => {
+    expect(flat("simple", "outils")).toEqual(["pen", "eraser", "select", "undo", "colors", "class-tools", "page-prev", "page-next"]);
+    const board = builtinProfile("simple")!.toolbars.filter((b) => b.role !== "annotation");
+    expect(board.map((b) => b.role)).toEqual(["tools", MENU_ROLE]);
+    expect(startOf(board[0]!)).toEqual({ anchor: "side-start", orient: "v" });
+    const web = { desktopAnnotation: false, multiWindow: false, dropPaths: false, officeConverter: false };
+    expect(visibleItems(board[0]!, web).length + 1).toBe(9);
+    expect(flat("simple", "menu")).toEqual(["file-new", "file-open", "file-import", "file-save", "file-save-as", "sep-5", "page-insert-file", "page-remove", "export-pdf", "export-pdf-pages", "export-iwb", "export-ubz", "sep-6", "fit-page", "backgrounds", "desktop-annotation", "help", "settings", "profiles"]);
   });
   it("design-l2 L2-3 : rôles tools, menu, history, panels, pages, annotation ; ids uniques dans le profil", () => {
     const d = builtinProfile("defaut")!;
@@ -265,17 +270,17 @@ describe("design-l2 : profils fournis en îlots (L2-2 à L2-4)", () => {
     expect(vue.items.slice(1, 3).map((i) => [i.action, i.requires])).toEqual([["help", []], ["page-clear", []]]);
   });
 
-  it("menu livré : Profil en dernier", () => {
-    const menu = builtinProfile("defaut")!.toolbars.find((b) => b.role === MENU_ROLE)!;
-    const vue = menu.groups.find((g) => g.id === "vue")!;
-    expect(vue.items.map((i) => i.id)).toEqual(["sep-6", "help", "page-clear", "grid", "settings", "bars-reset", "menu-profiles"]);
-    expect(vue.items.at(-1)!.action).toBe("profiles");
+  it("OT37 (§ 6) : « Profil » n'est qu'en haut à droite, plus dans le menu", () => {
+    for (const id of ["defaut", "annotation"]) {
+      const at = builtinProfile(id)!.toolbars.filter((b) => b.groups.some((g) => g.items.some((i) => i.action === "profiles")));
+      expect(at.map((b) => b.id), id).toEqual(["panneaux"]);
+    }
   });
 });
 
 describe("personnalisation-1a T2 : navigation en barre d'outils, barre des pages repliée (décisions 25, 27, 34)", () => {
   it("chaque profil fourni : barre pages repliée avec Dupliquer, sans navigation ; barre tools finie par le groupe pages ; paysage", () => {
-    for (const p of BUILTIN_PROFILES) {
+    for (const p of BUILTIN_PROFILES.filter((x) => x.id !== "simple")) { // OT37 : « Simple » n'a plus de barre des pages
       const pages = p.toolbars.find((b) => b.role === "pages")!;
       expect(pages.collapsed, p.id).toBe(true);
       const pageIds = pages.groups.flatMap((g) => g.items.map((i) => i.action));
@@ -297,7 +302,7 @@ describe("personnalisation-1a T2 : navigation en barre d'outils, barre des pages
     for (const json of [DEFAULT_PROFILE_JSON, SIMPLE_PROFILE_JSON, ANNOTATION_PROFILE_JSON]) {
       const r = parseProfile(json);
       if ("errors" in r) throw new Error(r.errors.join(" ; "));
-      const navCount = r.profile.toolbars.flatMap((b) => b.groups.flatMap((g) => g.items)).filter((i) => i.action === "page-number").length;
+      const navCount = r.profile.toolbars.flatMap((b) => b.groups.flatMap((g) => g.items)).filter((i) => i.action === "page-next").length; // OT37 : « Simple » n'a plus le numéro
       expect(navCount, String(json.id)).toBe(1);
     }
   });

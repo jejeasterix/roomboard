@@ -4,7 +4,7 @@ export interface Shortcut { readonly id: string; readonly group: string; readonl
 const s = (id: string, group: string, label: string, keys: string): Shortcut => Object.freeze({ id, group, label, keys });
 const TOOL_ROWS: ReadonlyArray<readonly [string, string, string, string]> = [
   ["select", "Sélection", "V", "1"], ["rect", "Rectangle", "R", "2"], ["diamond", "Losange", "D", "3"], ["ellipse", "Ellipse", "O", "4"],
-  ["arrow", "Flèche", "A", "5"], ["line", "Ligne", "L", "6"], ["pen", "Crayon", "P", "7"], ["text", "Texte", "T", "8"], ["eraser", "Gomme", "E", "0"],
+  ["arrow", "Flèche", "A", "5"], ["line", "Ligne", "L", "6"], ["pen", "Stylo", "P", "7"], ["text", "Texte", "T", "8"], ["eraser", "Gomme", "E", "0"],
 ];
 /** OG73 (D36) : un outil de la grille, montré par l'Aide sous « Outils de la grille » (jamais un raccourci de `SHORTCUTS`). */
 export interface GridGesture { readonly id: string; readonly label: string; readonly touch: string; readonly keys: string }
@@ -139,7 +139,7 @@ export const SHORTCUTS: readonly Shortcut[] = Object.freeze([
   // OH17 (O18) : cadre sur la vue entière ; lue par `photoKey` (App).
   s("photo", "Outils", "Photo d'une zone", "Alt+Maj+P"),
   // OJ61 (O19) : lance l'enregistrement, puis l'arrête ; lue par `recordKey` (App).
-  s("record", "Outils", "Enregistrer le tableau en vidéo", "Alt+Maj+E"),
+  s("record", "Outils", "Filmer le tableau", "Alt+Maj+E"),
   s("ephemeral-pen", "Outils", "Stylo éphémère", "P, puis Tab vers le panneau"),
   s("palm-eraser", "Outils", "Gomme automatique à la paume", "Ctrl+Maj+H"),
   // OJ85 (déc. 9) : rangée Gomme ; Maj+E lue par `eraserModeKey`, Ctrl+Maj+X par `appShortcut` (App).
@@ -183,7 +183,7 @@ export const INSTRUMENT_GESTURES: readonly GridGesture[] = Object.freeze([
   { id: "stretch", label: "Rallonger", touch: "Glisser un bout de la règle", keys: "+ −" },
   { id: "radius", label: "Rayon", touch: "Glisser la charnière du compas", keys: "+ −" },
   { id: "mark", label: "Marque", touch: "Glisser la pastille du rapporteur", keys: "+ −" },
-  { id: "trace", label: "Tracer", touch: "Stylo le long d'un bord, « Tracer », ou tourner le crayon du compas", keys: "Entrée ; compas : Ctrl+Maj+← →" },
+  { id: "trace", label: "Tracer", touch: "Stylo le long d'un bord, « Tracer », ou tourner la mine du compas", keys: "Entrée ; compas : Ctrl+Maj+← →" },
   { id: "next-edge", label: "Bord suivant", touch: "« Bord suivant » dans sa barre", keys: "Maj+Entrée" },
   { id: "put-away", label: "Ranger", touch: "« Ranger » dans sa barre", keys: "Échap, Suppr" },
   { id: "next", label: "Passer au suivant", touch: "Toucher l'instrument", keys: "Tab, Maj+Tab" },
@@ -311,12 +311,12 @@ export const PHOTO_GESTURES: readonly GridGesture[] = Object.freeze([
 ]);
 /** OJ61 (O19) : enregistrer le tableau en vidéo, montré par l'Aide sous « Enregistrer en vidéo ». */
 export const RECORD_GESTURES: readonly GridGesture[] = Object.freeze([
-  { id: "record-open", label: "Montrer la barre d'enregistrement", touch: "Outils de classe, « Enregistrer »", keys: "Ctrl+Maj+O, flèches jusqu'à « Enregistrer », puis Entrée" },
+  { id: "record-open", label: "Montrer la barre rouge de la vidéo", touch: "Outils de classe, « Filmer le tableau »", keys: "Ctrl+Maj+O, flèches jusqu'à « Filmer le tableau », puis Entrée" },
   { id: "record-mic", label: "Avec le micro", touch: "Toucher « Avec le micro » avant de lancer", keys: "Tab jusqu'au bouton, puis Espace" },
-  { id: "record-start", label: "Lancer l'enregistrement", touch: "Toucher « Enregistrer » dans la barre rouge", keys: "Alt+Maj+E" },
+  { id: "record-start", label: "Commencer à filmer", touch: "Toucher « Filmer » dans la barre rouge", keys: "Alt+Maj+E" },
   { id: "record-pause", label: "Pause, puis reprendre", touch: "Toucher « Pause », puis « Reprendre »", keys: "Espace quand la barre est choisie" },
   { id: "record-stop", label: "Arrêter et garder la vidéo", touch: "Toucher « Arrêter »", keys: "Alt+Maj+E" },
-  { id: "record-leave", label: "Ranger la barre sans enregistrer", touch: "Toucher « Fermer »", keys: "Échap" },
+  { id: "record-leave", label: "Ranger la barre sans filmer", touch: "Toucher « Fermer »", keys: "Échap" },
 ]);
 
 /** OH13 (#34) : gestes du rideau, du projecteur et de la loupe, doigt puis clavier ; même forme que `GRID_GESTURES`.
@@ -380,7 +380,7 @@ export const SIDE_BAR_GESTURES: readonly GridGesture[] = Object.freeze([
  *  Hors de `SHORTCUTS` : ces touches n'agissent que dans la feuille, l'éditeur ou la bande du cadre. */
 export const WEB_GESTURES: readonly GridGesture[] = Object.freeze([
   { id: "web-paste", label: "Poser une adresse ou un code d'intégration", touch: "Outils de classe : « Page web », coller ou taper l'adresse ou le code, puis « Poser »", keys: "Ctrl+V sur le tableau ; dans la feuille, Entrée pose, Échap annule" },
-  { id: "web-code-new", label: "Poser un bloc de code", touch: "Outils de classe : « Bloc de code », écrire, puis « Poser »", keys: "Ctrl+Entrée pose ou enregistre, Échap annule" },
+  { id: "web-code-new", label: "Poser un bloc de code", touch: "« Bloc de code », à ajouter à une barre dans « Profil » ; écrire, puis « Poser »", keys: "Ctrl+Entrée pose ou enregistre, Échap annule" },
   { id: "web-select", label: "Choisir la page ou le bloc", touch: "Toucher le titre de la bande", keys: "Tab jusqu'au titre de la bande, puis Entrée" },
   { id: "web-move", label: "Déplacer", touch: "Glisser la poignée de la bande", keys: "Flèches, une fois la page ou le bloc choisi" },
   { id: "web-menu", label: "Menu de la page ou du bloc", touch: "Appui long sur la bande", keys: "Maj+F10 ou Menu sur le titre de la bande" },

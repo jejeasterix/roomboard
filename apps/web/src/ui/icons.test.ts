@@ -249,7 +249,7 @@ describe("icons (design-l1, L1-1 à L1-3)", () => {
     expect(Object.keys(ACTION_ICONS).sort()).toEqual(Object.keys(ACTION_TABLE).sort());
     for (const name of [...Object.values(TOOL_ICONS), ...Object.values(ACTION_ICONS)]) expect(Object.hasOwn(ICONS, name), name).toBe(true);
     expect(Object.keys(TOOL_ICONS)).toHaveLength(26); // OT35 : + Surligneur ; OK25 : + Zone quadrillée ; OH49 : + Solides ; OI68 : + Cadre ; OH16 : + Note
-    expect(Object.keys(ACTION_ICONS)).toHaveLength(69); // OT35 : + Barre en bas ; OK16 : + Courbe ; OJ61 : + Enregistrer ; OH17 : + Photo ; OI68 : + Exporter en PDF (pages entières) ; OI69 : + Page web, Bloc de code ; OI77 : + Reconnaître le texte ; OI61 : + Remettre les barres ; OH47 : + Géoplan ; OH46 : + Calculatrice ; OH14 : + le temps ; OH15 : + dés, Tirage au sort ; OH13 : + Rideau, Projecteur, Loupe
+    expect(Object.keys(ACTION_ICONS)).toHaveLength(71); // OT37 : + Couleurs, Aimant ; OT35 : + Barre en bas ; OK16 : + Courbe ; OJ61 : + Enregistrer ; OH17 : + Photo ; OI68 : + Exporter en PDF (pages entières) ; OI69 : + Page web, Bloc de code ; OI77 : + Reconnaître le texte ; OI61 : + Remettre les barres ; OH47 : + Géoplan ; OH46 : + Calculatrice ; OH14 : + le temps ; OH15 : + dés, Tirage au sort ; OH13 : + Rideau, Projecteur, Loupe
   });
   it("OT35 : highlighter recopiée de Lucide (7981a0798a), nommée dans la notice ; Surligneur", () => {
     expect(TOOL_ICONS["highlighter" as keyof typeof TOOL_ICONS]).toBe("highlighter");

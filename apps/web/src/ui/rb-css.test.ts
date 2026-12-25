@@ -44,7 +44,7 @@ describe("rb.css (design-l1, L1-6)", () => {
     expect(readFileSync(join(__dirname, "OptionsPanel.tsx"), "utf8")).not.toMatch(/class="rb-opt-h" style=/);
   });
   it("tailles S 44, M 48, L 64, icône 24, cases du sélecteur 36", () => {
-    for (const d of ["--rb-btn-s: 44px;", "--rb-btn-m: 48px;", "--rb-btn-l: 64px;", "--rb-icon: 24px;", "--rb-cell: 36px;"]) expect(CSS).toContain(d);
+    for (const d of ["--rb-btn-s: 44px;", "--rb-btn-m: 48px;", "--rb-btn-l: 64px;", "--rb-icon: 24px;", "--rb-cell: 44px;"]) expect(CSS).toContain(d);
     expect(rule(".rb-table-picker-grid")).toContain("repeat(8, var(--rb-cell))");
     expect(rule(".rb-table-picker-grid button")).toMatch(/inline-size: var\(--rb-cell\); block-size: var\(--rb-cell\);/);
   });

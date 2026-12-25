@@ -1,7 +1,7 @@
 /**
  * OJ61 (O19) : petite barre rouge flottante de l'enregistrement du tableau en vidéo, posée dans `.rb-stages`, au-dessus de
  * la scène. Elle ne passe jamais dans la vidéo : seules les toiles de la scène sont recopiées (`trace/recording.ts`).
- * Avant le départ : « Avec le micro », « Enregistrer », « Fermer ». Pendant : la durée, « Pause » (puis « Reprendre ») et
+ * Avant le départ : « Avec le micro », « Filmer », « Fermer ». Pendant : la durée, « Pause » (puis « Reprendre ») et
  * « Arrêter ». Après l'arrêt, la vidéo part à `save` (boîte d'enregistrement de la coque, ou téléchargement) ; boîte
  * annulée : la vidéo reste gardée, « Enregistrer la vidéo » la repropose, « Jeter » la jette.
  * Au clavier : la touche de l'App lance et arrête (`bind`), Espace met en pause quand la barre est choisie, Échap range la
@@ -14,9 +14,9 @@ import type { Video } from "../trace/video-store";
 import { Icon } from "./IconButton";
 
 export const RECORD_LABELS = Object.freeze({
-  bar: "Enregistrer le tableau en vidéo",
+  bar: "Filmer le tableau",
   mic: "Avec le micro",
-  start: "Enregistrer",
+  start: "Filmer",
   close: "Fermer",
   pause: "Pause",
   resume: "Reprendre",

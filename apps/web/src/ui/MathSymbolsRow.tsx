@@ -1,4 +1,5 @@
 /**
+ * OT37 (C18, 25/12) : la rangée ne s'ouvre plus à chaque saisie (H8 renversée) : « √ » de la rangée du texte, ou Ctrl+., la montre.
  * OH46 (M2, #15 à #19, DA-4) : rangée de 16 symboles de maths pendant toute saisie riche (texte, case, texte de forme),
  * au-dessus de la zone de saisie (ou dessous, ou raccourcie : `placeSymbolsRow`, jamais sur le texte) dans la partie
  * visible de la fenêtre (`visualViewport` : clavier du système exclu ; px du conteneur décalés de `oy`), défilable au doigt. La racine est ajoutée au conteneur
@@ -11,9 +12,9 @@ import { For, createEffect, createMemo, createSignal, onCleanup, untrack, type A
 import type { TextEditor } from "../app/text-editor";
 import type { Engine } from "../engine/engine";
 import { shift, visibleRects, type Rect } from "./island-place";
-import { IDLE_KEYS, MATH_SYMBOLS, placeSymbolsRow, symbolsKey, visibleArea, type SymbolsKeys } from "./math-symbols";
+import { IDLE_KEYS, isSymbolsKey, MATH_SYMBOLS, MATH_SYMBOLS_LABEL, placeSymbolsRow, symbolsKey, visibleArea, type SymbolsKeys } from "./math-symbols";
 
-export const MATH_SYMBOLS_LABEL = "Symboles de maths";
+export { MATH_SYMBOLS_LABEL };
 
 /** Même règle que `FormatRow` : l'appui ne prend pas le focus de la zone. */
 const keep = (e: Event): void => e.preventDefault();
@@ -24,6 +25,9 @@ export interface MathSymbolsRowProps {
   readonly editor: Accessor<TextEditor>;
   readonly engine: Accessor<Pick<Engine, "onCamera">>;
   readonly mount: HTMLElement;
+  /** OT37 (C18) : l'enseignant veut les symboles ; `show` : Ctrl+. les montre. */
+  readonly shown: Accessor<boolean>;
+  show(): void;
   /** Obstacles de l'interface, px de la fenêtre (`getBoundingClientRect`). */
   readonly obstacles: Accessor<readonly Rect[]>;
 }
@@ -31,7 +35,8 @@ export interface MathSymbolsRowProps {
 export function MathSymbolsRow(props: MathSymbolsRowProps): JSX.Element {
   // L'accesseur relu à chaque version du document rend le même éditeur : le mémo évite de rejouer l'effet (et de désarmer la rangée).
   const editor = createMemo(() => props.editor());
-  const [open, setOpen] = createSignal(false);
+  const [session, setSession] = createSignal(false);
+  const open = createMemo(() => session() && props.shown());
   const [keys, setKeys] = createSignal<SymbolsKeys>(IDLE_KEYS);
   const [at, setAt] = createSignal<{ readonly left: number; readonly top: number; readonly max: number } | null>(null);
   const docOf = (): Document => props.mount.ownerDocument;
@@ -67,12 +72,13 @@ export function MathSymbolsRow(props: MathSymbolsRowProps): JSX.Element {
     zone.setAttribute("aria-controls", ROW_ID);
     const sync = (isOpen: boolean): void => {
       setKeys(IDLE_KEYS);
-      setOpen(isOpen);
-      if (!isOpen) return;
-      place();
-      placeSoon();
+      setSession(isOpen);
     };
     ed.setKeyHook((e) => {
+      if (!untrack(open)) {
+        if (!isSymbolsKey(e)) return false;
+        props.show();
+      }
       const r = symbolsKey(untrack(keys), e);
       if (!r.taken) return false;
       setKeys(r.state);
@@ -94,6 +100,12 @@ export function MathSymbolsRow(props: MathSymbolsRowProps): JSX.Element {
       zone.removeAttribute("aria-activedescendant");
       zone.removeAttribute("aria-controls");
     });
+  });
+  // Montrée (saisie ouverte, ou « √ » pendant la saisie) : placée ; cachée : plus aucune touche armée.
+  createEffect(() => {
+    if (!open()) return void setKeys(IDLE_KEYS);
+    place();
+    placeSoon();
   });
   // Caméra : une place par image ; partie visible et fenêtre : à chaque changement.
   createEffect(() => {

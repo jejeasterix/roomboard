@@ -82,7 +82,7 @@ const DEFAULT_BARS = '["menu","panneaux","historique","outils","pages"]';
 const shownBars = (page) =>
   page.$$eval("[data-toolbar]", (els) => els.filter((e) => e.getClientRects().length > 0).map((e) => e.getAttribute("data-toolbar")));
 async function enter(page) {
-  await page.click(item("desktop-annotation"));
+  await clickItem(page, "desktop-annotation");
   await waitMode(page, "annotation");
   await waitBody(page, "annotation", "1");
 }
@@ -91,7 +91,7 @@ async function leave(page) {
   await waitMode(page, "board");
 }
 async function chooseProfile(page, id) {
-  await page.click(item("profiles"));
+  await clickItem(page, "profiles");
   await page.waitForSelector("[data-profiles]", { timeout: 15000 });
   await page.click(`[data-profile="${id}"]`);
   await frames(page);

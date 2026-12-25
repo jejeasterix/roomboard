@@ -66,11 +66,14 @@ try {
     console.log(`capture : ${file}`);
   }
 
+  await page.click(`${PANEL} [data-diagnostic]`); // OT37 : les essais et le relevé sont derrière « Diagnostic »
+  await popover.evaluate((el) => { el.scrollTop = 0; });
+  await frames(page);
   // S1 — sections et icônes.
   const heads = await page.$$eval(`${PANEL} .rb-set-h`, (l) => l.map((h) => h.textContent));
   // OI61 D6 : Réglages gagne la section « Barres » (« Remettre les barres à leur place »). Avant : trois sections. Après :
   // les trois mêmes, dans le même ordre, puis « Barres » ; OI77 : « Lecture du texte » en deuxième.
-  check(JSON.stringify(heads) === JSON.stringify(["Stylet et doigt", "Lecture du texte", "Pages web", "Affichage de l'encre", "Essais de fluidité", "Annotation", "Barres"]), `S1 : sept sections titrées (${heads.join(", ")})`);
+  check(JSON.stringify(heads) === JSON.stringify(["Stylet et doigt", "Lecture du texte", "Pages web", "Annotation", "Barres", "Affichage de l'encre", "Essais de fluidité", "Relevé des touchers"]), `S1 : huit sections titrées (${heads.join(", ")})`);
 
   // S2 — cibles tactiles : chaque rangée fait 44 px au moins ; le panneau tient sans défilement horizontal.
   const rows = await page.$$eval(`${PANEL} button[data-reglage]`, (l) => l.map((b) => ({ k: b.dataset.reglage, h: b.getBoundingClientRect().height })));
@@ -93,7 +96,8 @@ try {
   // OI61 D6 : l'icône de la rangée « Remettre les barres à leur place » s'ajoute (5 → 6), puis OI77 le titre « Lecture du texte » et la flèche de « Langue du texte » (→ 8), calées comme les autres.
   // OJ41 : l'icône de « Pages web » et celle de « Ajouter » s'ajoutent (8 → 10).
   // OS17 : l'icône du titre « Essais de fluidité » (10 → 11).
-  check(boxes.length === 11 && bad.length === 0, `S3 calage : ${boxes.length} icônes sur la grille de pixels${bad.length ? `, hors grille : ${JSON.stringify(bad)}` : ""}`);
+  // OT37 : la flèche de « Diagnostic » et le titre « Relevé des touchers » (11 → 13).
+  check(boxes.length === 13 && bad.length === 0, `S3 calage : ${boxes.length} icônes sur la grille de pixels${bad.length ? `, hors grille : ${JSON.stringify(bad)}` : ""}`);
   const icon = fringes(await pixelsOf(page, clipOf(await page.locator(`${PANEL} [data-section="saisie"] .rb-set-h svg`).boundingBox())), WHITE, NAVY);
   check(icon === 0, `S3 : icône de section, ${icon} frange colorée`);
   const name = fringes(await pixelsOf(page, clipOf(await page.locator(`${ROW("finger")} .rb-set-name`).boundingBox())), WHITE, NAVY);
@@ -111,9 +115,9 @@ try {
   // « Espace + glisser » de toute l'app (déplacer la vue, shortcuts.ts) : le panneau ne le reprend pas.
   await page.focus(ROW("finger"));
   await page.keyboard.press("Enter");
-  check((await text(ROW("finger"))) === "Doigt : trace", "S5 : Entrée → « Doigt : trace »");
+  check((await text(ROW("finger"))) === "Le doigt : écrit", "S5 : Entrée → « Le doigt : écrit »");
   await page.keyboard.press("Enter");
-  check((await text(ROW("finger"))) === "Doigt : vue", "S5 : Entrée encore → « Doigt : vue »");
+  check((await text(ROW("finger"))) === "Le doigt : déplace la page", "S5 : Entrée encore → « Le doigt : déplace la page »");
   await page.keyboard.press("Tab");
   check((await page.evaluate(() => document.activeElement?.getAttribute("data-reglage"))) === "palm", "S5 : Tab → rangée suivante (Paume)");
 

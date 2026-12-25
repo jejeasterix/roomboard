@@ -35,15 +35,20 @@ const sections = (): readonly Section[] => [
   gestures("Pages web et blocs de code", WEB_GESTURES),
   gestures("Note et formes", WRITE_GESTURES, { "data-group": "Note et formes", "data-write-gestures": "" }),
   gestures("Cadres", FRAME_GESTURES),
-  gestures("Enregistrer en vidéo", RECORD_GESTURES),
+  gestures("Filmer le tableau", RECORD_GESTURES),
   gestures("Photo", PHOTO_GESTURES),
   gestures("Activités", ACTIVITY_GESTURES),
 ];
 
-/** OT58 : l'Aide dit « Crayon » ; un enseignant cherche aussi « stylo ». */
+/** OT58, OT37 : l'Aide dit « Stylo » et « Filmer » ; un enseignant cherche aussi ces mots-là. */
+const ALSO: ReadonlyArray<readonly [string, string]> = [
+  // vocabulaire : mot cherché par l'enseignant, jamais montré
+  ["Stylo", "crayon"],
+  ["Filmer", "enregistrer la vidéo"],
+];
 const answers = (query: string, ...parts: readonly string[]): boolean => {
   const text = parts.join(" ");
-  return matches(query, text.includes("Crayon") ? `${text} stylo` : text);
+  return matches(query, [text, ...ALSO.filter(([said]) => text.includes(said)).map(([, word]) => word)].join(" "));
 };
 
 /** Aide — raccourcis (H4) : ouverte par « ? » ou le menu ☰ ; « Fermer » la ferme ; Échap, par l'écoute de l'App (T41).

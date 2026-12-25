@@ -42,15 +42,15 @@ async function scenario(browser, base) {
     await dropFile(page, "#stage", "fond.png", rgbPng(560, 560, () => [200, 210, 230]), "image/png", [300, 350]);
     await waitAttr(page, "data-elements", "1");
     await press(page, "doigt", item("select"));
-    // Premier choix loin du panneau : on lit où « Effacer le fond » apparaît.
+    // Premier choix loin du panneau : on lit où « Retirer le fond » apparaît.
     await tapStage(page, 440, 480);
     await until(() => selected(page), "image choisie au doigt, loin du panneau");
     const b = await page.locator(BG).boundingBox();
-    check(b !== null, `« Effacer le fond » visible (${b && `${Math.round(b.x)},${Math.round(b.y)}`})`);
+    check(b !== null, `« Retirer le fond » visible (${b && `${Math.round(b.x)},${Math.round(b.y)}`})`);
     const at = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
     await deselect(page);
     const onStage = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest("#stage") !== null, at);
-    check(onStage, "image désélectionnée : le point de « Effacer le fond » est sur la scène, pas sur le panneau");
+    check(onStage, "image désélectionnée : le point de « Retirer le fond » est sur la scène, pas sur le panneau");
 
     // Le toucher : il choisit l'image, la section Image apparaît sous le doigt, son clic ne l'active pas.
     await tapAt(page, at.x, at.y);
@@ -58,20 +58,20 @@ async function scenario(browser, base) {
     // Sans la garde, le clic fantôme ouvre la retouche, qui remplace la section Image : on attend l'un ou l'autre.
     await until(async () => (await page.locator(RETOUCHE).count()) > 0 || (await page.locator(BG).isVisible()), "section Image ou retouche visible");
     await frames(page); // le clic de compatibilité suit le relâché : il a eu lieu
-    check((await page.locator(RETOUCHE).count()) === 0, "aucun clic fantôme : la retouche (Effacer le fond) reste fermée");
+    check((await page.locator(RETOUCHE).count()) === 0, "aucun clic fantôme : la retouche (Retirer le fond) reste fermée");
     const under = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest("[data-image-action]")?.getAttribute("data-image-action") ?? null, at);
-    check(under === "panel-background", "« Effacer le fond » est apparu sous le doigt");
+    check(under === "panel-background", "« Retirer le fond » est apparu sous le doigt");
 
     // Le même bouton, touché pour de vrai, puis au clavier : la retouche s'ouvre.
     await press(page, "doigt", BG);
     await page.locator(RETOUCHE).waitFor({ state: "visible", timeout: 15000 });
-    console.log("ok — toucher sur « Effacer le fond » : retouche ouverte");
+    console.log("ok — toucher sur « Retirer le fond » : retouche ouverte");
     await press(page, "doigt", '[data-image-action="close"]');
     await page.locator(RETOUCHE).waitFor({ state: "detached", timeout: 15000 });
     if (!(await selected(page))) await tapStage(page, 440, 480);
     await press(page, "clavier", BG);
     await page.locator(RETOUCHE).waitFor({ state: "visible", timeout: 15000 });
-    console.log("ok — Entrée sur « Effacer le fond » : retouche ouverte");
+    console.log("ok — Entrée sur « Retirer le fond » : retouche ouverte");
     check(errors.length === 0, `aucune erreur de page (${errors.join(" | ")})`);
   } finally {
     await ctx.close();

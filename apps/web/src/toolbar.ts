@@ -174,6 +174,10 @@ export const ACTION_TABLE: Readonly<Record<ActionId, { readonly label: string }>
   grid: { label: "Grille" },
   // OG69 (G4) : bouton Grille de l'îlot de page ; l'appui long ouvre « Grille » (le Créateur).
   "grid-toggle": { label: "Afficher la grille" },
+  // OT37 (C9) : ouvre ou ferme la rangée des couleurs, des épaisseurs et du surligneur ; première barre de rôle `tools` seulement.
+  colors: { label: "Couleurs" },
+  // OT37 : aimant de la grille, à côté du bouton Grille ; allumé ou éteint, grille montrée ou non.
+  magnet: { label: "Aimant" },
   library: { label: "Bibliothèque" },
   backgrounds: { label: "Fonds" },
   "desktop-annotation": { label: "Annotation du bureau" },
@@ -207,7 +211,7 @@ export const ACTION_TABLE: Readonly<Record<ActionId, { readonly label: string }>
   geoboard: { label: "Géoplan" },
   // OK16 (M15) : courbes de fonctions dans le repère, onglet « Maths » de la boîte ou barre par l'éditeur de profil.
   curve: { label: "Courbe" },
-  // OI69 : poser une page web (feuille) ou un bloc de code (éditeur, T8), boîte « Outils de classe ».
+  // OI69 : poser une page web (feuille) ou un bloc de code (éditeur, T8 ; OT37 : hors de la boîte « Outils de classe »).
   "web-page": { label: "Page web" },
   "code-block": { label: "Bloc de code" },
   // OH14 (#3) : le temps, une seule fenêtre à trois onglets (boîte « Outils de classe », onglet « Classe »).
@@ -224,7 +228,7 @@ export const ACTION_TABLE: Readonly<Record<ActionId, { readonly label: string }>
   // OH17 (O18) : Photo d'une zone, onglet Classe de la boîte.
   photo: { label: "Photo" },
   // OJ61 (O19) : Enregistrer le tableau en vidéo, onglet Classe de la boîte.
-  record: { label: "Enregistrer" },
+  record: { label: "Filmer le tableau" },
 });
 
 /** Boutons de structure du tableau (C10a, DAC4 ; C10b, F15), dans l'ordre de la rangée contextuelle. */
@@ -285,6 +289,9 @@ export function isKnownAction(id: string): boolean {
 /** OG41 (D12, U13) : actions retirées du catalogue ; un profil qui les porte les garde et les réécrit telles quelles,
  *  jamais montrées (`visibleItems` les masque comme toute action inconnue), sans avis. */
 export const RETIRED_ACTIONS: ReadonlySet<string> = new Set(["eraser-mode"]);
+
+/** OT37 (C9) : la rangée du trait d'une barre qui porte cette action ne s'ouvre que par elle. */
+export const COLORS_ACTION: ActionId = "colors";
 
 /** Action qui ouvre le menu Profil : jamais masquable, toujours présente dans une barre `tools` (C1, P33). */
 export const PROFILES_ACTION: ActionId = "profiles";

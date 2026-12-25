@@ -80,7 +80,7 @@ afterEach(() => {
 });
 
 describe("RecordBar (OJ61, O19)", () => {
-  it("avant le départ : « Avec le micro » (non choisi), « Enregistrer », « Fermer » ; focus sur « Enregistrer »", () => {
+  it("avant le départ : « Avec le micro » (non choisi), « Filmer », « Fermer » ; focus sur « Filmer »", () => {
     const t = setup();
     expect(t.bar().getAttribute("role")).toBe("toolbar");
     expect(t.button(RECORD_LABELS.mic)!.getAttribute("aria-pressed")).toBe("false");
@@ -89,7 +89,7 @@ describe("RecordBar (OJ61, O19)", () => {
     expect(document.activeElement).toBe(t.button(RECORD_LABELS.start));
   });
 
-  it("toucher « Avec le micro », puis « Enregistrer » : départ avec le son ; la barre montre la durée, « Pause » et « Arrêter »", async () => {
+  it("toucher « Avec le micro », puis « Filmer » : départ avec le son ; la barre montre la durée, « Pause » et « Arrêter »", async () => {
     const t = setup();
     fireEvent.click(t.button(RECORD_LABELS.mic)!);
     expect(t.sound()).toBe(true);

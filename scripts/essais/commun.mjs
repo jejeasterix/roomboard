@@ -179,9 +179,18 @@ export const keysAria = (aria) => (MAC ? aria.replaceAll("Control", "Meta") : ar
 export const VIEWPORT = { width: 1280, height: 900 };
 /** Bouton d'un élément de barre (CL5b-11). */
 export const item = (id) => `button[data-item="${id}"]`;
-/** design-l2 (L2-26) : ouvre le menu qui contient l'élément `id` s'il est dans une liste de menu fermée ; sinon rien. */
+/** Exports rangés sous la ligne « Exporter » du menu (OT37). */
+const EXPORTS = ["export-pdf", "export-pdf-pages", "export-iwb", "export-ubz"];
+/** design-l2 (L2-26) : ouvre le menu qui contient l'élément `id` s'il est dans une liste de menu fermée ; sinon rien. OT37 : un
+ *  export est une ligne plus bas, sous « Exporter ». */
 export async function openMenuOf(page, id) {
   const sel = item(id);
+  if (EXPORTS.includes(id) && (await page.locator(sel).count()) === 0) {
+    await openMenuOf(page, "export");
+    await page.click(item("export"));
+    await page.waitForSelector(sel, { timeout: 15000 });
+    return;
+  }
   const list = page.locator(`[data-menu-list]:has(${sel})`);
   if ((await list.count()) === 0 || (await list.first().isVisible())) return;
   await page.click(`[data-toolbar]:has(${sel}) [data-menu-toggle]`);
@@ -443,6 +452,23 @@ export async function unfoldOptions(page) {
   }, ["defaut", "simple"].map((id) => `roomboard.ilot.${id}.options`));
 }
 
+/** OT37 (§ 6) : « Bloc de code » n'est plus dans « Outils de classe » : l'ajoute à la barre d'outils par l'éditeur de profil, comme
+ *  un enseignant, puis attend son bouton. Sans effet s'il y est déjà. */
+export async function addCodeButton(page) {
+  if ((await page.locator(item("code-block")).count()) > 0) return;
+  await page.click(item("profiles"));
+  await page.click('[data-profile-cmd="edit"]');
+  await page.waitForSelector("[data-profile-editor]");
+  await page.click('[data-edit="bar"] [data-choice="outils"]');
+  await page.click('[data-edit-bar="outils"] button[data-edit="add"]');
+  await page.click('[data-add-choice="action:code-block"]');
+  await page.fill('input[data-edit="new-name"]', "Avec le code");
+  await page.click('button[data-edit="save-new"]');
+  await page.waitForSelector("[data-profile-editor]", { state: "detached" });
+  await page.waitForSelector(item("code-block"), { timeout: 15000 });
+  await frames(page);
+}
+
 /** OT35 (C12) : le bouton « Autres couleurs » du trait : dans la rangée de la barre avec un outil, dans le panneau pour une sélection. */
 export const PALETTE = '[data-row-palette], [data-options] [data-more-colors="strokeColor"]';
 /** OT35 (C12) : le bouton d'une valeur d'option, où qu'il soit : couleur et largeur du trait sont dans la rangée de la barre
@@ -450,8 +476,11 @@ export const PALETTE = '[data-row-palette], [data-options] [data-more-colors="st
 export function optionSel(key, value) {
   const inPanel = `[data-options] [data-option="${key}"] [data-option-value="${value}"]`;
   if (key === "strokeWidth") return `[data-row-width="${value}"], ${inPanel}`;
+  // OT37 (§ 6) : outil Texte : couleur, police et taille dans la rangée du texte.
+  if (key === "font") return `[data-format-font="${value}"], ${inPanel}`;
+  if (key === "fontSize") return `[data-format-size="${value}"], ${inPanel}`;
   const id = { "#000000": "noir", "#dc2626": "rouge", "#1d4ed8": "bleu" }[value];
-  return key === "strokeColor" && id !== undefined ? `[data-row-colors] [data-preset="${id}"], ${inPanel}` : inPanel;
+  return key === "strokeColor" && id !== undefined ? `[data-row-colors] [data-preset="${id}"], [data-format-color="${id}"], ${inPanel}` : inPanel;
 }
 
 /** OG23 (déc. 7) : toutes les sections du panneau d'options ouvertes avant tout chargement (clé `roomboard.options-sections`

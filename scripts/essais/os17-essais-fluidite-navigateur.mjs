@@ -125,6 +125,7 @@ try {
   // À chaud, par le panneau : l'essai s'éteint, la toile reprend sa taille ; le plein écran entre et sort.
   const p = reduite.page;
   await clickItem(p, "settings");
+  await p.click("[data-diagnostic]"); // OT37
   await p.click('button[data-reglage="boundedSurface"]');
   await frames(p);
   const apres = await p.evaluate(() => document.querySelector("#scene").width);

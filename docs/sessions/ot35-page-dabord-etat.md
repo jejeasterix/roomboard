@@ -1,10 +1,10 @@
 # État — ot35-page-dabord
 
-Statut : en cours
+Statut : terminé
 Gabarit : chantier
 Objectif : À l'ouverture, l'enseignant voit toute la page, rien ne la couvre, et ce qui sert à écrire est près du stylo.
-Avancement : 9/10 tâches terminées
-Étage : 3 — depuis 2026-12-25 15:40
+Avancement : 10/10 tâches terminées
+Étage : 4 — depuis 2026-12-25
 Questions à Jérôme : —
 Worktree : /home/adminjd/taches/ot35   Branche : feat/ot35-page-dabord   Base : origin/main @ 5b5ea646
 Cadrage : docs/plans/ot35-page-dabord-cadrage.md   Plan(s) : docs/plans/ot35-page-dabord-PLAN.md

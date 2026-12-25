@@ -389,6 +389,8 @@ if [ "$E2E" = 1 ]; then
   essai_ok "OT33 réparations"
   essai scripts/essais/ot35-page-dabord-navigateur.mjs
   essai_ok "OT35 page d'abord"
+  essai scripts/essais/ot37-trouver-comprendre-navigateur.mjs
+  essai_ok "OT37 trouver et comprendre"
   essai scripts/essais/ot58-outils-navigateur.mjs
   essai_ok "OT58 outils"
   essai scripts/essais/oh12-outils-classe-navigateur.mjs

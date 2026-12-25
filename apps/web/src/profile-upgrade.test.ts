@@ -37,21 +37,44 @@ describe("OI76 : profils enregistrés et boutons ajoutés depuis", () => {
     const { store } = stored([withoutClassTools(DEFAULT_PROFILE_JSON, { label: "Ma copie" })]);
     const p = store.get("defaut")!;
     expect(p.label).toBe("Ma copie");
-    expect(ids(p, "historique", "historique")).toEqual(["undo", "redo", "fit-page", "bar-low", "grid-toggle", "sep-classe", "class-tools"]);
+    expect(ids(p, "historique", "historique")).toEqual(["undo", "redo", "fit-page", "bar-low", "grid-toggle", "magnet", "sep-classe", "class-tools"]);
     expect(p.catalog).toBe(PROFILE_CATALOG);
   });
 
-  it("profil de l'utilisateur tiré de simple : reçoit le bouton de simple, en fin du groupe vue", () => {
-    const { store } = stored([withoutClassTools(SIMPLE_PROFILE_JSON, { id: "classe-cm2", label: "CM2", basedOn: "simple" })]);
-    const vue = ids(store.get("classe-cm2")!, "outils", "vue");
-    expect(vue.at(-1)).toBe("class-tools");
-    expect(vue.at(-2)).toBe("desktop-annotation");
+  /** « Simple » tel que livré en 0.1.0 (sans « Outils de classe » ni l'export des pages entières), copié par l'utilisateur. */
+  const act = (id: string, label: string) => ({ id, kind: "action", action: id, label });
+  const OLD_SIMPLE = {
+    format: "roomboard-profile", schema: 1, id: "classe-cm2", label: "CM2", basedOn: "simple", interface: { buttonSize: "l" },
+    toolbars: [
+      { id: "outils", role: "tools", dock: "left", groups: [
+        { id: "dessin", items: [{ id: "pen", kind: "tool", tool: "pen", label: "Stylo" }, { id: "hand", kind: "tool", tool: "hand", label: "Main" }] },
+        { id: "vue", items: [{ id: "sep-2", kind: "separator", label: "" }, act("fit-page", "Ajuster la page"), act("profiles", "Profil")] },
+        { id: "pages", items: [act("page-next", "Page suivante")] },
+      ] },
+      { id: "pages", role: "pages", dock: "floating", groups: [{ id: "pages", items: [act("page-add", "Ajouter une page"), act("export-pdf", "Exporter en PDF…"), act("export-iwb", "Copie .iwb")] }] },
+    ],
+    presets: {}, behavior: { startMode: "board", pageMode: "landscape" },
+  };
+  it("profil de l'utilisateur tiré de l'ancien simple : reçoit ses boutons aux places d'alors (fin du groupe vue, après l'export PDF)", () => {
+    const p = stored([OLD_SIMPLE]).store.get("classe-cm2")!;
+    expect(ids(p, "outils", "vue")).toEqual(["sep-2", "fit-page", "profiles", "class-tools"]);
+    expect(ids(p, "pages", "pages")).toEqual(["page-add", "export-pdf", "export-pdf-pages", "export-iwb"]);
+    expect(p.toolbars.map((b) => [b.id, b.dock])).toEqual([["outils", "left"], ["pages", "floating"]]);
+  });
+
+  it("OT37 : un profil personnel ne change pas : ni « Aimant », ni « Couleurs », ni neuf boutons", () => {
+    const p = stored([{ ...OLD_SIMPLE, catalog: 5 }]).store.get("classe-cm2")!;
+    expect(p.toolbars.flatMap((b) => b.groups.flatMap((g) => g.items.map((it) => it.id)))).toEqual(["pen", "hand", "sep-2", "fit-page", "profiles", "page-next", "page-add", "export-pdf", "export-iwb"]);
+    const json = JSON.parse(JSON.stringify(DEFAULT_PROFILE_JSON)) as Record<string, unknown> & { toolbars: { groups: { items: { id: string }[] }[] }[] };
+    for (const b of json.toolbars) for (const g of b.groups) g.items = g.items.filter((it) => it.id !== "magnet");
+    json.catalog = 5;
+    expect(hasAction(stored([{ ...json, label: "Ma copie" }]).store.get("defaut")!, "magnet")).toBe(false);
   });
 
   it("séparateur encore présent : le bouton se pose après lui, sans second séparateur", () => {
     const json = withoutClassTools(DEFAULT_PROFILE_JSON) as { toolbars: { id: string; groups: { items: unknown[] }[] }[] };
     json.toolbars.find((b) => b.id === "historique")!.groups[0]!.items.push({ id: "sep-classe", kind: "separator", label: "" });
-    expect(ids(stored([json]).store.get("defaut")!, "historique", "historique")).toEqual(["undo", "redo", "fit-page", "bar-low", "grid-toggle", "sep-classe", "class-tools"]);
+    expect(ids(stored([json]).store.get("defaut")!, "historique", "historique")).toEqual(["undo", "redo", "fit-page", "bar-low", "grid-toggle", "magnet", "sep-classe", "class-tools"]);
   });
 
   it("copie du profil annotation : reçoit le bouton comme defaut", () => {
@@ -122,7 +145,7 @@ describe("OI76 : profils enregistrés et boutons ajoutés depuis", () => {
     expect(r.warnings.join()).toMatch(/catalog/);
   });
 
-  it("OI61 : copie de defaut enregistrée avant « Remettre les barres à leur place » (catalogue 1) : relue avec le bouton, avant Profil", () => {
+  it("OI61 : copie de defaut enregistrée avant « Remettre les barres à leur place » (catalogue 1) : relue avec le bouton, après Réglages", () => {
     const json = JSON.parse(JSON.stringify(DEFAULT_PROFILE_JSON)) as Record<string, unknown> & { toolbars: { groups: { items: { id: string }[] }[] }[] };
     json.catalog = 1;
     for (const b of json.toolbars) for (const g of b.groups) g.items = g.items.filter((it) => it.id !== "bars-reset");
@@ -130,7 +153,7 @@ describe("OI76 : profils enregistrés et boutons ajoutés depuis", () => {
     expect(CATALOG_ADDITIONS.flat()).toContain("bars-reset");
     expect(hasAction(p, "bars-reset")).toBe(true);
     const vue = p.toolbars.flatMap((b) => b.groups).find((g) => g.items.some((it) => it.action === "bars-reset"))!.items.map((it) => it.id);
-    expect(vue.slice(-3)).toEqual(["settings", "bars-reset", "menu-profiles"]);
+    expect(vue.slice(-2)).toEqual(["settings", "bars-reset"]);
     expect(p.catalog).toBe(PROFILE_CATALOG);
   });
 

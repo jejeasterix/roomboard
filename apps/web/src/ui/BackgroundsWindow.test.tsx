@@ -5,6 +5,7 @@ import type { Command, CoreDocument } from "../core/api";
 import { createAssetStore } from "../core/asset-store";
 import { realCore } from "../test-support/real-core";
 import { OUTSIDE_FRAME_MESSAGE } from "../app/backgrounds-apply";
+import { HIDDEN_MAGNET_GRID } from "../grid-edit";
 import { createMyBackgrounds, probeImage } from "../app/my-backgrounds";
 import type { ExportCanvas } from "../app/pdf-overlay";
 import type { ThumbDeps } from "../app/thumbnail";
@@ -87,6 +88,22 @@ describe("personnalisation-1b : enveloppe de la fenêtre des fonds (Q22, Q26, Q3
     await vi.waitFor(() => expect(close).toHaveBeenCalledTimes(1));
     expect(doc.page(doc.pageIds()[0]!)?.background).toBe("#2f3e46");
     expect(host.say).not.toHaveBeenCalled();
+  });
+
+  it("OT37 : un fond sans grille garde la grille cachée de la page, donc l'aimant ; une grille montrée est remplacée", async () => {
+    for (const visible of [false, true]) {
+      const doc = realCore.blank();
+      const page = doc.pageIds()[0]!;
+      doc.apply({ type: "SetGrid", page, grid: { ...HIDDEN_MAGNET_GRID, visible } });
+      expect(doc.page(page)?.grid).toMatchObject({ visible, snap: true });
+      const { close } = setup(doc);
+      fireEvent.click(await found('button[data-fond="ardoise"]'));
+      await vi.waitFor(() => expect(close).toHaveBeenCalledTimes(1));
+      expect(doc.page(page)?.background).toBe("#2f3e46");
+      if (visible) expect(doc.page(page)?.grid ?? null).toBeNull();
+      else expect(doc.page(page)?.grid).toMatchObject({ visible: false, snap: true });
+      cleanup();
+    }
   });
 
   it("toutes les pages : avis « Fond appliqué à 3 pages » ; pages PDF : avis qu'elles gardent leur page", async () => {

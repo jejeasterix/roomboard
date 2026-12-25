@@ -26,7 +26,7 @@ export const LABEL: Readonly<Record<OptionKey, string>> = {
   strokeColor: "Trait",
   background: "Arrière-plan",
   fillStyle: "Remplissage",
-  strokeWidth: "Largeur du contour",
+  strokeWidth: "Épaisseur",
   pressure: "Pression",
   ink: "Encre",
   straighten: "Formes",

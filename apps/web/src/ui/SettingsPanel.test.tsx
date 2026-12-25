@@ -23,6 +23,7 @@ function setup(over: { dirty?: boolean; answer?: boolean; diag?: RendererDiagnos
   const navigate = vi.fn();
   const confirm = vi.fn(async (_m: string) => over.answer ?? true);
   const onResetBars = vi.fn();
+  const close = vi.fn();
   const [diag, setDiag] = createSignal(over.diag ?? DIAG);
   const r = render(() => (
     <SettingsPanel
@@ -35,6 +36,7 @@ function setup(over: { dirty?: boolean; answer?: boolean; diag?: RendererDiagnos
       anyDirty={() => over.dirty ?? false}
       confirm={confirm}
       onResetBars={onResetBars}
+      close={close}
       {...(over.device ? { device: over.device } : {})}
       {...(over.palmEraser ? { palmEraser: over.palmEraser } : {})}
       {...(over.touchLog ? { touchLog: over.touchLog } : {})}
@@ -42,7 +44,7 @@ function setup(over: { dirty?: boolean; answer?: boolean; diag?: RendererDiagnos
     />
   ));
   const btn = (k: string) => r.container.querySelector<HTMLButtonElement>(`button[data-reglage=${k}]`)!;
-  return { store, navigate, confirm, setDiag, r, btn, onResetBars };
+  return { store, navigate, confirm, setDiag, r, btn, onResetBars, close };
 }
 
 describe("SettingsPanel (T92)", () => {
@@ -99,17 +101,33 @@ describe("SettingsPanel (T92)", () => {
     const { r, btn } = setup();
     const g = r.container.querySelector("#reglages");
     expect(g?.getAttribute("role")).toBe("group");
-    expect(g?.getAttribute("aria-label")).toBe("Réglages du moteur");
+    expect(document.getElementById(g!.getAttribute("aria-labelledby")!)?.textContent).toBe("Réglages");
     for (const k of SETTING_KEYS) expect(btn(k)).toBeTruthy();
-    expect(btn("finger").textContent).toBe("Doigt : vue");
+    expect(btn("finger").textContent).toBe("Le doigt : déplace la page");
     expect(btn("webgl").textContent).toBe("Trait en cours par WebGL2 : éteint");
+  });
+
+  it("OT37 (C13) : « Fermer » ; « Diagnostic » replié porte la prédiction, les essais, le relevé des touchers et l'état du dessin", () => {
+    const { r, close } = setup({ touchLog: createTouchLog(), palmEraser: createDeviceSettings(null) });
+    fireEvent.click(r.container.querySelector("[data-reglages-close]")!);
+    expect(close).toHaveBeenCalledTimes(1);
+    const box = r.container.querySelector<HTMLElement>("#reglages-diagnostic")!;
+    const toggle = r.container.querySelector<HTMLButtonElement>("[data-diagnostic]")!;
+    expect([box.hidden, toggle.getAttribute("aria-expanded")]).toEqual([true, "false"]);
+    const inside = [...box.querySelectorAll("button[data-reglage]")].map((b) => b.getAttribute("data-reglage"));
+    expect(inside).toEqual(["prediction", "inkTrail", "webgl", ...TRIAL_KEYS]);
+    for (const s of ['[data-section="releve-touchers"]', "#webgl-diagnostic", "#echelons-notes"]) expect(box.querySelector(s), s).not.toBeNull();
+    const shown = [...r.container.querySelectorAll("#reglages button[data-reglage]")].filter((b) => !box.contains(b)).map((b) => b.getAttribute("data-reglage"));
+    expect(shown).toEqual(["finger", "palm", "gomme-paume", "site-ajouter", "barres-reset"]);
+    fireEvent.click(toggle);
+    expect([box.hidden, toggle.getAttribute("aria-expanded")]).toEqual([false, "true"]);
   });
 
   it("réglage à chaud : un clic change le magasin et le libellé", () => {
     const { store, btn, navigate } = setup();
     fireEvent.click(btn("palm"));
     expect(store.get().palm).toBe("lenient");
-    expect(btn("palm").textContent).toBe("Paume : souple");
+    expect(btn("palm").textContent).toBe("La main posée avant le stylet : compte comme un doigt");
     expect(navigate).not.toHaveBeenCalled();
   });
 
@@ -254,7 +272,7 @@ describe("SettingsPanel : design des îlots (OG39)", () => {
   it("OG39 sections : « Stylet et doigt », « Lecture du texte », « Pages web », « Affichage de l'encre », « Annotation », chacune titrée avec une icône Lucide connue", () => {
     const { r } = both();
     const heads = [...r.container.querySelectorAll<HTMLElement>("#reglages .rb-set-h")];
-    expect(heads.map((h) => h.textContent)).toEqual(["Stylet et doigt", "Lecture du texte", "Pages web", "Affichage de l'encre", "Essais de fluidité", "Annotation", "Barres"]);
+    expect(heads.map((h) => h.textContent)).toEqual(["Stylet et doigt", "Lecture du texte", "Pages web", "Annotation", "Barres", "Affichage de l'encre", "Essais de fluidité"]);
     for (const h of heads) {
       const icon = h.querySelector("svg.rb-icon")?.getAttribute("data-icon") ?? "";
       expect(Object.hasOwn(ICONS, icon), icon).toBe(true);
@@ -279,9 +297,9 @@ describe("SettingsPanel : design des îlots (OG39)", () => {
 
   it("OG39 rangée : nom et valeur séparés, texte complet inchangé", () => {
     const { btn } = setup();
-    expect(btn("finger").querySelector(".rb-set-name")?.textContent).toBe("Doigt");
-    expect(btn("finger").querySelector(".rb-set-val")?.textContent).toBe("vue");
-    expect(btn("finger").textContent).toBe("Doigt : vue");
+    expect(btn("finger").querySelector(".rb-set-name")?.textContent).toBe("Le doigt");
+    expect(btn("finger").querySelector(".rb-set-val")?.textContent).toBe("déplace la page");
+    expect(btn("finger").textContent).toBe("Le doigt : déplace la page");
     expect(btn("webgl").querySelector(".rb-set-name")?.textContent).toBe("Trait en cours par WebGL2");
     expect(btn("webgl").querySelector(".rb-set-val")?.textContent).toBe("éteint");
   });
