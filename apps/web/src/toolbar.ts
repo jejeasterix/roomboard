@@ -211,7 +211,7 @@ export const ACTION_TABLE: Readonly<Record<ActionId, { readonly label: string }>
   geoboard: { label: "Géoplan" },
   // OK16 (M15) : courbes de fonctions dans le repère, onglet « Maths » de la boîte ou barre par l'éditeur de profil.
   curve: { label: "Courbe" },
-  // OI69 : poser une page web (feuille) ou un bloc de code (éditeur, T8), boîte « Outils de classe ».
+  // OI69 : poser une page web (feuille) ou un bloc de code (éditeur, T8 ; OT37 : hors de la boîte « Outils de classe »).
   "web-page": { label: "Page web" },
   "code-block": { label: "Bloc de code" },
   // OH14 (#3) : le temps, une seule fenêtre à trois onglets (boîte « Outils de classe », onglet « Classe »).
@@ -228,7 +228,7 @@ export const ACTION_TABLE: Readonly<Record<ActionId, { readonly label: string }>
   // OH17 (O18) : Photo d'une zone, onglet Classe de la boîte.
   photo: { label: "Photo" },
   // OJ61 (O19) : Enregistrer le tableau en vidéo, onglet Classe de la boîte.
-  record: { label: "Enregistrer" },
+  record: { label: "Filmer le tableau" },
 });
 
 /** Boutons de structure du tableau (C10a, DAC4 ; C10b, F15), dans l'ordre de la rangée contextuelle. */

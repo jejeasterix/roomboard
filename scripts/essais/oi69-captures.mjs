@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DIST, ROOT, blocCsp, clickItem, coqueCsp, frames, item, loadPlaywright, serve } from "./commun.mjs";
+import { addCodeButton, DIST, ROOT, blocCsp, clickItem, coqueCsp, frames, item, loadPlaywright, serve } from "./commun.mjs";
 import { press, tapAt } from "./gestes.mjs";
 import { FALSE_MARK, boardWithWeb } from "./fabriques/web.mjs";
 
@@ -131,7 +131,9 @@ async function openFile(page, dir, name, bytes) {
   await frames(page);
 }
 async function writeBlock(page) {
-  await openTool(page, "code-block", "[data-code-sheet]");
+  await addCodeButton(page);
+  await press(page, "doigt", item("code-block"));
+  await page.waitForSelector("[data-code-sheet]", { timeout: 15000 });
   await fillTap(page, "#rb-code-html", CODE_HTML);
   await fillTap(page, "#rb-code-css", CODE_CSS);
   await fillTap(page, "#rb-code-js", CODE_JS);

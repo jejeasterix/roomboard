@@ -95,7 +95,7 @@ export interface OptionsPanelProps {
 interface ImageAction { readonly value: string; readonly label: string; readonly icon: string; readonly start: "crop" | "background" | null }
 const IMAGE_ACTIONS: readonly ImageAction[] = [
   { value: "panel-crop", label: "Rogner", icon: "crop", start: "crop" },
-  { value: "panel-background", label: "Effacer le fond", icon: "eraser", start: "background" },
+  { value: "panel-background", label: "Retirer le fond", icon: "eraser", start: "background" },
   { value: "panel-retouch", label: "Retouches…", icon: "sliders-horizontal", start: null },
 ];
 

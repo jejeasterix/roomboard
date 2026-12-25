@@ -21,6 +21,8 @@ Source de rang 1 : le go de Jérôme du 25/12 sur la revue OS90 (C1 à C28, § 6
 | D11 | Symboles de maths | Bouton « √ » dans la rangée ; fermé au départ, choix gardé sur l'appareil ; Ctrl+. les ouvre aussi. Renverse H8 | C18 | oui |
 | D12 | Tableau | Rangée de commandes seulement avec une case active ; rangée du texte seulement pendant la frappe | C17 | oui |
 | D13 | Réglages | Titre, bouton Fermer, phrases ; « Diagnostic » replié porte prédiction, essais, relevé, WebGL2. Clés et adresse inchangées | C13 | oui |
+| D14 | « Bloc de code » | Hors de la boîte « Outils de classe » et de sa recherche ; toujours au choix dans l'éditeur de profil. Renverse OI69 et, sur ce point, OT58 D1 | § 6 | oui |
+| D15 | Un mot par chose | « Stylo » (et non Crayon ; le compas a une « mine »), « Filmer le tableau » et « Filmer » (« Enregistrer » ne dit plus que garder le document ou la vidéo), « Épaisseur », « Retirer le fond », « Aimant ». Les anciens mots entrent dans `vocabulaire-interdit.json` ; la recherche les comprend encore. Renverse OJ61 (nom de l'outil) et OT58 D3 | C20 | oui |
 
 ## 3. Carte d'impact
 

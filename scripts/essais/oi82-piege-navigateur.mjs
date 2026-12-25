@@ -12,7 +12,7 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DIST, Echec, ROOT, blocCsp, coqueCsp, frames, item, loadPlaywright, serve } from "./commun.mjs";
+import { addCodeButton, DIST, Echec, ROOT, blocCsp, coqueCsp, frames, item, loadPlaywright, serve } from "./commun.mjs";
 import { BIN, press, tapAt } from "./gestes.mjs";
 import { boardWithActivities, cartes, quiz, vraiFaux } from "./fabriques/activite.mjs";
 
@@ -199,9 +199,8 @@ async function passe(browser, { base, coque }, board) {
     check(true, "les trois activités jouées donnent chacune leur résultat de partie");
 
     // Bloc de code intrus, posé par l'éditeur.
-    await press(page, "doigt", item("class-tools"));
-    await page.waitForSelector("[data-class-tools]", { timeout: 15000 });
-    await press(page, "doigt", '[data-class-tools] [data-class-tool="code-block"]');
+    await addCodeButton(page);
+    await press(page, "doigt", item("code-block"));
     await page.waitForSelector("[data-code-sheet]", { timeout: 15000 });
     await page.fill("#rb-code-html", "<p id=i>intrus</p>");
     await page.fill("#rb-code-js", INTRUS_JS);
@@ -246,7 +245,7 @@ async function passe(browser, { base, coque }, board) {
         const p = [b.x + (400 * zoom) / 2, b.y - (250 * zoom) * 0.1];
         const couvert = await page.evaluate(([x, y]) => [...document.querySelectorAll("#stage .rb-web-host iframe")].some((f) => {
           const r = f.getBoundingClientRect();
-          return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+          return x >= r.left - 24 && x <= r.right + 24 && y >= r.top - 24 && y <= r.bottom + 24; // OT37 : hors de la tolérance du doigt
         }), p);
         if (!couvert && point === null) point = p;
       }

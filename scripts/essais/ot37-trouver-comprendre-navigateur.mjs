@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 // OT37 : trouver et comprendre (revue OS90 : C9, C13, C17, C18, § 6, et l'aimant). Application construite, Chromium sans tête.
-// S1 profil « Simple », S2 aimant, S3 menu, S4 texte et symboles, S5 réglages, S6 tableau, S7 petits écrans.
+// S1 profil « Simple », S2 aimant, S3 menu, S4 texte et symboles, S5 réglages, S6 tableau, S7 petits écrans, S8 un mot par chose et « Bloc de code ».
 // `--dist <build>` : autre construction (celle de main échoue). `--captures <dossier>` : images. `--seul S2` : un scénario.
 // Code : 0 réussi, 1 échec, 2 outil absent.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { clashes, Echec, frames, islandBoxes, item, loadPlaywright, openMenuOf, serve } from "./commun.mjs";
+import { addCodeButton, clashes, Echec, frames, islandBoxes, item, loadPlaywright, openMenuOf, serve } from "./commun.mjs";
 import { BIN, newPage } from "./gestes.mjs";
 
 const option = (nom) => (process.argv.includes(nom) ? process.argv[process.argv.indexOf(nom) + 1] : undefined);
@@ -217,6 +217,26 @@ scenario("S7 820 × 1180, éditeur ouvert", { width: 820, height: 1180 }, async 
   const p = await boite(page, '[data-panel="profils"]');
   const sous = await page.$$eval("[data-island-context] button", (l, x) => l.filter((b) => b.getBoundingClientRect().right > x + 1).map((b) => b.getAttribute("aria-label")), p.x);
   ok(sous.length === 0, `S7 : aucun bouton de la rangée sous le panneau${sous.length ? ` (${sous.join(", ")})` : ""}`);
+});
+
+scenario("S8", { width: W, height: H }, async ({ page, photo }) => {
+  await clic(page, item("class-tools"));
+  const boite8 = await page.textContent("[data-class-tools]");
+  ok(!boite8.includes("Bloc de code") && boite8.includes("Filmer le tableau"), "S8 : la boîte dit « Filmer le tableau » et ne montre plus « Bloc de code »");
+  await photo("outils-de-classe-1280x800");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("?");
+  await page.waitForSelector("[data-help-search]");
+  await page.fill("[data-help-search]", "crayon");
+  ok((await page.textContent('[data-shortcut-id="tool-pen"]')).includes("Stylo"), "S8 : l'Aide dit « Stylo », et « crayon » le trouve");
+  await page.fill("[data-help-search]", "");
+  const aide = await page.textContent(".rb-popover.rb-help");
+  const vieux = ["Crayon", "crayon", "en vidéo", "Effacer le fond", "Largeur du contour", "Magnétisme"].filter((m) => aide.includes(m));
+  ok(vieux.length === 0, `S8 : aucun ancien mot dans l'Aide${vieux.length ? ` (${vieux.join(", ")})` : ""}`);
+  await page.keyboard.press("Escape");
+  await addCodeButton(page);
+  await clic(page, item("code-block"));
+  ok(await page.isVisible("[data-code-sheet]"), "S8 : « Bloc de code », ajouté à la barre depuis le profil, ouvre l'éditeur");
 });
 
 try {

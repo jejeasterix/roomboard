@@ -862,7 +862,7 @@ describe("OptionsPanel (OG34) : sections Média et Objet 3D en accordéon", () =
 
 describe("OptionsPanel (OG87) : clic fantôme au doigt", () => {
   // Au doigt, le navigateur envoie le clic de compatibilité après le relâché, au point touché : si le toucher a choisi
-  // une image sous l'emplacement du panneau, ce clic tombe sur « Effacer le fond » apparu sous le doigt (reste d'OG34).
+  // une image sous l'emplacement du panneau, ce clic tombe sur « Retirer le fond » apparu sous le doigt (reste d'OG34).
   const image = { id: "i", kind: "image", transform: [1, 0, 0, 1, 0, 0], image: {} } as unknown as ElementView;
   const BG = '[data-image-action="panel-background"]';
   let stage: HTMLElement;

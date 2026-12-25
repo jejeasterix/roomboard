@@ -1120,7 +1120,7 @@ async function s6(browser, base, mode, tmp) {
   await useTool(page, mode, "select");
   await mouse.click(600, 380);
   await waitAttr(page, "data-image", "200x150");
-  // 1. La section Image est ouverte : Rogner, Effacer le fond, Retouches….
+  // 1. La section Image est ouverte : Rogner, Retirer le fond, Retouches….
   check(await isOpen(page, "image"), "S6.1 : la section Image est ouverte");
   for (const v of ["panel-crop", "panel-background", "panel-retouch"]) check((await page.locator(`[data-image-action="${v}"]`).count()) === 1, `S6.1 : « ${v} » présent`);
   const box = async () => {
@@ -1177,7 +1177,7 @@ async function s6(browser, base, mode, tmp) {
   await waitAttr(page, "data-image", "200x150");
   check(true, "S6.2 : Ctrl+Z annule le rognage (200x150)");
   await act("close");
-  // 3. Effacer le fond : « Depuis le point touché », pipette armée ; fond, puis anneau ; la pipette reste armée.
+  // 3. Retirer le fond : « Depuis le point touché », pipette armée ; fond, puis anneau ; la pipette reste armée.
   await press(page, mode, '[data-image-action="panel-background"]');
   await page.locator("#image-retouche").waitFor({ state: "visible", timeout: 15000 });
   check((await page.$eval('[data-image-input="mode"]', (el) => el.value)) === "seed", "S6.3 : le panneau s'ouvre en mode « Depuis le point touché »");

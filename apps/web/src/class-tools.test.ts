@@ -7,9 +7,9 @@ import { ACTION_ICONS, ICONS, TOOL_ICONS } from "./ui/icons";
 const items = (tab: "classe" | "maths") => classToolsOf(tab).map((c) => c.item);
 
 describe("registre des outils de classe (OH12, DA-1)", () => {
-  it("dix-sept outils, dans l'ordre de la planche (OJ61 : Enregistrer juste après la Photo ; OH14 : le temps après Présenter ; OH13 : Rideau, Projecteur, Loupe à la suite ; OH15 : Dés, Tirage au sort ; OI69 : Page web, Bloc de code ; OH16 : Note avant le Cadre ; OH17 : Photo avant la Note ; OI68 : Cadre en fin)", () => {
-    expect(items("classe").map((i) => i.id)).toEqual(["present", "laser", "ephemeral-pen", "curtain", "spotlight", "magnifier", "timer", "stopwatch", "clock", "dice", "name-draw", "sticky-note", "frame", "photo", "web-page", "record", "code-block"]);
-    expect(items("classe").map((i) => i.label)).toEqual(["Présenter", "Pointeur laser", "Stylo éphémère", "Rideau", "Projecteur", "Loupe", "Minuteur", "Chronomètre", "Horloge", "Dés", "Tirage au sort", "Note", "Cadre", "Photo", "Page web", "Enregistrer", "Bloc de code"]);
+  it("seize outils, dans l'ordre de la planche (OJ61 : Enregistrer juste après la Photo ; OH14 : le temps après Présenter ; OH13 : Rideau, Projecteur, Loupe à la suite ; OH15 : Dés, Tirage au sort ; OI69 : Page web ; OT37 : Bloc de code seulement au choix dans le profil ; OH16 : Note avant le Cadre ; OH17 : Photo avant la Note ; OI68 : Cadre en fin)", () => {
+    expect(items("classe").map((i) => i.id)).toEqual(["present", "laser", "ephemeral-pen", "curtain", "spotlight", "magnifier", "timer", "stopwatch", "clock", "dice", "name-draw", "sticky-note", "frame", "photo", "web-page", "record"]);
+    expect(items("classe").map((i) => i.label)).toEqual(["Présenter", "Pointeur laser", "Stylo éphémère", "Rideau", "Projecteur", "Loupe", "Minuteur", "Chronomètre", "Horloge", "Dés", "Tirage au sort", "Note", "Cadre", "Photo", "Page web", "Filmer le tableau"]);
     expect(CLASS_TOOLS.find((c) => c.item.id === "ephemeral-pen")?.hint).toBe("l'encre qui s'efface seule");
   });
   it("OH14 : Minuteur, Chronomètre, Horloge ouvrent la même fenêtre sur leur onglet", () => {
@@ -98,10 +98,10 @@ describe("OH17 : Photo dans les outils de classe", () => {
 
 describe("OJ61 : Enregistrer dans les outils de classe", () => {
   it("Enregistrer : icône Lucide video, indice en mots de tous les jours, gestionnaire branché ; hôte partiel sans effet", () => {
-    expect(ACTION_TABLE["record"]?.label).toBe("Enregistrer");
+    expect(ACTION_TABLE["record"]?.label).toBe("Filmer le tableau");
     expect(ACTION_ICONS["record"]).toBe("video");
     expect(ICONS["video"]).toBeDefined();
-    expect(CLASS_TOOLS.find((c) => c.item.id === "record")?.hint).toBe("le tableau en vidéo");
+    expect(CLASS_TOOLS.find((c) => c.item.id === "record")?.hint).toBe("une vidéo à garder");
     const record = vi.fn();
     ACTIONS["record"]!({ record } as unknown as HostTargets);
     expect(record).toHaveBeenCalledTimes(1);
@@ -109,18 +109,20 @@ describe("OJ61 : Enregistrer dans les outils de classe", () => {
   });
   it("classToolsOf cache les vignettes que le moteur ne sait pas faire, sans déplacer les autres", () => {
     const ids = classToolsOf("classe", new Set(["record"])).map((c) => c.item.id);
-    expect(ids).toHaveLength(16);
-    expect(ids.slice(-3)).toEqual(["photo", "web-page", "code-block"]);
+    expect(ids).toHaveLength(15);
+    expect(ids.slice(-3)).toEqual(["frame", "photo", "web-page"]);
     expect(classToolsOf("classe").map((c) => c.item.id)).toContain("record");
   });
 });
 
 describe("OT58 (maquette 2) : la boîte de classe rangée en trois groupes", () => {
-  it("Montrer, Animer, Ajouter à la page ; « Bloc de code » reste dans la boîte", () => {
+  it("Montrer, Animer, Ajouter à la page ; OT37 : « Bloc de code » n'y est plus, il reste une action à mettre dans une barre", () => {
     const by = (g: string) => classToolsOf("classe").filter((c) => c.group === g).map((c) => c.item.id);
+    expect(CLASS_TOOLS.some((c) => c.item.id === "code-block")).toBe(false);
+    expect(ACTION_TABLE["code-block"]?.label).toBe("Bloc de code");
     expect(by("Montrer")).toEqual(["present", "laser", "ephemeral-pen", "curtain", "spotlight", "magnifier"]);
     expect(by("Animer")).toEqual(["timer", "stopwatch", "clock", "dice", "name-draw"]);
-    expect(by("Ajouter à la page")).toEqual(["sticky-note", "frame", "photo", "web-page", "record", "code-block"]);
-    expect(items("classe").map((i) => i.id)).toEqual(["present", "laser", "ephemeral-pen", "curtain", "spotlight", "magnifier", "timer", "stopwatch", "clock", "dice", "name-draw", "sticky-note", "frame", "photo", "web-page", "record", "code-block"]);
+    expect(by("Ajouter à la page")).toEqual(["sticky-note", "frame", "photo", "web-page", "record"]);
+    expect(items("classe").map((i) => i.id)).toEqual(["present", "laser", "ephemeral-pen", "curtain", "spotlight", "magnifier", "timer", "stopwatch", "clock", "dice", "name-draw", "sticky-note", "frame", "photo", "web-page", "record"]);
   });
 });

@@ -452,6 +452,23 @@ export async function unfoldOptions(page) {
   }, ["defaut", "simple"].map((id) => `roomboard.ilot.${id}.options`));
 }
 
+/** OT37 (§ 6) : « Bloc de code » n'est plus dans « Outils de classe » : l'ajoute à la barre d'outils par l'éditeur de profil, comme
+ *  un enseignant, puis attend son bouton. Sans effet s'il y est déjà. */
+export async function addCodeButton(page) {
+  if ((await page.locator(item("code-block")).count()) > 0) return;
+  await page.click(item("profiles"));
+  await page.click('[data-profile-cmd="edit"]');
+  await page.waitForSelector("[data-profile-editor]");
+  await page.click('[data-edit="bar"] [data-choice="outils"]');
+  await page.click('[data-edit-bar="outils"] button[data-edit="add"]');
+  await page.click('[data-add-choice="action:code-block"]');
+  await page.fill('input[data-edit="new-name"]', "Avec le code");
+  await page.click('button[data-edit="save-new"]');
+  await page.waitForSelector("[data-profile-editor]", { state: "detached" });
+  await page.waitForSelector(item("code-block"), { timeout: 15000 });
+  await frames(page);
+}
+
 /** OT35 (C12) : le bouton « Autres couleurs » du trait : dans la rangée de la barre avec un outil, dans le panneau pour une sélection. */
 export const PALETTE = '[data-row-palette], [data-options] [data-more-colors="strokeColor"]';
 /** OT35 (C12) : le bouton d'une valeur d'option, où qu'il soit : couleur et largeur du trait sont dans la rangée de la barre

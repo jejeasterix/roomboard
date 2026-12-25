@@ -235,6 +235,7 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 [data-menu-list] { position: fixed; left: 0; top: 0; z-index: 30; display: grid; gap: 0; inline-size: max-content; min-inline-size: 320px; max-inline-size: calc(100vw - 16px); max-block-size: calc(100vh - 16px); overflow-y: auto; box-sizing: border-box; padding: 8px; background: var(--rf-white); border-radius: var(--rf-radius-xl); box-shadow: 0 0 0 1px var(--rf-gray-300), var(--rf-shadow-modal); }
 [data-menu-list] button { white-space: nowrap; }
 [data-menu-list] > button > .rb-icon:last-child:not(:first-child) { margin-inline-start: auto; }
+[data-object-menu] { gap: 4px; }
 [data-menu-list][hidden] { display: none; }
 /* design-l4 (L4-16) : bandeau « Envoyé au tableau », dans la case de la scène, en bas à droite ; ne prend aucun clic. */
 .rb-toasts { grid-area: stage; align-self: end; justify-self: end; margin: 24px; z-index: 4; pointer-events: none; max-inline-size: calc(100% - 48px); }
@@ -483,7 +484,7 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 @media (max-width: 599px) { .rb-menu-key { display: none; } }
 .rb-menu-blank { flex: none; inline-size: var(--rb-icon); }
 .rb-menu-sep { border-block-start: 1px solid var(--rf-gray-300); margin: 4px 0; }
-[data-menu-list] > button { min-height: 44px; }
+[data-menu-list]:not([data-object-menu]) > button { min-height: 44px; }
 .rb-editor { display: grid; gap: var(--rb-gap); padding: var(--rb-pad); }
 .rb-editor section { display: grid; gap: var(--rb-gap); }
 .rb-editor h3 { margin: 0; font-size: 1rem; }
@@ -495,7 +496,7 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-editor input[type="checkbox"] { inline-size: calc(var(--rb-btn-m) / 2); block-size: calc(var(--rb-btn-m) / 2); }
 .rb-editor-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--rb-gap); }
 /* OG69 (G2) : panneau de la grille aux jetons de la charte. Cibles de 48 px au doigt (le lot vise 48, la charte 44),
-   rayon 8, filet gris 300, Appliquer en violet 600 ; Type en puces, Épaisseur en segments, Magnétisme en interrupteur
+   rayon 8, filet gris 300, Appliquer en violet 600 ; Type en puces, Épaisseur en segments, Aimant en interrupteur
    dont le libellé fait partie de la cible. Tailles entières : aucun bord sur une fraction de pixel (§ 10). */
 .rb-grid { inline-size: min(408px, calc(100vw - 64px)); max-block-size: calc(100dvh - var(--rb-pop-top, 88px) - 16px); overflow-y: auto; overscroll-behavior: contain; scroll-padding-block-end: 144px; box-sizing: border-box; gap: 12px; padding: var(--rf-space-md); color: var(--rf-gray-800); font-size: 14px; line-height: 20px; }
 /* OG72 (G6) : galerie de modèles, vignettes de 88 px en deux rangées de quatre ; anneau violet sans décalage du tracé. */

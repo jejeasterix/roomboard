@@ -18,7 +18,7 @@ import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { crc32 } from "node:zlib";
 import { join } from "node:path";
-import { DIST, Echec, TAB, clickItem, VIEWPORT, blocCsp, coqueCsp, frames, item, loadPlaywright, ROOT, serve, zipEntries } from "./commun.mjs";
+import { addCodeButton, DIST, Echec, TAB, clickItem, VIEWPORT, blocCsp, coqueCsp, frames, item, loadPlaywright, ROOT, serve, zipEntries } from "./commun.mjs";
 import { press, tapAt } from "./gestes.mjs";
 import { FALSE_MARK, boardWithWeb } from "./fabriques/web.mjs";
 
@@ -557,9 +557,8 @@ async function s3Mode(ctx, base, mode, dir) {
   const { page, errors, dialogs } = await openPage(ctx, base);
   const who = `S3 ${mode}`;
   // Éditeur à trois zones.
-  await press(page, mode, item("class-tools"));
-  await page.waitForSelector("[data-class-tools]", { timeout: 15000 });
-  await press(page, mode, '[data-class-tools] [data-class-tool="code-block"]');
+  await addCodeButton(page);
+  await press(page, mode, item("code-block"));
   await page.waitForSelector("[data-code-sheet]", { timeout: 15000 });
   for (const id of ["#rb-code-html", "#rb-code-css", "#rb-code-js"]) check((await page.locator(id).count()) === 1, `${who} : zone ${id} de l'éditeur`);
   await writeZone(page, mode, "#rb-code-html", CODE_HTML);
@@ -743,9 +742,8 @@ const nonce = () => `${Date.now().toString(36)}${Math.random().toString(36).slic
 async function skeleton(ctx, base, kind, dir) {
   const { page } = await openPage(ctx, base);
   if (kind === "code") {
-    await press(page, "clavier", item("class-tools"));
-    await page.waitForSelector("[data-class-tools]", { timeout: 15000 });
-    await press(page, "clavier", '[data-class-tools] [data-class-tool="code-block"]');
+    await addCodeButton(page);
+    await press(page, "clavier", item("code-block"));
     await page.waitForSelector("[data-code-sheet]", { timeout: 15000 });
     await page.fill("#rb-code-html", "<p>base</p>");
     await press(page, "clavier", "[data-code-submit]");
@@ -974,9 +972,8 @@ async function s5(browser, base) {
     await placeText(page, "clavier", "https://exemple.test/s5-b", "S5 page b");
     await deselect(page, "S5 page b");
     await addPage(3);
-    await press(page, "clavier", item("class-tools"));
-    await page.waitForSelector("[data-class-tools]", { timeout: 15000 });
-    await press(page, "clavier", '[data-class-tools] [data-class-tool="code-block"]');
+    await addCodeButton(page);
+    await press(page, "clavier", item("code-block"));
     await page.waitForSelector("[data-code-sheet]", { timeout: 15000 });
     await writeZone(page, "clavier", "#rb-code-html", CODE_HTML);
     await writeZone(page, "clavier", "#rb-code-css", CODE_CSS);

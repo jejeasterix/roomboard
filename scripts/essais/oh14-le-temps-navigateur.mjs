@@ -162,7 +162,7 @@ try {
     await tap(page, item("class-tools"));
     const ids = await page.locator("[data-class-tool]").evaluateAll((els) => els.map((e) => e.getAttribute("data-class-tool")));
     lire("vignettes de Classe", ids.join(","));
-    check(ids.join(",") === "present,laser,ephemeral-pen,curtain,spotlight,magnifier,timer,stopwatch,clock,dice,name-draw,sticky-note,frame,photo,web-page,record,code-block", "S1 : dix-sept vignettes dans « Classe », rangées en Montrer, Animer, Ajouter à la page (OT58)");
+    check(ids.join(",") === "present,laser,ephemeral-pen,curtain,spotlight,magnifier,timer,stopwatch,clock,dice,name-draw,sticky-note,frame,photo,web-page,record", "S1 : seize vignettes dans « Classe », rangées en Montrer, Animer, Ajouter à la page (OT58)");
     await shot(page, "[data-class-tools]", "planche");
     await sharp(page, '[data-class-tool="timer"]', "S5 : sablier de la vignette Minuteur", 0.85);
     await tap(page, '[data-class-tool="timer"]');

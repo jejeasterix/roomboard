@@ -33,14 +33,14 @@ export const CLASS_TOOLS: readonly ClassTool[] = Object.freeze([
   { item: action("clock"), group: "Animer" },
   { item: action("dice"), group: "Animer" },
   { item: action("name-draw"), group: "Animer" },
-  // OH16 : la Note ; OI68 : le Cadre ; OH17 : Photo ; OI69 : pages web et blocs de code.
+  // OH16 : la Note ; OI68 : le Cadre ; OH17 : Photo ; OI69 : pages web.
+  // OT37 (25/12/2026, revue OS90 § 6) : « Bloc de code » sort de la boîte, il se met dans une barre depuis le profil. Renverse OI69.
   { item: tool("sticky-note"), group: "Ajouter à la page" },
   { item: tool("frame"), group: "Ajouter à la page" },
   { item: action("photo"), hint: "une partie de la page en image", group: "Ajouter à la page" },
   { item: action("web-page"), group: "Ajouter à la page" },
-  // OJ61 : Enregistrer (chapitre 5, lot F, O19) ; cachée si le moteur n'enregistre pas (`probeRecording`).
-  { item: action("record"), hint: "le tableau en vidéo", group: "Ajouter à la page" },
-  { item: action("code-block"), group: "Ajouter à la page" },
+  // OJ61 : Filmer le tableau (chapitre 5, lot F, O19) ; cachée si le moteur n'enregistre pas (`probeRecording`).
+  { item: action("record"), hint: "une vidéo à garder", group: "Ajouter à la page" },
   // OH45 : instruments (chapitre 6, lot 0).
   { item: action("ruler"), tab: "maths" },
   { item: action("set-square"), tab: "maths" },
@@ -65,7 +65,7 @@ export const CLASS_TOOLS: readonly ClassTool[] = Object.freeze([
   { item: tool("grid-zone"), tab: "maths", hint: "un quadrillage sur une partie de la page" },
 ]);
 
-/** Vignettes de l'onglet ; `hidden` : ids que la machine ne sait pas faire (OJ61 : « Enregistrer » si le moteur refuse). */
+/** Vignettes de l'onglet ; `hidden` : ids que la machine ne sait pas faire (OJ61 : « Filmer le tableau » si le moteur refuse). */
 export function classToolsOf(tab: ClassTab, hidden?: ReadonlySet<string>): readonly ClassTool[] {
   return CLASS_TOOLS.filter((c) => (c.tab ?? "classe") === tab && hidden?.has(c.item.id) !== true);
 }
