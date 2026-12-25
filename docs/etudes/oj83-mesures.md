@@ -54,7 +54,7 @@ Les modules Wasm du cœur ne changent pas (aucune ligne Rust touchée) : tailles
 
 ## Mesurer sur l'iPad et le PC de classe (geste de Jérôme)
 
-1. Sur la VM (ou toute machine du réseau qui a le dépôt construit) : `node scripts/essais/oj83-detourage-mesure.mjs --serveur`
+1. Sur la VM (ou toute machine du réseau qui a le dépôt construit) : `node scripts/essais/oj83-detourage-mesure.mjs --serveur --reseau`
    (port 8083 par défaut, `--port N` pour un autre). La commande affiche les adresses à ouvrir.
 2. Sur l'iPad (Safari) ou le PC (Edge) : ouvrir `http://<adresse>:8083/mesure`, toucher « Mesurer », attendre « fini »
    (une minute environ), photographier le tableau et l'en-tête (navigateur, cœurs, fils).

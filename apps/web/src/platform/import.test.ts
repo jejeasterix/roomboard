@@ -7,7 +7,7 @@ import { IDENTITY } from "../engine/camera";
 import type { TableGrid } from "./html-table";
 import { anchorOf, placement, visibleOf, type ImageTarget } from "./image-import";
 import {
-  BOARD_TOO_BIG_MESSAGE, hasXmlHead, PREPASS_KEEP_BYTES, isIwbName, isUbzName, createImporter, hasPdfMagic, hasZipMagic, importerOf, isRbitemName, isRbpackName, isRoomboardName, rbpackHandler, LATER_FORMAT_MESSAGE, SHEET_MAX_BYTES, WEB_MAX_BYTES,
+  BOARD_TOO_BIG_MESSAGE, hasXmlHead, PREPASS_KEEP_BYTES, isIwbName, isUbzName, createImporter, hasPdfMagic, hasZipMagic, importerOf, isRbitemName, isRbpackName, isRoomboardName, rbpackHandler, refusedMessage, SHEET_MAX_BYTES, WEB_MAX_BYTES,
   ZIP_MAGIC, type ImportHandler,
 } from "./import";
 import { BAMBOO_NOT_FLIPCHART } from "./bamboo";
@@ -41,7 +41,7 @@ describe("importFiles (T86, usage § 8 point 12, Q1)", () => {
     expect(openDocument).toHaveBeenCalledWith({ name: "Cours.roomboard", bytes: new Uint8Array([1]), target: { kind: "tauri", name: "Cours.roomboard", path: "/c/Cours.roomboard" }, path: "/c/Cours.roomboard" });
   });
 
-  it("fichier non reconnu : message, document intact (TIFF : prochaine version, R14, R28)", async () => {
+  it("fichier non reconnu : message, document intact (TIFF : formats acceptés, R14, R28, OT33)", async () => {
     const openDocument = vi.fn(async () => true);
     const notify = vi.fn(async (_m: string) => undefined);
     const r = await createImporter({ openDocument, notify })
@@ -49,7 +49,13 @@ describe("importFiles (T86, usage § 8 point 12, Q1)", () => {
     expect(openDocument).not.toHaveBeenCalled();
     expect(r.refused).toEqual(["photo.tif", "cours.mkv2"]);
     expect(notify).toHaveBeenCalledTimes(1);
-    expect(notify.mock.calls[0]![0]).toBe(`photo.tif, cours.mkv2 : ${LATER_FORMAT_MESSAGE}`);
+    expect(notify.mock.calls[0]![0]).toBe(`photo.tif, cours.mkv2 : RoomBoard ne sait pas ouvrir ces fichiers. Formats acceptés : ${IMPORT_EXTENSIONS.join(", ")}.`);
+  });
+
+  it("OT33 (C19) : un format accepté au contenu non reconnu n'est pas dit « format inconnu »", async () => {
+    const notify = vi.fn(async (_m: string) => undefined);
+    await createImporter({ openDocument: vi.fn(async () => true), notify }).importFiles([file("photo.png", new Uint8Array([1, 2, 3, 4]))]);
+    expect(notify.mock.calls[0]![0]).toBe("photo.png : RoomBoard ne sait pas lire ce fichier. Il est peut-être abîmé, protégé par un mot de passe, ou son contenu ne correspond pas à son nom.");
   });
 
   it("mélange : chaque .roomboard ouvert dans l'ordre, les autres refusés en un seul message", async () => {
@@ -245,7 +251,7 @@ describe("en-tête seul avant refus (OD56, T14, DAC5)", () => {
     expect(head).toHaveBeenCalledTimes(1);
     expect(head).toHaveBeenCalledWith(4096);
     expect(blob).not.toHaveBeenCalled();
-    expect(notify.mock.calls[0]![0]).toBe(`notes.xyz : ${LATER_FORMAT_MESSAGE}`);
+    expect(notify.mock.calls[0]![0]).toBe(refusedMessage(["notes.xyz"]));
   });
 
   it("reconnu : head puis blob une fois ; .roomboard : blob seul (reconnu par son nom)", async () => {
@@ -416,14 +422,14 @@ describe("importFiles : classeur (F28)", () => {
     expect(notify).not.toHaveBeenCalled();
   });
 
-  it("S4 : casse.xlsx sans en-tête PK : refusé par le registre (prochaine version) ; .xlsm avec PK : reconnu", async () => {
+  it("S4 : casse.xlsx sans en-tête PK : refusé par le registre ; .xlsm avec PK : reconnu", async () => {
     const t = fakeTarget();
     const readSheet = vi.fn(async (_b: Blob) => G);
     const notify = vi.fn(async (_m: string) => undefined);
     const r = await createImporter({ openDocument: vi.fn(async () => true), notify, target: () => t.target, readSheet })
       .importFiles([file("casse.xlsx", new Uint8Array([1, 2, 3, 4])), file("m.xlsm", PK)], null);
     expect([r.refused, r.inserted]).toEqual([["casse.xlsx"], ["m.xlsm"]]);
-    expect(notify).toHaveBeenCalledWith(`casse.xlsx : ${LATER_FORMAT_MESSAGE}`);
+    expect(notify).toHaveBeenCalledWith(refusedMessage(["casse.xlsx"]));
   });
 
   it("S4 : lecture en échec : « Import impossible (casse.xlsx) : … » ; feuille vide : « <nom> : la première feuille est vide »", async () => {
@@ -482,7 +488,7 @@ describe("importFiles : PDF (C12, PF2, PF3)", () => {
     const n = notify();
     const r = await createImporter({ openDocument: async () => true, notify: n, openPdf }).importFiles([file("note.txt", PDF_HEAD), file("faux.pdf", new Uint8Array([1, 2, 3]))]);
     expect([r.opened, r.refused]).toEqual([["note.txt"], ["faux.pdf"]]);
-    expect(n).toHaveBeenCalledWith(`faux.pdf : ${LATER_FORMAT_MESSAGE}`);
+    expect(n).toHaveBeenCalledWith(refusedMessage(["faux.pdf"]));
   });
 
   it("%PDF- à l'octet 1019 : reconnu ; à l'octet 1020 : refusé (premier Kio, PF3)", () => {
@@ -537,7 +543,7 @@ describe("importFiles : PDF (C12, PF2, PF3)", () => {
     const n = notify();
     const r = await createImporter({ openDocument: async () => true, notify: n }).importFiles([file("Cours.pdf", PDF_HEAD)]);
     expect(r.refused).toEqual(["Cours.pdf"]);
-    expect(n).toHaveBeenCalledWith(`Cours.pdf : ${LATER_FORMAT_MESSAGE}`);
+    expect(n).toHaveBeenCalledWith(refusedMessage(["Cours.pdf"]));
   });
 });
 
@@ -871,7 +877,7 @@ describe("importFiles : fichiers liés (C15, DAX2)", () => {
     const r = await importerOf([fake("png", log), fake("pdf", log), fake("fmod", log, true)], d).importFiles(files);
     expect(log).toEqual(["png:a.png[]", "pdf:doc.pdf[]", "fmod:m.fmod[]"]);
     expect(r.refused).toEqual(["notes.xyz"]);
-    expect(d.notify.mock.calls.map((c) => c[0])).toEqual([`notes.xyz : ${LATER_FORMAT_MESSAGE}`]);
+    expect(d.notify.mock.calls.map((c) => c[0])).toEqual([refusedMessage(["notes.xyz"])]);
   });
 
   it("fichier seul : companions jamais appelé, ctx.companions vide", async () => {
@@ -1067,7 +1073,7 @@ describe("importFiles : tableaux .iwb et .ubz (C13, D4, D5)", () => {
     expect([isIwbName("Cours.IWB"), isIwbName(".iwb"), isUbzName("x.ubz"), isUbzName("x.zip")]).toEqual([true, false, true, false]);
   });
 
-  it("C13 : .ubz XML : refusé (prochaine version), openBoard jamais appelé", async () => {
+  it("C13 : .ubz XML : refusé, openBoard jamais appelé", async () => {
     const openBoard = opener();
     const n = notify();
     const r = await createImporter({ openDocument: async () => true, notify: n, openBoard }).importFiles([file("faux.ubz", XML)]);
@@ -1075,7 +1081,7 @@ describe("importFiles : tableaux .iwb et .ubz (C13, D4, D5)", () => {
     expect(openBoard).not.toHaveBeenCalled();
   });
 
-  it("T14 : un .iwb se reconnaît à son extension : BOM UTF-16, commentaire ou DOCTYPE ne sont pas « prochaine version » ; openBoard dit l'état du fichier", async () => {
+  it("T14 : un .iwb se reconnaît à son extension : BOM UTF-16, commentaire ou DOCTYPE ne sont pas refusés ; openBoard dit l'état du fichier", async () => {
     const openBoard = opener(false);
     const n = notify();
     const t = (s: string) => new TextEncoder().encode(s);
@@ -1117,7 +1123,7 @@ describe("importFiles : tableaux .iwb et .ubz (C13, D4, D5)", () => {
     const n = notify();
     const r = await createImporter({ openDocument: async () => true, notify: n }).importFiles([file("Cours.iwb", ZIP)]);
     expect(r.refused).toEqual(["Cours.iwb"]);
-    expect(n).toHaveBeenCalledWith(`Cours.iwb : ${LATER_FORMAT_MESSAGE}`);
+    expect(n).toHaveBeenCalledWith(refusedMessage(["Cours.iwb"]));
   });
 });
 
@@ -1141,7 +1147,7 @@ describe("registre C16 : documents Office (O2, O3, O4, S3)", () => {
     expect(t.cmds.map((c) => c.type)).toEqual(["ImportTable", "ImportTable", "ImportTable"]);
   });
 
-  it("OG92 : .xls exige l'en-tête CFB, .ods l'en-tête ZIP ; sinon refusés (prochaine version)", async () => {
+  it("OG92 : .xls exige l'en-tête CFB, .ods l'en-tête ZIP ; sinon refusés", async () => {
     const notify = vi.fn(async (_m: string) => undefined);
     const readSheet = vi.fn(async (_b: Blob) => G);
     const r = await createImporter({ openDocument: vi.fn(async () => true), notify, target: () => fakeTarget().target, readSheet })
@@ -1161,11 +1167,11 @@ describe("registre C16 : documents Office (O2, O3, O4, S3)", () => {
     expect([added, t.cmds.map((c) => (c.type === "ImportTable" ? c.page : c.type))]).toEqual([["p1"], ["p1", "p-neuve"]]);
   });
 
-  it("extension Office sans le bon en-tête : refusé comme avant, « prochaine version » (O2)", async () => {
+  it("extension Office sans le bon en-tête : refusé comme avant (O2)", async () => {
     const notify = vi.fn(async (_m: string) => undefined);
     const r = await createImporter({ openDocument: vi.fn(async () => true), notify }).importFiles([file("faux.docx", CFB), file("faux.doc", PK)], null);
     expect(r.refused).toEqual(["faux.docx", "faux.doc"]);
-    expect(notify).toHaveBeenCalledWith(`faux.docx, faux.doc : ${LATER_FORMAT_MESSAGE}`);
+    expect(notify).toHaveBeenCalledWith(refusedMessage(["faux.docx", "faux.doc"]));
   });
 
   it("coque : convertOffice(path) puis openOffice avec l'original ; .xlsx converti aussi, readSheet jamais appelé (O4, S5)", async () => {
@@ -1212,7 +1218,7 @@ describe("registre C16 : documents Office (O2, O3, O4, S3)", () => {
     expect(notify).toHaveBeenCalledWith("notes.xlsx : importé en valeurs ; installez LibreOffice ou Microsoft Office pour ses pages");
   });
 
-  it("coque sans convertisseur : casse.xlsx sans en-tête PK refusé (prochaine version) ; notes.xlsx collé sans chemin : tableau sans avis (O4, O14)", async () => {
+  it("coque sans convertisseur : casse.xlsx sans en-tête PK refusé ; notes.xlsx collé sans chemin : tableau sans avis (O4, O14)", async () => {
     const t = fakeTarget();
     const notify = vi.fn(async (_m: string) => undefined);
     const readSheet = vi.fn(async (_b: Blob) => G);
@@ -1222,7 +1228,7 @@ describe("registre C16 : documents Office (O2, O3, O4, S3)", () => {
     }).importFiles([file("casse.xlsx", new Uint8Array([1, 2, 3, 4]), "/home/u/casse.xlsx"), file("notes.xlsx", PK)], null);
     expect([r.refused, r.inserted]).toEqual([["casse.xlsx"], ["notes.xlsx"]]);
     expect(readSheet).toHaveBeenCalledTimes(1);
-    expect(notify.mock.calls).toEqual([[`casse.xlsx : ${LATER_FORMAT_MESSAGE}`]]);
+    expect(notify.mock.calls).toEqual([[refusedMessage(["casse.xlsx"])]]);
   });
 
   it("coque sans convertisseur : diapos.pptx dit « installez LibreOffice ou Microsoft Office », fichier jamais lu", async () => {
@@ -1323,6 +1329,6 @@ describe("importFiles : .notebook, .olf et .flipchart (C13 lots 2 et 3)", () => 
     expect(notify).not.toHaveBeenCalledWith(expect.stringContaining(BAMBOO_NOT_FLIPCHART));
     // Traité par le gestionnaire d'image, pas ouvert comme paperboard ; l'échec ordinaire n'a pas le message du refus.
     expect(report).toEqual({ opened: [], inserted: [], refused: ["a.png"], failed: [] });
-    expect(notify).toHaveBeenCalledWith(`a.png : ${LATER_FORMAT_MESSAGE}`);
+    expect(notify).toHaveBeenCalledWith(refusedMessage(["a.png"]));
   });
 });

@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { DIST, Echec, ROOT, TAB, VIEWPORT, clashes, dropFile, frames, gitSha, clickItem, inkIn, islandBoxes, islandsOverlapping, item, loadPlaywright, serve, stageBox, stageMouse, foldOptions } from "./commun.mjs";
 
 const LABEL = "S5b";
-const LATER = "format pris en charge dans une prochaine version";
+const LATER = "RoomBoard ne sait pas ouvrir ce fichier. Formats acceptés :"; // OT33 (C19)
 const TOOLS = ["pen", "eraser", "hand", "select", "rect", "ellipse", "line", "arrow", "text"];
 
 async function scenario(page, url, { captures, tmp }) {
