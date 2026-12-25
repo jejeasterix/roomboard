@@ -64,7 +64,7 @@ export const WORD_EXTENSIONS: readonly string[] = Object.freeze([".docx", ".doc"
  *  aussi l'original (un PDF nommé `x.docx` reste un PDF). */
 export const isWordName = (name: string): boolean => WORD_EXTENSIONS.some((e) => hasExtension(name, e));
 
-/** O2 : extension Office ET en-tête attendu ; sinon le registre refuse comme avant (« prochaine version »). */
+/** O2 : extension Office ET en-tête attendu ; sinon le registre refuse comme avant (`refusedMessage`). */
 export function isOfficeFile(head: Uint8Array, name: string): boolean {
   if (OFFICE_ZIP_EXTENSIONS.some((e) => hasExtension(name, e))) return hasZipMagic(head);
   if (OFFICE_CFB_EXTENSIONS.some((e) => hasExtension(name, e))) return hasCfbMagic(head);

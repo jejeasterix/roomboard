@@ -22,7 +22,7 @@ export interface KeyLike {
   } | null;
 }
 
-export type KeyAction = "undo" | "redo" | "group" | "ungroup";
+export type KeyAction = "undo" | "redo" | "group" | "ungroup" | "select-all";
 
 const EDITABLE = new Set(["INPUT", "TEXTAREA", "SELECT"]);
 
@@ -92,6 +92,8 @@ export function keyAction(e: KeyLike): KeyAction | null {
   if (key === "z") return e.shiftKey ? "redo" : "undo";
   if (key === "y" && !e.shiftKey) return "redo";
   if (key === "g") return e.shiftKey ? "ungroup" : "group";
+  // OT33 (C6) : tout sélectionner ; hors champ (contrôlé plus haut), le navigateur ne surligne plus l'interface.
+  if (key === "a" && !e.shiftKey) return "select-all";
   return null;
 }
 

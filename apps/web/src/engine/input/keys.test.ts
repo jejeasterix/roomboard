@@ -29,6 +29,12 @@ describe("keyAction (D11)", () => {
   it("Ctrl+Maj+Y : rien", () => {
     expect(keyAction(k("Y", { ctrlKey: true, shiftKey: true }))).toBeNull();
   });
+  it("OT33 : Ctrl+A et Cmd+A choisissent tout ; dans un champ, la touche garde son sens", () => {
+    expect(keyAction(k("a", { ctrlKey: true }))).toBe("select-all");
+    expect(keyAction(k("a", { metaKey: true }))).toBe("select-all");
+    expect(keyAction(k("A", { ctrlKey: true, shiftKey: true }))).toBeNull();
+    expect(keyAction(k("a", { ctrlKey: true, target: { tagName: "TEXTAREA" } }))).toBeNull();
+  });
   it("Z sans Ctrl : rien", () => {
     expect(keyAction(k("z"))).toBeNull();
   });

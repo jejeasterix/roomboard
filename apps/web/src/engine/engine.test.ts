@@ -37,6 +37,7 @@ import { createLaserTool } from "./tools/laser";
 import { createPenTool } from "./tools/pen";
 import { TRAITS } from "./straighten-traits";
 import { createSelectTool } from "./tools/select";
+import { FRAME_TEMPLATE_IDS, frameTemplateFor } from "./frame-template";
 import { createGridZoneTool } from "./tools/grid-zone";
 import { moveHandlePoint } from "./tools/handles";
 import { createNoteTool, createShapeTool } from "./tools/shape";
@@ -584,7 +585,38 @@ describe("createEngine", () => {
     engine.key(key("z", { ctrlKey: true }));
     expect(engine.key(key("Z", { ctrlKey: true, shiftKey: true }))).toBe(true);
     expect(engine.state().elementCount).toBe(1);
-    expect(engine.key(key("a", { ctrlKey: true }))).toBe(false);
+  });
+
+  it("OT33 : Ctrl+A choisit tous les éléments de la page, depuis un autre outil aussi ; la page voisine est laissée", () => {
+    const doc = realCore.blank();
+    const engine = createEngine({ doc, renderer: new FakeRenderer(), frames: new Frames(), tools: { pen: createPenTool, eraser: (ctx) => createEraserTool(ctx), select: (ctx) => createSelectTool(ctx) } });
+    const page = doc.pageIds()[0]!;
+    const add = (x: number): string => doc.apply({ type: "AddShape", page, shape: "rect", x0: x, y0: 0, x1: x + 40, y1: 40, style: PEN, fill: null }).ids[0]!;
+    const ids = [add(0), add(100), add(5000)];
+    engine.setTool("pen");
+    expect(engine.key(key("a", { ctrlKey: true }))).toBe(true);
+    expect(engine.state().tool).toBe("select");
+    expect([...engine.selectionWithMembers()].sort()).toEqual([...ids].sort());
+  });
+
+  it("OT33 : Ctrl+A prend aussi les cadres (diapos)", () => {
+    const doc = realCore.blank();
+    const engine = createEngine({ doc, renderer: new FakeRenderer(), frames: new Frames(), tools: { pen: createPenTool, eraser: (ctx) => createEraserTool(ctx), select: (ctx) => createSelectTool(ctx) } });
+    const page = engine.state().page;
+    const tpl = frameTemplateFor(realCore);
+    doc.insertFragment(tpl.extract(tpl.pageIds()[0]!, [FRAME_TEMPLATE_IDS.free]), page, 0, 0);
+    const frame = doc.elementIdsOfKind(page, "frame")[0]!;
+    doc.apply({ type: "Transform", ids: [frame], matrix: [400, 0, 0, 300, 100, 100] });
+    const rect = doc.apply({ type: "AddShape", page, shape: "rect", x0: 700, y0: 0, x1: 740, y1: 40, style: PEN, fill: null }).ids[0]!;
+    expect(engine.key(key("a", { ctrlKey: true }))).toBe(true);
+    expect([...engine.selectionWithMembers()].sort()).toEqual([frame, rect].sort());
+  });
+
+  it("OT33 : Ctrl+A sur une page vide est pris (le navigateur ne surligne pas l'interface) et ne change pas d'outil", () => {
+    const engine = createEngine({ doc: realCore.blank(), renderer: new FakeRenderer(), frames: new Frames(), tools: { pen: createPenTool, eraser: (ctx) => createEraserTool(ctx), select: (ctx) => createSelectTool(ctx) } });
+    engine.setTool("pen");
+    expect(engine.key(key("a", { ctrlKey: true }))).toBe(true);
+    expect(engine.state().tool).toBe("pen");
   });
 
   it("Ctrl+Z sur un document neuf : rien, aucune erreur, la page initiale reste (D37)", () => {

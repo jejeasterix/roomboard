@@ -118,6 +118,11 @@ const tool = (t: string, icon?: string): ToolItem => ({ id: t, kind: "tool", too
 const action = (a: string): ToolItem => ({ id: a, kind: "action", action: a, label: a, requires: [], rest: {} });
 
 describe("icons (design-l1, L1-1 à L1-3)", () => {
+  it("OT33 (C16) : « Fonds » ne porte pas l'écran de « Annotation du bureau »", () => {
+    expect(ACTION_ICONS.backgrounds).toBe("page-colored");
+    expect(NOTICE).toContain("`page-colored`");
+    expect(ACTION_ICONS["desktop-annotation"]).toBe("annotate");
+  });
   it("OH48 : ruler-dimension-line recopiée de Lucide (7981a0798a), nommée dans la notice ; Droite graduée", () => {
     expect(TOOL_ICONS["number-line" as keyof typeof TOOL_ICONS]).toBe("ruler-dimension-line");
     expect(ICONS["ruler-dimension-line"]).toHaveLength(8);
@@ -145,9 +150,9 @@ describe("icons (design-l1, L1-1 à L1-3)", () => {
     expect(NOTICE).not.toContain("`eraser-part`");
   });
   it("ICONS : 212 icônes, exactement celles qu'attribuent les tables, les états, la zone de dépôt, le bandeau, le panneau des profils, les îlots, les lots 1 et 2 de personnalisation-1a, la fenêtre des fonds et le panneau d'options (OG11, lien T18), OG12 (9 icônes de lignes), OG34 et la suite du Tableau (move-horizontal partagée, arrow-down-a-z et arrow-down-z-a du tri), OG69 (aimant), OG72 (moins du pas), OG73 (eye et eye-off de la barre d'objet), OG91 (justifié), OH45 (4 instruments), OH72 (écran 4:3), OH46 (calculatrice), OH14 (le temps), OH15 (shuffle, commune aux deux lots, comptée une fois), OH47 (pentagon, grip-dots, locate-fixed, copy-check), OH13 (rideau, projecteur, loupe), OI77 (scan-text), OI69 (page web, bloc de code, image de secours), OH49 (box), vue éclatée (move), OI68 (frame), OJ10 (view), OH16 (sticky-note), OH17 (camera), OJ61 (video, mic, mic-off), OJ83 (brush), OJ85 (square-x)", () => {
-    const used = new Set([...TRACE_ICONS, ...OI61_ICONS, ...Object.values(TOOL_ICONS), ...Object.values(ACTION_ICONS), "pen-line", "move", "reset", "check", "drop", ...Object.keys(PANEL_ICONS), ...Object.keys(ISLAND_ICONS), ...Object.keys(LOT1), ...Object.keys(LOT2), ...DIALOG_ICONS, ...OPTION_ICONS, ...OG12_ICONS, ...OG34_ICONS, ...TABLE_SUITE_ICONS, ...OG69_ICONS, ...OBJECT_BAR_ICONS, ...OG72_ICONS, ...OG73_ICONS, ...OG91_ICONS, ...OH72_ICONS, ...OH14_ICONS, ...OH15_ICONS, ...OH47_ICONS, ...OH48_ICONS, ...OI77_ICONS, ...OJ10_ICONS, ...OI69_ICONS, ...OI82_ICONS, ...OJ83_ICONS, ...OJ85_ICONS, ...OK16_ICONS]);
+    const used = new Set([...TRACE_ICONS, ...OI61_ICONS, ...Object.values(TOOL_ICONS), ...Object.values(ACTION_ICONS), "pen-line", "move", "reset", "check", "drop", "wallpaper" /* OT33 : case de tableau, boîte PDF, catalogue des fonds */, ...Object.keys(PANEL_ICONS), ...Object.keys(ISLAND_ICONS), ...Object.keys(LOT1), ...Object.keys(LOT2), ...DIALOG_ICONS, ...OPTION_ICONS, ...OG12_ICONS, ...OG34_ICONS, ...TABLE_SUITE_ICONS, ...OG69_ICONS, ...OBJECT_BAR_ICONS, ...OG72_ICONS, ...OG73_ICONS, ...OG91_ICONS, ...OH72_ICONS, ...OH14_ICONS, ...OH15_ICONS, ...OH47_ICONS, ...OH48_ICONS, ...OI77_ICONS, ...OJ10_ICONS, ...OI69_ICONS, ...OI82_ICONS, ...OJ83_ICONS, ...OJ85_ICONS, ...OK16_ICONS]);
     expect(Object.keys(ICONS).sort()).toEqual([...used].sort());
-    expect(Object.keys(ICONS)).toHaveLength(216); // OK25 : + grid-2x2 ; OH17 : + camera ; OJ61 : + video, mic, mic-off ; OJ83 : + brush ; OJ85 : + square-x ; OK16 : + chart-column-big, chart-spline
+    expect(Object.keys(ICONS)).toHaveLength(217); // OK25 : + grid-2x2 ; OH17 : + camera ; OJ61 : + video, mic, mic-off ; OJ83 : + brush ; OJ85 : + square-x ; OK16 : + chart-column-big, chart-spline
   });
   it("OH45 (#32) : ruler, triangle-right, drafting-compass recopiées de Lucide (7981a0798a), rapporteur dessiné, nommées dans la notice", () => {
     expect([ACTION_ICONS["ruler"], ACTION_ICONS["set-square"], ACTION_ICONS["protractor"], ACTION_ICONS["compass"]]).toEqual(["ruler", "triangle-right", "protractor", "drafting-compass"]);
@@ -283,11 +288,11 @@ describe("icons (design-l1, L1-1 à L1-3)", () => {
     expect(iconFor({ id: "z", kind: "dropzone", label: "Déposer", requires: [], rest: {} })).toBeNull();
   });
 
-  it("personnalisation-1b : wallpaper, search et image-plus recopiés de Lucide (7981a0798a), Fonds → wallpaper", () => {
+  it("personnalisation-1b : wallpaper, search et image-plus recopiés de Lucide (7981a0798a), Fonds → page-colored (OT33)", () => {
     expect(ICONS["wallpaper"]).toEqual([["path", { d: "M12 17v4" }], ["path", { d: "M8 21h8" }], ["path", { d: "m9 17 6.1-6.1a2 2 0 0 1 2.81.01L22 15" }], ["circle", { cx: "8", cy: "9", r: "2" }], ["rect", { x: "2", y: "3", width: "20", height: "14", rx: "2" }]]);
     expect(ICONS["search"]).toEqual([["path", { d: "m21 21-4.34-4.34" }], ["circle", { cx: "11", cy: "11", r: "8" }]]);
     expect(ICONS["image-plus"]).toEqual([["path", { d: "M16 5h6" }], ["path", { d: "M19 2v6" }], ["path", { d: "M21 11.5V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7.5" }], ["path", { d: "m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" }], ["circle", { cx: "9", cy: "9", r: "2" }]]);
-    expect(ACTION_ICONS["backgrounds"]).toBe("wallpaper");
+    expect(ACTION_ICONS["backgrounds"]).toBe("page-colored");
   });
   it("design-l2 T12 : « Insérer des pages… » a sa propre icône (Lucide file-plus), distincte d'Importer ; notice à jour ", () => {
     expect(ACTION_ICONS["page-insert-file"]).toBe("file-plus");

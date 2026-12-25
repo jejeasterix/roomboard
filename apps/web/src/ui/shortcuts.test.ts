@@ -10,7 +10,7 @@ import { ACTIVITY_GESTURES, PHOTO_GESTURES, RECORD_GESTURES, WRITE_GESTURES, BAR
 /** Valeur attendue de chaque raccourci, par reconnaisseur : une ligne ajoutée à SHORTCUTS sans ligne ici fait échouer le test. */
 const EXPECT: Readonly<Record<string, readonly [string, string]>> = {
   "file-new": ["file", "new"], "file-open": ["file", "open"], "file-save": ["file", "save"], "file-save-as": ["file", "saveAs"], "export-pdf": ["file", "exportPdf"], help: ["help", "?"],
-  undo: ["key", "undo"], redo: ["key", "redo"], group: ["key", "group"], ungroup: ["key", "ungroup"], "to-shape": ["toShape", "true"], photo: ["photo", "true"], record: ["record", "true"], "tool-sticky-note": ["note", "true"],
+  undo: ["key", "undo"], redo: ["key", "redo"], group: ["key", "group"], ungroup: ["key", "ungroup"], "select-all": ["key", "select-all"], "to-shape": ["toShape", "true"], photo: ["photo", "true"], record: ["record", "true"], "tool-sticky-note": ["note", "true"],
   duplicate: ["object", "duplicate"], delete: ["edit", "delete"], escape: ["edit", "escape"],
   front: ["order", "front"], forward: ["order", "up"], backward: ["order", "down"], back: ["order", "back"],
   copy: ["native", "c"], cut: ["native", "x"], paste: ["native", "v"], pan: ["pan", " "], bold: ["rich", "b"],
@@ -117,6 +117,8 @@ describe("shortcuts", () => {
   });
   it("shortcutText : Ctrl sous Linux, ⌘ sous macOS", () => {
     expect(shortcutText("file-open", false)).toBe("Ctrl+O");
+    expect(shortcutText("select-all", false)).toBe("Ctrl+A");
+    expect(shortcutText("select-all", true)).toBe("⌘A");
     expect(shortcutText("file-save-as", true)).toBe("⌘⇧S");
     expect(shortcutText("inconnu", false)).toBeNull();
   });

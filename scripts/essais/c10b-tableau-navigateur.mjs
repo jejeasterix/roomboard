@@ -24,7 +24,7 @@ const PASTE =
   '<img src="http://exemple.invalid/x.png" onerror="window.__rb=1"><script>window.__rb=1</script>';
 const XLSX = join(ROOT, "crates", "roomboard-formats", "tests", "fixtures", "valeurs.xlsx");
 const TRUNCATED = "valeurs.xlsx : tableau limité à 64 lignes et 64 colonnes (le fichier en a 70 × 6)";
-const LATER = "format pris en charge dans une prochaine version";
+const UNREADABLE = "RoomBoard ne sait pas lire ce fichier. Il est peut-être abîmé, protégé par un mot de passe, ou son contenu ne correspond pas à son nom."; // OT33 (C19)
 
 async function scenario(page, url, { captures, tmp }) {
   const errors = [];
@@ -218,8 +218,8 @@ async function scenario(page, url, { captures, tmp }) {
     await readCell(screen(c4, x0 + cw * (col + 0.5), y0 + rh * 0.5), `6x64@0,${col}`, want, `S4 : 64 lignes, colonne ${col + 1}`);
   }
   await dropFile(page, "#stage", "casse.xlsx", new Uint8Array([1, 2, 3, 4, 5]), "", mid);
-  await waitDialog(`casse.xlsx : ${LATER}`);
-  check(true, "S4 : casse.xlsx sans en-tête PK : refusé (« format pris en charge dans une prochaine version »)");
+  await waitDialog(`casse.xlsx : ${UNREADABLE}`);
+  check(true, "S4 : casse.xlsx sans en-tête PK : refusé (« ne sait pas lire ce fichier »)");
   const corrupt = new Uint8Array(200).map((_, i) => (i * 37) % 251);
   corrupt.set([0x50, 0x4b, 3, 4]);
   await dropFile(page, "#stage", "casse.xlsx", corrupt, "", mid);

@@ -29,6 +29,7 @@ export const SHORTCUTS: readonly Shortcut[] = Object.freeze([
   s("source-cover", "Fichier", "Cacher ou montrer l'image d'origine", "Alt+Maj+O"),
   s("undo", "Édition", "Annuler", "Ctrl+Z"),
   s("redo", "Édition", "Rétablir", "Ctrl+Y"),
+  s("select-all", "Édition", "Tout sélectionner", "Ctrl+A"),
   s("copy", "Édition", "Copier", "Ctrl+C"),
   s("cut", "Édition", "Couper", "Ctrl+X"),
   s("paste", "Édition", "Coller", "Ctrl+V"),

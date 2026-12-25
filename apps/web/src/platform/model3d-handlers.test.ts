@@ -6,7 +6,7 @@ import { IDENTITY } from "../engine/camera";
 import { DEFAULT_CAMERA } from "../engine/render/model-frames";
 import type { DroppedFile } from "./files";
 import { anchorOf, placement, visibleOf, type ImageTarget } from "./image-import";
-import { createImporter, LATER_FORMAT_MESSAGE } from "./import";
+import { createImporter, refusedMessage } from "./import";
 import { MODEL3D_TAB_CLOSED, MODEL3D_UNREADABLE, MODEL_BOX, linkedMime, poseModel3d, type Model3dDeps } from "./model3d-handlers";
 import { defaultSolid, solidGlb } from "../engine/maths/solids";
 import { cubeGlb, cubeMtl, cubeObj, gltfWithBin } from "./model3d-fixtures";
@@ -237,7 +237,7 @@ describe("gestionnaire 3D (C15)", () => {
     const r = await createImporter({ openDocument: vi.fn(async () => true), notify, target: () => t.target })
       .importFiles([file("cube.glb", cubeGlb()), file("cube.mtl", cubeMtl()), file("a.zip", zipOf({ "a.glb": cubeGlb() }))], null);
     expect(r).toEqual({ opened: [], inserted: [], refused: ["cube.glb", "cube.mtl", "a.zip"], failed: [] });
-    expect(notify.mock.calls.map((c) => c[0])).toEqual([`cube.glb, cube.mtl, a.zip : ${LATER_FORMAT_MESSAGE}`]);
+    expect(notify.mock.calls.map((c) => c[0])).toEqual([refusedMessage(["cube.glb", "cube.mtl", "a.zip"])]);
     expect(t.cmds).toEqual([]);
   });
 

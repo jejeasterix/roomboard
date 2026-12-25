@@ -21,7 +21,7 @@ import { APP_VERSION, DISCARD_MESSAGE, STILL_WRITING_MESSAGE, UNREAD_ASSETS_MESS
 import type { DropHandler, DroppedFile, FileHost, HostKind, NoticeKind, OpenedFile, SaveTarget } from "../platform/files";
 import { PASTE_MAX_CHARS, PASTE_TOO_BIG, tsvGrid, type TableGrid } from "../platform/html-table";
 import { NOT_OFFICE_PAGE_MESSAGE, OFFICE_VALUES_MESSAGE, OfficeConvertError, originalChangedMessage, wordOpenConsentMessage } from "../platform/office-import";
-import { createImporter, LATER_FORMAT_MESSAGE } from "../platform/import";
+import { createImporter, refusedMessage } from "../platform/import";
 import type { LinkedMedia } from "../platform/media-import";
 import { cubeGlb } from "../platform/model3d-fixtures";
 import type { ModelView } from "../platform/model-view";
@@ -646,7 +646,7 @@ describe("espace de travail : dépôt et lancement (T86, T87)", () => {
     const version = first.board.engine.state().version;
     const report = await ws.importFiles([plainFile("image.tif")], null);
     expect(report.refused).toEqual(["image.tif"]);
-    expect(shell.notify).toHaveBeenCalledWith(`image.tif : ${LATER_FORMAT_MESSAGE}`);
+    expect(shell.notify).toHaveBeenCalledWith(refusedMessage(["image.tif"]));
     expect([ws.tabs.list().length, first.board.engine.state().version]).toEqual([1, version]);
   });
 });

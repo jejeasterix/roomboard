@@ -726,7 +726,7 @@ recopiés dans `apps/web/src/ui/icons.ts`.
 - Lus au commit par `gh api`, noms Lucide : `square-arrow-up-right-exit`, `pen-line`, `between-horizontal-start`,
   `between-vertical-start`, `columns-3`, `table-cells-merge`, `table-cells-split`, `droplet`, `droplet-off`.
 - Dessinées pour RoomBoard dans le même style (grille de 24, trait 1,5) : `annotate`, `line`,
-  `row-remove`, `col-remove`.
+  `row-remove`, `col-remove`, `page-colored` (bouton « Fonds », OT33).
 - Lue dans Lucide au même commit (design L2, correctif T12) : `file-plus` (Lucide `file-plus`), pour « Insérer des pages… ».
 - Reprises de la maquette `docs/design/maquettes/02-annotation-bureau.html` (design L4, tracés Lucide au même commit),
   noms RoomBoard : `check` (Lucide `check`), `drop` (Lucide `file-down`).
@@ -749,7 +749,7 @@ recopiés dans `apps/web/src/ui/icons.ts`.
   `infinity`, `rows-2`, `rows-3`, `rows-4`. L'onglet Pages de la barre latérale et `page-number` réutilisent `dock-left` (même tracé que Lucide `panel-left`).
 - Lus au commit par `gh api` (personnalisation-1a, lot 2, onglet Calques), recopiés tels quels, noms RoomBoard identiques aux
   noms Lucide : `layers` (onglet Calques), `bring-to-front` (Premier plan), `send-to-back` (Arrière-plan).
-- Lues dans Lucide au même commit par `gh api` (personnalisation 1b), noms Lucide : `wallpaper` (bouton « Fonds »),
+- Lues dans Lucide au même commit par `gh api` (personnalisation 1b), noms Lucide : `wallpaper` (fond de case, import de PDF),
   `search` et `image-plus` (fenêtre des fonds).
 - Aide du menu (OG11) : `circle-help` (nom RoomBoard), tracé lu au commit `7981a0798a` dans Lucide `circle-question-mark`, recopié tel quel.
 - Panneau d'options lot 2 (OG11), lus au même commit, noms Lucide : `chevron-up`, `chevron-down` (Avancer, Reculer ; Premier plan et Arrière-plan
