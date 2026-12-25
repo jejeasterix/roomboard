@@ -51,11 +51,24 @@ async function capturer(page, nom) {
   await frames(page);
 }
 
+/** OT35 : groupes de Chromium encore vivants ; tués quelle que soit la fin de l'essai (échec, exception, arrêt demandé). */
+const vivants = new Set();
+process.on("exit", () => {
+  for (const pid of vivants) {
+    try {
+      process.kill(-pid, "SIGKILL");
+    } catch {
+      // déjà mort
+    }
+  }
+});
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.once(signal, () => process.exit(1));
 /** Chromium lancé hors de Playwright : son groupe de processus entier peut être tué net. */
 async function lancer(pw, profil) {
   rmSync(join(profil, "DevToolsActivePort"), { force: true });
   const p = spawn(pw.chromium.executablePath(), ["--headless", "--no-sandbox", "--remote-debugging-port=0", `--user-data-dir=${profil}`, "--no-first-run", "about:blank"], { detached: true, stdio: "ignore" });
-  const mort = new Promise((r) => p.once("exit", r));
+  vivants.add(p.pid);
+  const mort = new Promise((r) => p.once("exit", r)).then(() => vivants.delete(p.pid));
   const port = join(profil, "DevToolsActivePort");
   for (let i = 0; i < 400 && !(existsSync(port) && readFileSync(port, "utf8").includes("\n")); i++) await pause(50);
   const browser = await pw.chromium.connectOverCDP(`http://127.0.0.1:${readFileSync(port, "utf8").split("\n")[0]}`);
