@@ -1,6 +1,6 @@
 # État — ot33-reparations
 
-Statut : en cours
+Statut : clos
 Gabarit : courte
 Objectif : corriger les petits défauts visibles relevés par la revue OS90, sans autre changement.
 Avancement : 6/6 tâches terminées
@@ -13,7 +13,7 @@ Cadrage : le brief OT33 (revue OS90, points C2, C3, C6, C16, C19, C21, C27, OK42
 Complète (origin/main) : CI du run 51721904036 verte.
 
 ## Compteurs
-vagues sans progrès 0/2 · correctifs de fin 0/2
+vagues sans progrès 0/2 · correctifs de fin 1/2
 
 ## Tâches
 | id | dépend | fichiers touchés | qui | état | preuve |
@@ -31,6 +31,22 @@ vagues sans progrès 0/2 · correctifs de fin 0/2
 - C16 : icône dessinée `page-colored` ; `wallpaper` reste pour le fond de case et l'import de PDF.
 - C27 : marge de la première section retirée (le repli est sur la rangée de la poignée), aucun résumé n'est coupé en plus.
 - Document OS76 : son état dit déjà « terminé » sur main ; rien à changer.
+
+## Relecture
+1 majeur (Ctrl+A oubliait les cadres) corrigé avec son test ; mineurs corrigés. Reste, mineur : sur le web, la liste des formats annonce des formats Office refusés par cet hôte.
+
+## Notes du coffre à poser
+Chemin : 04_Pieges/roomboard-document-brut-sans-cadres.md
+---
+id: roomboard-document-brut-sans-cadres
+type: piege
+summary: RoomBoard, le document brut du cœur ignore les cadres ; toute sélection passe par frameAwareDoc (selectCtx.doc).
+created: 2026-12-25
+evidence: apps/web/src/engine/engine.ts (selectCtx, action select-all), test « OT33 : Ctrl+A prend aussi les cadres (diapos) » ; contrat OI68 de wasm-core.contract.test.ts
+---
+`doc.idsInRect`, `doc.hitTest` et `doc.bounds` ne voient pas les cadres (diapos). Ctrl+A écrit avec `doc` les oubliait,
+sans test rouge : les tests ne posaient que des rectangles. Pour toute action sur « tout ce qui se sélectionne »,
+passer par `selectCtx.doc` et tester avec un cadre.
 
 ## Terminé quand
 relecture sans `blocker` ni `major` ouvert · suite complète verte · PR mergée · CI de la PR verte
