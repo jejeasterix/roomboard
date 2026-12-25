@@ -109,7 +109,7 @@ try {
     for (let i = 0; i < 2; i++) await tap(page, '[data-dice-more="d6"]');
     check((await faces(page)).length === 6 && (await page.locator('[data-dice-more="d6"]').isDisabled()), "S1 : 6 dés, « + » grisé");
     await tap(page, "[data-dice-roll]");
-    await page.waitForFunction(() => document.querySelector("[data-dice-faces]")?.getAttribute("data-rolling") === "0", null, { timeout: 30000 }); // OT76 : jet en 3D, lent sans carte graphique
+    await page.waitForFunction(() => document.querySelector("[data-dice-faces]")?.getAttribute("data-rolling") === "0", null, { timeout: 60000 }); // OT76 : jet en 3D, lent sans carte graphique
     const f = await faces(page);
     const total = Number(await text(page, "[data-dice-total]"));
     lire("total", total);
@@ -246,6 +246,7 @@ try {
     const p0 = await page.getAttribute("#stage", "data-page");
     await page.keyboard.press(" ");
     await frames(page);
+    await page.waitForFunction(() => document.querySelector("[data-dice-total]")?.textContent !== "", null, { timeout: 60000 }); // OT76 : total à l'arrêt des dés
     check((await page.getAttribute("#stage", "data-page")) === p0 && (await text(page, "[data-dice-total]")) !== "", "S5 : en présentation, Espace jette les dés, la page ne tourne pas");
     await page.keyboard.press("Escape"); // ferme la fenêtre (gardée par la fenêtre)
     await page.keyboard.press("Escape"); // quitte la présentation
