@@ -122,14 +122,14 @@ async function after(browser, base) {
     await shot(page, "apres-bouton-grille.png", { x: Math.floor(h.x - 16), y: Math.floor(h.y - 16), width: Math.ceil(h.width + 32), height: Math.ceil(h.height + 32) });
   }
   await touch(page, cdp, toggle);
-  check((await painted()) === 0 && (await version(page)) === v0 + 2, "G4 : un second toucher la retire");
+  check((await painted()) === 0 && (await version(page)) === v0 + 2, "G4 : un second toucher la cache");
   await page.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined));
   await page.keyboard.press("Control+Quote");
   await settle(page);
   check((await painted()) > 0, "G4 : Ctrl+' rend la dernière grille");
   await page.keyboard.press("Control+Quote");
   await settle(page);
-  check((await painted()) === 0, "G4 : Ctrl+' la retire");
+  check((await painted()) === 0, "G4 : Ctrl+' la cache");
 
   // G4 — appui long : le Créateur, sans bascule.
   const v1 = await version(page);
@@ -152,9 +152,12 @@ async function after(browser, base) {
   await page.keyboard.press("ArrowRight");
   await settle(page);
   check((await page.getAttribute(`${field("gallery")} [aria-checked="true"]`, "data-choice")) === "grands-carreaux", "G2 : flèche → dans la galerie : Grands carreaux (OG72)");
-  await gridFine(page); // OG72 (G6) : Type, Pas, Épaisseur et Magnétisme sous « Réglages fins »
+  await gridFine(page); // OG72 (G6) : Type, Pas, Épaisseur et Aimant sous « Réglages fins »
   check((await page.getAttribute(`${field("kind")} [aria-checked="true"]`, "data-choice")) === "squares", "G2 : Type suit le modèle : Carreaux");
-  check((await page.getAttribute(field("snap"), "aria-checked")) === "true", "G5 : aimant allumé d'office sur une grille neuve");
+  // OT37 : la page a déjà une grille (cachée) et son aimant est éteint : le Créateur n'y touche pas ; allumé ici à la main.
+  check((await page.getAttribute(field("snap"), "aria-checked")) === "false", "OT37 : cacher et montrer la grille n'a pas allumé l'aimant");
+  await page.click(field("snap"));
+  await settle(page);
 
   // G2 — cibles de 48 px.
   for (const sel of [`${field("kind")} [data-choice="squares"]`, field("spacing"), field("snap"), field("apply"), `${field("lineWidth")} [data-choice="2"]`]) {
@@ -165,7 +168,7 @@ async function after(browser, base) {
   await page.focus(field("snap"));
   await page.keyboard.press(" ");
   await settle(page);
-  check((await page.getAttribute(field("snap"), "aria-checked")) === "false", "G2 : Espace bascule l'interrupteur Magnétisme");
+  check((await page.getAttribute(field("snap"), "aria-checked")) === "false", "G2 : Espace bascule l'interrupteur Aimant");
   await page.keyboard.press(" ");
   await settle(page);
 
@@ -189,10 +192,10 @@ async function after(browser, base) {
   await settle(page);
   check((await page.locator(PANEL).count()) === 0 && (await painted()) > 0, "G1 : Entrée sur une pastille applique");
 
-  // G5 — Aimant dans la ligne de contexte d'un outil de forme.
-  check((await page.locator("[data-magnet]").count()) === 0, "G5 : pas d'Aimant hors d'un outil de forme");
+  // G5 — OT37 : Aimant à côté de Grille, quel que soit l'outil ; plus de double dans la ligne des formes.
   await touch(page, cdp, item("rect"));
-  const magnet = "button[data-magnet]";
+  check((await page.locator("[data-magnet]").count()) === 0, "OT37 : pas de second Aimant dans la ligne des formes");
+  const magnet = item("magnet");
   await page.waitForSelector(magnet, { state: "visible", timeout: 15000 });
   check((await page.getAttribute(magnet, "aria-pressed")) === "true", "G5 : Rectangle : Aimant visible et allumé");
   if (captures) {

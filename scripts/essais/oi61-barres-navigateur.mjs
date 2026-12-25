@@ -10,7 +10,7 @@ import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DIST, Echec, frames, gitSha, item, loadPlaywright, serve, sha256, zipEntries } from "./commun.mjs";
+import { clickItem, DIST, Echec, frames, gitSha, item, loadPlaywright, serve, sha256, zipEntries } from "./commun.mjs";
 
 const LABEL = "OI61";
 const VP = { width: 1280, height: 800 };
@@ -123,7 +123,7 @@ async function openMenu(page) {
   await page.waitForSelector(LIST, { state: "visible", timeout: 15000 });
 }
 async function chooseProfile(page, id) {
-  await page.click(item("profiles"));
+  await clickItem(page, "profiles");
   await page.waitForSelector("[data-profiles]", { timeout: 15000 });
   await page.click(`[data-profile="${id}"]`);
   await frames(page);
@@ -244,18 +244,19 @@ async function s2(browser, base) {
   const q1 = await box(page, ISLAND("panneaux"));
   const k1 = await stored(page, "panneaux");
   check(fmt(q0) === fmt(q1) && k0 === k1 && k0 !== null, `S2 Échap en cours de glisser : retour au départ (${fmt(q0)} → ${fmt(q1)}), clé identique (${k0})`);
-  // Profil simple : barre d'outils rangée en colonnes, rien ne défile.
+  // Profil simple (OT37) : neuf boutons, menu compris ; la barre d'outils en une colonne, rien ne défile.
   await chooseProfile(page, "simple");
-  await page.waitForSelector('[data-toolbar="outils"][data-dock="left"]', { timeout: 15000 });
+  await page.waitForSelector('[data-island="outils"][data-anchor="side-start"]', { timeout: 15000 });
   await frames(page);
   const t = await box(page, ISLAND("outils"));
   const cols = await page.$$eval(`${ISLAND("outils")} button[data-item]`, (bs) => new Set(bs.filter((b) => b.getBoundingClientRect().width > 0).map((b) => Math.round(b.getBoundingClientRect().x))).size);
   const clip = await page.$eval('[data-toolbar="outils"]', (e) => [e.scrollHeight, e.clientHeight]);
-  check(cols >= 2 && clip[0] === clip[1] && inside(t), `S2 profil simple : barre d'outils sur ${cols} colonnes, scrollHeight ${clip[0]} = clientHeight ${clip[1]}, ${fmt(t)}`);
+  check(cols === 1 && clip[0] === clip[1] && inside(t), `S2 profil simple : barre d'outils sur ${cols} colonne, scrollHeight ${clip[0]} = clientHeight ${clip[1]}, ${fmt(t)}`);
   const rb = async (id) => {
     const b = page.locator(`button[data-item="${id}"]`).first();
     return (await b.count()) > 0 ? b.boundingBox() : null;
   };
+  await openMenu(page); // OT37 : Profil et Réglages sont au menu du profil Simple
   const prof = await rb("profiles");
   check(prof !== null && inside(prof), `S2 profil simple : « Profil » visible et touchable (${prof ? fmt(prof) : "absent"})`);
   const reg = await rb("settings");
@@ -362,14 +363,14 @@ async function s4(browser, base) {
   check(fmt(t3) === fmt(t1) && (await stored(page, "outils")) === kept, `S4 retour à 1280 × 800 : place gardée ${fmt(t3)} (avant ${fmt(t1)}), clé non réécrite`);
   // Profil simple.
   await chooseProfile(page, "simple");
-  await page.waitForSelector('[data-toolbar="outils"][data-dock="left"]', { timeout: 15000 });
+  await page.waitForSelector('[data-island="outils"][data-anchor="side-start"]', { timeout: 15000 });
   await frames(page);
   const anchor = await page.getAttribute(ISLAND("outils"), "data-anchor");
   const slots = await page.locator(".rb-slot").count();
   const s = await box(page, ISLAND("outils"));
-  const pg = await box(page, ISLAND("pages"));
+  const pg = await box(page, ISLAND("menu")); // OT37 : plus de barre des pages dans « Simple »
   const apart = pg.x + pg.width <= s.x + 0.5 || s.x + s.width <= pg.x + 0.5 || pg.y + pg.height <= s.y + 0.5 || s.y + s.height <= pg.y + 0.5;
-  check(anchor === "side-start" && slots === 0 && apart, `S4 profil simple : data-anchor ${anchor} (side-start), ${slots} .rb-slot, Pages ${fmt(pg)} sans recouvrir ${fmt(s)}`);
+  check(anchor === "side-start" && slots === 0 && apart, `S4 profil simple : data-anchor ${anchor} (side-start), ${slots} .rb-slot, Menu ${fmt(pg)} sans recouvrir ${fmt(s)}`);
   await mouseDrag(page, "outils", 120, 40);
   const s2 = await box(page, ISLAND("outils"));
   check(s2.x !== s.x || s2.y !== s.y, `S4 profil simple : la barre se déplace (${fmt(s)} → ${fmt(s2)})`);
@@ -478,7 +479,7 @@ async function s5(browser, base, tmp) {
   };
   const same = (a, b) => [...new Set([...a.keys(), ...b.keys()])].filter((n) => a.get(n) !== b.get(n));
   const exportProfile = async () => {
-    await page.click(item("profiles"));
+    await clickItem(page, "profiles");
     await page.waitForSelector("[data-profiles]", { timeout: 15000 });
     const dl = page.waitForEvent("download");
     await page.click('[data-profile-cmd="export"]');

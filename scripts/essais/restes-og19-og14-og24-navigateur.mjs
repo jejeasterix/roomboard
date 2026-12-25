@@ -185,9 +185,11 @@ async function islandScenario(page, cdp) {
 async function menuScenario(page) {
   await page.click('[data-toolbar="menu"] [data-menu-toggle]');
   await page.waitForSelector('[data-toolbar="menu"] [data-menu-list]', { state: "visible", timeout: 15000 });
+  await page.click('[role="menuitem"][data-item="export"]'); // OT37 : les exports sont une ligne plus bas
   const row = await page.getAttribute('[role="menuitem"][data-item="export-pdf"]', "aria-keyshortcuts");
   const shown = await page.textContent('[role="menuitem"][data-item="export-pdf"] [data-shortcut]');
   check(row === keysAria("Control+Shift+E") && shown === keysText("Ctrl+Maj+E"), `S3 menu : « ${shown} » affiché, « ${row} » annoncé`);
+  await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await settle(page);
 }

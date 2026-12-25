@@ -257,8 +257,8 @@ export function GridPanel(props: GridPanelProps): JSX.Element {
   const off = (): boolean => draft().kind === "none" || draft().kind === "other";
   const scale = createMemo((): GridScale => props.scale ?? DEFAULT_SCALE);
   const templateId = createMemo(() => templateOf(draft(), scale())?.id ?? null);
-  /** G6 : « Réglages fins » replié à l'ouverture, sauf si la grille du document n'est aucun modèle. */
-  const [fine, setFine] = createSignal(initialDraft.kind !== "none" && templateOf(initialDraft, props.scale ?? DEFAULT_SCALE) === null);
+  /** G6 : « Réglages fins » replié à l'ouverture, sauf si la grille du document, montrée (OT37), n'est aucun modèle. */
+  const [fine, setFine] = createSignal(initialDraft.kind !== "none" && initialDraft.visible !== false && templateOf(initialDraft, props.scale ?? DEFAULT_SCALE) === null);
   const [target, setTarget] = createSignal<GridTarget>("page");
   /** Dernier refus du cœur à « Appliquer » (CR6) ; effacé par l'essai suivant. */
   const [error, setError] = createSignal<string | null>(null);

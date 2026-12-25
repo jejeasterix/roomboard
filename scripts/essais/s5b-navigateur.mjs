@@ -73,7 +73,7 @@ async function scenario(page, url, { captures, tmp }) {
     console.log(`capture : ${path}`);
   };
   const chooseProfile = async (id) => {
-    await click("profiles");
+    await clickItem(page, "profiles"); // OT37 : au menu dans le profil Simple
     await page.click(`[data-profile="${id}"]`);
     await fr();
   };
@@ -118,7 +118,7 @@ async function scenario(page, url, { captures, tmp }) {
 
   // 2. Profil simple : barre à gauche, gros boutons, mémorisé au rechargement.
   await chooseProfile("simple");
-  check((await page.locator('[data-toolbar="outils"][data-dock="left"]').count()) === 1, 'profil simple : [data-toolbar="outils"][data-dock="left"]');
+  check((await page.locator('[data-island="outils"][data-anchor="side-start"]').count()) === 1, 'profil simple : barre d\'outils en îlot à gauche');
   check((await page.getAttribute('[data-toolbar="outils"]', "data-size")) === "l", 'profil simple : data-size="l"');
   check((await page.locator(item("rect")).count()) === 0, "profil simple : pas de bouton Rectangle");
   // OI61 D3 : avant « la barre à gauche ne recouvre pas la scène » (la scène était à sa droite) et « aucun bouton de la bande
@@ -141,8 +141,8 @@ async function scenario(page, url, { captures, tmp }) {
   await shot("simple");
   await page.reload();
   await ready();
-  check((await page.locator('[data-toolbar="outils"][data-dock="left"]').count()) === 1, "rechargé : le profil simple est toujours actif");
-  check(JSON.stringify(await visibleTools()) === JSON.stringify(["pen", "eraser", "hand"]), "profil simple : exactement trois outils (pen, eraser, hand)");
+  check((await page.locator('[data-island="outils"][data-anchor="side-start"]').count()) === 1, "rechargé : le profil simple est toujours actif");
+  check(JSON.stringify(await visibleTools()) === JSON.stringify(["pen", "eraser", "select"]), "profil simple : exactement trois outils (OT37 : pen, eraser, select)");
   const three = await visibleTools();
   await chooseProfile("defaut");
   check((await page.locator('[data-toolbar="outils"][data-dock="floating"]').count()) === 1, "retour au profil par défaut : barre en îlot");
@@ -300,7 +300,7 @@ async function scenario(page, url, { captures, tmp }) {
   // 9. S4 : profil à trois outils.
   await chooseProfile("simple");
   const t3 = await visibleTools();
-  check(JSON.stringify(t3) === JSON.stringify(["pen", "eraser", "hand"]), `profil simple : trois outils parmi les neuf (${t3.join(", ")})`);
+  check(JSON.stringify(t3) === JSON.stringify(["pen", "eraser", "select"]), `profil simple : trois outils parmi les neuf (${t3.join(", ")})`);
   await chooseProfile("defaut");
   check((await visibleTools()).length === 9, "profil par défaut : les neuf outils");
 

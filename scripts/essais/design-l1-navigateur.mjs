@@ -10,7 +10,7 @@
 // Pixels lus dans une capture Playwright à 2x (nettete.mjs, pixelsOf), jamais par inkIn (canvas #scene, sans les boutons).
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { DIST, Echec, ROOT, frames, gitSha, item, loadPlaywright, serve, stageMouse } from "./commun.mjs";
+import { clickItem, DIST, Echec, ROOT, frames, gitSha, item, loadPlaywright, serve, stageMouse } from "./commun.mjs";
 import { edgeRow, fringes, hex, pixelsOf } from "./nettete.mjs";
 
 const LABEL = "design L1";
@@ -157,14 +157,14 @@ async function sizes(page) {
   await size(page, item("pen"), 44, "S5 : bouton S");
   await calage(page, "taille S", 20);
   await page.evaluate((sel) => document.querySelector(sel)?.setAttribute("data-size", "m"), OUTILS);
-  await page.click(item("profiles"));
+  await clickItem(page, "profiles");
   await page.waitForSelector("[data-profiles]", { timeout: 15000 });
   await page.click('[data-profile="simple"]');
   await frames(page);
-  check((await page.locator(`${OUTILS}[data-dock="left"][data-size="l"]`).count()) === 1, "S5 : profil simple : barre à gauche, taille l");
+  check((await page.locator(`[data-anchor="side-start"] ${OUTILS}[data-size="l"]`).count()) === 1, "S5 : profil simple : barre à gauche, taille l");
   await size(page, item("pen"), 64, "S5 : bouton L du profil simple");
   await calage(page, "profil simple, L", 8);
-  await page.click(item("profiles"));
+  await clickItem(page, "profiles");
   await page.waitForSelector("[data-profiles]", { timeout: 15000 });
   await page.click('[data-profile="defaut"]');
   await frames(page);

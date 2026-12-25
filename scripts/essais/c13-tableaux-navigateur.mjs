@@ -217,6 +217,7 @@ async function scenario(page, url, { tmp, lesson, captureNotebook }) {
   await fr();
   await openMenuOf(page, "export-iwb");
   check((await page.isVisible(item("export-iwb"))) && (await page.isVisible(item("export-ubz"))), "D17 : « Enregistrer une copie au format .iwb… » et « … .ubz… » dans le menu (design-l2, L2-4)");
+  await page.keyboard.press("Escape"); // OT37 : une fois pour la liste « Exporter », une fois pour le menu
   await page.keyboard.press("Escape");
   const box0 = await stageBox(page, 640);
   check(box0.height >= 640, `S4 : scène de ${Math.round(box0.width)} × ${Math.round(box0.height)} px (hauteur ≥ 640) avec les deux actions`);

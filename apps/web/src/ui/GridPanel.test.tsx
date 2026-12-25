@@ -350,6 +350,13 @@ describe("GridPanel, OG72 (G6 à G10)", () => {
     expect(last(preview)!.levels[0]!.spacingY).toBeCloseTo(1920 / 49, 6);
   });
 
+  it("OT37 : grille cachée (posée par « Aimant ») : la galerie d'abord ; choisir un modèle montre la grille sans toucher à l'aimant", () => {
+    const { container, q, preview } = mount(grid([level("squares", 40)], { visible: false, snap: true }), CASES);
+    expect(q("fine").getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(container.querySelector('[data-grille="gallery"] [data-choice="seyes"]')!);
+    expect(last(preview)).toMatchObject({ visible: true, snap: true });
+  });
+
   it("G8 : sous-division aucune, 2, 5, 10 ; grisée sur Seyès ; G9 : au-dessus des objets, afficher la grille (cachée, aimantée)", () => {
     const { q, preview } = mount(grid([level("squares", 40)]), CASES);
     expect(choices(q("sub"))).toEqual(["1", "2", "5", "10"]);

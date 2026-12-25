@@ -47,7 +47,8 @@ const shot = async (page, name, clip) => {
   console.log(`capture : ${join(captures, `${name}.png`)}`);
 };
 async function scenario(name, size, run, opts = {}) {
-  const s = await newPage(browser, base, { scale: 2, size, ...opts });
+  // OT37 (C18) : les symboles attendent « √ » ; ces scénarios jugent la rangée ouverte (choix gardé sur l'appareil).
+  const s = await newPage(browser, base, { scale: 2, size, ...opts, init: () => window.localStorage.setItem("roomboard.symboles-maths", "oui") });
   try {
     await run(s);
     check(s.errors.length === 0, `${name} : aucune erreur dans la page${s.errors.length ? ` (${s.errors.join(" | ")})` : ""}`);

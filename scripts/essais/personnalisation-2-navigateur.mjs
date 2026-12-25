@@ -382,9 +382,9 @@ async function s4(browser, base, mode) {
   lire("[data-shortcut] de file-open", open?.key);
   check(open?.key === keysText("Ctrl+O"), `S4.1 : Ouvrir porte « ${keysText("Ctrl+O")} »`);
   // OI61 D6 : « Remettre les barres à leur place » (bars-reset) s'insère entre Réglages et Profil. Avant : trois dernières
-  // lignes. Après : quatre, Grille, Réglages et Profil toujours en fin, plus bars-reset.
-  const tail = ids.slice(-4).join();
-  check(/grid/.test(tail) && /settings/.test(tail) && /bars-reset/.test(tail) && /profiles/.test(tail), `S4.1 : le menu finit par Grille, Réglages, Remettre les barres à leur place, Profil (${tail})`);
+  // lignes. Après : quatre, Grille, Réglages et Profil toujours en fin, plus bars-reset. OT37 : Profil est en haut à droite seulement.
+  const tail = ids.slice(-3).join();
+  check(tail === "grid,settings,bars-reset" && !ids.some((id) => /profiles/.test(id)), `S4.1 : le menu finit par Grille, Réglages, Remettre les barres à leur place, sans Profil (${tail})`);
   check(!rows.some((r) => /github|discord|thème|langue|recherche/i.test(r.text)), "S4.1 : aucune ligne GitHub, Discord, thème, langue ou recherche");
   if (mode === "doigt") {
     await tapStage(page, 700, 500);
@@ -759,10 +759,9 @@ async function s7(browser, base, mode, tmp) {
   await tapStage(page, 600, 320);
   await page.waitForSelector("#texte-edition", { state: "visible", timeout: 15000 });
   await frames(page);
-  const off = (k) => page.$eval(`${OPT} [data-option="${k}"]`, (sec) => sec.hasAttribute("data-disabled") && [...sec.querySelectorAll("button")].every((b) => b.disabled));
-  const dis = [await off("font"), await off("fontSize"), await off("strokeColor")];
-  lire("Police disabled en saisie", String(dis[0]));
-  check(dis.every(Boolean), `S7.2 : en saisie, Police, Taille et Trait sont grisés (${dis})`);
+  // OT37 (§ 6) : un seul endroit règle le texte, la rangée ; le panneau ne répète plus Police, Taille et Trait grisés.
+  const doubles = await page.locator(["font", "fontSize", "strokeColor"].map((k) => `${OPT} [data-option="${k}"]`).join(", ")).count();
+  check(doubles === 0, `S7.2 : en saisie, ni Police, ni Taille, ni Trait dans le panneau (${doubles})`);
   await page.keyboard.press("Home");
   await frames(page);
   for (let i = 0; i < 3; i++) {

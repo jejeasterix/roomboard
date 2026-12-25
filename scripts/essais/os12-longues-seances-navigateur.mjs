@@ -124,6 +124,7 @@ async function rechargement(browser, base) {
   const enCours = '[data-record][data-phase="recording"]';
   await page.waitForSelector(enCours, { timeout: 10000 });
   await clickItem(page, "settings");
+  await page.click("[data-diagnostic]"); // OT37
   await page.click('[data-reglage="webgl"]');
   await jusqua(() => dits.some((m) => m.includes("vidéo du tableau")), "S3 : un réglage qui recharge la page demande d'abord : la vidéo serait perdue");
   await frames(page);

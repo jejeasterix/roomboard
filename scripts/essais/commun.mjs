@@ -459,8 +459,11 @@ export const PALETTE = '[data-row-palette], [data-options] [data-more-colors="st
 export function optionSel(key, value) {
   const inPanel = `[data-options] [data-option="${key}"] [data-option-value="${value}"]`;
   if (key === "strokeWidth") return `[data-row-width="${value}"], ${inPanel}`;
+  // OT37 (§ 6) : outil Texte : couleur, police et taille dans la rangée du texte.
+  if (key === "font") return `[data-format-font="${value}"], ${inPanel}`;
+  if (key === "fontSize") return `[data-format-size="${value}"], ${inPanel}`;
   const id = { "#000000": "noir", "#dc2626": "rouge", "#1d4ed8": "bleu" }[value];
-  return key === "strokeColor" && id !== undefined ? `[data-row-colors] [data-preset="${id}"], ${inPanel}` : inPanel;
+  return key === "strokeColor" && id !== undefined ? `[data-row-colors] [data-preset="${id}"], [data-format-color="${id}"], ${inPanel}` : inPanel;
 }
 
 /** OG23 (déc. 7) : toutes les sections du panneau d'options ouvertes avant tout chargement (clé `roomboard.options-sections`

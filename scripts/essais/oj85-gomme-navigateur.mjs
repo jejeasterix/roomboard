@@ -132,6 +132,7 @@ try {
     await page.keyboard.press("v");
     await send([down(4, 900, 300, { w: 120 }), up(4, 900, 300)]);
     await clickItem(page, "settings");
+    await page.click("[data-diagnostic]"); // OT37 : le relevé est derrière « Diagnostic »
     await page.waitForSelector('[data-section="releve-touchers"]', { timeout: 15000 });
     const lines = await page.$$eval('[data-section="releve-touchers"] [data-toucher]', (l) => l.map((li) => li.textContent));
     console.log(`relevé : ${JSON.stringify(lines)}`);

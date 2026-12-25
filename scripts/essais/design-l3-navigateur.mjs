@@ -94,7 +94,7 @@ async function waitFor(page, sel, state = "attached") {
   await frames(page);
 }
 async function openEditor(page) {
-  await page.click(item("profiles"));
+  await clickItem(page, "profiles");
   await waitFor(page, "[data-profiles]");
   await page.click('[data-profile-cmd="edit"]');
   await waitFor(page, EDITOR);
@@ -104,16 +104,16 @@ async function closeEditor(page) {
   await waitFor(page, EDITOR, "detached");
 }
 async function chooseProfile(page, id) {
-  await page.click(item("profiles"));
+  await clickItem(page, "profiles");
   await waitFor(page, "[data-profiles]");
   await page.click(`[data-profile="${id}"]`);
   await frames(page);
 }
 async function activeProfile(page) {
-  await page.click(item("profiles"));
+  await clickItem(page, "profiles");
   await waitFor(page, "[data-profiles]");
   const id = await page.getAttribute('[data-profile][aria-checked="true"]', "data-profile");
-  await page.click(item("profiles"));
+  await clickItem(page, "profiles");
   await waitFor(page, "[data-profiles]", "detached");
   return id;
 }
