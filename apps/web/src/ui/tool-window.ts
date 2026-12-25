@@ -127,9 +127,9 @@ export function readableSpot(placed: readonly WindowRect[], size: Box, home: Poi
 export const BAR_ZONES = "[data-options], [data-island-context]";
 
 /** OJ7-R3 : rectangles non vides des `BAR_ZONES`, en px de `host` (la case où les fenêtres sont posées), lus à l'appel. */
-export function zonesIn(host: Element): WindowRect[] {
+export function zonesIn(host: Element, selector: string = BAR_ZONES): WindowRect[] {
   const o = host.getBoundingClientRect();
-  return visibleRects(host.ownerDocument, BAR_ZONES).map((r) => {
+  return visibleRects(host.ownerDocument, selector).map((r) => {
     const s = shift(r, -o.left, -o.top);
     return { x: Math.round(s.x), y: Math.round(s.y), w: Math.round(s.w), h: Math.round(s.h) };
   });

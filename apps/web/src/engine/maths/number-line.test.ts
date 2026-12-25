@@ -245,14 +245,15 @@ describe("OH48 M8 gestes de la droite graduée (#20, #22 à #24, R3, R7)", () =>
     s.doc.undo();
     expect(s.named("−6")).toHaveLength(0);
   });
-  it("OH48 M8 gestes : départ hors d'une droite, ou même graduation : rien", () => {
+  it("OH48 M8 gestes : même graduation : rien ; départ hors d'une droite : une droite posée (OT36, C28)", () => {
     const s = toolOn({ end: 20, step: 2 });
     s.tap(960, 200);
     const l = readNumberLines(s.env)[0]!;
     const n = s.all().length;
-    s.drag([100, 900], [400, 900]);
     s.drag([l.majors[2]!, l.y], [l.majors[2]! + 20, l.y]);
     expect(s.all()).toHaveLength(n);
+    s.drag([100, 900], [400, 900]);
+    expect(s.all().length).toBeGreaterThan(n);
   });
   it("OH48 M8 gestes : aperçu du bond pendant le glisser (flèche ronde) ; abandonné : rien d'écrit", () => {
     const s = toolOn({ end: 20, step: 2 });

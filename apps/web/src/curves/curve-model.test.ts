@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Command, CoreDocument } from "../core/api";
 import { createWasmCalculator } from "../core/calculator";
 import { realCore, realWasm } from "../test-support/real-core";
-import { CURVE_COLORS, curveCommands, curvesOf, labelBox, nextCurve, readCurveInput, replaceCurveCommands, type CurveEnv } from "./curve-model";
+import { CURVE_COLORS, curveCommands, curvesOf, labelBox, nextCurve, readCurveInput, curveLabel, replaceCurveCommands, type CurveEnv } from "./curve-model";
 
 type Cmd = Command | ((created: readonly string[]) => Command);
 /** Applique un lot comme `runAll` du moteur (fonction = commande qui lit les ids créés juste avant). */
@@ -112,5 +112,13 @@ describe("relecture M15 (OK16)", () => {
   it("« F(x) = » et « Y = » acceptés", () => {
     expect(readCurveInput("F(x) = x")).toEqual({ name: "f", expr: "x" });
     expect(readCurveInput("Y = 2")).toEqual({ name: null, expr: "2" });
+  });
+});
+
+describe("OT36 C26 : étiquette écrite comme en classe", () => {
+  it("« x^2 - 3 » se montre « x² − 3 » ; les autres puissances restent", () => {
+    expect(curveLabel("f", "x^2 - 3")).toBe("f(x) = x² − 3");
+    expect(curveLabel("g", "-x^3")).toBe("g(x) = −x³");
+    expect(curveLabel("f", "x^23 + x^2.5 + x^2^3")).toBe("f(x) = x^23 + x^2.5 + x^2^3");
   });
 });

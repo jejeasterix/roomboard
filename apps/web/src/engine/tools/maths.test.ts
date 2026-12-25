@@ -192,7 +192,7 @@ describe("OH48 outil Maths (DA-1)", () => {
     expect(s.tool.live().overlay).toBeUndefined();
     expect(s.tool.key(key("Escape"))).toBe(false);
   });
-  it("OH48 outil : un glisser trace un bond (une étape), avec un aperçu pendant le glisser ; sans bond : rien", () => {
+  it("OH48 outil : un glisser trace un bond (une étape), avec un aperçu pendant le glisser ; sans bond : pose (OT36, C28)", () => {
     const s = setup();
     s.tool.begin(1, [at(100, 100)]);
     s.tool.extend(1, [at(200, 100)], []);
@@ -201,7 +201,16 @@ describe("OH48 outil Maths (DA-1)", () => {
     expect(s.shapes().filter((e) => e.shape.shape === "line")).toHaveLength(1);
     const t = setup(pair({ bond: undefined, preview: undefined }));
     t.drag([100, 100], [200, 100]);
-    expect(t.shapes()).toHaveLength(0);
+    expect(t.shapes()).toHaveLength(2);
+  });
+  it("OT36 (C28) : un glisser parti du vide pose au milieu du geste ; parti d'un objet, rien", () => {
+    const s = setup(pair({ bond: undefined, preview: undefined }));
+    s.drag([100, 100], [300, 200]);
+    const first = s.shapes().map((e) => e.transform[4]);
+    expect(Math.min(...first)).toBeGreaterThan(50);
+    const n = s.shapes().length;
+    s.drag([200, 150], [500, 150]);
+    expect(s.shapes()).toHaveLength(n);
   });
   it("OH48 outil : un glisser lit la page une seule fois au départ (`hold`), puis réutilise la lecture pour l'aperçu et le bond", () => {
     let holds = 0;

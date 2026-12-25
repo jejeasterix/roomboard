@@ -1,7 +1,8 @@
 /**
  * OH48 (DA-1) : outil Maths, un pour les cinq sortes du lot C. L'outil courant du moteur (`kindOf`) choisit la sorte
  * (`MATHS_KINDS`). Au doigt : un toucher joue la sorte (`tap`) ou pose l'objet au doigt (`build`, une étape) ; un glisser
- * trace un bond (`bond`, Droite graduée), avec son aperçu. Au clavier : Entrée pose (`enterAt`, sinon le centre de la vue)
+ * trace un bond (`bond`, Droite graduée), avec son aperçu ; parti du vide,
+ * il pose au milieu du geste (OT36, C28). Au clavier : Entrée pose (`enterAt`, sinon le centre de la vue)
  * puis la Sélection choisit le groupe posé (#9) ; les flèches montrent puis déplacent un curseur sur l'objet cible (#29,
  * #30, R7, R9) ; Entrée (et Espace si `spaceActs`) joue l'arrêt ; B marque le départ puis l'arrivée d'un bond ; Échap
  * retire le départ, puis le curseur. − et + : moteur (`polygonSidesKey`, `kind.step`). Patrons : `polygon.ts` (Entrée),
@@ -216,9 +217,14 @@ export function createMathsTool(ctx: ToolContext, kindOf: () => MathsToolId, opt
             const ids = pose(k, c.from, c.page);
             if (ids !== null && k.selectAfterTap) ctx.selectPosed?.(ids);
           } else if (hit !== "ignore") write(hit, c.page);
-        } else if (k.bond !== undefined) {
-          const w = k.bond(env(), c.from, c.at, c.held);
+        } else {
+          const w = k.bond?.(env(), c.from, c.at, c.held) ?? null;
           if (w !== null) write(w, c.page);
+          // OT36 (C28) : un glisser parti du vide pose, au milieu du geste (taille fixe : pièces, table, droite…).
+          else if ((k.tap?.(env(), c.from, SELECT_TOL_PX / ctx.camera().zoom) ?? null) === null) {
+            const ids = pose(k, [(c.from[0] + c.at[0]) / 2, (c.from[1] + c.at[1]) / 2], c.page);
+            if (ids !== null && k.selectAfterTap) ctx.selectPosed?.(ids);
+          }
         }
       }
       changed();

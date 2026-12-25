@@ -61,6 +61,14 @@ describe("DrawWindow (O14, #7, #9, #10, #16)", () => {
     expect(write).toHaveBeenCalledTimes(1);
     expect(document.activeElement).toBe(root());
   });
+  it("OT36 C22 : « Tirer » et « Restants » suivent la frappe, sans quitter la zone ni écrire", () => {
+    const { q, area, write } = open();
+    area().value = "Alice\nBruno";
+    area().dispatchEvent(new Event("input", { bubbles: true }));
+    expect(q<HTMLButtonElement>("[data-draw-go]").disabled).toBe(false);
+    expect(q("[data-draw-count]").textContent).toBe("2");
+    expect(write).not.toHaveBeenCalled();
+  });
   it("case cochée : quatre noms différents, puis « Tous les noms sont sortis » ; Recommencer rend Tirer", () => {
     const { q } = open([{ id: "a", title: "Classe", names: ALICE }]);
     const seen = new Set<string>();

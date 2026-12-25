@@ -36,12 +36,12 @@ describe("OH49 outil Solides (#4)", () => {
     expect(s.posed[0]![0]).toBeCloseTo((110 - 10) / 2, 6);
     expect(s.posed[0]![1]).toBeCloseTo((220 - 20) / 2, 6);
   });
-  it("OH49 glisser au-delà du seuil : rien n'est posé", () => {
+  it("OT36 (C28) glisser au-delà du seuil : posé au milieu du geste", () => {
     const s = setup();
     s.tool.begin(1, [at(100, 100)]);
     s.tool.extend(1, [at(160, 140)], []);
     s.tool.close(1, "end");
-    expect(s.posed).toEqual([]);
+    expect(s.posed).toEqual([[(130 - 10) / 2, (120 - 20) / 2]]);
   });
   it("OH49 geste annulé : rien n'est posé", () => {
     const s = setup();

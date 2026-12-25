@@ -53,6 +53,7 @@ function setup(
       return o.report ?? report();
     }),
     pageNumber: () => 1,
+    dropEmptyAnnotation: vi.fn(() => void log.push("drop")),
     say: vi.fn(async (m: string) => {
       log.push(`say ${m}`);
     }),
@@ -120,6 +121,16 @@ describe("contrôleur d'annotation (C11a)", () => {
     expect(ctl.state().active).toBe(false);
     expect(log).toEqual(["replace 4", "show t1"]);
     expect(deps.replaceAnnotation).toHaveBeenCalledWith(new Uint8Array([5, 6, 7, 1]));
+  });
+  it("OT36 (C25) : sortie sans rien écrire : l'onglet d'annotation vide est proposé au retrait ; avec encre, non", async () => {
+    const quiet = setup();
+    await quiet.ctl.enter();
+    await quiet.ctl.exit();
+    expect(quiet.deps.dropEmptyAnnotation).toHaveBeenCalledTimes(1);
+    const inked = setup({ draw: async (b) => new Uint8Array([...b, 1]) });
+    await inked.ctl.enter();
+    await inked.ctl.exit();
+    expect(inked.deps.dropEmptyAnnotation).not.toHaveBeenCalled();
   });
   it("sortie sans changement : replaceAnnotation non appelé", async () => {
     const { ctl, deps } = setup();
