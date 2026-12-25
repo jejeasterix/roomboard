@@ -53,6 +53,7 @@ function setup(
       return o.report ?? report();
     }),
     pageNumber: () => 1,
+    dropEmptyAnnotation: vi.fn(() => void log.push("drop")),
     say: vi.fn(async (m: string) => {
       log.push(`say ${m}`);
     }),
@@ -121,6 +122,22 @@ describe("contrôleur d'annotation (C11a)", () => {
     expect(log).toEqual(["replace 4", "show t1"]);
     expect(deps.replaceAnnotation).toHaveBeenCalledWith(new Uint8Array([5, 6, 7, 1]));
   });
+  it("OT36 (C25) : envoi sans rien avoir écrit : l'onglet vierge est retiré après l'envoi", async () => {
+    const { ctl, log } = setup();
+    await ctl.enter();
+    await ctl.send("new");
+    expect(log.indexOf("drop")).toBeGreaterThan(log.findIndex((l) => l.startsWith("send ")));
+  });
+  it("OT36 (C25) : sortie sans rien écrire : l'onglet d'annotation vide est proposé au retrait ; avec encre, non", async () => {
+    const quiet = setup();
+    await quiet.ctl.enter();
+    await quiet.ctl.exit();
+    expect(quiet.deps.dropEmptyAnnotation).toHaveBeenCalledTimes(1);
+    const inked = setup({ draw: async (b) => new Uint8Array([...b, 1]) });
+    await inked.ctl.enter();
+    await inked.ctl.exit();
+    expect(inked.deps.dropEmptyAnnotation).not.toHaveBeenCalled();
+  });
   it("sortie sans changement : replaceAnnotation non appelé", async () => {
     const { ctl, deps } = setup();
     await ctl.enter();
@@ -165,7 +182,7 @@ describe("contrôleur d'annotation (C11a)", () => {
     const { ctl, deps, log } = setup({ report: report({ inserted: ["carre.png"] }) });
     await ctl.enter();
     await ctl.dropOnZone([png], { x: 3, y: 4 });
-    expect(log).toEqual(["show t1", "import carre.png", `say ${addedToPageMessage(1)}`]);
+    expect(log).toEqual(["show t1", "drop", "import carre.png", `say ${addedToPageMessage(1)}`]);
     expect(deps.say).toHaveBeenLastCalledWith(addedToPageMessage(1), "info"); // OF6 : succès, icône d'information
     expect(deps.importFiles).toHaveBeenCalledWith([png], null);
   });

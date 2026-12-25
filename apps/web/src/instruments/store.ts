@@ -10,7 +10,8 @@ export interface InstrumentStore {
   onPage(page: string): readonly Instrument[];
   get(id: string): Instrument | null;
   /** Une étape ; l'instrument posé est choisi et devient `lastPosed()`. */
-  pose(kind: InstrumentKind, page: string, at: Pt, scale: InstrumentScale): Instrument;
+  /** `fit` : place finale de l'instrument neuf (OT36 : entier à l'écran). */
+  pose(kind: InstrumentKind, page: string, at: Pt, scale: InstrumentScale, fit?: (made: Instrument) => Instrument): Instrument;
   /** Pendant un geste : sans étape. */
   update(id: string, next: Instrument): void;
   /** Fin d'un geste : une étape de `before` à l'état courant, aucune s'il n'a pas changé. */
@@ -79,8 +80,9 @@ export function createInstrumentStore(deps: InstrumentStoreDeps): InstrumentStor
     all: () => list,
     onPage: (page) => list.filter((i) => i.page === page),
     get: find,
-    pose(kind, page, at, scale) {
-      const inst = defOf(kind).create({ id: newId(), page, at }, scale, prefs);
+    pose(kind, page, at, scale, fit) {
+      const made = defOf(kind).create({ id: newId(), page, at }, scale, prefs);
+      const inst = fit === undefined ? made : fit(made);
       const index = list.length;
       const place = (): void => {
         insertAt(index, inst);

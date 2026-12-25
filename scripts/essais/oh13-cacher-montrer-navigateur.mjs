@@ -11,7 +11,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
-import { dropFile, Echec, frames, item, loadPlaywright, serve, stageBox, TAB } from "./commun.mjs";
+import { attendreNouvelOnglet, gainDImport, dropFile, Echec, frames, item, loadPlaywright, serve, stageBox, TAB } from "./commun.mjs";
 import { BIN, newPage, pixelAt, tapAt, touchDrag, waitAttr } from "./gestes.mjs";
 import { makeFlipchart } from "./fabriques/flipchart.mjs";
 
@@ -56,11 +56,12 @@ async function save(page, name) {
 }
 /** Rouvre un fichier par Ctrl+O (sélecteur du repli web) : il s'ouvre dans un onglet de plus, qui devient l'actif. */
 async function reopen(page, file) {
-  const n = await page.locator(TAB).count();
+  const n = (await page.locator(TAB).count()) - 1 + (await gainDImport(page));
   const chooser = page.waitForEvent("filechooser");
   await page.keyboard.press("ControlOrMeta+o");
   await (await chooser).setFiles(file);
   await page.waitForFunction(([sel, k]) => document.querySelectorAll(sel).length === k, [TAB, n + 1], { timeout: 30000 });
+  await attendreNouvelOnglet(page);
   await page.waitForTimeout(600);
   await frames(page);
   await frames(page);
@@ -328,9 +329,10 @@ try {
     const src = join(tmp, "rideau.flipchart");
     writeFileSync(src, Buffer.from(makeFlipchart([{ presentation: { tools: 1, curtain: 300 } }, { presentation: { tools: 0 } }], deflateSync)));
     // Un .flipchart se dépose sur la scène (comme og70-flipchart-grille) : il s'ouvre dans un onglet de plus.
-    const n = await page.locator(TAB).count();
+    const n = (await page.locator(TAB).count()) - 1 + (await gainDImport(page));
     await dropFile(page, "#stage", "rideau.flipchart", readFileSync(src), "");
     await page.waitForFunction(([sel, k]) => document.querySelectorAll(sel).length === k, [TAB, n + 1], { timeout: 30000 });
+    await attendreNouvelOnglet(page);
     await page.waitForTimeout(600);
     await frames(page);
     check((await page.locator("[data-cover-curtain]").count()) === 1, "S5 : page 1 s'ouvre avec son rideau");

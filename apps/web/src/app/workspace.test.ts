@@ -157,7 +157,7 @@ function fakeSession(doc: CoreDocument): FakeBoard {
     measure: (s: string) => s.length * 10,
     engine: {
       textStyle: () => ({ color: "#1d4ed8", size: 36 }),
-      state: () => ({ version: doc.version(), page: doc.pageIds()[0] ?? "", selection: [...sel] }),
+      state: () => ({ version: doc.version(), page: doc.pageIds()[0] ?? "", selection: [...sel], canUndo: doc.canUndo(), canRedo: doc.canRedo() }),
       select: (ids: string[]) => {
         sel = ids;
       },
@@ -1513,7 +1513,7 @@ describe("espace de travail : PDF (C12)", () => {
     const ws = await setupWorkspace({ pdf: pdf.engine });
     const r = await ws.importFiles([drop("/home/u/Cours.pdf")], null);
     expect(r.opened).toEqual(["/home/u/Cours.pdf"]);
-    expect(ws.tabs.list()).toHaveLength(2);
+    expect(ws.tabs.list()).toHaveLength(1); // OT36 (C25)
     const tab = ws.active();
     const doc = tab.board.doc;
     const views = doc.pageIds().map((id) => doc.page(id)?.backdrop);
@@ -1528,6 +1528,49 @@ describe("espace de travail : PDF (C12)", () => {
     expect([tab.files.name(), tab.files.isDirty(), doc.canUndo()]).toEqual(["Cours.roomboard", false, false]);
     expect(pdf.destroy).toHaveBeenCalledTimes(1);
     expect(shell.notify).not.toHaveBeenCalled();
+  });
+
+  it("OT36 (C25) : le « Sans titre » jamais touché quitté par un PDF importé est retiré ; écrit, même effacé, il reste", async () => {
+    const ws = await setupWorkspace({ pdf: fakePdf().engine });
+    await ws.openPdf({ name: "Cours.pdf", blob: new Blob([PDF_HEAD]) });
+    expect(ws.tabs.list().map((t) => t.session.files.name())).toEqual(["Cours.roomboard"]);
+    await ws.newBlank();
+    drawOn(ws.active());
+    undoOn(ws.active());
+    await ws.openPdf({ name: "Suite.pdf", blob: new Blob([PDF_HEAD]) });
+    expect(ws.tabs.list()).toHaveLength(3);
+  });
+
+  it("OT36 (C25) : l'onglet vierge où le stylet est posé n'est pas retiré", async () => {
+    const ws = await setupWorkspace({ pdf: fakePdf().engine });
+    (ws.active().board.engine as unknown as { inContact: () => boolean }).inContact = () => true;
+    await ws.openPdf({ name: "Cours.pdf", blob: new Blob([PDF_HEAD]) });
+    expect(ws.tabs.list()).toHaveLength(2);
+  });
+
+  it("OT36 (C25) : un fichier nommé « Sans titre » ouvert n'est jamais retiré", async () => {
+    const ws = await setupWorkspace({ pdf: fakePdf().engine });
+    await ws.openPdf({ name: "Sans titre.pdf", blob: new Blob([PDF_HEAD]) });
+    await ws.openPdf({ name: "Suite.pdf", blob: new Blob([PDF_HEAD]) });
+    expect(ws.tabs.list().map((t) => t.session.files.name())).toEqual(["Sans titre.roomboard", "Suite.roomboard"]);
+  });
+
+  it("OT36 (C25) : un PDF et une image déposés ensemble : l'image est insérée, l'onglet qui la reçoit reste", async () => {
+    const ws = await setupWorkspace({ pdf: fakePdf().engine, decode: fakeDecode });
+    const r = await ws.importFiles([drop("/home/u/Cours.pdf"), plainFile("photo.png", pngHead(20, 10))], null);
+    expect({ inserted: r.inserted, failed: r.failed }).toMatchObject({ failed: [] });
+    expect(r.inserted).toHaveLength(1);
+    expect(ws.tabs.list()).toHaveLength(2);
+  });
+
+  it("OT36 (C25) : onglet d'annotation jamais écrit retiré ; écrit, gardé", async () => {
+    const ws = await setupWorkspace();
+    await ws.annotationTab();
+    ws.dropEmptyAnnotation();
+    expect(ws.tabs.list()).toHaveLength(1);
+    drawOn((await ws.annotationTab())!);
+    ws.dropEmptyAnnotation();
+    expect(ws.tabs.list()).toHaveLength(2);
   });
 
   it("Enregistrer demande où (cible nulle), jamais sur le PDF (U1, PF10)", async () => {
@@ -1864,9 +1907,9 @@ describe("espace de travail : PDF (C12)", () => {
     expect(askPdfMode.mock.calls).toEqual([["Cours.pdf", false]]);
     held.answer!("editable");
     await opened;
-    expect([ws.tabs.list().length, ws.active().files.name()]).toEqual([2, "Cours.roomboard"]);
+    expect([ws.tabs.list().length, ws.active().files.name()]).toEqual([1, "Cours.roomboard"]); // OT36 (C25)
     await ws.openLaunched(); // une seule fois
-    expect([ws.tabs.list().length, askPdfMode.mock.calls.length]).toEqual([2, 1]);
+    expect([ws.tabs.list().length, askPdfMode.mock.calls.length]).toEqual([1, 1]); // OT36 (C25)
   });
   it("OG99 askPdfMode (D21), OH69 (D6), OI75 : PDF converti d'un Word, d'un .pptx ou d'un .xlsx (original) : question avec word: true ; « page » : fond pdf-page", async () => {
     const askPdfMode = vi.fn(async (_n: string, _w?: boolean) => "page" as const);
@@ -2182,7 +2225,7 @@ describe("espace de travail : tableaux .iwb et .ubz (C13, D5, D15, D17)", () => 
     const b = fakeBoard({ warnings: ["page 1 : 1 vidéo non lue"] });
     const ws = await setupWorkspace({ board: b.ports });
     expect(await ws.openBoard({ name: "Cours.iwb", blob: new Blob([ZIP]), format: "iwb" })).toBe(true);
-    expect(ws.tabs.list()).toHaveLength(2);
+    expect(ws.tabs.list()).toHaveLength(1); // OT36 (C25)
     const tab = ws.active();
     const doc = tab.board.doc;
     expect([tab.files.name(), tab.files.isDirty(), doc.canUndo(), doc.elementIds(doc.pageIds()[0]!).length]).toEqual(["Cours.roomboard", false, false, 1]);
@@ -2404,7 +2447,7 @@ describe("espace de travail : tableaux .iwb et .ubz (C13, D5, D15, D17)", () => 
       });
       const ws = await setupWorkspace({ board: b.ports });
       expect(await ws.openBoard({ name: "x.flipchart", blob: new Blob([BAMBOO]), format: "flipchart" })).toBe(true);
-      expect(ws.tabs.list()).toHaveLength(2);
+      expect(ws.tabs.list()).toHaveLength(1); // OT36 (C25)
       const doc = ws.active().board.doc;
       expect([ws.active().files.name(), ws.active().files.isDirty(), doc.pageIds().length]).toEqual(["x.roomboard", false, 2]);
       expect(b.unzip).not.toHaveBeenCalled();
@@ -2467,7 +2510,7 @@ describe("espace de travail : tableaux .iwb et .ubz (C13, D5, D15, D17)", () => 
     const ws = await setupWorkspace({ board: b.ports });
     await ws.openBoard({ name: "a.notebook", blob: new Blob([ZIP]), format: "notebook" });
     await ws.openBoard({ name: "a.notebook", blob: new Blob([ZIP]), format: "notebook" });
-    expect(ws.tabs.list()).toHaveLength(3);
+    expect(ws.tabs.list()).toHaveLength(2); // OT36 (C25)
     expect(host.save).not.toHaveBeenCalled();
   });
 
@@ -2587,7 +2630,7 @@ describe("espace de travail : Office (C16)", () => {
     const pages = origin.board.doc.pageIds();
     answer = true;
     hook.fire!({ id: "1-0", name: "cours.docx" });
-    await vi.waitFor(() => expect(ws.tabs.list()).toHaveLength(3));
+    await vi.waitFor(() => expect(ws.tabs.list()).toHaveLength(2)); // OT36 (C25)
     expect(shell.confirm).toHaveBeenCalledWith(originalChangedMessage("cours.docx"));
     expect(reimportOriginal.mock.calls).toEqual([["1-0"]]);
     expect(origin.board.doc.pageIds()).toEqual(pages);
@@ -3417,7 +3460,7 @@ describe("espace de travail : polices livrées (OH1, D13 à D16)", () => {
     expect(ws.tabs.list()).toHaveLength(1);
     f.release();
     expect(await opening).toBe(true);
-    expect(ws.tabs.list()).toHaveLength(2);
+    expect(ws.tabs.list()).toHaveLength(1); // OT36 (C25)
     expect(currentToast()).toEqual({ tone: "info", text: "Police Calibri absente : remplacée par Carlito, de même largeur.", lines: ["Police Comic Sans MS absente : remplacée par Comic Relief, de même largeur."] });
     expect(shell.notify).not.toHaveBeenCalled();
   });

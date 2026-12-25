@@ -70,7 +70,15 @@ export function DrawWindow(props: DrawWindowProps): JSX.Element {
     const d = s.drawn(c.id);
     return c.names.map((_, i) => i).filter((i) => !unique() || !d.has(i));
   };
-  const done = (): boolean => unique() && current().names.length > 0 && pool().length === 0;
+  /** OT36 (C22) : noms tels que tapés, avant d'être écrits ; une liste changée repart de zéro (comme `follow`). */
+  const typed = createMemo(() => {
+    const t = editing();
+    if (t === null) return null;
+    const names = parseNames(t).names;
+    return names.join("\n") === current().names.join("\n") ? null : names;
+  });
+  const left = (): number => typed()?.length ?? pool().length;
+  const done = (): boolean => unique() && typed() === null && current().names.length > 0 && pool().length === 0;
   const save = (names: readonly string[]): void => {
     const c = current();
     if (names.length === c.names.length && names.every((n, i) => n === c.names[i])) return;
@@ -179,14 +187,14 @@ export function DrawWindow(props: DrawWindowProps): JSX.Element {
         <input type="checkbox" data-draw-unique checked={unique()} onChange={(e) => setUnique(e.currentTarget.checked)} />
         Ne pas tirer deux fois le même
       </label>
-      <p class="rb-draw-left">Restants : <span data-draw-count>{pool().length}</span></p>
+      <p class="rb-draw-left">Restants : <span data-draw-count>{left()}</span></p>
       <output class="rb-draw-result" data-draw-result aria-live="polite">{result() ?? ""}</output>
       <Show when={done()}>
         <p class="rb-draw-note" data-draw-done>{ALL_DRAWN}</p>
         <button type="button" data-draw-again onClick={again}>Recommencer</button>
       </Show>
       <div class="rb-draw-actions">
-        <button type="button" class="rb-draw-go" data-draw-go disabled={current().names.length === 0 || done()} onClick={draw}>Tirer</button>
+        <button type="button" class="rb-draw-go" data-draw-go disabled={left() === 0} onClick={draw}>Tirer</button>
         <button type="button" data-draw-new disabled={props.lists().length >= MAX_NAME_LISTS} onClick={addList}>Nouvelle liste</button>
         <button type="button" class="rb-draw-remove" data-draw-remove disabled={!stored()} onClick={removeList}>Supprimer la liste</button>
       </div>

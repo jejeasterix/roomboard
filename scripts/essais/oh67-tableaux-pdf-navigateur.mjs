@@ -14,7 +14,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { clickItem, coqueCsp, DIST, dropFile, Echec, foldOptions, frames, gitSha, item, loadPlaywright, pageTo, ROOT, serve, solidPng, stageBox, stageMouse, TAB } from "./commun.mjs";
+import { attendreNouvelOnglet, gainDImport, clickItem, coqueCsp, DIST, dropFile, Echec, foldOptions, frames, gitSha, item, loadPlaywright, pageTo, ROOT, serve, solidPng, stageBox, stageMouse, TAB } from "./commun.mjs";
 import { pdfDiapos, pdfTableaux, TABLEAUX } from "./fabriques/pdf.mjs";
 
 const LABEL = "OH67 tableaux PDF";
@@ -108,7 +108,7 @@ function helpers(page, tmp) {
   ];
   /** Dépôt d'un PDF, choix 1 vérifié, « Importer » touché au doigt ; attend l'onglet, la page 1 et les `pages` poses. */
   const importPdf = async (name, bytes, pages) => {
-    const n0 = await tabs();
+    const n0 = (await tabs()) - 1 + (await gainDImport(page));
     const p0 = await poses();
     await dropFile(page, "#stage", name, bytes, "application/pdf");
     await page.waitForSelector(DIALOG, { state: "visible", timeout: 30000 });
@@ -116,6 +116,7 @@ function helpers(page, tmp) {
     await page.tap(`${DIALOG} [data-pdf-action="import"]`);
     await page.waitForSelector(DIALOG, { state: "detached", timeout: 30000 });
     await waitTabs(n0 + 1);
+    await attendreNouvelOnglet(page);
     await waitAttr("data-page", `1/${pages}`);
     await page
       .waitForFunction(([p0, n]) => performance.getEntriesByType("measure").filter((m) => /^pdf-pose p\d+$/.test(m.name)).length >= p0 + n, [p0, pages], { timeout: 120000 })
@@ -187,9 +188,10 @@ async function s1s4(h) {
   check(head?.text === "Gaz" && head.spans.some((s) => s.attrs.bold === true) && head.fill === TABLEAUX.fill, `S1 : en-tête « Gaz » en gras sur son fond ${TABLEAUX.fill}`);
   const debit = t.table.cells.filter((x) => x.col === t.table.cols[3].id && x.row !== t.table.rows[0].id && x.text !== "");
   check(debit.length === 4 && debit.every((x) => x.ha === "right"), "S1 : les nombres de « Débit » restent alignés à droite");
-  const n1 = await h.tabs();
+  const n1 = (await h.tabs()) - 1 + (await gainDImport(h.page));
   await dropFile(page, "#stage", "tableaux.roomboard", await readFile(saved), "application/x-roomboard");
   await h.waitTabs(n1 + 1);
+  await attendreNouvelOnglet(h.page);
   await waitAttr("data-page", "1/6");
   const again = h.state(await h.download(() => page.keyboard.press("Control+s"), "tableaux-rouvert.roomboard"));
   const [t2] = h.tablesOf(again, 0);

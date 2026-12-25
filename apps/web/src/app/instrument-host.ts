@@ -4,6 +4,8 @@ import { screenToWorld } from "../engine/camera";
 import type { Engine } from "../engine/engine";
 import type { ToolContext } from "../engine/tools/tool";
 import type { InstrumentKind, InstrumentPrefs } from "../instruments/model";
+import { fitShift, freeRect, type ScreenRect } from "../instruments/fit";
+import { defOf } from "../instruments/kinds";
 import { createInstrumentStore, type InstrumentStore } from "../instruments/store";
 import { scaleOf } from "../instruments/units";
 
@@ -18,7 +20,7 @@ export interface InstrumentHost {
   pose(b: InstrumentBoard, kind: InstrumentKind): void;
 }
 
-export function createInstrumentHost(deps: { prefs(): InstrumentPrefs; savePrefs(p: InstrumentPrefs): void }): InstrumentHost {
+export function createInstrumentHost(deps: { prefs(): InstrumentPrefs; savePrefs(p: InstrumentPrefs): void; bars?(stage: InstrumentBoard["stage"]): readonly ScreenRect[] }): InstrumentHost {
   const stores = new WeakMap<InstrumentBoard, InstrumentStore>();
   const storeOf = (b: InstrumentBoard): InstrumentStore => {
     let s = stores.get(b);
@@ -35,7 +37,17 @@ export function createInstrumentHost(deps: { prefs(): InstrumentPrefs; savePrefs
       const page = b.engine.state().page;
       const off = POSE_OFFSET_PX * s.onPage(page).length;
       const [x, y] = screenToWorld(b.engine.camera(), b.stage.clientWidth / 2 + off, b.stage.clientHeight / 2 + off);
-      s.pose(kind, page, [x, y], scaleOf(b.doc.page(page), s.prefs().unit));
+      const scale = scaleOf(b.doc.page(page), s.prefs().unit);
+      const camera = b.engine.camera();
+      const area = { w: b.stage.clientWidth, h: b.stage.clientHeight };
+      const free = freeRect(area, deps.bars?.(b.stage) ?? []);
+      s.pose(kind, page, [x, y], scale, (i) => {
+        const geo = { zoom: camera.zoom, scale };
+        // Jugé sans le décalage d'empilement, puis celui-ci est remis : deux instruments ramenés ne se confondent pas.
+        const bare = { ...i, x: i.x - off / camera.zoom, y: i.y - off / camera.zoom };
+        const [dx, dy] = fitShift(camera, defOf(i.kind).edges(bare, geo), defOf(i.kind).hitShapes(bare, geo), { ...free, w: free.w - off, h: free.h - off }, { w: area.w - off, h: area.h - off });
+        return { ...i, x: i.x + dx, y: i.y + dy };
+      });
     },
   };
 }

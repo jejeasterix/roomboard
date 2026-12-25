@@ -18,7 +18,7 @@ import { createRequire } from "node:module";
 import { deflateSync, inflateSync } from "node:zlib";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { clickItem, coqueCsp, DIST, dropFile, Echec, foldOptions, frames, gitSha, inkIn, item, loadPlaywright, openMenuOf, openSideOf, pageTo, ROOT, serve, solidPng, stageBox, stageMouse, TAB, VIEWPORT } from "./commun.mjs";
+import { attendreNouvelOnglet, gainDImport, clickItem, coqueCsp, DIST, dropFile, Echec, foldOptions, frames, gitSha, inkIn, item, loadPlaywright, openMenuOf, openSideOf, pageTo, ROOT, serve, solidPng, stageBox, stageMouse, TAB, VIEWPORT } from "./commun.mjs";
 import { bambooContainer, makeFlipchart } from "./fabriques/flipchart.mjs";
 import { flipPages, iwbRaw3, iwbZip, nbSvg, notebookZip, olfZip, smartNotebookZip, ubzZip } from "./fabriques/tableaux.mjs";
 
@@ -203,9 +203,10 @@ async function scenario(page, url, { tmp, lesson, captureNotebook }) {
   };
   const clickWorld = async (x, y) => mouse.click(...(await toStage(x, y)));
   const drop = async (name, bytes, elements, pages = "1/1") => {
-    const n = await tabs();
+    const n = (await tabs()) - 1 + (await gainDImport(page));
     await dropFile(page, "#stage", name, bytes, "");
     await waitTabs(n + 1);
+    await attendreNouvelOnglet(page);
     await waitAttr("data-page", pages);
     await waitAttr("data-elements", String(elements));
   };
@@ -344,9 +345,10 @@ async function scenario(page, url, { tmp, lesson, captureNotebook }) {
   check((await page.evaluate(() => window.__pwned)) === undefined, "S5 : ni le script ni onload n'ont tourné (window.__pwned absent)");
 
   // S4 : fichier d'avant C13.
-  const n = await tabs();
+  const n = (await tabs()) - 1 + (await gainDImport(page));
   await dropFile(page, "#stage", "socle-v1.roomboard", await readFile(SOCLE), "application/x-roomboard");
   await waitTabs(n + 1);
+  await attendreNouvelOnglet(page);
   check(!dialogs.some((d) => d.startsWith("Ouverture impossible")), "S4 : socle-v1.roomboard (d'avant C13) s'ouvre comme avant");
 
   // ---- Lot 2 : .notebook et .olf générés ici (page rechargée : la barre garde 12 onglets au plus). ----
@@ -498,9 +500,10 @@ async function scenario(page, url, { tmp, lesson, captureNotebook }) {
   await settle(hn, hd);
   const hostileSaid = dialogs.slice(hd).join("\n");
   check(!hostileSaid.includes("root:") && (await page.evaluate(() => window.__pwned)) === undefined, `S3 (lot 2) : .notebook hostile ${(await tabs()) > hn ? "ouvert" : "refusé"} (« ${hostileSaid.slice(0, 90).replace(/\n/g, " ")} »), ni script ni entité lus`);
-  const sn = await tabs();
+  const sn = (await tabs()) - 1 + (await gainDImport(page));
   await dropFile(page, "#stage", "socle-v1.roomboard", await readFile(SOCLE), "application/x-roomboard");
   await waitTabs(sn + 1);
+  await attendreNouvelOnglet(page);
   check(true, "S3 (lot 2) : socle-v1.roomboard (d'avant ce chantier) s'ouvre toujours");
   const nbBox = await stageBox(page, 640);
   check(nbBox.width >= 640 && nbBox.height >= 640, `S3 (lot 2) : scène de ${Math.round(nbBox.width)} × ${Math.round(nbBox.height)} px (≥ 640 × 640), avis rendus`);
@@ -577,9 +580,10 @@ async function scenario(page, url, { tmp, lesson, captureNotebook }) {
   console.log("ok — S5 : .flipchart hostiles (tailles annoncées trop courte, mensongère et hors budget, .fpg imbriqué, 20 001 entrées, UTF-16 impair, sans signature) refusés sans onglet, flux à 40 niveaux ouvert avec avis, .txt renommé .flipchart refusé, Worker non gelé");
 
   if (lesson !== null) {
-    const before = await tabs();
+    const before = (await tabs()) - 1 + (await gainDImport(page));
     await dropFile(page, "#stage", basename(lesson), await readFile(lesson), "");
     await waitTabs(before + 1);
+    await attendreNouvelOnglet(page);
     await waitAttr("data-page", "1/3");
     await fr();
     const path = join(ROOT, "docs", "essais", "c13-iwb-lecon.png");

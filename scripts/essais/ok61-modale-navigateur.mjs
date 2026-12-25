@@ -11,7 +11,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { installerCoqueSimulee, K8_NOTICE } from "./coque-simulee.mjs";
-import { coqueCsp, DIST, Echec, foldOptions, frames, item, loadPlaywright, openMenuOf, ROOT, serve, solidPng, TAB } from "./commun.mjs";
+import { attendreNouvelOnglet, gainDImport, coqueCsp, DIST, Echec, foldOptions, frames, item, loadPlaywright, openMenuOf, ROOT, serve, solidPng, TAB } from "./commun.mjs";
 import { pdfDiapos } from "./fabriques/pdf.mjs";
 
 const LABEL = "OK61 fond inerte";
@@ -94,7 +94,7 @@ async function main() {
     // S1 : boîte d'import d'un .pptx.
     await openMenuOf(page, "file-import"); // le menu « Fichier » ouvert, comme au PC : son bouton « Importer » est dans l'arbre
     check((await controlesAx(session, "Importer")) === 1, "S1 : menu « Fichier » ouvert : une entrée « Importer » dans l'arbre d'accessibilité");
-    const onglets = await page.locator(TAB).count();
+    const onglets = (await page.locator(TAB).count()) - 1 + (await gainDImport(page));
     await coque.deposer([join(FIX, "diapos.pptx")]);
     await page.waitForSelector(IMPORT_DIALOG, { state: "visible", timeout: 30000 });
     check((await page.locator(`${IMPORT_DIALOG} h2`).textContent()) === WORD_TITLE, `S1 : boîte « ${WORD_TITLE} » ouverte pour diapos.pptx`);
@@ -118,6 +118,7 @@ async function main() {
     await importer.click();
     await page.waitForSelector(IMPORT_DIALOG, { state: "detached", timeout: 30000 });
     await page.waitForFunction(([sel, n]) => document.querySelectorAll(sel).length === n, [TAB, onglets + 1], { timeout: 30000 });
+    await attendreNouvelOnglet(page);
     await page.waitForFunction(() => Number(document.querySelector("#stage")?.getAttribute("data-elements")) > 0, null, { timeout: 30000 });
     const elements = Number(await page.getAttribute("#stage", "data-elements"));
     check(elements > 0, `S1 : « Importer » cliqué par son rôle : onglet ajouté, ${elements} éléments modifiables`);

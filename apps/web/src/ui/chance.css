@@ -43,3 +43,6 @@
 @media (prefers-reduced-motion: reduce) { .rb-wheel g { transition: none !important; } }
 /* OS13 (U3-6) : en présentation, devant la couche de balayage, comme les fenêtres du temps. */
 .rb-layout[data-mode="present"] .rb-cw { z-index: 33; }
+
+/* OT36 : sur une case étroite (tablette de 820 px), le tirage tient à côté du minuteur (416 px) au lieu de passer dessous. */
+@media (max-width: 900px) { [data-class-window="draw"] { max-inline-size: 360px; } }

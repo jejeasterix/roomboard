@@ -95,7 +95,10 @@ export function nextCurve(curves: readonly Curve[]): { name: string; color: stri
   return { name: [...NAMES].find((n) => !names.has(n)) ?? "f", color: CURVE_COLORS.find((c) => !colors.has(c)) ?? CURVE_COLORS[curves.length % CURVE_COLORS.length]! };
 }
 
-export const curveLabel = (name: string, expr: string): string => `${name}(x) = ${expr}`;
+/** OT36 (C26) : écrit comme en classe. Le traceur lit « ² », « ³ » et « − » (`expr.rs`) : l'étiquette se relit telle quelle.
+ *  Seuls les exposants 2 et 3 seuls changent (« x^23 », « x^2.5 » et « x^2^3 » gardent leur sens). */
+const asInClass = (expr: string): string => expr.replace(/(?<!(?:\^\s*[\d.,]*|[²³])\s*)\^([23])(?!\s*[\d.,^²³])/g, (_, d: string) => (d === "2" ? "²" : "³")).replaceAll("-", "−");
+export const curveLabel = (name: string, expr: string): string => `${name}(x) = ${asInClass(expr)}`;
 
 /** Lot de commandes dont chacune ajoute à `made` les ids créés par la précédente ; les fins lisent `made` complet. */
 function collecting(cmds: readonly Command[], ends: readonly ((made: readonly string[]) => Command)[]): CurveCommand[] {
