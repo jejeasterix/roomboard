@@ -900,8 +900,8 @@ async function s8(browser, base, mode, tmp) {
   const helpBox = await rectOf(page, ".rb-help");
   const panelBehind = await rectOf(page, OPT);
   check(!overlap(helpBox, panelBehind), `S8.3 : le panneau d'options ne dépasse pas autour de l'Aide (${JSON.stringify(panelBehind)} / ${JSON.stringify(helpBox)})`);
-  const dup = await page.locator('[data-panel="aide"] [data-shortcut-id="duplicate"]').innerText();
-  const lnk = await page.locator('[data-panel="aide"] [data-shortcut-id="link"]').innerText();
+  const dup = await page.locator('[data-panel="aide"] [data-shortcut-id="duplicate"]').textContent();
+  const lnk = await page.locator('[data-panel="aide"] [data-shortcut-id="link"]').textContent();
   lire("[data-panel=aide] contient Ctrl+D Dupliquer", `${dup.replace(/\s+/g, " ")} | ${lnk.replace(/\s+/g, " ")}`);
   check(/Dupliquer/.test(dup) && dup.includes(keysText("Ctrl+D")), `S8.3 : l'Aide liste ${keysText("Ctrl+D")} « Dupliquer »`);
   check(/Lien/.test(lnk) && lnk.includes(keysText("Ctrl+K")), `S8.3 : l'Aide liste ${keysText("Ctrl+K")} « Lien »`);

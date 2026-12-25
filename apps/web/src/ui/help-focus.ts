@@ -25,6 +25,8 @@ export function watchHelpFocus(deps: {
   const helpEscape = (e: KeyboardEvent): void => {
     if (e.key !== "Escape" || panel() !== "help" || e.isComposing) return;
     if (e.target instanceof Element && e.target.closest("[data-menu-list], [data-color-picker], [data-link-popover]") !== null) return;
+    // OT58 : une recherche remplie dans l'Aide prend son Échap (elle se vide) ; vide, Échap ferme l'Aide.
+    if (e.target instanceof Element && e.target.matches("[data-help-search]") && (e.target as HTMLInputElement).value !== "") return;
     e.preventDefault();
     e.stopPropagation();
     setPanel(null);
