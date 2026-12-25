@@ -87,9 +87,20 @@ impl GrantedPaths {
     /// document ; la boîte « Ouvrir » ne passe pas par `grant`, d'où aucun accord exigé ici.
     pub fn same_file(&self, a: &Path, b: &Path) -> bool {
         let open = |p: &Path| self.access(p, None) != media_path::Access::Refused;
-        open(a)
-            && open(b)
-            && matches!((a.canonicalize(), b.canonicalize()), (Ok(x), Ok(y)) if x == y)
+        if !(open(a) && open(b)) {
+            return false;
+        }
+        let (Ok(x), Ok(y)) = (a.canonicalize(), b.canonicalize()) else {
+            return false;
+        };
+        // OS75 : `C:\…` et `\\localhost\C$\…` gardent deux formes canoniques ; Windows dit s'il s'agit d'un seul fichier.
+        // Entre deux chemins locaux, rien ne change : un disque cloné y porte la même identité que son original.
+        #[cfg(windows)]
+        return x == y || ((is_share(&x) || is_share(&y)) && same_windows_file(&x, &y));
+        #[cfg(not(windows))]
+        {
+            x == y
+        }
     }
 
     /// OS9 (H11) : ce que coûte l'ouverture de `path`, écrit dans le document `doc`, sans jamais toucher au chemin. Hors de
@@ -176,6 +187,62 @@ impl GrantedPaths {
         let raw = set.remove(path);
         canonical || raw
     }
+}
+
+/// Forme canonique d'un chemin qui passe par un partage.
+#[cfg(any(windows, test))]
+fn is_share(canonical: &Path) -> bool {
+    canonical.to_string_lossy().starts_with(r"\\?\UNC\")
+}
+
+/// OS75 : identité d'un fichier selon Windows. La taille et la date d'écriture s'ajoutent au volume et au numéro : une copie
+/// d'un disque cloné, modifiée depuis, partage ceux-ci avec son original.
+#[cfg(any(windows, test))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct FileIdentity {
+    volume: u32,
+    index: u64,
+    size: u64,
+    written: u64,
+}
+
+#[cfg(any(windows, test))]
+fn same_identity(a: FileIdentity, b: FileIdentity) -> bool {
+    // Zéro ou tout à 1 : le serveur ne donne pas d'identité.
+    a.volume != 0 && a.index != 0 && a.index != u64::MAX && a == b
+}
+
+#[cfg(windows)]
+fn file_identity(f: &File) -> Option<FileIdentity> {
+    use std::os::windows::io::AsRawHandle;
+    use windows::Win32::{
+        Foundation::HANDLE,
+        Storage::FileSystem::{GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION},
+    };
+    let wide = |high: u32, low: u32| u64::from(high) << 32 | u64::from(low);
+    let mut i = BY_HANDLE_FILE_INFORMATION::default();
+    // SAFETY : `f` garde la poignée ouverte, `i` vit pendant l'appel.
+    unsafe { GetFileInformationByHandle(HANDLE(f.as_raw_handle()), &mut i) }.ok()?;
+    Some(FileIdentity {
+        volume: i.dwVolumeSerialNumber,
+        index: wide(i.nFileIndexHigh, i.nFileIndexLow),
+        size: wide(i.nFileSizeHigh, i.nFileSizeLow),
+        written: wide(
+            i.ftLastWriteTime.dwHighDateTime,
+            i.ftLastWriteTime.dwLowDateTime,
+        ),
+    })
+}
+
+/// Les deux fichiers restent ouverts pendant la comparaison (aucun numéro réattribué), sans droit de lecture demandé.
+#[cfg(windows)]
+fn same_windows_file(a: &Path, b: &Path) -> bool {
+    use std::os::windows::fs::OpenOptionsExt;
+    let open = |p: &Path| std::fs::OpenOptions::new().access_mode(0).open(p).ok();
+    let (Some(x), Some(y)) = (open(a), open(b)) else {
+        return false;
+    };
+    matches!((file_identity(&x), file_identity(&y)), (Some(i), Some(j)) if same_identity(i, j))
 }
 
 fn io(e: std::io::Error) -> ReadError {
@@ -351,6 +418,11 @@ mod tests {
             return;
         }
         let g = GrantedPaths::default();
+        // Deux noms locaux d'un même contenu sur le disque (lien physique) restent distincts, comme avant.
+        let link = d.join("lien").join("a.roomboard");
+        fs::create_dir_all(link.parent().unwrap()).unwrap();
+        fs::hard_link(&a, &link).unwrap();
+        assert!(!g.same_file(&a, &link));
         for server in [r"\\localhost", r"\\?\UNC\localhost"] {
             let (ua, ub) = (share(server, "a.roomboard"), share(server, "b.roomboard"));
             assert!(g.same_file(&a, &ua), "{}", ua.display());
@@ -362,6 +434,42 @@ mod tests {
             std::io::stderr(),
             r"OS75 JOUÉ : partage \\localhost\{drive}$, même fichier reconnu"
         );
+    }
+
+    #[test]
+    fn only_a_canonical_unc_path_is_a_share() {
+        assert!(is_share(Path::new(r"\\?\UNC\localhost\C$\a.roomboard")));
+        assert!(!is_share(Path::new(r"\\?\C:\a.roomboard")));
+    }
+
+    /// OS75 : un partage qui ne donne pas d'identité fiable ne fait jamais un « même fichier ».
+    #[test]
+    fn only_a_reliable_identity_makes_two_files_the_same() {
+        let id = FileIdentity {
+            volume: 7,
+            index: 42,
+            size: 1,
+            written: 9,
+        };
+        assert!(same_identity(id, id));
+        for other in [
+            FileIdentity { volume: 8, ..id },
+            FileIdentity { index: 43, ..id },
+            FileIdentity { size: 2, ..id },
+            FileIdentity { written: 10, ..id },
+        ] {
+            assert!(!same_identity(id, other), "{other:?}");
+        }
+        for unreliable in [
+            FileIdentity { volume: 0, ..id },
+            FileIdentity { index: 0, ..id },
+            FileIdentity {
+                index: u64::MAX,
+                ..id
+            },
+        ] {
+            assert!(!same_identity(unreliable, unreliable), "{unreliable:?}");
+        }
     }
 
     #[test]
