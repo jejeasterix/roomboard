@@ -74,6 +74,7 @@ async function center(page, sel) {
 }
 /** Glisser à la souris de la poignée `id` de (dx, dy) ; `cancel` : Échap avant le lâcher. */
 async function mouseDrag(page, id, dx, dy, { cancel = false } = {}) {
+  await page.mouse.move(...(await center(page, ISLAND(id)))); // OT35 (§ 6) : la poignée se montre au survol de la barre
   const [x, y] = await center(page, GRIP(id));
   await page.mouse.move(x, y);
   await page.mouse.down();
@@ -82,8 +83,22 @@ async function mouseDrag(page, id, dx, dy, { cancel = false } = {}) {
   await page.mouse.up();
   await frames(page);
 }
+/** OT35 (§ 6) : hors barre d'outils, la poignée est cachée ; un appui long du doigt sur la barre la montre. */
+async function showGrip(page, cdp, id) {
+  if (id === "outils") return;
+  const p = await page.$eval(ISLAND(id), (e) => {
+    const r = ([...e.querySelectorAll("button:not([data-island-grip])")].find((b) => b.getBoundingClientRect().width > 0) ?? e).getBoundingClientRect();
+    return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) };
+  });
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [p] });
+  await page.waitForTimeout(700);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await page.waitForFunction((s) => { const g = document.querySelector(s); return g !== null && Number(getComputedStyle(g).opacity) === 1 && getComputedStyle(g).visibility === "visible"; }, GRIP(id), { timeout: 5000 });
+  await frames(page);
+}
 /** Glisser au doigt (événements tactiles du protocole : `pointerType: "touch"`). */
 async function touchDrag(page, cdp, id, dx, dy) {
+  await showGrip(page, cdp, id);
   const [x, y] = await center(page, GRIP(id));
   await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
   for (let i = 1; i <= 10; i++) {
@@ -123,7 +138,7 @@ async function s1(browser, base) {
   console.log(`départ : ${BARS.map((id) => `${id} ${fmt(start[id])}`).join(" ; ")}`);
   for (const id of BARS) {
     const g = await box(page, GRIP(id));
-    check(g.width >= 48 && g.height >= 48, `S1 ${id} : poignée de ${g.width} × ${g.height} px (≥ 48 × 48 au doigt)`);
+    check(g.width >= 44 && g.height >= 44, `S1 ${id} : poignée de ${g.width} × ${g.height} px (≥ 44 × 44 au doigt, charte)`);
   }
   // Fond blanc opaque, sans flou, ombre (G5).
   for (const id of BARS) {
@@ -172,8 +187,11 @@ async function s1(browser, base) {
   const list = await page.locator(`${ISLAND("pages")} .rb-pages-list`).isVisible();
   const pc = await page.getAttribute(ISLAND("pages"), "data-collapsed");
   check(pc === "1" && tabs >= 1 && !list, `S1 pages replié : data-collapsed ${pc}, ${tabs} onglet(s) visible(s), liste des pages ${list ? "visible" : "cachée"}`);
-  await page.click(`${ISLAND("options")} [data-options-toggle]`);
-  await frames(page);
+  // OT35 (C4) : le panneau d'options part replié, comme Pages : on le déplie puis on le replie, pour écrire son repli.
+  for (let i = (await page.getAttribute(ISLAND("options"), "data-collapsed")) !== null ? 0 : 1; i < 2; i++) {
+    await page.click(`${ISLAND("options")} [data-options-toggle]`);
+    await frames(page);
+  }
   const optIcon = await iconOf(`${ISLAND("options")} [data-options-toggle]`);
   check(optIcon === "sliders-horizontal" && (await page.locator(`${ISLAND("options")} .rb-options-sec`).count()) === 0, `S1 options replié : bouton ${optIcon}, aucune section`);
   check((await page.locator(COLLAPSE("menu")).count()) === 0 && (await page.locator(COLLAPSE("panneaux")).count()) === 0, "S1 menu ☰ et barre de droite : pas de chevron (D14)");
@@ -362,7 +380,8 @@ async function s4(browser, base) {
   await mouseDrag(page, "historique", -60, 150);
   const plain = await open(browser, base);
   const home = await boxes(plain.page, ["outils", "pages", "menu", "historique", "panneaux"]);
-  const homeFolded = await plain.page.$$eval(".rb-island[data-collapsed]", (es) => es.map((e) => e.getAttribute("data-island")));
+  // OT35 (C4) : le panneau d'options, replié lui aussi, est caché tant que Réglages est ouvert : hors de cette comparaison.
+  const homeFolded = await plain.page.$$eval(".rb-island[data-island][data-collapsed]", (es) => es.map((e) => e.getAttribute("data-island")));
   await plain.ctx.close();
   for (const way of ["menu", "reglages"]) {
     await mouseDrag(page, "historique", -60, 150);
@@ -380,7 +399,7 @@ async function s4(browser, base) {
     const now = await boxes(page, ["outils", "pages", "menu", "historique", "panneaux"]);
     const bad = Object.keys(home).filter((id) => fmt(home[id]) !== fmt(now[id]));
     const keys = await deviceKeys(page);
-    const folded = await page.$$eval(".rb-island[data-collapsed]", (es) => es.map((e) => e.getAttribute("data-island")));
+    const folded = await page.$$eval(".rb-island[data-island][data-collapsed]", (es) => es.map((e) => e.getAttribute("data-island")));
     check(bad.length === 0 && keys.length === 0, `S4 remise par ${way === "menu" ? "le menu ☰" : "Réglages"} : places du profil${bad.length ? ` (différent : ${bad.map((id) => `${id} ${fmt(home[id])} → ${fmt(now[id])}`).join(" ; ")})` : ""}, clés restantes : ${keys.join(", ") || "aucune"}, repliés : ${folded.join(", ") || "aucun"}`);
     check(JSON.stringify(folded) === JSON.stringify(homeFolded), `S4 remise par ${way === "menu" ? "le menu ☰" : "Réglages"} : repliées selon le profil (${folded.join(", ") || "aucune"} ; profil : ${homeFolded.join(", ") || "aucune"})`);
     if (way === "reglages") await openMenu(page).catch(() => {});
@@ -398,7 +417,7 @@ async function startPlaces(browser, base, vp, touch) {
   const clashes = (sel) =>
     page.$$eval(sel, (es) => {
       const rs = es
-        .filter((e) => e.getClientRects().length > 0)
+        .filter((e) => e.getClientRects().length > 0 && getComputedStyle(e).opacity !== "0") // OT35 (§ 6) : poignée cachée hors survol
         .map((e) => {
           const r = e.getBoundingClientRect();
           const id = e.getAttribute("data-island") ?? e.closest("[data-island]")?.getAttribute("data-island") ?? e.className;
@@ -428,7 +447,7 @@ async function startPlaces(browser, base, vp, touch) {
     const c = await clashes(".rb-island");
     check(c.out.length === 0, `S5 départ ${label}, ${state} : ${c.n} îlots (${c.ids.join(", ")}), ${c.out.length} recouvrement(s)${c.out.length ? ` : ${c.out.join(" ; ")}` : ""}`);
     const g = await box(page, GRIP("outils"));
-    check((await gripFree()) && (!touch || (g.width >= 48 && g.height >= 48)), `S5 départ ${label}, ${state} : poignée de l'îlot d'outils dégagée, ${g.width} × ${g.height} px${touch ? " (≥ 48 × 48 au doigt)" : ""}`);
+    check((await gripFree()) && (!touch || (g.width >= 44 && g.height >= 44)), `S5 départ ${label}, ${state} : poignée de l'îlot d'outils dégagée, ${g.width} × ${g.height} px${touch ? " (≥ 44 × 44 au doigt)" : ""}`);
     const k = await clashes(".rb-side-grip, [data-island-grip]");
     const side = k.ids.filter((id) => id.endsWith("(largeur)")).length;
     check(k.out.length === 0 && (state === "profil" || side === 1), `S5 départ ${label}, ${state} : ${k.n} poignées (dont ${side} de largeur de Pages), ${k.out.length} recouvrement(s)${k.out.length ? ` : ${k.out.join(" ; ")}` : ""}`);

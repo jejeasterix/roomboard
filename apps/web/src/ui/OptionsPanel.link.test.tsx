@@ -25,13 +25,20 @@ function mount(setLink: () => boolean, openLink?: (url: string) => void, linkEdi
       presets={() => builtinProfile("defaut")!.presets}
       size={() => "s"}
       profileId={() => "p"}
-      settings={createDeviceSettings(null)}
+      settings={opened()}
       annotating={() => false}
       sideStart={() => null}
       {...(openLink === undefined ? {} : { openLink })}
     />
   ));
   return { ...r, engine };
+}
+
+/** Panneau ouvert par l'enseignant (OT35 : replié au premier lancement). */
+function opened() {
+  const d = createDeviceSettings(null);
+  d.setIsland("p", "options", { at: null, collapsed: false });
+  return d;
 }
 
 describe("OptionsPanel : éditeur de lien (T39)", () => {

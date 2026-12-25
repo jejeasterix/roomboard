@@ -100,7 +100,8 @@ async function scenario(page, url, { captures, avant }) {
   await label("chat", spot1[0], spot1[1]);
   await page.click(item("select"));
   await fr();
-  const chat1 = screen(c, spot1[0] + 20, spot1[1] + 20);
+  // OT35 : page entière, donc zoom plus petit : la prise reste à plus de 24 px de la poignée du coin.
+  const chat1 = screen(c, spot1[0] + 100, spot1[1] + 20);
   await mouse.click(...chat1);
   await fr();
   await touchDrag(chat1, t1(0, 0));
@@ -140,7 +141,7 @@ async function scenario(page, url, { captures, avant }) {
   await label("chien", spotB[0], spotB[1]);
   await page.click(item("select"));
   await fr();
-  const a2 = screen(c, spotA[0] + 20, spotA[1] + 20);
+  const a2 = screen(c, spotA[0] + 100, spotA[1] + 20);
   await mouse.click(...a2);
   await page.keyboard.down("Shift");
   await mouse.click(...screen(c, spotB[0] + 20, spotB[1] + 20));

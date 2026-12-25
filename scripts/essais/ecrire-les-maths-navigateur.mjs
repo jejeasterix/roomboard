@@ -331,9 +331,9 @@ try {
         const g0 = await rect(page, "[data-calculator]");
         const gc = await centerOf(page, "[data-calc-grip]");
         const gripSel = "[data-calc-grip]";
-        // OJ7-R2 : la calculatrice seule s'ouvre au bord droit : le glisser va vers la gauche. OJ7-R3 : vers le haut au bureau,
-        // vers le bas sur iPad : lâchée sur la rangée des couleurs (vers le haut, à 820 px), elle glisserait à côté de la rangée.
-        const dy = label === "ipad" ? 80 : -40;
+        // OJ7-R2 : la calculatrice seule s'ouvre au bord droit : le glisser va vers la gauche. OJ7-R3, OT35 : vers le bas :
+        // lâchée sur la rangée du trait (vers le haut), elle glisserait à côté de la rangée.
+        const dy = 80;
         const to = [gc[0] - 100, gc[1] + dy];
         void gripSel;
         await touchDrag(page, cdp, await toStage(page, gc), await toStage(page, to));

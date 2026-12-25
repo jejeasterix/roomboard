@@ -104,6 +104,7 @@ export interface ToolEntry { readonly label: string; readonly choice: ToolChoice
 /** Outils connus du moteur : un outil de profil absent d'ici est gardé et masqué (U13). */
 export const TOOL_TABLE: Readonly<Record<ToolId, ToolEntry>> = Object.freeze({
   pen: { label: "Stylo", choice: "pen" },
+  highlighter: { label: "Surligneur", choice: "highlighter" }, // OT35 (S3) : dans la rangée du Stylo
   eraser: { label: "Gomme", choice: "eraser" },
   hand: { label: "Main", choice: "hand" },
   select: { label: "Sélection", choice: "select" },
@@ -157,6 +158,8 @@ export const ACTION_TABLE: Readonly<Record<ActionId, { readonly label: string }>
   "export-iwb": { label: "Enregistrer une copie au format .iwb…" },
   "export-ubz": { label: "Enregistrer une copie au format .ubz…" },
   "fit-page": { label: "Ajuster la page" },
+  // OT35 (S4) : barre d'outils en bas ou en haut, choix de l'appareil.
+  "bar-low": { label: "Barre en bas" },
   "file-new": { label: "Nouveau" },
   "file-open": { label: "Ouvrir" },
   "file-import": { label: "Importer" },

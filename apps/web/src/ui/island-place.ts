@@ -26,8 +26,8 @@ export interface Lane { readonly x: number; readonly y: number; readonly maxWidt
 export const EDGE = 16;
 /** Écart entre deux îlots, et entre deux rangées. */
 export const GAP = 8;
-/** Largeur minimale de l'îlot des onglets (H8). */
-export const TABS_MIN = 144;
+/** Largeur minimale de l'îlot des onglets (H8) ; OT35 (C8) : l'onglet actif, son titre court, sa croix et « + » y tiennent. */
+export const TABS_MIN = 196;
 /** Largeur du panneau des profils (`--rb-sheet-w` de rb.css, repli quand la variable est illisible). */
 export const SHEET_W = 600;
 /** Côté d'un bouton par taille (jetons --rb-btn-s|m|l de rb.css, D-DS3). */
@@ -183,7 +183,8 @@ function nextLane(top: boolean, x: number, size: Box, y0: number, above: readonl
 /** OG19 (H0) : place de la rangée entre les groupes de coins, écart compris de chaque côté. */
 function between(area: Box, corners: Corners): { readonly x: number; readonly w: number } {
   const x = EDGE + corners.start + GAP;
-  return { x, w: area.w - EDGE - corners.end - GAP - x };
+  // OT35 : sans groupe à droite (rangée du bas), aucun écart à lui laisser.
+  return { x, w: area.w - EDGE - (corners.end > 0 ? corners.end + GAP : 0) - x };
 }
 
 /** OG19 (H0) : un îlot centré se compacte (boutons d'un cran plus étroits, écarts de 2 px, `data-compact`) seulement si
@@ -382,6 +383,14 @@ export function sheetLane(area: Box, sheet: number, band: number, btn: number): 
 export function tabsWidth(area: Box, startX: number, end: number, tools: Point | null, status = 0): number {
   const right = tools !== null && tools.y === EDGE && tools.x > startX ? tools.x - GAP : area.w - EDGE - end - (end > 0 ? GAP : 0);
   return Math.max(TABS_MIN, Math.floor(right - startX - (status > 0 ? status + GAP : 0)));
+}
+
+/** OT35 : rangée contextuelle d'une barre rangée à la verticale : à côté d'elle, vers l'intérieur de la case ; relative à l'îlot
+ *  posé en `at`. Dessous, elle sortirait de la case ou couvrirait les barres du haut. */
+export function besideBar(at: Point, bar: Box, row: Box, area: Box): Point {
+  const right = at.x + bar.w / 2 < area.w / 2;
+  const y = Math.max(EDGE, Math.min(at.y, area.h - EDGE - row.h));
+  return { x: right ? bar.w + GAP : -GAP - row.w, y: y - at.y };
 }
 
 /** T22 : abscisse (relative à l'îlot) de la rangée contextuelle, repoussée à droite des obstacles (barres latérales) qui

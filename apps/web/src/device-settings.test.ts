@@ -353,3 +353,14 @@ describe("device-settings : orient d'un îlot (OI61 D5)", () => {
     expect(createDeviceSettings(kv).island("p", "b").orient ?? null).toBeNull();
   });
 });
+
+describe("OT35 (S4) : barre d'outils en bas", () => {
+  it("en haut par défaut ; le choix est gardé sur l'appareil et se retire", () => {
+    const kv = memoryKv();
+    expect(createDeviceSettings(kv).barLow()).toBe(false);
+    expect(createDeviceSettings(kv).setBarLow(true)).toBe(true);
+    expect(createDeviceSettings(kv).barLow()).toBe(true);
+    createDeviceSettings(kv).setBarLow(false);
+    expect(kv.map.has("roomboard.barre-outils")).toBe(false);
+  });
+});

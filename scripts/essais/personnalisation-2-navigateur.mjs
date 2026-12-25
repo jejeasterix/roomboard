@@ -18,7 +18,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { clickItem, DIST, Echec, foldOptions, frames, gitSha, item, keysText, loadPlaywright, openMenuOf, openOptionSections, ROOT, serve, stageBox, VIEWPORT } from "./commun.mjs";
+import { clickItem, DIST, Echec, foldOptions, frames, gitSha, item, keysText, loadPlaywright, openMenuOf, openOptionSections, optionSel, PALETTE, ROOT, serve, stageBox, VIEWPORT } from "./commun.mjs";
 import { useTool } from "./gestes.mjs";
 import { edgeRow, fringes, hex, pixelsOf } from "./nettete.mjs";
 
@@ -128,7 +128,7 @@ async function press(page, mode, selector) {
     await frames(page);
   }
 }
-const opt = (key, value) => `${OPT} [data-option="${key}"] [data-option-value="${value}"]`;
+const opt = optionSel;
 /** Choix d'une section du panneau : doigt ou clavier. */
 const choose = (page, mode, key, value) => press(page, mode, opt(key, value));
 /** Pastille enfoncée ? */
@@ -203,7 +203,7 @@ async function s1(browser, base, mode, tmp) {
   check((await page.locator(OPT).count()) === 1 && (await page.locator(OPT).isVisible()), `S1.1 (${mode}) : [data-options] visible avec l'outil Rectangle`);
   const keys = await page.$$eval(`${OPT} [data-option]`, (els) => els.map((e) => e.getAttribute("data-option")));
   lire("[data-option] (rect)", keys.join(","));
-  check(keys.join(",") === "strokeColor,background,strokeWidth,strokeStyle,roughness,roundness,opacity", "S1.1 : sections Trait, Arrière-plan, Largeur, Style du trait, Style de tracé, Angles, Transparence");
+  check(keys.join(",") === "background,strokeStyle,roughness,roundness,opacity", "S1.1 : sections Arrière-plan, Style du trait, Style de tracé, Angles, Transparence");
   await choose(page, mode, "strokeColor", BLUE);
   await choose(page, mode, "background", YELLOW);
   await choose(page, mode, "strokeWidth", "8");
@@ -848,7 +848,7 @@ async function s8(browser, base, mode, tmp) {
   const popup = (id) => page.locator(id).first();
   // 1. Sélecteur : S l'ouvre ; flèches, Entrée ; Échap rend le focus à la pastille.
   await useTool(page, mode, "rect");
-  const anchor = `${OPT} [data-more-colors="strokeColor"]`;
+  const anchor = PALETTE;
   if (mode === "doigt") await tapAt(page, ...(await centerOf(page, anchor)));
   else await page.keyboard.press("s");
   await popup("[data-color-picker]").waitFor({ state: "visible", timeout: 15000 });
@@ -881,7 +881,7 @@ async function s8(browser, base, mode, tmp) {
     await popup("[data-color-picker]").waitFor({ state: "visible", timeout: 15000 });
     await page.keyboard.press("Escape");
     await popup("[data-color-picker]").waitFor({ state: "hidden", timeout: 15000 });
-    check(await page.evaluate(() => document.activeElement?.hasAttribute("data-more-colors") ?? false), "S8.1 : Échap ferme le sélecteur et rend le focus à la pastille");
+    check(await page.evaluate(() => document.activeElement?.hasAttribute("data-row-palette") ?? false), "S8.1 : Échap ferme le sélecteur et rend le focus à la pastille");
   }
   // 2. Flèche : début Triangle, fin Aucune.
   await useTool(page, mode, "arrow");
@@ -1093,7 +1093,7 @@ async function nettete2(browser, base) {
     check((await rectOf(page, OPT)) !== null, `panneau d'options revenu après la fermeture de « ${id} »`);
   }
   // Grille du sélecteur : cases sur la grille de pixels, pastilles sans frange (cases non focalisées).
-  await page.click(`${OPT} [data-more-colors="strokeColor"]`);
+  await page.click(PALETTE);
   await page.locator("[data-color-picker]").waitFor({ state: "visible", timeout: 15000 });
   await away();
   const cellsBox = await page.$$eval("[data-color-picker] .rb-color-cell", (els) => els.map((e) => {
@@ -1180,7 +1180,7 @@ async function captures2(browser, base) {
   // Sélecteur de couleur ouvert depuis « Autres couleurs ».
   h = await fresh();
   await h.page.click(item("rect"));
-  await h.page.click(`${OPT} [data-more-colors="strokeColor"]`);
+  await h.page.click(PALETTE);
   await h.page.locator("[data-color-picker]").waitFor({ state: "visible", timeout: 15000 });
   await shoot(h.page, "selecteur");
   errs.push(...h.errors);

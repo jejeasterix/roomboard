@@ -1,4 +1,4 @@
-import { createMemo, For, onCleanup, Show, type Accessor, type JSX } from "solid-js";
+import { createEffect, createMemo, For, onCleanup, onMount, Show, type Accessor, type JSX } from "solid-js";
 import { UNTITLED } from "../platform/files";
 import { Icon } from "./IconButton";
 import { padToPixel } from "./Island";
@@ -18,9 +18,15 @@ export interface TabsBarProps {
   newTab(): void;
 }
 
+/** OT35 (C8) : nom montré, sans l'extension ; celui du fichier ne change pas. */
+export const tabTitle = (name: string): string => name.replace(/\.roomboard$/i, "") || name;
+
+/** « + » et son écart, collés à droite de la liste (`rb.css`), px. */
+const NEW_TAB_W = 52;
+
 /** C11a (P3) : l'onglet d'annotation se lit « Annotation », puis « Annotation — nom » une fois enregistré. */
 export function annotationTabLabel(title: string): string {
-  return title === UNTITLED || title === "" ? "Annotation" : `Annotation — ${title}`;
+  return title === UNTITLED || title === "" ? "Annotation" : `Annotation — ${tabTitle(title)}`;
 }
 
 export function TabsBar(props: TabsBarProps): JSX.Element {
@@ -43,8 +49,53 @@ export function TabsBar(props: TabsBarProps): JSX.Element {
     const all = [...((e.currentTarget as HTMLElement).parentElement?.querySelectorAll<HTMLElement>('[role="tab"]') ?? [])];
     all[(all.indexOf(e.currentTarget as HTMLElement) + step + all.length) % all.length]?.focus();
   };
+  // OT35 (C8) : l'onglet montré est amené dans la vue quand il change, ou quand la place ou la liste change ; entre-temps la
+  // liste défile (doigt, molette) et chaque onglet reste à portée.
+  let list: HTMLDivElement | undefined;
+  const reveal = (): void => {
+    const on = list?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+    if (list === undefined || on === null || on === undefined) return;
+    // Liste à l'étroit : seul l'onglet montré garde sa croix ; sinon le bout d'onglet voisin qui dépasse serait une croix, et le
+    // toucher pour y aller le fermerait. Mesuré croix comprises, dans la même tâche.
+    list.removeAttribute("data-tight");
+    list.toggleAttribute("data-tight", list.scrollWidth > list.clientWidth + 1);
+    list.scrollLeft = on.offsetLeft - list.offsetLeft - (list.clientWidth - NEW_TAB_W - on.offsetWidth) / 2;
+  };
+  // Double clic sur un onglet qui se recentre : le second clic tomberait sur un autre onglet, ou sur une croix ; il est ignoré.
+  let picked: string | null = null;
+  const second = (e: MouseEvent): void => {
+    const target = e.target as Element;
+    const id = target.closest("[data-tab]")?.getAttribute("data-tab") ?? null;
+    if (e.detail > 1 && picked !== null && (id !== picked || target.closest("[data-tab-close]") !== null)) {
+      e.stopPropagation();
+      e.preventDefault();
+      return;
+    }
+    picked = target.closest("[data-tab-close]") === null ? id : null;
+  };
+  onMount(() => {
+    list?.addEventListener("click", second, true);
+    if (typeof ResizeObserver !== "function" || list === undefined) return;
+    const ro = new ResizeObserver(reveal);
+    ro.observe(list);
+    onCleanup(() => ro.disconnect());
+  });
+  createEffect(() => {
+    props.active();
+    ids();
+    queueMicrotask(reveal);
+  });
   return (
-    <div role="tablist" data-tabs class="rb-tabs">
+    <div
+      ref={list}
+      role="tablist"
+      data-tabs
+      class="rb-tabs"
+      onWheel={(e) => {
+        if (e.deltaX !== 0 || e.deltaY === 0) return;
+        e.currentTarget.scrollLeft += e.deltaY;
+      }}
+    >
       <For each={ids()}>
         {(id) => {
           const view = createMemo(() => props.tabs().find((x) => x.id === id));
@@ -70,12 +121,12 @@ export function TabsBar(props: TabsBarProps): JSX.Element {
             <Show when={t.dirty}>
               <span class="rb-tab-dirty" aria-hidden="true" />
             </Show>
-            <span class="rb-tab-title" ref={(el) => onCleanup(padToPixel(el))}>{t.kind === "annotation" ? annotationTabLabel(t.title) : t.title}</span>
+            <span class="rb-tab-title" ref={(el) => onCleanup(padToPixel(el))}>{t.kind === "annotation" ? annotationTabLabel(t.title) : tabTitle(t.title)}</span>
             <button
               type="button"
               class="rb-tab-close"
               data-tab-close={t.id}
-              aria-label={`Fermer ${t.title}`}
+              aria-label={`Fermer ${tabTitle(t.title)}`}
               onClick={(e) => {
                 e.stopPropagation();
                 props.close(t.id);

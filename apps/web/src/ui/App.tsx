@@ -48,6 +48,7 @@ import type { Point } from "../platform/files";
 import type { AnnotationControl, AnnotationState, PointerMode } from "../platform/annotation-port";
 import type { TabSession, Workspace } from "../app/workspace";
 import type { EngineState } from "../engine/engine";
+import type { ItemStyle } from "../engine/item-style";
 import type { SettingsStore } from "../engine/settings";
 import type { ShellPort } from "../platform/files";
 import type { ProfileFiles } from "../platform/profile-files";
@@ -61,7 +62,7 @@ import { ObjectBar } from "./ObjectBar";
 import { LectureTexte } from "./LectureTexte";
 import { MathSymbolsRow } from "./MathSymbolsRow";
 import { OptionsPanel } from "./OptionsPanel";
-import { POPOVER_OBSTACLES, visibleRects, type Box, type Rect } from "./island-place";
+import { POPOVER_OBSTACLES, startOf, visibleRects, type Box, type Rect } from "./island-place";
 import { layoutFor } from "./layout";
 import { MediaBar } from "./MediaBar";
 import { MenuBar } from "./MenuBar";
@@ -160,6 +161,8 @@ export interface AppProps {
   readonly bindRecovery?: (propose: () => Promise<void>) => void;
   /** OT34 (S5) : derniers fichiers (coque) ; absents : aucune ligne au menu. */
   readonly recents?: RecentFiles;
+  /** OT35 (C5) : reçoit l'avis à montrer quand un doigt a déplacé la page parce qu'un stylet a servi ; absent : jamais. */
+  readonly bindFingerPanned?: (told: () => void) => void;
   /** OI77 (D12) : reçoit la lecture de la page montrée, lancée par l'ouverture d'un document scanné choisi « modifiable » ; absent : jamais. */
   readonly bindScanReader?: (read: () => boolean) => void;
   /** OH12 (DA-4, DA-5) : plein écran et F5 (coque seulement) ; absent : plein écran du navigateur, sans F5. */
@@ -172,6 +175,23 @@ export interface AppProps {
 }
 
 export type Panel = "settings" | "profiles" | "editor" | "grid" | "image" | "library" | "backgrounds" | "help" | "class-tools" | "web" | "code" | "activity";
+
+/** OT35 (S4) : la barre du profil, au bord bas ; le même objet pour la même barre (l'îlot n'est pas recréé). */
+const LOWERED = new WeakMap<Bar, Bar>();
+function lowered(bar: Bar): Bar {
+  let low = LOWERED.get(bar);
+  if (low === undefined) LOWERED.set(bar, (low = { ...bar, dock: "floating", anchor: "bottom-center" }));
+  return low;
+}
+
+/** OT35 (S4) : la barre sans « Barre en bas » (profil dont la barre d'outils n'est pas en haut) ; la même si elle ne l'a pas. */
+const NO_LOW = new WeakMap<Bar, Bar>();
+function withoutLow(bar: Bar): Bar {
+  if (!bar.groups.some((g) => g.items.some((i) => i.action === "bar-low"))) return bar;
+  let out = NO_LOW.get(bar);
+  if (out === undefined) NO_LOW.set(bar, (out = { ...bar, groups: bar.groups.map((g) => ({ ...g, items: g.items.filter((i) => i.action !== "bar-low") })) }));
+  return out;
+}
 
 /** OJ61 : vignettes cachées de la boîte « Outils de classe » selon l'essai du moteur. */
 const RECORD_HIDDEN: ReadonlySet<string> = new Set(["record"]);
@@ -347,6 +367,13 @@ export function App(props: AppProps): JSX.Element {
     tick();
     return ws.tabs.active()?.id ?? null;
   };
+  /** OT35 (C5) : une fois par séance, au premier glisser d'un doigt qui déplace la page au lieu d'écrire. */
+  let fingerTold = false;
+  props.bindFingerPanned?.(() => {
+    if (fingerTold || annotating() || presenting()) return;
+    fingerTold = true;
+    showToast({ tone: "info", icon: "hand", text: "Le doigt déplace la page", action: { label: "Écrire au doigt", run: () => props.settings.set({ ...props.settings.get(), finger: "draw" }) } });
+  });
   /** Repli du panneau d'options : réglages d'appareil, ou mémoire seule quand l'hôte n'en fournit pas. */
   const optionSettings = props.device ?? createDeviceSettings(null);
   // OH45 (DA-6) : instruments d'un onglet, réglages sur le poste ; dernier onglet de la boîte pendant la séance (#25).
@@ -391,6 +418,10 @@ export function App(props: AppProps): JSX.Element {
   };
   /** OJ7-R4 : replie le panneau d'options (posé par lui au montage). */
   let foldOptions: (() => void) | undefined;
+  /** OT35 (C12) : ouvre la palette du trait contre la rangée (posé par le panneau d'options). */
+  let openPalette: (() => void) | undefined;
+  /** OT35 (S4) : barre d'outils en bas, choix de l'appareil. */
+  const [barLow, setBarLow] = createSignal(optionSettings.barLow());
   /** OJ7-R4 : place d'une fenêtre neuve, hors du panneau d'options et de la rangée des couleurs ; faute de place, le panneau se
    *  replie et la fenêtre évite le panneau replié (`placeOrFold`). */
   const placeFolding = <R extends { readonly fresh: WindowRect }>(place: (avoid: readonly WindowRect[]) => R): R => {
@@ -709,6 +740,15 @@ export function App(props: AppProps): JSX.Element {
       importFiles: (files, at) => void (ann !== undefined && annotating() ? ann.control.dropOnZone(files, at ?? null) : ws.importFiles(files, at)),
       insertPages: () => void ws.insertPages(),
       resetBars: () => resetBars(),
+      lowerBar: () => {
+        // La place gardée de la seule barre d'outils s'efface : elle va au bord demandé ; les autres barres ne bougent pas.
+        const pid = profile().id;
+        const b = firstToolsBar();
+        if (b === undefined || !canLower()) return;
+        optionSettings.setIsland(pid, b.id, NO_ISLAND);
+        optionSettings.setBarLow(!barLow());
+        setBarLow(optionSettings.barLow());
+      },
       exportPdf: (whole) => void (whole === true ? ws.exportPdf({ wholePages: true }) : ws.exportPdf()),
       recognizeText: () => recognizeText(),
       pageElementIds: () => ws.active().board.doc.elementIds(ws.active().board.engine.state().page),
@@ -847,6 +887,18 @@ export function App(props: AppProps): JSX.Element {
     recognizeText: () => recognizeText(),
     toggleSourceCover: () => toggleSourceCover(),
     // Seulement si le contrôleur actif l'a : sinon le segment inactif rejoue l'action (repli de PointerSwitch).
+    // OT35 (C12) : au tableau seulement ; l'annotation du bureau garde les préréglages du profil.
+    get style() {
+      return annotating() ? undefined : (patch: Partial<ItemStyle>) => ws.active().board.engine.setItemStyle(patch);
+    },
+    // Un panneau passager cache le panneau d'options, qui tient la palette : il se ferme d'abord.
+    palette: () => {
+      if (panel() === null) return openPalette?.();
+      leaveEditor(() => {
+        setPanel(null);
+        queueMicrotask(() => openPalette?.());
+      });
+    },
     get pointer() {
       const p = pick().pointer;
       return p === undefined ? undefined : (m: PointerMode) => p(m);
@@ -908,9 +960,14 @@ export function App(props: AppProps): JSX.Element {
   /** design-l3 (L3-3) : la page dessine le profil montré ; le mode de démarrage et l'envoi à `annotate` gardent le profil actif. */
   const profile = shownProfile;
   const size = () => profile().interface.buttonSize;
-  /** design-l4 (L4-3) : une barre de rôle `annotation` n'est jamais montrée au tableau, ni ancrée ni flottante. */
-  const boardBars = createMemo(() => profile().toolbars.filter((b) => b.role !== ANNOTATION_ROLE));
   const firstToolsBar = createMemo(() => profile().toolbars.find((x) => x.role === "tools"));
+  /** OT35 (S4) : seule une barre d'outils posée en haut par le profil descend ; ailleurs, « Barre en bas » ne se montre pas. */
+  const canLower = createMemo(() => {
+    const b = firstToolsBar();
+    return b !== undefined && startOf(b).anchor === "top-center";
+  });
+  /** design-l4 (L4-3) : une barre de rôle `annotation` n'est jamais montrée au tableau, ni ancrée ni flottante. */
+  const boardBars = createMemo(() => profile().toolbars.filter((b) => b.role !== ANNOTATION_ROLE).map((b) => (!canLower() ? withoutLow(b) : barLow() && b === firstToolsBar() ? lowered(b) : b)));
   /** C11a (P20), design-l4 (L4-2) : en annotation, la seule barre montrée est `annotationBarOf` (barre d'annotation, sinon
    *  première barre `tools`, flottante posée en haut) : la même que `main.ts` mesure pour la bande de la coque. */
   const annotationBar = createMemo((): Bar | null => annotationBarOf(profile()));
@@ -928,7 +985,7 @@ export function App(props: AppProps): JSX.Element {
     const a = annState();
     const base: ToolbarView = a.active
       ? (remoteView() ?? { ...state(), canPaste: false })
-      : { ...state(), canPaste: ws.canPaste(), sidebarOpen: sidebarOpen(), inkFade: state().itemStyle?.inkFade ?? "off", presenting: presenting(), covers: covers.flags(board(), state()) };
+      : { ...state(), canPaste: ws.canPaste(), sidebarOpen: sidebarOpen(), inkFade: state().itemStyle?.inkFade ?? "off", presenting: presenting(), covers: covers.flags(board(), state()), barLow: barLow() };
     return ann === undefined
       ? base
       : {
@@ -946,7 +1003,14 @@ export function App(props: AppProps): JSX.Element {
 
   /** C1 (P18), design-l4 (L4-4) : préréglages dans la barre montrée en annotation, dans la première barre `tools` au tableau. */
   const presetsBarId = createMemo(() => (annotating() ? annotationBar()?.id : firstToolsBar()?.id));
-  const toolbarOf = (bar: Bar, collapsed?: Accessor<boolean>): JSX.Element => (
+  /** OT35 (C12) : barre d'outils repliée : sa rangée est cachée, le panneau d'options reprend couleur et épaisseur. */
+  const [toolsFolded, setToolsFolded] = createSignal(false);
+  const toolbarOf = (bar: Bar, collapsed?: Accessor<boolean>): JSX.Element => {
+    if (bar.id === presetsBarId() && collapsed !== undefined) {
+      createEffect(() => setToolsFolded(collapsed()));
+      onCleanup(() => setToolsFolded(false));
+    }
+    return (
     <Toolbar
       bar={bar}
       caps={props.active.capabilities}
@@ -957,7 +1021,8 @@ export function App(props: AppProps): JSX.Element {
       mode={mode}
       {...(collapsed !== undefined ? { collapsed } : {})}
     />
-  );
+    );
+  };
   const { pagesPort, layersPort } = createSidePorts({ ws, tick, state, layouts, thumbsFor });
   /** Rendu d'une barre selon son rôle (table) ; tout autre rôle est une barre d'outils. design-l2 (L2-6) : `menu`. */
   const BY_ROLE: Readonly<Record<string, (bar: Bar, collapsed?: Accessor<boolean>, expand?: () => void) => JSX.Element>> = {
@@ -991,9 +1056,13 @@ export function App(props: AppProps): JSX.Element {
     const pid = profile().id;
     for (const b of profile().toolbars) optionSettings.setIsland(pid, b.id, NO_ISLAND);
     optionSettings.setIsland(pid, "options", NO_ISLAND);
+    optionSettings.setBarLow(false); // OT35 : la place de la barre d'outils comprend « Barre en bas »
+    setBarLow(false);
     setEpoch((e) => e + 1);
   };
   const [popTop, setPopTop] = createSignal(88);
+  /** OT35 (S4) : hauteur de la barre d'outils en bas ; les avis et la barre d'enregistrement se posent au-dessus (`rb.css`). */
+  const [lowBar, setLowBar] = createSignal(0);
   const islandWatch = createMemo(() => `${state().pageCount}|${state().tool}|${state().pageLayout}`);
 
   return (
@@ -1001,7 +1070,7 @@ export function App(props: AppProps): JSX.Element {
       class="rb-layout"
       data-mode={annotating() ? "annotation" : presenting() ? "present" : "board"}
       data-panneau={panel() === "editor" ? "profils" : undefined}
-      style={{ "grid-template-areas": grid().areas, "grid-template-columns": grid().columns, "grid-template-rows": grid().rows, "--rb-pop-top": `${popTop()}px` }}
+      style={{ "grid-template-areas": grid().areas, "grid-template-columns": grid().columns, "grid-template-rows": grid().rows, "--rb-pop-top": `${popTop()}px`, "--rb-low": `${lowBar()}px` }}
     >
       <For each={shownDocked()}>{(bar) => <div class="rb-slot" style={{ "grid-area": bar.id }}>{barOf(bar)}</div>}</For>
       {props.stages}
@@ -1029,10 +1098,12 @@ export function App(props: AppProps): JSX.Element {
         size={size}
         sheetOpen={() => panel() === "editor"}
         watch={islandWatch}
-        extra={(sideStart, above, islands) => (
+        extra={(sideStart, above, islands, foot) => (
           <>
           <OptionsPanel
             foldRef={(fold) => (foldOptions = fold)}
+            styleRow={() => firstToolsBar()?.dock === "floating" && !toolsFolded()}
+            paletteRef={(open) => (openPalette = open)}
             engine={() => board().engine}
             state={state}
             element={(id) => ws.active().board.doc.element(id)}
@@ -1045,6 +1116,7 @@ export function App(props: AppProps): JSX.Element {
             sideStart={sideStart}
             above={above}
             islands={islands}
+            foot={foot}
             onDone={() => focusStage(props.stages)}
             hidden={() => panel() !== null}
             openLink={(url) => props.shell.openLink?.(url)}
@@ -1199,6 +1271,7 @@ export function App(props: AppProps): JSX.Element {
           </>
         )}
         onTopFree={setPopTop}
+        onLow={setLowBar}
       />
       <Toasts />
       {/* OJ61 (O19) : barre rouge de l'enregistrement, posée dans .rb-stages ; hors du bloc de l'annotation, pour qu'un

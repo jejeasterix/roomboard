@@ -102,7 +102,7 @@ export function createPresenter(deps: PresenterDeps): Presenter {
   const fitShown = (): void => {
     const e = deps.engine();
     const f = shown === null ? undefined : e.slideFrames().find((x) => x.id === shown);
-    if (f === undefined) e.fitPage();
+    if (f === undefined) e.fitPage(true);
     else e.fitBounds(f.rect);
   };
   /** OI68 (D24) : montre le cadre `id` ajusté à l'écran ; rien (null) : page entière, comme avant. */
@@ -112,7 +112,7 @@ export function createPresenter(deps: PresenterDeps): Presenter {
     if (f === undefined) {
       if (shown !== null) e.presentFrame(false, null);
       shown = null;
-      e.fitPage();
+      e.fitPage(true); // OT35 : entière, même si l'onglet est en pleine largeur
       return;
     }
     shown = f.id;

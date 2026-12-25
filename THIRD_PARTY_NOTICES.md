@@ -779,6 +779,7 @@ recopiés dans `apps/web/src/ui/icons.ts`.
 - Voir en réalité augmentée (OJ10) : `view`, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
 - Pinceau « Garder » du fond (OJ83) : `brush`, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
 - Gomme « objet entier » (OJ85) : `square-x`, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
+- Surligneur (OT35) : `highlighter`, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
 - Traceur de courbes (OK16, M15) : `chart-spline`, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
 - Diagramme depuis un tableau (OK16, M16) : `chart-column-big`, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
 

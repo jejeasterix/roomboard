@@ -9,8 +9,9 @@
 import { SNAPSHOT_MIME, type Bounds, type CoreDocument, type Matrix, type PageLayout, type MediaData, type MediaElement, type Model3dElement } from "../core/api";
 import { createAssetStore, type AssetStore } from "../core/asset-store";
 import { displaySize } from "../core/image-params";
-import { topBelowIslands, type Camera } from "../engine/camera";
-import { GAP } from "../ui/island-place";
+import { freeRooms, topBelowIslands, type Camera, type IslandBox } from "../engine/camera";
+import { BUTTON_PX, GAP } from "../ui/island-place";
+import type { ButtonSize } from "../toolbar";
 import { BAR_ISLAND, watchIslands } from "./island-watch";
 import { createPageScrollbar } from "./page-scrollbar";
 import { createEngine, type Engine, type EngineState } from "../engine/engine";
@@ -78,7 +79,7 @@ import { createFrameTool } from "../engine/tools/frame";
 import { createGridZoneTool } from "../engine/tools/grid-zone";
 import { isZone, placeZone, replaceZoneGrid, zoneBox, zoneGrid, zoneTemplate } from "../grid-zone";
 import { gridScaleOf } from "../grid-edit";
-import { pageFrame } from "../engine/page";
+import { type PageRect, pageFrame } from "../engine/page";
 import { createSolidsTool } from "../engine/tools/solids";
 import { createTraceHud } from "../ui/trace-hud";
 import { createTextTool, type TextTool } from "../engine/tools/text";
@@ -98,6 +99,9 @@ import type { FontGate } from "../engine/render/canvas2d";
 import { createTablePicker } from "./table-picker";
 import { createTextEditor, TEXT_EDITOR_ID, type TextEditor, type TextEditorEvents } from "./text-editor";
 import { createSessionSolids } from "./session-solids";
+
+/** OT35 : rangée d'un bouton de la taille du profil, avec ses marges : la rangée contextuelle, ou le panneau d'options replié. */
+const rowOf = (bar: Element | null): number => (BUTTON_PX[bar?.getAttribute("data-size") as ButtonSize] ?? BUTTON_PX.m) + 8;
 
 export { UNITS_PER_CM } from "./session-solids";
 
@@ -135,6 +139,8 @@ export interface SessionShared {
   readonly pageMode?: () => PageLayout;
   /** OG11 (déc. 23) : style courant gardé sur l'appareil, lu à la création du moteur ; absent ou null : style par défaut. */
   readonly itemStyle?: () => ItemStyle | null;
+  /** OT35 (C5) : un doigt a déplacé la page parce qu'un stylet a servi. */
+  readonly fingerPanned?: () => void;
   /** OG11 : chaque changement du style courant, pour le garder sur l'appareil. */
   readonly onItemStyle?: (s: ItemStyle) => void;
   /** OG11 : changements du style courant venus d'un autre onglet ; chaque session les applique à son moteur sans écrire la sélection. */
@@ -538,6 +544,19 @@ async function buildBoardSession(
   const charts = createChartLinks({ doc, assets });
   // OK16 (M15) : courbes refaites dans le lot qui change le repère de leur page.
   const curves = shared.calculator === undefined ? undefined : createCurveFollow({ doc, calc: shared.calculator, measure: shared.measure });
+  /** Îlots de barre, px de la fenêtre (OF83, OT35) ; seule une barre qui ouvre sa rangée dans un îlot séparé porte `row`. */
+  const islandBoxes = (): readonly IslandBox[] =>
+    [...stage.ownerDocument.querySelectorAll(BAR_ISLAND)].map((e) => {
+      const { left, top, right, bottom } = e.getBoundingClientRect();
+      const row = e.querySelector("[data-island-context]");
+      return { left, top, right, bottom, side: e.matches('[data-anchor^="side-"], [data-orient="v"]'), ...(row === null ? {} : { row: rowOf(row.closest("[data-size]")) }) };
+    });
+  /** Aucune barre (présentation, annotation du bureau) : pas de panneau d'options non plus. */
+  const freePlaces = (): readonly PageRect[] => {
+    const boxes = islandBoxes();
+    const panel = boxes.some((b) => b.bottom > b.top) ? rowOf(stage.ownerDocument.querySelector(`${BAR_ISLAND} [data-size]`)) + GAP : 0;
+    return freeRooms(stage.getBoundingClientRect(), boxes, panel, GAP);
+  };
   const engine = createEngine({
     doc,
     web: webIndex,
@@ -550,15 +569,8 @@ async function buildBoardSession(
     ...(shared.frameTemplate === undefined ? {} : { frameTemplate: shared.frameTemplate }),
     // OF83 : la page ajustée commence sous les îlots du haut (menu, onglets, barre, profil) et leur rangée contextuelle réservée.
     // T22, OG27 : seuls les îlots de barre réservent le haut ; ni le panneau d'options ni un popover (lien).
-    fitTop: () =>
-      topBelowIslands(
-        stage.getBoundingClientRect(),
-        [...stage.ownerDocument.querySelectorAll(BAR_ISLAND)].map((e) => {
-          const r = e.getBoundingClientRect();
-          return { top: r.top, bottom: r.bottom, side: e.matches('[data-anchor^="side-"]') };
-        }),
-        GAP,
-      ),
+    fitTop: () => topBelowIslands(stage.getBoundingClientRect(), islandBoxes(), GAP),
+    fitRooms: freePlaces,
     images,
     frames: {
       requestFrame: (cb) => requestAnimationFrame(cb),
@@ -659,6 +671,7 @@ async function buildBoardSession(
       scale: (k) => engine.previewSolidScale(k),
       end: (commit) => void engine.endSolidScale(commit),
     },
+    ...(shared.fingerPanned === undefined ? {} : { fingerPanned: shared.fingerPanned }),
     // OJ85 (déc. 3) : relevé des touchers de la fenêtre (panneau Réglages).
     ...(shared.touchLog === undefined ? {} : { touchLog: shared.touchLog }),
   });
@@ -694,7 +707,8 @@ async function buildBoardSession(
     // Le routeur est l'unique décideur : la traînée ne suit que les gestes qu'il a classés « ink » (aucune règle recopiée).
     styleFor: trailStyleFor(
       // OH45 (#11) : un trait guidé par un instrument ne laisse aucune traînée déléguée (ses points sont projetés).
-      (pointerId) => (engine.guided(pointerId) ? null : router.roleOf(pointerId)),
+      // OT35 : ni celui du surligneur, transparent (la traînée est opaque).
+      (pointerId) => (engine.guided(pointerId) || engine.tool() === "highlighter" ? null : router.roleOf(pointerId)),
       {
         get color() {
           return engine.itemStyle().color;

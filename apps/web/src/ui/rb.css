@@ -45,6 +45,13 @@
 body { user-select: none; -webkit-user-select: none; }
 /* Les diagnostics des réglages se copient, pour signaler une panne. */
 input, textarea, [contenteditable]:not([contenteditable="false"]), #webgl-diagnostic, .rb-set-touches { user-select: text; -webkit-user-select: text; }
+/* OT35 (C15) : barres de défilement fines partout, comme celle de la page ; `scrollbar-width` seulement où le navigateur
+   n'a pas les pseudo-éléments (posé avec eux, il les annulerait). */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-thumb { border-radius: 999px; background: color-mix(in srgb, var(--rf-navy-500) 45%, transparent); }
+::-webkit-scrollbar-thumb:hover { background: var(--rf-navy-500); }
+@supports not selector(::-webkit-scrollbar) { * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--rf-navy-500) 45%, transparent) transparent; } }
 .rb-bar { display: flex; align-items: center; gap: 4px; padding: 4px; background: var(--rf-white); --rb-btn: var(--rb-btn-m); }
 .rb-bar[data-size="s"] { --rb-btn: var(--rb-btn-s); }
 .rb-bar[data-size="m"] { --rb-btn: var(--rb-btn-m); }
@@ -163,6 +170,15 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-island-chrome[data-island-grip]:active { cursor: grabbing; color: var(--rf-violet-600); }
 .rb-island-chrome[data-island-collapse] { box-shadow: inset 1px 0 0 var(--rf-gray-300); border-radius: 0 var(--rf-radius-lg) var(--rf-radius-lg) 0; }
 .rb-island-chrome[data-island-collapse]:hover { color: var(--rf-violet-600); }
+/* OT35 (§ 6) : seule la barre d'outils garde sa poignée dans la barre (data-grip="always"). Celle des autres îlots est une languette
+   posée contre l'îlot, dessous (dessus pour un îlot du bas, data-grip-up) : elle ne prend aucune place et ne décale aucun bouton.
+   Elle se montre au survol, au focus clavier, pendant le glisser et à l'appui long (data-grip="1"). Panneau d'options déplié :
+   sa poignée reste dans sa rangée de titre (il défile, une languette serait coupée). */
+.rb-island:not([data-grip="always"]) > [data-island-grip] { opacity: 0; pointer-events: none; }
+.rb-island:not([data-grip="always"], .rb-options:not([data-collapsed])) > .rb-island-chrome[data-island-grip] { position: absolute; z-index: 1; inset-block-start: 100%; inset-inline-start: 0; inline-size: 48px; min-inline-size: 48px; block-size: 28px; min-block-size: 28px; background: var(--rf-white); border-radius: var(--rf-radius-lg); box-shadow: 0 0 0 1px var(--rf-gray-300), var(--rf-shadow-hover); }
+.rb-island[data-grip-up]:not([data-grip="always"]) > .rb-island-chrome[data-island-grip] { inset-block: auto 100%; }
+.rb-island:is(:hover, [data-grip="1"]) > [data-island-grip], .rb-island > [data-island-grip]:is(:focus-visible, :active) { opacity: 1; pointer-events: auto; }
+.rb-island:not([data-grip="always"]):is(:hover, [data-grip="1"], :has(> [data-island-grip]:is(:focus-visible, :active))) { z-index: 2; }
 /* Îlot déplacé d'un coin : sorti du flux, posé par left/top moins l'origine de son groupe (Island.tsx) ; l'îlot saisi ou
    touché le dernier passe devant les autres. */
 .rb-corner .rb-island[data-moved="1"] { position: absolute; }
@@ -190,11 +206,24 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
   .rb-island-chrome[data-island-grip], .rb-island-chrome[data-island-collapse] { min-inline-size: 48px; min-block-size: 48px; }
   button.rb-set-row { min-block-size: 48px; }
 }
+@media (any-pointer: coarse) {
+  .rb-island:not([data-grip="always"], .rb-options:not([data-collapsed])) > .rb-island-chrome[data-island-grip] { inline-size: 56px; block-size: 48px; min-block-size: 48px; }
+  /* OT35 : barre compactée sur un écran tactile de 1 280 px : 44 px de large, sinon elle descend sur une seconde rangée et prend 64 px à la page. */
+  .rb-island[data-compact="1"] > .rb-island-chrome { min-inline-size: 44px; }
+  /* Barre en bas, à 1 280 px : elle tient à côté de « Annuler et vue » au pixel près. */
+  .rb-corner[data-corner="bottom-start"] .rb-sep { margin-inline: 3px; }
+}
 /* L2-13 : rangée contextuelle en îlot séparé sous la barre (posé par Island.tsx), dans [data-toolbar] ; vide : cachée ;
    séparateur de tête masqué. */
 /* OG73 : la rangée passe à la ligne quand la fenêtre est étroite (iPad portrait 820 px : Cacher et Image sortaient de l'écran) ; à 1 280 px elle tient sur une ligne, aspect inchangé. */
 .rb-context { max-inline-size: calc(100vw - 16px); flex-wrap: wrap; position: absolute; display: flex; align-items: center; gap: 4px; box-sizing: border-box; inline-size: max-content; padding: 4px; background: var(--rf-white); border-radius: var(--rf-radius-xl); box-shadow: 0 0 0 1px var(--rf-gray-300), var(--rf-shadow-hover); }
 .rb-context:empty { display: none; }
+/* OT35 (C12) : couleurs et épaisseurs de la rangée ; le choix actif est entouré, comme une pastille du panneau. */
+.rb-row-group { display: inline-flex; gap: 4px; }
+/* Barre rangée à la verticale : la rangée du trait devient une colonne, posée à côté d'elle (Island.tsx). */
+.rb-island[data-orient="v"] .rb-context:has([data-row-colors]) { flex-flow: column wrap; max-block-size: calc(100vh - 32px); }
+.rb-island[data-orient="v"] .rb-row-group { flex-direction: column; }
+.rb-row-group button[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--rf-violet-600); }
 .rb-context > .rb-sep:first-child { display: none; }
 /* design-l2 (L2-6, maquette 01 .menu) : bouton Menu violet quand la liste est ouverte ; liste en îlot de 320 px sous lui,
    lignes de 48 px icône + libellé (règles partagées avec le menu Profil plus bas). */
@@ -352,14 +381,23 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-side-menu button:focus-visible { outline: 2px solid var(--rf-violet-600); outline-offset: -2px; }
 /* Onglets (T101 ; design-l2 L2-17, maquette 01 .tab) : une rangée qui défile dans l'îlot des onglets ; onglets de
    48 px, montré en violet 100 / 700, point violet « modifié », Fermer 44 px, Nouvel onglet 48 px. */
-.rb-tabs { display: flex; flex-wrap: nowrap; align-items: center; gap: 4px; min-inline-size: 0; overflow-x: auto; }
+/* OT35 (C8, C15) : aucune barre de défilement sous les onglets ; « + » reste collé à droite. Un onglet raccourcit son titre plutôt
+   que de perdre sa croix ; à plusieurs, il laisse 40 px à ses voisins, qui dépassent de chaque côté : on voit qu'il y en a. */
+.rb-tabs { scroll-padding-inline-end: 52px; display: flex; flex-wrap: nowrap; align-items: center; gap: 4px; min-inline-size: 0; overflow-x: auto; scrollbar-width: none; }
+.rb-tabs::-webkit-scrollbar { display: none; }
 .rb-island > .rb-tabs { flex: 0 1 auto; min-inline-size: 0; }
-.rb-tab { display: inline-flex; align-items: center; gap: 8px; flex: none; block-size: 48px; min-height: var(--rb-tab-h); box-sizing: border-box; padding: 0 4px 0 16px; border-radius: var(--rf-radius-lg); font-size: 15px; font-weight: 500; color: var(--rf-gray-800); white-space: nowrap; cursor: pointer; }
+.rb-tab { display: inline-flex; align-items: center; gap: 4px; flex: none; block-size: 48px; min-height: var(--rb-tab-h); box-sizing: border-box; padding: 0 4px 0 12px; border-radius: var(--rf-radius-lg); font-size: 15px; font-weight: 500; color: var(--rf-gray-800); white-space: nowrap; cursor: pointer; }
 .rb-tab[aria-selected="true"] { background: var(--rf-violet-100); color: var(--rf-violet-700); font-weight: 600; }
 .rb-tab-dirty { flex: none; inline-size: 8px; block-size: 8px; border-radius: 50%; background: var(--rf-violet-600); }
 .rb-tab-close { display: grid; place-items: center; flex: none; inline-size: 44px; block-size: 44px; padding: 0; border: 0; border-radius: var(--rf-radius-md); background: transparent; color: var(--rf-text-muted-aa); cursor: pointer; }
 .rb-tab[aria-selected="true"] .rb-tab-close { color: var(--rf-violet-700); }
 .rb-tab-new { display: grid; place-items: center; flex: none; inline-size: 48px; block-size: 48px; padding: 0; border: 0; border-radius: var(--rf-radius-lg); background: transparent; color: var(--rf-navy-500); cursor: pointer; }
+.rb-tabs > .rb-tab { max-inline-size: calc(100% - 52px); }
+.rb-tabs:has(> .rb-tab ~ .rb-tab) > .rb-tab { max-inline-size: calc(100% - 92px); }
+.rb-tabs[data-tight] > .rb-tab:not([aria-selected="true"]) { padding-inline-end: 12px; }
+.rb-tabs[data-tight] > .rb-tab:not([aria-selected="true"]) .rb-tab-close { display: none; }
+.rb-tabs > .rb-tab-new { position: sticky; inset-inline-end: 0; z-index: 1; background: var(--rf-white); }
+.rb-tab-title { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
 .rb-tab-close:hover, .rb-tab-new:hover { background: var(--rf-gray-50); }
 .rb-tab:focus-visible, .rb-tab-close:focus-visible, .rb-tab-new:focus-visible { outline: 2px solid var(--rf-violet-600); outline-offset: -2px; }
 /* Onglet de la barre latérale (T10), après les règles d'onglet qu'il reprend. */
@@ -670,9 +708,9 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
    panneau (44, 48 ou 64 px), traits fins de 1,5 comme les icônes voisines. */
 /* T22 : z 0 et premier du calque, sous tous les îlots, menus et panneaux flottants ; compact : écart de 4 entre sections,
    le repli (absolu, en haut à droite) partage la rangée de la poignée (OT33, C27 : plus de place réservée au premier titre, chevrons alignés). */
-.rb-options { position: absolute; z-index: 0; flex-direction: column; align-items: stretch; gap: var(--rf-space-xs); box-sizing: border-box; max-block-size: calc(100% - 100px); overflow-y: auto; padding: 12px; }
+.rb-options { position: absolute; z-index: 0; flex-direction: column; align-items: stretch; gap: var(--rf-space-xs); box-sizing: border-box; max-block-size: calc(100% - 100px); overflow-y: auto; padding: 12px 4px 12px 12px; scrollbar-gutter: stable; }
 .rb-options:not([data-collapsed]) > [data-options-toggle] { position: absolute; inset-block-start: 12px; inset-inline-end: 12px; }
-.rb-options[data-collapsed] { padding: 4px; inline-size: auto; }
+.rb-options[data-collapsed] { padding: 4px; inline-size: auto; scrollbar-gutter: auto; overflow: visible; }
 .rb-options .rb-opt-btn, .rb-link-pop .rb-opt-btn { display: inline-grid; place-items: center; flex: none; inline-size: var(--rb-btn-size); block-size: var(--rb-btn-size); padding: 0; border: 0; border-radius: var(--rf-radius-lg); background: transparent; color: var(--rf-navy-500); cursor: pointer; }
 .rb-options .rb-opt-btn:hover, .rb-options .rb-pick:hover, .rb-link-pop .rb-opt-btn:hover { background: var(--rf-gray-50); }
 .rb-options button:focus-visible, .rb-options input:focus-visible { outline: 2px solid var(--rf-violet-600); outline-offset: -2px; }
@@ -1172,3 +1210,7 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-record-choice:focus-visible { outline: 2px solid var(--rf-white); outline-offset: 2px; }
 .rb-record-choice:disabled { opacity: 0.6; cursor: default; }
 .rb-record-note { margin: 0; padding: 0 var(--rf-space-sm) var(--rf-space-xs); font: 500 14px/20px var(--rf-font); inline-size: 0; min-inline-size: 100%; box-sizing: border-box; text-wrap: pretty; }
+/* OT35 (S4) : barre d'outils en bas (--rb-low, App.tsx) : avis et barre d'enregistrement au-dessus d'elle et de sa rangée. */
+.rb-toasts { margin-block-end: max(24px, var(--rb-low, 0px)); }
+.rb-record { inset-block-end: max(var(--rf-space-md), var(--rb-low, 0px)); }
+.rb-layout[data-mode="present"] .rb-record { inset-block-end: auto; }

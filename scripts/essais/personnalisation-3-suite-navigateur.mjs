@@ -150,6 +150,8 @@ async function scenario(page, url, { captures }) {
   await page.keyboard.up("Shift");
   await fr();
   check((await attr("data-table")) === "3x3@0,0-0,1", `S8 : plage de deux cases (data-table=${await attr("data-table")})`);
+  await page.click("[data-options][data-collapsed] [data-options-toggle]"); // OT35 (C4) : le panneau part replié
+  await fr();
   await capture("alignement-avant");
   await tapBig('[data-option="tableAlign"] [data-option-value="center"]', "S8 bouton Centré");
   await tapBig('[data-option="tableAlign"] [data-option-value="middle"]', "S8 bouton Au milieu");
@@ -296,7 +298,7 @@ async function scenario(page, url, { captures }) {
   await fr();
   await page.click(item("select"));
   await fr();
-  await touchDrag(screen(c, spot12[0] + 20, spot12[1] + 20), c12(0, 0));
+  await touchDrag(screen(c, spot12[0] + 100, spot12[1] + 20), c12(0, 0));
   await page.click(item("table"));
   await fr();
   await mouse.click(...c12(0, 0));
@@ -408,7 +410,8 @@ async function scenario(page, url, { captures }) {
   await page.click(item("select"));
   await fr();
   await capture("tableau-tri-avant");
-  const chat = screen(c, free[0] + 20, free[1] + 20);
+  // OT35 : page entière, donc zoom plus petit : la prise reste à plus de 24 px de la poignée du coin.
+  const chat = screen(c, free[0] + 100, free[1] + 20);
   await touchDrag(chat, c14(1, 0));
   await page.click(item("table"));
   await mouse.click(...c14(1, 0));
@@ -417,7 +420,7 @@ async function scenario(page, url, { captures }) {
   check((await attr("data-table-linked")) === "1", "S14 : « chat » loge dans la colonne (data-table-linked=1)");
   await page.click(item("select"));
   await fr();
-  const truite = screen(c, free[0] + 20, free[1] + 80);
+  const truite = screen(c, free[0] + 100, free[1] + 80);
   await mouse.click(...truite);
   await fr();
   const before = await attr("data-bounds");
@@ -436,7 +439,7 @@ async function scenario(page, url, { captures }) {
   await label("chat", spot79[0], spot79[1]);
   await page.click(item("select"));
   await fr();
-  const chat79 = screen(c, spot79[0] + 20, spot79[1] + 20);
+  const chat79 = screen(c, spot79[0] + 100, spot79[1] + 20);
   await mouse.click(...chat79);
   await fr();
   const [ax0, , ax1] = await boundsOf();

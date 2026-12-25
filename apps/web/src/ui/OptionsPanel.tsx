@@ -15,7 +15,7 @@ import type { Engine, EngineState } from "../engine/engine";
 import type { FadeDelay } from "../engine/fading-ink";
 import { DEFAULT_ITEM_STYLE, type ArrowType, type ItemStyle } from "../engine/item-style";
 import type { ButtonSize, Profile } from "../toolbar";
-import { ChromeButton, gripLabel, observeBox } from "./Island";
+import { ChromeButton, createGripReveal, gripLabel, observeBox } from "./Island";
 import { createIslandMotion, type IslandMotion } from "./island-motion";
 import { objectKey, type KeyLike } from "../engine/input/keys";
 import { ColorPicker } from "./ColorPicker";
@@ -34,7 +34,7 @@ import { TemplateGallery } from "./GridPanel";
 import { DEFAULT_ZONE_TEMPLATE, isZone, ZONE_TEMPLATES, zoneTemplateOf, type ZoneElement } from "../grid-zone";
 import { DEFAULT_SCALE, type GridScale } from "../grid-edit";
 import {
-  FONTS, STROKES, WIDTH_OPTIONS, appliesTo, backgroundPicks, disabledIn, formValue, sectionOpen, sectionsFor, showsPanel, strokePicks, ELASTIC_PICKS, type OptionKey, type Pick,
+  FONTS, STROKES, WIDTH_OPTIONS, appliesTo, backgroundPicks, disabledIn, formValue, opensAlone, sectionOpen, sectionsFor, showsPanel, strokePicks, styleInRow, ELASTIC_PICKS, type OptionKey, type Pick,
 } from "./tool-options";
 import {
   A4_CHOICES, LABEL, ROUGH, CORNERS, FILLS, ALIGNS, LINE_SPACINGS, PARAGRAPH_SPACINGS, HEADS, ARROW_TYPES, NOTE_CHOICES, INK_KEEP, INK_FADES, PRESSURE, FONT_OPTIONS, SIZE_OPTIONS, SUMMARY, keep,
@@ -44,6 +44,10 @@ export interface OptionsPanelProps {
   /** OJ7-R4 : reçoit de quoi replier le panneau pour la séance (rien d'écrit dans les réglages ; sans effet s'il l'est déjà) :
    *  une fenêtre de classe neuve qui n'a pas de place hors de lui le replie. */
   readonly foldRef?: (fold: () => void) => void;
+  /** OT35 (C12) : une barre d'outils montre la rangée du trait ; absent ou faux : le panneau garde couleur et épaisseur. */
+  readonly styleRow?: Accessor<boolean>;
+  /** OT35 (C12) : reçoit de quoi ouvrir la palette du trait contre la rangée de la barre d'outils. */
+  readonly paletteRef?: (open: () => void) => void;
   /** OI61 DA-3 : compteur de remise des barres ; consommé par T4 (position gardée du panneau). */
   readonly epoch?: Accessor<number>;
   readonly engine: Accessor<Engine>;
@@ -60,6 +64,8 @@ export interface OptionsPanelProps {
   readonly sideStart: Accessor<Rect | null>;
   /** Îlots qui surplombent le panneau (îlot d'outils descendu) ; absent : aucun. */
   readonly above?: Accessor<readonly Rect[]>;
+  /** OT35 : hauteur prise en bas par les barres (IslandLayer), marge non comprise ; le panneau s'arrête au-dessus. */
+  readonly foot?: Accessor<number>;
   /** OI61 : rectangles fenêtre des îlots visibles (IslandLayer), lus à l'appel : le sélecteur de couleur s'arrête au-dessus. */
   readonly islands?: () => readonly Rect[];
   /** T33, T34 : vrai quand un panneau passager (Aide, Grille, Réglages, Profils, Image, Bibliothèque, Fonds) est ouvert : le panneau d'options se retire plutôt que de dépasser. */
@@ -101,10 +107,13 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
   /** Saisie de texte ouverte (outil Texte ou Tableau) : la rangée Format gouverne police, taille et couleur. */
   const editing = (): boolean => props.state().textFormat != null;
   const off = (k: OptionKey): boolean => k !== "elastic" && disabledIn(k, editing());
-  const keys = createMemo((): readonly OptionKey[] =>
+  /** OT35 (C12) : couleur et épaisseur sont dans la rangée de la barre d'outils, pas ici, tant qu'aucun objet n'est choisi. */
+  const inRow = createMemo(() => props.styleRow?.() === true && targets().length === 0 && styleInRow(props.state().tool, props.state().elastic ?? null));
+  const allKeys = createMemo((): readonly OptionKey[] =>
     props.hidden?.() !== true && showsPanel(props.state().tool, props.state().selection.length, props.annotating())
       ? sectionsFor(props.state().tool, targets(), editing(), (props.state().itemStyle ?? DEFAULT_ITEM_STYLE).background, props.state().selectionUnits ?? 0, props.state().tableCell != null, props.state().elastic ?? null, props.isSolid?.() === true)
       : []);
+  const keys = createMemo((): readonly OptionKey[] => (inRow() ? allKeys().filter((k) => k !== "strokeColor" && k !== "strokeWidth") : allKeys()));
   // OI61 DA-2 : le geste, le repli et l'écriture sont ceux des autres îlots. L'appareil est relu quand le profil ou
   // `epoch` (remise des barres) change : le mouvement est refait, il ne lit l'appareil qu'à sa création.
   const motion: Accessor<IslandMotion> = createMemo((): IslandMotion => {
@@ -116,12 +125,13 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
         store: props.settings,
         profileId: props.profileId(),
         id: "options",
-        start: { collapsed: false, orient: "v" },
+        // OT35 (C4) : replié tant que l'enseignant n'a rien choisi, sauf pour un outil dont les choix ne sont que là.
+        start: { get collapsed() { return !opensAlone(keys(), props.state().elastic ?? null); }, orient: "v" },
         shown: () => pos(),
         place: bound,
         area: () => (area().h > 0 ? area() : { w: Number.MAX_SAFE_INTEGER, h: Number.MAX_SAFE_INTEGER }),
         // D10 : aimanté au plus bas permis (`bound`), jamais à la hauteur montrée, qui rapetisse avec y.
-        size: () => ({ w: root?.offsetWidth ?? 0, h: keepH() + FOOT - EDGE }),
+        size: () => ({ w: root?.offsetWidth ?? 0, h: keepH() + footH() - EDGE }),
         reorients: false,
         onDone: () => {
           if (props.onDone !== undefined) props.onDone();
@@ -132,6 +142,7 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
     onCleanup(r.dispose);
     return r.m;
   });
+  const grip = createGripReveal(() => root);
   const collapsed = (): boolean => motion().collapsed();
   const toggle = (): void => motion().toggle();
   props.foldRef?.(() => motion().fold());
@@ -267,6 +278,7 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
     placeOptions(area().h > 0 ? area() : { w: 0, h: Number.MAX_SAFE_INTEGER }, props.sideStart(), topRowBottom(btn()), props.above?.() ?? [], optionsWidth(btn()));
   /** Réserve sous le panneau, au bas de la case (`max-block-size`). */
   const FOOT = 88;
+  const footH = (): number => Math.max(FOOT, (props.foot?.() ?? 0) + EDGE + 8);
   /** OI61 D11 : hauteur que le panneau garde toujours visible : sa hauteur naturelle (`scrollHeight`, bords compris), au
    *  plus jusqu'au bas de sa première section (la poignée et une section entière) ; jamais `offsetHeight`, qui rapetisse
    *  avec y (`max-block-size`). */
@@ -285,7 +297,7 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
     const a = area();
     if (a.h <= 0) return p;
     const w = root?.offsetWidth ?? 0;
-    return { x: Math.max(EDGE, Math.min(p.x, a.w - w - EDGE)), y: Math.max(EDGE, Math.min(p.y, a.h - FOOT - keepH())) };
+    return { x: Math.max(EDGE, Math.min(p.x, a.w - w - EDGE)), y: Math.max(EDGE, Math.min(p.y, a.h - footH() - keepH())) };
   }
   /** Position montrée : celle du glisser, sinon la position gardée rebornée à la case (D11, comme `placeIsland` pour les
    *  barres), sinon la place de départ. */
@@ -326,10 +338,12 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
 
   /** T16 : sélecteur complet ouvert depuis le bouton « Autres couleurs » d'une section (S : Trait, G : Arrière-plan). */
   type ColorKey = "strokeColor" | "background";
-  const [picker, setPicker] = createSignal<{ key: ColorKey; anchor: HTMLElement; x: number; y: number; minTop: number } | null>(null);
+  const [picker, setPicker] = createSignal<{ key: ColorKey; anchor: HTMLElement; x: number; y: number; minTop: number; row?: boolean; bottom?: number } | null>(null);
   const anchors: Partial<Record<ColorKey, HTMLButtonElement>> = {};
   /** Hauteur supposée du sélecteur avant sa première mesure : `popTop` la remplace par la hauteur réelle (`popH`). */
   const PICKER_GUESS_H = 440;
+  /** Largeur gardée pour le sélecteur ouvert depuis la rangée (5 cases et ses marges, taille « l » comprise). */
+  const ROW_PICKER_W = 360;
   const openPicker = (key: ColorKey): void => {
     const anchor = anchors[key];
     if (anchor === undefined || off(key)) return;
@@ -340,6 +354,19 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
     const minTop = Math.max(8, Math.round(pr?.top ?? 0));
     setPicker({ key, anchor, x: Math.round((pr?.right ?? r.right) + 8), y: Math.max(minTop, Math.min(Math.round(r.top), h > 0 ? h - PICKER_GUESS_H : 8)), minTop });
   };
+  /** OT35 (C12) : palette de la rangée : sous elle, ou au-dessus quand la barre d'outils est en bas. */
+  const openRowPicker = (): void => {
+    const anchor = document.querySelector<HTMLElement>("[data-row-palette]");
+    if (anchor === null || !inRow() || props.hidden?.() === true) return;
+    if (picker()?.row === true) return void setPicker(null);
+    const r = (anchor.closest("[data-island-context]") ?? anchor).getBoundingClientRect();
+    const a = anchor.getBoundingClientRect();
+    const x = Math.round(Math.max(8, Math.min(a.left, window.innerWidth - ROW_PICKER_W - 8)));
+    const low = r.top > window.innerHeight / 2;
+    const y = Math.round(r.bottom + 8);
+    setPicker({ key: "strokeColor", anchor, x, y, minTop: low ? 8 : y, row: true, ...(low ? { bottom: Math.round(window.innerHeight - r.top + 8) } : {}) });
+  };
+  props.paletteRef?.(openRowPicker);
   // T31 : hauteur réelle du sélecteur posé (rb-color-pop), mesurée après chaque ouverture ; le haut est borné par elle.
   let pop: HTMLDivElement | undefined;
   const [popH, setPopH] = createSignal(0);
@@ -356,6 +383,10 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
   const onObjectKey = (e: KeyboardEvent): void => {
     const hit = objectKey(e as unknown as KeyLike);
     if (hit !== "stroke-picker" && hit !== "fill-picker") return;
+    if (hit === "stroke-picker" && inRow()) {
+      e.preventDefault();
+      return openRowPicker();
+    }
     if (!keys().includes(hit === "stroke-picker" ? "strokeColor" : "background")) return;
     e.preventDefault();
     const key: ColorKey = hit === "stroke-picker" ? "strokeColor" : "background";
@@ -374,7 +405,7 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
   // Section retirée ou panneau replié : le sélecteur ouvert n'a plus de bouton d'origine.
   createEffect(() => {
     const p = picker();
-    if (p !== null && (!keys().includes(p.key) || collapsed())) setPicker(null);
+    if (p !== null && (p.row === true ? !inRow() : !keys().includes(p.key) || collapsed())) setPicker(null);
   });
   const moreColors = (k: ColorKey): JSX.Element => {
     const tip = createTip();
@@ -669,12 +700,14 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
       <aside
         ref={root}
         class="rb-island rb-options"
+        data-grip={grip.shown() ? "1" : undefined}
+        {...grip.handlers}
         data-options
         data-collapsed={collapsed() ? "" : undefined}
         data-front={motion().front() ? "1" : undefined}
         data-picker={picker() !== null ? "" : undefined}
         aria-label="Options de l'outil"
-        style={{ left: `${pos().x}px`, top: `${pos().y}px`, "--rb-btn-size": `${btn()}px`, ...(area().h > 0 ? { "max-block-size": `${Math.max(0, area().h - pos().y - FOOT)}px` } : {}), ...(collapsed() ? {} : { width: `${optionsWidth(btn())}px` }) }}
+        style={{ left: `${pos().x}px`, top: `${pos().y}px`, "--rb-btn-size": `${btn()}px`, ...(area().h > 0 ? { "max-block-size": `${Math.max(0, area().h - pos().y - footH())}px` } : {}), ...(collapsed() ? {} : { width: `${optionsWidth(btn())}px` }) }}
       >
         <ChromeButton
           icon="grip-horizontal"
@@ -720,7 +753,7 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
         </Show>
         <Show when={picker()} keyed>
           {(p) => (
-            <div ref={pop} class="rb-color-pop" style={{ left: `${p.x}px`, top: `${popTop(p.y, p.minTop, p.x)}px`, ...(winH() > 0 ? { "max-block-size": `${popFloor(p.x, p.minTop) - p.minTop}px` } : {}) }}>
+            <div ref={pop} class="rb-color-pop" style={{ left: `${p.x}px`, ...(p.bottom !== undefined ? { bottom: `${p.bottom}px`, "max-block-size": `${winH() - p.bottom - 8}px` } : { top: `${popTop(p.y, p.minTop, p.x)}px` }), ...(winH() > 0 && p.bottom === undefined ? { "max-block-size": `${popFloor(p.x, p.minTop) - p.minTop}px` } : {}) }}>
               <ColorPicker
                 transparent={p.key === "background" || strokeTransparentAllowed()}
                 value={typeof value(p.key) === "string" && value(p.key) !== "transparent" ? (value(p.key) as string) : null}

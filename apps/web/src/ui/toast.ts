@@ -9,6 +9,8 @@ export interface ToastMessage {
   readonly strong?: string;
   /** OH1 (D16, D32) : variante « info » (polices remplacées : pastille grise, icône text) ; absente : « envoyé ». */
   readonly tone?: "info";
+  /** OT35 : icône de la pastille ; absente : celle de la variante. */
+  readonly icon?: string;
   /** OH1 (D16) : lignes suivantes, une par police, en bloc sous `text`. */
   readonly lines?: readonly string[];
   /** OJ85 (déc. 8) : bouton de l'avis (« Annuler ») ; un appui le lance et ferme l'avis. */
