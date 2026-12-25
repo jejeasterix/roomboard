@@ -38,7 +38,7 @@ export interface BarMetrics { readonly btn: number; readonly icon: number; reado
 export const barMetrics = (btn: number): BarMetrics => ({ btn, icon: 2 * Math.round(btn / 4), gap: Math.round(btn / 12), scale: btn / BUTTON_PX.m });
 
 /** Places de la rangée du trait (couleurs, épaisseurs) et de la plus longue, celle du texte, séparateurs compris. */
-const STROKE_ROW = 11;
+const STROKE_ROW = 10;
 const LONGEST_ROW = 18;
 /** OT74 : épaisseur gardée pour la rangée de contexte d'une barre réglée à `px`, sur `length` px : celle du trait à la taille
  *  choisie, sur deux lignes s'il le faut, et au moins celle du texte à 44 px. Une rangée plus longue se resserre pour y tenir

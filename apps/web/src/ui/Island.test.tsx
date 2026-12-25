@@ -128,7 +128,8 @@ describe("Island (design-l2 L2-7 à L2-16)", () => {
     setPx(96);
     const v = (n: string): string => island().style.getPropertyValue(n);
     expect([v("--rb-bar-btn"), v("--rb-bar-icon"), v("--rb-bar-gap"), v("--rb-bar-scale")]).toEqual(["96px", "48px", "8px", "2"]);
-    expect(onPlaced.mock.lastCall?.[0]).toMatchObject({ px: 96 });
+    expect(onPlaced.mock.lastCall?.[0]).toMatchObject({ row: 104 });
+    expect(island().getAttribute("data-bar-row")).toBe("104");
     setArea({ w: 300, h: 300 });
     expect(island().getAttribute("data-bar-px")).toBe("44");
     setPx(null);
@@ -164,6 +165,31 @@ describe("Island (design-l2 L2-7 à L2-16)", () => {
     setCells(9);
     await new Promise((r) => setTimeout(r, 60));
     expect(row.style.getPropertyValue("--rb-bar-btn")).toBe("96px");
+  });
+
+  it("OT74 : barre réglée à gauche : le panneau d'options se pose après sa rangée ; sans réglage, après la barre", async () => {
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      if (this.classList.contains("rb-islands")) return new DOMRect(0, 0, 1280, 800);
+      if (this.hasAttribute("data-island-context")) return new DOMRect(0, 0, 80, 500);
+      return this.classList.contains("rb-island") && this.getAttribute("data-island") === "outils" ? new DOMRect(16, 80, 200, 600) : new DOMRect(0, 0, 0, 0);
+    });
+    const [px, setPx] = createSignal<number | null>(null);
+    let side: Accessor<{ x: number; w: number } | null> = () => null;
+    render(() => (
+      <IslandLayer
+        bars={() => [{ ...bar("outils", "tools"), anchor: "side-start" } as Bar]}
+        render={() => <div class="rb-bar"><div data-island-context /></div>}
+        head={null} status={null} profileId={() => "p"} size={() => "m"} sheetOpen={() => false}
+        barSize={() => (px() === null ? null : { px: px()!, items: [] })}
+        extra={(s) => { side = s; return null; }}
+      />
+    ));
+    const right = (): number => side()!.x + side()!.w;
+    await new Promise((r) => setTimeout(r, 60));
+    expect(right()).toBe(216);
+    setPx(64);
+    await new Promise((r) => setTimeout(r, 60));
+    expect(right()).toBe(216 + 8 + 80);
   });
 
   it("OT74 (reste d'OT37) : la rangée qui se masque à côté du panneau des profils rend son focus à la barre", async () => {

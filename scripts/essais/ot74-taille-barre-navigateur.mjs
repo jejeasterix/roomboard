@@ -161,6 +161,13 @@ const controle = async ({ page, ok }, quoi, [w, h], { ilots = true } = {}) => {
   const d = await defauts(page);
   ok(d.length === 0, `${quoi} : barre et rangée entières, chaque bouton atteignable${d.length ? ` (${d.join(" ; ")})` : ""}`);
   if (!ilots) return;
+  const caches = await page.evaluate(() => [...document.querySelectorAll(".rb-island button")].flatMap((b) => {
+    const r = b.getBoundingClientRect();
+    if (r.width === 0 || (b.hasAttribute("data-island-grip") && getComputedStyle(b).opacity === "0")) return [];
+    const t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return t !== null && b.contains(t) ? [] : [b.getAttribute("aria-label") ?? b.textContent];
+  }));
+  ok(caches.length === 0, `${quoi} : aucun bouton d'une autre barre n'est couvert${caches.length ? ` (${caches.join(", ")})` : ""}`);
   const croises = clashes(await islandBoxes(page));
   ok(croises.length === 0, `${quoi} : aucune barre sur une autre${croises.length ? ` (${croises.join(", ")})` : ""}`);
   const c = await cadre(page);

@@ -20,8 +20,9 @@ import { createTip, placeTip } from "./tooltip";
  * la position et la largeur maximale.
  */
 export type { IslandStore };
-/** Rectangle placé d'un îlot, px de la case ; `moved` : position enregistrée ou glisser en cours. */
-export interface Placed { readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly moved: boolean; readonly ctx?: Rect | null; readonly px?: number }
+/** Rectangle placé d'un îlot, px de la case ; `moved` : position enregistrée ou glisser en cours ; `row` (OT74) : épaisseur
+ *  gardée pour la rangée d'une barre à taille réglée. */
+export interface Placed { readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly moved: boolean; readonly ctx?: Rect | null; readonly row?: number }
 
 export const GRIP_LABEL = "Déplacer la barre (flèches ; Maj : grand pas ; Début : recentrer)";
 /** OI61 D9 bis : libellé de la poignée selon la place de départ (centré : recentrer ; coin ou côté : remettre à sa place). */
@@ -233,13 +234,12 @@ const barVars = (px: number): Readonly<Record<string, string>> => {
   return { "--rb-bar-btn": `${m.btn}px`, "--rb-bar-icon": `${m.icon}px`, "--rb-bar-gap": `${m.gap}px`, "--rb-bar-scale": String(m.scale) };
 };
 /** OT74 : rangée de contexte `ctx` d'une barre réglée à `px` : la taille choisie si elle tient dans l'épaisseur gardée devant la
- *  page (`contextRowPx`, sur `length` px), sinon la plus grande qui y tient, 44 px au moins (la rangée du texte). */
-function fitContext(ctx: HTMLElement, px: number | null, length: number, column: boolean): void {
+ *  page (`max`, `contextRowPx`), sinon la plus grande qui y tient, 44 px au moins (la rangée du texte). */
+function fitContext(ctx: HTMLElement, px: number | null, max: number, column: boolean): void {
   if (px === null) {
     for (const k of Object.keys(barVars(TOOLBAR_PX.min))) ctx.style.removeProperty(k);
     return;
   }
-  const max = contextRowPx(px, length);
   for (let btn = px; ; btn -= TOOLBAR_PX.step) {
     for (const [k, v] of Object.entries(barVars(btn))) ctx.style.setProperty(k, v);
     const r = ctx.getBoundingClientRect();
@@ -311,7 +311,15 @@ export function Island(props: IslandProps): JSX.Element {
   });
   /** Voie latérale, ou barre de boutons rangée à la verticale. */
   const vertical = (): boolean => isSide(props.anchor) || (reorients && motion.orient() === "v");
-  /** OT74 : taille montrée de la barre réglée ; seule source pour ses mesures, sa place et celle de la page (`data-bar-px`). */
+  /** OT74 : longueur offerte à la rangée de contexte d'une barre réglée ; en colonne à côté d'une barre à sa place, elle reste
+   *  entre la rangée du haut et celle du bas. */
+  const rowLength = (): number => {
+    const { w, h } = props.area();
+    if (!vertical()) return w - 2 * EDGE;
+    const band = props.corners().band;
+    return h - 2 * EDGE - (motion.at() !== null || motion.drag() !== null ? 0 : (band > 0 ? band + GAP : 0) + footOf());
+  };
+  /** OT74 : taille montrée de la barre réglée ; seule source pour ses mesures, sa place et celle de la page (`data-bar-row`). */
   const px = createMemo((): number | null => {
     const want = props.sized?.() ?? null;
     const area = props.area();
@@ -319,10 +327,12 @@ export function Island(props: IslandProps): JSX.Element {
     const c = props.corners();
     const band = c.band > 0 ? c.band + GAP : 0;
     const room = vertical()
-      ? { along: area.h - 2 * EDGE - band - footOf(), across: area.w - Math.max(PAGE_W_MIN, area.w * PAGE_W) - 2 * EDGE - PAGE_GAPS - FOLDED - Math.max(FOLDED, c.aside ?? 0), row: area.h - 2 * EDGE, vertical: true }
-      : { along: area.w - 2 * EDGE, across: area.h * (1 - PAGE_H) - 2 * EDGE - 2 * band - PAGE_GAPS, row: area.w - 2 * EDGE };
+      ? { along: area.h - 2 * EDGE - band - footOf(), across: area.w - Math.max(PAGE_W_MIN, area.w * PAGE_W) - 2 * EDGE - PAGE_GAPS - FOLDED - Math.max(FOLDED, c.aside ?? 0), row: rowLength(), vertical: true }
+      : { along: area.w - 2 * EDGE, across: area.h * (1 - PAGE_H) - 2 * EDGE - 2 * band - PAGE_GAPS, row: rowLength() };
     return fitBarPx(want.px, cellsOf(want.items), room);
   });
+  /** OT74 : épaisseur gardée pour la rangée de contexte de la barre réglée ; null sans réglage. */
+  const rowPx = createMemo((): number | null => (px() === null ? null : contextRowPx(px()!, rowLength())));
   const at = motion.at;
   const drag = motion.drag;
   /** OI96 : côté figé pendant un glisser de la poignée de largeur (sinon le centre de l'îlot passe le milieu et la poignée
@@ -442,7 +452,9 @@ export function Island(props: IslandProps): JSX.Element {
     const toRight = p.x + me.width / 2 < area.w / 2;
     const room = !beside ? area.w - barres - 2 * GAP : toRight ? area.w - p.x - me.width - GAP - EDGE : p.x - barres - GAP - EDGE;
     ctx.style.maxInlineSize = `${Math.max(0, Math.floor(room))}px`;
-    fitContext(ctx, px(), (beside ? area.h : props.area().w) - 2 * EDGE, beside);
+    if (beside && px() !== null) ctx.style.maxBlockSize = `${Math.floor(rowLength())}px`;
+    else ctx.style.removeProperty("max-block-size");
+    fitContext(ctx, px(), rowPx() ?? 0, beside);
     const r = ctx.getBoundingClientRect();
     const t = placeTip({ left: p.x, top: p.y, right: p.x + me.width, bottom: p.y + me.height }, { width: r.width, height: r.height }, { width: area.w, height: area.h }, GAP);
     // OT35 (S4) : îlot dans la moitié basse, la rangée s'ouvre vers le haut ; dessous, elle couvrirait les barres du bas.
@@ -588,7 +600,7 @@ export function Island(props: IslandProps): JSX.Element {
     if (p === null) return;
     queueMicrotask(placeContext);
     // OI96 : poignée de largeur à gauche (îlot à droite) : son débord est à gauche de l'îlot.
-    props.onPlaced?.({ x: p.x - (endSide() ? spill() : 0), y: p.y, w: Math.min(size().w, p.maxWidth) + spill(), h: size().h, moved: at() !== null || drag() !== null, ...(ctxRect() !== null ? { ctx: ctxRect() } : {}), ...(px() !== null ? { px: px()! } : {}) });
+    props.onPlaced?.({ x: p.x - (endSide() ? spill() : 0), y: p.y, w: Math.min(size().w, p.maxWidth) + spill(), h: size().h, moved: at() !== null || drag() !== null, ...(ctxRect() !== null ? { ctx: ctxRect() } : {}), ...(rowPx() !== null ? { row: rowPx()! } : {}) });
   });
 
   /** Position affichée, px de la case ; îlot de coin dans son groupe : origine du groupe plus son décalage dans le
@@ -637,6 +649,7 @@ export function Island(props: IslandProps): JSX.Element {
       data-compact={compact() ? "1" : undefined}
       data-collapsed={collapsed() ? "1" : undefined}
       data-bar-px={px() ?? undefined}
+      data-bar-row={rowPx() ?? undefined}
       style={{
         ...barStyle(),
         ...(pos() === null
@@ -757,7 +770,9 @@ export function IslandLayer(props: IslandLayerProps): JSX.Element {
   const placeSide = (id: string, p: Placed | null): void => {
     setSidePlaced((m) => {
       const { [id]: _old, ...rest } = m;
-      return p === null ? rest : { ...rest, [id]: { x: p.x, y: p.y, w: p.w, h: p.h } };
+      // OT74 : barre à taille réglée : le panneau d'options se pose après la rangée ouverte à côté d'elle, jamais dessous.
+      const w = p === null || p.row === undefined || !p.ctx ? 0 : p.ctx.x + p.ctx.w - p.x;
+      return p === null ? rest : { ...rest, [id]: { x: p.x, y: p.y, w: Math.max(p.w, w), h: p.h } };
     });
   };
   /** Îlot posé par `left` / `top` dans le calque : centré, latéral ou mobile ; les autres vont dans leur groupe de coin.
@@ -874,7 +889,7 @@ export function IslandLayer(props: IslandLayerProps): JSX.Element {
    *  compris ; 0 sinon (à mi-hauteur, les avis restent en bas). */
   const low = createMemo((): number => {
     const t = tools();
-    return t === null || t.h <= 0 || t.y < area().h / 2 || t.y + t.h < area().h * 0.75 ? 0 : area().h - t.y + GAP + (t.px === undefined ? BUTTON_PX[props.size()] + 8 : contextRowPx(t.px, area().w - 2 * EDGE)) + 12;
+    return t === null || t.h <= 0 || t.y < area().h / 2 || t.y + t.h < area().h * 0.75 ? 0 : area().h - t.y + GAP + (t.row ?? BUTTON_PX[props.size()] + 8) + 12;
   });
   createEffect(() => props.onLow?.(low()));
   const tabsMax = createMemo(() => {

@@ -10,7 +10,7 @@ import { SNAPSHOT_MIME, type Bounds, type CoreDocument, type Matrix, type PageLa
 import { createAssetStore, type AssetStore } from "../core/asset-store";
 import { displaySize } from "../core/image-params";
 import { freeRooms, topBelowIslands, type Camera, type IslandBox } from "../engine/camera";
-import { BUTTON_PX, contextRowPx, EDGE, GAP } from "../ui/island-place";
+import { BUTTON_PX, GAP } from "../ui/island-place";
 import type { ButtonSize } from "../toolbar";
 import { BAR_ISLAND, watchIslands } from "./island-watch";
 import { createPageScrollbar } from "./page-scrollbar";
@@ -100,9 +100,9 @@ import { createTablePicker } from "./table-picker";
 import { createTextEditor, TEXT_EDITOR_ID, type TextEditor, type TextEditorEvents } from "./text-editor";
 import { createSessionSolids } from "./session-solids";
 
-/** OT74 : taille montrée de la barre d'outils réglée, posée par `Island.tsx` ; null : elle suit la taille du profil. */
-const barPxOf = (island: Element): number | null => {
-  const v = island.getAttribute("data-bar-px");
+/** OT74 : épaisseur gardée pour la rangée d'une barre à taille réglée, publiée par `Island.tsx` ; null : taille du profil. */
+const barRowOf = (island: Element): number | null => {
+  const v = island.getAttribute("data-bar-row");
   return v === null ? null : Number(v);
 };
 /** OT35 : rangée d'un bouton de la taille du profil, avec ses marges : la rangée contextuelle, ou le panneau d'options replié. */
@@ -554,8 +554,8 @@ async function buildBoardSession(
     [...stage.ownerDocument.querySelectorAll(BAR_ISLAND)].map((e) => {
       const { left, top, right, bottom } = e.getBoundingClientRect();
       const row = e.querySelector("[data-island-context]");
-      const px = barPxOf(e);
-      return { left, top, right, bottom, side: e.matches('[data-anchor^="side-"], [data-orient="v"]'), ...(row === null ? {} : { row: px === null ? rowOf(row.closest("[data-size]")) : contextRowPx(px, (e.matches('[data-orient="v"]') ? stage.clientHeight : stage.clientWidth) - 2 * EDGE) }), ...(px === null ? {} : { sized: true }) };
+      const own = barRowOf(e);
+      return { left, top, right, bottom, side: e.matches('[data-anchor^="side-"], [data-orient="v"]'), ...(row === null ? {} : { row: own ?? rowOf(row.closest("[data-size]")) }), ...(own === null ? {} : { sized: true }) };
     });
   /** Aucune barre (présentation, annotation du bureau) : pas de panneau d'options non plus. */
   const freePlaces = (): readonly PageRect[] => {

@@ -228,6 +228,8 @@ describe("OT74 : barre d'outils à taille réglée (`sized`)", () => {
     const wide = [{ ...tools, right: 600 }, { ...pages, left: 608, right: 664 }];
     for (const list of [wide, [...wide].reverse()]) expect(freeRooms({ ...stage, right: 1920 }, list)[0]!.x0).toBe(664 + 8 + row + 12);
     for (const list of [[tools, pages], [pages, tools]]) expect(freeRooms({ ...stage, right: 1920 }, list)[0]!.x0).toBe(364 + 8 + row + 12);
+    // Le panneau d'options se pose après la rangée : les deux places s'ajoutent.
+    expect(freeRooms({ ...stage, right: 1920 }, [tools, pages], 64)[0]!.x0).toBe(364 + 8 + row + 64 + 12);
   });
   it("au milieu ou sur un côté : comme les autres", () => {
     expect(topBelowIslands(stage, [menu, { left: 0, right: 400, top: 200, bottom: 340, row, sized: true }])).toBe(148);

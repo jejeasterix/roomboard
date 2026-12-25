@@ -176,7 +176,7 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-island[data-bar-px] > .rb-bar button { font-size: calc(40px / 3 * var(--rb-bar-scale)); }
 /* Rangée du texte : ses boutons suivent aussi, exposant et indice compris ; à côté d'une barre verticale, toute rangée est une colonne. */
 .rb-island[data-bar-px] .rb-context .rb-format { min-inline-size: var(--rb-btn); min-block-size: var(--rb-btn); }
-.rb-island[data-bar-px][data-orient="v"] .rb-context { flex-flow: column wrap; max-block-size: calc(100vh - 32px); }
+.rb-island[data-bar-px][data-orient="v"] .rb-context { flex-flow: column wrap; }
 /* Tolérance du Pot dans une colonne : curseur debout, sinon la rangée s'élargit sur la page (le nom reste lu, `aria-label`). */
 .rb-island[data-bar-px][data-orient="v"] .rb-fill-tolerance { flex-direction: column; }
 .rb-island[data-bar-px][data-orient="v"] .rb-fill-tolerance-label { display: none; }

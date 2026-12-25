@@ -10,7 +10,7 @@ Worktree : /home/adminjd/projets/roomboard-wt/ot74-taille-barre   Branche : feat
 Cadrage : docs/plans/ot74-taille-barre-cadrage.md   Plan(s) : docs/plans/ot74-taille-barre-PLAN.md
 
 ## Compteurs
-vagues sans progrès 0/2 · correctifs de fin 1/2
+vagues sans progrès 0/2 · correctifs de fin 2/2
 
 ## Pièges trouvés
 - OT70 touche `toolbar.ts`, `Toolbar.tsx` et `verifier.sh` ; OT76 `App.tsx` et `verifier.sh` : garder les deux changements à l'intégration.
@@ -20,3 +20,8 @@ vagues sans progrès 0/2 · correctifs de fin 1/2
 - Deux `major`, corrigés : rangée dans la barre quand elle est posée à un bord ; rangée du texte plus longue que la place gardée.
 - `minor` corrigés : `--rb-low`, barre des pages dépliée, « x² » et « x₂ », cet état.
 - Le premier essai ne jouait que le Stylo et la barre flottante : il joue maintenant neuf places et quatre outils.
+
+## Relecture (tour 2, tête b3450eb0)
+- Constats du tour 1 fermés. Un `major` créé par le correctif : à gauche, la rangée couvrait « Options de l'outil ». Corrigé ; l'essai contrôle maintenant chaque bouton de chaque barre.
+- `minor` corrigé : une barre posée à un bord garde son rang devant la barre des pages.
+- Laissé : à 960 × 540, barre des pages dépliée ou frappe dans une case de tableau, la rangée passe sur deux lignes et couvre 15 px de la page (40 px sans réglage dans le second cas).

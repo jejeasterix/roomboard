@@ -987,7 +987,10 @@ export function App(props: AppProps): JSX.Element {
   const shownBars = createMemo((): readonly Bar[] => {
     const bars = profile().toolbars;
     const main = profile().interface.toolbarPx === undefined ? undefined : bars.find((b) => b.role === "tools");
-    return main === undefined ? bars : bars.map((b) => (b === main ? rowApart(b) : b));
+    if (main === undefined) return bars;
+    // Une barre posée à gauche ou à droite passe avant les îlots du même bord (OI61 D16) : elle garde ce rang.
+    if (main.dock === "left" || main.dock === "right") return [rowApart(main), ...bars.filter((b) => b !== main)];
+    return bars.map((b) => (b === main ? rowApart(b) : b));
   });
   const firstToolsBar = createMemo(() => shownBars().find((x) => x.role === "tools"));
   /** OT35 (S4) : seule une barre d'outils posée en haut par le profil descend ; ailleurs, « Barre en bas » ne se montre pas. */

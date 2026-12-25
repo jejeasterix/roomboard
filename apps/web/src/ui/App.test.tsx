@@ -771,6 +771,16 @@ describe("App (T95)", () => {
     active.choose("gauche96");
     expect(seen()).toEqual(["side-start", "v", "96", true]);
     expect(container.querySelectorAll("[data-bar-px]")).toHaveLength(1);
+    // La barre posée à un bord garde sa place devant la barre des pages, même listée après elle.
+    const last = { ...left, toolbars: [...left.toolbars.filter((b) => b.id !== "outils"), left.toolbars.find((b) => b.id === "outils")!] };
+    store.save({ ...last, id: "fin", label: "Fin" });
+    store.save({ ...setToolbarPx(last, 96), id: "fin96", label: "Fin 96" });
+    const sides = () => [...container.querySelectorAll<HTMLElement>('.rb-island[data-anchor="side-start"]')].map((e) => e.dataset["island"]);
+    active.choose("fin");
+    const order = sides();
+    expect(order[0]).toBe("outils");
+    active.choose("fin96");
+    expect(sides()).toEqual(order);
   });
   it("OT35 (C12) : barre d'outils repliée : le panneau reprend couleur et épaisseur ; un panneau passager ouvert laisse la palette s'ouvrir", async () => {
     const device = createDeviceSettings(null);
