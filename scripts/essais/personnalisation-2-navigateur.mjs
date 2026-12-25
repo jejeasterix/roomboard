@@ -382,9 +382,9 @@ async function s4(browser, base, mode) {
   lire("[data-shortcut] de file-open", open?.key);
   check(open?.key === keysText("Ctrl+O"), `S4.1 : Ouvrir porte « ${keysText("Ctrl+O")} »`);
   // OI61 D6 : « Remettre les barres à leur place » (bars-reset) s'insère entre Réglages et Profil. Avant : trois dernières
-  // lignes. Après : quatre, Grille, Réglages et Profil toujours en fin, plus bars-reset.
-  const tail = ids.slice(-4).join();
-  check(/grid/.test(tail) && /settings/.test(tail) && /bars-reset/.test(tail) && /profiles/.test(tail), `S4.1 : le menu finit par Grille, Réglages, Remettre les barres à leur place, Profil (${tail})`);
+  // lignes. Après : quatre, Grille, Réglages et Profil toujours en fin, plus bars-reset. OT37 : Profil est en haut à droite seulement.
+  const tail = ids.slice(-3).join();
+  check(tail === "grid,settings,bars-reset" && !ids.some((id) => /profiles/.test(id)), `S4.1 : le menu finit par Grille, Réglages, Remettre les barres à leur place, sans Profil (${tail})`);
   check(!rows.some((r) => /github|discord|thème|langue|recherche/i.test(r.text)), "S4.1 : aucune ligne GitHub, Discord, thème, langue ou recherche");
   if (mode === "doigt") {
     await tapStage(page, 700, 500);
@@ -759,10 +759,9 @@ async function s7(browser, base, mode, tmp) {
   await tapStage(page, 600, 320);
   await page.waitForSelector("#texte-edition", { state: "visible", timeout: 15000 });
   await frames(page);
-  const off = (k) => page.$eval(`${OPT} [data-option="${k}"]`, (sec) => sec.hasAttribute("data-disabled") && [...sec.querySelectorAll("button")].every((b) => b.disabled));
-  const dis = [await off("font"), await off("fontSize"), await off("strokeColor")];
-  lire("Police disabled en saisie", String(dis[0]));
-  check(dis.every(Boolean), `S7.2 : en saisie, Police, Taille et Trait sont grisés (${dis})`);
+  // OT37 (§ 6) : un seul endroit règle le texte, la rangée ; le panneau ne répète plus Police, Taille et Trait grisés.
+  const doubles = await page.locator(["font", "fontSize", "strokeColor"].map((k) => `${OPT} [data-option="${k}"]`).join(", ")).count();
+  check(doubles === 0, `S7.2 : en saisie, ni Police, ni Taille, ni Trait dans le panneau (${doubles})`);
   await page.keyboard.press("Home");
   await frames(page);
   for (let i = 0; i < 3; i++) {
@@ -1042,13 +1041,10 @@ async function nettete2(browser, base) {
   await away();
   await calage(page, OPT, "panneau Texte", 3);
   for (const v of ["left", "center", "right"]) await icon(`icône align-${v}`, opt("textAlign", v));
-  const margins = await page.$$eval(`${OPT} [data-edit="font"] .rb-radio`, (els) => els.map((b) => {
-    const rb = b.getBoundingClientRect();
-    const rl = b.querySelector(".rb-radio-label").getBoundingClientRect();
-    return { name: b.getAttribute("data-choice"), left: rl.left - rb.left, right: rb.right - rl.right, h: rb.height };
-  }));
-  lire("marges des choix de Police", JSON.stringify(margins));
-  check(margins.length === 3 && margins.every((m) => m.left >= 8 - 0.01 && m.right >= 8 - 0.01 && m.h >= 44), "S7 : chaque choix de Police a 8 px de marge intérieure et une cible de 44 px au moins");
+  // OT37 (§ 6) : les polices sont dans la rangée du texte, chacune écrite avec elle-même.
+  const fonts = await page.$$eval("[data-format-font]", (els) => els.map((b) => { const r = b.getBoundingClientRect(); return { name: b.getAttribute("data-format-font"), w: r.width, h: r.height }; }));
+  lire("choix de Police", JSON.stringify(fonts));
+  check(fonts.length === 3 && fonts.every((m) => m.w >= 44 && m.h >= 44), "S7 : trois polices, chacune dans une cible de 44 px au moins");
   // Pointes (outil Flèche) : début et fin.
   await page.click(item("arrow"));
   await away();

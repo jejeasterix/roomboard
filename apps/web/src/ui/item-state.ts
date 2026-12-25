@@ -86,6 +86,10 @@ export interface ToolbarView {
   readonly annotation?: AnnotationView;
   /** OG69 (G4, G5) : aimant de la grille de la page montrée ; absent : page sans grille. */
   readonly magnet?: boolean;
+  /** OT37 : grille de la page visible ; absent : page sans grille, ou grille cachée. */
+  readonly gridShown?: boolean;
+  /** OT37 : une barre du profil porte « Aimant » : la rangée des formes ne le répète pas. */
+  readonly magnetInBar?: boolean;
   /** OH12 (#22) : effacement de l'encre en cours ; absent : l'encre dure. */
   readonly inkFade?: InkFade;
   /** OH12 (O4) : présentation en cours ; absent : non. */
@@ -138,7 +142,8 @@ export const ACTION_STATE: Readonly<Record<string, (v: ToolbarView) => Partial<I
   "page-next": (v) => ({ disabled: false, ...(v.pageIndex >= v.pageCount - 1 ? { label: "Nouvelle page" } : {}) }),
   "page-duplicate": () => ({ disabled: false }),
   "page-number": (v) => ({ pressed: v.sidebarOpen === true }),
-  "grid-toggle": (v) => ({ pressed: v.magnet !== undefined }),
+  "grid-toggle": (v) => ({ pressed: v.gridShown === true }),
+  magnet: (v) => ({ pressed: v.magnet === true }),
   "bar-low": (v) => (v.barLow === true ? { label: "Barre en haut", icon: "dock-top" } : {}),
   "page-remove": (v) => ({ disabled: v.pageCount <= 1 }),
   "page-clear": (v) => ({ disabled: v.elementCount === 0 }),

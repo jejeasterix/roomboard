@@ -19,5 +19,10 @@
   { "mot": "HTML", "forme": "html", "raison": "Langage de description des pages web, incompréhensible hors du métier.", "proposition": "« page web », « structure de la page »" },
   { "mot": "script", "forme": "scripts?", "raison": "Terme de programmation (suite d'instructions).", "proposition": "« programme »" },
   { "mot": "JSON", "forme": "json", "raison": "Format technique d'échange de données.", "proposition": "« données », « fichier de réglages »" },
-  { "mot": "builder", "forme": "builders?", "raison": "Anglicisme de programmation (outil de construction).", "proposition": "« éditeur », « outil de création »" }
+  { "mot": "builder", "forme": "builders?", "raison": "Anglicisme de programmation (outil de construction).", "proposition": "« éditeur », « outil de création »" },
+  { "mot": "crayon", "forme": "crayons?", "raison": "OT37 : un mot par chose ; l'outil s'appelle « Stylo » partout.", "proposition": "« stylo » ; pour le compas, « mine »" },
+  { "mot": "enregistrer le tableau en vidéo", "forme": "enregistrer (?:le tableau )?en vidéo", "raison": "OT37 : « Enregistrer » garde le document ; la vidéo se filme.", "proposition": "« filmer le tableau »" },
+  { "mot": "largeur du contour", "forme": "largeur du (?:contour|trait)", "raison": "OT37 : un mot par chose ; la rangée des outils dit « Épaisseur ».", "proposition": "« épaisseur »" },
+  { "mot": "effacer le fond", "forme": "effacer le fond", "raison": "OT37 : un mot par chose ; l'action s'appelle « Retirer le fond » partout.", "proposition": "« retirer le fond »" },
+  { "mot": "magnétisme", "forme": "magnétismes?", "raison": "OT37 : un mot par chose ; le bouton s'appelle « Aimant ».", "proposition": "« aimant »" }
 ]

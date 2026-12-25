@@ -23,7 +23,7 @@ describe("HelpPanel", () => {
     const groups = [...container.querySelectorAll("[data-group]")].map((g) => g.getAttribute("data-group"));
     // OH45 (#31), OH46, OH14 (#30), OH15 (#22) : les sections de gestes suivent les groupes de la table, dans l'ordre de la planche ;
     // OH13 : « Rideau, projecteur et loupe » à la suite (l'Aide ajoute, ne réordonne pas).
-    expect(groups).toEqual([...new Set(SHORTCUTS.map((s) => s.group)), "Garder son travail", "Instruments", "Maths", "Le temps", "Le hasard", "Rideau, projecteur et loupe", "Barre des pages", "Pages web et blocs de code", "Note et formes", "Cadres", "Enregistrer en vidéo", "Photo", "Activités"]); // OH17 : « Photo » avant Activités
+    expect(groups).toEqual([...new Set(SHORTCUTS.map((s) => s.group)), "Garder son travail", "Instruments", "Maths", "Le temps", "Le hasard", "Rideau, projecteur et loupe", "Barre des pages", "Pages web et blocs de code", "Note et formes", "Cadres", "Filmer le tableau", "Photo", "Activités"]); // OH17 : « Photo » avant Activités
   });
   it("OH16 : section « Note et formes » : une ligne par geste, doigt puis clavier, Maj+N et Alt+Maj+F écrits", () => {
     render(() => <HelpPanel close={() => undefined} />);
@@ -180,11 +180,11 @@ describe("HelpPanel", () => {
     expect(sec.querySelectorAll("[data-gesture-id]")).toHaveLength(ACTIVITY_GESTURES.length);
     expect(sec.textContent).toContain("Modifier l'activité");
   });
-  it("OJ61 : section « Enregistrer en vidéo » juste avant la Photo, une ligne par geste", () => {
+  it("OJ61 : section « Filmer le tableau » juste avant la Photo, une ligne par geste", () => {
     render(() => <HelpPanel close={() => undefined} />);
     const groups = [...document.querySelectorAll<HTMLElement>(".rb-help-group")].map((g) => g.dataset["group"] ?? "");
-    expect(groups.at(-3)).toBe("Enregistrer en vidéo");
-    const sec = document.querySelector('[data-group="Enregistrer en vidéo"]')!;
+    expect(groups.at(-3)).toBe("Filmer le tableau");
+    const sec = document.querySelector('[data-group="Filmer le tableau"]')!;
     expect(sec.querySelectorAll("[data-gesture-id]")).toHaveLength(RECORD_GESTURES.length);
     expect(sec.textContent).toContain("Avec le micro");
   });
@@ -220,13 +220,17 @@ describe("OT58 (C14) : une Aide qu'on peut parcourir", () => {
     expect(shown()).toHaveLength(sections().length);
     expect(sections().some((d) => d.open)).toBe(false);
   });
-  it("le titre d'une section répond aussi, sans accents ; « stylo » trouve le Crayon", () => {
+  it("le titre d'une section répond aussi, sans accents ; « stylo » et « crayon » trouvent le Stylo", () => {
     const { type, shown } = open();
     type("activites");
     const act = shown().find((d) => d.dataset["group"] === "Activités")!;
     expect(act.querySelectorAll("li")).toHaveLength(ACTIVITY_GESTURES.length);
-    type("stylo");
-    expect(document.querySelector("[data-shortcut-id='tool-pen']")).not.toBeNull();
+    for (const mot of ["stylo", "crayon"]) {
+      type(mot);
+      expect(document.querySelector("[data-shortcut-id='tool-pen']")).not.toBeNull();
+    }
+    type("enregistrer en vidéo");
+    expect(document.querySelector("[data-group='Filmer le tableau']")).not.toBeNull();
   });
   it("une recherche repart du haut du panneau", () => {
     const { container } = render(() => <div><HelpPanel close={() => undefined} /></div>);

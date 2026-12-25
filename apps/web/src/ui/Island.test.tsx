@@ -93,7 +93,7 @@ describe("Island (design-l2 L2-7 à L2-16)", () => {
     expect(island().style.getPropertyValue("max-inline-size")).toBe("1248px");
   });
 
-  it("OG19 (H0) : 1006 px naturels, 884 compacts à 1280 : compacté, sur la rangée du haut, déplacé compris ; 1920, 1024 ou panneau des profils : taille naturelle", () => {
+  it("OG19 (H0) : 1006 px naturels, 884 compacts à 1280 : compacté, sur la rangée du haut, déplacé compris ; 1024 : compacté dans la voie suivante (OT37) ; 1920 ou panneau des profils : taille naturelle", () => {
     natural(1006, 884);
     const { island, setArea, onPlaced } = setup();
     expect(island().getAttribute("data-compact")).toBe("1");
@@ -103,7 +103,7 @@ describe("Island (design-l2 L2-7 à L2-16)", () => {
     expect(island().hasAttribute("data-compact")).toBe(false);
     expect(pos(island())).toEqual([`${(1920 - 1006) / 2}px`, "16px"]);
     setArea({ w: 1024, h: 768 });
-    expect(island().hasAttribute("data-compact")).toBe(false);
+    expect(island().getAttribute("data-compact")).toBe("1");
     expect(pos(island())[1]).toBe("80px");
     cleanup();
     // Déplacé d'un cran (flèche →) : il reste compact, sans déborder sur les panneaux (1280 - 16 - 108 = 1156).

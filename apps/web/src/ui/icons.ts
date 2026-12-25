@@ -381,6 +381,8 @@ export const ACTION_ICONS: Readonly<Record<ActionId, string>> = Object.freeze({
   profiles: "profile",
   grid: "grid",
   "grid-toggle": "grid",
+  magnet: "magnet",
+  colors: "palette",
   "class-tools": "toolbox",
   "ephemeral-pen": "pen-fade",
   present: "presentation",

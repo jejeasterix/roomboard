@@ -207,7 +207,7 @@ Constats ouverts des zones touchées (`docs/architecture-constats.md`) : `rb.css
 - H5 · Proportions de l'exposant : 0,62 de la taille, +0,36 / −0,16 de la ligne de base.
 - H6 · Lettre N pour la calculatrice (l'étude proposait M, C, Q, U, toutes prises ou réservées).
 - H7 · 16 symboles : les 14 du brief plus ± et ∞.
-- H8 · La rangée de symboles est montrée à chaque saisie riche, au clavier physique aussi.
+- H8 · La rangée de symboles est montrée à chaque saisie riche, au clavier physique aussi. **Renversée le 25/12/2026 (OT37, C18 de la revue)** : fermée au départ, le bouton « √ » de la rangée du texte (ou Ctrl+.) la montre, et le choix est gardé sur l'appareil.
 
 **Niveau 2**
 - H9 · Export `.iwb`/`.ubz` : exposant écrit en ligne ; import des exposants d'autres formats hors lot.

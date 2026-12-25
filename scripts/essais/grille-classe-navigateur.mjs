@@ -256,11 +256,11 @@ async function s2(ctx0) {
     let s = await read("toucher");
     lire(key("S2.points.toucher"), box(s.sets[0]));
     check(s.sets.length === 1 && near(s.sets[0].fill.w, SPACING) && near(s.sets[0].fill.h, SPACING), `S2 ${tag} : points, toucher : un carré entre 4 points`);
-    const magnet = page.locator("button[data-magnet]").first();
+    const magnet = page.locator(item("magnet")).first();
     const mb = await magnet.boundingBox();
     lire(key("S2.aimant"), mb === null ? "absent" : `${Math.round(mb.width)}x${Math.round(mb.height)}`);
-    check(mb !== null && mb.width >= 48 && mb.height >= 48, `S2 ${tag} : le bouton Aimant de la rangée du Pot fait au moins 48 px`);
-    await tapButton(page, "button[data-magnet]");
+    check(mb !== null && mb.width >= 48 && mb.height >= 48, `S2 ${tag} : le bouton Aimant fait au moins 48 px`);
+    await tapButton(page, item("magnet"));
     check((await magnet.getAttribute("aria-pressed")) === "false", `S2 ${tag} : un toucher coupe l'Aimant`);
     await tapStage(page, node([left + 4.5, 6.5]));
     s = await read("fond");
@@ -723,7 +723,7 @@ async function aide(ctx) {
   lire(`S2.${tag}.aide`, text);
   check(text.toLowerCase().includes("outils de la grille") && text.includes("Colorier des cases"), `S2 ${tag} : l'Aide montre « Outils de la grille » et « Colorier des cases »`);
   const interdits = JSON.parse(readFileSync(join(ROOT, "apps", "web", "vocabulaire-interdit.json"), "utf8"));
-  const visibles = [text, (await page.locator("button[data-magnet]").first().getAttribute("aria-label").catch(() => "")) ?? ""].join(" ");
+  const visibles = [text, (await page.locator(item("magnet")).first().getAttribute("aria-label").catch(() => "")) ?? ""].join(" ");
   const pris = interdits.filter((m) => new RegExp(`(?<![\\p{L}])(?:${m.forme})(?![\\p{L}])`, "iu").test(visibles)).map((m) => m.mot);
   check(pris.length === 0, `S2 ${tag} : textes neufs sans mot interdit${pris.length > 0 ? ` (${pris.join(", ")})` : ""}`);
   await page.locator("[data-grid-gestures]").scrollIntoViewIfNeeded();

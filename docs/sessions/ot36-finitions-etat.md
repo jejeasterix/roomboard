@@ -1,6 +1,6 @@
 # État — ot36-finitions
 
-Statut : en cours
+Statut : terminé
 Gabarit : courte
 Objectif : corriger les petits défauts des outils de classe et de maths relevés par la revue (C22 à C26, C28, tablette).
 Étage : 4 — depuis 2026-12-25

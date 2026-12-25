@@ -27,6 +27,7 @@ function deepFreeze<T>(value: T): T {
 // OI61 : case 1, « Remettre les barres à leur place » au menu ☰ (groupe vue) ; OI77 : case 2, « Reconnaître le texte » au menu ☰ (groupe export).
 // OI68 : case 3, « Exporter en PDF (pages entières) » au menu ☰ et à la barre des pages complète (groupe export).
 // OT35 : case 4, « Barre en bas » à l'îlot « Annuler et vue ».
+// OT37 : « Aimant » n'a pas de case, exprès : un profil personnel ne change pas ; l'éditeur de profils le propose.
 export const CATALOG_ADDITIONS: readonly (readonly string[])[] = Object.freeze([
   Object.freeze(["class-tools"]),
   Object.freeze(["bars-reset"]),
@@ -40,56 +41,57 @@ const tool = (id: string, label: string) => ({ id, kind: "tool", tool: id, label
 const action = (id: string, label: string) => ({ id, kind: "action", action: id, label });
 const sep = (id: string) => ({ id, kind: "separator", label: "" });
 
-/** design-l2 (L2-4, H1) : barre des pages en îlot ; `full` : actions d'insertion et d'export (profil simple, sans menu).
- *  personnalisation-1a (décisions 25, 27, 34) : repliée au départ, sans navigation (passée dans la barre d'outils). */
-const pagesBar = (full: boolean) => ({
+/** design-l2 (L2-4, H1) : barre des pages en îlot. personnalisation-1a (décisions 25, 27, 34) : repliée au départ, sans
+ *  navigation (passée dans la barre d'outils). */
+const pagesBar = () => ({
   id: "pages",
   role: "pages",
   dock: "floating",
   collapsed: true,
-  groups: [
-    {
-      id: "pages",
-      items: [
-        action("page-add", "Ajouter une page"),
-        action("page-duplicate", "Dupliquer la page"),
-        action("page-remove", "Retirer la page"),
-        ...(full
-          ? [
-              action("page-insert-file", "Insérer des pages…"),
-              action("export-pdf", "Exporter en PDF…"),
-              action("export-pdf-pages", "Exporter en PDF (pages entières)"),
-              action("export-iwb", "Enregistrer une copie au format .iwb…"),
-              action("export-ubz", "Enregistrer une copie au format .ubz…"),
-            ]
-          : []),
-      ],
-    },
-  ],
+  groups: [{ id: "pages", items: [action("page-add", "Ajouter une page"), action("page-duplicate", "Dupliquer la page"), action("page-remove", "Retirer la page")] }],
 });
 
-/** design-l2 (L2-4) : îlot du menu (fichier, export, vue) ; « Modifier dans l'application d'origine » exige la capacité (C16, O19). */
+const FILE_ITEMS = () => [action("file-new", "Nouveau"), action("file-open", "Ouvrir"), action("file-import", "Importer"), action("file-save", "Enregistrer"), action("file-save-as", "Enregistrer sous")];
+/** OT37 (§ 6 de la revue) : le menu les range sous une seule ligne « Exporter » (`MenuBar`). */
+const EXPORT_ITEMS = () => [
+  action("export-pdf", "Exporter en PDF…"),
+  action("export-pdf-pages", "Exporter en PDF (pages entières)"),
+  action("export-iwb", "Enregistrer une copie au format .iwb…"),
+  action("export-ubz", "Enregistrer une copie au format .ubz…"),
+];
+
+/** design-l2 (L2-4) : îlot du menu (fichier, export, vue) ; « Modifier dans l'application d'origine » exige la capacité (C16, O19).
+ *  OT37 (25/12) : « Profil » n'y est plus, il est en haut à droite. */
 const menuBar = () => ({
   id: "menu",
   role: MENU_ROLE,
   dock: "floating",
   groups: [
-    { id: "fichier", items: [action("file-new", "Nouveau"), action("file-open", "Ouvrir"), action("file-import", "Importer"), action("file-save", "Enregistrer"), action("file-save-as", "Enregistrer sous")] },
+    { id: "fichier", items: FILE_ITEMS() },
     {
       id: "export",
       items: [
         sep("sep-5"),
         action("page-insert-file", "Insérer des pages…"),
-        action("export-pdf", "Exporter en PDF…"),
-        action("export-pdf-pages", "Exporter en PDF (pages entières)"),
-        action("export-iwb", "Enregistrer une copie au format .iwb…"),
-        action("export-ubz", "Enregistrer une copie au format .ubz…"),
+        ...EXPORT_ITEMS(),
         { ...action("edit-original", "Modifier dans l'application d'origine"), requires: ["officeConverter"] },
         // OI77 (D11) : lit l'image sélectionnée, sinon la page ; après les copies pour ne pas décaler les lignes du menu.
         action("recognize-text", "Reconnaître le texte"),
       ],
     },
-    { id: "vue", items: [sep("sep-6"), action("help", "Aide"), action("page-clear", "Effacer la page"), action("grid", "Grille"), action("settings", "Réglages"), action("bars-reset", "Remettre les barres à leur place"), { id: "menu-profiles", kind: "action", action: "profiles", label: "Profil" }] },
+    { id: "vue", items: [sep("sep-6"), action("help", "Aide"), action("page-clear", "Effacer la page"), action("grid", "Grille"), action("settings", "Réglages"), action("bars-reset", "Remettre les barres à leur place")] },
+  ],
+});
+
+/** OT37 (C9) : menu du profil « Simple » : ce que ses neuf boutons ne montrent pas, « Profil » compris (il n'a pas d'autre îlot). */
+const simpleMenuBar = () => ({
+  id: "menu",
+  role: MENU_ROLE,
+  dock: "floating",
+  groups: [
+    { id: "fichier", items: FILE_ITEMS() },
+    { id: "export", items: [sep("sep-5"), action("page-insert-file", "Insérer des pages…"), action("page-remove", "Retirer la page"), ...EXPORT_ITEMS()] },
+    { id: "vue", items: [sep("sep-6"), action("fit-page", "Ajuster la page"), action("backgrounds", "Fonds"), annotationEntry(), action("help", "Aide"), action("settings", "Réglages"), action("profiles", "Profil")] },
   ],
 });
 
@@ -100,7 +102,7 @@ const historyBar = () => ({
   dock: "floating",
   // OG69 (G4) : « Afficher la grille » (toucher : bascule ; appui long : le Créateur) à côté d'« Ajuster la page ». Posé à
   // côté du compteur « 1 / 1 », il faisait passer l'îlot d'outils sur une seconde ligne à 1 280 px (essai C4).
-  groups: [{ id: "historique", items: [action("undo", "Annuler"), action("redo", "Rétablir"), action("fit-page", "Ajuster la page"), action("bar-low", "Barre en bas"), action("grid-toggle", "Afficher la grille"),
+  groups: [{ id: "historique", items: [action("undo", "Annuler"), action("redo", "Rétablir"), action("fit-page", "Ajuster la page"), action("bar-low", "Barre en bas"), action("grid-toggle", "Afficher la grille"), action("magnet", "Aimant"),
     // OH12 (#7, H1-1) : la boîte en bas à gauche ; dans la rangée du haut, elle forcerait la barre d'outils sous 48 px à 1 280 px.
     sep("sep-classe"), action("class-tools", "Outils de classe")] }],
 });
@@ -188,7 +190,7 @@ const defaultToolbars = () => [
   menuBar(),
   historyBar(),
   panelsBar(),
-  pagesBar(false),
+  pagesBar(),
   defaultAnnotationBar(),
 ];
 
@@ -212,22 +214,49 @@ export const SIMPLE_PROFILE_JSON: Readonly<Record<string, unknown>> = deepFreeze
   label: "Simple (grands boutons)",
   interface: { buttonSize: "l" },
   toolbars: [
+    // OT37 (C9, 25/12) : neuf boutons, menu compris, en une colonne à gauche. « Couleurs » ouvre les couleurs, les épaisseurs et
+    // le surligneur. « Barre en bas » n'a pas de sens pour une barre de côté.
     {
       id: "outils",
       role: "tools",
-      dock: "left",
+      dock: "floating",
+      anchor: "side-start",
       groups: [
-        { id: "dessin", items: [tool("pen", "Stylo"), tool("eraser", "Gomme"), tool("hand", "Main")] },
-        { id: "historique", items: [sep("sep-1"), action("undo", "Annuler"), action("redo", "Rétablir")] },
-        { id: "vue", items: [sep("sep-2"), action("fit-page", "Ajuster la page"), action("profiles", "Profil"), action("settings", "Réglages"), action("backgrounds", "Fonds"), annotationEntry(), action("class-tools", "Outils de classe")] },
-        { id: "pages", items: [action("page-prev", "Page précédente"), action("page-number", "Numéro de page"), action("page-next", "Page suivante")] },
+        { id: "dessin", items: [tool("pen", "Stylo"), tool("eraser", "Gomme"), tool("select", "Sélection")] },
+        { id: "historique", items: [action("undo", "Annuler"), action("colors", "Couleurs")] },
+        { id: "vue", items: [action("class-tools", "Outils de classe")] },
+        { id: "pages", items: [action("page-prev", "Page précédente"), action("page-next", "Page suivante")] },
       ],
     },
-    pagesBar(true),
+    simpleMenuBar(),
     simpleAnnotationBar(),
   ],
   presets: presets(),
   behavior: { startMode: "board", pageMode: "landscape" },
+});
+
+/** OT37 : barres du « Simple » livré jusqu'au catalogue 5, là où des boutons s'y sont ajoutés. `upgradeProfile` y lit la place
+ *  des boutons d'une copie personnelle écrite avant, qui ne ressemble pas au « Simple » d'aujourd'hui. */
+export const SIMPLE_BEFORE_OT37: { readonly until: number; readonly toolbars: Profile["toolbars"] } = deepFreeze({
+  until: 5,
+  toolbars: load({
+    format: "roomboard-profile",
+    schema: 1,
+    id: SIMPLE_PROFILE_ID,
+    label: "Simple",
+    toolbars: [
+      {
+        id: "outils",
+        role: "tools",
+        dock: "left",
+        groups: [
+          { id: "vue", items: [sep("sep-2"), action("fit-page", "Ajuster la page"), action("profiles", "Profil"), action("settings", "Réglages"), action("backgrounds", "Fonds"), annotationEntry(), action("class-tools", "Outils de classe")] },
+          { id: "pages", items: [action("page-prev", "Page précédente"), action("page-number", "Numéro de page"), action("page-next", "Page suivante")] },
+        ],
+      },
+      { ...pagesBar(), groups: [{ id: "pages", items: [...pagesBar().groups[0]!.items, action("page-insert-file", "Insérer des pages…"), ...EXPORT_ITEMS()] }] },
+    ],
+  }).toolbars,
 });
 
 /** « Annotation au démarrage » (U14, P9) : barres et préréglages de `defaut`, rabattu sur `board` sans la capacité. */

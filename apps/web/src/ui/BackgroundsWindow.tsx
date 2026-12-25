@@ -125,7 +125,10 @@ export function BackgroundsWindow(props: { readonly ui: BackgroundsUi; readonly 
     const current = board.engine.state().page;
     const pages = all ? board.doc.pageIds() : [current];
     try {
-      const src = c.kind === "pack" ? await resolvePack(c.item, ui.files) : await ui.mine.read(c.item);
+      const chosen = c.kind === "pack" ? await resolvePack(c.item, ui.files) : await ui.mine.read(c.item);
+      // OT37 : un fond sans grille remplace la grille montrée, mais garde la grille cachée de la page : l'aimant reste allumé.
+      const hidden = all || chosen.grid !== null ? null : (board.doc.page(current)?.grid ?? null);
+      const src = hidden !== null && !hidden.visible ? { ...chosen, grid: hidden } : chosen;
       const pdf = pdfPagesAmong(board.doc, pages);
       const target = { run: (cmd: Parameters<typeof board.engine.run>[0]) => board.engine.run(cmd), assets: tab.assets, pageIds: () => board.doc.pageIds() };
       if (!(await applyBackground(target, src, all ? "all" : "current", current))) {

@@ -6,6 +6,7 @@
 import {
   ACTION_REQUIRES,
   ACTION_TABLE,
+  COLORS_ACTION,
   ANNOTATION_MAIN_ACTIONS,
   ANNOTATION_REMOTE_ACTIONS,
   ANNOTATION_ROLE,
@@ -204,6 +205,8 @@ export function catalog(p: Profile, barId: string): CatalogEntry[] {
   const actionEntries: CatalogEntry[] = Object.entries(ACTION_TABLE)
     .filter(([id]) => offered(id) && !actions.has(id) && !TABLE_ACTIONS.includes(id)) // actions du tableau : rangée contextuelle (C10a)
     .filter(([id]) => bar.role !== "pages" || !PAGE_NAV.has(id))
+    // OT37 : « Couleurs » ouvre la rangée du trait, que seule la première barre d'outils porte.
+    .filter(([id]) => id !== COLORS_ACTION || p.toolbars.find((b) => b.role === "tools")?.id === bar.id)
     .map(([id, e]) => ({ kind: "action", ref: id, label: e.label }));
   return [...toolEntries, ...actionEntries];
 }

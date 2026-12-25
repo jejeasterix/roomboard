@@ -40,6 +40,10 @@ export function readWebSites(kv: KeyValue | null): string[] {
 export const BAR_LOW_KEY = "roomboard.barre-outils";
 const BAR_LOW = "bas";
 
+/** OT37 (C18) : symboles de maths montrés pendant la frappe ; « oui » quand ils le sont, absente : cachés. */
+export const MATH_SYMBOLS_KEY = "roomboard.symboles-maths";
+const MATH_SYMBOLS_ON = "oui";
+
 /** OG11 (déc. 23) : style courant commun aux outils (`ItemStyle`), JSON ; illisible : style par défaut (null). */
 export const ITEM_STYLE_KEY = "roomboard.style-courant";
 
@@ -200,6 +204,10 @@ export interface DeviceSettings {
   diceSound(): boolean;
   /** Vrai si gardé sur l'appareil ; faux : mémoire seule. Prévient `onChange`. */
   setDiceSound(on: boolean): boolean;
+  /** OT37 (C18) : symboles de maths montrés pendant la frappe. */
+  mathSymbols(): boolean;
+  /** Vrai si gardé sur l'appareil ; faux : mémoire seule. Prévient `onChange`. */
+  setMathSymbols(on: boolean): boolean;
   /** OI77 (D10) : langue de la lecture du texte. */
   textLanguage(): CodeLangue;
   /** Vrai si gardé sur l'appareil ; faux : mémoire seule. Prévient `onChange`. */
@@ -257,6 +265,7 @@ export function createDeviceSettings(kv: KeyValue | null): DeviceSettings {
   let palmEraser = readFlag(kv, PALM_ERASER_KEY, PALM_ERASER_OFF);
   let barLow = !readFlag(kv, BAR_LOW_KEY, BAR_LOW);
   let diceSound = readFlag(kv, DICE_SOUND_KEY, DICE_SOUND_OFF);
+  let mathSymbols = !readFlag(kv, MATH_SYMBOLS_KEY, MATH_SYMBOLS_ON);
   let textLanguage = ((): CodeLangue => {
     try {
       return parseTextLanguage(kv?.getItem(TEXT_LANGUAGE_KEY) ?? null);
@@ -298,6 +307,13 @@ export function createDeviceSettings(kv: KeyValue | null): DeviceSettings {
     setDiceSound(on) {
       diceSound = on;
       const kept = keepFlag(kv, DICE_SOUND_KEY, DICE_SOUND_OFF, on);
+      for (const cb of [...listeners]) cb();
+      return kept;
+    },
+    mathSymbols: () => mathSymbols,
+    setMathSymbols(on) {
+      mathSymbols = on;
+      const kept = keepFlag(kv, MATH_SYMBOLS_KEY, MATH_SYMBOLS_ON, !on);
       for (const cb of [...listeners]) cb();
       return kept;
     },

@@ -31,7 +31,7 @@ function setup(initial: GridView | null = null, more: { tooFine?: (g: GridView |
 }
 /** OG72 (G7) : échelle d'une unité par mm : le champ Pas montre les unités de page, comme avant OG72. */
 const UNIT_SCALE: GridScale = { unit: "mm", perMm: 1, width: 1920, height: 1080 };
-// OG69 (G2) : Type et Épaisseur sont des pastilles (`role="radio"`, `data-choice`), Magnétisme un interrupteur.
+// OG69 (G2) : Type et Épaisseur sont des pastilles (`role="radio"`, `data-choice`), Aimant un interrupteur.
 const choose = (el: Element, v: string): void => {
   const b = el.querySelector<HTMLButtonElement>(`[data-choice="${v}"]`);
   if (b === null) throw new Error(`pastille absente : ${v}`);
@@ -198,7 +198,7 @@ describe("GridPanel (C9 éditeur, E9)", () => {
     expect([b.apply.mock.calls.length, b.cancel.mock.calls.length]).toEqual([2, 0]);
   });
 
-  it("OG69 (G2) : pastilles de Type et d'Épaisseur (flèches), interrupteur Magnétisme (Espace, libellé dans la cible) ; indice sur « Aucune »", () => {
+  it("OG69 (G2) : pastilles de Type et d'Épaisseur (flèches), interrupteur Aimant (Espace, libellé dans la cible) ; indice sur « Aucune »", () => {
     const { q, preview, container } = setup();
     expect(q("hint").textContent).toBe("Choisissez un type pour régler le pas, la couleur et l'épaisseur.");
     const none = q("kind").querySelector<HTMLElement>('[data-choice="none"]')!;
@@ -206,7 +206,7 @@ describe("GridPanel (C9 éditeur, E9)", () => {
     expect(chosen(q("kind"))).toBe("squares");
     expect(container.querySelector('[data-grille="hint"]')).toBeNull();
     const sw = q("snap");
-    expect([sw.tagName, sw.getAttribute("role"), sw.textContent]).toEqual(["BUTTON", "switch", "Magnétisme"]);
+    expect([sw.tagName, sw.getAttribute("role"), sw.textContent]).toEqual(["BUTTON", "switch", "Aimant"]);
     expect(sw.getAttribute("aria-checked")).toBe("true");
     fireEvent.keyDown(sw, { key: " " });
     expect(sw.getAttribute("aria-checked")).toBe("false");
@@ -348,6 +348,13 @@ describe("GridPanel, OG72 (G6 à G10)", () => {
     fireEvent.click(q("square"));
     expect(q("spacing-y")).toBeNull();
     expect(last(preview)!.levels[0]!.spacingY).toBeCloseTo(1920 / 49, 6);
+  });
+
+  it("OT37 : grille cachée (posée par « Aimant ») : la galerie d'abord ; choisir un modèle montre la grille sans toucher à l'aimant", () => {
+    const { container, q, preview } = mount(grid([level("squares", 40)], { visible: false, snap: true }), CASES);
+    expect(q("fine").getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(container.querySelector('[data-grille="gallery"] [data-choice="seyes"]')!);
+    expect(last(preview)).toMatchObject({ visible: true, snap: true });
   });
 
   it("G8 : sous-division aucune, 2, 5, 10 ; grisée sur Seyès ; G9 : au-dessus des objets, afficher la grille (cachée, aimantée)", () => {

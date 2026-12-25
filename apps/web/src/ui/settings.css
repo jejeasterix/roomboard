@@ -3,6 +3,16 @@
    icône Lucide navy de 24 px calée), rangées de 44 px au moins, valeur en pastille grise, interrupteur violet repris de
    la fenêtre des fonds (.rb-bg-knob), piste coupée en gris 4,8:1 (WCAG 1.4.11, 3:1) et non en gris 300, jetons de rb.css seulement. */
 .rb-settings { display: grid; gap: var(--rf-space-md); box-sizing: border-box; inline-size: min(400px, calc(100vw - 64px)); padding: 12px; color: var(--rf-navy-500); font-size: 14px; line-height: 20px; }
+/* OT37 (C13) : titre et « Fermer », comme l'aide ; le bouton « Diagnostic » replie ce qui sert à un essai sur écran. */
+.rb-set-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.rb-set-head h2 { margin: 0; padding: 0 4px; font-size: 18px; line-height: 24px; font-weight: 600; }
+.rb-set-close { min-inline-size: 44px; min-block-size: 44px; padding: 0 16px; border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-lg); background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.rb-set-close:hover { background: var(--rf-gray-50); }
+.rb-set-close:focus-visible { outline: 2px solid var(--rf-violet-600); outline-offset: 1px; }
+[data-diagnostic] > .rb-icon { margin-inline-start: auto; }
+[data-diagnostic] .rb-set-name { font-weight: 500; color: var(--rf-gray-800); }
+.rb-set-diag { display: grid; gap: var(--rf-space-md); padding-block-start: var(--rf-space-sm); }
+.rb-set-diag[hidden] { display: none; }
 .rb-set-sec { display: grid; gap: 2px; min-inline-size: 0; }
 .rb-set-sec + .rb-set-sec { padding-block-start: var(--rf-space-md); box-shadow: 0 -1px 0 var(--rf-gray-300); }
 .rb-set-h { display: flex; align-items: center; gap: var(--rf-space-sm); margin: 0 0 var(--rf-space-xs); padding: 0 4px; font-size: 14px; line-height: 20px; font-weight: 500; color: var(--rf-gray-800); }
@@ -42,9 +52,7 @@
 .rb-set-site-btn { flex: none; inline-size: 120px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: flex-start; gap: 6px; min-block-size: var(--rb-btn-m); min-inline-size: var(--rb-btn-m); padding: 0 12px; border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-lg); background: var(--rf-white); color: var(--rf-navy-500); font: inherit; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 /* OJ85 (déc. 3) : « Vider le relevé », largeur de son texte, cible de 48 px. */
 .rb-set-site-btn.rb-set-wide { inline-size: fit-content; justify-self: start; margin: 4px 8px 0; }
-/* OJ85 (déc. 3) : relevé des touchers, sous-partie de « Stylet et doigt » (titre plus discret qu'une section). */
-.rb-set-sub { margin-block-start: var(--rf-space-sm); display: grid; }
-.rb-set-subh { margin: 0; padding: 0 8px; font-size: 14px; line-height: 20px; font-weight: 500; color: var(--rf-gray-800); }
+.rb-set-sub { display: grid; }
 /* OJ85 (déc. 3) : lignes du relevé, du texte à lire (pas des cibles) : serrées, chiffres alignés. */
 .rb-set-touches { list-style: none; margin: 4px 0 0; padding: 0 8px; display: grid; gap: 4px; font-variant-numeric: tabular-nums; color: var(--rf-navy-700); line-height: 22px; }
 .rb-set-site-btn:hover { background: var(--rf-gray-50); }

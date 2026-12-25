@@ -75,7 +75,7 @@ try {
     await tap(page, item("class-tools"));
     check(await page.locator("[data-class-tools]").count() === 1, "S1 : la planche s'ouvre au doigt");
     const tiles = page.locator("[data-class-tool]");
-    check((await tiles.count()) === 17, "S1 : dix-sept vignettes (OH17 : Photo avant la Note ; OJ61 : Enregistrer après la Photo ; OH14 : Minuteur, Chronomètre, Horloge ; OH13 : Rideau, Projecteur, Loupe ; OH15 : Dés, Tirage au sort ; OI69 : Page web, Bloc de code ; OH16 : Note avant le Cadre ; OT58 : rangées en Montrer, Animer, Ajouter à la page)");
+    check((await tiles.count()) === 16, "S1 : seize vignettes (OH17 : Photo avant la Note ; OJ61 : Filmer le tableau après la Photo ; OH14 : Minuteur, Chronomètre, Horloge ; OH13 : Rideau, Projecteur, Loupe ; OH15 : Dés, Tirage au sort ; OI69 : Page web ; OH16 : Note avant le Cadre ; OT58 : rangées en Montrer, Animer, Ajouter à la page)");
     const firstThree = await tiles.evaluateAll((els) => els.slice(0, 3).map((e) => e.getAttribute("data-class-tool")));
     check(firstThree.join(",") === "present,laser,ephemeral-pen", "S1 : trois premières vignettes, dans l'ordre : Présenter, laser, stylo éphémère (OT58)");
     const box = await tiles.first().boundingBox();

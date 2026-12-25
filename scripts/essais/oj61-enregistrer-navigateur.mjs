@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // OJ61 (O19) : enregistrer le tableau en vidéo (étude OH7, lot F). Application construite servie en local, Chromium sans
 // tête, 1 280 × 900, `deviceScaleFactor` 2 ; au doigt (CDP touch) d'abord, au clavier ensuite.
-// S1 doigt : vignette « Enregistrer », barre rouge, « Avec le micro » (refusé sans tête : la barre le dit), « Pause »,
+// S1 doigt : vignette « Filmer le tableau », barre rouge, « Avec le micro » (refusé sans tête : la barre le dit), « Pause »,
 //    « Reprendre », « Arrêter » ; la vidéo téléchargée est lue par le moteur : plus d'une image, trait visible, aucune
 //    trace de la barre rouge.
 // S2 clavier : Ctrl+Maj+O, flèches, Entrée (barre prête), Entrée (départ), Espace (pause et reprise), Alt+Maj+E (arrêt) ;
@@ -144,7 +144,7 @@ try {
     await frames(page);
     const tiles = await page.locator("[data-class-tool]").evaluateAll((ts) => ts.map((t) => t.getAttribute("data-class-tool")));
     lire("vignettes", tiles.join(","));
-    check(tiles.indexOf("record") === tiles.indexOf("web-page") + 1, "S1 : « Enregistrer » dans « Ajouter à la page », après « Page web » (OT58 ; le moteur enregistre)");
+    check(tiles.indexOf("record") === tiles.indexOf("web-page") + 1, "S1 : « Filmer le tableau » dans « Ajouter à la page », après « Page web » (OT58 ; le moteur enregistre)");
     await shot(page, "apres-planche-outils-de-classe-enregistrer");
     await tap(page, '[data-class-tool="record"]');
     await page.locator(BAR).waitFor({ state: "visible", timeout: 10000 });
@@ -152,7 +152,7 @@ try {
     check((await phase(page)) === "ready", "S1 : la barre rouge apparaît, prête");
     const labels = (await page.locator(`${BAR} button`).evaluateAll((bs) => bs.map((b) => b.textContent.trim() || b.getAttribute("aria-label"))));
     lire("boutons", labels.join(" | "));
-    check(labels.join("|") === "Avec le micro|Enregistrer|Fermer", "S1 : « Avec le micro », « Enregistrer », « Fermer »");
+    check(labels.join("|") === "Avec le micro|Filmer|Fermer", "S1 : « Avec le micro », « Filmer », « Fermer »");
     for (const b of await page.locator(`${BAR} button`).all()) {
       const bb = await b.boundingBox();
       check(bb.height >= 48 && bb.width >= 48, `S1 : cible ≥ 48 px (${Math.round(bb.width)}x${Math.round(bb.height)})`);
@@ -189,11 +189,10 @@ try {
     await page.keyboard.press("Control+Shift+O");
     await page.locator("[data-class-tools]").waitFor({ state: "visible", timeout: 10000 });
     await page.keyboard.press("End");
-    await page.keyboard.press("ArrowLeft");
-    check((await page.evaluate(() => document.activeElement?.getAttribute("data-class-tool"))) === "record", "S2 : End puis ← mènent à « Enregistrer »");
+    check((await page.evaluate(() => document.activeElement?.getAttribute("data-class-tool"))) === "record", "S2 : End mène à « Filmer le tableau »");
     await page.keyboard.press("Enter");
     await page.locator(BAR).waitFor({ state: "visible", timeout: 10000 });
-    check((await focusedChoice(page)) === "start", "S2 : la barre prête a le focus sur « Enregistrer »");
+    check((await focusedChoice(page)) === "start", "S2 : la barre prête a le focus sur « Filmer »");
     await shot(page, "apres-barre-prete-clavier");
     await page.keyboard.press("Enter");
     await waitPhase(page, "recording");

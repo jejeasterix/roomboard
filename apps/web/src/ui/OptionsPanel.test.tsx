@@ -63,7 +63,7 @@ function mount(o: Opts) {
       annotating={() => o.annotating ?? false}
       hidden={() => o.hidden ?? false}
       sideStart={o.side ?? (() => null)}
-      {...(o.row ? { styleRow: () => true } : {})}
+      {...(o.row ? { styleRow: () => true, textRow: () => true } : {})}
       {...(o.paletteRef ? { paletteRef: o.paletteRef } : {})}
       {...(o.onDone ? { onDone: o.onDone } : {})}
       {...(o.epoch ? { epoch: o.epoch } : {})}
@@ -862,7 +862,7 @@ describe("OptionsPanel (OG34) : sections Média et Objet 3D en accordéon", () =
 
 describe("OptionsPanel (OG87) : clic fantôme au doigt", () => {
   // Au doigt, le navigateur envoie le clic de compatibilité après le relâché, au point touché : si le toucher a choisi
-  // une image sous l'emplacement du panneau, ce clic tombe sur « Effacer le fond » apparu sous le doigt (reste d'OG34).
+  // une image sous l'emplacement du panneau, ce clic tombe sur « Retirer le fond » apparu sous le doigt (reste d'OG34).
   const image = { id: "i", kind: "image", transform: [1, 0, 0, 1, 0, 0], image: {} } as unknown as ElementView;
   const BG = '[data-image-action="panel-background"]';
   let stage: HTMLElement;
@@ -1334,6 +1334,13 @@ describe("OT35 : la page d'abord", () => {
     expect(sections(mount({ tool: "pen", selection: [], row: true }).container)).toEqual(["pressure", "ink", "straighten", "opacity"]);
     cleanup();
     expect(sections(mount({ tool: "select", selection: [rectEl("a", "#000000")], row: true }).container)).toEqual(expect.arrayContaining(["strokeColor", "strokeWidth"]));
+  });
+  it("OT37 (§ 6) : outil Texte : ni couleur, ni police, ni taille au panneau ; un texte choisi les y retrouve", () => {
+    expect(sections(mount({ tool: "text", selection: [], row: true }).container)).toEqual(["textAlign", "lineSpacing", "paragraphSpacing", "opacity"]);
+    cleanup();
+    expect(sections(mount({ tool: "text", selection: [] }).container)).toEqual(expect.arrayContaining(["strokeColor", "font", "fontSize"]));
+    cleanup();
+    expect(sections(mount({ tool: "select", selection: [rectEl("a", "#000000")], row: true }).container)).toContain("strokeColor");
   });
   it("C12 : S ouvre la palette contre la rangée, panneau replié ; le choix écrit la couleur du trait", () => {
     const anchor = document.createElement("button");

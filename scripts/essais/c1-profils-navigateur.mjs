@@ -10,7 +10,7 @@ import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DIST, Echec, ROOT, VIEWPORT, frames, gitSha, islandsOverlapping, item, loadPlaywright, serve } from "./commun.mjs";
+import { clickItem, DIST, Echec, ROOT, VIEWPORT, frames, gitSha, islandsOverlapping, item, loadPlaywright, serve } from "./commun.mjs";
 
 const LABEL = "C1";
 const FIXTURES = join(ROOT, "apps", "web", "src", "fixtures", "profils");
@@ -54,11 +54,11 @@ async function scenario(page, url, { captures, tmp }) {
     console.log(`capture : ${path}`);
   };
   const menu = async () => {
-    await page.click(item("profiles"));
+    await clickItem(page, "profiles");
     await waitFor("[data-profiles]");
   };
   const closeMenu = async () => {
-    await page.click(item("profiles"));
+    await clickItem(page, "profiles");
     await gone("[data-profiles]");
   };
   const command = async (name) => {
@@ -123,7 +123,7 @@ async function scenario(page, url, { captures, tmp }) {
   await page.goto(url);
   await ready();
   await chooseProfile("simple");
-  check((await count(`${OUTILS}[data-dock="left"]`)) === 1, "profil simple choisi : barre d'outils à gauche");
+  check((await count('[data-island="outils"][data-anchor="side-start"]')) === 1, "profil simple choisi : barre d'outils à gauche");
   await chooseProfile("defaut");
   check((await count(`${OUTILS}[data-dock="floating"]`)) === 1, "retour au profil par défaut : barre en îlot");
   check((await presets()) === 4, "stylo actif : quatre couleurs dans la barre (button[data-preset])");

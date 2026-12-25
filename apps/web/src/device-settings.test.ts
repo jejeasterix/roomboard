@@ -355,6 +355,16 @@ describe("device-settings : orient d'un îlot (OI61 D5)", () => {
 });
 
 describe("OT35 (S4) : barre d'outils en bas", () => {
+  it("OT37 (C18) : symboles de maths cachés au départ ; le choix tient au démarrage suivant", () => {
+    const kv = memoryKv();
+    const d = createDeviceSettings(kv);
+    expect(d.mathSymbols()).toBe(false);
+    expect(d.setMathSymbols(true)).toBe(true);
+    expect(createDeviceSettings(kv).mathSymbols()).toBe(true);
+    d.setMathSymbols(false);
+    expect(createDeviceSettings(kv).mathSymbols()).toBe(false);
+    expect(kv.map.size).toBe(0);
+  });
   it("en haut par défaut ; le choix est gardé sur l'appareil et se retire", () => {
     const kv = memoryKv();
     expect(createDeviceSettings(kv).barLow()).toBe(false);

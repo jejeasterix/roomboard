@@ -1,6 +1,6 @@
 import { itemIds, originOf } from "./profile-edit";
 import { uniqueId, type Profile, type ToolItem, type Toolbar } from "./toolbar";
-import { CATALOG_ADDITIONS, PROFILE_CATALOG } from "./toolbar-profiles";
+import { CATALOG_ADDITIONS, PROFILE_CATALOG, SIMPLE_BEFORE_OT37, SIMPLE_PROFILE_ID } from "./toolbar-profiles";
 
 /** Clé d'un bouton : son action ou son outil (un séparateur ou une zone n'en a pas). */
 const keyOf = (it: ToolItem): string | undefined => it.action ?? it.tool;
@@ -18,7 +18,10 @@ export function upgradeProfile(p: Profile, builtins: readonly Profile[]): Profil
   const wanted = new Set(CATALOG_ADDITIONS.slice(from).flat());
   const present = new Set(p.toolbars.flatMap((b) => b.groups.flatMap((g) => g.items.map(keyOf))));
   const taken = itemIds(p);
-  const missing = originOf(p, builtins).toolbars.flatMap((bar) =>
+  const origin = originOf(p, builtins);
+  // OT37 : une copie de « Simple » écrite avant sa refonte se complète d'après le « Simple » de son temps.
+  const model = origin.id === SIMPLE_PROFILE_ID && from <= SIMPLE_BEFORE_OT37.until ? SIMPLE_BEFORE_OT37.toolbars : origin.toolbars;
+  const missing = model.flatMap((bar) =>
     bar.groups.flatMap((group) =>
       group.items.flatMap((it, index) => {
         const key = keyOf(it);

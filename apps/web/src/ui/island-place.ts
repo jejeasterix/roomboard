@@ -189,12 +189,14 @@ function between(area: Box, corners: Corners): { readonly x: number; readonly w:
 
 /** OG19 (H0) : un îlot centré se compacte (boutons d'un cran plus étroits, écarts de 2 px, `data-compact`) seulement si
  *  sa largeur naturelle ne tient pas sur sa rangée et que sa largeur compacte y tient ; sinon il garde sa taille, sur la
- *  rangée ou dans la voie suivante (L2-30). Coin, voie latérale : jamais. Un îlot déplacé suit la même règle. */
+ *  rangée ou dans la voie suivante (L2-30), sauf si celle-ci ne suffit qu'à la largeur compacte (OT37). Coin, voie latérale : jamais. Un îlot déplacé suit la même règle. */
 export function compactOf(anchor: Anchor, natural: Box, compact: Box, area: Box, corners: Corners): boolean {
   if (!isCentered(anchor) || compact.w >= natural.w) return false;
   // La place entre les coins contient toujours la place symétrique : c'est la largeur de la rangée.
   const row = between(area, corners).w;
-  return natural.w > row && compact.w <= row;
+  // OT37 : trop large même pour la voie suivante (960 px, un écran à 200 %) : serré plutôt que sur deux lignes.
+  const full = Math.max(0, area.w - 2 * EDGE);
+  return (natural.w > row && compact.w <= row) || (natural.w > full && compact.w <= full);
 }
 
 /** T16 : haut de la voie latérale (abscisses `x` à `x + w`), sous la rangée des coins (`y0`) puis sous chaque îlot de

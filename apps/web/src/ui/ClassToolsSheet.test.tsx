@@ -13,9 +13,9 @@ function setup() {
 }
 afterEach(cleanup);
 describe("planche « Outils de classe » (OH12, O1)", () => {
-  it("dix-sept vignettes (OH17 : Photo avant la Note ; OJ61 : Enregistrer après la Photo ; OH14 : le temps ; OH13 : Rideau, Projecteur, Loupe ; OH15 : Dés, Tirage au sort ; OI69 : Page web, Bloc de code ; OH16 : Note avant le Cadre ; OI68 : Cadre en fin), libellés et sous-texte, focus sur la première", () => {
+  it("seize vignettes (OH17 : Photo avant la Note ; OJ61 : Enregistrer après la Photo ; OH14 : le temps ; OH13 : Rideau, Projecteur, Loupe ; OH15 : Dés, Tirage au sort ; OI69 : Page web ; OH16 : Note avant le Cadre ; OI68 : Cadre en fin), libellés et sous-texte, focus sur la première", () => {
     const { tiles } = setup();
-    expect(tiles.map((t) => t.dataset["classTool"])).toEqual(["present", "laser", "ephemeral-pen", "curtain", "spotlight", "magnifier", "timer", "stopwatch", "clock", "dice", "name-draw", "sticky-note", "frame", "photo", "web-page", "record", "code-block"]);
+    expect(tiles.map((t) => t.dataset["classTool"])).toEqual(["present", "laser", "ephemeral-pen", "curtain", "spotlight", "magnifier", "timer", "stopwatch", "clock", "dice", "name-draw", "sticky-note", "frame", "photo", "web-page", "record"]);
     expect(tiles[2]!.textContent).toContain("Stylo éphémère");
     expect(tiles[2]!.textContent).toContain("l'encre qui s'efface seule");
     expect(document.activeElement).toBe(tiles[0]);
@@ -37,7 +37,7 @@ describe("planche « Outils de classe » (OH12, O1)", () => {
     fireEvent.keyDown(document.activeElement!, { key: "Home" });
     expect(document.activeElement).toBe(tiles[0]);
     fireEvent.keyDown(document.activeElement!, { key: "End" });
-    expect(document.activeElement).toBe(tiles[16]); // OH14, OH13, OH15, OI69, OH16, OH17, OJ61 et OI68 : dix-sept vignettes dans l'onglet Classe
+    expect(document.activeElement).toBe(tiles[15]); // OH14, OH13, OH15, OI69, OH16, OH17, OJ61 et OI68 : seize vignettes dans l'onglet Classe
   });
   it("Échap : ferme et rend le focus ; Tab : ferme sans le rendre", () => {
     const { close, tiles } = setup();
@@ -72,11 +72,11 @@ describe("planche « Outils de classe » : onglets (OH45, DA-5)", () => {
     const tiles = () => [...document.querySelectorAll<HTMLButtonElement>("[data-class-tool]")];
     return { host, close, onTab, tabs, tiles };
   }
-  it("OH45 : onglets « Classe » et « Maths », ouverture sur Classe, dix-sept vignettes (OH14, OH13, OH15, OI69, OH16, OH17, OJ61, OI68)", () => {
+  it("OH45 : onglets « Classe » et « Maths », ouverture sur Classe, seize vignettes (OH14, OH13, OH15, OI69, OH16, OH17, OJ61, OI68)", () => {
     const { tabs, tiles } = setupTabs();
     expect(tabs().map((t) => [t.textContent, t.getAttribute("aria-selected")])).toEqual([["Classe", "true"], ["Maths", "false"]]);
     expect(document.querySelector("[role='tablist']")).not.toBeNull();
-    expect(tiles()).toHaveLength(17);
+    expect(tiles()).toHaveLength(16);
   });
   it("OH45 : toucher « Maths » : cinq vignettes Règle, Équerre, Rapporteur, Compas, Calculatrice ; toucher Règle pose la règle", () => {
     const { tabs, tiles, onTab, host, close } = setupTabs();
@@ -121,13 +121,13 @@ describe("planche « Outils de classe » : rideau, projecteur, loupe (OH13, #31)
 });
 
 describe("OJ61 : vignettes cachées", () => {
-  it("le moteur refuse d'enregistrer : « Enregistrer » ne s'affiche pas, les autres vignettes gardent leur ordre", () => {
+  it("le moteur refuse d'enregistrer : « Filmer le tableau » ne s'affiche pas, les autres vignettes gardent leur ordre", () => {
     const host = { setTool: vi.fn(), runAction: vi.fn() };
     render(() => <ClassToolsSheet view={view} host={host} anchor={() => null} close={vi.fn()} hidden={() => new Set(["record"])} />);
     const ids = [...document.querySelectorAll<HTMLButtonElement>("[data-class-tool]")].map((t) => t.dataset["classTool"]);
-    expect(ids).toHaveLength(16);
+    expect(ids).toHaveLength(15);
     expect(ids).not.toContain("record");
-    expect(ids.slice(-3)).toEqual(["photo", "web-page", "code-block"]);
+    expect(ids.slice(-3)).toEqual(["frame", "photo", "web-page"]);
   });
 });
 
@@ -186,7 +186,7 @@ describe("OT58 (S2) : chercher un outil par son nom ou son usage", () => {
     expect(ids()).toContain("ruler");
     expect(document.querySelectorAll("[data-class-group]")).toHaveLength(0);
     type("");
-    expect(ids()).toHaveLength(17);
+    expect(ids()).toHaveLength(16);
   });
   it("rien trouvé : une phrase le dit", () => {
     const { type, ids } = open();
@@ -201,7 +201,7 @@ describe("OT58 (S2) : chercher un outil par son nom ou son usage", () => {
     expect((document.activeElement as HTMLElement).dataset["classTool"]).toBe("timer");
     fireEvent.keyDown(field, { key: "Escape" });
     expect(field.value).toBe("");
-    expect(ids()).toHaveLength(17);
+    expect(ids()).toHaveLength(16);
     expect(close).not.toHaveBeenCalled();
     fireEvent.keyDown(field, { key: "Escape" });
     expect(close).toHaveBeenCalledWith(true);

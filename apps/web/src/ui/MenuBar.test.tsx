@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render } from "@solidjs/testing-library";
+import { createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Toolbar as Bar, ToolItem } from "../toolbar";
 import type { ToolbarView } from "./item-state";
@@ -44,6 +45,31 @@ describe("MenuBar (design-l2 L2-6)", () => {
     expect([...list().querySelectorAll('button[role="menuitem"]')].map((b) => b.getAttribute("data-item"))).toEqual(["file-new", "undo", "grid", "rect"]);
     const root = container.querySelector('[data-toolbar="menu"]')!;
     expect([root.getAttribute("data-role"), root.getAttribute("data-dock"), root.getAttribute("data-size")]).toEqual(["menu", "floating", "m"]);
+  });
+
+  it("OT37 (§ 6) : deux exports et plus : une ligne « Exporter » ; elle les ouvre, Échap et « Retour » reviennent au menu ; un seul reste tel quel", async () => {
+    const EXPORTS = [action("export-pdf", "Exporter en PDF…"), action("export-pdf-pages", "Exporter en PDF (pages entières)"), action("export-iwb", "Copie .iwb"), action("export-ubz", "Copie .ubz")];
+    const [items, setItems] = createSignal<readonly ToolItem[]>([...ITEMS, ...EXPORTS]);
+    const host = { setTool: vi.fn(), runAction: vi.fn() };
+    const { container } = render(() => <MenuBar bar={bar()} items={items} view={() => VIEW} size={() => "m"} host={host} />);
+    const ids = (): (string | null)[] => [...container.querySelectorAll("[data-menu-list] button")].map((b) => b.getAttribute("data-item"));
+    const click = (id: string): boolean => fireEvent.click(container.querySelector(`[data-item="${id}"]`)!);
+    fireEvent.click(container.querySelector("[data-menu-toggle]")!);
+    await tick();
+    expect(ids()).toEqual(["file-new", "undo", "grid", "rect", "export"]);
+    click("export");
+    await tick();
+    expect(ids()).toEqual(["export-back", "export-pdf", "export-pdf-pages", "export-iwb", "export-ubz"]);
+    expect(focused()).toBe("export-back");
+    key("Escape");
+    await tick();
+    expect(focused()).toBe("export");
+    click("export");
+    click("export-iwb");
+    expect(host.runAction).toHaveBeenCalledWith("export-iwb");
+    expect(container.querySelector<HTMLElement>("[data-menu-list]")!.hidden).toBe(true);
+    setItems([...ITEMS, EXPORTS[0]!]);
+    expect(ids()).toEqual(["file-new", "undo", "grid", "rect", "export-pdf"]);
   });
 
   it("design-l2 L2-6 : lignes à icône et libellé ; séparateur en filet ; zone de dépôt non rendue ; état par itemState", () => {

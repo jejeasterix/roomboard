@@ -1,9 +1,10 @@
-import { For, Show, createMemo, onCleanup, onMount, type Accessor, type JSX } from "solid-js";
+import { For, Show, createEffect, createMemo, createSignal, onCleanup, onMount, type Accessor, type JSX } from "solid-js";
 import { listenWebDrop } from "../platform/drop-web";
 import type { ToolbarHost } from "../app/toolbar-host";
 import {
   ACTION_TABLE,
   ANNOTATION_ROLE,
+  COLORS_ACTION,
   FILL_NONE_LABEL,
   fillChoices,
   presetsOf,
@@ -54,7 +55,12 @@ export interface ToolbarProps {
   readonly collapsed?: Accessor<boolean>;
 }
 
-interface Ctx { readonly view: Accessor<ToolbarView>; readonly host: ToolbarHost }
+interface Ctx {
+  readonly view: Accessor<ToolbarView>;
+  readonly host: ToolbarHost;
+  /** OT37 (C9) : rangée du trait ouverte par « Couleurs ». */
+  readonly colors: { readonly open: Accessor<boolean>; toggle(): void };
+}
 
 /** design-l4 (L4-10) : actions rendues en boutons pleins (fond violet, icône blanche), accolées quand elles se suivent. */
 const PRIMARY_ACTIONS: ReadonlySet<ActionId> = new Set(["annotation-send", "annotation-send-new"]);
@@ -230,12 +236,28 @@ function GridToggle(props: { item: ToolItem; ctx: Ctx }): JSX.Element {
   );
 }
 
+/** OT37 (C9) : « Couleurs » : palette soulignée de la couleur en cours ; ouvre ou ferme la rangée du trait. */
+function ColorsButton(props: { item: ToolItem; ctx: Ctx }): JSX.Element {
+  const st = createMemo(() => itemState(props.item, props.ctx.view()));
+  const now = (): string | undefined => {
+    const s = props.ctx.view().itemStyle;
+    return props.ctx.view().tool === "highlighter" ? s?.highlightColor : s?.color;
+  };
+  return (
+    <IconButton icon={null} label={st().label} disabled={st().disabled} pressed={props.ctx.colors.open()} attrs={{ "data-item": props.item.id, class: "rb-colors" }} onPress={() => props.ctx.colors.toggle()}>
+      <Icon name="palette" />
+      <span class="rb-colors-now" aria-hidden="true" style={{ "background-color": now() ?? "transparent" }} />
+    </IconButton>
+  );
+}
+
 /** design-l4 (L4-8) : rendu propre à une action (table indexée par l'action, jamais un test sur l'identifiant) ;
  *  absente : bouton. */
 const ACTION_RENDER: Readonly<Record<ActionId, (item: ToolItem, ctx: Ctx) => JSX.Element>> = {
   "annotation-pointer": (item, ctx) => <PointerSwitch item={item} view={ctx.view} host={ctx.host} />,
   "page-number": (item, ctx) => <PageCounter item={item} ctx={ctx} />,
   "grid-toggle": (item, ctx) => <GridToggle item={item} ctx={ctx} />,
+  [COLORS_ACTION]: (item, ctx) => <ColorsButton item={item} ctx={ctx} />,
 };
 
 /** Rendu par sorte d'élément (table, jamais un branchement sur l'identifiant). */
@@ -378,11 +400,12 @@ function StyleRow(props: { presets: Accessor<PresetTable>; view: Accessor<Toolba
 const MAGNET_TOOLS: ReadonlySet<string> = new Set(["rect", "diamond", "ellipse", "line", "arrow", "trace", "point", "fill", "polygon"].map((t) => TOOL_TABLE[t]?.choice ?? t));
 export const MAGNET_LABEL = "Aimant";
 
-/** OG69 (G5) : bouton Aimant (enfoncé = aimant allumé), seulement pour un outil de forme sur une page qui a une grille ;
+/** OT37 (25/12) : seulement si aucune barre ne porte « Aimant » (profil personnel d'avant) ; sinon ce serait un double.
+ *  OG69 (G5) : bouton Aimant (enfoncé = aimant allumé), seulement pour un outil de forme sur une page qui a une grille ;
  *  un toucher bascule l'aimant de la grille (une étape). Alt reste la coupure temporaire ; Alt+G bascule au clavier. */
 function MagnetRow(props: { view: Accessor<ToolbarView>; host: ToolbarHost }): JSX.Element {
   return (
-    <Show when={MAGNET_TOOLS.has(props.view().tool) && props.view().magnet !== undefined}>
+    <Show when={props.view().magnetInBar !== true && MAGNET_TOOLS.has(props.view().tool) && props.view().magnet !== undefined}>
       <span class="rb-sep" role="separator" data-magnet-sep />
       <IconButton
         icon="magnet"
@@ -422,10 +445,11 @@ const CLEAR_ITEM: ToolItem = { id: "page-clear", kind: "action", action: "page-c
 /** Action fabriquée pour l'état des boutons du tableau : même table `ACTION_STATE` qu'une action de profil. */
 const tableItem = (id: string): ToolItem => ({ id, kind: "action", action: id, label: ACTION_TABLE[id]?.label ?? id, requires: [], rest: {} });
 
-/** Rangée du tableau (C10a, T10, DAC4) : outil Tableau actif, à la place des préréglages ; cinq actions, puis les pastilles. */
+/** Rangée du tableau (C10a, T10, DAC4) : à la place des préréglages ; actions, puis pastilles. OT37 (C17, 25/12) : seulement avec
+ *  une case active ; sans tableau, plus de vingt boutons grisés ne disaient rien. */
 function TableActionRow(props: { view: Accessor<ToolbarView>; host: ToolbarHost }): JSX.Element {
   return (
-    <Show when={props.view().tool === TOOL_TABLE["table"]?.choice}>
+    <Show when={props.view().tool === TOOL_TABLE["table"]?.choice && props.view().tableCell != null}>
       <span class="rb-sep" role="separator" data-table-sep />
       <For each={TABLE_ACTIONS}>
         {(id) => {
@@ -448,7 +472,6 @@ function TableActionRow(props: { view: Accessor<ToolbarView>; host: ToolbarHost 
           <IconButton
             icon={null}
             label={f.label}
-            disabled={!props.view().tableCell}
             attrs={{ class: "rb-preset", "data-table-fill": f.id }}
             onPress={() => props.host.tableFill(f.color)}
           >
@@ -506,14 +529,28 @@ const CONTEXT_ROLES: ReadonlySet<string> = new Set(["tools", ANNOTATION_ROLE]);
 export function Toolbar(props: ToolbarProps): JSX.Element {
   const items = createMemo(() => itemsForMode(props.bar, props.caps(), props.mode?.() ?? "board"));
   const markerInBar = createMemo(() => items().some((i) => i.tool === "highlighter"));
-  const ctx: Ctx = { view: () => (markerInBar() ? { ...props.view(), markerInBar: true } : props.view()), host: props.host };
+  /** OT37 (C9) : avec un bouton « Couleurs », la rangée du trait attend son toucher ; elle se referme avec l'outil. */
+  const onDemand = createMemo(() => items().some((i) => i.action === COLORS_ACTION));
+  const [colorsOpen, setColorsOpen] = createSignal(false);
+  const colorful = createMemo(() => styleInRow(props.view().tool, props.view().elastic ?? null) || props.view().tool === "fill");
+  createEffect(() => { if (!colorful()) setColorsOpen(false); });
+  const colors = {
+    open: colorsOpen,
+    toggle: () => {
+      const open = !colorsOpen();
+      // Gomme ou Sélection : choisir une couleur, c'est vouloir écrire.
+      if (!colorful()) props.host.setTool("pen");
+      setColorsOpen(open);
+    },
+  };
+  const ctx: Ctx = { view: () => (markerInBar() ? { ...props.view(), markerInBar: true } : props.view()), host: props.host, colors };
   /** Rangées contextuelles (C1 P18, C10a, C3, C7b) ; design-l2 (L2-13) : en `floating`, dans un îlot séparé posé sous la
    *  barre par Island.tsx, toujours à l'intérieur de [data-toolbar] ; en bande, inchangées dans la barre.
    *  OG41 : la rangée Sélection ne porte plus que « Coller » ; les actions de l'objet sont dans la barre d'objet. */
   const rows = (): JSX.Element => (
     <>
       <ShapeRow items={items} view={props.view} host={props.host} />
-      <Show when={props.presets !== undefined}>
+      <Show when={props.presets !== undefined && (!onDemand() || colorsOpen())}>
         <Show
           when={props.bar.dock === "floating" && props.host.style !== undefined && styleInRow(props.view().tool, props.view().elastic ?? null)}
           fallback={<PresetRow presets={() => props.presets?.() ?? {}} view={props.view} host={props.host} />}
@@ -525,7 +562,7 @@ export function Toolbar(props: ToolbarProps): JSX.Element {
       <EraserRow view={props.view} host={props.host} />
       <TableActionRow view={props.view} host={props.host} />
       <SelectionRow view={props.view} host={props.host} />
-      <FormatRow view={props.view} act={(a) => props.host.textFormat(a)} />
+      <FormatRow view={props.view} act={(a) => props.host.textFormat(a)} style={props.host.style} palette={props.host.palette} symbols={props.host.symbols} />
     </>
   );
   return (

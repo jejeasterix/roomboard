@@ -37,7 +37,7 @@ const EDITOR = "[data-profile-editor]";
 const tile = (d) => `[data-edit-bar="outils"] [data-edit="dock"] [data-choice="${d}"]`;
 // OI61 : la ligne « Remettre les barres à leur place » (bars-reset) s'ajoute avant « Profil » ; OI77 : « Reconnaître le texte » (recognize-text) après export-ubz ;
 // OI68 : « Exporter en PDF (pages entières) » (export-pdf-pages) après export-pdf.
-const MENU_ROWS = ["file-new", "file-open", "file-import", "file-save", "file-save-as", "page-insert-file", "export-pdf", "export-pdf-pages", "export-iwb", "export-ubz", "recognize-text", "help", "page-clear", "grid", "settings", "bars-reset", "menu-profiles"];
+const MENU_ROWS = ["file-new", "file-open", "file-import", "file-save", "file-save-as", "page-insert-file", "export", "recognize-text", "help", "page-clear", "grid", "settings", "bars-reset"]; // OT37 : une ligne « Exporter » ; « Profil » en haut à droite seulement
 const ISLANDS = ["menu", "onglets", "outils", "panneaux", "historique", "pages"];
 const BAR_KEYS = ["id", "role", "dock", "collapsed", "groups"];
 const WHITE = hex("#ffffff");
@@ -109,13 +109,12 @@ async function openMenu(page) {
   await waitFor(page, LIST, "visible");
 }
 async function chooseProfile(page, id) {
-  // OI61 D3 : avant, on touchait le bouton « Profil » du groupe des panneaux ; après, un îlot d'outils déplacé au bord droit
-  // se range en colonne sur toute la hauteur et peut le couvrir (le dernier touché passe devant). Même panneau, atteint par
-  // la ligne « Profil » du menu ☰ (menu-profiles), que l'îlot déplacé ne couvre pas (l'îlot du menu ouvert passe devant).
-  if ((await page.locator(TOGGLE).count()) > 0) {
+  // OT37 : « Profil » n'est au menu que dans le profil « Simple » ; ailleurs, en haut à droite. L'événement est envoyé au bouton :
+  // un îlot d'outils déplacé au bord droit peut le couvrir (OI61 D3), et cet essai ne juge pas ce geste.
+  if ((await page.locator(`${LIST} ${item("profiles")}`).count()) > 0) {
     await openMenu(page);
-    await page.click(item("menu-profiles"));
-  } else await page.click(item("profiles"));
+    await page.click(item("profiles"));
+  } else await page.dispatchEvent(item("profiles"), "click");
   await waitFor(page, "[data-profiles]");
   await page.click(`[data-profile="${id}"]`);
   await frames(page);
@@ -273,13 +272,13 @@ async function s1(browser, base) {
     check(ink > 0, `S1 ${vp.width} : trait au centre de la page, encre présente (${ink} pixels)`);
     if (vp === MID) {
       await chooseProfile(page, "simple");
-      await waitFor(page, `${OUTILS}[data-dock="left"]`);
+      await waitFor(page, '[data-island="outils"][data-anchor="side-start"]');
       const s2 = await box(page, "#stage");
       const bar = await box(page, OUTILS);
       // OI61 D3 : avant « #stage à droite de la bande, hauteur de la fenêtre » ; après, #stage garde la fenêtre entière
       // (x 0, largeur et hauteur) et la bande est un îlot entier posé au bord gauche, par-dessus.
       check(s2.y === 0 && s2.x === 0 && s2.height === vp.height && s2.width === vp.width && inside(bar, vp) && bar.x <= 24, `S1 Simple : bande à gauche, #stage garde la fenêtre entière (y ${s2.y}, ${s2.width} × ${s2.height} px, x ${s2.x}), bande posée à son bord (x ${bar.x})`);
-      check(inside(await box(page, ISLAND("pages")), vp), "S1 Simple : îlot des pages entier dans la fenêtre");
+      check((await page.locator(ISLAND("pages")).count()) === 0, "S1 Simple : pas de barre des pages (OT37, neuf boutons)");
       await chooseProfile(page, "defaut");
     }
     noErrors(w, `S1 ${vp.width}`);
@@ -300,7 +299,7 @@ async function s2(browser, base) {
   check(JSON.stringify(rows.map((r) => r.id)) === JSON.stringify(MENU_ROWS), `S2 : lignes du menu dans l'ordre (${rows.map((r) => r.id).join(", ")})`);
   check(rows.every((r) => r.icon !== null && r.label !== ""), "S2 : chaque ligne a une icône et un libellé");
   const r0 = await box(page, `${LIST} button[role="menuitem"]`);
-  check(Math.abs(r0.height - 48) < 0.5, `S2 : lignes de 48 px (${r0.height})`);
+  check(Math.abs(r0.height - 44) < 0.5, `S2 : lignes de 44 px, serrées pour tenir à 800 px (OT37) (${r0.height})`);
   await page.click(item("grid"));
   await waitFor(page, "#grille", "visible");
   const gp = await box(page, ".rb-popover:has(#grille)");
@@ -325,7 +324,12 @@ async function s2(browser, base) {
   check(first === "file-new", `S2 clavier : Entrée ouvre le menu, focus sur la première ligne (${first})`);
   for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowDown");
   const on = await page.evaluate(() => document.activeElement?.getAttribute("data-item"));
-  check(on === "export-pdf", `S2 clavier : six flèches bas mènent à « Exporter en PDF… » (${on})`);
+  check(on === "export", `S2 clavier : six flèches bas mènent à « Exporter » (${on})`);
+  await page.keyboard.press("Enter");
+  await frames(page);
+  await page.keyboard.press("ArrowDown");
+  const sub = await page.evaluate(() => document.activeElement?.getAttribute("data-item"));
+  check(sub === "export-pdf", `S2 clavier : Entrée puis flèche bas : « Exporter en PDF… » (${sub})`);
   const pdf = page.waitForEvent("download", { timeout: 60000 });
   await page.keyboard.press("Enter");
   const exported = await pdf;
@@ -385,7 +389,7 @@ async function s3(browser, base) {
   await frames(page);
   check(near(await box(page, TOOLS), moved), "S3 : retour à 1280 × 900, position enregistrée gardée (jamais réécrite au redimensionnement)");
   await chooseProfile(page, "simple");
-  await waitFor(page, `${OUTILS}[data-dock="left"]`);
+  await waitFor(page, '[data-island="outils"][data-anchor="side-start"]');
   await chooseProfile(page, "defaut");
   await waitFor(page, TOOLS);
   check(near(await box(page, TOOLS), moved), "S3 : Simple puis Par défaut : la position du défaut revient");
