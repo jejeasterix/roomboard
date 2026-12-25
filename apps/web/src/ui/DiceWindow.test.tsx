@@ -133,6 +133,22 @@ describe("OT76 : le jet en 3D", () => {
     await vi.advanceTimersByTimeAsync(3000);
     expect(drawn.length).toBe(n);
   });
+  it("ordinateur lent : images moins fines pendant le vol, dés posés redessinés fins", async () => {
+    const { start, view, table } = open();
+    const widths: number[] = [];
+    const draw = view.draw;
+    (view as { draw: typeof draw }).draw = (d, t, px) => { widths.push(px.w); return draw(d, t, px); };
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => setTimeout(() => cb(performance.now()), 60));
+    try {
+      await start();
+      await vi.advanceTimersByTimeAsync(5000);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(table()!.dataset["phase"]).toBe("rested");
+    expect(Math.min(...widths)).toBe(640);
+    expect(widths.at(-1)).toBe(1280);
+  });
   it("toucher pendant le jet le termine tout de suite", async () => {
     const { start, table, touch, total } = open();
     await start();

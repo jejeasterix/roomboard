@@ -56,7 +56,10 @@ const FADE_MS = 220;
 /** Hauteur des dés tenus. */
 const HELD = 4.4;
 /** Avance au plus par image : un accroc de l'ordinateur ne fait pas sauter les dés. */
-const MAX_ADVANCE_S = 0.1;
+const MAX_ADVANCE_S = 0.15;
+/** Image trop lente (ms) : trois de suite et la toile est dessinée moins fine, jusqu'à la moitié. */
+const SLOW_MS = 30;
+const COARSEST = 0.5;
 /** Durée lue pour la vitesse du lâcher. */
 const FLICK_MS = 90;
 
@@ -80,6 +83,9 @@ export function createDiceTable(deps: DiceTableDeps): DiceTable {
   let fading: number | undefined;
   let disposed = false;
   let drop: (() => void) | null = null;
+  /** Finesse de l'image pendant le vol (1 : celle de l'écran) ; les dés posés sont toujours dessinés fins. */
+  let fine = 1;
+  let slow = 0;
 
   const layer = doc.createElement("div");
   layer.className = "rb-dice-table";
@@ -117,7 +123,7 @@ export function createDiceTable(deps: DiceTableDeps): DiceTable {
   const paint = (): boolean => {
     if (gl === null || view === null) return false;
     const { w, h } = size();
-    const px = drawSize(w, h, win.devicePixelRatio || 1);
+    const px = drawSize(w, h, (win.devicePixelRatio || 1) * (phase === "rolling" || phase === "held" ? fine : 1));
     const image = gl.draw(dice, view, px);
     if (image === null) return false;
     if (canvas.width !== px.w || canvas.height !== px.h) {
@@ -217,6 +223,7 @@ export function createDiceTable(deps: DiceTableDeps): DiceTable {
     roll = null;
     layer.dataset["diceAt"] = centres();
     show("rested", readable());
+    if (fine < 1) paint();
     placeBanner();
     deps.sound()?.rest();
   };
@@ -229,7 +236,14 @@ export function createDiceTable(deps: DiceTableDeps): DiceTable {
   const step = (now: number): void => {
     const r = roll;
     if (r === null) return;
-    r.t += r.last === null ? 0 : Math.min(MAX_ADVANCE_S, (now - r.last) / 1000);
+    if (r.last !== null) {
+      slow = now - r.last > SLOW_MS ? slow + 1 : 0;
+      if (slow >= 3 && fine > COARSEST) {
+        fine = Math.max(COARSEST, fine * 0.75);
+        slow = 0;
+      }
+      r.t += Math.min(MAX_ADVANCE_S, (now - r.last) / 1000);
+    }
     r.last = now;
     if (!pose(r.t)) return flat(readable());
     const { impacts } = r.plan;

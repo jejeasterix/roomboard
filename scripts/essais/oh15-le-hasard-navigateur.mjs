@@ -37,7 +37,7 @@ const shot = async (page, sel, name) => {
   console.log(`capture : ${join(captures, `${name}.png`)}`);
 };
 const text = (page, sel) => page.locator(sel).first().textContent();
-const faces = (page) => page.$$eval("[data-die]", (ds) => ds.map((d) => Number(d.getAttribute("data-die"))));
+const faces = (page) => page.$$eval("[data-dice-faces] [data-die]", (ds) => ds.map((d) => Number(d.getAttribute("data-die"))));
 const activeIn = (page, kind) => page.evaluate((k) => document.activeElement?.closest(`[data-class-window="${k}"]`) != null, kind);
 const elementCount = async (page) => Number(await page.getAttribute("#stage", "data-elements"));
 const state = (file, names = false) => {
