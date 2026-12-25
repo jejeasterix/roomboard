@@ -122,6 +122,12 @@ describe("contrôleur d'annotation (C11a)", () => {
     expect(log).toEqual(["replace 4", "show t1"]);
     expect(deps.replaceAnnotation).toHaveBeenCalledWith(new Uint8Array([5, 6, 7, 1]));
   });
+  it("OT36 (C25) : envoi sans rien avoir écrit : l'onglet vierge est retiré après l'envoi", async () => {
+    const { ctl, log } = setup();
+    await ctl.enter();
+    await ctl.send("new");
+    expect(log.indexOf("drop")).toBeGreaterThan(log.findIndex((l) => l.startsWith("send ")));
+  });
   it("OT36 (C25) : sortie sans rien écrire : l'onglet d'annotation vide est proposé au retrait ; avec encre, non", async () => {
     const quiet = setup();
     await quiet.ctl.enter();

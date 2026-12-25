@@ -1541,6 +1541,13 @@ describe("espace de travail : PDF (C12)", () => {
     expect(ws.tabs.list()).toHaveLength(3);
   });
 
+  it("OT36 (C25) : l'onglet vierge où le stylet est posé n'est pas retiré", async () => {
+    const ws = await setupWorkspace({ pdf: fakePdf().engine });
+    (ws.active().board.engine as unknown as { inContact: () => boolean }).inContact = () => true;
+    await ws.openPdf({ name: "Cours.pdf", blob: new Blob([PDF_HEAD]) });
+    expect(ws.tabs.list()).toHaveLength(2);
+  });
+
   it("OT36 (C25) : un fichier nommé « Sans titre » ouvert n'est jamais retiré", async () => {
     const ws = await setupWorkspace({ pdf: fakePdf().engine });
     await ws.openPdf({ name: "Sans titre.pdf", blob: new Blob([PDF_HEAD]) });

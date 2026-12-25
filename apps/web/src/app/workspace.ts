@@ -915,7 +915,8 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
   /** OT36 (C25) : jamais touché : ni écrit (l'annulation compte : `canRedo`), ni instrument posé, ni nom, ni fichier. */
   const pristine = (tab: TabSession): boolean => {
     // Né vierge : un fichier « Sans titre » ouvert porte le même nom, sans cible ni historique, et n'est pas vide.
-    if (!bornBlank.has(tab) || unsaved(tab) || tab.files.name() !== UNTITLED || tab.files.target() !== null) return false;
+    // Un trait sous le stylet n'est pas encore dans le document : il compte comme écrit.
+    if (!bornBlank.has(tab) || tab.board.engine.inContact() || unsaved(tab) || tab.files.name() !== UNTITLED || tab.files.target() !== null) return false;
     const s = tab.board.engine.state();
     return !s.canUndo && !s.canRedo;
   };
