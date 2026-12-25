@@ -70,7 +70,6 @@ export function DrawWindow(props: DrawWindowProps): JSX.Element {
     const d = s.drawn(c.id);
     return c.names.map((_, i) => i).filter((i) => !unique() || !d.has(i));
   };
-  const done = (): boolean => unique() && current().names.length > 0 && pool().length === 0;
   /** OT36 (C22) : noms tels que tapés, avant d'être écrits ; une liste changée repart de zéro (comme `follow`). */
   const typed = createMemo(() => {
     const t = editing();
@@ -79,6 +78,7 @@ export function DrawWindow(props: DrawWindowProps): JSX.Element {
     return names.join("\n") === current().names.join("\n") ? null : names;
   });
   const left = (): number => typed()?.length ?? pool().length;
+  const done = (): boolean => unique() && typed() === null && current().names.length > 0 && pool().length === 0;
   const save = (names: readonly string[]): void => {
     const c = current();
     if (names.length === c.names.length && names.every((n, i) => n === c.names[i])) return;

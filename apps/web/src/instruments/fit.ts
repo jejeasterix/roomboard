@@ -6,18 +6,23 @@ export interface ScreenRect { readonly x: number; readonly y: number; readonly w
 /** Marge entre l'instrument et le bord de la place libre (px). */
 export const FIT_GAP = 8;
 
-/** Place libre d'une scène `area` : chaque barre rogne le côté dont elle est proche (large : haut ou bas ; haute : côtés). */
+/** Place libre d'une scène `area` : chaque barre ou panneau rogne le côté qui coûte le moins de surface. */
 export function freeRect(area: { readonly w: number; readonly h: number }, bars: readonly ScreenRect[]): ScreenRect {
   let left = 0;
   let top = 0;
   let right = area.w;
   let bottom = area.h;
   for (const b of bars) {
-    if (b.w >= b.h) {
-      if (b.y + b.h / 2 < area.h / 2) top = Math.max(top, b.y + b.h);
-      else bottom = Math.min(bottom, b.y);
-    } else if (b.x + b.w / 2 < area.w / 2) left = Math.max(left, b.x + b.w);
-    else right = Math.min(right, b.x);
+    if (b.x >= right || b.x + b.w <= left || b.y >= bottom || b.y + b.h <= top) continue; // déjà hors de la place
+    const h = Math.max(0, bottom - top);
+    const w = Math.max(0, right - left);
+    const cuts = [
+      { lost: (b.y + b.h - top) * w, cut: (): void => void (top = b.y + b.h) },
+      { lost: (bottom - b.y) * w, cut: (): void => void (bottom = b.y) },
+      { lost: (b.x + b.w - left) * h, cut: (): void => void (left = b.x + b.w) },
+      { lost: (right - b.x) * h, cut: (): void => void (right = b.x) },
+    ];
+    cuts.reduce((a, c) => (c.lost < a.lost ? c : a)).cut();
   }
   return { x: left, y: top, w: Math.max(0, right - left), h: Math.max(0, bottom - top) };
 }

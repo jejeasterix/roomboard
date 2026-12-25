@@ -120,5 +120,6 @@ describe("OT36 C26 : étiquette écrite comme en classe", () => {
     expect(curveLabel("f", "x^2 - 3")).toBe("f(x) = x² − 3");
     expect(curveLabel("g", "-x^3")).toBe("g(x) = −x³");
     expect(curveLabel("f", "x^23 + x^2.5 + x^2^3")).toBe("f(x) = x^23 + x^2.5 + x^2^3");
+    for (const e of ["x²^2", "x^2²", "x^3²", "x²^3", "x^2 ^3", "x^2 3"]) expect(curveLabel("f", e)).toBe(`f(x) = ${e}`);
   });
 });

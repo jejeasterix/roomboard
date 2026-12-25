@@ -22,7 +22,8 @@ function setup(view: boolean | readonly [number, number] = true) {
     poseSolid: (p) => { posed.push(p); },
     ...(view === false ? {} : { viewCenter: () => (view === true ? ([500, 400] as const) : view) }),
   };
-  return { tool: createSolidsTool(ctx), posed };
+  const draw = (x: number, y: number): void => void doc.apply({ type: "CommitStroke", page, points: new Float32Array([x - 5, y, 0.5, x + 5, y, 0.5]), style: { color: "#000000", width: 4 } });
+  return { tool: createSolidsTool(ctx), posed, draw };
 }
 
 describe("OH49 outil Solides (#4)", () => {
@@ -42,6 +43,16 @@ describe("OH49 outil Solides (#4)", () => {
     s.tool.extend(1, [at(160, 140)], []);
     s.tool.close(1, "end");
     expect(s.posed).toEqual([[(130 - 10) / 2, (120 - 20) / 2]]);
+  });
+  it("OT36 (C28) glisser parti d'un objet : rien", () => {
+    const s = setup();
+    s.tool.begin(1, [at(100, 100)]);
+    s.tool.close(1, "end");
+    s.draw((100 - 10) / 2, (100 - 20) / 2);
+    s.tool.begin(2, [at(100, 100)]);
+    s.tool.extend(2, [at(160, 140)], []);
+    s.tool.close(2, "end");
+    expect(s.posed).toHaveLength(1);
   });
   it("OH49 geste annulé : rien n'est posé", () => {
     const s = setup();

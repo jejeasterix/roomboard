@@ -1541,6 +1541,21 @@ describe("espace de travail : PDF (C12)", () => {
     expect(ws.tabs.list()).toHaveLength(3);
   });
 
+  it("OT36 (C25) : un fichier nommé « Sans titre » ouvert n'est jamais retiré", async () => {
+    const ws = await setupWorkspace({ pdf: fakePdf().engine });
+    await ws.openPdf({ name: "Sans titre.pdf", blob: new Blob([PDF_HEAD]) });
+    await ws.openPdf({ name: "Suite.pdf", blob: new Blob([PDF_HEAD]) });
+    expect(ws.tabs.list().map((t) => t.session.files.name())).toEqual(["Sans titre.roomboard", "Suite.roomboard"]);
+  });
+
+  it("OT36 (C25) : un PDF et une image déposés ensemble : l'image est insérée, l'onglet qui la reçoit reste", async () => {
+    const ws = await setupWorkspace({ pdf: fakePdf().engine, decode: fakeDecode });
+    const r = await ws.importFiles([drop("/home/u/Cours.pdf"), plainFile("photo.png", pngHead(20, 10))], null);
+    expect({ inserted: r.inserted, failed: r.failed }).toMatchObject({ failed: [] });
+    expect(r.inserted).toHaveLength(1);
+    expect(ws.tabs.list()).toHaveLength(2);
+  });
+
   it("OT36 (C25) : onglet d'annotation jamais écrit retiré ; écrit, gardé", async () => {
     const ws = await setupWorkspace();
     await ws.annotationTab();

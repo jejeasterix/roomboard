@@ -221,7 +221,7 @@ export function createMathsTool(ctx: ToolContext, kindOf: () => MathsToolId, opt
           const w = k.bond?.(env(), c.from, c.at, c.held) ?? null;
           if (w !== null) write(w, c.page);
           // OT36 (C28) : un glisser parti du vide pose, au milieu du geste (taille fixe : pièces, table, droite…).
-          else if ((k.tap?.(env(), c.from, SELECT_TOL_PX / ctx.camera().zoom) ?? null) === null) {
+          else if (ctx.doc.hitTest(c.page, c.from[0], c.from[1], SELECT_TOL_PX / ctx.camera().zoom) === null && (k.tap?.(env(), c.from, SELECT_TOL_PX / ctx.camera().zoom) ?? null) === null) {
             const ids = pose(k, [(c.from[0] + c.at[0]) / 2, (c.from[1] + c.at[1]) / 2], c.page);
             if (ids !== null && k.selectAfterTap) ctx.selectPosed?.(ids);
           }

@@ -8,6 +8,7 @@ import { screenToWorld } from "../camera";
 import type { CloseReason } from "../input/gesture";
 import { enterAction } from "../input/keys";
 import { CURSOR_HOME_PX } from "./node-cursor";
+import { SELECT_TOL_PX } from "./select";
 import { HOLD_SLOP } from "./table";
 import { NO_LIVE, type LivePart, type SolidsTool, type ToolContext } from "./tool";
 
@@ -35,6 +36,11 @@ export function createSolidsTool(ctx: ToolContext): SolidsTool {
       presses.delete(pointerId);
       if (!p || how !== "end") return;
       // OT36 (C28) : un glisser pose aussi, au milieu du geste ; sous le seuil, au point d'appui.
+      // Parti d'un objet : rien (le glisser voulait le déplacer).
+      if (p.moved >= HOLD_SLOP) {
+        const [wx, wy] = screenToWorld(ctx.camera(), p.x, p.y);
+        if (ctx.doc.hitTest(ctx.page(), wx, wy, SELECT_TOL_PX / ctx.camera().zoom) !== null) return;
+      }
       const [x, y] = p.moved >= HOLD_SLOP ? [(p.x + p.lx) / 2, (p.y + p.ly) / 2] : [p.x, p.y];
       ctx.poseSolid?.(screenToWorld(ctx.camera(), x, y));
     },

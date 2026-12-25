@@ -722,6 +722,8 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
           }
         }, TYPED_MS);
 
+  /** OT36 (C25) : sessions créées sans fichier (tableau neuf, onglet d'annotation) : seules retirables. */
+  const bornBlank = new WeakSet<TabSession>();
   async function addTab(
     doc: CoreDocument,
     opened: { readonly name: string; readonly target: SaveTarget | null } | null,
@@ -776,6 +778,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
     });
     const tab: TabSession = { board, files, assets };
     slot.tab = tab;
+    if (opened === null) bornBlank.add(tab);
     slots.set(tab, slot);
     let id: string;
     let replaced: TabSession | null = null;
@@ -911,13 +914,23 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
   const gate = (): AnnotationGate | null => deps.annotation?.() ?? null;
   /** OT36 (C25) : jamais touché : ni écrit (l'annulation compte : `canRedo`), ni instrument posé, ni nom, ni fichier. */
   const pristine = (tab: TabSession): boolean => {
-    if (unsaved(tab) || tab.files.name() !== UNTITLED || tab.files.target() !== null) return false;
+    // Né vierge : un fichier « Sans titre » ouvert porte le même nom, sans cible ni historique, et n'est pas vide.
+    if (!bornBlank.has(tab) || unsaved(tab) || tab.files.name() !== UNTITLED || tab.files.target() !== null) return false;
     const s = tab.board.engine.state();
     return !s.canUndo && !s.canRedo;
   };
-  /** OT36 (C25) : l'onglet vide qu'un import vient de quitter. */
-  const dropAbandoned = async (left: TabEntry<TabSession> | null): Promise<void> => {
-    if (left !== null && left.kind === "board" && pristine(left.session)) await ws.close(left.id);
+  /** OT36 (C25) : retrait sans question ni attente, jamais du dernier onglet. */
+  const discard = (entry: TabEntry<TabSession>): void => {
+    if (tabs.list().length > 1 && pristine(entry.session) && tabs.remove(entry.id) !== null) release(entry.session);
+  };
+  /** OT36 (C25) : onglets quittés par un import. Un import en plusieurs fichiers vise encore l'onglet de départ : le
+   *  retrait attend la fin de tous les imports, et se rejuge alors. */
+  let importing = 0;
+  const abandoned: TabEntry<TabSession>[] = [];
+  const dropAbandoned = (left: TabEntry<TabSession> | null = null): void => {
+    if (left !== null && left.kind === "board") abandoned.push(left);
+    if (importing > 0) return;
+    for (const e of abandoned.splice(0)) if (tabs.list().some((t) => t.session === e.session)) discard(e);
   };
 
   /** C11b : onglet d'annotation, s'il existe. */
@@ -1094,7 +1107,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       }
       const left = tabs.active();
       const added = (await addTab(opened.doc, { name: opened.tabName, target: null }, opened.assets)) !== null;
-      if (added) await dropAbandoned(left);
+      if (added) dropAbandoned(left);
       // OJ7 : la lecture ne part pas (une autre tourne) : l'avis du scan, retiré plus haut, est redit.
       if (added && offer && deps.readScan?.() === false) for (const n of scanNotices) if (toast === undefined) await say(n); else toast(n);
       return added;
@@ -1178,7 +1191,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       if (fonts !== undefined && opened.faces !== undefined) await fonts.load(opened.faces, FONT_WAIT_MS);
       const left = tabs.active();
       if ((await addTab(opened.doc, { name: opened.tabName, target: null }, opened.assets)) === null) return false;
-      await dropAbandoned(left);
+      dropAbandoned(left);
       // OH1 (D16, DA3) : polices remplacées dans le bandeau, sans rien arrêter.
       const fontToast = fontNoticeToast(opened.fontNotices ?? []);
       if (fontToast !== null) showToast(fontToast.message, fontToast.ms);
@@ -1234,8 +1247,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
     },
     dropEmptyAnnotation() {
       const entry = annotationEntry();
-      if (entry === undefined || ink.has(entry.session) || !pristine(entry.session) || tabs.list().length === 1) return;
-      if (tabs.remove(entry.id) !== null) release(entry.session);
+      if (entry !== undefined && !ink.has(entry.session)) discard(entry);
     },
     bindWindows(bridge) {
       windows = bridge;
@@ -1347,7 +1359,15 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
         closing.delete(id);
       }
     },
-    importFiles: (files, at = null) => importer.importFiles(files, at),
+    async importFiles(files, at = null) {
+      importing += 1;
+      try {
+        return await importer.importFiles(files, at);
+      } finally {
+        importing -= 1;
+        dropAbandoned();
+      }
+    },
     async openLaunched() {
       const files = launched;
       launched = [];

@@ -5,6 +5,7 @@ import type { Pt } from "../../core/shapes";
 import type { InputSample } from "../input/sampler";
 import type { KeyLike } from "../input/keys";
 import { centerOf, DEFAULT_MATHS, unitsOf, type Add, type MathsKind, type MathsToolId } from "../maths/kind";
+import { MATHS_KINDS } from "../maths/registry";
 import { createMathsTool } from "./maths";
 import { CURSOR_HOME_PX } from "./node-cursor";
 import type { ToolContext } from "./tool";
@@ -202,6 +203,17 @@ describe("OH48 outil Maths (DA-1)", () => {
     const t = setup(pair({ bond: undefined, preview: undefined }));
     t.drag([100, 100], [200, 100]);
     expect(t.shapes()).toHaveLength(2);
+  });
+  it("OT36 (C28) : glisser une pièce, un bloc ou une table déjà posés n'en pose pas un second (vraies sortes)", () => {
+    for (const id of ["money", "base-ten", "times-table"] as const) {
+      const s = setup(MATHS_KINDS[id]!, { tool: id });
+      s.tap(400, 300);
+      const n = s.doc.elementIds(s.doc.pageIds()[0]!).length;
+      const e = s.doc.elementIds(s.doc.pageIds()[0]!)[0]!;
+      const b = s.doc.bounds([e])!;
+      s.drag([(b.x0 + b.x1) / 2, b.y0], [700, 500]);
+      expect(s.doc.elementIds(s.doc.pageIds()[0]!).length, id).toBe(n);
+    }
   });
   it("OT36 (C28) : un glisser parti du vide pose au milieu du geste ; parti d'un objet, rien", () => {
     const s = setup(pair({ bond: undefined, preview: undefined }));

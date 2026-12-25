@@ -10,6 +10,8 @@ const SCALES = [1, 0.85, 0.7, 0.55] as const;
 export function placeChart(table: PageRect, page: PageRect | null, w: number, h: number): ChartSpot {
   if (page === null) return { x: table.x1 + CHART_GAP, y: table.y0, scale: 1 };
   const within = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(v, hi));
+  // Un tableau sorti du cadre : jugé sur ce qu'il en reste dans la page.
+  table = { x0: within(table.x0, page.x0, page.x1), y0: within(table.y0, page.y0, page.y1), x1: within(table.x1, page.x0, page.x1), y1: within(table.y1, page.y0, page.y1) };
   for (const scale of SCALES) {
     const cw = w * scale;
     const ch = h * scale;

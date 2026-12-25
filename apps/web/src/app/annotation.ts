@@ -428,6 +428,7 @@ export function createAnnotationController<T>(d: AnnotationDeps<T>): AnnotationC
           frozen,
         };
         const r = d.sendCapture === undefined ? null : await d.sendCapture(request);
+        if (!exited.changed) d.dropEmptyAnnotation?.(); // après l'envoi, qui lit cet onglet
         if (r === null) return; // rien inséré : l'avis est déjà dit (rien à envoyer, 12 onglets)
         if (failure !== null) await d.say(captureFailedMessage(failure));
         // design-l4 (L4-16) : bandeau non modal si l'application le donne ; sinon la boîte d'information (C11b P12).
@@ -454,7 +455,7 @@ export function createAnnotationController<T>(d: AnnotationDeps<T>): AnnotationC
           await d.importFiles(files, at);
           return;
         }
-        await doExit();
+        if ((await doExit())?.changed === false) d.dropEmptyAnnotation?.();
         const r = await d.importFiles(files, null);
         if (r.inserted.length > 0) await d.say(addedToPageMessage(d.pageNumber()), "info");
       }),

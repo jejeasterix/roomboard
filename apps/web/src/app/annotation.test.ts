@@ -176,7 +176,7 @@ describe("contrôleur d'annotation (C11a)", () => {
     const { ctl, deps, log } = setup({ report: report({ inserted: ["carre.png"] }) });
     await ctl.enter();
     await ctl.dropOnZone([png], { x: 3, y: 4 });
-    expect(log).toEqual(["show t1", "import carre.png", `say ${addedToPageMessage(1)}`]);
+    expect(log).toEqual(["show t1", "drop", "import carre.png", `say ${addedToPageMessage(1)}`]);
     expect(deps.say).toHaveBeenLastCalledWith(addedToPageMessage(1), "info"); // OF6 : succès, icône d'information
     expect(deps.importFiles).toHaveBeenCalledWith([png], null);
   });
