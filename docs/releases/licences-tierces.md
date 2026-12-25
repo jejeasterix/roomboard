@@ -1,6 +1,6 @@
-# Licences des composants tiers livrés (RoomBoard 0.1.3, Windows)
+# Licences des composants tiers livrés (RoomBoard 0.1.4, Windows)
 
-Relevé du 2026-11-30, tête `537dee06`, complété le 2026-12-04 pour la 0.1.2 et le 2026-12-07 pour la 0.1.3 (sections « Ajouté pour… », en fin de fichier). Il couvre ce que contiennent les installeurs NSIS et MSI de Tauri 2 : binaire de la coque, deux modules Wasm, application web, polices. Les composants du projet (`roomboard-*`, licence PolyForm-Shield-1.0.0) ne sont pas listés.
+Relevé du 2026-11-30, tête `537dee06`, complété le 2026-12-04 pour la 0.1.2, le 2026-12-07 pour la 0.1.3 et le 2026-12-25 pour la 0.1.4 (sections « Ajouté pour… », en fin de fichier). Il couvre ce que contiennent les installeurs NSIS et MSI de Tauri 2 : binaire de la coque, deux modules Wasm, application web, polices. Les composants du projet (`roomboard-*`, licence PolyForm-Shield-1.0.0) ne sont pas listés.
 
 ## À signaler (résumé)
 
@@ -116,7 +116,6 @@ Cible `x86_64-pc-windows-msvc`. Une expression « A OR B » se lit : l'utilisate
 | hex | 0.4.3 | MIT OR Apache-2.0 | https://github.com/KokaKiwi/rust-hex |  |
 | html5ever | 0.39.0 | MIT OR Apache-2.0 | https://github.com/servo/html5ever |  |
 | http | 1.5.0 | MIT OR Apache-2.0 | https://github.com/hyperium/http |  |
-| http-range | 0.1.6 | MIT | https://github.com/bancek/rust-http-range |  |
 | ico | 0.6.0 | MIT | https://github.com/mdsteele/rust-ico |  |
 | icu_collections | 2.4.0 | Unicode-3.0 | https://github.com/unicode-org/icu4x |  |
 | icu_locale_core | 2.4.0 | Unicode-3.0 | https://github.com/unicode-org/icu4x |  |
@@ -198,7 +197,7 @@ Cible `x86_64-pc-windows-msvc`. Une expression « A OR B » se lit : l'utilisate
 | serde_core | 1.0.229 | MIT OR Apache-2.0 | https://github.com/serde-rs/serde | oui |
 | serde_derive | 1.0.229 | MIT OR Apache-2.0 | https://github.com/serde-rs/serde | oui |
 | serde_derive_internals | 0.29.1 | MIT OR Apache-2.0 | https://github.com/serde-rs/serde |  |
-| serde_json | 1.0.154 | MIT OR Apache-2.0 | https://github.com/serde-rs/json | oui |
+| serde_json | 1.0.157 | MIT OR Apache-2.0 | https://github.com/serde-rs/json | oui |
 | serde_repr | 0.1.21 | MIT OR Apache-2.0 | https://github.com/dtolnay/serde-repr |  |
 | serde_spanned | 1.1.3 | MIT OR Apache-2.0 | https://github.com/toml-rs/toml |  |
 | serde_with | 3.24.0 | MIT OR Apache-2.0 | https://github.com/jonasbb/serde_with/ |  |
@@ -375,7 +374,7 @@ Cible `wasm32-unknown-unknown`. Les 61 crates déjà présents dans la coque (m�
 | weezl | 0.1.12 | MIT OR Apache-2.0 | https://github.com/image-rs/weezl |
 | write-fonts | 0.48.1 | MIT OR Apache-2.0 | https://github.com/googlefonts/fontations |
 | xmp-writer | 0.3.3 | MIT OR Apache-2.0 | https://github.com/typst/xmp-writer |
-| yrs | 0.28.1 | MIT | https://github.com/y-crdt/y-crdt/ |
+| yrs | 0.28.2 | MIT | https://github.com/y-crdt/y-crdt/ |
 | zeroize | 1.9.1 | Apache-2.0 OR MIT | https://github.com/RustCrypto/utils |
 | zeroize_derive | 1.5.0 | Apache-2.0 OR MIT | https://github.com/RustCrypto/utils |
 | zip | 9.6.0 | MIT | https://github.com/zip-rs/zip2 |
@@ -622,7 +621,6 @@ Lignes « Copyright » relevées dans les fichiers de licence de chaque crate (`
 | hex 0.4.3 | (c) You must retain, in the Source form of any Derivative Works ; Copyright (c) 2013-2014 The Rust Project Developers. ; Copyright (c) 2015-2020 The rust-hex Developers |
 | html5ever 0.39.0 | (c) You must retain, in the Source form of any Derivative Works ; Copyright (c) 2014 The html5ever Project Developers |
 | http 1.5.0 | (c) You must retain, in the Source form of any Derivative Works ; Copyright 2017 http-rs authors ; Copyright (c) 2017 http-rs authors |
-| http-range 0.1.6 | Copyright (c) 2016 Luka Zakrajšek |
 | i_float 5.0.0 | Copyright (c) 2023 iShape-Rust |
 | i_key_sort 0.12.0 | - |
 | i_overlay 9.2.0 | - |
@@ -723,7 +721,7 @@ Lignes « Copyright » relevées dans les fichiers de licence de chaque crate (`
 | serde_core 1.0.229 | (c) You must retain, in the Source form of any Derivative Works |
 | serde_derive 1.0.229 | (c) You must retain, in the Source form of any Derivative Works |
 | serde_derive_internals 0.29.1 | (c) You must retain, in the Source form of any Derivative Works |
-| serde_json 1.0.154 | (c) You must retain, in the Source form of any Derivative Works |
+| serde_json 1.0.157 | (c) You must retain, in the Source form of any Derivative Works |
 | serde_repr 0.1.21 | (c) You must retain, in the Source form of any Derivative Works |
 | serde_spanned 1.1.3 | (c) You must retain, in the Source form of any Derivative Works ; Copyright Individual contributors ; Copyright (c) Individual contributors |
 | serde_with 3.24.0 | (c) You must retain, in the Source form of any Derivative Works ; Copyright (c) 2015 |
@@ -837,7 +835,7 @@ Lignes « Copyright » relevées dans les fichiers de licence de chaque crate (`
 | xmp-writer 0.3.3 | (c) You must retain, in the Source form of any Derivative Works |
 | yoke 0.8.4 | Copyright © 2020-2024 Unicode, Inc. |
 | yoke-derive 0.8.4 | Copyright © 2020-2024 Unicode, Inc. |
-| yrs 0.28.1 | - |
+| yrs 0.28.2 | - |
 | zerofrom 0.1.8 | Copyright © 2020-2024 Unicode, Inc. |
 | zerofrom-derive 0.1.8 | Copyright © 2020-2024 Unicode, Inc. |
 | zeroize 1.9.1 | (c) You must retain, in the Source form of any Derivative Works ; Copyright (c) 2018-2026 The RustCrypto Project Developers |
@@ -3339,3 +3337,26 @@ Repris de `THIRD_PARTY_NOTICES.md` le 2026-12-07 (différence de `pnpm-lock.yaml
 
 - Lecture des classeurs Excel (module Rust des formats, PR 205) : `calamine` passe de 0.38.0 à 0.39.0 (MIT, Copyright (c) 2016 Johann Tuffe). Il tire `cfb` 0.16.0 (MIT, Copyright (c) 2017 Matthew D. Steele), `uuid` 1.29.3 (Apache-2.0 OR MIT, même copyright que `uuid` 1.29.2 plus haut), `fnv` 1.0.7 et `web-time` 1.1.0 (déjà listés plus haut sous leurs licences). La ligne `calamine 0.38.0` du tableau principal n'est plus celle du module des formats ; `cfb` 0.14.0 reste livré avec la coque.
 - Icônes Lucide (ISC), recopiées telles quelles (voir `THIRD_PARTY_NOTICES.md`) : `shapes`, `sticky-note`, `camera`, `video`, `mic`, `mic-off`, `brush`, `square-x`.
+
+## Ajouté pour la 0.1.4 (OS87)
+
+Comparaison de `cargo tree --locked -e normal` entre `v0.1.3` et la 0.1.4 : coque (`--target x86_64-pc-windows-msvc`) et les deux modules Wasm (`--target wasm32-unknown-unknown`). `pnpm-lock.yaml` et les polices n'ont pas changé.
+
+| crate | version | licence SPDX | titulaire | changement |
+|---|---|---|---|---|
+| tauri-plugin-single-instance | 2.5.5 | Apache-2.0 OR MIT | Copyright (c) 2017 - Present The Tauri Programme in the Commons Conservancy | entre (coque) |
+| constant_time_eq | 0.6.2 | CC0-1.0 OR MIT-0 OR Apache-2.0 | voir `LICENSE-MIT0` du dépôt https://codeberg.org/cesarb/constant_time_eq | entre (coque) |
+| zeroize | 1.9.2 | Apache-2.0 OR MIT | Copyright (c) 2018-2026 The RustCrypto Project Developers | entre (coque) |
+| mio | 1.2.5 | MIT | Copyright (c) 2014 Carl Lerche and other MIO contributors | déjà listé, désormais aussi par dépendance normale |
+| socket2 | 0.6.5 | MIT OR Apache-2.0 | Copyright (c) 2014 Alex Crichton | idem |
+| tracing-attributes | 0.1.31 | MIT | Copyright (c) 2019 Tokio Contributors | idem |
+| zip | 9.6.0 | MIT | Copyright (c) 2014 Mathijs van de Nes | entre dans la coque (déjà livré dans le Wasm) |
+| typed-path | 0.13.0 | MIT OR Apache-2.0 | voir le tableau des titulaires | idem |
+| zeroize_derive | 1.5.0 | Apache-2.0 OR MIT | voir le tableau des titulaires | idem |
+| zlib-rs | 0.6.8 | Zlib | voir le tableau des titulaires | déjà listé, désormais aussi par dépendance normale |
+| serde_json | 1.0.157 | MIT OR Apache-2.0 | inchangé | remplace 1.0.154 |
+| yrs | 0.28.2 | MIT | Copyright (c) 2020 Bartosz Sypytkowski et Kevin Jahns | remplace 0.28.1 ; **copie modifiée** `vendor/yrs` (différences : `vendor/yrs/ROOMBOARD.md`) |
+
+`http-range` 0.1.6 sort de l'installeur. Aucune licence nouvelle : pour les crates à choix, les textes MIT, Apache-2.0 et CC0-1.0 sont déjà reproduits plus haut. Les totaux de crates en tête des tableaux datent du relevé du 2026-11-30.
+
+Icônes Lucide (ISC), recopiées telles quelles (voir `THIRD_PARTY_NOTICES.md`) : `chart-spline`, `chart-column-big`.
