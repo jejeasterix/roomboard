@@ -719,7 +719,7 @@ async function aide(ctx) {
   const { page, tag, shot } = ctx;
   await clickItem(page, "help");
   await page.waitForSelector('[data-panel="aide"] [data-grid-gestures]', { state: "visible", timeout: 15000 });
-  const text = (await page.locator("[data-grid-gestures]").innerText()).replace(/\s+/g, " ");
+  const text = (await page.locator("[data-grid-gestures]").textContent()).replace(/\s+/g, " ");
   lire(`S2.${tag}.aide`, text);
   check(text.toLowerCase().includes("outils de la grille") && text.includes("Colorier des cases"), `S2 ${tag} : l'Aide montre « Outils de la grille » et « Colorier des cases »`);
   const interdits = JSON.parse(readFileSync(join(ROOT, "apps", "web", "vocabulaire-interdit.json"), "utf8"));

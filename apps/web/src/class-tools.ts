@@ -11,42 +11,36 @@ export const CLASS_TABS: readonly { readonly id: ClassTab; readonly label: strin
   { id: "classe", label: "Classe" },
   { id: "maths", label: "Maths" },
 ]);
-export interface ClassTool { readonly item: ToolItem; readonly hint?: string; readonly tab?: ClassTab }
+export type ClassGroup = "Montrer" | "Animer" | "Ajouter à la page";
+export interface ClassTool { readonly item: ToolItem; readonly hint?: string; readonly tab?: ClassTab; readonly group?: ClassGroup }
 
 const tool = (id: string): ToolItem => Object.freeze({ id, kind: "tool", tool: id, label: TOOL_TABLE[id]!.label, requires: [], rest: {} });
 const action = (id: string): ToolItem => Object.freeze({ id, kind: "action", action: id, label: ACTION_TABLE[id]!.label, requires: [], rest: {} });
 
 export const CLASS_TOOLS: readonly ClassTool[] = Object.freeze([
-  { item: tool("laser") },
-  { item: action("ephemeral-pen"), hint: "l'encre qui s'efface seule" },
-  { item: action("present") },
-  // OH14 (#3) : le temps (O9 à O11), même fenêtre, un onglet par outil ; deuxième rangée de la planche (3 colonnes),
-  // juste après Présenter. OH15 (le hasard) reste en fin (fusions OH14 × OH15, OH14 × OH13).
-  { item: action("timer") },
-  { item: action("stopwatch") },
-  { item: action("clock") },
-  // OH13 (#31) : rideau, projecteur, loupe (lot B du chapitre 5), troisième rangée, à la suite du temps.
-  { item: action("curtain") },
-  { item: action("spotlight") },
-  { item: action("magnifier") },
-  // OH15 : le hasard (chapitre 5, lot D), onglet « Classe ».
-  { item: action("dice") },
-  { item: action("name-draw") },
-  // OI69 : pages web et blocs de code.
-  { item: action("web-page") },
-  { item: action("code-block") },
-  // OH16 : la Note, juste avant le Cadre, qui reste la dernière vignette (aucune vignette d'avant ne change de place).
-  // OH17 : Photo (chapitre 5, lot F, O18), juste avant la Note : la Note reste juste avant le Cadre (essai OH16), le Cadre
-  // reste le dernier (OI68), les treize premières vignettes ne bougent pas.
-  { item: action("photo"), hint: "une partie de la page en image" },
-  // OJ61 : Enregistrer (chapitre 5, lot F, O19), à côté de la Photo ; cachée si le moteur n'enregistre pas (essai au
-  // démarrage, `probeRecording`). Le Cadre reste le dernier, la Note juste avant lui.
-  { item: action("record"), hint: "le tableau en vidéo" },
-  { item: tool("sticky-note") },
-  // OI68 (D18) : le Cadre, dernière vignette de l'onglet Classe. Juste après Présenter, il décalait la grille clavier
-  // (3 colonnes) que suivent les essais : ↓ depuis la première vignette = Minuteur (OH14 S2), Tirage au sort atteint
-  // en dix → (OH15 S4). En fin, aucune vignette d'avant ne change de place.
-  { item: tool("frame") },
+  // OT58 (25/12/2026, maquette 2 de la revue OS90) : l'onglet « Classe » est rangé en trois groupes, dans l'ordre de ce
+  // registre. Renverse OH12 (#9, trois colonnes) et OI68 (D18, « le Cadre en dernier, aucune vignette ne change de place »).
+  { item: action("present"), group: "Montrer" },
+  { item: tool("laser"), group: "Montrer" },
+  { item: action("ephemeral-pen"), hint: "l'encre qui s'efface seule", group: "Montrer" },
+  // OH13 (#31) : rideau, projecteur, loupe (lot B du chapitre 5).
+  { item: action("curtain"), group: "Montrer" },
+  { item: action("spotlight"), group: "Montrer" },
+  { item: action("magnifier"), group: "Montrer" },
+  // OH14 (#3) : le temps (O9 à O11), même fenêtre, un onglet par outil. OH15 : le hasard (chapitre 5, lot D).
+  { item: action("timer"), group: "Animer" },
+  { item: action("stopwatch"), group: "Animer" },
+  { item: action("clock"), group: "Animer" },
+  { item: action("dice"), group: "Animer" },
+  { item: action("name-draw"), group: "Animer" },
+  // OH16 : la Note ; OI68 : le Cadre ; OH17 : Photo ; OI69 : pages web et blocs de code.
+  { item: tool("sticky-note"), group: "Ajouter à la page" },
+  { item: tool("frame"), group: "Ajouter à la page" },
+  { item: action("photo"), hint: "une partie de la page en image", group: "Ajouter à la page" },
+  { item: action("web-page"), group: "Ajouter à la page" },
+  // OJ61 : Enregistrer (chapitre 5, lot F, O19) ; cachée si le moteur n'enregistre pas (`probeRecording`).
+  { item: action("record"), hint: "le tableau en vidéo", group: "Ajouter à la page" },
+  { item: action("code-block"), group: "Ajouter à la page" },
   // OH45 : instruments (chapitre 6, lot 0).
   { item: action("ruler"), tab: "maths" },
   { item: action("set-square"), tab: "maths" },

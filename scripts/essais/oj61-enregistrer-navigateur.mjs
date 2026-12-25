@@ -144,7 +144,7 @@ try {
     await frames(page);
     const tiles = await page.locator("[data-class-tool]").evaluateAll((ts) => ts.map((t) => t.getAttribute("data-class-tool")));
     lire("vignettes", tiles.join(","));
-    check(tiles.indexOf("record") === tiles.indexOf("photo") + 1, "S1 : « Enregistrer » juste après « Photo » (le moteur enregistre)");
+    check(tiles.indexOf("record") === tiles.indexOf("web-page") + 1, "S1 : « Enregistrer » dans « Ajouter à la page », après « Page web » (OT58 ; le moteur enregistre)");
     await shot(page, "apres-planche-outils-de-classe-enregistrer");
     await tap(page, '[data-class-tool="record"]');
     await page.locator(BAR).waitFor({ state: "visible", timeout: 10000 });
@@ -190,8 +190,7 @@ try {
     await page.locator("[data-class-tools]").waitFor({ state: "visible", timeout: 10000 });
     await page.keyboard.press("End");
     await page.keyboard.press("ArrowLeft");
-    await page.keyboard.press("ArrowLeft");
-    check((await page.evaluate(() => document.activeElement?.getAttribute("data-class-tool"))) === "record", "S2 : End puis ← ← mènent à « Enregistrer »");
+    check((await page.evaluate(() => document.activeElement?.getAttribute("data-class-tool"))) === "record", "S2 : End puis ← mènent à « Enregistrer »");
     await page.keyboard.press("Enter");
     await page.locator(BAR).waitFor({ state: "visible", timeout: 10000 });
     check((await focusedChoice(page)) === "start", "S2 : la barre prête a le focus sur « Enregistrer »");

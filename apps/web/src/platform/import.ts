@@ -30,13 +30,38 @@ import { officeHandler, officeNoConverterHandler, officeSheetNoConverterHandler,
 /** Contrat d'un gestionnaire et aides sans registre : `import-handler.ts` (OF13, D5), réexportés ici pour leurs importeurs. */
 export { hasExtension, hasZipMagic, isSheetName, SHEET_MAX_BYTES, ZIP_MAGIC, type ImageTarget, type ImportContext, type ImportHandler, type ImportOutcome, type StageRect } from "./import-handler";
 
-/** OT33 (C19) : message des fichiers qu'aucun gestionnaire ne reconnaît. La liste des formats est `IMPORT_EXTENSIONS`, le
- *  registre offert par « Importer ». Une extension acceptée au contenu non reconnu est dite abîmée, pas inconnue. */
-export function refusedMessage(names: readonly string[]): string {
+/** OT58 (C19) : la famille que chaque gestionnaire du registre ouvre ; absent : il n'ouvre rien à lui seul (refus
+ *  d'Office sur le web ou sans convertisseur, MKV et AVI, fichiers compagnons). */
+const FAMILIES: Readonly<Record<string, string>> = {
+  roomboard: "documents RoomBoard", rbitem: "documents RoomBoard", rbpack: "documents RoomBoard",
+  pdf: "PDF",
+  iwb: "tableaux blancs d'autres logiciels", ubz: "tableaux blancs d'autres logiciels", notebook: "tableaux blancs d'autres logiciels",
+  olf: "tableaux blancs d'autres logiciels", flipchart: "tableaux blancs d'autres logiciels",
+  media: "vidéos et sons", image: "images", model3d: "modèles 3D",
+  office: "documents Word, Excel et PowerPoint", sheet: "tableaux Excel (.xlsx)",
+};
+
+/** Dans l'ordre où un enseignant les cherche. */
+const FAMILY_ORDER: readonly string[] = [
+  "images", "PDF", "vidéos et sons", "modèles 3D", "documents Word, Excel et PowerPoint", "tableaux Excel (.xlsx)",
+  "tableaux blancs d'autres logiciels", "documents RoomBoard",
+];
+
+export function familiesOf(registry: readonly ImportHandler[]): readonly string[] {
+  const found = new Set(registry.flatMap((h) => FAMILIES[h.id] ?? []));
+  if (found.has(FAMILIES["office"]!)) found.delete(FAMILIES["sheet"]!);
+  return FAMILY_ORDER.filter((f) => found.has(f));
+}
+
+/** OT33 (C19) : message des fichiers qu'aucun gestionnaire ne reconnaît. Une extension acceptée au contenu non reconnu est
+ *  dite abîmée, pas inconnue. OT58 (25/12/2026) : renverse « la liste des formats est `IMPORT_EXTENSIONS` » ; le message
+ *  nomme des familles (`familiesOf`). */
+export function refusedMessage(names: readonly string[], families: readonly string[] = []): string {
   const known = names.filter((n) => IMPORT_EXTENSIONS.includes(extensionOf(n) as (typeof IMPORT_EXTENSIONS)[number]));
   const unknown = names.filter((n) => !known.includes(n));
   const parts: string[] = [];
-  if (unknown.length > 0) parts.push(`${unknown.join(", ")} : RoomBoard ne sait pas ouvrir ${unknown.length > 1 ? "ces fichiers" : "ce fichier"}. Formats acceptés : ${IMPORT_EXTENSIONS.join(", ")}.`);
+  const accepted = families.length > 0 ? ` Formats acceptés : ${families.join(", ")}.` : "";
+  if (unknown.length > 0) parts.push(`${unknown.join(", ")} : RoomBoard ne sait pas ouvrir ${unknown.length > 1 ? "ces fichiers" : "ce fichier"}.${accepted}`);
   if (known.length > 0) parts.push(`${known.join(", ")} : RoomBoard ne sait pas lire ${known.length > 1 ? "ces fichiers. Ils sont peut-être abîmés, protégés par un mot de passe, ou leur contenu ne correspond pas à leur nom." : "ce fichier. Il est peut-être abîmé, protégé par un mot de passe, ou son contenu ne correspond pas à son nom."}`);
   return parts.join(" ");
 }
@@ -484,7 +509,7 @@ export function importerOf(registry: readonly ImportHandler[], deps: ImportDeps)
         }
       }
       if (tooBig.length > 0 && max !== null) await deps.notify(tooBigMessage(tooBig, max));
-      if (refused.length > 0) await deps.notify(refusedMessage(refused));
+      if (refused.length > 0) await deps.notify(refusedMessage(refused, familiesOf(registry)));
       return { opened, inserted, refused: [...tooBig, ...refused], failed };
     },
   };
