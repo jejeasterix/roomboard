@@ -49,7 +49,7 @@ describe("HelpPanel", () => {
     const rows = document.querySelectorAll("[data-group='Le hasard'] [data-gesture-id]");
     expect(rows).toHaveLength(CHANCE_GESTURES.length);
     const roll = document.querySelector("[data-gesture-id='chance-roll']")!;
-    expect(roll.textContent).toContain("Taper sur les dés");
+    expect(roll.textContent).toContain("« Jeter les dés »");
     expect(roll.textContent).toContain("Espace ou Entrée");
   });
   it("OH45 (#31) : section « Instruments » : une ligne par geste, doigt puis clavier ; « Règle — J » dans Outils", () => {

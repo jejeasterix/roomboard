@@ -373,4 +373,15 @@ describe("OT35 (S4) : barre d'outils en bas", () => {
     createDeviceSettings(kv).setBarLow(false);
     expect(kv.map.has("roomboard.barre-outils")).toBe(false);
   });
+  it("OT76 : son des dés allumé au départ ; coupé, il le reste sur l'appareil", () => {
+    const kept = new Map<string, string>();
+    const kv = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) };
+    const d = createDeviceSettings(kv as never);
+    expect(d.diceSound()).toBe(true);
+    expect(d.setDiceSound(false)).toBe(true);
+    expect(createDeviceSettings(kv as never).diceSound()).toBe(false);
+    d.setDiceSound(true);
+    expect(kept.size).toBe(0);
+    expect(createDeviceSettings(null).setDiceSound(false)).toBe(false);
+  });
 });

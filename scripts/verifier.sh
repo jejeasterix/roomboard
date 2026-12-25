@@ -424,6 +424,8 @@ if [ "$E2E" = 1 ]; then
   essai_mesure scripts/essais/oh29-fluidite-navigateur.mjs
   essai scripts/essais/oh15-le-hasard-navigateur.mjs
   essai_ok "OH15 le hasard"
+  essai scripts/essais/ot76-des-3d-navigateur.mjs
+  essai_ok "OT76 dés en 3D"
   essai scripts/essais/oh16-ecrire-plus-vite-navigateur.mjs
   essai_ok "OH16 écrire plus vite"
   essai scripts/essais/oh17-photo-navigateur.mjs

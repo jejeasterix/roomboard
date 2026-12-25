@@ -1,8 +1,8 @@
 /**
  * Rendu 3D partagé (C15, X4, X22, X26, X27, DAX3, DAX4) : un seul `WebGLRenderer` pour toute l'application, sur un canvas
- * hors DOM ; un seul modèle dans la scène à la fois ; garde des URL : seules les `blob:` des fichiers du modèle passent,
- * `data:` devient `blob:`, tout le reste est une `blob:` vide comptée « fichier lié absent ». Seul fichier qui importe
- * three (GC17), chargé par `import()` au premier besoin (X20).
+ * hors DOM, prêté aux dés (`shared`, OT76) ; un seul modèle dans la scène à la fois ; garde des URL : seules les `blob:` des fichiers du modèle passent,
+ * `data:` devient `blob:`, tout le reste est une `blob:` vide comptée « fichier lié absent ». Seuls ce fichier et
+ * `dice-three.ts` importent three (GC17, revue le 2026-12-25, OT76), chargés par `import()` au premier besoin (X20).
  */
 import {
   Box3,
@@ -502,6 +502,7 @@ export function createThreeModelView(deps: ThreeViewDeps = {}): ModelView {
 
   return {
     available: () => renderer !== null && alive,
+    shared: () => (renderer !== null && alive && renderer instanceof WebGLRenderer ? { renderer, canvas } : null),
     async load(src) {
       const own: string[] = [];
       const mk = (b: Blob): string => {
