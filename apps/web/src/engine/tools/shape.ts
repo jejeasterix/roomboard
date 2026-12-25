@@ -16,6 +16,7 @@ import { enterAction, type KeyLike } from "../input/keys";
 import { EMPTY_OVERLAY, type ShapePreview } from "../render/overlay";
 import { bindEnd, bindingOn, type EndBind } from "./line-points";
 import type { GestureTool, LivePart, NoteTool, ToolContext } from "./tool";
+import { alignBox } from "./guides";
 import { magnetPoint } from "./magnet";
 
 export const MIN_SHAPE_PX = 4;
@@ -87,10 +88,11 @@ export function createShapeTool(ctx: ToolContext, kind: ShapeKind, style: () => 
     const [x0, y0, x1, y1] = c;
     return [x0, y0, x0 + (x1 < x0 ? -1 : 1) * Math.max(Math.abs(x1 - x0), NOTE_MIN_SIDE), y0 + (y1 < y0 ? -1 : 1) * Math.max(Math.abs(y1 - y0), NOTE_MIN_SIDE)];
   };
-  /** Carré de `tap` de côté centré sur (x, y). */
+  /** Carré de `tap` de côté centré sur (x, y), accroché comme tout objet posé (OT70). */
   const tapBox = (x: number, y: number): [number, number, number, number] => {
     const h = (tap ?? 0) / 2;
-    return [x - h, y - h, x + h, y + h];
+    const [dx, dy] = alignBox(ctx, ctx.page(), { x0: x - h, y0: y - h, x1: x + h, y1: y + h });
+    return [x - h + dx, y - h + dy, x + h + dx, y + h + dy];
   };
   /** Pose la commande `AddShape` ; `after` reçoit l'id créé. */
   const placeAt = (cmd: Command): void => {

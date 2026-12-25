@@ -37,7 +37,7 @@ function setup(blocked = false) {
       return "f2";
     },
   };
-  return { tool: createFrameTool(ctx), added, a4, notices, done };
+  return { doc, tool: createFrameTool(ctx), added, a4, notices, done };
 }
 
 describe("OI68 outil Cadre", () => {
@@ -53,6 +53,19 @@ describe("OI68 outil Cadre", () => {
     expect(r.y0).toBeLessThan(r.y1);
     expect(r.x1 - r.x0).toBe(200);
     expect(r.y1 - r.y0).toBe(150);
+  });
+  it("OT70 : aimant allumé : les coins du cadre sur la grille, à l'aperçu et à l'écrit ; éteint : libres", () => {
+    for (const snap of [true, false]) {
+      const s = setup();
+      const level = { kind: "squares", spacingX: 40, spacingY: 40, originX: 0, originY: 0, color: "#ccc", line: "solid", lineWidth: 1, visible: true, snap: true };
+      s.doc.apply({ type: "SetGrid", page: s.doc.pageIds()[0]!, grid: { visible: false, snap, above: false, levels: [level] } } as never);
+      s.tool.begin(1, [at(83, 77)]);
+      s.tool.extend(1, [at(318, 237)], []);
+      const want = snap ? { x0: 80, y0: 80, x1: 320, y1: 240 } : { x0: 83, y0: 77, x1: 318, y1: 237 };
+      expect(s.tool.live().overlay?.shapes[0]).toMatchObject(want);
+      s.tool.close(1, "end");
+      expect(s.added[0]!.rect).toEqual(want);
+    }
   });
   it("OI68 aperçu : rectangle gris fin pendant le glisser", () => {
     const s = setup();

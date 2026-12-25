@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { Change, Command, CoreDocument, Matrix, TextElement } from "../../core/api";
 import type { Pt } from "../../core/shapes";
 import { realCore } from "../../test-support/real-core";
-import { worldToScreen, type Camera } from "../camera";
+import { screenToWorld, worldToScreen, type Camera } from "../camera";
 import { BASE_TEN, blockKind } from "../maths/base-ten";
 import { FRACTIONS, PART_BLUE, readFraction } from "../maths/fractions";
 import { DEFAULT_MATHS, type MathsEnv, type MathsKind, type MathsOpts } from "../maths/kind";
@@ -26,7 +26,7 @@ function setup(cam: Camera = { zoom: 1, tx: 0, ty: 0 }) {
     writes++;
     for (const c of cmds) doc.apply(c);
   };
-  const pinch = createObjectPinch({ doc, page: () => page, camera: () => cam, view: () => [1600, 900], alt: () => alt, isSolid: (id) => solids.has(id), run, changed: () => undefined });
+  const pinch = createObjectPinch({ doc, page: () => page, camera: () => cam, viewRect: () => { const [[x0, y0], [x1, y1]] = [screenToWorld(cam, 0, 0), screenToWorld(cam, 1600, 900)]; return { x0, y0, x1, y1 }; }, alt: () => alt, isSolid: (id) => solids.has(id), run, changed: () => undefined });
   const px = (p: Pt): Pt => worldToScreen(cam, p[0], p[1]);
   const build = (k: MathsKind, at: Pt, opts: Partial<MathsOpts> = {}): readonly string[] => {
     const env: MathsEnv = { doc, page, opts: { ...DEFAULT_MATHS, ...opts }, measure };
@@ -311,6 +311,21 @@ describe("OT57 deux doigts : aperçu, abandon, aimant", () => {
     s.pinch.end(false);
     s.go([700, 400], [900, 400], [731, 422], [931, 422]);
     expect(s.doc.element(ids[0]!)!.transform[4]).toBeCloseTo(813 - 300 + want[0], 6);
+  });
+  it("OT70 : deux doigts qui déplacent : accroché à un objet proche, ligne à l'aperçu ; agrandi : plus de ligne", () => {
+    const s = setup();
+    s.doc.apply({ type: "SetGrid", page: s.page, grid: { visible: false, snap: true, above: false, levels: [] } });
+    const ids = s.build(FRACTIONS, [800, 400]);
+    const b = s.doc.snapBox(ids)!;
+    s.doc.apply({ type: "AddShape", page: s.page, shape: "rect", x0: b.x0 + 60, y0: 700, x1: b.x0 + 77, y1: 760, style: { color: "#000000", width: 4 }, fill: null });
+    s.pinch.begin([700, 400], [900, 400]);
+    s.pinch.move([756, 400], [956, 400]);
+    const o = s.pinch.live().overlay!;
+    expect(o.ghosts[0]!.matrix[4]).toBeCloseTo(60, 9);
+    expect(o.guides).toHaveLength(1);
+    s.pinch.move([600, 400], [1000, 400]);
+    expect(s.pinch.live().overlay!.guides ?? []).toEqual([]);
+    s.pinch.end(false);
   });
   it("les deux doigts arrivent l'un après l'autre dans la même image : l'écart passager ne compte ni comme une taille ni contre l'aimant", () => {
     const s = setup();

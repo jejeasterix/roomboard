@@ -102,6 +102,8 @@ export interface IconButtonProps {
   /** OG19 : raccourci montré dans l'infobulle (`text`) et annoncé par `aria-keyshortcuts` (`aria`). */
   readonly shortcut?: { readonly text: string; readonly aria: string | null } | null;
   readonly children?: JSX.Element;
+  /** OT70 : phrase de l'infobulle ; absente : le libellé. */
+  readonly tip?: string | undefined;
   readonly onPress: () => void;
 }
 
@@ -146,7 +148,7 @@ export function IconButton(props: IconButtonProps): JSX.Element {
           <span class="rb-sr">{props.label}</span>
         </Show>
       </button>
-      <TipBubble tip={tip} label={props.label} anchor={() => button!} keys={props.shortcut?.text} />
+      <TipBubble tip={tip} label={props.tip ?? props.label} anchor={() => button!} keys={props.shortcut?.text} />
     </>
   );
 }

@@ -1042,12 +1042,18 @@ export function createEngine(deps: EngineDeps): Engine {
     run({ type: "Transform", ids: [id], matrix: m });
     return doc.version() !== version;
   }
+  /** OT70 : partie visible de la page. */
+  const viewRect = (): Bounds => {
+    const [x0, y0] = screenToWorld(camera, 0, 0);
+    const [x1, y1] = screenToWorld(camera, viewW, viewH);
+    return { x0, y0, x1, y1 };
+  };
   /** OT57 : objet tenu à deux doigts ; son aperçu est peint comme le fantôme d'un glisser de la Sélection. */
   const pinch = createObjectPinch({
     doc,
     page: () => pageId,
     camera: () => camera,
-    view: () => [viewW, viewH],
+    viewRect,
     alt: () => altHeld,
     isSolid: (id) => deps.solids?.of(id) != null,
     run: (cmds) => void runAll(cmds),
@@ -2093,6 +2099,7 @@ export function createEngine(deps: EngineDeps): Engine {
     viewCenter: () => (viewW > 0 && viewH > 0 ? screenToWorld(camera, viewW / 2, viewH / 2) : screenToWorld(camera, CURSOR_HOME_PX[0], CURSOR_HOME_PX[1])),
     // OH48 (#17) : largeur visible en unités de page ; 0 avant la première mesure.
     viewWidth: () => (viewW > 0 ? viewW / camera.zoom : 0),
+    viewRect,
     // OG71 (D5) : une transaction (une étape), sans setTool ni sélection, à la différence d'`engine.insertFragment`.
     insert: (src) => commit(() => doc.insertFragment(src, pageId, 0, 0), false),
     // OG90 : un texte ; OG33 : le texte d'une forme.

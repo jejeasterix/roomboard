@@ -35,10 +35,11 @@ const targetOf = (d: CoreDocument) => {
     target: {
       assets: { put },
       pageIds: () => d.pageIds(),
-      run: (c: Command) => {
-        runs.push(c);
+      grid: (p: string) => d.page(p)?.grid ?? null,
+      runAll: (cs: readonly Command[]) => {
+        runs.push(...cs);
         try {
-          return d.apply(c);
+          return cs.map((c) => d.apply(c));
         } catch {
           return null;
         }
@@ -83,6 +84,21 @@ describe("personnalisation-1b : appliquer un fond (Q14, Q26, Q31, DA1)", () => {
     d.undo();
     expect(d.pageIds()).toHaveLength(3);
     for (const p of d.pageIds()) expect(d.page(p)?.backdrop ?? null).toBeNull();
+  });
+
+  it("OT70 : « all » garde l'aimant de chaque page : grille cachée gardée, grille montrée cachée si elle aimante, retirée sinon ; un fond à grille prend l'aimant de la page", async () => {
+    const d = threePages();
+    const pages = d.pageIds();
+    const looks = [{ visible: false, snap: true }, { visible: true, snap: true }, { visible: true, snap: false }];
+    pages.forEach((page, i) => d.apply({ type: "SetGrid", page, grid: { ...GRID, ...looks[i]! } }));
+    const { runs, target } = targetOf(d);
+    const seen = () => pages.map((p) => { const g = d.page(p)?.grid ?? null; return g === null ? null : [g.visible, g.snap]; });
+    expect(await applyBackground(target, await resolvePack(ardoise, filesOf({})), "all", pages[0]!)).toBe(true);
+    expect(seen()).toEqual([[false, true], [false, true], null]);
+    expect(pages.map((p) => d.page(p)?.background)).toEqual(["#2f3e46", "#2f3e46", "#2f3e46"]);
+    expect(runs).toHaveLength(2);
+    await applyBackground(target, await resolvePack(seyes, filesOf({})), "all", pages[0]!);
+    expect(seen()).toEqual([[true, true], [true, true], [true, false]]);
   });
 
   it("applyBackground « current » : seule la page montrée ; refus du cœur : faux", async () => {

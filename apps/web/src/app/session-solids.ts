@@ -2,12 +2,13 @@
  * OH49 : les solides 3D d'une session d'onglet (index par fichier, pose, dépliage, vue éclatée, pièces, patron, vue).
  * Sorti de `board-session.ts` ; la séance 3D, l'orbite et l'écriture des vues restent à la session.
  */
-import { SNAPSHOT_MIME, type Change, type Command, type CoreDocument, type Model3dElement } from "../core/api";
+import { SNAPSHOT_MIME, type Bounds, type Change, type Command, type CoreDocument, type Model3dElement } from "../core/api";
 import { type AssetStore } from "../core/asset-store";
+import { screenToWorld } from "../engine/camera";
 import { type Engine } from "../engine/engine";
 import { type InputSample } from "../engine/input/sampler";
 import { type ModelCamera } from "../engine/render/model-frames";
-import { magnetBox } from "../engine/tools/magnet";
+import { alignBox } from "../engine/tools/guides";
 import type { ModelOrbit, PieceDrag } from "../engine/tools/model-orbit";
 import type { Measure } from "../engine/text-layout";
 import { type ImageTarget } from "../platform/image-import";
@@ -107,6 +108,12 @@ export function createSessionSolids(deps: SessionSolidsDeps) {
     alive: () => !disposed(),
     run: (cmd) => engine.run(cmd),
   };
+  const viewRect = (): Bounds => {
+    const r = stage.getBoundingClientRect();
+    const [x0, y0] = screenToWorld(engine.camera(), 0, 0);
+    const [x1, y1] = screenToWorld(engine.camera(), r.width, r.height);
+    return { x0, y0, x1, y1 };
+  };
   const usableView = async (): Promise<ModelView | null> => {
     try {
       const view = await views.load();
@@ -125,7 +132,7 @@ export function createSessionSolids(deps: SessionSolidsDeps) {
     solidIndex.set(await assets.put(main), spec);
     const id = await poseModel3d({ view: () => views.load(), readZip: async () => [] }, solidTarget, {
       main, name: `${SOLID_LABELS[kind]}.glb`, format: "glb", at, box: SOLID_BOX, longSide: SOLID_SNAPSHOT_LONG_SIDE,
-      settle: (b) => magnetBox({ doc, page: solidTarget.page, alt: () => !magnet }, solidTarget.page(), b),
+      settle: (b) => alignBox({ doc, page: solidTarget.page, camera: solidTarget.camera, viewRect, alt: () => !magnet }, solidTarget.page(), b),
     });
     if (id === null || disposed()) return null;
     engine.setTool("select");

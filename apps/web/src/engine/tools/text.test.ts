@@ -203,6 +203,15 @@ describe("outil Texte — texte logé qui change de taille (OJ1)", () => {
 });
 
 describe("outil Texte (D14, CL4-3 à CL4-6)", () => {
+  it("OT70 : aimant allumé : la boîte neuve part d'un nœud de la grille ; éteint : à la pointe", () => {
+    for (const snap of [true, false]) {
+      const { doc, page, tool, click } = setup();
+      doc.apply({ type: "SetGrid", page, grid: { visible: false, snap, above: false, levels: [{ kind: "squares", spacingX: 40, spacingY: 40, originX: 0, originY: 0, color: "#cccccc", line: "solid", lineWidth: 1, snap: true, visible: true }] } });
+      click(207, 311);
+      expect(tool.editing()?.matrix.slice(4)).toEqual(snap ? [200, 320] : [207, 311]);
+    }
+  });
+
   it("clic dans le vide : boîte neuve à la pointe, hôte ouvert, rien d'écrit", () => {
     const { host, tool, runs, click } = setup();
     click(100, 200);

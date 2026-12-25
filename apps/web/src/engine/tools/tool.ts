@@ -74,6 +74,8 @@ export interface ToolContext {
   viewCenter?(): readonly [number, number];
   /** OH48 (#17) : largeur de la vue montrée, unités de page ; absent : sans borne. */
   viewWidth?(): number;
+  /** OT70 : partie visible de la page, unités de page ; absent : sans borne. */
+  viewRect?(): Bounds;
   /** OH47 (#24, #25, #27, DA-3) : tourne `ids` de `deg` degrés (sens horaire à l'écran) autour de `c`, une étape ; `keep` :
    *  pose une copie tournée et laisse l'original. Faux si rien n'est écrit ; absent : sans effet. */
   rotateAbout?(ids: readonly string[], deg: number, c: readonly [number, number], keep: boolean): boolean;

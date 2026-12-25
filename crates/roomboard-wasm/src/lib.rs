@@ -1530,6 +1530,18 @@ impl Document {
         }
     }
 
+    /// OT70 : repères d'alignement (`guide_boxes`), `[x0, y0, x1, y1]` par boîte ; `view` : les quatre mêmes nombres.
+    pub fn guide_boxes(&self, page: &str, view: &[f64], moving: Vec<String>) -> Vec<f64> {
+        let &[x0, y0, x1, y1] = view else {
+            return Vec::new();
+        };
+        self.core
+            .guide_boxes(page, Bounds { x0, y0, x1, y1 }, &moving)
+            .iter()
+            .flat_map(|b| [b.x0, b.y0, b.x1, b.y1])
+            .collect()
+    }
+
     /// Déplacement aimanté `[dx, dy]` (G7), brut sans accroche.
     pub fn snap_delta(&self, page: &str, ids: Vec<String>, dx: f64, dy: f64) -> Vec<f64> {
         let (a, b) = self.core.snap_delta(page, &ids, dx, dy);

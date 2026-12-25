@@ -180,7 +180,7 @@ export function frameHit(frames: readonly SlideFrame[], x: number, y: number, zo
   return null;
 }
 
-/** Document vu par la sélection : `bounds` (D39), `hitTest` (D16 puis le cœur), `idsInRect` (+ cadres contenus entiers). */
+/** Document vu par la sélection : `bounds` (D39), `snapBox` (OT70), `hitTest` (D16 puis le cœur), `idsInRect` (+ cadres contenus entiers). */
 export function frameAwareDoc(doc: CoreDocument, view: () => { readonly zoom: number; readonly touch: boolean }): CoreDocument {
   const bounds = frameAwareBounds(doc);
   // Dans la bande du bord intérieure (24 px au doigt), un élément touché par le cœur l'emporte : un petit élément posé
@@ -208,7 +208,15 @@ export function frameAwareDoc(doc: CoreDocument, view: () => { readonly zoom: nu
     const wanted = new Set([...core, ...whole.map((f) => f.id)]);
     return doc.elementIds(page).filter((id) => wanted.has(id));
   };
-  const own: Partial<Record<keyof CoreDocument, unknown>> = { bounds, hitTest, idsInRect };
+  // OT70 : la boîte d'accroche d'un cadre est la sienne ; sans elle, un cadre ne s'accrochait à rien.
+  const snapBox: CoreDocument["snapBox"] = (ids) => {
+    const rects = ids.flatMap((id) => {
+      const v = doc.element(id);
+      return isFrameView(v) ? [frameRectOf(v)] : [];
+    });
+    return rects.reduce<Bounds | null>(union, doc.snapBox(ids));
+  };
+  const own: Partial<Record<keyof CoreDocument, unknown>> = { bounds, hitTest, idsInRect, snapBox };
   return new Proxy(doc, {
     get(target, prop, _receiver) {
       if (typeof prop === "string" && prop in own) return own[prop as keyof CoreDocument];

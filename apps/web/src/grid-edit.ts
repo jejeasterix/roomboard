@@ -37,8 +37,6 @@ export interface GridDraft {
   readonly snap: boolean;
   /** Le type a été choisi : « Aucune » choisi retire la grille ; « Aucune » d'office (sans niveau lisible) la garde (E2, G5). */
   readonly kindSet: boolean;
-  /** OG69 (G5) : page ouverte sans grille et magnétisme jamais touché : il suit le type choisi (`SNAP_BY_DEFAULT`). */
-  readonly snapAuto?: boolean;
   /** OG72 (G7, D8) : pas vertical, en unités de page ; absent : `spacing` (verrou carré). */
   readonly spacingY?: number;
   /** OG72 (G7) : verrou « carré » : un pas écrit dans X et Y ; ouvert d'office si le document a X ≠ Y. Absent : vrai. */
@@ -94,8 +92,6 @@ export const AXES_COLOR = "#182946";
 export const GRID_LINE_WIDTHS: readonly number[] = Object.freeze([1, 2, 3, 4]);
 export const MIN_GRID_SPACING = 4;
 export const MAX_GRID_SPACING = 400;
-/** OG69 (G5) : aimant allumé d'office à la création d'une grille, sauf Seyès et portée (lignes d'écriture, pas de nœuds utiles). */
-export const SNAP_BY_DEFAULT = (k: GridKind): boolean => k !== "seyes" && k !== "music";
 
 const isKind = (k: string): k is GridKind => (GRID_KINDS as readonly string[]).includes(k);
 
@@ -103,7 +99,7 @@ export function draftOf(g: GridView | null): GridDraft {
   const head = g?.levels[0];
   const snap = g?.snap ?? false;
   if (g === null || head === undefined) {
-    return { base: g, kind: "none", spacing: GRID_DEFAULT_SPACING.squares, color: NEW_GRID_COLOR, lineWidth: DEFAULT_GRID_LINE_WIDTH, snap, kindSet: false, snapAuto: true };
+    return { base: g, kind: "none", spacing: GRID_DEFAULT_SPACING.squares, color: NEW_GRID_COLOR, lineWidth: DEFAULT_GRID_LINE_WIDTH, snap, kindSet: false };
   }
   const sub = subdivisionOf(g);
   const axes = axesOf(g);
@@ -138,16 +134,15 @@ export function subdivisionOf(g: GridView | null): Subdivision {
   return 1;
 }
 
-/** Choisir un type pose son pas par défaut (E5) ; couleur et épaisseur gardées ; magnétisme gardé, sauf sur une page
- *  ouverte sans grille où il suit le type tant qu'il n'est pas touché (G5, OG69). */
+/** Choisir un type pose son pas par défaut (E5) ; couleur, épaisseur et aimant gardés (OT70 : montrer une grille et aimanter
+ *  sont deux choix ; renverse G5 d'OG69). */
 export function withKind(d: GridDraft, k: GridKind | "none"): GridDraft {
   if (k === d.kind) return d;
   // OH71 : le Repère (une graduation par case) ne vaut que sur carreaux et pointé ; un autre type le retire.
   const axes = k === "squares" || k === "dots" ? d.axes : null;
   if (k === "none") return { ...d, kind: "none", kindSet: true, axes };
-  const snap = d.snapAuto === true ? SNAP_BY_DEFAULT(k) : d.snap;
   const sub = subdivides(k) ? (d.sub ?? 1) : 1;
-  return { ...d, kind: k, spacing: GRID_DEFAULT_SPACING[k], spacingY: GRID_DEFAULT_SPACING[k], kindSet: true, snap, sub, axes };
+  return { ...d, kind: k, spacing: GRID_DEFAULT_SPACING[k], spacingY: GRID_DEFAULT_SPACING[k], kindSet: true, sub, axes };
 }
 
 /** Pas borné à [4, 400] ; non fini : inchangé (HE9). */
@@ -228,9 +223,8 @@ export function withLineWidth(d: GridDraft, w: number): GridDraft {
   return { ...d, lineWidth: w };
 }
 
-/** Magnétisme touché à la main : il ne suit plus le type (G5, OG69). */
 export function withSnap(d: GridDraft, on: boolean): GridDraft {
-  return on === d.snap && d.snapAuto !== true ? d : { ...d, snap: on, snapAuto: false };
+  return on === d.snap ? d : { ...d, snap: on };
 }
 
 /** Choix « Épaisseur » : 1 à 4 px, plus la valeur du document si elle est ailleurs dans [1, 8]. */
@@ -244,9 +238,9 @@ export const colorInputValue = (c: string): string => (isHex6(c) ? c.toLowerCase
 const NEW_LEVEL = { originX: 0, originY: 0, line: "solid", snap: true, visible: true } as const;
 const NEW_GRID: GridView = { visible: true, snap: false, above: false, levels: [] };
 
-/** Grille du brouillon : null pour « Aucune » ; « Autre » garde la grille (seul le magnétisme de tête change). */
+/** Grille du brouillon : null pour « Aucune », ou la grille cachée si l'aimant est allumé (OT70 : il le reste) ; « Autre » garde la grille (seul le magnétisme de tête change). */
 export function toGrid(d: GridDraft): GridView | null {
-  if (d.kind === "none") return d.kindSet ? null : d.base;
+  if (d.kind === "none") return d.kindSet ? magnetGrid(d.base) : d.base;
   const base = d.base ?? NEW_GRID;
   const look = { visible: d.visible ?? base.visible, above: d.above ?? base.above };
   if (d.kind === "other") return { ...base, ...look, snap: d.snap };
@@ -358,8 +352,8 @@ export function stepBy(d: GridDraft, axis: Axis, dir: 1 | -1, big: boolean, s: G
 }
 
 /* ---------------------------------------------------------------------------------------------------------------------
- * OG72 (G6) : galerie de modèles scolaires. Un modèle pose type, pas en mm, sous-division et couleur ; l'aimant suit le
- * type sur une page ouverte sans grille (G5), il est gardé sinon.
+ * OG72 (G6) : galerie de modèles scolaires. Un modèle pose type, pas en mm, sous-division et couleur ; l'aimant est gardé
+ * (OT70), sauf le Géoplan, qui l'allume : ses élastiques se tendent de clou en clou.
  * ------------------------------------------------------------------------------------------------------------------- */
 
 export interface GridTemplate {
@@ -404,7 +398,9 @@ export function withTemplate(d: GridDraft, t: GridTemplate, s: GridScale): GridD
   const head = d.base?.levels[0];
   const axes = t.axes ? ([nearestNode(s.width / 2, head?.originX ?? 0, spacing), nearestNode(s.height / 2, head?.originY ?? 0, spacing)] as const) : null;
   // OT37 : choisir un modèle, c'est vouloir le voir : une grille cachée (posée par « Aimant ») redevient montrée.
-  return { ...k, kind: t.kind, visible: true, spacing, spacingY: spacing, square: true, kindSet: true, sub: t.sub, color: t.color, lineWidth: t.lineWidth ?? DEFAULT_GRID_LINE_WIDTH, axes };
+  // Le Géoplan quitté avant d'appliquer rend l'aimant de la page.
+  const snap = t.id === GEOPLAN.id || (templateOf(d, s)?.id === GEOPLAN.id ? (d.base?.snap ?? false) : d.snap);
+  return { ...k, kind: t.kind, snap, visible: true, spacing, spacingY: spacing, square: true, kindSet: true, sub: t.sub, color: t.color, lineWidth: t.lineWidth ?? DEFAULT_GRID_LINE_WIDTH, axes };
 }
 
 /** Modèle que le brouillon montre (type, pas, sous-division et couleur), ou null. */
@@ -422,10 +418,13 @@ export function templateOf(d: GridDraft, s: GridScale): GridTemplate | null {
 /** OT37 : grille cachée posée par « Aimant » sur une page sans grille : carreaux au pas par défaut, seulement pour aimanter. */
 export const HIDDEN_MAGNET_GRID: GridView = Object.freeze({ ...toGrid(withSnap(withKind(draftOf(null), "squares"), true))!, visible: false });
 
+/** OT70 : ce qui reste d'une grille `cur` quand la page n'en montre plus : la même, cachée, si son aimant est allumé. */
+export const magnetGrid = (cur: GridView | null): GridView | null => (cur?.snap === true ? { ...cur, visible: false } : null);
+
 /** OH47 (#30) : grille du Géoplan pour une page d'échelle `s`, aimant allumé ; remplace la grille posée (Repère compris),
  *  comme un modèle de la galerie. Posée par un seul `SetGrid` (une étape ; même grille : aucune, D38). */
 export function geoplanGrid(cur: GridView | null, s: GridScale): GridView | null {
-  return toGrid(withSnap(withTemplate(draftOf(cur), GEOPLAN, s), true));
+  return toGrid(withTemplate(draftOf(cur), GEOPLAN, s));
 }
 
 /** OK16 (M15) : grille « Repère » pour une page d'échelle `s` (origine au centre), comme le modèle de la galerie ; posée par

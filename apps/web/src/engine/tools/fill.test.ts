@@ -231,6 +231,14 @@ describe("OG73 Pot en mode cases", () => {
     expect(alt.runs[0]).toMatchObject({ type: "Fill", target: { kind: "zone" } });
   });
 
+  it("OT70 : grille cachée, aimant allumé : jamais une case invisible : Fill zone ; les flèches ne choisissent rien", () => {
+    const s = cellSetup({ grid: { ...grid(), visible: false } });
+    s.tool.begin(1, [at(50, 90)]);
+    s.tool.close(1, "end");
+    expect(s.lots).toEqual([]);
+    expect(s.runs[0]).toMatchObject({ type: "Fill", target: { kind: "zone" } });
+  });
+
   it("OG73 : page Seyès aimantée : Fill zone, comme avant", () => {
     const s = cellSetup({ grid: grid("seyes") });
     s.tool.begin(1, [at(50, 90)]);

@@ -27,6 +27,9 @@ export interface ClassToolsSheetProps {
 /** OT58 : colonnes de la planche selon la largeur de la fenêtre (vignettes de 120 px, 8 entre elles, 16 de marge). */
 export const sheetCols = (width: number): number => (width >= 808 ? SHEET_COLS : width >= 552 ? 4 : 2);
 
+/** OT70 : marge gardée entre la planche et le bord de la fenêtre. */
+const SHEET_EDGE = 8;
+
 /** Voisin d'une vignette dans la grille montrée ; `sizes` : vignettes par groupe, chaque groupe commence une rangée. */
 export function gridMove(i: number, key: string, n: number, cols = SHEET_COLS, sizes: readonly number[] = [n]): number | null {
   if (key === "Home") return 0;
@@ -82,22 +85,25 @@ export function ClassToolsSheet(props: ClassToolsSheetProps): JSX.Element {
     const r = root!.getBoundingClientRect();
     const pos = a !== null
       ? placeMenu(a.getBoundingClientRect(), { width: r.width, height: r.height }, { width: win.innerWidth, height: win.innerHeight })
-      : { left: Math.round(Math.max(0, (win.innerWidth - r.width) / 2)), top: -1 };
-    root!.style.left = `${pos.left}px`;
-    if (pos.top >= 0) root!.style.top = `${pos.top}px`;
+      : { left: Math.round((win.innerWidth - r.width) / 2), top: null };
+    root!.style.left = `${Math.max(0, Math.min(pos.left, win.innerWidth - r.width - SHEET_EDGE))}px`;
+    // Sans bouton : la place du CSS, remontée seulement si le bas sortirait de la fenêtre (OT70).
+    root!.style.top = pos.top === null ? "" : `${pos.top}px`;
+    if (pos.top === null && root!.getBoundingClientRect().bottom > win.innerHeight - SHEET_EDGE) root!.style.top = `${Math.max(SHEET_EDGE, win.innerHeight - r.height - SHEET_EDGE)}px`;
   };
   const show = (t: ClassTab): void => {
-    setQuery("");
+    search("");
     if (t === tab()) return;
     setTab(t);
     props.onTab?.(t);
     place();
   };
-  /** La liste grandit sous la frappe : replacée seulement si elle sort de la fenêtre, pour ne pas bouger sous le doigt. */
+  /** La liste grandit sous la frappe : replacée seulement si elle sort de la fenêtre, pour ne pas bouger sous le doigt ;
+   *  recherche effacée : elle reprend sa place (OT70). */
   const search = (value: string): void => {
     setQuery(value);
     const win = root!.ownerDocument.defaultView!;
-    if (root!.getBoundingClientRect().bottom > win.innerHeight) place();
+    if (value === "" || root!.getBoundingClientRect().bottom > win.innerHeight) place();
   };
   const focusTab = (): void => tabButtons().find((b) => b.dataset["classTab"] === tab())?.focus();
   const onKey = (i: number, e: KeyboardEvent): void => {
@@ -127,7 +133,7 @@ export function ClassToolsSheet(props: ClassToolsSheetProps): JSX.Element {
   const onSearchKey = (e: KeyboardEvent): void => {
     if (e.key === "Escape") {
       e.preventDefault();
-      if (query() !== "") setQuery("");
+      if (query() !== "") search("");
       else props.close(true);
     } else if (e.key === "Tab") props.close(false);
     else if (e.key === "ArrowDown") { e.preventDefault(); tiles()[0]?.focus(); }

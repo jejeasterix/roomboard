@@ -353,6 +353,16 @@ describe("OH16 note", () => {
     expect(after).toHaveBeenCalledTimes(1);
     expect(typeof after.mock.calls[0]?.[0]).toBe("string");
   });
+  it("OT70 : note posée d'un tap : accrochée à la grille si l'aimant est allumé ; à la place du doigt sinon", () => {
+    for (const snap of [true, false]) {
+      const { ctx, runs } = setup();
+      ctx.doc.apply({ type: "SetGrid", page: ctx.page(), grid: { visible: false, snap, above: false, levels: [{ kind: "squares", spacingX: 40, spacingY: 40, originX: 0, originY: 0, color: "#cccccc", line: "solid", lineWidth: 1, snap: true, visible: true }] } });
+      const tool = createNoteTool(ctx, () => ({ noteColor: "rose" }));
+      tool.begin(1, [at(507, 311)]);
+      tool.close(1, "end");
+      expect(runs[0]).toMatchObject(snap ? { x0: 400, y0: 200, x1: 600, y1: 400 } : { x0: 407, y0: 211, x1: 607, y1: 411 });
+    }
+  });
   it("OH16 note : glisser 300 × 120 : boîte du glisser ; 20 × 20 de glisser : côté porté à 60", () => {
     const { ctx, runs } = setup();
     const tool = createNoteTool(ctx, () => ({ noteColor: "rose" }));

@@ -1,6 +1,6 @@
 # État — ot58-outils
 
-Statut : en cours
+Statut : terminé
 Gabarit : courte
 Objectif : Un enseignant trouve un outil sans connaître son nom, et tout ce qu'il lit lui parle.
 Avancement : 4/4 tâches terminées

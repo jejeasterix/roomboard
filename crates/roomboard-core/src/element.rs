@@ -702,7 +702,7 @@ pub(crate) fn look_fields(l: &Look, stroke: bool) -> Vec<(&'static str, In)> {
 }
 
 /// Entier fini de `0..=max`, sinon `None`.
-fn out_small_int(v: Option<Out>, max: f64) -> Option<f64> {
+pub(crate) fn out_small_int(v: Option<Out>, max: f64) -> Option<f64> {
     out_f64(v).filter(|x| x.is_finite() && x.fract() == 0.0 && *x >= 0.0 && *x <= max)
 }
 

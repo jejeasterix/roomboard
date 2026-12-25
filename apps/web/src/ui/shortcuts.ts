@@ -9,6 +9,8 @@ const TOOL_ROWS: ReadonlyArray<readonly [string, string, string, string]> = [
 /** OG73 (D36) : un outil de la grille, montré par l'Aide sous « Outils de la grille » (jamais un raccourci de `SHORTCUTS`). */
 export interface GridGesture { readonly id: string; readonly label: string; readonly touch: string; readonly keys: string }
 export const GRID_GESTURES: readonly GridGesture[] = Object.freeze([
+  // OT70 : l'accroche à la grille et aux autres objets, un seul bouton.
+  Object.freeze({ id: "align", label: "Aligner des éléments", touch: "Bouton « Aimant » allumé : l'élément qu'on déplace ou qu'on agrandit se cale sur ses voisins, sinon sur la grille ; une ligne montre l'alignement", keys: "Alt+G allume ou éteint ; Alt tenu coupe l'aimant le temps du geste" }),
   Object.freeze({ id: "fill-cells", label: "Colorier des cases", touch: "Pot sur la grille, aimant allumé : toucher ou glisser sur les cases", keys: "Flèches pour choisir la case, puis Espace" }),
   Object.freeze({ id: "drag-copy", label: "Copier en glissant", touch: "Sélection : appui long sur un dessin, puis glisser", keys: "Ctrl+D, puis les flèches (une case par appui)" }),
   Object.freeze({ id: "mirror", label: "Symétrique", touch: "Choisir le dessin, toucher « Symétrique » dans la barre de l'élément, puis une ligne de la grille", keys: "Maj+F10, flèches jusqu'à « Symétrique », Entrée, flèches, Entrée" }),
@@ -79,7 +81,7 @@ export const SHORTCUTS: readonly Shortcut[] = Object.freeze([
   // OG69 (G4, G5) : HE5 levée par la décision de Jérôme du 28/11 (raccourci de la grille, comme Excalidraw).
   s("grid-toggle", "Vue", "Afficher ou masquer la grille", "Ctrl+'"),
   s("grid", "Vue", "Créateur de grille", "Ctrl+Maj+'"),
-  s("magnet", "Vue", "Aimant de la grille", "Alt+G"),
+  s("magnet", "Vue", "Aimant : aligner les éléments sur la grille et entre eux", "Alt+G"),
   s("bold", "Texte", "Gras, italique, souligné", "Ctrl+B, I, U"),
   // OH46 (#34) : exposant et indice (pendant l'écriture d'un texte), rangée de symboles ; touches lues par `formatKey` et `isSymbolsKey`.
   s("superscript", "Texte", "Exposant", "Ctrl+Maj+="),

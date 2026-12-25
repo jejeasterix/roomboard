@@ -32,7 +32,7 @@ export { hasExtension, hasZipMagic, isSheetName, SHEET_MAX_BYTES, ZIP_MAGIC, typ
 
 /** OT58 (C19) : la famille que chaque gestionnaire du registre ouvre ; absent : il n'ouvre rien à lui seul (refus
  *  d'Office sur le web ou sans convertisseur, MKV et AVI, fichiers compagnons). */
-const FAMILIES: Readonly<Record<string, string>> = {
+export const FAMILIES: Readonly<Record<string, string>> = {
   roomboard: "documents RoomBoard", rbitem: "documents RoomBoard", rbpack: "documents RoomBoard",
   pdf: "PDF",
   iwb: "tableaux blancs d'autres logiciels", ubz: "tableaux blancs d'autres logiciels", notebook: "tableaux blancs d'autres logiciels",
@@ -321,7 +321,8 @@ const EMPTY = new Uint8Array(0);
 const linkPathOf = (handler: ImportHandler, f: DroppedFile): string | null =>
   handler.link !== undefined && f.path !== undefined && f.path !== "" && f.size > handler.link.aboveBytes ? f.path : null;
 
-export function createImporter(deps: ImportDeps): Importer {
+/** Gestionnaires de la version ouverte, dans l'ordre où ils sont essayés. */
+export function importRegistry(deps: ImportDeps): readonly ImportHandler[] {
   const readSheet = deps.readSheet;
   const sheet = readSheet ? sheetHandler({ readSheet }) : undefined;
   const openPdf = deps.openPdf?.bind(deps);
@@ -339,32 +340,31 @@ export function createImporter(deps: ImportDeps): Importer {
   const openOffice = deps.openOffice?.bind(deps);
   const confirm = deps.confirm?.bind(deps);
   // C14 (M11) : `media` avant `image` ; `sniffMedia` laisse à l'image tout en-tête que `sniffImage` revendique.
-  return importerOf(
-    [
-      roomboardHandler(deps),
-      rbitemHandler(),
-      ...(importPack ? [rbpackHandler({ importPack })] : []),
-      ...(openPdf ? [pdfHandler({ openPdf })] : []),
-      ...(openBoard ? [boardHandler("iwb", { openBoard }), boardHandler("ubz", { openBoard }), boardHandler("notebook", { openBoard }), boardHandler("olf", { openBoard }), flipchartHandler({ openBoard })] : []), // C13 : avant `media`
-      mediaHandler(media),
-      unsupportedMediaHandler("mkv"),
-      unsupportedMediaHandler("avi"),
-      imageHandler(deps.decode ? { decode: deps.decode } : {}),
-      ...(model3d ? [model3dHandler(model3d, shared3d)] : []), // C15 (X12) : après `image`
-      // C16 (O3, O4, O33) : avant `sheet` ; coque : conversion en pages, `.xlsx` et `.xlsm` compris (`office.rs`,
-      // `OFFICE_EXTENSIONS`), repli sur `sheet` sans convertisseur ou sans chemin ; web : message, `.xlsx` et `.xlsm`
-      // laissés à `sheet`. La CLI les garde en tableau (D58, H37, `apps/cli/src/formats.ts`) : choix de la CLI (OG90).
-      ...(convertOffice && openOffice
-        ? deps.officeConverter === false
-          ? [officeNoConverterHandler(), ...(sheet ? [officeSheetNoConverterHandler(sheet)] : [])]
-          : [officeHandler({ convert: convertOffice, open: openOffice, ...(confirm ? { confirm } : {}), ...(sheet ? { sheet } : {}) })]
-        : [officeWebHandler()]),
-      ...(sheet ? [sheet] : []),
-      ...(model3d ? [zip3dHandler(model3d, shared3d), companionHandler()] : []), // après `sheet` : `.xlsx` d'abord
-    ],
-    deps,
-  );
+  return [
+    roomboardHandler(deps),
+    rbitemHandler(),
+    ...(importPack ? [rbpackHandler({ importPack })] : []),
+    ...(openPdf ? [pdfHandler({ openPdf })] : []),
+    ...(openBoard ? [boardHandler("iwb", { openBoard }), boardHandler("ubz", { openBoard }), boardHandler("notebook", { openBoard }), boardHandler("olf", { openBoard }), flipchartHandler({ openBoard })] : []), // C13 : avant `media`
+    mediaHandler(media),
+    unsupportedMediaHandler("mkv"),
+    unsupportedMediaHandler("avi"),
+    imageHandler(deps.decode ? { decode: deps.decode } : {}),
+    ...(model3d ? [model3dHandler(model3d, shared3d)] : []), // C15 (X12) : après `image`
+    // C16 (O3, O4, O33) : avant `sheet` ; coque : conversion en pages, `.xlsx` et `.xlsm` compris (`office.rs`,
+    // `OFFICE_EXTENSIONS`), repli sur `sheet` sans convertisseur ou sans chemin ; web : message, `.xlsx` et `.xlsm`
+    // laissés à `sheet`. La CLI les garde en tableau (D58, H37, `apps/cli/src/formats.ts`) : choix de la CLI (OG90).
+    ...(convertOffice && openOffice
+      ? deps.officeConverter === false
+        ? [officeNoConverterHandler(), ...(sheet ? [officeSheetNoConverterHandler(sheet)] : [])]
+        : [officeHandler({ convert: convertOffice, open: openOffice, ...(confirm ? { confirm } : {}), ...(sheet ? { sheet } : {}) })]
+      : [officeWebHandler()]),
+    ...(sheet ? [sheet] : []),
+    ...(model3d ? [zip3dHandler(model3d, shared3d), companionHandler()] : []), // après `sheet` : `.xlsx` d'abord
+  ];
 }
+
+export const createImporter = (deps: ImportDeps): Importer => importerOf(importRegistry(deps), deps);
 
 /** Importeur sur un registre donné (tests, `createImporter`). */
 export function importerOf(registry: readonly ImportHandler[], deps: ImportDeps): Importer {

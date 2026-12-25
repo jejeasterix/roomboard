@@ -274,6 +274,44 @@ describe("outil Sélection — magnétisme (C9, S3)", () => {
     expect(doc.element(a)?.transform).toEqual([1, 0, 0, 1, 70, 50]);
   });
 
+  it("OT70 : glisser près d'un autre objet : accroché à lui, ligne à l'aperçu, position écrite égale à l'aperçu ; relâché : plus de ligne ; Ctrl+Z en une étape", () => {
+    for (const visible of [true, false]) {
+      const { doc, tool, runs, rect } = setup();
+      const page = doc.pageIds()[0] ?? "";
+      const a = rect(80, 80, 160, 160);
+      rect(413, 600, 473, 700);
+      doc.apply({ type: "SetGrid", page, grid: { ...squares40(true), visible } });
+      tool.begin(1, [at(120, 120)]);
+      tool.extend(1, [at(450, 165)], []);
+      const o = tool.live().overlay!;
+      expect(o.ghosts).toEqual([{ id: a, matrix: [1, 0, 0, 1, 333, 40] }]);
+      expect(o.guides).toEqual([[413, 120, 413, 700]]);
+      tool.close(1, "end");
+      expect(runs).toEqual([{ type: "Transform", ids: [a], matrix: [1, 0, 0, 1, 333, 40] }]);
+      expect(tool.live().overlay?.guides ?? []).toEqual([]);
+      doc.undo();
+      expect(doc.element(a)?.transform.slice(4)).toEqual([80, 80]);
+    }
+  });
+
+  it("OT70 : bord tiré près d'un autre objet : accroché, ligne à l'aperçu ; aimant coupé : ni accroche ni ligne", () => {
+    for (const snap of [true, false]) {
+      const { doc, tool, runs, rect } = setup();
+      const page = doc.pageIds()[0] ?? "";
+      const a = rect(80, 80, 160, 160);
+      rect(413, 600, 473, 700);
+      doc.apply({ type: "SetGrid", page, grid: squares40(snap) });
+      gesture(tool, [[120, 120]]);
+      tool.begin(1, [at(162, 120)]);
+      tool.extend(1, [at(412, 125)], []);
+      expect(tool.live().overlay?.guides ?? []).toEqual(snap ? [[413, 80, 413, 700]] : []);
+      tool.close(1, "end");
+      expect(runs).toHaveLength(1);
+      if (snap) expect(doc.snapBox([a])).toEqual({ x0: 80, y0: 80, x1: 413, y1: 160 });
+      else expect(doc.snapBox([a])!.x1).not.toBeCloseTo(413, 3);
+    }
+  });
+
   it("Alt tenue : déplacement brut ; magnétisme coupé : brut", () => {
     for (const [alt, snap] of [[true, true], [false, false]] as const) {
       const { doc, tool, runs, rect, setAlt } = setup();

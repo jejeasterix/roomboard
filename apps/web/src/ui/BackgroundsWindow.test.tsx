@@ -45,9 +45,9 @@ function setup(doc: CoreDocument = realCore.blank(), over: { loadPack?: Backgrou
   const mine = createMyBackgrounds(files, { now: () => "2026-11-27T10:00:00.000Z", probe: probeImage, thumbnail: async () => null });
   const ui: BackgroundsUi = { mine, thumbs: over.thumbs ?? thumbs, core: realCore, makeAssets: () => createAssetStore(), files: { read: async (f) => { throw new Error(`fond introuvable : ${f}`); } }, now: () => new Date(2026, 10, 27, 10, 0), loadPack: over.loadPack ?? (async () => PACK) };
   const engine = {
-    run: (c: Command) => {
+    runAll: (cs: readonly Command[]) => {
       try {
-        return doc.apply(c);
+        return cs.map((c) => doc.apply(c));
       } catch {
         return null;
       }
@@ -90,7 +90,7 @@ describe("personnalisation-1b : enveloppe de la fenêtre des fonds (Q22, Q26, Q3
     expect(host.say).not.toHaveBeenCalled();
   });
 
-  it("OT37 : un fond sans grille garde la grille cachée de la page, donc l'aimant ; une grille montrée est remplacée", async () => {
+  it("OT37 : un fond sans grille cache la grille de la page et garde l'aimant (OT70 : montrée ou déjà cachée)", async () => {
     for (const visible of [false, true]) {
       const doc = realCore.blank();
       const page = doc.pageIds()[0]!;
@@ -100,8 +100,7 @@ describe("personnalisation-1b : enveloppe de la fenêtre des fonds (Q22, Q26, Q3
       fireEvent.click(await found('button[data-fond="ardoise"]'));
       await vi.waitFor(() => expect(close).toHaveBeenCalledTimes(1));
       expect(doc.page(page)?.background).toBe("#2f3e46");
-      if (visible) expect(doc.page(page)?.grid ?? null).toBeNull();
-      else expect(doc.page(page)?.grid).toMatchObject({ visible: false, snap: true });
+      expect(doc.page(page)?.grid).toMatchObject({ visible: false, snap: true });
       cleanup();
     }
   });
