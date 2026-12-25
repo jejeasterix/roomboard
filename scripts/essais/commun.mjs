@@ -179,9 +179,18 @@ export const keysAria = (aria) => (MAC ? aria.replaceAll("Control", "Meta") : ar
 export const VIEWPORT = { width: 1280, height: 900 };
 /** Bouton d'un élément de barre (CL5b-11). */
 export const item = (id) => `button[data-item="${id}"]`;
-/** design-l2 (L2-26) : ouvre le menu qui contient l'élément `id` s'il est dans une liste de menu fermée ; sinon rien. */
+/** Exports rangés sous la ligne « Exporter » du menu (OT37). */
+const EXPORTS = ["export-pdf", "export-pdf-pages", "export-iwb", "export-ubz"];
+/** design-l2 (L2-26) : ouvre le menu qui contient l'élément `id` s'il est dans une liste de menu fermée ; sinon rien. OT37 : un
+ *  export est une ligne plus bas, sous « Exporter ». */
 export async function openMenuOf(page, id) {
   const sel = item(id);
+  if (EXPORTS.includes(id) && (await page.locator(sel).count()) === 0) {
+    await openMenuOf(page, "export");
+    await page.click(item("export"));
+    await page.waitForSelector(sel, { timeout: 15000 });
+    return;
+  }
   const list = page.locator(`[data-menu-list]:has(${sel})`);
   if ((await list.count()) === 0 || (await list.first().isVisible())) return;
   await page.click(`[data-toolbar]:has(${sel}) [data-menu-toggle]`);

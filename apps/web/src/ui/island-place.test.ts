@@ -58,7 +58,12 @@ describe("island-place : voies (design-l2 L2-30, L2-12)", () => {
     const c = { w: 884, h: 56 };
     expect(compactOf("top-center", n, c, MID, TOP)).toBe(true);
     expect(compactOf("top-center", n, c, { w: 1920, h: 1080 }, TOP)).toBe(false);
-    expect(compactOf("top-center", n, c, { w: 1024, h: 768 }, TOP)).toBe(false);
+    // OT37 : 1024 et 960 : ni la rangée ni la voie suivante (992, 928) ne tiennent 1006 ; la compacte tient dans la voie.
+    expect(compactOf("top-center", n, c, { w: 1024, h: 768 }, TOP)).toBe(true);
+    expect(compactOf("top-center", n, c, { w: 960, h: 540 }, TOP)).toBe(true);
+    // 1060 : la voie suivante tient la largeur naturelle ; 900 : pas même la compacte.
+    expect(compactOf("top-center", n, c, { w: 1060, h: 768 }, TOP)).toBe(false);
+    expect(compactOf("top-center", n, c, { w: 900, h: 768 }, TOP)).toBe(false);
     // Rangée du bas, 1100 : entre l'historique et le bord, 1100 - 16 - 160 - 8 - 16 - 8 = 892.
     expect(compactOf("bottom-center", n, c, { w: 1100, h: 800 }, BOTTOM)).toBe(true);
     expect(compactOf("bottom-center", n, c, MID, BOTTOM)).toBe(false);
