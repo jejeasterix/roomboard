@@ -69,13 +69,14 @@ export function DiceWindow(props: DiceWindowProps): JSX.Element {
       </Show>
     </div>
   ) as HTMLDivElement;
+  const voice = (): DiceSoundPort | null => (port === undefined ? (port = webDiceSound(props.mount.ownerDocument.defaultView ?? window)) : port);
   const table = createDiceTable({
     mount: props.mount,
     hand: () => hand.closest(".rb-cw") ?? hand,
     banner,
     load: async () => (await props.dice3d?.()) ?? null,
     random: props.random,
-    sound: () => (soundOn() ? (port === undefined ? (port = webDiceSound(props.mount.ownerDocument.defaultView ?? window)) : port) : null),
+    sound: () => (soundOn() ? voice() : null),
     reducedMotion: () => props.reducedMotion(),
     changed: setShown,
   });
@@ -121,7 +122,7 @@ export function DiceWindow(props: DiceWindowProps): JSX.Element {
     setSoundOn(on);
     props.sound?.set(on);
     // Remis pendant un jet : les chocs suivants sonnent.
-    if (on && shown().phase === "rolling") port?.unlock();
+    if (on && shown().phase === "rolling") voice()?.unlock();
     else port?.rest();
   };
   return (

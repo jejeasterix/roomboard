@@ -284,7 +284,8 @@ export function createDiceTable(deps: DiceTableDeps): DiceTable {
         if (now - t0 > (PATIENCE_MS * (i + 1)) / asks.length) break;
         if (now - since < STINT_MS) continue;
         await new Promise((go) => win.setTimeout(go, 0));
-        if (mine !== order || gl === null || !gl.available()) return undefined;
+        if (mine !== order) return undefined;
+        if (gl === null || !gl.available()) return null; // 3D perdue pendant le calcul : résultat à plat
         since = performance.now();
       }
     }

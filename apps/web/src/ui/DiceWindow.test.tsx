@@ -303,6 +303,32 @@ describe("OT76 : le jet en 3D", () => {
     b.lose();
     expect(b.total()).toBe("");
   });
+  it("3D perdue pendant le calcul du premier jet : résultat à plat, la fenêtre répond encore", async () => {
+    const a = open();
+    let now = 0;
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => (now += 20));
+    try {
+      (a.view as { throwTries: unknown }).throwTries = function* () { for (;;) { a.view.on = false; yield; } }; // perdue une fois le calcul commencé
+      a.q<HTMLButtonElement>("[data-dice-roll]").click();
+      await vi.advanceTimersByTimeAsync(50);
+    } finally {
+      clock.mockRestore();
+    }
+    expect(a.total()).not.toBe("");
+  });
+  it("son allumé pendant le vol : ouvert tout de suite", async () => {
+    let made = 0;
+    vi.stubGlobal("AudioContext", class { constructor() { made++; throw new Error("essai"); } });
+    try {
+      const a = open({ sound: { on: () => false, set: () => undefined } });
+      await a.start();
+      expect(made).toBe(0);
+      a.q("[data-dice-sound]").click();
+      expect(made).toBe(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
   it("deux fenêtres : un jet range les dés de l'autre, qui garde son résultat", async () => {
     const mount = document.createElement("div");
     const a = open({ mount });
