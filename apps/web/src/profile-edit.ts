@@ -6,6 +6,7 @@
 import {
   ACTION_REQUIRES,
   ACTION_TABLE,
+  COLORS_ACTION,
   ANNOTATION_MAIN_ACTIONS,
   ANNOTATION_REMOTE_ACTIONS,
   ANNOTATION_ROLE,
@@ -204,6 +205,7 @@ export function catalog(p: Profile, barId: string): CatalogEntry[] {
   const actionEntries: CatalogEntry[] = Object.entries(ACTION_TABLE)
     .filter(([id]) => offered(id) && !actions.has(id) && !TABLE_ACTIONS.includes(id)) // actions du tableau : rangée contextuelle (C10a)
     .filter(([id]) => bar.role !== "pages" || !PAGE_NAV.has(id))
+    .filter(([id]) => bar.role === "tools" || id !== COLORS_ACTION) // OT37 : elle ouvre la rangée de sa propre barre
     .map(([id, e]) => ({ kind: "action", ref: id, label: e.label }));
   return [...toolEntries, ...actionEntries];
 }

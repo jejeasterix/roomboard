@@ -47,11 +47,11 @@ describe("grille de choix du tableau (C10a, T6)", () => {
     picker.open({ x: 0, y: 0 }, pick);
     const grid = picker.element.querySelector(".rb-table-picker-grid")!;
     for (const k of ["ArrowRight", "ArrowRight", "ArrowDown", "ArrowLeft"]) key(grid, k);
-    expect(picker.element.querySelector("[data-picker-label]")?.textContent).toBe("2 × 2");
+    expect(picker.element.querySelector("[data-picker-label]")?.textContent).toBe("4 × 4");
     for (let i = 0; i < 10; i++) key(grid, "ArrowDown");
-    expect(picker.element.querySelector("[data-picker-label]")?.textContent).toBe("2 × 8");
+    expect(picker.element.querySelector("[data-picker-label]")?.textContent).toBe("4 × 8");
     key(grid, "Enter");
-    expect(pick).toHaveBeenCalledWith(2, 8);
+    expect(pick).toHaveBeenCalledWith(4, 8);
   });
 
   it("Échap : fermée, rien de créé", () => {
@@ -71,6 +71,24 @@ describe("grille de choix du tableau (C10a, T6)", () => {
     picker.element.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     expect(pick).toHaveBeenCalledWith(64, 1);
     expect([clampLines(Number.NaN), clampLines(2.6), clampLines(-3)]).toEqual([1, 3, 1]);
+  });
+
+  it("OT37 (C17) : le libellé dit la taille des champs, au départ et pendant la frappe ; le survol ne les change pas", () => {
+    const { picker, pick, cell } = setup();
+    picker.open({ x: 0, y: 0 }, pick);
+    const label = (): string | null | undefined => picker.element.querySelector("[data-picker-label]")?.textContent;
+    const [cols, rows] = [...picker.element.querySelectorAll<HTMLInputElement>("form input")];
+    const type = (el: HTMLInputElement, v: string): void => { el.value = v; el.dispatchEvent(new Event("input", { bubbles: true })); };
+    expect([label(), cols!.value, rows!.value]).toEqual(["3 × 3", "3", "3"]);
+    type(cols!, "12");
+    type(rows!, "4");
+    expect(label()).toBe("12 × 4");
+    cell(2, 5).dispatchEvent(new Event("pointerenter"));
+    expect(label()).toBe("2 × 5");
+    picker.element.querySelector(".rb-table-picker-grid")!.dispatchEvent(new Event("pointerleave"));
+    expect([label(), cols!.value]).toEqual(["12 × 4", "12"]);
+    picker.element.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    expect(pick).toHaveBeenCalledWith(12, 4);
   });
 
   it("close : fermée ; un clic d'avant ne crée plus rien", () => {

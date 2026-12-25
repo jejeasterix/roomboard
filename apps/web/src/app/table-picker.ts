@@ -1,7 +1,8 @@
 /**
  * Grille de choix du tableau (C10a, T6) : 8 × 8 cases posées au point cliqué ; survol, focus ou flèches : surbrillance
  * et libellé « 4 × 3 » (4 colonnes × 3 lignes, HC10-1) ; clic ou Entrée : crée ; Échap : ferme. Sous elle, la boîte
- * colonnes, lignes (1 à 64, T4) et « Créer ». Hors de la scène : ses événements ne passent pas par l'échantillonneur, et
+ * colonnes, lignes (1 à 64, T4) et « Créer ». OT37 (C17) : hors du survol, le libellé et la surbrillance montrent les nombres
+ * de la boîte ; au départ 3 × 3, partout. Hors de la scène : ses événements ne passent pas par l'échantillonneur, et
  * ses touches ne remontent pas à `window` (écoute du moteur, `main.ts`). Bornée à son conteneur (T14).
  * Styles : `.rb-table-picker` dans `ui/rb.css`.
  */
@@ -130,10 +131,16 @@ export function createTablePicker(parent: HTMLElement): TablePickerHost {
     input.setAttribute("aria-label", name);
     return input;
   };
-  const colsInput = field("Colonnes", "3");
-  const rowsInput = field("Lignes", "3");
+  const START = 3;
+  const colsInput = field("Colonnes", String(START));
+  const rowsInput = field("Lignes", String(START));
+  const showTyped = (): void => show(clampLines(Number(colsInput.value)), clampLines(Number(rowsInput.value)));
+  form.addEventListener("input", showTyped);
+  form.addEventListener("focusin", showTyped);
+  grid.addEventListener("pointerleave", showTyped);
   const create = doc.createElement("button");
   create.type = "submit";
+  create.className = "rb-table-picker-create";
   create.textContent = "Créer";
   form.append(colsInput, rowsInput, create);
   form.addEventListener("submit", (e) => {
@@ -152,8 +159,9 @@ export function createTablePicker(parent: HTMLElement): TablePickerHost {
       const p = placeWithin(at, { w: root.offsetWidth, h: root.offsetHeight }, { w: parent.clientWidth, h: parent.clientHeight });
       root.style.left = `${p.x}px`;
       root.style.top = `${p.y}px`;
-      show(1, 1);
-      cells[0]?.focus();
+      colsInput.value = rowsInput.value = String(START);
+      show(START, START);
+      cells[(START - 1) * PICKER_SIZE + START - 1]?.focus();
     },
     close,
     isOpen: () => !root.hidden,

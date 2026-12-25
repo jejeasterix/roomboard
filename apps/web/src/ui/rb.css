@@ -32,7 +32,7 @@
   --rb-key-l: 64px;
   --rb-icon: 24px;
   /* Cases du sélecteur de tableau : seules hors de la règle S/M/L (H8). */
-  --rb-cell: 36px;
+  --rb-cell: 44px;
   --rb-tab-h: 36px;
   --rb-gap: 8px;
   --rb-pad: 12px;
@@ -228,8 +228,10 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 /* design-l2 (L2-6, maquette 01 .menu) : bouton Menu violet quand la liste est ouverte ; liste en îlot de 320 px sous lui,
    lignes de 48 px icône + libellé (règles partagées avec le menu Profil plus bas). */
 .rb-bar button[data-menu-toggle][aria-expanded="true"] { background: var(--rf-violet-100); color: var(--rf-violet-700); }
-[data-menu-list] { position: fixed; left: 0; top: 0; z-index: 30; display: grid; gap: 4px; inline-size: max-content; min-inline-size: 320px; max-inline-size: calc(100vw - 16px); max-block-size: calc(100vh - 16px); overflow-y: auto; box-sizing: border-box; padding: 8px; background: var(--rf-white); border-radius: var(--rf-radius-xl); box-shadow: 0 0 0 1px var(--rf-gray-300), var(--rf-shadow-modal); }
+/* OT37 (§ 6) : lignes de 44 px serrées : le menu entier tient sous son bouton dans une fenêtre de 800 px. */
+[data-menu-list] { position: fixed; left: 0; top: 0; z-index: 30; display: grid; gap: 0; inline-size: max-content; min-inline-size: 320px; max-inline-size: calc(100vw - 16px); max-block-size: calc(100vh - 16px); overflow-y: auto; box-sizing: border-box; padding: 8px; background: var(--rf-white); border-radius: var(--rf-radius-xl); box-shadow: 0 0 0 1px var(--rf-gray-300), var(--rf-shadow-modal); }
 [data-menu-list] button { white-space: nowrap; }
+[data-menu-list] > button > .rb-icon:last-child:not(:first-child) { margin-inline-start: auto; }
 [data-menu-list][hidden] { display: none; }
 /* design-l4 (L4-16) : bandeau « Envoyé au tableau », dans la case de la scène, en bas à droite ; ne prend aucun clic. */
 .rb-toasts { grid-area: stage; align-self: end; justify-self: end; margin: 24px; z-index: 4; pointer-events: none; max-inline-size: calc(100% - 48px); }
@@ -424,15 +426,18 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-fill-tolerance [data-fill-tolerance-value] { min-inline-size: 2ch; text-align: end; font-variant-numeric: tabular-nums; }
 @media (max-width: 1100px) { .rb-fill-tolerance-label { display: none; } }
 .rb-swatch-square { border-radius: 2px; }
-.rb-table-picker { position: absolute; z-index: 4; display: grid; gap: var(--rb-gap); padding: var(--rb-pad); background: #ffffff; border: 1px solid var(--rf-gray-300); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2); }
+/* OT37 (C17) : le choix de taille a l'habillage des îlots (charte) ; champs et « Créer » de 48 px. */
+.rb-table-picker { position: absolute; z-index: 4; display: grid; gap: var(--rf-space-sm); padding: 12px; background: var(--rf-white); border-radius: var(--rf-radius-xl); box-shadow: 0 0 0 1px var(--rf-gray-300), var(--rf-shadow-modal); color: var(--rf-navy-500); font-size: 16px; }
 .rb-table-picker[hidden] { display: none; }
 .rb-table-picker-grid { display: grid; grid-template-columns: repeat(8, var(--rb-cell)); gap: 2px; }
-.rb-table-picker-grid button { inline-size: var(--rb-cell); block-size: var(--rb-cell); padding: 0; border: 1px solid var(--rf-gray-300); background: #ffffff; }
+.rb-table-picker-grid button { inline-size: var(--rb-cell); block-size: var(--rb-cell); padding: 0; border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-sm); background: var(--rf-white); }
+.rb-table-picker-grid button:focus-visible, .rb-table-picker form > :focus-visible { outline: 2px solid var(--rf-violet-600); outline-offset: 1px; }
 .rb-table-picker-grid button[data-on] { background: var(--rf-violet-100); border-color: var(--rf-violet-600); }
-.rb-table-picker [data-picker-label] { font-variant-numeric: tabular-nums; }
-.rb-table-picker form { display: flex; align-items: center; gap: var(--rb-gap); }
-.rb-table-picker input { inline-size: 4em; min-block-size: var(--rb-btn-m); }
-.rb-table-picker form button { min-block-size: var(--rb-btn-m); padding: 0 var(--rb-pad); }
+.rb-table-picker [data-picker-label] { font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; }
+.rb-table-picker form { display: flex; align-items: center; gap: var(--rf-space-sm); }
+.rb-table-picker input { flex: 1 1 0; min-inline-size: 0; box-sizing: border-box; block-size: 48px; padding: 0 12px; border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-lg); font: inherit; color: var(--rf-navy-500); background: var(--rf-white); }
+.rb-table-picker-create { flex: none; min-block-size: 48px; padding: 0 16px; border: 0; border-radius: var(--rf-radius-lg); background: var(--rf-violet-600); color: var(--rf-white); font: inherit; font-weight: 600; cursor: pointer; }
+.rb-table-picker-create:hover { background: var(--rf-violet-700); }
 
 /* Menu de case (personnalisation-3 T7) : îlot posé au point de l'appui long, entrées de 44 px au moins, traits fins. */
 .rb-cell-menu { position: absolute; z-index: 4; display: grid; gap: 2px; padding: 4px; background: var(--rf-white); border-radius: var(--rf-radius-xl); box-shadow: 0 0 0 1px var(--rf-gray-300), var(--rf-shadow-hover); }
@@ -475,6 +480,7 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 @media (max-width: 599px) { .rb-menu-key { display: none; } }
 .rb-menu-blank { flex: none; inline-size: var(--rb-icon); }
 .rb-menu-sep { border-block-start: 1px solid var(--rf-gray-300); margin: 4px 0; }
+[data-menu-list] > button { min-height: 44px; }
 .rb-editor { display: grid; gap: var(--rb-gap); padding: var(--rb-pad); }
 .rb-editor section { display: grid; gap: var(--rb-gap); }
 .rb-editor h3 { margin: 0; font-size: 1rem; }

@@ -40,6 +40,8 @@ export interface ToolbarHost {
   style?(patch: Partial<ItemStyle>): void;
   /** OT35 (C12) : ouvre le sélecteur de couleur complet, posé contre la rangée ; absent : pas de palette. */
   palette?(): void;
+  /** OT37 (C18) : symboles de maths montrés pendant la frappe ; absent (annotation du bureau) : pas de bouton « √ ». */
+  readonly symbols?: { shown(): boolean; toggle(): void } | undefined;
   /** design-l4 (L4-9) : segment de la commande Dessin / Souris ; absent (hôte partiel) : le segment rejoue l'action. */
   pointer?(mode: PointerMode): void;
 }
@@ -237,8 +239,10 @@ export const ACTIONS: Readonly<Record<string, (t: HostTargets) => void>> = {
   profiles: (t) => t.toggle("profiles"),
   grid: (t) => t.toggle("grid"),
   "grid-toggle": (t) => t.toggleGrid?.(),
-  // OG69 (G5) : bouton Aimant de la ligne de contexte des formes, hors catalogue des profils.
+  // OG69 (G5) : bouton Aimant ; OT37 : bouton de profil, à côté de Grille.
   magnet: (t) => void t.engine().toggleMagnet(),
+  // OT37 (C9) : la barre ouvre sa propre rangée (`Toolbar.tsx`, `ColorsButton`) ; rien à faire ici.
+  colors: () => undefined,
   library: (t) => t.toggle("library"),
   backgrounds: (t) => t.toggle("backgrounds"),
   "table-row-insert": (t) => t.engine().tableAction("row-insert"),

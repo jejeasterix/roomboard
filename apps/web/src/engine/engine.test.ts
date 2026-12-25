@@ -1439,7 +1439,7 @@ describe("createEngine", () => {
     expect(renderer.scenes.length).toBe(n + 2);
   });
 
-  it("OG69 (G3, G5) : gridTooFine suit le zoom ; toggleMagnet bascule grid.snap en une étape ; state().magnet absent sans grille", () => {
+  it("OG69 (G3, G5) : gridTooFine suit le zoom ; toggleMagnet bascule grid.snap en une étape, et pose une grille cachée sur une page sans grille (OT37)", () => {
     const { doc, engine } = setup();
     engine.resize(800, 600, 1);
     const page = engine.state().page;
@@ -1451,7 +1451,13 @@ describe("createEngine", () => {
     expect(engine.gridTooFine({ ...fine, levels: [{ ...level, spacingX: 80, spacingY: 80 }] })).toBe(false);
     expect(engine.gridTooFine(null)).toBe(false);
     expect(engine.state().magnet).toBeUndefined();
-    expect(engine.toggleMagnet()).toBe(false);
+    // OT37 : page sans grille : une grille cachée, au pas par défaut, qui aimante ; l'éteindre ne montre rien.
+    expect(engine.toggleMagnet()).toBe(true);
+    expect(engine.state().magnet).toBe(true);
+    expect(doc.page(page)?.grid).toMatchObject({ visible: false, snap: true, levels: [{ kind: "squares", spacingX: 40, spacingY: 40, snap: true }] });
+    expect(doc.snapPoint(page, 43, 78)).toEqual([40, 80]);
+    expect(engine.toggleMagnet()).toBe(true);
+    expect(doc.page(page)?.grid).toMatchObject({ visible: false, snap: false });
     engine.run({ type: "SetGrid", page, grid: { ...fine, levels: [{ ...level, spacingX: 40, spacingY: 40 }] } });
     expect(engine.state().magnet).toBe(true);
     const v = doc.version();

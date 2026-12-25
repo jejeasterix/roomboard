@@ -422,6 +422,13 @@ export function App(props: AppProps): JSX.Element {
   let openPalette: (() => void) | undefined;
   /** OT35 (S4) : barre d'outils en bas, choix de l'appareil. */
   const [barLow, setBarLow] = createSignal(optionSettings.barLow());
+  /** OT37 (C18) : symboles de maths montrés pendant la frappe, choix de l'appareil. */
+  const [mathSymbols, setMathSymbols] = createSignal(optionSettings.mathSymbols());
+  const showSymbols = (on: boolean): void => {
+    optionSettings.setMathSymbols(on);
+    setMathSymbols(on);
+  };
+  const symbolsSwitch = { shown: mathSymbols, toggle: () => showSymbols(!mathSymbols()) };
   /** OJ7-R4 : place d'une fenêtre neuve, hors du panneau d'options et de la rangée des couleurs ; faute de place, le panneau se
    *  replie et la fenêtre évite le panneau replié (`placeOrFold`). */
   const placeFolding = <R extends { readonly fresh: WindowRect }>(place: (avoid: readonly WindowRect[]) => R): R => {
@@ -891,6 +898,9 @@ export function App(props: AppProps): JSX.Element {
     get style() {
       return annotating() ? undefined : (patch: Partial<ItemStyle>) => ws.active().board.engine.setItemStyle(patch);
     },
+    get symbols() {
+      return annotating() ? undefined : symbolsSwitch;
+    },
     // Un panneau passager cache le panneau d'options, qui tient la palette : il se ferme d'abord.
     palette: () => {
       if (panel() === null) return openPalette?.();
@@ -979,13 +989,20 @@ export function App(props: AppProps): JSX.Element {
   const shownFloating = createMemo((): readonly Bar[] => (annotating() || presenting() ? [] : boardBars()));
   const grid = createMemo(() => layoutFor(shownDocked()));
 
+  /** OT37 : grille de la page montrée visible (lue une fois par état, pas par bouton) ; bouton « Aimant » dans une barre montrée. */
+  const gridShown = createMemo(() => {
+    tick();
+    return ws.active().board.doc.page(state().page)?.grid?.visible === true;
+  });
+  const magnetInBar = createMemo(() => boardBars().some((b) => itemsForMode(b, props.active.capabilities(), "board").some((it) => it.action === "magnet")));
+
   /** Vue de la barre (C3) ; C11a : en annotation, celle de `annotate`, avec l'état de l'annotation. */
   const view = (): ToolbarView => {
     tick();
     const a = annState();
     const base: ToolbarView = a.active
       ? (remoteView() ?? { ...state(), canPaste: false })
-      : { ...state(), canPaste: ws.canPaste(), sidebarOpen: sidebarOpen(), inkFade: state().itemStyle?.inkFade ?? "off", presenting: presenting(), covers: covers.flags(board(), state()), barLow: barLow() };
+      : { ...state(), canPaste: ws.canPaste(), sidebarOpen: sidebarOpen(), inkFade: state().itemStyle?.inkFade ?? "off", presenting: presenting(), covers: covers.flags(board(), state()), barLow: barLow(), gridShown: gridShown(), magnetInBar: magnetInBar() };
     return ann === undefined
       ? base
       : {
@@ -1103,6 +1120,7 @@ export function App(props: AppProps): JSX.Element {
           <OptionsPanel
             foldRef={(fold) => (foldOptions = fold)}
             styleRow={() => firstToolsBar()?.dock === "floating" && !toolsFolded()}
+            textRow={() => firstToolsBar() !== undefined && !toolsFolded()}
             paletteRef={(open) => (openPalette = open)}
             engine={() => board().engine}
             state={state}
@@ -1143,7 +1161,7 @@ export function App(props: AppProps): JSX.Element {
             obstacles={() => [...islands(), ...popoverRects()]}
           />
           {/* OH46 (M2, DA-4) : rangée de symboles de maths pendant la saisie, dans .rb-stages, posée dans la partie visible. */}
-          <MathSymbolsRow editor={() => board().textEditor} engine={engineOf} mount={props.stages} obstacles={() => [...islands(), ...popoverRects()]} />
+          <MathSymbolsRow shown={mathSymbols} show={() => showSymbols(true)} editor={() => board().textEditor} engine={engineOf} mount={props.stages} obstacles={() => [...islands(), ...popoverRects()]} />
           {/* OH45 (DA-1) : couche des instruments et barre de l'instrument choisi, dans .rb-stages, au-dessus de #stage ; aucune en annotation. */}
           <Show when={!annotating()}>
             {/* OH13 (#15, DA-5) : rideau, projecteur et loupe, sous les instruments (montés après) et la barre de l'élément. */}
@@ -1357,6 +1375,7 @@ export function App(props: AppProps): JSX.Element {
             palmEraser={optionSettings}
             {...(props.touchLog === undefined ? {} : { touchLog: props.touchLog })}
             onResetBars={resetBars}
+            close={() => leaveEditor(() => setPanel(null))}
           />
         </div>
       </Show>

@@ -11,6 +11,7 @@ import {
   settingLabel,
   settingsSearch,
   type EffectiveEchelons,
+  type EngineSettings,
   type SettingKey,
   TRIAL_KEYS,
   type SettingsStore,
@@ -21,6 +22,14 @@ import { Icon } from "./IconButton";
 import "./settings.css";
 
 export const RELOAD_DIRTY_MESSAGE = "Recharger : ce qui n'est pas enregistré (onglets, vidéo du tableau) sera perdu. Continuer ?";
+
+/** OT37 (C13, 25/12) : les deux réglages du moteur que l'enseignant touche, en phrases ; valeurs et adresse inchangées. */
+const PHRASES: Readonly<Partial<Record<SettingKey, (s: EngineSettings) => string>>> = {
+  finger: (s) => `Le doigt : ${s.finger === "pan" ? "déplace la page" : "écrit"}`,
+  palm: (s) => `La main posée avant le stylet : ${s.palm === "strict" ? "ne laisse pas de trace" : "compte comme un doigt"}`,
+};
+export const DIAGNOSTIC_LABEL = "Diagnostic";
+export const DIAGNOSTIC_HINT = "Essais de fluidité, relevé des touchers et état du dessin : utiles seulement si l'écran réagit mal.";
 
 /** design-l4 (L4-14) : libellés du bouton du cadre de l'annotation. */
 export const FRAME_LABELS = Object.freeze({ on: "Cadre de l'annotation : affiché", off: "Cadre de l'annotation : masqué" });
@@ -51,6 +60,8 @@ export interface SettingsPanelProps {
   readonly touchLog?: TouchLog;
   /** OI61 (D6) : remet les barres et le panneau d'options à leur place de départ ; n'écrit ni le profil ni le fichier. */
   readonly onResetBars: () => void;
+  /** OT37 (C13) : bouton « Fermer ». */
+  close(): void;
 }
 
 /** OJ41 (T14 d'OI69) : mots montrés de la liste des sites autorisés. */
@@ -93,14 +104,13 @@ export function touchLine(e: TouchEntry): string {
   return parts.join(" · ");
 }
 
-/** OJ85 (déc. 3) : relevé, dans la section « Stylet et doigt », sous l'interrupteur de la paume (pas une section à lui :
- *  la liste des sections du panneau reste celle d'OG39) ; suit le relevé tant que le panneau est ouvert. */
+/** OJ85 (déc. 3) : relevé des touchers ; suit le relevé tant que le panneau est ouvert. OT37 (25/12) : dans « Diagnostic »,
+ *  plus sous l'interrupteur de la paume. */
 function TouchReadout(props: { log: TouchLog }): JSX.Element {
   const [rows, setRows] = createSignal(props.log.entries());
   onCleanup(props.log.subscribe(() => setRows(props.log.entries())));
   return (
     <div class="rb-set-sub" data-section="releve-touchers">
-      <h4 class="rb-set-subh">{TOUCH_LOG_TEXT.title}</h4>
       <Show when={rows().length === 0}>
         <p class="rb-set-hint">{TOUCH_LOG_TEXT.empty}</p>
       </Show>
@@ -193,6 +203,8 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
 
   const [sites, setSites] = createSignal<readonly string[]>(palmDevice?.webSites() ?? []);
   if (palmDevice !== undefined) onCleanup(palmDevice.onChange(() => setSites(palmDevice.webSites())));
+  /** OT37 (§ 6) : replié à chaque ouverture ; ce qu'il porte ne parle pas à un enseignant. */
+  const [diag, setDiag] = createSignal(false);
   const [siteText, setSiteText] = createSignal("");
   const [siteError, setSiteError] = createSignal("");
   const addSite = (dev: DeviceSettings): void => {
@@ -234,19 +246,24 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
         aria-describedby={reload ? "reglages-recharge" : undefined}
         onClick={() => void click(key)}
       >
-        <RowText text={settingLabel(key, settings(), props.effective())} reload={reload} />
+        <RowText text={PHRASES[key]?.(settings()) ?? settingLabel(key, settings(), props.effective())} reload={reload} />
       </button>
     );
   };
 
   return (
-    <div id="reglages" class="rb-settings" role="group" aria-label="Réglages du moteur">
+    <div id="reglages" class="rb-settings" role="group" aria-labelledby="reglages-titre">
+      <header class="rb-set-head">
+        <h2 id="reglages-titre">Réglages</h2>
+        <button type="button" class="rb-set-close" data-reglages-close onClick={() => props.close()}>
+          Fermer
+        </button>
+      </header>
       <Section id="saisie" icon="hand" title="Stylet et doigt">
         <For each={SAISIE}>{engineRow}</For>
         <Show when={palmDevice}>
           {(dev) => <SwitchRow reglage="gomme-paume" on={palmOn()} labels={PALM_ERASER_LABELS} toggle={() => void dev().setPalmEraser(!dev().palmEraser())} />}
         </Show>
-        <Show when={props.touchLog}>{(log) => <TouchReadout log={log()} />}</Show>
       </Section>
       <Show when={palmDevice}>
         {(dev) => (
@@ -308,19 +325,6 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
           </Section>
         )}
       </Show>
-      <Section
-        // vocabulaire : identifiant de la section (ancre et essais), jamais montré
-        id="rendu"
-        icon="pen-line"
-        title="Affichage de l'encre"
-      >
-        <For each={RENDU}>{engineRow}</For>
-      </Section>
-      <Section id="essais" icon="sliders-horizontal" title="Essais de fluidité">
-        <p class="rb-set-hint">Leur effet dépend de l'écran : essayer un seul à la fois.</p>
-        <For each={ESSAIS}>{engineRow}</For>
-        <p id="reglages-recharge" class="rb-set-hint">{RELOAD_HINT}</p>
-      </Section>
       <Show when={device}>
         {(dev) => (
           <Section id="annotation" icon="annotate" title="Annotation">
@@ -333,11 +337,40 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
           Remettre les barres à leur place
         </button>
       </Section>
-      <footer class="rb-set-foot">
-        <span id="echelons-notes" hidden={props.notes.length === 0}>{props.notes.join(" · ")}</span>
-        <p id="webgl-diagnostic">{diagnostic()}</p>
-        <Show when={props.graphics}>{(read) => <p id="releve-graphique">{graphicsText(read()())}</p>}</Show>
-      </footer>
+      <section class="rb-set-sec" data-section="diagnostic">
+        <button type="button" class="rb-set-row" data-diagnostic aria-expanded={diag()} aria-controls="reglages-diagnostic" onClick={() => setDiag(!diag())}>
+          <span class="rb-set-name">{DIAGNOSTIC_LABEL}</span>
+          <Icon name={diag() ? "chevron-up" : "chevron-down"} />
+        </button>
+        <p class="rb-set-hint">{DIAGNOSTIC_HINT}</p>
+        <div id="reglages-diagnostic" class="rb-set-diag" hidden={!diag()}>
+          <Section
+            // vocabulaire : identifiant de la section (ancre et essais), jamais montré
+            id="rendu"
+            icon="pen-line"
+            title="Affichage de l'encre"
+          >
+            <For each={RENDU}>{engineRow}</For>
+          </Section>
+          <Section id="essais" icon="sliders-horizontal" title="Essais de fluidité">
+            <p class="rb-set-hint">Leur effet dépend de l'écran : essayer un seul à la fois.</p>
+            <For each={ESSAIS}>{engineRow}</For>
+            <p id="reglages-recharge" class="rb-set-hint">{RELOAD_HINT}</p>
+          </Section>
+          <Show when={props.touchLog}>
+            {(log) => (
+              <Section id="touchers" icon="hand" title={TOUCH_LOG_TEXT.title}>
+                <TouchReadout log={log()} />
+              </Section>
+            )}
+          </Show>
+          <footer class="rb-set-foot">
+            <span id="echelons-notes" hidden={props.notes.length === 0}>{props.notes.join(" · ")}</span>
+            <p id="webgl-diagnostic">{diagnostic()}</p>
+            <Show when={props.graphics}>{(read) => <p id="releve-graphique">{graphicsText(read()())}</p>}</Show>
+          </footer>
+        </div>
+      </section>
     </div>
   );
 }

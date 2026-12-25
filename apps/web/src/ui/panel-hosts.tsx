@@ -33,15 +33,16 @@ export function createGridPanels(deps: {
     }
   };
 
-  /** OG69 (G4) : dernière grille utilisée (appliquée, ou retirée par le bouton Grille), rendue par un toucher ; au départ,
-   *  la grille neuve du Créateur (carreaux de 40, aimantés). Mémoire de la fenêtre, commune aux onglets. */
+  /** OG69 (G4) : dernière grille utilisée (appliquée, ou cachée par le bouton Grille), donnée à une page sans grille ; au
+   *  départ, la grille neuve du Créateur (carreaux de 40). Mémoire de la fenêtre, commune aux onglets.
+   *  OT37 (25/12) : renverse G4 et G5 pour ce bouton. Il montre ou cache la grille, sans la retirer ni toucher à l'aimant. */
   let lastGrid = toGrid(withKind(draftOf(null), "squares")) as GridView;
   const toggleGrid = (): void => {
     const b = ws.active().board;
     const page = b.engine.state().page;
     const cur = b.doc.page(page)?.grid ?? null;
     if (cur !== null) lastGrid = cur;
-    b.engine.run({ type: "SetGrid", page, grid: cur === null ? lastGrid : null });
+    b.engine.run({ type: "SetGrid", page, grid: cur === null ? { ...lastGrid, visible: true, snap: false } : { ...cur, visible: !cur.visible } });
   };
   /** Séance de la grille (E8, CR3) : moteur `b` figé à l'ouverture (jamais `ws.active()` au rappel : chaque onglet a son
    *  moteur) ; le démontage de `GridPanel` coupe l'aperçu sur ce moteur-là. */

@@ -1,11 +1,11 @@
 # Essais de fluidité : une visite sur un écran tactile interactif
 
-Durée : 30 minutes. Il faut l'écran, son ordinateur et une version de RoomBoard qui porte « Essais de fluidité »
-(« Réglages »). Aucun de ces essais n'a été fait sur un tel écran : le PC et la VM n'en disent rien.
+Durée : 30 minutes. Il faut l'écran, son ordinateur et une version de RoomBoard qui porte « Essais de fluidité » : menu,
+« Réglages », puis le bouton « Diagnostic » en bas (OT37, 25/12 ; avant, directement dans « Réglages »). Aucun de ces essais n'a été fait sur un tel écran : le PC et la VM n'en disent rien.
 
 ## Avant
 
-1. Ouvrir « Réglages ». Noter la ligne du bas, « Dessin : … » (moteur, taille de la surface, affichage direct). La
+1. Ouvrir « Réglages », puis « Diagnostic ». Noter la ligne du bas, « Dessin : … » (moteur, taille de la surface, affichage direct). La
    photographier. « SwiftShader » ou « Basic Render » : l'ordinateur dessine sans carte graphique.
 2. Ouvrir un tableau chargé (un PDF, une photo, une page déjà écrite).
 3. Écrire « Bonjour la classe » vite, tracer trois longs traits, surligner une ligne, déplacer une sélection, pincer.

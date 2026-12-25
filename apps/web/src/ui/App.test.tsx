@@ -532,8 +532,9 @@ describe("App (T95)", () => {
     await vi.waitFor(() => expect(container.querySelector('.rb-popover[data-panel="library"] #bibliotheque')).not.toBeNull());
   });
 
-  it("App : Exporter en PDF (C12) — le bouton de la barre des pages appelle workspace.exportPdf", () => {
+  it("App : Exporter en PDF (C12) — la ligne « Exporter » du menu appelle workspace.exportPdf", () => {
     const { container, workspace } = renderApp();
+    click(container.querySelector('button[data-item="export"]'));
     click(container.querySelector('button[data-item="export-pdf"]'));
     expect(workspace.exportPdf).toHaveBeenCalledTimes(1);
   });
@@ -611,7 +612,7 @@ describe("App (T95)", () => {
     click(container.querySelector('button[data-item="profiles"]'));
     click(container.querySelector('[data-profile="simple"]'));
     const bar = container.querySelector<HTMLElement>('[data-toolbar="outils"]')!;
-    expect(bar.dataset["dock"]).toBe("left");
+    expect(container.querySelector('[data-island="outils"]')?.getAttribute("data-anchor")).toBe("side-start");
     expect(bar.dataset["size"]).toBe("l");
     expect(container.querySelector('button[data-item="rect"]')).toBeNull();
     expect(container.querySelector('button[data-item="pen"]')).not.toBeNull();
@@ -1812,17 +1813,21 @@ describe("App — design-l2 : îlots (L2-5, L2-6, L2-8, L2-13, L2-14, L2-19)", (
     expect(toggle.getAttribute("aria-haspopup")).toBe("menu");
     const list = container.querySelector<HTMLElement>('[data-toolbar="menu"] [data-menu-list]')!;
     expect(list.hidden).toBe(true);
-    expect([...list.querySelectorAll('button[role="menuitem"]')].map((b) => b.getAttribute("data-item"))).toEqual(["file-new", "file-open", "file-import", "file-save", "file-save-as", "page-insert-file", "export-pdf", "export-pdf-pages", "export-iwb", "export-ubz", "recognize-text", "help", "page-clear", "grid", "settings", "bars-reset", "menu-profiles"]);
+    expect([...list.querySelectorAll('button[role="menuitem"]')].map((b) => b.getAttribute("data-item"))).toEqual(["file-new", "file-open", "file-import", "file-save", "file-save-as", "page-insert-file", "export", "recognize-text", "help", "page-clear", "grid", "settings", "bars-reset"]);
+    click(list.querySelector('button[data-item="export"]'));
     click(list.querySelector('button[data-item="export-pdf"]'));
     expect(workspace.exportPdf).toHaveBeenCalledTimes(1);
   });
   it("OI68 menu : « Exporter en PDF (pages entières) » appelle workspace.exportPdf({ wholePages: true }) ; « Exporter en PDF… » garde son libellé et exporte par cadre", () => {
     const { container, workspace } = renderApp();
     const list = container.querySelector<HTMLElement>('[data-toolbar="menu"] [data-menu-list]')!;
+    const open = (): void => click(list.querySelector('button[data-item="export"]'));
+    open();
     const whole = list.querySelector<HTMLButtonElement>('button[data-item="export-pdf-pages"]');
     expect(whole?.textContent).toContain("Exporter en PDF (pages entières)");
     expect(list.querySelector('button[data-item="export-pdf"]')?.textContent).toContain("Exporter en PDF…");
     click(whole);
+    open();
     click(list.querySelector('button[data-item="export-pdf"]'));
     expect(vi.mocked(workspace.exportPdf).mock.calls).toEqual([[{ wholePages: true }], []]);
   });
@@ -1895,7 +1900,7 @@ describe("App — grille à un geste et aimant (OG69, G1, G4, G5)", () => {
   const setGrids = (tab: FakeTab): unknown[] =>
     tab.engine.run!.mock.calls.map((c) => c[0] as { type: string; grid?: unknown }).filter((c) => c.type === "SetGrid").map((c) => c.grid);
 
-  it("G4 : « Afficher la grille » (îlot « Annuler et vue ») pose la grille neuve du Créateur, carreaux de 40 aimantés ; Ctrl+' aussi", () => {
+  it("G4 : « Afficher la grille » (îlot « Annuler et vue ») pose la grille neuve du Créateur, carreaux de 40, sans toucher à l'aimant (OT37) ; Ctrl+' aussi", () => {
     const { container, tab } = renderApp();
     const button = container.querySelector<HTMLButtonElement>('button[data-item="grid-toggle"]');
     expect(button?.getAttribute("aria-label")).toBe("Afficher la grille");
@@ -1904,7 +1909,7 @@ describe("App — grille à un geste et aimant (OG69, G1, G4, G5)", () => {
     press({ key: "'", code: "Quote", ctrlKey: true });
     const grids = setGrids(tab);
     expect(grids).toHaveLength(2);
-    for (const g of grids) expect(g).toMatchObject({ snap: true, levels: [{ kind: "squares", spacingX: 40, spacingY: 40 }] });
+    for (const g of grids) expect(g).toMatchObject({ visible: true, snap: false, levels: [{ kind: "squares", spacingX: 40, spacingY: 40 }] });
   });
 
   it("G4 : appui long sur le bouton Grille ou Ctrl+Maj+' : le Créateur s'ouvre, sans basculer la grille", () => {
@@ -1953,19 +1958,38 @@ describe("App — grille à un geste et aimant (OG69, G1, G4, G5)", () => {
     expect(document.activeElement?.closest('[data-toolbar="menu"]') ?? null).toBeNull();
   });
 
-  it("G5 : Alt+G bascule l'aimant ; bouton Aimant seulement pour un outil de forme sur une page avec grille", () => {
+  it("OT37 : la grille montrée ou cachée et l'aimant sont deux choix séparés", () => {
+    const { container, tab } = renderApp();
+    const level = { kind: "seyes", spacingX: 30, spacingY: 30, originX: 0, originY: 0, color: "#000000", line: "solid", lineWidth: 1, snap: true, visible: true };
+    let grid: Record<string, unknown> | null = { visible: true, snap: true, above: false, levels: [level] };
+    const real = tab.session.board.doc.page;
+    (tab.session.board.doc as unknown as { page: unknown }).page = (id: string) => ({ ...(real(id) as unknown as object), grid });
+    const button = container.querySelector<HTMLButtonElement>('button[data-item="grid-toggle"]')!;
+    tab.emit({ version: 2, magnet: true });
+    expect(button.getAttribute("aria-pressed")).toBe("true");
+    click(button);
+    expect(setGrids(tab).at(-1)).toEqual({ ...grid, visible: false });
+    grid = { ...grid, visible: false };
+    tab.emit({ version: 3, magnet: true });
+    expect(button.getAttribute("aria-pressed")).toBe("false");
+    expect(container.querySelector('[data-item="magnet"]')?.getAttribute("aria-pressed")).toBe("true");
+    click(button);
+    expect(setGrids(tab).at(-1)).toEqual({ ...grid, visible: true });
+  });
+
+  it("G5, OT37 : Alt+G et le bouton « Aimant », près de « Grille », quel que soit l'outil ; plus de double dans la rangée des formes", () => {
     const { container, tab } = renderApp();
     press({ key: "g", code: "KeyG", altKey: true });
     expect(tab.engine.toggleMagnet).toHaveBeenCalledTimes(1);
-    tab.emit({ tool: "rect" });
-    expect(container.querySelector("[data-magnet]")).toBeNull();
-    tab.emit({ tool: "rect", magnet: true });
-    const magnet = container.querySelector<HTMLButtonElement>("button[data-magnet]");
-    expect([magnet?.getAttribute("aria-label"), magnet?.getAttribute("aria-pressed")]).toEqual(["Aimant", "true"]);
+    const magnet = container.querySelector<HTMLButtonElement>('[data-toolbar="historique"] button[data-item="magnet"]')!;
+    expect([magnet.getAttribute("aria-label"), magnet.getAttribute("aria-pressed"), magnet.disabled]).toEqual(["Aimant", "false", false]);
+    for (const tool of ["pen", "select", "rect"]) {
+      tab.emit({ tool, magnet: true });
+      expect(magnet.getAttribute("aria-pressed")).toBe("true");
+      expect(container.querySelector("[data-magnet]")).toBeNull();
+    }
     click(magnet);
     expect(tab.engine.toggleMagnet).toHaveBeenCalledTimes(2);
-    tab.emit({ tool: "pen", magnet: true });
-    expect(container.querySelector("[data-magnet]")).toBeNull();
   });
 });
 
@@ -2275,13 +2299,13 @@ describe("App — OI61 : barres flottantes (T3)", () => {
     const m = new Map<string, string>();
     return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v), removeItem: (k) => void m.delete(k), keys: () => [...m.keys()] };
   };
-  it("bande gauche devient un îlot", () => {
+  it("profil Simple : barre d'outils en îlot, à gauche", () => {
     const { container } = renderApp({ profile: "simple" });
     expect(container.querySelectorAll(".rb-slot")).toHaveLength(0);
     const outils = container.querySelector('[data-island="outils"]')!;
     expect(outils.getAttribute("data-anchor")).toBe("side-start");
     expect(outils.getAttribute("data-orient")).toBe("v");
-    expect(container.querySelector('[data-island="pages"]')).not.toBeNull();
+    expect(container.querySelector('[data-island="pages"]')).toBeNull(); // OT37 : neuf boutons, pas de barre des pages
     expect(container.querySelector(".rb-layout")?.getAttribute("style")).toContain('"stage"');
   });
   it("annotation reste en bande", async () => {

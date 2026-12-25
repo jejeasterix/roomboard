@@ -42,6 +42,7 @@ import { SELECT_TOL_PX } from "./tools/select";
 import { clampSides, DEFAULT_POLYGON, polygonSidesKey, stepSides, type PolygonOpts } from "./tools/polygon";
 import { DEFAULT_MATHS, isMathsTool, MATHS_TOOL_IDS, type MathsOpts, type MathsToolId } from "./maths/kind";
 import { SOLID_KINDS, type SolidKind, type SolidSpec } from "./maths/solids";
+import { HIDDEN_MAGNET_GRID } from "../grid-edit";
 import { DEFAULT_ZONE_TEMPLATE, isZone, ZONE_TEMPLATES } from "../grid-zone";
 import { blocksView, breakPlan, groupPlan } from "./maths/base-ten";
 import { shadeCounts } from "./maths/times-table";
@@ -482,7 +483,8 @@ export interface Engine {
   endGridPreview(): void;
   /** OG69 (G3) : vrai si le cœur saute un niveau de `grid` sur la page montrée, trop dense au zoom courant. */
   gridTooFine(grid: GridView | null): boolean;
-  /** OG69 (G5) : bascule l'aimant de la grille de la page montrée (un `SetGrid`, une étape) ; faux sans grille. */
+  /** OG69 (G5) : bascule l'aimant de la grille de la page montrée (un `SetGrid`, une étape) ; OT37 : page sans
+   *  grille : une grille cachée, au pas par défaut ; faux si le cœur refuse. */
   toggleMagnet(): boolean;
   /** C5 (DAI4) : séance de retouche de l'image `id` de la page montrée (une seule à la fois) ; null si ce n'en est pas une. */
   editImage(id: string): ImageEdit | null;
@@ -3356,8 +3358,9 @@ export function createEngine(deps: EngineDeps): Engine {
       return (lines?.skipped?.length ?? 0) > 0;
     },
     toggleMagnet() {
+      // OT37 : page sans grille : une grille cachée, au pas par défaut, qui aimante ; montrer la grille est un autre choix.
       const grid = doc.page(pageId)?.grid ?? null;
-      return grid !== null && run({ type: "SetGrid", page: pageId, grid: { ...grid, snap: !grid.snap } }) !== null;
+      return run({ type: "SetGrid", page: pageId, grid: grid === null ? HIDDEN_MAGNET_GRID : { ...grid, snap: !grid.snap } }) !== null;
     },
     editImage(id) {
       if (doc.element(id)?.kind !== "image" || !doc.elementIds(pageId).includes(id)) return null;

@@ -6,14 +6,14 @@
  * Fermer sans appliquer, second clic sur « Grille », autre panneau, page, onglet ou version changés).
  *
  * OG69 (G1 à G3) : contrôles de la charte, au doigt d'abord (cibles de 48 px) : Type et Épaisseur en pastilles
- * (`RadioChoices`, flèches dans le groupe), Magnétisme en interrupteur (`role="switch"`, Espace, libellé compris dans la
+ * (`RadioChoices`, flèches dans le groupe), Aimant en interrupteur (`role="switch"`, Espace, libellé compris dans la
  * cible). Clavier : focus sur Type à l'ouverture, Échap = Fermer sans appliquer, Entrée hors d'un champ de saisie ou d'un
  * bouton d'action = Appliquer. Un niveau trop dense au zoom courant est dit sous les réglages (`role="status"`).
  * Les choix de Type viennent de `KIND_OPTIONS`.
  *
  * OG72 (G6 à G10) : la galerie de modèles scolaires vient en tête (vignettes de 88 px, deux rangées ; toucher = aperçu ;
  * flèches au clavier, Entrée applique). « Réglages fins » déplie le reste : Type, Pas en mm (page à fond PDF A4) ou en
- * cases (`GridScale`), boutons − et + de 48 px, verrou « Carré » (X ≠ Y), Couleur, Épaisseur, Sous-division, Magnétisme,
+ * cases (`GridScale`), boutons − et + de 48 px, verrou « Carré » (X ≠ Y), Couleur, Épaisseur, Sous-division, Aimant,
  * « Au-dessus des objets », « Afficher la grille ». « Appliquer à » (cette page, toutes, les nouvelles) est au-dessus
  * d'Appliquer : une seule étape d'annulation (`ApplyGrid` chez l'appelant).
  */
@@ -392,7 +392,7 @@ export function GridPanel(props: GridPanelProps): JSX.Element {
               choose={(n) => edit(withSubdivision(draft(), Number(n) as Subdivision))}
             />
           </fieldset>
-          <GridSwitch name="snap" label="Magnétisme" on={draft().snap} disabled={draft().kind === "none"} toggle={() => edit(withSnap(draft(), !draft().snap))} />
+          <GridSwitch name="snap" label="Aimant" on={draft().snap} disabled={draft().kind === "none"} toggle={() => edit(withSnap(draft(), !draft().snap))} />
           <GridSwitch name="above" label="Grille par-dessus les dessins et les images" on={draft().above ?? false} disabled={off()} toggle={() => edit(withAbove(draft(), !(draft().above ?? false)))} />
           <GridSwitch name="visible" label="Afficher la grille" on={draft().visible ?? true} disabled={off()} toggle={() => edit(withVisible(draft(), !(draft().visible ?? true)))} />
           <Show when={draft().visible === false && draft().snap}>

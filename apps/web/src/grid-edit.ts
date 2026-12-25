@@ -403,7 +403,8 @@ export function withTemplate(d: GridDraft, t: GridTemplate, s: GridScale): GridD
   // OG73 (D31) : origine du Repère au centre du cadre, posée sur le nœud le plus proche du niveau de tête.
   const head = d.base?.levels[0];
   const axes = t.axes ? ([nearestNode(s.width / 2, head?.originX ?? 0, spacing), nearestNode(s.height / 2, head?.originY ?? 0, spacing)] as const) : null;
-  return { ...k, kind: t.kind, spacing, spacingY: spacing, square: true, kindSet: true, sub: t.sub, color: t.color, lineWidth: t.lineWidth ?? DEFAULT_GRID_LINE_WIDTH, axes };
+  // OT37 : choisir un modèle, c'est vouloir le voir : une grille cachée (posée par « Aimant ») redevient montrée.
+  return { ...k, kind: t.kind, visible: true, spacing, spacingY: spacing, square: true, kindSet: true, sub: t.sub, color: t.color, lineWidth: t.lineWidth ?? DEFAULT_GRID_LINE_WIDTH, axes };
 }
 
 /** Modèle que le brouillon montre (type, pas, sous-division et couleur), ou null. */
@@ -417,6 +418,9 @@ export function templateOf(d: GridDraft, s: GridScale): GridTemplate | null {
     }) ?? null
   );
 }
+
+/** OT37 : grille cachée posée par « Aimant » sur une page sans grille : carreaux au pas par défaut, seulement pour aimanter. */
+export const HIDDEN_MAGNET_GRID: GridView = Object.freeze({ ...toGrid(withSnap(withKind(draftOf(null), "squares"), true))!, visible: false });
 
 /** OH47 (#30) : grille du Géoplan pour une page d'échelle `s`, aimant allumé ; remplace la grille posée (Repère compris),
  *  comme un modèle de la galerie. Posée par un seul `SetGrid` (une étape ; même grille : aucune, D38). */

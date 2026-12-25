@@ -174,6 +174,10 @@ export const ACTION_TABLE: Readonly<Record<ActionId, { readonly label: string }>
   grid: { label: "Grille" },
   // OG69 (G4) : bouton Grille de l'îlot de page ; l'appui long ouvre « Grille » (le Créateur).
   "grid-toggle": { label: "Afficher la grille" },
+  // OT37 (C9) : ouvre ou ferme la rangée des couleurs, des épaisseurs et du surligneur ; barres de rôle `tools` seulement.
+  colors: { label: "Couleurs" },
+  // OT37 : aimant de la grille, à côté du bouton Grille ; allumé ou éteint, grille montrée ou non.
+  magnet: { label: "Aimant" },
   library: { label: "Bibliothèque" },
   backgrounds: { label: "Fonds" },
   "desktop-annotation": { label: "Annotation du bureau" },
@@ -285,6 +289,9 @@ export function isKnownAction(id: string): boolean {
 /** OG41 (D12, U13) : actions retirées du catalogue ; un profil qui les porte les garde et les réécrit telles quelles,
  *  jamais montrées (`visibleItems` les masque comme toute action inconnue), sans avis. */
 export const RETIRED_ACTIONS: ReadonlySet<string> = new Set(["eraser-mode"]);
+
+/** OT37 (C9) : la rangée du trait d'une barre qui porte cette action ne s'ouvre que par elle. */
+export const COLORS_ACTION: ActionId = "colors";
 
 /** Action qui ouvre le menu Profil : jamais masquable, toujours présente dans une barre `tools` (C1, P33). */
 export const PROFILES_ACTION: ActionId = "profiles";

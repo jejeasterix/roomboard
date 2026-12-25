@@ -63,7 +63,7 @@ function mount(o: Opts) {
       annotating={() => o.annotating ?? false}
       hidden={() => o.hidden ?? false}
       sideStart={o.side ?? (() => null)}
-      {...(o.row ? { styleRow: () => true } : {})}
+      {...(o.row ? { styleRow: () => true, textRow: () => true } : {})}
       {...(o.paletteRef ? { paletteRef: o.paletteRef } : {})}
       {...(o.onDone ? { onDone: o.onDone } : {})}
       {...(o.epoch ? { epoch: o.epoch } : {})}
@@ -1334,6 +1334,13 @@ describe("OT35 : la page d'abord", () => {
     expect(sections(mount({ tool: "pen", selection: [], row: true }).container)).toEqual(["pressure", "ink", "straighten", "opacity"]);
     cleanup();
     expect(sections(mount({ tool: "select", selection: [rectEl("a", "#000000")], row: true }).container)).toEqual(expect.arrayContaining(["strokeColor", "strokeWidth"]));
+  });
+  it("OT37 (§ 6) : outil Texte : ni couleur, ni police, ni taille au panneau ; un texte choisi les y retrouve", () => {
+    expect(sections(mount({ tool: "text", selection: [], row: true }).container)).toEqual(["textAlign", "lineSpacing", "paragraphSpacing", "opacity"]);
+    cleanup();
+    expect(sections(mount({ tool: "text", selection: [] }).container)).toEqual(expect.arrayContaining(["strokeColor", "font", "fontSize"]));
+    cleanup();
+    expect(sections(mount({ tool: "select", selection: [rectEl("a", "#000000")], row: true }).container)).toContain("strokeColor");
   });
   it("C12 : S ouvre la palette contre la rangée, panneau replié ; le choix écrit la couleur du trait", () => {
     const anchor = document.createElement("button");
