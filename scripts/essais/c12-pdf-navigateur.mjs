@@ -9,7 +9,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { choosePdf, clickItem, coqueCsp, DIST, dropFile, Echec, frames, gitSha, inkIn, item, loadPlaywright, ROOT, serve, stageBox, stageMouse, TAB, VIEWPORT, foldOptions } from "./commun.mjs";
+import { attendreNouvelOnglet, gainDImport, choosePdf, clickItem, coqueCsp, DIST, dropFile, Echec, frames, gitSha, inkIn, item, loadPlaywright, ROOT, serve, stageBox, stageMouse, TAB, VIEWPORT, foldOptions } from "./commun.mjs";
 import { pdfPages, readLibs, readPdf } from "./fabriques/pdf.mjs";
 
 const LABEL = "C12 PDF";
@@ -63,10 +63,11 @@ async function scenario(page, url, { captures, tmp, requests }) {
   check(!requests.some((u) => LAZY.test(u)), "PF26 : aucun morceau pdf.js ni pdf-lib chargé avant le dépôt");
 
   // S1 : dépôt d'un PDF de 3 pages généré ici.
-  const n0 = await tabs();
+  const n0 = (await tabs()) - 1 + (await gainDImport(page));
   await dropFile(page, "#stage", "essai-3-pages.pdf", await pdfPages({ PDFDocument, StandardFonts }), "application/pdf");
   await choosePdf(page, "page");
   await waitTabs(n0 + 1);
+  await attendreNouvelOnglet(page);
   await waitAttr("data-page", "1/3");
   await waitAttr("data-fond", "pret");
   check(requests.some((u) => /\/pdfjs-/.test(u)) && requests.some((u) => /\/pdf-worker-/.test(u)), 'S1 : nouvel onglet, data-page="1/3", data-fond="pret" ; pdf.js chargé au dépôt');
@@ -107,10 +108,11 @@ async function scenario(page, url, { captures, tmp, requests }) {
   const saved = await download(() => page.keyboard.press("Control+s"), "essai-3-pages.roomboard");
 
   // Redéposer le PDF exporté : 3 pages.
-  const n1 = await tabs();
+  const n1 = (await tabs()) - 1 + (await gainDImport(page));
   await dropFile(page, "#stage", "essai-3-pages annoté.pdf", await readFile(exported), "application/pdf");
   await choosePdf(page, "page");
   await waitTabs(n1 + 1);
+  await attendreNouvelOnglet(page);
   await waitAttr("data-page", "1/3");
   check(true, 'S1 : PDF exporté redéposé : data-page="1/3"');
   if (captures) {
@@ -125,9 +127,10 @@ async function scenario(page, url, { captures, tmp, requests }) {
   }
 
   // Redéposer le .roomboard : 3 pages, fond prêt, le trait en page 2 (S4 : l'asset revient du conteneur).
-  const n2 = await tabs();
+  const n2 = (await tabs()) - 1 + (await gainDImport(page));
   await dropFile(page, "#stage", "essai-3-pages.roomboard", await readFile(saved), "application/x-roomboard");
   await waitTabs(n2 + 1);
+  await attendreNouvelOnglet(page);
   await waitAttr("data-page", "1/3");
   await waitAttr("data-fond", "pret");
   await page.click(item("page-next"));

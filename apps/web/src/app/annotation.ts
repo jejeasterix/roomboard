@@ -54,6 +54,8 @@ export interface AnnotationDeps<T> {
   annotationTab(): Promise<T | null>;
   encodeTab(tab: T): Promise<Uint8Array>;
   replaceAnnotation(bytes: Uint8Array): Promise<boolean>;
+  /** OT36 (C25) : après une sortie sans rien écrire, l'onglet d'annotation resté vierge est retiré. */
+  dropEmptyAnnotation?(): void;
   /** OS4 (W2-5) : version du document de l'onglet d'annotation ; null : aucun onglet. Absent (tests) : jamais modifié. */
   annotationVersion?(): number | null;
   /** OS4 (W2-5) : encre arrivée en retard alors que l'onglet d'annotation a changé : ouverte dans un nouvel onglet. */
@@ -268,7 +270,7 @@ export function createAnnotationController<T>(d: AnnotationDeps<T>): AnnotationC
   /** Sortie C11a. Rend ce qui a été collecté (C11b, P13 : vue d'`annotate`, null si absente ; `kept` : document
    *  d'annotation à jour, faux si son remplacement a levé ou a été refusé), ou null si rien ne l'a été (inactive,
    *  réponse illisible, délai dépassé : l'avis d'encre perdue est alors dit). */
-  async function doExit(): Promise<{ readonly view: AnnotationViewport | null; readonly kept: boolean } | null> {
+  async function doExit(): Promise<{ readonly view: AnnotationViewport | null; readonly kept: boolean; readonly changed: boolean } | null> {
     if (!st.active) return null;
     const answer = d.windows.collect();
     const first = await within(answer, timeout);
@@ -299,7 +301,7 @@ export function createAnnotationController<T>(d: AnnotationDeps<T>): AnnotationC
     }
     if (origin !== null) d.showTab(origin);
     origin = null;
-    return got === null ? null : { view: got.view ?? null, kept };
+    return got === null ? null : { view: got.view ?? null, kept, changed: got.changed };
   }
 
   const ctl: AnnotationControl = {
@@ -316,7 +318,8 @@ export function createAnnotationController<T>(d: AnnotationDeps<T>): AnnotationC
           }
           return;
         }
-        await doExit();
+        // Encre perdue ou en retard (null) : rien n'est retiré.
+        if ((await doExit())?.changed === false) d.dropEmptyAnnotation?.();
       }),
     close: async () => {
       await serial(async () => {
@@ -425,6 +428,7 @@ export function createAnnotationController<T>(d: AnnotationDeps<T>): AnnotationC
           frozen,
         };
         const r = d.sendCapture === undefined ? null : await d.sendCapture(request);
+        if (!exited.changed) d.dropEmptyAnnotation?.(); // après l'envoi, qui lit cet onglet
         if (r === null) return; // rien inséré : l'avis est déjà dit (rien à envoyer, 12 onglets)
         if (failure !== null) await d.say(captureFailedMessage(failure));
         // design-l4 (L4-16) : bandeau non modal si l'application le donne ; sinon la boîte d'information (C11b P12).
@@ -451,7 +455,7 @@ export function createAnnotationController<T>(d: AnnotationDeps<T>): AnnotationC
           await d.importFiles(files, at);
           return;
         }
-        await doExit();
+        if ((await doExit())?.changed === false) d.dropEmptyAnnotation?.();
         const r = await d.importFiles(files, null);
         if (r.inserted.length > 0) await d.say(addedToPageMessage(d.pageNumber()), "info");
       }),

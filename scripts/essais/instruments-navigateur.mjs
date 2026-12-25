@@ -339,7 +339,7 @@ try {
     const leg = (i) => [dist2(i.body[0], i.body[1]), dist2(i.body[0], i.body[2])];
     lire("équerre (px, côtés a et b)", leg(q).map(r2).join(" "));
     check(near(leg(q)[0] / leg(q)[1], Math.sqrt(3), 0.02), "S2 : « 30° et 60° » : les côtés sont dans le rapport √3");
-    // Ranger la règle plus bas : glisser par le corps.
+    // Ranger la règle plus haut : glisser par le corps (OT36 : l'équerre, sous la barre du haut, descend plus bas qu'avant).
     let r = await inst(page, "ruler");
     // L'équerre, posée 24 px plus loin (#27), recouvre le milieu de la règle : le doigt prend la règle là où elle est
     // dessus, sur sa ligne médiane, loin des deux bouts.
@@ -352,9 +352,9 @@ try {
     if ((await owner(along(0.05))) === "ruler") { await tapAt(page, ...along(0.05)); await wait(page, 150); }
     for (const t of [0.3, 0.25, 0.35, 0.2, 0.4, 0.7, 0.75, 0.65, 0.8]) if ((await owner(along(t))) === "ruler") { grip = along(t); break; }
     check(grip !== null, "S2 : un point de la règle reste découvert");
-    await drag(page, cdp, grip, [grip[0], grip[1] + 250]);
+    await drag(page, cdp, grip, [grip[0], grip[1] - 250]);
     const q1 = await inst(page, "set-square");
-    check(Math.abs(((await inst(page, "ruler")).body[0][1]) - r.body[0][1] - 250) <= 3 && near(q1.body[0][0], q.body[0][0], 1) && near(q1.body[0][1], q.body[0][1], 1), "S2 : la règle glissée plus bas, l'équerre n'a pas bougé de place");
+    check(Math.abs(((await inst(page, "ruler")).body[0][1]) - r.body[0][1] + 250) <= 3 && near(q1.body[0][0], q.body[0][0], 1) && near(q1.body[0][1], q.body[0][1], 1), "S2 : la règle glissée plus haut, l'équerre n'a pas bougé de place");
     q = await inst(page, "set-square");
     // Deux doigts posés sur l'équerre : l'angle affiché suit.
     const c = centroid(q.body);

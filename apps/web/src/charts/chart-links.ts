@@ -16,7 +16,7 @@ export interface ChartLinks {
   /** Remises à jour des diagrammes dont le tableau vient de changer ; vide le plus souvent. */
   follow(change: Change): Command[];
   /** Pose d'un diagramme à droite du tableau (haut aligné, écart 24), boîte du monde `at` = coin haut gauche. */
-  create(tableId: string, page: string, type: ChartType, at: readonly [number, number]): Command[];
+  create(tableId: string, page: string, type: ChartType, at: readonly [number, number], scale?: number): Command[];
   /** Même place, autre type ; vide si l'id n'est pas un diagramme lu ou s'il a déjà ce type. */
   retype(id: string, page: string, type: ChartType): Command[];
   /** Lit tous les diagrammes de la page (à l'ouverture, au changement de page et à chaque version). */
@@ -117,11 +117,11 @@ export function createChartLinks(deps: ChartLinksDeps): ChartLinks {
       }
       return out;
     },
-    create(tableId, page, type, at) {
+    create(tableId, page, type, at, scale = 1) {
       const t = tableOf(tableId);
       if (t === null) return [];
       const spec: ChartSpec = { v: 1, table: tableId, type, ...chartData(t) };
-      const matrix: Matrix = [1, 0, 0, 1, at[0], at[1]];
+      const matrix: Matrix = [scale, 0, 0, scale, at[0], at[1]];
       return [{ type: "AddImage", page, asset: asset(spec, CHART_W, CHART_H), w: CHART_W, h: CHART_H, matrix }];
     },
     retype(id, page, type) {

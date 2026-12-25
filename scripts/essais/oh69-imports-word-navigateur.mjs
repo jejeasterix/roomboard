@@ -21,7 +21,7 @@ import { createRequire } from "node:module";
 import { homedir, loadavg, tmpdir } from "node:os";
 import { basename, extname, join, resolve } from "node:path";
 import { installerCoqueSimulee, K8_NOTICE } from "./coque-simulee.mjs";
-import { clickItem, toastsSince, waitToast, watchToasts, coqueCsp, DIST, Echec, foldOptions, frames, gitSha, item, loadPlaywright, pageTo, pdfMeasures, ROOT, serve, sha256, solidPng, ssimOf, stageMouse, TAB } from "./commun.mjs";
+import { attendreNouvelOnglet, gainDImport, clickItem, toastsSince, waitToast, watchToasts, coqueCsp, DIST, Echec, foldOptions, frames, gitSha, item, loadPlaywright, pageTo, pdfMeasures, ROOT, serve, sha256, solidPng, ssimOf, stageMouse, TAB } from "./commun.mjs";
 import { DIAPOS, pdfDiapos, pdfScan } from "./fabriques/pdf.mjs";
 
 const LABEL = "OH69 imports Word";
@@ -255,12 +255,12 @@ function outils(page, coque, attente) {
     await attendre(async () => coque.ecrits.length > n, 30000, "enregistrement");
     return coque.ecrits[coque.ecrits.length - 1];
   };
-  return { errors, check, attr, waitAttr, tabs, waitTabs, waitPoses, camera, fit, toStage, rewrite, drag, dialogue, enregistrer };
+  return { page, errors, check, attr, waitAttr, tabs, waitTabs, waitPoses, camera, fit, toStage, rewrite, drag, dialogue, enregistrer };
 }
 
 /** S1 : dépôt, boîte du document, choix 1 touché au doigt, titre réécrit, image glissée, enregistré, rouvert. */
 async function s1(page, coque, t, { fichier, onglet, pages, titre, image, captures, originals }) {
-  const n0 = await t.tabs();
+  const n0 = (await t.tabs()) - 1 + (await gainDImport(t.page));
   await page.evaluate(() => performance.clearMeasures());
   await coque.deposer([fichier]);
   await t.dialogue(WORD_TITLE);
@@ -272,6 +272,7 @@ async function s1(page, coque, t, { fichier, onglet, pages, titre, image, captur
   await page.tap(`${DIALOG} [data-pdf-action="import"]`);
   await page.waitForSelector(DIALOG, { state: "detached", timeout: 30000 });
   await t.waitTabs(n0 + 1);
+  await attendreNouvelOnglet(t.page);
   await t.waitAttr("data-fichier", onglet);
   await t.waitPoses(pages);
   await pageTo(page, titre.page);
@@ -304,9 +305,10 @@ async function s1(page, coque, t, { fichier, onglet, pages, titre, image, captur
   t.check(img0 !== undefined && Math.abs(img0.transform[4] - cible) < 2, `S1 : enregistré : l'image est à sa nouvelle place (x ${img0?.transform[4].toFixed(1)} pour ${cible.toFixed(1)} attendus)`);
   t.check(Math.abs(largeur(img0) - image.w) < 0.05 * image.w, `S1 : enregistré : l'image a la largeur de la photo (${largeur(img0).toFixed(1)} pour ${image.w.toFixed(1)}), pas celle de la page`);
   t.check(!st.assets.some((a) => a.name === basename(fichier)), "S1 : enregistré : aucun original du document en mode modifiable (D9)");
-  const n1 = await t.tabs();
+  const n1 = (await t.tabs()) - 1 + (await gainDImport(t.page));
   await coque.deposer([saved]);
   await t.waitTabs(n1 + 1);
+  await attendreNouvelOnglet(t.page);
   const img1 = imageDe(etat(await t.enregistrer()));
   t.check(img1 !== undefined && Math.abs(img1.transform[4] - img0.transform[4]) < 0.5 && Math.abs(largeur(img1) - largeur(img0)) < 0.5, `S1 : rouvert : l'image déplacée est à sa nouvelle place (x ${img1?.transform[4].toFixed(1)}), même largeur`);
   await pageTo(page, titre.page);
@@ -330,13 +332,14 @@ async function parDefaut(page, coque, t, { tmp, originals, octets }) {
   await attendre(async () => coque.messages.length > m0, 10000, "avis de « Modifier dans l'application d'origine »");
   t.check(coque.messages.slice(m0).some((m) => m.includes(NOT_LINKED)) && originals.length === 0, `S3 : page modifiable : « ${NOT_LINKED} », rien envoyé`);
   // S3 : « Garder la page telle quelle » au clavier, puis « Modifier dans l'application d'origine ».
-  let n = await t.tabs();
+  let n = (await t.tabs()) - 1 + (await gainDImport(t.page));
   await coque.deposer([cours]);
   await t.dialogue(WORD_TITLE);
   await page.keyboard.press("ArrowDown");
   t.check((await page.getAttribute(`${DIALOG} [data-choice="page"]`, "aria-checked")) === "true", "S3 : flèche bas : « Garder la page telle quelle » choisie");
   await page.keyboard.press("Enter");
   await t.waitTabs(n + 1);
+  await attendreNouvelOnglet(t.page);
   await t.waitAttr("data-fond", "pret");
   t.check((await t.attr("data-elements")) === "0", 'S3 : Entrée : chaque page en fond figé, aucun élément (data-elements="0")');
   await clickItem(page, "edit-original");
@@ -363,13 +366,14 @@ async function parDefaut(page, coque, t, { tmp, originals, octets }) {
   // S4 : document fait d'images : avis de D15, fond figé, original gardé.
   const images = join(tmp, "images.docx");
   copyFileSync(cours, images);
-  n = await t.tabs();
+  n = (await t.tabs()) - 1 + (await gainDImport(t.page));
   const m2 = coque.messages.length;
   const b2 = (await toastsSince(page)).length;
   await coque.deposer([images]);
   await t.dialogue(WORD_TITLE);
   await page.tap(`${DIALOG} [data-pdf-action="import"]`);
   await t.waitTabs(n + 1);
+  await attendreNouvelOnglet(t.page);
   await t.waitAttr("data-fond", "pret");
   // OI77 (D12 révisé) : la carte « modifiable » lit la page d'elle-même (îlot), sans deuxième question ; la lecture remplace la bulle D15.
   await page.waitForFunction((sel) => document.querySelector(sel) !== null || document.body.innerText.includes("Aucun texte trouvé"), LECTURE, { timeout: 30000 });
@@ -380,12 +384,13 @@ async function parDefaut(page, coque, t, { tmp, originals, octets }) {
   await attendre(async () => originals.length === 2, 10000, "open_original de images.docx");
   t.check(originals[1] === "images.docx", "S4 : original gardé : « Modifier dans l'application d'origine » envoie images.docx");
   // S4, OI75 (D2 levée) : un .pptx converti a la même boîte « document » ; « Pouvoir modifier » : des éléments, aucun fond.
-  n = await t.tabs();
+  n = (await t.tabs()) - 1 + (await gainDImport(t.page));
   await coque.deposer([join(FIX, "diapos.pptx")]);
   await t.dialogue(WORD_TITLE);
   await page.tap(`${DIALOG} [data-pdf-action="import"]`);
   await page.waitForSelector(DIALOG, { state: "detached", timeout: 30000 });
   await t.waitTabs(n + 1);
+  await attendreNouvelOnglet(t.page);
   await page.waitForFunction(() => Number(document.querySelector("#stage")?.getAttribute("data-elements")) > 0, null, { timeout: 30000 }).catch(() => undefined);
   const diapoElements = Number(await t.attr("data-elements"));
   t.check(diapoElements > 0 && (await t.attr("data-fond")) === "", `OI75 : diapos.pptx : boîte « Comment importer ce document ? », « Importer » : ${diapoElements} éléments modifiables, aucun fond figé`);
@@ -436,7 +441,7 @@ async function mesurer(page, coque, t, { fichier, pdf, dims, avant, captures }) 
   const depot = avant ? pdf : fichier;
   const titre = avant ? PDF_TITLE : WORD_TITLE;
   const importer = async (mode) => {
-    const n0 = await t.tabs();
+    const n0 = (await t.tabs()) - 1 + (await gainDImport(t.page));
     await page.evaluate(() => performance.clearMeasures());
     const t0 = Date.now();
     await coque.deposer([depot]);
@@ -446,6 +451,7 @@ async function mesurer(page, coque, t, { fichier, pdf, dims, avant, captures }) 
     const t1 = Date.now();
     await page.click(`${DIALOG} [data-pdf-action="import"]`);
     await t.waitTabs(n0 + 1);
+    await attendreNouvelOnglet(t.page);
     if (mode === "editable") await t.waitPoses(dims.length);
     const fin = Date.now();
     // D29 : dépôt → onglet prêt (conversion et boîte comprises), puis ses deux parts.

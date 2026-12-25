@@ -123,7 +123,7 @@ async function s2s3(page, base, captures) {
   await waitBody(page, "annotation", "0");
   check(Number(await body(page, "annotationRendu")) > 0, `S2 : .roomboard rendu en base64 à la sortie (${await body(page, "annotationRendu")} o)`);
   const ann = page.locator(`${TAB}[data-kind="annotation"]`);
-  check((await ann.count()) === 1 && (await ann.textContent()).includes("Annotation"), "S2 : onglet « Annotation » gardé dans les onglets");
+  check((await ann.count()) === 0, "S2 : rien écrit : l'onglet « Annotation » resté vide est retiré (OT36, C25)");
   check((await page.getAttribute(`${TAB}[aria-selected="true"]`, "data-kind")) === "board", "S2 : onglet d'origine montré");
   const box = await stageBox(page);
   check(box.height >= 640, `S2 : scène ${box.height} px ≥ 640 après le retour`);
@@ -137,7 +137,7 @@ async function s2s3(page, base, captures) {
   await waitMode(page, "board");
   const avis = await waitDialog(w.dialogs, d0);
   check(avis.message === "ajouté à la page 1", `S3 : avis « ${avis.message} »`);
-  check((await page.locator(`${TAB}[data-kind="annotation"]`).count()) === 1, "S3 : onglet d'annotation gardé");
+  check((await page.locator(`${TAB}[data-kind="annotation"]`).count()) === 0, "S3 : rien écrit : pas d'onglet d'annotation vide (OT36, C25)");
   check((await page.getAttribute(`${TAB}[aria-selected="true"]`, "data-kind")) === "board", "S3 : image sur l'onglet d'origine, montré");
   check((await page.getAttribute("#stage", "data-modifie")) === "1", "S3 : onglet d'origine modifié (image insérée)");
   const before = await page.locator(TAB).count();

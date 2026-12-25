@@ -641,6 +641,7 @@ async function start(): Promise<void> {
           annotationTab: () => workspace.annotationTab(),
           encodeTab: (t) => workspace.encodeTab(t),
           replaceAnnotation: (b) => workspace.replaceAnnotation(b),
+          dropEmptyAnnotation: () => workspace.dropEmptyAnnotation(),
           annotationVersion: () => workspace.annotationVersion(),
           openRecovered: (b) => workspace.openRecovered(b),
           activeTabId: () => workspace.tabs.active()?.id ?? null,

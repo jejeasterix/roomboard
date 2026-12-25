@@ -20,7 +20,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { inflateSync } from "node:zlib";
-import { DIST, Echec, ROOT, TAB, VIEWPORT, choosePdf, clickItem, coqueCsp, dropFile, foldOptions, frames, item, loadPlaywright, rgbPng, serve } from "./commun.mjs";
+import { attendreNouvelOnglet, gainDImport, DIST, Echec, ROOT, TAB, VIEWPORT, choosePdf, clickItem, coqueCsp, dropFile, foldOptions, frames, item, loadPlaywright, rgbPng, serve } from "./commun.mjs";
 
 const LABEL = "OI75 retours 0.1.1";
 const FIXED = new Date("2026-11-30T18:00:00.000Z");
@@ -145,10 +145,11 @@ async function scenario(page, cdp, url, { captures, tmp, pdf }) {
     await settle();
   };
   const importPdf = async (mode) => {
-    const before = await page.locator(TAB).count();
+    const before = (await page.locator(TAB).count()) - 1 + (await gainDImport(page));
     await dropFile(page, "#stage", "diapo.pdf", pdf, "application/pdf", [640, 450]);
     await choosePdf(page, mode);
     await page.waitForFunction((n) => document.querySelectorAll('[role="tab"][data-tab]').length === n, before + 1, { timeout: 30000 });
+    await attendreNouvelOnglet(page);
     await settle(10);
   };
   const shot = async (name) => {

@@ -12,7 +12,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { deflateSync } from "node:zlib";
-import { coqueCsp, DIST, dropFile, Echec, foldOptions, frames, inkIn, loadPlaywright, serve, TAB, VIEWPORT } from "./commun.mjs";
+import { attendreNouvelOnglet, gainDImport, coqueCsp, DIST, dropFile, Echec, foldOptions, frames, inkIn, loadPlaywright, serve, TAB, VIEWPORT } from "./commun.mjs";
 import { makeFlipchart } from "./fabriques/flipchart.mjs";
 
 const LABEL = "OG70 grille .flipchart";
@@ -72,9 +72,10 @@ async function scenario(page, url, tmp) {
     });
   const tabs = () => page.locator(TAB).count();
   const drop = async (name, bytes) => {
-    const n = await tabs();
+    const n = (await tabs()) - 1 + (await gainDImport(page));
     await dropFile(page, "#stage", name, bytes, "");
     await page.waitForFunction((n) => document.querySelectorAll('[role="tab"][data-tab]').length === n, n + 1, { timeout: 30000 });
+    await attendreNouvelOnglet(page);
     await waitAttr("data-elements", "1");
     await page.waitForTimeout(400);
     await frames(page);

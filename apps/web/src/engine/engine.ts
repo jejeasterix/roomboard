@@ -56,6 +56,8 @@ import { latticeOf, near, step as gridStep, type Dir, type Lattice, type Pt } fr
 import { magnetOn, magnetPoint } from "./tools/magnet";
 import type { ChartLinks } from "../charts/chart-links";
 import { CHART_ASSET_NAME, type ChartType } from "../charts/chart-file";
+import { CHART_H, CHART_W } from "../charts/chart-paint";
+import { placeChart } from "../charts/chart-place";
 
 /** OG73 (D26) : genres que « Cacher » ne prend pas (tableau, média, objet 3D). */
 const UNHIDEABLE: ReadonlySet<string> = new Set(["table", "media", "model3d"]);
@@ -2821,7 +2823,10 @@ export function createEngine(deps: EngineDeps): Engine {
       const sel = selectTool.selection();
       const id = sel.length === 1 ? sel[0]! : "";
       const b = deps.charts !== undefined && doc.element(id)?.kind === "table" ? doc.bounds([id]) : null;
-      return b !== null && runChart(deps.charts!.create(id, pageId, "barres", [b.x1 + 24, b.y0]));
+      if (b === null) return false;
+      const page = doc.page(pageId);
+      const spot = placeChart(b, page === null ? null : pageFrame(page), CHART_W, CHART_H);
+      return runChart(deps.charts!.create(id, pageId, "barres", [spot.x, spot.y], spot.scale));
     },
     setChartType(type) {
       const chart = selectionChartOf(selectTool.selection());

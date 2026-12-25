@@ -492,3 +492,21 @@ export async function waitToast(page, from, text) {
   });
   return toastsSince(page, from);
 }
+
+/** OT36 (C25) : un import retire le « Sans titre » actif jamais touché. À lire AVANT l'import : nombre d'onglets en plus à
+ *  attendre (0 ou 1) ; les onglets présents sont retenus pour `attendreNouvelOnglet`. */
+export function gainDImport(page) {
+  return page.evaluate(() => {
+    window.__ongletsAvant = [...document.querySelectorAll('[role="tab"][data-tab]')].map((t) => t.getAttribute("data-tab"));
+    const t = document.querySelector('[role="tab"][data-tab][aria-selected="true"]');
+    return t !== null && t.textContent.startsWith("Sans titre") && !t.hasAttribute("data-dirty") ? 0 : 1;
+  });
+}
+
+/** Onglet montré absent avant l'import : le compte seul ne change pas quand le « Sans titre » vide est remplacé. */
+export function attendreNouvelOnglet(page, timeout = 60000) {
+  return page.waitForFunction(() => {
+    const t = document.querySelector('[role="tab"][data-tab][aria-selected="true"]');
+    return t !== null && !window.__ongletsAvant.includes(t.getAttribute("data-tab"));
+  }, null, { timeout });
+}

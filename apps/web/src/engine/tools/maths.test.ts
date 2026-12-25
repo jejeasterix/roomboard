@@ -5,6 +5,7 @@ import type { Pt } from "../../core/shapes";
 import type { InputSample } from "../input/sampler";
 import type { KeyLike } from "../input/keys";
 import { centerOf, DEFAULT_MATHS, unitsOf, type Add, type MathsKind, type MathsToolId } from "../maths/kind";
+import { MATHS_KINDS } from "../maths/registry";
 import { createMathsTool } from "./maths";
 import { CURSOR_HOME_PX } from "./node-cursor";
 import type { ToolContext } from "./tool";
@@ -192,7 +193,7 @@ describe("OH48 outil Maths (DA-1)", () => {
     expect(s.tool.live().overlay).toBeUndefined();
     expect(s.tool.key(key("Escape"))).toBe(false);
   });
-  it("OH48 outil : un glisser trace un bond (une étape), avec un aperçu pendant le glisser ; sans bond : rien", () => {
+  it("OH48 outil : un glisser trace un bond (une étape), avec un aperçu pendant le glisser ; sans bond : pose (OT36, C28)", () => {
     const s = setup();
     s.tool.begin(1, [at(100, 100)]);
     s.tool.extend(1, [at(200, 100)], []);
@@ -201,7 +202,27 @@ describe("OH48 outil Maths (DA-1)", () => {
     expect(s.shapes().filter((e) => e.shape.shape === "line")).toHaveLength(1);
     const t = setup(pair({ bond: undefined, preview: undefined }));
     t.drag([100, 100], [200, 100]);
-    expect(t.shapes()).toHaveLength(0);
+    expect(t.shapes()).toHaveLength(2);
+  });
+  it("OT36 (C28) : glisser une pièce, un bloc ou une table déjà posés n'en pose pas un second (vraies sortes)", () => {
+    for (const id of ["money", "base-ten", "times-table"] as const) {
+      const s = setup(MATHS_KINDS[id]!, { tool: id });
+      s.tap(400, 300);
+      const n = s.doc.elementIds(s.doc.pageIds()[0]!).length;
+      const e = s.doc.elementIds(s.doc.pageIds()[0]!)[0]!;
+      const b = s.doc.bounds([e])!;
+      s.drag([(b.x0 + b.x1) / 2, b.y0], [700, 500]);
+      expect(s.doc.elementIds(s.doc.pageIds()[0]!).length, id).toBe(n);
+    }
+  });
+  it("OT36 (C28) : un glisser parti du vide pose au milieu du geste ; parti d'un objet, rien", () => {
+    const s = setup(pair({ bond: undefined, preview: undefined }));
+    s.drag([100, 100], [300, 200]);
+    const first = s.shapes().map((e) => e.transform[4]);
+    expect(Math.min(...first)).toBeGreaterThan(50);
+    const n = s.shapes().length;
+    s.drag([200, 150], [500, 150]);
+    expect(s.shapes()).toHaveLength(n);
   });
   it("OH48 outil : un glisser lit la page une seule fois au départ (`hold`), puis réutilise la lecture pour l'aperçu et le bond", () => {
     let holds = 0;

@@ -157,7 +157,7 @@ choisi montre la section « Solide » (comptage, trois boutons). Cadrage #1, #4,
 
 **Interfaces.**
 - Consomme (T1) : `SOLID_KINDS`, `SOLID_LABELS`, `solidOutline`, `countLine`, `SolidSpec`. (T2) : `SolidsTool`, `ctx.poseSolid`, `ctx.viewCenter`, `Engine.setSolidKind`/`solidKind`, `BoardSession.selectedSolid`, `setSolidOption`, `solidFront`.
-- Produit : `export function createSolidsTool(ctx: ToolContext): SolidsTool` — toucher (relâché sous le seuil) : `ctx.poseSolid(point monde)` ; `key(e)` : Entrée (`enterAction`, sans répétition) → `ctx.poseSolid(ctx.viewCenter?.() ?? écran→monde de CURSOR_HOME_PX)` ; glisser : rien.
+- Produit : `export function createSolidsTool(ctx: ToolContext): SolidsTool` — toucher (relâché sous le seuil) : `ctx.poseSolid(point monde)` ; `key(e)` : Entrée (`enterAction`, sans répétition) → `ctx.poseSolid(ctx.viewCenter?.() ?? écran→monde de CURSOR_HOME_PX)` ; glisser : rien. **Renversé (25/12/2026, OT36, C28)** : un glisser pose au milieu du geste.
 - Produit : `TOOL_TABLE.solids = { label: "Solides", choice: "solids" }` ; `CLASS_TOOLS` : `{ item: tool("solids"), tab: "maths" }` après `money`.
 - Produit : `OptionKey` gagne `"solids"` (vignettes, section de l'outil) et `"solid"` (section « Solide » d'un solide choisi, à la place de `model3d`) ; titres `solids: "Solides"`, `solid: "Solide"`.
 - Produit : `export interface SolidControls { toggleHidden(): void; toggleColored(): void; front(): void }` ; `export function SolidBar(props: { spec: SolidSpec; controls: SolidControls }): JSX.Element`.

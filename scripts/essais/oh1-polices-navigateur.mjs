@@ -144,7 +144,7 @@ async function scenario(context, base, o) {
   await dropFile(page, "#stage", "polices.iwb", iwbPolices(zipSync));
   await waitDrawn(page, CALIBRI.text);
   await waitDrawn(page, COMIC.text);
-  check((await tabs()) === 2, "S2 : polices.iwb ouvert dans un nouvel onglet");
+  check((await tabs()) === 1, "S2 : polices.iwb ouvert, le « Sans titre » vide retiré (OT36)");
   const firstCal = (await drawn(page, CALIBRI.text))[0];
   const firstComic = (await drawn(page, COMIC.text))[0];
   check(firstComic.loaded.includes("Comic Relief") && firstCal.loaded.includes("Carlito"), "S2 : Comic Relief et Carlito chargées avant le premier dessin de l'onglet (D14)");
@@ -183,7 +183,7 @@ async function scenario(context, base, o) {
   const t1 = await page.evaluate(() => performance.now());
   await dropFile(page, "#stage", "polices-2.iwb", iwbPolices(zipSync));
   await page.waitForFunction(([t, n]) => window.__oh1.filter((e) => e.scene && e.text === t).length > n, [CALIBRI.text, before], { timeout: 30000 });
-  check((await tabs()) === 3, "S3 : second fichier en Calibri ouvert");
+  check((await tabs()) === 2, "S3 : second fichier en Calibri ouvert");
   releve(`S3 : second fichier : dépôt → onglet dessiné : ${Math.round((await drawn(page, CALIBRI.text))[before].t - t1)} ms`);
   check((await fontEntries(page)).length === n1, "S3 : second fichier : aucune requête fonts/ neuve");
 

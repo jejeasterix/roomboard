@@ -13,7 +13,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { loadavg, tmpdir } from "node:os";
 import { join } from "node:path";
-import { choosePdf, clickItem, toastsSince, waitToast, watchToasts, coqueCsp, DIST, dropFile, Echec, foldOptions, frames, gitSha, item, loadPlaywright, pageTo, pdfMeasures, ROOT, serve, solidPng, stageBox, stageMouse, TAB, VIEWPORT } from "./commun.mjs";
+import { attendreNouvelOnglet, gainDImport, choosePdf, clickItem, toastsSince, waitToast, watchToasts, coqueCsp, DIST, dropFile, Echec, foldOptions, frames, gitSha, item, loadPlaywright, pageTo, pdfMeasures, ROOT, serve, solidPng, stageBox, stageMouse, TAB, VIEWPORT } from "./commun.mjs";
 import { CODE_NON_CONCLUANT, NonConcluant, mesurerSousCharge } from "./mesure-charge.mjs";
 import { DIAPOS, pdfDense, pdfDiapos, pdfPolices, pdfScan } from "./fabriques/pdf.mjs";
 
@@ -147,7 +147,7 @@ async function scenario(page, url, { tmp, report }) {
 
   // ---- S1 : dépôt, boîte, choix 1 touché au doigt, formes séparées, titre réécrit, photo glissée, enregistré, rouvert ----
   const diapos = await pdfDiapos(lib, solidPng(200, 150, [40, 120, 200]));
-  const n0 = await tabs();
+  const n0 = (await tabs()) - 1 + (await gainDImport(page));
   await dropFile(page, "#stage", "diapos.pdf", diapos, "application/pdf");
   await page.waitForSelector(DIALOG, { state: "visible", timeout: 30000 });
   check((await page.textContent(`${DIALOG} h2`)) === "Comment importer ce PDF ?", "S1 : la boîte « Comment importer ce PDF ? » s'ouvre au dépôt");
@@ -163,6 +163,7 @@ async function scenario(page, url, { tmp, report }) {
   await page.tap(`${DIALOG} [data-pdf-action="import"]`);
   await page.waitForSelector(DIALOG, { state: "detached", timeout: 30000 });
   await waitTabs(n0 + 1);
+  await attendreNouvelOnglet(page);
   await waitAttr("data-page", "1/4");
   await waitPoses(4);
   const m1 = await pdfMeasures(page);
@@ -196,9 +197,10 @@ async function scenario(page, url, { tmp, report }) {
   const kinds = st.pages[1].elements.map((e) => (e.kind === "shape" ? (e.shape.polygon === true ? "polygone" : e.shape.shape) : e.kind));
   check(["text", "rect", "ellipse", "arrow", "polygone"].every((k) => kinds.includes(k)), `S1 : enregistré : page 2 ${kinds.join(", ")}`);
   check(st.pages[1].elements.some((e) => e.kind === "text" && String(e.text.content).includes("MODIFIE")), "S1 : enregistré : le titre garde « MODIFIE »");
-  const n1 = await tabs();
+  const n1 = (await tabs()) - 1 + (await gainDImport(page));
   await dropFile(page, "#stage", "diapos.roomboard", await readFile(saved), "application/x-roomboard");
   await waitTabs(n1 + 1);
+  await attendreNouvelOnglet(page);
   await waitAttr("data-page", "1/4");
   const again = state(await download(() => page.keyboard.press("Control+s"), "diapos-rouvert.roomboard"));
   const img0 = st.pages[2].elements.find((e) => e.kind === "image");
@@ -206,13 +208,14 @@ async function scenario(page, url, { tmp, report }) {
   check(again.pages[1].elements.some((e) => e.kind === "text" && String(e.text.content).includes("MODIFIE")) && img1 !== undefined && Math.abs(img1.transform[4] - img0.transform[4]) < 0.5 && Math.abs(img0.transform[4] - (photo.x * S + g.moved)) < 2, "S1 : rouvert : le mot et la photo déplacée sont là");
 
   // ---- S3 : flèche bas, Entrée : « Garder la page telle quelle » ; Échap : aucun onglet ----
-  const n3 = await tabs();
+  const n3 = (await tabs()) - 1 + (await gainDImport(page));
   await dropFile(page, "#stage", "diapos.pdf", diapos, "application/pdf");
   await page.waitForSelector(DIALOG, { state: "visible", timeout: 30000 });
   await page.keyboard.press("ArrowDown");
   check((await page.getAttribute(`${DIALOG} [data-choice="page"]`, "aria-checked")) === "true", "S3 : flèche bas : « Garder la page telle quelle » choisie");
   await page.keyboard.press("Enter");
   await waitTabs(n3 + 1);
+  await attendreNouvelOnglet(page);
   await waitAttr("data-page", "1/4");
   await waitAttr("data-fond", "pret");
   check((await attr("data-elements")) === "0", 'S3 : Entrée : la page en fond, aucun élément (data-elements="0")');
@@ -231,7 +234,7 @@ async function scenario(page, url, { tmp, report }) {
   // ---- S2 : « Importer » (boîte du système au clic), boîte du PDF au clavier seul ; polices gardées ou remplacées ----
   const polices = join(tmp, "polices.pdf");
   await writeFile(polices, await pdfPolices(lib));
-  const n5 = await tabs();
+  const n5 = (await tabs()) - 1 + (await gainDImport(page));
   const d0 = dialogs.length;
   const b0 = (await toastsSince(page)).length;
   const chooser = page.waitForEvent("filechooser");
@@ -240,6 +243,7 @@ async function scenario(page, url, { tmp, report }) {
   await page.waitForSelector(DIALOG, { state: "visible", timeout: 30000 });
   await page.keyboard.press("Enter");
   await waitTabs(n5 + 1);
+  await attendreNouvelOnglet(page);
   const avis = (await waitToast(page, b0, "Police Calibri absente : remplacée par ")).join("\n");
   check(avis.includes("Police Calibri absente : remplacée par "), `S2 : avis des polices en bulle (${avis.replace(/\n/g, " | ")})`);
   check(dialogs.length === d0, "OH73 : aucune boîte du navigateur à la fin de l'import");
@@ -252,13 +256,14 @@ async function scenario(page, url, { tmp, report }) {
 
   // ---- S4 : PDF scanné (OI77, D12 révisé) : une seule question ; la carte « modifiable » lit la page d'elle-même, « Garder la page » ne lit rien ----
   const LECTURE = ".rb-lecture-texte";
-  const n6 = await tabs();
+  const n6 = (await tabs()) - 1 + (await gainDImport(page));
   const d1 = dialogs.length;
   const b1 = (await toastsSince(page)).length;
   await dropFile(page, "#stage", "scan.pdf", await pdfScan(lib, solidPng(300, 400, [200, 200, 190])), "application/pdf");
   await page.waitForSelector(DIALOG, { state: "visible", timeout: 30000 });
   await page.tap(`${DIALOG} [data-pdf-action="import"]`); // « Pouvoir modifier » est la carte choisie à l'ouverture
   await waitTabs(n6 + 1);
+  await attendreNouvelOnglet(page);
   await waitAttr("data-fond", "pret");
   // La lecture part seule (îlot « Lecture du texte en cours… ») ; elle remplace l'avis en bulle ; aucune deuxième question.
   await page.waitForFunction((sel) => document.querySelector(sel) !== null || document.body.innerText.includes("Aucun texte trouvé"), LECTURE, { timeout: 30000 });
@@ -268,11 +273,12 @@ async function scenario(page, url, { tmp, report }) {
   check((await page.locator('[data-panel="text-offer"]').count()) === 0 && dialogs.length === d1, "S4 : aucune deuxième question, aucune boîte du navigateur");
   report.avisScan = { bulles: scan };
   // « Garder la page telle quelle » : rien n'est lu.
-  const n7p = await tabs();
+  const n7p = (await tabs()) - 1 + (await gainDImport(page));
   const b2p = (await toastsSince(page)).length;
   await dropFile(page, "#stage", "scan2.pdf", await pdfScan(lib, solidPng(300, 400, [200, 200, 190])), "application/pdf");
   await choosePdf(page, "page");
   await waitTabs(n7p + 1);
+  await attendreNouvelOnglet(page);
   await waitAttr("data-fond", "pret");
   await page.waitForTimeout(1500);
   check((await page.locator(LECTURE).count()) === 0 && (await page.locator('[data-panel="text-offer"]').count()) === 0, "S4 : « Garder la page » : aucune lecture lancée, aucune question");
@@ -286,12 +292,13 @@ async function scenario(page, url, { tmp, report }) {
       window.__longues = [];
       performance.clearMeasures();
     });
-    const n7 = await tabs();
+    const n7 = (await tabs()) - 1 + (await gainDImport(page));
     await dropFile(page, "#stage", "dense.pdf", await pdfDense(lib), "application/pdf");
     await page.waitForSelector(DIALOG, { state: "visible", timeout: 30000 });
     const a0 = await page.evaluate(() => performance.now());
     await page.tap(`${DIALOG} [data-pdf-action="import"]`);
     await waitTabs(n7 + 1);
+    await attendreNouvelOnglet(page);
     await waitPoses(1);
     report.dense = await pdfMeasures(page);
     const poseStart = await page.evaluate(() => performance.getEntriesByName("pdf-pose p1")[0]?.startTime ?? null);
@@ -360,11 +367,12 @@ async function corpus(page, { tmp, report, check, tabs, waitTabs, attr, fit, rew
   if (lo.status !== 0 || !existsSync(join(tmp, "diapos.pdf")) || !existsSync(join(tmp, "polices.pdf"))) throw new Echec(`LibreOffice : code ${lo.status} ; ${lo.stderr}`);
   const out = {};
   for (const name of ["diapos.pdf", "polices.pdf"]) {
-    const n = await tabs();
+    const n = (await tabs()) - 1 + (await gainDImport(page));
     const t0 = Date.now();
     await dropFile(page, "#stage", name, await readFile(join(tmp, name)), "application/pdf");
     await choosePdf(page, "editable");
     await waitTabs(n + 1);
+    await attendreNouvelOnglet(page);
     await fit();
     const els = Number(await attr("data-elements"));
     // Titre de la diapositive 1 (tb 1,5 cm × 1 cm, 40 pt) ; première ligne de polices.fodt (marges de 2 cm).
