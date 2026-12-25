@@ -6169,7 +6169,8 @@ describe("OH48 M11 Tout cacher et clavier du Tableau (moteur, #14, #15, DA-4)", 
       select: (ctx) => createSelectTool(ctx),
       table: (ctx, style) => createTableTool(ctx, host, picker, style, (s) => s.length * 10),
     };
-    const engine = createEngine({ doc, renderer: new FakeRenderer(), frames: new Frames(), tools });
+    const [renderer, frames] = [new FakeRenderer(), new Frames()];
+    const engine = createEngine({ doc, renderer, frames, tools });
     const env = { doc, page, opts: { ...DEFAULT_MATHS, timesTable: { n: 7 } }, measure: (s: string, z: number) => s.length * z * 0.6 };
     // insertFragment du moteur : une étape, la table posée devient la sélection (outil Sélection).
     const id = composeInsert({ doc, insert: (src) => engine.insertFragment(src, 0, 0) }, page, (add, fp, frag) => TIMES_TABLE.build(add, fp, [600, 500], env, frag))!.ids[0]!;
@@ -6179,7 +6180,7 @@ describe("OH48 M11 Tout cacher et clavier du Tableau (moteur, #14, #15, DA-4)", 
       return e.table;
     };
     const open = (r: number, c: number): boolean => cellLook(table(), table().rows[r]!.id, table().cols[c]!.id).open;
-    return { engine, doc, id, table, open, host };
+    return { engine, doc, id, table, open, host, renderer, frames };
   }
   it("OH48 M11 moteur : un tableau ombré choisi : « Tout cacher » ferme toutes les cases ombrées en une étape ; « Tout montrer » les rouvre", () => {
     const s = tableEngine();
@@ -6205,7 +6206,13 @@ describe("OH48 M11 Tout cacher et clavier du Tableau (moteur, #14, #15, DA-4)", 
       s.engine.sink.close(1, how);
     };
     press("abort");
+    s.frames.tick();
+    expect(s.renderer.overlays.at(-1)!.grips ?? []).not.toEqual([]);
     expect(s.engine.objectPinch.begin(a, b)).toBe(true);
+    s.engine.objectPinch.move([a[0] + 30, a[1]], [b[0] + 30, b[1]]);
+    s.frames.tick();
+    // Les poignées de la case resteraient à l'ancienne place.
+    expect(s.renderer.overlays.at(-1)).toMatchObject({ grips: [], target: null });
     s.engine.objectPinch.end(false);
     for (let i = 0; i < 2 && !s.host.typing; i++) press("end");
     expect(s.host.typing).toBe(true);

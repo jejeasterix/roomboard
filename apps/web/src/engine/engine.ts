@@ -2212,8 +2212,9 @@ export function createEngine(deps: EngineDeps): Engine {
       ...(shown === undefined ? [] : [{ ...EMPTY_OVERLAY, framesHidden: true, frameMask: shown.rect }]),
     ]);
     // C5 (I28) : pendant le rognage, le cadre de la sélection cède la place au cadre de rognage.
-    // OT57 : de même pendant qu'un objet est tenu à deux doigts (le cadre resterait à l'ancienne place).
-    return imageEdit?.mode() === "crop" || pinch.active() ? { ...merged, frame: null, handles: false } : merged;
+    // OT57 : de même pendant qu'un objet est tenu à deux doigts (cadre et poignées resteraient à l'ancienne place).
+    if (pinch.active()) return { ...merged, frame: null, handles: false, grips: [], target: null };
+    return imageEdit?.mode() === "crop" ? { ...merged, frame: null, handles: false } : merged;
   }
 
   function frame(now: number): void {

@@ -123,11 +123,9 @@ export function createRouter(opts: RouterOptions, deps: RouterDeps): Router {
   const startPinch = (a: Track, b: Track): void => {
     onObject = false;
     if (deps.object === undefined || a.choice === "hand" || a.held || b.held || Math.hypot(a.panX, a.panY) >= PAN_NOTICE_PX) return;
-    // Le petit défilement déjà fait par le premier doigt est rendu à la page : elle n'a pas bougé si l'objet prend le geste.
-    const slid = a.panX !== 0 || a.panY !== 0;
-    if (slid) deps.view.panBy(-a.panX, -a.panY);
     onObject = deps.object.begin([a.x, a.y], [b.x, b.y]);
-    if (slid && !onObject) deps.view.panBy(a.panX, a.panY);
+    // Le petit défilement déjà fait par le premier doigt est rendu à la page ; l'objet, lui, reste sous les doigts.
+    if (onObject && (a.panX !== 0 || a.panY !== 0)) deps.view.panBy(-a.panX, -a.panY);
   };
   const endPinch = (commit: boolean): void => {
     if (!onObject) return;
