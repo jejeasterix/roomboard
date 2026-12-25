@@ -30,6 +30,8 @@ import { padToPixel } from "./Island";
 import { PointerSwitch } from "./PointerSwitch";
 import { buttonShortcut, toolShortcut } from "./shortcuts";
 import { createTip, TIP_HOLD_MS } from "./tooltip";
+import { rowColors, styleInRow, WIDTHS, widthsVary, type RowColor } from "./tool-options";
+import { HIGHLIGHT_COLORS, HIGHLIGHT_WIDTHS } from "../engine/item-style";
 
 /** Libellé du curseur du pot (C6b, B10). */
 const FILL_TOLERANCE_LABEL = "Tolérance";
@@ -310,6 +312,62 @@ function PresetRow(props: { presets: Accessor<PresetTable>; view: Accessor<Toolb
   );
 }
 
+/** OT35 (C12, S3) : libellés de la rangée du trait. */
+export const STYLE_ROW_LABELS = Object.freeze({ palette: "Autres couleurs", highlighter: "Surligneur" });
+const WIDTH_ICONS = ["width-thin", "width-medium", "width-thick"] as const;
+
+/** OT35 (C12, S3) : rangée du trait d'un outil de dessin : couleurs, palette, épaisseurs, choix actifs enfoncés, puis le
+ *  Surligneur à côté du Stylo. Le surligneur a ses couleurs et ses épaisseurs. Sans `host.style` (annotation du bureau) :
+ *  `PresetRow`, inchangée. */
+function StyleRow(props: { presets: Accessor<PresetTable>; view: Accessor<ToolbarView>; host: ToolbarHost }): JSX.Element {
+  const tool = createMemo(() => props.view().tool);
+  const marker = (): boolean => tool() === "highlighter";
+  const profile = createMemo(() => rowColors(props.presets(), toolOf(tool()) ?? "pen"));
+  const varied = createMemo(() => widthsVary(profile()));
+  const colors = createMemo((): readonly RowColor[] => (marker() ? HIGHLIGHT_COLORS.map((c) => ({ id: c.label, label: c.label, color: c.color, preset: false })) : profile()));
+  const cur = createMemo(() => {
+    const s = props.view().itemStyle;
+    if (s === undefined) return null;
+    return marker() ? { color: s.highlightColor, width: s.highlightWidth } : { color: s.color, width: s.width };
+  });
+  const isOn = (c: RowColor): boolean => cur()?.color.toLowerCase() === c.color.toLowerCase() && !(varied() && c.width !== undefined && c.width !== cur()?.width);
+  const pick = (c: RowColor): void => {
+    if (marker()) props.host.style?.({ highlightColor: c.color });
+    else if (varied() && c.preset) props.host.setTool(toolOf(tool()) ?? "pen", c.id);
+    else props.host.style?.({ color: c.color });
+  };
+  const widths = createMemo(() => (marker() ? HIGHLIGHT_WIDTHS : ([2, 4, 8] as const)).map((w, i) => ({ w, label: WIDTHS[i]!.label, icon: WIDTH_ICONS[i]! })));
+  return (
+    <>
+      <span class="rb-sep" role="separator" data-presets-sep />
+      <span class="rb-row-group" role="group" aria-label="Couleur" data-row-colors>
+        <For each={colors()}>
+          {(c) => (
+            <IconButton icon={null} label={c.label} pressed={isOn(c)} attrs={{ class: "rb-preset", "data-preset": c.id }} onPress={() => pick(c)}>
+              <span class="rb-swatch" aria-hidden="true" style={{ "background-color": c.color }} />
+            </IconButton>
+          )}
+        </For>
+        <Show when={!marker()}>
+          <IconButton icon="palette" label={STYLE_ROW_LABELS.palette} attrs={{ "data-row-palette": "", "aria-haspopup": "dialog" }} onPress={() => props.host.palette?.()} />
+        </Show>
+      </span>
+      <span class="rb-sep" role="separator" />
+      <span class="rb-row-group" role="group" aria-label="Épaisseur" data-row-widths>
+        <For each={widths()}>
+          {(w) => (
+            <IconButton icon={w.icon} label={w.label} pressed={cur()?.width === w.w} attrs={{ "data-row-width": String(w.w) }} onPress={() => props.host.style?.(marker() ? { highlightWidth: w.w } : { width: w.w })} />
+          )}
+        </For>
+      </span>
+      <Show when={marker() || tool() === "pen"}>
+        <span class="rb-sep" role="separator" />
+        <IconButton icon="highlighter" label={STYLE_ROW_LABELS.highlighter} pressed={marker()} attrs={{ "data-highlighter": "" }} onPress={() => props.host.setTool(marker() ? "pen" : "highlighter")} />
+      </Show>
+    </>
+  );
+}
+
 /** OG69 (G5) : outils de forme, qui portent le bouton Aimant dans leur ligne de contexte ; OG71 (D20) : le Tracé aussi. */
 const MAGNET_TOOLS: ReadonlySet<string> = new Set(["rect", "diamond", "ellipse", "line", "arrow", "trace", "point", "fill", "polygon"].map((t) => TOOL_TABLE[t]?.choice ?? t));
 export const MAGNET_LABEL = "Aimant";
@@ -449,7 +507,12 @@ export function Toolbar(props: ToolbarProps): JSX.Element {
     <>
       <ShapeRow items={items} view={props.view} host={props.host} />
       <Show when={props.presets !== undefined}>
-        <PresetRow presets={() => props.presets?.() ?? {}} view={props.view} host={props.host} />
+        <Show
+          when={props.host.style !== undefined && styleInRow(props.view().tool, props.view().elastic ?? null)}
+          fallback={<PresetRow presets={() => props.presets?.() ?? {}} view={props.view} host={props.host} />}
+        >
+          <StyleRow presets={() => props.presets?.() ?? {}} view={props.view} host={props.host} />
+        </Show>
       </Show>
       <MagnetRow view={props.view} host={props.host} />
       <EraserRow view={props.view} host={props.host} />

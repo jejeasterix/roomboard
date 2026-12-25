@@ -112,8 +112,25 @@ export function createRecovery<T extends object>(d: RecoveryDeps<T>): Recovery<T
     if (t.timer !== null) clearTimeout(t.timer);
     t.timer = null;
   };
+  /** Médias en attente de la fin d'un contact : réveillés par `contactEnded`, sinon relus toutes les `CONTACT_MS`. */
+  const waiting = new Set<() => void>();
   const calm = async (): Promise<void> => {
-    while (d.busy()) await new Promise((r) => setTimeout(r, CONTACT_MS));
+    let woken = false;
+    while (!woken && d.busy()) {
+      await new Promise<void>((r) => {
+        const go = (): void => {
+          clearTimeout(timer);
+          waiting.delete(wake);
+          r();
+        };
+        const wake = (): void => {
+          woken = true;
+          go();
+        };
+        const timer = setTimeout(go, CONTACT_MS);
+        waiting.add(wake);
+      });
+    }
   };
   const others = (t: Track): number => [...tracks.values()].reduce((n, o) => (o === t ? n : n + o.bytes), reserved);
 
@@ -235,6 +252,7 @@ export function createRecovery<T extends object>(d: RecoveryDeps<T>): Recovery<T
   return {
     touch,
     contactEnded(tab) {
+      if (waiting.size > 0 && !d.busy()) for (const wake of [...waiting]) wake();
       const t = tracks.get(tab);
       if (t?.held !== true || t.timer === null) return;
       stop(t);

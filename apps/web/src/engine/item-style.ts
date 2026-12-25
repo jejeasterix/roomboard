@@ -36,11 +36,24 @@ export interface ItemStyle {
   readonly straighten: boolean;
   /** OH16 : couleur de la prochaine note. */
   readonly noteColor: NoteColorId;
+  /** OT35 (S3) : couleur et épaisseur du surligneur, à lui ; le Stylo garde les siennes. */
+  readonly highlightColor: string;
+  readonly highlightWidth: number;
 }
+/** OT35 (S3) : transparence d'un trait de surligneur : le texte dessous reste lisible. */
+export const HIGHLIGHT_OPACITY = 40;
+export const HIGHLIGHT_COLORS = Object.freeze([
+  { color: "#facc15", label: "Jaune" }, { color: "#4ade80", label: "Vert clair" }, { color: "#f472b6", label: "Rose" }, { color: "#38bdf8", label: "Bleu clair" },
+] as const);
+/** Fin, moyen, épais, en unités de page ; un texte par défaut a 36 de haut. */
+export const HIGHLIGHT_WIDTHS = Object.freeze([16, 28, 40] as const);
+export const highlighterStyle = (s: ItemStyle): ItemStyle => ({
+  ...s, color: s.highlightColor, width: s.highlightWidth, opacity: HIGHLIGHT_OPACITY, variability: "constant", inkFade: "off", straighten: false,
+});
 export const DEFAULT_ITEM_STYLE: ItemStyle = Object.freeze({
   color: "#000000", width: 4, background: null, strokeStyle: "solid", roughness: 0, roundness: "sharp", opacity: 100,
   fillStyle: "solid", startArrowhead: "none", endArrowhead: "arrow", textAlign: "left", lineHeight: LINE_HEIGHT_NEUTRAL, spaceAfter: 0, font: "default", fontSize: 36, variability: "variable", arrowType: "sharp", arrowBinding: true,
-  inkFade: "off", straighten: false, noteColor: "jaune",
+  inkFade: "off", straighten: false, noteColor: "jaune", highlightColor: "#facc15", highlightWidth: 28,
 });
 const KINDS: readonly string[] = ["solid", ...STROKE_STYLES];
 const ok: { readonly [K in keyof ItemStyle]: (v: unknown) => boolean } = {
@@ -65,6 +78,8 @@ const ok: { readonly [K in keyof ItemStyle]: (v: unknown) => boolean } = {
   inkFade: (v) => v === "off" || v === "3" || v === "10" || v === "30" || v === "next",
   straighten: (v) => typeof v === "boolean",
   noteColor: (v) => NOTE_COLORS.some((c) => c.id === v),
+  highlightColor: (v) => typeof v === "string" && validColor(v),
+  highlightWidth: (v) => typeof v === "number" && Number.isFinite(v) && v > 0,
 };
 const KEYS = Object.keys(ok) as (keyof ItemStyle)[];
 

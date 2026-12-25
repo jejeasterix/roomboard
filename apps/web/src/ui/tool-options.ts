@@ -159,6 +159,29 @@ const COLOR_NAMES: Readonly<Record<string, string>> = {
 };
 export const colorName = (c: string): string => (Object.hasOwn(COLOR_NAMES, c.toLowerCase()) ? COLOR_NAMES[c.toLowerCase()]! : c);
 export const FALLBACK_STROKES: readonly string[] = ["#000000", "#dc2626", "#1d4ed8", "#15803d", "#facc15"];
+/** OT35 (C12) : outils dont la rangée, sous ou sur la barre d'outils, porte la couleur du trait et l'épaisseur ; le panneau ne
+ *  les répète plus tant qu'aucun objet n'est choisi. Un tracé à l'élastique a sa couleur à lui (OH47). */
+const ROW_TOOLS: ReadonlySet<string> = new Set(["pen", "highlighter", "rect", "ellipse", "diamond", "line", "arrow", "trace", "polygon"]);
+export const styleInRow = (tool: ToolChoice | string, elastic: string | null = null): boolean => ROW_TOOLS.has(tool) && !(tool === "trace" && elastic !== null);
+/** OT35 (D4) : sections dont le choix n'est nulle part ailleurs : elles ouvrent seules un panneau que l'enseignant n'a ni ouvert ni replié. */
+const ONLY_HERE: ReadonlySet<OptionKey> = new Set<OptionKey>(["timesTable", "numberLine", "fractions", "baseTen", "money", "solids", "zoneGrid", "frameA4", "polygonSides", "noteColor", "media", "model3d", "solid"]);
+export const opensAlone = (keys: readonly OptionKey[], elastic: string | null): boolean => keys.some((k) => ONLY_HERE.has(k)) || (elastic !== null && keys.includes("elastic"));
+
+/** OT35 (C12) : pastille de la rangée : préréglage du profil (`preset`), sinon couleur qui complète à quatre. */
+export interface RowColor { readonly id: string; readonly label: string; readonly color: string; readonly preset: boolean; readonly width?: number }
+export function rowColors(presets: Profile["presets"], tool: string): readonly RowColor[] {
+  const out: RowColor[] = [];
+  const has = (c: string): boolean => out.some((x) => x.color.toLowerCase() === c.toLowerCase());
+  for (const p of presetsOf(presets, tool)) if (p.color !== undefined) out.push({ id: p.id, label: p.label, color: p.color, preset: true, ...(p.width === undefined ? {} : { width: p.width }) });
+  const fill = (id: string, label: string, color: string | undefined): void => {
+    if (color !== undefined && out.length < PICKS && !has(color)) out.push({ id, label, color, preset: false });
+  };
+  if (tool !== "pen") for (const p of presetsOf(presets, "pen")) fill(p.id, p.label, p.color);
+  for (const c of FALLBACK_STROKES) fill(colorName(c).toLowerCase(), colorName(c), c);
+  return out;
+}
+/** Le profil donne des épaisseurs différentes à ses couleurs : chacune garde alors la sienne ; sinon une couleur ne change que la couleur. */
+export const widthsVary = (list: readonly RowColor[]): boolean => new Set(list.flatMap((c) => (c.preset && c.width !== undefined ? [c.width] : []))).size > 1;
 const PICKS = 4; // OG23 : 4 pastilles rapides, le reste dans la palette
 export function strokePicks(presets: Profile["presets"], tool: ToolChoice): readonly Pick[] {
   const out: string[] = [];

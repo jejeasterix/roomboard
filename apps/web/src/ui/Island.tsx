@@ -139,6 +139,62 @@ export function ChromeButton(props: ChromeProps): JSX.Element {
   );
 }
 
+/** OT35 (§ 6) : appui long qui montre la poignée, ms ; glisser qui l'annule, px. */
+const GRIP_HOLD_MS = 500;
+const GRIP_SLOP_PX = 10;
+/** Contenus où un appui long a déjà un sens (trier une page, un calque, tenir un curseur). */
+const GRIP_BUSY = ".rb-pages-list, .rb-layers-list, .rb-side-grip, input, textarea, [data-island-grip], .rb-color-pop, [data-menu-list]";
+/** OT35 (§ 6) : seule la barre d'outils montre sa poignée en permanence. Les autres : au survol et au focus (`rb.css`), et ici
+ *  à l'appui long au doigt ou au stylet, jusqu'au prochain appui hors de l'îlot. Le relâcher de cet appui n'active rien. */
+export function createGripReveal(el: () => HTMLElement | undefined) {
+  const [shown, setShown] = createSignal(false);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let from: { readonly x: number; readonly y: number } | null = null;
+  let held = false;
+  const stop = (): void => {
+    clearTimeout(timer);
+    from = null;
+  };
+  const outside = (e: Event): void => {
+    if (shown() && !(e.target instanceof Node && el()?.contains(e.target) === true)) setShown(false);
+  };
+  const swallow = (e: MouseEvent): void => {
+    if (!held || e.detail === 0 || !(e.target instanceof Node) || el()?.contains(e.target) !== true) return;
+    held = false;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+  onMount(() => {
+    document.addEventListener("pointerdown", outside, true);
+    document.addEventListener("click", swallow, true);
+    onCleanup(() => {
+      stop();
+      document.removeEventListener("pointerdown", outside, true);
+      document.removeEventListener("click", swallow, true);
+    });
+  });
+  return {
+    shown,
+    handlers: {
+      onPointerDown: (e: PointerEvent): void => {
+        stop();
+        held = false;
+        if (e.pointerType === "mouse" || shown() || (e.target instanceof Element && e.target.closest(GRIP_BUSY) !== null)) return;
+        from = { x: e.clientX, y: e.clientY };
+        timer = setTimeout(() => {
+          held = true;
+          setShown(true);
+        }, GRIP_HOLD_MS);
+      },
+      onPointerMove: (e: PointerEvent): void => {
+        if (from !== null && Math.hypot(e.clientX - from.x, e.clientY - from.y) > GRIP_SLOP_PX) stop();
+      },
+      onPointerUp: stop,
+      onPointerCancel: stop,
+    },
+  };
+}
+
 export interface IslandProps {
   readonly bar: Bar;
   readonly anchor: Anchor;
@@ -190,6 +246,8 @@ export function Island(props: IslandProps): JSX.Element {
   /** Le panneau des profils ne repousse que l'îlot d'outils (L2-16) ; les autres îlots mobiles restent où ils sont. */
   const sheetLane_ = (): Lane | null => (props.bar.role === "tools" ? props.sheet() : null);
   let el: HTMLDivElement | undefined;
+  /** OT35 (§ 6) : la barre d'outils garde sa poignée ; les autres la montrent à la demande. */
+  const grip = props.movable && props.bar.role !== "tools" ? createGripReveal(() => el) : null;
   /** OI61 DA-2 : le seul geste (glisser, clavier, repli, écriture, aimantation, orientation) ; appareil lu une fois. */
   const motion = createIslandMotion({
     ...(props.movable && props.store !== undefined ? { store: props.store } : {}),
@@ -324,7 +382,8 @@ export function Island(props: IslandProps): JSX.Element {
     ctx.style.maxInlineSize = `${Math.max(0, Math.floor(area.w - barres - 2 * GAP))}px`;
     const r = ctx.getBoundingClientRect();
     const t = placeTip({ left: p.x, top: p.y, right: p.x + me.width, bottom: p.y + me.height }, { width: r.width, height: r.height }, { width: area.w, height: area.h }, GAP);
-    const top = t.top - p.y;
+    // OT35 (S4) : îlot dans la moitié basse, la rangée s'ouvre vers le haut ; dessous, elle couvrirait les barres du bas.
+    const top = p.y > area.h / 2 ? Math.max(-p.y, -GAP - Math.ceil(r.height)) : t.top - p.y;
     ctx.style.left = `${beyondObstacles(t.left - p.x, { top, height: r.height }, obstacles, GAP)}px`;
     ctx.style.top = `${top}px`;
     // Rectangle de la rangée dans le repère de la case, pour que le panneau d'options passe dessous.
@@ -491,6 +550,9 @@ export function Island(props: IslandProps): JSX.Element {
       data-orient={reorients ? motion.orient() : undefined}
       data-moved={at() !== null || drag() !== null ? "1" : undefined}
       data-front={motion.front() ? "1" : undefined}
+      data-grip-up={(pos() === null ? props.anchor.startsWith("bottom") : pos()!.y > props.area().h / 2) ? "" : undefined}
+      data-grip={grip === null ? "always" : grip.shown() ? "1" : undefined}
+      {...(grip?.handlers ?? {})}
       data-wrap={pos()?.wrap === true ? "1" : undefined}
       data-compact={compact() ? "1" : undefined}
       data-collapsed={collapsed() ? "1" : undefined}
@@ -546,7 +608,7 @@ export interface IslandLayerProps {
   /** T22 : îlot posé dans la zone du calque (panneau d'options) : mêmes bornes que les îlots. OG11 × OG4 : reçoit le
    *  rectangle de l'îlot latéral de début (`side-start`, barre latérale ou outils, déplié ou replié) pour se poser à sa droite.
    *  OG41 (D20) : `islands()`, rectangles fenêtre de tous les îlots visibles du calque (lus à l'appel), obstacles de la barre d'objet. */
-  readonly extra?: (sideStart: Accessor<Rect | null>, above: Accessor<readonly Rect[]>, islands: () => readonly Rect[]) => JSX.Element;
+  readonly extra?: (sideStart: Accessor<Rect | null>, above: Accessor<readonly Rect[]>, islands: () => readonly Rect[], foot: Accessor<number>) => JSX.Element;
   /** T16 (design-l4) : haut libre des panneaux passagers, px de la case : 16 px sous la rangée des coins et sous l'îlot
    *  d'outils qu'elle place (sur la rangée ou descendu sur la voie suivante ; déplacé : non compté). */
   onTopFree?(y: number): void;
@@ -601,7 +663,7 @@ export function IslandLayer(props: IslandLayerProps): JSX.Element {
   /** Îlot d'outils posé et non déplacé : le panneau d'options passe dessous s'il le surplombe (comme la voie latérale). */
   const toolsAbove = createMemo((): readonly Rect[] => {
     const t = tools();
-    return t === null || t.moved ? [] : withContextRow({ x: t.x, y: t.y, w: t.w, h: t.h }, t.ctx ?? null);
+    return t === null || t.moved || t.y > area().h / 2 ? [] : withContextRow({ x: t.x, y: t.y, w: t.w, h: t.h }, t.ctx ?? null);
   });
   /** OG41 (D20) : rectangles posés, px de la fenêtre, de chaque îlot visible du calque (barres, onglets, panneau d'options,
    *  éditeur de lien, rangée contextuelle) ; lus à l'appel (la barre d'objet se replace à chaque état et caméra). */
@@ -661,7 +723,15 @@ export function IslandLayer(props: IslandLayerProps): JSX.Element {
   const bottomCorners = createMemo((): Corners => ({ start: bottomBox().w, end: 0, band: bottomBox().h }));
   /** T16 : la voie latérale passe aussi sous l'îlot d'outils qui la surplombe (descendu sur la voie suivante, ou dans la
    *  place du panneau des profils), jamais sous la seule rangée des coins. */
-  const sideBase = createMemo((): Corners => ({ start: 0, end: 0, band: topCorners().band, foot: bottomBox().h }));
+  /** OT35 (S4) : hauteur prise en bas de la case, à gauche : l'îlot « Annuler et vue », et la barre d'outils en bas (sa rangée
+   *  comprise) quand elle vient au-dessus de lui ; la voie latérale et le panneau d'options s'arrêtent au-dessus. */
+  const foot = createMemo((): number => {
+    const t = tools();
+    const base = bottomBox().h;
+    if (t === null || t.moved || t.y < area().h / 2 || t.x > EDGE + bottomBox().w) return base;
+    return Math.max(base, area().h - EDGE - Math.min(t.y, t.ctx?.y ?? t.y));
+  });
+  const sideBase = createMemo((): Corners => ({ start: 0, end: 0, band: topCorners().band, foot: foot() }));
   const sideCornersOf = (bar: Bar, anchor: Anchor): Accessor<Corners> => {
     const beside = besideOf(bar, anchor);
     return createMemo(() => {
@@ -707,7 +777,7 @@ export function IslandLayer(props: IslandLayerProps): JSX.Element {
   const topFree = createMemo(() => {
     const t = tools();
     const row = EDGE + topCorners().band;
-    return (t === null || t.moved ? row : Math.max(row, t.y + t.h)) + EDGE;
+    return (t === null || t.moved || t.y > area().h / 2 ? row : Math.max(row, t.y + t.h)) + EDGE;
   });
   createEffect(() => props.onTopFree?.(topFree()));
   const tabsMax = createMemo(() => {
@@ -794,7 +864,7 @@ export function IslandLayer(props: IslandLayerProps): JSX.Element {
   };
   return (
     <div ref={layer} class="rb-islands">
-      {props.extra?.(sideStart, toolsAbove, islandRects)}
+      {props.extra?.(sideStart, toolsAbove, islandRects, foot)}
       <div ref={topStart} class="rb-corner" data-corner="top-start">
         <div ref={menu} class="rb-corner-menu">
           {islands(starts)}

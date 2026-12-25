@@ -315,12 +315,15 @@ export const ICONS: Readonly<Record<string, IconNode>> = Object.freeze({
   "check-check": [["path", { d: "M18 6 7 17l-5-5" }], ["path", { d: "m22 10-7.5 7.5L13 16" }]],
   "square-plus": [["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2" }], ["path", { d: "M8 12h8" }], ["path", { d: "M12 8v8" }]],
   // OJ85 (déc. 11) : « Gommer en entier ». Lucide (square-x), lu tel quel.
+  // OT35 : Lucide (highlighter), lu tel quel.
+  "highlighter": [["path", { d: "m9 11-6 6v3h9l3-3" }], ["path", { d: "m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4" }]],
   "square-x": [["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2", ry: "2" }], ["path", { d: "m15 9-6 6" }], ["path", { d: "m9 9 6 6" }]],
 });
 
 /** Outil → icône (§ 2 bis). */
 export const TOOL_ICONS: Readonly<Record<ToolId, string>> = Object.freeze({
   pen: "pen",
+  highlighter: "highlighter", // OT35 (S3)
   eraser: "eraser",
   hand: "hand",
   select: "select",
@@ -365,6 +368,7 @@ export const ACTION_ICONS: Readonly<Record<ActionId, string>> = Object.freeze({
   "export-iwb": "export",
   "export-ubz": "export",
   "fit-page": "fit",
+  "bar-low": "dock-bottom", // OT35 (S4) ; barre en bas : « dock-top » (item-state.ts)
   "file-new": "file-new",
   "file-open": "file-open",
   "file-import": "file-import",

@@ -26,8 +26,8 @@ export interface Lane { readonly x: number; readonly y: number; readonly maxWidt
 export const EDGE = 16;
 /** Écart entre deux îlots, et entre deux rangées. */
 export const GAP = 8;
-/** Largeur minimale de l'îlot des onglets (H8). */
-export const TABS_MIN = 144;
+/** Largeur minimale de l'îlot des onglets (H8) ; OT35 (C8) : l'onglet actif, son titre court, sa croix et « + » y tiennent. */
+export const TABS_MIN = 200;
 /** Largeur du panneau des profils (`--rb-sheet-w` de rb.css, repli quand la variable est illisible). */
 export const SHEET_W = 600;
 /** Côté d'un bouton par taille (jetons --rb-btn-s|m|l de rb.css, D-DS3). */

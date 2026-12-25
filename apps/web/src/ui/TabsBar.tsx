@@ -18,9 +18,12 @@ export interface TabsBarProps {
   newTab(): void;
 }
 
+/** OT35 (C8) : nom montré, sans l'extension ; celui du fichier ne change pas. */
+export const tabTitle = (name: string): string => name.replace(/\.roomboard$/i, "") || name;
+
 /** C11a (P3) : l'onglet d'annotation se lit « Annotation », puis « Annotation — nom » une fois enregistré. */
 export function annotationTabLabel(title: string): string {
-  return title === UNTITLED || title === "" ? "Annotation" : `Annotation — ${title}`;
+  return title === UNTITLED || title === "" ? "Annotation" : `Annotation — ${tabTitle(title)}`;
 }
 
 export function TabsBar(props: TabsBarProps): JSX.Element {
@@ -70,12 +73,12 @@ export function TabsBar(props: TabsBarProps): JSX.Element {
             <Show when={t.dirty}>
               <span class="rb-tab-dirty" aria-hidden="true" />
             </Show>
-            <span class="rb-tab-title" ref={(el) => onCleanup(padToPixel(el))}>{t.kind === "annotation" ? annotationTabLabel(t.title) : t.title}</span>
+            <span class="rb-tab-title" ref={(el) => onCleanup(padToPixel(el))}>{t.kind === "annotation" ? annotationTabLabel(t.title) : tabTitle(t.title)}</span>
             <button
               type="button"
               class="rb-tab-close"
               data-tab-close={t.id}
-              aria-label={`Fermer ${t.title}`}
+              aria-label={`Fermer ${tabTitle(t.title)}`}
               onClick={(e) => {
                 e.stopPropagation();
                 props.close(t.id);

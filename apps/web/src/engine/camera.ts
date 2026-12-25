@@ -53,13 +53,25 @@ export interface VBox {
   readonly bottom: number;
 }
 
+/** OT35 : îlot vu par le cadrage de la page ; `side` : îlot latéral ou barre verticale ; `tools` : barre d'outils, qui ouvre
+ *  sa rangée contextuelle vers l'intérieur de la page. */
+export interface IslandBox extends VBox {
+  readonly left?: number;
+  readonly right?: number;
+  readonly side?: boolean;
+  readonly tools?: boolean;
+}
+const isLow = (stage: VBox, b: IslandBox): boolean =>
+  b.side !== true && b.bottom > b.top && b.bottom - b.top < (stage.bottom - stage.top) / 3 && stage.bottom - b.bottom < (stage.bottom - stage.top) / 4;
+
 /** OF83 : haut de page, en px de scène, sous les îlots du haut (maquette 01 : y 152). Sous le plus bas d'entre eux, une
  *  rangée contextuelle est réservée, présente ou non (le cadrage ne change pas avec l'outil actif) : `contextGap` px
  *  (l'écart de `placeTip`, `ui/island-place.ts`), puis une rangée de la hauteur du plus bas des îlots du haut (un îlot sur
  *  une rangée ; une barre repliée sur plusieurs rangées ne double pas la réserve). Puis `gap` px ; 16 sans îlot.
  *  Îlot du haut : commence dans le premier quart de la scène et tient en moins d'un tiers de sa hauteur (une barre
- *  verticale posée sur un côté n'en est pas un). Une boîte de hauteur nulle, ou `side === true` (îlot latéral, OF83), est ignorée. */
-export function topBelowIslands(stage: VBox, islands: readonly (VBox & { readonly side?: boolean })[], contextGap = 8, gap = 12, min = 16): number {
+ *  verticale posée sur un côté n'en est pas un). Une boîte de hauteur nulle, ou `side === true` (îlot latéral, OF83), est ignorée.
+ *  OT35 (S4) : barre d'outils en bas, sa rangée s'ouvre vers le haut depuis le bas : aucune rangée réservée en haut. */
+export function topBelowIslands(stage: VBox, islands: readonly IslandBox[], contextGap = 8, gap = 12, min = 16): number {
   const h = stage.bottom - stage.top;
   let low = -Infinity;
   let row = Infinity;
@@ -70,7 +82,62 @@ export function topBelowIslands(stage: VBox, islands: readonly (VBox & { readonl
     low = Math.max(low, b.bottom - stage.top);
     row = Math.min(row, height);
   }
-  return low === -Infinity ? min : Math.max(min, Math.ceil(low + contextGap + row + gap));
+  const reserve = islands.some((b) => b.tools === true && isLow(stage, b)) ? 0 : contextGap + row;
+  return low === -Infinity ? min : Math.max(min, Math.ceil(low + reserve + gap));
+}
+
+/** OT35 : place gardée en bas, px de scène : les îlots du bas, plus la rangée contextuelle de la barre d'outils si elle y est. */
+export function bottomAboveIslands(stage: VBox, islands: readonly IslandBox[], contextGap = 8, gap = 12, min = 16): number {
+  let need = min;
+  for (const b of islands) {
+    if (!isLow(stage, b)) continue;
+    need = Math.max(need, Math.ceil(stage.bottom - b.top + gap + (b.tools === true ? contextGap + Math.min(b.bottom - b.top, CONTEXT_ROW) : 0)));
+  }
+  return need;
+}
+/** Hauteur d'une rangée contextuelle sur une ligne (boutons de 48 px, marges de 4). */
+const CONTEXT_ROW = 56;
+
+/** OT35 (D3) : places de la scène qu'aucune barre ne couvre, px de scène : à côté des îlots latéraux, et sous eux. `panel` :
+ *  largeur gardée, à côté d'un îlot latéral de gauche, pour le panneau d'options replié (constante : la page ne bouge pas
+ *  quand l'outil change). Un îlot latéral traîné loin de son bord ne compte pas. */
+export function freeRooms(stage: VBox & { readonly left: number; readonly right: number }, islands: readonly IslandBox[], panel = 0, contextGap = 8, gap = 12, min = 16): readonly PageRect[] {
+  const w = stage.right - stage.left;
+  const h = stage.bottom - stage.top;
+  const y0 = topBelowIslands(stage, islands, contextGap, gap, min);
+  const y1 = h - bottomAboveIslands(stage, islands, contextGap, gap, min);
+  let x0 = min;
+  let x1 = w - min;
+  let under = 0;
+  for (const b of islands) {
+    if (b.side !== true || b.left === undefined || b.right === undefined || !(b.bottom > b.top) || !(b.right > b.left)) continue;
+    const l = b.left - stage.left;
+    const r = b.right - stage.left;
+    if (l < w / 4) x0 = Math.max(x0, Math.ceil(r + gap + panel));
+    else if (w - r < w / 4) x1 = Math.min(x1, Math.floor(l - gap));
+    else continue;
+    under = Math.max(under, Math.ceil(b.bottom - stage.top + gap));
+  }
+  const beside = { x0, y0, x1, y1 };
+  return under === 0 ? [beside] : [beside, { x0: min, y0: Math.max(y0, under), x1: w - min, y1 }];
+}
+
+/** OT35 (D1) : cadre entier dans la plus favorable des places `rooms` ; centré dans la vue tant que la place le permet, en
+ *  haut de sa place ; décalage au pixel entier (netteté, comme le 4:3). */
+export function fitRooms(viewW: number, frame: PageRect, rooms: readonly PageRect[]): Camera {
+  if (!(viewW > 0) || ![frame.x0, frame.y0, frame.x1, frame.y1].every(Number.isFinite)) return IDENTITY;
+  const w = frame.x1 - frame.x0;
+  const h = frame.y1 - frame.y0;
+  let best: { readonly zoom: number; readonly room: PageRect } | null = null;
+  for (const room of rooms) {
+    const zoom = Math.min((room.x1 - room.x0) / w, (room.y1 - room.y0) / h);
+    if (zoom > 0 && (best === null || zoom > best.zoom)) best = { zoom, room };
+  }
+  if (best === null) return IDENTITY;
+  const { room } = best;
+  const zoom = clampZoom(best.zoom);
+  const x = Math.min(Math.max((viewW - w * zoom) / 2, room.x0), Math.max(room.x0, room.x1 - w * zoom));
+  return { zoom, tx: Math.round(x - frame.x0 * zoom), ty: Math.round(room.y0 - frame.y0 * zoom) };
 }
 
 /** « Ajuster la page » (D5 amendée, CL5b-7) : largeur de page × margin, centrée ; haut de page à `top` px. */
@@ -90,9 +157,9 @@ export function fitFrame(viewW: number, viewH: number, frame: PageRect, top: num
   return { zoom: c.zoom, tx: c.tx - frame.x0 * c.zoom, ty: c.ty + top - frame.y0 * c.zoom };
 }
 
-/** « Ajuster la page » selon l'orientation (décision 10) : paysage et portrait = largeur (OG24 : Jérôme renverse H4, le
- *  portrait remplit l'écran et défile) ; 4:3 (OH72) = page entière, au pixel près, elle ne défile pas ; infini = contenu entier, sinon
- *  1920 × 1080 en largeur. */
+/** « Ajuster la page » selon la disposition (décision 10) : portrait = largeur (OG24 : il remplit l'écran et défile) ;
+ *  paysage et 4:3 = page entière entre les barres (OT35), ou en largeur avec `wide` (second appui) ; infini = contenu entier,
+ *  sinon 1920 × 1080 en largeur. `rooms` : places libres (`freeRooms`) ; absentes : la vue sous `top`, moins 16 px. */
 export function fitFor(
   layout: FrameLayout,
   viewW: number,
@@ -100,17 +167,16 @@ export function fitFor(
   frame: PageRect | null,
   content: PageRect | null,
   top: number,
+  rooms: readonly PageRect[] = [{ x0: 16, y0: top, x1: viewW - 16, y1: viewH - 16 }],
+  wide = false,
 ): Camera {
-  if (layout === "four-three" && frame) {
-    // Décalage arrondi au pixel : centrée en hauteur, la page tomberait entre deux pixels et ses traits s'adouciraient
-    // (SSIM d'OG93 0,638 → 0,630 sans l'arrondi).
-    const c = fitFrame(viewW, viewH, frame, top);
-    return { zoom: c.zoom, tx: Math.round(c.tx), ty: Math.round(c.ty) };
-  }
+  if (isWhole(layout) && frame && !wide) return viewH > 0 ? fitRooms(viewW, frame, rooms) : IDENTITY;
   if (layout !== "infinite" && frame) return fitWidth(viewW, viewH, frame.x1 - frame.x0, 0.95, top);
   if (layout === "infinite" && content) return fitFrame(viewW, viewH, content, top);
   return fitWidth(viewW, viewH, PAGE_WIDTH, 0.95, top);
 }
+/** OT35 : dispositions montrées en entier. */
+export const isWhole = (layout: FrameLayout): boolean => layout === "landscape" || layout === "four-three";
 
 /** Bornes de `ty` (OG24, ascenseur du portrait) : au plus haut, le haut du cadre sous `top` px ; au plus bas, le bas du
  *  cadre à `bottom` px du bas de la vue. Null si le cadre tient dans la vue : rien à faire défiler. */

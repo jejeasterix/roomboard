@@ -1,6 +1,7 @@
 import type { ToastMessage } from "../ui/toast";
 import type { TimeTab } from "../time/time-tab";
 import type { FormatAction } from "../engine/rich-edit";
+import type { ItemStyle } from "../engine/item-style";
 import type { Engine } from "../engine/engine";
 import type { DroppedFile, Point } from "../platform/files";
 import type { FileCommand } from "../platform/controller";
@@ -35,6 +36,10 @@ export interface ToolbarHost {
   recognizeText?(): void;
   /** OI77 (D16) : cache ou montre l'image d'origine d'une page lue ; absent (hôte partiel) : sans effet. */
   toggleSourceCover?(): void;
+  /** OT35 (C12) : couleur, épaisseur ou réglage du surligneur choisi dans la rangée du Stylo ; absent (annotation du bureau) : préréglages du profil seuls. */
+  style?(patch: Partial<ItemStyle>): void;
+  /** OT35 (C12) : ouvre le sélecteur de couleur complet, posé contre la rangée ; absent : pas de palette. */
+  palette?(): void;
   /** design-l4 (L4-9) : segment de la commande Dessin / Souris ; absent (hôte partiel) : le segment rejoue l'action. */
   pointer?(mode: PointerMode): void;
 }
@@ -45,7 +50,7 @@ export interface HostTargets {
     send?(to: SendTarget): Promise<void>;
     pointer?(mode: PointerMode): Promise<void>;
   };
-  engine(): Pick<Engine, "setTool" | "state" | "undo" | "redo" | "addPage" | "nextOrAdd" | "duplicatePage" | "removePage" | "nextPage" | "prevPage" | "fitPage" | "setPenStyle" | "setFillColor" | "setFillTolerance" | "setEraserWhole" | "tableAction" | "tableFill" | "textFormat" | "bringToFront" | "sendToBack" | "deleteElements" | "toggleMagnet" | "mirrorSelection" | "setSelectionHidden" | "wrapInFrame" | "unwrapFromFrame" | "openFrameName">;
+  engine(): Pick<Engine, "setTool" | "state" | "undo" | "redo" | "addPage" | "nextOrAdd" | "duplicatePage" | "removePage" | "nextPage" | "prevPage" | "toggleFit" | "setPenStyle" | "setFillColor" | "setFillTolerance" | "setEraserWhole" | "tableAction" | "tableFill" | "textFormat" | "bringToFront" | "sendToBack" | "deleteElements" | "toggleMagnet" | "mirrorSelection" | "setSelectionHidden" | "wrapInFrame" | "unwrapFromFrame" | "openFrameName">;
   /** « Effacer la page » : identifiants des objets de la page montrée. */
   pageElementIds(): readonly string[];
   /** OJ85 (déc. 8, 9) : avis non modal (« Page effacée. », mode de la gomme) ; absent (annotation, où les avis sont
@@ -80,6 +85,8 @@ export interface HostTargets {
   toggleSidebar?(tab: "pages" | "calques"): void;
   /** C3 (Z12). */
   insertPages(): void;
+  /** OT35 (S4) : passe la barre d'outils en bas, ou la remet en haut ; absent (hôte partiel) : sans effet. */
+  lowerBar?(): void;
   /** OI61 (D6) : remet les barres du profil montré et le panneau d'options à leur place de départ. */
   resetBars?(): void;
   /** C12 (PF19) : « Exporter en PDF… » ; absent (hôte partiel) : sans effet (PC9). */
@@ -156,7 +163,8 @@ export const ACTIONS: Readonly<Record<string, (t: HostTargets) => void>> = {
   "recognize-text": (t) => t.recognizeText?.(),
   "export-iwb": (t) => t.exportBoard?.("iwb"),
   "export-ubz": (t) => t.exportBoard?.("ubz"),
-  "fit-page": (t) => t.engine().fitPage(),
+  "fit-page": (t) => t.engine().toggleFit(),
+  "bar-low": (t) => t.lowerBar?.(),
   // OH12 : boîte « Outils de classe » (panneau de l'App), Présenter, Stylo éphémère.
   "class-tools": (t) => t.toggle("class-tools"),
   present: (t) => t.present?.(chosenFrame(t)),
