@@ -4,6 +4,7 @@
  * saurait le faire, en redemandant l'accès à chaque fichier.
  */
 import type { OpenedFile } from "./files";
+import { openFailedMessage } from "./messages";
 import { baseName, type TauriFs, type TauriIpc } from "./host-tauri";
 
 export interface RecentFile {
@@ -37,7 +38,7 @@ export function createRecentFiles(ipc: TauriIpc, fs: Pick<TauriFs, "readFile">):
       } catch (e) {
         if (e === "gone") throw new Error(recentGoneMessage(name));
         if (e === "away") throw new Error(recentAwayMessage(name));
-        throw new Error(`Ouverture impossible (${name}) : ${typeof e === "string" ? e : String(e)}`);
+        throw new Error(openFailedMessage(name, e));
       }
       return { name, bytes: await fs.readFile(path), target: { kind: "tauri", name, path } };
     },

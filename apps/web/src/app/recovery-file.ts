@@ -34,11 +34,19 @@ export class NewerRecoveryError extends Error {
   }
 }
 
+/** Signature, longueurs ou empreinte fausses : la copie ne se lira jamais. */
+export class DamagedRecoveryError extends Error {
+  constructor() {
+    super("copie abîmée");
+    this.name = "DamagedRecoveryError";
+  }
+}
+
 const MAGIC = "RBREPRISE";
 const VERSION = 1;
 const HEAD = MAGIC.length + 1 + 12;
 const HASH = 32;
-const damaged = (): Error => new Error("copie abîmée");
+const damaged = (): Error => new DamagedRecoveryError();
 
 const digest = async (b: Uint8Array): Promise<Uint8Array> => new Uint8Array(await crypto.subtle.digest("SHA-256", b as Uint8Array<ArrayBuffer>));
 
@@ -60,7 +68,7 @@ export async function encodeRecovery(d: RecoveryDocument): Promise<Uint8Array> {
   return out;
 }
 
-/** Lève `NewerRecoveryError`, ou une erreur « copie abîmée ». */
+/** Lève `NewerRecoveryError` ou `DamagedRecoveryError`. */
 export async function decodeRecovery(b: Uint8Array): Promise<RecoveryDocument> {
   if (b.byteLength < HEAD + HASH || new TextDecoder().decode(b.subarray(0, MAGIC.length)) !== MAGIC) throw damaged();
   if (b[MAGIC.length]! > VERSION) throw new NewerRecoveryError();

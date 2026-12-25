@@ -5,6 +5,7 @@
  * visible est toujours complète. Un document redevenu « enregistré » perd sa copie. Aucun DOM, aucune plateforme.
  */
 import type { AssetId } from "../core/asset-store";
+import { isCorePanic } from "../core/panic";
 import { RECOVERY_MAX_BYTES, type CopyTarget, type RecoveryStore } from "../platform/recovery-store";
 import { encodeRecovery, type RecoveryDocument } from "./recovery-file";
 
@@ -20,8 +21,9 @@ export const LATEST_RATIO = 200;
 export const RETRY_MS = 60_000;
 
 export const RECOVERY_TOO_BIG_MESSAGE =
-  "Ce document est trop lourd (plus de 1 Go) : RoomBoard n'en garde pas de copie de reprise. Enregistrez-le souvent.";
-export const recoveryFailedMessage = (why: string): string => `RoomBoard n'arrive pas à garder une copie de reprise (${why}). Enregistrez votre document.`;
+  "Les copies de reprise dépassent 1 Go : RoomBoard ne copie plus ce document. Enregistrez-le souvent.";
+export const RECOVERY_FAILED_MESSAGE =
+  "RoomBoard n'arrive pas à garder une copie de reprise. Il manque peut-être de la place sur cet ordinateur. Enregistrez votre document.";
 
 /** Durée lue par l'essai de coût et dans les outils du navigateur (`roomboard-reprise-…`), jamais montrée. */
 const measure = (what: "encodage" | "copie", start: number): void => void performance.measure(`roomboard-reprise-${what}`, { start, end: performance.now() });
@@ -61,12 +63,14 @@ export interface Recovery<T> {
   /** Se résout quand les retraits en cours sont finis (fermeture de la fenêtre). */
   settled(): Promise<void>;
   /** Copies des documents ouverts ici. */
-  copies(): readonly string[];
+  copies(): ReadonlyArray<readonly [T, string]>;
   dispose(): void;
 }
 
 interface Track {
   copy: string | null;
+  /** Copie remplacée par `copy`, retirée une fois `copy` complète. */
+  old: string | null;
   /** Médias déjà dans la copie, avec leur taille. */
   media: Map<AssetId, number>;
   bytes: number;
@@ -88,7 +92,7 @@ export function createRecovery<T extends object>(d: RecoveryDeps<T>): Recovery<T
   const tracks = new Map<T, Track>();
   const drops = new Set<Promise<void>>();
   let reserved = 0;
-  const fresh = (): Track => ({ copy: null, media: new Map(), bytes: 0, written: null, seen: null, since: null, timer: null, notBefore: 0, cost: 0, running: null, abort: new AbortController(), told: false });
+  const fresh = (): Track => ({ copy: null, old: null, media: new Map(), bytes: 0, written: null, seen: null, since: null, timer: null, notBefore: 0, cost: 0, running: null, abort: new AbortController(), told: false });
   const trackOf = (tab: T): Track => {
     let t = tracks.get(tab);
     if (t === undefined) tracks.set(tab, (t = fresh()));
@@ -128,7 +132,8 @@ export function createRecovery<T extends object>(d: RecoveryDeps<T>): Recovery<T
       .catch((e: unknown) => {
         if (signal.aborted) return;
         t.notBefore = now() + RETRY_MS;
-        tell(t, recoveryFailedMessage(e instanceof Error ? e.message : String(e)));
+        console.warn("RoomBoard : copie de reprise non écrite", e);
+        if (!isCorePanic(e)) tell(t, RECOVERY_FAILED_MESSAGE); // cœur en panne : déjà dit, et la dernière copie reste
       })
       .finally(() => {
         t.running = null;
@@ -139,16 +144,8 @@ export function createRecovery<T extends object>(d: RecoveryDeps<T>): Recovery<T
   async function write(tab: T, t: Track, signal: AbortSignal): Promise<void> {
     const before = now();
     const started = performance.now();
-    let version: number;
-    let s: RecoverySnapshot | null;
-    try {
-      version = d.version(tab);
-      s = d.snapshot(tab);
-    } catch (e) {
-      console.warn("RoomBoard : document illisible, dernière copie de reprise gardée", e);
-      t.notBefore = Infinity;
-      return;
-    }
+    const version = d.version(tab);
+    const s = d.snapshot(tab);
     measure("encodage", started);
     t.since = null;
     t.cost = now() - before;
@@ -163,9 +160,8 @@ export function createRecovery<T extends object>(d: RecoveryDeps<T>): Recovery<T
     // Des médias retirés du document remplissent la copie : une copie neuve, puis l'ancienne s'en va.
     const known = [...t.media.values()].reduce((n, v) => n + v, 0);
     const missing = s.blobs.filter(([id]) => !t.media.has(id));
-    let old: string | null = null;
     if (known + missing.reduce((n, [, b]) => n + b.size, s.ybin.byteLength) + others(t) > RECOVERY_MAX_BYTES) {
-      old = t.copy;
+      t.old ??= t.copy;
       t.copy = null;
       t.media = new Map();
     }
@@ -184,7 +180,10 @@ export function createRecovery<T extends object>(d: RecoveryDeps<T>): Recovery<T
     measure("copie", started);
     t.written = version;
     t.bytes = total;
-    if (old !== null) await d.store.drop(old);
+    if (t.old !== null) {
+      await d.store.drop(t.old);
+      t.old = null;
+    }
   }
 
   function touch(tab: T): void {
@@ -192,7 +191,7 @@ export function createRecovery<T extends object>(d: RecoveryDeps<T>): Recovery<T
     let version: number;
     try {
       if (!d.dirty(tab)) {
-        if (t !== undefined && (t.copy !== null || t.running !== null || t.timer !== null)) void drop(tab).catch((e: unknown) => console.warn("RoomBoard : copie de reprise non retirée", e));
+        if (t !== undefined && (t.copy !== null || t.old !== null || t.running !== null || t.timer !== null)) void drop(tab).catch((e: unknown) => console.warn("RoomBoard : copie de reprise non retirée", e));
         return;
       }
       version = d.version(tab);
@@ -213,7 +212,7 @@ export function createRecovery<T extends object>(d: RecoveryDeps<T>): Recovery<T
     t.abort.abort();
     const done = (async () => {
       await t.running;
-      if (t.copy !== null) await d.store.drop(t.copy);
+      for (const copy of [t.copy, t.old]) if (copy !== null) await d.store.drop(copy);
     })().finally(() => drops.delete(done));
     drops.add(done);
     return done;
@@ -249,6 +248,7 @@ export function createRecovery<T extends object>(d: RecoveryDeps<T>): Recovery<T
       const next = trackOf(to);
       const settled = t.running;
       next.copy = t.copy;
+      next.old = t.old;
       next.media = t.media;
       next.bytes = t.bytes;
       // Une écriture abandonnée finit d'abord : jamais deux écritures à la fois dans une copie.
@@ -264,7 +264,7 @@ export function createRecovery<T extends object>(d: RecoveryDeps<T>): Recovery<T
       reserved += bytes;
     },
     settled: () => Promise.allSettled(drops).then(() => undefined),
-    copies: () => [...tracks.values()].flatMap((t) => t.copy ?? []),
+    copies: () => [...tracks].flatMap(([tab, t]) => [t.copy, t.old].flatMap((c) => (c === null ? [] : [[tab, c] as const]))),
     dispose() {
       for (const tab of [...tracks.keys()]) leave(tab);
     },

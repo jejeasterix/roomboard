@@ -98,13 +98,22 @@ export const NO_ANSWER_MESSAGE = "le disque ne répond pas";
  * 453 Mo ne recevait jamais de réponse (OS16). La cible n'est remplacée qu'à `save_commit`.
  */
 export async function writeByShell(invoke: TauriIpc["invoke"], path: string, data: Uint8Array | Blob): Promise<void> {
-  const size = data instanceof Uint8Array ? data.byteLength : data.size;
-  const piece = async (from: number): Promise<Uint8Array> =>
-    data instanceof Uint8Array ? data.subarray(from, from + READ_CHUNK) : new Uint8Array(await data.slice(from, from + READ_CHUNK).arrayBuffer());
-  if (size <= READ_CHUNK) return invoke<void>("save_document", await piece(0), { headers: { [PATH_HEADER]: encodeURIComponent(path) } });
-  const id = await invoke<number>("save_open", { path });
+  if (sizeOf(data) <= READ_CHUNK) return invoke<void>("save_document", await pieceOf(data, 0), { headers: { [PATH_HEADER]: encodeURIComponent(path) } });
+  await sendPieces(invoke, await invoke<number>("save_open", { path }), data);
+}
+
+const sizeOf = (data: Uint8Array | Blob): number => (data instanceof Uint8Array ? data.byteLength : data.size);
+const pieceOf = async (data: Uint8Array | Blob, from: number): Promise<Uint8Array> =>
+  data instanceof Uint8Array ? data.subarray(from, from + READ_CHUNK) : new Uint8Array(await data.slice(from, from + READ_CHUNK).arrayBuffer());
+
+/** Envoie `data` au fichier `id` ouvert par la coque, puis le range ; abandonné à la première erreur. `before` : appelé avant chaque
+ *  morceau (OT34 : attendre la fin d'un trait, ou lever pour abandonner). */
+export async function sendPieces(invoke: TauriIpc["invoke"], id: number, data: Uint8Array | Blob, before?: () => Promise<void>): Promise<void> {
   try {
-    for (let from = 0; from < size; from += READ_CHUNK) await answered(invoke<void>("save_piece", await piece(from), { headers: { [DRAFT_HEADER]: String(id) } }));
+    for (let from = 0; from < sizeOf(data); from += READ_CHUNK) {
+      await before?.();
+      await answered(invoke<void>("save_piece", await pieceOf(data, from), { headers: { [DRAFT_HEADER]: String(id) } }));
+    }
   } catch (e) {
     void invoke<void>("save_abandon", { id }).catch(() => undefined); // déjà abandonné par la coque si c'est elle qui refuse
     throw e;
@@ -356,7 +365,8 @@ export function createTauriShell(
           const end = await written.end(writing?.() ?? null);
           if (end === "stay") e.preventDefault();
           if (end !== "written") return;
-          if (!isDirty()) return;
+          // OT34 : `settle` ne demande rien sans changement, mais attend le retrait des copies de reprise.
+          if (settle === undefined && !isDirty()) return;
           if (!(await (settle === undefined ? askClose(message) : settle()))) e.preventDefault();
         })
         .then((un) => {

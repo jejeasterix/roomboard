@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RECOVERY_MAX_BYTES, type RecoveryStore } from "../platform/recovery-store";
 import { decodeRecovery } from "./recovery-file";
-import { CONTACT_MS, createRecovery, LATEST_MS, QUIET_MS, RECOVERY_TOO_BIG_MESSAGE, RETRY_MS, type RecoverySnapshot } from "./recovery";
+import { CONTACT_MS, createRecovery, LATEST_MS, QUIET_MS, RECOVERY_FAILED_MESSAGE, RECOVERY_TOO_BIG_MESSAGE, RETRY_MS, type RecoverySnapshot } from "./recovery";
 
 const id = (c: string): string => c.repeat(64);
 /** Blob d'une taille annoncée, sans ses octets. */
@@ -204,8 +204,7 @@ describe("suivi des copies de reprise (OT34, C1)", () => {
     await pass(QUIET_MS);
     s.edit();
     await pass(QUIET_MS);
-    expect(s.state.warned).toHaveLength(1);
-    expect(s.state.warned[0]).toContain("disque plein");
+    expect(s.state.warned).toEqual([RECOVERY_FAILED_MESSAGE]);
     s.refuse(null);
     await pass(RETRY_MS);
     expect(await s.written()).toEqual([2]);
@@ -231,7 +230,7 @@ describe("suivi des copies de reprise (OT34, C1)", () => {
     s.edit();
     await pass(QUIET_MS);
     expect(s.log).toEqual(["document"]);
-    expect(s.recovery.copies()).toEqual(["mort/1"]);
+    expect(s.recovery.copies()).toEqual([[s.tab, "mort/1"]]);
   });
   it("document passé dans un autre onglet : même copie, écriture en cours comprise", async () => {
     const s = setup();
@@ -247,5 +246,37 @@ describe("suivi des copies de reprise (OT34, C1)", () => {
     await pass(LATEST_MS);
     expect([...s.copies.keys()]).toEqual(["moi/1"]);
     expect(await s.written()).toEqual([7]);
+  });
+});
+
+describe("suivi des copies : relecture (OT34)", () => {
+  it("encodage en échec, version lisible : pas de boucle", async () => {
+    let n = 0;
+    const tab = { v: 1 };
+    const store = { create: async () => "a/1" } as unknown as RecoveryStore;
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const r = createRecovery<typeof tab>({ store, snapshot: () => { n += 1; throw new Error("encodage"); }, version: (t) => t.v, dirty: () => true, busy: () => false, warn: () => undefined });
+    r.touch(tab);
+    await new Promise((res) => setTimeout(res, QUIET_MS + 1000));
+    r.dispose();
+    warn.mockRestore();
+    expect(n).toBeLessThan(3);
+  });
+  it("enregistré pendant la copie neuve : l'ancienne part aussi", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    const s = setup();
+    s.tab.blobs = [[id("a"), heavy(RECOVERY_MAX_BYTES * 0.6)]];
+    s.edit();
+    await pass(LATEST_MS);
+    let go = (): void => undefined;
+    s.hold(new Promise((r) => (go = r)));
+    s.tab.blobs = [[id("b"), heavy(RECOVERY_MAX_BYTES * 0.6)]];
+    s.edit();
+    await pass(LATEST_MS);
+    const done = s.recovery.drop(s.tab);
+    go();
+    await done;
+    vi.useRealTimers();
+    expect(s.copies.size).toBe(0);
   });
 });

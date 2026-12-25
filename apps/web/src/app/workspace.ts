@@ -98,6 +98,7 @@ export const CAPTURE_MIME = "image/png";
 export type UnsavedAnswer = "save" | "discard" | "cancel";
 /** OT34 (C1) : une saisie ouverte (texte, case) entre dans la copie au plus tard après ce temps. */
 export const TYPED_MS = 10_000;
+const alreadyOpenMessage = (name: string): string => `${name} est déjà ouvert dans un autre onglet : cette copie demandera où l'enregistrer.`;
 /** Un disque qui ne répond plus ne retient pas la fermeture. */
 const DROP_WAIT_MS = 2000;
 
@@ -347,6 +348,10 @@ export interface Workspace {
   forget(docs: readonly RecoverableDocument[]): Promise<void>;
   /** OT34 : copies des documents ouverts ici, abandonnées si la page se ferme après la question du navigateur. */
   recoveryCopies(): readonly string[];
+  /** OT34 : un fichier est en train de s'écrire. */
+  writing(): boolean;
+  /** OT34 : changements abandonnés avant un rechargement accepté : leurs copies sont retirées. */
+  discardCopies(): Promise<void>;
   /** OT34 (S5) : rouvre un des derniers fichiers ; faux si refusé (avis dit). */
   openRecent(path: string): Promise<boolean>;
   /** OS4 (W2-5) : version du document de l'onglet d'annotation ; null : aucun onglet. */
@@ -845,6 +850,9 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
   /** OT34 (C10) : rien n'empêche plus de fermer `entries` : tout est enregistré, ou l'enseignant abandonne ses changements (et
    *  leur copie de reprise). Un enregistrement annulé ou en échec arrête tout. */
   let settling = false;
+  const dropsDone = async (): Promise<void> => {
+    if (recovery !== null) await Promise.race([recovery.settled(), new Promise((r) => setTimeout(r, DROP_WAIT_MS))]);
+  };
   const settle = async (entries: () => readonly TabEntry<TabSession>[]): Promise<boolean> => {
     let left = entries().filter((t) => unsaved(t.session));
     if (left.length > 0 && settling) return false; // la question est déjà à l'écran
@@ -872,19 +880,23 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
           }
         });
       }
-      if (recovery !== null) await Promise.race([recovery.settled(), new Promise((r) => setTimeout(r, DROP_WAIT_MS))]);
+      await dropsDone();
       return true;
     } finally {
       if (mine) settling = false;
     }
   };
-  /** Copie retirée, sauf si le cœur est en panne : l'enseignant n'a pas pu enregistrer, elle est tout ce qui lui reste. */
-  const abandon = (tab: TabSession): void => {
+  const broken = (tab: TabSession): boolean => {
     try {
       tab.board.doc.version();
+      return false;
     } catch {
-      return;
+      return true;
     }
+  };
+  /** Copie retirée, sauf si le cœur est en panne : l'enseignant n'a pas pu enregistrer, elle est tout ce qui lui reste. */
+  const abandon = (tab: TabSession): void => {
+    if (broken(tab)) return;
     void recovery?.drop(tab).catch((e: unknown) => console.warn(`RoomBoard : copie de reprise non retirée (${messageOf(e)})`));
   };
   const anyUnsaved = (): boolean => tabs.list().filter((t) => unsaved(t.session)).length > 0; // tous écrits, sans s'arrêter au premier
@@ -966,7 +978,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
     // OJ7 : les fenêtres du temps du fichier se rouvrent (arrêtées) ; un fichier sans elles s'ouvre comme avant.
     const saved = added && windows !== null ? fenetresOf(file.bytes) : null;
     if (saved !== null) windows?.restore(saved);
-    if (added && already !== null) await say(`${name} est déjà ouvert dans un autre onglet : cette copie demandera où l'enregistrer.`);
+    if (added && already !== null) await say(alreadyOpenMessage(name));
     return added;
   };
   const offer = store === undefined || recovery === null ? null : createRecoveryOffer({ store, recovery, io, core, say, ask, makeAssets, ...(deps.thumbnail ? { thumbnail: deps.thumbnail } : {}) });
@@ -988,7 +1000,10 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
           await say(TOO_MANY_TABS);
           return null;
         }
-        const tab = await addTab(r.doc, { name: r.name, target: r.target }, r.assets, r.links, { dirty: true });
+        // Fichier déjà ouvert (double-clic au lancement, deux copies du même) : jamais deux onglets sur une cible (OR90).
+        const already = r.target !== null && (await tabOfTarget(r.target)) !== null;
+        const tab = await addTab(r.doc, { name: r.name, target: already ? null : r.target }, r.assets, r.links, { dirty: true });
+        if (tab !== null && already) await say(alreadyOpenMessage(r.name));
         if (tab !== null && r.windows !== null) windows?.restore(r.windows);
         return tab;
       });
@@ -997,7 +1012,12 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       if (opened > 0 && only !== null && only.kind === "board" && only.session === first && !only.session.files.isDirty() && only.session.files.name() === UNTITLED && only.session.files.target() === null) await ws.close(only.id);
     },
     forget: async (docs) => offer?.forget(docs),
-    recoveryCopies: () => recovery?.copies() ?? [],
+    recoveryCopies: () => (recovery?.copies() ?? []).flatMap(([tab, copy]) => (broken(tab) ? [] : [copy])),
+    writing: () => anyWriting() !== null,
+    async discardCopies() {
+      for (const t of tabs.list()) abandon(t.session);
+      await dropsDone();
+    },
     async openRecent(path) {
       let file: OpenedFile;
       try {

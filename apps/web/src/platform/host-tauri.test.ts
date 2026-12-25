@@ -681,6 +681,16 @@ describe("OT34 (C10) : fermeture de la fenêtre, question à trois choix", () =>
   });
 });
 
+describe("OT34 : fermeture sans changement", () => {
+  it("les retraits en cours sont quand même attendus", async () => {
+    const f = fakes({ answer: true });
+    const settle = vi.fn(async () => true);
+    createTauriShell(f.dialog, f.win).guardClose(() => false, "Abandonner ?", undefined, undefined, settle);
+    await f.tick();
+    expect([await f.close(), settle.mock.calls.length]).toEqual([false, 1]);
+  });
+});
+
 describe("OS12 (H16) : écriture par morceaux", () => {
   const recorder = (answer: (cmd: string, n: number) => unknown = () => null) => {
     const sent: { cmd: string; args: unknown; headers: Record<string, string> | undefined }[] = [];

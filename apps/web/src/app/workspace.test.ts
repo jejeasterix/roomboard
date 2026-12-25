@@ -3928,3 +3928,44 @@ describe("OT34 (S5) : derniers fichiers", () => {
     expect([ws.tabs.list().length, shell.notify.mock.calls.at(-1)?.[0]]).toEqual([2, "cours.roomboard n'existe plus à cet endroit."]);
   });
 });
+
+describe("OT34 (C1) : reprise, relecture", () => {
+  const copied = (s: ReturnType<typeof recoveryShelf>, count = 1): Promise<void> =>
+    vi.waitFor(() => expect([...s.copies.values()].filter((c) => c.document !== null)).toHaveLength(count), { timeout: 8000, interval: 50 });
+  it("lecture en échec passager : la copie doit rester", async () => {
+    const s = recoveryShelf();
+    const one = await setupWorkspace({ recovery: s.store });
+    drawOn(one.active());
+    await copied(s);
+    s.die();
+    const two = await setupWorkspace({ recovery: { ...s.store, readDocument: async () => Promise.reject(new Error("fichier occupé par un autre programme")) } });
+    await two.recoverable();
+    expect(s.copies.size).toBe(1);
+  });
+  it("fichier déjà ouvert au lancement, puis repris : pas deux onglets sur la même cible", async () => {
+    const s = recoveryShelf();
+    const one = await setupWorkspace({ recovery: s.store, kind: "tauri" });
+    await one.openDocument({ name: FILE.name, bytes: validBytes(), target: FILE });
+    drawOn(one.active());
+    await copied(s);
+    s.die();
+    const two = await setupWorkspace({ recovery: s.store, kind: "tauri" });
+    await two.openDocument({ name: FILE.name, bytes: validBytes(), target: FILE });
+    await two.recover(await two.recoverable());
+    const t = two.tabs.list().map((x) => x.session.files.target());
+    expect(t.filter((x) => x !== null)).toHaveLength(1);
+  });
+});
+
+describe("OT34 (C1) : départ de la page, relecture", () => {
+  it("cœur en panne : la copie n'est pas dans celles abandonnées au départ de la page", async () => {
+    const s = recoveryShelf();
+    const ws = await setupWorkspace({ recovery: s.store });
+    const tab = ws.active();
+    drawOn(tab);
+    await vi.waitFor(() => expect([...s.copies.values()].filter((c) => c.document !== null)).toHaveLength(1), { timeout: 8000, interval: 50 });
+    tab.board.doc.version = () => { throw new Error("cœur en panne"); };
+    const q = shell.guardClose.mock.calls.at(-1)! as unknown as [() => boolean];
+    expect(ws.recoveryCopies()).toEqual([]);
+  });
+});

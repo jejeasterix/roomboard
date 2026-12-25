@@ -208,7 +208,7 @@ struct RecoveryList {
     copies: Vec<RecoveryCopy>,
 }
 
-/// Copies laissées par un RoomBoard mort, prises par celui-ci.
+/// Copies laissées par un RoomBoard mort, prises par celui-ci, et celles de cette instance (page rechargée).
 #[tauri::command]
 async fn recovery_list(reprise: State<'_, Reprise>) -> Result<RecoveryList, String> {
     let r = reprise.get()?;
@@ -247,15 +247,18 @@ async fn recovery_drop(reprise: State<'_, Reprise>, copy: String) -> Result<(), 
     reprise.get()?.remove(&copy).map_err(err)
 }
 
-/// Retient le fichier du document copié : seulement un document déjà choisi par l'utilisateur (portée fs).
+/// Retient le fichier du document copié : seulement un document déjà choisi par l'utilisateur (portée fs). Sans `path` : aucun.
 #[tauri::command]
 async fn recovery_target<R: Runtime>(
     app: AppHandle<R>,
     reprise: State<'_, Reprise>,
     copy: String,
-    path: String,
+    path: Option<String>,
     stamp: String,
 ) -> Result<(), String> {
+    let Some(path) = path else {
+        return reprise.get()?.clear_target(&copy).map_err(err);
+    };
     let path = chosen(&app, path)?;
     reprise.get()?.set_target(&copy, &path, &stamp).map_err(err)
 }

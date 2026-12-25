@@ -6,6 +6,7 @@
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -95,7 +96,9 @@ impl Recovery {
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
             .as_millis();
-        let own = format!("{}-{at}", std::process::id());
+        static SEQ: AtomicU64 = AtomicU64::new(0);
+        let n = SEQ.fetch_add(1, Ordering::Relaxed);
+        let own = format!("{}-{at}-{n}", std::process::id());
         let dir = base.join(&own);
         private_dir(&dir)?;
         let lock = lock_file(&dir.join(LOCK))?;
@@ -169,6 +172,14 @@ impl Recovery {
         save::save_document(&dir.join(TARGET), text.as_bytes(), |_| true)
     }
 
+    /// Le document copié n'a plus de fichier connu : l'ancien ne sera pas rendu.
+    pub fn clear_target(&self, copy: &str) -> Result<(), SaveError> {
+        match fs::remove_file(self.dir_of(copy)?.join(TARGET)) {
+            Err(e) if e.kind() != ErrorKind::NotFound => Err(SaveError::Io(e)),
+            _ => Ok(()),
+        }
+    }
+
     /// Le fichier de l'enseignant, s'il est resté tel que RoomBoard l'a laissé.
     pub fn target(&self, copy: &str) -> Option<PathBuf> {
         let text = fs::read_to_string(self.dir_of(copy).ok()?.join(TARGET)).ok()?;
@@ -177,7 +188,8 @@ impl Recovery {
         (stamp(&path).ok()? == before).then_some(path)
     }
 
-    /// Prend les copies des instances mortes. Les trop vieilles, et celles qui n'ont jamais été complètes, sont retirées.
+    /// Prend les copies des instances mortes, et rend aussi celles d'une page précédente de cette instance (page rechargée, moteur
+    /// web relancé) : la page écarte celles qu'elle a écrites elle-même. Les trop vieilles, et celles qui n'ont jamais été complètes, sont retirées.
     pub fn orphans(&self) -> io::Result<Vec<Copy>> {
         let _all = Self::all(&self.base)?;
         for entry in fs::read_dir(&self.base)?.flatten() {
@@ -198,10 +210,7 @@ impl Recovery {
         }
         let names: Vec<String> = {
             let held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
-            held.iter()
-                .map(|i| i.name.clone())
-                .filter(|n| *n != self.own)
-                .collect()
+            held.iter().map(|i| i.name.clone()).collect()
         };
         let mut found = Vec::new();
         for owner in names {
@@ -219,7 +228,13 @@ impl Recovery {
                 }
                 let id = format!("{owner}/{name}");
                 match describe(&entry.path()) {
-                    Some((at, bytes)) if at.elapsed().unwrap_or_default() < KEEP => {
+                    // Une erreur d'accès (fichier tenu un instant par un autre programme) ne prouve rien : la copie reste.
+                    Err(e) if e.kind() != ErrorKind::NotFound => left += 1,
+                    // La nôtre peut être en cours d'écriture.
+                    Err(_) if owner == self.own => {}
+                    Ok((at, bytes))
+                        if owner == self.own || at.elapsed().unwrap_or_default() < KEEP =>
+                    {
                         let saved = at.duration_since(UNIX_EPOCH).unwrap_or_default();
                         left += 1;
                         found.push(Copy {
@@ -233,7 +248,7 @@ impl Recovery {
                     }
                 }
             }
-            if left == 0 {
+            if left == 0 && owner != self.own {
                 self.release(&owner);
             }
         }
@@ -264,18 +279,18 @@ impl Recovery {
             .into_iter()
             .flatten()
             .flatten()
-            .any(|e| describe(&e.path()).is_some());
+            .any(|e| e.path().join(DOCUMENT).exists());
         if !kept {
             self.release(&self.own);
         }
     }
 }
 
-/// Date de la dernière écriture et taille totale ; `None` : jamais complète.
-fn describe(dir: &Path) -> Option<(SystemTime, u64)> {
-    let at = fs::metadata(dir.join(DOCUMENT)).ok()?.modified().ok()?;
-    let files = fs::read_dir(dir).ok()?.flatten();
-    Some((
+/// Date de la dernière écriture et taille totale ; `NotFound` : jamais complète.
+fn describe(dir: &Path) -> io::Result<(SystemTime, u64)> {
+    let at = fs::metadata(dir.join(DOCUMENT))?.modified()?;
+    let files = fs::read_dir(dir)?.flatten();
+    Ok((
         at,
         files.filter_map(|f| Some(f.metadata().ok()?.len())).sum(),
     ))
@@ -311,7 +326,6 @@ mod tests {
 
     /// Une instance morte : son dossier reste, son verrou est rendu (ce que fait le système à la mort du processus).
     fn dead(b: &Path, bytes: &[u8]) -> String {
-        std::thread::sleep(Duration::from_millis(2)); // un nom d'instance par milliseconde
         let r = Recovery::open(b.to_path_buf()).expect("ouverte");
         let copy = format!("{}/1", r.own());
         put(&r, &copy, HASH, b"photo");
@@ -331,13 +345,37 @@ mod tests {
         assert_eq!((found[0].id.as_str(), found[0].bytes), (copy.as_str(), 10));
         assert_eq!(next.read(&copy, DOCUMENT, 0, 99).expect("lue"), b"trait");
         assert_eq!(next.read(&copy, HASH, 2, 2).expect("lue"), b"ot");
-        assert!(
-            alive.orphans().expect("liste").is_empty(),
-            "prise par `next`, elle ne se propose pas deux fois"
+        let seen = alive.orphans().expect("liste");
+        assert_eq!(
+            seen.len(),
+            1,
+            "la sienne seulement : prise par `next`, l'autre ne se propose pas deux fois"
         );
+        assert!(seen[0].id.starts_with(alive.own()));
         next.remove(&copy).expect("retirée");
         assert!(next.orphans().expect("liste").is_empty());
         assert!(!b.join(copy.split('/').next().unwrap()).exists());
+        let _ = fs::remove_dir_all(b);
+    }
+
+    #[test]
+    fn a_reloaded_page_finds_the_copies_of_its_own_instance() {
+        let b = base("rechargee");
+        let r = Recovery::open(b.clone()).expect("ouverte");
+        let copy = format!("{}/avant", r.own());
+        put(&r, &copy, DOCUMENT, b"trait");
+        put(&r, &format!("{}/en-cours", r.own()), HASH, b"media");
+        let ids: Vec<_> = r
+            .orphans()
+            .expect("liste")
+            .into_iter()
+            .map(|c| c.id)
+            .collect();
+        assert_eq!(ids, [copy]);
+        assert!(
+            b.join(r.own()).join("en-cours").exists(),
+            "une copie en cours d'écriture n'est pas retirée"
+        );
         let _ = fs::remove_dir_all(b);
     }
 
@@ -369,11 +407,9 @@ mod tests {
         f.set_modified(old).expect("date");
         drop(f);
         {
-            std::thread::sleep(Duration::from_millis(2));
             let r = Recovery::open(b.clone()).expect("ouverte");
             put(&r, &format!("{}/1", r.own()), HASH, b"media seul");
         }
-        std::thread::sleep(Duration::from_millis(2));
         let next = Recovery::open(b.clone()).expect("suivante");
         assert!(next.orphans().expect("liste").is_empty());
         let left: Vec<_> = fs::read_dir(&b).expect("base").flatten().collect();
@@ -426,6 +462,11 @@ mod tests {
         r.set_target(&copy, &file, &stamp(&file).expect("état"))
             .expect("retenue");
         assert_eq!(r.target(&copy).as_deref(), Some(file.as_path()));
+        r.clear_target(&copy).expect("oubliée");
+        r.clear_target(&copy).expect("sans effet deux fois");
+        assert_eq!(r.target(&copy), None, "document sans fichier connu");
+        r.set_target(&copy, &file, &stamp(&file).expect("état"))
+            .expect("retenue");
         fs::write(&file, b"mardi, plus long").expect("fichier");
         assert_eq!(r.target(&copy), None, "réécrit ailleurs");
         fs::remove_file(&file).expect("retiré");

@@ -11,7 +11,7 @@ import type { RecoveryStore } from "../platform/recovery-store";
 import type { ContainerIO } from "./container-io";
 import type { Fenetres } from "./fenetres-file";
 import type { Recovery } from "./recovery";
-import { decodeRecovery, NewerRecoveryError, type RecoveryDocument } from "./recovery-file";
+import { DamagedRecoveryError, decodeRecovery, NewerRecoveryError, type RecoveryDocument } from "./recovery-file";
 import { renderPageThumb, type ThumbDeps } from "./thumbnail";
 
 export interface RecoverableDocument {
@@ -24,6 +24,8 @@ export interface RecoverableDocument {
 }
 
 export const RECOVERY_DAMAGED_MESSAGE = "La copie de reprise d'un document est abîmée : RoomBoard ne peut pas la lire et l'a retirée.";
+export const RECOVERY_UNREAD_MESSAGE =
+  "RoomBoard n'a pas pu lire la copie de reprise d'un document. Elle est gardée : relancez RoomBoard pour réessayer.";
 export const RECOVERY_NEWER_MESSAGE = "Une copie de reprise vient d'une version plus récente de RoomBoard : ouvrez-la avec cette version.";
 export const recoveryPartialMessage = (name: string): string => `${name} : une image ou une vidéo manque dans la copie de reprise.`;
 export const recoveryRetargetMessage = (name: string): string =>
@@ -33,6 +35,7 @@ export const RECOVERED_ANNOTATION = "Annotation récupérée.roomboard";
 
 /** Images lues pour une vignette ; au-delà, elle se dessine sans elles. */
 const THUMB_BYTES = 20 * 1024 * 1024;
+const READ_AGAIN_MS = 500;
 /** Deux fois la largeur montrée : nette sur un écran à 200 %. */
 const THUMB_WIDTH = 224;
 
@@ -93,7 +96,10 @@ export function createRecoveryOffer<T extends object>(d: RecoveryOfferDeps<T>): 
   async function media(id: string, r: RecoveryDocument): Promise<(readonly [AssetId, Blob])[]> {
     const got: (readonly [AssetId, Blob])[] = [];
     for (const m of r.header.media) {
-      const stored = await store.readMedia(id, m.id).catch(() => null);
+      const stored = await store.readMedia(id, m.id).catch(async () => {
+        await new Promise((r) => setTimeout(r, READ_AGAIN_MS)); // tenu un instant par un autre programme
+        return store.readMedia(id, m.id).catch(() => null);
+      });
       if (stored === null || stored.size !== m.size) continue;
       got.push([m.id, new Blob([await stored.arrayBuffer()], { type: m.mime })]); // en mémoire : la copie sera retirée
     }
@@ -111,7 +117,9 @@ export function createRecoveryOffer<T extends object>(d: RecoveryOfferDeps<T>): 
             recovery.reserve(o.bytes);
           } catch (e) {
             console.warn(`RoomBoard : copie de reprise illisible (${messageOf(e)})`);
-            if (e instanceof NewerRecoveryError) await d.say(RECOVERY_NEWER_MESSAGE);
+            // Seule une copie prouvée abîmée est retirée : une lecture refusée un instant, ou un document que ce cœur ne sait pas
+            // lire, ne dit rien de la copie, peut-être seule trace du travail.
+            if (!(e instanceof DamagedRecoveryError)) await d.say(e instanceof NewerRecoveryError ? RECOVERY_NEWER_MESSAGE : RECOVERY_UNREAD_MESSAGE);
             else {
               await store.drop(o.id).catch(() => undefined);
               await d.say(RECOVERY_DAMAGED_MESSAGE);

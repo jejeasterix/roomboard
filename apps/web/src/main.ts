@@ -551,7 +551,8 @@ async function start(): Promise<void> {
   if (webRecovery !== null) {
     let accepted = false;
     window.addEventListener("beforeunload", (e) => {
-      accepted = e.defaultPrevented && navigator.userActivation?.hasBeenActive === true;
+      accepted = e.defaultPrevented && navigator.userActivation?.hasBeenActive === true && !workspace.writing();
+      setTimeout(() => (accepted = false)); // ne s'exécute que si la page reste
     });
     window.addEventListener("pagehide", (e) => {
       if (accepted && !e.persisted) webRecovery.farewell(workspace.recoveryCopies());
@@ -696,7 +697,10 @@ async function start(): Promise<void> {
       ? {}
       : { annotation: { control: ctl, remote: (local) => createRemoteToolbarHost((m) => ctl.command(m), local, ANNOTATION_REMOTE_ACTIONS), onView: (cb) => windows.onView(cb) } }),
     navigate: (search) => {
-      window.location.search = search;
+      // OT34 : la coque recharge sans question du navigateur ; l'abandon vient d'être accepté dans les réglages.
+      void (ipc === null ? Promise.resolve() : workspace.discardCopies()).then(() => {
+        window.location.search = search;
+      });
     },
   });
 

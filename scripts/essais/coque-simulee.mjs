@@ -267,7 +267,7 @@ export async function installerCoqueSimulee(context, page, o) {
     // OT34 (C1) : recovery.rs ; une copie est une table nom → octets, `cible` comprise ; écrite par `save_piece` et `save_commit`.
     recovery_list: () => {
       for (const id of disque.copies.keys()) if (!disque.vivants.has(id.split("/")[0])) prises.add(id.split("/")[0]);
-      const copies = [...disque.copies].filter(([id, c]) => !id.startsWith(`${instance}/`) && prises.has(id.split("/")[0]) && c.has("document"));
+      const copies = [...disque.copies].filter(([id, c]) => prises.has(id.split("/")[0]) && c.has("document"));
       for (const id of prises) disque.vivants.add(id); // prises : aucune autre fenêtre ne les propose
       return { valeur: { own: instance, copies: copies.map(([id, c]) => ({ id, saved: c.get("saved"), bytes: c.get("document").length })) } };
     },
@@ -284,6 +284,7 @@ export async function installerCoqueSimulee(context, page, o) {
     },
     recovery_drop: ({ copy }) => (copie(copy) && disque.copies.delete(copy), { valeur: null }),
     recovery_target: ({ copy, path, stamp }) => {
+      if (path === null) return disque.copies.get(copy)?.delete("cible"), { valeur: null };
       if (!portee.has(path)) return { erreur: "fichier non accordé" };
       if (!disque.copies.has(copy)) disque.copies.set(copy, new Map());
       disque.copies.get(copy).set("cible", { path, stamp });
