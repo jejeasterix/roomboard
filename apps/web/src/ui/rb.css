@@ -383,7 +383,7 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
    48 px, montré en violet 100 / 700, point violet « modifié », Fermer 44 px, Nouvel onglet 48 px. */
 /* OT35 (C8, C15) : aucune barre de défilement sous les onglets ; « + » reste collé à droite. Un onglet raccourcit son titre plutôt
    que de perdre sa croix ; à plusieurs, il laisse 40 px à ses voisins, qui dépassent de chaque côté : on voit qu'il y en a. */
-.rb-tabs { display: flex; flex-wrap: nowrap; align-items: center; gap: 4px; min-inline-size: 0; overflow-x: auto; scrollbar-width: none; }
+.rb-tabs { scroll-padding-inline-end: 52px; display: flex; flex-wrap: nowrap; align-items: center; gap: 4px; min-inline-size: 0; overflow-x: auto; scrollbar-width: none; }
 .rb-tabs::-webkit-scrollbar { display: none; }
 .rb-island > .rb-tabs { flex: 0 1 auto; min-inline-size: 0; }
 .rb-tab { display: inline-flex; align-items: center; gap: 4px; flex: none; block-size: 48px; min-height: var(--rb-tab-h); box-sizing: border-box; padding: 0 4px 0 12px; border-radius: var(--rf-radius-lg); font-size: 15px; font-weight: 500; color: var(--rf-gray-800); white-space: nowrap; cursor: pointer; }

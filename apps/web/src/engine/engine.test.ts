@@ -1283,6 +1283,16 @@ describe("createEngine", () => {
     engine.fitPage(true);
     expect(1440 * engine.camera().zoom + engine.camera().ty).toBeLessThanOrEqual(540);
   });
+  it("OT35 (C7) : annuler puis rétablir un changement de mode recadre la page entière", () => {
+    const { engine } = setup();
+    engine.resize(1000, 400, 1);
+    engine.setPageMode("portrait");
+    const portrait = engine.camera();
+    engine.undo();
+    expect(engine.camera()).toEqual(whole(1000, 400));
+    engine.redo();
+    expect(engine.camera()).toEqual(portrait);
+  });
   it("OT35 (C7) : page entière : la fenêtre ou les barres changent, elle reste entière ; déplacée à la main, elle ne bouge plus", () => {
     let room = { x0: 16, y0: 16, x1: 984, y1: 384 };
     const { engine } = setup({ fitRooms: () => [room] });

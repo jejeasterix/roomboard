@@ -1923,6 +1923,8 @@ export function createEngine(deps: EngineDeps): Engine {
     // `doc.redo()`, sinon le trait annulé avant le déplacement de la règle reviendrait.
     if (which === "redo" && coreRedoMasked && redoLots.length === 0) return;
     const before = doc.pageIds();
+    const shape = doc.page(pageId);
+    const shapeOf = pageId;
     const restore = which === "undo" ? lastDeleted : null;
     lastDeleted = null;
     const version = doc.version();
@@ -1946,6 +1948,9 @@ export function createEngine(deps: EngineDeps): Engine {
     if (doc.version() !== version) imageEdit?.changed(doc.version());
     error = null;
     followPages(before, true);
+    // OT35 : comme `setPageMode`, un changement de mode annulé ou rétabli recadre la page.
+    const now = doc.page(pageId);
+    if (shapeOf === pageId && shape !== null && now !== null && (shape.mode !== now.mode || shape.height !== now.height)) engine.fitPage();
     selectTool.prune();
     tableTool.prune();
     pruneAngles();

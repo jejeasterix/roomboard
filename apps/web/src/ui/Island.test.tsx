@@ -807,6 +807,55 @@ describe("OI61 : toutes les barres mobiles (T2)", () => {
     expect(px(row.style.maxInlineSize)).toBeLessThanOrEqual(px(bar.style.left) + px(bar.style.maxInlineSize) - 16);
   });
 
+  it("OT35 : barre verticale : la rangée posée à côté d'elle n'a que la place libre de ce côté, à gauche comme à droite", async () => {
+    sized({ outils: 60 });
+    const band = (dock: "left" | "right"): Bar => ({ ...DEFAULT[1]!, dock }) as Bar;
+    for (const dock of ["left", "right"] as const) {
+      const { container, unmount } = render(() => (
+        <IslandLayer
+          bars={() => [band(dock)]}
+          render={(b) => <div data-toolbar={b.id}><div data-island-context /></div>}
+          head={<div data-tabs />}
+          status={<p id="etat" role="status" />}
+          profileId={() => "defaut"}
+          store={{ island: () => ({ at: null, collapsed: null }), setIsland: () => true }}
+          size={() => "m"}
+          sheetOpen={() => false}
+        />
+      ));
+      await Promise.resolve();
+      expect(container.querySelector('[data-island="outils"]')!.getAttribute("data-orient"), dock).toBe("v");
+      // Case de 1280 : bord 16, barre 60, écart 8, bord 16.
+      expect(container.querySelector<HTMLElement>("[data-island-context]")!.style.maxInlineSize, dock).toBe("1180px");
+      unmount();
+    }
+  });
+
+  it("OT35 (S4) : barre glissée à mi-hauteur : rien n'est réservé en bas ; posée en bas, la place des avis la suit", () => {
+    sized({ outils: 300 });
+    const lows = (y: number): number => {
+      const onLow = vi.fn();
+      const { unmount } = render(() => (
+        <IslandLayer
+          bars={() => [DEFAULT[1]!]}
+          render={(b) => <div data-toolbar={b.id} />}
+          head={<div data-tabs />}
+          status={<p id="etat" role="status" />}
+          profileId={() => "defaut"}
+          store={{ island: () => ({ at: { x: 40, y }, collapsed: null }), setIsland: () => true }}
+          size={() => "m"}
+          sheetOpen={() => false}
+          onLow={onLow}
+        />
+      ));
+      const last = onLow.mock.lastCall![0] as number;
+      unmount();
+      return last;
+    };
+    expect(lows(460)).toBe(0);
+    expect(lows(684)).toBeGreaterThan(900 - 684);
+  });
+
   it("libellé de poignée : coin dit remettre à sa place", () => {
     const corner = "Déplacer la barre (flèches ; Maj : grand pas ; Début : remettre à sa place)";
     expect(gripLabel("top-center")).toBe(GRIP_LABEL);

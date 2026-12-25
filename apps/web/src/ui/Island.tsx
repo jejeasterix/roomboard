@@ -380,11 +380,15 @@ export function Island(props: IslandProps): JSX.Element {
     }
     // OG73 : la rangée passe à la ligne plutôt que de sortir de la case : largeur permise = case moins les barres latérales (à gauche de l'îlot) et les écarts.
     const barres = obstacles.reduce((m, o) => (o.x + o.w / 2 + p.x < area.w / 2 ? Math.max(m, o.x + o.w + p.x) : m), 0);
-    ctx.style.maxInlineSize = `${Math.max(0, Math.floor(area.w - barres - 2 * GAP))}px`;
+    // OT35 : barre verticale, rangée à côté d'elle : seulement la place libre de ce côté, sinon ses boutons sortiraient de la case.
+    const beside = reorients && motion.orient() === "v";
+    const toRight = p.x + me.width / 2 < area.w / 2;
+    const room = !beside ? area.w - barres - 2 * GAP : toRight ? area.w - p.x - me.width - GAP - EDGE : p.x - barres - GAP - EDGE;
+    ctx.style.maxInlineSize = `${Math.max(0, Math.floor(room))}px`;
     const r = ctx.getBoundingClientRect();
     const t = placeTip({ left: p.x, top: p.y, right: p.x + me.width, bottom: p.y + me.height }, { width: r.width, height: r.height }, { width: area.w, height: area.h }, GAP);
     // OT35 (S4) : îlot dans la moitié basse, la rangée s'ouvre vers le haut ; dessous, elle couvrirait les barres du bas.
-    const at = reorients && motion.orient() === "v"
+    const at = beside
       ? besideBar(p, { w: me.width, h: me.height }, { w: r.width, h: r.height }, area)
       : { x: t.left - p.x, y: p.y > area.h / 2 ? Math.max(-p.y, -GAP - Math.ceil(r.height)) : t.top - p.y };
     const l = Math.round(beyondObstacles(at.x, { top: at.y, height: r.height }, obstacles, GAP));
@@ -785,10 +789,11 @@ export function IslandLayer(props: IslandLayerProps): JSX.Element {
     return (t === null || t.moved || t.y > area().h / 2 ? row : Math.max(row, t.y + t.h)) + EDGE;
   });
   createEffect(() => props.onTopFree?.(topFree()));
-  /** OT35 (S4) : barre d'outils en bas (choix ou glisser) : hauteur qu'elle prend avec sa rangée, écart compris ; 0 sinon. */
+  /** OT35 (S4) : barre d'outils en bas (choix ou glisser jusqu'au quart du bas) : hauteur qu'elle prend avec sa rangée, écart
+   *  compris ; 0 sinon (à mi-hauteur, les avis restent en bas). */
   const low = createMemo((): number => {
     const t = tools();
-    return t === null || t.h <= 0 || t.y < area().h / 2 ? 0 : area().h - t.y + GAP + BUTTON_PX[props.size()] + 8 + 12;
+    return t === null || t.h <= 0 || t.y < area().h / 2 || t.y + t.h < area().h * 0.75 ? 0 : area().h - t.y + GAP + BUTTON_PX[props.size()] + 8 + 12;
   });
   createEffect(() => props.onLow?.(low()));
   const tabsMax = createMemo(() => {

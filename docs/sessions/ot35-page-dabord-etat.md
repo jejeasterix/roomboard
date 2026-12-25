@@ -10,12 +10,17 @@ Worktree : /home/adminjd/taches/ot35   Branche : feat/ot35-page-dabord   Base : 
 Cadrage : docs/plans/ot35-page-dabord-cadrage.md   Plan(s) : docs/plans/ot35-page-dabord-PLAN.md
 
 ## Compteurs
-vagues sans progrès 0/2 · correctifs de fin 1/2
+vagues sans progrès 0/2 · correctifs de fin 2/2
 
 ## Relecture unique
 Deux zones (moteur, interface), tour 1 sur ca02388b : 1 `blocker` (onglets inactifs inaccessibles à 1280), 4 `major` (page défilée en pleine
 largeur puis quittée ; 4:3 coupé en présentation ; rangée du trait dans une barre verticale, profil Simple élargi ; « Barre en bas » sans effet
 sur un profil dont la barre n'est pas en haut), tous corrigés avec leur test ; les `minor` corrigés sauf un (encre éphémère qui pâlit pendant un trait de surligneur).
+
+Tour 2 (dernier) sur c63d244d : 0 `blocker`, 1 `major` (rangée d'une barre verticale hors de l'écran), corrigé avec son test ; `minor` corrigés :
+annuler un changement de mode recadre, place sous une barre verticale courte, double clic sur un onglet, focus clavier d'un onglet, avis à mi-hauteur.
+`minor` consignés, non corrigés : encre éphémère plus pâle pendant un trait de surligneur ; page défilée en pleine largeur qui ne suit pas un
+changement de fenêtre (déjà là avant OT35) ; à 820 px, éditeur de profils ouvert, deux boutons de la rangée passent sous le panneau.
 
 ## Pièges trouvés
 - Chromium sans tête lancé par Playwright cache les barres de défilement (`--hide-scrollbars`) : `ignoreDefaultArgs` pour les voir.

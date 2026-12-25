@@ -107,6 +107,7 @@ export function freeRooms(stage: VBox & { readonly left: number; readonly right:
   let x0 = panel > 0 ? min + panel + gap - contextGap : min;
   let x1 = w - min;
   let under = panel > 0 ? y0 + panel : 0;
+  let rowBeside = false; // rangée à côté d'une barre verticale : elle peut descendre plus bas que la barre, la place dessous n'est pas sûre
   for (const b of islands) {
     if (b.side !== true || b.left === undefined || b.right === undefined || !(b.bottom > b.top) || !(b.right > b.left)) continue;
     const l = b.left - stage.left;
@@ -115,10 +116,11 @@ export function freeRooms(stage: VBox & { readonly left: number; readonly right:
     if (l < w / 4) x0 = Math.max(x0, Math.ceil(r + gap + Math.max(panel, row)));
     else if (w - r < w / 4) x1 = Math.min(x1, Math.floor(l - gap - row));
     else continue;
+    if (row > 0) rowBeside = true;
     under = Math.max(under, Math.ceil(b.bottom - stage.top + gap));
   }
   const beside = { x0, y0, x1, y1 };
-  return under === 0 ? [beside] : [beside, { x0: min, y0: Math.max(y0, under), x1: w - min, y1 }];
+  return under === 0 || rowBeside ? [beside] : [beside, { x0: min, y0: Math.max(y0, under), x1: w - min, y1 }];
 }
 
 /** OT35 (D1) : cadre entier dans la plus favorable des places `rooms` ; centré dans la vue tant que la place le permet, en

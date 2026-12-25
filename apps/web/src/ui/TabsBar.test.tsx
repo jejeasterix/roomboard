@@ -127,6 +127,18 @@ describe("TabsBar (T91)", () => {
     expect(list.scrollLeft).toBe(40);
   });
 
+  it("OT35 (C8) : double clic sur un onglet qui se recentre : le second clic n'ouvre ni ne ferme un autre onglet ; fermer deux onglets d'affilée reste possible", () => {
+    const { container, activate, close } = setup();
+    fireEvent.click(tab(container, "a"), { detail: 1 });
+    fireEvent.click(tab(container, "b"), { detail: 2 });
+    fireEvent.click(container.querySelector('[data-tab-close="a"]')!, { detail: 3 });
+    expect(activate.mock.calls).toEqual([["a"]]);
+    expect(close).not.toHaveBeenCalled();
+    fireEvent.click(container.querySelector('[data-tab-close="a"]')!, { detail: 1 });
+    fireEvent.click(container.querySelector('[data-tab-close="b"]')!, { detail: 2 });
+    expect(close).toHaveBeenCalledTimes(2);
+  });
+
   it("une impulsion garde les mêmes nœuds d'onglet (le clic après mousedown n'est pas perdu)", () => {
     const { container, setT } = setup();
     const a = tab(container, "a");

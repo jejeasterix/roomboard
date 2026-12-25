@@ -170,6 +170,9 @@ describe("OT35 : place libre entre les barres", () => {
   it("barre d'outils rangée à la verticale : sa rangée, posée à côté, est gardée du même côté", () => {
     expect(freeRooms(stage, [{ ...box(1208, 100, 56, 600), side: true, row: 72 }])[0]).toMatchObject({ x1: 1208 - 12 - 8 - 72 });
   });
+  it("barre verticale courte : sa rangée peut descendre plus bas qu'elle, aucune place n'est proposée dessous", () => {
+    expect(freeRooms(stage, [{ ...box(16, 148, 56, 160), side: true, row: 56 }])).toHaveLength(1);
+  });
   it("aucune place : identité, jamais une caméra NaN", () => {
     expect(fitRooms(100, { x0: 0, y0: 0, x1: 1920, y1: 1080 }, [{ x0: 80, y0: 80, x1: 20, y1: 20 }])).toEqual({ zoom: 1, tx: 0, ty: 0 });
   });

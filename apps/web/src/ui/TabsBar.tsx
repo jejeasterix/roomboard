@@ -61,7 +61,20 @@ export function TabsBar(props: TabsBarProps): JSX.Element {
     list.toggleAttribute("data-tight", list.scrollWidth > list.clientWidth + 1);
     list.scrollLeft = on.offsetLeft - list.offsetLeft - (list.clientWidth - NEW_TAB_W - on.offsetWidth) / 2;
   };
+  // Double clic sur un onglet qui se recentre : le second clic tomberait sur un autre onglet, ou sur une croix ; il est ignoré.
+  let picked: string | null = null;
+  const second = (e: MouseEvent): void => {
+    const target = e.target as Element;
+    const id = target.closest("[data-tab]")?.getAttribute("data-tab") ?? null;
+    if (e.detail > 1 && picked !== null && (id !== picked || target.closest("[data-tab-close]") !== null)) {
+      e.stopPropagation();
+      e.preventDefault();
+      return;
+    }
+    picked = target.closest("[data-tab-close]") === null ? id : null;
+  };
   onMount(() => {
+    list?.addEventListener("click", second, true);
     if (typeof ResizeObserver !== "function" || list === undefined) return;
     const ro = new ResizeObserver(reveal);
     ro.observe(list);
