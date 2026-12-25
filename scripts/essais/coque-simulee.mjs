@@ -9,7 +9,7 @@
 //   node scripts/essais/coque-simulee.mjs --essai : démarrage dans la coque simulée (commandes et écoutes relevées), puis
 //   dépôt de diapos.pptx (PDF fabriqué) → onglet diapos.roomboard, sans question ; enfin une commande que la coque ne
 //   sert pas doit être refusée avec son nom. Code : 0 réussi, 1 échec, 2 outil absent.
-import { closeSync, existsSync, openSync, readSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, openSync, readFileSync, readSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -105,7 +105,7 @@ function coquePage() {
  * Pose la coque simulée sur `page` (qui appartient à `context`), avant `page.goto`.
  * @param {import("playwright").BrowserContext} context
  * @param {import("playwright").Page} page
- * @param {{ convert(path: string): Promise<string>, originals: string[], octets?: Buffer[], dir: string }} o
+ * @param {{ convert(path: string): Promise<string>, originals: string[], octets?: Buffer[], dir: string, disque?: object }} o
  * @returns {Promise<{ deposer(paths: string[]): Promise<void>, messages: string[], ecrits: string[], titres: string[], commandes: Set<string>, ecoutes: Set<string>, inconnues: string[] }>}
  */
 export async function installerCoqueSimulee(context, page, o) {
@@ -125,6 +125,13 @@ export async function installerCoqueSimulee(context, page, o) {
   // (`grant_if_in_scope`, T15) ; la simulation ne sert pas `plugin:dialog|open`, donc seul le dépôt y est simulé.
   const portee = new Set();
   let n = 0;
+  // OT34 : « disque » gardé par l'essai d'un lancement à l'autre : copies de reprise, instances vivantes, derniers fichiers.
+  const disque = o.disque ?? { vivants: new Set(), copies: new Map(), recents: [], lancements: 0 };
+  const instance = `coque-${(disque.lancements += 1)}`;
+  disque.vivants.add(instance);
+  const prises = new Set([instance]);
+  const copie = (id) => (prises.has(id.split("/")[0]) ? disque.copies.get(id) : undefined);
+  const etat = (path) => `${statSync(path).size}-${statSync(path).mtimeMs}`;
   // H2-8 : jamais de réponse générique (patron `mockIPC`, mocks.js:127-133) ; refus avec le nom, relevé.
   const inconnue = (nom) => {
     inconnues.push(nom);
@@ -243,6 +250,11 @@ export async function installerCoqueSimulee(context, page, o) {
     save_commit: ({ id }) => {
       const b = brouillons[id];
       if (!b?.morceaux) return { erreur: "enregistrement abandonné" };
+      if (b.copie !== undefined) {
+        b.copie.set(b.nom, Buffer.concat(b.morceaux));
+        b.morceaux = null;
+        return { valeur: null };
+      }
       writeFileSync(b.path, Buffer.concat(b.morceaux));
       b.morceaux = null;
       ecrits.push(b.path);
@@ -252,6 +264,60 @@ export async function installerCoqueSimulee(context, page, o) {
       if (brouillons[id]) brouillons[id].morceaux = null;
       return { valeur: null };
     },
+    // OT34 (C1) : recovery.rs ; une copie est une table nom → octets, `cible` comprise ; écrite par `save_piece` et `save_commit`.
+    recovery_list: () => {
+      for (const id of disque.copies.keys()) if (!disque.vivants.has(id.split("/")[0])) prises.add(id.split("/")[0]);
+      const copies = [...disque.copies].filter(([id, c]) => prises.has(id.split("/")[0]) && c.has("document"));
+      for (const id of prises) disque.vivants.add(id); // prises : aucune autre fenêtre ne les propose
+      return { valeur: { own: instance, copies: copies.map(([id, c]) => ({ id, saved: c.get("saved"), bytes: c.get("document").length })) } };
+    },
+    recovery_open: ({ copy, name }) => {
+      if (!prises.has(copy.split("/")[0])) return { erreur: "fichier non accordé" };
+      if (!disque.copies.has(copy)) disque.copies.set(copy, new Map());
+      disque.copies.get(copy).set("saved", Date.now());
+      brouillons.push({ copie: disque.copies.get(copy), nom: name, morceaux: [] });
+      return { valeur: brouillons.length - 1 };
+    },
+    recovery_read: ({ copy, name, offset, len }) => {
+      const b = copie(copy)?.get(name);
+      return b === undefined ? { erreur: "absent" } : { octets: b.subarray(offset, offset + len).toString("base64") };
+    },
+    recovery_drop: ({ copy }) => (copie(copy) && disque.copies.delete(copy), { valeur: null }),
+    recovery_target: ({ copy, path, stamp }) => {
+      if (path === null) return disque.copies.get(copy)?.delete("cible"), { valeur: null };
+      if (!portee.has(path)) return { erreur: "fichier non accordé" };
+      if (!disque.copies.has(copy)) disque.copies.set(copy, new Map());
+      disque.copies.get(copy).set("cible", { path, stamp });
+      return { valeur: null };
+    },
+    recovery_restore: ({ copy }) => {
+      const c = copie(copy)?.get("cible");
+      if (c === undefined || !existsSync(c.path) || etat(c.path) !== c.stamp) return { valeur: null };
+      portee.add(c.path);
+      return { valeur: c.path };
+    },
+    // OT34 (S5) : recents.rs ; un chemin n'entre dans la liste que s'il est dans la portée.
+    recent_add: ({ path }) => {
+      if (!portee.has(path)) return { erreur: "fichier non accordé" };
+      disque.recents = [path, ...disque.recents.filter((p) => p !== path)].slice(0, 10);
+      return { valeur: etat(path) };
+    },
+    recent_list: () => ({ valeur: disque.recents }),
+    recent_open: ({ path }) => {
+      if (!disque.recents.includes(path)) return { erreur: "unknown" };
+      if (!existsSync(path)) {
+        disque.recents = disque.recents.filter((p) => p !== path);
+        return { erreur: "gone" };
+      }
+      portee.add(path);
+      return { valeur: null };
+    },
+    recent_clear: () => {
+      disque.recents = [];
+      return { valeur: null };
+    },
+    // plugin-fs 2.7.1 `readFile` (dist-js/index.js) : chemin en JSON, octets rendus, même portée.
+    "plugin:fs|read_file": ({ path }) => (portee.has(path) ? { octets: readFileSync(path).toString("base64") } : { erreur: `forbidden path: ${path}` }),
     // OS12 (E3-6) : vidéo du tableau, écrite par `save_piece` dans un fichier provisoire, rangée à la même portée.
     video_open: () => {
       brouillons.push({ path: null, morceaux: [] });
@@ -314,6 +380,10 @@ export async function installerCoqueSimulee(context, page, o) {
     commandes,
     ecoutes,
     inconnues,
+    /** OT34 : arrêt brutal : le système rend les verrous de ce lancement, le disque garde ses copies. */
+    mourir: () => {
+      for (const id of prises) disque.vivants.delete(id);
+    },
     /** OS12 : morceaux reçus et pas encore rangés, par fichier. */
     enAttente: () => brouillons.map((b) => b.morceaux?.length ?? 0),
   };

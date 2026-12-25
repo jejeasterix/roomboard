@@ -9,7 +9,7 @@ import { CoreLostError, isCorePanic } from "../core/panic";
 export const CORE_PANIC_NOTICE =
   "RoomBoard a rencontré une erreur grave : votre dernière action est peut-être perdue. Gardez une copie avec « Enregistrer sous », puis relancez RoomBoard.";
 export const CORE_LOST_NOTICE =
-  "RoomBoard a rencontré une erreur grave : ce tableau ne peut plus être modifié ni enregistré. Enregistrez vos autres onglets, puis relancez RoomBoard : ce tableau reprendra son dernier fichier enregistré, s'il en a un.";
+  "RoomBoard a rencontré une erreur grave : ce tableau ne peut plus être modifié ni enregistré. Enregistrez vos autres onglets, puis relancez RoomBoard : il proposera de reprendre ce tableau, s'il en a une copie.";
 export const UNEXPECTED_ERROR_NOTICE = "Une erreur inattendue est survenue. Par prudence, enregistrez votre tableau.";
 
 export interface CrashTarget {

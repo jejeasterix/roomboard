@@ -101,6 +101,9 @@ async function openPage(ctx, base) {
     dialogs.push(d.message());
     void d.dismiss();
   });
+  // OT34 : l'essai ferme net des pages modifiées dans un même contexte ; sans verrous de page, RoomBoard n'y garde pas de copie de
+  // reprise, et la page suivante ne propose rien (`ot34-reprise-navigateur.mjs` joue la reprise).
+  await page.addInitScript(() => Object.defineProperty(navigator, "locks", { value: undefined }));
   await page.goto(`${base}/?fichiers=repli`);
   await page.waitForSelector('#stage[data-ready="1"]', { timeout: 30000 });
   await frames(page);

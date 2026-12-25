@@ -14,6 +14,7 @@ import {
   READY_TIMEOUT_MS,
   type AnnotationSupport,
   type AnnotationWindows,
+  type BackupPayload,
   type CollectPayload,
   type DocumentPayload,
   type Returned,
@@ -34,6 +35,7 @@ export interface AnnotationIpc {
 export function createTauriAnnotationWindows(ipc: AnnotationIpc, readyTimeoutMs: number = READY_TIMEOUT_MS): AnnotationWindows {
   const views = new Set<(v: ToolbarView) => void>();
   const exits = new Set<() => void>();
+  const backups = new Set<(bytes: Uint8Array) => void>();
   let ready = false;
   let onReady: (() => void) | null = null;
   let nextId = 1;
@@ -57,6 +59,10 @@ export function createTauriAnnotationWindows(ipc: AnnotationIpc, readyTimeoutMs:
     }),
     ipc.listen<unknown>(ANNOTATION_EVENTS.exitRequest, () => {
       for (const cb of [...exits]) cb();
+    }),
+    ipc.listen<BackupPayload>(ANNOTATION_EVENTS.backup, (e) => {
+      const bytes = typeof e.payload?.base64 === "string" ? fromBase64(e.payload.base64) : null;
+      if (bytes !== null) for (const cb of [...backups]) cb(bytes);
     }),
   ]);
   const waitReady = (): Promise<void> =>
@@ -148,6 +154,12 @@ export function createTauriAnnotationWindows(ipc: AnnotationIpc, readyTimeoutMs:
       exits.add(cb);
       return () => {
         exits.delete(cb);
+      };
+    },
+    onBackup(cb) {
+      backups.add(cb);
+      return () => {
+        backups.delete(cb);
       };
     },
     relaunchCompat: () => ipc.invoke<void>("relaunch_compat"),

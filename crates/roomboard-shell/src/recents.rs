@@ -1,0 +1,145 @@
+//! OT34 (S5) : derniers documents ouverts ou enregistrés, dix au plus, le plus récent d'abord. La liste appartient à la
+//! coque : la page demande l'ajout d'un chemin que l'utilisateur vient de choisir (portée vérifiée par l'appelant), et ne
+//! rouvre qu'un chemin déjà dans la liste. Un chemin par ligne ; relue avant chaque changement (deux RoomBoard ouverts).
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
+
+use crate::save::{self, SaveError};
+
+pub const MAX: usize = 10;
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Found {
+    /// Dans la liste, et le fichier est là.
+    Ready,
+    /// Le dossier est là, pas le fichier : retiré de la liste.
+    Gone,
+    /// Le dossier lui-même ne répond pas (clé retirée, réseau coupé) : gardé.
+    Away,
+    /// Jamais choisi par l'utilisateur.
+    Unknown,
+}
+
+pub struct Recents {
+    file: PathBuf,
+    turn: Mutex<()>,
+}
+
+impl Recents {
+    pub fn new(file: PathBuf) -> Recents {
+        Recents {
+            file,
+            turn: Mutex::new(()),
+        }
+    }
+
+    /// Liste illisible ou absente : vide.
+    pub fn list(&self) -> Vec<String> {
+        let text = fs::read_to_string(&self.file).unwrap_or_default();
+        text.lines()
+            .filter(|l| !l.is_empty())
+            .take(MAX)
+            .map(str::to_owned)
+            .collect()
+    }
+
+    fn change(&self, f: impl FnOnce(&mut Vec<String>)) -> Result<(), SaveError> {
+        let _turn = self.turn.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut all = self.list();
+        f(&mut all);
+        all.truncate(MAX);
+        if let Some(dir) = self.file.parent() {
+            fs::create_dir_all(dir).map_err(SaveError::Io)?;
+        }
+        save::save_document(&self.file, all.join("\n").as_bytes(), |_| true)
+    }
+
+    pub fn add(&self, path: &Path) -> Result<(), SaveError> {
+        let Some(path) = path.to_str().filter(|p| !p.contains('\n')) else {
+            return Ok(()); // nom que la liste ne sait pas écrire : le document s'ouvre, il n'y figure pas
+        };
+        self.change(|all| {
+            all.retain(|p| p != path);
+            all.insert(0, path.to_owned());
+        })
+    }
+
+    pub fn clear(&self) -> Result<(), SaveError> {
+        self.change(Vec::clear)
+    }
+
+    pub fn find(&self, path: &str) -> Result<Found, SaveError> {
+        if !self.list().iter().any(|p| p == path) {
+            return Ok(Found::Unknown);
+        }
+        let file = Path::new(path);
+        if file.is_file() {
+            return Ok(Found::Ready);
+        }
+        if !file.parent().is_some_and(Path::is_dir) {
+            return Ok(Found::Away);
+        }
+        self.change(|all| all.retain(|p| p != path))?;
+        Ok(Found::Gone)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn setup(name: &str) -> (PathBuf, Recents) {
+        let d =
+            std::env::temp_dir().join(format!("roomboard-recents-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).expect("dossier");
+        let r = Recents::new(d.join("données").join("recents"));
+        (d, r)
+    }
+
+    #[test]
+    fn ten_at_most_newest_first_without_double() {
+        let (d, r) = setup("dix");
+        assert!(r.list().is_empty());
+        for i in 0..12 {
+            r.add(&d.join(format!("{i}.roomboard"))).expect("ajout");
+        }
+        r.add(&d.join("5.roomboard")).expect("ajout");
+        let names: Vec<_> = r
+            .list()
+            .iter()
+            .map(|p| {
+                Path::new(p)
+                    .file_stem()
+                    .unwrap()
+                    .to_str()
+                    .unwrap()
+                    .to_owned()
+            })
+            .collect();
+        assert_eq!(names, ["5", "11", "10", "9", "8", "7", "6", "4", "3", "2"]);
+        r.clear().expect("vidée");
+        assert!(r.list().is_empty());
+        let _ = fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn only_a_listed_file_is_ready_and_a_missing_one_leaves() {
+        let (d, r) = setup("trouve");
+        let here = d.join("ici.roomboard");
+        let gone = d.join("parti.roomboard");
+        let away = d.join("cle").join("loin.roomboard");
+        fs::write(&here, b"x").expect("fichier");
+        for p in [&here, &gone, &away] {
+            r.add(p).expect("ajout");
+        }
+        let find = |p: &Path| r.find(p.to_str().unwrap()).expect("cherché");
+        assert_eq!(find(&here), Found::Ready);
+        assert_eq!(find(&d.join("secret.roomboard")), Found::Unknown);
+        assert_eq!(find(&gone), Found::Gone);
+        assert_eq!(find(&away), Found::Away);
+        assert_eq!(r.list().len(), 2, "seul le disparu est retiré");
+        let _ = fs::remove_dir_all(d);
+    }
+}

@@ -10,3 +10,6 @@ export function messageOf(e: unknown): string {
 
 /** « Ouverture impossible (<nom>) : <message> » ; `name` est le nom affiché, jamais un chemin. */
 export const openFailedMessage = (name: string, e: unknown): string => `Ouverture impossible (${name}) : ${messageOf(e)}`;
+
+/** OT34 (C11) : avis d'un document enregistré. */
+export const SAVED_TOAST = "Enregistré";

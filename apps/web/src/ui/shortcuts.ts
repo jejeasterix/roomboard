@@ -289,6 +289,12 @@ export const CHANCE_GESTURES: readonly GridGesture[] = Object.freeze([
   { id: "chance-close", label: "Fermer", touch: "La croix", keys: "Échap" },
 ]);
 
+/** OT34 : garder et retrouver son travail ; même forme que `GRID_GESTURES`. Hors de `SHORTCUTS` : aucun raccourci neuf. */
+export const KEEP_GESTURES: readonly GridGesture[] = Object.freeze([
+  { id: "keep-resume", label: "Reprendre après un arrêt", touch: "Au lancement, toucher « Reprendre » ; « Plus tard » garde la copie 7 jours", keys: "Entrée reprend ; Échap : plus tard" },
+  { id: "keep-close", label: "Fermer sans rien perdre", touch: "Toucher la croix de l'onglet, puis « Enregistrer »", keys: "Entrée enregistre ; Échap annule" },
+  { id: "keep-recent", label: "Rouvrir un des derniers fichiers (application de bureau)", touch: "Menu, puis « Derniers fichiers »", keys: "Flèches, puis Entrée" },
+]);
 /** OH17 (O18) : la Photo d'une zone, montrée par l'Aide sous « Photo ». */
 export const PHOTO_GESTURES: readonly GridGesture[] = Object.freeze([
   { id: "photo-open", label: "Lancer la Photo", touch: "Outils de classe, « Photo »", keys: "Alt+Maj+P" },

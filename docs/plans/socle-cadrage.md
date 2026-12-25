@@ -249,6 +249,8 @@ Constats d'architecture : `docs/architecture-constats.md` absent ; aucune demand
 - **H2-10** Playwright Chromium sur la VM ; WebKit de Playwright sur Ubuntu 26.04 non prouvé : repli « Chromium seul sur
   la VM, WebKit joué sur le Mac » (D33).
 - **H2-11** Pas de sauvegarde automatique ni de récupération après plantage au socle (hors périmètre).
+  **Renversée le 2026-12-25 (OT34)** : une copie de reprise est gardée hors du fichier de l'enseignant et proposée au
+  lancement suivant (`docs/plans/ot34-ne-rien-perdre-cadrage.md`).
 - **H2-12** `freedraw` donne un trait propre avec la pression ; recalcul complet par image jusqu'à 2 000 points, blocs
   figés de 256 points au-delà (D7) ; réglages (`thinning`, `smoothing`, `streamline`) fixés au lot 2, ajustés après
   l'essai ENI. Repli : portage incrémental de l'algorithme derrière `ink::outline`.
@@ -361,7 +363,7 @@ Conséquences : un profil se charge, s'échange et se teste sans interface ; l'�
 - Synchronisation réseau (cloud ou réseau local), plusieurs fenêtres, annotation de bureau, web app iPadOS installable
   (PWA, service worker), Android, profils d'interface au-delà de la barre, éditeur de profils, imports (flipchart,
   myViewBoard, PDF avec OCR, Word, PowerPoint, Excel), images, vignettes de pages, rotation, réordonnancement des
-  éléments, sauvegarde automatique, récupération après plantage, surligneur, impression et export.
+  éléments, sauvegarde automatique, récupération après plantage (renversé le 2026-12-25, OT34), surligneur, impression et export.
 - Installeurs signés Windows et macOS, release (go requis par le profil).
 - Outillage (`claude-config` et GitHub), à confier par l'orchestrateur : enregistrer le runner self-hosted de la VM
   pour `jejeasterix/roomboard` (puis ajouter le workflow `runs-on: [self-hosted, linux, vm]`, D35) ; ajouter

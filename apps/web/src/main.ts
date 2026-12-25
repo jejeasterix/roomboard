@@ -70,6 +70,12 @@ import { createActiveProfile } from "./ui/active-profile";
 import { mountApp, showStartError } from "./ui/App";
 import { tauriFullscreen, webFullscreen } from "./platform/fullscreen";
 import { createDeviceSettings } from "./device-settings";
+import { createQuestionQueue } from "./app/question-queue";
+import type { UnsavedAnswer } from "./app/workspace";
+import { createIdbRecoveryStore } from "./platform/recovery-idb";
+import { createTauriRecoveryStore } from "./platform/recovery-tauri";
+import { createRecentFiles } from "./platform/recent-files";
+import { SAVED_TOAST } from "./platform/messages";
 import { installCrashNotice } from "./ui/crash-notice";
 import { showNotice, showToast } from "./ui/toast";
 import { sentToBoardToast } from "./platform/annotation-port";
@@ -444,6 +450,16 @@ async function start(): Promise<void> {
   const pdfChoice = createPdfChoice();
   // OI77 (D12) : lecture d'un scan, branchée par l'App une fois montée.
   let readScan: () => boolean = () => false;
+  // OT34 (C10) : fermeture d'un document modifié ; (C1) copies de reprise, écrites par la coque ou dans IndexedDB. Sans verrous de
+  // page (contexte non sûr), une copie vivante ne se distinguerait pas d'une copie laissée : aucune n'est écrite.
+  const unsaved = createQuestionQueue<{ readonly names: readonly string[] }, UnsavedAnswer>();
+  const webRecovery =
+    ipc === null && typeof window.indexedDB !== "undefined" && navigator.locks !== undefined && settingsKv !== null
+      ? createIdbRecoveryStore({ factory: window.indexedDB, locks: navigator.locks, marks: settingsKv, owner: crypto.randomUUID() })
+      : null;
+  const recovery = ipc === null ? webRecovery : createTauriRecoveryStore(ipc);
+  const recents = ipc === null || ports === null ? null : createRecentFiles(ipc, ports.fs);
+  let propose: () => Promise<void> = async () => undefined;
   let annotation: AnnotationControl | null = null;
   const workspace = await createWorkspace({
     // C11a (P17, P18, P25) : contrôleur relu à chaque appel (créé juste après) ; sortie relancée après l'annotation.
@@ -455,6 +471,10 @@ async function start(): Promise<void> {
     shell: prepared.shell,
     // OH73 : avis de fin d'import d'un PDF dans la bulle de l'app, jamais une fenêtre qui bloque la page.
     toast: showNotice,
+    askUnsaved: (names) => unsaved.ask({ names }),
+    saved: () => showToast({ text: SAVED_TOAST }),
+    ...(recovery === null ? {} : { recovery }),
+    ...(recents === null ? {} : { recents }),
     // Conteneur avec images (R7) : second module chargé au premier Ouvrir ou au premier enregistrement avec image.
     codec,
     readSheet: (b) => sheets.read(b),
@@ -526,6 +546,19 @@ async function start(): Promise<void> {
     newId: () => `t${++tabCount}`,
   });
   editBlock = (id) => workspace.requestBlockEdit(id);
+  // OT34 (C1) : la page se ferme après la question du navigateur : l'enseignant a accepté de perdre ses changements. Sans question
+  // (Safari sur iPad, page jamais touchée), rien n'a été accepté : les copies restent. Posé après la garde de l'espace de travail.
+  if (webRecovery !== null) {
+    let accepted = false;
+    window.addEventListener("beforeunload", (e) => {
+      accepted = e.defaultPrevented && navigator.userActivation?.hasBeenActive === true && !workspace.writing();
+    });
+    // « Rester » : le geste suivant le prouve. Une minuterie, elle, passerait avant le départ de la page.
+    for (const type of ["pointerdown", "keydown"] as const) window.addEventListener(type, () => (accepted = false), true);
+    window.addEventListener("pagehide", (e) => {
+      if (accepted && !e.persisted) webRecovery.farewell(workspace.recoveryCopies());
+    });
+  }
   // OS4 (X1-4) : filet des erreurs d'après démarrage ; une panique du cœur passe par une boîte, le reste par un avis.
   installCrashNotice(window, { grave: (m) => workspace.say(m), notice: showNotice });
   if (ipc !== null) await onQuitRequested(ipc, () => void workspace.quitRequested(() => quitApp(ipc)));
@@ -629,6 +662,9 @@ async function start(): Promise<void> {
           sent: (page) => showToast(sentToBoardToast(page)),
         });
   annotation = ctl;
+  windows?.onBackup((bytes) => {
+    if (ctl?.state().active === true) void workspace.backupAnnotation(bytes).catch((e: unknown) => console.warn(`RoomBoard : encre d'annotation non copiée (${messageOf(e)})`));
+  });
   if (windows !== null && support !== null) {
     void offerCompatRelaunch(support, active.profile().behavior.startMode, (m) => workspace.ask(m), () => windows.relaunchCompat()).catch((e: unknown) => {
       void workspace.say(annotationFailedMessage(messageOf(e)));
@@ -640,6 +676,9 @@ async function start(): Promise<void> {
     workspace,
     touchLog,
     pdfChoice,
+    unsaved,
+    bindRecovery: (f) => { propose = f; },
+    ...(recents === null ? {} : { recents }),
     bindScanReader: (f) => { readScan = f; },
     active,
     store,
@@ -659,7 +698,10 @@ async function start(): Promise<void> {
       ? {}
       : { annotation: { control: ctl, remote: (local) => createRemoteToolbarHost((m) => ctl.command(m), local, ANNOTATION_REMOTE_ACTIONS), onView: (cb) => windows.onView(cb) } }),
     navigate: (search) => {
-      window.location.search = search;
+      // OT34 : la coque recharge sans question du navigateur ; l'abandon vient d'être accepté dans les réglages.
+      void (ipc === null ? Promise.resolve() : workspace.discardCopies()).then(() => {
+        window.location.search = search;
+      });
     },
   });
 
@@ -671,6 +713,8 @@ async function start(): Promise<void> {
     mountBenchPanel(createAppBench(workspace.active().board.bench()));
   }
   workspace.active().board.stage.dataset["ready"] = "1";
+  // OT34 (C1) : après « prêt » : lire des copies ne retarde pas le premier trait.
+  await propose();
 }
 
 start().catch((e: unknown) => {

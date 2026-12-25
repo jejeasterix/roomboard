@@ -29,6 +29,8 @@ export const ANNOTATION_EVENTS = Object.freeze({
   view: "roomboard://annotation-view",
   /** annotate → principale : document rendu (`ReturnedPayload`). */
   returned: "roomboard://annotation-returned",
+  /** OT34 (C1) : annotate → principale : l'encre en cours, pour la copie de reprise (`BackupPayload`). */
+  backup: "roomboard://annotation-backup",
   /** annotate (Échap) ou coque (`CloseRequested` de `annotate`) → principale : quitter l'annotation. */
   exitRequest: "roomboard://annotation-exit-request",
 });
@@ -152,6 +154,10 @@ export const palmEraserField = (o: { readonly palmEraser?: boolean }): { readonl
 export interface CollectPayload {
   readonly id: number;
 }
+/** Fichier d'une copie de reprise (`recovery-file.ts`), sans ses médias : la principale a déjà ceux du document envoyé. */
+export interface BackupPayload {
+  readonly base64: string;
+}
 /** `changed` : version du moteur différente de celle du chargement. C11b (P13) : `view` absent : page 0, identité. */
 export interface ReturnedPayload {
   readonly id: number;
@@ -204,6 +210,8 @@ export interface AnnotationWindows {
   send(m: AnnotationCommand): void;
   onView(cb: (v: ToolbarView) => void): () => void;
   onExitRequest(cb: () => void): () => void;
+  /** OT34 (C1) : encre en cours, quelques secondes après chaque changement. */
+  onBackup(cb: (bytes: Uint8Array) => void): () => void;
   relaunchCompat(): Promise<void>;
 }
 

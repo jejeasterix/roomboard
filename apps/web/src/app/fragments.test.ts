@@ -212,7 +212,7 @@ describe("opérations sur la sélection (DAZ3)", () => {
 
   it("encodeSelection : une autre erreur que « image absente » remonte telle quelle, sans avis de copie", async () => {
     const said: string[] = [];
-    const io: ContainerIO = {
+    const io: Pick<ContainerIO, "encode" | "read"> = {
       encode: async () => { throw new CodecUnavailableError(new Error("module absent")); },
       read: async () => null,
     };
@@ -278,7 +278,7 @@ describe("opérations sur la sélection (DAZ3)", () => {
     await readAssets.put(new Blob(["x"]));
     const doc = realCore.blank();
     (doc as unknown as { citedAssets: () => { id: string; mime: string }[] }).citedAssets = () => [{ id: ID, mime: "image/png" }];
-    const io: ContainerIO = { encode: async () => new Uint8Array(), read: async () => ({ doc, assets: readAssets, unread: false, kind: "fragment" }) };
+    const io: Pick<ContainerIO, "encode" | "read"> = { encode: async () => new Uint8Array(), read: async () => ({ doc, assets: readAssets, unread: false, kind: "fragment" }) };
     const ops = createFragmentOps({ io, core: realCore, now: () => NOW, appVersion: "0.1.0", say: async () => undefined, alive: () => true, view: tabSessionView });
     const dst = tabOf();
     expect(await ops.insert(dst.tab, new Uint8Array([1]), "x.rbitem", null)).toBe(false);

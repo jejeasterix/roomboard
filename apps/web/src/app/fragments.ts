@@ -38,7 +38,7 @@ export interface FragmentTab {
 }
 
 export interface FragmentDeps<T> {
-  readonly io: ContainerIO;
+  readonly io: Pick<ContainerIO, "encode" | "read">;
   /** C4 : document neuf de la grille en ressource. */
   readonly core: Pick<CoreFactory, "blank">;
   now(): string;

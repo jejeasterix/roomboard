@@ -1,0 +1,19 @@
+/* OT34 : boîtes « Reprendre votre travail ? » et « Enregistrer avant de fermer ? » (squelette et boutons : `.rb-pdf-*` de rb.css),
+   et sous-liste « Derniers fichiers » du menu. Jetons de la charte seulement. */
+.rb-pdf-dialog:is([data-panel="recovery"], [data-panel="unsaved"]) { inline-size: min(648px, 100%); }
+.rb-ask-text { margin: calc(-1 * var(--rf-space-sm)) 0 0; font-size: 16px; line-height: 24px; color: var(--rf-gray-800); overflow-wrap: anywhere; }
+.rb-pdf-actions .rb-ask-aside { margin-inline-end: auto; color: var(--rf-danger-text); }
+.rb-pdf-actions button:disabled { cursor: default; opacity: 0.6; }
+.rb-ask-names { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--rf-space-sm); max-block-size: 40vh; overflow-y: auto; }
+.rb-ask-names li { box-sizing: border-box; min-block-size: 44px; display: flex; align-items: center; padding: var(--rf-space-sm) var(--rf-space-md); border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-lg); font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+.rb-ask-names .rb-recovered { gap: var(--rf-space-md); background: var(--rf-violet-100); }
+.rb-recovered-page { flex: none; box-sizing: border-box; inline-size: 112px; block-size: 64px; border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-sm, 4px); background: var(--rf-white); object-fit: contain; }
+.rb-recovered-text { display: grid; min-inline-size: 0; }
+.rb-recovered-text small { font-size: 14px; font-weight: 400; line-height: 20px; color: var(--rf-gray-800); }
+@media (max-width: 560px) { :is([data-panel="recovery"], [data-panel="unsaved"]) .rb-pdf-actions { flex-direction: column-reverse; } }
+
+[data-menu-list] .rb-recent { flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; max-inline-size: 420px; }
+.rb-recent > span { max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; }
+.rb-recent-name { line-height: 22px; }
+.rb-recent-folder { font-size: 14px; line-height: 18px; color: var(--rf-text-muted-aa); }
+.rb-recent-empty { margin: 0; padding: 12px var(--rb-pad); font-size: 16px; color: var(--rf-text-muted-aa); }

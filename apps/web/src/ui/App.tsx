@@ -69,6 +69,12 @@ import { Model3dBar } from "./Model3dBar";
 import { SolidBar } from "./SolidBar";
 import { SideBar } from "./SideBar";
 import { PdfImportDialog } from "./PdfImportDialog";
+import { CloseDialog } from "./CloseDialog";
+import { RecoveryDialog } from "./RecoveryDialog";
+import type { RecoverableDocument } from "../app/recovery-offer";
+import type { QuestionQueue } from "../app/question-queue";
+import type { UnsavedAnswer } from "../app/workspace";
+import type { RecentFiles } from "../platform/recent-files";
 import { ProfileEditor } from "./ProfileEditor";
 import { ProfileMenu } from "./ProfileMenu";
 import { HelpPanel } from "./HelpPanel";
@@ -148,6 +154,12 @@ export interface AppProps {
   readonly sidebar?: { toggle?: (tab: "pages" | "calques") => void };
   /** OG99 (D22) : choix du mode d'import d'un PDF ; la boîte est montée tant qu'une question attend ; absent : jamais. */
   readonly pdfChoice?: Pick<PdfChoice, "pending" | "answer">;
+  /** OT34 (C10) : question à trois choix d'une fermeture, noms des documents modifiés ; absente : jamais. */
+  readonly unsaved?: Pick<QuestionQueue<{ readonly names: readonly string[] }, UnsavedAnswer>, "pending" | "answer">;
+  /** OT34 (C1) : reçoit la proposition de reprise, lancée par l'amorce après les fichiers du lancement ; absent : jamais. */
+  readonly bindRecovery?: (propose: () => Promise<void>) => void;
+  /** OT34 (S5) : derniers fichiers (coque) ; absents : aucune ligne au menu. */
+  readonly recents?: RecentFiles;
   /** OI77 (D12) : reçoit la lecture de la page montrée, lancée par l'ouverture d'un document scanné choisi « modifiable » ; absent : jamais. */
   readonly bindScanReader?: (read: () => boolean) => void;
   /** OH12 (DA-4, DA-5) : plein écran et F5 (coque seulement) ; absent : plein écran du navigateur, sans F5. */
@@ -171,6 +183,10 @@ export function App(props: AppProps): JSX.Element {
   const [tick, bump] = createSignal(undefined, { equals: false });
   const [state, setState] = createSignal<EngineState>(ws.active().board.engine.state());
   const [panel, setPanel] = createSignal<Panel | null>(null);
+  const [recoverable, setRecoverable] = createSignal<readonly RecoverableDocument[]>([]);
+  props.bindRecovery?.(async () => void setRecoverable(await ws.recoverable()));
+  const recents = props.recents;
+  const menuRecents = recents === undefined ? {} : { recents: { list: () => recents.list(), clear: () => recents.clear(), open: (path: string) => void ws.openRecent(path) } };
   /** OI69 (T8) : bloc ouvert dans l'éditeur ; null avec le panneau « code » : bloc neuf. */
   /** OI82 : activité en cours de modification (null : nouvelle) ; code des types lu avant l'ouverture, pour l'aperçu. */
   const [activityTarget, setActivityTarget] = createSignal<{ id: string; activity: Activity } | null>(null);
@@ -963,7 +979,7 @@ export function App(props: AppProps): JSX.Element {
         />
       );
     },
-    [MENU_ROLE]: (bar) => <MenuBar bar={bar} items={() => itemsForMode(bar, props.active.capabilities(), mode())} view={view} size={size} host={host} />,
+    [MENU_ROLE]: (bar) => <MenuBar bar={bar} items={() => itemsForMode(bar, props.active.capabilities(), mode())} view={view} size={size} host={host} {...menuRecents} />,
   };
   const barOf = (bar: Bar, collapsed?: Accessor<boolean>, expand?: () => void): JSX.Element =>
     Object.hasOwn(BY_ROLE, bar.role) ? BY_ROLE[bar.role]!(bar, collapsed, expand) : toolbarOf(bar, collapsed);
@@ -1451,6 +1467,25 @@ export function App(props: AppProps): JSX.Element {
       <Show when={props.pdfChoice?.pending() ?? null}>
         {(q) => <PdfImportDialog name={q().name} word={q().word} choose={(m) => props.pdfChoice?.answer(m)} cancel={() => props.pdfChoice?.answer(null)} />}
       </Show>
+      <Show when={recoverable().length > 0}>
+        <RecoveryDialog
+          docs={recoverable()}
+          now={Date.now()}
+          restore={async () => {
+            await ws.recover(recoverable());
+            setRecoverable([]);
+          }}
+          later={() => setRecoverable([])}
+          remove={async () => {
+            const docs = recoverable();
+            const what = docs.length > 1 ? "Supprimer ces copies ? Elles ne pourront" : "Supprimer cette copie ? Elle ne pourra";
+            if (!(await ws.ask(`${what} plus être reprise${docs.length > 1 ? "s" : ""}.`))) return;
+            await ws.forget(docs);
+            setRecoverable([]);
+          }}
+        />
+      </Show>
+      <Show when={props.unsaved?.pending() ?? null}>{(q) => <CloseDialog names={q().names} answer={(a) => props.unsaved?.answer(a)} />}</Show>
     </div>
   );
 }

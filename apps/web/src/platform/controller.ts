@@ -57,6 +57,8 @@ export interface FileControllerDeps {
   importFiles(files: readonly DroppedFile[]): Promise<unknown>;
   /** OS4 (H2) : écrit la saisie ouverte dans le document, avant de lire sa version et de l'encoder ; absent (tests) : rien. */
   settle?(): void;
+  /** OT34 (C11) : le document vient d'être enregistré ; absent (tests) : rien n'est dit. */
+  saved?(target: SaveTarget): void;
   /** Message si l'enregistrement est refusé (onglet aux images non lues, R30), sinon null. */
   saveBlocked?(): string | null;
 }
@@ -172,6 +174,7 @@ export function createFileController(d: FileControllerDeps): FileController {
         savedVersion = version;
       }
       changed();
+      if (result !== null) d.saved?.(result);
       return result !== null;
     } finally {
       writing = null;

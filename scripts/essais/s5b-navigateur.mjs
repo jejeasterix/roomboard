@@ -211,15 +211,17 @@ async function scenario(page, url, { captures, tmp }) {
   check((await attr("data-modifie")) === "1", "un trait de plus : l'onglet est modifié");
   const before6 = await tabs();
   const closeActive = () => page.locator(`${TAB}[aria-selected="true"] [data-tab-close]`).click();
-  const dlg1 = dialogs.length;
-  answer = "dismiss";
+  // OT34 (C10) : la question est une boîte de la page, à trois choix.
+  const FERMER = '[data-panel="unsaved"]';
   await closeActive();
+  await page.waitForSelector(FERMER, { timeout: 5000 });
+  const q = await page.locator(FERMER).innerText();
+  check(q.includes("ne sont pas enregistrés"), `fermeture d'un onglet modifié : question « ${q.replace(/\s+/g, " ")} »`);
+  await page.click('[data-unsaved="cancel"]');
   await fr();
-  const q = dialogs.slice(dlg1).find((d) => d.type === "confirm");
-  check(q !== undefined && q.message.includes("modifications non enregistrées"), `fermeture d'un onglet modifié : question « ${q?.message} »`);
   check((await tabs()) === before6, "refus : l'onglet est gardé");
-  answer = "accept";
   await closeActive();
+  await page.click('[data-unsaved="discard"]');
   await waitTabs(before6 - 1);
   check((await tabs()) === before6 - 1, "acceptation : l'onglet est retiré");
   check((await page.locator("#stage").count()) === 1 && (await page.locator(`${TAB}[aria-selected="true"]`).count()) === 1, "un onglet reste actif et montré");

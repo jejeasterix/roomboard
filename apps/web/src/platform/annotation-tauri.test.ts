@@ -134,6 +134,19 @@ describe("hôte des fenêtres de la coque (C11a, P13, P21)", () => {
     expect(exits).toBe(1);
     expect(f.emitted.map((e) => e.event)).toEqual([ANNOTATION_EVENTS.command, ANNOTATION_EVENTS.profile]);
   });
+  it("OT34 (C1) : encre en cours relayée en octets ; charge illisible ignorée", async () => {
+    const f = fakeIpc();
+    const w = createTauriAnnotationWindows(f.ipc);
+    const got: number[][] = [];
+    const stop = w.onBackup((b) => got.push([...b]));
+    await w.support();
+    f.fire(ANNOTATION_EVENTS.backup, { base64: "AQI=" });
+    f.fire(ANNOTATION_EVENTS.backup, { base64: "@@@" });
+    f.fire(ANNOTATION_EVENTS.backup, null);
+    stop();
+    f.fire(ANNOTATION_EVENTS.backup, { base64: "AQI=" });
+    expect(got).toEqual([[1, 2]]);
+  });
   it("support relayé ; relaunchCompat → relaunch_compat", async () => {
     const f = fakeIpc();
     const w = createTauriAnnotationWindows(f.ipc);
