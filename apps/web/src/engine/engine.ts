@@ -455,8 +455,9 @@ export interface Engine {
   /** Retire la page montrée, montre la précédente (CL4-9) ; dernière page : refus du cœur dans l'état (D37). */
   removePage(): boolean;
   nextPage(): boolean;
-  /** Cadre la page (décision 10) : paysage et 4:3 entiers entre les barres, portrait en largeur. */
-  fitPage(): void;
+  /** Cadre la page (décision 10) : paysage et 4:3 entiers entre les barres (ou en pleine largeur après un second appui, sauf
+   *  `whole` : présentation), portrait en largeur. */
+  fitPage(whole?: boolean): void;
   /** OT35 : bouton « Ajuster la page » : cadre ; un appui sur une page entière déjà cadrée la met en pleine largeur, le suivant la remontre entière. */
   toggleFit(): void;
   /** OG24 : ascenseur de la page portrait montrée ; null en paysage, en infini, ou si la page tient dans la vue. */
@@ -806,13 +807,13 @@ export function createEngine(deps: EngineDeps): Engine {
   /** OS11 (E1-3) : dernier haut lu dans la mise en page ; null : à relire (taille de la vue changée). */
   let knownTop: number | null = null;
   const fitTop = (): number => (knownTop = deps.fitTop?.() ?? 16);
-  const fit = (w: number, h: number): Camera => {
+  const fit = (w: number, h: number, whole = false): Camera => {
     const view = doc.page(pageId);
     const top = fitTop();
     if (view === null) return fitFor("landscape", w, h, null, null, top);
     // décision 10 : Infini = contenu ∪ fond ; sinon largeur (OG24 : le portrait aussi, il défile).
     const layout = pageLayoutOf(view);
-    return fitFor(layout, w, h, pageFrame(view), layout === "infinite" ? contentRect(view.backdrop?.rect ?? null) : null, top, deps.fitRooms?.(), wide);
+    return fitFor(layout, w, h, pageFrame(view), layout === "infinite" ? contentRect(view.backdrop?.rect ?? null) : null, top, deps.fitRooms?.(), wide && !whole);
   };
   const contentRect = (backdrop: Bounds | null): PageRect | null => {
     const b = frameAwareBounds(doc)(doc.elementIds(pageId)); // OI68 (D39) : un cadre a sa boîte, même seul
@@ -847,8 +848,9 @@ export function createEngine(deps: EngineDeps): Engine {
   const setFit = (id: string, c: Camera): void => {
     fits.set(id, { camera: c, top: fitTop() });
   };
-  /** OG27 : vue `c` de la page `id` décalée du seul écart du haut (`top`), si elle est encore à son ajustement d'une page
-   *  Page ; null sinon (vue déplacée par la main, Infini, page disparue, haut inchangé). Ni zoom ni contenu relus. */
+  /** OG27 : vue `c` de la page `id` après un changement des barres, si elle est encore à son ajustement : décalée du seul écart du
+   *  haut (`top`), ou réajustée si elle est montrée entière (OT35) ; null sinon (déplacée par la main, Infini, page disparue, rien
+   *  de changé). */
   const followTop = (id: string, c: Camera, top: number): Camera | null => {
     const f = fits.get(id);
     const view = doc.page(id);
@@ -2474,10 +2476,13 @@ export function createEngine(deps: EngineDeps): Engine {
 
   /** OH45 (DA-4) : tracé d'un instrument, jamais par `sink` (pipette, orbite, rognage, case, encre éphémère le
    *  détourneraient) : la CommitStroke du Stylo (`pen.ts`, `base`), sans case, par `run` (une étape). */
+  /** OT35 : encre de l'outil choisi (le compas trace au surligneur quand il est choisi, comme la règle). */
+  const inkStyle = (): ItemStyle => (tool === "highlighter" ? highlighterStyle(item) : item);
   function commitTrace(points: readonly number[]): Change | null {
     if (points.length < 6 || traceBlocked()) return null;
-    const style: StrokeStyle = { color: item.color, width: item.width };
-    const look = penLook(item);
+    const ink = inkStyle();
+    const style: StrokeStyle = { color: ink.color, width: ink.width };
+    const look = penLook(ink);
     return run({ type: "CommitStroke", page: pageId, points: new Float32Array(points), style, ...(look ? { look } : {}) });
   }
 
@@ -2866,7 +2871,7 @@ export function createEngine(deps: EngineDeps): Engine {
     },
     guided: (pointerId) => guides.has(pointerId),
     commitTrace,
-    traceStyle: () => ({ color: item.color, width: item.width }),
+    traceStyle: () => ({ color: inkStyle().color, width: inkStyle().width }),
     traceBlocked,
     key(e) {
       if (pickDone !== null && e.key === "Escape") {
@@ -3271,9 +3276,9 @@ export function createEngine(deps: EngineDeps): Engine {
       presenting = on ? id : null;
       requestScene();
     },
-    fitPage() {
+    fitPage(whole = false) {
       if (viewW > 0 && viewH > 0) {
-        setCamera(fit(viewW, viewH));
+        setCamera(fit(viewW, viewH, whole));
         setFit(pageId, camera);
         shownFit = camera;
       }
@@ -3284,12 +3289,15 @@ export function createEngine(deps: EngineDeps): Engine {
       const fitted = fits.get(pageId)?.camera;
       const whole = view !== null && isWhole(pageLayoutOf(view));
       if (whole) {
+        const was = wide;
         wide = !wide && fitted !== undefined && sameCamera(camera, fitted);
         // Pages quittées encore ajustées : elles se remontreront dans le même cadrage.
         for (const [id, saved] of [...cameras]) {
           const f = fits.get(id);
           const v = doc.page(id);
-          if (id === pageId || f === undefined || v === null || !isWhole(pageLayoutOf(v)) || !sameCamera(saved, f.camera)) continue;
+          if (id === pageId || f === undefined || v === null || !isWhole(pageLayoutOf(v))) continue;
+          // Défiler est l'usage normal de la pleine largeur : seul un zoom ou un décalage de côté est un cadrage choisi à la main.
+          if (was ? saved.zoom !== f.camera.zoom || saved.tx !== f.camera.tx : !sameCamera(saved, f.camera)) continue;
           cameras.delete(id);
           fits.delete(id);
         }
@@ -3667,7 +3675,12 @@ export function createEngine(deps: EngineDeps): Engine {
         if (!fits.has(pageId)) {
           setCamera(fit(width, height));
           setFit(pageId, camera);
-        } else engine.topChanged(); // OT35 : une page encore entière le reste dans la nouvelle vue
+        } else {
+          // OT35 : une page encore ajustée le reste dans la nouvelle vue.
+          const view = doc.page(pageId);
+          if (wide && view !== null && isWhole(pageLayoutOf(view)) && sameCamera(camera, fits.get(pageId)!.camera)) engine.fitPage();
+          else engine.topChanged();
+        }
       }
       requestScene();
     },

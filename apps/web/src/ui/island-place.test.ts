@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Toolbar as Bar } from "../toolbar";
 import {
   pickerFloor,
-  BUTTON_PX, EDGE, GAP, MOVABLE_ROLES, SHEET_W, TABS_MIN, anchorOf, compactOf, isCentered, laneOf, nudge, placeIsland, placeOptions, beyondObstacles, sheetLane, sideCorners, tabsWidth, withContextRow,
+  BUTTON_PX, EDGE, GAP, MOVABLE_ROLES, SHEET_W, TABS_MIN, anchorOf, compactOf, isCentered, laneOf, nudge, placeIsland, placeOptions, besideBar, beyondObstacles, sheetLane, sideCorners, tabsWidth, withContextRow,
   optionsWidth, placeLinkAvoiding, startOf, snapIsland, orientAfterDrop, placeObjectBar, topRowBottom, visibleRects, POPOVER_OBSTACLES, type Anchor, type Corners,
 } from "./island-place";
 
@@ -500,3 +500,9 @@ describe("OI61 : bas libre du sélecteur de couleur", () => {
   });
 });
 
+describe("OT35 : rangée d'une barre rangée à la verticale", () => {
+  it("à côté de la barre, vers l'intérieur, dans la case", () => {
+    expect(besideBar({ x: 16, y: 16 }, { w: 56, h: 700 }, { w: 56, h: 480 }, MID)).toEqual({ x: 64, y: 0 });
+    expect(besideBar({ x: 1208, y: 500 }, { w: 56, h: 200 }, { w: 56, h: 480 }, MID)).toEqual({ x: -64, y: MID.h - 16 - 480 - 500 });
+  });
+});

@@ -184,6 +184,15 @@ function lowered(bar: Bar): Bar {
   return low;
 }
 
+/** OT35 (S4) : la barre sans « Barre en bas » (profil dont la barre d'outils n'est pas en haut) ; la même si elle ne l'a pas. */
+const NO_LOW = new WeakMap<Bar, Bar>();
+function withoutLow(bar: Bar): Bar {
+  if (!bar.groups.some((g) => g.items.some((i) => i.action === "bar-low"))) return bar;
+  let out = NO_LOW.get(bar);
+  if (out === undefined) NO_LOW.set(bar, (out = { ...bar, groups: bar.groups.map((g) => ({ ...g, items: g.items.filter((i) => i.action !== "bar-low") })) }));
+  return out;
+}
+
 /** OJ61 : vignettes cachées de la boîte « Outils de classe » selon l'essai du moteur. */
 const RECORD_HIDDEN: ReadonlySet<string> = new Set(["record"]);
 const NONE_HIDDEN: ReadonlySet<string> = new Set();
@@ -734,7 +743,9 @@ export function App(props: AppProps): JSX.Element {
       lowerBar: () => {
         // La place gardée de la seule barre d'outils s'efface : elle va au bord demandé ; les autres barres ne bougent pas.
         const pid = profile().id;
-        for (const b of profile().toolbars) if (b.role === "tools") optionSettings.setIsland(pid, b.id, NO_ISLAND);
+        const b = firstToolsBar();
+        if (b === undefined || !canLower()) return;
+        optionSettings.setIsland(pid, b.id, NO_ISLAND);
         optionSettings.setBarLow(!barLow());
         setBarLow(optionSettings.barLow());
       },
@@ -880,7 +891,14 @@ export function App(props: AppProps): JSX.Element {
     get style() {
       return annotating() ? undefined : (patch: Partial<ItemStyle>) => ws.active().board.engine.setItemStyle(patch);
     },
-    palette: () => openPalette?.(),
+    // Un panneau passager cache le panneau d'options, qui tient la palette : il se ferme d'abord.
+    palette: () => {
+      if (panel() === null) return openPalette?.();
+      leaveEditor(() => {
+        setPanel(null);
+        queueMicrotask(() => openPalette?.());
+      });
+    },
     get pointer() {
       const p = pick().pointer;
       return p === undefined ? undefined : (m: PointerMode) => p(m);
@@ -942,9 +960,14 @@ export function App(props: AppProps): JSX.Element {
   /** design-l3 (L3-3) : la page dessine le profil montré ; le mode de démarrage et l'envoi à `annotate` gardent le profil actif. */
   const profile = shownProfile;
   const size = () => profile().interface.buttonSize;
-  /** design-l4 (L4-3) : une barre de rôle `annotation` n'est jamais montrée au tableau, ni ancrée ni flottante. */
-  const boardBars = createMemo(() => profile().toolbars.filter((b) => b.role !== ANNOTATION_ROLE).map((b) => (barLow() && b.role === "tools" && startOf(b).anchor === "top-center" ? lowered(b) : b)));
   const firstToolsBar = createMemo(() => profile().toolbars.find((x) => x.role === "tools"));
+  /** OT35 (S4) : seule une barre d'outils posée en haut par le profil descend ; ailleurs, « Barre en bas » ne se montre pas. */
+  const canLower = createMemo(() => {
+    const b = firstToolsBar();
+    return b !== undefined && startOf(b).anchor === "top-center";
+  });
+  /** design-l4 (L4-3) : une barre de rôle `annotation` n'est jamais montrée au tableau, ni ancrée ni flottante. */
+  const boardBars = createMemo(() => profile().toolbars.filter((b) => b.role !== ANNOTATION_ROLE).map((b) => (!canLower() ? withoutLow(b) : barLow() && b === firstToolsBar() ? lowered(b) : b)));
   /** C11a (P20), design-l4 (L4-2) : en annotation, la seule barre montrée est `annotationBarOf` (barre d'annotation, sinon
    *  première barre `tools`, flottante posée en haut) : la même que `main.ts` mesure pour la bande de la coque. */
   const annotationBar = createMemo((): Bar | null => annotationBarOf(profile()));
@@ -980,7 +1003,14 @@ export function App(props: AppProps): JSX.Element {
 
   /** C1 (P18), design-l4 (L4-4) : préréglages dans la barre montrée en annotation, dans la première barre `tools` au tableau. */
   const presetsBarId = createMemo(() => (annotating() ? annotationBar()?.id : firstToolsBar()?.id));
-  const toolbarOf = (bar: Bar, collapsed?: Accessor<boolean>): JSX.Element => (
+  /** OT35 (C12) : barre d'outils repliée : sa rangée est cachée, le panneau d'options reprend couleur et épaisseur. */
+  const [toolsFolded, setToolsFolded] = createSignal(false);
+  const toolbarOf = (bar: Bar, collapsed?: Accessor<boolean>): JSX.Element => {
+    if (bar.id === presetsBarId() && collapsed !== undefined) {
+      createEffect(() => setToolsFolded(collapsed()));
+      onCleanup(() => setToolsFolded(false));
+    }
+    return (
     <Toolbar
       bar={bar}
       caps={props.active.capabilities}
@@ -991,7 +1021,8 @@ export function App(props: AppProps): JSX.Element {
       mode={mode}
       {...(collapsed !== undefined ? { collapsed } : {})}
     />
-  );
+    );
+  };
   const { pagesPort, layersPort } = createSidePorts({ ws, tick, state, layouts, thumbsFor });
   /** Rendu d'une barre selon son rôle (table) ; tout autre rôle est une barre d'outils. design-l2 (L2-6) : `menu`. */
   const BY_ROLE: Readonly<Record<string, (bar: Bar, collapsed?: Accessor<boolean>, expand?: () => void) => JSX.Element>> = {
@@ -1025,18 +1056,21 @@ export function App(props: AppProps): JSX.Element {
     const pid = profile().id;
     for (const b of profile().toolbars) optionSettings.setIsland(pid, b.id, NO_ISLAND);
     optionSettings.setIsland(pid, "options", NO_ISLAND);
+    optionSettings.setBarLow(false); // OT35 : la place de la barre d'outils comprend « Barre en bas »
+    setBarLow(false);
     setEpoch((e) => e + 1);
   };
   const [popTop, setPopTop] = createSignal(88);
+  /** OT35 (S4) : hauteur de la barre d'outils en bas ; les avis et la barre d'enregistrement se posent au-dessus (`rb.css`). */
+  const [lowBar, setLowBar] = createSignal(0);
   const islandWatch = createMemo(() => `${state().pageCount}|${state().tool}|${state().pageLayout}`);
 
   return (
     <div
       class="rb-layout"
       data-mode={annotating() ? "annotation" : presenting() ? "present" : "board"}
-      data-barre-bas={barLow() && !annotating() && !presenting() ? "" : undefined}
       data-panneau={panel() === "editor" ? "profils" : undefined}
-      style={{ "grid-template-areas": grid().areas, "grid-template-columns": grid().columns, "grid-template-rows": grid().rows, "--rb-pop-top": `${popTop()}px` }}
+      style={{ "grid-template-areas": grid().areas, "grid-template-columns": grid().columns, "grid-template-rows": grid().rows, "--rb-pop-top": `${popTop()}px`, "--rb-low": `${lowBar()}px` }}
     >
       <For each={shownDocked()}>{(bar) => <div class="rb-slot" style={{ "grid-area": bar.id }}>{barOf(bar)}</div>}</For>
       {props.stages}
@@ -1068,7 +1102,7 @@ export function App(props: AppProps): JSX.Element {
           <>
           <OptionsPanel
             foldRef={(fold) => (foldOptions = fold)}
-            styleRow={() => firstToolsBar() !== undefined}
+            styleRow={() => firstToolsBar()?.dock === "floating" && !toolsFolded()}
             paletteRef={(open) => (openPalette = open)}
             engine={() => board().engine}
             state={state}
@@ -1237,6 +1271,7 @@ export function App(props: AppProps): JSX.Element {
           </>
         )}
         onTopFree={setPopTop}
+        onLow={setLowBar}
       />
       <Toasts />
       {/* OJ61 (O19) : barre rouge de l'enregistrement, posée dans .rb-stages ; hors du bloc de l'annotation, pour qu'un

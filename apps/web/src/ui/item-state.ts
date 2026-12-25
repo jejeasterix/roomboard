@@ -94,6 +94,8 @@ export interface ToolbarView {
   readonly itemStyle?: ItemStyle;
   /** OT35 : élastique du Tracé (sa couleur remplace celle de la rangée) ; absent ou null : aucun. */
   readonly elastic?: string | null;
+  /** OT35 (S3) : la barre a son propre bouton Surligneur : le Stylo garde alors son nom et son icône. */
+  readonly markerInBar?: boolean;
   /** OT35 (S4) : barre d'outils en bas. */
   readonly barLow?: boolean;
 }
@@ -170,7 +172,7 @@ const BY_KIND: Readonly<Record<ToolItem["kind"], Rule>> = {
   tool: (item, v) => {
     const entry = item.tool !== undefined && Object.hasOwn(TOOL_TABLE, item.tool) ? TOOL_TABLE[item.tool] : undefined;
     // OT35 (S3) : le surligneur, choisi dans la rangée du Stylo, se montre à la place du Stylo ; y toucher rend le Stylo.
-    if (item.tool === "pen" && v.tool === "highlighter") return { pressed: true, label: "Surligneur", icon: "highlighter" };
+    if (item.tool === "pen" && v.tool === "highlighter" && v.markerInBar !== true) return { pressed: true, label: "Surligneur", icon: "highlighter" };
     const pressed = entry !== undefined && v.tool === entry.choice;
     // OH12 (#22) : l'encre qui s'efface se voit sur le bouton Stylo (nom et icône).
     const fading = item.tool === "pen" && inkFading(v);

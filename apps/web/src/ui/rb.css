@@ -220,6 +220,9 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-context:empty { display: none; }
 /* OT35 (C12) : couleurs et épaisseurs de la rangée ; le choix actif est entouré, comme une pastille du panneau. */
 .rb-row-group { display: inline-flex; gap: 4px; }
+/* Barre rangée à la verticale : la rangée du trait devient une colonne, posée à côté d'elle (Island.tsx). */
+.rb-island[data-orient="v"] .rb-context:has([data-row-colors]) { flex-flow: column wrap; max-block-size: calc(100vh - 32px); }
+.rb-island[data-orient="v"] .rb-row-group { flex-direction: column; }
 .rb-row-group button[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--rf-violet-600); }
 .rb-context > .rb-sep:first-child { display: none; }
 /* design-l2 (L2-6, maquette 01 .menu) : bouton Menu violet quand la liste est ouverte ; liste en îlot de 320 px sous lui,
@@ -378,8 +381,8 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-side-menu button:focus-visible { outline: 2px solid var(--rf-violet-600); outline-offset: -2px; }
 /* Onglets (T101 ; design-l2 L2-17, maquette 01 .tab) : une rangée qui défile dans l'îlot des onglets ; onglets de
    48 px, montré en violet 100 / 700, point violet « modifié », Fermer 44 px, Nouvel onglet 48 px. */
-/* OT35 (C8, C15) : aucune barre de défilement sous les onglets ; « + » et l'onglet montré collent aux bords pendant le
-   défilement, l'onglet montré raccourcit son titre plutôt que de perdre sa croix. */
+/* OT35 (C8, C15) : aucune barre de défilement sous les onglets ; « + » reste collé à droite. Un onglet raccourcit son titre plutôt
+   que de perdre sa croix ; à plusieurs, il laisse 40 px à ses voisins, qui dépassent de chaque côté : on voit qu'il y en a. */
 .rb-tabs { display: flex; flex-wrap: nowrap; align-items: center; gap: 4px; min-inline-size: 0; overflow-x: auto; scrollbar-width: none; }
 .rb-tabs::-webkit-scrollbar { display: none; }
 .rb-island > .rb-tabs { flex: 0 1 auto; min-inline-size: 0; }
@@ -390,7 +393,9 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-tab[aria-selected="true"] .rb-tab-close { color: var(--rf-violet-700); }
 .rb-tab-new { display: grid; place-items: center; flex: none; inline-size: 48px; block-size: 48px; padding: 0; border: 0; border-radius: var(--rf-radius-lg); background: transparent; color: var(--rf-navy-500); cursor: pointer; }
 .rb-tabs > .rb-tab { max-inline-size: calc(100% - 52px); }
-.rb-tabs > .rb-tab[aria-selected="true"] { position: sticky; inset-inline: 0 52px; z-index: 1; }
+.rb-tabs:has(> .rb-tab ~ .rb-tab) > .rb-tab { max-inline-size: calc(100% - 92px); }
+.rb-tabs[data-tight] > .rb-tab:not([aria-selected="true"]) { padding-inline-end: 12px; }
+.rb-tabs[data-tight] > .rb-tab:not([aria-selected="true"]) .rb-tab-close { display: none; }
 .rb-tabs > .rb-tab-new { position: sticky; inset-inline-end: 0; z-index: 1; background: var(--rf-white); }
 .rb-tab-title { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
 .rb-tab-close:hover, .rb-tab-new:hover { background: var(--rf-gray-50); }
@@ -1195,6 +1200,7 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-record-choice:focus-visible { outline: 2px solid var(--rf-white); outline-offset: 2px; }
 .rb-record-choice:disabled { opacity: 0.6; cursor: default; }
 .rb-record-note { margin: 0; padding: 0 var(--rf-space-sm) var(--rf-space-xs); font: 500 14px/20px var(--rf-font); inline-size: 0; min-inline-size: 100%; box-sizing: border-box; text-wrap: pretty; }
-/* OT35 (S4) : barre d'outils en bas : avis et barre d'enregistrement au-dessus d'elle et de sa rangée (16 + 56 + 8 + 56 + 12). */
-.rb-layout[data-barre-bas] > .rb-toasts { margin-block-end: 148px; }
-.rb-layout[data-barre-bas] .rb-record { inset-block-end: 148px; }
+/* OT35 (S4) : barre d'outils en bas (--rb-low, App.tsx) : avis et barre d'enregistrement au-dessus d'elle et de sa rangée. */
+.rb-toasts { margin-block-end: max(24px, var(--rb-low, 0px)); }
+.rb-record { inset-block-end: max(var(--rf-space-md), var(--rb-low, 0px)); }
+.rb-layout[data-mode="present"] .rb-record { inset-block-end: auto; }

@@ -145,12 +145,12 @@ describe("OT35 : place libre entre les barres", () => {
   const menu = box(16, 16, 56, 56);
   const history = box(16, 728, 381, 56);
   const side = { ...box(16, 80, 56, 156), side: true };
-  const tools = { ...box(298, 16, 840, 56), tools: true };
+  const tools = { ...box(298, 16, 840, 56), row: 56 };
   it("barre en haut : sous sa rangée, au-dessus de l'îlot du bas, à droite du côté et de la colonne du panneau", () => {
     expect(freeRooms(stage, [menu, history, side, tools], 64)[0]).toEqual({ x0: 72 + 12 + 64, y0: 72 + 8 + 56 + 12, x1: 1264, y1: 716 });
   });
   it("barre en bas : la rangée est réservée en bas, plus en haut", () => {
-    const low = { ...box(411, 728, 840, 56), tools: true };
+    const low = { ...box(411, 728, 840, 56), row: 56 };
     expect(freeRooms(stage, [menu, history, side, low], 64)[0]).toEqual({ x0: 148, y0: 84, x1: 1264, y1: 728 - 12 - 8 - 56 });
   });
   it("seconde place, sous l'îlot latéral : elle gagne sur une tablette debout", () => {
@@ -161,7 +161,14 @@ describe("OT35 : place libre entre les barres", () => {
   });
   it("îlot latéral traîné au milieu, îlot vide : ne comptent pas", () => {
     const moved = { ...box(600, 200, 56, 156), side: true };
-    expect(freeRooms(stage, [moved, { ...box(0, 0, 0, 0), side: true }], 64)).toEqual([{ x0: 16, y0: 16, x1: 1264, y1: 784 }]);
+    expect(freeRooms(stage, [moved, { ...box(0, 0, 0, 0), side: true }])).toEqual([{ x0: 16, y0: 16, x1: 1264, y1: 784 }]);
+  });
+  it("sans îlot à gauche, la colonne du panneau reste gardée ; aucune barre (présentation) : rien de gardé", () => {
+    expect(freeRooms(stage, [tools], 64)).toEqual([{ x0: 84, y0: 148, x1: 1264, y1: 784 }, { x0: 16, y0: 212, x1: 1264, y1: 784 }]);
+    expect(freeRooms(stage, [], 0)).toEqual([{ x0: 16, y0: 16, x1: 1264, y1: 784 }]);
+  });
+  it("barre d'outils rangée à la verticale : sa rangée, posée à côté, est gardée du même côté", () => {
+    expect(freeRooms(stage, [{ ...box(1208, 100, 56, 600), side: true, row: 72 }])[0]).toMatchObject({ x1: 1208 - 12 - 8 - 72 });
   });
   it("aucune place : identité, jamais une caméra NaN", () => {
     expect(fitRooms(100, { x0: 0, y0: 0, x1: 1920, y1: 1080 }, [{ x0: 80, y0: 80, x1: 20, y1: 20 }])).toEqual({ zoom: 1, tx: 0, ty: 0 });

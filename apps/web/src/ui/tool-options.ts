@@ -180,8 +180,12 @@ export function rowColors(presets: Profile["presets"], tool: string): readonly R
   for (const c of FALLBACK_STROKES) fill(colorName(c).toLowerCase(), colorName(c), c);
   return out;
 }
-/** Le profil donne des épaisseurs différentes à ses couleurs : chacune garde alors la sienne ; sinon une couleur ne change que la couleur. */
-export const widthsVary = (list: readonly RowColor[]): boolean => new Set(list.flatMap((c) => (c.preset && c.width !== undefined ? [c.width] : []))).size > 1;
+/** Le profil a choisi ses épaisseurs : différentes d'une couleur à l'autre, ou absentes des trois de la rangée ; chaque couleur
+ *  apporte alors la sienne. Sinon une couleur ne change que la couleur. */
+export const profileWidths = (list: readonly RowColor[]): boolean => {
+  const widths = new Set(list.flatMap((c) => (c.preset && c.width !== undefined ? [c.width] : [])));
+  return widths.size > 1 || [...widths].some((w) => !WIDTHS.some((x) => Number(x.value) === w));
+};
 const PICKS = 4; // OG23 : 4 pastilles rapides, le reste dans la palette
 export function strokePicks(presets: Profile["presets"], tool: ToolChoice): readonly Pick[] {
   const out: string[] = [];

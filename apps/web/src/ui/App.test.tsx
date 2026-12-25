@@ -741,6 +741,33 @@ describe("App (T95)", () => {
     click(container.querySelector('[data-item="bar-low"]'));
     expect(container.querySelector<HTMLElement>('[data-island="outils"]')!.dataset["anchor"]).toBe("top-center");
   });
+  it("OT35 (S4) : profil dont la barre d'outils n'est pas en haut : pas de « Barre en bas », rien n'est effacé ; remettre les barres la remonte", () => {
+    const device = createDeviceSettings(null);
+    device.setBarLow(true);
+    const { container, store, active } = renderApp({ device });
+    store.save({ ...setDock(BUILTIN_PROFILES[0]!, "outils", "left"), id: "gauche", label: "Gauche" });
+    active.choose("gauche");
+    expect(container.querySelector('[data-toolbar="historique"]')).not.toBeNull();
+    expect(container.querySelector('[data-item="bar-low"]')).toBeNull();
+    expect(container.querySelector<HTMLElement>('[data-island="outils"]')!.dataset["anchor"]).toBe("side-start");
+    active.choose("defaut");
+    expect(container.querySelector<HTMLElement>('[data-island="outils"]')!.dataset["anchor"]).toBe("bottom-center");
+    click(container.querySelector('[data-item="bars-reset"]'));
+    expect(container.querySelector<HTMLElement>('[data-island="outils"]')!.dataset["anchor"]).toBe("top-center");
+    expect(device.barLow()).toBe(false);
+  });
+  it("OT35 (C12) : barre d'outils repliée : le panneau reprend couleur et épaisseur ; un panneau passager ouvert laisse la palette s'ouvrir", async () => {
+    const device = createDeviceSettings(null);
+    device.setIsland("defaut", "options", { at: null, collapsed: false });
+    const { container } = renderApp({ device });
+    const has = () => container.querySelector('[data-options] [data-option="strokeColor"]') !== null;
+    expect(has()).toBe(false);
+    click(container.querySelector('button[data-item="settings"]'));
+    click(container.querySelector("[data-row-palette]"));
+    await vi.waitFor(() => expect(container.querySelector("[data-color-picker]")).not.toBeNull());
+    click(container.querySelector('[data-island="outils"] > [data-island-collapse]'));
+    expect(has()).toBe(true);
+  });
   it("OT35 (C5) : l'avis du doigt, une fois par séance ; « Écrire au doigt » change le réglage", () => {
     let told: (() => void) | undefined;
     const { container, settings } = renderApp({ bindFingerPanned: (f) => { told = f; } });
@@ -1200,7 +1227,7 @@ describe("App — profils (C1)", () => {
     openMenu(container);
     click(container.querySelector('[data-profile-cmd="import"]'));
     await vi.waitFor(() => expect(container.querySelector('[data-toolbar="b"]')).not.toBeNull());
-    expect(container.querySelectorAll('[data-toolbar="a"] button[data-preset]')).toHaveLength(4);
+    expect(container.querySelectorAll('[data-toolbar="a"] button[data-preset]')).toHaveLength(1);
     expect(container.querySelectorAll('[data-toolbar="b"] button[data-preset]')).toHaveLength(0);
   });
 

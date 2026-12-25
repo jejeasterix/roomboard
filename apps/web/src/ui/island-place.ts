@@ -385,6 +385,14 @@ export function tabsWidth(area: Box, startX: number, end: number, tools: Point |
   return Math.max(TABS_MIN, Math.floor(right - startX - (status > 0 ? status + GAP : 0)));
 }
 
+/** OT35 : rangée contextuelle d'une barre rangée à la verticale : à côté d'elle, vers l'intérieur de la case ; relative à l'îlot
+ *  posé en `at`. Dessous, elle sortirait de la case ou couvrirait les barres du haut. */
+export function besideBar(at: Point, bar: Box, row: Box, area: Box): Point {
+  const right = at.x + bar.w / 2 < area.w / 2;
+  const y = Math.max(EDGE, Math.min(at.y, area.h - EDGE - row.h));
+  return { x: right ? bar.w + GAP : -GAP - row.w, y: y - at.y };
+}
+
 /** T22 : abscisse (relative à l'îlot) de la rangée contextuelle, repoussée à droite des obstacles (barres latérales) qui
  *  la recouvrent verticalement ; `obstacles` dans le même repère que `left` et `row.top`. */
 export function beyondObstacles(left: number, row: { readonly top: number; readonly height: number }, obstacles: readonly Rect[], gap: number): number {

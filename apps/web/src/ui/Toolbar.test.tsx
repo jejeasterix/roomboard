@@ -253,6 +253,29 @@ describe("OT35 : rangée du trait", () => {
     setView({ ...VIEW, tool: "eraser", itemStyle: DEFAULT_ITEM_STYLE });
     expect(container.querySelector("[data-row-width]")).toBeNull();
   });
+  it("C12 : barre en bande (profil Simple, barre à gauche) : les préréglages seuls, couleur active marquée, aucune rangée élargie", () => {
+    const side: Bar = { ...outils, dock: "left" };
+    const host: ToolbarHost = { ...setup().host, style: vi.fn(), palette: vi.fn() };
+    cleanup();
+    const { container } = render(() => <Toolbar bar={side} caps={() => NO_CAPS} view={() => ({ ...VIEW, itemStyle: { ...DEFAULT_ITEM_STYLE, color: "#dc2626" } })} size={() => "l"} host={host} presets={() => PEN} />);
+    expect(presetIds(container)).toEqual(["noir", "rouge", "bleu"]);
+    expect(container.querySelector("[data-row-width], [data-row-palette], [data-highlighter]")).toBeNull();
+    expect(container.querySelector('[data-preset="rouge"]')!.getAttribute("aria-pressed")).toBe("true");
+  });
+  it("C12 : une épaisseur du profil absente de la rangée est rendue par ses couleurs ; épaisseur changée, la couleur reste entourée", () => {
+    const wide: PresetTable = { pen: (PEN.pen ?? []).map((p) => ({ ...p, width: 12 })) };
+    const a = row(wide);
+    fireEvent.click(a.q('[data-preset="rouge"]'));
+    expect(a.host.setTool).toHaveBeenCalledWith("pen", "rouge");
+    cleanup();
+    expect(row(FIVE, "pen", { color: "#dc2626", width: 8 }).on()).toEqual(["Rouge", "Épais"]);
+  });
+  it("S3 : une barre qui a son bouton Surligneur : lui seul est enfoncé, le Stylo garde son nom", () => {
+    const bar = mkBar([tool("pen"), tool("highlighter")], "floating");
+    const { container } = render(() => <Toolbar bar={bar} caps={() => NO_CAPS} view={() => ({ ...VIEW, tool: "highlighter" })} size={() => "m"} host={setup().host} />);
+    const last = [...container.querySelectorAll("button[data-item]")].map((b) => [b.getAttribute("aria-label"), b.getAttribute("aria-pressed")]);
+    expect(last).toEqual([["pen", "false"], ["highlighter", "true"]]);
+  });
   it("S3 : le surligneur s'allume à côté du stylo, montre ses couleurs, prend la place du Stylo dans la barre et se quitte", () => {
     const { container, q, host, setView, on, style } = row();
     fireEvent.click(q("[data-highlighter]"));

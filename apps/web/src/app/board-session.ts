@@ -10,7 +10,8 @@ import { SNAPSHOT_MIME, type Bounds, type CoreDocument, type Matrix, type PageLa
 import { createAssetStore, type AssetStore } from "../core/asset-store";
 import { displaySize } from "../core/image-params";
 import { freeRooms, topBelowIslands, type Camera, type IslandBox } from "../engine/camera";
-import { GAP } from "../ui/island-place";
+import { BUTTON_PX, GAP } from "../ui/island-place";
+import type { ButtonSize } from "../toolbar";
 import { BAR_ISLAND, watchIslands } from "./island-watch";
 import { createPageScrollbar } from "./page-scrollbar";
 import { createEngine, type Engine, type EngineState } from "../engine/engine";
@@ -78,7 +79,7 @@ import { createFrameTool } from "../engine/tools/frame";
 import { createGridZoneTool } from "../engine/tools/grid-zone";
 import { isZone, placeZone, replaceZoneGrid, zoneBox, zoneGrid, zoneTemplate } from "../grid-zone";
 import { gridScaleOf } from "../grid-edit";
-import { pageFrame } from "../engine/page";
+import { type PageRect, pageFrame } from "../engine/page";
 import { createSolidsTool } from "../engine/tools/solids";
 import { createTraceHud } from "../ui/trace-hud";
 import { createTextTool, type TextTool } from "../engine/tools/text";
@@ -99,8 +100,8 @@ import { createTablePicker } from "./table-picker";
 import { createTextEditor, TEXT_EDITOR_ID, type TextEditor, type TextEditorEvents } from "./text-editor";
 import { createSessionSolids } from "./session-solids";
 
-/** OT35 : largeur gardée à gauche de la page pour le panneau d'options replié : un bouton de 48 px, ses marges et l'écart. */
-const OPTIONS_SLOT = 64;
+/** OT35 : rangée d'un bouton de la taille du profil, avec ses marges : la rangée contextuelle, ou le panneau d'options replié. */
+const rowOf = (bar: Element | null): number => (BUTTON_PX[bar?.getAttribute("data-size") as ButtonSize] ?? BUTTON_PX.m) + 8;
 
 export { UNITS_PER_CM } from "./session-solids";
 
@@ -543,12 +544,19 @@ async function buildBoardSession(
   const charts = createChartLinks({ doc, assets });
   // OK16 (M15) : courbes refaites dans le lot qui change le repère de leur page.
   const curves = shared.calculator === undefined ? undefined : createCurveFollow({ doc, calc: shared.calculator, measure: shared.measure });
-  /** Îlots de barre visibles, px de la fenêtre (OF83, OT35). */
+  /** Îlots de barre, px de la fenêtre (OF83, OT35) ; seule une barre qui ouvre sa rangée dans un îlot séparé porte `row`. */
   const islandBoxes = (): readonly IslandBox[] =>
     [...stage.ownerDocument.querySelectorAll(BAR_ISLAND)].map((e) => {
       const { left, top, right, bottom } = e.getBoundingClientRect();
-      return { left, top, right, bottom, side: e.matches('[data-anchor^="side-"], [data-orient="v"]'), tools: e.querySelector('[data-role="tools"]') !== null };
+      const row = e.querySelector("[data-island-context]");
+      return { left, top, right, bottom, side: e.matches('[data-anchor^="side-"], [data-orient="v"]'), ...(row === null ? {} : { row: rowOf(row.closest("[data-size]")) }) };
     });
+  /** Aucune barre (présentation, annotation du bureau) : pas de panneau d'options non plus. */
+  const freePlaces = (): readonly PageRect[] => {
+    const boxes = islandBoxes();
+    const panel = boxes.some((b) => b.bottom > b.top) ? rowOf(stage.ownerDocument.querySelector(`${BAR_ISLAND} [data-size]`)) + GAP : 0;
+    return freeRooms(stage.getBoundingClientRect(), boxes, panel, GAP);
+  };
   const engine = createEngine({
     doc,
     web: webIndex,
@@ -562,7 +570,7 @@ async function buildBoardSession(
     // OF83 : la page ajustée commence sous les îlots du haut (menu, onglets, barre, profil) et leur rangée contextuelle réservée.
     // T22, OG27 : seuls les îlots de barre réservent le haut ; ni le panneau d'options ni un popover (lien).
     fitTop: () => topBelowIslands(stage.getBoundingClientRect(), islandBoxes(), GAP),
-    fitRooms: () => freeRooms(stage.getBoundingClientRect(), islandBoxes(), OPTIONS_SLOT, GAP),
+    fitRooms: freePlaces,
     images,
     frames: {
       requestFrame: (cb) => requestAnimationFrame(cb),

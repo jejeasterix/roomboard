@@ -1254,6 +1254,35 @@ describe("createEngine", () => {
     expect(engine.camera()).toEqual(fitWidth(1000, 400));
     expect(doc.page(first)).toMatchObject({ width: 1920, height: 1080 });
   });
+  it("OT35 (C7) : une page défilée en pleine largeur suit le retour à la page entière ; une page zoomée à la main reste", () => {
+    const { engine } = setup();
+    engine.resize(1000, 400, 1);
+    const [a] = [engine.state().page];
+    engine.toggleFit();
+    engine.scrollPageBy(60);
+    engine.addPage();
+    const b = engine.state().page;
+    engine.view.zoomAt(10, 10, 2);
+    const zoomed = engine.camera();
+    engine.addPage();
+    engine.toggleFit();
+    expect(engine.camera()).toEqual(whole(1000, 400));
+    engine.showPage(a);
+    expect(engine.camera()).toEqual(whole(1000, 400));
+    engine.showPage(b);
+    expect(engine.camera()).toEqual(zoomed);
+  });
+  it("OT35 (C7) : la présentation montre la page entière même en pleine largeur (4:3) ; la fenêtre change, la pleine largeur suit", () => {
+    const { engine } = setup();
+    engine.setPageMode("four-three");
+    engine.resize(1920, 1080, 1);
+    engine.toggleFit();
+    expect(1440 * engine.camera().zoom).toBeGreaterThan(1080);
+    engine.resize(960, 540, 1);
+    expect(engine.camera()).toEqual(fitWidth(960, 540));
+    engine.fitPage(true);
+    expect(1440 * engine.camera().zoom + engine.camera().ty).toBeLessThanOrEqual(540);
+  });
   it("OT35 (C7) : page entière : la fenêtre ou les barres changent, elle reste entière ; déplacée à la main, elle ne bouge plus", () => {
     let room = { x0: 16, y0: 16, x1: 984, y1: 384 };
     const { engine } = setup({ fitRooms: () => [room] });

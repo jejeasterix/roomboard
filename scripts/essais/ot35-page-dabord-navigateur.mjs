@@ -7,7 +7,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Echec, frames, item, loadPlaywright, openMenuOf, serve } from "./commun.mjs";
+import { Echec, frames, item, loadPlaywright, openMenuOf, serve, TAB } from "./commun.mjs";
 import { attr, BIN, newPage, touchDrag, waitAttr } from "./gestes.mjs";
 
 const option = (nom) => (process.argv.includes(nom) ? process.argv[process.argv.indexOf(nom) + 1] : undefined);
@@ -207,20 +207,64 @@ try {
     ok((await texte()).length === 0, "S5 : le doigt écrit ; l'avis ne revient pas");
   });
 
-  await scenario("S6", { width: 1440, height: 900 }, async ({ page, photo }) => {
-    for (let i = 0; i < 4; i++) await clic(page, "[data-tab-new]");
-    ok(!(await page.locator("[data-tabs]").innerText()).includes(".roomboard"), "S6 : noms sans « .roomboard »");
-    const visibles = () => page.evaluate(() => {
-      const z = document.querySelector("[data-tabs]").getBoundingClientRect();
-      const a = document.querySelector('[data-tab][aria-selected="true"]');
-      return [a, a.querySelector("[data-tab-close]"), document.querySelector("[data-tab-new]")].every((e) => { const r = e.getBoundingClientRect(); const t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return r.left >= z.left - 1 && r.right <= z.right + 1 && (e === t || e.contains(t)); });
+  for (const [w, h] of [[1280, 800], [1440, 900]]) {
+    await scenario(`S6 ${w} × ${h}`, { width: w, height: h }, async ({ page, photo }) => {
+      for (let i = 0; i < 3; i++) await clic(page, "[data-tab-new]");
+      ok(!(await page.locator("[data-tabs]").innerText()).includes(".roomboard"), `S6 ${w} : noms sans « .roomboard »`);
+      /** Largeur touchable d'un élément : points de sa ligne du milieu qui lui appartiennent. */
+      const touchable = (sel) => page.evaluate((q) => { const e = document.querySelector(q); const r = e.getBoundingClientRect(); let n = 0; for (let x = Math.ceil(r.left); x < r.right; x++) { const t = document.elementFromPoint(x, r.top + r.height / 2); if (t !== null && (t === e || e.contains(t))) n++; } return n; }, sel);
+      const montre = async (quoi) => {
+        const l = [await touchable('[data-tab][aria-selected="true"]'), await touchable('[data-tab][aria-selected="true"] [data-tab-close]'), await touchable("[data-tab-new]")];
+        ok(l[0] >= 90 && l[1] >= 44 && l[2] >= 44, `S6 ${w} : ${quoi} : l'onglet actif, sa croix et « + » se touchent (${l.join(", ")} px)`);
+      };
+      await montre("quatre onglets, le dernier montré");
+      await photo(`onglets-${w}x${h}`);
+      const ids = await page.$$eval(TAB, (l) => l.map((e) => e.dataset.tab));
+      const boite = await page.locator("[data-tabs]").boundingBox();
+      for (const id of [ids[0], ids[2], ids[1]]) {
+        const onglet = `${TAB}[data-tab="${id}"]`;
+        // Chaque onglet s'atteint à la molette, puis d'un clic sur son titre.
+        await page.mouse.move(boite.x + 60, boite.y + 24);
+        await page.mouse.wheel(0, -2000);
+        await page.waitForFunction(() => document.querySelector("[data-tabs]").scrollLeft === 0, null, { timeout: 5000 });
+        for (let k = 0; k < 40 && (await touchable(onglet)) < 60; k++) { await page.mouse.wheel(0, 24); await page.waitForTimeout(60); }
+        const px = await touchable(onglet);
+        ok(px >= 60, `S6 ${w} : un autre onglet s'atteint en faisant défiler (${px} px)`);
+        const r = await page.evaluate((q) => { const e = document.querySelector(q); const b = e.getBoundingClientRect(); for (let x = Math.ceil(b.left) + 8; x < b.right; x++) { const t = document.elementFromPoint(x, b.top + 24); if (t !== null && e.contains(t) && t.closest("[data-tab-close]") === null) return [x, b.top + 24]; } return null; }, onglet);
+        await page.mouse.click(...r);
+        await page.waitForTimeout(150);
+        ok((await page.getAttribute(onglet, "aria-selected")) === "true", `S6 ${w} : un clic le montre`);
+        await montre("onglet choisi");
+      }
+      const barres = await page.evaluate(() => { const t = document.querySelector("[data-tabs]"); return { h: t.offsetHeight - t.clientHeight, pages: document.querySelector('[data-island="pages"]').getBoundingClientRect().top }; });
+      ok(barres.h === 0 && barres.pages === 80, `S6 ${w} : aucune barre de défilement sous les onglets ; la barre de gauche à sa place`);
     });
-    ok(await visibles(), "S6 : cinq onglets à 1440 : l'onglet actif, sa croix et « + » se voient et se touchent");
-    await page.locator("[data-tabs]").evaluate((e) => { e.scrollLeft = 0; });
-    ok(await visibles(), "S6 : liste défilée au début : encore");
-    await photo("onglets-1440x900");
-    const barres = await page.evaluate(() => { const t = document.querySelector("[data-tabs]"); return { h: t.offsetHeight - t.clientHeight, pages: document.querySelector('[data-island="pages"]').getBoundingClientRect().top }; });
-    ok(barres.h === 0 && barres.pages === 80, "S6 : aucune barre de défilement sous les onglets ; la barre de gauche à sa place");
+  }
+
+  await scenario("Barres sur le côté", { width: 1280, height: 800 }, async ({ page, photo }) => {
+    await page.focus('[data-island="outils"] > [data-island-grip]');
+    const g = await page.locator('[data-island="outils"] > [data-island-grip]').boundingBox();
+    await page.mouse.move(g.x + 10, g.y + 24);
+    await page.mouse.down();
+    await page.mouse.move(300, 300, { steps: 5 });
+    await page.mouse.move(1290, 200, { steps: 8 });
+    await page.mouse.up();
+    await page.waitForTimeout(400);
+    const [barre, rangee] = await page.evaluate(() => ['[data-island="outils"]', "[data-island-context]"].map((q) => { const r = document.querySelector(q).getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom }; }));
+    ok(barre.l > 900 && rangee.r <= barre.l && rangee.r - rangee.l < 130 && rangee.t >= 0 && rangee.b <= 800, `barre contre le bord droit : sa rangée est une colonne à côté d'elle (${Math.round(rangee.r - rangee.l)} px de large)`);
+    await photo("barre-verticale-1280x800");
+    await entiere(page, 1280, 800, "barre contre le bord droit");
+    await openMenuOf(page, "bars-reset");
+    await page.click(item("bars-reset"));
+    await page.waitForTimeout(400);
+    await page.keyboard.press("Escape");
+    await clic(page, item("profiles"));
+    await page.click('[data-profile="simple"]');
+    await page.waitForTimeout(500);
+    const simple = await page.evaluate(() => document.querySelector('[data-island="outils"]').getBoundingClientRect().width);
+    ok(simple <= 170, `profil Simple : la barre garde sa largeur (${Math.round(simple)} px)`);
+    await entiere(page, 1280, 800, "profil Simple");
+    await photo("simple-1280x800");
   });
 
   await scenario("Défilement et poignées", { width: 1280, height: 800 }, async ({ page, cdp, photo }) => {

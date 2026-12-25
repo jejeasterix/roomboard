@@ -357,7 +357,7 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
   /** OT35 (C12) : palette de la rangée : sous elle, ou au-dessus quand la barre d'outils est en bas. */
   const openRowPicker = (): void => {
     const anchor = document.querySelector<HTMLElement>("[data-row-palette]");
-    if (anchor === null || !inRow()) return;
+    if (anchor === null || !inRow() || props.hidden?.() === true) return;
     if (picker()?.row === true) return void setPicker(null);
     const r = (anchor.closest("[data-island-context]") ?? anchor).getBoundingClientRect();
     const a = anchor.getBoundingClientRect();

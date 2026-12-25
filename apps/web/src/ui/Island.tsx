@@ -6,7 +6,7 @@ import { iconFor } from "./icons";
 import { createIslandMotion, type IslandStore } from "./island-motion";
 import {
   BUTTON_PX, EDGE, GAP, MOVABLE_ROLES, SHEET_W, TABS_MIN, compactOf, isCentered, laneOf, pixelPad, placeIsland, sheetLane, sideCorners, startOf, tabsWidth,
-  beyondObstacles, withContextRow, visibleRects, type Anchor, type Box, type Corners, type Lane, type Orient, type Point, type Rect,
+  besideBar, beyondObstacles, withContextRow, visibleRects, type Anchor, type Box, type Corners, type Lane, type Orient, type Point, type Rect,
 } from "./island-place";
 import { createTip, placeTip } from "./tooltip";
 
@@ -383,12 +383,14 @@ export function Island(props: IslandProps): JSX.Element {
     const r = ctx.getBoundingClientRect();
     const t = placeTip({ left: p.x, top: p.y, right: p.x + me.width, bottom: p.y + me.height }, { width: r.width, height: r.height }, { width: area.w, height: area.h }, GAP);
     // OT35 (S4) : îlot dans la moitié basse, la rangée s'ouvre vers le haut ; dessous, elle couvrirait les barres du bas.
-    const top = p.y > area.h / 2 ? Math.max(-p.y, -GAP - Math.ceil(r.height)) : t.top - p.y;
-    ctx.style.left = `${beyondObstacles(t.left - p.x, { top, height: r.height }, obstacles, GAP)}px`;
-    ctx.style.top = `${top}px`;
+    const at = reorients && motion.orient() === "v"
+      ? besideBar(p, { w: me.width, h: me.height }, { w: r.width, h: r.height }, area)
+      : { x: t.left - p.x, y: p.y > area.h / 2 ? Math.max(-p.y, -GAP - Math.ceil(r.height)) : t.top - p.y };
+    const l = Math.round(beyondObstacles(at.x, { top: at.y, height: r.height }, obstacles, GAP));
+    ctx.style.left = `${l}px`;
+    ctx.style.top = `${Math.round(at.y)}px`;
     // Rectangle de la rangée dans le repère de la case, pour que le panneau d'options passe dessous.
-    const l = beyondObstacles(t.left - p.x, { top, height: r.height }, obstacles, GAP);
-    setCtxRect({ x: Math.round(p.x + l), y: Math.round(p.y + top), w: Math.ceil(r.width), h: Math.ceil(r.height) });
+    setCtxRect({ x: Math.round(p.x + l), y: Math.round(p.y + at.y), w: Math.ceil(r.width), h: Math.ceil(r.height) });
   };
 
   onMount(() => {
@@ -612,6 +614,8 @@ export interface IslandLayerProps {
   /** T16 (design-l4) : haut libre des panneaux passagers, px de la case : 16 px sous la rangée des coins et sous l'îlot
    *  d'outils qu'elle place (sur la rangée ou descendu sur la voie suivante ; déplacé : non compté). */
   onTopFree?(y: number): void;
+  /** OT35 (S4) : hauteur que la barre d'outils en bas prend avec sa rangée, px de la case ; 0 : elle n'y est pas. */
+  onLow?(h: number): void;
   /** OI61 DA-3 : compteur de remise ; changé, les îlots sont recréés et relisent l'appareil (clé `[profileId, epoch]`). */
   readonly epoch?: Accessor<number>;
   /** OI61 D13 : id de l'outil actif, pour le bouton de réouverture des barres repliées. */
@@ -780,6 +784,12 @@ export function IslandLayer(props: IslandLayerProps): JSX.Element {
     return (t === null || t.moved || t.y > area().h / 2 ? row : Math.max(row, t.y + t.h)) + EDGE;
   });
   createEffect(() => props.onTopFree?.(topFree()));
+  /** OT35 (S4) : barre d'outils en bas (choix ou glisser) : hauteur qu'elle prend avec sa rangée, écart compris ; 0 sinon. */
+  const low = createMemo((): number => {
+    const t = tools();
+    return t === null || t.h <= 0 || t.y < area().h / 2 ? 0 : area().h - t.y + GAP + BUTTON_PX[props.size()] + 8 + 12;
+  });
+  createEffect(() => props.onLow?.(low()));
   const tabsMax = createMemo(() => {
     const t = tools();
     return tabsWidth(area(), startX(), endBox().w, t === null || t.moved ? null : { x: t.x, y: t.y }, statusW());
