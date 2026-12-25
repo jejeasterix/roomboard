@@ -1124,6 +1124,7 @@ export function App(props: AppProps): JSX.Element {
           <OptionsPanel
             foldRef={(fold) => (foldOptions = fold)}
             styleRow={() => firstToolsBar()?.dock === "floating" && !toolsFolded()}
+            symbols={symbolsSwitch}
             textRow={() => firstToolsBar() !== undefined && !toolsFolded()}
             paletteRef={(open) => (openPalette = open)}
             engine={() => board().engine}

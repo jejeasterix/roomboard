@@ -2,6 +2,7 @@
 // OT74 : taille de la barre d'outils au curseur, dans le profil. Application construite, Chromium sans tête.
 // S1 glisser, enregistrer, recharger, exporter, importer ; S2 sans réglage, « Rétablir les barres » ; S3 quatre écrans, quatre
 // tailles, cinq places : barre entière, boutons atteignables, page dégagée ; S4 doigt, clavier, nom lu, curseur atteignable.
+// S5 restes d'OT37 : menu dans une fenêtre basse, « √ » barre repliée.
 // `--dist <build>` : autre construction (celle de main échoue). `--captures <dossier>` : images. `--seul S3` : un scénario.
 // Code : 0 réussi, 1 échec, 2 outil absent.
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -221,6 +222,29 @@ for (const [w, h] of [[1280, 800], [820, 1180], [960, 540]]) {
     ok(v >= 52 && v <= 64, `S4 ${w} × ${h} : glissé au doigt (${v} px)`);
   });
 }
+
+scenario("S5 restes d'OT37", { width: 1280, height: 640 }, async ({ page, ok, photo }) => {
+  await clic(page, "[data-menu-toggle]");
+  const m = await page.locator("[data-menu-list]").boundingBox();
+  const b = await page.locator("[data-menu-toggle]").boundingBox();
+  await photo("menu-1280x640");
+  ok(m.y >= b.y + b.height && m.y + m.height <= 640, `S5 : fenêtre basse : le menu reste sous son bouton (${Math.round(m.y)} à ${Math.round(m.y + m.height)})`);
+  await page.locator(item("bars-reset")).scrollIntoViewIfNeeded();
+  ok(await page.isVisible(item("bars-reset")), "S5 : sa dernière ligne s'atteint en défilant");
+  await page.keyboard.press("Escape");
+  await clic(page, item("text"));
+  await clic(page, `${OUTILS} > [data-island-collapse]`);
+  if ((await page.locator("[data-options-symbols]").count()) === 0) await clic(page, "[data-options-toggle]");
+  const [x, y] = [700, 260];
+  await page.mouse.click(x, y);
+  await calme(page);
+  await clic(page, "[data-options-symbols]");
+  ok(await page.isVisible("[data-math-symbols]"), "S5 : barre repliée, « √ » du panneau montre les symboles pendant la frappe");
+  await photo("symboles-barre-repliee-1280x640");
+  await page.locator("[data-math-symbols] button").first().click();
+  const texte = await page.evaluate(() => { const e = document.querySelector("#texte-edition"); return e?.value ?? e?.textContent ?? ""; });
+  ok(texte.length > 0, `S5 : un symbole s'écrit, la saisie est restée ouverte (« ${texte} »)`);
+});
 
 try {
   const reste = suite.filter((s) => seul === undefined || s.name.startsWith(seul));

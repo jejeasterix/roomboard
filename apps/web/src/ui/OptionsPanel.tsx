@@ -26,6 +26,7 @@ import { mathsBodies } from "./MathsOptions";
 import { objectActionBodies } from "./ObjectActionOptions";
 import { Icon, IconButton, TipBubble, tipPointerHandlers } from "./IconButton";
 import { createTip } from "./tooltip";
+import { MATH_SYMBOLS_LABEL, type SymbolsSwitch } from "./math-symbols";
 import { BUTTON_PX, EDGE, optionsWidth, pickerFloor, placeLinkAvoiding, placeOptions, topRowBottom, type Box, type Rect } from "./island-place";
 import { RadioChoices } from "./RadioChoices";
 import { TableSection, type TableOptionsHost, type TableSectionKey } from "./TableOptions";
@@ -51,6 +52,8 @@ export interface OptionsPanelProps {
   readonly styleRow?: Accessor<boolean>;
   /** OT37 (§ 6) : une barre d'outils montre la rangée du texte ; absent ou faux : le panneau garde couleur, police et taille. */
   readonly textRow?: Accessor<boolean>;
+  /** OT74 (reste d'OT37) : « √ » de la rangée du texte, repris ici quand la barre d'outils est repliée. */
+  readonly symbols?: SymbolsSwitch | undefined;
   /** OT35 (C12) : reçoit de quoi ouvrir la palette du trait contre la rangée de la barre d'outils. */
   readonly paletteRef?: (open: () => void) => void;
   /** OI61 DA-3 : compteur de remise des barres ; consommé par T4 (position gardée du panneau). */
@@ -758,6 +761,13 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
               </section>
             )}
           </For>
+          <Show when={props.state().tool === "text" && props.textRow?.() !== true && props.symbols}>
+            {(sym) => (
+              <IconButton keepFocus icon={null} label={MATH_SYMBOLS_LABEL} pressed={sym().shown()} attrs={{ "data-options-symbols": "", class: "rb-opt-btn rb-opt-wide" }} onPress={() => sym().toggle()}>
+                <span class="rb-opt-wide-label" aria-hidden="true">√ {MATH_SYMBOLS_LABEL}</span>
+              </IconButton>
+            )}
+          </Show>
         </Show>
         <Show when={picker()} keyed>
           {(p) => (

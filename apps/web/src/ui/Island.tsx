@@ -434,7 +434,10 @@ export function Island(props: IslandProps): JSX.Element {
     // OT37 : barre serrée à côté du panneau des profils, sans place au-dessus ni dessous : la rangée couvrirait les outils ; masquée tant qu'il est ouvert.
     const covers = p.wrap && !beside && at.y < me.height && at.y + r.height > 0;
     if (covers) {
+      const focused = ctx.contains(document.activeElement);
       ctx.style.visibility = "hidden";
+      // OT74 (reste d'OT37) : la rangée tenait le focus du clavier : il passe au premier outil de la barre, au lieu de se perdre.
+      if (focused) el.querySelector<HTMLElement>(":scope > .rb-bar > button:not(:disabled)")?.focus();
       setCtxRect(null);
       return;
     }

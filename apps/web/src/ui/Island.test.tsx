@@ -144,6 +144,27 @@ describe("Island (design-l2 L2-7 à L2-16)", () => {
     expect([island().hasAttribute("data-wrap"), island().getAttribute("data-bar-px")]).toEqual([false, "96"]);
   });
 
+  it("OT74 (reste d'OT37) : la rangée qui se masque à côté du panneau des profils rend son focus à la barre", async () => {
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      const h = this.hasAttribute("data-island-context") ? 200 : this.classList.contains("rb-island") ? 700 : 0;
+      return new DOMRect(0, 0, h === 0 ? 0 : 300, h);
+    });
+    const [sheet, setSheet] = createSignal<Lane | null>(null);
+    const [area, setArea] = createSignal<Box>(MID);
+    const { container } = render(() => (
+      <Island bar={bar("outils", "tools")} anchor="top-center" movable profileId="defaut" area={area} corners={() => TOP} sheet={sheet}>
+        {() => <div class="rb-bar"><button disabled>Pot</button><button data-tool>Stylo</button><div data-island-context><button data-row>Noir</button></div></div>}
+      </Island>
+    ));
+    const row = container.querySelector<HTMLElement>("[data-row]")!;
+    row.focus();
+    setSheet({ x: 16, y: 80, maxWidth: 600 });
+    setArea({ w: 1280, h: 800 });
+    await new Promise((r) => setTimeout(r, 40));
+    expect(container.querySelector<HTMLElement>("[data-island-context]")!.style.visibility).toBe("hidden");
+    expect(document.activeElement).toBe(container.querySelector("[data-tool]"));
+  });
+
   it("design-l2 L2-30 (a) : poignée et Replier hors de la partie qui défile ([data-toolbar])", () => {
     const { island, q } = setup();
     expect(q("[data-toolbar]").querySelector("[data-island-grip], [data-island-collapse]")).toBeNull();

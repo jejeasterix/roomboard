@@ -102,8 +102,14 @@ export function MenuBar(props: MenuBarProps): JSX.Element {
   };
   const place = (): void => {
     if (list === undefined || toggle === undefined) return;
+    list.style.maxBlockSize = "";
     const r = list.getBoundingClientRect();
-    const at = placeMenu(toggle.getBoundingClientRect(), { width: r.width, height: r.height }, { width: window.innerWidth, height: window.innerHeight });
+    const b = toggle.getBoundingClientRect();
+    // OT74 (reste d'OT37) : bouton en haut, menu trop long pour la place dessous (la coque a deux lignes de plus) : il défile.
+    const below = window.innerHeight - b.bottom - 2 * TIP_GAP;
+    const scrolls = r.height > below && b.top < window.innerHeight / 2;
+    if (scrolls) list.style.maxBlockSize = `${below}px`;
+    const at = placeMenu(b, { width: r.width, height: scrolls ? below : r.height }, { width: window.innerWidth, height: window.innerHeight });
     list.style.left = `${at.left}px`;
     list.style.top = `${at.top}px`;
   };
