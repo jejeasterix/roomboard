@@ -328,6 +328,42 @@ mod tests {
         assert!(!g.same_file(&a, &d.join("absent.roomboard")));
     }
 
+    /// OS75 : `C:\…`, `\\localhost\C$\…` et `\\?\UNC\localhost\C$\…` nomment un seul fichier ; deux fichiers distincts de
+    /// même contenu, non. Écrit sur la sortie d'erreur directe (que libtest ne capture pas) s'il a joué ou s'est sauté.
+    #[cfg(windows)]
+    #[test]
+    fn a_file_named_through_localhost_is_the_same_file() {
+        use std::io::Write;
+        let d = dir("same-unc");
+        let (a, b) = (d.join("a.roomboard"), d.join("b.roomboard"));
+        fs::write(&a, b"x").unwrap();
+        fs::write(&b, b"x").unwrap();
+        let full = d.canonicalize().unwrap();
+        let full = full.to_string_lossy();
+        let (drive, rest) = full.trim_start_matches(r"\\?\").split_once(':').unwrap();
+        let share =
+            |server: &str, name: &str| PathBuf::from(format!(r"{server}\{drive}${rest}\{name}"));
+        if let Err(e) = fs::metadata(share(r"\\localhost", "a.roomboard")) {
+            let _ = writeln!(
+                std::io::stderr(),
+                r"OS75 SAUTÉ : le partage \\localhost\{drive}$ ne répond pas ({e})"
+            );
+            return;
+        }
+        let g = GrantedPaths::default();
+        for server in [r"\\localhost", r"\\?\UNC\localhost"] {
+            let (ua, ub) = (share(server, "a.roomboard"), share(server, "b.roomboard"));
+            assert!(g.same_file(&a, &ua), "{}", ua.display());
+            assert!(g.same_file(&ua, &a), "{}", ua.display());
+            assert!(!g.same_file(&a, &ub), "{}", ub.display());
+            assert!(!g.same_file(&b, &ua), "{}", ua.display());
+        }
+        let _ = writeln!(
+            std::io::stderr(),
+            r"OS75 JOUÉ : partage \\localhost\{drive}$, même fichier reconnu"
+        );
+    }
+
     #[test]
     fn grant_if_in_scope_grants_only_what_scope_allows() {
         let d = dir("scope");
