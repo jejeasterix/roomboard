@@ -27,7 +27,7 @@ const tab = (c: HTMLElement, id: string) => c.querySelector<HTMLElement>(`[data-
 describe("TabsBar (T91)", () => {
   it("C11a : onglet annotation libellé « Annotation », puis « Annotation — nom » une fois enregistré", () => {
     expect(annotationTabLabel("Sans titre.roomboard")).toBe("Annotation");
-    expect(annotationTabLabel("x.roomboard")).toBe("Annotation — x.roomboard");
+    expect(annotationTabLabel("x.roomboard")).toBe("Annotation — x");
     const { container } = setup([...TABS, { id: "n", title: "Sans titre.roomboard", dirty: false, kind: "annotation" }]);
     expect(tab(container, "n").getAttribute("data-kind")).toBe("annotation");
     expect(tab(container, "n").textContent).toContain("Annotation");
@@ -106,6 +106,16 @@ describe("TabsBar (T91)", () => {
     expect(container.querySelector("[data-tab-close]")!.classList.contains("rb-tab-close")).toBe(true);
     expect(container.querySelector("[data-tab-new]")!.classList.contains("rb-tab-new")).toBe(true);
     expect(container.querySelector("[data-tab=b] .rb-tab-dirty")).not.toBeNull();
+  });
+
+  it("OT35 (C8) : nom sans « .roomboard », croix comprise ; l'onglet montré et « + » collent au bord, aucune barre de défilement", () => {
+    const { container } = setup([{ id: "z", title: "Fractions CM1.roomboard", dirty: false, kind: "board" }]);
+    expect(tab(container, "z").querySelector(".rb-tab-title")!.textContent).toBe("Fractions CM1");
+    expect(container.querySelector('[data-tab-close="z"]')!.getAttribute("aria-label")).toBe("Fermer Fractions CM1");
+    const css = readFileSync(join(__dirname, "rb.css"), "utf8");
+    expect(css).toMatch(/\.rb-tabs > \.rb-tab\[aria-selected="true"\] \{ position: sticky;/);
+    expect(css).toMatch(/\.rb-tabs > \.rb-tab-new \{ position: sticky;/);
+    expect(css).toMatch(/\.rb-tabs::-webkit-scrollbar \{ display: none; \}/);
   });
 
   it("une impulsion garde les mêmes nœuds d'onglet (le clic après mousedown n'est pas perdu)", () => {

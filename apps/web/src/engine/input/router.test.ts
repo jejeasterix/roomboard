@@ -962,3 +962,45 @@ describe("OH49 routeur : pincement sur le solide choisi seul (cadrage #6)", () =
     expect(solid$()).toEqual(["scale 1.5", "end false"]);
   });
 });
+
+describe("OT35 (C5) : le doigt déplace la page après un stylet", () => {
+  function told(opts: RouterOptions, tool: ToolChoice = "pen", held = false) {
+    let n = 0;
+    const router = createRouter(opts, {
+      currentTool: () => tool, panHeld: () => held, fingerPanned: () => n++,
+      gestures: { begin: () => {}, extend: () => {}, close: () => {} }, view: { panBy: () => {}, zoomAt: () => {} },
+    });
+    return { router, count: () => n };
+  }
+  const slide = (router: ReturnType<typeof createRouter>, id: number, dx: number, t = 1000): void => {
+    router.handle(ev("start", id, "touch", [s(0, 0, t)]));
+    router.handle(ev("move", id, "touch", [s(dx / 2, 0, t + 10)]));
+    router.handle(ev("move", id, "touch", [s(dx, 0, t + 20)]));
+    router.handle(ev("move", id, "touch", [s(dx * 2, 0, t + 30)]));
+    router.handle(ev("end", id, "touch", []));
+  };
+  it("prévient une fois par glisser, jamais pour un doigt qui tremble", () => {
+    const { router, count } = told(DEFAULT_ROUTER_OPTIONS);
+    penSeen(router, []);
+    slide(router, 2, 5);
+    expect(count()).toBe(0);
+    slide(router, 3, 60, 2000);
+    expect(count()).toBe(1);
+  });
+  it("jamais sans stylet, avec la Main, l'espace tenu, ou quand le doigt écrit", () => {
+    for (const [opts, tool, held, pen] of [
+      [DEFAULT_ROUTER_OPTIONS, "pen", false, false], [DEFAULT_ROUTER_OPTIONS, "hand", false, true], [DEFAULT_ROUTER_OPTIONS, "pen", true, true],
+      [{ ...DEFAULT_ROUTER_OPTIONS, fingerPansAfterPen: false }, "pen", false, true],
+    ] as const) {
+      const { router, count } = told(opts, tool, held);
+      if (pen) penSeen(router, []);
+      slide(router, 2, 60);
+      expect(count()).toBe(0);
+    }
+  });
+  it("le surligneur trace de l'encre", () => {
+    const { router } = told(DEFAULT_ROUTER_OPTIONS, "highlighter");
+    router.handle(ev("start", 4, "pen", [s(0, 0, 0)]));
+    expect(router.roleOf(4)).toBe("ink");
+  });
+});

@@ -44,6 +44,8 @@ export interface OptionsPanelProps {
   /** OJ7-R4 : reçoit de quoi replier le panneau pour la séance (rien d'écrit dans les réglages ; sans effet s'il l'est déjà) :
    *  une fenêtre de classe neuve qui n'a pas de place hors de lui le replie. */
   readonly foldRef?: (fold: () => void) => void;
+  /** OT35 (C12) : une barre d'outils montre la rangée du trait ; absent ou faux : le panneau garde couleur et épaisseur. */
+  readonly styleRow?: Accessor<boolean>;
   /** OT35 (C12) : reçoit de quoi ouvrir la palette du trait contre la rangée de la barre d'outils. */
   readonly paletteRef?: (open: () => void) => void;
   /** OI61 DA-3 : compteur de remise des barres ; consommé par T4 (position gardée du panneau). */
@@ -106,7 +108,7 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
   const editing = (): boolean => props.state().textFormat != null;
   const off = (k: OptionKey): boolean => k !== "elastic" && disabledIn(k, editing());
   /** OT35 (C12) : couleur et épaisseur sont dans la rangée de la barre d'outils, pas ici, tant qu'aucun objet n'est choisi. */
-  const inRow = createMemo(() => targets().length === 0 && styleInRow(props.state().tool, props.state().elastic ?? null));
+  const inRow = createMemo(() => props.styleRow?.() === true && targets().length === 0 && styleInRow(props.state().tool, props.state().elastic ?? null));
   const allKeys = createMemo((): readonly OptionKey[] =>
     props.hidden?.() !== true && showsPanel(props.state().tool, props.state().selection.length, props.annotating())
       ? sectionsFor(props.state().tool, targets(), editing(), (props.state().itemStyle ?? DEFAULT_ITEM_STYLE).background, props.state().selectionUnits ?? 0, props.state().tableCell != null, props.state().elastic ?? null, props.isSolid?.() === true)

@@ -16,10 +16,16 @@ import { OptionsPanel } from "./OptionsPanel";
 afterEach(cleanup);
 
 const presets = builtinProfile("defaut")!.presets;
+/** Réglages d'un enseignant qui a ouvert le panneau (OT35 : replié au premier lancement). */
+const opened = () => {
+  const d = createDeviceSettings(null);
+  d.setIsland("p", "options", { at: null, collapsed: false });
+  return d;
+};
 function rectEl(id: string, color: string): ElementView {
   return { id, kind: "shape", style: { color, width: 4 }, shape: { shape: "rect", w: 10, h: 10, fill: null } } as unknown as ElementView;
 }
-interface Opts { onDone?: () => void; media?: () => JSX.Element; model3d?: () => JSX.Element; openImage?: (s: "crop" | "background" | null) => void; units?: number; tool: string; selection: ElementView[]; size?: ButtonSize; annotating?: boolean; editing?: boolean; itemStyle?: ItemStyle; hidden?: boolean; epoch?: () => number; side?: () => { x: number; y: number; w: number; h: number } | null; lineEditing?: string | null; linePoints?: number; tableCell?: TableCellState }
+interface Opts { row?: boolean; paletteRef?: (open: () => void) => void; fresh?: boolean; onDone?: () => void; media?: () => JSX.Element; model3d?: () => JSX.Element; openImage?: (s: "crop" | "background" | null) => void; units?: number; tool: string; selection: ElementView[]; size?: ButtonSize; annotating?: boolean; editing?: boolean; itemStyle?: ItemStyle; hidden?: boolean; epoch?: () => number; side?: () => { x: number; y: number; w: number; h: number } | null; lineEditing?: string | null; linePoints?: number; tableCell?: TableCellState }
 function mount(o: Opts) {
   const calls: Partial<ItemStyle>[] = [];
   const picks: ((c: string | null) => void)[] = [];
@@ -43,6 +49,8 @@ function mount(o: Opts) {
   };
   const state = { tool: o.tool, selection: o.selection.map((e) => e.id), itemStyle: o.itemStyle ?? DEFAULT_ITEM_STYLE, selectionUnits: o.units ?? o.selection.length, textFormat: o.editing ? {} : null, lineEditing: o.lineEditing ?? null, linePointsSelected: o.linePoints ?? 0, tableCell: o.tableCell ?? null } as unknown as EngineState;
   const settings = createDeviceSettings(null);
+  // OT35 : replié au premier lancement ; ces tests lisent un panneau que l'enseignant a ouvert, sauf `fresh`.
+  if (o.fresh !== true) settings.setIsland("p", "options", { at: null, collapsed: false });
   const r = render(() => (
     <OptionsPanel
       engine={() => engine as never}
@@ -55,6 +63,8 @@ function mount(o: Opts) {
       annotating={() => o.annotating ?? false}
       hidden={() => o.hidden ?? false}
       sideStart={o.side ?? (() => null)}
+      {...(o.row ? { styleRow: () => true } : {})}
+      {...(o.paletteRef ? { paletteRef: o.paletteRef } : {})}
       {...(o.onDone ? { onDone: o.onDone } : {})}
       {...(o.epoch ? { epoch: o.epoch } : {})}
       {...(o.openImage ? { openImage: o.openImage } : {})}
@@ -273,7 +283,7 @@ function live(tool: string, selection: ElementView[] = []) {
       presets={() => presets}
       size={() => "s"}
       profileId={() => "p"}
-      settings={createDeviceSettings(null)}
+      settings={opened()}
       annotating={() => false}
       sideStart={() => null}
     />
@@ -717,7 +727,7 @@ describe("OptionsPanel : pipette, désarmement (OG23, T17)", () => {
     const state = () => ({ tool: "select", selection: sel(), itemStyle: DEFAULT_ITEM_STYLE, selectionUnits: sel().length, textFormat: null }) as unknown as EngineState;
     const { container } = render(() => (
       <OptionsPanel engine={() => engine as never} state={state} element={(id) => [a, b].find((e) => e.id === id) ?? null} presets={() => presets}
-        size={() => "s"} profileId={() => "p"} settings={createDeviceSettings(null)} annotating={() => false} sideStart={() => null} />
+        size={() => "s"} profileId={() => "p"} settings={opened()} annotating={() => false} sideStart={() => null} />
     ));
     fireEvent.click(container.querySelector('[data-more-colors="strokeColor"]')!);
     fireEvent.click(container.querySelector("[data-color-pipette]")!);
@@ -999,7 +1009,7 @@ describe("OH47 OptionsPanel : polygone et élastique", () => {
     const state = { tool, selection: [], itemStyle: DEFAULT_ITEM_STYLE, selectionUnits: 0, textFormat: null, lineEditing: null, linePointsSelected: 0, tableCell: null, polygon: extra.polygon ?? { sides: 3, triangle: "equilateral" }, elastic: extra.elastic ?? null } as unknown as EngineState;
     const r = render(() => (
       <OptionsPanel engine={() => engine as never} state={() => state} element={() => null} presets={() => presets} size={() => "s"}
-        profileId={() => "p"} settings={createDeviceSettings(null)} annotating={() => false} sideStart={() => null} />
+        profileId={() => "p"} settings={opened()} annotating={() => false} sideStart={() => null} />
     ));
     return { ...r, setPolygon, setElastic };
   }
@@ -1238,7 +1248,7 @@ describe("OH49 OptionsPanel : vignettes des solides", () => {
     const state = { tool: "solids", selection: [], itemStyle: DEFAULT_ITEM_STYLE, selectionUnits: 0, textFormat: null, lineEditing: null, linePointsSelected: 0, tableCell: null, solidKind: kind } as unknown as EngineState;
     const r = render(() => (
       <OptionsPanel engine={() => engine as never} state={() => state} element={() => null} presets={() => presets} size={() => "s"}
-        profileId={() => "p"} settings={createDeviceSettings(null)} annotating={() => false} sideStart={() => null} />
+        profileId={() => "p"} settings={opened()} annotating={() => false} sideStart={() => null} />
     ));
     return { ...r, setSolidKind };
   }
@@ -1301,5 +1311,41 @@ describe("OptionsPanel : écrire plus vite (OH16)", () => {
     const { container } = mount({ tool: "select", selection: [noteEl("a", "#fecdd3", "#881337"), noteEl("b", "#bbf7d0", "#14532d")] });
     const pills = [...container.querySelectorAll('[data-option="noteColor"] [data-option-value]')];
     expect(pills.map((p) => p.getAttribute("aria-checked"))).toEqual(["false", "false", "false", "false"]);
+  });
+});
+
+describe("OT35 : la page d'abord", () => {
+  const sections = (c: HTMLElement) => [...c.querySelectorAll("[data-option]")].map((e) => e.getAttribute("data-option"));
+  const folded = (c: HTMLElement) => c.querySelector("[data-options]")!.hasAttribute("data-collapsed");
+  it("C4 : replié au premier lancement ; ouvert par l'enseignant, il le reste", () => {
+    const { container, settings } = mount({ tool: "pen", selection: [], fresh: true });
+    expect(folded(container)).toBe(true);
+    fireEvent.click(container.querySelector("[data-options-toggle]")!);
+    expect(folded(container)).toBe(false);
+    expect(settings.island("p", "options").collapsed).toBe(false);
+  });
+  it("C4 : un outil dont les choix ne sont que là l'ouvre seul ; replié par l'enseignant, il reste replié", () => {
+    const { container } = mount({ tool: "fractions", selection: [], fresh: true });
+    expect(folded(container)).toBe(false);
+    fireEvent.click(container.querySelector("[data-options-toggle]")!);
+    expect(folded(container)).toBe(true);
+  });
+  it("C12 : couleur et épaisseur dans la rangée, plus dans le panneau ; une sélection les y garde", () => {
+    expect(sections(mount({ tool: "pen", selection: [], row: true }).container)).toEqual(["pressure", "ink", "straighten", "opacity"]);
+    cleanup();
+    expect(sections(mount({ tool: "select", selection: [rectEl("a", "#000000")], row: true }).container)).toEqual(expect.arrayContaining(["strokeColor", "strokeWidth"]));
+  });
+  it("C12 : S ouvre la palette contre la rangée, panneau replié ; le choix écrit la couleur du trait", () => {
+    const anchor = document.createElement("button");
+    anchor.setAttribute("data-row-palette", "");
+    document.body.append(anchor);
+    const { container, calls } = mount({ tool: "pen", selection: [], row: true, fresh: true });
+    fireEvent.keyDown(window, { key: "s" });
+    const cell = container.querySelector<HTMLElement>("[data-color-picker] [role=gridcell]")!;
+    fireEvent.click(cell);
+    expect(calls).toHaveLength(1);
+    expect(Object.keys(calls[0]!)).toEqual(["color"]);
+    expect(container.querySelector("[data-color-picker]")).toBeNull();
+    anchor.remove();
   });
 });

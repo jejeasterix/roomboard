@@ -30,8 +30,8 @@ describe("island-place : ancres (design-l2 L2-5, H11)", () => {
   it("isCentered : seulement top-center et bottom-center", () => {
     expect((["top-start", "top-center", "top-end", "bottom-start", "bottom-center", "side-start", "side-end"] as const).map(isCentered)).toEqual([false, true, false, false, true, false, false]);
   });
-  it("constantes : marges 16, écart 8, onglets 144, panneau 600, boutons 44 / 48 / 64", () => {
-    expect([EDGE, GAP, TABS_MIN, SHEET_W]).toEqual([16, 8, 144, 600]);
+  it("constantes : marges 16, écart 8, onglets 200 (OT35), panneau 600, boutons 44 / 48 / 64", () => {
+    expect([EDGE, GAP, TABS_MIN, SHEET_W]).toEqual([16, 8, 200, 600]);
     expect(BUTTON_PX).toEqual({ s: 44, m: 48, l: 64 });
   });
 });
@@ -177,21 +177,21 @@ describe("island-place : panneau des profils et onglets (design-l2 L2-16, L2-30 
     expect(sheetLane({ w: 776, h: 700 }, 600, 56, 48)).toEqual({ x: 16, y: 80, maxWidth: 144 });
   });
   it("design-l2 L2-30 (c) : onglets jusqu'à l'îlot d'outils de la rangée du haut", () => {
-    expect(tabsWidth(MID, 80, 108, { x: 255, y: 16 })).toBe(255 - 8 - 80);
+    expect(tabsWidth(MID, 80, 108, { x: 355, y: 16 })).toBe(355 - 8 - 80);
   });
-  it("design-l2 L2-30 (c) : outils descendus ou absents : jusqu'au groupe haut-droite ; jamais moins de 144", () => {
+  it("design-l2 L2-30 (c) : outils descendus ou absents : jusqu'au groupe haut-droite ; jamais moins de 200 (OT35)", () => {
     expect(tabsWidth(MID, 80, 108, { x: 127, y: 80 })).toBe(1280 - 16 - 108 - 8 - 80);
     expect(tabsWidth(MID, 80, 108, null)).toBe(1280 - 16 - 108 - 8 - 80);
-    expect(tabsWidth({ w: 300, h: 700 }, 80, 108, null)).toBe(144);
+    expect(tabsWidth({ w: 300, h: 700 }, 80, 108, null)).toBe(200);
   });
 });
 
 describe("design-l2 T11 : #etat dans la rangée du haut", () => {
   it("design-l2 T11 (discrimine) : tabsWidth retranche #etat non vide et son écart ; vide : inchangé", () => {
-    expect(tabsWidth(MID, 80, 108, { x: 360, y: 16 }, 100)).toBe(360 - 8 - 80 - 100 - 8);
+    expect(tabsWidth(MID, 80, 108, { x: 460, y: 16 }, 100)).toBe(460 - 8 - 80 - 100 - 8);
     expect(tabsWidth(MID, 80, 108, null, 100)).toBe(1280 - 16 - 108 - 8 - 80 - 100 - 8);
     expect(tabsWidth(MID, 80, 108, { x: 360, y: 16 }, 0)).toBe(360 - 8 - 80);
-    expect(tabsWidth(MID, 80, 108, { x: 360, y: 16 }, 1000)).toBe(144);
+    expect(tabsWidth(MID, 80, 108, { x: 360, y: 16 }, 1000)).toBe(200);
   });
 });
 

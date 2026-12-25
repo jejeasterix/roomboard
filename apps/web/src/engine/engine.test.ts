@@ -160,7 +160,7 @@ function fakeTool(name: "pen" | "eraser", log: string[], ctx: ToolContext): Fake
   };
 }
 
-function setup(extra: Pick<EngineDeps, "fitTop" | "pageMode" | "charts"> = {}) {
+function setup(extra: Pick<EngineDeps, "fitTop" | "fitRooms" | "pageMode" | "charts"> = {}) {
   const doc = realCore.blank();
   const frames = new Frames();
   const renderer = new FakeRenderer();
@@ -491,7 +491,7 @@ describe("createEngine", () => {
     const { engine, renderer } = setup();
     engine.resize(1280, 720, 2);
     const fitted = engine.camera();
-    expect(fitted.zoom).toBeCloseTo((1280 / 1920) * 0.95);
+    expect(fitted.zoom).toBeCloseTo(688 / 1080); // OT35 : page entière
     engine.view.panBy(10, 0);
     engine.resize(1000, 700, 2);
     expect(engine.camera().tx).toBeCloseTo(fitted.tx + 10);
@@ -528,7 +528,7 @@ describe("createEngine", () => {
     engine.onLiveDrawn((now) => drawn.push(now));
     engine.sink.begin(1, "pen", [sample]);
     frames.tick();
-    expect(log).toEqual(["pen.begin 1", "pen.frame", "eraser.frame"]);
+    expect(log).toEqual(["pen.begin 1", "pen.frame", "pen.frame", "eraser.frame"]); // OT35 : Stylo et Surligneur, même fabrique
     expect(renderer.scenes).toHaveLength(1);
     expect(renderer.lives).toHaveLength(1);
     expect(drawn).toEqual([16]);
@@ -708,7 +708,7 @@ describe("createEngine", () => {
     const cam1: Camera = engine.camera();
     expect(engine.showPage(p2)).toBe(true);
     expect(engine.state().page).toBe(p2);
-    expect(engine.camera()).toEqual(fitWidth(1280, 720));
+    expect(engine.camera()).toEqual(whole(1280, 720));
     engine.view.zoomAt(0, 0, 2);
     const cam2 = engine.camera();
     expect(engine.showPage(p1)).toBe(true);
@@ -1227,10 +1227,52 @@ describe("createEngine", () => {
     expect(engine.state()).toMatchObject({ selection: [a], selectionBounds: { x0: 98, y0: 98, x1: 202, y1: 202 } });
   });
 
-  it("page jamais vue : cadrée par la largeur", () => {
+  /** Page paysage entière sous `top`, sans îlot (OT35). */
+  const whole = (w: number, h: number, top = 16): Camera => fitFor("landscape", w, h, { x0: 0, y0: 0, x1: 1920, y1: 1080 }, null, top);
+
+  it("OT35 (C7) : second appui sur « Ajuster » : pleine largeur avec ascenseur ; troisième : entière ; vue déplacée : entière d'abord", () => {
     const { engine } = setup();
     engine.resize(1000, 400, 1);
+    expect(engine.camera()).toEqual(whole(1000, 400));
+    expect(engine.pageScroll()).toBeNull();
+    engine.toggleFit();
     expect(engine.camera()).toEqual(fitWidth(1000, 400));
+    expect(engine.pageScroll()).not.toBeNull();
+    engine.toggleFit();
+    expect(engine.camera()).toEqual(whole(1000, 400));
+    engine.view.panBy(30, 0);
+    engine.toggleFit();
+    expect(engine.camera()).toEqual(whole(1000, 400));
+  });
+  it("OT35 (C7) : la pleine largeur vaut pour les autres pages de l'onglet ; un point écrit garde ses coordonnées", () => {
+    const { engine, doc } = setup();
+    engine.resize(1000, 400, 1);
+    const first = engine.state().page;
+    engine.addPage();
+    engine.toggleFit();
+    engine.showPage(first);
+    expect(engine.camera()).toEqual(fitWidth(1000, 400));
+    expect(doc.page(first)).toMatchObject({ width: 1920, height: 1080 });
+  });
+  it("OT35 (C7) : page entière : la fenêtre ou les barres changent, elle reste entière ; déplacée à la main, elle ne bouge plus", () => {
+    let room = { x0: 16, y0: 16, x1: 984, y1: 384 };
+    const { engine } = setup({ fitRooms: () => [room] });
+    engine.resize(1000, 400, 1);
+    room = { x0: 16, y0: 100, x1: 984, y1: 384 };
+    expect(engine.topChanged()).toBe(true);
+    expect(engine.camera()).toMatchObject({ ty: 100, zoom: 284 / 1080 });
+    engine.view.panBy(5, 0);
+    const kept = engine.camera();
+    room = { x0: 16, y0: 200, x1: 984, y1: 384 };
+    expect(engine.topChanged()).toBe(false);
+    engine.resize(1200, 500, 1);
+    expect(engine.camera()).toEqual(kept);
+  });
+
+  it("page jamais vue : montrée entière (OT35)", () => {
+    const { engine } = setup();
+    engine.resize(1000, 400, 1);
+    expect(engine.camera()).toEqual(whole(1000, 400));
   });
 
   it("fitPage recadre après un zoom", () => {
@@ -1238,20 +1280,20 @@ describe("createEngine", () => {
     engine.resize(1000, 400, 1);
     engine.view.zoomAt(10, 10, 2);
     engine.fitPage();
-    expect(engine.camera()).toEqual(fitWidth(1000, 400));
+    expect(engine.camera()).toEqual(whole(1000, 400));
   });
 
   it("OF83 : fitTop pose le haut de la page sous les îlots, à l'ouverture, sur une page neuve et après « ajuster »", () => {
     let top = 152;
     const { engine } = setup({ fitTop: () => top });
     engine.resize(1920, 1080, 1);
-    expect(engine.camera()).toEqual(fitWidth(1920, 1080, undefined, undefined, 152));
+    expect(engine.camera()).toEqual(whole(1920, 1080, 152));
     engine.addPage();
     expect(engine.camera().ty).toBe(152);
     top = 170;
     engine.view.zoomAt(10, 10, 2);
     engine.fitPage();
-    expect(engine.camera()).toEqual(fitWidth(1920, 1080, undefined, undefined, 170));
+    expect(engine.camera()).toEqual(whole(1920, 1080, 170));
   });
 
   it("OS76 : viewUntouched : vrai après un ajustement, gardé par un redimensionnement, faux après un zoom", () => {
@@ -6877,5 +6919,24 @@ describe("OS13 (U1-5) : onWrite", () => {
     stop();
     engine.redo();
     expect(seen).toHaveLength(4);
+  });
+});
+
+describe("OT35 (S3) : surligneur", () => {
+  it("un trait ordinaire, large et transparent, enregistré puis relu ; aucun champ neuf", () => {
+    const doc = realCore.blank();
+    const engine = createEngine({ doc, renderer: new FakeRenderer(), frames: new Frames(), tools: { pen: createPenTool, eraser: (ctx) => createEraserTool(ctx) } });
+    engine.resize(1280, 720, 1);
+    engine.setItemStyle({ color: "#dc2626", width: 2, highlightColor: "#f472b6" });
+    engine.setTool("highlighter");
+    expect(engine.state().tool).toBe("highlighter");
+    engine.sink.begin(1, "highlighter", [{ ...sample, x: 200, y: 200 }]);
+    engine.sink.extend(1, [{ ...sample, x: 400, y: 210 }], []);
+    engine.sink.close(1, "end");
+    const id = doc.elementIds(engine.state().page)[0]!;
+    const el = doc.element(id)!;
+    expect(el).toMatchObject({ kind: "stroke", style: { color: "#f472b6", width: 28 }, look: { opacity: 40, variability: "constant" } });
+    expect(Object.keys(el.look ?? {}).sort()).toEqual(["opacity", "variability"]);
+    expect(engine.itemStyle()).toMatchObject({ color: "#dc2626", width: 2 });
   });
 });

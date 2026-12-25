@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_ITEM_STYLE, mergeItemStyle, parseItemStyle } from "./item-style";
+import { DEFAULT_ITEM_STYLE, mergeItemStyle, parseItemStyle, highlighterStyle } from "./item-style";
 
 describe("item-style", () => {
   it("parseItemStyle : aller-retour", () => {
@@ -17,7 +17,7 @@ describe("item-style", () => {
     expect(mergeItemStyle(DEFAULT_ITEM_STYLE, { opacity: 40 }).opacity).toBe(40);
   });
   it("défaut : Architecte, Droits, plein, opaque", () => {
-    expect(DEFAULT_ITEM_STYLE).toEqual({ color: "#000000", width: 4, background: null, strokeStyle: "solid", roughness: 0, roundness: "sharp", opacity: 100, fillStyle: "solid", startArrowhead: "none", endArrowhead: "arrow", textAlign: "left", lineHeight: 1.25, spaceAfter: 0, font: "default", fontSize: 36, variability: "variable", arrowType: "sharp", arrowBinding: true, inkFade: "off", straighten: false, noteColor: "jaune" });
+    expect(DEFAULT_ITEM_STYLE).toEqual({ color: "#000000", width: 4, background: null, strokeStyle: "solid", roughness: 0, roundness: "sharp", opacity: 100, fillStyle: "solid", startArrowhead: "none", endArrowhead: "arrow", textAlign: "left", lineHeight: 1.25, spaceAfter: 0, font: "default", fontSize: 36, variability: "variable", arrowType: "sharp", arrowBinding: true, inkFade: "off", straighten: false, noteColor: "jaune", highlightColor: "#facc15", highlightWidth: 28 });
   });
   it("parseItemStyle : couleur invalide refusée (color, background)", () => {
     expect(parseItemStyle(JSON.stringify({ ...DEFAULT_ITEM_STYLE, color: "red" }))?.color).toBe("red"); // nom CSS valide
@@ -106,5 +106,17 @@ describe("OG91 justify", () => {
   it("OG91 justify admis au style courant et à la relecture", () => {
     expect(mergeItemStyle(DEFAULT_ITEM_STYLE, { textAlign: "justify" }).textAlign).toBe("justify");
     expect(parseItemStyle(JSON.stringify({ ...DEFAULT_ITEM_STYLE, textAlign: "justify" }))?.textAlign).toBe("justify");
+  });
+});
+
+describe("OT35 (S3) : surligneur", () => {
+  it("un style gardé avant lui se relit, avec sa couleur et sa largeur de départ", () => {
+    const { highlightColor: _c, highlightWidth: _w, ...old } = { ...DEFAULT_ITEM_STYLE, color: "#dc2626" };
+    expect(parseItemStyle(JSON.stringify(old))).toEqual({ ...DEFAULT_ITEM_STYLE, color: "#dc2626" });
+  });
+  it("large, transparent, d'épaisseur constante, sans effacement ni redressement ; le Stylo garde ses réglages", () => {
+    const s = { ...DEFAULT_ITEM_STYLE, color: "#dc2626", width: 2, inkFade: "10" as const, straighten: true };
+    expect(highlighterStyle(s)).toMatchObject({ color: "#facc15", width: 28, opacity: 40, variability: "constant", inkFade: "off", straighten: false });
+    expect(s).toMatchObject({ color: "#dc2626", width: 2 });
   });
 });

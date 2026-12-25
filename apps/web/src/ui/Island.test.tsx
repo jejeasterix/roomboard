@@ -613,6 +613,38 @@ describe("OI61 : toutes les barres mobiles (T2)", () => {
     for (const id of ["outils", "pages", "menu", "panneaux", "historique"]) expect(grip(id), id).not.toBeNull();
   });
 
+  it("OT35 (§ 6) : seule la barre d'outils montre sa poignée en permanence ; l'appui long montre celle d'un autre îlot, sans activer le bouton tenu", () => {
+    vi.useFakeTimers();
+    try {
+      sized();
+      const { at } = layer();
+      expect(at("outils").dataset["grip"]).toBe("always");
+      for (const id of ["pages", "menu", "panneaux", "historique"]) expect(at(id).dataset["grip"], id).toBeUndefined();
+      const inside = at("historique").querySelector('[data-toolbar="historique"]')!;
+      const clicked = vi.fn();
+      inside.addEventListener("click", clicked);
+      fireEvent.pointerDown(inside, { pointerType: "touch", clientX: 30, clientY: 700 });
+      vi.advanceTimersByTime(499);
+      expect(at("historique").dataset["grip"]).toBeUndefined();
+      vi.advanceTimersByTime(1);
+      expect(at("historique").dataset["grip"]).toBe("1");
+      fireEvent.pointerUp(inside, { pointerType: "touch" });
+      fireEvent.click(inside, { detail: 1 });
+      expect(clicked).not.toHaveBeenCalled();
+      fireEvent.pointerDown(document.body, { pointerType: "touch" });
+      expect(at("historique").dataset["grip"]).toBeUndefined();
+      // Un doigt qui glisse, ou la souris : rien.
+      fireEvent.pointerDown(inside, { pointerType: "touch", clientX: 30, clientY: 700 });
+      fireEvent.pointerMove(inside, { pointerType: "touch", clientX: 60, clientY: 700 });
+      vi.advanceTimersByTime(600);
+      fireEvent.pointerDown(inside, { pointerType: "mouse" });
+      vi.advanceTimersByTime(600);
+      expect(at("historique").dataset["grip"]).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("menu à nombreuses lignes : pas de chevron (D14, essai navigateur OI61)", () => {
     sized();
     const rows = withItems(bar("menu", "menu"), item("file-new", "file-new"), item("file-open", "file-open"), item("file-save", "file-save"), item("help", "help"));

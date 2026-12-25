@@ -378,10 +378,6 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
    défilement, l'onglet montré raccourcit son titre plutôt que de perdre sa croix. */
 .rb-tabs { display: flex; flex-wrap: nowrap; align-items: center; gap: 4px; min-inline-size: 0; overflow-x: auto; scrollbar-width: none; }
 .rb-tabs::-webkit-scrollbar { display: none; }
-.rb-tabs > .rb-tab { max-inline-size: calc(100% - 52px); }
-.rb-tabs > .rb-tab[aria-selected="true"] { position: sticky; inset-inline: 0 52px; z-index: 1; }
-.rb-tabs > .rb-tab-new { position: sticky; inset-inline-end: 0; z-index: 1; background: var(--rf-white); }
-.rb-tab-title { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
 .rb-island > .rb-tabs { flex: 0 1 auto; min-inline-size: 0; }
 .rb-tab { display: inline-flex; align-items: center; gap: 8px; flex: none; block-size: 48px; min-height: var(--rb-tab-h); box-sizing: border-box; padding: 0 4px 0 16px; border-radius: var(--rf-radius-lg); font-size: 15px; font-weight: 500; color: var(--rf-gray-800); white-space: nowrap; cursor: pointer; }
 .rb-tab[aria-selected="true"] { background: var(--rf-violet-100); color: var(--rf-violet-700); font-weight: 600; }
@@ -389,6 +385,10 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-tab-close { display: grid; place-items: center; flex: none; inline-size: 44px; block-size: 44px; padding: 0; border: 0; border-radius: var(--rf-radius-md); background: transparent; color: var(--rf-text-muted-aa); cursor: pointer; }
 .rb-tab[aria-selected="true"] .rb-tab-close { color: var(--rf-violet-700); }
 .rb-tab-new { display: grid; place-items: center; flex: none; inline-size: 48px; block-size: 48px; padding: 0; border: 0; border-radius: var(--rf-radius-lg); background: transparent; color: var(--rf-navy-500); cursor: pointer; }
+.rb-tabs > .rb-tab { max-inline-size: calc(100% - 52px); }
+.rb-tabs > .rb-tab[aria-selected="true"] { position: sticky; inset-inline: 0 52px; z-index: 1; }
+.rb-tabs > .rb-tab-new { position: sticky; inset-inline-end: 0; z-index: 1; background: var(--rf-white); }
+.rb-tab-title { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
 .rb-tab-close:hover, .rb-tab-new:hover { background: var(--rf-gray-50); }
 .rb-tab:focus-visible, .rb-tab-close:focus-visible, .rb-tab-new:focus-visible { outline: 2px solid var(--rf-violet-600); outline-offset: -2px; }
 /* Onglet de la barre latérale (T10), après les règles d'onglet qu'il reprend. */
