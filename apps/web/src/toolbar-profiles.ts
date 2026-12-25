@@ -26,11 +26,13 @@ function deepFreeze<T>(value: T): T {
  */
 // OI61 : case 1, « Remettre les barres à leur place » au menu ☰ (groupe vue) ; OI77 : case 2, « Reconnaître le texte » au menu ☰ (groupe export).
 // OI68 : case 3, « Exporter en PDF (pages entières) » au menu ☰ et à la barre des pages complète (groupe export).
+// OT35 : case 4, « Barre en bas » à l'îlot « Annuler et vue ».
 export const CATALOG_ADDITIONS: readonly (readonly string[])[] = Object.freeze([
   Object.freeze(["class-tools"]),
   Object.freeze(["bars-reset"]),
   Object.freeze(["recognize-text"]),
   Object.freeze(["export-pdf-pages"]),
+  Object.freeze(["bar-low"]),
 ]);
 export const PROFILE_CATALOG = CATALOG_ADDITIONS.length;
 
@@ -98,7 +100,7 @@ const historyBar = () => ({
   dock: "floating",
   // OG69 (G4) : « Afficher la grille » (toucher : bascule ; appui long : le Créateur) à côté d'« Ajuster la page ». Posé à
   // côté du compteur « 1 / 1 », il faisait passer l'îlot d'outils sur une seconde ligne à 1 280 px (essai C4).
-  groups: [{ id: "historique", items: [action("undo", "Annuler"), action("redo", "Rétablir"), action("fit-page", "Ajuster la page"), action("grid-toggle", "Afficher la grille"),
+  groups: [{ id: "historique", items: [action("undo", "Annuler"), action("redo", "Rétablir"), action("fit-page", "Ajuster la page"), action("bar-low", "Barre en bas"), action("grid-toggle", "Afficher la grille"),
     // OH12 (#7, H1-1) : la boîte en bas à gauche ; dans la rangée du haut, elle forcerait la barre d'outils sous 48 px à 1 280 px.
     sep("sep-classe"), action("class-tools", "Outils de classe")] }],
 });

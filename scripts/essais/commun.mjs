@@ -435,9 +435,29 @@ export async function foldOptions(page, profileId = null) {
   }, ids.map((id) => `roomboard.ilot.${encodeURIComponent(id).replaceAll(".", "%2E")}.options`));
 }
 
+/** OT35 (C4) : panneau d'options ouvert, comme chez un enseignant qui l'a déplié une fois (il est replié au premier lancement) ;
+ *  un repli déjà gardé (`foldOptions`, ou choisi pendant l'essai) n'est pas touché. À appeler avant `goto`. */
+export async function unfoldOptions(page) {
+  await page.addInitScript((keys) => {
+    for (const k of keys) if (window.localStorage.getItem(k) === null) window.localStorage.setItem(k, JSON.stringify({ collapsed: false }));
+  }, ["defaut", "simple"].map((id) => `roomboard.ilot.${id}.options`));
+}
+
+/** OT35 (C12) : le bouton « Autres couleurs » du trait : dans la rangée de la barre avec un outil, dans le panneau pour une sélection. */
+export const PALETTE = '[data-row-palette], [data-options] [data-more-colors="strokeColor"]';
+/** OT35 (C12) : le bouton d'une valeur d'option, où qu'il soit : couleur et largeur du trait sont dans la rangée de la barre
+ *  quand un outil est pris, dans le panneau quand un objet est choisi (jamais les deux à la fois). */
+export function optionSel(key, value) {
+  const inPanel = `[data-options] [data-option="${key}"] [data-option-value="${value}"]`;
+  if (key === "strokeWidth") return `[data-row-width="${value}"], ${inPanel}`;
+  const id = { "#000000": "noir", "#dc2626": "rouge", "#1d4ed8": "bleu" }[value];
+  return key === "strokeColor" && id !== undefined ? `[data-row-colors] [data-preset="${id}"], ${inPanel}` : inPanel;
+}
+
 /** OG23 (déc. 7) : toutes les sections du panneau d'options ouvertes avant tout chargement (clé `roomboard.options-sections`
  *  de `device-settings.ts`), pour qu'un essai ancien trouve les corps visibles. À appeler avant `goto`. */
 export async function openOptionSections(page) {
+  await unfoldOptions(page);
   const keys = ["strokeColor", "background", "fillStyle", "strokeWidth", "pressure", "strokeStyle", "roughness", "roundness", "font", "fontSize", "textAlign", "lineSpacing", "paragraphSpacing", "arrowType", "arrowheads", "opacity", "image", "media", "model3d", "layers", "align", "transform", "actions"];
   await page.addInitScript((ks) => window.localStorage.setItem("roomboard.options-sections", JSON.stringify(Object.fromEntries(ks.map((k) => [k, true])))), keys);
 }

@@ -10,7 +10,7 @@ import { createImageEdit, type ImageEdit, type ImageEditSession } from "./tools/
 import { createFadingInk } from "./fading-ink";
 import { NO_CHANGE, type Bounds, type CellLook, type Change, type Command, type CoreDocument, type CoverCommand, type GridView, type LineBinding, type Matrix, type PageLayout, type PageMode, type ShapeKind, type StrokeElement, type StrokeStyle } from "../core/api";
 import { createFrameLoop, type FrameLoopDeps } from "../proto/frame-loop";
-import { fitFor, fitFrame, IDENTITY, panBy as panCamera, screenToWorld, worldToScreen, scrollBounds, scrollTo, zoomAt as zoomCamera, type Camera, type ScrollBounds } from "./camera";
+import { fitFor, fitFrame, isWhole, IDENTITY, panBy as panCamera, screenToWorld, worldToScreen, scrollBounds, scrollTo, zoomAt as zoomCamera, type Camera, type ScrollBounds } from "./camera";
 import type { CloseReason, DrawTool, GestureSink, ToolChoice, ViewSink } from "./input/gesture";
 import type { InputSample } from "./input/sampler";
 import { expandToGroups, keepWholeGroups, selectionUnits, viewsOf, type GroupedView } from "./groups";
@@ -19,7 +19,7 @@ import { cornersOf, vertexAngles, type AngleMark } from "./tools/angles";
 import { hasAxisLines, mirrorMembers } from "./tools/mirror";
 import { stepTarget, wholeUnits } from "../app/layer-list";
 import { objectMenuKey, noteKey, arrangeKey, rotateKey, cellKey, nudgeKey, toolKey, editAction, enterAction, inEditable, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, navKey, objectKey, orderKey, pageKey, scrollKey, tableKey, toShapeKey, type KeyLike, type LinkDir } from "./input/keys";
-import { DEFAULT_ITEM_STYLE, mergeItemStyle, type ItemStyle } from "./item-style";
+import { highlighterStyle, DEFAULT_ITEM_STYLE, mergeItemStyle, type ItemStyle } from "./item-style";
 import { elbowedOf, LINE_HEIGHT_NEUTRAL, opacityOf, type LookPatch } from "../core/look";
 import { penLook } from "./tools/pen";
 import { recognizeStroke, straightenCommands, type Straightened } from "./straighten";
@@ -251,6 +251,8 @@ export interface EngineDeps {
   readonly images?: { colorAt(asset: string, x: number, y: number): string | null; thumbnail?(asset: string, size: number): globalThis.ImageData | null; dropPreview?(id: string): void };
   /** OF83 : haut de la page ajustée, en px de scène, lu à chaque ajustement (sous les îlots du haut) ; absent : 16. */
   readonly fitTop?: () => number;
+  /** OT35 : places de la scène libres de barres (`freeRooms`), lues à chaque ajustement ; absent : la vue sous `fitTop`. */
+  readonly fitRooms?: () => readonly PageRect[];
   /** Disposition d'une page neuve (profil actif, `behavior.pageMode`) ; absent : paysage. */
   readonly pageMode?: () => PageLayout;
   /** T18 (déc. 38) : ouverture d'un lien (`ShellPort.openLink`), appelée seulement au relâché d'un toucher du badge avec
@@ -455,8 +457,11 @@ export interface Engine {
   /** Retire la page montrée, montre la précédente (CL4-9) ; dernière page : refus du cœur dans l'état (D37). */
   removePage(): boolean;
   nextPage(): boolean;
-  /** « Ajuster la page » (D5 amendée) : largeur cadrée, haut de page en haut de la vue. */
-  fitPage(): void;
+  /** Cadre la page (décision 10) : paysage et 4:3 entiers entre les barres (ou en pleine largeur après un second appui, sauf
+   *  `whole` : présentation), portrait en largeur. */
+  fitPage(whole?: boolean): void;
+  /** OT35 : bouton « Ajuster la page » : cadre ; un appui sur une page entière déjà cadrée la met en pleine largeur, le suivant la remontre entière. */
+  toggleFit(): void;
   /** OG24 : ascenseur de la page portrait montrée ; null en paysage, en infini, ou si la page tient dans la vue. */
   pageScroll(): PageScroll | null;
   /** OG24 : fait défiler la page portrait de `dy` px d'écran (positif : vers le bas de la page), borné à la page ; faux si rien ne bouge. */
@@ -804,13 +809,13 @@ export function createEngine(deps: EngineDeps): Engine {
   /** OS11 (E1-3) : dernier haut lu dans la mise en page ; null : à relire (taille de la vue changée). */
   let knownTop: number | null = null;
   const fitTop = (): number => (knownTop = deps.fitTop?.() ?? 16);
-  const fit = (w: number, h: number): Camera => {
+  const fit = (w: number, h: number, whole = false): Camera => {
     const view = doc.page(pageId);
     const top = fitTop();
     if (view === null) return fitFor("landscape", w, h, null, null, top);
     // décision 10 : Infini = contenu ∪ fond ; sinon largeur (OG24 : le portrait aussi, il défile).
     const layout = pageLayoutOf(view);
-    return fitFor(layout, w, h, pageFrame(view), layout === "infinite" ? contentRect(view.backdrop?.rect ?? null) : null, top);
+    return fitFor(layout, w, h, pageFrame(view), layout === "infinite" ? contentRect(view.backdrop?.rect ?? null) : null, top, deps.fitRooms?.(), wide && !whole);
   };
   const contentRect = (backdrop: Bounds | null): PageRect | null => {
     const b = frameAwareBounds(doc)(doc.elementIds(pageId)); // OI68 (D39) : un cadre a sa boîte, même seul
@@ -840,25 +845,32 @@ export function createEngine(deps: EngineDeps): Engine {
   /** Pages déjà ajustées à la vue : l'ajustement ne se fait qu'une fois par page (HL3-6, HL3b-7). */
   const fits = new Map<string, { readonly camera: Camera; readonly top: number }>();
   let shownFit: Camera | null = null;
+  /** OT35 : pages paysage et 4:3 en pleine largeur (second appui), pour la séance de l'onglet. */
+  let wide = false;
   const setFit = (id: string, c: Camera): void => {
     fits.set(id, { camera: c, top: fitTop() });
   };
-  /** OG27 : vue `c` de la page `id` décalée du seul écart du haut (`top`), si elle est encore à son ajustement d'une page
-   *  Page ; null sinon (vue déplacée par la main, Infini, page disparue, haut inchangé). Ni zoom ni contenu relus. */
+  /** OG27 : vue `c` de la page `id` après un changement des barres, si elle est encore à son ajustement : décalée du seul écart du
+   *  haut (`top`), ou réajustée si elle est montrée entière (OT35) ; null sinon (déplacée par la main, Infini, page disparue, rien
+   *  de changé). */
   const followTop = (id: string, c: Camera, top: number): Camera | null => {
     const f = fits.get(id);
     const view = doc.page(id);
-    if (f === undefined || view === null || pageLayoutOf(view) === "infinite" || f.top === top || !sameCamera(c, f.camera)) return null;
-    // OH72 : le zoom d'une page 4:3 dépend du haut (page entière) : elle est réajustée, sinon son bas sortirait de la vue.
-    const next = pageLayoutOf(view) === "four-three" ? fitFor("four-three", viewW, viewH, pageFrame(view), null, top) : { ...c, ty: c.ty + top - f.top };
+    if (f === undefined || view === null || !sameCamera(c, f.camera)) return null;
+    const layout = pageLayoutOf(view);
+    // OH72, OT35 : une page montrée entière dépend de toutes les barres : elle est réajustée.
+    const whole = isWhole(layout) && !wide;
+    if (!whole && (layout === "infinite" || f.top === top)) return null;
+    const next = whole ? fitFor(layout, viewW, viewH, pageFrame(view), null, top, deps.fitRooms?.()) : { ...c, ty: c.ty + top - f.top };
     fits.set(id, { camera: next, top });
-    return next;
+    return sameCamera(next, c) ? null : next;
   };
-  /** OG24 : bornes de l'ascenseur de la page montrée ; null hors portrait, ou si la page tient dans la vue.
+  /** OG24 : bornes de l'ascenseur de la page montrée ; null hors portrait (OT35 : ou pleine largeur), ou si la page tient dans la vue.
    *  OG27 : le portrait est la forme affichée (cadre plus haut que large), fond PDF A4 d'une page Paysage compris. */
   const scrollState = (): { readonly bounds: ScrollBounds; readonly top: number; readonly height: number } | null => {
     const view = doc.page(pageId);
-    const frame = view === null || pageLayoutOf(view) !== "portrait" ? null : pageFrame(view);
+    const layout = view === null ? "infinite" : pageLayoutOf(view);
+    const frame = view === null || !(layout === "portrait" || (wide && isWhole(layout))) ? null : pageFrame(view);
     if (frame === null || !(viewH > 0)) return null;
     // OS11 (E1-3) : appelé à chaque mouvement de caméra : le haut gardé, jamais une lecture de mise en page ; `topChanged` le remet à jour.
     const top = knownTop ?? fitTop();
@@ -1913,6 +1925,8 @@ export function createEngine(deps: EngineDeps): Engine {
     // `doc.redo()`, sinon le trait annulé avant le déplacement de la règle reviendrait.
     if (which === "redo" && coreRedoMasked && redoLots.length === 0) return;
     const before = doc.pageIds();
+    const shape = doc.page(pageId);
+    const shapeOf = pageId;
     const restore = which === "undo" ? lastDeleted : null;
     lastDeleted = null;
     const version = doc.version();
@@ -1936,6 +1950,9 @@ export function createEngine(deps: EngineDeps): Engine {
     if (doc.version() !== version) imageEdit?.changed(doc.version());
     error = null;
     followPages(before, true);
+    // OT35 : comme `setPageMode`, un changement de mode annulé ou rétabli recadre la page.
+    const now = doc.page(pageId);
+    if (shapeOf === pageId && shape !== null && now !== null && (shape.mode !== now.mode || shape.height !== now.height)) engine.fitPage();
     selectTool.prune();
     tableTool.prune();
     pruneAngles();
@@ -2132,6 +2149,8 @@ export function createEngine(deps: EngineDeps): Engine {
   const shapeTool = (k: ShapeKind): GestureTool => deps.tools.shape?.(ctx, k, () => item) ?? inertTool();
   const tools: Record<DrawTool, GestureTool> = {
     pen: deps.tools.pen(penCtx, () => item),
+    // OT35 (S3) : le surligneur est un second réglage de l'encre ; son trait est un trait ordinaire, transparent et d'épaisseur constante.
+    highlighter: deps.tools.pen(penCtx, () => highlighterStyle(item)),
     eraser: deps.tools.eraser(ctx),
     select: selectTool,
     rect: shapeTool("rect"),
@@ -2464,10 +2483,13 @@ export function createEngine(deps: EngineDeps): Engine {
 
   /** OH45 (DA-4) : tracé d'un instrument, jamais par `sink` (pipette, orbite, rognage, case, encre éphémère le
    *  détourneraient) : la CommitStroke du Stylo (`pen.ts`, `base`), sans case, par `run` (une étape). */
+  /** OT35 : encre de l'outil choisi (le compas trace au surligneur quand il est choisi, comme la règle). */
+  const inkStyle = (): ItemStyle => (tool === "highlighter" ? highlighterStyle(item) : item);
   function commitTrace(points: readonly number[]): Change | null {
     if (points.length < 6 || traceBlocked()) return null;
-    const style: StrokeStyle = { color: item.color, width: item.width };
-    const look = penLook(item);
+    const ink = inkStyle();
+    const style: StrokeStyle = { color: ink.color, width: ink.width };
+    const look = penLook(ink);
     return run({ type: "CommitStroke", page: pageId, points: new Float32Array(points), style, ...(look ? { look } : {}) });
   }
 
@@ -2531,7 +2553,7 @@ export function createEngine(deps: EngineDeps): Engine {
       // OH45 (DA-3) : un geste du Stylo (pas le rognage, l'orbite ni « Modifier les points ») demande un guide à la
       // couche ; sans source posée, une comparaison à null et le chemin du trait reste le même.
       let h = g;
-      if (strokeGuide !== null && t === "pen" && g === tools.pen) {
+      if (strokeGuide !== null && (t === "pen" || t === "highlighter") && g === tools[t]) {
         const head = samples[0];
         const guide = head === undefined ? null : strokeGuide(pointerId, head, pointerType ?? "mouse");
         if (guide !== null) h = guidedTool(g, pointerId, guide);
@@ -2859,7 +2881,7 @@ export function createEngine(deps: EngineDeps): Engine {
     },
     guided: (pointerId) => guides.has(pointerId),
     commitTrace,
-    traceStyle: () => ({ color: item.color, width: item.width }),
+    traceStyle: () => ({ color: inkStyle().color, width: inkStyle().width }),
     traceBlocked,
     key(e) {
       if (pickDone !== null && e.key === "Escape") {
@@ -3264,13 +3286,33 @@ export function createEngine(deps: EngineDeps): Engine {
       presenting = on ? id : null;
       requestScene();
     },
-    fitPage() {
+    fitPage(whole = false) {
       if (viewW > 0 && viewH > 0) {
-        setCamera(fit(viewW, viewH));
+        setCamera(fit(viewW, viewH, whole));
         setFit(pageId, camera);
         shownFit = camera;
       }
       requestScene();
+    },
+    toggleFit() {
+      const view = doc.page(pageId);
+      const fitted = fits.get(pageId)?.camera;
+      const whole = view !== null && isWhole(pageLayoutOf(view));
+      if (whole) {
+        const was = wide;
+        wide = !wide && fitted !== undefined && sameCamera(camera, fitted);
+        // Pages quittées encore ajustées : elles se remontreront dans le même cadrage.
+        for (const [id, saved] of [...cameras]) {
+          const f = fits.get(id);
+          const v = doc.page(id);
+          if (id === pageId || f === undefined || v === null || !isWhole(pageLayoutOf(v))) continue;
+          // Défiler est l'usage normal de la pleine largeur : seul un zoom ou un décalage de côté est un cadrage choisi à la main.
+          if (was ? saved.zoom !== f.camera.zoom || saved.tx !== f.camera.tx : !sameCamera(saved, f.camera)) continue;
+          cameras.delete(id);
+          fits.delete(id);
+        }
+      }
+      engine.fitPage();
     },
     viewUntouched: () => shownFit !== null && sameCamera(camera, shownFit),
     redraw() {
@@ -3639,9 +3681,16 @@ export function createEngine(deps: EngineDeps): Engine {
       viewW = width;
       viewH = height;
       knownTop = null;
-      if (!fits.has(pageId) && width > 0 && height > 0) {
-        setCamera(fit(width, height));
-        setFit(pageId, camera);
+      if (width > 0 && height > 0) {
+        if (!fits.has(pageId)) {
+          setCamera(fit(width, height));
+          setFit(pageId, camera);
+        } else {
+          // OT35 : une page encore ajustée le reste dans la nouvelle vue.
+          const view = doc.page(pageId);
+          if (wide && view !== null && isWhole(pageLayoutOf(view)) && sameCamera(camera, fits.get(pageId)!.camera)) engine.fitPage();
+          else engine.topChanged();
+        }
       }
       requestScene();
     },

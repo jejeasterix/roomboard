@@ -192,7 +192,7 @@ async function scenario(page, url, { captures, tmp }) {
   await dropFile(page, "#stage", "Cours.roomboard", bytes);
   await waitTabs(tabsBefore + 1);
   check((await tabs()) === tabsBefore + 1, "dépôt d'un .roomboard : un onglet de plus");
-  check((await activeTitle()) === "Cours.roomboard", `le nouvel onglet porte le titre « ${await activeTitle()} »`);
+  check((await activeTitle()) === "Cours", `le nouvel onglet porte le titre « ${await activeTitle()} »`);
   check((await elements()) === 2, "l'onglet déposé contient les 2 éléments");
   await page.locator(TAB).nth(0).click();
   await fr();
@@ -252,7 +252,7 @@ async function scenario(page, url, { captures, tmp }) {
   await page.keyboard.press("Control+o");
   await (await chooser).setFiles(file3);
   await waitTabs(before7 + 1);
-  check((await tabs()) === before7 + 1 && (await activeTitle()) === "trois.roomboard", "Ctrl+O avec ce fichier : un onglet de plus (trois.roomboard)");
+  check((await tabs()) === before7 + 1 && (await activeTitle()) === "trois", "Ctrl+O avec ce fichier : un onglet de plus (trois)");
   check(((await page.textContent("#pages")) ?? "").trim() === "1 / 3", `#pages = « ${((await page.textContent("#pages")) ?? "").trim()} » après la réouverture`);
   for (let i = 0; i < 3; i++) {
     if (i > 0) await click("page-next");

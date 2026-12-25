@@ -236,6 +236,12 @@ describe("OI68 présentation des cadres", () => {
     expect(eng.presentFrame).toHaveBeenLastCalledWith(false, null);
     expect(p.shown()).toBeNull();
   });
+  it("OT35 : la présentation demande la page entière (fitPage(true)), la sortie rend le cadrage de l'onglet", () => {
+    const { eng, p } = start(undefined, [[], [], []]);
+    expect(eng.fitPage).toHaveBeenLastCalledWith(true);
+    p.exit();
+    expect(eng.fitPage).toHaveBeenLastCalledWith();
+  });
   it("OI68 page sans cadre : comportement d'avant (fitPage)", () => {
     const { eng, p } = start(undefined, [[], [], []]);
     expect(p.shown()).toBeNull();

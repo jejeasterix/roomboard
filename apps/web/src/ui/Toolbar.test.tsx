@@ -12,6 +12,7 @@ import { SideBar, type PagesPort } from "./SideBar";
 import { Toolbar, type PresetTable } from "./Toolbar";
 import type { ToolbarView } from "./item-state";
 import { TIP_HOVER_MS } from "./tooltip";
+import { DEFAULT_ITEM_STYLE, type ItemStyle } from "../engine/item-style";
 
 afterEach(cleanup);
 
@@ -210,6 +211,94 @@ const FIVE: PresetTable = {
 };
 const presetIds = (root: ParentNode): (string | null)[] =>
   [...root.querySelectorAll("button[data-preset]")].map((b) => b.getAttribute("data-preset"));
+
+describe("OT35 : rangée du trait", () => {
+  const row = (presets = PEN, tool = "pen", patch: Partial<ItemStyle> = {}) => {
+    const r = setup(outils, NO_CAPS, "m", presets);
+    const style = vi.fn();
+    const palette = vi.fn();
+    r.unmount();
+    const host: ToolbarHost = { ...r.host, style, palette };
+    const [view, setView] = createSignal<ToolbarView>({ ...VIEW, tool, itemStyle: { ...DEFAULT_ITEM_STYLE, ...patch } });
+    const { container } = render(() => <Toolbar bar={outils} caps={() => NO_CAPS} view={view} size={() => "m"} host={host} presets={() => presets} />);
+    const q = (s: string) => container.querySelector<HTMLButtonElement>(s)!;
+    const on = () => [...container.querySelectorAll('[data-island-context] [aria-pressed="true"]')].map((b) => b.getAttribute("aria-label"));
+    return { container, host, style, palette, setView, q, on };
+  };
+  it("C12 : quatre couleurs, palette, trois épaisseurs ; les choix actifs sont enfoncés", () => {
+    const { container, on, q, palette } = row(PEN, "pen", { color: "#DC2626", width: 8 });
+    expect(presetIds(container)).toEqual(["noir", "rouge", "bleu", "vert"]);
+    expect(container.querySelectorAll("[data-row-width]")).toHaveLength(3);
+    expect(on()).toEqual(["Rouge", "Épais"]);
+    fireEvent.click(q("[data-row-palette]"));
+    expect(palette).toHaveBeenCalledTimes(1);
+  });
+  it("C12 : une couleur ne change pas l'épaisseur ; une épaisseur ne change pas la couleur", () => {
+    const { q, style, host } = row();
+    fireEvent.click(q('[data-preset="bleu"]'));
+    fireEvent.click(q('[data-row-width="2"]'));
+    expect(style.mock.calls).toEqual([[{ color: "#1d4ed8" }], [{ width: 2 }]]);
+    expect(host.setTool).not.toHaveBeenCalled();
+  });
+  it("C12 : profil aux épaisseurs différentes : chaque couleur garde la sienne", () => {
+    const { q, host, style } = row(FIVE);
+    fireEvent.click(q('[data-preset="couleur"]'));
+    expect(host.setTool).toHaveBeenCalledWith("pen", "couleur");
+    expect(style).not.toHaveBeenCalled();
+  });
+  it("C12 : une forme a la même rangée, sans surligneur ; la Gomme ne l'a pas", () => {
+    const { container, setView } = row(PEN, "rect");
+    expect(presetIds(container)).toEqual(["noir", "rouge", "bleu", "vert"]);
+    expect(container.querySelector("[data-highlighter]")).toBeNull();
+    setView({ ...VIEW, tool: "eraser", itemStyle: DEFAULT_ITEM_STYLE });
+    expect(container.querySelector("[data-row-width]")).toBeNull();
+  });
+  it("C12 : barre en bande (profil Simple, barre à gauche) : les préréglages seuls, couleur active marquée, aucune rangée élargie", () => {
+    const side: Bar = { ...outils, dock: "left" };
+    const host: ToolbarHost = { ...setup().host, style: vi.fn(), palette: vi.fn() };
+    cleanup();
+    const { container } = render(() => <Toolbar bar={side} caps={() => NO_CAPS} view={() => ({ ...VIEW, itemStyle: { ...DEFAULT_ITEM_STYLE, color: "#dc2626" } })} size={() => "l"} host={host} presets={() => PEN} />);
+    expect(presetIds(container)).toEqual(["noir", "rouge", "bleu"]);
+    expect(container.querySelector("[data-row-width], [data-row-palette], [data-highlighter]")).toBeNull();
+    expect(container.querySelector('[data-preset="rouge"]')!.getAttribute("aria-pressed")).toBe("true");
+  });
+  it("C12 : une épaisseur du profil absente de la rangée est rendue par ses couleurs ; épaisseur changée, la couleur reste entourée", () => {
+    const wide: PresetTable = { pen: (PEN.pen ?? []).map((p) => ({ ...p, width: 12 })) };
+    const a = row(wide);
+    fireEvent.click(a.q('[data-preset="rouge"]'));
+    expect(a.host.setTool).toHaveBeenCalledWith("pen", "rouge");
+    cleanup();
+    expect(row(FIVE, "pen", { color: "#dc2626", width: 8 }).on()).toEqual(["Rouge", "Épais"]);
+  });
+  it("S3 : une barre qui a son bouton Surligneur : lui seul est enfoncé, le Stylo garde son nom", () => {
+    const bar = mkBar([tool("pen"), tool("highlighter")], "floating");
+    const { container } = render(() => <Toolbar bar={bar} caps={() => NO_CAPS} view={() => ({ ...VIEW, tool: "highlighter" })} size={() => "m"} host={setup().host} />);
+    const last = [...container.querySelectorAll("button[data-item]")].map((b) => [b.getAttribute("aria-label"), b.getAttribute("aria-pressed")]);
+    expect(last).toEqual([["pen", "false"], ["highlighter", "true"]]);
+  });
+  it("S3 : le surligneur s'allume à côté du stylo, montre ses couleurs, prend la place du Stylo dans la barre et se quitte", () => {
+    const { container, q, host, setView, on, style } = row();
+    fireEvent.click(q("[data-highlighter]"));
+    expect(host.setTool).toHaveBeenLastCalledWith("highlighter");
+    setView({ ...VIEW, tool: "highlighter", itemStyle: DEFAULT_ITEM_STYLE });
+    expect(on()).toEqual(["Jaune", "Moyen", "Surligneur"]);
+    expect([q('[data-item="pen"]').getAttribute("aria-label"), q('[data-item="pen"]').getAttribute("aria-pressed")]).toEqual(["Surligneur", "true"]);
+    fireEvent.click(container.querySelectorAll<HTMLButtonElement>("[data-row-colors] button")[2]!);
+    fireEvent.click(q('[data-row-width="60"]'));
+    expect(style.mock.calls).toEqual([[{ highlightColor: "#f472b6" }], [{ highlightWidth: 60 }]]);
+    fireEvent.click(q("[data-highlighter]"));
+    expect(host.setTool).toHaveBeenLastCalledWith("pen");
+  });
+  it("S4 : « Barre en bas » devient « Barre en haut »", () => {
+    const { container, setV, host } = setup(historique);
+    const b = container.querySelector<HTMLButtonElement>('[data-item="bar-low"]')!;
+    expect(b.getAttribute("aria-label")).toBe("Barre en bas");
+    fireEvent.click(b);
+    expect(host.runAction).toHaveBeenCalledWith("bar-low");
+    setV({ ...VIEW, barLow: true });
+    expect(b.getAttribute("aria-label")).toBe("Barre en haut");
+  });
+});
 
 describe("Toolbar — rangée des préréglages (C1, P18, S4)", () => {
   it("stylo actif : préréglages en fin de barre, après un séparateur, data-preset et jamais data-item", () => {

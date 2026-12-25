@@ -42,12 +42,13 @@ function setup() {
     stamp: async () => null,
   };
   const tab = { version: 0, saved: 0, blobs: [] as (readonly [string, Blob])[], broken: false };
-  const state = { cost: 0, busy: false, warned: [] as string[] };
+  const state = { cost: 0, busy: false, thenBusy: false, warned: [] as string[] };
   const recovery = createRecovery<typeof tab>({
     store,
     snapshot: (t): RecoverySnapshot => {
       if (t.broken) throw new Error("cœur en panne");
       vi.setSystemTime(Date.now() + state.cost);
+      if (state.thenBusy) state.busy = true;
       return { header: { name: "a", pages: 1, media: t.blobs.map(([i]) => ({ id: i, mime: "", size: 0 })), file: false }, manifest: new Uint8Array(1), ybin: new Uint8Array([t.version]), blobs: t.blobs, target: null };
     },
     version: (t) => {
@@ -151,6 +152,24 @@ describe("suivi des copies de reprise (OT34, C1)", () => {
       await pass(CONTACT_MS - 1);
     }
     expect(await s.written()).toEqual([1]);
+  });
+  it("OT35 : image pas encore copiée et écriture sans pause : la copie part à la levée du stylet, pas à la prochaine relecture chanceuse", async () => {
+    const s = setup();
+    s.tab.blobs = [[id("a"), new Blob(["photo"])]];
+    s.state.thenBusy = true; // un trait commence pendant que la copie se prépare
+    s.edit();
+    await pass(QUIET_MS);
+    expect(s.log).toEqual([]);
+    // Levé 1 ms toutes les 250 ms, jamais au moment d'une relecture (multiples de 250 ms).
+    await pass(100);
+    for (let i = 0; i < 4; i++) {
+      s.state.busy = false;
+      s.recovery.contactEnded(s.tab);
+      await pass(1);
+      s.state.busy = true;
+      await pass(CONTACT_MS - 1);
+    }
+    expect(s.log).toEqual(["média a", "document"]);
   });
   it("un média est écrit une seule fois, avant le document", async () => {
     const s = setup();

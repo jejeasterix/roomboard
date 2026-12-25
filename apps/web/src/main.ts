@@ -271,6 +271,8 @@ async function start(): Promise<void> {
   const touchLog = createTouchLog();
   // OH46, OK16 : un seul lecteur d'expressions pour la calculatrice et les courbes.
   const calculator = createWasmCalculator(wasm);
+  /** OT35 (C5) : avis posé par l'application. */
+  let fingerPanned: (() => void) | undefined;
   const shared: SessionShared = {
     touchLog,
     onWebEdit: (id) => editBlock(id),
@@ -287,6 +289,7 @@ async function start(): Promise<void> {
     ...createSharedItemStyle(() => device.itemStyle(), (s) => void device.setItemStyle(s)),
     // OG25 (déc. 25) : gomme automatique à la paume, réglage de l'appareil lu à chaque pose (`device`, plus bas).
     palmEraser: () => device.palmEraser(),
+    fingerPanned: () => fingerPanned?.(),
     // OJ41 (T14 d'OI69) : sites autorisés des pages web, lus à chaque rendu du calque.
     webSites: () => device.webSites(),
     subscribeDevice: (cb) => device.onChange(cb),
@@ -679,6 +682,7 @@ async function start(): Promise<void> {
     pdfChoice,
     unsaved,
     bindRecovery: (f) => { propose = f; },
+    bindFingerPanned: (f) => { fingerPanned = f; },
     ...(recents === null ? {} : { recents }),
     bindScanReader: (f) => { readScan = f; },
     active,

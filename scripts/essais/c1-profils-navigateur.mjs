@@ -126,7 +126,7 @@ async function scenario(page, url, { captures, tmp }) {
   check((await count(`${OUTILS}[data-dock="left"]`)) === 1, "profil simple choisi : barre d'outils à gauche");
   await chooseProfile("defaut");
   check((await count(`${OUTILS}[data-dock="floating"]`)) === 1, "retour au profil par défaut : barre en îlot");
-  check((await presets()) === 3, "stylo actif : trois préréglages dans la barre (button[data-preset])");
+  check((await presets()) === 4, "stylo actif : quatre couleurs dans la barre (button[data-preset])");
 
   // 2. S1 : l'éditeur, sur un brouillon.
   await command("edit");

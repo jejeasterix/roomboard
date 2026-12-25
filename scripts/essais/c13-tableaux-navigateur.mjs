@@ -371,7 +371,7 @@ async function scenario(page, url, { tmp, lesson, captureNotebook }) {
   const k386 = dialogs.length;
   await drop("lecon.notebook", notebookZip(zipSync), 4, "1/2");
   await waitDialog("Flash non lu", k386);
-  check((await lastTab()).includes("lecon.roomboard"), "S1 (lot 2) : onglet lecon.roomboard");
+  check((await lastTab()).startsWith("lecon"), "S1 (lot 2) : onglet lecon.roomboard");
   // OH72 : page SMART 800 × 600 = 1 920 × 1 440 : Écran 4:3, page entière visible et blanche jusqu'en bas (plus de
   // bande grise sous 1 080). Geste : aucun, le dépôt seul ; clavier : celui du dépôt, inchangé.
   await fr();
@@ -425,7 +425,7 @@ async function scenario(page, url, { tmp, lesson, captureNotebook }) {
   await drop("fidele.notebook", smartNotebookZip(zipSync), 4);
   await page.click(item("select"));
   await fr();
-  check((await lastTab()).includes("fidele.roomboard"), 'OG93 : .notebook SMART : onglet fidele.roomboard, data-elements="4"');
+  check((await lastTab()).startsWith("fidele"), 'OG93 : .notebook SMART : onglet fidele.roomboard, data-elements="4"');
   const nbOrange = await inkIn(page, [...(await toStage(1000, 900)), ...(await toStage(1100, 1000))], { rgb: [255, 128, 0], tol: 30 });
   check(nbOrange > 50, `OG93 : fond image du calque de fond posé sous la page (${nbOrange} pixels orange)`);
   await clickWorld(1440, 720);
@@ -467,7 +467,7 @@ async function scenario(page, url, { tmp, lesson, captureNotebook }) {
   const k420 = dialogs.length;
   await drop("cours.olf", olfZip(zipSync), 3);
   await waitDialog("élément interactif non lu", k420);
-  check((await lastTab()).includes("cours.roomboard"), "S2 (lot 2) : onglet cours.roomboard, data-elements=\"3\"");
+  check((await lastTab()).startsWith("cours"), "S2 (lot 2) : onglet cours.roomboard, data-elements=\"3\"");
   await fr(); // la scène se redessine après l'ouverture (deux images) avant que les pixels soient lus
   const oc = await camera();
   await fr();
@@ -479,7 +479,7 @@ async function scenario(page, url, { tmp, lesson, captureNotebook }) {
   const k429 = dialogs.length;
   await drop("renomme.notebook", olfZip(zipSync), 3);
   await waitDialog("élément interactif non lu", k429);
-  check((await lastTab()).includes("renomme.roomboard"), "S3 (lot 2) : .olf renommé .notebook : mêmes lectures que S2");
+  check((await lastTab()).startsWith("renomme"), "S3 (lot 2) : .olf renommé .notebook : mêmes lectures que S2");
   const refuse = async (name, bytes, part, step = "S3 (lot 2)") => {
     const n = await tabs();
     const k434 = dialogs.length;
@@ -519,7 +519,7 @@ async function scenario(page, url, { tmp, lesson, captureNotebook }) {
   await drop("cours.flipchart", flip(flipPages()), 5, "1/2");
   await waitDialog("image TIFF non lue", k4);
   await waitDialog("action non lue", k4);
-  check((await lastTab()).includes("cours.roomboard"), 'S4 (lot 3) : .flipchart généré : onglet cours.roomboard, data-page="1/2", data-elements="5", avis « image TIFF non lue » et « action non lue »');
+  check((await lastTab()).startsWith("cours"), 'S4 (lot 3) : .flipchart généré : onglet cours.roomboard, data-page="1/2", data-elements="5", avis « image TIFF non lue » et « action non lue »');
   await fr();
   const fc = await camera();
   await fr();

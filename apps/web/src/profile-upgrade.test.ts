@@ -37,7 +37,7 @@ describe("OI76 : profils enregistrés et boutons ajoutés depuis", () => {
     const { store } = stored([withoutClassTools(DEFAULT_PROFILE_JSON, { label: "Ma copie" })]);
     const p = store.get("defaut")!;
     expect(p.label).toBe("Ma copie");
-    expect(ids(p, "historique", "historique")).toEqual(["undo", "redo", "fit-page", "grid-toggle", "sep-classe", "class-tools"]);
+    expect(ids(p, "historique", "historique")).toEqual(["undo", "redo", "fit-page", "bar-low", "grid-toggle", "sep-classe", "class-tools"]);
     expect(p.catalog).toBe(PROFILE_CATALOG);
   });
 
@@ -51,7 +51,7 @@ describe("OI76 : profils enregistrés et boutons ajoutés depuis", () => {
   it("séparateur encore présent : le bouton se pose après lui, sans second séparateur", () => {
     const json = withoutClassTools(DEFAULT_PROFILE_JSON) as { toolbars: { id: string; groups: { items: unknown[] }[] }[] };
     json.toolbars.find((b) => b.id === "historique")!.groups[0]!.items.push({ id: "sep-classe", kind: "separator", label: "" });
-    expect(ids(stored([json]).store.get("defaut")!, "historique", "historique")).toEqual(["undo", "redo", "fit-page", "grid-toggle", "sep-classe", "class-tools"]);
+    expect(ids(stored([json]).store.get("defaut")!, "historique", "historique")).toEqual(["undo", "redo", "fit-page", "bar-low", "grid-toggle", "sep-classe", "class-tools"]);
   });
 
   it("copie du profil annotation : reçoit le bouton comme defaut", () => {
@@ -178,8 +178,8 @@ describe("OI77 : « Reconnaître le texte » donné aux profils enregistrés", (
     expect(hasAction(p, "recognize-text")).toBe(true);
   });
   it("fige la résolution du catalogue : une entrée par chantier, dans l'ordre", () => {
-    expect(CATALOG_ADDITIONS).toEqual([["class-tools"], ["bars-reset"], ["recognize-text"], ["export-pdf-pages"]]);
-    expect(PROFILE_CATALOG).toBe(4);
+    expect(CATALOG_ADDITIONS).toEqual([["class-tools"], ["bars-reset"], ["recognize-text"], ["export-pdf-pages"], ["bar-low"]]);
+    expect(PROFILE_CATALOG).toBe(5);
   });
   it("copie du profil annotation : le reçoit aussi", () => {
     expect(hasAction(stored([sansReconnaitre(ANNOTATION_PROFILE_JSON)]).store.get("annotation")!, "recognize-text")).toBe(true);

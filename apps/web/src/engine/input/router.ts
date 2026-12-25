@@ -57,6 +57,8 @@ export interface RouterDeps {
   /** OH49 (#6) : un pincement dont les deux appuis sont dans la boîte du solide choisi seul change sa taille ; absent :
    *  tout pincement est le zoom de la page. */
   readonly solid?: SolidPinch;
+  /** OT35 (C5) : un doigt vient de déplacer la page parce qu'un stylet a servi (ni Main, ni espace tenu) ; une fois par glisser. */
+  readonly fingerPanned?: () => void;
   /** OJ85 (déc. 3) : relevé des touchers (taille, gomme, annulation, raison d'un refus) ; absent : rien n'est relevé. */
   readonly touchLog?: TouchLog;
 }
@@ -94,7 +96,12 @@ interface Track {
   /** OG25 (déc. 12) : déplacement de vue cumulé par ce contact (rôle "pan"), défait à la bascule. */
   panX: number;
   panY: number;
+  /** OT35 : défilement dû au stylet déjà vu, pas encore annoncé. */
+  quiet?: boolean;
 }
+
+/** OT35 : glisser à partir duquel l'enseignant voit que la page a bougé, px (un toucher qui tremble n'annonce rien). */
+const PAN_NOTICE_PX = 24;
 
 /** OG25 : groupe gomme ; `id` : identifiant réservé négatif du geste (déc. 35) ; `radius` : le plus grand vu (déc. 19). */
 interface PalmGroup {
@@ -104,7 +111,7 @@ interface PalmGroup {
 }
 
 /** OG25 (déc. 33) : outils sans effet au `begin`, seuls à pouvoir basculer. */
-const SWITCHABLE: ReadonlySet<ToolChoice> = new Set<ToolChoice>(["pen", "eraser", "rect", "diamond", "ellipse", "line", "arrow", "fill", "trace", "point", "polygon", ...MATHS_TOOL_IDS]); // OG71 (H-10) : le Tracé sur grille bascule aussi à la paume ; OG73 : le Point aussi ; OH48 : les outils de maths, comme le Polygone
+const SWITCHABLE: ReadonlySet<ToolChoice> = new Set<ToolChoice>(["pen", "highlighter", "eraser", "rect", "diamond", "ellipse", "line", "arrow", "fill", "trace", "point", "polygon", ...MATHS_TOOL_IDS]); // OG71 (H-10) : le Tracé sur grille bascule aussi à la paume ; OG73 : le Point aussi ; OH48 : les outils de maths, comme le Polygone
 
 const lastOf = (samples: readonly InputSample[]): InputSample | undefined => samples[samples.length - 1];
 const boxOf = (t: Track): ContactBox => ({ x: t.x, y: t.y, width: t.w, height: t.h });
@@ -143,7 +150,7 @@ export function createRouter(opts: RouterOptions, deps: RouterDeps): Router {
    *  le doigt garde le rôle `ignored`. */
   let lateCount = 0;
   const lateFinger = (drawing: Track, track: Track): void => {
-    if (drawing.tool === "pen" || drawing.tool === "eraser" || deps.modifier === undefined) return;
+    if (drawing.tool === "pen" || drawing.tool === "highlighter" || drawing.tool === "eraser" || deps.modifier === undefined) return;
     track.late = true;
     if (lateCount++ === 0) deps.modifier(true);
   };
@@ -328,6 +335,7 @@ export function createRouter(opts: RouterOptions, deps: RouterDeps): Router {
     }
     if (tool === "hand" || held || (seenPen && opts.fingerPansAfterPen)) {
       track.role = "pan";
+      track.quiet = tool !== "hand" && !held;
       return;
     }
     track.role = "draw";
@@ -376,6 +384,10 @@ export function createRouter(opts: RouterOptions, deps: RouterDeps): Router {
       deps.view.panBy(s.x - t.x, s.y - t.y);
       t.panX += s.x - t.x;
       t.panY += s.y - t.y;
+      if (t.quiet === true && Math.hypot(t.panX, t.panY) >= PAN_NOTICE_PX) {
+        t.quiet = false;
+        deps.fingerPanned?.();
+      }
     } else if (t.role === "pinch") {
       const pair = pinchPair();
       if (pair && solidPinch !== null) {
@@ -437,7 +449,7 @@ export function createRouter(opts: RouterOptions, deps: RouterDeps): Router {
       const t = tracks.get(pointerId);
       if (!t) return null;
       if (t.role === "palm") return "erase";
-      if (t.role === "draw") return t.tool === "eraser" ? "erase" : t.tool === "pen" ? "ink" : "edit";
+      if (t.role === "draw") return t.tool === "eraser" ? "erase" : t.tool === "pen" || t.tool === "highlighter" ? "ink" : "edit";
       return t.role === "pan" || t.role === "pinch" ? "view" : null;
     },
   };

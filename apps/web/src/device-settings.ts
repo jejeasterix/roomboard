@@ -32,6 +32,10 @@ export function readWebSites(kv: KeyValue | null): string[] {
   }
 }
 
+/** OT35 (S4) : barre d'outils en bas ; « bas » quand elle y est, absente (ou toute autre valeur) : à la place du profil. */
+export const BAR_LOW_KEY = "roomboard.barre-outils";
+const BAR_LOW = "bas";
+
 /** OG11 (déc. 23) : style courant commun aux outils (`ItemStyle`), JSON ; illisible : style par défaut (null). */
 export const ITEM_STYLE_KEY = "roomboard.style-courant";
 
@@ -184,6 +188,10 @@ export interface DeviceSettings {
   palmEraser(): boolean;
   /** Vrai si le choix est gardé sur l'appareil ; faux : mémoire seule. Prévient `onChange` (comme `setFrame`). */
   setPalmEraser(on: boolean): boolean;
+  /** OT35 (S4) : barre d'outils en bas. */
+  barLow(): boolean;
+  /** Vrai si gardé sur l'appareil ; faux : mémoire seule. Prévient `onChange`. */
+  setBarLow(on: boolean): boolean;
   /** OI77 (D10) : langue de la lecture du texte. */
   textLanguage(): CodeLangue;
   /** Vrai si gardé sur l'appareil ; faux : mémoire seule. Prévient `onChange`. */
@@ -239,6 +247,7 @@ function keepFlag(kv: KeyValue | null, key: string, off: string, on: boolean): b
 export function createDeviceSettings(kv: KeyValue | null): DeviceSettings {
   let frame = readFlag(kv, FRAME_KEY, FRAME_HIDDEN);
   let palmEraser = readFlag(kv, PALM_ERASER_KEY, PALM_ERASER_OFF);
+  let barLow = !readFlag(kv, BAR_LOW_KEY, BAR_LOW);
   let textLanguage = ((): CodeLangue => {
     try {
       return parseTextLanguage(kv?.getItem(TEXT_LANGUAGE_KEY) ?? null);
@@ -266,6 +275,13 @@ export function createDeviceSettings(kv: KeyValue | null): DeviceSettings {
     setPalmEraser(on) {
       palmEraser = on;
       const kept = keepFlag(kv, PALM_ERASER_KEY, PALM_ERASER_OFF, on);
+      for (const cb of [...listeners]) cb();
+      return kept;
+    },
+    barLow: () => barLow,
+    setBarLow(on) {
+      barLow = on;
+      const kept = keepFlag(kv, BAR_LOW_KEY, BAR_LOW, !on);
       for (const cb of [...listeners]) cb();
       return kept;
     },

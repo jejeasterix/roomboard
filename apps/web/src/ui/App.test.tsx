@@ -296,7 +296,7 @@ function fakeFiles(picks: ({ name: string; text: string } | null)[] = []) {
   } satisfies ProfileFiles;
 }
 
-function renderApp(opts: { tab?: FakeTab; profile?: string; caps?: RuntimeCapabilities; files?: ReturnType<typeof fakeFiles>; kv?: KeyValue; library?: AppProps["library"]; annotation?: AnnotationUi; device?: AppProps["device"]; backgrounds?: AppProps["backgrounds"]; sidebar?: AppProps["sidebar"]; present?: AppProps["present"]; calculator?: AppProps["calculator"]; bindScanReader?: AppProps["bindScanReader"] } = {}) {
+function renderApp(opts: { bindFingerPanned?: AppProps["bindFingerPanned"]; tab?: FakeTab; profile?: string; caps?: RuntimeCapabilities; files?: ReturnType<typeof fakeFiles>; kv?: KeyValue; library?: AppProps["library"]; annotation?: AnnotationUi; device?: AppProps["device"]; backgrounds?: AppProps["backgrounds"]; sidebar?: AppProps["sidebar"]; present?: AppProps["present"]; calculator?: AppProps["calculator"]; bindScanReader?: AppProps["bindScanReader"] } = {}) {
   const tab = opts.tab ?? fakeTab("Sans titre.roomboard");
   const workspace = fakeWorkspace(tab);
   const store = createProfileStore(opts.kv ?? null, BUILTIN_PROFILES);
@@ -331,6 +331,7 @@ function renderApp(opts: { tab?: FakeTab; profile?: string; caps?: RuntimeCapabi
         {...(opts.sidebar ? { sidebar: opts.sidebar } : {})}
         {...(opts.present ? { present: opts.present } : {})}
         {...(opts.calculator ? { calculator: opts.calculator } : {})}
+        {...(opts.bindFingerPanned ? { bindFingerPanned: opts.bindFingerPanned } : {})}
         {...(opts.bindScanReader ? { bindScanReader: opts.bindScanReader } : {})}
       />
     ),
@@ -624,7 +625,7 @@ describe("App (T95)", () => {
     workspace.tabs.add("board", second.session, true);
     const tabs = [...container.querySelectorAll<HTMLElement>("[data-tab]")];
     expect(tabs).toHaveLength(2);
-    expect(tabs[1]!.textContent).toContain("B.roomboard");
+    expect(tabs[1]!.querySelector(".rb-tab-title")!.textContent).toBe("B"); // OT35 : sans extension
     expect(tabs[1]!.getAttribute("aria-selected")).toBe("true");
     expect(tabs[0]!.getAttribute("aria-selected")).toBe("false");
     second.setDirty(true);
@@ -726,6 +727,57 @@ describe("App (T95)", () => {
     expect(container.querySelector("#image-retouche")).toBeNull();
     expect(edit.close).toHaveBeenCalledTimes(1);
   });
+  it("OT35 (S4) : « Barre en bas » pose la barre d'outils en bas, gardé sur l'appareil ; sa place déplacée s'efface, celle des autres reste", () => {
+    const device = createDeviceSettings(null);
+    device.setIsland("defaut", "outils", { at: { x: 40, y: 300 }, collapsed: null });
+    device.setIsland("defaut", "historique", { at: { x: 500, y: 300 }, collapsed: null });
+    const { container } = renderApp({ device });
+    expect(container.querySelector<HTMLElement>('[data-island="outils"]')!.dataset["anchor"]).toBe("top-center");
+    click(container.querySelector('[data-item="bar-low"]'));
+    expect(container.querySelector<HTMLElement>('[data-island="outils"]')!.dataset["anchor"]).toBe("bottom-center");
+    expect(device.barLow()).toBe(true);
+    expect(device.island("defaut", "outils").at).toBeNull();
+    expect(device.island("defaut", "historique").at).toEqual({ x: 500, y: 300 });
+    click(container.querySelector('[data-item="bar-low"]'));
+    expect(container.querySelector<HTMLElement>('[data-island="outils"]')!.dataset["anchor"]).toBe("top-center");
+  });
+  it("OT35 (S4) : profil dont la barre d'outils n'est pas en haut : pas de « Barre en bas », rien n'est effacé ; remettre les barres la remonte", () => {
+    const device = createDeviceSettings(null);
+    device.setBarLow(true);
+    const { container, store, active } = renderApp({ device });
+    store.save({ ...setDock(BUILTIN_PROFILES[0]!, "outils", "left"), id: "gauche", label: "Gauche" });
+    active.choose("gauche");
+    expect(container.querySelector('[data-toolbar="historique"]')).not.toBeNull();
+    expect(container.querySelector('[data-item="bar-low"]')).toBeNull();
+    expect(container.querySelector<HTMLElement>('[data-island="outils"]')!.dataset["anchor"]).toBe("side-start");
+    active.choose("defaut");
+    expect(container.querySelector<HTMLElement>('[data-island="outils"]')!.dataset["anchor"]).toBe("bottom-center");
+    click(container.querySelector('[data-item="bars-reset"]'));
+    expect(container.querySelector<HTMLElement>('[data-island="outils"]')!.dataset["anchor"]).toBe("top-center");
+    expect(device.barLow()).toBe(false);
+  });
+  it("OT35 (C12) : barre d'outils repliée : le panneau reprend couleur et épaisseur ; un panneau passager ouvert laisse la palette s'ouvrir", async () => {
+    const device = createDeviceSettings(null);
+    device.setIsland("defaut", "options", { at: null, collapsed: false });
+    const { container } = renderApp({ device });
+    const has = () => container.querySelector('[data-options] [data-option="strokeColor"]') !== null;
+    expect(has()).toBe(false);
+    click(container.querySelector('button[data-item="settings"]'));
+    click(container.querySelector("[data-row-palette]"));
+    await vi.waitFor(() => expect(container.querySelector("[data-color-picker]")).not.toBeNull());
+    click(container.querySelector('[data-island="outils"] > [data-island-collapse]'));
+    expect(has()).toBe(true);
+  });
+  it("OT35 (C5) : l'avis du doigt, une fois par séance ; « Écrire au doigt » change le réglage", () => {
+    let told: (() => void) | undefined;
+    const { container, settings } = renderApp({ bindFingerPanned: (f) => { told = f; } });
+    told!();
+    expect(container.querySelector("[data-toast-text]")!.textContent).toBe("Le doigt déplace la page");
+    click(container.querySelector("[data-toast-action]"));
+    expect(settings.get().finger).toBe("draw");
+    told!();
+    expect(container.querySelector("[data-toast-text]")).toBeNull();
+  });
   it("Rogner depuis le panneau ouvre la séance en rognage", () => {
     const tab = fakeTab("Sans titre.roomboard");
     const edit = { id: "i", preview: vi.fn(), pick: vi.fn(async () => null), pickPoint: vi.fn(async () => null), startCrop: vi.fn(), finishCrop: vi.fn(() => false), geometry: vi.fn(() => true), commit: vi.fn(() => true), restore: vi.fn(() => true), mode: () => "idle" as const, keepsDraft: () => false, close: vi.fn() };
@@ -733,6 +785,7 @@ describe("App (T95)", () => {
     (tab.session.board.doc as unknown as Record<string, unknown>)["element"] = (id: string) => ({ id, kind: "image", transform: [1, 0, 0, 1, 0, 0], image: { asset: "ab".repeat(32), w: 200, h: 150 } });
     const { container } = renderApp({ tab });
     tab.emit({ tool: "select", selection: ["i"], selectionUnits: 1, selectionImage: "i" });
+    click(container.querySelector("[data-options-toggle]")); // OT35 : replié au départ
     click(container.querySelector('[data-option="image"] [data-image-action="panel-crop"]'));
     expect(container.querySelector('.rb-popover[data-panel="image"] #image-retouche')).not.toBeNull();
     expect(edit.startCrop).toHaveBeenCalledTimes(1);
@@ -1012,7 +1065,7 @@ describe("App — profils (C1)", () => {
   it("design-l4 T6 : L4-4 : préréglages du stylo dans la barre d'annotation en annotation, dans outils au tableau", async () => {
     const a = fakeAnnotationUi();
     const { container } = renderApp({ caps: { ...CAPS, desktopAnnotation: true }, annotation: a.ui });
-    expect(container.querySelectorAll('[data-toolbar="outils"] button[data-preset]')).toHaveLength(3);
+    expect(container.querySelectorAll('[data-toolbar="outils"] button[data-preset]')).toHaveLength(4); // OT35 : complétés à quatre au tableau
     await a.control.enter();
     expect(container.querySelectorAll('[data-toolbar="annotation"] button[data-preset]')).toHaveLength(3);
   });
@@ -1152,14 +1205,14 @@ describe("App — profils (C1)", () => {
     expect(container.querySelector('[data-toolbar="outils"]')?.getAttribute("data-dock")).toBe("floating");
   });
 
-  it("rangée des préréglages : clic sur Rouge → setPenStyle puis setTool(pen) de l'onglet actif", () => {
+  it("rangée des couleurs : quatre, clic sur Rouge → la couleur seule, l'épaisseur reste (OT35)", () => {
     const { container, tab } = renderApp();
     const presets = [...container.querySelectorAll('[data-toolbar="outils"] button[data-preset]')].map((b) => b.getAttribute("data-preset"));
-    expect(presets).toEqual(["noir", "rouge", "bleu"]);
+    expect(presets).toEqual(["noir", "rouge", "bleu", "vert"]);
     expect(container.querySelector('[data-toolbar="pages"] button[data-preset]')).toBeNull();
     click(container.querySelector('button[data-preset="rouge"]'));
-    expect(tab.engine["setPenStyle"]).toHaveBeenCalledWith({ color: "#dc2626", width: 4 });
-    expect(tab.engine["setTool"]).toHaveBeenCalledWith("pen");
+    expect(tab.engine["setItemStyle"]).toHaveBeenCalledWith({ color: "#dc2626" });
+    expect(tab.engine["setPenStyle"]).not.toHaveBeenCalled();
   });
 
   it("préréglages : une seule rangée, dans la première barre de rôle tools (T11)", async () => {
@@ -1218,7 +1271,7 @@ describe("App — profils (C1)", () => {
     click(container.querySelector('button[data-edit="preset-add"]'));
     expect([...container.querySelectorAll('[data-toolbar="outils"] button[data-preset]')].map((b) => b.getAttribute("data-preset"))).toEqual(["noir", "rouge", "bleu", "couleur"]);
     click(container.querySelector('[data-toolbar="outils"] button[data-preset="couleur"]'));
-    expect(tab.engine["setPenStyle"]).toHaveBeenCalledWith({ color: "#000000", width: 4 });
+    expect(tab.engine["setItemStyle"]).toHaveBeenCalledWith({ color: "#000000" });
   });
 
   it("design-l3 L3-4 : choisir « Simple » dans le sélecteur du panneau : éditeur remonté sur Simple, focus sur le sélecteur", async () => {
@@ -1775,8 +1828,8 @@ describe("App — design-l2 : îlots (L2-5, L2-6, L2-8, L2-13, L2-14, L2-19)", (
   });
   it("design-l2 L2-13 : préréglages dans l'îlot contextuel, à l'intérieur de [data-toolbar=\"outils\"]", () => {
     const { container } = renderApp();
-    expect(container.querySelectorAll('[data-toolbar="outils"] > [data-island-context] button[data-preset]')).toHaveLength(3);
-    expect(container.querySelectorAll('[data-toolbar="outils"] button[data-preset]')).toHaveLength(3);
+    expect(container.querySelectorAll('[data-toolbar="outils"] > [data-island-context] button[data-preset]')).toHaveLength(4);
+    expect(container.querySelectorAll('[data-toolbar="outils"] button[data-preset]')).toHaveLength(4);
   });
   it("design-l2 L2-8 : Replier : data-collapsed sur la barre, gardé sur l'appareil, jamais dans le profil", () => {
     const device = createDeviceSettings(null);

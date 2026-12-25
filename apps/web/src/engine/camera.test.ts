@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fitFor, fitFrame, fitPage, fitWidth, scrollBounds, scrollTo, topBelowIslands, IDENTITY, MAX_ZOOM, MIN_ZOOM, panBy, screenToWorld, worldToScreen, zoomAt, type Camera } from "./camera";
+import { fitFor, fitFrame, fitPage, fitWidth, scrollBounds, scrollTo, topBelowIslands, IDENTITY, MAX_ZOOM, MIN_ZOOM, panBy, screenToWorld, worldToScreen, zoomAt, type Camera, fitRooms, freeRooms } from "./camera";
 
 describe("camera (D17)", () => {
   const cam: Camera = { zoom: 2, tx: 10, ty: -20 };
@@ -98,15 +98,23 @@ describe("fitFor (décision 10)", () => {
   });
   it("fitFor four-three (OH72) : page entière visible, comme fitFrame, décalage arrondi au pixel", () => {
     const f = { x0: 0, y0: 0, x1: 1920, y1: 1440 };
-    const whole = fitFrame(1600, 900, f, 16);
-    expect(fitFor("four-three", 1600, 900, f, null, 16)).toEqual({ zoom: whole.zoom, tx: Math.round(whole.tx), ty: Math.round(whole.ty) });
+    expect(fitFor("four-three", 1600, 900, f, null, 16)).toEqual({ zoom: 868 / 1440, tx: Math.round((1600 - (1920 * 868) / 1440) / 2), ty: 16 }); // OT35 : de 16 px sous le haut à 16 px du bas
     const c = fitFor("four-three", 1400, 1500, f, null, 16);
-    expect([Number.isInteger(c.tx), Number.isInteger(c.ty), c.zoom]).toEqual([true, true, fitFrame(1400, 1500, f, 16).zoom]);
+    expect([Number.isInteger(c.tx), Number.isInteger(c.ty)]).toEqual([true, true]);
     expect(1440 * c.zoom).toBeLessThanOrEqual(1500 - 16);
   });
-  it("fitFor landscape = fitWidth", () => {
+  it("OT35 (C7) : fitFor landscape = page entière dans la place libre ; en pleine largeur au second appui", () => {
     const f = { x0: 0, y0: 0, x1: 1920, y1: 1080 };
-    expect(fitFor("landscape", 1000, 800, f, null, 100)).toEqual(fitWidth(1000, 800, 1920, 0.95, 100));
+    const rooms = [{ x0: 148, y0: 148, x1: 1264, y1: 716 }];
+    const c = fitFor("landscape", 1280, 800, f, null, 148, rooms);
+    expect(c).toEqual({ zoom: 568 / 1080, tx: 148, ty: 148 });
+    expect(1920 * c.zoom + c.tx).toBeLessThanOrEqual(1264);
+    expect(1080 * c.zoom + c.ty).toBeLessThanOrEqual(716);
+    expect(fitFor("landscape", 1000, 800, f, null, 100, rooms, true)).toEqual(fitWidth(1000, 800, 1920, 0.95, 100));
+  });
+  it("OT35 : un portrait ne lit pas la place libre : pleine largeur", () => {
+    const f = { x0: 0, y0: 0, x1: 1920, y1: 3413 };
+    expect(fitFor("portrait", 1000, 800, f, null, 100, [{ x0: 400, y0: 300, x1: 500, y1: 400 }])).toEqual(fitWidth(1000, 800, 1920, 0.95, 100));
   });
   it("fitFor infini sans contenu : 1920 × 1080 en largeur", () => {
     expect(fitFor("infinite", 1000, 800, null, null, 100)).toEqual(fitWidth(1000, 800, 1920, 0.95, 100));
@@ -128,6 +136,45 @@ describe("topBelowIslands : îlots latéraux", () => {
   it("un îlot latéral replié (48 px, en haut du côté) est ignoré", () => {
     expect(topBelowIslands(stage, [top, { top: 0, bottom: 48, side: true }])).toBe(base);
     expect(topBelowIslands(stage, [{ top: 0, bottom: 48, side: true }])).toBe(16);
+  });
+});
+
+describe("OT35 : place libre entre les barres", () => {
+  const stage = { top: 0, left: 0, right: 1280, bottom: 800 };
+  const box = (left: number, top: number, w: number, h: number) => ({ left, top, right: left + w, bottom: top + h });
+  const menu = box(16, 16, 56, 56);
+  const history = box(16, 728, 381, 56);
+  const side = { ...box(16, 80, 56, 156), side: true };
+  const tools = { ...box(298, 16, 840, 56), row: 56 };
+  it("barre en haut : sous sa rangée, au-dessus de l'îlot du bas, à droite du côté et de la colonne du panneau", () => {
+    expect(freeRooms(stage, [menu, history, side, tools], 64)[0]).toEqual({ x0: 72 + 12 + 64, y0: 72 + 8 + 56 + 12, x1: 1264, y1: 716 });
+  });
+  it("barre en bas : la rangée est réservée en bas, plus en haut", () => {
+    const low = { ...box(411, 728, 840, 56), row: 56 };
+    expect(freeRooms(stage, [menu, history, side, low], 64)[0]).toEqual({ x0: 148, y0: 84, x1: 1264, y1: 728 - 12 - 8 - 56 });
+  });
+  it("seconde place, sous l'îlot latéral : elle gagne sur une tablette debout", () => {
+    const tall = { top: 0, left: 0, right: 820, bottom: 1180 };
+    const rooms = freeRooms(tall, [menu, side, box(16, 1108, 381, 56)], 64);
+    expect(rooms[1]).toEqual({ x0: 16, y0: 248, x1: 804, y1: 1096 });
+    expect(fitRooms(820, { x0: 0, y0: 0, x1: 1920, y1: 1080 }, rooms)).toEqual({ zoom: 788 / 1920, tx: 16, ty: 248 });
+  });
+  it("îlot latéral traîné au milieu, îlot vide : ne comptent pas", () => {
+    const moved = { ...box(600, 200, 56, 156), side: true };
+    expect(freeRooms(stage, [moved, { ...box(0, 0, 0, 0), side: true }])).toEqual([{ x0: 16, y0: 16, x1: 1264, y1: 784 }]);
+  });
+  it("sans îlot à gauche, la colonne du panneau reste gardée ; aucune barre (présentation) : rien de gardé", () => {
+    expect(freeRooms(stage, [tools], 64)).toEqual([{ x0: 84, y0: 148, x1: 1264, y1: 784 }, { x0: 16, y0: 212, x1: 1264, y1: 784 }]);
+    expect(freeRooms(stage, [], 0)).toEqual([{ x0: 16, y0: 16, x1: 1264, y1: 784 }]);
+  });
+  it("barre d'outils rangée à la verticale : sa rangée, posée à côté, est gardée du même côté", () => {
+    expect(freeRooms(stage, [{ ...box(1208, 100, 56, 600), side: true, row: 72 }])[0]).toMatchObject({ x1: 1208 - 12 - 8 - 72 });
+  });
+  it("barre verticale courte : sa rangée peut descendre plus bas qu'elle, aucune place n'est proposée dessous", () => {
+    expect(freeRooms(stage, [{ ...box(16, 148, 56, 160), side: true, row: 56 }])).toHaveLength(1);
+  });
+  it("aucune place : identité, jamais une caméra NaN", () => {
+    expect(fitRooms(100, { x0: 0, y0: 0, x1: 1920, y1: 1080 }, [{ x0: 80, y0: 80, x1: 20, y1: 20 }])).toEqual({ zoom: 1, tx: 0, ty: 0 });
   });
 });
 

@@ -613,6 +613,38 @@ describe("OI61 : toutes les barres mobiles (T2)", () => {
     for (const id of ["outils", "pages", "menu", "panneaux", "historique"]) expect(grip(id), id).not.toBeNull();
   });
 
+  it("OT35 (§ 6) : seule la barre d'outils montre sa poignée en permanence ; l'appui long montre celle d'un autre îlot, sans activer le bouton tenu", () => {
+    vi.useFakeTimers();
+    try {
+      sized();
+      const { at } = layer();
+      expect(at("outils").dataset["grip"]).toBe("always");
+      for (const id of ["pages", "menu", "panneaux", "historique"]) expect(at(id).dataset["grip"], id).toBeUndefined();
+      const inside = at("historique").querySelector('[data-toolbar="historique"]')!;
+      const clicked = vi.fn();
+      inside.addEventListener("click", clicked);
+      fireEvent.pointerDown(inside, { pointerType: "touch", clientX: 30, clientY: 700 });
+      vi.advanceTimersByTime(499);
+      expect(at("historique").dataset["grip"]).toBeUndefined();
+      vi.advanceTimersByTime(1);
+      expect(at("historique").dataset["grip"]).toBe("1");
+      fireEvent.pointerUp(inside, { pointerType: "touch" });
+      fireEvent.click(inside, { detail: 1 });
+      expect(clicked).not.toHaveBeenCalled();
+      fireEvent.pointerDown(document.body, { pointerType: "touch" });
+      expect(at("historique").dataset["grip"]).toBeUndefined();
+      // Un doigt qui glisse, ou la souris : rien.
+      fireEvent.pointerDown(inside, { pointerType: "touch", clientX: 30, clientY: 700 });
+      fireEvent.pointerMove(inside, { pointerType: "touch", clientX: 60, clientY: 700 });
+      vi.advanceTimersByTime(600);
+      fireEvent.pointerDown(inside, { pointerType: "mouse" });
+      vi.advanceTimersByTime(600);
+      expect(at("historique").dataset["grip"]).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("menu à nombreuses lignes : pas de chevron (D14, essai navigateur OI61)", () => {
     sized();
     const rows = withItems(bar("menu", "menu"), item("file-new", "file-new"), item("file-open", "file-open"), item("file-save", "file-save"), item("help", "help"));
@@ -752,6 +784,76 @@ describe("OI61 : toutes les barres mobiles (T2)", () => {
     expect(s.setIsland).not.toHaveBeenCalledWith("defaut", "outils", expect.anything());
     fireEvent.keyDown(grip("historique"), { key: "ArrowRight" });
     expect(s.setIsland).toHaveBeenCalledWith("defaut", "historique", expect.objectContaining({ at: { x: 32, y: 884 } }));
+  });
+
+  it("OT35 : panneau des profils ouvert : la rangée du trait reste dans la voie de la barre, jamais sous le panneau", async () => {
+    sized({ outils: 300 });
+    const { container } = render(() => (
+      <IslandLayer
+        bars={() => DEFAULT}
+        render={(b) => <div data-toolbar={b.id}>{b.id === "outils" ? <div data-island-context /> : null}</div>}
+        head={<div data-tabs />}
+        status={<p id="etat" role="status" />}
+        profileId={() => "defaut"}
+        size={() => "m"}
+        sheetOpen={() => true}
+      />
+    ));
+    const bar = container.querySelector<HTMLElement>('[data-island="outils"]')!;
+    const row = bar.querySelector<HTMLElement>("[data-island-context]")!;
+    await Promise.resolve(); // la rangée se pose après la mesure de la barre
+    const px = (v: string): number => Number.parseInt(v, 10);
+    expect(bar.dataset["wrap"]).toBe("1");
+    expect(px(row.style.maxInlineSize)).toBeLessThanOrEqual(px(bar.style.left) + px(bar.style.maxInlineSize) - 16);
+  });
+
+  it("OT35 : barre verticale : la rangée posée à côté d'elle n'a que la place libre de ce côté, à gauche comme à droite", async () => {
+    sized({ outils: 60 });
+    const band = (dock: "left" | "right"): Bar => ({ ...DEFAULT[1]!, dock }) as Bar;
+    for (const dock of ["left", "right"] as const) {
+      const { container, unmount } = render(() => (
+        <IslandLayer
+          bars={() => [band(dock)]}
+          render={(b) => <div data-toolbar={b.id}><div data-island-context /></div>}
+          head={<div data-tabs />}
+          status={<p id="etat" role="status" />}
+          profileId={() => "defaut"}
+          store={{ island: () => ({ at: null, collapsed: null }), setIsland: () => true }}
+          size={() => "m"}
+          sheetOpen={() => false}
+        />
+      ));
+      await Promise.resolve();
+      expect(container.querySelector('[data-island="outils"]')!.getAttribute("data-orient"), dock).toBe("v");
+      // Case de 1280 : bord 16, barre 60, écart 8, bord 16.
+      expect(container.querySelector<HTMLElement>("[data-island-context]")!.style.maxInlineSize, dock).toBe("1180px");
+      unmount();
+    }
+  });
+
+  it("OT35 (S4) : barre glissée à mi-hauteur : rien n'est réservé en bas ; posée en bas, la place des avis la suit", () => {
+    sized({ outils: 300 });
+    const lows = (y: number): number => {
+      const onLow = vi.fn();
+      const { unmount } = render(() => (
+        <IslandLayer
+          bars={() => [DEFAULT[1]!]}
+          render={(b) => <div data-toolbar={b.id} />}
+          head={<div data-tabs />}
+          status={<p id="etat" role="status" />}
+          profileId={() => "defaut"}
+          store={{ island: () => ({ at: { x: 40, y }, collapsed: null }), setIsland: () => true }}
+          size={() => "m"}
+          sheetOpen={() => false}
+          onLow={onLow}
+        />
+      ));
+      const last = onLow.mock.lastCall![0] as number;
+      unmount();
+      return last;
+    };
+    expect(lows(460)).toBe(0);
+    expect(lows(684)).toBeGreaterThan(900 - 684);
   });
 
   it("libellé de poignée : coin dit remettre à sa place", () => {
