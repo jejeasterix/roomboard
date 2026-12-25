@@ -10,7 +10,7 @@ import { createImageEdit, type ImageEdit, type ImageEditSession } from "./tools/
 import { createFadingInk, withAlpha } from "./fading-ink";
 import { NO_CHANGE, type Bounds, type CellLook, type Change, type Command, type CoreDocument, type CoverCommand, type GridView, type LineBinding, type Matrix, type PageLayout, type PageMode, type ShapeKind, type StrokeElement, type StrokeStyle } from "../core/api";
 import { createFrameLoop, type FrameLoopDeps } from "../proto/frame-loop";
-import { fitFor, fitFrame, isWhole, IDENTITY, panBy as panCamera, screenToWorld, worldToScreen, scrollBounds, scrollTo, zoomAt as zoomCamera, type Camera, type ScrollBounds } from "./camera";
+import { fitFor, fitFrame, isWhole, IDENTITY, panBy as panCamera, screenToWorld, worldToScreen, scrollBounds, scrollTo, viewBounds, zoomAt as zoomCamera, type Camera, type ScrollBounds } from "./camera";
 import type { CloseReason, DrawTool, GestureSink, ObjectPinchSink, ToolChoice, ViewSink } from "./input/gesture";
 import type { InputSample } from "./input/sampler";
 import { expandToGroups, keepWholeGroups, selectionUnits, viewsOf, type GroupedView } from "./groups";
@@ -1043,11 +1043,7 @@ export function createEngine(deps: EngineDeps): Engine {
     return doc.version() !== version;
   }
   /** OT70 : partie visible de la page. */
-  const viewRect = (): Bounds => {
-    const [x0, y0] = screenToWorld(camera, 0, 0);
-    const [x1, y1] = screenToWorld(camera, viewW, viewH);
-    return { x0, y0, x1, y1 };
-  };
+  const viewRect = (): Bounds => viewBounds(camera, viewW, viewH);
   /** OT57 : objet tenu à deux doigts ; son aperçu est peint comme le fantôme d'un glisser de la Sélection. */
   const pinch = createObjectPinch({
     doc,

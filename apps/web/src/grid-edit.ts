@@ -35,6 +35,8 @@ export interface GridDraft {
   readonly lineWidth: number;
   /** Magnétisme de tête (`grid.snap`). */
   readonly snap: boolean;
+  /** OT70 : aimant d'avant le Géoplan, qui l'a allumé ; rendu si un autre type ou modèle est choisi. */
+  readonly snapBefore?: boolean;
   /** Le type a été choisi : « Aucune » choisi retire la grille ; « Aucune » d'office (sans niveau lisible) la garde (E2, G5). */
   readonly kindSet: boolean;
   /** OG72 (G7, D8) : pas vertical, en unités de page ; absent : `spacing` (verrou carré). */
@@ -136,7 +138,9 @@ export function subdivisionOf(g: GridView | null): Subdivision {
 
 /** Choisir un type pose son pas par défaut (E5) ; couleur, épaisseur et aimant gardés (OT70 : montrer une grille et aimanter
  *  sont deux choix ; renverse G5 d'OG69). */
-export function withKind(d: GridDraft, k: GridKind | "none"): GridDraft {
+export function withKind(d0: GridDraft, k: GridKind | "none"): GridDraft {
+  const { snapBefore, ...rest } = d0;
+  const d: GridDraft = snapBefore === undefined ? d0 : { ...rest, snap: snapBefore };
   if (k === d.kind) return d;
   // OH71 : le Repère (une graduation par case) ne vaut que sur carreaux et pointé ; un autre type le retire.
   const axes = k === "squares" || k === "dots" ? d.axes : null;
@@ -224,7 +228,9 @@ export function withLineWidth(d: GridDraft, w: number): GridDraft {
 }
 
 export function withSnap(d: GridDraft, on: boolean): GridDraft {
-  return on === d.snap ? d : { ...d, snap: on };
+  if (on === d.snap && d.snapBefore === undefined) return d;
+  const { snapBefore: _, ...rest } = d;
+  return { ...rest, snap: on };
 }
 
 /** Choix « Épaisseur » : 1 à 4 px, plus la valeur du document si elle est ailleurs dans [1, 8]. */
@@ -240,7 +246,7 @@ const NEW_GRID: GridView = { visible: true, snap: false, above: false, levels: [
 
 /** Grille du brouillon : null pour « Aucune », ou la grille cachée si l'aimant est allumé (OT70 : il le reste) ; « Autre » garde la grille (seul le magnétisme de tête change). */
 export function toGrid(d: GridDraft): GridView | null {
-  if (d.kind === "none") return d.kindSet ? magnetGrid(d.base) : d.base;
+  if (d.kind === "none") return d.kindSet ? magnetGrid({ ...(d.base ?? HIDDEN_MAGNET_GRID), snap: d.snap }) : d.base;
   const base = d.base ?? NEW_GRID;
   const look = { visible: d.visible ?? base.visible, above: d.above ?? base.above };
   if (d.kind === "other") return { ...base, ...look, snap: d.snap };
@@ -398,9 +404,8 @@ export function withTemplate(d: GridDraft, t: GridTemplate, s: GridScale): GridD
   const head = d.base?.levels[0];
   const axes = t.axes ? ([nearestNode(s.width / 2, head?.originX ?? 0, spacing), nearestNode(s.height / 2, head?.originY ?? 0, spacing)] as const) : null;
   // OT37 : choisir un modèle, c'est vouloir le voir : une grille cachée (posée par « Aimant ») redevient montrée.
-  // Le Géoplan quitté avant d'appliquer rend l'aimant de la page.
-  const snap = t.id === GEOPLAN.id || (templateOf(d, s)?.id === GEOPLAN.id ? (d.base?.snap ?? false) : d.snap);
-  return { ...k, kind: t.kind, snap, visible: true, spacing, spacingY: spacing, square: true, kindSet: true, sub: t.sub, color: t.color, lineWidth: t.lineWidth ?? DEFAULT_GRID_LINE_WIDTH, axes };
+  const magnet = t.id === GEOPLAN.id ? { snap: true, snapBefore: k.snap } : {};
+  return { ...k, ...magnet, kind: t.kind, visible: true, spacing, spacingY: spacing, square: true, kindSet: true, sub: t.sub, color: t.color, lineWidth: t.lineWidth ?? DEFAULT_GRID_LINE_WIDTH, axes };
 }
 
 /** Modèle que le brouillon montre (type, pas, sous-division et couleur), ou null. */
@@ -420,6 +425,14 @@ export const HIDDEN_MAGNET_GRID: GridView = Object.freeze({ ...toGrid(withSnap(w
 
 /** OT70 : ce qui reste d'une grille `cur` quand la page n'en montre plus : la même, cachée, si son aimant est allumé. */
 export const magnetGrid = (cur: GridView | null): GridView | null => (cur?.snap === true ? { ...cur, visible: false } : null);
+
+/** OT70 : grille posée d'un bloc (fond, bibliothèque) sur une page dont la grille est `cur` : l'aimant de la page reste ;
+ *  un Géoplan l'allume, comme son modèle. */
+export const keepingMagnet = (next: GridView, cur: GridView | null): GridView => ({ ...next, snap: isGeoplan(next) || (cur?.snap ?? false) });
+const isGeoplan = (g: GridView): boolean => {
+  const l = g.levels[0];
+  return l?.kind === GEOPLAN.kind && l.lineWidth === GEOPLAN.lineWidth && l.color.toLowerCase() === GEOPLAN.color;
+};
 
 /** OH47 (#30) : grille du Géoplan pour une page d'échelle `s`, aimant allumé ; remplace la grille posée (Repère compris),
  *  comme un modèle de la galerie. Posée par un seul `SetGrid` (une étape ; même grille : aucune, D38). */

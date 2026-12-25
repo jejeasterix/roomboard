@@ -12,7 +12,7 @@ import type { Command, CoreDocument, CoreFactory, GridView, PageView } from "../
 import type { AssetStore } from "../core/asset-store";
 import type { PackBackground } from "../backgrounds/catalog";
 import type { BackgroundSource } from "../backgrounds/source";
-import { magnetGrid } from "../grid-edit";
+import { keepingMagnet, magnetGrid } from "../grid-edit";
 import { SVG_H, SVG_W, svgOf } from "../backgrounds/svg";
 import { typed } from "./container-io";
 import { renderPageImage, type ThumbDeps } from "./thumbnail";
@@ -92,7 +92,7 @@ export interface ApplyTarget {
 /** OT70 : un fond change la grille montrée, jamais l'aimant de la page. Sans grille : la grille cachée reste, et une grille
  *  montrée se cache si elle aimante ; avec une grille : elle prend l'aimant de la page. */
 function gridUnder(next: BackgroundSource["grid"], cur: GridView | null): BackgroundSource["grid"] {
-  if (next !== null) return { ...next, snap: cur?.snap ?? false };
+  if (next !== null) return keepingMagnet(next, cur);
   return cur?.visible === false ? cur : magnetGrid(cur);
 }
 

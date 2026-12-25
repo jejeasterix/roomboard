@@ -143,8 +143,19 @@ describe("brouillon de la grille (C9 éditeur, E4 à E6)", () => {
       }
       expect(toGrid(withKind(pages[1]!, "none"))).toEqual(snap ? { ...pages[1]!.base, visible: false } : null);
     }
+    // L'interrupteur du panneau décide, pas la page : « Aucune » suit l'aimant du brouillon, dans les deux ordres.
+    for (const base of [null, grid([level("squares", 40)], { snap: true }), grid([level("squares", 40)], { snap: false })]) {
+      for (const on of [true, false]) {
+        const d = withKind(draftOf(base), "dots");
+        for (const out of [toGrid(withKind(withSnap(d, on), "none")), toGrid(withSnap(withKind(d, "none"), on))]) {
+          expect(out === null ? null : [out.visible, out.snap]).toEqual(on ? [false, true] : null);
+        }
+      }
+    }
     // Géoplan essayé puis quitté : l'aimant de la page revient.
     expect(withTemplate(withTemplate(draftOf(null), GEOPLAN, A4), GRID_TEMPLATES[0]!, A4).snap).toBe(false);
+    expect(withKind(withTemplate(draftOf(null), GEOPLAN, A4), "squares").snap).toBe(false);
+    expect(withKind(withSnap(withTemplate(draftOf(null), GEOPLAN, A4), true), "squares").snap).toBe(true);
   });
 
   it("OG69 (G3) : texte du champ Pas ramené à la borne dès la saisie ; un chiffre 1 à 3, début possible d'un pas valide, attend", () => {

@@ -96,12 +96,13 @@ async function tabTo(page, id, sel = `[data-item="${id}"]`) {
 }
 const onStage = (page) => page.evaluate(() => document.activeElement?.tagName === "MAIN" && document.activeElement.classList.contains("rb-stages"));
 
-/** Créateur de grille : `kind`, pas de 80, aimant allumé d'office. */
+/** Créateur de grille : `kind`, pas de 80, aimant allumé. */
 async function setGrid(page, kind) {
   await page.keyboard.press("Control+Shift+Quote");
   await page.waitForSelector("#grille", { state: "visible", timeout: 15000 });
   await gridFine(page); // OG72 (G6) : Type et pas sous « Réglages fins »
   await page.click(`#grille [data-grille="kind"] [data-choice="${kind}"]`);
+  await page.click('#grille [data-grille="snap"]'); // OT70 : un type choisi n'allume plus l'aimant
   // OG72 (G7) : page sans fond A4, pas en cases sur la largeur de 1 920 unités (pas de SPACING unités).
   await page.fill('#grille [data-grille="spacing"]', String(1920 / SPACING));
   await frames(page);
@@ -277,7 +278,7 @@ const polygons = (els) => els.filter((e) => e.shape?.shape === "line" && e.shape
 const ROUGE_TRACE = "#bbf7d0";
 
 /** S3 — copie glissée au doigt (appui long de 650 ms puis glisser de 3 cases) et copie au clavier (Ctrl+D puis flèches), sur
- *  une forme fermée de 2 × 2 cases posée au Tracé. L'aimant est allumé d'office : tous les sommets restent sur des nœuds. */
+ *  une forme fermée de 2 × 2 cases posée au Tracé. L'aimant est allumé : tous les sommets restent sur des nœuds. */
 async function s3(ctx0) {
   const { browser, base, tag, size, tmp } = ctx0;
   const c = await open(browser, base, tag, size, tmp, "squares");

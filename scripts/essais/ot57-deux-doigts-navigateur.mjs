@@ -293,7 +293,7 @@ const parts = {
       const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
       return [[x0, y0], [x1, y0], [x0, y1], [x1, y1], [(x0 + x1) / 2, (y0 + y1) / 2]].some(([x, y]) => off(x) < 0.01 && off(y) < 0.01);
     };
-    const at = [1013, 527];
+    const at = [713, 317]; // loin du milieu de la page, repère d'OT70 qui passe avant la grille
     await pose(page, "money", at, () => more(page, 3));
     check(onNode(await state(page)), "aimant : le billet posé au doigt est sur la grille");
     await useTool(page, "doigt", "pen");

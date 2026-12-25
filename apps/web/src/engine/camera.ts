@@ -1,4 +1,5 @@
 /** Caméra d'une page (D17) : écran (px CSS) = monde × zoom + (tx, ty). Hors document, jamais annulée. */
+import type { Bounds } from "../core/api";
 import { PAGE_HEIGHT, PAGE_WIDTH, type FrameLayout, type PageRect } from "./page";
 
 export interface Camera {
@@ -176,6 +177,13 @@ export function fitFor(
   if (layout === "infinite" && content) return fitFrame(viewW, viewH, content, top);
   return fitWidth(viewW, viewH, PAGE_WIDTH, 0.95, top);
 }
+/** OT70 : partie de la page montrée par une vue de `w` × `h` px. */
+export function viewBounds(c: Camera, w: number, h: number): Bounds {
+  const [x0, y0] = screenToWorld(c, 0, 0);
+  const [x1, y1] = screenToWorld(c, w, h);
+  return { x0, y0, x1, y1 };
+}
+
 /** OT35 : dispositions montrées en entier. */
 export const isWhole = (layout: FrameLayout): boolean => layout === "landscape" || layout === "four-three";
 

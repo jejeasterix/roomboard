@@ -4,7 +4,7 @@
  */
 import { SNAPSHOT_MIME, type Bounds, type Change, type Command, type CoreDocument, type Model3dElement } from "../core/api";
 import { type AssetStore } from "../core/asset-store";
-import { screenToWorld } from "../engine/camera";
+import { viewBounds } from "../engine/camera";
 import { type Engine } from "../engine/engine";
 import { type InputSample } from "../engine/input/sampler";
 import { type ModelCamera } from "../engine/render/model-frames";
@@ -110,9 +110,7 @@ export function createSessionSolids(deps: SessionSolidsDeps) {
   };
   const viewRect = (): Bounds => {
     const r = stage.getBoundingClientRect();
-    const [x0, y0] = screenToWorld(engine.camera(), 0, 0);
-    const [x1, y1] = screenToWorld(engine.camera(), r.width, r.height);
-    return { x0, y0, x1, y1 };
+    return viewBounds(engine.camera(), r.width, r.height);
   };
   const usableView = async (): Promise<ModelView | null> => {
     try {

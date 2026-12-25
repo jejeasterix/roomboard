@@ -382,6 +382,19 @@ describe("C4 : insertResource et encodeGrid", () => {
     expect(before).not.toEqual(grid);
   });
 
+  it("OT70 : une grille de la bibliothèque garde l'aimant de la page, allumé ou éteint", async () => {
+    for (const snap of [true, false]) {
+      const { ops } = opsOf();
+      const src = tabOf();
+      src.doc.apply({ type: "SetGrid", page: src.doc.pageIds()[0]!, grid: { ...grid, snap: !snap } });
+      const bytes = (await ops.encodeGrid(src.tab, "Seyès"))!;
+      const dst = tabOf();
+      const page = dst.doc.pageIds()[0]!;
+      dst.doc.apply({ type: "SetGrid", page, grid: { ...grid, snap, visible: false } });
+      expect(await ops.insertResource(dst.tab, bytes, "Seyès", null)).toBe("inserted");
+      expect(dst.doc.page(page)?.grid).toMatchObject({ visible: true, snap });
+    }
+  });
   it("C4 : même grille : aucune étape", async () => {
     const { ops } = opsOf();
     const t = tabOf();

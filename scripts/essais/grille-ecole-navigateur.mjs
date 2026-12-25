@@ -187,6 +187,8 @@ async function desktop(browser, base) {
 
   // G9 — « Afficher la grille » coupé : rien de peint, l'aimant reste ; « Grille par-dessus les dessins et les images ».
   await touch(page, cdp, tile("grands-carreaux"));
+  check((await page.getAttribute(field("snap"), "aria-checked")) === "false", "OT70 : un modèle choisi n'allume pas l'aimant");
+  await touch(page, cdp, field("snap"));
   for (const k of ["above", "visible"]) {
     const b = await box(page, field(k));
     check(b.height >= 48, `G9 : interrupteur ${k} haut de ${b.height} px (≥ 48)`);

@@ -261,7 +261,8 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
   const targetOf = (d: Drag, m: Matrix): Bounds | null =>
     (carryOf(d).framed ? null : (cellDrop?.target(selection, d.x, d.y) ?? null)) ?? frameDrop?.target(selection, m) ?? null;
 
-  const alignOf = (d: Drag): Align => (d.align ??= startAlign(ctx, selection, d.mode === "resize" ? selection : carryOf(d).ids));
+  /** Une copie laisse l'original en place : il sert de repère. */
+  const alignOf = (d: Drag): Align => (d.align ??= startAlign(ctx, selection, d.mode === "resize" ? selection : d.mode === "copy" ? [] : carryOf(d).ids));
   /**
    * Déplacement du glisser (C9, G7, G8 ; OT70) : aimanté depuis le déplacement brut, à chaque image et au relâché
    * (l'aperçu et la Transform écrite sont le même calcul) ; brut si Alt est tenue.
@@ -552,6 +553,7 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
             if (drag !== d || d.mode !== "move" || Math.hypot(d.x - d.x0, d.y - d.y0) * d.zoom >= HOLD_SLOP) return;
             d.mode = "copy";
             d.armed = true;
+            delete d.align; // l'original, qui reste, devient un repère
             ctx.requestFrame?.();
           }, HOLD_MS);
         }

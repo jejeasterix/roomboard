@@ -1122,6 +1122,19 @@ describe("OG73 copier en glissant", () => {
     expect(dups).toEqual([]);
   });
 
+  it("OT70 : copie par glisser : l'original, qui reste en place, sert de repère, même si l'accroche a commencé avant l'appui long", () => {
+    const { tool, dups, doc } = press();
+    doc.apply({ type: "SetGrid", page: doc.pageIds()[0]!, grid: { visible: false, snap: true, above: false, levels: [] } });
+    tool.begin(1, [at(150, 150)]);
+    tool.extend(1, [at(153, 150)], []);
+    tool.live();
+    vi.advanceTimersByTime(600);
+    tool.extend(1, [at(450, 154)], []);
+    expect(tool.live().overlay?.guides).toHaveLength(1);
+    tool.close(1, "end");
+    expect(dups[0]?.slice(1, 3)).toEqual([300, 0]);
+  });
+
   it("OG73 souris : jamais d'armement, même après 2 s", () => {
     const { tool, dups, runs } = press("mouse");
     tool.begin(1, [at(150, 150)]);
