@@ -228,6 +228,13 @@ describe("OT58 (C14) : une Aide qu'on peut parcourir", () => {
     type("stylo");
     expect(document.querySelector("[data-shortcut-id='tool-pen']")).not.toBeNull();
   });
+  it("une recherche repart du haut du panneau", () => {
+    const { container } = render(() => <div><HelpPanel close={() => undefined} /></div>);
+    const scroller = container.firstElementChild as HTMLElement;
+    scroller.scrollTop = 300;
+    fireEvent.input(container.querySelector("[data-help-search]")!, { target: { value: "page" } });
+    expect(scroller.scrollTop).toBe(0);
+  });
   it("rien trouvé : une phrase le dit ; Échap vide le champ sans fermer", () => {
     const { field, type, shown } = open();
     type("xylophone");

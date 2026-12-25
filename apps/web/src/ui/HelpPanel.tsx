@@ -86,7 +86,12 @@ export function HelpPanel(props: HelpPanelProps): JSX.Element {
           placeholder="Chercher dans l'aide : copier, page, minuteur…"
           autocomplete="off"
           value={query()}
-          onInput={(e) => setQuery(e.currentTarget.value)}
+          onInput={(e) => {
+            setQuery(e.currentTarget.value);
+            // Une recherche se lit depuis le haut.
+            const scroller = root?.parentElement;
+            if (scroller) scroller.scrollTop = 0;
+          }}
           onKeyDown={onSearchKey}
         />
       </div>

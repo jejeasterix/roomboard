@@ -80,6 +80,12 @@ try {
       const pop = ".rb-popover.rb-help";
       let s = await sizeOf(page, pop);
       check(s.sw <= s.cw, `${tag} Aide repliée : aucune barre horizontale (${s.sw} ≤ ${s.cw})`);
+      const maths = "details[data-group='Maths']";
+      await page.locator(`${maths} summary`).scrollIntoViewIfNeeded();
+      check((await page.locator(`${maths} summary`).boundingBox()).height >= 44, `${tag} : un titre de section fait au moins 44 px`);
+      await tap(page, `${maths} summary`);
+      await page.waitForTimeout(400);
+      check(await page.locator(maths).evaluate((d) => d.open), `${tag} : toucher un titre déplie la section`);
       await page.locator("details.rb-help-group").evaluateAll((l) => l.forEach((d) => { d.open = true; }));
       s = await sizeOf(page, pop);
       check(s.sw <= s.cw, `${tag} Aide dépliée : aucune barre horizontale (${s.sw} ≤ ${s.cw})`);
