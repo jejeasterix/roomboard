@@ -100,7 +100,7 @@ async function newTab(page) {
 async function sharpness(page) {
   const b = await page.locator(`${item("backgrounds")} svg`).boundingBox();
   const px = await pixelsOf(page, { x: b.x, y: b.y, width: 24, height: 24 });
-  // Rangée 12 à 2x (y = 6 px CSS) : seuls les deux bords verticaux du cadre de `wallpaper` (x = 2 et 22), sous le coin.
+  // Rangée 12 à 2x (y = 6 px CSS) : seuls les deux bords verticaux de la page de `page-colored` (x = 4 et 20), sous le coin et au-dessus des hachures (OT33).
   const row = edgeRow(px, 12, 0, px.width, WHITE, NAVY);
   console.log(`icône Fonds, rangée 12 : ${row.gray.join(" ")}`);
   check(row.intermediate === 0 && row.runs.length === 2 && row.runs.every((r) => r === 3), "§ 10 : bords du cadre de l'icône « Fonds » en 3 pixels pleins, aucun intermédiaire");

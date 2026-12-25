@@ -27,7 +27,7 @@ vagues sans progrès 0/2 · correctifs de fin 1/2
 
 ## Choix tranchés seul
 - C19 : une extension acceptée au contenu non reconnu reçoit un autre message (« abîmé »), pas la liste des formats.
-- C3 : hauteur bornée au côté libre le plus grand du bouton, pour garder la barre visible.
+- C3 : la boîte est bornée à la fenêtre seule (un premier essai plus serré cachait « Cadre » ; vu rouge en CI, retiré).
 - C16 : icône dessinée `page-colored` ; `wallpaper` reste pour le fond de case et l'import de PDF.
 - C27 : marge de la première section retirée (le repli est sur la rangée de la poignée), aucun résumé n'est coupé en plus.
 - Document OS76 : son état dit déjà « terminé » sur main ; rien à changer.
