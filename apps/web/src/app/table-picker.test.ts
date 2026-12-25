@@ -18,6 +18,14 @@ const key = (el: Element, k: string): void => {
 };
 
 describe("grille de choix du tableau (C10a, T6)", () => {
+  it("OT37 : placée avec son libellé déjà écrit, elle reste entière au bas de la page", () => {
+    const { parent, picker, pick } = setup();
+    Object.defineProperty(parent, "clientHeight", { value: 800 });
+    Object.defineProperty(parent, "clientWidth", { value: 1280 });
+    Object.defineProperty(picker.element, "offsetHeight", { get: () => (picker.element.querySelector("[data-picker-label]")!.textContent === "" ? 454 : 476) });
+    picker.open({ x: 500, y: 700 }, pick);
+    expect(picker.element.style.top).toBe("324px");
+  });
   it("montée cachée ; open : visible au point, 64 cases, libellés « 4 colonnes, 3 lignes » (HC10-1)", () => {
     const { parent, picker, pick } = setup();
     expect(parent.contains(picker.element)).toBe(true);

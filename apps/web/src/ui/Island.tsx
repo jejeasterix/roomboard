@@ -394,6 +394,13 @@ export function Island(props: IslandProps): JSX.Element {
     const l = Math.round(beyondObstacles(at.x, { top: at.y, height: r.height }, obstacles, GAP));
     ctx.style.left = `${l}px`;
     ctx.style.top = `${Math.round(at.y)}px`;
+    // OT37 : barre serrée à côté du panneau des profils, sans place au-dessus ni dessous : la rangée couvrirait les outils ; masquée tant qu'il est ouvert.
+    const covers = p.wrap && !beside && at.y < me.height && at.y + r.height > 0;
+    ctx.style.visibility = covers ? "hidden" : "";
+    if (covers) {
+      setCtxRect(null);
+      return;
+    }
     // Rectangle de la rangée dans le repère de la case, pour que le panneau d'options passe dessous.
     setCtxRect({ x: Math.round(p.x + l), y: Math.round(p.y + at.y), w: Math.ceil(r.width), h: Math.ceil(r.height) });
   };

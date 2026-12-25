@@ -187,6 +187,10 @@ scenario("S6", { width: W, height: H }, async ({ page, photo }) => {
   await clic(page, item("table"));
   await photo("tableau-avant-1280x800");
   ok((await page.locator("[data-table-action], [data-format]").count()) === 0, "S6 : aucune commande avant un tableau");
+  await page.mouse.click(500, 600);
+  const bas = await boite(page, ".rb-table-picker");
+  ok(bas.y >= 0 && bas.b <= H, `S6 : ouvert au bas de la page, le choix de taille reste entier (bas à ${Math.round(bas.b)})`);
+  await page.keyboard.press("Escape");
   await page.mouse.click(500, 250);
   await page.fill('.rb-table-picker input[aria-label="Colonnes"]', "5");
   await page.fill('.rb-table-picker input[aria-label="Lignes"]', "4");
@@ -216,6 +220,16 @@ scenario("S7 820 × 1180, éditeur ouvert", { width: 820, height: 1180 }, async 
   await photo("editeur-820x1180");
   const p = await boite(page, '[data-panel="profils"]');
   const sous = await page.$$eval("[data-island-context] button", (l, x) => l.filter((b) => b.getBoundingClientRect().right > x + 1).map((b) => b.getAttribute("aria-label")), p.x);
+  const couverts = await page.evaluate(() => {
+    const c = document.querySelector("[data-island-context]");
+    if (c === null || getComputedStyle(c).visibility === "hidden") return [];
+    const r = c.getBoundingClientRect();
+    return [...document.querySelectorAll('[data-island="outils"] > [data-toolbar] > button')].filter((b) => { const x = b.getBoundingClientRect(); return x.width > 0 && x.left < r.right && x.right > r.left && x.top < r.bottom && x.bottom > r.top; }).map((b) => b.getAttribute("aria-label"));
+  });
+  ok(couverts.length === 0, `S7 : la rangée ne couvre aucun outil${couverts.length ? ` (${couverts.join(", ")})` : ""}`);
+  await clic(page, '[data-panel="profils"] button[aria-label^="Fermer"]');
+  await page.waitForTimeout(300);
+  ok(await page.isVisible('[data-island-context] [data-row-width]'), "S7 : l'éditeur fermé, la rangée est là");
   ok(sous.length === 0, `S7 : aucun bouton de la rangée sous le panneau${sous.length ? ` (${sous.join(", ")})` : ""}`);
 });
 

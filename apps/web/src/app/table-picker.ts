@@ -156,11 +156,11 @@ export function createTablePicker(parent: HTMLElement): TablePickerHost {
     open(at, pick) {
       onPick = pick;
       root.hidden = false;
+      colsInput.value = rowsInput.value = String(START);
+      show(START, START); // avant la mesure : le libellé compte dans la hauteur
       const p = placeWithin(at, { w: root.offsetWidth, h: root.offsetHeight }, { w: parent.clientWidth, h: parent.clientHeight });
       root.style.left = `${p.x}px`;
       root.style.top = `${p.y}px`;
-      colsInput.value = rowsInput.value = String(START);
-      show(START, START);
       cells[(START - 1) * PICKER_SIZE + START - 1]?.focus();
     },
     close,
