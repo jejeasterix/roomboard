@@ -136,12 +136,17 @@ export function subdivisionOf(g: GridView | null): Subdivision {
   return 1;
 }
 
+/** Le Géoplan quitté rend l'aimant d'avant lui. */
+function leaveGeoplan(d: GridDraft): GridDraft {
+  const { snapBefore, ...rest } = d;
+  return snapBefore === undefined ? d : { ...rest, snap: snapBefore };
+}
+
 /** Choisir un type pose son pas par défaut (E5) ; couleur, épaisseur et aimant gardés (OT70 : montrer une grille et aimanter
  *  sont deux choix ; renverse G5 d'OG69). */
 export function withKind(d0: GridDraft, k: GridKind | "none"): GridDraft {
-  const { snapBefore, ...rest } = d0;
-  const d: GridDraft = snapBefore === undefined ? d0 : { ...rest, snap: snapBefore };
-  if (k === d.kind) return d;
+  if (k === d0.kind) return d0;
+  const d = leaveGeoplan(d0);
   // OH71 : le Repère (une graduation par case) ne vaut que sur carreaux et pointé ; un autre type le retire.
   const axes = k === "squares" || k === "dots" ? d.axes : null;
   if (k === "none") return { ...d, kind: "none", kindSet: true, axes };
@@ -398,7 +403,7 @@ export const GRID_TEMPLATES: readonly GridTemplate[] = Object.freeze([
 ] as const);
 
 export function withTemplate(d: GridDraft, t: GridTemplate, s: GridScale): GridDraft {
-  const k = withKind(d, t.kind);
+  const k = withKind(leaveGeoplan(d), t.kind);
   const spacing = clampSpacing(t.mm * s.perMm);
   // OG73 (D31) : origine du Repère au centre du cadre, posée sur le nœud le plus proche du niveau de tête.
   const head = d.base?.levels[0];

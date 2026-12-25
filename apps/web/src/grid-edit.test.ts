@@ -156,6 +156,8 @@ describe("brouillon de la grille (C9 éditeur, E4 à E6)", () => {
     expect(withTemplate(withTemplate(draftOf(null), GEOPLAN, A4), GRID_TEMPLATES[0]!, A4).snap).toBe(false);
     expect(withKind(withTemplate(draftOf(null), GEOPLAN, A4), "squares").snap).toBe(false);
     expect(withKind(withSnap(withTemplate(draftOf(null), GEOPLAN, A4), true), "squares").snap).toBe(true);
+    expect(withKind(withTemplate(draftOf(null), GEOPLAN, A4), "dots").snap).toBe(true); // type déjà pris : toujours le Géoplan
+    expect(withTemplate(withTemplate(draftOf(null), GEOPLAN, A4), GRID_TEMPLATES[3]!, A4).snap).toBe(false);
   });
 
   it("OG69 (G3) : texte du champ Pas ramené à la borne dès la saisie ; un chiffre 1 à 3, début possible d'un pas valide, attend", () => {

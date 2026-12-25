@@ -610,6 +610,8 @@ async function s5(ctx0) {
   await touchSel(page, cdp, TILE);
   check((await page.getAttribute(TILE, "aria-checked")) === "true", `S5 ${tag} : toucher « Repère » le choisit (aperçu)`);
   await shot("avant-repere");
+  await gridFine(page);
+  await page.click('#grille [data-grille="snap"]'); // OT70 : un modèle choisi n'allume plus l'aimant ; ici, les points vont aux nœuds
   await touchSel(page, cdp, '#grille [data-grille="apply"]');
   await page.waitForSelector("#grille", { state: "hidden", timeout: 15000 });
   let s = await read("repere");

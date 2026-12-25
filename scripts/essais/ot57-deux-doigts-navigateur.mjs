@@ -299,7 +299,7 @@ const parts = {
     await useTool(page, "doigt", "pen");
     const c = await toScreen(page, at);
     const before = await state(page);
-    await two(page, cdp, add(c, -40, 0), add(c, 40, 0), add(c, 23, 71), add(c, 103, 71));
+    await two(page, cdp, add(c, -40, 0), add(c, 40, 0), add(c, -7, 31), add(c, 73, 31));
     const after = await state(page);
     console.log(`lu — aimant : ${JSON.stringify(before.map((e) => e.transform))} → ${JSON.stringify(after.map((e) => e.transform))}`);
     check(onNode(after) && JSON.stringify(after[0].transform) !== JSON.stringify(before[0].transform), "aimant : déplacé à deux doigts, il retombe sur la grille");

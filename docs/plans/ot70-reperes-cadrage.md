@@ -18,7 +18,7 @@ En déplaçant un objet, l'enseignant voit une ligne quand il s'aligne sur un au
 | 8 | Lecture | Une lecture du cœur par geste (`guide_boxes`), relue seulement si le document change. Un trait libre n'est lu que par son genre et son groupe. | brief 7 | oui |
 | 9 | Pose | Maths, solides, note posée d'un toucher : même règle que le déplacement. Texte, note tracée, cadre : coin sur la grille, comme une forme. | brief 3 | oui |
 | 10 | Deux doigts | Repères pendant un simple déplacement ; rien dès que l'objet tourne ou change de taille. | OT57, règle 10 | oui |
-| 11 | Aimant et grille | Type, modèle ou fond ne changent jamais l'aimant ; le Géoplan l'allume. « Aucune » et un fond sans grille cachent la grille si l'aimant est allumé. | brief 4 | oui |
+| 11 | Aimant et grille | Type, modèle, fond ou grille de la bibliothèque ne changent jamais l'aimant ; le Géoplan l'allume. « Aucune » et un fond sans grille cachent la grille si l'aimant est allumé. | brief 4 | oui |
 | 12 | Pot | Grille cachée : le Pot remplit une zone, jamais une case invisible. | brief 4 | oui |
 | 13 | Couleur | Violet d'accent, 2 px, sur un liseré blanc de 4 px : visible sur fond clair, foncé et image. | charte (`--rf-violet-600`) | oui |
 | 14 | Case visée | Aucune ligne quand une case de tableau attend l'objet : il ne se posera pas sur l'alignement. | choix | oui |
@@ -32,7 +32,7 @@ En déplaçant un objet, l'enseignant voit une ligne quand il s'aligne sur un au
 | `engine/tools/select.ts`, `object-pinch.ts`, `maths.ts`, `shape.ts`, `text.ts`, `frame.ts`, `app/session-solids.ts` | oui | déplacement, taille, pose | V |
 | `engine/frames.ts` | oui | `snapBox` d'un cadre : le cœur n'en a pas, un cadre déplacé ne s'accrochait à rien | V |
 | `engine/render/overlay.ts`, `canvas2d.ts` | oui | peinture | V |
-| `grid-edit.ts`, `app/backgrounds-apply.ts`, `ui/BackgroundsWindow.tsx`, `engine/tools/fill.ts` | oui | grille et aimant indépendants | V |
+| `grid-edit.ts`, `app/backgrounds-apply.ts`, `ui/BackgroundsWindow.tsx`, `app/fragments.ts`, `engine/tools/fill.ts` | oui | grille et aimant indépendants | V |
 | `toolbar.ts`, `ui/IconButton.tsx`, `ui/Toolbar.tsx`, `ui/shortcuts.ts` | oui | infobulle et aide | V |
 | `ui/InstrumentLayer.tsx`, `engine/tools/pen.ts`, `trace.ts`, `point.ts` | non | grille seule (`magnetPoint`) ; les instruments ne sont pas des éléments du document | V |
 | Export, enregistrement, CLI | non | le calque d'édition n'y entre pas | V |
