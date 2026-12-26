@@ -52,7 +52,7 @@ const LABEL = opt("--etiquette", "");
 const CHANNEL = opt("--navigateur", "");
 const HEADED = args.includes("--fenetre");
 const CDP = opt("--cdp", "");
-/** OS17 : essais de fluidité allumés (`?essais=`), par exemple `--essais gestes` ; vide : aucun. */
+/** OS17 : essais de fluidité allumés (`?essais=`), par exemple `--essais sans-gestes` ; vide : réglages d'origine. */
 const ESSAIS = opt("--essais", "");
 
 function probes() {

@@ -26,7 +26,7 @@ export interface EngineSettings {
   readonly palm: PalmSetting;
   /** Doigt seul après un stylet vu : pan = déplace la vue (D18), draw = trace. */
   readonly finger: FingerSetting;
-  // OS17 : essais de fluidité (groupe B d'OR90, aperçus d'OS11). Leur effet dépend du matériel : éteints par défaut,
+  // OS17 : essais de fluidité (groupe B d'OR90, aperçus d'OS11). Leur effet dépend du matériel : éteints par défaut (sauf `gesturePreview`),
   // appliqués sans recharger la page.
   /** B1 : la toile vive n'efface que la boîte de ce qu'elle portait. */
   readonly liveBox: Switch;
@@ -38,7 +38,7 @@ export interface EngineSettings {
   readonly boundedSurface: Switch;
   /** B6 : plein écran hors présentation. */
   readonly fullscreen: Switch;
-  /** OS11 : le contenu de la scène est gardé en image pendant un geste d'édition. */
+  /** OS11 : le contenu de la scène est gardé en image pendant un geste d'édition ; allumé par défaut depuis OU33. */
   readonly gesturePreview: Switch;
 }
 
@@ -48,14 +48,14 @@ export type SettingKey = keyof EngineSettings;
 export const TRIAL_KEYS = ["liveBox", "opaqueScene", "inkAlpha", "boundedSurface", "fullscreen", "gesturePreview"] as const;
 export type TrialKey = (typeof TRIAL_KEYS)[number];
 
-/** Mot de chaque essai dans l'adresse (`?essais=effacement,opaque`). */
+/** Mot de chaque essai dans l'adresse (`?essais=effacement,opaque`) : il l'écarte de son défaut, donc éteint celui des gestes. */
 const TRIAL_WORDS: Record<TrialKey, string> = {
   liveBox: "effacement",
   opaqueScene: "opaque",
   inkAlpha: "surligneur",
   boundedSurface: "reduite",
   fullscreen: "plein-ecran",
-  gesturePreview: "gestes",
+  gesturePreview: "sans-gestes",
 };
 
 const TRIAL_LABELS: Record<TrialKey, readonly [name: string, on: string, off: string]> = {
@@ -76,7 +76,7 @@ export const DEFAULT_SETTINGS: EngineSettings = {
   webgl: "off",
   palm: "strict",
   finger: "pan",
-  ...trialValues(() => false),
+  ...trialValues((k) => k === "gesturePreview"),
 };
 
 /** Ordre de la barre : réglages à chaud d'abord, puis les échelons. */
@@ -165,7 +165,8 @@ export function parseSettings(search: string): ParsedSettings {
     else errors.push(`doigt inconnu : ${d} (vue ou trace)`);
   }
   const words = new Set((params.get("essais") ?? "").split(",").map((w) => w.trim().toLowerCase()).filter((w) => w !== ""));
-  const trials = trialValues((k) => words.delete(TRIAL_WORDS[k]));
+  words.delete("gestes"); // OS17 à OU33 : allumait ce qui est devenu le défaut
+  const trials = trialValues((k) => words.delete(TRIAL_WORDS[k]) !== (DEFAULT_SETTINGS[k] === "on"));
   for (const w of words) errors.push(`essai inconnu : ${w}`);
   return { settings: { prediction, inkTrail, webgl, palm, finger, ...trials }, errors };
 }
@@ -190,7 +191,7 @@ export function settingsSearch(s: EngineSettings, keep = ""): string {
   if (tokens.length > 0) parts.push(`echelons=${tokens.join(",")}`);
   if (s.palm !== DEFAULT_SETTINGS.palm) parts.push(`paume=${wordOf(PALM_WORDS, s.palm)}`);
   if (s.finger !== DEFAULT_SETTINGS.finger) parts.push(`doigt=${wordOf(FINGER_WORDS, s.finger)}`);
-  const trials = TRIAL_KEYS.filter((k) => s[k] === "on").map((k) => TRIAL_WORDS[k]);
+  const trials = TRIAL_KEYS.filter((k) => s[k] !== DEFAULT_SETTINGS[k]).map((k) => TRIAL_WORDS[k]);
   if (trials.length > 0) parts.push(`essais=${trials.join(",")}`);
   return parts.length === 0 ? "" : `?${parts.join("&")}`;
 }

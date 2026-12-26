@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // OS17 : essais de fluidité (groupe B d'OR90, aperçus d'OS11), dans le navigateur. Les mêmes gestes sont joués sans essai puis
-// avec chacun : la scène doit avoir les mêmes pixels (« reduite » : toile plus petite, à part) et la toile vive doit être
+// avec chacun (OU33 : l'image gardée des gestes, allumée par défaut, est éteinte dans le témoin) : la scène doit avoir les mêmes pixels (« reduite » : toile plus petite, à part) et la toile vive doit être
 // vide après chaque geste (B1 : aucun reste de trait). Effet propre vérifié : toile opaque, opacité peinte, surface réduite,
 // plein écran ; que la copie des « gestes » serve est prouvé par `canvas2d-geste.test.ts`. Aucune durée n'est jugée.
 // Code de sortie : 0 réussi, 1 échec, 2 outil absent.
@@ -103,18 +103,19 @@ async function jouer(essais, { viewport = { width: 1280, height: 900 }, deviceSc
 }
 
 try {
-  const temoin = await jouer("");
+  const temoin = await jouer("sans-gestes"); // OU33 : l'image gardée pendant les gestes est le défaut
   check(temoin.etat.alpha === true && temoin.vive.css === "0.4", `sans essai : toile à alpha, opacité CSS ${temoin.vive.css}`);
   await temoin.ctx.close();
-  for (const essais of ["effacement", "opaque", "surligneur", "gestes", "effacement,opaque,surligneur,gestes"]) {
+  for (const essais of ["", "effacement,sans-gestes", "opaque,sans-gestes", "surligneur,sans-gestes", "effacement,opaque,surligneur"]) {
     const r = await jouer(essais);
+    const nom = essais || "défaut";
     const ecarts = r.vues.flatMap((v, i) => (v === temoin.vues[i] ? [] : [i]));
-    check(r.vues.length === temoin.vues.length && ecarts.length === 0, `${essais} : ${r.vues.length} vues aux mêmes pixels${ecarts.length ? ` (écarts : ${ecarts.join(", ")})` : ""}`);
-    check(r.restes === 0, `${essais} : toile vive vide après chaque geste (${r.restes} pixels restés)`);
-    check(r.etat.alpha === !essais.includes("opaque") && r.etat.toiles === 1, `${essais} : toile de scène ${r.etat.alpha ? "à alpha" : "opaque"}`);
-    if (essais.includes("surligneur")) check(r.vive.css === "" && r.vive.plein > 90 && r.vive.plein < 115, `${essais} : opacité peinte (alpha ${r.vive.plein}), aucune en CSS`);
-    else check(r.vive.css === "0.4", `${essais} : opacité CSS inchangée`);
-    check(r.errors.length === 0, `${essais} : aucune erreur de page ${r.errors.join(" ; ")}`);
+    check(r.vues.length === temoin.vues.length && ecarts.length === 0, `${nom} : ${r.vues.length} vues aux mêmes pixels${ecarts.length ? ` (écarts : ${ecarts.join(", ")})` : ""}`);
+    check(r.restes === 0, `${nom} : toile vive vide après chaque geste (${r.restes} pixels restés)`);
+    check(r.etat.alpha === !essais.includes("opaque") && r.etat.toiles === 1, `${nom} : toile de scène ${r.etat.alpha ? "à alpha" : "opaque"}`);
+    if (essais.includes("surligneur")) check(r.vive.css === "" && r.vive.plein > 90 && r.vive.plein < 115, `${nom} : opacité peinte (alpha ${r.vive.plein}), aucune en CSS`);
+    else check(r.vive.css === "0.4", `${nom} : opacité CSS inchangée`);
+    check(r.errors.length === 0, `${nom} : aucune erreur de page ${r.errors.join(" ; ")}`);
     await r.ctx.close();
   }
   const grand = { viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 2 };
