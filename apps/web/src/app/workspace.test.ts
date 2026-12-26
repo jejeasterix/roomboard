@@ -12,9 +12,11 @@ vi.mock("../platform/html-table", async (importOriginal) => {
 import type { Command, ContainerKind, CoreDocument, CoreFactory } from "../core/api";
 import { createAssetStore } from "../core/asset-store";
 import type { PdfEngine, PdfFile, TileBitmap } from "../engine/render/pdf-port";
-import { createClipboard } from "../platform/clipboard";
+import { createClipboard, fromBase64 } from "../platform/clipboard";
 import { CodecUnavailableError, type ContainerCodec, type ContainerContents } from "../platform/container";
 import type { RecoveryStore } from "../platform/recovery-store";
+import { createAnnotationPage } from "./annotation-page";
+import { LATEST_MS, QUIET_MS } from "./recovery";
 import { encodeRecovery } from "./recovery-file";
 import { RECOVERED_ANNOTATION, RECOVERY_DAMAGED_MESSAGE, recoveryRetargetMessage } from "./recovery-offer";
 import { APP_VERSION, DISCARD_MESSAGE, STILL_WRITING_MESSAGE, UNREAD_ASSETS_MESSAGE } from "../platform/controller";
@@ -37,7 +39,7 @@ import type { OlfPart } from "../platform/zip-read";
 import { BAMBOO_NOT_FLIPCHART, bambooLieMessage } from "../platform/bamboo";
 import { createAnnotationController } from "./annotation";
 import { createFakeAnnotationWindows } from "../platform/annotation-fake";
-import { INK_LOST_MESSAGE, type AnnotationControl, type CapturedImage } from "../platform/annotation-port";
+import { ANNOTATION_EVENTS, INK_LOST_MESSAGE, type AnnotationControl, type CapturedImage } from "../platform/annotation-port";
 import { BUILTIN_PROFILES } from "../toolbar-profiles";
 import { realCore } from "../test-support/real-core";
 import { realFormats } from "../test-support/real-formats";
@@ -3948,6 +3950,58 @@ describe("OT34 (C1) : reprise après un arrêt brutal", () => {
     await two.recover(docs);
     expect([two.tabs.active()!.kind, strokes(two.active())]).toEqual(["board", 1]);
   });
+  /** Vraie page d'annotation reliée à un vrai espace de travail ; `draw` : un trait ; `copiedAt` : heure de la première copie. */
+  async function annotating() {
+    const s = recoveryShelf();
+    let copiedAt = 0;
+    const put = s.store.putDocument;
+    const ws = await setupWorkspace({ recovery: { ...s.store, putDocument: async (...a) => { await put(...a); copiedAt ||= performance.now(); } } });
+    await ws.annotationTab();
+    const hears = new Map<string, (p: unknown) => void>();
+    const doc = realCore.blank();
+    const seen = new Set<(st: unknown) => void>();
+    const state = () => ({ tool: "pen", version: doc.version(), page: doc.pageIds()[0], pageIndex: 0, pageCount: 1 });
+    const engine = { state, onState: (cb: (st: unknown) => void) => (seen.add(cb), () => seen.delete(cb)), onContactEnd: () => () => undefined, inContact: () => false };
+    const page = createAnnotationPage({
+      channel: {
+        emit: async (event, payload) => { if (event === ANNOTATION_EVENTS.backup) await ws.backupAnnotation(fromBase64((payload as { base64: string }).base64)!); },
+        listen: async (event, cb) => (hears.set(event, cb as (p: unknown) => void), () => hears.delete(event)),
+      },
+      read: async () => ({ doc, assets: createAssetStore() }),
+      encode: async () => new Uint8Array(),
+      makeSession: async () => ({ doc, engine, activate: () => undefined, dispose: () => undefined }) as unknown as BoardSession,
+      cursor: async () => null,
+      ignore: async () => undefined,
+    });
+    await page.start();
+    hears.get(ANNOTATION_EVENTS.document)!({ base64: "" });
+    await vi.waitFor(() => expect(page.board()).not.toBeNull());
+    const draw = (): number => {
+      doc.apply({ type: "CommitStroke", page: doc.pageIds()[0]!, points: new Float32Array([0, 1, 0.5, 5, 1, 0.5]), style: { color: "#000000", width: 4 } });
+      for (const cb of seen) cb(state());
+      return performance.now();
+    };
+    return { draw, copiedAt: () => copiedAt, stop: () => page.dispose() };
+  }
+  it("OT85 : annotation du bureau : une seule attente entre le dernier trait et la copie, à l'arrêt comme en écriture continue", async () => {
+    const [still, steady] = await Promise.all([annotating(), annotating()]);
+    const wait = (a: { copiedAt(): number }, ms: number): Promise<void> => vi.waitFor(() => expect(a.copiedAt()).toBeGreaterThan(0), { timeout: ms, interval: 20 });
+    const last = still.draw();
+    const first = steady.draw();
+    const writing = setInterval(steady.draw, 400);
+    try {
+      await Promise.all([wait(still, 6000), wait(steady, 14_000)]);
+    } finally {
+      clearInterval(writing);
+      still.stop();
+      steady.stop();
+    }
+    const delays = { still: still.copiedAt() - last, steady: steady.copiedAt() - first };
+    console.info(`OT85 : copie ${Math.round(delays.still)} ms après le dernier trait, ${Math.round(delays.steady)} ms après le premier en écriture continue`);
+    expect(delays.still).toBeGreaterThan(QUIET_MS - 50);
+    expect(delays.still).toBeLessThan(2 * QUIET_MS);
+    expect(delays.steady).toBeLessThan(LATEST_MS + QUIET_MS);
+  }, 20_000);
   it("retour d'annotation : le document remplacé garde la même copie", async () => {
     const s = recoveryShelf();
     const ws = await setupWorkspace({ recovery: s.store });

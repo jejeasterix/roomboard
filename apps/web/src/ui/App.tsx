@@ -62,7 +62,7 @@ import { ObjectBar } from "./ObjectBar";
 import { LectureTexte } from "./LectureTexte";
 import { MathSymbolsRow } from "./MathSymbolsRow";
 import { OptionsPanel } from "./OptionsPanel";
-import { POPOVER_OBSTACLES, startOf, visibleRects, type Box, type Rect } from "./island-place";
+import { BUTTON_PX, optionsWidth, POPOVER_OBSTACLES, startOf, visibleRects, type Box, type Rect } from "./island-place";
 import { layoutFor } from "./layout";
 import { MediaBar } from "./MediaBar";
 import { MenuBar } from "./MenuBar";
@@ -185,16 +185,6 @@ function lowered(bar: Bar): Bar {
   let low = LOWERED.get(bar);
   if (low === undefined) LOWERED.set(bar, (low = { ...bar, dock: "floating", anchor: "bottom-center" }));
   return low;
-}
-
-/** OT74 : barre d'outils à taille choisie posée « En haut », « En bas », « À gauche » ou « À droite » : même bord, mais sa rangée
- *  s'ouvre à côté d'elle, comme pour une barre flottante. Dans la barre, elle la grossirait à chaque outil et prendrait la page. */
-const APART = new WeakMap<Bar, Bar>();
-function rowApart(bar: Bar): Bar {
-  if (bar.dock === "floating") return bar;
-  let out = APART.get(bar);
-  if (out === undefined) APART.set(bar, (out = { ...bar, dock: "floating", anchor: startOf(bar).anchor }));
-  return out;
 }
 
 /** OT35 (S4) : la barre sans « Barre en bas » (profil dont la barre d'outils n'est pas en haut) ; la même si elle ne l'a pas. */
@@ -983,23 +973,23 @@ export function App(props: AppProps): JSX.Element {
   /** design-l3 (L3-3) : la page dessine le profil montré ; le mode de démarrage et l'envoi à `annotate` gardent le profil actif. */
   const profile = shownProfile;
   const size = () => profile().interface.buttonSize;
-  /** OT74 : barres du profil montré ; la barre d'outils à taille choisie a sa rangée à part. */
-  const shownBars = createMemo((): readonly Bar[] => {
-    const bars = profile().toolbars;
-    const main = profile().interface.toolbarPx === undefined ? undefined : bars.find((b) => b.role === "tools");
-    if (main === undefined) return bars;
-    // Une barre posée à gauche ou à droite passe avant les îlots du même bord (OI61 D16) : elle garde ce rang.
-    if (main.dock === "left" || main.dock === "right") return [rowApart(main), ...bars.filter((b) => b !== main)];
-    return bars.map((b) => (b === main ? rowApart(b) : b));
+  const firstToolsBar = createMemo(() => profile().toolbars.find((x) => x.role === "tools"));
+  /** OT74 : taille calculée de la barre d'outils principale, px par bouton ; null : règle ordinaire. OT85 (26/12) : à gauche ou à
+   *  droite, posée par le profil ou lâchée au bord, elle vaut aussi sans taille choisie, à la taille des boutons du profil. */
+  const [toolsAtSide, setToolsAtSide] = createSignal(false);
+  const mainPx = createMemo((): number | null => {
+    const main = firstToolsBar();
+    return main === undefined ? null : (profile().interface.toolbarPx ?? (toolsAtSide() || startOf(main).orient === "v" ? BUTTON_PX[size()] : null));
   });
-  const firstToolsBar = createMemo(() => shownBars().find((x) => x.role === "tools"));
+  /** Sa rangée s'ouvre à côté d'elle, même posée à un bord : dans la barre, elle la grossirait à chaque outil et prendrait la page. */
+  const mainApart = (): boolean => firstToolsBar()?.dock === "floating" || mainPx() !== null;
   /** OT35 (S4) : seule une barre d'outils posée en haut par le profil descend ; ailleurs, « Barre en bas » ne se montre pas. */
   const canLower = createMemo(() => {
     const b = firstToolsBar();
     return b !== undefined && startOf(b).anchor === "top-center";
   });
   /** design-l4 (L4-3) : une barre de rôle `annotation` n'est jamais montrée au tableau, ni ancrée ni flottante. */
-  const boardBars = createMemo(() => shownBars().filter((b) => b.role !== ANNOTATION_ROLE).map((b) => (!canLower() ? withoutLow(b) : barLow() && b === firstToolsBar() ? lowered(b) : b)));
+  const boardBars = createMemo(() => profile().toolbars.filter((b) => b.role !== ANNOTATION_ROLE).map((b) => (!canLower() ? withoutLow(b) : barLow() && b === firstToolsBar() ? lowered(b) : b)));
   /** C11a (P20), design-l4 (L4-2) : en annotation, la seule barre montrée est `annotationBarOf` (barre d'annotation, sinon
    *  première barre `tools`, flottante posée en haut) : la même que `main.ts` mesure pour la bande de la coque. */
   const annotationBar = createMemo((): Bar | null => annotationBarOf(profile()));
@@ -1051,9 +1041,10 @@ export function App(props: AppProps): JSX.Element {
   const presetsBarId = createMemo(() => (annotating() ? annotationBar()?.id : firstToolsBar()?.id));
   /** OT35 (C12) : barre d'outils repliée : sa rangée est cachée, le panneau d'options reprend couleur et épaisseur. */
   const [toolsFolded, setToolsFolded] = createSignal(false);
-  const toolbarOf = (bar: Bar, collapsed?: Accessor<boolean>): JSX.Element => {
+  const toolbarOf = (bar: Bar, collapsed?: Accessor<boolean>, side?: Accessor<boolean>): JSX.Element => {
     if (bar.id === presetsBarId() && collapsed !== undefined) {
       createEffect(() => setToolsFolded(collapsed()));
+      createEffect(() => setToolsAtSide(side?.() === true));
       onCleanup(() => setToolsFolded(false));
     }
     return (
@@ -1065,7 +1056,7 @@ export function App(props: AppProps): JSX.Element {
       host={host}
       presets={bar.id === presetsBarId() ? () => profile().presets : undefined}
       mode={mode}
-      {...(collapsed !== undefined ? { collapsed } : {})}
+      {...(collapsed !== undefined ? { collapsed, apart: () => bar.id === presetsBarId() && mainApart() } : {})}
     />
     );
   };
@@ -1092,8 +1083,8 @@ export function App(props: AppProps): JSX.Element {
     },
     [MENU_ROLE]: (bar) => <MenuBar bar={bar} items={() => itemsForMode(bar, props.active.capabilities(), mode())} view={view} size={size} host={host} {...menuRecents} />,
   };
-  const barOf = (bar: Bar, collapsed?: Accessor<boolean>, expand?: () => void): JSX.Element =>
-    Object.hasOwn(BY_ROLE, bar.role) ? BY_ROLE[bar.role]!(bar, collapsed, expand) : toolbarOf(bar, collapsed);
+  const barOf = (bar: Bar, collapsed?: Accessor<boolean>, expand?: () => void, side?: Accessor<boolean>): JSX.Element =>
+    Object.hasOwn(BY_ROLE, bar.role) ? BY_ROLE[bar.role]!(bar, collapsed, expand) : toolbarOf(bar, collapsed, side);
   /** design-l2 : ce qui change la largeur d'un îlot centré (pages) ou sa rangée contextuelle (outil) : remesure. */
   /** T16 (design-l4) : haut des panneaux passagers (`--rb-pop-top` de rb.css), sous l'îlot d'outils descendu. */
   const [epoch, setEpoch] = createSignal(0);
@@ -1122,7 +1113,7 @@ export function App(props: AppProps): JSX.Element {
       {props.stages}
       <IslandLayer
         bars={shownFloating}
-        render={(bar, collapsed, expand) => barOf(bar, collapsed, expand)}
+        render={(bar, collapsed, expand, side) => barOf(bar, collapsed, expand, side)}
         head={
           <TabsBar
             tabs={tabs}
@@ -1143,8 +1134,8 @@ export function App(props: AppProps): JSX.Element {
         {...(props.device !== undefined ? { store: props.device } : {})}
         size={size}
         barSize={(bar) => {
-          const px = bar.id === firstToolsBar()?.id ? profile().interface.toolbarPx : undefined;
-          return px === undefined ? null : { px, items: itemsForMode(bar, props.active.capabilities(), mode()) };
+          const px = bar.id === firstToolsBar()?.id ? mainPx() : null;
+          return px === null ? null : { px, plain: profile().interface.toolbarPx === undefined, panel: optionsWidth(BUTTON_PX[size()]), items: itemsForMode(bar, props.active.capabilities(), mode()) };
         }}
         sheetOpen={() => panel() === "editor"}
         watch={islandWatch}
@@ -1152,7 +1143,7 @@ export function App(props: AppProps): JSX.Element {
           <>
           <OptionsPanel
             foldRef={(fold) => (foldOptions = fold)}
-            styleRow={() => firstToolsBar()?.dock === "floating" && !toolsFolded()}
+            styleRow={() => mainApart() && !toolsFolded()}
             symbols={symbolsSwitch}
             textRow={() => firstToolsBar() !== undefined && !toolsFolded()}
             paletteRef={(open) => (openPalette = open)}

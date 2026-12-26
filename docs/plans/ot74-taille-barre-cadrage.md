@@ -20,6 +20,12 @@ Jérôme, 25/12 : « Dans les paramètre de profil, autorise le réglage du scal
 | D13 | rangée longue (texte, tableau) | la place gardée est celle de la rangée des couleurs à la taille choisie, et au moins celle du texte à 44 px ; une rangée plus longue se resserre pour y tenir (texte à 60 px pour une barre de 96, à 1280 × 800). Réserver la plus longue à la taille choisie aurait pris un tiers de la page en permanence | relecture, majeur 2 | oui, à revoir |
 | D11 | restes d'OT37 | « √ » repris par le panneau d'options quand la barre est repliée ; un menu trop long pour la place sous son bouton s'y arrête et défile (toutes les fenêtres basses, pas seulement la copie du profil dans la coque) ; la rangée masquée rend le focus au premier outil | brief, point 6 | oui |
 
+**OT85 (26/12)** :
+- D1, D12 : à gauche ou à droite, posée par le profil ou lâchée au bord, la barre d'outils suit la règle de cette page même sans taille choisie, à la taille des boutons du profil. En haut et en bas, rien ne change sans taille choisie.
+- D7 : une barre verticale laisse aussi la largeur du panneau d'options ouvert : « Grands » à 960 × 540 est montré à 48 px.
+- Une barre posée à un bord garde son `dock` et son rang ; seule sa rangée s'ouvre à côté (`Toolbar.apart`). La copie « flottante » de la barre (`rowApart`) est retirée.
+- « Précédente », le compteur et « Suivante » passent ensemble à la rangée suivante.
+
 ## 3. Carte d'impact
 | endroit | touché ? | pourquoi | V/S |
 |---|---|---|---|
