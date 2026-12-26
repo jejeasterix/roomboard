@@ -80,13 +80,13 @@ try {
     await openDice(page);
     await tap(page, "[data-dice-roll]");
     await until(page, "rolling");
-    check((await text(page, "[data-dice-total]")) === "" && (await text(page, "[data-dice-said]")) === "", "S1 : pendant le jet, ni total ni annonce");
+    check((await text(page, "[data-dice-calc]")) === "" && (await text(page, "[data-dice-said]")) === "", "S1 : pendant le jet, ni calcul ni annonce");
     await until(page, "rested");
     const f = await faces(page);
-    const total = Number(await text(page, "[data-dice-total]"));
-    lire("jet", `${f.join(" + ")} = ${total}`);
-    check(f.length === 2 && f.every((v) => v >= 1 && v <= 6) && total === f[0] + f[1], "S1 : à l'arrêt, deux valeurs de 1 à 6 et leur somme");
-    check((await text(page, "[data-dice-banner]")).includes(`= ${total}`), "S1 : le bandeau montre le total");
+    const asks = await text(page, "[data-dice-calc]");
+    lire("jet", asks);
+    check(f.length === 2 && f.every((v) => v >= 1 && v <= 6) && asks === `${f[0]} + ${f[1]} = ?`, "S1 : à l'arrêt, deux valeurs de 1 à 6 et la question (OT79)");
+    check((await text(page, "[data-dice-banner]")).includes("= ?"), "S1 : le bandeau pose la question");
     const cut = await page.evaluate((s) => {
       const o = document.querySelector(s).getBoundingClientRect();
       const w = document.querySelector('[data-class-window="dice"]').getBoundingClientRect();
@@ -175,11 +175,12 @@ try {
     await page.waitForTimeout(400);
     check((await phase(page)) === null, "S4 : toucher à côté range les dés");
     check((await elementCount(page)) === n0, "S4 : la page n'a reçu aucun trait");
-    check((await text(page, "[data-dice-total]")) !== "", "S4 : le total reste dans la fenêtre");
-    const total = await text(page, "[data-dice-total]");
-    await tap(page, "[data-dice-place]");
+    const asks = await text(page, "[data-dice-calc]");
+    check(asks !== "", "S4 : le calcul reste dans la fenêtre");
+    await tap(page, "[data-dice-give]");
+    const total = await text(page, "[data-dice-calc]");
     const { elements } = await saved(page, tmp, "s4.roomboard");
-    check(elements.some((e) => e.kind === "text" && e.text?.content === total), "S4 : « Poser sur la page » écrit le total");
+    check(elements.some((e) => e.kind === "text" && e.text?.content === total), "S4 : « Donner le résultat » écrit le calcul");
     await tap(page, `${DICE} [data-class-window-close]`);
     check((await page.locator(DICE).count()) === 0, "S4 : la fenêtre se ferme");
   }, { init: countSounds });

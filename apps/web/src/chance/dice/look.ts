@@ -9,11 +9,21 @@ export interface DieLook {
 export const DIE_LOOK: Readonly<Record<DieKind, DieLook>> = {
   d4: { body: "#6044EB", ink: "#FFFFFF" },
   d6: { body: "#FFFFFF", ink: "#182946" },
-  d8: { body: "#8B6FEF", ink: "#0D1B2A" },
+  // OT79 : gris clair et chiffres bleu nuit (13:1) ; sur le violet clair d'OT76, le noir se lisait mal de loin.
+  d8: { body: "#E0E0E8", ink: "#0D1B2A" },
   d10: { body: "#EDE8FD", ink: "#4F35C4" },
   d12: { body: "#1E3355", ink: "#FFFFFF" },
   d20: { body: "#4F35C4", ink: "#FFFFFF" },
 };
+
+/** OT79 : dizaines et unités du dé à cent faces, une paire de couleurs par dé à cent faces du jet. */
+export const HUNDRED_LOOKS: readonly { readonly tens: DieLook; readonly units: DieLook }[] = [
+  { tens: { body: "#182946", ink: "#FFFFFF" }, units: { body: "#FFFFFF", ink: "#182946" } },
+  { tens: { body: "#6044EB", ink: "#FFFFFF" }, units: { body: "#EDE8FD", ink: "#4F35C4" } },
+  { tens: { body: "#333333", ink: "#FFFFFF" }, units: { body: "#E0E0E8", ink: "#333333" } },
+];
+/** OT79 : dé de l'enseignant ; blanc, pour ses images. */
+export const MY_LOOK: DieLook = { body: "#FFFFFF", ink: "#182946" };
 
 /** Points d'une face, de -1 à 1 (x vers la droite, y vers le bas). */
 const at = 0.5;

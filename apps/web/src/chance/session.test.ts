@@ -24,6 +24,37 @@ describe("chance/session (#9, #14)", () => {
     s.removeDie("d4");
     expect(s.currentDie()).toBe("d6");
   });
+  it("OT79 : le dé à cent faces compte pour deux dans la limite de six", () => {
+    const s = createChanceSession();
+    s.addDie("d100");
+    s.addDie("d100");
+    expect(s.dice()).toEqual(["d6", "d6", "d100", "d100"]);
+    expect(s.canAdd("d4")).toBe(false);
+    s.removeDie("d6");
+    expect(s.canAdd("d100")).toBe(false);
+    expect(s.canAdd("d4")).toBe(true);
+  });
+  it("OT79 : bonus de −20 à +20, 0 au départ ; opération « + » au départ ; gardés pour la séance", () => {
+    const s = createChanceSession();
+    expect([s.bonus(), s.op()]).toEqual([0, "+"]);
+    for (let i = 0; i < 25; i++) s.setBonus(s.bonus() + 1);
+    expect(s.bonus()).toBe(20);
+    s.setBonus(-99);
+    expect(s.bonus()).toBe(-20);
+    s.setOp("×");
+    expect(s.op()).toBe("×");
+  });
+  it("OT79 : dés de l'enseignant après les autres ; un dé supprimé quitte le jet, jamais vide", () => {
+    const s = createChanceSession();
+    s.addDie("x:a");
+    s.addDie("d4");
+    expect(s.dice()).toEqual(["d4", "d6", "d6", "x:a"]);
+    s.keepDice((id) => id !== "x:a");
+    expect(s.dice()).toEqual(["d4", "d6", "d6"]);
+    s.keepDice(() => false);
+    expect(s.dice()).toEqual(["d6"]);
+    expect(s.currentDie()).toBe("d6");
+  });
   it("tirés par liste ; reset les vide", () => {
     const s = createChanceSession();
     s.markDrawn("a", 1);
