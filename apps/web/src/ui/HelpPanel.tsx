@@ -1,6 +1,11 @@
 import { For, Show, createSignal, onMount, type JSX } from "solid-js";
+import { rowIcon } from "./help/buttons";
+import { HelpPicture, HelpText, Keys } from "./help/HelpText";
+import { PICTURES } from "./help/pictures";
+import { Icon } from "./IconButton";
 import { matches } from "./tool-search";
-import { ACTIVITY_GESTURES, PHOTO_GESTURES, RECORD_GESTURES, BAR_GESTURES, CHANCE_GESTURES, COVER_GESTURES, FRAME_GESTURES, GRID_GESTURES, INSTRUMENT_GESTURES, isMac, KEEP_GESTURES, MATHS_GESTURES, macKeys, SIDE_BAR_GESTURES, SHORTCUTS, WEB_GESTURES, shortcutText, TIME_GESTURES, TWO_FINGER_GESTURES, WRITE_GESTURES, type GridGesture, type Shortcut } from "./shortcuts";
+import "./help.css";
+import { ACTIVITY_GESTURES, FIRST_GESTURES, PHOTO_GESTURES, RECORD_GESTURES, BAR_GESTURES, CHANCE_GESTURES, COVER_GESTURES, FRAME_GESTURES, GRID_GESTURES, INSTRUMENT_GESTURES, isMac, KEEP_GESTURES, MATHS_GESTURES, macKeys, SIDE_BAR_GESTURES, SHORTCUTS, WEB_GESTURES, shortcutText, TIME_GESTURES, TWO_FINGER_GESTURES, WRITE_GESTURES, type GridGesture, type Shortcut } from "./shortcuts";
 
 export interface HelpPanelProps {
   close(): void;
@@ -20,8 +25,18 @@ interface Section {
 }
 const gestures = (title: string, rows: readonly GridGesture[], attrs: Record<string, string> = { "data-group": title }): Section => ({ title, gestures: rows, attrs });
 
+/** OT75 : l'icône de chaque section, celle de son bouton dans l'application (« Outils » : la boîte des outils de classe). */
+export const SECTION_ICONS: Readonly<Record<string, string>> = Object.freeze({
+  "Gestes de base": "select", "Fichier": "file-open", "Édition": "undo", "Disposition": "bring-to-front", "Transformer": "rotate-cw-square", "Aligner": "align-start-vertical",
+  "Vue": "fit", "Texte": "text", "Options": "palette", "Tableau": "table", "Pages": "dock-left", "Outils": "pen", "Présenter": "presentation",
+  "Garder son travail": "save", "Deux doigts": "hand", "Outils de la grille": "grid", "Barres": "grip", "Instruments": "ruler", "Maths": "calculator",
+  "Minuteur, chronomètre et horloge": "clock", "Le hasard": "dices", "Rideau, projecteur et loupe": "blinds", "Barre des pages": "dock-left",
+  "Pages web et blocs de code": "globe", "Note et formes": "sticky-note", "Cadres": "frame", "Filmer le tableau": "video", "Photo": "camera", "Activités": "square-plus",
+});
+
 /** Les raccourcis, puis les gestes, dans l'ordre de la planche (OH17 : « Photo » juste avant « Activités », la dernière). */
 const sections = (): readonly Section[] => [
+  gestures("Gestes de base", FIRST_GESTURES),
   ...groupedShortcuts().map(([group, rows]): Section => ({ title: group, shortcuts: rows, attrs: { "data-group": group } })),
   gestures("Garder son travail", KEEP_GESTURES),
   gestures("Deux doigts", TWO_FINGER_GESTURES),
@@ -62,6 +77,10 @@ export function HelpPanel(props: HelpPanelProps): JSX.Element {
   const shortcutsOf = (x: Section): readonly Shortcut[] => (x.shortcuts ?? []).filter((r) => answers(query(), x.title, r.label, shortcutText(r.id, isMac()) ?? ""));
   const gesturesOf = (x: Section): readonly GridGesture[] => (x.gestures ?? []).filter((g) => answers(query(), x.title, g.label, g.touch, macKeys(g.keys, isMac())));
   const empty = (x: Section): boolean => shortcutsOf(x).length + gesturesOf(x).length === 0;
+  /** OT75 : les dessins d'une section naissent quand elle s'ouvre ; l'Aide repliée s'ouvre aussi vite qu'avant. */
+  const [seen, setSeen] = createSignal<ReadonlySet<string>>(new Set());
+  const see = (title: string): void => { if (!seen().has(title)) setSeen(new Set([...seen(), title])); };
+  const drawn = (x: Section): boolean => searching() || seen().has(x.title);
   onMount(() => root?.focus());
   const onSearchKey = (e: KeyboardEvent): void => {
     if (e.key !== "Escape" || query() === "") return;
@@ -106,25 +125,27 @@ export function HelpPanel(props: HelpPanelProps): JSX.Element {
       </Show>
       <For each={all}>
         {(x) => (
-          <details class="rb-help-group" {...x.attrs} open={searching()} hidden={empty(x)}>
-            <summary>
+          <details class="rb-help-group" {...x.attrs} open={searching()} hidden={empty(x)} onToggle={(e) => { if (e.currentTarget.open) see(x.title); }}>
+            <summary onClick={() => see(x.title)}>
+              <Icon name={SECTION_ICONS[x.title] ?? ""} />
               <h3>{x.title}</h3>
             </summary>
             <ul>
               <For each={shortcutsOf(x)}>
                 {(r) => (
                   <li data-shortcut-id={r.id}>
-                    <span>{r.label}</span>
-                    <kbd>{shortcutText(r.id, isMac())}</kbd>
+                    <span class="rb-help-row"><Show when={rowIcon(r.id)}>{(name) => <Icon name={name()} />}</Show>{r.label}</span>
+                    <Keys text={shortcutText(r.id, isMac()) ?? ""} />
                   </li>
                 )}
               </For>
               <For each={gesturesOf(x)}>
                 {(g) => (
                   <li data-gesture-id={g.id}>
-                    <span>{g.label}</span>
-                    <span class="rb-help-touch">{g.touch}</span>
-                    <kbd>{macKeys(g.keys, isMac())}</kbd>
+                    <Show when={drawn(x) && PICTURES[g.id]}>{(marks) => <HelpPicture marks={marks()} />}</Show>
+                    <span class="rb-help-name">{g.label}</span>
+                    <span class="rb-help-touch"><HelpText text={g.touch} id={g.id} /></span>
+                    <Keys text={macKeys(g.keys, isMac())} />
                   </li>
                 )}
               </For>
