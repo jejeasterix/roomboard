@@ -92,13 +92,13 @@
 .rb-dice-banner[data-phase="rested"] { visibility: visible; animation: rb-dice-in 180ms ease-out; }
 @keyframes rb-dice-in { from { opacity: 0; transform: translateY(8px); } }
 .rb-dice-banner[data-empty="1"] { visibility: hidden; }
-/* OT79 : trois tailles, choisies par la place libre ; la plus petite écrit le calcul en chiffres, jamais moins que lui. */
+/* OT79 : quatre tailles, choisies par la place libre ; les deux plus petites écrivent le calcul en chiffres, jamais moins que lui. */
 .rb-dice-text { display: none; }
 .rb-dice-banner[data-fit="1"] { --rb-dice-scale: 0.72; padding: 8px 16px; }
-.rb-dice-banner[data-fit="2"] { --rb-dice-scale: 0.7; padding: 6px 14px; }
-.rb-dice-banner:is([data-fit="1"], [data-fit="2"]) :is(p, small) { display: none; }
-.rb-dice-banner[data-fit="2"] .rb-dice-line { display: none; }
-.rb-dice-banner[data-fit="2"] .rb-dice-text { display: block; text-align: center; font-size: calc(0.6 * var(--rb-dice-big, 72px)); line-height: 1.2; }
+.rb-dice-banner:is([data-fit="2"], [data-fit="3"]) { --rb-dice-scale: 0.7; padding: 6px 14px; }
+.rb-dice-banner:not([data-fit="0"]) small { display: none; }
+.rb-dice-banner:is([data-fit="2"], [data-fit="3"]) .rb-dice-line { display: none; }
+.rb-dice-banner:is([data-fit="2"], [data-fit="3"]) .rb-dice-text { display: block; text-align: center; font-size: calc(0.6 * var(--rb-dice-big, 72px)); line-height: 1.2; }
 .rb-dice-line { display: flex; align-items: center; justify-content: center; gap: 8px 12px; }
 .rb-dice-one { flex: none; display: grid; justify-items: center; gap: 4px; }
 .rb-dice-one .rb-die { inline-size: calc(var(--rb-dice-scale, 1) * var(--rb-dice-big, 72px)); block-size: calc(var(--rb-dice-scale, 1) * var(--rb-dice-big, 72px)); }
@@ -108,5 +108,19 @@
 .rb-dice-text + .rb-dice-outs { margin-block-start: 8px; padding-block-start: 8px; border-block-start: 1px solid #e0e0e8; }
 .rb-dice-banner .rb-dice-outs b { font-size: calc(1.1 * var(--rb-dice-scale, 1) * var(--rb-dice-big, 72px)); }
 .rb-dice-banner .rb-dice-outs img { block-size: calc(2.2 * var(--rb-dice-scale, 1) * var(--rb-dice-big, 72px)); }
-.rb-dice-banner p { margin: 8px 0 0; text-align: center; font-size: 14px; color: var(--rf-text-muted-aa); }
-@media (prefers-reduced-motion: reduce) { .rb-dice-table, .rb-dice-banner { transition: none; animation: none !important; } }
+/* OU10 : on relance un seul dé en le touchant. Lisible debout devant le tableau, dans les quatre tailles : la troisième laisse
+   « à côté pour ranger », la dernière dit « Touchez pour relancer », sur la ligne du calcul : pas plus haute que le calcul seul. */
+.rb-dice-tip { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 10px 0 0; padding: 6px 14px; border-radius: 8px; background: var(--rf-violet-100); font-size: max(20px, calc(0.28 * var(--rb-dice-big, 72px))); line-height: 1.25; color: var(--rf-navy-500); }
+.rb-dice-tip strong { font-weight: 600; }
+.rb-dice-tip svg { flex: none; inline-size: 1.4em; block-size: 1.4em; color: var(--rf-violet-700); }
+.rb-dice-tip-more { font-size: 0.8em; color: var(--rf-gray-800); }
+.rb-dice-banner:not([data-fit="0"]) .rb-dice-tip { margin-block-start: 6px; padding-block: 3px; }
+.rb-dice-banner[data-fit="2"] .rb-dice-tip { margin-block-start: 2px; padding-block: 0; }
+.rb-dice-banner:is([data-fit="2"], [data-fit="3"]) .rb-dice-tip-more, .rb-dice-banner[data-fit="3"] .rb-dice-tip-long { display: none; }
+.rb-dice-banner[data-fit="3"] { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 14px; }
+.rb-dice-banner[data-fit="3"] .rb-dice-tip { margin: 0; padding-inline: 8px; gap: 6px; }
+.rb-dice-banner[data-fit="3"] .rb-dice-outs { order: 1; flex: 1 0 100%; }
+/* Deux battements, puis plus rien. Le filet blanc tient l'anneau sur une page foncée. */
+.rb-dice-ring { position: absolute; box-sizing: border-box; border: 4px solid var(--rf-violet-600); border-radius: 50%; box-shadow: 0 0 0 2px #ffffff, inset 0 0 0 2px #ffffff; opacity: 0; pointer-events: none; animation: rb-dice-ring 800ms ease-out 200ms 2; }
+@keyframes rb-dice-ring { from { opacity: 0; transform: scale(0.8); } 35% { opacity: 1; transform: none; } to { opacity: 0; transform: scale(1.12); } }
+@media (prefers-reduced-motion: reduce) { .rb-dice-table, .rb-dice-banner, .rb-dice-ring { transition: none; animation: none !important; } }
