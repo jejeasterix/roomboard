@@ -20,6 +20,8 @@ export interface ReliefFace {
   readonly edge: boolean;
   /** Contour réel, s'il n'est pas celui de la forme (tranche à creux). */
   readonly outline?: (s: ShapeData) => readonly Pt[];
+  /** Trou au milieu : la page s'y voit, sans ombre. */
+  readonly hole?: (s: ShapeData) => readonly Pt[];
   paint(ctx: CanvasRenderingContext2D, s: ShapeData): void;
 }
 interface Depth {
@@ -120,6 +122,7 @@ function toLocal(m: Matrix, [x, y]: Pt): Pt {
 
 interface ShadowRing {
   readonly pts: readonly Pt[];
+  readonly hole?: readonly Pt[] | undefined;
   /** Décalage et bord fondu, mêmes unités que `pts`. */
   readonly by: Pt;
   readonly soft: number;
@@ -129,10 +132,12 @@ interface ShadowRing {
 function castShadow(ctx: CanvasRenderingContext2D, rings: readonly ShadowRing[]): void {
   for (let i = 0; i < SHADOW_LAYERS; i++) {
     ctx.beginPath();
-    for (const { pts, by, soft } of rings) {
+    for (const { pts, hole, by, soft } of rings) {
       const turn = turnOf(pts);
       const p = inset(pts, (-soft * i) / (SHADOW_LAYERS - 1), turn, 0.5).map(([x, y]): Pt => [x + by[0], y + by[1]]);
       addRing(ctx, turn > 0 ? p : p.reverse());
+      // Sens contraire, sans décalage : l'ombre s'arrête au bord du trou.
+      if (hole !== undefined) addRing(ctx, turnOf(hole) < 0 ? hole : [...hole].reverse());
     }
     ctx.fillStyle = SHADOW_FILL;
     ctx.fill();
@@ -153,7 +158,7 @@ export function paintRelief(ctx: CanvasRenderingContext2D, s: ShapeData, style: 
     if (s.shape === "ellipse") ctx.ellipse(s.w / 2, s.h / 2, Math.max(0, s.w / 2 - d), Math.max(0, s.h / 2 - d), 0, 0, 2 * Math.PI);
     else addRing(ctx, d === 0 ? pts : inset(pts, d, turn));
   };
-  if (part === "all") castShadow(ctx, [{ pts, by: local(D.shadow), soft: D.soft * f }]);
+  if (part === "all") castShadow(ctx, [{ pts, hole: face?.hole?.(s), by: local(D.shadow), soft: D.soft * f }]);
   if (face !== null) {
     face.paint(ctx, s);
     if (face.edge) paintEdges(ctx, pts, inset(pts, D.edge * f, turn), turn, m, D.dark);

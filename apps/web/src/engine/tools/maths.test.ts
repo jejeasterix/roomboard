@@ -17,7 +17,7 @@ const square = (add: Add, fp: string, at: Pt): string | null =>
 const pair = (over: Partial<MathsKind> = {}): MathsKind => ({
   id: "money",
   selectAfterTap: false,
-  step: (o, d) => ({ ...o, money: { cents: o.money.cents + d } }),
+  step: (o, d) => ({ ...o, money: { mark: `EUR/coin/${Number(o.money.mark.slice(9)) + d}` } }),
   build: (add, fp, at) => {
     const a = square(add, fp, at);
     const b = square(add, fp, [at[0] + 60, at[1]]);

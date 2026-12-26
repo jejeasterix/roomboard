@@ -5,23 +5,11 @@
  */
 import type { Matrix, ShapeData } from "../../core/api";
 import type { MoneyMark } from "../../core/money-mark";
+import { moneyValue, type CoinLook } from "../maths/currencies";
 import { EURO_COINS, type CoinArt, type Placed } from "./euro-coins";
+import { METALS } from "./metals";
+import { plainFace } from "./plain-money";
 import type { ReliefFace } from "./relief";
-
-/** Teintes d'un métal : fond, haut des reliefs, terres, trait. */
-interface Metal {
-  readonly base: string;
-  readonly high: string;
-  readonly land: string;
-  readonly ink: string;
-}
-const COPPER: Metal = { base: "#d4906f", high: "#fbe3d5", land: "#b0684a", ink: "#4f1f0e" };
-const NORDIC_GOLD: Metal = { base: "#dfc15c", high: "#fdf4cf", land: "#b8952f", ink: "#453204" };
-const SILVER: Metal = { base: "#cdd0d2", high: "#ffffff", land: "#9ba0a4", ink: "#262b30" };
-const metalOf = (cents: number): Metal => (cents < 10 ? COPPER : cents === 200 ? SILVER : NORDIC_GOLD);
-const coreOf = (cents: number): Metal => (cents === 100 ? SILVER : NORDIC_GOLD);
-/** Couleur du fond d'une pièce : celle de la forme posée. */
-export const coinFill = (cents: number): string => metalOf(cents).base;
 
 /** Côté du carré des dessins, et rayon du listel (bord plat surélevé). */
 const SIDE = 1000;
@@ -114,9 +102,9 @@ function disc(ctx: CanvasRenderingContext2D, r: number, notched: boolean): void 
   ctx.closePath();
 }
 const STAR_R = 10.5;
-function paintCoin(ctx: CanvasRenderingContext2D, art: CoinArt, cents: number): void {
-  const rim = metalOf(cents);
-  const face = art.core === undefined ? rim : coreOf(cents);
+function paintCoin(ctx: CanvasRenderingContext2D, art: CoinArt, look: CoinLook): void {
+  const rim = METALS[look.metal];
+  const face = METALS[look.core ?? look.metal];
   const notched = art.flower === true;
   disc(ctx, SIDE / 2, notched);
   ctx.fillStyle = rim.high;
@@ -194,18 +182,22 @@ function paintCoin(ctx: CanvasRenderingContext2D, art: CoinArt, cents: number): 
 
 /** Image d'un billet, demandée par sa clé (`noteKey`) ; null : pas encore lue. */
 export type NoteSource = (key: string) => CanvasImageSource | null;
-/** Visage de `mark` ; null : aucun dessin officiel connu, ou billet pas encore lu (dessin schématique). */
+/** Visage de `mark` ; null : valeur inconnue, ou billet pas encore lu (la forme et son texte). */
 export function moneyFace(mark: MoneyMark, note: NoteSource): ReliefFace | null {
-  if (mark.kind === "note") {
+  const v = moneyValue(mark.key);
+  if (v === undefined) return null;
+  if (!v.real) return plainFace(v);
+  if (v.kind === "note") {
     const bmp = note(mark.key);
     return bmp === null ? null : { key: mark.key, edge: false, paint: (ctx, s) => ctx.drawImage(bmp, 0, 0, s.w, s.h) };
   }
-  const art = mark.currency === "EUR" ? EURO_COINS.get(mark.value) : undefined;
-  if (art === undefined) return null;
+  const art = EURO_COINS.get(v.value);
+  const look = v.look;
+  if (art === undefined || look === undefined) return null;
   return {
     key: mark.key,
     edge: true,
     ...(art.flower === true ? { outline: (s: ShapeData) => flower(s.w / 2, s.h / 2, s.w / 2) } : {}),
-    paint: (ctx: CanvasRenderingContext2D, s: ShapeData) => within(ctx, [s.w / SIDE, 0, 0, s.h / SIDE, 0, 0], () => paintCoin(ctx, art, mark.value)),
+    paint: (ctx: CanvasRenderingContext2D, s: ShapeData) => within(ctx, [s.w / SIDE, 0, 0, s.h / SIDE, 0, 0], () => paintCoin(ctx, art, look)),
   };
 }

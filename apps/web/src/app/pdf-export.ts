@@ -41,8 +41,8 @@ export const PDF_RASTER_MESSAGE = "PDF d'origine non recopié : pages en image";
 /** OI68 (D21) : un élément a son centre hors de tout cadre d'une page exportée par cadres. */
 /** OS5 (R6-3) : aucun repli en image (CLI) : le PDF garde un carré vide à la place du caractère. */
 export const PDF_MISSING_GLYPHS_MESSAGE = "des caractères absents de la police (✓, ∈, emoji…) sont des carrés vides dans le PDF";
-/** OT91 : règle de la Banque centrale européenne pour l'impression (`notePrintable`). */
-export const PDF_PLAIN_NOTES_MESSAGE = "des billets seraient imprimés trop près de leur taille réelle, ou coupés par le bord : un dessin simple les remplace dans le PDF (règle de la Banque centrale européenne) ; pour garder le vrai dessin, les agrandir, les réduire ou les poser en entier dans la page";
+/** OT91, OT93 : règle de la Banque centrale européenne et de la Banque d'Angleterre pour l'impression (`notePrintable`). */
+export const PDF_PLAIN_NOTES_MESSAGE = "des billets seraient imprimés trop près de leur taille réelle, ou coupés par le bord : un dessin simple les remplace dans le PDF (règle des banques centrales) ; pour garder le vrai dessin, les agrandir, les réduire ou les poser en entier dans la page";
 export const PDF_OUTSIDE_FRAMES_MESSAGE = "du contenu hors des cadres n'est pas exporté";
 
 export type PdfLib = Pick<typeof import("pdf-lib"), "PDFDocument" | "PDFObjectCopier" | "PDFName" | "PDFPage" | "degrees" | "rgb">;

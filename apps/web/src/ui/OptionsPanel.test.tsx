@@ -8,6 +8,7 @@ import type { ElementView } from "../core/api";
 import { createDeviceSettings } from "../device-settings";
 import type { EngineState } from "../engine/engine";
 import type { TableCellState } from "../engine/table-geom";
+import { DEFAULT_MATHS } from "../engine/maths/kind";
 import { DEFAULT_ITEM_STYLE, type ItemStyle } from "../engine/item-style";
 import { builtinProfile } from "../toolbar-profiles";
 import type { ButtonSize } from "../toolbar";
@@ -1010,6 +1011,41 @@ describe("OptionsPanel OG91 : Justifié (T6)", () => {
     expect(bs[3]!.textContent).toContain("Justifié");
     fireEvent.click(bs[3]!);
     expect(calls).toContainEqual({ textAlign: "justify" });
+  });
+});
+
+describe("OT93 OptionsPanel : choix de la monnaie", () => {
+  function mountMoney(mark: string) {
+    const setMaths = vi.fn();
+    const settings = opened();
+    const state = { tool: "money", selection: [], itemStyle: DEFAULT_ITEM_STYLE, selectionUnits: 0, textFormat: null, lineEditing: null, linePointsSelected: 0, tableCell: null, maths: { ...DEFAULT_MATHS, money: { mark } } } as unknown as EngineState;
+    const { container } = render(() => (
+      <OptionsPanel engine={() => ({ setItemStyle: vi.fn(), setMaths }) as never} state={() => state} element={() => null} presets={() => presets} size={() => "s"}
+        profileId={() => "p"} settings={settings} annotating={() => false} sideStart={() => null} />
+    ));
+    const q = <T extends Element>(sel: string): T => container.querySelector<T>(sel)!;
+    return { setMaths, settings, q };
+  }
+  it("sept monnaies par leur nom et leur symbole ; en choisir une propose son unité et la garde sur l'appareil", () => {
+    const { setMaths, settings, q } = mountMoney("EUR/coin/200");
+    const list = q<HTMLSelectElement>('select[data-money-currency]');
+    expect(list.value).toBe("EUR");
+    expect([...list.options].map((o) => o.textContent)).toEqual(["Euro (€)", "Livre sterling (£)", "Dollar américain ($)", "Yuan chinois (¥)", "Roupie indienne (₹)", "Rouble russe (₽)", "Yen japonais (¥)"]);
+    fireEvent.change(list, { target: { value: "JPY" } });
+    expect(setMaths).toHaveBeenCalledWith(expect.objectContaining({ money: { mark: "JPY/coin/100" } }));
+    expect(settings.currency()).toBe("JPY");
+  });
+  it("dit si le dessin est vrai ou simplifié", () => {
+    expect(["EUR/coin/200", "GBP/note/500", "INR/note/2000"].map((m) => mountMoney(m).q("[data-money-drawing]").textContent)).toEqual(["Vrai dessin", "Billets : vrai dessin. Pièces : dessin simplifié", "Dessin simplifié"]);
+  });
+  it("− et + : valeurs de la monnaie, bornées ; le lecteur d'écran entend la monnaie", () => {
+    const { setMaths, q } = mountMoney("INR/note/50000");
+    expect(q("[data-maths-value]").textContent).toBe("500 roupies");
+    const [minus, plus] = [q<HTMLButtonElement>('[data-maths-step="money:-1"]'), q<HTMLButtonElement>('[data-maths-step="money:1"]')];
+    expect(plus.disabled).toBe(true);
+    expect(minus.getAttribute("aria-label")).toBe("Valeur, roupie indienne : moins");
+    fireEvent.click(minus);
+    expect(setMaths).toHaveBeenCalledWith(expect.objectContaining({ money: { mark: "INR/note/20000" } }));
   });
 });
 

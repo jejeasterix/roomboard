@@ -148,6 +148,8 @@ export interface SessionShared {
   readonly pageMode?: () => PageLayout;
   /** OG11 (déc. 23) : style courant gardé sur l'appareil, lu à la création du moteur ; absent ou null : style par défaut. */
   readonly itemStyle?: () => ItemStyle | null;
+  /** OT93 : code de la monnaie gardée sur l'appareil, lu à la création du moteur ; absent ou null : l'euro. */
+  readonly currency?: () => string | null;
   /** OT73 : annotation du bureau : la page ne suit ni le doigt, ni deux doigts, ni Main, ni Espace tenu (Jérôme, 26/12/2026,
    *  essai Windows d'OT59 : l'encre se décalait du bureau dessous). Absent : la page suit. */
   readonly fixedPage?: boolean;
@@ -628,6 +630,7 @@ async function buildBoardSession(
     },
     // OK25 (D13, D16) : zone quadrillée posée par la session (image de repli, grille), puis choisie.
     zones: { place: (template, at) => void placeZoneAt(template, at) },
+    ...(shared.currency ? { currency: shared.currency() ?? undefined } : {}),
     ...(shared.itemStyle ? { itemStyle: shared.itemStyle() ?? undefined } : {}),
   });
   // OG11 (déc. 23) : le style courant est gardé sur l'appareil à chaque changement.

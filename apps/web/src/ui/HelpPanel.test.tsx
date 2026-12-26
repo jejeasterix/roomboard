@@ -14,6 +14,8 @@ describe("HelpPanel", () => {
     expect(document.querySelector("[data-help-source]")!.textContent).toBe(MONEY_SOURCE);
     expect(MONEY_SOURCE).toContain("Banque centrale européenne (www.ecb.europa.eu), non modifiées");
     expect(MONEY_SOURCE).toContain("© Union européenne");
+    expect(MONEY_SOURCE).toContain("© Bank of England (CC BY-NC-ND 2.0), non modifiées");
+    expect(MONEY_SOURCE).toContain("dessins simplifiés propres à RoomBoard");
   });
   it("Aide liste Dupliquer et Ctrl+D", () => {
     const { container } = render(() => <HelpPanel close={() => undefined} />);

@@ -204,7 +204,7 @@ export function createImageCache(
     if (blob === undefined && note) {
       // OT91 : image d'un billet, livrée avec l'application ; redessiné dès qu'elle est lue.
       pending.add(asset);
-      loadNotes().then(
+      loadNotes(asset).then(
         () => {
           pending.delete(asset);
           if (noteFile(asset) === undefined) failed.add(asset);
