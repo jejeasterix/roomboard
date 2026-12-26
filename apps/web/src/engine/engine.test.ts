@@ -7159,6 +7159,11 @@ describe("OT73 moteur : deux doigts en Sélection, outil temporaire", () => {
     expect(s.joined([hx, hy], [hx + 200, hy], [830, 400])).toBeNull();
     s.engine.sink.close(1, "end");
     expect(s.doc.bounds([a])!.x0).toBeCloseTo(598, 0);
+    s.engine.undo();
+    s.engine.select([a]);
+    expect(s.joined([hx, hy], [hx + 200, hy], [700, 400])).toBe(true); // second doigt sur l'objet : pris où il est
+    expect(Math.round(s.ghost()[4])).toBe(200);
+    s.engine.objectPinch.end(false);
   });
   it("une flèche liée à un texte choisi avec elle garde sa liaison quand tout tourne", () => {
     const s = board();

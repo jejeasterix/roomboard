@@ -320,7 +320,7 @@ export function createRouter(opts: RouterOptions, deps: RouterDeps): Router {
     const drawing = touches("draw")[0];
     const panning = touches("pan")[0];
     const late = drawing !== undefined && s.t - drawing[1].startT > opts.secondFingerMs;
-    const yields = drawing?.[1].tool === "select" && deps.object?.yields?.(drawing[0], [s.x, s.y], late) === true;
+    const yields = !held && drawing?.[1].tool === "select" && deps.object?.yields?.(drawing[0], [s.x, s.y], late) === true;
     if (drawing && (!late || yields)) {
       deps.gestures.close(drawing[0], "abort");
       drawing[1].role = "pinch";

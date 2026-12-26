@@ -3222,7 +3222,11 @@ export function createEngine(deps: EngineDeps): Engine {
         const b = h.kind === "object" ? selectCtx.doc.bounds(h.ids) : null;
         if (b === null) return false;
         const [x, y] = screenToWorld(camera, at[0], at[1]);
-        if (!nearBox(b, [x - h.by[0], y - h.by[1]], camera.zoom)) return false;
+        const second: Pt = [x - h.by[0], y - h.by[1]];
+        if (!nearBox(b, second, camera.zoom)) return false;
+        // Objet tiré par sa poignée « Déplacer », hors de lui : le second doigt doit le toucher, sinon rien ne le tiendrait.
+        const on = (p: Pt): boolean => h.ids.includes(selectCtx.doc.hitTest(pageId, p[0], p[1], SELECT_TOL_PX / camera.zoom) ?? "");
+        if (h.moved && !on(h.from) && !on(second)) return false;
         if (h.moved) grabbed = { from: h.from, late };
         return true;
       },

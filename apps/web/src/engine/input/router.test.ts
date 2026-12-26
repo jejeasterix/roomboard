@@ -1097,6 +1097,19 @@ describe("OT73 routeur : second doigt tardif en Sélection, outil temporaire", (
     t("move", 1, 110, 910);
     expect(log).toEqual(["begin 1 select", "yields 1 200,200 true", "maj true", "extend 1"]);
   });
+  it("Espace tenu au second doigt : la question n'est pas posée", () => {
+    const log: string[] = [];
+    let space = false;
+    const router = createRouter(DEFAULT_ROUTER_OPTIONS, {
+      currentTool: () => "select", panHeld: () => space,
+      gestures: { begin: () => {}, extend: () => {}, close: () => {} }, view: { panBy: () => {}, zoomAt: () => {} },
+      object: { yields: () => { log.push("yields"); return true; }, begin: () => false, move: () => {}, end: () => {} },
+    });
+    router.handle(ev("start", 1, "touch", [s(100, 200, 0)]));
+    space = true;
+    router.handle(ev("start", 2, "touch", [s(200, 200, 900)]));
+    expect(log).toEqual([]);
+  });
   it("les outils de forme et le stylo ne posent pas la question : Maj, ou rien", () => {
     for (const [tool, last] of [["rect", ["maj true"]], ["pen", []]] as const) {
       const { log, t } = select(true, tool);
