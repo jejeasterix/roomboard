@@ -24,6 +24,8 @@ Source de rang 1 : le go de Jérôme du 25/12 sur la revue OS90 (C1 à C28, § 6
 | D14 | « Bloc de code » | Hors de la boîte « Outils de classe » et de sa recherche ; toujours au choix dans l'éditeur de profil. Renverse OI69 et, sur ce point, OT58 D1 | § 6 | oui |
 | D15 | Un mot par chose | « Stylo » (et non Crayon ; le compas a une « mine »), « Filmer le tableau » et « Filmer » (« Enregistrer » ne dit plus que garder le document ou la vidéo), « Épaisseur », « Retirer le fond », « Aimant ». Les anciens mots entrent dans `vocabulaire-interdit.json` ; la recherche comprend encore « crayon » et « enregistrer en vidéo ». Renverse OJ61 (nom de l'outil) et OT58 D3 | C20 | oui |
 
+> OT74 (25/12) : le resserrement de la barre à 960 px (`compactOf`) cède devant une taille de barre choisie au curseur du profil. Voir `ot74-taille-barre-cadrage.md`, D6 et D7.
+
 ## 3. Carte d'impact
 
 | Endroit | Touché | Pourquoi |

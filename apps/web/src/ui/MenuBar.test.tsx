@@ -172,6 +172,18 @@ describe("MenuBar (design-l2 L2-6)", () => {
     expect(list().querySelectorAll('button[role="menuitem"]')).toHaveLength(4);
   });
 
+  it("OT74 (reste d'OT37) : menu plus haut que la place sous son bouton : il s'y arrête et défile, sans couvrir le bouton", async () => {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      return this.hasAttribute("data-menu-list") ? new DOMRect(0, 0, 320, 780) : this.hasAttribute("data-menu-toggle") ? new DOMRect(20, 20, 48, 48) : new DOMRect(0, 0, 0, 0);
+    });
+    vi.stubGlobal("innerHeight", 800);
+    const { toggle, list } = setup();
+    fireEvent.click(toggle());
+    await tick();
+    expect([list().style.top, list().style.maxBlockSize]).toEqual(["76px", "716px"]);
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
   it("design-l2 T12 : placeMenu : sous le bouton, au pixel entier, borné à la fenêtre (bande basse ou à droite : au-dessus, calée)", () => {
     const view = { width: 1000, height: 700 };
     const list = { width: 320, height: 300 };

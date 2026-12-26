@@ -19,13 +19,13 @@ const TOP: Corners = { start: 208, end: 108, band: 56 };
 const store = (saved: IslandState = { at: null, collapsed: null }) =>
   ({ island: vi.fn(() => saved), setIsland: vi.fn(() => true) }) satisfies IslandStore;
 
-function setup(o: { b?: Bar; saved?: IslandState; sheet?: Lane | null; noStore?: boolean; anchor?: Anchor } = {}) {
+function setup(o: { b?: Bar; saved?: IslandState; sheet?: Lane | null; noStore?: boolean; anchor?: Anchor; px?: Accessor<number | null> } = {}) {
   const s = store(o.saved);
   const [area, setArea] = createSignal<Box>(MID);
   const onPlaced = vi.fn();
   const b = o.b ?? bar("outils", "tools");
   const r = render(() => (
-    <Island bar={b} anchor={o.anchor ?? "top-center"} movable profileId="defaut" {...(o.noStore ? {} : { store: s })} area={area} corners={() => TOP} sheet={() => o.sheet ?? null} onPlaced={onPlaced}>
+    <Island bar={b} anchor={o.anchor ?? "top-center"} movable profileId="defaut" {...(o.noStore ? {} : { store: s })} area={area} corners={() => TOP} sheet={() => o.sheet ?? null} onPlaced={onPlaced} {...(o.px === undefined ? {} : { sized: () => { const px = o.px!(); return px === null ? null : { px, items: b.groups.flatMap((g) => g.items) }; } })}>
       {(c) => <div data-toolbar={b.id} data-probe={c() ? "1" : "0"} />}
     </Island>
   ));
@@ -115,6 +115,107 @@ describe("Island (design-l2 L2-7 à L2-16)", () => {
     // Panneau des profils ouvert : sa voie passe à la ligne, jamais compactée.
     const sheet = setup({ sheet: { x: 16, y: 80, maxWidth: 600 } });
     expect(sheet.island().hasAttribute("data-compact")).toBe(false);
+  });
+
+  it("OT74 : taille réglée : mesures sur l'îlot, suivies en direct, jamais compacté ; sans réglage : rien", () => {
+    natural(1006, 884);
+    const [px, setPx] = createSignal<number | null>(null);
+    const { island, onPlaced, setArea } = setup({ px });
+    expect([island().getAttribute("data-compact"), island().hasAttribute("data-bar-px")]).toEqual(["1", false]);
+    expect(island().getAttribute("style")).not.toContain("--rb-bar");
+    setPx(48);
+    expect([island().hasAttribute("data-compact"), island().getAttribute("data-bar-px")]).toEqual([false, "48"]);
+    setPx(96);
+    const v = (n: string): string => island().style.getPropertyValue(n);
+    expect([v("--rb-bar-btn"), v("--rb-bar-icon"), v("--rb-bar-gap"), v("--rb-bar-scale")]).toEqual(["96px", "48px", "8px", "2"]);
+    expect(onPlaced.mock.lastCall?.[0]).toMatchObject({ row: 104 });
+    expect(island().getAttribute("data-bar-row")).toBe("104");
+    setArea({ w: 300, h: 300 });
+    expect(island().getAttribute("data-bar-px")).toBe("44");
+    setPx(null);
+    expect(island().hasAttribute("data-bar-px")).toBe(false);
+  });
+
+  it("OT74 : panneau des profils ouvert : dans sa voie si la barre y tient à sa taille, sinon à sa place, à sa taille", () => {
+    const b: Bar = { ...bar("outils", "tools"), groups: [{ id: "g", rest: {}, items: Array.from({ length: 16 }, (_, i): ToolItem => ({ id: `t${i}`, kind: "tool", tool: "pen", label: "Stylo", requires: [], rest: {} })) }] };
+    const [px, setPx] = createSignal<number | null>(64);
+    const { island } = setup({ b, px, sheet: { x: 16, y: 80, maxWidth: 328 } });
+    expect([island().hasAttribute("data-wrap"), pos(island())[0]]).toEqual([true, "16px"]);
+    setPx(96);
+    expect([island().hasAttribute("data-wrap"), island().getAttribute("data-bar-px")]).toEqual([false, "96"]);
+  });
+
+  it("OT74 : une rangée trop longue pour la place réservée (texte) se resserre jusqu'à y tenir ; une courte garde la taille choisie", async () => {
+    const [cells, setCells] = createSignal(17);
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      if (this.classList.contains("rb-island")) return new DOMRect(0, 0, 1000, 208);
+      if (!(this instanceof HTMLElement) || !this.hasAttribute("data-island-context")) return new DOMRect(0, 0, 0, 0);
+      const btn = Number.parseInt(this.style.getPropertyValue("--rb-bar-btn") || "96", 10);
+      const step = btn + Math.round(btn / 12);
+      return new DOMRect(0, 0, 1000, Math.ceil((cells() * step) / Number.parseInt(this.style.maxInlineSize, 10)) * step - Math.round(btn / 12) + 8);
+    });
+    const { container } = render(() => (
+      <Island bar={bar("outils", "tools")} anchor="top-center" movable profileId="defaut" area={() => MID} corners={() => TOP} sheet={() => null} sized={() => ({ px: 96, items: [] })} watch={cells}>
+        {() => <div class="rb-bar"><div data-island-context /></div>}
+      </Island>
+    ));
+    const row = container.querySelector<HTMLElement>("[data-island-context]")!;
+    await new Promise((r) => setTimeout(r, 60));
+    expect(row.style.getPropertyValue("--rb-bar-btn")).toBe("68px"); // 17 × 74 = 1258 ≤ 1264
+    setCells(9);
+    await new Promise((r) => setTimeout(r, 60));
+    expect(row.style.getPropertyValue("--rb-bar-btn")).toBe("96px");
+  });
+
+  it("OT74 : barre réglée à gauche : le panneau d'options se pose après sa rangée ; sans réglage, après la barre", async () => {
+    let empty = false;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      if (this.classList.contains("rb-islands")) return new DOMRect(0, 0, 1280, 800);
+      if (this.hasAttribute("data-island-context")) return empty ? new DOMRect(0, 0, 0, 0) : new DOMRect(0, 0, 80, 500);
+      return this.classList.contains("rb-island") && this.getAttribute("data-island") === "outils" ? new DOMRect(16, 80, 200, 600) : new DOMRect(0, 0, 0, 0);
+    });
+    const [px, setPx] = createSignal<number | null>(null);
+    let side: Accessor<{ x: number; w: number } | null> = () => null;
+    render(() => (
+      <IslandLayer
+        bars={() => [{ ...bar("outils", "tools"), anchor: "side-start" } as Bar]}
+        render={() => <div class="rb-bar"><div data-island-context /></div>}
+        head={null} status={null} profileId={() => "p"} size={() => "m"} sheetOpen={() => false}
+        barSize={() => (px() === null ? null : { px: px()!, items: [] })}
+        extra={(s) => { side = s; return null; }}
+      />
+    ));
+    const right = (): number => side()!.x + side()!.w;
+    await new Promise((r) => setTimeout(r, 60));
+    expect(right()).toBe(216);
+    setPx(64);
+    await new Promise((r) => setTimeout(r, 60));
+    expect(right()).toBe(216 + 8 + 80);
+    empty = true; // aucune rangée pour l'outil : pas d'écart en plus
+    setPx(68);
+    await new Promise((r) => setTimeout(r, 60));
+    expect(right()).toBe(216);
+  });
+
+  it("OT74 (reste d'OT37) : la rangée qui se masque à côté du panneau des profils rend son focus à la barre", async () => {
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      const h = this.hasAttribute("data-island-context") ? 200 : this.classList.contains("rb-island") ? 700 : 0;
+      return new DOMRect(0, 0, h === 0 ? 0 : 300, h);
+    });
+    const [sheet, setSheet] = createSignal<Lane | null>(null);
+    const [area, setArea] = createSignal<Box>(MID);
+    const { container } = render(() => (
+      <Island bar={bar("outils", "tools")} anchor="top-center" movable profileId="defaut" area={area} corners={() => TOP} sheet={sheet}>
+        {() => <div class="rb-bar"><button disabled>Pot</button><button data-tool>Stylo</button><div data-island-context><button data-row>Noir</button></div></div>}
+      </Island>
+    ));
+    const row = container.querySelector<HTMLElement>("[data-row]")!;
+    row.focus();
+    setSheet({ x: 16, y: 80, maxWidth: 600 });
+    setArea({ w: 1280, h: 800 });
+    await new Promise((r) => setTimeout(r, 40));
+    expect(container.querySelector<HTMLElement>("[data-island-context]")!.style.visibility).toBe("hidden");
+    expect(document.activeElement).toBe(container.querySelector("[data-tool]"));
   });
 
   it("design-l2 L2-30 (a) : poignée et Replier hors de la partie qui défile ([data-toolbar])", () => {

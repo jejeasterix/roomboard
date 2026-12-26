@@ -79,6 +79,8 @@ demandé de reprendre.
   **1,5**, plus fin, comme Excalidraw (1,25 à 1,5 sur ses icônes de 20). Voir D-DS4 du cadrage.
 - **Taille** : 24 px dans tous les boutons. 20 px seulement si une taille de bouton l'exige, et jamais avec un trait
   calé sur la grille (voir D-DS4).
+- **Taille réglée au curseur** (OT74, 25/12, demande de Jérôme) : la barre d'outils principale et sa rangée suivent le réglage
+  du profil, de 44 à 96 px par bouton ; l'icône fait la moitié du bouton (22 à 48 px, nombre pair), le reste est inchangé.
 - **Calage sur la grille** : `viewBox="-0.25 -0.25 24 24"`. À `devicePixelRatio` 2, chaque trait vertical ou horizontal
   de Lucide fait alors 3 pixels pleins, sans pixel de bord à demi-teinte (mesure dans la PR).
 - **Icônes dessinées pour RoomBoard** (même grille, même trait) : `annotate` (l'écran de Lucide `monitor` et un trait
