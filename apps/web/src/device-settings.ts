@@ -117,6 +117,8 @@ export interface IslandState {
   readonly collapsed: boolean | null;
   /** OI61 D5 : orientation gardée d'une barre de boutons ; absente : celle de départ. */
   readonly orient?: "h" | "v" | null;
+  /** OT85 : bord où une barre debout a été lâchée ; absent : aucun. */
+  readonly side?: "start" | "end";
 }
 export const NO_ISLAND: IslandState = Object.freeze({ at: null, collapsed: null });
 
@@ -173,7 +175,8 @@ function parseIsland(raw: string | null): IslandState {
   const collapsed = typeof c === "boolean" ? c : null;
   const orient = o["orient"] === "h" || o["orient"] === "v" ? o["orient"] : null;
   if (at === null && collapsed === null && orient === null) return NO_ISLAND;
-  return orient === null ? { at, collapsed } : { at, collapsed, orient };
+  const side = o["side"] === "start" || o["side"] === "end" ? o["side"] : null;
+  return { at, collapsed, ...(orient === null ? {} : { orient }), ...(side === null ? {} : { side }) };
 }
 
 /** JSON à écrire, px entiers ; null : rien à garder (clé retirée). */
@@ -184,6 +187,7 @@ function islandText(s: IslandState): string | null {
     ...(s.at !== null ? { x: Math.round(s.at.x), y: Math.round(s.at.y) } : {}),
     ...(s.collapsed !== null ? { collapsed: s.collapsed } : {}),
     ...(orient !== null ? { orient } : {}),
+    ...(s.side === "start" || s.side === "end" ? { side: s.side } : {}),
   });
 }
 

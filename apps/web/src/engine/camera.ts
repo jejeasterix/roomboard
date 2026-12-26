@@ -108,13 +108,13 @@ export function bottomAboveIslands(stage: VBox, islands: readonly IslandBox[], c
   return need;
 }
 
-/** OT74 : bord droit d'une barre verticale large et des îlots latéraux posés à sa suite (la barre des pages) : sa rangée
- *  s'ouvre après eux, même quand ils sont au-delà du premier quart de la scène, puis le panneau d'options après elle. */
-function besideRight(islands: readonly IslandBox[], bar: IslandBox): number {
-  return islands
-    .filter((b) => b.side === true && b.left !== undefined && b.right !== undefined && b.right > b.left)
-    .sort((a, b) => a.left! - b.left!)
-    .reduce((x, b) => (b.left! >= x && b.left! - x <= 16 ? b.right! : x), bar.right!);
+/** OT74 : bord intérieur d'une barre verticale large et des îlots latéraux posés à sa suite (la barre des pages) : sa rangée
+ *  s'ouvre après eux, même quand ils sont au-delà du premier quart de la scène, puis le panneau d'options après elle. OT85 :
+ *  `end`, la même chose depuis le bord droit. */
+function besideInner(islands: readonly IslandBox[], bar: IslandBox, end: boolean): number {
+  const sides = islands.filter((b) => b.side === true && b.left !== undefined && b.right !== undefined && b.right > b.left).sort((a, b) => a.left! - b.left!);
+  if (end) return sides.reduceRight((x, b) => (b.right! <= x && x - b.right! <= 16 ? b.left! : x), bar.left!);
+  return sides.reduce((x, b) => (b.left! >= x && b.left! - x <= 16 ? b.right! : x), bar.right!);
 }
 
 /** OT35 (D3) : places de la scène qu'aucune barre ne couvre, px de scène : à côté des îlots latéraux, et sous eux. `panel` :
@@ -134,8 +134,8 @@ export function freeRooms(stage: VBox & { readonly left: number; readonly right:
     const l = b.left - stage.left;
     const r = b.right - stage.left;
     const row = b.row === undefined ? 0 : contextGap + b.row;
-    if (l < w / 4) x0 = Math.max(x0, Math.ceil(b.sized === true ? besideRight(islands, b) - stage.left + gap + row + panel : r + gap + Math.max(panel, row)));
-    else if (w - r < w / 4) x1 = Math.min(x1, Math.floor(l - gap - row));
+    if (l < w / 4) x0 = Math.max(x0, Math.ceil(b.sized === true ? besideInner(islands, b, false) - stage.left + gap + row + panel : r + gap + Math.max(panel, row)));
+    else if (w - r < w / 4) x1 = Math.min(x1, Math.floor((b.sized === true ? besideInner(islands, b, true) - stage.left : l) - gap - row));
     else continue;
     if (row > 0) rowBeside = true;
     under = Math.max(under, Math.ceil(b.bottom - stage.top + gap));

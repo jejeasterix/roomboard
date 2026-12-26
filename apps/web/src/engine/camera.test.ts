@@ -231,6 +231,11 @@ describe("OT74 : barre d'outils à taille réglée (`sized`)", () => {
     // Le panneau d'options se pose après la rangée : les deux places s'ajoutent.
     expect(freeRooms({ ...stage, right: 1920 }, [tools, pages], 64)[0]!.x0).toBe(364 + 8 + row + 64 + 12);
   });
+  it("OT85 : à droite, la même chose en miroir : la page s'arrête avant la rangée, ouverte après la barre des pages", () => {
+    const tools = { left: 1700, right: 1904, top: 80, bottom: 460, row, sized: true, side: true };
+    const pages = { left: 1636, right: 1692, top: 80, bottom: 240, side: true };
+    for (const list of [[tools, pages], [pages, tools]]) expect(freeRooms({ ...stage, right: 1920 }, list)[0]!.x1).toBe(1636 - 8 - row - 12);
+  });
   it("au milieu ou sur un côté : comme les autres", () => {
     expect(topBelowIslands(stage, [menu, { left: 0, right: 400, top: 200, bottom: 340, row, sized: true }])).toBe(148);
     expect(topBelowIslands(stage, [menu, { left: 0, right: 200, top: 80, bottom: 500, row, sized: true, side: true }])).toBe(148);

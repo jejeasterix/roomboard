@@ -53,8 +53,10 @@ export function contextRowPx(px: number, length: number): number {
 /** OT74 : place offerte à une barre, px : le long de ses boutons, en travers (ses rangées), et longueur de sa rangée de
  *  contexte, comptée en travers ; `row` absente : rangée masquée (éditeur de profils ouvert). `vertical` : rangées en colonnes. */
 export interface BarRoom { readonly along: number; readonly across: number; readonly row?: number; readonly vertical?: boolean }
-/** Élément d'une barre à ranger ; `wide` : compteur de pages et zone de dépôt, plus larges qu'un bouton. */
-export type BarCell = "button" | "wide" | "separator";
+/** Élément d'une barre à ranger ; `wide` : compteur de pages et zone de dépôt, plus larges qu'un bouton ; liste (OT85) : éléments
+ *  qui restent sur la même rangée, rangés un par un dans une colonne. */
+type OneCell = "button" | "wide" | "separator";
+export type BarCell = OneCell | readonly OneCell[];
 /** Largeur d'un élément `wide`, en boutons (« 1 / 1 » : 1,7). */
 const WIDE = 1.8;
 /** Largeur tactile minimale de la poignée (`rb.css`, `any-pointer: coarse`), comptée partout. */
@@ -67,8 +69,9 @@ function barAcross(px: number, cells: readonly BarCell[], room: BarRoom): number
   let used = 0;
   let line = 0;
   let across = 2 * 4 - gap;
-  for (const c of cells) {
-    const w = c === "separator" ? 1 + 2 * gap : c === "wide" && room.vertical !== true ? WIDE * px : px;
+  const width = (c: OneCell): number => (c === "separator" ? 1 + 2 * gap : c === "wide" && room.vertical !== true ? WIDE * px : px);
+  for (const c of room.vertical === true ? cells.flat() : cells) {
+    const w = c instanceof Array ? c.reduce((n, one) => n + gap + width(one), -gap) : width(c as OneCell);
     if (used > 0 && used + gap + w > inner) {
       across += line + gap;
       used = line = 0;
