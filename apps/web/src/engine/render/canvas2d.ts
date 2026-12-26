@@ -1271,7 +1271,7 @@ export class Canvas2DRenderer implements Renderer {
   /** Éléments d'une page dans leur ordre, ensembles de cases exclus (déjà peints) ; OT90 : `reliefRuns`. */
   private paintInOrder(ctx: CanvasRenderingContext2D, views: readonly ElementView[], frames: readonly SlideFrame[]): void {
     const items = views.filter((el) => !isCellSet(el)).map((el) => ({ el, pre: null }));
-    reliefRuns(items, (run) => this.clipped(ctx, run[0]!.el, frames, () => paintRunShadow(ctx, run, this.reliefs)), ({ el }, part) => this.paintClipped(ctx, el, frames, part), ({ el }) => (frames.length === 0 ? "" : (this.frameOf(el, frames)?.id ?? "")));
+    reliefRuns(items, (run) => this.clipped(ctx, run[0]!.el, frames, () => paintRunShadow(ctx, run, this.reliefs, (el) => this.faceOf(el))), ({ el }, part) => this.paintClipped(ctx, el, frames, part), ({ el }) => (frames.length === 0 ? "" : (this.frameOf(el, frames)?.id ?? "")));
   }
 
   /** OI68 (D14) : un élément dont le centre est dans un cadre est peint coupé au rectangle du cadre ; un cadre ne se
@@ -1371,6 +1371,12 @@ export class Canvas2DRenderer implements Renderer {
     return "";
   }
 
+  /** OT91, OT93 : dessin d'une pièce ou d'un billet, vrai ou simplifié ; la valeur écrite de la forme n'est alors pas peinte. */
+  private faceOf(el: ElementView): ReliefFace | null {
+    const money = el.kind === "shape" && this.plainNotes?.has(el.id) !== true ? realMoney(el) : null;
+    return money === null ? null : moneyFace(money, (key) => this.images?.bitmap(key) ?? null);
+  }
+
   /** Un élément dans son repère ; `pre` : matrice provisoire posée avant la sienne (fantôme, D38). */
   private paintElement(ctx: CanvasRenderingContext2D, el: ElementView, pre: Matrix | null, opts?: { readonly noLabel?: boolean; readonly relief?: ReliefPart }): void {
     // OK25 (D7) : une zone quadrillée se peint par ses lignes, calées sur les pixels ; son image n'est que le repli.
@@ -1378,9 +1384,7 @@ export class Canvas2DRenderer implements Renderer {
       paintZone(ctx, el, pre, this.zoneView, this.zoneCache);
       return;
     }
-    // OT91 : pièce ou billet au vrai dessin ; la valeur écrite de la forme n'est alors pas peinte.
-    const money = el.kind === "shape" && opts?.noLabel !== true && this.plainNotes?.has(el.id) !== true ? realMoney(el) : null;
-    const face = money === null ? null : moneyFace(money, (key) => this.images?.bitmap(key) ?? null);
+    const face = opts?.noLabel === true ? null : this.faceOf(el);
     const path = el.kind === "stroke" || el.kind === "fill" ? this.pathOf(el.id, el.kind) : null;
     if ((el.kind === "stroke" || el.kind === "fill") && !path) return;
     ctx.save();
@@ -1567,7 +1571,7 @@ export class Canvas2DRenderer implements Renderer {
       if (el?.kind === "table") this.ghostTables.set(g.id, el);
       if (el) ghosts.push({ el: this.withImagePreview(el), pre: g.matrix, noLabel: g.noLabel === true });
     }
-    reliefRuns(ghosts, (run) => paintRunShadow(ctx, run, this.reliefs), ({ el, pre, noLabel }, relief) => this.paintElement(ctx, el, pre, { noLabel, relief }));
+    reliefRuns(ghosts, (run) => paintRunShadow(ctx, run, this.reliefs, (el) => this.faceOf(el)), ({ el, pre, noLabel }, relief) => this.paintElement(ctx, el, pre, { noLabel, relief }));
     for (const s of o.shapes) {
       const n = normalizeShape(s.shape, s.x0, s.y0, s.x1, s.y1);
       ctx.save();

@@ -1035,6 +1035,17 @@ describe("OT93 OptionsPanel : choix de la monnaie", () => {
     expect(setMaths).toHaveBeenCalledWith(expect.objectContaining({ money: { mark: "JPY/coin/100" } }));
     expect(settings.currency()).toBe("JPY");
   });
+  it("au clavier, la liste garde le focus d'une flèche à l'autre ; au doigt, le clavier revient au tableau", () => {
+    const { q } = mountMoney("EUR/coin/200");
+    const list = q<HTMLSelectElement>('select[data-money-currency]');
+    list.focus();
+    fireEvent.keyDown(list, { key: "ArrowDown" });
+    fireEvent.change(list, { target: { value: "GBP" } });
+    expect(document.activeElement).toBe(list);
+    fireEvent.pointerDown(list);
+    fireEvent.change(list, { target: { value: "USD" } });
+    expect(document.activeElement).not.toBe(list);
+  });
   it("dit si le dessin est vrai ou simplifié", () => {
     expect(["EUR/coin/200", "GBP/note/500", "INR/note/2000"].map((m) => mountMoney(m).q("[data-money-drawing]").textContent)).toEqual(["Vrai dessin", "Billets : vrai dessin. Pièces : dessin simplifié", "Dessin simplifié"]);
   });

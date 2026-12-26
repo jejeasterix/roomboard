@@ -90,15 +90,17 @@ export function mathsBodies(props: OptionsPanelProps): Readonly<Record<MathsKey,
       const currency = () => chosenCurrency(mark());
       const put = (m: string): void => setMaths({ ...maths(), money: { mark: m } });
       const at = (d: -1 | 1) => nextValue(mark(), d);
+      let typed = false;
       return (
         <div class="rb-polygon">
           <label class="rb-select">
             <select data-money-currency aria-label="Monnaie" ref={(el) => syncValue(el, () => currency().code)}
+              onPointerDown={() => { typed = false; }} onKeyDown={() => { typed = true; }}
               onChange={(e) => {
                 const c = currencyOf(e.currentTarget.value);
                 props.settings.setCurrency(c.code);
                 put(c.start);
-                e.currentTarget.blur(); // − et + du clavier reviennent au tableau
+                if (!typed) e.currentTarget.blur(); // choisie au doigt : − et + du clavier reviennent au tableau
               }}>
               <For each={CURRENCIES}>{(c) => <option value={c.code}>{`${c.name} (${c.symbol})`}</option>}</For>
             </select>
