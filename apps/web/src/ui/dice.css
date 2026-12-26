@@ -1,8 +1,9 @@
 /* OT76 : les Dés. Fenêtre (cadre .rb-cw de chance.css), dés à plat, toile du jet au-dessus de la page, bandeau du résultat.
    Couleurs de la charte ; celles des dés : chance/dice/look.ts. */
-/* 408 px, bords compris : deux fenêtres de dés et un tirage tiennent côte à côte à 1 280 px (essai oh15, S7). */
-.rb-cw[data-class-window="dice"] { inline-size: 406px; max-block-size: calc(100% - 32px); display: flex; flex-direction: column; }
-.rb-cw[data-class-window="dice"] .rb-cw-body { padding: 12px; overflow-y: auto; overscroll-behavior: contain; }
+/* 396 px, bords compris (398 au plus) : deux fenêtres de dés et un tirage tiennent côte à côte à 1 280 px (essai oh15, S7) ; le
+   tirage fait 413 à 435 px selon la police de la machine. */
+.rb-cw[data-class-window="dice"] { inline-size: 394px; max-block-size: calc(100% - 32px); display: flex; flex-direction: column; }
+.rb-cw[data-class-window="dice"] .rb-cw-body { padding: 12px 10px; overflow-y: auto; overscroll-behavior: contain; }
 .rb-dice-view { display: grid; gap: 8px; min-inline-size: 0; }
 .rb-dice-view[hidden] { display: none; }
 .rb-dice-view > * { min-inline-size: 0; }
@@ -24,7 +25,7 @@
 .rb-cw .rb-dice-foot > button { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0 8px; white-space: nowrap; }
 .rb-cw .rb-dice-foot > button[aria-pressed="true"] { background: var(--rf-violet-100); border-color: var(--rf-violet-100); color: var(--rf-violet-700); }
 /* OT79 : opération et bonus sur une ligne. */
-.rb-dice-rules { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.rb-dice-rules { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
 .rb-dice-ops { display: flex; }
 .rb-dice-ops button + button { margin-inline-start: -1px; }
 .rb-cw .rb-dice-ops button { padding: 0; font-size: 24px; font-weight: 600; line-height: 1; }
@@ -33,18 +34,20 @@
 .rb-cw .rb-dice-ops button:last-child { border-start-end-radius: 12px; border-end-end-radius: 12px; }
 .rb-cw .rb-dice-ops button[aria-pressed="true"] { position: relative; background: var(--rf-violet-100); border-color: var(--rf-violet-600); color: var(--rf-violet-700); }
 .rb-cw .rb-dice-view button[aria-disabled="true"] { color: var(--rf-gray-500); background: var(--rf-gray-50); }
-.rb-dice-bonus { display: flex; align-items: center; font-size: 14px; color: var(--rf-gray-800); }
-.rb-dice-bonus output { inline-size: 42px; text-align: center; font-size: 17px; font-weight: 600; color: var(--rf-navy-900); white-space: nowrap; }
+.rb-dice-ops, .rb-dice-bonus button, .rb-dice-bonus output { flex: none; }
+.rb-dice-bonus > span { min-inline-size: 0; padding-inline-end: 3px; overflow: hidden; }
+.rb-dice-bonus { display: flex; align-items: center; min-inline-size: 0; font-size: 13px; color: var(--rf-gray-800); }
+.rb-dice-bonus output { inline-size: 40px; text-align: center; font-size: 16px; font-weight: 600; color: var(--rf-navy-900); white-space: nowrap; }
 .rb-dice-bonus[data-off="1"] output { color: var(--rf-gray-500); }
 .rb-cw .rb-dice-bonus button { display: grid; place-items: center; padding: 0; }
 .rb-dice-why { margin: 0; font-size: 15px; line-height: 1.35; color: var(--rf-danger-text); }
 .rb-dice-answer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .rb-dice-answer > button { flex: 0 0 auto; }
 .rb-dice-answer > button:only-child, .rb-dice-calc[data-flat="1"] + button { flex: 1; }
-.rb-dice-calc { flex: 1 1 0; display: grid; place-items: center; text-align: center; font-size: 22px; font-weight: 700; line-height: 26px; color: var(--rf-navy-900); font-variant-numeric: tabular-nums; }
+.rb-dice-calc { flex: 1 1 0; display: grid; place-items: center; text-align: center; font-size: 20px; font-weight: 700; line-height: 26px; color: var(--rf-navy-900); font-variant-numeric: tabular-nums; }
 .rb-dice-calc[data-flat="1"] { flex-basis: 100%; font-size: 44px; line-height: 52px; }
 /* Le bonus se distingue des dés : il ne vient d'aucun. */
-.rb-dice-plus { color: var(--rf-violet-600); }
+.rb-dice-plus { color: var(--rf-violet-600); white-space: nowrap; }
 .rb-cw button.rb-dice-give { min-block-size: 52px; border-color: var(--rf-violet-600); background: #ffffff; color: var(--rf-violet-700); font-size: 18px; font-weight: 600; }
 .rb-cw button.rb-dice-give:disabled { border-color: #e0e0e8; color: var(--rf-gray-500); }
 .rb-dice-outs { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 20px; }

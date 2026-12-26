@@ -31,7 +31,7 @@ Deux zones, tour 1 : 5 `major` (objet qui dépasse de la vue, dé commencé perd
 résultat effacé) et 13 `minor`, tous corrigés. Tour 2 : aucun `blocker` ni `major` ; 7 `minor`, corrigés avec leurs tests.
 
 ## Pièges trouvés
-- La fenêtre des dés doit rester sous 410 × 480 px : au-delà, elle ne tient plus à côté du tirage et d'une seconde fenêtre (`oh15`, S7).
+- La fenêtre des dés doit rester sous 398 × 480 px, sinon deux dés et un tirage ne tiennent plus côte à côte (`oh15`, S7) ; vert sur la VM à 408, rouge sur GitHub, où la police élargit le tirage de 413 à 435 px.
 - Choisir l'objet posé ouvre son panneau d'options, qui couvre la page : le résultat n'est pas choisi.
 
 ## Notes du coffre à poser
