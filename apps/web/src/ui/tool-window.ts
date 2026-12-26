@@ -123,6 +123,64 @@ export function readableSpot(placed: readonly WindowRect[], size: Box, home: Poi
   return hit === undefined ? null : hit.p;
 }
 
+/** Pas de la recherche d'une place, px. */
+const SEARCH_STEP = 16;
+
+/** OU32 : la case a changé et chaque fenêtre vient d'y être rebornée (`before`, puis `now`) : place de chacune, dans l'ordre reçu.
+ *  Seule bouge une fenêtre qui en recouvre une autre depuis ce changement, d'abord celle que le bord a déjà poussée ; ce que
+ *  l'enseignant avait mis l'une sur l'autre y reste. Elle va à la place libre la plus proche (à `top` au plus haut), hors d'`avoid`
+ *  si possible ; à défaut les autres lui font place ; à défaut encore, chacune garde à découvert sa bande lisible
+ *  (`readableBand`, « Fermer » compris), quelle que soit celle du dessus, au besoin sur les îlots du haut. Rien de tout cela ne tient : inchangée. */
+export function spreadWindows(wins: readonly { readonly before: WindowRect; readonly now: WindowRect }[], area: Box, top: number, avoid: readonly WindowRect[] = []): WindowRect[] {
+  const out = wins.map((w) => w.now);
+  const pushed = ({ before, now }: (typeof wins)[number]): number => Number(before.x !== now.x || before.y !== now.y);
+  const placed: number[] = [];
+  for (const i of [...wins.keys()].sort((a, b) => pushed(wins[a]!) - pushed(wins[b]!))) {
+    const r = out[i]!;
+    const others = placed.map((j) => out[j]!);
+    if (placed.some((j) => crosses(r, out[j]!) && !crosses(wins[i]!.before, wins[j]!.before))) {
+      /** `r` ailleurs, les autres en place ; sinon `r` ici ou dans un coin, chacune des autres au plus près. */
+      const settle = (ok: Fits, high: number): WindowRect[] | undefined => {
+        const spots = spotsFor(r, others, area, high);
+        const corners = spots.filter((p) => (p.x === 0 || p.x === area.w - r.w) && (p.y === Math.min(high, r.y) || p.y === area.h - r.h));
+        const alone = spots.find((p) => ok(p, others) && !avoid.some((z) => crosses(z, p))) ?? spots.find((p) => ok(p, others));
+        if (alone !== undefined) return [alone, ...others];
+        for (const start of [r, ...corners]) {
+          const all = [start];
+          for (const o of others) {
+            const p = spotsFor(o, all, area, high).find((q) => ok(q, all));
+            if (p !== undefined) all.push(p);
+          }
+          if (all.length > others.length) return all;
+        }
+        return undefined;
+      };
+      (settle(apart, top) ?? settle(bothReadable, EDGE))?.forEach((p, n) => (out[[i, ...placed][n]!] = p));
+    }
+    placed.push(i);
+  }
+  return out;
+}
+type Fits = (p: WindowRect, others: readonly WindowRect[]) => boolean;
+const apart: Fits = (p, others) => !others.some((o) => crosses(widened(o), p));
+const bothReadable: Fits = (p, others) => !others.some((o) => crosses(readableBand(o), p) || crosses(readableBand(p), o));
+const widened = (r: WindowRect): WindowRect => ({ x: r.x - GAP, y: r.y - GAP, w: r.w + 2 * GAP, h: r.h + 2 * GAP });
+/** Places de `r` dans la case, la plus proche d'abord : une grille, et les places juste à côté des autres fenêtres. */
+function spotsFor(r: WindowRect, others: readonly WindowRect[], area: Box, top: number): WindowRect[] {
+  const along = (from: number, to: number, near: readonly number[]): number[] => {
+    const l = near.filter((v) => v >= from && v <= to);
+    for (let v = from; v <= to; v += SEARCH_STEP) l.push(v);
+    return [...l, Math.max(from, to)];
+  };
+  const xs = along(0, area.w - r.w, [r.x, ...others.flatMap((o) => [o.x - GAP - r.w, o.x + o.w + GAP])]);
+  const ys = along(Math.min(top, r.y), area.h - r.h, [r.y, ...others.flatMap((o) => [o.y - GAP - r.h, o.y + o.h + GAP])]);
+  const far = (p: WindowRect): number => Math.hypot(p.x - r.x, p.y - r.y);
+  return xs.flatMap((x) => ys.map((y) => ({ ...r, x, y }))).sort((a, b) => far(a) - far(b));
+}
+
+/** OU32 : fenêtres que l'application peut déplacer elle-même (celles du temps passent par leur séance) : le cadre dit comment. */
+export const windowMovers = new WeakMap<Element, (p: Point) => void>();
+
 /** OJ7-R3 : zones que les fenêtres de classe ne couvrent pas : le panneau d'options et la rangée des couleurs sous l'îlot d'outils. */
 export const BAR_ZONES = "[data-options], [data-island-context]";
 

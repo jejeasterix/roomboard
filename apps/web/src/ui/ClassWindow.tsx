@@ -10,7 +10,7 @@ import { onCleanup, onMount, type JSX } from "solid-js";
 import { inEditable } from "../engine/input/keys";
 import { Icon } from "./IconButton";
 import { EDGE, nudge, type Box, type Point } from "./island-place";
-import { clearInHost } from "./tool-window";
+import { clearInHost, windowMovers } from "./tool-window";
 import { startPointerGesture } from "./pointer-gesture";
 import "./chance.css";
 
@@ -143,6 +143,7 @@ export function ClassWindow(props: ClassWindowProps): null {
   };
   const onResize = (): void => put(at, false);
   props.bindFit?.(onResize);
+  windowMovers.set(root, (p) => put(p, false));
   onMount(() => {
     props.mount.appendChild(root);
     bar.addEventListener("pointerdown", onBarDown);

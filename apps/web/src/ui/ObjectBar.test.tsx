@@ -92,6 +92,37 @@ describe("ObjectBar (OG41, D18-D27)", () => {
     }
     expect(t.bar().querySelector("[draggable=true]")).toBeNull();
   });
+  it("OU32 : deux doigts dont le premier est sur la barre : la scène les reçoit tous les deux, aucun bouton n'agit ; un seul doigt reste à la barre", () => {
+    const t = setup();
+    const seen: [number, number, number][] = [];
+    t.stage.addEventListener("pointerdown", (e) => seen.push([e.pointerId, e.clientX, e.clientY]));
+    const touch = (target: Element, type: string, id: number, x: number, y: number, pointerType = "touch") =>
+      target.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType, clientX: x, clientY: y, button: 0, buttons: 1, bubbles: true, cancelable: true }));
+    const lift = (...ids: number[]) => { for (const id of ids) touch(t.stage, "pointerup", id, 0, 0); };
+    const button = () => t.bar().querySelector("[data-object-button]")!;
+    touch(button(), "pointerdown", 1, 260, 270);
+    touch(button(), "pointermove", 1, 264, 272);
+    expect(seen).toEqual([]);
+    touch(t.bar(), "pointerdown", 2, 350, 270);
+    expect(seen).toEqual([[1, 264, 272], [2, 350, 270]]);
+    expect(t.bar().hidden).toBe(true);
+    lift(1, 2);
+    expect(t.bar().hidden).toBe(false);
+    seen.length = 0;
+    touch(button(), "pointerdown", 3, 260, 270);
+    touch(t.stage, "pointerdown", 4, 700, 600);
+    expect(seen).toEqual([[3, 260, 270], [4, 700, 600]]);
+    lift(3, 4);
+    seen.length = 0;
+    // L'un après l'autre, ou à la souris : des appuis ordinaires de la barre.
+    touch(button(), "pointerdown", 5, 260, 270);
+    touch(button(), "pointerup", 5, 260, 270);
+    touch(button(), "pointerdown", 6, 260, 270);
+    touch(button(), "pointerup", 6, 260, 270);
+    touch(button(), "pointerdown", 7, 260, 270, "mouse");
+    touch(t.bar(), "pointerdown", 8, 350, 270, "pen");
+    expect(seen).toEqual([]);
+  });
   it("D21, D27 : sans sélection, autre outil ou en annotation : cachée", () => {
     const t = setup();
     t.setView({ ...BASE, selection: [] });

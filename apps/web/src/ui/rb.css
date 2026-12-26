@@ -478,7 +478,8 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-cell-menu button:focus-visible { outline: 2px solid var(--rf-violet-600); outline-offset: -2px; }
 /* OG41 (D18, D26) : barre d'objet collée à la sélection, dans .rb-stages ; icônes de 24 px dans des boutons de 36 px,
    cible de 44 px par pseudo-élément, pas de 44 px, hauteur 44 px, taille fixe quel que soit S/M/L. */
-.rb-object-bar { position: absolute; z-index: 3; display: flex; align-items: center; gap: 8px; box-sizing: border-box; block-size: 44px; padding: 0 4px; background: var(--rf-white); border-radius: var(--rf-radius-xl); box-shadow: 0 0 0 1px var(--rf-gray-300), var(--rf-shadow-hover); }
+/* OU32 : deux doigts posés sur elle manient la page : le navigateur ne prend pas le geste. */
+.rb-object-bar { touch-action: none; position: absolute; z-index: 3; display: flex; align-items: center; gap: 8px; box-sizing: border-box; block-size: 44px; padding: 0 4px; background: var(--rf-white); border-radius: var(--rf-radius-xl); box-shadow: 0 0 0 1px var(--rf-gray-300), var(--rf-shadow-hover); }
 .rb-object-bar[hidden] { display: none; }
 .rb-object-bar > button.rb-ib { position: relative; display: inline-grid; place-items: center; flex: none; inline-size: 36px; block-size: 36px; padding: 0; border: 0; border-radius: var(--rf-radius-lg); background: transparent; color: var(--rf-navy-500); cursor: pointer; }
 .rb-object-bar > button.rb-ib::before { content: ""; position: absolute; inset: -4px; }
@@ -527,14 +528,15 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
    dont le libellé fait partie de la cible. Tailles entières : aucun bord sur une fraction de pixel (§ 10). */
 .rb-grid { inline-size: min(408px, calc(100vw - 64px)); max-block-size: calc(100dvh - var(--rb-pop-top, 88px) - 16px); overflow-y: auto; overscroll-behavior: contain; scroll-padding-block-end: 144px; box-sizing: border-box; gap: 12px; padding: var(--rf-space-md); color: var(--rf-gray-800); font-size: 14px; line-height: 20px; }
 /* OG72 (G6) : galerie de modèles, vignettes de 88 px en deux rangées de quatre ; anneau violet sans décalage du tracé. */
-.rb-grid-gallery { display: grid; grid-template-columns: repeat(4, 88px); gap: 12px var(--rf-space-sm); justify-content: space-between; }
-.rb-grid-tile { display: grid; gap: 6px; justify-items: center; align-content: start; inline-size: 88px; padding: 0; border: 0; background: transparent; color: var(--rf-navy-500); font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
-.rb-grid-art { display: block; inline-size: 88px; block-size: 88px; border-radius: var(--rf-radius-lg); background: var(--rf-white); box-shadow: inset 0 0 0 1px var(--rf-gray-300); }
+/* OU32 : les vignettes cèdent la place d'une barre de défilement (Windows), au lieu de déborder. */
+.rb-grid-gallery { display: grid; grid-template-columns: repeat(4, minmax(0, 88px)); gap: 12px var(--rf-space-sm); justify-content: space-between; }
+.rb-grid-tile { display: grid; gap: 6px; justify-items: center; align-content: start; min-inline-size: 0; padding: 0; border: 0; background: transparent; color: var(--rf-navy-500); font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.rb-grid-art { display: block; inline-size: 100%; max-inline-size: 88px; block-size: auto; border-radius: var(--rf-radius-lg); background: var(--rf-white); box-shadow: inset 0 0 0 1px var(--rf-gray-300); }
 .rb-grid-tile:hover .rb-grid-art { box-shadow: inset 0 0 0 1px var(--rf-gray-300), var(--rf-shadow-card); }
 .rb-grid-tile[aria-checked="true"] .rb-grid-art { box-shadow: 0 0 0 2px var(--rf-violet-600); }
-.rb-grid-tile-label { max-inline-size: 88px; font-size: 12px; line-height: 16px; text-align: center; overflow-wrap: anywhere; }
+.rb-grid-tile-label { max-inline-size: 100%; font-size: 12px; line-height: 16px; text-align: center; overflow-wrap: anywhere; }
 .rb-grid-tile[aria-checked="true"] .rb-grid-tile-label { color: var(--rf-violet-700); }
-.rb-grid-tile-hint { max-inline-size: 88px; margin-block-start: -4px; font-size: 12px; line-height: 16px; text-align: center; color: var(--rf-text-muted-aa); overflow-wrap: anywhere; }
+.rb-grid-tile-hint { max-inline-size: 100%; margin-block-start: -4px; font-size: 12px; line-height: 16px; text-align: center; color: var(--rf-text-muted-aa); overflow-wrap: anywhere; }
 .rb-grid .rb-grid-tile:focus-visible { outline: none; }
 .rb-grid-tile:focus-visible .rb-grid-art { outline: 2px solid var(--rf-violet-600); outline-offset: 3px; }
 /* « Réglages fins » : bouton de 48 px qui déplie le reste du panneau. */
@@ -544,9 +546,6 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-grid-zone { justify-content: flex-start; gap: var(--rf-space-sm); text-align: start; }
 /* OK25 (D13) : galerie du Quadrillage dans le panneau d'options (3 colonnes de 88 px). */
 .rb-zone-gallery .rb-grid-gallery[data-columns="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px var(--rf-space-xs); justify-content: stretch; }
-.rb-zone-gallery .rb-grid-tile { inline-size: auto; min-inline-size: 0; }
-.rb-zone-gallery .rb-grid-art { inline-size: 100%; block-size: auto; max-inline-size: 88px; }
-.rb-zone-gallery .rb-grid-tile-label, .rb-zone-gallery .rb-grid-tile-hint { max-inline-size: 100%; }
 .rb-grid-fine { display: grid; gap: 12px; }
 /* OG72 (G7) : pas entre − et + de 48 px ; l'unité suit le champ. */
 .rb-grid-step { display: grid; min-inline-size: 0; }

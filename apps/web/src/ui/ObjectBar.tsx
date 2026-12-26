@@ -84,6 +84,13 @@ export function ObjectBar(props: ObjectBarProps): JSX.Element {
   let held = false;
   /** Dernier geste au pointeur (et non au clavier) : une ligne choisie au pointeur ne rend pas le focus à « … ». */
   let byPointer = false;
+  /** OU32 : doigt posé sur la barre, tel qu'au dernier événement. */
+  let finger: PointerEvent | null = null;
+  /** Donne ce doigt à la scène, comme s'il s'y était posé : elle capture le pointeur, le bouton touché n'agit pas. */
+  const toStage = (e: PointerEvent): void => {
+    const { pointerId, pointerType, isPrimary, clientX, clientY, width, height, pressure, buttons } = e;
+    props.stage().dispatchEvent(new PointerEvent("pointerdown", { pointerId, pointerType, isPrimary, clientX, clientY, width, height, pressure, buttons, button: 0, bubbles: true, cancelable: true }));
+  };
   /** Le focus est dans la barre (ou y était quand son bouton a disparu). */
   let inside = false;
   /** Dernier bouton de la barre qui a eu le focus : seul sa disparition (retiré, barre cachée) autorise à rendre le focus. */
@@ -436,8 +443,26 @@ export function ObjectBar(props: ObjectBarProps): JSX.Element {
     const outside = (e: Event): void => {
       if (open() && root !== undefined && !root.contains(e.target as Node | null)) setOpen(false);
     };
+    /** OU32 : un second doigt, sur la barre ou dans la scène : les deux manient la page (OT73), la barre ne les garde pas. */
+    const touch = (e: PointerEvent): void => {
+      if (e.pointerType !== "touch" || root === undefined) return;
+      const to = e.target as Node;
+      const onBar = root.contains(to) && list?.contains(to) !== true;
+      const first = finger;
+      finger = first === null && onBar ? e : null;
+      if (first === null || !(onBar || props.stage().contains(to))) return;
+      toStage(first);
+      if (!onBar) return;
+      e.stopPropagation();
+      toStage(e);
+    };
+    const follow = (e: PointerEvent): void => {
+      if (finger?.pointerId === e.pointerId) finger = e.type === "pointermove" ? e : null;
+    };
     const doc = docOf();
     const win = winOf();
+    doc.addEventListener("pointerdown", touch, true);
+    for (const t of ["pointermove", "pointerup", "pointercancel"] as const) win.addEventListener(t, follow);
     win.addEventListener("pointerup", up);
     win.addEventListener("pointercancel", up);
     win.addEventListener("keydown", key);
@@ -447,6 +472,8 @@ export function ObjectBar(props: ObjectBarProps): JSX.Element {
       win.removeEventListener("pointercancel", up);
       win.removeEventListener("keydown", key);
       doc.removeEventListener("pointerdown", outside, true);
+      doc.removeEventListener("pointerdown", touch, true);
+      for (const t of ["pointermove", "pointerup", "pointercancel"] as const) win.removeEventListener(t, follow);
     });
   });
 

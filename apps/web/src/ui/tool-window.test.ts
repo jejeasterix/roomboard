@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clearOfOptions, clearOfZones, fitWindow, freeRank, moveWindow, placeBeside, placeBesideOrCascade, placeNext, placeOrFold, readableBand, READABLE_END, READABLE_TOP, resizeWindow, RIGID_CASCADE_STEP, shownRank, SIDE_GAP, startRect, WINDOW_CASCADE_STEP, type WindowLimits, type WindowRect } from "./tool-window";
+import { clearOfOptions, clearOfZones, fitWindow, freeRank, moveWindow, placeBeside, placeBesideOrCascade, placeNext, placeOrFold, readableBand, READABLE_END, READABLE_TOP, resizeWindow, RIGID_CASCADE_STEP, shownRank, SIDE_GAP, spreadWindows, startRect, WINDOW_CASCADE_STEP, type WindowLimits, type WindowRect } from "./tool-window";
 import { GAP } from "./island-place";
 
 const LIM: WindowLimits = { min: { w: 384, h: 520 }, area: { w: 1280, h: 800 } };
@@ -476,5 +476,65 @@ describe("OK15 : une activité neuve se pose à droite du panneau d'options, ou 
   it("juste assez de place : le panneau reste", () => {
     expect(clearOfOptions({ panel }, 364 + GAP + 480, 480).fold).toBe(false);
     expect(clearOfOptions({ panel }, 364 + GAP + 479, 480).fold).toBe(true);
+  });
+});
+
+describe("OU32 : la case rétrécit, les fenêtres ouvertes s'écartent", () => {
+  const timer: WindowRect = { x: 848, y: 88, w: 416, h: 560 };
+  const draw: WindowRect = { x: 397, y: 88, w: 435, h: 400 };
+  const cross = (a: WindowRect, b: WindowRect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  const inside = (r: WindowRect, a: { w: number; h: number }) => r.x >= 0 && r.y >= 0 && r.x + r.w <= a.w && r.y + r.h <= a.h;
+  const pushed = (r: WindowRect, a: { w: number; h: number }): WindowRect => ({ ...r, x: Math.min(r.x, a.w - r.w), y: Math.min(r.y, a.h - r.h) });
+  const shrink = (before: readonly WindowRect[], area: { w: number; h: number }, avoid: readonly WindowRect[] = []) => spreadWindows(before.map((b) => ({ before: b, now: pushed(b, area) })), area, 88, avoid);
+
+  it("la place existe : aucune ne se recouvre ; celle qui était encore dans la case n'a pas bougé", () => {
+    const area = { w: 820, h: 1180 };
+    const [t, d] = shrink([timer, { ...draw, x: 300 }], area);
+    expect(d).toEqual({ ...draw, x: 300 });
+    expect(cross(t!, d!)).toBe(false);
+    expect(inside(t!, area)).toBe(true);
+    expect(t!.y).toBeGreaterThanOrEqual(88);
+  });
+  it("tailles réelles à 820 × 1 180 : la fenêtre poussée n'a aucune place, l'autre lui en fait", () => {
+    const area = { w: 820, h: 1180 };
+    const [t, d] = shrink([timer, { x: 419, y: 152, w: 361, h: 628 }], area);
+    expect(cross(t!, d!)).toBe(false);
+    expect(inside(t!, area) && inside(d!, area)).toBe(true);
+  });
+  it("la place existe à côté du panneau d'options : il n'est pas couvert non plus", () => {
+    const area = { w: 1100, h: 1180 };
+    const panel: WindowRect = { x: 16, y: 88, w: 284, h: 500 };
+    const out = shrink([timer, draw], area, [panel]);
+    expect(cross(out[0]!, out[1]!)).toBe(false);
+    expect(out.some((r) => cross(r, panel))).toBe(false);
+  });
+  it("la place manque : le bout droit de chaque barre de titre, « Fermer » compris, reste à découvert, quelle que soit celle du dessus", () => {
+    for (const area of [{ w: 820, h: 800 }, { w: 820, h: 720 }, { w: 700, h: 800 }]) {
+      const [t, d] = shrink([timer, { ...draw, x: 380 }], area);
+      expect(cross(readableBand(t!), d!), `${area.w} × ${area.h}`).toBe(false);
+      expect(cross(readableBand(d!), t!), `${area.w} × ${area.h}`).toBe(false);
+      expect(inside(t!, area) && inside(d!, area)).toBe(true);
+    }
+  });
+  it("la place manque sous des îlots sur deux rangées (tailles réelles à 700 × 800) : l'une monte, les deux restent à portée", () => {
+    const area = { w: 700, h: 800 };
+    const wins = [timer, { x: 34, y: 152, w: 362, h: 629 }].map((b) => ({ before: b, now: pushed(b, area) }));
+    const [t, d] = spreadWindows(wins, area, 196);
+    expect(cross(readableBand(t!), d!) || cross(readableBand(d!), t!)).toBe(false);
+    expect(inside(t!, area) && inside(d!, area)).toBe(true);
+  });
+  it("rien ne bouge sans raison : aucune ne se touche, ou l'enseignant les avait déjà mises l'une sur l'autre", () => {
+    const area = { w: 1100, h: 800 };
+    const far = [{ ...timer, x: 20 }, { ...draw, x: 600 }];
+    expect(shrink(far, area)).toEqual(far);
+    const stacked = [{ ...timer, x: 300 }, { ...draw, x: 350 }];
+    expect(shrink(stacked, area)).toEqual(stacked);
+  });
+  it("trois fenêtres ; et une case où rien ne tient : chacune garde sa place bornée", () => {
+    const area = { w: 900, h: 1500 };
+    const out = shrink([timer, draw, { x: 60, y: 88, w: 320, h: 420 }], area);
+    for (const [i, a] of out.entries()) for (const b of out.slice(i + 1)) expect(cross(a, b)).toBe(false);
+    const tiny = { w: 440, h: 570 };
+    expect(shrink([timer, draw], tiny)).toEqual([pushed(timer, tiny), pushed(draw, tiny)]);
   });
 });
