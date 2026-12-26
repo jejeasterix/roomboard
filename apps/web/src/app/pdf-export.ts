@@ -42,7 +42,7 @@ export const PDF_RASTER_MESSAGE = "PDF d'origine non recopié : pages en image";
 /** OS5 (R6-3) : aucun repli en image (CLI) : le PDF garde un carré vide à la place du caractère. */
 export const PDF_MISSING_GLYPHS_MESSAGE = "des caractères absents de la police (✓, ∈, emoji…) sont des carrés vides dans le PDF";
 /** OT91 : règle de la Banque centrale européenne pour l'impression (`notePrintable`). */
-export const PDF_PLAIN_NOTES_MESSAGE = "des billets seraient imprimés trop près de leur taille réelle : un dessin simple les remplace dans le PDF (règle de la Banque centrale européenne) ; les agrandir ou les réduire pour garder le vrai dessin";
+export const PDF_PLAIN_NOTES_MESSAGE = "des billets seraient imprimés trop près de leur taille réelle, ou coupés par le bord : un dessin simple les remplace dans le PDF (règle de la Banque centrale européenne) ; pour garder le vrai dessin, les agrandir, les réduire ou les poser en entier dans la page";
 export const PDF_OUTSIDE_FRAMES_MESSAGE = "du contenu hors des cadres n'est pas exporté";
 
 export type PdfLib = Pick<typeof import("pdf-lib"), "PDFDocument" | "PDFObjectCopier" | "PDFName" | "PDFPage" | "degrees" | "rgb">;
@@ -263,7 +263,7 @@ function snapshot(doc: ExportSource, wholePages: boolean): { readonly units: Sna
     const backdrop = b?.rect ? { ...b.rect } : null;
     // OT90 : l'ombre d'un objet en relief élargit le bord d'export, sauf si l'objet tient dans la page : son format ne change pas.
     const painted = bounds !== null && pdf === null && (frame === null || bounds.y1 > frame.y1) ? paintedBounds(doc, ids) : bounds;
-    const whole: Snapshot = { id, pdf, bounds: painted === null ? null : { ...painted }, content: ids.length > 0 || view?.grid?.visible === true, frame, backdrop, color: pageColorOf(view?.background), frameRect: null, size: null, notes: notesOn(doc, ids, pdf !== null ? [] : framesOf(doc, id)) };
+    const whole: Snapshot = { id, pdf, bounds: painted === null ? null : { ...painted }, content: ids.length > 0 || view?.grid?.visible === true, frame, backdrop, color: pageColorOf(view?.background), frameRect: null, size: null, notes: notesOn(doc, ids, framesOf(doc, id)) };
     // Page à fond `pdf-page` : cadres ignorés (le fond n'est pas dans la superposition, D20).
     const frames = wholePages || pdf !== null ? [] : framesOf(doc, id);
     if (frames.length === 0) {

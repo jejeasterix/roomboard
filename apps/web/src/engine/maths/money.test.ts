@@ -56,6 +56,16 @@ describe("OH48 M12 monnaie (#35, #36, § 9, R2)", () => {
     expect(real()).toBeNull();
     expect(readMoney(s.doc, [id])).toBeNull();
   });
+  it("OT91 billet retourné ou étiré : dessin simple, « specimen » ne se lit jamais à l'envers ni déformé ; tourné ou agrandi : vrai dessin", () => {
+    const s = pose(500);
+    const id = s.ids[0]!;
+    const real = () => realMoney(s.doc.element(id) as ShapeElement) !== null;
+    for (const [matrix, kept] of [[[-1, 0, 0, 1, 0, 0], false], [[1, 0, 0, 1.6, 0, 0], false], [[0, 2, -2, 0, 0, 0], true]] as const) {
+      s.doc.apply({ type: "Transform", ids: [id], matrix });
+      expect(real(), matrix.join()).toBe(kept);
+      s.doc.undo();
+    }
+  });
   it("OT91 anciens objets : 50 c seule, 2 € en deux disques groupés, billet « pour jouer » : reconnus, sans vrai dessin", () => {
     const doc = realCore.blank();
     const page = doc.pageIds()[0]!;

@@ -81,12 +81,17 @@ export function readMoney(doc: Pick<CoreDocument, "element">, ids: readonly stri
   const parts = el.look?.money === undefined && (v.cents === 100 || v.cents === 200) ? 2 : 1;
   return vs.length === parts ? v : null;
 }
+/** Billet entier, à l'endroit et dans ses proportions (1 % près) : « specimen » se lit comme la BCE l'a posé. */
+function upright(v: MoneyValue, { w, h }: ShapeElement["shape"], [a, b, c, d]: ShapeElement["transform"]): boolean {
+  const ratio = (w * Math.hypot(a, b) * v.mm[1]) / (h * Math.hypot(c, d) * v.mm[0]);
+  return a * d - b * c > 0 && Math.abs(ratio - 1) < 0.01;
+}
 /** Marque de la pièce ou du billet à peindre au vrai dessin ; null : sans marque, ou objet changé (couleur, texte, transparence,
- *  tracé à la main) : la forme se peint alors telle qu'elle est, sans le dessin officiel. */
-export function realMoney({ shape, style, look }: Pick<ShapeElement, "shape" | "style" | "look">): MoneyMark | null {
+ *  tracé à la main ; billet étiré ou retourné) : la forme se peint alors telle qu'elle est, sans le dessin officiel. */
+export function realMoney({ shape, style, look, transform }: Pick<ShapeElement, "shape" | "style" | "look" | "transform">): MoneyMark | null {
   const v = look?.money === undefined ? undefined : MONEY_VALUES.find((x) => x.mark === look.money);
   if (v === undefined || shape.shape !== outlineOf(v) || shape.label !== v.text || shape.fill !== v.fill || style.color !== INK || reliefOf(shape, look) === null) return null;
-  return parseMoneyMark(v.mark);
+  return v.kind === "note" && !upright(v, shape, transform) ? null : parseMoneyMark(v.mark);
 }
 
 /** Règle d'impression d'un billet sur une face (décision BCE/2013/10, article 2, § 3, a et d) : au plus 75 % ou au moins 125 % de la

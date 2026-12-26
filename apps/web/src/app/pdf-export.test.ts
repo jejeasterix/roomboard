@@ -482,6 +482,25 @@ describe("rectangle d'une page neuve et cadre de page (DA4, T9)", () => {
     }
   });
 
+  it("OT91 : un billet coupé par un cadre est refusé au-delà d'un tiers, page ordinaire ou fond PDF", async () => {
+    // Largeur qui imprime le billet à 70 % (page de 297 mm) ou à 60 % (PDF de 216 mm) : permis entier, trop grand coupé.
+    for (const [pdf, w] of [[false, 540], [true, 640]] as const) {
+      const d = realCore.blank();
+      const p = d.pageIds()[0]!;
+      addFrame(d, frameTemplateFor(realCore), p, "landscape", { x0: 200, y0: 200, x1: 1400, y1: 200 + 1200 / Math.SQRT2 }, { steps: 0 });
+      const id = d.apply({ type: "AddShape", page: p, shape: "rect", x0: 1060, y0: 220, x1: 1060 + w, y1: 220 + (w * 62) / 120, style: { color: "#1e1e1e", width: 2 }, fill: "#e9ecef" }).ids[0]!;
+      d.apply({ type: "SetShapeLabel", id, label: "5 €\nspécimen" });
+      d.apply({ type: "SetStyle", ids: [id], patch: { relief: "slab", money: "EUR/note/500" } });
+      const seen: OverlayRequest[] = [];
+      const doc: ExportSource = { pageIds: () => d.pageIds(), elementIds: (q) => d.elementIds(q), bounds: (i) => d.bounds(i), element: (i) => d.element(i), elementIdsOfKind: (q, k) => d.elementIdsOfKind(q, k),
+        page: (q) => ({ ...d.page(q)!, backdrop: pdf ? { asset: A, kind: "pdf-page", page: 0, rect: rectOf(842, 595) } : null }) };
+      const r = await done(exportPdf(doc, store({ [A]: await sourcePdf({ pages: 1 }) }), { ...deps({ overlay: pngProducer(seen) }), wholePages: true }));
+      expect([...(seen[0]!.plainNotes ?? [])], `fond PDF : ${pdf}`).toEqual([id]);
+      expect(r.plainNotes).toBe(true);
+      d.free();
+    }
+  });
+
   it("page : règle actuelle, à partir de pageFrame (cadre étendu vers le bas par le fond, puis jusqu'au contenu)", async () => {
     const seen: OverlayRequest[] = [];
     const doc = source([

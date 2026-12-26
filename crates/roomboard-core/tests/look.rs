@@ -2179,8 +2179,17 @@ fn money_malformed_refused_and_read_as_absent() {
     let mut d = blank();
     let r = add_rect(&mut d, Look::default());
     for bad in [
-        "", "EUR", "eur/coin/200", "EURO/coin/200", "EUR/card/200", "EUR/coin/", "EUR/coin/0",
-        "EUR/coin/02", "EUR/coin/-1", "EUR/coin/1234567890", "EUR/coin/200/1",
+        "",
+        "EUR",
+        "eur/coin/200",
+        "EURO/coin/200",
+        "EUR/card/200",
+        "EUR/coin/",
+        "EUR/coin/0",
+        "EUR/coin/02",
+        "EUR/coin/-1",
+        "EUR/coin/1234567890",
+        "EUR/coin/200/1",
     ] {
         assert!(set_style(&mut d, &[&r], money(Some(bad))).is_err(), "{bad}");
     }

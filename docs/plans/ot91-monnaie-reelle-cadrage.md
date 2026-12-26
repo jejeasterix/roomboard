@@ -10,7 +10,7 @@ Un élève reconnaît les vraies pièces et les vrais billets en euros sur le ta
 | D2 | Valeur | toujours écrite dans la forme : lecteur d'écran, comptage, version plus ancienne | brief point 5 |
 | D3 | Billets | fichiers de la BCE octet pour octet, livrés avec l'application, jamais dans le tableau ; lus au premier billet | brief point 2 ; droit établi (étude) |
 | D4 | Pièces | tracé vectoriel à plat, relevé sur les images de la BCE, calé pièce par pièce ; volume au bord seulement | brief point 4 |
-| D5 | Objet modifié | couleur, texte, transparence ou tracé changés : dessin simple (« specimen » doit rester opaque) | article 2, § 3, f |
+| D5 | Objet modifié | couleur, texte, transparence ou tracé changés, billet étiré ou retourné : dessin simple (« specimen » doit rester opaque) | article 2, § 3, f |
 | D6 | Impression | 75 % au plus ou 125 % au moins, sinon dessin simple et avis ; coupé : moins d'un tiers | article 2, § 3, a et d |
 | D7 | Tailles | billets 3 unités par mm (46 % en A4, 66 % agrandi en A3) ; pièces 5 (4 avant) : lisibles à cinq mètres | choix de l'agent, captures |
 | D8 | Texte du dessin simple | « 5 € spécimen » pour les billets neufs ; « pour jouer » reste lu sur les anciens | brief point 7 |
