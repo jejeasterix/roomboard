@@ -290,7 +290,7 @@ describe("OT57 : aimant de la grille à la pose", () => {
     s.doc.apply({ type: "SetZoneGrid", id: zone, grid: grid(true) });
     const posed = (x: number, y: number): Bounds => {
       s.tap(x, y);
-      return s.doc.snapBox(s.doc.elementIds(s.page).slice(-2))!;
+      return s.doc.snapBox(s.doc.elementIds(s.page).slice(-1))!;
     };
     expect(onNode(posed(413, 317))).toBe(true);
     const out = posed(1013, 317);
