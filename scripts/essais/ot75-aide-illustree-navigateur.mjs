@@ -91,10 +91,15 @@ try {
         if (s.sw > s.cw) throw new Echec(`échec — ${tag}, ${title} : barre horizontale (${s.sw} > ${s.cw})`);
         drawings += await at.locator(".rb-help-pic").count();
         if (vues) {
-          const pages = await page.evaluate(([pop, sec, n]) => { const p = document.querySelector(pop); const step = p.clientHeight - 150; p.dataset.step = step; return Math.ceil((document.querySelectorAll(sec)[n].getBoundingClientRect().height) / step); }, [POP, SECTION, i]);
-          for (let k = 0; k < pages; k++) {
-            await page.locator(POP).screenshot({ path: join(vues, `${w}x${h}-${String(i + 1).padStart(2, "0")}-${file(title)}${pages > 1 ? `-${k + 1}` : ""}.png`) });
-            await page.locator(POP).evaluate((p) => { p.scrollTop += Number(p.dataset.step); });
+          // Une vue par écran, jusqu'à la dernière ligne de la section.
+          for (let k = 1, more = true; more && k < 40; k++) {
+            await page.locator(POP).screenshot({ path: join(vues, `${w}x${h}-${String(i + 1).padStart(2, "0")}-${file(title)}-${k}.png`) });
+            more = await page.evaluate(([pop, sec, n]) => {
+              const p = document.querySelector(pop);
+              const rest = document.querySelectorAll(sec)[n].getBoundingClientRect().bottom - p.getBoundingClientRect().bottom;
+              p.scrollTop += p.clientHeight - 150;
+              return rest > 1;
+            }, [POP, SECTION, i]);
           }
         }
         await at.evaluate((d) => { d.open = false; });
