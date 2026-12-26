@@ -209,16 +209,16 @@ const parts = {
     for (const tool of ["table", "select"]) {
       await useTool(page, "doigt", tool);
       await page.waitForTimeout(400);
+      // Figée par le premier doigt, une fois l'outil servi (sa minuterie d'appui long est armée).
+      await page.evaluate(() => window.addEventListener("pointerdown", () => { const until = performance.now() + 1200; while (performance.now() < until); }, { once: true }));
       const version = await attr(page, "data-version");
       const t0 = Date.now() / 1000;
       const P = (x, d, id) => ({ x: Math.round(c[0] + x + d), y: Math.round(c[1]), id, radiusX: 8, radiusY: 8 });
       const send = (type, touchPoints, n) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints, timestamp: t0 + 0.03 * n });
-      await send("touchStart", [P(-50, 0, 0)], 0);
-      const stuck = page.evaluate(() => { const until = performance.now() + 1200; while (performance.now() < until); });
-      const second = send("touchStart", [P(-50, 0, 0), P(50, 0, 1)], 1);
-      await Promise.all([stuck, second]);
-      for (let i = 1; i <= 6; i++) await send("touchMove", [P(-50, i * 5, 0), P(50, i * 5, 1)], 1 + i);
-      await send("touchEnd", [], 8);
+      // Tous les appuis partent sans attendre la page, comme de vrais doigts : le second est là pendant qu'elle est figée.
+      const sent = [send("touchStart", [P(-50, 0, 0)], 0), send("touchStart", [P(-50, 0, 0), P(50, 0, 1)], 1)];
+      for (let i = 1; i <= 6; i++) sent.push(send("touchMove", [P(-50, i * 5, 0), P(50, i * 5, 1)], 1 + i));
+      await Promise.all([...sent, send("touchEnd", [], 8)]);
       const done = await page.waitForFunction((v) => document.querySelector("#stage").getAttribute("data-version") !== v, version, { timeout: 5000 }).then(() => true, () => false);
       check(done && (await page.locator('[role="menu"]:visible').count()) === 0, `figé : outil ${tool} : page figée 1,2 s entre les deux doigts : la table suit, aucun menu ne s'ouvre`);
       await page.waitForTimeout(400);

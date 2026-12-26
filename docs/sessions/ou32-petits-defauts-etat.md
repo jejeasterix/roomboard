@@ -30,7 +30,7 @@ vagues sans progrès 0/2 · correctifs de fin 2/2
 - Point 3 : la fenêtre que le bord n'a pas poussée reste ; elle ne bouge que si l'autre n'a aucune place. Aucune fenêtre n'est rétrécie. La place prise est retenue ; agrandir de nouveau ne ramène pas les fenêtres.
 - Point 4 : la barre d'actions seule ; les barres d'outils fixes gardent leurs touchers.
 
-- Rouge passager d'`ot57-deux-doigts` (demande du canal, 20:40) : l'essai attendait que la page ait traité le premier doigt avant de poser le second ; plus de 500 ms, et c'était un appui long (menu de la case). Les appuis partent maintenant sans attendre (`ot57`, `ot73`). L'application tient : page figée 1,2 s entre deux doigts posés à 30 ms, le geste passe, avant et après ce lot (essai `fige`).
+- Rouge passager d'`ot57-deux-doigts` (demande du canal, 20:40) : l'essai attendait que la page ait traité le premier doigt avant de poser le second ; plus de 500 ms, et c'était un appui long (menu de la case). Les appuis partent maintenant sans attendre (`ot57`, `ot73`). L'application tient : page figée 0,7 ou 1,5 s après le premier doigt, minuterie armée, 28 gestes sur 28 passent sur la construction d'avant (essai `fige`, gardé).
 
 ## Relectures
 1 : 4 majeurs (infobulle restée armée, chevauchement ancien aggravé, trois fenêtres, place non retenue) et 1 mineur (menu du clic droit), tous corrigés.
