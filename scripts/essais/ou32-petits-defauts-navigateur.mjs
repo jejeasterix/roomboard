@@ -56,6 +56,11 @@ const parts = {
       check(m.wide[0] <= m.wide[1], `grille : ${width} × ${height}, barre verticale ${m.scrolls ? "visible" : "absente"} (${m.bar} px) : contenu ${m.wide[0]} pour ${m.wide[1]}`);
       check((!m.scrolls || m.bar > 0) && m.square && m.perRow === 4 && m.side >= 84, `grille : quatre vignettes carrées par rangée, ${m.side} px`);
       await shot(page, `1-grille-${width}x${height}`);
+      // La police dépend de l'ordinateur : une plus large ne doit pas déborder non plus.
+      await page.addStyleTag({ content: "* { letter-spacing: 0.8px !important }" });
+      await frames(page);
+      const wide = await page.evaluate(() => { const p = document.querySelector("#grille"); return [p.scrollWidth, p.clientWidth]; });
+      check(wide[0] <= wide[1], `grille : police plus large : contenu ${wide[0]} pour ${wide[1]}`);
       await ctx.close();
     }
   },

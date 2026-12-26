@@ -222,9 +222,10 @@ const parts = {
     const z = (await camera(page))[0];
     const c = await toScreen(page, AT.rect);
     const send = hands(cdp);
-    await send("touchStart", [P(c, 0)]);
-    for (let i = 1; i <= 5; i++) await send("touchMove", [P(add(c, i * 8, i * 4), 0)]);
-    await send("touchStart", [P(add(c, 40, 20), 0), P(add(c, 90, 20), 1)], 0.6);
+    // OU32 : sans attendre la page entre deux appuis (comme `two`) : le premier doigt immobile trop longtemps armerait la copie.
+    const sent = [send("touchStart", [P(c, 0)])];
+    for (let i = 1; i <= 5; i++) sent.push(send("touchMove", [P(add(c, i * 8, i * 4), 0)]));
+    await Promise.all([...sent, send("touchStart", [P(add(c, 40, 20), 0), P(add(c, 90, 20), 1)], 0.6)]);
     await frames(page);
     for (let i = 1; i <= 5; i++) await send("touchMove", [P(add(c, 40 + i * 4, 20 + i * 4), 0), P(add(c, 90 + i * 4, 20 + i * 4), 1)]);
     await send("touchEnd", []);
@@ -238,9 +239,9 @@ const parts = {
     const e = await toScreen(page, [1450, 480]);
     const cam = await camera(page);
     const more = hands(cdp);
-    await more("touchStart", [P(e, 0)]);
-    for (let i = 1; i <= 5; i++) await more("touchMove", [P(add(e, i * 10, i * 6), 0)]);
-    await more("touchStart", [P(add(e, 50, 30), 0), P(add(e, 170, 30), 1)], 0.6);
+    const began = [more("touchStart", [P(e, 0)])];
+    for (let i = 1; i <= 5; i++) began.push(more("touchMove", [P(add(e, i * 10, i * 6), 0)]));
+    await Promise.all([...began, more("touchStart", [P(add(e, 50, 30), 0), P(add(e, 170, 30), 1)], 0.6)]);
     await frames(page);
     check(JSON.stringify(await camera(page)) === JSON.stringify(cam), "cadre commencé, second doigt : la page ne saute pas");
     for (let i = 1; i <= 5; i++) await more("touchMove", [P(add(e, 50 - i * 6, 30), 0), P(add(e, 170 - i * 6, 30), 1)]);
