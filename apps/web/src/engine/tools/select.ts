@@ -748,7 +748,9 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
     held() {
       const d = drag;
       if (d === null) return null;
-      const object = d.mode === "move" || d.mode === "tap-shade" || (d.mode === "copy" && !moved(d));
+      // La poignée « Déplacer » est hors de l'objet : son point d'appui ne le toucherait pas.
+      const onBody = (d.target ?? null) !== null || d.reveal !== null;
+      const object = onBody && (d.mode === "move" || d.mode === "tap-shade" || (d.mode === "copy" && !moved(d)));
       return {
         kind: d.mode === "band" ? "band" : object ? "object" : "other",
         moved: d.mode !== "tap-shade" && moved(d),

@@ -35,7 +35,8 @@ Source de rang 1 : Jérôme, 25/12/2026, canal RoomBoard : « Il y a un outils s
 | `annotate-start.ts`, `app/annotation-page.ts`, `ui/rb.css` | oui | avis, champ publié | V |
 | `ui/item-state.ts`, `ui/App.tsx` | oui | bouton allumé | V |
 | `ui/Toolbar.tsx` | non | lit `itemState` | V |
-| `ui/shortcuts.ts` | oui | Aide | V |
+| `ui/shortcuts.ts`, `ui/HelpPanel.tsx` | oui | Aide | V |
+| `app/backgrounds-apply.ts`, `engine/tools/frame-drop.ts` | oui | règle de l’aimant partagée avec la CLI ; type élargi | V |
 | `engine/tools/guides.ts` | oui | rideau | V |
 | `apps/cli/src/backgrounds.ts`, `session.ts` | oui | aimant gardé | V |
 | cœur Rust, format de fichier, export | non | `Transform` existe déjà | V |

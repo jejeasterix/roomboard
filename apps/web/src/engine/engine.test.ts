@@ -7136,6 +7136,30 @@ describe("OT73 moteur : deux doigts en Sélection, outil temporaire", () => {
     s.engine.select([s.rect(400, 300)]);
     expect(s.joined([601, 501], [650, 560], [500, 400])).toBeNull();
   });
+  it("après un geste tardif, deux doigts posés sans que la Sélection ait tenu quoi que ce soit (stylet vu) repartent de zéro", () => {
+    const s = board();
+    const a = s.rect(400, 300);
+    expect(s.joined([380, 700], [390, 480], [450, 480])).toBe(false); // cadre commencé : la page
+    expect(s.engine.objectPinch.begin(s.px(450, 400), s.px(550, 400))).toBe(true);
+    s.engine.objectPinch.end(false);
+    expect(s.joined([450, 350], [650, 380], [720, 380])).toBe(true);
+    s.engine.objectPinch.end(false);
+    const at = s.doc.element(a)!.transform;
+    expect(s.engine.objectPinch.begin(s.px(450, 400), s.px(550, 400))).toBe(true);
+    s.engine.objectPinch.end(true);
+    expect(s.doc.element(a)!.transform).toEqual(at);
+  });
+  it("objet tiré par sa poignée « Déplacer » : le second doigt ne le fait pas revenir en arrière", () => {
+    const s = board();
+    const a = s.rect(400, 300);
+    s.doc.apply({ type: "SetStyle", ids: [a], patch: { dragCopy: true } });
+    s.engine.select([a]);
+    const z = s.engine.camera().zoom;
+    const [hx, hy] = moveHandlePoint(s.doc.bounds([a])!, z);
+    expect(s.joined([hx, hy], [hx + 200, hy], [830, 400])).toBeNull();
+    s.engine.sink.close(1, "end");
+    expect(s.doc.bounds([a])!.x0).toBeCloseTo(598, 0);
+  });
   it("une flèche liée à un texte choisi avec elle garde sa liaison quand tout tourne", () => {
     const s = board();
     const box = s.rect(400, 300);

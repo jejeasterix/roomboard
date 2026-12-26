@@ -3227,9 +3227,14 @@ export function createEngine(deps: EngineDeps): Engine {
         return true;
       },
       // Pipette, rognage, « Modifier les points », texte ou case en cours, zone sous le rideau : la page garde le geste.
-      begin: (a, b) =>
-        pickDone === null && lineEditor === null && (imageEdit === null || imageEdit.mode() === "idle") && textTool.editing() === null && !tableTool.typing() &&
-        coverGuard?.(a[0], a[1]) !== true && coverGuard?.(b[0], b[1]) !== true && !(tool === "select" && banded) && pinch.begin(a, b, tool === "select" ? grabbed : null),
+      begin(a, b) {
+        // Lus une fois : après un stylet, le premier doigt fait défiler et `yields` n'est pas appelé.
+        const [hold, toPage] = tool === "select" ? [grabbed, banded] : [null, false];
+        grabbed = null;
+        banded = false;
+        return !toPage && pickDone === null && lineEditor === null && (imageEdit === null || imageEdit.mode() === "idle") && textTool.editing() === null && !tableTool.typing() &&
+        coverGuard?.(a[0], a[1]) !== true && coverGuard?.(b[0], b[1]) !== true && pinch.begin(a, b, hold);
+      },
       move: (a, b) => pinch.move(a, b),
       end(commit) {
         // OT73 : avec la Sélection, l'objet manié est choisi, qu'il ait bougé ou non ; un geste abandonné ne choisit rien.
