@@ -1389,9 +1389,13 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       const files = launched;
       launched = [];
       if (files.length === 0) return;
-      await importer.importFiles(files, null).catch((e: unknown) => {
+      const start = tabs.active();
+      try {
+        await ws.importFiles(files, null);
+      } catch (e) {
         console.warn(`RoomBoard : ouverture au lancement abandonnée (${messageOf(e)})`);
-      });
+      }
+      dropAbandoned(start); // OU32 : l'onglet vide du démarrage, s'il n'a pas servi
     },
     setDropDiverter(h) {
       diverter = h;

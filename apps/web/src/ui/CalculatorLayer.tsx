@@ -9,7 +9,7 @@ import type { Point } from "../platform/files";
 import type { Box } from "./island-place";
 import { Icon } from "./IconButton";
 import { nudge } from "./island-place";
-import { clearInHost } from "./tool-window";
+import { clearInHost, windowMovers } from "./tool-window";
 import { startPointerGesture } from "./pointer-gesture";
 import { startResourceDrag } from "./resource-drag";
 
@@ -174,6 +174,7 @@ export function CalculatorLayer(props: CalculatorLayerProps): JSX.Element {
     </div>
   ) as HTMLDivElement;
   props.mount.append(el);
+  windowMovers.set(el, (p) => commit(clamp(p)));
   // OJ7-R2 : sans place retenue, rangée à côté des autres fenêtres d'après sa taille réelle (elle n'est pas visible avant ce tour).
   if (start0 === null && props.arrange !== undefined) {
     home = clamp(props.arrange(el, { w: el.offsetWidth || FALLBACK_W, h: el.offsetHeight || FALLBACK_H }));
