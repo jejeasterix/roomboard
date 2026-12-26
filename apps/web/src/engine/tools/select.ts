@@ -113,6 +113,8 @@ interface Drag {
   /** OG73 (L2) : minuteur de l'appui long qui arme la copie (doigt, stylet) ; `armed` : copie armée. */
   hold?: ReturnType<typeof setTimeout> | null;
   armed?: boolean;
+  /** OT73 : cadre de sélection au doigt : la sélection d'avant est vidée. */
+  cleared?: boolean;
   /** OH47 (#23) : glisser de la marque du centre : écart (monde) entre la marque et le point d'appui. */
   grab?: readonly [number, number];
   /** OI68 (D8) : ce que le déplacement ou la copie emporte, lu une fois par geste ; `framed` : la sélection a un cadre. */
@@ -148,6 +150,9 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
   let first: InputSample | null = null;
   // Sélection au début de l'appui (avant qu'il ne la change) : un double toucher exige que l'objet y fût déjà.
   let selBefore: readonly string[] = [];
+  /** OT73 : au doigt, un appui dans le vide garde la sélection jusqu'à son premier mouvement ou son lever : un second doigt
+   *  peut encore arriver, et rien ne doit clignoter. */
+  const waiting = (d: Drag): boolean => d.mode === "band" && d.touch === true && !d.shift && !d.cleared;
   const one = (): ElementView | null => (selection.length === 1 ? ctx.doc.element(selection[0]!) : null);
   /** OH49 (#5) : un solide choisi seul (index de la session, `ctx.solidOf`). */
   const loneSolid = (): string | null => {
@@ -340,7 +345,7 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
     const mm = mirrorState();
     if (mm !== null) return mirrorLive(mm);
     const d = drag;
-    if (d && d.mode === "band") {
+    if (d && d.mode === "band" && !waiting(d)) {
       return { strokes: [], erasers: [], hidden: NONE, overlay: { ...EMPTY_OVERLAY, band: norm(d.x0, d.y0, d.x, d.y) } };
     }
     if (selection.length === 0) return { strokes: [], erasers: [], hidden: NONE };
@@ -561,8 +566,8 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
       }
       // OH47 (#21) : le vidage reste immédiat (bande et toucher bref d'aujourd'hui) ; l'appui long rend la sélection d'avant.
       const before = [...selection];
-      if (!shift) selection = [];
-      startDrag(pointerId, "band", x, y);
+      if (!shift && !touch) selection = [];
+      startDrag(pointerId, "band", x, y, { touch });
       const d = drag as Drag | null;
       if (!shift && d !== null && menu !== undefined && (ctx.pointerType?.() ?? pointerTypeOf(s)) !== "mouse") {
         d.hold = setTimeout(() => {
@@ -594,6 +599,11 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
       const [x, y] = world(s);
       drag.x = x;
       drag.y = y;
+      if (waiting(drag) && moved(drag)) {
+        drag.cleared = true;
+        selection = [];
+        ctx.stateChanged?.();
+      }
       if (drag.hold && Math.hypot(x - drag.x0, y - drag.y0) * drag.zoom >= HOLD_SLOP) stopHold(drag);
       // OH47 (#14 à #16) : la bulle de l'angle suit le doigt ; rien en mode Axe.
       if (drag.mode === "rotate") {
@@ -635,6 +645,8 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
       drag = null;
       // OH47 (#16) : la bulle de la poignée disparaît au lâcher, quelle que soit la raison.
       if (d.mode === "rotate") hud?.hide();
+      // OT73 : geste repris par deux doigts, ou abandonné : la sélection d'avant l'appui revient (ce qui existe encore).
+      if (how === "abort") selection = selBefore.filter((id) => ctx.doc.element(id) !== null);
       if (how !== "end") return;
       if (!moved(d)) {
         // Un relâché sans mouvement sur une poignée de la ligne sélectionnée compte comme un toucher sur la ligne.
@@ -732,6 +744,18 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
       if (c === null) return part;
       // OH47 (#23) : marque du centre au calque d'édition, sur la page montrée ; active en mode centre ou glissée.
       return { ...part, overlay: { ...(part.overlay ?? EMPTY_OVERLAY), center: { x: c.x, y: c.y, active: cursor !== null || drag?.mode === "center" } } };
+    },
+    held() {
+      const d = drag;
+      if (d === null) return null;
+      const object = d.mode === "move" || d.mode === "tap-shade" || (d.mode === "copy" && !moved(d));
+      return {
+        kind: d.mode === "band" ? "band" : object ? "object" : "other",
+        moved: d.mode !== "tap-shade" && moved(d),
+        ids: d.mode === "tap-shade" && d.reveal !== null ? [d.reveal.id] : selection,
+        from: [d.x0, d.y0],
+        by: [d.x - d.x0, d.y - d.y0],
+      };
     },
     active: () => drag !== null || (mirrorState()?.pointerId ?? null) !== null,
     selection: () => selection,

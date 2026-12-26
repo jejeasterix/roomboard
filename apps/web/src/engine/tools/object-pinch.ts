@@ -3,14 +3,18 @@
  * partout »), sans le choisir d'abord. Seul chemin pour les objets de la page ; le routeur (`input/router.ts`) dit
  * seulement qu'il y a deux doigts. Fractions et monnaie se déplacent, tournent et changent de taille ; solides, droite
  * graduée et table se déplacent et changent de taille ; les blocs de base dix se déplacent (leur taille est leur valeur).
+ * OT73 (26/12/2026) renverse « maths seulement » avec l'outil Sélection : tout objet s'y prend, et toute la sélection si
+ * l'objet touché en fait partie. Il fait ce que ses poignées permettent (`anyOf`) ; un cadre se déplace seulement.
  * Un des doigts touche l'objet, l'autre est à `PINCH_REACH_PX` au plus de sa boîte ; un objet qui couvre
- * `COVER_SHARE` de la vue dans les deux sens laisse le geste à la page. Aperçu et écrit sont le même calcul.
+ * `COVER_SHARE` de la vue dans les deux sens laisse le geste à la page, sauf s'il est choisi. Aperçu et écrit sont le même calcul.
  */
 import type { Bounds, Command, CoreDocument, ElementView, Matrix } from "../../core/api";
-import { planRotateAbout } from "../../core/arrange";
+import { planRotateAbout, reachOfKind, splitCellGuests, type ArrangeMember } from "../../core/arrange";
+import { elbowedOf } from "../../core/look";
 import { composeMatrix, translateMatrix, type Pt } from "../../core/shapes";
 import { snapAngle } from "../../instruments/model";
 import { screenToWorld, type Camera } from "../camera";
+import { FRAME_OVERLAP_MESSAGE, isFrameView } from "../frames";
 import { expandToGroups, outerGroup, viewsOf, type GroupedView } from "../groups";
 import { blockKind } from "../maths/base-ten";
 import { readFraction } from "../maths/fractions";
@@ -20,9 +24,12 @@ import { readNumberLine } from "../maths/number-line";
 import { readTimesTable } from "../maths/times-table";
 import { EMPTY_OVERLAY } from "../render/overlay";
 import { startAlign, type Align, type GuideCtx } from "./guides";
+import { createFrameDrop } from "./frame-drop";
 import { matrixAngle } from "./handles";
+import { BOUND_DRAG_PX } from "./line-points";
 import { mirrorMembers } from "./mirror";
-import { SELECT_TOL_PX } from "./select";
+import { isLine } from "./select-geom";
+import { DRAG_THRESHOLD_PX, SELECT_TOL_PX } from "./select";
 import { NO_LIVE, type LivePart } from "./tool";
 
 /** Le second doigt peut tomber à côté : une cible minimale du projet (48 px d'écran). Partagé avec les instruments. */
@@ -43,10 +50,19 @@ const FREE: Allowed = { turn: true, side: [48, 3200] };
 const SIZED: Allowed = { turn: false, side: [160, 3200] };
 const SOLID: Allowed = { turn: false, side: [160, 1600] };
 const MOVED: Allowed = { turn: false, side: null };
+/** OT73 : objet ordinaire, sans maximum (ses poignées n'en ont pas). */
+const ANY_SIDE = [48, Infinity] as const;
+
+/** OT73 : objet déjà tenu par un doigt de la Sélection quand le second arrive : point de page où ce doigt s'est posé ;
+ *  `late` : le glisser se voyait déjà, la règle du grand objet ne le lâche plus. */
+export interface Grabbed { readonly from: Pt; readonly late: boolean }
 
 export interface ObjectPinchDeps {
-  readonly doc: Pick<CoreDocument, "element" | "elementIds" | "bounds" | "hitTest"> & GuideCtx["doc"];
+  /** Document vu par l'outil : la Sélection y voit les cadres. */
+  doc(): CoreDocument;
   page(): string;
+  /** OT73 : sélection en cours avec l'outil Sélection, qui prend tout objet ; null : maths seulement. */
+  selection(): readonly string[] | null;
   camera(): Camera;
   /** Partie visible de la page. */
   viewRect(): Bounds;
@@ -55,23 +71,36 @@ export interface ObjectPinchDeps {
   isSolid(id: string): boolean;
   /** Une étape d'annulation. */
   run(cmds: readonly Command[]): void;
+  /** OT73 : commandes d'une rotation où tout ne reçoit pas la même matrice, flèches liées comprises ; absent : une `Transform` par matrice. */
+  turned?(members: readonly ArrangeMember[], plan: ReadonlyArray<readonly [string, Matrix]>): Command[];
+  /** OT73 : message court (cadre qui en chevaucherait un autre). */
+  notice?(message: string): void;
   changed(): void;
 }
 export interface ObjectPinch {
-  /** Deux doigts posés en `a` et `b` (px d'écran) : vrai si un outil de maths les prend. */
-  begin(a: Pt, b: Pt): boolean;
+  /** Deux doigts posés en `a` et `b` (px d'écran) : vrai si un objet les prend. `grabbed` : `a` le tenait déjà, il reste où il est. */
+  begin(a: Pt, b: Pt, grabbed?: Grabbed | null): boolean;
   move(a: Pt, b: Pt): void;
   /** Vrai si le document a été écrit ; `commit` faux : rien. */
   end(commit: boolean): boolean;
   active(): boolean;
+  /** OT73 : ce que la Sélection choisit à la fin du geste ; vide sans geste. */
+  chosen(): readonly string[];
   live(): LivePart;
 }
 
 interface Held {
-  /** L'objet touché (son groupe entier). */
+  /** L'objet touché (son groupe entier), ou la sélection dont il fait partie. */
   readonly unit: readonly string[];
-  /** Lui et les objets logés dans ses cases (table). */
+  /** OT73 : ce que la Sélection montre choisi : un cadre sans ses membres, un tableau avec ses objets logés. */
+  readonly picks: readonly string[];
+  /** Lui et ce qu'il emporte : objets logés dans ses cases (table), membres d'un cadre. */
   readonly ids: readonly string[];
+  /** OT73 : ce qui tourne ; `guests` : [objet logé, son tableau], qui suit la matrice du tableau. */
+  readonly members: readonly ArrangeMember[];
+  readonly guests: ReadonlyMap<string, string>;
+  /** OT73 : distance avant laquelle rien ne bouge, px d'écran. */
+  readonly slop: number;
   readonly allowed: Allowed;
   readonly box: Bounds;
   readonly angle0: number;
@@ -96,14 +125,21 @@ function posedParts(parts: readonly ElementView[]): boolean {
 
 const spread = (a: Pt, b: Pt): number => Math.hypot(b[0] - a[0], b[1] - a[1]);
 const middle = (a: Pt, b: Pt): Pt => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+/** Le doigt `p` est sur la boîte `b` ou à `PINCH_REACH_PX` au plus d'elle. */
+export function nearBox(b: Bounds, p: Pt, zoom: number): boolean {
+  const reach = PINCH_REACH_PX / zoom;
+  return p[0] >= b.x0 - reach && p[0] <= b.x1 + reach && p[1] >= b.y0 - reach && p[1] <= b.y1 + reach;
+}
 const sameBox = (a: Bounds, b: Bounds | null): boolean => b !== null && a.x0 === b.x0 && a.y0 === b.y0 && a.x1 === b.x1 && a.y1 === b.y1;
 
 export function createObjectPinch(deps: ObjectPinchDeps): ObjectPinch {
-  const { doc } = deps;
+  let doc = deps.doc();
   let held: Held | null = null;
+  const frames = createFrameDrop({ get doc() { return doc; }, page: () => deps.page() });
   const world = (p: Pt): Pt => screenToWorld(deps.camera(), p[0], p[1]);
 
-  function allowedOf(ids: readonly string[]): Allowed | null {
+  /** Outil de maths reconnu ; null : autre chose. */
+  function mathsOf(ids: readonly string[]): Allowed | null {
     const lone = ids.length === 1 ? doc.element(ids[0]!) : null;
     if (lone?.kind === "model3d") return deps.isSolid(lone.id) ? SOLID : null;
     if (lone?.kind === "table") return readTimesTable(lone.table) === null ? null : SIZED;
@@ -114,8 +150,27 @@ export function createObjectPinch(deps: ObjectPinchDeps): ObjectPinch {
     return readNumberLine(doc, ids) === null ? null : SIZED;
   }
 
+  /** OT73 : ce que les poignées permettent. La rotation : un trait, une forme ou une image au moins (texte, tableau, vidéo et
+   *  objet 3D glissent sans pencher). Une flèche coudée seule resterait de travers. Un bloc de base dix garde l'ensemble à sa
+   *  taille, une droite graduée l'empêche de tourner. */
+  function anyOf(views: readonly ElementView[]): Allowed {
+    if (views.some(isFrameView)) return MOVED;
+    const units = new Map<string, string[]>();
+    for (const v of views) {
+      const key = outerGroup(v) ?? `#${v.id}`;
+      units.set(key, [...(units.get(key) ?? []), v.id]);
+    }
+    const groups = [...units.values()];
+    const [lone] = views.length === 1 ? views : [];
+    const turns = views.some((v) => reachOfKind(v.kind) === "matrix") && !(lone !== undefined && isLine(lone) && elbowedOf(lone.look));
+    return {
+      turn: turns && !groups.some((ids) => readNumberLine(doc, ids) !== null),
+      side: groups.some((ids) => blockKind(doc, ids) !== null) ? null : ANY_SIDE,
+    };
+  }
+
   /** L'objet touché par `on`, si `by` est dessus ou juste à côté et s'il laisse voir assez de page. */
-  function unitUnder(on: Pt, by: Pt): Pick<Held, "unit" | "ids" | "allowed" | "box"> | null {
+  function unitUnder(on: Pt, by: Pt, late: boolean): Omit<Held, "a0" | "b0" | "angle0" | "next" | "started" | "free" | "plan" | "align"> | null {
     const zoom = deps.camera().zoom;
     const page = deps.page();
     const direct = doc.hitTest(page, on[0], on[1], SELECT_TOL_PX / zoom);
@@ -124,19 +179,28 @@ export function createObjectPinch(deps: ObjectPinchDeps): ObjectPinch {
     if (el === null) return null;
     // La page n'est lue que pour un groupe ou une table.
     const views = (): GroupedView[] => viewsOf(doc, doc.elementIds(page));
-    const unit = outerGroup(el) === null ? [el.id] : expandToGroups([el.id], views());
-    const allowed = allowedOf(unit);
+    const selection = deps.selection();
+    const chosen = selection?.includes(el.id) === true;
+    const touched = chosen ? selection! : outerGroup(el) === null ? [el.id] : expandToGroups([el.id], views());
+    // Un objet logé dans une case du tableau pris avec lui suit ce tableau : il ne compte pas comme un objet de plus.
+    const linked = (ids: readonly string[]) => splitCellGuests(mirrorMembers(doc, ids), (id) => doc.element(id)?.cell?.[0] ?? null);
+    const inside = new Set(linked(touched).guests.map(([id]) => id));
+    const unit = touched.filter((id) => !inside.has(id));
     if (direct === null && readNumberLine(doc, unit) === null) return null;
+    const own = viewsIn(doc, unit);
+    const allowed = mathsOf(unit) ?? (selection === null ? null : anyOf(own));
     const box = doc.bounds(unit);
     if (allowed === null || box === null) return null;
-    const reach = PINCH_REACH_PX / zoom;
-    if (by[0] < box.x0 - reach || by[0] > box.x1 + reach || by[1] < box.y0 - reach || by[1] > box.y1 + reach) return null;
+    if (!nearBox(box, by, zoom)) return null;
     const v = deps.viewRect();
     const shown = (lo: number, hi: number, v0: number, v1: number): number => (Math.min(hi, v1) - Math.max(lo, v0)) / (v1 - v0);
-    if (shown(box.x0, box.x1, v.x0, v.x1) >= COVER_SHARE && shown(box.y0, box.y1, v.y0, v.y1) >= COVER_SHARE) return null;
+    if (!chosen && !late && shown(box.x0, box.x1, v.x0, v.x1) >= COVER_SHARE && shown(box.y0, box.y1, v.y0, v.y1) >= COVER_SHARE) return null;
     // Les objets logés dans les cases d'une table la suivent (emport du cœur) : l'aperçu les montre aussi.
-    const guests = el.kind !== "table" ? [] : views().filter((v) => v.cell !== undefined && unit.includes(v.cell[0]) && !unit.includes(v.id)).map((v) => v.id);
-    return { unit, ids: [...unit, ...guests], allowed, box };
+    const lodged = own.some((e) => e.kind === "table") ? views().filter((e) => e.cell !== undefined && unit.includes(e.cell[0]) && !unit.includes(e.id)).map((e) => e.id) : [];
+    const ids = [...new Set([...frames.carried(unit), ...lodged])];
+    const { members, guests } = linked(ids);
+    const bound = own.length === 1 && isLine(own[0]!) && (own[0]!.shape.start != null || own[0]!.shape.end != null);
+    return { unit, picks: [...new Set([...touched, ...lodged])], ids, members, guests: new Map(guests), allowed, box, slop: bound ? BOUND_DRAG_PX : SLOP_PX };
   }
 
   function planOf(h: Held, a: Pt, b: Pt): Held["plan"] {
@@ -165,9 +229,9 @@ export function createObjectPinch(deps: ObjectPinchDeps): ObjectPinch {
     }
     const grow: Matrix = [k, 0, 0, k, to[0] - k * from[0], to[1] - k * from[1]];
     // Rotation d'abord, par la règle du projet (un texte suit sans pencher), puis taille et déplacement.
-    const turned = new Map(planRotateAbout([{ members: mirrorMembers(doc, h.ids) }], turn, from[0], from[1]));
+    const turned = new Map(planRotateAbout([{ members: h.members }], turn, from[0], from[1]));
     return h.ids.map((id) => {
-      const r = turned.get(id);
+      const r = turned.get(h.guests.get(id) ?? id);
       return [id, r === undefined ? grow : composeMatrix(grow, r)];
     });
   }
@@ -180,8 +244,10 @@ export function createObjectPinch(deps: ObjectPinchDeps): ObjectPinch {
     return h.plan;
   }
 
-  /** Une `Transform` par matrice différente. */
-  function commandsOf(plan: Held["plan"]): Command[] {
+  /** Une `Transform` par matrice différente ; un objet logé part avec celle de son tableau. */
+  function commandsOf({ plan, members, guests }: Held): Command[] {
+    const first = plan[0]![1].join(",");
+    if (deps.turned !== undefined && plan.some(([, m]) => m.join(",") !== first)) return deps.turned(members, plan.filter(([id]) => !guests.has(id)));
     const by = new Map<string, { ids: string[]; matrix: Matrix }>();
     for (const [id, matrix] of plan) {
       const key = matrix.join(",");
@@ -193,20 +259,34 @@ export function createObjectPinch(deps: ObjectPinchDeps): ObjectPinch {
   }
 
   return {
-    begin(a, b) {
+    begin(a, b, grabbed = null) {
       held = null;
+      doc = deps.doc();
       if (spread(a, b) === 0) return false;
-      const [a0, b0] = [world(a), world(b)];
-      const found = unitUnder(a0, b0) ?? unitUnder(b0, a0);
+      const [wa, wb] = [world(a), world(b)];
+      // Déjà tenu : les doigts partent d'où l'objet est resté dans le document, puis le rattrapent aussitôt.
+      const a0 = grabbed?.from ?? wa;
+      const b0: Pt = [wb[0] - (wa[0] - a0[0]), wb[1] - (wa[1] - a0[1])];
+      const late = grabbed?.late === true;
+      const found = unitUnder(a0, b0, late) ?? unitUnder(b0, a0, late);
       if (found === null) return false;
-      const shape = viewsIn(doc, found.unit).find((v) => v.kind === "shape");
-      held = { ...found, a0, b0, angle0: shape === undefined ? 0 : matrixAngle(shape.transform), next: null, started: false, free: false, plan: [], align: startAlign(deps, found.ids) };
+      // Un seul objet : son angle se cale sur les pas de 15° de la page ; plusieurs : c'est le geste qui se cale.
+      const own = viewsIn(doc, found.unit);
+      const alone = found.unit.length === 1 || mathsOf(found.unit) !== null;
+      const first = alone ? own.find((v) => reachOfKind(v.kind) === "matrix") : undefined;
+      const align = { doc, page: () => deps.page(), camera: () => deps.camera(), viewRect: () => deps.viewRect(), alt: () => deps.alt() } satisfies GuideCtx;
+      held = { ...found, a0, b0, angle0: first === undefined ? 0 : matrixAngle(first.transform), next: null, started: false, free: false, plan: [], align: startAlign(align, found.unit, found.ids) };
+      if (spread(a0, wa) * deps.camera().zoom >= DRAG_THRESHOLD_PX) {
+        held.started = true;
+        held.next = [wa, wb];
+      }
+      deps.changed();
       return true;
     },
     move(a, b) {
       if (held === null) return;
       const [wa, wb] = [world(a), world(b)];
-      held.started ||= Math.max(spread(held.a0, wa), spread(held.b0, wb)) * deps.camera().zoom >= SLOP_PX;
+      held.started ||= Math.max(spread(held.a0, wa), spread(held.b0, wb)) * deps.camera().zoom >= held.slop;
       if (!held.started) return;
       held.next = [wa, wb];
       deps.changed();
@@ -221,15 +301,22 @@ export function createObjectPinch(deps: ObjectPinchDeps): ObjectPinch {
       if (!commit || !h.ids.every((id) => here.has(id)) || !sameBox(h.box, doc.bounds(h.unit))) return false;
       const plan = settle(h);
       if (!plan.some(([, m]) => m[0] !== 1 || m[1] !== 0 || m[4] !== 0 || m[5] !== 0)) return false;
-      deps.run(commandsOf(plan));
+      // OI68 (D5) : un cadre n'en chevauche jamais un autre ; l'aperçu s'annule, l'avis seul.
+      if (frames.clash(h.unit, plan[0]![1]) !== null) {
+        deps.notice?.(FRAME_OVERLAP_MESSAGE);
+        return false;
+      }
+      deps.run(commandsOf(h));
       return true;
     },
     active: () => held !== null,
+    chosen: () => held?.picks ?? [],
     live() {
       const plan = held === null ? [] : settle(held);
       if (held === null || plan.length === 0) return NO_LIVE;
       const guides = held.free ? [] : held.align.lines(plan[0]![1]);
-      return { strokes: [], erasers: [], hidden: new Set(held.ids), overlay: { ...EMPTY_OVERLAY, ghosts: plan.map(([id, matrix]) => ({ id, matrix })), guides } };
+      const clash = frames.clash(held.unit, plan[0]![1]);
+      return { strokes: [], erasers: [], hidden: new Set(held.ids), overlay: { ...EMPTY_OVERLAY, ghosts: plan.map(([id, matrix]) => ({ id, matrix })), guides, ...(clash === null ? {} : { clash }) } };
     },
   };
 }

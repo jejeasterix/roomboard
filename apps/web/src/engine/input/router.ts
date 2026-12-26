@@ -7,6 +7,8 @@
  * OG25 : un contact tactile large, ou trois doigts serrés, dans les 250 ms de leur pose, ouvrent une gomme automatique à
  * la taille du contact (seuils et calculs : `contact.ts`), sous un identifiant de geste négatif ; l'outil courant ne
  * change jamais (A1). Un geste établi n'est jamais interrompu ; un stylet posé ferme la gomme sans rien écrire.
+ * OT73 (26/12/2026) : avec la Sélection, un second doigt tardif compte aussi (`ObjectPinchSink.yields`), au lieu de Maj
+ * (OG12) ; Maj reste quand le geste ne cède pas (poignée, objet tenu loin du second doigt). `acting` dit l'outil temporaire.
  */
 import type { TouchLog, TouchRefusal } from "./contact-log";
 import { DETECT_MS, eraserCircle, isLargeContact, isTightCluster, joinsCluster, type ContactBox } from "./contact";
@@ -46,6 +48,8 @@ export interface RouterDeps {
   readonly view: ViewSink;
   /** OG12 (n° 29, DA-6) : doigt tardif tenu pendant un geste au doigt = Maj ; absent : ignoré comme avant. */
   modifier?(held: boolean): void;
+  /** OT73 : outil qui agit à la place du choisi : Main sous deux doigts sans objet, la Gomme sous une paume ; null : fini. */
+  acting?(tool: "hand" | "eraser" | null): void;
   /** OT57 : deux doigts sur un outil de maths le manient ; absent : tout pincement est le zoom de la page. */
   readonly object?: ObjectPinchSink;
   /** OT35 (C5) : un doigt vient de déplacer la page parce qu'un stylet a servi (ni Main, ni espace tenu) ; une fois par glisser. */
@@ -315,7 +319,9 @@ export function createRouter(opts: RouterOptions, deps: RouterDeps): Router {
     if (pinchPair()) return; // troisième doigt : ignoré
     const drawing = touches("draw")[0];
     const panning = touches("pan")[0];
-    if (drawing && s.t - drawing[1].startT <= opts.secondFingerMs) {
+    const late = drawing !== undefined && s.t - drawing[1].startT > opts.secondFingerMs;
+    const yields = !held && drawing?.[1].tool === "select" && deps.object?.yields?.(drawing[0], [s.x, s.y], late) === true;
+    if (drawing && (!late || yields)) {
       deps.gestures.close(drawing[0], "abort");
       drawing[1].role = "pinch";
       track.role = "pinch";
@@ -435,11 +441,23 @@ export function createRouter(opts: RouterOptions, deps: RouterDeps): Router {
     }
   };
 
+  let acting: "hand" | "eraser" | null = null;
+  const tellActing = (): void => {
+    const now = palm !== null ? "eraser" : !onObject && pinchPair() !== null ? "hand" : null;
+    if (now === acting) return;
+    acting = now;
+    deps.acting?.(now);
+  };
+
   return {
     handle(g) {
       if (g.kind === "start") onStart(g);
-      else if (g.kind === "move") onMove(g);
-      else onClose(g);
+      else if (g.kind === "move") {
+        const before = palm;
+        onMove(g);
+        if (palm === before) return; // un mouvement ne change l'outil qu'en ouvrant une gomme
+      } else onClose(g);
+      tellActing();
     },
     penSeen: () => seenPen,
     roleOf(pointerId) {

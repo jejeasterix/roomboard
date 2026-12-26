@@ -8,7 +8,7 @@ import { paramsOf, turnShown } from "../core/image-params";
 import type { FrameLoopDeps } from "../proto/frame-loop";
 import { fitFor, fitWidth, screenToWorld, worldToScreen, type Camera } from "./camera";
 import { CoreLostError } from "../core/panic";
-import { createEngine, ENGINE_FRAME_HISTORY, KEPT_STROKE_MESSAGE, NO_SHAPE_MESSAGE, pageShortcut, scrollShortcut, WHEEL_ZOOM_SPEED, type EngineDeps, type SolidHooks, type ToolFactories } from "./engine";
+import { ACTING_MS, createEngine, ENGINE_FRAME_HISTORY, KEPT_STROKE_MESSAGE, NO_SHAPE_MESSAGE, pageShortcut, scrollShortcut, WHEEL_ZOOM_SPEED, type EngineDeps, type SolidHooks, type ToolFactories } from "./engine";
 import { DEFAULT_ITEM_STYLE, type InkFade, type ItemStyle } from "./item-style";
 import type { CloseReason } from "./input/gesture";
 import type { KeyLike } from "./input/keys";
@@ -7062,5 +7062,138 @@ describe("OT35 (S3) : surligneur", () => {
     expect(el).toMatchObject({ kind: "stroke", style: { color: "#f472b6", width: 40 }, look: { opacity: 40, variability: "constant" } });
     expect(Object.keys(el.look ?? {}).sort()).toEqual(["opacity", "variability"]);
     expect(engine.itemStyle()).toMatchObject({ color: "#dc2626", width: 2 });
+  });
+});
+
+describe("OT73 moteur : deux doigts en Sélection, outil temporaire", () => {
+  function board() {
+    const doc = realCore.blank();
+    const frames = new Frames();
+    const renderer = new FakeRenderer();
+    const engine = createEngine({ doc, renderer, frames, tools: { pen: (ctx) => fakeTool("pen", [], ctx), eraser: (ctx) => fakeTool("eraser", [], ctx), select: (ctx) => createSelectTool(ctx) } });
+    engine.resize(1280, 720, 1);
+    const page = engine.state().page;
+    const rect = (x: number, y: number, w = 200, h = 200): string => doc.apply({ type: "AddShape", page, shape: "rect", x0: x, y0: y, x1: x + w, y1: y + h, style: PEN, fill: "#facc15" }).ids[0]!;
+    const px = (x: number, y: number): [number, number] => [...worldToScreen(engine.camera(), x, y)];
+    const at = (x: number, y: number): InputSample => ({ ...sample, x: px(x, y)[0], y: px(x, y)[1] });
+    engine.setTool("select");
+    /** Un doigt de la Sélection va de `a` à `b`, puis un second se pose en `c` (comme le routeur : question, abandon, deux doigts). */
+    const joined = (a: [number, number], b: [number, number], c: [number, number], late = true): boolean | null => {
+      engine.sink.begin(1, "select", [at(...a)], "touch");
+      engine.sink.extend(1, [at(...b)], []);
+      if (!engine.objectPinch.yields!(1, px(...c), late)) return null;
+      engine.sink.close(1, "abort");
+      return engine.objectPinch.begin(px(...b), px(...c));
+    };
+    const ghost = (): Matrix6 => { frames.tick(); return renderer.overlays.at(-1)!.ghosts[0]!.matrix as Matrix6; };
+    return { doc, engine, rect, px, joined, ghost, page };
+  }
+  type Matrix6 = [number, number, number, number, number, number];
+
+  it("l'objet manié est choisi, même sans avoir bougé ; un seul annuler ; geste abandonné : la sélection d'avant", () => {
+    const s = board();
+    const [a, b] = [s.rect(400, 300), s.rect(1200, 300)];
+    s.engine.select([b]);
+    expect(s.engine.objectPinch.begin(s.px(450, 400), s.px(550, 400))).toBe(true);
+    s.engine.objectPinch.end(false);
+    expect(s.engine.state().selection).toEqual([b]);
+    s.engine.objectPinch.begin(s.px(450, 400), s.px(550, 400));
+    s.engine.objectPinch.end(true);
+    expect(s.engine.state().selection).toEqual([a]);
+    const v = s.doc.element(a)!.transform;
+    s.engine.objectPinch.begin(s.px(450, 400), s.px(550, 400));
+    s.engine.objectPinch.move(s.px(500, 450), s.px(500, 650));
+    s.engine.objectPinch.end(true);
+    expect(s.doc.element(a)!.transform).not.toEqual(v);
+    s.engine.undo();
+    expect(s.doc.element(a)!.transform).toEqual(v);
+  });
+  it("un autre outil : la page garde le geste sur une forme", () => {
+    const s = board();
+    s.rect(400, 300);
+    s.engine.setTool("pen");
+    expect(s.engine.objectPinch.begin(s.px(450, 400), s.px(550, 400))).toBe(false);
+  });
+  it("second doigt tardif près de l'objet tiré : il reste sous le doigt, sans saut ; loin, le geste ne cède pas", () => {
+    const s = board();
+    s.rect(400, 300);
+    expect(s.joined([450, 350], [650, 380], [720, 380])).toBe(true);
+    const m = s.ghost();
+    expect([m[0], Math.round(m[4]), Math.round(m[5])]).toEqual([1, 200, 30]);
+    s.engine.objectPinch.end(false);
+    expect(s.joined([450, 350], [650, 380], [1500, 900])).toBeNull();
+    s.engine.sink.close(1, "end");
+  });
+  it("cadre de sélection commencé : la page, même si le second doigt touche un objet ; doigt posé sans bouger : l'objet", () => {
+    const s = board();
+    s.rect(400, 300);
+    expect(s.joined([380, 700], [390, 480], [450, 480])).toBe(false);
+    expect(s.joined([390, 400], [390, 400], [450, 400])).toBe(true);
+    s.engine.objectPinch.end(false);
+  });
+  it("une poignée tirée garde le doigt tardif pour Maj", () => {
+    const s = board();
+    s.engine.select([s.rect(400, 300)]);
+    expect(s.joined([601, 501], [650, 560], [500, 400])).toBeNull();
+  });
+  it("après un geste tardif, deux doigts posés sans que la Sélection ait tenu quoi que ce soit (stylet vu) repartent de zéro", () => {
+    const s = board();
+    const a = s.rect(400, 300);
+    expect(s.joined([380, 700], [390, 480], [450, 480])).toBe(false); // cadre commencé : la page
+    expect(s.engine.objectPinch.begin(s.px(450, 400), s.px(550, 400))).toBe(true);
+    s.engine.objectPinch.end(false);
+    expect(s.joined([450, 350], [650, 380], [720, 380])).toBe(true);
+    s.engine.objectPinch.end(false);
+    const at = s.doc.element(a)!.transform;
+    expect(s.engine.objectPinch.begin(s.px(450, 400), s.px(550, 400))).toBe(true);
+    s.engine.objectPinch.end(true);
+    expect(s.doc.element(a)!.transform).toEqual(at);
+  });
+  it("objet tiré par sa poignée « Déplacer » : le second doigt ne le fait pas revenir en arrière", () => {
+    const s = board();
+    const a = s.rect(400, 300);
+    s.doc.apply({ type: "SetStyle", ids: [a], patch: { dragCopy: true } });
+    s.engine.select([a]);
+    const z = s.engine.camera().zoom;
+    const [hx, hy] = moveHandlePoint(s.doc.bounds([a])!, z);
+    expect(s.joined([hx, hy], [hx + 200, hy], [830, 400])).toBeNull();
+    s.engine.sink.close(1, "end");
+    expect(s.doc.bounds([a])!.x0).toBeCloseTo(598, 0);
+    s.engine.undo();
+    s.engine.select([a]);
+    expect(s.joined([hx, hy], [hx + 200, hy], [700, 400])).toBe(true); // second doigt sur l'objet : pris où il est
+    expect(Math.round(s.ghost()[4])).toBe(200);
+    s.engine.objectPinch.end(false);
+  });
+  it("une flèche liée à un texte choisi avec elle garde sa liaison quand tout tourne", () => {
+    const s = board();
+    const box = s.rect(400, 300);
+    const text = s.doc.apply({ type: "SetText", page: s.page, id: null, x: 900, y: 380, content: "Mot", size: 32, color: "#000000", boxWidth: 120, boxHeight: 40 }).ids[0]!;
+    const arrow = s.doc.apply({ type: "AddShape", page: s.page, shape: "arrow", x0: 600, y0: 400, x1: 900, y1: 400, style: PEN, fill: null, start: { id: box, fx: 1, fy: 0.5 }, end: { id: text, fx: 0, fy: 0.5 } } as unknown as Command).ids[0]!;
+    const ends = (): unknown[] => { const v = s.doc.element(arrow)!; return v.kind === "shape" ? [v.shape.start?.id, v.shape.end?.id] : []; };
+    const before = ends();
+    s.engine.select([box, text, arrow]);
+    s.engine.objectPinch.begin(s.px(450, 400), s.px(550, 400));
+    s.engine.objectPinch.move(s.px(500, 350), s.px(500, 450));
+    s.engine.objectPinch.end(true);
+    expect(before).toEqual([box, text]);
+    expect(ends()).toEqual(before);
+  });
+  it("outil temporaire : publié après 120 ms, retiré tout de suite, jamais pour un toucher bref ; `tool` ne change pas", () => {
+    vi.useFakeTimers();
+    const s = board();
+    s.engine.setTool("pen");
+    const seen: unknown[] = [];
+    s.engine.onState((e) => seen.push([e.tool, e.acting]));
+    s.engine.setActing("hand");
+    vi.advanceTimersByTime(ACTING_MS - 1);
+    s.engine.setActing(null);
+    vi.advanceTimersByTime(1000);
+    expect(seen).toEqual([]);
+    s.engine.setActing("eraser");
+    vi.advanceTimersByTime(ACTING_MS);
+    s.engine.setActing(null);
+    expect(seen).toEqual([["pen", "eraser"], ["pen", null]]);
+    vi.useRealTimers();
   });
 });

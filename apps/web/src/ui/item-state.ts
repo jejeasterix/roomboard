@@ -23,6 +23,8 @@ export interface ToolbarView {
   /** OH13 (#31) : outils de la couche posés ; absent : aucun. */
   readonly covers?: CoverFlags;
   readonly tool: string;
+  /** OT73 : outil qui agit le temps d'un geste : son bouton est allumé à la place de celui de `tool` ; absent ou null : aucun. */
+  readonly acting?: string | null;
   readonly canUndo: boolean;
   readonly canRedo: boolean;
   readonly pageIndex: number;
@@ -164,8 +166,11 @@ export const ACTION_STATE: Readonly<Record<string, (v: ToolbarView) => Partial<I
   curtain: (v) => ({ pressed: v.covers?.curtain === true }),
   spotlight: (v) => ({ pressed: v.covers?.spotlight === true }),
   magnifier: (v) => ({ pressed: v.covers?.magnifier === true }),
-  "ephemeral-pen": (v) => ({ pressed: v.tool === "pen" && inkFading(v) }),
+  "ephemeral-pen": (v) => ({ pressed: litTool(v) === "pen" && inkFading(v) }),
 };
+
+/** OT73 : outil dont le bouton est allumé. */
+const litTool = (v: ToolbarView): string => v.acting ?? v.tool;
 
 function inkFading(v: ToolbarView): boolean {
   return v.inkFade !== undefined && v.inkFade !== "off";
@@ -177,8 +182,8 @@ const BY_KIND: Readonly<Record<ToolItem["kind"], Rule>> = {
   tool: (item, v) => {
     const entry = item.tool !== undefined && Object.hasOwn(TOOL_TABLE, item.tool) ? TOOL_TABLE[item.tool] : undefined;
     // OT35 (S3) : le surligneur, choisi dans la rangée du Stylo, se montre à la place du Stylo ; y toucher rend le Stylo.
-    if (item.tool === "pen" && v.tool === "highlighter" && v.markerInBar !== true) return { pressed: true, label: "Surligneur", icon: "highlighter" };
-    const pressed = entry !== undefined && v.tool === entry.choice;
+    if (item.tool === "pen" && v.tool === "highlighter" && v.markerInBar !== true) return { pressed: litTool(v) === v.tool, label: "Surligneur", icon: "highlighter" };
+    const pressed = entry !== undefined && litTool(v) === entry.choice;
     // OH12 (#22) : l'encre qui s'efface se voit sur le bouton Stylo (nom et icône).
     const fading = item.tool === "pen" && inkFading(v);
     return fading ? { pressed, label: "Stylo éphémère", icon: "pen-fade" } : { pressed };

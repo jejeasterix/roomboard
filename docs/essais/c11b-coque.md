@@ -15,7 +15,7 @@ en une phrase. Les fiches C11a (`c11a-coque.md`) restent à jouer avant celle-ci
 - [ ] Bandeau « Envoyé au tableau : page 2 » en bas à droite de la scène, aucune boîte système (design L4) ; Ctrl+Z retire la page entière (fond et encre) en une fois ; Ctrl+Y la remet.
 - [ ] Clignotement de nos fenêtres pendant la capture (≈ 250 ms, HC11b-9) : noter s'il gêne.
 - [ ] Enregistrer, fermer, rouvrir : la page 2 a son fond et son trait.
-- [ ] Zoomer ou faire défiler dans l'annotation avant d'écrire, puis envoyer : l'encre reste sur le bureau capturé (P13, HC11b-13).
+- [ ] Zoomer ou faire défiler dans l'annotation avant d'écrire, puis envoyer : l'encre reste sur le bureau capturé (P13, HC11b-13). OT73 (26/12/2026) : la page vivante ne bouge plus ; à essayer sur un bureau figé, à la molette.
 
 ## C11b-2 — Envoyer dans un nouvel onglet ; profil « Annotation au démarrage »
 - [ ] En annotation, « Envoyer dans un nouvel onglet » : un onglet « Capture du bureau » d'une page est montré ; l'onglet d'origine est inchangé.

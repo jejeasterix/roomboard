@@ -9,6 +9,8 @@ import { DEFAULT_MATHS, type MathsEnv, type MathsKind, type MathsOpts } from "..
 import { MONEY, readMoney } from "../maths/money";
 import { NUMBER_LINE, readNumberLine } from "../maths/number-line";
 import { TIMES_TABLE } from "../maths/times-table";
+import { addFrame, frameAwareDoc, FRAME_OVERLAP_MESSAGE } from "../frames";
+import { frameTemplateFor } from "../frame-template";
 import { composeInsert } from "./compose";
 import { createObjectPinch, PINCH_REACH_PX } from "./object-pinch";
 
@@ -26,7 +28,9 @@ function setup(cam: Camera = { zoom: 1, tx: 0, ty: 0 }) {
     writes++;
     for (const c of cmds) doc.apply(c);
   };
-  const pinch = createObjectPinch({ doc, page: () => page, camera: () => cam, viewRect: () => { const [[x0, y0], [x1, y1]] = [screenToWorld(cam, 0, 0), screenToWorld(cam, 1600, 900)]; return { x0, y0, x1, y1 }; }, alt: () => alt, isSolid: (id) => solids.has(id), run, changed: () => undefined });
+  const notices: string[] = [];
+  let chosen: readonly string[] | null = null;
+  const pinch = createObjectPinch({ doc: () => (chosen === null ? doc : frameAwareDoc(doc, () => ({ zoom: cam.zoom, touch: true }))), selection: () => chosen, notice: (m) => notices.push(m), page: () => page, camera: () => cam, viewRect: () => { const [[x0, y0], [x1, y1]] = [screenToWorld(cam, 0, 0), screenToWorld(cam, 1600, 900)]; return { x0, y0, x1, y1 }; }, alt: () => alt, isSolid: (id) => solids.has(id), run, changed: () => undefined });
   const px = (p: Pt): Pt => worldToScreen(cam, p[0], p[1]);
   const build = (k: MathsKind, at: Pt, opts: Partial<MathsOpts> = {}): readonly string[] => {
     const env: MathsEnv = { doc, page, opts: { ...DEFAULT_MATHS, ...opts }, measure };
@@ -40,7 +44,7 @@ function setup(cam: Camera = { zoom: 1, tx: 0, ty: 0 }) {
   };
   const box = (ids: readonly string[]) => doc.bounds(ids)!;
   const width = (ids: readonly string[]): number => box(ids).x1 - box(ids).x0;
-  return { doc, page, pinch, build, go, box, width, px, writes: () => writes, solids, setAlt: (v: boolean) => void (alt = v) };
+  return { doc, page, pinch, build, go, box, width, px, writes: () => writes, notices, choose: (ids: readonly string[] | null) => void (chosen = ids), solids, setAlt: (v: boolean) => void (alt = v) };
 }
 const fr = (o: Partial<MathsOpts["fractions"]>): Partial<MathsOpts> => ({ fractions: { ...DEFAULT_MATHS.fractions, ...o } });
 const shapesOf = (doc: CoreDocument, ids: readonly string[]) => ids.map((id) => doc.element(id)!).filter((e) => e.kind === "shape");
@@ -341,5 +345,148 @@ describe("OT57 deux doigts : aperçu, abandon, aimant", () => {
     }
     s.pinch.end(true);
     expect(s.doc.element(ids[0]!)!.transform.slice(0, 5)).toEqual([1, 0, 0, 1, 813 - 300 + want[0]]);
+  });
+});
+
+describe("OT73 deux doigts en Sélection : tout objet", () => {
+  type S = ReturnType<typeof setup>;
+  const pen = { color: "#000", width: 2 };
+  const rect = (s: S, x: number, y: number, w = 100, h = 100): string =>
+    s.doc.apply({ type: "AddShape", page: s.page, shape: "rect", x0: x, y0: y, x1: x + w, y1: y + h, style: pen, fill: "#fff" }).ids[0]!;
+  const text = (s: S, x: number, y: number): string =>
+    s.doc.apply({ type: "SetText", page: s.page, id: null, x, y, content: "Bonjour", size: 32, color: "#000", boxWidth: 200, boxHeight: 40 }).ids[0]!;
+  const grid = (s: S, x: number, y: number): string => s.doc.apply({ type: "AddTable", page: s.page, x, y, rows: 2, cols: 2, colWidth: 150, rowHeight: 60, color: "#000", size: 24 }).ids[0]!;
+  const linear = (s: S, id: string): number[] => s.doc.element(id)!.transform.slice(0, 4).map((v) => Math.round(v * 1000) / 1000);
+  const quarter = (c: Pt, r: number): [Pt, Pt, Pt, Pt] => [[c[0] - r, c[1]], [c[0] + r, c[1]], [c[0], c[1] - r], [c[0], c[1] + r]];
+  const setupSelect = (cam?: Camera): S => { const s = setup(cam); s.choose([]); return s; };
+
+  it("une forme suit, tourne et grandit, puis elle est ce que la Sélection choisit ; avec un autre outil, la page garde le geste", () => {
+    const s = setupSelect();
+    const id = rect(s, 400, 300, 200, 200);
+    expect(s.pinch.begin([450, 400], [550, 400])).toBe(true);
+    expect(s.pinch.chosen()).toEqual([id]);
+    s.pinch.move([500, 300], [500, 510]);
+    s.pinch.end(true);
+    expect(linear(s, id)).toEqual([0, 2, -2, 0]);
+    expect(s.writes()).toBe(1);
+    s.choose(null);
+    expect(s.pinch.begin([450, 400], [550, 400])).toBe(false);
+  });
+  it("un trait tourne et grandit ; un texte et un tableau grandissent sans pencher", () => {
+    const s = setupSelect();
+    const stroke = s.doc.apply({ type: "CommitStroke", page: s.page, points: new Float32Array([400, 300, 0.5, 600, 300, 0.5]), style: { color: "#000", width: 12 } }).ids[0]!;
+    s.go([450, 300], [550, 300], [500, 200], [500, 410]);
+    expect(linear(s, stroke)).toEqual([0, 2, -2, 0]);
+    const label = text(s, 900, 300);
+    expect(s.go([950, 320], [1050, 320], [1000, 220], [1000, 430])).toBe(true);
+    expect(linear(s, label)).toEqual([2, 0, 0, 2]);
+    const table = grid(s, 300, 600);
+    const b = s.box([table]);
+    const c: Pt = [(b.x0 + b.x1) / 2 + 5, (b.y0 + b.y1) / 2 + 5];
+    const [p, q, p1, q1] = quarter(c, 20);
+    expect(s.go(p, q, p1, q1)).toBe(false); // un quart de tour sur place : rien ne change, rien d'écrit
+    expect(s.go(p, q, [p1[0] + 40, p1[1]], [q1[0] + 40, q1[1]])).toBe(true);
+    expect(linear(s, table)).toEqual([1, 0, 0, 1]);
+  });
+  it("une ligne et une flèche tournent et grandissent ; une flèche coudée seule, une vidéo et un objet 3D grandissent sans tourner", () => {
+    const line = (s: S, shape: "line" | "arrow"): string => s.doc.apply({ type: "AddShape", page: s.page, shape, x0: 400, y0: 300, x1: 600, y1: 300, style: { color: "#000", width: 8 }, fill: null }).ids[0]!;
+    const cases: ReadonlyArray<readonly [string, (s: S) => string, boolean]> = [
+      ["ligne", (s) => line(s, "line"), true],
+      ["flèche", (s) => line(s, "arrow"), true],
+      ["flèche coudée", (s) => { const id = line(s, "arrow"); s.doc.apply({ type: "SetStyle", ids: [id], patch: { elbowed: true } }); return id; }, false],
+      ["vidéo", (s) => s.doc.apply({ type: "AddMedia", page: s.page, asset: { id: "b".repeat(64), name: "film.mp4", mime: "video/mp4", size: 3 }, mediaType: "video", linked: null, poster: null, w: 200, h: 100, duration: 1, matrix: [1, 0, 0, 1, 400, 250] }).ids[0]!, false],
+      ["objet 3D", (s) => s.doc.apply({ type: "AddModel3d", page: s.page, asset: { id: "a".repeat(64), name: "Vase.glb", mime: "model/gltf-binary", size: 3 }, format: "glb", files: [], w: 200, h: 200, yaw: 0.5, pitch: 0.3, snapshot: null, matrix: [1, 0, 0, 1, 400, 200] }).ids[0]!, false],
+    ];
+    for (const [label, make, turns] of cases) {
+      const s = setupSelect();
+      const id = make(s);
+      expect(s.go([450, 300], [550, 300], [500, 200], [500, 410]), label).toBe(true);
+      expect(linear(s, id), label).toEqual(turns ? [0, 2, -2, 0] : [2, 0, 0, 2]);
+    }
+  });
+  it("un groupe tourne d'un bloc, son texte suit droit ; l'objet touché dans une sélection emporte toute la sélection", () => {
+    const s = setupSelect();
+    const [a, t, far] = [rect(s, 400, 300), text(s, 520, 330), rect(s, 1200, 600)];
+    s.doc.apply({ type: "Group", ids: [a, t] });
+    s.go([420, 350], [480, 350], [420, 350], [420, 410]);
+    expect(linear(s, a)).toEqual([0, 1, -1, 0]);
+    expect(linear(s, t)).toEqual([1, 0, 0, 1]);
+    expect(linear(s, far)).toEqual([1, 0, 0, 1]);
+    const [p, q] = [rect(s, 100, 700), rect(s, 300, 700)];
+    s.choose([p, q]);
+    expect(s.pinch.begin([120, 750], [380, 750])).toBe(true);
+    expect(s.pinch.chosen()).toEqual([p, q]);
+    s.pinch.move([170, 780], [430, 780]);
+    s.pinch.end(true);
+    expect([s.box([p]).x0, s.box([q]).x0].map(Math.round)).toEqual([149, 349]);
+    expect(linear(s, far)).toEqual([1, 0, 0, 1]);
+  });
+  it("un bloc de base dix dans la sélection : elle se déplace et tourne, sa taille ne change pas", () => {
+    const s = setupSelect();
+    const block = s.build(BASE_TEN, [800, 400], { baseTen: { block: "ten" } });
+    const r = rect(s, 900, 350);
+    s.choose([...block, r]);
+    s.go([920, 400], [980, 400], [900, 400], [1100, 400]);
+    expect(s.width([r])).toBeCloseTo(102, 6);
+  });
+  it("taille : jamais sous 48 ; aucune limite haute", () => {
+    const s = setupSelect();
+    const id = rect(s, 400, 300, 198, 198);
+    s.go([410, 400], [590, 400], [499, 400], [501, 400]);
+    expect(s.width([id])).toBeCloseTo(48, 6);
+    s.go([490, 400], [510, 400], [-2000, 400], [3000, 400]);
+    expect(s.width([id])).toBeGreaterThan(3300);
+  });
+  it("une image qui couvre la vue laisse le geste à la page, sauf si elle est choisie ou déjà tirée par le doigt", () => {
+    const s = setupSelect();
+    const id = rect(s, 50, 50, 1500, 800);
+    expect(s.pinch.begin([450, 400], [550, 400])).toBe(false);
+    expect(s.pinch.begin([450, 400], [550, 400], { from: [400, 400], late: false })).toBe(false);
+    expect(s.pinch.begin([450, 400], [550, 400], { from: [400, 400], late: true })).toBe(true);
+    s.pinch.end(false);
+    s.choose([id]);
+    expect(s.pinch.begin([450, 400], [550, 400])).toBe(true);
+  });
+  it("objet déjà tiré par un doigt : il reste où il est quand le second se pose, puis suit les deux ; une écriture", () => {
+    const s = setupSelect();
+    const id = rect(s, 400, 300);
+    expect(s.pinch.begin([650, 380], [720, 380], { from: [450, 350], late: true })).toBe(true);
+    expect(s.pinch.live().overlay!.ghosts[0]!.matrix).toEqual([1, 0, 0, 1, 200, 30]);
+    s.pinch.move([660, 380], [730, 380]);
+    s.pinch.end(true);
+    expect(s.box([id]).x0).toBeCloseTo(399 + 210, 6);
+    expect(s.writes()).toBe(1);
+  });
+  it("un objet logé dans la case d'un tableau le suit ; il n'est pas écrit deux fois", () => {
+    const s = setupSelect();
+    const table = grid(s, 300, 300);
+    const v = s.doc.element(table)!;
+    if (v.kind !== "table") throw new Error("tableau attendu");
+    const guest = rect(s, 310, 310, 30, 30);
+    s.doc.apply({ type: "PlaceInCell", ids: [guest], matrix: [1, 0, 0, 1, 5, 5], cell: [table, v.table.rows[0]!.id, v.table.cols[0]!.id], sizes: [] });
+    const [g0, b] = [s.box([guest]), s.box([table])];
+    const c: Pt = [b.x1 - 20, b.y1 - 20];
+    s.choose([table, guest]);
+    expect(s.go(c, [c[0] - 60, c[1]], [c[0] + 50, c[1]], [c[0] - 10, c[1]])).toBe(true);
+    expect(s.box([guest]).x0).toBeCloseTo(g0.x0 + 50, 6);
+    expect(linear(s, guest)).toEqual([1, 0, 0, 1]);
+  });
+  it("un cadre se déplace avec ses objets, sans tourner ni grandir ; il n'en chevauche jamais un autre", () => {
+    const s = setupSelect();
+    const template = frameTemplateFor(realCore);
+    const f = addFrame(s.doc, template, s.page, "free", { x0: 200, y0: 200, x1: 500, y1: 400 }, { steps: 0 })!.id;
+    addFrame(s.doc, template, s.page, "free", { x0: 900, y0: 200, x1: 1200, y1: 400 }, { steps: 0 });
+    const inner = rect(s, 300, 260, 50, 50);
+    expect(s.pinch.begin([200, 300], [260, 300])).toBe(true);
+    expect(s.pinch.chosen()).toEqual([f]);
+    s.pinch.move([230, 260], [230, 380]);
+    s.pinch.end(true);
+    expect(linear(s, inner)).toEqual([1, 0, 0, 1]);
+    expect(s.box([inner]).y0).toBeGreaterThan(260);
+    const w = s.writes();
+    const y = s.doc.element(f)!.transform[5];
+    s.choose([]);
+    s.go([s.doc.element(f)!.transform[4], y + 100], [260, y + 100], [s.doc.element(f)!.transform[4] + 600, y + 100], [860, y + 100]);
+    expect([s.writes(), s.notices]).toEqual([w, [FRAME_OVERLAP_MESSAGE]]);
   });
 });

@@ -434,7 +434,10 @@ export function createSession(deps: SessionDeps): Session {
         const tab = active();
         const files = deps.backgrounds;
         if (files === undefined) throw new CliError("command", "pack de fonds absent de cette session");
-        return { change: tab.doc.apply(await backgroundOp(tab, args, files)) };
+        const cmds = await backgroundOp(tab, args, files);
+        const changes = cmds.map((cmd) => tab.doc.apply(cmd));
+        opWidth = changes.length;
+        return { change: { ...changes[0]!, pages: changes.flatMap((c) => c.pages) } };
       }
       case "export": {
         const to = needString(args, "to");

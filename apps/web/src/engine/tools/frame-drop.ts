@@ -36,7 +36,7 @@ interface Snapshot {
   readonly members: ReadonlyMap<string, string>;
 }
 
-export function createFrameDrop(ctx: ToolContext): FrameDrop {
+export function createFrameDrop(ctx: Pick<ToolContext, "doc" | "page">): FrameDrop {
   let snap: Snapshot | null = null;
   const read = (): Snapshot => {
     const version = ctx.doc.version();

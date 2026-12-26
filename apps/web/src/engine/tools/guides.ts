@@ -35,11 +35,15 @@ function readStops(ctx: GuideCtx, page: string, moving: readonly string[]): Stop
   const frames = slideFrames(ctx.doc, page).filter((f) => !moving.includes(f.id) && touches(f.rect, view)).map((f) => f.rect);
   const x: Stop[] = [];
   const y: Stop[] = [];
+  const own = ctx.doc.page(page);
+  // OT73 : un objet entier sous le rideau n'aligne rien : la ligne dirait à la classe où il est.
+  const c = own?.curtain ?? null;
+  const covered = (b: Bounds): boolean => c !== null && b.x0 >= (c.left ?? -Infinity) && b.x1 <= (c.right ?? Infinity) && b.y0 >= (c.top ?? -Infinity) && b.y1 <= (c.bottom ?? Infinity);
   for (const b of [...ctx.doc.guideBoxes(page, view, moving), ...frames]) {
+    if (covered(b)) continue;
     for (const at of thirds(b.x0, b.x1)) x.push({ at, lo: b.y0, hi: b.y1, page: false });
     for (const at of thirds(b.y0, b.y1)) y.push({ at, lo: b.x0, hi: b.x1, page: false });
   }
-  const own = ctx.doc.page(page);
   const f = own === null ? null : pageFrame(own);
   if (f !== null) {
     x.push({ at: (f.x0 + f.x1) / 2, lo: f.y0, hi: f.y1, page: true });

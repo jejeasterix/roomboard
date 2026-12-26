@@ -26,9 +26,12 @@ export interface ViewSink {
   zoomAt(x: number, y: number, factor: number): void;
 }
 
-/** OT57 : deux doigts sur un outil de maths, en px d'écran, le premier posé d'abord (`tools/object-pinch.ts`). `begin` :
- *  vrai si l'objet les prend, sinon la page zoome ; `move` : aperçu ; `end` : vrai écrit (une étape), faux abandonne. */
+/** OT57, OT73 : deux doigts sur un objet, en px d'écran, le premier posé d'abord (`tools/object-pinch.ts`). `begin` :
+ *  vrai si l'objet les prend, sinon la page zoome ; `move` : aperçu ; `end` : vrai écrit (une étape), faux abandonne.
+ *  `yields` : un doigt tient déjà le geste `pointerId` de la Sélection et le second se pose en `at` ; vrai si le geste passe à
+ *  deux doigts même quand ce second doigt est tardif (`late`). Appelé avant l'abandon du geste et avant `begin`. */
 export interface ObjectPinchSink {
+  yields?(pointerId: number, at: readonly [number, number], late: boolean): boolean;
   begin(a: readonly [number, number], b: readonly [number, number]): boolean;
   move(a: readonly [number, number], b: readonly [number, number]): void;
   end(commit: boolean): void;

@@ -1,7 +1,7 @@
 /**
  * Fonds du pack dans la CLI (personnalisation-1b, Q32) : liste et recherche (`roomboard backgrounds`), opération
  * `{"op":"background",…}` de `run` et `apply`. Même résolution et même commande que l'interface (`resolvePack`,
- * `backgroundCommand` de `apps/web/src/app/backgrounds-apply.ts`) ; un fichier image passe par la sonde de « Mes fonds »
+ * `backgroundCommands` de `apps/web/src/app/backgrounds-apply.ts`) ; un fichier image passe par la sonde de « Mes fonds »
  * (`probeImage`). La CLI n'ajoute que la lecture sur disque (pack dans `apps/web/public/backgrounds/` ou
  * `ROOMBOARD_BACKGROUNDS`) et les contrôles d'usage. « Mes fonds » n'a pas de commande (bibliothèque de l'appareil, pas
  * du document).
@@ -9,7 +9,7 @@
 import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { backgroundCommand, missingPackFile, resolvePack, type PackFiles } from "../../web/src/app/backgrounds-apply";
+import { backgroundCommands, missingPackFile, resolvePack, type PackFiles } from "../../web/src/app/backgrounds-apply";
 import { probeImage } from "../../web/src/app/my-backgrounds";
 import { loadPack, type PackBackground, type PackSectionId } from "../../web/src/backgrounds/catalog";
 import { imageSource } from "../../web/src/backgrounds/image-source";
@@ -99,11 +99,12 @@ async function sourceOf(id: string | undefined, file: string | undefined, files:
   return resolvePack(b, files);
 }
 
-/** Usage contrôlé d'abord (code 2), puis page (1), puis source (1 ou 3) ; une seule commande `ApplyBackground` (web). */
-export async function backgroundOp(tab: { readonly doc: CoreDocument; readonly assets: AssetStore }, args: Readonly<Record<string, unknown>>, files: PackFiles): Promise<Command> {
+/** Usage contrôlé d'abord (code 2), puis page (1), puis source (1 ou 3) ; commandes `ApplyBackground` du web, une seule sauf si
+ *  l'aimant varie d'une page à l'autre (OT73 : il est gardé, comme dans l'application). */
+export async function backgroundOp(tab: { readonly doc: CoreDocument; readonly assets: AssetStore }, args: Readonly<Record<string, unknown>>, files: PackFiles): Promise<readonly Command[]> {
   const id = optString(args, "id");
   const file = optString(args, "file");
   if ((id === undefined) === (file === undefined)) throw new CliError("usage", "background : « id » ou « file », l'un des deux");
   const pages = pagesOf(tab, args);
-  return backgroundCommand(tab.assets, await sourceOf(id, file, files), pages);
+  return backgroundCommands(tab.assets, await sourceOf(id, file, files), pages, (page) => tab.doc.page(page)?.grid ?? null);
 }

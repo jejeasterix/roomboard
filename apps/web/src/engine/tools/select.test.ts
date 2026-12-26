@@ -1367,7 +1367,6 @@ describe("OH47 centre de rotation (#20 à #23)", () => {
     const a = s.rect(100, 100, 200, 200);
     s.tool.setSelection([a]);
     s.tool.begin(1, [at(415, 305)]);
-    expect(s.tool.selection()).toEqual([]);
     vi.advanceTimersByTime(HOLD_MS);
     expect(s.menus).toHaveLength(1);
     expect(s.menus[0]).toMatchObject({ x: 415, y: 305, ids: ["rotation-center"], size: 48 });
@@ -1379,8 +1378,8 @@ describe("OH47 centre de rotation (#20 à #23)", () => {
     expect(s.tool.center?.()).toEqual({ page: s.page, x: 400, y: 320 });
     expect(s.runs).toEqual([]);
   });
-  // Patron écarté (select.ts:441) : le vidage n'est pas différé ; la sélection d'avant n'est rendue qu'à l'ouverture du menu.
-  it("OH47 centre : vidage immédiat gardé : sélection vide et bande montrée pendant tout l'appui, rendue au menu seulement ; Maj : aucun menu", () => {
+  // OT73 (26/12/2026) renverse en partie OH47 (« vidage immédiat ») : au doigt, la sélection se vide au premier mouvement.
+  it("OH47 centre : dès que le doigt bouge : sélection vide et bande montrée pendant tout l'appui, rendue au menu seulement ; Maj : aucun menu", () => {
     vi.useFakeTimers();
     const s = setupCenter("touch");
     const a = s.rect(100, 100, 200, 200);
@@ -1935,5 +1934,43 @@ describe("OS15 (E2-7)", () => {
     const live = s.tool.live();
     expect(s.tool.selection()).toEqual([id]);
     expect(live.overlay?.ghosts.map((g) => g.id)).toEqual([id]);
+  });
+});
+
+describe("OT73 : ce que le doigt de la Sélection tient, et la sélection rendue à l'abandon", () => {
+  it("doigt posé dans le vide : la sélection et son cadre restent jusqu'au premier mouvement ; levé sans bouger : vidée ; souris : vidée tout de suite", () => {
+    const s = setup(1, new Set(), "touch");
+    const a = s.rect(100, 100, 200, 200);
+    s.tool.setSelection([a]);
+    s.tool.begin(1, [at(500, 500)]);
+    expect(s.tool.selection()).toEqual([a]);
+    expect(s.tool.live().overlay?.frame).not.toBeNull();
+    expect(s.tool.held?.()).toMatchObject({ kind: "band", moved: false });
+    s.tool.extend(1, [at(540, 500)], []);
+    expect(s.tool.selection()).toEqual([]);
+    expect(s.tool.held?.()).toMatchObject({ kind: "band", moved: true });
+    s.tool.close(1, "abort");
+    expect(s.tool.selection()).toEqual([a]);
+    expect(s.tool.held?.()).toBeNull();
+    s.tool.begin(2, [at(500, 500)]);
+    s.tool.close(2, "end");
+    expect(s.tool.selection()).toEqual([]);
+    const m = setup(1, new Set(), "mouse");
+    m.tool.setSelection([m.rect(100, 100, 200, 200)]);
+    m.tool.begin(1, [at(500, 500)]);
+    expect(m.tool.selection()).toEqual([]);
+  });
+  it("objet tenu : lui, son point d'appui et son déplacement ; abandonné : la sélection d'avant ; une poignée n'est pas un objet", () => {
+    const s = setup(1, new Set(), "touch");
+    const [a, b] = [s.rect(100, 100, 200, 200), s.rect(400, 100, 500, 200)];
+    s.tool.setSelection([a]);
+    s.tool.begin(1, [at(400, 150)]);
+    s.tool.extend(1, [at(430, 170)], []);
+    expect(s.tool.held?.()).toEqual({ kind: "object", moved: true, ids: [b], from: [400, 150], by: [30, 20] });
+    s.tool.close(1, "abort");
+    expect(s.tool.selection()).toEqual([a]);
+    expect(s.runs).toEqual([]);
+    s.tool.begin(2, [at(202, 202)]);
+    expect(s.tool.held?.()?.kind).toBe("other");
   });
 });
