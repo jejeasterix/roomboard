@@ -234,9 +234,9 @@ const browserLayer = (w: number, h: number): CanvasRenderingContext2D | null => 
 };
 /** Habillage que le Stylo laisse montré : aucune autre partie n'est permise. */
 const isQuietOverlay = ({ center: _center, framesHidden: _hidden, frameMask: _mask, ...rest }: EditOverlay): boolean => isEmptyOverlay(rest);
-/** OU33 : éléments de la page à partir desquels le contenu est gardé pendant un geste. Mesuré en rendu logiciel : la copie bloque
- *  25 à 30 ms une fois ; à 100 traits elle n'est pas rendue, à 300 les images se valent, à 600 il y en a un tiers de plus. */
-const KEEP_MIN = 300;
+/** OU33 : éléments de la page à partir desquels le contenu est gardé pendant un geste. Mesuré sans carte graphique, le cas où la
+ *  copie coûte le plus : en 3840 × 2160 elle perd à 300 traits, fait jeu égal à 600 et gagne à 1 500 ; en 1920 × 1080 elle gagne dès 600. */
+const KEEP_MIN = 600;
 /** OU33 : un geste est en cours (objets tenus, copie glissée, forme tracée, rectangle de sélection), pas un simple cadre au repos ni la
  *  gomme, qui masque un élément de plus à chaque touche. */
 const isGesture = (o: EditOverlay): boolean => o.ghosts.length > 0 || o.shapes.length > 0 || o.band !== null;

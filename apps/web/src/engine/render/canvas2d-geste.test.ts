@@ -12,8 +12,8 @@ const fakePath = (): Path2D => ({ moveTo() {}, lineTo() {}, closePath() {} }) as
 const square = new Float32Array([0, 0, 10, 0, 10, 10, 0, 10]);
 const stroke = (id: string, extra: object = {}): ElementView => ({ id, kind: "stroke", transform: [1, 0, 0, 1, 5, 6], style: { color: `#0000${id.repeat(2)}`, width: 4 }, ...extra }) as unknown as ElementView;
 const VIEWS: Record<string, ElementView> = { a: stroke("a"), b: stroke("b", { look: { link: "https://example.org" } }), c: stroke("c") };
-/** OU33 : page chargée (300 éléments, dont trois lus) : en dessous, chaque scène reste entière. */
-const PAD = Array.from({ length: 297 }, (_, i) => `x${i}`);
+/** OU33 : page chargée (600 éléments, dont trois lus) : en dessous, chaque scène reste entière. */
+const PAD = Array.from({ length: 597 }, (_, i) => `x${i}`);
 const PAGE: PageView = { id: "p", elementIds: [...PAD, "a", "b", "c"] };
 const CAM: Camera = { zoom: 2, tx: 10, ty: -4 };
 const NONE: ReadonlySet<string> = new Set();
@@ -145,7 +145,7 @@ describe("Canvas2DRenderer : contenu gardé pendant un geste d'édition (OS11)",
     expect(layers).toHaveLength(0);
   });
 
-  it("OU33 · page de moins de 300 éléments : la copie coûterait plus qu'elle ne rend, chaque scène est entière", () => {
+  it("OU33 · page de moins de 600 éléments : la copie coûterait plus qu'elle ne rend, chaque scène est entière", () => {
     const { draw, layers } = make();
     const light = { ...PAGE, elementIds: PAGE.elementIds.slice(1) };
     draw(EMPTY_OVERLAY, NONE, light);

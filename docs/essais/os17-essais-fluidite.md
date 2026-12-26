@@ -3,7 +3,7 @@
 Durée : 30 minutes. Il faut l'écran, son ordinateur et une version de RoomBoard qui porte « Essais de fluidité » : menu,
 « Réglages », puis le bouton « Diagnostic » en bas (OT37, 25/12 ; avant, directement dans « Réglages »). Aucun de ces essais n'a été fait sur un tel écran : le PC et la VM n'en disent rien.
 
-« Image gardée pendant les gestes » est allumée d'origine depuis OU33 (26/12/2026), sur les pages de 300 éléments et plus. Les autres
+« Image gardée pendant les gestes » est allumée d'origine depuis OU33 (26/12/2026), sur les pages de 600 éléments et plus. Les autres
 réglages sont éteints d'origine.
 
 ## Avant
@@ -17,7 +17,7 @@ réglages sont éteints d'origine.
 ## Essayer, un seul réglage à la fois
 
 Allumer, refaire les mêmes gestes, noter « mieux », « pareil » ou « pire », puis **éteindre** avant le suivant. Pour « Image gardée
-pendant les gestes », l'inverse : ouvrir une page de 300 traits ou plus, éteindre, comparer, puis **rallumer**.
+pendant les gestes », l'inverse : ouvrir une page de 600 traits ou plus, éteindre, comparer, puis **rallumer**.
 
 | réglage (section « Essais de fluidité ») | à regarder surtout | à signaler |
 |---|---|---|

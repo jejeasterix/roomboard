@@ -32,7 +32,7 @@ const check = (cond, msg) => {
   console.log(`ok — ${msg}`);
 };
 
-const TRAITS = 400;
+const TRAITS = 700; // au-dessus du seuil de l'image gardée (`KEEP_MIN`, 600)
 const DOC = join(tmp, "objets.roomboard");
 {
   const png = join(tmp, "photo.png");
@@ -40,7 +40,7 @@ const DOC = join(tmp, "objets.roomboard");
   const encre = { color: "#1f2937", width: 4 };
   const shape = (kind, x0, y0, x1, y1, fill) => ({ type: "AddShape", page: "$page:0", shape: kind, x0, y0, x1, y1, style: encre, fill });
   const fond = Array.from({ length: TRAITS }, (_, i) => {
-    const [x, y] = [480 + (i % 40) * 34, 120 + Math.floor(i / 40) * 85];
+    const [x, y] = [480 + (i % 40) * 34, 120 + Math.floor(i / 40) * 50];
     return { type: "CommitStroke", page: "$page:0", points: [x, y, 0.5, x + 12, y + 18, 0.6, x + 24, y + 4, 0.4], style: { color: "#94a3b8", width: 3 } };
   });
   const ops = [
@@ -128,7 +128,7 @@ const parts = {
     await s.page.keyboard.press("Escape");
     await s.glisser("groupe", await s.at([720, 700]), PAS);
     await s.page.keyboard.press("Escape");
-    await s.glisser("bande", await s.at([560, 560]), [[60, 40], [140, 90], [260, 150], [320, 190]]);
+    await s.glisser("bande", await s.at([560, 553]), [[60, 40], [140, 90], [260, 150], [320, 190]]);
   },
   async poignees(s) {
     const [x, y] = await s.at(RECT);
