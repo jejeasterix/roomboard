@@ -12,7 +12,7 @@ Worktree : /home/adminjd/taches/ou32   Branche : feat/ou32-petits-defauts   Base
 Complète : passe `ci` de `main` 51969554308, verte (381b52af).
 
 ## Compteurs
-vagues sans progrès 0/2 · correctifs de fin 1/2
+vagues sans progrès 0/2 · correctifs de fin 2/2
 
 ## Tâches
 | id | cause trouvée | fait | preuve |
@@ -34,6 +34,11 @@ vagues sans progrès 0/2 · correctifs de fin 1/2
 
 ## Relectures
 1 : 4 majeurs (infobulle restée armée, chevauchement ancien aggravé, trois fenêtres, place non retenue) et 1 mineur (menu du clic droit), tous corrigés.
+2 (correctifs seulement) : 1 majeur (infobulle quand le doigt tombe sur l'icône du bouton), corrigé, test parti de l'icône rouge puis vert ; mineurs : coût au-delà de quatre fenêtres et marge des bords corrigés, deux laissés (hors périmètre).
+
+## Hors périmètre
+- Dés et Tirage ont une place par onglet : seul l'onglet montré pendant le redimensionnement est écarté.
+- Quatre fenêtres d'outils ouvertes et une forte réduction d'un seul coup : un « Fermer » peut encore être couvert (la fenêtre du dessus se déplace) ; au-delà de quatre, seul l'écartement simple est tenté.
 
 ## Portes
 ouvertes : — · passées : —

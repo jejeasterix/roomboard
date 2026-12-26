@@ -540,6 +540,12 @@ describe("OU32 : la case rétrécit, les fenêtres ouvertes s'écartent", () => 
       expect(out.every((r) => inside(r, area))).toBe(true);
     }
   });
+  it("rétrécie par pas : les places restent à 16 px des bords, où Dés et Tirage se bornent ; rien ne se touche", () => {
+    const edge = (r: WindowRect, w: number): WindowRect => ({ ...r, x: Math.min(r.x, w - r.w - 16) });
+    let wins: WindowRect[] = [{ x: 870, y: 88, w: 394, h: 560 }, { x: 492, y: 88, w: 362, h: 629 }];
+    for (let w = 1260; w >= 820; w -= 20) wins = spreadWindows(wins.map((b) => ({ before: b, now: edge(b, w) })), { w, h: 1080 }, 88).map((r) => ({ ...r, x: Math.min(Math.max(16, r.x), w - r.w - 16) }));
+    expect(cross(wins[0]!, wins[1]!)).toBe(false);
+  });
   it("trois fenêtres et peu de place : chaque « Fermer » reste à découvert", () => {
     const dice: WindowRect = { x: 16, y: 88, w: 394, h: 560 };
     const calc: WindowRect = { x: 16, y: 88, w: 300, h: 420 };

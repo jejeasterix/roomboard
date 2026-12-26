@@ -126,7 +126,8 @@ export function readableSpot(placed: readonly WindowRect[], size: Box, home: Poi
 /** Pas de la recherche d'une place, px : une fenêtre seule, puis toutes ensemble. */
 const SEARCH_STEP = 16;
 const JOINT_STEP = 56;
-/** Essais au plus d'une recherche à plusieurs (quelques dizaines de ms) : au-delà de trois ou quatre fenêtres, on renonce. */
+/** Recherche à plusieurs : quatre fenêtres et tant d'essais au plus (une image de 50 ms au pire) ; au-delà, on renonce. */
+const JOINT_MAX = 4;
 const JOINT_TRIES = 200_000;
 
 /** OU32 : la case a changé et chaque fenêtre vient d'y être rebornée (`before`, puis `now`) : place de chacune, dans l'ordre reçu.
@@ -153,7 +154,7 @@ export function spreadWindows(wins: readonly { readonly before: WindowRect; read
         const alone = free.find((p) => !avoid.some((z) => crosses(z, p))) ?? free[0];
         return alone !== undefined ? [alone, ...others] : settleAll([r, ...others], area, high, ok);
       };
-      (settle(apart, top) ?? settle(readable, EDGE) ?? settle(reachable, 0))?.forEach((p, n) => (out[[i, ...placed][n]!] = p));
+      (settle(apart, top) ?? settle(readable, EDGE) ?? settle(reachable, EDGE))?.forEach((p, n) => (out[[i, ...placed][n]!] = p));
     }
     placed.push(i);
   }
@@ -167,6 +168,7 @@ const closeBand = (r: WindowRect): WindowRect => ({ x: r.x + r.w - 112, y: r.y, 
 const reachable: Fits = (a, b) => !crosses(closeBand(a), b) && !crosses(closeBand(b), a);
 /** Une place pour chacune, toutes à la fois, chacune au plus près de la sienne. */
 function settleAll(rects: readonly WindowRect[], area: Box, top: number, ok: Fits): WindowRect[] | undefined {
+  if (rects.length > JOINT_MAX) return undefined;
   const spots = rects.map((r) => spotsFor(r, [], area, top, JOINT_STEP));
   let tries = JOINT_TRIES;
   const next = (done: readonly WindowRect[]): WindowRect[] | undefined => {
@@ -180,15 +182,18 @@ function settleAll(rects: readonly WindowRect[], area: Box, top: number, ok: Fit
   };
   return next([]);
 }
-/** Places de `r` dans la case, la plus proche d'abord : une grille, et les places juste à côté des autres fenêtres. */
+/** Places de `r` dans la case, à `EDGE` des bords s'il y a la place (borne des fenêtres de classe), la plus proche d'abord : une
+ *  grille, la sienne, et celles juste à côté des autres fenêtres. */
 function spotsFor(r: WindowRect, others: readonly WindowRect[], area: Box, top: number, step = SEARCH_STEP): WindowRect[] {
-  const along = (from: number, to: number, near: readonly number[]): number[] => {
+  const along = (own: number, low: number, room: number, near: readonly number[]): number[] => {
+    const edge = Math.min(EDGE, Math.max(0, room / 2));
+    const [from, to] = [Math.max(edge, low), room - edge];
     const l = near.filter((v) => v >= from && v <= to);
     for (let v = from; v < to; v += step) l.push(v);
-    return [...l, Math.max(from, to)];
+    return [own, Math.max(edge, to), ...l];
   };
-  const xs = along(0, area.w - r.w, [r.x, ...others.flatMap((o) => [o.x - GAP - r.w, o.x + o.w + GAP])]);
-  const ys = along(Math.min(top, r.y), area.h - r.h, [r.y, ...others.flatMap((o) => [o.y - GAP - r.h, o.y + o.h + GAP])]);
+  const xs = along(r.x, 0, area.w - r.w, others.flatMap((o) => [o.x - GAP - r.w, o.x + o.w + GAP]));
+  const ys = along(r.y, Math.min(top, r.y), area.h - r.h, others.flatMap((o) => [o.y - GAP - r.h, o.y + o.h + GAP]));
   const far = (p: WindowRect): number => Math.hypot(p.x - r.x, p.y - r.y);
   return xs.flatMap((x) => ys.map((y) => ({ ...r, x, y }))).sort((a, b) => far(a) - far(b));
 }

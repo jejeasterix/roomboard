@@ -104,7 +104,7 @@ describe("ObjectBar (OG41, D18-D27)", () => {
       t.bar().querySelector("[data-object-button]")!.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1, pointerType: "touch", bubbles: true }));
       vi.advanceTimersByTime(5000);
       expect(document.querySelector(".rb-tip")).toBeNull();
-      touch(t.bar().querySelector("[data-object-button]")!, 2);
+      touch(t.bar().querySelector("[data-object-button] svg")!, 2); // le doigt tombe le plus souvent sur l'icône
       touch(t.stage, 3);
       vi.advanceTimersByTime(2000);
       expect(document.querySelector(".rb-tip")).toBeNull();

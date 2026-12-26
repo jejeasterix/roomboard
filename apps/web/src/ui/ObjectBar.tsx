@@ -91,7 +91,7 @@ export function ObjectBar(props: ObjectBarProps): JSX.Element {
     const { pointerId, pointerType, isPrimary, clientX, clientY, width, height, pressure, buttons } = e;
     const init = { pointerId, pointerType, isPrimary, clientX, clientY, width, height, pressure, buttons, button: 0, bubbles: true, cancelable: true };
     // Le bouton ne verra pas le lever : son appui est annulé (sinon l'infobulle d'appui long s'ouvrirait et resterait).
-    if (e.target !== null && root?.contains(e.target as Node)) e.target.dispatchEvent(new PointerEvent("pointercancel", { ...init, bubbles: false }));
+    if (e.target instanceof Element && root?.contains(e.target)) e.target.closest("button")?.dispatchEvent(new PointerEvent("pointercancel", { ...init, bubbles: false }));
     props.stage().dispatchEvent(new PointerEvent("pointerdown", init));
   };
   /** Le focus est dans la barre (ou y était quand son bouton a disparu). */

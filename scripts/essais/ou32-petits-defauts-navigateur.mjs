@@ -146,6 +146,8 @@ const parts = {
       }
       check(onBar >= 6, `barre : ${kind} : l'essai pose bien des doigts sur la barre d'actions (${onBar})`);
       check((await state("apres")) === start && Number(await attr(page, "data-selection")) === k.n, `barre : ${kind} : l'objet n'a pas bougé, il reste choisi, aucune action jouée`);
+      await page.waitForTimeout(400); // avec l'attente d'avant : au-delà de l'appui long
+      check((await page.locator(".rb-tip").count()) === 0, `barre : ${kind} : aucune infobulle ne reste`);
       // Un seul doigt : les boutons de la barre marchent comme avant.
       await page.waitForTimeout(400);
       const copy = await page.locator('[data-object-bar] [data-selection-action="duplicate"]').boundingBox();
