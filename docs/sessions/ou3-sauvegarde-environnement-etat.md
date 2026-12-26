@@ -1,12 +1,13 @@
 # État — ou3-sauvegarde-environnement
 
-Statut : en cours
+Statut : clos — porte de fin en attente
 Gabarit : chantier
 Objectif : Un enseignant met tout son environnement dans une seule sauvegarde, et le retrouve sur un autre poste, sans compte ni réseau.
 Avancement : 7/7 tâches terminées
 Étage : 4 — depuis 2026-12-26 22:02
 Questions à Jérôme : —
 Worktree : /home/adminjd/taches/ou3   Branche : feat/ou3-sauvegarde-environnement   Base : origin/main @ 381b52af
+PR : 282, prête, à fusionner après la publication de la version 0.1.5 seulement
 Cadrage : docs/plans/ou3-sauvegarde-environnement-cadrage.md   Plan(s) : docs/plans/ou3-sauvegarde-environnement-PLAN.md
 
 ## Compteurs
@@ -26,6 +27,7 @@ poste, l'une des deux est proposée à l'ajout au lieu de « déjà là ».
 - Un profil enregistré dans une fenêtre restée ouverte écrase la liste écrite par une autre (d'avant OU3) ; seule la restauration prévient les autres fenêtres.
 
 ## Pièges trouvés
+- `IDBTransaction.oncomplete` redéfini deux fois sans `configurable` lève : l'arrêt simulé de S5 devenait un échec, et la restauration se défaisait pendant la mesure.
 - Une boîte dont le bouton focalisé se grise perd le focus : Échap ne ferme plus. `keepFocus` le ramène.
 - Chromium lancé sans langue réglée ne lit pas un fichier au chemin accentué donné par Playwright : le donner par son contenu.
 
