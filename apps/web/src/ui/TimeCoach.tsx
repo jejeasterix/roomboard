@@ -7,6 +7,7 @@ import * as sw from "../time/stopwatch";
 import type { TimeCommand } from "../time/time-keys";
 import { Icon, IconButton } from "./IconButton";
 import { RadioChoices, type RadioOption } from "./RadioChoices";
+import { TimeCheck } from "./TimeCheck";
 import { keepFocus } from "./ToolWindow";
 
 const MODES: readonly RadioOption<"laps" | "intervals">[] = [
@@ -257,10 +258,7 @@ export function TimeCoach(props: TimeCoachProps): JSX.Element {
       </div>
       {/* Hors de la zone qui défile, et tant qu'une séance peut sonner, même derrière les tours. */}
       <Show when={shown() || state() === "running"}>
-        <label class="rb-time-end" onPointerDown={keepFocus} onMouseDown={keepFocus}>
-          <input type="checkbox" data-interval-sound checked={props.intervals.sound} onChange={(e) => props.run({ type: "interval-sound", on: e.currentTarget.checked })} />
-          <span>Son des changements de phase</span>
-        </label>
+        <TimeCheck label="Son des changements de phase" checked={props.intervals.sound} attrs={{ "data-interval-sound": "" }} set={(on) => props.run({ type: "interval-sound", on })} />
       </Show>
     </>
   );

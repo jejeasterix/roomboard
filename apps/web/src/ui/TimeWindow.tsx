@@ -12,6 +12,7 @@ import { Hourglass } from "./Hourglass";
 import { Icon, IconButton } from "./IconButton";
 import { RadioChoices, type RadioOption } from "./RadioChoices";
 import { focusStage } from "./stage-focus";
+import { TimeCheck } from "./TimeCheck";
 import { TimeCoach } from "./TimeCoach";
 import { TimeDial } from "./TimeDial";
 import type { WindowLimits, WindowRect } from "./tool-window";
@@ -249,18 +250,10 @@ export function TimeWindow(props: TimeWindowProps): JSX.Element {
       <fieldset class="rb-time-ends">
         <legend>Fin du minuteur</legend>
         <For each={ENDS}>
-          {(o) => (
-            <label class="rb-time-end" onPointerDown={keepFocus} onMouseDown={keepFocus}>
-              <input type="checkbox" data-time-end={o.id} checked={ends()[o.id]} onChange={(e) => s.setEnds({ [o.id]: e.currentTarget.checked })} />
-              <span>{o.label}</span>
-            </label>
-          )}
+          {(o) => <TimeCheck label={o.label} checked={ends()[o.id]} attrs={{ "data-time-end": o.id }} set={(on) => s.setEnds({ [o.id]: on })} />}
         </For>
       </fieldset>
-      <label class="rb-time-end" onPointerDown={keepFocus} onMouseDown={keepFocus}>
-        <input type="checkbox" data-time-hourglass checked={hourglass()} onChange={(e) => run({ type: "hourglass", on: e.currentTarget.checked })} />
-        <span>Montrer le sablier</span>
-      </label>
+      <TimeCheck label="Montrer le sablier" checked={hourglass()} attrs={{ "data-time-hourglass": "" }} set={(on) => run({ type: "hourglass", on })} />
     </div>
   );
 
