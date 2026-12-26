@@ -206,3 +206,33 @@ describe("OS15 (E1-9)", () => {
     expect(fitFrame(800, 600, { x0: -Infinity, y0: 0, x1: 100, y1: 100 }, 0)).toEqual(IDENTITY);
   });
 });
+
+describe("OT74 : barre d'outils à taille réglée (`sized`)", () => {
+  const stage = { left: 0, right: 960, top: 0, bottom: 540 };
+  const menu = { left: 16, right: 72, top: 16, bottom: 72 };
+  const row = 96 + 8;
+  it("plus haute qu'un tiers de la scène, elle réserve quand même le haut, et sa propre rangée", () => {
+    const tall = { left: 16, right: 944, top: 80, bottom: 290 };
+    expect(topBelowIslands(stage, [menu, tall])).toBe(148); // sans réglage : inchangé
+    expect(topBelowIslands(stage, [menu, { ...tall, row, sized: true }])).toBe(290 + 8 + row + 12);
+  });
+  it("en bas, elle réserve le bas et sa rangée ; aucune rangée en haut", () => {
+    const low = { left: 16, right: 944, top: 260, bottom: 460, row, sized: true };
+    const [room] = freeRooms(stage, [menu, low]);
+    expect([room!.y0, room!.y1]).toEqual([72 + 12, 260 - 12 - 8 - row]);
+  });
+  it("à gauche, avec la barre des pages entre elle et sa rangée : la page commence après la rangée", () => {
+    const tools = { left: 16, right: 300, top: 80, bottom: 460, row, sized: true, side: true };
+    const pages = { left: 308, right: 364, top: 80, bottom: 240, side: true };
+    // Barre large : la barre des pages est alors au-delà du premier quart de la scène (480 px).
+    const wide = [{ ...tools, right: 600 }, { ...pages, left: 608, right: 664 }];
+    for (const list of [wide, [...wide].reverse()]) expect(freeRooms({ ...stage, right: 1920 }, list)[0]!.x0).toBe(664 + 8 + row + 12);
+    for (const list of [[tools, pages], [pages, tools]]) expect(freeRooms({ ...stage, right: 1920 }, list)[0]!.x0).toBe(364 + 8 + row + 12);
+    // Le panneau d'options se pose après la rangée : les deux places s'ajoutent.
+    expect(freeRooms({ ...stage, right: 1920 }, [tools, pages], 64)[0]!.x0).toBe(364 + 8 + row + 64 + 12);
+  });
+  it("au milieu ou sur un côté : comme les autres", () => {
+    expect(topBelowIslands(stage, [menu, { left: 0, right: 400, top: 200, bottom: 340, row, sized: true }])).toBe(148);
+    expect(topBelowIslands(stage, [menu, { left: 0, right: 200, top: 80, bottom: 500, row, sized: true, side: true }])).toBe(148);
+  });
+});

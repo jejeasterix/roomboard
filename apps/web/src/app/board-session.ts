@@ -100,6 +100,11 @@ import { createTablePicker } from "./table-picker";
 import { createTextEditor, TEXT_EDITOR_ID, type TextEditor, type TextEditorEvents } from "./text-editor";
 import { createSessionSolids } from "./session-solids";
 
+/** OT74 : épaisseur gardée pour la rangée d'une barre à taille réglée, publiée par `Island.tsx` ; null : taille du profil. */
+const barRowOf = (island: Element): number | null => {
+  const v = island.getAttribute("data-bar-row");
+  return v === null ? null : Number(v);
+};
 /** OT35 : rangée d'un bouton de la taille du profil, avec ses marges : la rangée contextuelle, ou le panneau d'options replié. */
 const rowOf = (bar: Element | null): number => (BUTTON_PX[bar?.getAttribute("data-size") as ButtonSize] ?? BUTTON_PX.m) + 8;
 
@@ -549,7 +554,8 @@ async function buildBoardSession(
     [...stage.ownerDocument.querySelectorAll(BAR_ISLAND)].map((e) => {
       const { left, top, right, bottom } = e.getBoundingClientRect();
       const row = e.querySelector("[data-island-context]");
-      return { left, top, right, bottom, side: e.matches('[data-anchor^="side-"], [data-orient="v"]'), ...(row === null ? {} : { row: rowOf(row.closest("[data-size]")) }) };
+      const own = barRowOf(e);
+      return { left, top, right, bottom, side: e.matches('[data-anchor^="side-"], [data-orient="v"]'), ...(row === null ? {} : { row: own ?? rowOf(row.closest("[data-size]")) }), ...(own === null ? {} : { sized: true }) };
     });
   /** Aucune barre (présentation, annotation du bureau) : pas de panneau d'options non plus. */
   const freePlaces = (): readonly PageRect[] => {

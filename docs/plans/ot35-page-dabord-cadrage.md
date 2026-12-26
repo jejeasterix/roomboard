@@ -21,6 +21,8 @@ Go de Jérôme du 25/12/2026 pour les corrections C1 à C28, les retraits du § 
 | D12 | Poignées (§ 6) | Souris : transparentes hors survol et focus, place gardée (rien ne bouge sous le pointeur). Tactile : sans place, montrées par l'appui long sur la barre | brief ; jugement | oui |
 | D13 | Reprise (reste d'OT34) | Reproduire par un test ; corriger seulement si vrai | brief | — |
 
+> OT74 (25/12) : le resserrement à 44 px sur les petits écrans (`rb.css`, `data-compact`) cède devant une taille de barre choisie au curseur du profil ; la barre passe alors sur plusieurs rangées. Voir `ot74-taille-barre-cadrage.md`, D6 et D7.
+
 ## 3. Carte d'impact
 Touchés (V) : `engine/camera.ts`, `engine/engine.ts` (fit, fitPage, followTop, scrollState, outils), `app/board-session.ts` (place libre, routeur), `app/island-watch.ts`,
 `app/toolbar-host.ts`, `engine/input/router.ts`, `engine/input/gesture.ts`, `engine/item-style.ts`, `toolbar.ts`, `toolbar-profiles.ts` (catalogue), `device-settings.ts`,

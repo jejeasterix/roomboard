@@ -25,7 +25,7 @@ const opened = () => {
 function rectEl(id: string, color: string): ElementView {
   return { id, kind: "shape", style: { color, width: 4 }, shape: { shape: "rect", w: 10, h: 10, fill: null } } as unknown as ElementView;
 }
-interface Opts { row?: boolean; paletteRef?: (open: () => void) => void; fresh?: boolean; onDone?: () => void; media?: () => JSX.Element; model3d?: () => JSX.Element; openImage?: (s: "crop" | "background" | null) => void; units?: number; tool: string; selection: ElementView[]; size?: ButtonSize; annotating?: boolean; editing?: boolean; itemStyle?: ItemStyle; hidden?: boolean; epoch?: () => number; side?: () => { x: number; y: number; w: number; h: number } | null; lineEditing?: string | null; linePoints?: number; tableCell?: TableCellState }
+interface Opts { symbols?: { shown(): boolean; toggle(): void }; row?: boolean; paletteRef?: (open: () => void) => void; fresh?: boolean; onDone?: () => void; media?: () => JSX.Element; model3d?: () => JSX.Element; openImage?: (s: "crop" | "background" | null) => void; units?: number; tool: string; selection: ElementView[]; size?: ButtonSize; annotating?: boolean; editing?: boolean; itemStyle?: ItemStyle; hidden?: boolean; epoch?: () => number; side?: () => { x: number; y: number; w: number; h: number } | null; lineEditing?: string | null; linePoints?: number; tableCell?: TableCellState }
 function mount(o: Opts) {
   const calls: Partial<ItemStyle>[] = [];
   const picks: ((c: string | null) => void)[] = [];
@@ -64,6 +64,7 @@ function mount(o: Opts) {
       hidden={() => o.hidden ?? false}
       sideStart={o.side ?? (() => null)}
       {...(o.row ? { styleRow: () => true, textRow: () => true } : {})}
+      {...(o.symbols ? { symbols: o.symbols } : {})}
       {...(o.paletteRef ? { paletteRef: o.paletteRef } : {})}
       {...(o.onDone ? { onDone: o.onDone } : {})}
       {...(o.epoch ? { epoch: o.epoch } : {})}
@@ -76,6 +77,17 @@ function mount(o: Opts) {
 }
 
 describe("OptionsPanel (OG11, T10)", () => {
+  it("OT74 (reste d'OT37) : outil Texte, barre d'outils repliée : « √ » est dans le panneau ; dépliée, ou autre outil : absent", () => {
+    const toggle = vi.fn();
+    const symbols = { shown: () => false, toggle };
+    const b = (r: { container: HTMLElement }) => r.container.querySelector<HTMLButtonElement>("[data-options-symbols]");
+    const folded = mount({ tool: "text", selection: [], symbols });
+    fireEvent.click(b(folded)!);
+    expect(toggle).toHaveBeenCalledOnce();
+    expect(b(folded)!.getAttribute("aria-label")).toBe("Symboles de maths");
+    expect(b(mount({ tool: "text", selection: [], symbols, row: true }))).toBeNull();
+    expect(b(mount({ tool: "rect", selection: [], symbols }))).toBeNull();
+  });
   it("OptionsPanel rectangle : 7 sections", () => {
     const { container } = mount({ tool: "rect", selection: [] });
     expect([...container.querySelectorAll("[data-option]")].map((e) => e.getAttribute("data-option"))).toEqual(

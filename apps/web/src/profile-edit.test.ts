@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   abandonQuestion, addItem, addPreset, canHide, catalog, moveItem, moveItemTo, originOf, presetFields, PRESET_TOOLS, removePreset,
-  resetAllPresets, resetToolbars, resetToOrigin, sameProfile, setAnchor, setButtonSize, setCollapsed, setDock, setHidden, setLabel, setPageMode, setStartMode, updatePreset,
+  resetAllPresets, resetToolbars, resetToOrigin, sameProfile, setAnchor, setButtonSize, setCollapsed, setDock, setHidden, setLabel, setPageMode, setStartMode, setToolbarPx, updatePreset,
 } from "./profile-edit";
 import { parseProfile, serializeProfile, TABLE_ACTIONS, visibleItems, type Profile, type RuntimeCapabilities } from "./toolbar";
 import { BUILTIN_PROFILES, builtinProfile, DEFAULT_PROFILE_JSON } from "./toolbar-profiles";
@@ -165,6 +165,18 @@ describe("profile-edit (C1, DAC1-1)", () => {
     expect(r.toolbars).toEqual(DEFAUT.toolbars);
     expect(r.interface.buttonSize).toBe("m");
     expect(pens(r)).toHaveLength(4);
+  });
+
+  it("OT74 : setToolbarPx : borné, au pas de 4 px, taille des autres barres gardée ; Rétablir les barres et l'origine le retirent", () => {
+    const p = setToolbarPx(SIMPLE, 80);
+    expect(p.interface).toEqual({ ...SIMPLE.interface, toolbarPx: 80 });
+    expect(p.toolbars).toBe(SIMPLE.toolbars);
+    expect([10, 45, 47, 200].map((px) => setToolbarPx(SIMPLE, px).interface.toolbarPx)).toEqual([44, 44, 48, 96]);
+    expect(setToolbarPx(SIMPLE, Number.NaN)).toBe(SIMPLE);
+    expect(sameProfile(p, SIMPLE)).toBe(false);
+    expect(sameProfile(resetToolbars(p, SIMPLE), SIMPLE)).toBe(true);
+    expect(sameProfile(resetToOrigin(p, SIMPLE), SIMPLE)).toBe(true);
+    expect(resetToolbars(SIMPLE, p).interface.toolbarPx).toBe(80);
   });
 
   it("S4 : Rétablir les préréglages : trois couleurs, barres gardées", () => {

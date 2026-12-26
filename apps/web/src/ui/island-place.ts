@@ -1,5 +1,5 @@
 import { placeWithin } from "../app/table-picker";
-import type { ButtonSize, Toolbar } from "../toolbar";
+import { TOOLBAR_PX, type ButtonSize, type Toolbar } from "../toolbar";
 
 /**
  * Placement des îlots (design-l2, DA-L2-2) : pur, sans DOM, en px CSS entiers (L2-12 : jamais `translate(-50%)` ni
@@ -13,8 +13,8 @@ export interface Box { readonly w: number; readonly h: number }
 /** Rangée de l'ancre : largeur occupée à gauche (`start`) et à droite (`end`) par les groupes de coins, hauteur de la
  *  rangée des coins (`band`, 0 sans coin). En haut, `start` compte l'îlot des onglets à sa largeur minimale, puis
  *  `#etat` non vide et son écart (T11). `foot` : hauteur de la rangée du bas (0 ou absent sans coin), que la voie
- *  latérale laisse libre (personnalisation-1a). */
-export interface Corners { readonly start: number; readonly end: number; readonly band: number; readonly foot?: number; readonly above?: readonly Rect[]; readonly beside?: number }
+ *  latérale laisse libre (personnalisation-1a). `aside` (OT74) : largeur des autres îlots latéraux non déplacés. */
+export interface Corners { readonly start: number; readonly end: number; readonly band: number; readonly foot?: number; readonly above?: readonly Rect[]; readonly beside?: number; readonly aside?: number }
 /** Rectangle d'un îlot, px de la case. `Corners.above` (voie latérale seulement, T16) : îlots de la rangée du haut posés
  *  hors des coins (l'îlot d'outils, sur la rangée ou descendu sur la voie suivante), que la voie passe dessous quand ils
  *  la surplombent. */
@@ -32,6 +32,61 @@ export const TABS_MIN = 196;
 export const SHEET_W = 600;
 /** Côté d'un bouton par taille (jetons --rb-btn-s|m|l de rb.css, D-DS3). */
 export const BUTTON_PX: Readonly<Record<ButtonSize, number>> = Object.freeze({ s: 44, m: 48, l: 64 });
+
+/** OT74 : mesures (px entiers) de la barre d'outils réglée à `btn` px par bouton ; 48 redonne « Moyens ». `scale` : texte. */
+export interface BarMetrics { readonly btn: number; readonly icon: number; readonly gap: number; readonly scale: number }
+export const barMetrics = (btn: number): BarMetrics => ({ btn, icon: 2 * Math.round(btn / 4), gap: Math.round(btn / 12), scale: btn / BUTTON_PX.m });
+
+/** Places de la rangée du trait (couleurs, épaisseurs) et de la plus longue, celle du texte, séparateurs compris. */
+const STROKE_ROW = 10;
+const LONGEST_ROW = 18;
+/** OT74 : épaisseur gardée pour la rangée de contexte d'une barre réglée à `px`, sur `length` px : celle du trait à la taille
+ *  choisie, sur deux lignes s'il le faut, et au moins celle du texte à 44 px. Une rangée plus longue se resserre pour y tenir
+ *  (`Island.tsx`). Constante d'un outil à l'autre : la page ne bouge pas. */
+export function contextRowPx(px: number, length: number): number {
+  const across = (btn: number, places: number): number => {
+    const { gap } = barMetrics(btn);
+    return Math.ceil(places / Math.max(1, Math.floor(length / (btn + gap)))) * (btn + gap) - gap + 2 * 4;
+  };
+  return Math.max(across(px, STROKE_ROW), across(TOOLBAR_PX.min, LONGEST_ROW));
+}
+/** OT74 : place offerte à une barre, px : le long de ses boutons, en travers (ses rangées), et longueur de sa rangée de
+ *  contexte, comptée en travers ; `row` absente : rangée masquée (éditeur de profils ouvert). `vertical` : rangées en colonnes. */
+export interface BarRoom { readonly along: number; readonly across: number; readonly row?: number; readonly vertical?: boolean }
+/** Élément d'une barre à ranger ; `wide` : compteur de pages et zone de dépôt, plus larges qu'un bouton. */
+export type BarCell = "button" | "wide" | "separator";
+/** Largeur d'un élément `wide`, en boutons (« 1 / 1 » : 1,7). */
+const WIDE = 1.8;
+/** Largeur tactile minimale de la poignée (`rb.css`, `any-pointer: coarse`), comptée partout. */
+const GRIP_MIN = 48;
+/** OT74 : épaisseur d'une barre réglée à `px`, ses éléments rangés comme le fait le navigateur (`flex-wrap`). */
+function barAcross(px: number, cells: readonly BarCell[], room: BarRoom): number {
+  const { icon, gap } = barMetrics(px);
+  const inner = room.along - 2 * 4 - Math.max(GRIP_MIN, icon) - px - 2 * gap;
+  if (inner < px) return Infinity;
+  let used = 0;
+  let line = 0;
+  let across = 2 * 4 - gap;
+  for (const c of cells) {
+    const w = c === "separator" ? 1 + 2 * gap : c === "wide" && room.vertical !== true ? WIDE * px : px;
+    if (used > 0 && used + gap + w > inner) {
+      across += line + gap;
+      used = line = 0;
+    }
+    used += (used > 0 ? gap : 0) + w;
+    line = Math.max(line, c === "wide" && room.vertical === true ? WIDE * px : px);
+  }
+  return across + Math.max(line, px) + gap;
+}
+/** OT74 (25/12) : taille montrée d'une barre réglée à `want` px : `want` si ses rangées, et sa rangée de contexte, tiennent
+ *  dans `room`, sinon la plus grande qui tient, par pas de 4 px, 44 au moins. Calculée, jamais mesurée : la taille ne peut
+ *  pas osciller. Le réglage gagne sur le resserrement d'OT35 et d'OT37 (`compactOf`) ; il ne cède que là. */
+export function fitBarPx(want: number, cells: readonly BarCell[], room: BarRoom): number {
+  const fits = (px: number): boolean => barAcross(px, cells, room) + (room.row === undefined ? 0 : GAP + contextRowPx(px, room.row)) <= room.across;
+  let px = want;
+  while (px > TOOLBAR_PX.min && !fits(px)) px = Math.max(TOOLBAR_PX.min, px - TOOLBAR_PX.step);
+  return px;
+}
 
 /** L2-5 : ancre d'une barre `floating` par rôle ; rôle inconnu : haut-droite après `panels` (H11). */
 export const ISLAND_ANCHORS: Readonly<Record<string, Anchor>> = Object.freeze({

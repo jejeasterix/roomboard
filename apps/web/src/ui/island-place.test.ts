@@ -3,7 +3,7 @@ import type { Toolbar as Bar } from "../toolbar";
 import {
   pickerFloor,
   BUTTON_PX, EDGE, GAP, MOVABLE_ROLES, SHEET_W, TABS_MIN, anchorOf, compactOf, isCentered, laneOf, nudge, placeIsland, placeOptions, besideBar, beyondObstacles, sheetLane, sideCorners, tabsWidth, withContextRow,
-  optionsWidth, placeLinkAvoiding, startOf, snapIsland, orientAfterDrop, placeObjectBar, topRowBottom, visibleRects, POPOVER_OBSTACLES, type Anchor, type Corners,
+  barMetrics, contextRowPx, fitBarPx, optionsWidth, placeLinkAvoiding, startOf, snapIsland, orientAfterDrop, placeObjectBar, topRowBottom, visibleRects, POPOVER_OBSTACLES, type Anchor, type BarCell, type Corners,
 } from "./island-place";
 
 const MID = { w: 1280, h: 900 };
@@ -509,5 +509,39 @@ describe("OT35 : rangée d'une barre rangée à la verticale", () => {
   it("à côté de la barre, vers l'intérieur, dans la case", () => {
     expect(besideBar({ x: 16, y: 16 }, { w: 56, h: 700 }, { w: 56, h: 480 }, MID)).toEqual({ x: 64, y: 0 });
     expect(besideBar({ x: 1208, y: 500 }, { w: 56, h: 200 }, { w: 56, h: 480 }, MID)).toEqual({ x: -64, y: MID.h - 16 - 480 - 500 });
+  });
+});
+
+describe("OT74 : taille réglée de la barre d'outils", () => {
+  /** Barre d'outils du profil par défaut : douze boutons, quatre séparateurs, Précédente, le compteur, Suivante. */
+  const CELLS = [..."bb|bb|bbbbbbb|b|bwb"].map((c): BarCell => (c === "b" ? "button" : c === "w" ? "wide" : "separator"));
+  it("barMetrics : 48 px redonne « Moyens » ; tout suit le bouton ; icône paire, écart entier", () => {
+    expect(barMetrics(48)).toEqual({ btn: 48, icon: 24, gap: 4, scale: 1 });
+    expect(barMetrics(96)).toEqual({ btn: 96, icon: 48, gap: 8, scale: 2 });
+    for (let px = 44; px <= 96; px += 1) {
+      const m = barMetrics(px);
+      expect([m.icon % 2, Number.isInteger(m.gap), m.icon < m.btn], String(px)).toEqual([0, true, true]);
+    }
+  });
+  it("contextRowPx : place de la rangée des couleurs et des épaisseurs : une rangée, ou deux quand la longueur ne suffit plus", () => {
+    expect(contextRowPx(48, 1248)).toBe(56);
+    expect(contextRowPx(96, 1248)).toBe(104);
+    expect(contextRowPx(96, 788)).toBe(2 * 96 + 8 + 8);
+    // La plus longue (texte, dix-huit places) y tient toujours, à 44 px au moins : deux rangées de 44 à 820 px de large.
+    expect(contextRowPx(64, 788)).toBe(2 * 48 - 4 + 8);
+  });
+  it("fitBarPx : la taille choisie tant que la barre et sa rangée tiennent dans la place", () => {
+    expect(fitBarPx(96, CELLS, { along: 1248, across: 416, row: 1248 })).toBe(96);
+    expect(fitBarPx(64, CELLS, { along: 928, across: 221, row: 928 })).toBe(64);
+    expect(fitBarPx(96, CELLS, { along: 648, across: 540 })).toBe(96); // éditeur ouvert : la rangée se masque, sa place ne compte pas
+  });
+  it("fitBarPx, barre verticale : colonnes comptées avec leurs séparateurs, le compteur plus large que la sienne (820 × 1180)", () => {
+    // Trois colonnes à 96 px (deux ne suffisent pas : les séparateurs prennent une place) : 96 + 173 + 96, deux écarts, 8 de marge.
+    expect(fitBarPx(96, CELLS, { along: 1020, across: 389, vertical: true })).toBe(96);
+    expect(fitBarPx(96, CELLS, { along: 1020, across: 380, vertical: true })).toBeLessThan(96);
+  });
+  it("fitBarPx : sinon la plus grande qui tient, par pas de 4 px, jamais sous 44 (960 × 540 à 96 px)", () => {
+    expect(fitBarPx(96, CELLS, { along: 928, across: 221, row: 928 })).toBe(64);
+    expect(fitBarPx(96, CELLS, { along: 100, across: 50, row: 100 })).toBe(44);
   });
 });

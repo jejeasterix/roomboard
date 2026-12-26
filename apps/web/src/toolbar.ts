@@ -91,7 +91,8 @@ export interface Profile {
   /** OI76 : version du catalogue des profils livrés (`PROFILE_CATALOG`) quand le profil a été écrit ; absente : 0.1.0 ou
    *  avant. Sert à `upgradeProfile` (`profile-upgrade.ts`) : seuls les boutons livrés depuis reviennent. */
   readonly catalog?: number;
-  readonly interface: { readonly buttonSize: ButtonSize; readonly rest: Rest };
+  /** `toolbarPx` (OT74) : côté des boutons de la barre d'outils principale, px entiers de `TOOLBAR_PX` ; absent : elle suit `buttonSize`. */
+  readonly interface: { readonly buttonSize: ButtonSize; readonly toolbarPx?: number; readonly rest: Rest };
   readonly toolbars: readonly Toolbar[];
   readonly presets: Readonly<Record<ToolId, readonly Preset[]>>;
   readonly behavior: { readonly startMode: StartMode; readonly pageMode: PageLayout; readonly rest: Rest };
@@ -326,7 +327,9 @@ interface Ctx {
 }
 
 const PROFILE_KEYS = ["format", "schema", "minor", "id", "label", "basedOn", "catalog", "interface", "toolbars", "presets", "behavior"];
-const INTERFACE_KEYS = ["buttonSize"];
+const INTERFACE_KEYS = ["buttonSize", "toolbarPx"];
+/** OT74 : bornes et pas du réglage de la barre d'outils ; au pas de 4 px, l'icône (la moitié du bouton) reste paire, donc nette. */
+export const TOOLBAR_PX = Object.freeze({ min: 44, max: 96, step: 4 });
 const BEHAVIOR_KEYS = ["startMode", "pageMode"];
 /** Noms de cases fixes de la grille (`ui/layout.ts`, `layoutFor`) : un identifiant de barre ne peut pas les prendre. */
 export const RESERVED_BAR_IDS: readonly string[] = Object.freeze(["tabs", "stage"]);
@@ -557,7 +560,10 @@ function parseInterface(raw: unknown, ctx: Ctx): Profile["interface"] {
   else if (o.buttonSize !== undefined) {
     ctx.errors.push(`interface.buttonSize : ${show(o.buttonSize)} n'est pas une taille (${BUTTON_SIZES.join(", ")})`);
   }
-  return { buttonSize, rest: restOf(o, INTERFACE_KEYS) };
+  const px = o.toolbarPx;
+  const valid = typeof px === "number" && Number.isInteger(px) && px >= TOOLBAR_PX.min && px <= TOOLBAR_PX.max;
+  if (px !== undefined && !valid) ctx.warnings.push(`interface.toolbarPx : ${show(px)} hors de ${TOOLBAR_PX.min} à ${TOOLBAR_PX.max} ; la barre suit la taille des boutons`);
+  return { buttonSize, ...(valid ? { toolbarPx: px } : {}), rest: restOf(o, INTERFACE_KEYS) };
 }
 
 /** `startMode` inconnu (version plus récente) : avertissement et `board`, valeur non gardée (CL5b-16). */
@@ -780,7 +786,7 @@ export function serializeProfile(p: Profile): Record<string, unknown> {
     label: p.label,
     ...(p.basedOn !== undefined ? { basedOn: p.basedOn } : {}),
     ...(p.catalog !== undefined ? { catalog: p.catalog } : {}),
-    interface: { ...p.interface.rest, buttonSize: p.interface.buttonSize },
+    interface: { ...p.interface.rest, buttonSize: p.interface.buttonSize, ...(p.interface.toolbarPx !== undefined ? { toolbarPx: p.interface.toolbarPx } : {}) },
     toolbars: p.toolbars.map((b) => ({
       ...b.rest,
       id: b.id,

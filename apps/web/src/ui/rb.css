@@ -167,6 +167,27 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-island[data-compact="1"] > .rb-bar > button.rb-ib { inline-size: var(--rb-btn-w); min-width: var(--rb-btn-w); }
 .rb-island[data-compact="1"] > .rb-bar > .rb-sep { margin: 0 2px; }
 .rb-island[data-compact="1"] > .rb-island-chrome:not([data-island-grip]) { inline-size: var(--rb-btn-s); }
+/* OT74 (25/12) : barre d'outils à la taille choisie au curseur du profil (`Island.tsx`, `barMetrics`) : boutons, icônes, écarts et
+   textes suivent, dans la barre, sa rangée de contexte, sa poignée et son chevron. Un îlot à taille choisie n'est jamais
+   resserré : le réglage gagne sur OT35 (44 px sur les petits écrans) et OT37 (960 px). */
+.rb-island[data-bar-px] { gap: var(--rb-bar-gap); }
+.rb-island[data-bar-px] > .rb-bar, .rb-island[data-bar-px] .rb-context { --rb-btn: var(--rb-bar-btn); --rb-icon: var(--rb-bar-icon); --rb-gap: calc(2 * var(--rb-bar-gap)); --rb-pad: calc(3 * var(--rb-bar-gap)); gap: var(--rb-bar-gap); font-size: calc(16px * var(--rb-bar-scale)); }
+.rb-island[data-bar-px] > .rb-bar :is(.rb-context, .rb-row-group) { gap: var(--rb-bar-gap); }
+.rb-island[data-bar-px] > .rb-bar button { font-size: calc(40px / 3 * var(--rb-bar-scale)); }
+/* Rangée du texte : ses boutons suivent aussi, exposant et indice compris ; à côté d'une barre verticale, toute rangée est une colonne. */
+.rb-island[data-bar-px] .rb-context .rb-format { min-inline-size: var(--rb-btn); min-block-size: var(--rb-btn); }
+.rb-island[data-bar-px][data-orient="v"] .rb-context { flex-flow: column wrap; }
+/* Tolérance du Pot dans une colonne : curseur debout, sinon la rangée s'élargit sur la page (le nom reste lu, `aria-label`). */
+.rb-island[data-bar-px][data-orient="v"] .rb-fill-tolerance { flex-direction: column; }
+.rb-island[data-bar-px][data-orient="v"] .rb-fill-tolerance-label { display: none; }
+.rb-island[data-bar-px][data-orient="v"] .rb-fill-tolerance input[type="range"] { writing-mode: vertical-lr; direction: rtl; min-block-size: 0; block-size: var(--rb-btn); }
+.rb-island[data-bar-px][data-orient="h"] .rb-sep { margin-inline: var(--rb-bar-gap); }
+.rb-island[data-bar-px][data-orient="v"] .rb-sep { margin-block: var(--rb-bar-gap); }
+.rb-island[data-bar-px] > .rb-island-chrome { --rb-icon: var(--rb-bar-icon); }
+.rb-island[data-bar-px][data-orient="h"] > .rb-island-chrome { inline-size: var(--rb-bar-btn); }
+.rb-island[data-bar-px][data-orient="h"] > .rb-island-chrome[data-island-grip] { inline-size: var(--rb-bar-icon); }
+.rb-island[data-bar-px][data-orient="v"] > .rb-island-chrome { block-size: var(--rb-bar-btn); }
+.rb-island[data-bar-px][data-orient="v"] > .rb-island-chrome[data-island-grip] { block-size: var(--rb-bar-icon); }
 /* OI61 (D8, D12 bis, D21) : barres flottantes. Poignée en gris 500, violet au survol ; filet de 1 px entre la barre et
    le chevron (ombre interne : aucune bordure, aucune taille changée) ; fond blanc opaque, aucun flou. */
 .rb-island-chrome[data-island-grip]:hover { background: var(--rf-gray-50); color: var(--rf-violet-600); }
@@ -599,6 +620,11 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-field-grow { flex: 1 1 auto; margin-block-start: 0; }
 .rb-field input { block-size: 48px; box-sizing: border-box; padding: 0 12px; border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-lg); background: var(--rf-white); font: inherit; font-size: 16px; font-weight: 400; color: var(--rf-navy-500); }
 .rb-note { margin: var(--rf-space-sm) 0 0; font-size: 14px; line-height: 20px; color: var(--rf-text-muted-aa); }
+/* OT74 : curseur de la barre d'outils : cible de 48 px ; au doigt, un glisser vertical fait défiler le panneau. */
+.rb-sheet-range { display: grid; grid-template-columns: 1fr 5ch; align-items: center; column-gap: var(--rf-space-md); margin-block-start: var(--rf-space-md); }
+.rb-sheet-range label { grid-column: 1 / -1; margin-block-end: 6px; font-weight: 600; color: var(--rf-navy-500); }
+.rb-sheet-range input { min-inline-size: 0; block-size: 48px; margin: 0; accent-color: var(--rf-violet-600); cursor: pointer; touch-action: pan-y; }
+.rb-sheet-range [data-toolbar-percent] { text-align: end; font-variant-numeric: tabular-nums; }
 .rb-sheet-ghost { display: inline-flex; align-items: center; gap: var(--rf-space-sm); min-block-size: 48px; padding: 0 var(--rf-space-md); border: 0; border-radius: var(--rf-radius-lg); background: transparent; font-size: 15px; font-weight: 500; color: var(--rf-navy-500); cursor: pointer; }
 .rb-sheet section > .rb-sheet-ghost, .rb-presets > .rb-sheet-add { align-self: flex-start; }
 .rb-item .rb-sheet-ghost { box-sizing: border-box; inline-size: 112px; justify-content: center; padding: 0; }
