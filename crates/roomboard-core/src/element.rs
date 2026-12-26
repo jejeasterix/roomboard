@@ -515,7 +515,13 @@ pub struct Look {
     /// OG91 (D3) : espace après le paragraphe, même domaine que `space_before`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub space_after: Option<f64>,
+    /// OT90 : `block` (bloc à flancs) ou `slab` (part épaisse vue de dessus) sur une forme à fond ; plat est le neutre.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub relief: Option<String>,
 }
+
+/// Reliefs lisibles (OT90) ; plat est le neutre (champ absent).
+pub const RELIEFS: [&str; 2] = ["block", "slab"];
 
 /// Styles de trait lisibles ; le trait plein est le neutre (champ absent).
 pub const STROKE_STYLES: [&str; 2] = ["dashed", "dotted"];
@@ -642,6 +648,10 @@ impl Look {
             line_height: line_height_kept(self.line_height),
             space_before: space_kept(self.space_before),
             space_after: space_kept(self.space_after),
+            relief: self
+                .relief
+                .clone()
+                .filter(|s| RELIEFS.contains(&s.as_str())),
         }
     }
 }
@@ -729,6 +739,7 @@ pub(crate) fn read_look<T: ReadTxn>(txn: &T, e: &MapRef) -> Look {
         line_height: out_f64(e.get(txn, "lineHeight")),
         space_before: out_f64(e.get(txn, "spaceBefore")),
         space_after: out_f64(e.get(txn, "spaceAfter")),
+        relief: out_string(e.get(txn, "relief")),
     }
     .sanitized()
 }

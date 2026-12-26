@@ -64,6 +64,17 @@ describe("OH48 M9 fractions (#26 à #29, DA-2)", () => {
     s.doc.undo();
     expect(s.doc.elementIds(s.page)).toHaveLength(0);
   });
+  for (const old of [false, true]) it(`OT90 fraction ${old ? "d'un ancien fichier (plate)" : "neuve (en relief)"} : bleu exact, compte juste, aspect gardé`, () => {
+    const s = setup({ shape: "disc", parts: 8, write: true });
+    const ids = s.pose([960, 400]);
+    const parts = s.parts(ids).map((p) => p.id);
+    if (old) s.doc.apply({ type: "SetStyle", ids: parts, patch: { relief: null } });
+    for (const i of [0, 3, 6]) s.tap(960 + 90 * Math.sin((2 * i + 1) * (Math.PI / 8)), 400 - 90 * Math.cos((2 * i + 1) * (Math.PI / 8)));
+    expect(s.textOf(ids)).toBe("3/8");
+    expect(s.parts(ids).filter((p) => p.shape.fill === PART_BLUE)).toHaveLength(3);
+    expect(new Set(s.parts(ids).map((p) => p.look?.relief))).toEqual(new Set([old ? undefined : "slab"]));
+    expect(readFraction(s.doc, ids)?.parts).toHaveLength(8);
+  });
   it("OH48 M9 disque de 8 : huit secteurs, lignes fermées blanches, sans texte", () => {
     const s = setup({ shape: "disc", parts: 8 });
     const ids = s.pose([960, 400]);

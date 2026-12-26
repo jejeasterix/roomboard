@@ -8,6 +8,7 @@ export type FillKind = "solid" | "hachure" | "cross-hatch";
 export type Arrowhead = "none" | "arrow" | "triangle" | "triangle_outline" | "bar" | "circle" | "circle_outline" | "diamond" | "diamond_outline";
 /** OG91 (D6) : `justify` admis ; la gauche est le neutre. */
 export type TextAlign = "left" | "center" | "right" | "justify";
+export type Relief = "block" | "slab";
 /** Vue du cœur (champs absents = neutres), noms d'Excalidraw. */
 export interface Look {
   readonly strokeStyle?: "dashed" | "dotted";
@@ -35,6 +36,8 @@ export interface Look {
   readonly dragCopy?: true;
   /** OG12 (n° 2) : flèche coudée ; `true` seul, jamais `false`. */
   readonly elbowed?: true;
+  /** OT90 : volume d'une forme à fond : `block` (bloc à flancs) ou `slab` (part épaisse vue de dessus) ; absent = plat. */
+  readonly relief?: Relief;
 }
 export interface LookPatch {
   readonly color?: string;
@@ -63,7 +66,11 @@ export interface LookPatch {
   readonly elbowed?: boolean | null;
   /** OH68 (D6) : formes remplissables ; `gradient` du patch l'emporte, `fill` sans `gradient` le retire, null le retire. */
   readonly gradient?: GradientRaw | null;
+  /** OT90 : formes remplissables ; null retire (plat). */
+  readonly relief?: Relief | null;
 }
+/** Copie d'`element.rs` (OT90) : reliefs ; plat est le neutre. */
+export const RELIEFS: readonly string[] = ["block", "slab"];
 /** Traits non pleins (le plein est le neutre : absent de `Look`). */
 export const STROKE_STYLES: readonly string[] = ["dashed", "dotted"];
 /** Copie d'`element.rs` (T12) : remplissages non pleins, pointes, alignements non gauches. */
@@ -141,6 +148,8 @@ export function toLook(v: unknown): Look | undefined {
   if (typeof link === "string" && validLink(link)) out.link = link;
   if (v["variability"] === VARIABILITY_CONSTANT) out.variability = VARIABILITY_CONSTANT;
   if (v["dragCopy"] === true) out.dragCopy = true;
+  const relief = str("relief", RELIEFS);
+  if (relief !== undefined) out.relief = relief as Relief;
   if (v["elbowed"] === true) out.elbowed = true;
   return Object.keys(out).length === 0 ? undefined : out;
 }

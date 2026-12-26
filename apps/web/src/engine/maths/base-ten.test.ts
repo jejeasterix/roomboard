@@ -37,6 +37,28 @@ describe("OH48 M10 blocs de base dix (#31 à #34, DA-5)", () => {
     s.doc.undo();
     expect(s.doc.elementIds(s.page)).toHaveLength(1);
   });
+  it("OT90 relief : unité, dizaine, centaine posées en relief, dans la même étape ; Casser et Regrouper le gardent, toujours reconnues", () => {
+    const s = setup();
+    const raised = (ids: readonly string[]): boolean => ids.every((id) => s.shape(id).look?.relief === "block");
+    expect(raised([...s.pose("unit", [100, 100]), ...s.pose("hundred", [900, 500])])).toBe(true);
+    const t = s.pose("ten", [300, 400]);
+    s.play(breakPlan(s.doc, t)!);
+    expect(raised(t)).toBe(true);
+    s.play(groupPlan(s.doc, t)!.cmds);
+    expect([raised(t), blockKind(s.doc, t)]).toEqual([true, "ten"]);
+    const ys = t.map((id) => s.shape(id).transform[5]).sort((a, b) => a - b);
+    expect(ys[9]! + UNIT - ys[0]!).toBeCloseTo(10 * UNIT, 6); // dix unités font exactement une barre
+  });
+  it("OT90 anciens blocs : plats, reconnus, et plats encore après Casser et Regrouper", () => {
+    const s = setup();
+    const t = s.pose("ten", [300, 400]);
+    s.doc.apply({ type: "SetStyle", ids: t, patch: { relief: null } }); // un bloc d'avant OT90
+    expect(blockKind(s.doc, t)).toBe("ten");
+    s.play(breakPlan(s.doc, t)!);
+    s.play(groupPlan(s.doc, t)!.cmds);
+    expect(blockKind(s.doc, t)).toBe("ten");
+    expect(t.every((id) => s.shape(id).look === undefined)).toBe(true);
+  });
   it("OH48 M10 centaine : 100 unités orange, 11 groupes imbriqués, une étape (Review Focus 1)", () => {
     const s = setup();
     const h = s.pose("hundred", [900, 500]);
