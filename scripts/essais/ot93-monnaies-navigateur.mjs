@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DIST, Echec, ROOT, clickItem, dropFile, loadPlaywright, serve } from "./commun.mjs";
 import { BIN, newPage, saved, waitAttr } from "./gestes.mjs";
-import { colors, hex, pickTool, same, tapWorld } from "./monnaie.mjs";
+import { colors, hex, pickTool, same, tapSel, tapWorld } from "./monnaie.mjs";
 
 const argv = process.argv.slice(2);
 const flag = (name, d) => { const i = argv.indexOf(name); return i < 0 ? d : argv[i + 1]; };
@@ -109,6 +109,10 @@ async function memoire() {
     check((await page.locator(CURRENCY).inputValue()) === "EUR" && (await page.locator(VALUE).innerText()) === "1 €", "Première fois : l'euro, 1 €");
     const box = await page.locator(CURRENCY).boundingBox();
     check(box.height >= 48, `Liste des monnaies : ${Math.round(box.height)} px de haut, au doigt`);
+    await page.locator(CURRENCY).focus();
+    for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowDown");
+    check((await page.locator(CURRENCY).inputValue()) === "CNY", "Au clavier : trois flèches, trois monnaies plus loin");
+    await tapSel(page, "[data-money-drawing]");
     await page.locator(CURRENCY).selectOption("INR");
     await page.keyboard.press("+");
     check((await page.locator(VALUE).innerText()) === "2 roupies", "Après le choix, « + » du clavier change la valeur, pas la monnaie");

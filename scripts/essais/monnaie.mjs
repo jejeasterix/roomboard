@@ -27,7 +27,7 @@ export async function colors(page, pts) {
 }
 export const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 export const same = (a, b, tol = 2) => a.every((v, i) => Math.abs(v - b[i]) <= tol);
-const tapSel = async (page, sel) => {
+export const tapSel = async (page, sel) => {
   await page.locator(sel).first().waitFor({ state: "visible", timeout: 15000 });
   const b = await page.locator(sel).first().boundingBox();
   await tapAt(page, b.x + b.width / 2, b.y + b.height / 2);
