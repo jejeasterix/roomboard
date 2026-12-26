@@ -506,6 +506,30 @@ describe("OU10 : on voit qu'un seul dé se relance", () => {
     const [bx, by] = [parseFloat(banner.style.left), parseFloat(banner.style.top)];
     expect(dice.filter(([x, y, l, h]) => bx < x + l && bx + bw > x && by < y + h && by + bh > y)).toEqual([]);
   });
+  it("OU32 : bandeau : une taille plus basse qui tient entre les barres plutôt que la plus grande dessus ; aucune ne tient : la plus grande", async () => {
+    const w = open();
+    w.q("[data-dice-less='d6']").click();
+    await w.start();
+    await vi.advanceTimersByTimeAsync(4000);
+    const banner = w.mount.querySelector<HTMLElement>("[data-dice-banner]")!;
+    const sizes = { "0": [900, 170], "1": [640, 110], "2": [400, 74] } as Record<string, [number, number]>;
+    Object.defineProperty(banner, "offsetWidth", { get: () => sizes[banner.dataset["fit"]!]![0] });
+    Object.defineProperty(banner, "offsetHeight", { get: () => sizes[banner.dataset["fit"]!]![1] });
+    const top = w.table()!.dataset["diceBox"]!.split(",").map(Number)[1]! > 400 ? 100 : 560;
+    const bars: DOMRect[] = [new DOMRect(0, 0, 1280, top), new DOMRect(0, top + 130, 1280, 800)];
+    for (const i of [0, 1]) {
+      const bar = document.createElement("div");
+      bar.dataset["toolbar"] = "";
+      bar.getBoundingClientRect = () => bars[i]!;
+      w.mount.append(bar);
+    }
+    w.q<HTMLButtonElement>('[data-dice-bonus="1"]').click();
+    const y = parseFloat(banner.style.top);
+    expect([banner.dataset["fit"], y >= top, y + 110 <= top + 130]).toEqual(["1", true, true]);
+    bars[1] = new DOMRect(0, top + 40, 1280, 800);
+    w.q<HTMLButtonElement>('[data-dice-bonus="1"]').click();
+    expect(banner.dataset["fit"]).toBe("0");
+  });
   it("mouvement réduit demandé pendant le jet : l'indication écrite, aucun anneau", async () => {
     const o: Opts = {};
     const w = open(o);

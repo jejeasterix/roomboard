@@ -3,6 +3,7 @@
 // grille : barre de défilement visible (comme sous Windows), aucune barre horizontale dans le panneau Grille ;
 // fenetres : l'application passe de 1 280 à 820 px, le minuteur et le tirage ouverts s'écartent, ou gardent titre et « Fermer » ;
 // barre : deux doigts à 40, 56 et 80 px au-dessus d'un objet choisi manient la page, même posés sur sa barre d'actions ;
+// des : six dés à 1 280 × 800, le bandeau du résultat ne couvre ni dé ni barre d'outils ;
 // stylet : bouton latéral tenu, le stylet jette les dés et en relance un ; le clic droit de la souris, non.
 // `--captures <dossier>` : images. `--avant` : construction d'avant, chaque contrôle est dit sans arrêter l'essai.
 // Usage : node scripts/essais/ou32-petits-defauts-navigateur.mjs [--dist <build>] [--captures <dossier>] [--avant] [--seulement grille,…]
@@ -151,6 +152,42 @@ const parts = {
       check(true, `barre : ${kind} : un doigt sur « Dupliquer » duplique`);
       await ctx.close();
     }));
+  },
+
+  async des() {
+    const { page, ctx } = await newPage(browser, base, { size: { width: 1280, height: 800 } });
+    await classTool(page, "dice");
+    for (const k of ["d4", "d8", "d10", "d12"]) await page.click(`[data-dice-more="${k}"]`);
+    const until = (want) => page.waitForFunction((w) => document.querySelector("[data-dice-table]")?.dataset.phase === w, want, { timeout: 60000 });
+    let free = 0;
+    for (let i = 0; i < 4; i++) {
+      await page.click("[data-dice-roll]");
+      await until("rolling");
+      await page.evaluate(() => document.querySelector("[data-dice-roll]").click());
+      await until("rested");
+      await page.waitForTimeout(300);
+      const r = await page.evaluate(() => {
+        const banner = document.querySelector("[data-dice-banner]");
+        const b = banner.getBoundingClientRect();
+        const on = (l, t, w, h) => w > 0 && h > 0 && b.left < l + w && b.right > l && b.top < t + h && b.bottom > t;
+        const box = (e) => { const x = e.getBoundingClientRect(); return [x.left, x.top, x.width, x.height]; };
+        const table = document.querySelector("[data-dice-table]");
+        const [ox, oy] = box(table);
+        const tip = banner.querySelector("[data-dice-tip] strong");
+        return {
+          bars: [...document.querySelectorAll("[data-toolbar], .rb-island, [data-options], [data-island-context]")].filter((e) => on(...box(e))).length,
+          dice: table.dataset.diceBox.split(" ").map((d) => d.split(",").map(Number)).filter(([x, y, w, h]) => on(x + ox, y + oy, w, h)).length,
+          tip: tip.innerText === "Touchez un dé pour le relancer" && parseFloat(getComputedStyle(tip).fontSize) >= 20,
+          fit: banner.dataset.fit,
+        };
+      });
+      check(r.dice === 0 && r.tip, `dés : jet ${i + 1} : aucun dé caché, l'indication se lit (taille ${r.fit}, barres couvertes : ${r.bars})`);
+      if (r.bars === 0) free++;
+      if (i === 0) await shot(page, "5-des-1280x800");
+    }
+    // Machine très chargée : la place du bandeau peut ne pas être gardée à temps (dernier repli du jet), une fois au plus ici.
+    check(free >= 3, `dés : six dés à 1 280 × 800 : bandeau hors de toute barre, ${free} jets sur 4`);
+    await ctx.close();
   },
 
   async stylet() {

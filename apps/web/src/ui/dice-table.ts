@@ -90,6 +90,12 @@ interface BannerSize {
   readonly w: number;
   readonly h: number;
 }
+/** Place du bandeau ; `on` : ce qu'il couvre, 0 rien, 1 une barre, 2 un dé ou une fenêtre. */
+interface Spot {
+  readonly x: number;
+  readonly y: number;
+  readonly on: 0 | 1 | 2;
+}
 /** Vide entre le bandeau et un dé posé (px). */
 const BESIDE = 10;
 /** Vide entre un dé et son anneau (px). */
@@ -216,12 +222,14 @@ export function createDiceTable(deps: DiceTableDeps): DiceTable {
     const { w, h } = size();
     return Math.round(Math.min(112, Math.max(48, Math.min(w, h) * 0.085)));
   };
+  /** OU32 : le meilleur des essais, du plus grand bandeau au plus petit : le premier qui ne couvre rien, sinon le premier sur une barre. */
+  const leastOn = <T extends { readonly on: Spot["on"] }>(tries: readonly T[]): T | undefined => tries.find((p) => p.on === 0) ?? tries.find((p) => p.on === 1) ?? tries.at(-1);
   /** Place du bandeau : jamais sur `never` (dés, fenêtres) s'il y a mieux, sur une barre faute de place, en haut au milieu de
    *  préférence. */
-  const spotFor = (bw: number, bh: number, never: readonly Rect[], bars: readonly Rect[], t: TableView): { x: number; y: number; hides: boolean } => {
+  const spotFor = (bw: number, bh: number, never: readonly Rect[], bars: readonly Rect[], t: TableView): Spot => {
     const { w, h } = size();
     const [mx, my] = [Math.max(0, w - bw - 16), Math.max(0, h - bh - 16)];
-    let best = { x: Math.min(16, mx), y: Math.min(16, my), cost: Infinity, hides: false };
+    let best = { x: Math.min(16, mx), y: Math.min(16, my), cost: Infinity, on: 0 as Spot["on"] };
     for (let y = Math.min(16, my); y <= my; y += 12)
       for (let x = Math.min(16, mx); x <= mx; x += 12) {
         const b = boxOf({ x, y, w: bw, h: bh }, t);
@@ -229,8 +237,9 @@ export function createDiceTable(deps: DiceTableDeps): DiceTable {
           l.reduce((a, r) => a + Math.max(0, Math.min(b.x1, r.x1) - Math.max(b.x0, r.x0)) * Math.max(0, Math.min(b.y1, r.y1) - Math.max(b.y0, r.y0)), 0) / ((b.x1 - b.x0) * (b.y1 - b.y0));
         const hidden = over(never);
         // Mordre même un peu sur un dé coûte plus que couvrir des barres entières (OU10).
-        const cost = (hidden > 0 ? 1000 : 0) + hidden * 100 + over(bars) * 8 + (Math.abs(x + bw / 2 - w / 2) / w + y / h) / 2;
-        if (cost < best.cost) best = { x, y, cost, hides: hidden > 0 };
+        const barred = over(bars);
+        const cost = (hidden > 0 ? 1000 : 0) + hidden * 100 + (barred > 0 ? 1 : 0) + barred * 8 + (Math.abs(x + bw / 2 - w / 2) / w + y / h) / 2;
+        if (cost < best.cost) best = { x, y, cost, on: hidden > 0 ? 2 : barred > 0 ? 1 : 0 };
       }
     return best;
   };
@@ -249,25 +258,24 @@ export function createDiceTable(deps: DiceTableDeps): DiceTable {
     return sizes;
   };
   /** Place gardée pour le bandeau pendant le jet, hors des dés immobiles ; aucune si elle cacherait quelque chose. */
-  const bannerRoom = (t: TableView, size: BannerSize | null, still: readonly Rect[]): Rect[] => {
-    if (size === null) return [];
-    const { w, h } = size;
-    const p = spotFor(w, h, [...still.map((r) => wider(r, BESIDE, t)), ...busy(t, WINDOWS)], busy(t), t);
-    return p.hides ? [] : [wider(boxOf({ x: p.x, y: p.y, w, h }, t), BESIDE, t)];
+  const bannerRoom = (t: TableView, sizes: readonly (BannerSize | null)[], still: readonly Rect[]): Rect | null => {
+    const never = [...still.map((r) => wider(r, BESIDE, t)), ...busy(t, WINDOWS)];
+    const best = leastOn(sizes.flatMap((s) => (s === null ? [] : [{ ...spotFor(s.w, s.h, never, busy(t), t), w: s.w, h: s.h }])));
+    return best === undefined || best.on === 2 ? null : wider(boxOf(best, t), BESIDE, t);
   };
   const placeBanner = (): void => {
     if (gl === null || view === null) return;
     const t = view;
     const never = [...dice.map((d) => wider(gl!.outline(t, d.skin.shape, d.pose), BESIDE - 1, t)), ...busy(t, WINDOWS)];
     const bars = busy(t);
-    let p = { x: 0, y: 0, hides: true };
-    for (const f of FITS) {
-      deps.banner.dataset["fit"] = String(f);
+    const fits = FITS.flatMap((fit) => {
+      deps.banner.dataset["fit"] = String(fit);
       const size = bannerSize();
-      if (size === null && f !== FITS.at(-1)) continue;
-      p = spotFor(size?.w ?? deps.banner.offsetWidth, size?.h ?? deps.banner.offsetHeight, never, bars, t);
-      if (!p.hides) break;
-    }
+      if (size === null && fit !== FITS.at(-1)) return [];
+      return [{ ...spotFor(size?.w ?? deps.banner.offsetWidth, size?.h ?? deps.banner.offsetHeight, never, bars, t), fit }];
+    });
+    const p = leastOn(fits)!;
+    deps.banner.dataset["fit"] = String(p.fit);
     deps.banner.style.left = `${Math.round(p.x)}px`;
     deps.banner.style.top = `${Math.round(p.y)}px`;
   };
@@ -375,8 +383,8 @@ export function createDiceTable(deps: DiceTableDeps): DiceTable {
     const still = dice.flatMap((d, i) => (which.includes(i) ? [] : [gl!.outline(t, d.skin.shape, d.pose)]));
     /** Demande qui laisse sa place au bandeau, à sa plus grande taille qui en trouve une ; aucune s'il n'en a pas. */
     const beside = (table: TableView, boxes: readonly Rect[], others: readonly Rect[]): (() => ThrowRequest)[] => {
-      const room = FITS.map((f) => bannerRoom(table, sizes[f] ?? null, others)).find((r) => r.length > 0);
-      return room === undefined ? [] : [() => request(table, boxes, room)];
+      const room = bannerRoom(table, sizes, others);
+      return room === null ? [] : [() => request(table, boxes, [room])];
     };
     const smaller = tighter(small);
     const found = await search(mine, [
