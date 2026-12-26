@@ -18,6 +18,11 @@ import {
 import type { ModelView, PixelSize } from "./model-view";
 
 export type SharedView = NonNullable<ReturnType<NonNullable<ModelView["shared"]>>>;
+/** Ce que `renderRelief` emploie du rendu partagé. */
+export interface ReliefTarget {
+  readonly renderer: Pick<SharedView["renderer"], "setPixelRatio" | "setSize" | "render"> & { readonly shadowMap: Pick<SharedView["renderer"]["shadowMap"], "enabled" | "type"> };
+  readonly canvas: HTMLCanvasElement;
+}
 
 export const PLASTIC = { roughness: 0.55, clearcoat: 0.25, clearcoatRoughness: 0.3 } as const;
 export const shadowInk = (): ShadowMaterial => new ShadowMaterial({ color: 0x0d1b2a, opacity: 0.34 });
@@ -28,11 +33,21 @@ export interface ReliefScene {
   readonly ground: Mesh<PlaneGeometry, ShadowMaterial>;
   dispose(): void;
 }
+/** Force des lumières ; le soleil garde partout la même direction (`SUN`). */
+export interface ReliefLight {
+  readonly sky: number;
+  readonly ground: string;
+  readonly ambient: number;
+  readonly sun: number;
+}
+const DICE_LIGHT: ReliefLight = { sky: 1.05, ground: "#8E93A8", ambient: 0.35, sun: 1.9 };
+/** Direction du soleil : en haut à gauche, devant l'écran. */
+const SUN = [-0.38, 0.46, 1] as const;
 /** `blur` : rayon du flou de l'ombre, en points de sa carte ; `samples` : sa finesse. */
-export function reliefScene(blur: number, samples: number): ReliefScene {
+export function reliefScene(blur: number, samples: number, light = DICE_LIGHT): ReliefScene {
   const scene = new Scene();
-  scene.add(new HemisphereLight(0xffffff, new Color("#8E93A8"), 1.05), new AmbientLight(0xffffff, 0.35));
-  const sun = new DirectionalLight(0xffffff, 1.9);
+  scene.add(new HemisphereLight(0xffffff, new Color(light.ground), light.sky), new AmbientLight(0xffffff, light.ambient));
+  const sun = new DirectionalLight(0xffffff, light.sun);
   sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024);
   sun.shadow.bias = -0.0006;
@@ -40,6 +55,7 @@ export function reliefScene(blur: number, samples: number): ReliefScene {
   sun.shadow.radius = blur;
   sun.shadow.blurSamples = samples;
   const ground = new Mesh(new PlaneGeometry(1, 1), shadowInk());
+  ground.name = "relief-ground";
   ground.receiveShadow = true;
   scene.add(sun, sun.target, ground);
   return {
@@ -56,14 +72,14 @@ export function reliefScene(blur: number, samples: number): ReliefScene {
 /** Soleil et sol à la taille de la vue, en unités de la scène. */
 export function fitRelief({ sun, ground }: ReliefScene, w: number, h: number): void {
   const long = Math.max(w, h);
-  sun.position.set(-long * 0.38, long * 0.46, long);
+  sun.position.set(...SUN).multiplyScalar(long);
   const c = sun.shadow.camera;
   [c.left, c.right, c.top, c.bottom, c.near, c.far] = [-long * 0.62, long * 0.62, long * 0.62, -long * 0.62, long * 0.3, long * 1.9];
   c.updateProjectionMatrix();
   ground.scale.set(w * 1.5, h * 1.5, 1);
 }
 /** Dessine la scène sur la toile partagée, à la taille `px`. */
-export function renderRelief({ renderer, canvas }: SharedView, { scene }: ReliefScene, camera: Camera, px: PixelSize): void {
+export function renderRelief({ renderer, canvas }: ReliefTarget, { scene }: ReliefScene, camera: Camera, px: PixelSize): void {
   const { enabled, type } = renderer.shadowMap;
   try {
     // Redonner sa taille à la toile la refait : seulement si elle a changé.

@@ -17,6 +17,7 @@ import {
   isCompanionName, missingFilesMessage, resolveReference, MODEL3D_MAX_BYTES, MODEL3D_MIME, MODEL3D_TOO_BIG_MESSAGE, MTL_MISSING_MESSAGE,
   NO_WEBGL_MESSAGE, sniffModel3d, ZIP_EMPTY_MESSAGE, ZIP_MAX_MODELS, ZIP_TOO_BIG_MESSAGE, type Sibling,
 } from "./model3d-import";
+import { snapshotName } from "../engine/render/solid-shadow";
 import { snapshotSize, type ModelSource, type ModelView } from "./model-view";
 import type { ZipEntry } from "./zip-read";
 
@@ -77,10 +78,10 @@ interface PixelBox {
 }
 
 /** Lecture par le rendu partagé et instantané à la vue par défaut, au long côté donné (OH49 #12) ; rejette si illisible. */
-async function snapModel(view: ModelView, src: ModelSource, box: PixelBox, longSide?: number): Promise<{ snapshot: Blob | null; missing: readonly string[] }> {
+async function snapModel(view: ModelView, src: ModelSource, box: PixelBox, longSide?: number): Promise<{ snapshot: Blob | null; missing: readonly string[]; shadow: boolean }> {
   const loaded = await view.load(src);
   try {
-    return { snapshot: await view.snapshot(loaded, DEFAULT_CAMERA, snapshotSize(box.w, box.h, longSide)), missing: loaded.missing };
+    return { snapshot: await view.snapshot(loaded, DEFAULT_CAMERA, snapshotSize(box.w, box.h, longSide)), missing: loaded.missing, shadow: loaded.shadow === true };
   } finally {
     view.release(loaded);
   }
@@ -92,14 +93,14 @@ async function addModel(
   target: ImageTarget,
   p: {
     readonly main: Blob; readonly name: string; readonly format: Model3dFormat; readonly files: readonly { readonly path: string; readonly blob: Blob }[];
-    readonly snapshot: Blob | null; readonly box: PixelBox; matrix(): Matrix;
+    readonly snapshot: Blob | null; readonly shadow?: boolean; readonly box: PixelBox; matrix(): Matrix;
   },
 ): Promise<Change | null | "closed"> {
   const ref = async (blob: Blob, name: string): Promise<AssetRef> => ({ id: await target.assets.put(blob), name, mime: blob.type, size: blob.size });
   const asset = await ref(p.main, p.name);
   const linked: Array<{ readonly path: string; readonly asset: AssetRef }> = [];
   for (const f of p.files) linked.push({ path: f.path, asset: await ref(f.blob, baseName(f.path)) });
-  const snap = p.snapshot === null ? null : await ref(new Blob([p.snapshot], { type: SNAPSHOT_MIME }), `${p.name}.png`);
+  const snap = p.snapshot === null ? null : await ref(new Blob([p.snapshot], { type: SNAPSHOT_MIME }), snapshotName(p.name, p.shadow === true));
   if (target.alive?.() === false) return "closed";
   const cmd: Command = {
     type: "AddModel3d",
@@ -132,9 +133,9 @@ export async function poseModel3d(
     const view = await deps.view();
     if (!view.available()) return null;
     const main = p.main.type === MODEL3D_MIME[p.format] ? p.main : new Blob([p.main], { type: MODEL3D_MIME[p.format] });
-    const { snapshot } = await snapModel(view, { format: p.format, name: p.name, main, files: new Map() }, p.box, p.longSide);
+    const { snapshot, shadow } = await snapModel(view, { format: p.format, name: p.name, main, files: new Map() }, p.box, p.longSide);
     const done = await addModel(target, {
-      main, name: p.name, format: p.format, files: [], snapshot, box: p.box,
+      main, name: p.name, format: p.format, files: [], snapshot, shadow, box: p.box,
       matrix: () => {
         const m = placement(p.box.w, p.box.h, p.at, visibleOf(target.stageRect(), target.camera()), 0);
         const [dx, dy] = p.settle?.(transformBounds(m, { x0: 0, y0: 0, x1: p.box.w, y1: p.box.h })) ?? [0, 0];

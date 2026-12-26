@@ -19,6 +19,8 @@ export interface ModelSource {
 /** Modèle chargé dans le rendu partagé ; `missing` : références demandées par three sans fichier connu (X27). */
 export interface LoadedModel {
   readonly missing: readonly string[];
+  /** OT89 : solide ; son image déborde de la boîte pour l'ombre (`SHADOW_MARGIN`). */
+  readonly shadow?: true;
 }
 
 export interface PixelSize {
@@ -31,7 +33,7 @@ export interface ModelView {
   available(): boolean;
   /** Lit le modèle (aussi sans WebGL : validation) ; rejette si illisible. */
   load(src: ModelSource): Promise<LoadedModel>;
-  /** Image du modèle à cette vue (le canvas partagé) ; null sans WebGL. */
+  /** Image du modèle à cette vue (le canvas partagé) ; null sans WebGL. `px` : taille de la boîte, débord non compris. */
   draw(m: LoadedModel, v: ModelCamera, px: PixelSize): CanvasImageSource | null;
   /** PNG RVBA à fond transparent ; null sans WebGL. */
   snapshot(m: LoadedModel, v: ModelCamera, px: PixelSize): Promise<Blob | null>;

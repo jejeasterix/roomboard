@@ -60,6 +60,7 @@ import { decodeImage, kindOfMime } from "../platform/image-import";
 import { createPixelRunner, pixelNotice } from "../platform/pixel-runner";
 import type { WorkerLike } from "../platform/sheet-reader";
 import { createModelSessions, model3dTag, type ModelSessions, type ModelState } from "../platform/model-sessions";
+import { snapshotName } from "../engine/render/solid-shadow";
 import { createModelViewLoader, drawSize, snapshotSize, type ModelViewLoader } from "../platform/model-view";
 import { SOLID_SNAPSHOT_LONG_SIDE, type SolidKind, type SolidSpec } from "../engine/maths/solids";
 import { browserPlayerPorts, createMediaPlayers, mediaTag, type MediaPlaySpec, type MediaPlayState, type MediaPlayers, type PlayerPorts } from "../platform/media-players";
@@ -887,7 +888,7 @@ async function buildBoardSession(
     return stateOf(id) === expected && (!engine.state().canRedo || reached(base.version, doc.version()));
   };
   /** Écrit la vue `v` relâchée sur l'objet dans l'état `base` ; abandonnée si l'objet a changé d'ailleurs (annulation…). */
-  const writeView = async (id: string, v: ModelCamera, base: Base, shot: Promise<Blob | null>): Promise<void> => {
+  const writeView = async (id: string, v: ModelCamera, base: Base, shot: Promise<Blob | null>, shadow: boolean): Promise<void> => {
     const png = await shot;
     const now = doc.element(id);
     if (png === null || now === null || now.kind !== "model3d") {
@@ -895,7 +896,7 @@ async function buildBoardSession(
       return;
     }
     if (!untouched(id, base)) return;
-    const snapshot = { id: await assets.put(png), name: `${doc.asset(now.model3d.asset)?.name ?? "modèle 3D"}.png`, mime: SNAPSHOT_MIME, size: png.size };
+    const snapshot = { id: await assets.put(png), name: snapshotName(doc.asset(now.model3d.asset)?.name ?? "modèle 3D", shadow), mime: SNAPSHOT_MIME, size: png.size };
     const last = doc.element(id);
     if (last === null || last.kind !== "model3d") {
       if (orbit?.id === id) closeOrbit();
@@ -918,10 +919,11 @@ async function buildBoardSession(
     if (e === null || e.kind !== "model3d") return Promise.resolve();
     const base: Base = { state: stateOf(id), version: doc.version(), writes };
     const [w, h] = modelBox(e);
-    // OH49 (#12) : un solide a son instantané à 2 048 px ; un relief importé garde 1 024.
-    const shot = models.snapshot(id, v, snapshotSize(w, h, solidOf(id) !== null ? SOLID_SNAPSHOT_LONG_SIDE : undefined)).catch(() => null);
+    // OH49 (#12) : un solide a son instantané à 2 048 px, ombre comprise (OT89) ; un relief importé garde 1 024.
+    const shadow = models.frames.shadowed?.(id) === true;
+    const shot = models.snapshot(id, v, snapshotSize(w, h, shadow ? SOLID_SNAPSHOT_LONG_SIDE : undefined)).catch(() => null);
     pending++;
-    const turn = commits.then(() => writeView(id, v, base, shot)).finally(() => {
+    const turn = commits.then(() => writeView(id, v, base, shot, shadow)).finally(() => {
       if (--pending === 0) {
         lastWritten.clear();
         ownVersions.clear();

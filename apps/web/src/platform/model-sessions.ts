@@ -81,6 +81,7 @@ export function createModelSessions(deps: ModelSessionDeps): ModelSessions {
         if (s === null || s.id !== id || s.status !== "orbite" || s.view === null || s.model === null) return null;
         return s.view.draw(s.model, s.camera, deps.px(id));
       },
+      shadowed: (id) => cur?.id === id && cur.model?.shadow === true,
     },
     async open(id, view) {
       if (disposed) return false;

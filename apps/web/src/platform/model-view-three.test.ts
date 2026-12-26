@@ -1,6 +1,7 @@
-import { Box3, DoubleSide, GreaterDepth, LessEqualDepth, type Mesh, type Object3D, Sphere } from "three";
+import { Box3, DoubleSide, GreaterDepth, LessEqualDepth, type Mesh, type Object3D, PCFShadowMap, type PerspectiveCamera, Sphere, Vector3, VSMShadowMap } from "three";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { defaultSolid, solidGlb, type SolidSpec } from "../engine/maths/solids";
+import { defaultSolid, SOLID_KINDS, solidGlb, type SolidSpec } from "../engine/maths/solids";
+import { SHADOW_MARGIN } from "../engine/render/solid-shadow";
 import { DEFAULT_CAMERA } from "../engine/render/model-frames";
 import { COMPRESSED_MESSAGE } from "./model3d-import";
 import { cubeGlb, cubeMtl, cubeObj, gltfWithBin, plyAscii, stlBinary } from "./model3d-fixtures";
@@ -54,6 +55,7 @@ function fakeRenderer(): RendererLike & { sizes: Array<[number, number]>; render
       r.renders++;
       r.models.push(modelsIn(scene));
     },
+    shadowMap: { enabled: false, type: PCFShadowMap },
     dispose: () => undefined,
   };
   return r;
@@ -416,7 +418,7 @@ describe("OH49 rendu des solides (cadrage #9, #12)", () => {
   type Line = Object3D & { isLineSegments2?: boolean; material: { dashed: boolean; depthFunc: number; linewidth: number }; geometry: { attributes: { instanceStart?: { data: { array: Float32Array } } } } };
   function capture() {
     let last: RenderedScene | null = null;
-    const r: RendererLike = { setSize: () => undefined, setPixelRatio: () => undefined, setClearColor: () => undefined, render: (sc) => { last = sc; }, dispose: () => undefined };
+    const r: RendererLike = { setSize: () => undefined, setPixelRatio: () => undefined, setClearColor: () => undefined, shadowMap: { enabled: false, type: PCFShadowMap }, render: (sc) => { last = sc; }, dispose: () => undefined };
     const v = createThreeModelView({ createCanvas: () => fakeCanvas().canvas, createRenderer: () => r, urls: fakeUrls().port });
     const lines = (): Line[] => {
       const out: Line[] = [];
@@ -436,7 +438,10 @@ describe("OH49 rendu des solides (cadrage #9, #12)", () => {
     const edges = lines().filter((l) => l.name.startsWith("solid-edges"));
     expect(edges).toHaveLength(2);
     expect(edges.map((l) => [l.material.dashed, l.material.depthFunc])).toEqual([[false, LessEqualDepth], [true, GreaterDepth]]);
-    expect(edges.every((l) => l.material.linewidth === 2)).toBe(true);
+    // OT89 : la largeur suit la boîte (480 unités), pas l'image.
+    expect(edges.map((l) => l.material.linewidth)).toEqual([(3 * 2048) / 480, (2 * 2048) / 480]);
+    v.draw(m, DEFAULT_CAMERA, { w: 480, h: 360 });
+    expect(lines().filter((l) => l.name.startsWith("solid-edges")).map((l) => l.material.linewidth)).toEqual([3, 2]);
   });
 
   it("OH49 solide sans arêtes cachées : une seule passe pleine", async () => {
@@ -467,7 +472,7 @@ describe("OH49 rendu des solides (cadrage #9, #12)", () => {
 
   it("OH49 vue des solides : champ de 20° (moins de perspective), le relief importé garde 35°", async () => {
     let cam: { fov: number } | null = null;
-    const r: RendererLike = { setSize: () => undefined, setPixelRatio: () => undefined, setClearColor: () => undefined, render: (_s, c) => { cam = c as unknown as { fov: number }; }, dispose: () => undefined };
+    const r: RendererLike = { setSize: () => undefined, setPixelRatio: () => undefined, setClearColor: () => undefined, shadowMap: { enabled: false, type: PCFShadowMap }, render: (_s, c) => { cam = c as unknown as { fov: number }; }, dispose: () => undefined };
     const v = createThreeModelView({ createCanvas: () => fakeCanvas().canvas, createRenderer: () => r, urls: fakeUrls().port });
     expect(SOLID_FIELD_OF_VIEW).toBe(20);
     v.draw(await v.load(solid(defaultSolid("cube"))), DEFAULT_CAMERA, { w: 512, h: 512 });
@@ -475,27 +480,119 @@ describe("OH49 rendu des solides (cadrage #9, #12)", () => {
     v.draw(await v.load(src("glb", cubeGlb())), DEFAULT_CAMERA, { w: 512, h: 512 });
     expect((cam as { fov: number } | null)?.fov).toBe(35);
   });
-  it("OH49 éclairage des solides : ambiance au moins égale à la lumière directe (OJ8), faces planes distinguables ; relief inchangé", async () => {
+  it("OH49 éclairage des solides : l'ambiance domine la lumière directe (OJ8), faces planes distinguables ; relief importé inchangé", async () => {
     let scene: RenderedScene | null = null;
-    const r: RendererLike = { setSize: () => undefined, setPixelRatio: () => undefined, setClearColor: () => undefined, render: (sc) => { scene = sc; }, dispose: () => undefined };
+    const r: RendererLike = { ...fakeRenderer(), render: (sc) => { scene = sc; } };
     const v = createThreeModelView({ createCanvas: () => fakeCanvas().canvas, createRenderer: () => r, urls: fakeUrls().port });
-    const lights = (): { hemi: number; key: number } => {
-      const out = { hemi: 0, key: 0 };
+    const lights = (): { soft: number; keys: number[] } => {
+      const out = { soft: 0, keys: [] as number[] };
       (scene as RenderedScene | null)?.traverse((o) => {
-        const l = o as unknown as { isHemisphereLight?: boolean; isDirectionalLight?: boolean; intensity: number };
-        if (l.isHemisphereLight === true) out.hemi = l.intensity;
-        if (l.isDirectionalLight === true) out.key = l.intensity;
+        const l = o as unknown as { isHemisphereLight?: boolean; isAmbientLight?: boolean; isDirectionalLight?: boolean; intensity: number };
+        if (l.isHemisphereLight === true || l.isAmbientLight === true) out.soft += l.intensity;
+        if (l.isDirectionalLight === true) out.keys.push(l.intensity);
       });
       return out;
     };
     v.draw(await v.load(solid(defaultSolid("cube"))), DEFAULT_CAMERA, { w: 512, h: 512 });
     const s = lights();
-    // OJ8 : l'ancien réglage (ambiance 0,7, lumière 2,1) laissait une face de côté presque noire ; l'ambiance ne passe plus sous la lumière directe
-    // (le seuil des 45 % est tenu dans solid-light.test.ts). Toujours une lumière directe franche pour distinguer les faces.
-    expect(s.hemi).toBeGreaterThanOrEqual(s.key);
-    expect(s.key).toBeGreaterThan(1);
+    // Les seuils (45 % et 8 %) sont tenus dans solid-light.test.ts.
+    expect(s.soft).toBeGreaterThanOrEqual(s.keys.reduce((a, b) => a + b, 0));
     v.draw(await v.load(src("glb", cubeGlb())), DEFAULT_CAMERA, { w: 512, h: 512 });
-    expect(lights()).toEqual({ hemi: 1.2, key: 1.5 });
+    expect(lights()).toEqual({ soft: 1.2, keys: [1.5] });
+  });
+
+  describe("OT89 : les solides ont la matière et l'ombre des dés", () => {
+    const stage = () => {
+      const seen: { scene: Object3D | null; camera: PerspectiveCamera | null; shadow: unknown } = { scene: null, camera: null, shadow: null };
+      const r = fakeRenderer();
+      r.render = (sc, c) => {
+        seen.scene = sc;
+        seen.camera = c as PerspectiveCamera;
+        seen.shadow = { ...r.shadowMap };
+      };
+      return { r, seen, v: createThreeModelView({ createCanvas: () => fakeCanvas().canvas, createRenderer: () => r, urls: fakeUrls().port }) };
+    };
+
+    it("l'image déborde de la boîte à droite et en bas ; un relief importé, non", async () => {
+      const { r, v } = stage();
+      const m = await v.load(solid(defaultSolid("sphere")));
+      expect(m.shadow).toBe(true);
+      v.draw(m, DEFAULT_CAMERA, { w: 1000, h: 800 });
+      expect(r.sizes.at(-1)).toEqual([1000 * (1 + SHADOW_MARGIN), 800 * (1 + SHADOW_MARGIN)]);
+      const g = await v.load(src("glb", cubeGlb()));
+      expect(g.shadow).toBeUndefined();
+      v.draw(g, DEFAULT_CAMERA, { w: 1000, h: 800 });
+      expect(r.sizes.at(-1)).toEqual([1000, 800]);
+    });
+
+    it("matière des dés, ombre portée ; le réglage des ombres du rendu partagé est rendu", async () => {
+      const { r, seen, v } = stage();
+      v.draw(await v.load(solid(defaultSolid("cube"))), DEFAULT_CAMERA, { w: 480, h: 480 });
+      const faces = seen.scene!.getObjectByName("solid-faces") as Mesh;
+      expect(faces.material).toMatchObject({ roughness: 0.55, clearcoat: 0.25, clearcoatRoughness: 0.3 });
+      expect(faces.castShadow).toBe(true);
+      expect(seen.shadow).toEqual({ enabled: true, type: VSMShadowMap });
+      expect(r.shadowMap).toEqual({ enabled: false, type: PCFShadowMap });
+    });
+
+    /** Point du solide (repère du solide) dans la boîte, de (0, 0) en haut à gauche à (1, 1) en bas à droite. */
+    const inBox = (seen: { scene: Object3D | null; camera: PerspectiveCamera | null }, p: Vector3): [number, number] => {
+      seen.scene!.updateMatrixWorld(true);
+      seen.camera!.updateMatrixWorld(true);
+      const q = (seen.scene!.getObjectByName("solid-faces") as Mesh).localToWorld(p.clone()).project(seen.camera!);
+      return [((q.x + 1) / 2) * (1 + SHADOW_MARGIN), ((1 - q.y) / 2) * (1 + SHADOW_MARGIN)];
+    };
+
+    it("même cadrage qu'avant : chaque sommet du cube tombe au même point de la boîte, à toute vue", async () => {
+      const { seen, v } = stage();
+      const m = await v.load(solid(defaultSolid("cube")));
+      for (const [yaw, pitch] of [[0, 0], [DEFAULT_CAMERA.yaw, DEFAULT_CAMERA.pitch], [-2.4, -0.7]] as const) {
+        v.draw(m, { yaw, pitch }, { w: 640, h: 480 });
+        // Ancien rendu : la caméra tournait autour du solide.
+        const { PerspectiveCamera: Cam } = await import("three");
+        const old = new Cam(20, 640 / 480, 0.1, 100);
+        const p = orbitPose({ yaw, pitch }, Math.sqrt(3) / 2, 640 / 480, 20);
+        old.position.set(p.x, p.y, p.z);
+        old.lookAt(0, 0, 0);
+        old.updateMatrixWorld(true);
+        for (const c of [[0.5, 0.5, 0.5], [-0.5, 0.5, -0.5], [0.5, -0.5, -0.5]] as const) {
+          const was = new Vector3(...c).project(old);
+          const now = inBox(seen, new Vector3(...c));
+          expect(now[0]).toBeCloseTo((was.x + 1) / 2, 6);
+          expect(now[1]).toBeCloseTo((1 - was.y) / 2, 6);
+        }
+      }
+    });
+
+    it("l'ombre entière tient dans l'image : sept solides, repliés ou éclatés, à toute vue", async () => {
+      const { seen, v } = stage();
+      const out: string[] = [];
+      for (const kind of SOLID_KINDS) {
+        const m = await v.load(solid(defaultSolid(kind)));
+        for (const explode of [undefined, 1]) {
+          v.reshape?.(m, { ...defaultSolid(kind), ...(explode === undefined ? {} : { explode }) });
+          for (let yaw = -180; yaw < 180; yaw += 45) {
+            for (let pitch = -80; pitch <= 80; pitch += 40) {
+              v.draw(m, { yaw: (yaw * Math.PI) / 180, pitch: (pitch * Math.PI) / 180 }, { w: 480, h: 480 });
+              seen.scene!.updateMatrixWorld(true);
+              seen.camera!.updateMatrixWorld(true);
+              const faces = seen.scene!.getObjectByName("solid-faces") as Mesh;
+              const floor = new Vector3().setFromMatrixPosition(seen.scene!.getObjectByName("relief-ground")!.matrixWorld).z;
+              const pos = faces.geometry.getAttribute("position");
+              for (let i = 0; i < pos.count; i += 7) {
+                const q = faces.localToWorld(new Vector3().fromBufferAttribute(pos, i));
+                if (q.z < floor) out.push(`${kind} : sous le sol`);
+                const h = q.z - floor;
+                const s = new Vector3(q.x + 0.38 * h, q.y - 0.46 * h, floor).project(seen.camera!);
+                // 2 % de marge pour le flou.
+                if (s.x > 0.96 || s.y < -0.96) out.push(`${kind} ${explode ?? 0} ${yaw} ${pitch} : ${s.x.toFixed(2)} ${s.y.toFixed(2)}`);
+              }
+            }
+          }
+        }
+      }
+      expect(out.slice(0, 5)).toEqual([]);
+    });
   });
   it("OH49 relief importé (GLB ordinaire) : aucun trait ajouté (GC2)", async () => {
     const { v, lines } = capture();
@@ -510,7 +607,7 @@ describe("OH49 M14 dépliage dans la séance three", () => {
     let scene: Object3D | null = null;
     let cam: { position: { length(): number } } | null = null;
     const r: RendererLike = {
-      setSize: () => undefined, setPixelRatio: () => undefined, setClearColor: () => undefined,
+      setSize: () => undefined, setPixelRatio: () => undefined, setClearColor: () => undefined, shadowMap: { enabled: false, type: PCFShadowMap },
       render: (sc, c) => { scene = sc as unknown as Object3D; cam = c as unknown as typeof cam; }, dispose: () => undefined,
     };
     const v = createThreeModelView({ createCanvas: () => fakeCanvas().canvas, createRenderer: () => r, urls: fakeUrls().port });
@@ -541,7 +638,7 @@ describe("vue éclatée dans la séance three", () => {
     let sc: Object3D | null = null;
     let cam: { position: { length(): number } } | null = null;
     const r: RendererLike = {
-      setSize: () => undefined, setPixelRatio: () => undefined, setClearColor: () => undefined,
+      setSize: () => undefined, setPixelRatio: () => undefined, setClearColor: () => undefined, shadowMap: { enabled: false, type: PCFShadowMap },
       render: (s, c) => { sc = s as unknown as Object3D; cam = c as unknown as typeof cam; }, dispose: () => undefined,
     };
     const v = createThreeModelView({ createCanvas: () => fakeCanvas().canvas, createRenderer: () => r, urls: fakeUrls().port });
@@ -567,7 +664,7 @@ describe("vue éclatée dans la séance three", () => {
     v.draw(m, DEFAULT_CAMERA, { w: 512, h: 512 });
     expect(dist()).toBeCloseTo(d0, 9);
   });
-  it("pièce choisie : arêtes de la charte, 2 px, seulement en vue éclatée, gardée au changement de forme", async () => {
+  it("pièce choisie : trait blanc bordé de marine, plus large que les arêtes (OT89), seulement en vue éclatée, gardée au changement de forme", async () => {
     const { v, m, scene } = await setup();
     const mark = (): { material: { color: { getHexString(): string }; linewidth: number } } | undefined =>
       scene().getObjectByName("solid-piece") as unknown as { material: { color: { getHexString(): string }; linewidth: number } } | undefined;
@@ -577,8 +674,12 @@ describe("vue éclatée dans la séance three", () => {
     expect(mark()).toBeUndefined();
     v.reshape?.(m, { ...cube, explode: 0.5 });
     v.draw(m, DEFAULT_CAMERA, { w: 512, h: 512 });
-    expect(mark()?.material.color.getHexString()).toBe("6044eb");
-    expect(mark()?.material.linewidth).toBe(2);
+    expect(mark()?.material.color.getHexString()).toBe("ffffff");
+    const rim = scene().getObjectByName("solid-piece-rim") as unknown as ReturnType<typeof mark>;
+    const edge = scene().getObjectByName("solid-edges") as unknown as ReturnType<typeof mark>;
+    expect(rim?.material.color.getHexString()).toBe("182946");
+    expect(rim!.material.linewidth).toBeGreaterThan(mark()!.material.linewidth);
+    expect(mark()!.material.linewidth).toBeGreaterThan(edge!.material.linewidth);
     v.highlightPiece?.(m, null);
     v.draw(m, DEFAULT_CAMERA, { w: 512, h: 512 });
     expect(mark()).toBeUndefined();
@@ -587,7 +688,7 @@ describe("vue éclatée dans la séance three", () => {
     for (const kind of ["cylinder", "cone", "sphere"] as const) {
       let sc: Object3D | null = null;
       const r: RendererLike = {
-        setSize: () => undefined, setPixelRatio: () => undefined, setClearColor: () => undefined,
+        setSize: () => undefined, setPixelRatio: () => undefined, setClearColor: () => undefined, shadowMap: { enabled: false, type: PCFShadowMap },
         render: (s) => { sc = s as unknown as Object3D; }, dispose: () => undefined,
       };
       const v = createThreeModelView({ createCanvas: () => fakeCanvas().canvas, createRenderer: () => r, urls: fakeUrls().port });
