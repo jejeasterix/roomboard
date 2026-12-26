@@ -8,10 +8,11 @@ import { textTooDeep } from "../json-depth";
 import { crc32 } from "../platform/png-encode";
 import { newWindowUid, TIME_WINDOWS_MAX } from "./time-windows";
 import { MAX_LEFT_MS, MAX_MINUTES, MINUTE_MS } from "../time/countdown";
+import { readPlan, totalMs } from "../time/intervals";
 import { MAX_ELAPSED_MS, MAX_LAPS } from "../time/stopwatch";
 import { TIME_TABS, type TimeTab } from "../time/time-tab";
 import type { ClockLook } from "../time/clock-face";
-import type { TimeSnapshot } from "./time-session";
+import type { IntervalsSnapshot, TimeSnapshot } from "./time-session";
 import type { WindowRect } from "../ui/tool-window";
 
 export const FENETRES_ENTRY = "fenetres.dat"; // contenu JSON ; pas de « .json » dans un texte : le contrôle du vocabulaire le prendrait pour un texte visible
@@ -27,6 +28,13 @@ const num = (v: unknown, lo: number, hi: number): number | null => (typeof v ===
 const bool = (v: unknown, d: boolean): boolean => (typeof v === "boolean" ? v : d);
 const obj = (v: unknown): Record<string, unknown> | null => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
 
+/** OT87 (D12) : abîmée ou hors bornes, la séance par intervalles est écartée seule ; la fenêtre garde le reste. */
+function parseIntervals(v: unknown): IntervalsSnapshot | null {
+  const o = obj(v);
+  const plan = readPlan(o?.plan);
+  const elapsedMs = plan === null ? null : num(o?.elapsedMs, 0, totalMs(plan));
+  return o === null || plan === null || elapsedMs === null ? null : { shown: bool(o.shown, false), sound: bool(o.sound, true), plan, elapsedMs };
+}
 function parseSession(v: unknown): TimeSnapshot | null {
   const s = obj(v);
   const c = obj(s?.countdown);
@@ -44,11 +52,14 @@ function parseSession(v: unknown): TimeSnapshot | null {
   if (phase === null || dur === null || left === null || elapsed === null || lapsRaw === null || minutes === null || look === null) return null;
   const laps = lapsRaw.slice(0, MAX_LAPS).map((x) => num(x, 0, MAX_ELAPSED_MS));
   if (laps.some((x) => x === null)) return null;
+  const intervals = parseIntervals(s.intervals);
   return {
     countdown: { phase, durationMs: dur, leftMs: left },
     stopwatch: { elapsedMs: elapsed, laps: laps as number[] },
     clock: { look, exercise: bool(k.exercise, false), minutes },
     ends: { sound: bool(e?.sound, true), blink: bool(e?.blink, true), nextPage: bool(e?.nextPage, false) },
+    ...(intervals === null ? {} : { intervals }),
+    ...(typeof s.hourglass === "boolean" ? { hourglass: s.hourglass } : {}),
   };
 }
 function parseRect(v: unknown): WindowRect | null {

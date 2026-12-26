@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { CHIME_DECAY_S, CHIME_GAIN, CHIME_NOTES, webChime } from "./chime";
+import { CHIME_DECAY_S, CHIME_GAIN, CHIME_NOTES, CUES, webChime } from "./chime";
 
 let made = 0;
 class FakeCtx {
@@ -57,6 +57,18 @@ describe("son de fin (OH14, DA-5, #24)", () => {
     expect(ctx!.oscs.map((o) => [o.type, o.hz, o.at, o.stop])).toEqual(CHIME_NOTES.map((n) => ["sine", n.hz, 10 + n.at, 10 + n.at + CHIME_DECAY_S]));
     expect(ctx!.gains.map((g) => g.set[0])).toEqual(CHIME_NOTES.map((n) => [CHIME_GAIN, 10 + n.at]));
     expect(ctx!.gains.every((g) => g.ramp.length === 1)).toBe(true);
+  });
+  it("OT87 : l'effort et le repos ne sonnent pas pareil, le signal des dernières secondes est bref", () => {
+    let ctx: FakeCtx | null = null;
+    class Spy extends FakeCtx { constructor() { super(); ctx = this; } }
+    const port = webChime(winWith(Spy))!;
+    const heard = (cue: "tick" | "work" | "rest"): number[] => { ctx?.oscs.splice(0); port.play(cue); return ctx!.oscs.map((o) => o.hz); };
+    const [work, rest, tick] = [heard("work"), heard("rest"), heard("tick")];
+    expect(work[1]).toBeGreaterThan(work[0]!);
+    expect(rest[1]).toBeLessThan(rest[0]!);
+    expect(Math.max(...rest)).toBeLessThan(Math.min(...work));
+    expect(tick).toHaveLength(1);
+    expect(CUES.tick.decay).toBeLessThan(0.3);
   });
   it("play sans unlock crée le contexte", () => {
     made = 0;

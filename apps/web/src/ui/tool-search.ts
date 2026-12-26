@@ -19,7 +19,7 @@ export const USAGE_WORDS: Readonly<Record<string, string>> = Object.freeze({
   spotlight: "éclairer attirer l'attention cacher autour zone lumineuse",
   magnifier: "agrandir zoom grossir voir de près",
   timer: "compte à rebours temps restant durée sablier minutes",
-  stopwatch: "mesurer le temps durée course tours",
+  stopwatch: "mesurer le temps durée course tours arrivées coach sport chrono intervalles effort repos séance répétitions séries",
   clock: "heure quelle heure montre cadran apprendre à lire l'heure",
   dice: "hasard aléatoire lancer jeu nombre",
   "name-draw": "hasard aléatoire désigner un élève nom roue interroger",

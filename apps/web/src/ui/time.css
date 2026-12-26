@@ -1,0 +1,113 @@
+/* OT87 : le temps en relief, dans le style des dés (chance/dice/look.ts) : plastique satiné, arêtes arrondies, lumière en haut
+   à gauche, ombre courte en bas à droite, teinte --rf-navy-900 à 34 %. Couleurs de la charte, dégradés et ombres seulement :
+   aucun filtre, aucune image. Les tailles des chiffres suivent leur écran (cqw, cqh) ; la taille fixe écrite avant sert à un
+   moteur qui ne lit pas ces unités. */
+.rb-case { --rb-shade: rgba(13, 27, 42, 0.34); box-sizing: border-box; min-inline-size: 0; min-block-size: 0; padding: 10px; border-radius: 24px; background: linear-gradient(155deg, var(--rf-violet-400), var(--rf-violet-600) 34%, var(--rf-violet-700)); box-shadow: inset 2px 2px 3px rgba(255, 255, 255, 0.5), inset -3px -4px 5px rgba(13, 27, 42, 0.28), 4px 5px 10px var(--rb-shade); }
+.rb-screen { box-sizing: border-box; block-size: 100%; border-radius: 15px; color: var(--rf-navy-500); background: linear-gradient(160deg, #ececf2, var(--rf-gray-100) 45%); box-shadow: inset 2px 3px 5px rgba(13, 27, 42, 0.34), 1px 1px 1px rgba(255, 255, 255, 0.35); contain: content; }
+
+/* Minuteur et chiffres de l'horloge */
+.rb-time-case { flex: 1 1 auto; }
+.rb-time-pane[data-time-pane="clock"] > .rb-time-case { flex: 0 0 auto; }
+.rb-time-screen { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 6px 4px; }
+.rb-time-screen .rb-time-digits { flex: 0 1 auto; font-weight: 700; }
+/* « Temps écoulé » : à droite, sur la ligne de « Fin du minuteur ». */
+.rb-time-pane[data-time-pane="timer"] > .rb-time-status { margin-block-end: -30px; text-align: end; }
+.rb-hourglass { display: block; flex: none; }
+
+/* Dégradés des dessins SVG */
+.rb-stop-violet-100 { stop-color: var(--rf-violet-100); }
+.rb-stop-violet-400 { stop-color: var(--rf-violet-400); }
+.rb-stop-violet-600 { stop-color: var(--rf-violet-600); }
+.rb-stop-violet-700 { stop-color: var(--rf-violet-700); }
+.rb-stop-navy, .rb-stop-shadow { stop-color: var(--rf-navy-900); }
+.rb-stop-white { stop-color: var(--rf-white); }
+.rb-stop-gray { stop-color: #e6e6ee; }
+
+/* Cadran */
+.rb-time-dial { contain: strict; }
+.rb-dial-light { fill: none; stroke: var(--rf-white); stroke-opacity: 0.22; stroke-width: 1.4; }
+.rb-time-dial-face { stroke-width: 1.6; }
+.rb-dial-tick { stroke: var(--rf-navy-500); stroke-width: 1.1; }
+.rb-dial-tick-hour { stroke-width: 3; }
+.rb-time-dial-num { font-weight: 700; fill: var(--rf-navy-500); }
+.rb-time-hand line { stroke-linecap: round; }
+.rb-hand-shadow { stroke: var(--rf-navy-900); stroke-opacity: 0.15; }
+.rb-hand-shadow-fill { fill: var(--rf-navy-900); fill-opacity: 0.2; }
+.rb-hand-body { stroke: var(--rf-navy-500); }
+.rb-hand-light { stroke: var(--rf-white); stroke-opacity: 0.24; }
+.rb-time-hand-second .rb-hand-body { stroke: var(--rf-violet-600); }
+.rb-dial-glint { fill: var(--rf-white); fill-opacity: 0.55; }
+
+/* Sablier */
+.rb-glass { stroke: var(--rf-violet-400); stroke-width: 1.6; }
+.rb-sand-top { fill: var(--rf-violet-400); }
+.rb-sand-fall { stroke: var(--rf-violet-600); stroke-width: 2.4; }
+.rb-glass-glint { fill: none; stroke: var(--rf-white); stroke-opacity: 0.6; stroke-width: 2.4; stroke-linecap: round; }
+
+/* Chronomètre du coach */
+.rb-coach-pane { flex: 1; min-block-size: 0; display: flex; flex-direction: column; gap: 8px; margin-inline: -16px; padding-inline: 16px; container-type: size; }
+.rb-coach-pane[data-mode="ready"] { overflow-y: auto; }
+.rb-coach { flex: 1 1 0; min-block-size: 166px; min-inline-size: 0; display: flex; flex-direction: column; margin-block-end: 6px; }
+/* Au-delà de cette hauteur, les chiffres butent sur la largeur : le reste va aux tours. */
+.rb-coach-pane[data-mode="laps"] .rb-coach { flex-grow: 1000; max-block-size: calc(90px + 42cqw); }
+.rb-coach-top { flex: none; display: grid; grid-template-columns: 68px minmax(0, 260px) minmax(0, 220px); justify-content: space-between; align-items: end; column-gap: 12px; padding-inline-end: 18px; margin-block-end: -10px; }
+.rb-coach-ring { inline-size: 72px; block-size: 72px; margin-block: -6px -2px; }
+.rb-coach-ring path, .rb-coach-ring circle { fill: none; stroke-linecap: round; }
+.rb-coach-cord { stroke: var(--rf-navy-700); stroke-width: 6; }
+.rb-ring-shadow { stroke: var(--rf-navy-900); stroke-opacity: 0.2; stroke-width: 9; }
+.rb-ring-body { stroke: var(--rf-violet-700); stroke-width: 7; }
+.rb-ring-light { stroke: var(--rf-violet-400); stroke-width: 2.6; }
+.rb-coach-btn { position: relative; min-inline-size: 0; block-size: calc(var(--rb-btn-m) + 14px); padding: 0; border: 0; background: transparent; color: var(--rf-white); font: inherit; font-size: 17px; font-weight: 600; line-height: 1.1; cursor: pointer; touch-action: manipulation; }
+.rb-coach-cap { box-sizing: border-box; block-size: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0 10px 12px; border-radius: 16px 16px 6px 6px; background: linear-gradient(165deg, #34507c, var(--rf-navy-700) 35%, var(--rf-navy-500)); box-shadow: inset 2px 2px 2px rgba(255, 255, 255, 0.4), inset -2px -2px 3px rgba(13, 27, 42, 0.4), 3px 2px 5px rgba(13, 27, 42, 0.3); transition: transform 80ms ease-out; }
+.rb-coach-cap svg { flex: none; }
+.rb-coach-side .rb-coach-cap { background: linear-gradient(165deg, var(--rf-white), var(--rf-violet-100) 45%, #cfc4f6); color: var(--rf-navy-500); }
+.rb-coach-btn:not(:disabled)[data-down="1"] .rb-coach-cap { transform: translateY(8px); }
+.rb-coach-btn:disabled { cursor: default; }
+.rb-coach-btn:disabled .rb-coach-cap { color: var(--rf-text-muted-aa); }
+.rb-coach-case { position: relative; flex: 1; border-radius: 34px; padding: 14px; }
+.rb-coach-screen { container-type: size; display: flex; flex-direction: column; align-items: center; justify-content: center; border-radius: 22px; font-variant-numeric: tabular-nums; }
+.rb-coach-screen p { margin: 0; }
+.rb-coach-total { font-size: 64px; font-size: min(27cqw, 66cqh); font-weight: 700; line-height: 1; white-space: nowrap; }
+.rb-coach-screen[data-long="1"] .rb-coach-total { font-size: 48px; font-size: min(20.5cqw, 66cqh); }
+.rb-coach-cents { font-size: 0.6em; }
+.rb-coach-lap { font-size: 20px; font-size: clamp(18px, min(9cqw, 21cqh), 96px); font-weight: 600; line-height: 1.2; white-space: nowrap; color: var(--rf-navy-500); }
+.rb-coach-lap > span:first-child { color: var(--rf-violet-700); }
+.rb-coach-lap .rb-coach-cents { font-size: 1em; }
+
+@container (max-width: 400px) { .rb-coach-top { column-gap: 8px; } .rb-coach-btn { font-size: 15px; } .rb-coach-cap svg { display: none; } }
+
+/* Tours et arrivées */
+.rb-laps { flex: 1 1 27%; min-block-size: 84px; min-inline-size: 0; overflow-y: auto; container-type: inline-size; color: var(--rf-navy-500); font-variant-numeric: tabular-nums; }
+.rb-laps-empty { margin: 8px 0; font-size: 16px; color: var(--rf-text-muted-aa); }
+.rb-laps table { inline-size: 100%; border-collapse: collapse; font-size: 17px; font-size: clamp(14.5px, 4.2cqw, 28px); }
+.rb-laps :is(th, td) { padding: 0.28em 0.3em; text-align: start; font-weight: 600; white-space: nowrap; border-block-end: 1px solid var(--rf-gray-300); }
+.rb-laps thead th { position: sticky; inset-block-start: 0; background: var(--rf-white); font-size: 14px; font-weight: 500; color: var(--rf-text-muted-aa); }
+.rb-laps td:last-child { color: var(--rf-violet-700); }
+.rb-laps tr[data-mark] { background: var(--rf-violet-100); }
+
+/* Séance par intervalles : la phase se lit au mot, à la forme et au fond. */
+.rb-coach-screen[data-phase="work"] { color: var(--rf-white); background: linear-gradient(160deg, var(--rf-violet-600), var(--rf-violet-700)); }
+.rb-coach-screen[data-phase="prepare"] { background: var(--rf-violet-100); }
+.rb-coach-screen:is([data-phase="rest"], [data-phase="set-rest"], [data-phase="done"]) { background: var(--rf-white); }
+.rb-phase { display: flex; align-items: center; gap: 0.35em; font-size: 32px; font-size: min(11cqw, 19cqh); font-weight: 700; line-height: 1.1; }
+.rb-coach-screen[data-phase="set-rest"] .rb-phase { font-size: 26px; font-size: min(7.4cqw, 19cqh); }
+.rb-phase svg { inline-size: 0.85em; block-size: 0.85em; fill: currentColor; }
+.rb-phase-left { font-size: 96px; font-size: min(calc(150cqw / var(--n)), 50cqh); font-weight: 700; line-height: 0.98; }
+.rb-phase-rep { display: flex; flex-wrap: wrap; justify-content: center; column-gap: 1em; font-size: 20px; font-size: clamp(16px, min(6.6cqw, 11cqh), 72px); font-weight: 600; line-height: 1.2; white-space: nowrap; }
+.rb-coach-screen[data-sets="1"] .rb-phase-left { font-size: 84px; font-size: min(calc(150cqw / var(--n)), 42cqh); }
+.rb-coach-screen[data-sets="1"] .rb-phase-rep { font-size: 20px; font-size: clamp(16px, min(6cqw, 9cqh), 72px); }
+.rb-phase-next { font-size: 18px; font-size: clamp(15px, min(5cqw, 9cqh), 56px); font-weight: 500; line-height: 1.25; }
+
+/* Réglages d'une séance */
+.rb-plan { flex: none; display: flex; flex-direction: column; gap: 6px; container-type: inline-size; }
+.rb-plan-models { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.rb-plan-model { flex-direction: column; justify-content: center; gap: 0; padding: 2px 4px; line-height: 1.25; }
+.rb-plan-model span { font-size: 14px; color: var(--rf-text-muted-aa); }
+.rb-plan-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 16px; }
+.rb-plan-field { display: grid; grid-template-columns: var(--rb-btn-m) 1fr var(--rb-btn-m); align-items: center; }
+.rb-plan-field[data-off="1"] .rb-plan-value { opacity: 0.4; }
+.rb-plan-name { grid-column: 1 / -1; font-size: 15px; line-height: 17px; color: var(--rf-gray-800); }
+.rb-plan-value { text-align: center; font-size: 18px; font-weight: 700; color: var(--rf-navy-500); font-variant-numeric: tabular-nums; white-space: nowrap; }
+@container (min-width: 620px) { .rb-plan-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+@media (prefers-reduced-motion: reduce) { .rb-coach-cap { transition: none; } }
