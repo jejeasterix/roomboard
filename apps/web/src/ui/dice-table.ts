@@ -85,7 +85,7 @@ interface OnTable {
   pose: Pose;
 }
 /** Tailles du bandeau, de la plus grande à la plus petite ; toutes montrent le calcul entier (`data-fit`, dice.css). */
-const FITS = [0, 1, 2, 3] as const;
+const FITS = [0, 1, 2] as const;
 interface BannerSize {
   readonly w: number;
   readonly h: number;
@@ -228,7 +228,8 @@ export function createDiceTable(deps: DiceTableDeps): DiceTable {
         const over = (l: readonly Rect[]): number =>
           l.reduce((a, r) => a + Math.max(0, Math.min(b.x1, r.x1) - Math.max(b.x0, r.x0)) * Math.max(0, Math.min(b.y1, r.y1) - Math.max(b.y0, r.y0)), 0) / ((b.x1 - b.x0) * (b.y1 - b.y0));
         const hidden = over(never);
-        const cost = hidden * 100 + over(bars) * 8 + (Math.abs(x + bw / 2 - w / 2) / w + y / h) / 2;
+        // Mordre même un peu sur un dé coûte plus que couvrir des barres entières (OU10).
+        const cost = (hidden > 0 ? 1000 : 0) + hidden * 100 + over(bars) * 8 + (Math.abs(x + bw / 2 - w / 2) / w + y / h) / 2;
         if (cost < best.cost) best = { x, y, cost, hides: hidden > 0 };
       }
     return best;

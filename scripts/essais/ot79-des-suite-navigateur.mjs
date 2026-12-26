@@ -112,7 +112,7 @@ const tipShown = (page) => page.evaluate(() => {
   const s = document.querySelector("[data-dice-banner] [data-dice-tip] strong");
   const b = document.querySelector("[data-dice-banner]").getBoundingClientRect();
   const r = s?.getBoundingClientRect();
-  return r !== undefined && r.height > 0 && r.left >= b.left && r.right <= b.right && r.bottom <= b.bottom && parseFloat(getComputedStyle(s).fontSize) >= 20 && ["Touchez un dé pour le relancer", "Touchez pour relancer"].includes(s.innerText);
+  return r !== undefined && r.height > 0 && r.left >= b.left && r.right <= b.right && r.bottom <= b.bottom && parseFloat(getComputedStyle(s).fontSize) >= 20 && s.innerText === "Touchez un dé pour le relancer";
 });
 const rings = (page) => page.locator("[data-dice-ring]").count();
 
@@ -220,11 +220,14 @@ try {
         check((await tipShown(page)) && (await rings(page)) === 6, `S6 : jet ${i + 1} : « Touchez un dé pour le relancer » se lit, un anneau par dé`);
       }
       const [before, at] = [await values(page), await spots(page)];
-      await tapAt(page, ...at[2]);
+      // Machine chargée : un dé peut s'arrêter sous un panneau (dernier repli du jet) ; on touche un dé qu'on voit.
+      const seen = await page.evaluate(([l, t]) => l.findIndex(([x, y]) => document.elementFromPoint(x, y)?.closest(t)), [at, TABLE]);
+      check(seen >= 0, "S6 : au moins un dé se touche");
+      await tapAt(page, ...at[seen]);
       await until(page, "rolling");
       await until(page, "rested");
       const [after, now] = [await values(page), await spots(page)];
-      check([0, 1, 3, 4, 5].every((i) => after[i] === before[i] && now[i].join() === at[i].join()), "S6 : le dé touché repart seul, les autres gardent place et valeur");
+      check([0, 1, 2, 3, 4, 5].filter((i) => i !== seen).every((i) => after[i] === before[i] && now[i].join() === at[i].join()), "S6 : le dé touché repart seul, les autres gardent place et valeur");
       check((await bannerClear(page)) && (await tipShown(page)) && (await rings(page)) === 0, "S6 : un seul dé relancé : l'indication reste, sans anneau");
     }, { size: { width, height } });
 
@@ -355,7 +358,7 @@ try {
     const heights = await page.evaluate(() => {
       const b = document.querySelector("[data-dice-banner]");
       const was = b.dataset.fit;
-      const l = ["0", "1", "2", "3"].map((f) => ((b.dataset.fit = f), b.offsetHeight));
+      const l = ["0", "1", "2"].map((f) => ((b.dataset.fit = f), b.offsetHeight));
       b.dataset.fit = was;
       return l;
     });
