@@ -95,7 +95,7 @@
 /* OT79 : trois tailles, choisies par la place libre ; la plus petite écrit le calcul en chiffres, jamais moins que lui. */
 .rb-dice-text { display: none; }
 .rb-dice-banner[data-fit="1"] { --rb-dice-scale: 0.72; padding: 8px 16px; }
-.rb-dice-banner[data-fit="2"] { --rb-dice-scale: 0.5; padding: 4px 12px; }
+.rb-dice-banner[data-fit="2"] { padding: 4px 12px; }
 .rb-dice-banner:is([data-fit="1"], [data-fit="2"]) small { display: none; }
 .rb-dice-banner[data-fit="2"] .rb-dice-line { display: none; }
 .rb-dice-banner[data-fit="2"] .rb-dice-text { display: block; text-align: center; font-size: calc(0.5 * var(--rb-dice-big, 72px)); line-height: 1.1; }

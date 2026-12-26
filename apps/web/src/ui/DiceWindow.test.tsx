@@ -452,6 +452,32 @@ describe("OU10 : on voit qu'un seul dé se relance", () => {
     await vi.advanceTimersByTimeAsync(4000);
     expect(rings(w)).toHaveLength(2);
   });
+  it("bandeau : plutôt couvrir des barres que mordre un peu sur un dé", async () => {
+    const w = open();
+    w.q("[data-dice-less='d6']").click();
+    await w.start();
+    await vi.advanceTimersByTimeAsync(4000);
+    const banner = w.mount.querySelector<HTMLElement>("[data-dice-banner]")!;
+    const [bw, bh] = [600, 100];
+    Object.defineProperty(banner, "offsetWidth", { value: bw });
+    Object.defineProperty(banner, "offsetHeight", { value: bh });
+    const dice = w.table()!.dataset["diceBox"]!.split(" ").map((b) => b.split(",").map(Number) as [number, number, number, number]);
+    const [dx, dy, dw, dh] = dice[0]!;
+    // Seul endroit sans barre : un trou à la taille du bandeau, sur la grille des places essayées, qui mord de 9 à 20 px sur le dé.
+    const grid = (v: number, max: number) => 16 + 12 * Math.floor((Math.max(16, Math.min(max, v)) - 16) / 12);
+    const hx = grid(dx + dw / 2 - bw / 2, 1280 - bw - 16);
+    const hy = dy > 200 ? grid(dy + 20 - bh, 800) : grid(dy + dh - 9, 800);
+    for (const [x, y, l, h] of [[0, 0, 1280, hy], [0, hy + bh, 1280, 800], [0, hy, hx, bh], [hx + bw, hy, 1280, bh]] as const)
+      for (let i = 0; i < 5; i++) { // les îlots de l'application s'emboîtent : une même place y compte plusieurs fois
+        const bar = document.createElement("div");
+        bar.dataset["toolbar"] = "";
+        bar.getBoundingClientRect = () => new DOMRect(x, y, l, h);
+        w.mount.append(bar);
+      }
+    w.q<HTMLButtonElement>('[data-dice-bonus="1"]').click();
+    const [bx, by] = [parseFloat(banner.style.left), parseFloat(banner.style.top)];
+    expect(dice.filter(([x, y, l, h]) => bx < x + l && bx + bw > x && by < y + h && by + bh > y)).toEqual([]);
+  });
   it("mouvement réduit demandé pendant le jet : l'indication écrite, aucun anneau", async () => {
     const o: Opts = {};
     const w = open(o);

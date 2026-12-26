@@ -31,7 +31,7 @@ vagues sans progrès 0/2 · correctifs de fin 2/2
 ## Tâches
 | id | dépend | fichiers touchés | qui | état | essais | preuve |
 |----|--------|------------------|-----|------|--------|--------|
-| T1 | — | ui/{DiceWindow.tsx,dice-table.ts,dice.css,icons.ts}, help/pictures.ts, tests, essai ot79 (S6) | session | terminée | 1/3 | 6 tests rouges puis verts ; S5 et S6 étendus |
+| T1 | — | ui/{DiceWindow.tsx,dice-table.ts,dice.css,icons.ts}, help/pictures.ts, tests, essai ot79 (S6) | session | terminée | 1/3 | 7 tests rouges puis verts (dont la règle de `spotFor`) ; S5 et S6 étendus |
 
 ## Scénarios et captures
 `~/rapports/ou10-oeil/{avant,apres}/` (VM) : 1920 × 1080, 1280 × 800, 820 × 1180 ; un, deux, six dés ; édition et présentation.
