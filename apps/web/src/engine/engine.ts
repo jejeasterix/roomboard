@@ -37,7 +37,7 @@ import { PAGE_BACKGROUND, pageFrame, pageLayoutOf, type PageRect } from "./page"
 import { DEFAULT_TEXT_SIZE } from "./text-layout";
 import type { TextStyle, TextTool } from "./tools/text";
 import type { TableAction, TableCellState } from "./table-geom";
-import { createObjectPinch } from "./tools/object-pinch";
+import { createObjectPinch, nearBox, type Grabbed } from "./tools/object-pinch";
 import { createModelOrbit, type ModelOrbit, type ModelOrbitSession, type PieceDrag } from "./tools/model-orbit";
 import { SELECT_TOL_PX } from "./tools/select";
 import { clampSides, DEFAULT_POLYGON, polygonSidesKey, stepSides, type PolygonOpts } from "./tools/polygon";
@@ -71,8 +71,14 @@ export interface SelectionWeb {
   /** OI82 : type d'activité (`activite` seulement). */
   readonly modele?: string;
 }
+/** OT73 : durée d'un geste avant que la barre montre l'outil temporaire, ms : un toucher bref à deux doigts n'y change rien. */
+export const ACTING_MS = 120;
+
 export interface EngineState {
   readonly tool: ToolChoice;
+  /** OT73 : outil qui agit à la place de `tool` le temps d'un geste (Main sous deux doigts, Gomme sous la paume), pour le
+   *  bouton allumé seulement ; null : `tool` agit. Facultatif comme fillColor : le moteur le publie toujours. */
+  readonly acting?: "hand" | "eraser" | null;
   readonly canUndo: boolean;
   readonly canRedo: boolean;
   readonly page: string;
@@ -439,8 +445,10 @@ export interface Engine {
   /** OG25 (déc. 23) : faux quand une retouche d'image (rognage, pipette) ou une orbite prend les gestes ; le routeur le
    *  lit avant de basculer en gomme automatique. */
   gesturesToTools(): boolean;
-  /** OT57 : deux doigts sur un outil de maths de la page, choisi ou non (`tools/object-pinch.ts`). */
+  /** OT57, OT73 : deux doigts sur un objet de la page (`tools/object-pinch.ts`). */
   readonly objectPinch: ObjectPinchSink;
+  /** OT73 : outil temporaire dit par le routeur ; publié (`EngineState.acting`) après `ACTING_MS`, retiré tout de suite. */
+  setActing(t: "hand" | "eraser" | null): void;
   /** Montre une page (caméra par page, D17) ; false si elle est inconnue. Les gestes en cours sont abandonnés. */
   showPage(id: string): boolean;
   /** Ajoute une page après la page montrée et la montre (D16, CL4-9) ; false si le cœur refuse. */
@@ -1042,11 +1050,18 @@ export function createEngine(deps: EngineDeps): Engine {
     run({ type: "Transform", ids: [id], matrix: m });
     return doc.version() !== version;
   }
-  /** OT70 : partie visible de la page. */
-  const viewRect = (): Bounds => viewBounds(camera, viewW, viewH);
+  /** OT70 : partie visible de la page ; OT73 : en présentation, dans le cadre montré (ce qui est caché n'aligne rien). */
+  const viewRect = (): Bounds => {
+    const v = viewBounds(camera, viewW, viewH);
+    const f = presenting === null ? undefined : slideFrames(doc, pageId).find((s) => s.id === presenting)?.rect;
+    return f === undefined ? v : { x0: Math.max(v.x0, f.x0), y0: Math.max(v.y0, f.y0), x1: Math.min(v.x1, f.x1), y1: Math.min(v.y1, f.y1) };
+  };
   /** OT57 : objet tenu à deux doigts ; son aperçu est peint comme le fantôme d'un glisser de la Sélection. */
   const pinch = createObjectPinch({
-    doc,
+    doc: () => (tool === "select" ? selectCtx.doc : doc),
+    selection: () => (tool === "select" && selectTool.mirroring?.() !== true ? selectTool.selection() : null),
+    turned: (members, plan) => planCommands(doc, members, plan, new Set(plan.map(([id]) => id)), (id) => id),
+    notice: (m) => ctx.notice?.(m),
     page: () => pageId,
     camera: () => camera,
     viewRect,
@@ -1055,6 +1070,12 @@ export function createEngine(deps: EngineDeps): Engine {
     run: (cmds) => void runAll(cmds),
     changed: () => requestScene(),
   });
+  /** OT73 : objet que le doigt de la Sélection tenait quand le second s'est posé, et cadre de sélection commencé (la page
+   *  prend alors le geste) ; lus par le `begin` qui suit. */
+  let grabbed: Grabbed | null = null;
+  let banded = false;
+  let acting: "hand" | "eraser" | null = null;
+  let actingTimer: ReturnType<typeof setTimeout> | null = null;
   const pinchPreview: GestureTool = { begin() {}, extend() {}, frame() {}, close() {}, live: () => pinch.live(), active: () => pinch.active() };
   /** OH49 (#7) : touches du solide choisi seul, avant les flèches de déplacement et les lettres d'outil : ← → `yaw` ∓ 15°,
    *  ↑ ↓ `pitch` ∓ 15° (borné), + − taille, 0 de face ; Maj+flèches passent au déplacement. Une étape par appui. */
@@ -1221,6 +1242,7 @@ export function createEngine(deps: EngineDeps): Engine {
     const one = sel.length === 1 ? doc.element(sel[0]!) : null;
     return {
       tool,
+      acting,
       // OG71 (D17) : tracé ouvert, le bouton Annuler retire le dernier point : il reste actif sur un document vide.
       // OH45 (DA-2) : une étape d'instrument au sommet compte ; Rétablir du cœur masqué ne compte pas.
       canUndo: doc.canUndo() || sideOnTop("undo") !== null || (tool === "trace" && traceTool.drafting()),
@@ -3172,13 +3194,61 @@ export function createEngine(deps: EngineDeps): Engine {
     },
     panHeld: () => spaceHeld,
     gesturesToTools: () => !(imageEdit !== null && imageEdit.mode() !== "idle") && orbit === null,
+    setActing(t) {
+      if (actingTimer !== null) clearTimeout(actingTimer);
+      actingTimer = null;
+      const show = (): void => {
+        actingTimer = null;
+        if (acting === t) return;
+        acting = t;
+        emit();
+      };
+      if (t === null) show();
+      else actingTimer = setTimeout(show, ACTING_MS);
+    },
     objectPinch: {
+      yields(pointerId, at, late) {
+        const g = owner.get(pointerId);
+        grabbed = null;
+        banded = false;
+        // Sous le rideau, ou appui dont rien n'est encore décidé (badge d'un lien, à côté d'une orbite) : comme un doigt posé seul.
+        if (g === undefined || !g.active()) return true;
+        const h = selectTool.held?.() ?? null;
+        if (h === null) return false; // rognage, « Modifier les points », solide que le doigt fait tourner
+        if (h.kind === "band") {
+          banded = h.moved;
+          return true;
+        }
+        const b = h.kind === "object" ? selectCtx.doc.bounds(h.ids) : null;
+        if (b === null) return false;
+        const [x, y] = screenToWorld(camera, at[0], at[1]);
+        const second: Pt = [x - h.by[0], y - h.by[1]];
+        if (!nearBox(b, second, camera.zoom)) return false;
+        // Objet tiré par sa poignée « Déplacer », hors de lui : le second doigt doit le toucher, sinon rien ne le tiendrait.
+        const on = (p: Pt): boolean => h.ids.includes(selectCtx.doc.hitTest(pageId, p[0], p[1], SELECT_TOL_PX / camera.zoom) ?? "");
+        if (h.moved && !on(h.from) && !on(second)) return false;
+        if (h.moved) grabbed = { from: h.from, late };
+        return true;
+      },
       // Pipette, rognage, « Modifier les points », texte ou case en cours, zone sous le rideau : la page garde le geste.
-      begin: (a, b) =>
-        pickDone === null && lineEditor === null && (imageEdit === null || imageEdit.mode() === "idle") && textTool.editing() === null && !tableTool.typing() &&
-        coverGuard?.(a[0], a[1]) !== true && coverGuard?.(b[0], b[1]) !== true && pinch.begin(a, b),
+      begin(a, b) {
+        // Lus une fois : après un stylet, le premier doigt fait défiler et `yields` n'est pas appelé.
+        const [hold, toPage] = tool === "select" ? [grabbed, banded] : [null, false];
+        grabbed = null;
+        banded = false;
+        return !toPage && pickDone === null && lineEditor === null && (imageEdit === null || imageEdit.mode() === "idle") && textTool.editing() === null && !tableTool.typing() &&
+        coverGuard?.(a[0], a[1]) !== true && coverGuard?.(b[0], b[1]) !== true && pinch.begin(a, b, hold);
+      },
       move: (a, b) => pinch.move(a, b),
-      end: (commit) => void pinch.end(commit),
+      end(commit) {
+        // OT73 : avec la Sélection, l'objet manié est choisi, qu'il ait bougé ou non ; un geste abandonné ne choisit rien.
+        const picks = commit && tool === "select" ? pinch.chosen() : [];
+        if (picks.length > 0) {
+          selectTool.setSelection(picks);
+          selectTool.prune();
+        }
+        if (!pinch.end(commit) && picks.length > 0) emit();
+      },
     },
     showPage(id) {
       if (id === pageId) return true;
@@ -3717,6 +3787,7 @@ export function createEngine(deps: EngineDeps): Engine {
     },
     dispose() {
       for (const off of unsubscribe) off?.();
+      if (actingTimer !== null) clearTimeout(actingTimer);
       settlePick(null);
       redrawListeners.clear();
       clearFading();

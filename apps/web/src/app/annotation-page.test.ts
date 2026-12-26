@@ -413,7 +413,7 @@ describe("page annotate (C11b, P13, P15, P16)", () => {
 });
 
 describe("viewOf : style courant (OG11 T9)", () => {
-  it("viewOf porte itemStyle, sans autre champ neuf", () => {
+  it("viewOf porte itemStyle, sans autre champ neuf (OT73 : `acting`)", () => {
     const itemStyle = { ...DEFAULT_ITEM_STYLE, strokeStyle: "dashed" as const, opacity: 40 };
     const s = {
       tool: "pen", canUndo: false, canRedo: false, pageIndex: 0, pageCount: 1, textFormat: null,
@@ -422,7 +422,7 @@ describe("viewOf : style courant (OG11 T9)", () => {
     } as unknown as EngineState;
     const v = viewOf(s);
     expect(v.itemStyle).toEqual(itemStyle);
-    expect(Object.keys(v).sort()).toEqual(["canRedo", "canUndo", "elementCount", "itemStyle", "pageCount", "pageIndex", "pageLayout", "pageMode", "textFormat", "tool"]);
+    expect(Object.keys(v).sort()).toEqual(["acting", "canRedo", "canUndo", "elementCount", "itemStyle", "pageCount", "pageIndex", "pageLayout", "pageMode", "textFormat", "tool"]);
   });
 });
 
@@ -430,6 +430,11 @@ describe("viewOf", () => {
   it("OJ85 (déc. 4, 8) : viewOf porte le mode de la gomme et le nombre d'objets de la page (bouton Effacer grisé)", () => {
     const v = viewOf({ tool: "eraser", canUndo: false, canRedo: false, pageIndex: 0, pageCount: 1, pageMode: "page", pageLayout: "portrait", textFormat: null, elementCount: 0, eraserWhole: true } as never);
     expect(v).toMatchObject({ eraserWhole: true, elementCount: 0 });
+  });
+  it("OT73 : viewOf porte l'outil temporaire : la barre de la fenêtre principale l'allume", () => {
+    const s = { tool: "pen", canUndo: false, canRedo: false, pageIndex: 0, pageCount: 1, textFormat: null };
+    expect(viewOf({ ...s, acting: "eraser" } as never).acting).toBe("eraser");
+    expect(viewOf(s as never).acting).toBeNull();
   });
   it("viewOf projette pageMode, pageLayout", () => {
     const v = viewOf({ tool: "pen", canUndo: false, canRedo: false, pageIndex: 0, pageCount: 1, pageMode: "page", pageLayout: "portrait", textFormat: null } as never);

@@ -30,6 +30,7 @@ import type { ItemStyle } from "../engine/item-style";
 import { createMiddlePan } from "../engine/input/middle-pan";
 import { type PredictionSource, withPrediction } from "../engine/input/predict";
 import type { TouchLog } from "../engine/input/contact-log";
+import type { ViewSink } from "../engine/input/gesture";
 import { createRouter, SECOND_FINGER_MS, type RouterOptions } from "../engine/input/router";
 import { createSampler, type InputSample, type Sampler, type SamplerOptions } from "../engine/input/sampler";
 import type { Support } from "../engine/input/stats";
@@ -108,6 +109,9 @@ const barRowOf = (island: Element): number | null => {
 /** OT35 : rangée d'un bouton de la taille du profil, avec ses marges : la rangée contextuelle, ou le panneau d'options replié. */
 const rowOf = (bar: Element | null): number => (BUTTON_PX[bar?.getAttribute("data-size") as ButtonSize] ?? BUTTON_PX.m) + 8;
 
+/** OT73 : vue d'une page fixe. */
+const STILL: ViewSink = { panBy: () => undefined, zoomAt: () => undefined };
+
 export { UNITS_PER_CM } from "./session-solids";
 
 export interface SessionShared {
@@ -144,7 +148,10 @@ export interface SessionShared {
   readonly pageMode?: () => PageLayout;
   /** OG11 (déc. 23) : style courant gardé sur l'appareil, lu à la création du moteur ; absent ou null : style par défaut. */
   readonly itemStyle?: () => ItemStyle | null;
-  /** OT35 (C5) : un doigt a déplacé la page parce qu'un stylet a servi. */
+  /** OT73 : annotation du bureau : la page ne suit ni le doigt, ni deux doigts, ni Main, ni Espace tenu (Jérôme, 26/12/2026,
+   *  essai Windows d'OT59 : l'encre se décalait du bureau dessous). Absent : la page suit. */
+  readonly fixedPage?: boolean;
+  /** OT35 (C5) : un doigt a déplacé la page parce qu'un stylet a servi (`fixedPage` : il l'aurait déplacée). */
   readonly fingerPanned?: () => void;
   /** OG11 : chaque changement du style courant, pour le garder sur l'appareil. */
   readonly onItemStyle?: (s: ItemStyle) => void;
@@ -668,18 +675,22 @@ async function buildBoardSession(
     gesturesToTools: () => engine.gesturesToTools(),
     ring: (c) => eraserRing.show(c),
     gestures: withPrediction(engine.sink, source),
-    view: engine.view,
+    view: shared.fixedPage === true ? STILL : engine.view,
     // OG12 T11 (n° 29) : le doigt posé pendant un geste au doigt vaut Maj pour l'outil (15°, proportions).
     modifier: (held) => engine.setTouchModifier(held),
-    // OT57 : deux doigts posés sur un outil de maths le manient (une étape au relâché).
+    // OT57, OT73 : deux doigts posés sur un objet le manient (une étape au relâché) ; sinon Main agit, et la barre le montre.
     object: engine.objectPinch,
+    acting: (t) => engine.setActing(shared.fixedPage === true && t === "hand" ? null : t),
     ...(shared.fingerPanned === undefined ? {} : { fingerPanned: shared.fingerPanned }),
     // OJ85 (déc. 3) : relevé des touchers de la fenêtre (panneau Réglages).
     ...(shared.touchLog === undefined ? {} : { touchLog: shared.touchLog }),
   });
   undo.push(() => sampler.dispose());
   sampler.onGesture((g) => router.handle(g));
-  const middlePan = createMiddlePan(stage, engine.view);
+  // OT73 : bureau vivant (fenêtre transparente) : ni le bouton du milieu ni la molette ne décalent l'encre du bureau. Bureau
+  // figé : ils restent, le fond suit l'encre.
+  const glued = shared.fixedPage === true && shared.transparent === true;
+  const middlePan = createMiddlePan(stage, glued ? STILL : engine.view);
   undo.push(() => middlePan.dispose());
   // OG12 T11 : survol souris ou stylet sans bouton (surlignage des outils Ligne et Flèche), mêmes coordonnées que
   // l'échantillonneur (`clientX - left`) ; le doigt ne survole pas. Retiré avec les écouteurs de scène.
@@ -757,6 +768,7 @@ async function buildBoardSession(
     "wheel",
     (e) => {
       e.preventDefault();
+      if (glued) return;
       const r = stage.getBoundingClientRect();
       const unit = e.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : e.deltaMode === WheelEvent.DOM_DELTA_PAGE ? r.height : 1;
       engine.wheel({

@@ -3,7 +3,7 @@
  * page d'annotation branchée sur les événements de la coque. Ni fichier ni boîte : le document arrive en base64 et
  * repart en base64 (DA1) ; aucun point d'encre ne sort de la page (GC1).
  */
-import { createAnnotationPage, mountAnnotationFrame, mountAnnotationNotice } from "./app/annotation-page";
+import { createAnnotationPage, mountAnnotationFrame, mountAnnotationNotice, type AnnotationNotice, type AnnotationPage } from "./app/annotation-page";
 import { createBoardSession, type SessionShared } from "./app/board-session";
 import { createContainerIO } from "./app/container-io";
 import type { CoreFactory } from "./core/api";
@@ -24,6 +24,20 @@ export const ANNOTATION_ERROR_NOTICE =
 export const ANNOTATION_PANIC_NOTICE =
   "RoomBoard a rencontré une erreur grave : vos derniers traits sont peut-être perdus. Quittez l'annotation, puis relancez RoomBoard.";
 
+export const FINGER_NOTICE = "Le doigt n'écrit pas après le stylet";
+const FINGER_NOTICE_MS = 8000;
+
+/** OT73 : avis montré une seule fois par lancement, au premier glisser d'un doigt qui n'écrit pas. En mode Souris la fenêtre
+ *  laisse passer les appuis : son bouton ne se toucherait pas, l'avis attend. */
+export function createFingerNotice(notice: AnnotationNotice, writing: () => boolean, draw: () => void): () => void {
+  let told = false;
+  return () => {
+    if (told || !writing()) return;
+    told = true;
+    notice(FINGER_NOTICE, FINGER_NOTICE_MS, { label: "Écrire au doigt", run: draw });
+  };
+}
+
 export async function startAnnotateWindow(core: CoreFactory, ipc: TauriIpc, keyOf: (e: KeyboardEvent) => KeyLike): Promise<void> {
   const emitTo = ipc.emitTo;
   if (emitTo === undefined) throw new Error("événements entre fenêtres indisponibles");
@@ -43,9 +57,13 @@ export async function startAnnotateWindow(core: CoreFactory, ipc: TauriIpc, keyO
   const measure = measureOrFallback(measureCtx);
   // OG25 (déc. 30) : gomme automatique à la paume, reçue avec chaque document ; lue à chaque pose par la session.
   let palmEraser = true;
+  const settings = createSettingsStore(parsed.settings);
   const shared: SessionShared = {
     container: stages,
-    settings: createSettingsStore(parsed.settings),
+    settings,
+    // OT73 : la page reste calée sur le bureau, vivant ou figé.
+    fixedPage: true,
+    fingerPanned: createFingerNotice(notice, () => page.board()?.engine.tool() !== "select", () => settings.set({ ...settings.get(), finger: "draw" })),
     parsed,
     support: detectSupport(),
     measure,
@@ -59,7 +77,7 @@ export async function startAnnotateWindow(core: CoreFactory, ipc: TauriIpc, keyO
     say: async (m) => console.warn(`RoomBoard (annotation) : ${m}`),
     makeAssets: () => createAssetStore(),
   });
-  const page = createAnnotationPage({
+  const page: AnnotationPage = createAnnotationPage({
     channel: {
       emit: <T>(event: string, payload: T) => emitTo<T>(MAIN_LABEL, event, payload),
       listen: <T>(event: string, cb: (payload: T) => void) => ipc.listen<T>(event, (e) => cb(e.payload)),

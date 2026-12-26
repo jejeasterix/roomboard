@@ -54,7 +54,7 @@ import type { ShellPort } from "../platform/files";
 import type { ProfileFiles } from "../platform/profile-files";
 import { leaveDraft, originOf } from "../profile-edit";
 import type { ProfileStore } from "../profile-store";
-import { ANNOTATION_ROLE, MENU_ROLE, annotationBarOf, itemsForMode, resolveStartMode, type Profile, type StartMode, type Toolbar as Bar } from "../toolbar";
+import { ANNOTATION_ROLE, MENU_ROLE, annotationBarOf, itemsForMode, resolveStartMode, TOOL_TABLE, type Profile, type StartMode, type Toolbar as Bar } from "../toolbar";
 import { BUILTIN_PROFILES } from "../toolbar-profiles";
 import type { ActiveProfile } from "./active-profile";
 import { IslandLayer } from "./Island";
@@ -1041,6 +1041,12 @@ export function App(props: AppProps): JSX.Element {
   });
   const magnetInBar = createMemo(() => boardBars().some((b) => itemsForMode(b, props.active.capabilities(), "board").some((it) => it.action === "magnet")));
 
+  /** OT73 : une barre montrée a un bouton de l'outil `choice` ; sans lui, l'outil courant reste allumé. */
+  const buttonFor = (choice: string): boolean => {
+    const bars = annotating() ? shownDocked() : boardBars();
+    return bars.some((b) => itemsForMode(b, props.active.capabilities(), mode()).some((it) => it.kind === "tool" && TOOL_TABLE[it.tool ?? ""]?.choice === choice));
+  };
+
   /** Vue de la barre (C3) ; C11a : en annotation, celle de `annotate`, avec l'état de l'annotation. */
   const view = (): ToolbarView => {
     tick();
@@ -1048,10 +1054,11 @@ export function App(props: AppProps): JSX.Element {
     const base: ToolbarView = a.active
       ? (remoteView() ?? { ...state(), canPaste: false })
       : { ...state(), canPaste: ws.canPaste(), sidebarOpen: sidebarOpen(), inkFade: state().itemStyle?.inkFade ?? "off", presenting: presenting(), covers: covers.flags(board(), state()), barLow: barLow(), gridShown: gridShown(), magnetInBar: magnetInBar() };
+    const lit: ToolbarView = base.acting != null && !buttonFor(base.acting) ? { ...base, acting: null } : base;
     return ann === undefined
-      ? base
+      ? lit
       : {
-          ...base,
+          ...lit,
           annotation: { active: a.active, pointer: a.pointer, screens: a.screens, frozen: a.frozen === true, live: a.live !== false, sendTarget: a.sendTarget ?? "origin" },
         };
   };

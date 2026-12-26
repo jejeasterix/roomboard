@@ -123,6 +123,9 @@ html[data-fenetre="annotation"] .rb-stages { position: fixed; inset: 0; backgrou
 html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-annot-notice { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); z-index: 6; width: max-content; max-width: 90%; padding: 12px 16px; color: var(--rf-danger-text); background: var(--rf-white); border-radius: var(--rf-radius-xl); box-shadow: var(--rf-shadow-hover); pointer-events: none; }
 .rb-annot-notice:empty { display: none; }
+/* OT73 : avis à bouton (« Écrire au doigt ») : une information, pas une erreur. */
+.rb-annot-notice[role="status"] { display: flex; align-items: center; gap: 12px; color: var(--rf-gray-800); }
+.rb-annot-notice[role="status"]:empty { display: none; }
 .rb-slot { min-width: 0; min-height: 0; overflow: auto; }
 /* design-l2 (L2-5) : #etat dans le groupe haut-gauche du calque ; vide : ni fond, ni filet, ni ombre (jamais
    display: none, la région reste annoncée) ; un message : îlot. */

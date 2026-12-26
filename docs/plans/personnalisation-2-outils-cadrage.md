@@ -1,5 +1,7 @@
 # Cadrage — personnalisation-2-outils (OG12)
 
+> **OT73, 26/12/2026** : avec la Sélection, le doigt tardif (n° 29, « Maj ») passe à deux doigts sur un cadre de sélection ou un objet tenu ; il reste Maj sur une poignée et avec les outils de forme (`ot73-deux-doigts-selection-cadrage.md`, D9).
+
 Cadrage autonome du 2026-11-27 : Jérôme est injoignable pendant tout le tour, chaque question est tranchée ici, avec sa
 raison. Référence lue dans le code d'Excalidraw (MIT), clone `~/.cache/tmp/og12-excalidraw` à `f4e5226` (chemins relatifs à
 `packages/`) ; base RoomBoard `origin/main @ cddbde49`.

@@ -153,3 +153,18 @@ describe("OT70 : pose", () => {
     expect(alignBox(off.ctx, off.page, { x0: 410, y0: 83, x1: 490, y1: 163 })).toEqual([0, 0]);
   });
 });
+
+describe("OT73 : ce qui est caché à la classe n'aligne rien", () => {
+  it("un objet entier sous le rideau n'est plus un repère ; à moitié découvert, ou rideau rangé, il l'est", () => {
+    const { core, page, ctx, rect } = setup();
+    const a = rect(100, 100, 200, 180);
+    rect(400, 500, 560, 700);
+    const curtain = (top: number | null): void => void core.apply({ type: "SetCurtain", page, curtain: { top, bottom: null, left: null, right: null } });
+    curtain(450);
+    expect(startAlign(ctx, [a]).move(305, 20)).toEqual([305, 20]);
+    curtain(600);
+    expect(startAlign(ctx, [a]).move(305, 20)).toEqual([300, 20]);
+    core.apply({ type: "SetCurtain", page, curtain: null });
+    expect(startAlign(ctx, [a]).move(305, 20)).toEqual([300, 20]);
+  });
+});

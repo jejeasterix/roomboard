@@ -96,21 +96,25 @@ function gridUnder(next: BackgroundSource["grid"], cur: GridView | null): Backgr
   return cur?.visible === false ? cur : magnetGrid(cur);
 }
 
-/** Vrai si la commande est prise (`run` ne rend pas null ; le moteur rend null sur un refus, message dans son état). */
-export async function applyBackground(target: ApplyTarget, src: BackgroundSource, pages: "current" | "all", current: string): Promise<boolean> {
-  const ids = pages === "all" ? target.pageIds() : [current];
-  const cmd = await backgroundCommand(target.assets, src, ids);
-  if (cmd.type !== "ApplyBackground") return false;
-  // Une commande par grille différente : une seule, sauf si l'aimant ou la grille cachée varie d'une page à l'autre.
-  const by = new Map<string, { pages: string[]; grid: typeof cmd.grid }>();
-  for (const page of ids) {
-    const grid = gridUnder(src.grid, target.grid(page));
+/** OT70, OT73 (interface et CLI) : une commande par grille différente : une seule, sauf si l'aimant ou la grille cachée varie
+ *  d'une page à l'autre ; `gridOf` : grille d'une page avant le fond. */
+export async function backgroundCommands(assets: Pick<AssetStore, "put">, src: BackgroundSource, pages: readonly string[], gridOf: (page: string) => GridView | null): Promise<readonly Command[]> {
+  const cmd = await backgroundCommand(assets, src, pages);
+  const by = new Map<string, { pages: string[]; grid: BackgroundSource["grid"] }>();
+  for (const page of pages) {
+    const grid = gridUnder(src.grid, gridOf(page));
     const key = JSON.stringify(grid);
     const same = by.get(key);
     if (same === undefined) by.set(key, { pages: [page], grid });
     else same.pages.push(page);
   }
-  return target.runAll([...by.values()].map((g) => ({ ...cmd, ...g }))) !== null;
+  return [...by.values()].map((g) => ({ ...cmd, ...g }) as Command);
+}
+
+/** Vrai si la commande est prise (`run` ne rend pas null ; le moteur rend null sur un refus, message dans son état). */
+export async function applyBackground(target: ApplyTarget, src: BackgroundSource, pages: "current" | "all", current: string): Promise<boolean> {
+  const ids = pages === "all" ? target.pageIds() : [current];
+  return target.runAll(await backgroundCommands(target.assets, src, ids, (page) => target.grid(page))) !== null;
 }
 
 /** Q35 : pages visées dont le fond est une page PDF (elles ne gardent que couleur et grille). */
