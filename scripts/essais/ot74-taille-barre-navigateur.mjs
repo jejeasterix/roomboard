@@ -233,26 +233,36 @@ for (const [w, h] of ECRANS) {
 
 // OT85 : sans taille choisie, une barre à gauche ou à droite suit la même règle, aux trois tailles de boutons.
 for (const [w, h] of ECRANS) {
-  for (const [place, choix, valeur] of [["gauche", "anchor", "side-start"], ["droite", "anchor", "side-end"], ["bord-gauche", "dock", "left"], ["bord-droit", "dock", "right"], ["lachee-gauche"], ["lachee-droite"]]) {
+  for (const [place, choix, valeur, pages] of [["gauche", "anchor", "side-start"], ["droite", "anchor", "side-end"], ["bord-gauche", "dock", "left"], ["bord-droit", "dock", "right"], ["lachee-gauche"], ["lachee-droite"],
+    ...(h === 800 || h === 540 ? [["bord-droit avec les pages", "dock", "right", "side-end"], ["bord-gauche, pages à droite", "dock", "left", "side-end"]] : [])]) {
     scenario(`S6 ${w} × ${h}, ${place}`, { width: w, height: h }, async ({ page, photo, ok: dit }) => {
       const rates = []; // toutes les combinaisons sont jouées : un échec les nomme toutes
       const s = { page, ok: (cond, msg) => (cond ? dit(true, msg) : void rates.push(msg)) };
       if (choix === undefined) {
-        // Lâchée au bord, sans rien régler : la poignée d'une barre couchée est à sa gauche.
-        const g = await page.locator(`${OUTILS} > [data-island-grip]`).boundingBox();
-        await page.mouse.move(g.x + g.width / 2, g.y + g.height / 2);
-        await page.mouse.down();
-        await page.mouse.move(place === "lachee-gauche" ? 20 : w - 20, h * 0.4, { steps: 8 });
-        await page.mouse.up();
+        // Lâchée au bord, sans rien régler. Deux fois : à 820 px, la barre couchée prend toute la largeur et se range d'abord à gauche.
+        for (let k = 0; k < 2; k += 1) {
+          const g = await page.locator(`${OUTILS} > [data-island-grip]`).boundingBox();
+          await page.mouse.move(g.x + g.width / 2, g.y + g.height / 2);
+          await page.mouse.down();
+          await page.mouse.move(place === "lachee-gauche" ? 20 : w - 20, h * 0.4, { steps: 8 });
+          await page.mouse.up();
+          await calme(page);
+        }
         await page.reload();
         await page.waitForSelector('#stage[data-ready="1"]');
         await calme(page, 500);
-        dit((await page.getAttribute(OUTILS, "data-orient")) === "v", `S6 ${w} × ${h}, ${place} : debout au bord, rechargée`);
+        const b = await page.locator(OUTILS).boundingBox();
+        dit((place === "lachee-gauche" ? b.x === 16 : b.x + b.width === w - 16) && b.height > b.width, `S6 ${w} × ${h}, ${place} : debout au bord, rechargée`);
       }
       // Dernier cas, dans la petite fenêtre : « Grands » et une barre réglée au plus grand, panneau ouvert compris.
       for (const [taille, px] of [["s"], ["m"], ["l"], ...(w === 960 ? [["l", 96]] : [])]) {
         await editeur(page);
+        if (pages !== undefined) await page.click('[data-edit="bar"] [data-choice="outils"]');
         if (choix !== undefined) await page.click(`[data-edit-bar="outils"] [data-edit="${choix}"] [data-choice="${valeur}"]`);
+        if (pages !== undefined) {
+          await page.click('[data-edit="bar"] [data-choice="pages"]');
+          await page.click(`[data-edit-bar="pages"] [data-edit="anchor"] [data-choice="${pages}"]`);
+        }
         await page.click(`[data-edit="button-size"] [data-choice="${taille}"]`);
         if (px !== undefined) await page.fill(CURSEUR, String(px));
         await enregistre(page);

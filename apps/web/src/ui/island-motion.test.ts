@@ -114,6 +114,11 @@ describe("island-motion (OI61 DA-2)", () => {
     expect(again.m.side()).toBe("end");
     again.m.home();
     expect([again.m.side(), "side" in again.writes.at(-1)!]).toEqual([null, false]);
+    const keyed = setup({ saved: { at: { x: 1204, y: 300 }, collapsed: null, orient: "v", side: "end" }, reorients: true });
+    keyed.m.onGripKey(key("ArrowDown"));
+    expect(keyed.m.side()).toBe("end");
+    keyed.m.onGripKey(key("ArrowLeft"));
+    expect(keyed.m.side()).toBeNull();
     // Gardé avant OT85 : contre la marge gauche, debout.
     expect(setup({ saved: { at: { x: 16, y: 300 }, collapsed: null, orient: "v" }, reorients: true }).m.side()).toBe("start");
     expect(setup({ saved: { at: { x: 40, y: 300 }, collapsed: null, orient: "v" }, reorients: true }).m.side()).toBeNull();

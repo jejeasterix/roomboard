@@ -207,6 +207,25 @@ describe("Island (design-l2 L2-7 à L2-16)", () => {
     expect(right()).toBe(216);
   });
 
+  it("OT85 : barre à droite, barre des pages à côté d'elle : la rangée s'ouvre à gauche des deux, jamais sur les outils", async () => {
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      if (this.classList.contains("rb-islands")) return new DOMRect(0, 0, 1280, 800);
+      if (this.hasAttribute("data-island-context")) return new DOMRect(0, 0, 56, 500);
+      const id = this.classList.contains("rb-island") ? this.getAttribute("data-island") : null;
+      return id === "outils" ? new DOMRect(1116, 80, 148, 600) : id === "pages" ? new DOMRect(1052, 80, 56, 160) : new DOMRect(0, 0, 0, 0);
+    });
+    const { container } = render(() => (
+      <IslandLayer
+        bars={() => [{ ...bar("outils", "tools"), anchor: "side-end" } as Bar, { ...bar("pages", "pages"), anchor: "side-end" } as Bar]}
+        render={(b) => <div class="rb-bar">{b.id === "outils" ? <div data-island-context /> : null}</div>}
+        head={null} status={null} profileId={() => "p"} size={() => "m"} sheetOpen={() => false}
+        barSize={(b) => (b.id === "outils" ? { px: 48, items: [] } : null)}
+      />
+    ));
+    await new Promise((r) => setTimeout(r, 80));
+    expect(container.querySelector<HTMLElement>("[data-island-context]")!.style.left).toBe(`${1052 - 1116 - 8 - 56}px`);
+  });
+
   it("OT74 (reste d'OT37) : la rangée qui se masque à côté du panneau des profils rend son focus à la barre", async () => {
     vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
       const h = this.hasAttribute("data-island-context") ? 200 : this.classList.contains("rb-island") ? 700 : 0;

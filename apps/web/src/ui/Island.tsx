@@ -470,7 +470,10 @@ export function Island(props: IslandProps): JSX.Element {
     // OT35 : barre verticale, rangée à côté d'elle : seulement la place libre de ce côté, sinon ses boutons sortiraient de la case.
     const beside = reorients && motion.orient() === "v";
     const toRight = p.x + me.width / 2 < area.w / 2;
-    const room = !beside ? area.w - barres - 2 * GAP : toRight ? area.w - p.x - me.width - GAP - EDGE : p.x - barres - GAP - EDGE;
+    // OT85 : elle s'ouvre vers l'intérieur, après les îlots latéraux du même bord (la barre des pages) ; ceux de l'autre bord ne comptent pas.
+    const near = obstacles.filter((o) => (o.x + o.w / 2 + p.x < area.w / 2) === toRight);
+    const inner = near.reduce((m, o) => (toRight ? Math.max(m, o.x + o.w) : Math.min(m, o.x)), toRight ? me.width : 0);
+    const room = !beside ? area.w - barres - 2 * GAP : toRight ? area.w - p.x - inner - GAP - EDGE : p.x + inner - barres - GAP - EDGE;
     ctx.style.maxInlineSize = `${Math.max(0, Math.floor(room))}px`;
     if (beside && px() !== null) ctx.style.maxBlockSize = `${Math.floor(rowLength())}px`;
     else ctx.style.removeProperty("max-block-size");
@@ -481,7 +484,10 @@ export function Island(props: IslandProps): JSX.Element {
     const at = beside
       ? besideBar(p, { w: me.width, h: me.height }, { w: r.width, h: r.height }, area)
       : { x: t.left - p.x, y: p.y > area.h / 2 ? Math.max(-p.y, -GAP - Math.ceil(r.height)) : t.top - p.y };
-    const l = Math.round(beyondObstacles(at.x, { top: at.y, height: r.height }, obstacles, GAP));
+    const row = { top: at.y, height: r.height };
+    // Vers la gauche : la même règle, en miroir.
+    const mirror = (): number => -beyondObstacles(-at.x - r.width, row, near.map((o) => ({ ...o, x: -o.x - o.w })), GAP) - r.width;
+    const l = Math.round(!beside ? beyondObstacles(at.x, row, obstacles, GAP) : toRight ? beyondObstacles(at.x, row, near, GAP) : mirror());
     ctx.style.left = `${l}px`;
     ctx.style.top = `${Math.round(at.y)}px`;
     // OT37 : barre serrée à côté du panneau des profils, sans place au-dessus ni dessous : la rangée couvrirait les outils ; masquée tant qu'il est ouvert.
