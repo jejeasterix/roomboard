@@ -285,9 +285,9 @@ describe("OG33 lot 2b : rotation au clavier", () => {
 });
 
 describe("OH15 : gestes du hasard", () => {
-  it("OH15 (#22) : CHANCE_GESTURES : 20 gestes (OT76 : quatre pour les dés, OT79 : deux), ids distincts préfixés, hors de SHORTCUTS", () => {
-    expect(CHANCE_GESTURES).toHaveLength(20);
-    expect(new Set(CHANCE_GESTURES.map((g) => g.id)).size).toBe(20);
+  it("OH15 (#22) : CHANCE_GESTURES : 21 gestes (OT76 : quatre pour les dés, OT79 : deux ; OT88 : un pour la roue), ids distincts préfixés, hors de SHORTCUTS", () => {
+    expect(CHANCE_GESTURES).toHaveLength(21);
+    expect(new Set(CHANCE_GESTURES.map((g) => g.id)).size).toBe(21);
     expect(CHANCE_GESTURES.every((g) => g.id.startsWith("chance-") && g.touch !== "" && g.keys !== "")).toBe(true);
     expect(SHORTCUTS.some((s) => s.id.startsWith("chance-"))).toBe(false);
   });

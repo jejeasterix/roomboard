@@ -307,7 +307,7 @@ describe("OT88 : la roue en grand sur le tableau", () => {
       press("Enter");
       vi.advanceTimersByTime(SPIN_MS + 200);
       const first = q("[data-draw-result]").textContent!;
-      expect(q("[data-wheel-name]").textContent).toBe(first);
+      expect(q("[data-wheel-name]").textContent!.trim()).toBe(first);
       press("Enter");
       expect(q("[data-draw-result]").textContent).toBe("");
       expect(q("[data-wheel-name]")).toBeNull();
@@ -341,6 +341,30 @@ describe("OT88 : la roue en grand sur le tableau", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+  it("panneau d'options déplié : il se replie si la roue y gagne, pas sinon", async () => {
+    const fold = vi.fn();
+    const at = (w: number) => {
+      const mount = document.createElement("div");
+      Object.defineProperty(mount, "clientWidth", { value: w });
+      Object.defineProperty(mount, "clientHeight", { value: 600 });
+      document.body.appendChild(mount);
+      const wide = document.createElement("div");
+      wide.dataset["options"] = "";
+      wide.getBoundingClientRect = () => new DOMRect(0, 0, 300, 600);
+      mount.appendChild(wide);
+      const session = createChanceSession();
+      session.setView("wheel");
+      render(() => (
+        <DrawWindow mount={mount} session={session} random={cycle(0)} reducedMotion={() => true} lists={() => CLASS} write={() => true} confirm={() => Promise.resolve(true)}
+          close={() => undefined} panel={() => ({ open: { x: 0, y: 0, w: 300, h: 600 }, folded: { x: 0, y: 0, w: 56, h: 100 }, fold })} />
+      ));
+      return Promise.resolve().then(cleanup);
+    };
+    await at(1200);
+    expect(fold).not.toHaveBeenCalled();
+    await at(800);
+    expect(fold).toHaveBeenCalledTimes(1);
   });
   it("fermer la fenêtre retire la roue du tableau", () => {
     const { q, mount } = open(CLASS);

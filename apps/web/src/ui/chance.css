@@ -13,23 +13,50 @@
 @media (prefers-reduced-motion: reduce) { .rb-cw * { animation: none !important; transition: none !important; } }
 
 /* Les Dés : dice.css (OT76). */
-.rb-draw-names { box-sizing: border-box; max-inline-size: 100%; inline-size: 100%; min-block-size: 144px; padding: 12px; border: 1px solid #e0e0e8; border-radius: 12px; font: inherit; font-size: 16px; resize: vertical; }
+/* OT88 : la fenêtre du tirage tient dans l'écran, jusqu'à 540 px de haut : la zone des noms et la roue cèdent leur place, puis le
+   contenu défile. */
+.rb-cw[data-class-window="draw"] { max-block-size: calc(100% - 32px); display: flex; flex-direction: column; }
+.rb-cw[data-class-window="draw"] .rb-cw-body { display: flex; flex-direction: column; gap: 12px; min-block-size: 0; padding: 12px; overflow-y: auto; overscroll-behavior: contain; }
+.rb-cw[data-class-window="draw"] .rb-cw-body > * { flex: none; }
+.rb-draw-top { display: flex; gap: var(--rf-space-sm, 8px); }
+.rb-draw-top > * { flex: 1 1 0; min-inline-size: 0; }
+.rb-cw .rb-draw-top button { padding: 0 8px; white-space: nowrap; }
+.rb-cw[data-class-window="draw"] .rb-cw-body > .rb-draw-names { flex: 0 1 auto; min-block-size: 84px; }
+.rb-draw-names { box-sizing: border-box; max-inline-size: 100%; inline-size: 100%; padding: 12px; border: 1px solid #e0e0e8; border-radius: 12px; font: inherit; font-size: 16px; resize: vertical; }
 .rb-draw-list { min-block-size: var(--rb-btn-m); border: 1px solid #e0e0e8; border-radius: 12px; font: inherit; font-size: 15px; }
-.rb-draw-unique { display: flex; align-items: center; gap: var(--rf-space-sm, 8px); min-block-size: var(--rb-btn-m); font-size: 15px; }
-.rb-draw-unique { cursor: pointer; }
+.rb-draw-rules { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; column-gap: var(--rf-space-md, 16px); }
+.rb-draw-unique { display: flex; align-items: center; gap: var(--rf-space-sm, 8px); min-block-size: var(--rb-btn-m); font-size: 15px; cursor: pointer; }
 .rb-draw-unique input { flex: none; inline-size: 28px; block-size: 28px; margin: 0; accent-color: var(--rf-violet-600); }
 .rb-draw-unique input:focus-visible { outline: 3px solid var(--rf-violet-400); outline-offset: 2px; }
 .rb-draw-left, .rb-draw-note { margin: 0; font-size: 15px; color: var(--rf-gray-800); }
 .rb-draw-result { display: block; min-block-size: 80px; text-align: center; font-size: 64px; font-weight: 700; line-height: 80px; overflow-wrap: anywhere; color: var(--rf-navy-900); }
+.rb-draw-result[data-on-wheel] { position: absolute; inline-size: 1px; block-size: 1px; min-block-size: 0; overflow: hidden; clip-path: inset(50%); }
 .rb-draw-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--rf-space-sm, 8px); }
+/* Tout est sorti : « Tirer » et « Recommencer » côte à côte. */
 .rb-cw button.rb-draw-go { flex: 1 0 100%; min-block-size: 56px; background: var(--rf-violet-600); border-color: var(--rf-violet-600); color: #ffffff; font-size: 18px; font-weight: 600; }
 .rb-cw button.rb-draw-go:disabled { background: var(--rf-gray-50); border-color: #e0e0e8; color: var(--rf-gray-500); }
+.rb-cw button.rb-draw-go:has(+ .rb-draw-again) { flex-basis: 40%; }
+.rb-cw button.rb-draw-again { flex: 1 0 40%; min-block-size: 56px; border-color: var(--rf-violet-600); color: var(--rf-violet-700); font-size: 18px; font-weight: 600; }
 .rb-cw button.rb-draw-remove { margin-inline-start: auto; border-color: transparent; color: var(--rf-danger-text); }
 .rb-cw button:focus-visible { outline: 3px solid var(--rf-violet-400); outline-offset: 2px; }
-.rb-wheel { display: block; inline-size: min(320px, 100%); margin-inline: auto; touch-action: none; cursor: pointer; }
-.rb-wheel:focus-visible { outline: 3px solid var(--rf-violet-400); outline-offset: 4px; border-radius: 50%; }
+/* OT88 : la roue, en couches : ombre, disque qui tourne, moyeu et repère, nom tiré. */
+.rb-cw[data-class-window="draw"] .rb-cw-body > .rb-wheel-slot { flex: 0 1 332px; min-block-size: 180px; display: grid; place-items: center; container-type: size; }
+.rb-cw[data-class-window="draw"] .rb-cw-body > .rb-wheel-slot[hidden] { display: none; }
+.rb-wheel { position: relative; inline-size: min(100cqi, 100cqb); aspect-ratio: 1; container-type: inline-size; border-radius: 50%; touch-action: none; user-select: none; -webkit-user-select: none; cursor: pointer; }
+.rb-wheel :is(canvas, svg), .rb-wheel-disc { position: absolute; inset: 0; display: block; inline-size: 100%; block-size: 100%; pointer-events: none; }
+.rb-wheel[data-turning="1"] .rb-wheel-disc { will-change: transform; }
+.rb-wheel[data-look="wait"] { visibility: hidden; }
+.rb-wheel:focus-visible { outline: 3px solid var(--rf-violet-400); outline-offset: 4px; }
 .rb-wheel-pointer { fill: var(--rf-navy-900); }
-@media (prefers-reduced-motion: reduce) { .rb-wheel g { transition: none !important; } }
+/* Le nom, du fond de la salle ; la part tirée reste visible au-dessus de lui, sous le repère. */
+.rb-wheel-name { position: absolute; inset-block-start: 68%; inset-inline-start: 50%; transform: translate(-50%, -50%); box-sizing: border-box; inline-size: max-content; padding: 2.5cqi 5cqi; border: 1px solid #e0e0e8; border-radius: 12px; background: #ffffff; box-shadow: var(--rf-shadow-modal, 0 12px 32px rgb(20 24 60 / 18%)); color: var(--rf-navy-900); font-weight: 700; text-align: center; white-space: nowrap; pointer-events: none; animation: rb-wheel-name 180ms ease-out; }
+.rb-wheel-name span { display: block; }
+@keyframes rb-wheel-name { from { opacity: 0; } }
+/* Devant la page et ses instruments, sous les barres et les fenêtres, comme les dés. */
+.rb-wheel-board { position: absolute; inset: 0; z-index: 2; overflow: hidden; touch-action: none; }
+.rb-wheel-board > .rb-wheel { position: absolute; }
+.rb-layout[data-mode="present"] .rb-wheel-board { z-index: 31; }
+@media (prefers-reduced-motion: reduce) { .rb-wheel-disc { transition: none !important; } .rb-wheel-name { animation: none; } }
 /* OS13 (U3-6) : en présentation, devant la couche de balayage, comme les fenêtres du temps. */
 .rb-layout[data-mode="present"] .rb-cw { z-index: 33; }
 

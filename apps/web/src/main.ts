@@ -271,6 +271,11 @@ async function start(): Promise<void> {
     const [view, dice] = await Promise.all([modelView.load(), import("./platform/dice-three")]);
     return dice.createDice3d(view);
   };
+  // OT88 : la roue du tirage, avec le même rendu ; chargée à la première vue Roue.
+  const wheel3d = async () => {
+    const [view, wheel] = await Promise.all([modelView.load(), import("./platform/wheel-three")]);
+    return wheel.createWheel3d(view);
+  };
   const spawnZipWorker = (): WorkerLike => asWorkerLike(new Worker(new URL("./platform/zip-worker.ts", import.meta.url), { type: "module" }));
   // OI69 (T8) : « Modifier » d'un bloc (double toucher du titre) ; le workspace n'existe qu'après les sessions.
   let editBlock: (id: string) => void = () => undefined;
@@ -707,6 +712,7 @@ async function start(): Promise<void> {
     sidebar,
     calculator,
     dice3d,
+    wheel3d,
     myDice,
     ...(record === undefined ? {} : { record }),
     present: { fullscreen: ports === null ? webFullscreen(document) : tauriFullscreen(ports.win), f5: ipc !== null },

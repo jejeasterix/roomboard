@@ -155,6 +155,7 @@ export const PICTURES: Readonly<Record<string, Picture>> = Object.freeze({
   "chance-leave": [...pane(12, 10, 128, 82), box("sel", 22, 32, 56, 50, 3), letters(30, 44, 36, 3), ...tap(110, 52)],
   "chance-unique": [...check(24, 34, true), letters(54, 40, 84, 2), ...tap(33, 44)],
   "chance-spin": [...wheel(70, 56, 38), ...tap(96, 58), arrow(112, 18, 118, 62, -12)],
+  "chance-wheel-away": [...wheel(48, 54, 36), arrowOn(104, 52), ...pane(118, 14, 50, 72), ...wheel(143, 62, 15), ...tap(94, 78)],
   "chance-move": [...ghostly(pane(10, 26, 62, 60)), ...pane(84, 10, 62, 60), ...drag(30, 34, 106, 18)],
   // Rideau, projecteur, loupe
   "curtain-edge": [page(6, 6, 164, 92), letters(18, 24, 50, 4), box("night", 88, 6, 82, 92, 2), path("ghost", "M44 6V98"), box("dotb", 80, 34, 16, 32, 8), path("tick", "M86 46l-3 4l3 4M90 46l3 4l-3 4"), finger(88, 54), arrow(48, 82, 80, 82)],

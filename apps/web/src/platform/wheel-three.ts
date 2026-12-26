@@ -3,7 +3,7 @@
  * disque, puis le moyeu et le repère avec leur ombre sur le disque. La page ne fait tourner que l'image du disque. Les noms sont
  * écrits après le rendu, à la finesse de l'écran, avec un filet clair en bas à droite : ils paraissent creusés.
  */
-import { CircleGeometry, ExtrudeGeometry, Group, LatheGeometry, Mesh, MeshPhysicalMaterial, OrthographicCamera, Shape, Vector2, type BufferGeometry, type Material } from "three";
+import { CircleGeometry, ExtrudeGeometry, Group, LatheGeometry, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, OrthographicCamera, PlaneGeometry, Shape, Vector2, type BufferGeometry, type Material } from "three";
 import { toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";
 import { leftHalf, partLabel, partMiddle, partTone } from "../chance/wheel";
 import { MAX_DRAW_SIDE, type ModelView } from "./model-view";
@@ -19,8 +19,9 @@ const TONES = [
 const FONT = 'Inter, "Segoe UI", "Noto Sans", system-ui, sans-serif';
 const HUB = 13;
 const THICK = 15;
-/** Un nom va du bord du disque au moyeu. */
-const OUT = R - 6;
+/** Pointe du repère, et bout des noms : le repère ne cache jamais la première lettre du nom tiré. */
+const TIP = 91;
+const OUT = R - 9;
 /** Hauteur de lettre au plus, et part de la largeur d'une part que la lettre peut prendre. */
 const BIGGEST = 17;
 const FILL = 0.9;
@@ -67,7 +68,7 @@ function pointer(rim: number): Shape {
   const s = new Shape();
   s.moveTo(-11 - rim, 106 + rim * 0.6);
   s.lineTo(11 + rim, 106 + rim * 0.6);
-  s.lineTo(0, 84 - rim * 1.6);
+  s.lineTo(0, TIP - rim * 1.3);
   s.closePath();
   return s;
 }
@@ -78,6 +79,8 @@ interface Kit extends ReliefScene {
   readonly fixed: Group;
   /** Reçoit, à la hauteur du disque, l'ombre du moyeu et du repère. */
   readonly top: Mesh;
+  /** Plan invisible sous `top`, plus large que le disque : sans lui, le flou de l'ombre se casse au bord. */
+  readonly deck: Mesh;
   readonly tones: readonly MeshPhysicalMaterial[];
   readonly inks: readonly Material[];
   parts: number;
@@ -99,12 +102,15 @@ function buildKit(): Kit {
   const top = new Mesh(new CircleGeometry(R - 0.5, 96), shadowInk());
   top.position.z = THICK + 0.05;
   top.receiveShadow = true;
+  const deck = new Mesh(new PlaneGeometry(SIDE * 1.5, SIDE * 1.5), new MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
+  deck.position.z = THICK - 0.1;
+  deck.castShadow = true;
   const disc = new Group();
-  relief.scene.add(disc, fixed, top);
+  relief.scene.add(disc, fixed, top, deck);
   const half = SIDE / 2;
   const camera = new OrthographicCamera(-half, half, half, -half, 1, 1000);
   camera.position.z = 500;
-  return { ...relief, camera, disc, fixed, top, tones, inks: [...tones, white, night], parts: 0 };
+  return { ...relief, camera, disc, fixed, top, deck, tones, inks: [...tones, white, night], parts: 0 };
 }
 
 export function createWheel3d(view: ModelView): Wheel3d | null {
@@ -167,7 +173,7 @@ export function createWheel3d(view: ModelView): Wheel3d | null {
         k.ground.visible = show.ground === true;
         k.disc.visible = show.disc === true;
         k.fixed.visible = show.fixed === true;
-        k.top.visible = show.ink && show.fixed === true;
+        k.top.visible = k.deck.visible = show.ink && show.fixed === true;
         for (const m of k.inks) m.colorWrite = m.depthWrite = show.ink;
         renderRelief(gl, k, k.camera, { w: big, h: big });
         to.width = to.height = side;
@@ -187,8 +193,8 @@ export function createWheel3d(view: ModelView): Wheel3d | null {
     release() {
       if (kit === null) return;
       emptyDisc(kit);
-      for (const o of [...kit.fixed.children, kit.top]) (o as Mesh).geometry.dispose();
-      for (const m of [...kit.inks, kit.top.material as Material]) m.dispose();
+      for (const o of [...kit.fixed.children, kit.top, kit.deck]) (o as Mesh).geometry.dispose();
+      for (const m of [...kit.inks, kit.top.material as Material, kit.deck.material as Material]) m.dispose();
       kit.dispose();
       kit = null;
     },
