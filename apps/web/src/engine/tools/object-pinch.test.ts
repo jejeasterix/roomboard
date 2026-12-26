@@ -388,6 +388,22 @@ describe("OT73 deux doigts en Sélection : tout objet", () => {
     expect(s.go(p, q, [p1[0] + 40, p1[1]], [q1[0] + 40, q1[1]])).toBe(true);
     expect(linear(s, table)).toEqual([1, 0, 0, 1]);
   });
+  it("une ligne et une flèche tournent et grandissent ; une flèche coudée seule, une vidéo et un objet 3D grandissent sans tourner", () => {
+    const line = (s: S, shape: "line" | "arrow"): string => s.doc.apply({ type: "AddShape", page: s.page, shape, x0: 400, y0: 300, x1: 600, y1: 300, style: { color: "#000", width: 8 }, fill: null }).ids[0]!;
+    const cases: ReadonlyArray<readonly [string, (s: S) => string, boolean]> = [
+      ["ligne", (s) => line(s, "line"), true],
+      ["flèche", (s) => line(s, "arrow"), true],
+      ["flèche coudée", (s) => { const id = line(s, "arrow"); s.doc.apply({ type: "SetStyle", ids: [id], patch: { elbowed: true } }); return id; }, false],
+      ["vidéo", (s) => s.doc.apply({ type: "AddMedia", page: s.page, asset: { id: "b".repeat(64), name: "film.mp4", mime: "video/mp4", size: 3 }, mediaType: "video", linked: null, poster: null, w: 200, h: 100, duration: 1, matrix: [1, 0, 0, 1, 400, 250] }).ids[0]!, false],
+      ["objet 3D", (s) => s.doc.apply({ type: "AddModel3d", page: s.page, asset: { id: "a".repeat(64), name: "Vase.glb", mime: "model/gltf-binary", size: 3 }, format: "glb", files: [], w: 200, h: 200, yaw: 0.5, pitch: 0.3, snapshot: null, matrix: [1, 0, 0, 1, 400, 200] }).ids[0]!, false],
+    ];
+    for (const [label, make, turns] of cases) {
+      const s = setupSelect();
+      const id = make(s);
+      expect(s.go([450, 300], [550, 300], [500, 200], [500, 410]), label).toBe(true);
+      expect(linear(s, id), label).toEqual(turns ? [0, 2, -2, 0] : [2, 0, 0, 2]);
+    }
+  });
   it("un groupe tourne d'un bloc, son texte suit droit ; l'objet touché dans une sélection emporte toute la sélection", () => {
     const s = setupSelect();
     const [a, t, far] = [rect(s, 400, 300), text(s, 520, 330), rect(s, 1200, 600)];
