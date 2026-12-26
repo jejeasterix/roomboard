@@ -1,10 +1,10 @@
 # État — ou32-petits-defauts
 
-Statut : en cours
+Statut : clos
 Gabarit : courte
 Objectif : Les petits défauts vus dans l'application Windows sont corrigés avant la version 0.1.5, sans en créer d'autre.
 Avancement : 7/7 tâches terminées
-Étage : 3 — depuis 2026-12-26 19:55
+Étage : 4 — depuis 2026-12-26 21:20
 Questions à Jérôme : —
 Worktree : /home/adminjd/taches/ou32   Branche : feat/ou32-petits-defauts   Base : origin/main @ 381b52af
 
