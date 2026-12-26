@@ -119,7 +119,10 @@
 .rb-dice-banner:is([data-fit="2"], [data-fit="3"]) .rb-dice-tip-more, .rb-dice-banner[data-fit="3"] .rb-dice-tip-long { display: none; }
 .rb-dice-banner[data-fit="3"] { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 14px; }
 .rb-dice-banner[data-fit="3"] .rb-dice-tip { margin: 0; padding-inline: 8px; gap: 6px; }
-.rb-dice-banner[data-fit="3"] .rb-dice-outs { order: 1; flex: 1 0 100%; }
+/* Mots et images plus petits : le bandeau ne dépasse pas la hauteur qu'il aurait sans l'indication ; sous un calcul, leur ligne. */
+.rb-dice-banner[data-fit="3"] .rb-dice-outs b { font-size: calc(0.5 * var(--rb-dice-big, 72px)); }
+.rb-dice-banner[data-fit="3"] .rb-dice-outs img { block-size: var(--rb-dice-big, 72px); }
+.rb-dice-banner[data-fit="3"] .rb-dice-text + .rb-dice-outs { order: 1; flex: 1 0 100%; margin-block-start: 0; }
 /* Deux battements, puis plus rien. Le filet blanc tient l'anneau sur une page foncée. */
 .rb-dice-ring { position: absolute; box-sizing: border-box; border: 4px solid var(--rf-violet-600); border-radius: 50%; box-shadow: 0 0 0 2px #ffffff, inset 0 0 0 2px #ffffff; opacity: 0; pointer-events: none; animation: rb-dice-ring 800ms ease-out 200ms 2; }
 @keyframes rb-dice-ring { from { opacity: 0; transform: scale(0.8); } 35% { opacity: 1; transform: none; } to { opacity: 0; transform: scale(1.12); } }

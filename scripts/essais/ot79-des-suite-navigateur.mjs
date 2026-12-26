@@ -112,7 +112,7 @@ const tipShown = (page) => page.evaluate(() => {
   const s = document.querySelector("[data-dice-banner] [data-dice-tip] strong");
   const b = document.querySelector("[data-dice-banner]").getBoundingClientRect();
   const r = s?.getBoundingClientRect();
-  return r !== undefined && r.height > 0 && r.left >= b.left && r.right <= b.right && r.bottom <= b.bottom && parseFloat(getComputedStyle(s).fontSize) >= 20 && s.textContent === "Touchez un dé pour le relancer";
+  return r !== undefined && r.height > 0 && r.left >= b.left && r.right <= b.right && r.bottom <= b.bottom && parseFloat(getComputedStyle(s).fontSize) >= 20 && ["Touchez un dé pour le relancer", "Touchez pour relancer"].includes(s.innerText);
 });
 const rings = (page) => page.locator("[data-dice-ring]").count();
 
@@ -351,6 +351,16 @@ try {
     const outs = await page.evaluate(() => [...document.querySelectorAll("[data-dice-banner] [data-dice-outs] > *")].map((e) => e.alt ?? e.textContent));
     lire("mot et image", outs.join(" | "));
     check(outs.length === 2 && ["lion", "raconte une histoire", "anticonstitutionnel"].includes(outs[0]) && outs[1].startsWith("chat v"), "S5 : le mot et l'image sortis sont montrés en grand");
+    check((await bannerClear(page)) && (await tipShown(page)), "S5 : avec un mot et une image, l'indication se lit et ne cache aucun dé");
+    const heights = await page.evaluate(() => {
+      const b = document.querySelector("[data-dice-banner]");
+      const was = b.dataset.fit;
+      const l = ["0", "1", "2", "3"].map((f) => ((b.dataset.fit = f), b.offsetHeight));
+      b.dataset.fit = was;
+      return l;
+    });
+    lire("hauteurs du bandeau", heights.join(", "));
+    check(heights.every((h, i) => i === 0 || h < heights[i - 1]), "S5 : chaque taille du bandeau est moins haute que la précédente");
     const n0 = await count(page);
     await tap(page, "[data-dice-give]");
     await page.waitForFunction((n) => Number(document.querySelector("#stage").dataset.elements) === n, n0 + 3);

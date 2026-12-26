@@ -377,7 +377,7 @@ export function DiceWindow(props: DiceWindowProps): JSX.Element {
           <button type="button" data-dice-tidy aria-label="Ranger les dés" disabled={!onTable()} onClick={() => { table.tidy(); keepFocus(); }}>Ranger</button>
         </div>
         <p class="rb-dice-said" role="status" aria-live="polite" data-dice-said>{said()}</p>
-        <p class="rb-dice-said" aria-live="polite" data-dice-tip-said>{shown().phase === "rested" ? `${TIP.join("")}${TIP_MORE}.` : ""}</p>
+        <p class="rb-dice-said" aria-live="polite" data-dice-tip-said>{shown().phase === "rested" && !told() ? `${TIP.join("")}${TIP_MORE}.` : ""}</p>
         <p class="rb-dice-said" aria-live="polite">{chosen()}</p>
       </div>
       <Show when={view() === "mine" ? props.mine : undefined}>

@@ -416,6 +416,11 @@ describe("OU10 : on voit qu'un seul dé se relance", () => {
     expect(w.q("[data-dice-said]").textContent).not.toContain("Touchez");
     w.q<HTMLButtonElement>("[data-dice-tidy]").click();
     expect(heard()).toBe("");
+    // Résultat donné : le bandeau s'en va, l'annonce avec lui.
+    const g = await rested();
+    g.q<HTMLButtonElement>("[data-dice-give]").click();
+    await vi.advanceTimersByTimeAsync(20);
+    expect([tip(g), g.q("[data-dice-tip-said]").textContent]).toEqual([null, ""]);
   });
   it("sans jet en 3D, aucun dé à toucher : la phrase n'est ni montrée ni dite", async () => {
     const w = open({ reduce: true });
