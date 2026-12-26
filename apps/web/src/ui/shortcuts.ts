@@ -10,12 +10,12 @@ const TOOL_ROWS: ReadonlyArray<readonly [string, string, string, string]> = [
 export interface GridGesture { readonly id: string; readonly label: string; readonly touch: string; readonly keys: string }
 export const GRID_GESTURES: readonly GridGesture[] = Object.freeze([
   // OT70 : l'accroche à la grille et aux autres objets, un seul bouton.
-  Object.freeze({ id: "align", label: "Aligner des éléments", touch: "Bouton « Aimant » allumé : l'élément qu'on déplace ou qu'on agrandit se cale sur ses voisins, sinon sur la grille ; une ligne montre l'alignement", keys: "Alt+G allume ou éteint ; Alt tenu coupe l'aimant le temps du geste" }),
-  Object.freeze({ id: "fill-cells", label: "Colorier des cases", touch: "Pot sur la grille, aimant allumé : toucher ou glisser sur les cases", keys: "Flèches pour choisir la case, puis Espace" }),
-  Object.freeze({ id: "drag-copy", label: "Copier en glissant", touch: "Sélection : appui long sur un dessin, puis glisser", keys: "Ctrl+D, puis les flèches (une case par appui)" }),
-  Object.freeze({ id: "mirror", label: "Symétrique", touch: "Choisir le dessin, toucher « Symétrique » dans la barre de l'élément, puis une ligne de la grille", keys: "Maj+F10, flèches jusqu'à « Symétrique », Entrée, flèches, Entrée" }),
+  Object.freeze({ id: "align", label: "Aligner des éléments", touch: "Bouton « Aimant » allumé : l'élément qu'on déplace ou agrandit se cale sur ses voisins, sinon sur la grille ; une ligne montre l'alignement", keys: "Alt+G allume ou éteint ; Alt tenu coupe l'aimant le temps du geste" }),
+  Object.freeze({ id: "fill-cells", label: "Colorier des cases", touch: "Outil Pot sur la grille, « Aimant » allumé : toucher ou glisser sur les cases", keys: "Flèches pour choisir la case, puis Espace" }),
+  Object.freeze({ id: "drag-copy", label: "Copier en glissant", touch: "Outil Sélection : appui long sur un dessin, puis glisser", keys: "Ctrl+D, puis les flèches (une case par appui)" }),
+  Object.freeze({ id: "mirror", label: "Symétrique", touch: "Grille affichée : choisir le dessin, toucher « Symétrique » dans la barre de l'élément, puis une ligne de la grille", keys: "Maj+F10, flèches jusqu'à « Symétrique », Entrée, flèches, Entrée" }),
   Object.freeze({ id: "hide", label: "Cacher", touch: "Toucher « Cacher » dans la barre de l'élément, puis « Montrer »", keys: "Maj+F10, flèches jusqu'au bouton, Entrée" }),
-  Object.freeze({ id: "point", label: "Point", touch: "Outil Point : toucher un nœud ; glisser l'origine pour la déplacer", keys: "Flèches pour choisir le nœud, Entrée pose le point, Maj+Entrée pose l'origine" }),
+  Object.freeze({ id: "point", label: "Point", touch: "Outil Point, rangé avec Ligne : toucher un nœud ; sur un repère, glisser l'origine pour la déplacer", keys: "Flèches pour choisir le nœud, Entrée pose le point, Maj+Entrée pose l'origine" }),
   // OK25 (D13, D16) : zone quadrillée, posée au doigt ou au clavier ; son quadrillage dans le panneau d'options.
   Object.freeze({ id: "grid-zone", label: "Zone quadrillée", touch: "Outils de classe, onglet Maths, « Zone quadrillée » (ou Grille, « Zone quadrillée »), puis glisser un rectangle ; l'aimant ne joue que dedans", keys: "Outil choisi : Entrée pose une zone de 8 × 5 cases au centre ; flèches pour la déplacer" }),
   Object.freeze({ id: "grid-zone-pattern", label: "Quadrillage d'une zone", touch: "Choisir la zone, puis un modèle dans « Quadrillage » du panneau d'options", keys: "Tab jusqu'au panneau, flèches jusqu'au modèle, Entrée" }),
@@ -179,9 +179,9 @@ export const isMac = (): boolean => typeof navigator !== "undefined" && /Mac|iPh
 /** OH45 (#31) : gestes des instruments, doigt puis clavier ; même forme que `GRID_GESTURES`. Hors de `SHORTCUTS` :
  *  ces touches n'agissent que sur un instrument qui a le focus (doublons voulus). */
 export const INSTRUMENT_GESTURES: readonly GridGesture[] = Object.freeze([
-  { id: "pose", label: "Poser", touch: "Outils de classe, onglet Maths", keys: "J, Q, U, C" },
+  { id: "pose", label: "Poser", touch: "Outils de classe, onglet Maths : toucher l'instrument", keys: "J, Q, U, C" },
   { id: "move", label: "Déplacer", touch: "Glisser le corps (compas : la pointe)", keys: "↑ ↓ ← →, Maj : 1 cm" },
-  { id: "turn", label: "Tourner", touch: "Glisser la poignée, ou deux doigts : le premier dessus, le second dessus ou juste à côté", keys: "Ctrl+← →" },
+  { id: "turn", label: "Tourner", touch: "Règle, équerre : glisser la poignée ronde ; rapporteur : la couronne graduée ; compas : la tête. Ou deux doigts : le premier dessus, le second dessus ou juste à côté", keys: "Ctrl+← →" },
   { id: "stretch", label: "Rallonger", touch: "Glisser un bout de la règle", keys: "+ −" },
   { id: "radius", label: "Rayon", touch: "Glisser la charnière du compas", keys: "+ −" },
   { id: "mark", label: "Marque", touch: "Glisser la pastille du rapporteur", keys: "+ −" },
@@ -196,27 +196,27 @@ export const INSTRUMENT_GESTURES: readonly GridGesture[] = Object.freeze([
 export const MATHS_GESTURES: readonly GridGesture[] = Object.freeze([
   { id: "superscript", label: "Exposant", touch: "x² dans la rangée Format, avant d'écrire ou sur la sélection", keys: "Ctrl+Maj+=" },
   { id: "subscript", label: "Indice", touch: "x₂ dans la rangée Format, avant d'écrire ou sur la sélection", keys: "Ctrl+=" },
-  { id: "symbol", label: "Symbole", touch: "Toucher un symbole de la rangée au-dessus du texte", keys: "Ctrl+., ← →, Entrée (insère et désarme) ; Échap range la rangée" },
+  { id: "symbol", label: "Symbole", touch: "« √ » dans la rangée Format, puis toucher un symbole de la rangée au-dessus du texte", keys: "Ctrl+., ← →, Entrée (insère et désarme) ; Échap range la rangée" },
   { id: "calculator", label: "Calculatrice", touch: "Outils de classe, onglet Maths", keys: "N" },
   { id: "calculate", label: "Calculer", touch: "Touche =", keys: "Entrée" },
   { id: "place-calculation", label: "Poser sur la page", touch: "Bouton, ou glisser le calcul sur la page", keys: "Ctrl+Entrée" },
   { id: "move-calculator", label: "Déplacer la calculatrice", touch: "Glisser sa barre", keys: "Tab jusqu'à la barre, flèches, Maj : grand pas" },
-  { id: "close-calculator", label: "Fermer", touch: "Fermer", keys: "Échap" },
-  { id: "reset-calculator", label: "Remettre la calculatrice à sa place", touch: "Glisser sa barre", keys: "Début, sur la barre de la calculatrice" },
+  { id: "close-calculator", label: "Fermer", touch: "« Fermer »", keys: "Échap" },
+  { id: "reset-calculator", label: "Remettre la calculatrice à sa place", touch: "« Fermer », puis la rouvrir : elle revient à sa place, le calcul s'efface", keys: "Début, sur la barre de la calculatrice" },
   { id: "calculator-keys", label: "Touches de calcul", touch: "Les touches de la calculatrice", keys: "Chiffres, + - * /, ( ), %, ^" },
   // OH47 (#36) : géométrie (chapitre 6, lot B), doigt puis clavier.
-  { id: "polygon", label: "Polygone", touch: "Outils de classe, onglet Maths, « Polygone », puis glisser le premier côté ; triangles isocèle et rectangle : glisser un cadre ; Maj : côté calé sur 15°", keys: "F ; Entrée pose la figure au centre de la vue, puis les flèches la déplacent" },
+  { id: "polygon", label: "Polygone", touch: "Outils de classe, onglet Maths, « Polygone », puis glisser le premier côté ; triangles isocèle et rectangle : glisser un cadre ; second doigt posé, ou Maj : côté calé sur 15°", keys: "F ; Entrée pose la figure au centre de la vue, puis les flèches la déplacent" },
   { id: "polygon-sides", label: "Nombre de côtés", touch: "− et + du panneau de l'outil, de 3 à 12 ; à 3 : triangle équilatéral, isocèle ou rectangle", keys: "− et +" },
   { id: "polygon-edit", label: "Polygone posé", touch: "Il se modifie comme toute ligne fermée : une poignée de côté ne garde pas les côtés égaux", keys: "Maj+F10 ouvre sa barre" },
-  { id: "turn-angle", label: "Angle en tournant", touch: "Glisser la poignée de rotation : la bulle montre l'angle ; Maj : pas de 15°", keys: "Alt+T, Alt+Maj+T (15°) ; Maj+R, Alt+Maj+R (90°)" },
+  { id: "turn-angle", label: "Angle en tournant", touch: "Glisser la poignée de rotation : la bulle montre l'angle ; second doigt posé, ou Maj : pas de 15°", keys: "Alt+T, Alt+Maj+T (15°) ; Maj+R, Alt+Maj+R (90°)" },
   { id: "angles", label: "Angles", touch: "Toucher « Angles » dans la barre de l'élément ; encore : masqués", keys: "Maj+F10, flèches jusqu'à « Angles », Entrée" },
-  { id: "rotation-center", label: "Centre de rotation", touch: "Appui long sur la page, « Centre de rotation », ou le bouton de la barre de l'élément ; glisser la marque ; appui long sur elle : « Retirer le centre »", keys: "Maj+F10, « Centre de rotation », Entrée, flèches, Entrée ; Échap retire le centre" },
-  { id: "keep-original", label: "Garder la figure de départ", touch: "Centre posé : toucher le bouton de la barre de l'élément, puis tourner : une copie tournée, l'original reste", keys: "Maj+F10, flèches jusqu'au bouton, Entrée" },
+  { id: "rotation-center", label: "Centre de rotation", touch: "« Centre de rotation » dans la barre de l'élément, ou appui long sur la page ; glisser la marque ; appui long sur elle : « Retirer le centre »", keys: "Maj+F10, « Centre de rotation », Entrée, flèches, Entrée ; Échap retire le centre" },
+  { id: "keep-original", label: "Garder la figure de départ", touch: "Centre posé : toucher « Garder la figure de départ » dans la barre de l'élément, puis tourner : une copie tournée, l'original reste", keys: "Maj+F10, flèches jusqu'au bouton, Entrée" },
   { id: "geoboard", label: "Géoplan", touch: "Outils de classe, onglet Maths, « Géoplan » : une planche de clous", keys: "Ctrl+Maj+O, onglet Maths, « Géoplan », Entrée" },
   { id: "elastic", label: "Élastique", touch: "Toucher les clous clou par clou : chaque segment est droit, oblique compris ; glisser le doigt suit les lignes de points ; toucher le premier clou ferme", keys: "Flèches jusqu'au clou, Espace pose chaque clou ; Entrée ferme l'élastique" },
   // OH48 (#38) : nombres (chapitre 6, lot C), doigt puis clavier.
   { id: "times-table", label: "Table de multiplication", touch: "Outils de classe, onglet Maths, « Table de multiplication », puis toucher la page : la table est posée et choisie ; « 10 × 10 » ou « Table de » dans le panneau de l'outil", keys: "X ; − et + : 10 × 10, puis la table de 1 à 10 ; Entrée pose au centre de la vue, puis les flèches la déplacent" },
-  { id: "times-table-cell", label: "Cacher ou montrer une case", touch: "Sélection : toucher une case ombrée ; « Tout cacher » ou « Tout montrer » dans la barre de l'élément", keys: "Entrée sur le tableau choisi, flèches de case en case, Espace ; Maj+F10 pour « Tout cacher »" },
+  { id: "times-table-cell", label: "Cacher ou montrer une case", touch: "Outil Sélection : toucher une case la cache (case ombrée), encore : elle se montre ; « Tout cacher » ou « Tout montrer » dans la barre de l'élément", keys: "Entrée sur le tableau choisi, flèches de case en case, Espace ; Maj+F10 pour « Tout cacher »" },
   { id: "number-line", label: "Droite graduée", touch: "Onglet Maths, « Droite graduée », puis toucher une partie vide de la page ; Début, Fin, Pas, Petites graduations (120 au plus) et Nombres dans le panneau de l'outil", keys: "Entrée pose au centre de la vue ; − et + changent le pas" },
   { id: "number-line-point", label: "Point sur la droite", touch: "Outil Droite graduée : toucher juste au-dessus de l'axe : un point nommé sur la graduation la plus proche", keys: "← → montrent le curseur puis vont de graduation en graduation ; Entrée pose le point, puis l'outil Sélection est choisi : pour poser un autre point ou montrer le curseur, rechoisir l'outil (onglet Maths, Ctrl+Maj+O) ; Échap cache le curseur" },
   { id: "number-line-bond", label: "Bond", touch: "Glisser d'une graduation à une autre : une flèche courbe et « +6 » ou « −2 »", keys: "B au départ, flèches, B à l'arrivée ; Échap retire le départ" },
@@ -233,7 +233,7 @@ export const MATHS_GESTURES: readonly GridGesture[] = Object.freeze([
   { id: "two-fingers-blocks", label: "Bloc de base dix à deux doigts", touch: "Poser deux doigts dessus, sans rien choisir : déplacer ; sa taille ne change pas", keys: "Outil Sélection : flèches pour déplacer" },
   // OH49 (#15) : solides (chapitre 6, lot D), doigt puis clavier.
   { id: "solids", label: "Solides", touch: "Outils de classe, onglet Maths, « Solides » : choisir une vignette, puis toucher la page ; le solide est posé et choisi", keys: "Entrée pose au centre de la vue" },
-  { id: "solid-turn", label: "Tourner", touch: "Un doigt sur le solide choisi le fait tourner", keys: "Flèches : 15° par appui" },
+  { id: "solid-turn", label: "Tourner", touch: "Glisser un doigt sur le solide choisi", keys: "Flèches : 15° par appui" },
   { id: "solid-move", label: "Déplacer", touch: "Deux doigts posés sur le solide, ou glisser la poignée « Déplacer » du solide choisi", keys: "Maj+flèches" },
   { id: "solid-size", label: "Agrandir", touch: "Deux doigts posés sur le solide, sans le choisir : les écarter ou les rapprocher", keys: "+ et −" },
   { id: "solid-front", label: "Revenir de face", touch: "« Revenir de face » dans le panneau du solide", keys: "0" },
@@ -267,7 +267,7 @@ export const TIME_GESTURES: readonly GridGesture[] = Object.freeze([
   { id: "time-reset", label: "Remettre à zéro", touch: "« Remettre à zéro »", keys: "R" },
   { id: "time-lap", label: "Tour", touch: "« Tour » du chronomètre", keys: "T" },
   { id: "time-clock-look", label: "Aspect et mode de l'horloge", touch: "« Aiguilles », « Chiffres », « Les deux » ; « Heure actuelle », « Exercice »", keys: "Tab jusqu'au choix, flèches" },
-  { id: "time-clock-step", label: "Avancer ou reculer l'horloge", touch: "Tirer une aiguille", keys: "→ ↑ : 5 min de plus ; ← ↓ : 5 min de moins" },
+  { id: "time-clock-step", label: "Avancer ou reculer l'horloge", touch: "« Exercice », puis tirer une aiguille", keys: "→ ↑ : 5 min de plus ; ← ↓ : 5 min de moins" },
   { id: "time-clock-random", label: "Heure au hasard", touch: "« Heure au hasard »", keys: "H" },
   { id: "time-ends", label: "Fin du minuteur", touch: "Cocher Son, Clignoter, Passer à la page suivante", keys: "Tab, Espace" },
   { id: "time-move", label: "Déplacer la fenêtre", touch: "Glisser la rangée du haut", keys: "Flèches sur la poignée, Maj : plus loin ; Début : à sa place" },
@@ -288,11 +288,11 @@ export const CHANCE_GESTURES: readonly GridGesture[] = Object.freeze([
   { id: "chance-count", label: "Un dé de plus, de moins", touch: "Toucher une sorte de dé l'ajoute, « − » dessous la retire", keys: "+ et − (aussi = et le pavé numérique), sur la dernière sorte touchée" },
   { id: "chance-op", label: "Choisir l'opération, ajouter un bonus", touch: "« + », « − », « × », « ÷ », puis les boutons de « Bonus »", keys: "Tab jusqu'au bouton, Entrée" },
   { id: "chance-place", label: "Donner le résultat sur la page", touch: "« Donner le résultat » : le calcul entier s'écrit à une place libre", keys: "Tab jusqu'au bouton, Entrée" },
-  { id: "chance-mine", label: "Fabriquer un dé à mots ou à images", touch: "« Mes dés », puis « Nouveau dé »", keys: "Tab jusqu'au bouton, Entrée ; dans un mot, Entrée = face suivante" },
-  { id: "chance-names", label: "Écrire ou coller la liste", touch: "Taper dans la zone, ou coller", keys: "Dans la zone : Entrée = ligne suivante ; hors zone : Ctrl+V colle à la fin de la liste" },
+  { id: "chance-mine", label: "Fabriquer un dé à mots ou à images", touch: "« Mes dés », puis « Nouveau dé »", keys: "Tab jusqu'au bouton, Entrée ; dans un mot, Entrée passe à la face suivante" },
+  { id: "chance-names", label: "Écrire ou coller la liste", touch: "Taper dans la zone, ou coller", keys: "Dans la zone : Entrée passe à la ligne suivante ; hors zone : Ctrl+V colle à la fin de la liste" },
   { id: "chance-leave", label: "Quitter la zone de texte", touch: "Taper hors de la zone", keys: "Échap (la liste est gardée)" },
   { id: "chance-draw", label: "Tirer un nom", touch: "« Tirer »", keys: "Entrée ou Espace (hors zone) ; Ctrl+Entrée dans la zone" },
-  { id: "chance-unique", label: "Ne pas tirer deux fois le même", touch: "La case", keys: "Tab, Espace" },
+  { id: "chance-unique", label: "Ne pas tirer deux fois le même", touch: "Toucher la case", keys: "Tab, Espace" },
   { id: "chance-again", label: "Recommencer", touch: "« Recommencer »", keys: "Tab, Entrée" },
   { id: "chance-view", label: "Montrer la roue, la liste", touch: "« Roue » / « Liste »", keys: "Tab, Entrée" },
   { id: "chance-spin", label: "Lancer la roue", touch: "Taper la roue ou la balayer", keys: "Entrée ou Espace" },
@@ -305,7 +305,7 @@ export const CHANCE_GESTURES: readonly GridGesture[] = Object.freeze([
 export const KEEP_GESTURES: readonly GridGesture[] = Object.freeze([
   { id: "keep-resume", label: "Reprendre après un arrêt", touch: "Au lancement, toucher « Reprendre » ; « Plus tard » garde la copie 7 jours", keys: "Entrée reprend ; Échap : plus tard" },
   { id: "keep-close", label: "Fermer sans rien perdre", touch: "Toucher la croix de l'onglet, puis « Enregistrer »", keys: "Entrée enregistre ; Échap annule" },
-  { id: "keep-recent", label: "Rouvrir un des derniers fichiers (application de bureau)", touch: "Menu, puis « Derniers fichiers »", keys: "Flèches, puis Entrée" },
+  { id: "keep-recent", label: "Rouvrir un des derniers fichiers (application de bureau)", touch: "Menu ☰, puis « Derniers fichiers »", keys: "Flèches, puis Entrée" },
 ]);
 /** OH17 (O18) : la Photo d'une zone, montrée par l'Aide sous « Photo ». */
 export const PHOTO_GESTURES: readonly GridGesture[] = Object.freeze([
@@ -341,13 +341,29 @@ export const COVER_GESTURES: readonly GridGesture[] = Object.freeze([
   { id: "loupe-open", label: "Lancer ou fermer la loupe", touch: "Outils de classe, « Loupe »", keys: "Alt+L" },
   { id: "loupe-move", label: "Déplacer la loupe", touch: "Glisser dedans, ou par sa poignée de déplacement", keys: "↑ ↓ ← →, Maj : grand pas" },
   { id: "loupe-zoom", label: "Grossir (×2, ×3, ×4)", touch: "Pincer dedans à deux doigts", keys: "+ −" },
-  { id: "loupe-size", label: "Taille de la loupe", touch: "Glisser son bord", keys: "Ctrl+↑ ↓" },
+  { id: "loupe-size", label: "Taille de la loupe", touch: "Glisser sa poignée ronde, en bas à droite", keys: "Ctrl+↑ ↓" },
   { id: "cover-away", label: "Ranger le projecteur ou la loupe", touch: "« Ranger » ou « Fermer »", keys: "Échap" },
+]);
+
+/** OT75 : les gestes de tous les jours, en tête de l'Aide. */
+const HAND_ONLY = "Aucune touche : au doigt, au stylet ou à la souris";
+export const FIRST_GESTURES: readonly GridGesture[] = Object.freeze([
+  { id: "first-ink", label: "Écrire et dessiner", touch: "Outil Stylo : tracer sur la page, au doigt ou au stylet", keys: "P choisit le Stylo" },
+  { id: "first-draw", label: "Poser une forme", touch: "Choisir « Rectangle », « Ellipse » ou « Flèche », puis glisser d'un coin à l'autre", keys: "R, O ou A choisit la forme" },
+  { id: "first-write", label: "Écrire un texte", touch: "Outil Texte : toucher la page, puis écrire ; toucher deux fois un texte pour le modifier", keys: "T choisit Texte ; Entrée modifie le texte choisi" },
+  { id: "first-pick", label: "Choisir un élément", touch: "Outil Sélection : toucher l'élément", keys: "V choisit Sélection" },
+  { id: "first-many", label: "Choisir plusieurs éléments", touch: "Outil Sélection : glisser un cadre qui les entoure en entier", keys: "Ctrl+A choisit tout" },
+  { id: "first-move", label: "Déplacer un élément", touch: "Outil Sélection : glisser l'élément, sans le choisir avant", keys: "Élément choisi : ← → ↑ ↓, Maj : 5 px" },
+  { id: "first-size", label: "Agrandir ou réduire un élément", touch: "Élément choisi : glisser un carré du cadre ; un coin change les deux dimensions, un côté une seule", keys: HAND_ONLY },
+  { id: "first-turn", label: "Tourner un élément", touch: "Élément choisi : glisser la poignée ronde, sous le coin en bas à droite", keys: "Alt+T, Alt+Maj+T : 15°" },
+  { id: "first-fill", label: "Remplir une forme", touch: "Outil Pot : toucher la forme", keys: HAND_ONLY },
+  { id: "first-erase", label: "Gommer", touch: "Outil Gomme : frotter", keys: "E choisit la Gomme" },
+  { id: "first-palm", label: "Gommer avec la paume", touch: "Stylo ou forme en main : poser la paume à plat et frotter ; l'outil revient dès qu'elle se lève", keys: "Ctrl+Maj+H coupe ou rallume cette gomme" },
 ]);
 
 /** OT73 : deux doigts, avec la Sélection puis avec n'importe quel outil. */
 export const TWO_FINGER_GESTURES: readonly GridGesture[] = Object.freeze([
-  { id: "two-fingers-select", label: "Déplacer, tourner ou agrandir un élément", touch: "Outil Sélection : poser deux doigts sur l'élément, sans le choisir avant ; s'il fait partie d'une sélection, toute la sélection suit ; un tableau, un texte ou une vidéo ne tourne pas", keys: "Élément choisi : flèches pour déplacer, Alt+T pour tourner" },
+  { id: "two-fingers-select", label: "Déplacer, tourner ou agrandir un élément", touch: "Outil Sélection : poser deux doigts sur l'élément, sans le choisir avant ; s'il fait partie d'une sélection, toute la sélection suit ; un tableau, un texte, une vidéo ou un objet 3D ne tourne pas", keys: "Élément choisi : flèches pour déplacer, Alt+T pour tourner" },
   { id: "two-fingers-hand", label: "Déplacer ou agrandir la page", touch: "Avec n'importe quel outil : poser deux doigts à côté des éléments ; Main s'allume, puis l'outil revient dès qu'un doigt se lève", keys: "H choisit Main ; ou Espace tenu, puis glisser" },
 ]);
 
@@ -397,7 +413,7 @@ export const WEB_GESTURES: readonly GridGesture[] = Object.freeze([
   { id: "web-code-new", label: "Poser un bloc de code", touch: "« Bloc de code », à ajouter à une barre dans « Profil » ; écrire, puis « Poser »", keys: "Ctrl+Entrée pose ou enregistre, Échap annule" },
   { id: "web-select", label: "Choisir la page ou le bloc", touch: "Toucher le titre de la bande", keys: "Tab jusqu'au titre de la bande, puis Entrée" },
   { id: "web-move", label: "Déplacer", touch: "Glisser la poignée de la bande", keys: "Flèches, une fois la page ou le bloc choisi" },
-  { id: "web-menu", label: "Menu de la page ou du bloc", touch: "Appui long sur la bande", keys: "Maj+F10 ou Menu sur le titre de la bande" },
+  { id: "web-menu", label: "Menu de la page ou du bloc", touch: "Appui long sur le titre de la bande", keys: "Maj+F10 ou Menu sur le titre de la bande" },
   { id: "web-edit", label: "Modifier le bloc", touch: "Toucher le titre, puis « Modifier » dans la barre de l'élément", keys: "Maj+F10, flèches jusqu'à « Modifier », Entrée" },
   { id: "web-editor", label: "Écrire dans l'éditeur", touch: "Toucher une zone du bloc", keys: "Tab passe d'une zone à l'autre, Ctrl+Entrée enregistre, Échap ferme" },
   { id: "web-open", label: "Ouvrir dans le navigateur", touch: "« Ouvrir dans le navigateur » sur la bande", keys: "Tab jusqu'au bouton, Entrée" },
@@ -415,7 +431,7 @@ export const FRAME_GESTURES: readonly GridGesture[] = Object.freeze([
   { id: "frame", label: "Cadre", touch: "Outils de classe, onglet Classe, « Cadre », puis glisser un rectangle", keys: "W" },
   { id: "frame-a4", label: "Cadre A4", touch: "Dans les options de l'outil Cadre : « Cadre A4 portrait » ou « Cadre A4 paysage »", keys: "Entrée (portrait), Maj+Entrée (paysage)" },
   { id: "frame-rename", label: "Renommer un cadre", touch: "Choisir le cadre, « Renommer » dans la barre de l'élément, ou toucher deux fois le nom", keys: "Entrée sur le cadre choisi" },
-  { id: "frame-order", label: "Ordre des diapos", touch: "Calques : glisser, ou toucher puis Monter / Descendre", keys: "Ctrl+↑, Ctrl+↓" },
+  { id: "frame-order", label: "Ordre des diapos", touch: "Calques : glisser la ligne, ou la toucher puis « Avancer » pour monter, « Reculer » pour descendre, sous « Disposition »", keys: "Ctrl+↑, Ctrl+↓" },
   { id: "frame-wrap", label: "Mettre dans un cadre", touch: "Choisir les éléments, puis « … » de la barre de l'élément, « Mettre dans un cadre »", keys: "Maj+F10, Tab jusqu'à « … », Entrée, puis « Mettre dans un cadre », Entrée" },
   { id: "frame-unwrap", label: "Retirer du cadre", touch: "Choisir les éléments, puis « Retirer du cadre » dans la barre de l'élément", keys: "Maj+F10, la barre de l'élément au clavier (Tab), Entrée" },
   { id: "frame-present", label: "Présenter les cadres", touch: "Choisir un cadre, puis dans la barre du cadre, « Présenter les cadres » ; ensuite glisser vers la gauche ou la droite pour changer de diapo", keys: "Ctrl+Maj+Entrée, F5" },
@@ -429,7 +445,7 @@ export const WRITE_GESTURES: readonly GridGesture[] = Object.freeze([
   { id: "note-key", label: "Écrire dans la note", touch: "Toucher deux fois la note, puis écrire", keys: "Entrée sur la note choisie" },
   { id: "note-color", label: "Couleur de la note", touch: "Panneau de l'outil, une pastille", keys: "Tab jusqu'au panneau, puis flèches" },
   { id: "straighten", label: "Redresser les formes", touch: "Stylo, cocher « Redresser les formes », puis tracer", keys: "P, Tab jusqu'au panneau, Espace" },
-  { id: "to-shape", label: "Convertir en forme", touch: "Choisir le trait, « Convertir en forme » dans la barre de l'élément", keys: "Alt+Maj+F" },
+  { id: "to-shape", label: "Convertir en forme", touch: "Choisir un trait qui dessine une forme, puis « Convertir en forme » dans la barre de l'élément", keys: "Alt+Maj+F" },
 ]);
 
 /** OI82 (DA-11) : gestes et touches des activités (Quiz, Vrai ou faux, Cartes à retourner), doigt puis clavier ; même forme que
@@ -438,10 +454,10 @@ export const ACTIVITY_GESTURES: readonly GridGesture[] = Object.freeze([
   { id: "activity-create", label: "Créer une activité", touch: "Bibliothèque, « Créer une activité », puis les quatre étapes de la feuille", keys: "Tab jusqu'à « Créer une activité », Entrée" },
   { id: "activity-fill", label: "Remplir l'activité", touch: "Toucher une case et écrire ; « Ajouter une ligne » ; coller depuis un tableur dans la première case", keys: "Tab passe à la case suivante, Entrée sur la dernière case ajoute une ligne, Ctrl+V colle" },
   { id: "activity-place", label: "Poser dans la page", touch: "« Poser dans la page » à la dernière étape", keys: "Ctrl+Entrée pose, Échap ferme la feuille" },
-  { id: "activity-edit", label: "Modifier l'activité", touch: "Toucher deux fois le titre, ou « Modifier l'activité » dans la barre de l'élément", keys: "Maj+F10, flèches jusqu'à « Modifier l'activité », Entrée" },
+  { id: "activity-edit", label: "Modifier l'activité", touch: "Toucher deux fois le titre sur la bande, ou « Modifier l'activité » dans la barre de l'élément", keys: "Maj+F10, flèches jusqu'à « Modifier l'activité », Entrée" },
   { id: "activity-play", label: "Jouer", touch: "Toucher l'activité : elle est jouable dès qu'elle est posée", keys: "Entrée sur l'activité choisie donne la main au jeu" },
-  { id: "activity-quiz", label: "Quiz : répondre", touch: "Toucher la réponse, puis « Vérifier » ; « Suivant » passe à la question d'après", keys: "1 à 4 choisit la réponse, Entrée vérifie puis passe à la suite" },
-  { id: "activity-true-false", label: "Vrai ou faux : répondre", touch: "Toucher « Vrai » ou « Faux »", keys: "V pour Vrai, F pour Faux" },
+  { id: "activity-quiz", label: "Quiz : répondre", touch: "Toucher la réponse, puis « Vérifier » si le bouton est là ; « Suivant » passe à la question d'après", keys: "1 à 4 choisit la réponse, Entrée vérifie puis passe à la suite" },
+  { id: "activity-true-false", label: "Vrai ou faux : répondre", touch: "Toucher « Vrai » ou « Faux », puis « Vérifier » si le bouton est là", keys: "V pour Vrai, F pour Faux" },
   { id: "activity-cards-flip", label: "Cartes : retourner", touch: "Toucher la carte", keys: "Espace" },
   { id: "activity-cards-rank", label: "Cartes : « Je savais » ou « À revoir »", touch: "Toucher « Je savais » ou « À revoir » sous la carte retournée", keys: "1 pour « Je savais », 2 pour « À revoir »" },
   { id: "activity-cards-move", label: "Cartes : suivante, précédente", touch: "Balayer vers la gauche pour la suivante, vers la droite pour la précédente", keys: "→ suivante, ← précédente" },

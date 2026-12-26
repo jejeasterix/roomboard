@@ -333,7 +333,7 @@ describe("OI68 : gestes des cadres (T7)", () => {
     expect(by("frame-a4").keys).toBe("Entrée (portrait), Maj+Entrée (paysage)");
     expect(by("frame-rename").touch).toContain("toucher deux fois le nom");
     expect(by("frame-rename").keys).toBe("Entrée sur le cadre choisi");
-    expect(by("frame-order").touch).toContain("Calques : glisser, ou toucher puis Monter / Descendre");
+    expect(by("frame-order").touch).toContain("Calques : glisser la ligne, ou la toucher puis « Avancer » pour monter, « Reculer » pour descendre");
     expect(by("frame-order").keys).toBe("Ctrl+↑, Ctrl+↓");
     expect(by("frame-wrap").touch).toContain("« … » de la barre de l'élément");
     expect(by("frame-wrap").keys).toContain("« … »");
