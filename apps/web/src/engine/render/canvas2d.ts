@@ -237,8 +237,9 @@ const isQuietOverlay = ({ center: _center, framesHidden: _hidden, frameMask: _ma
 /** OU33 : éléments de la page à partir desquels le contenu est gardé pendant un geste. Mesuré en rendu logiciel : la copie bloque
  *  25 à 30 ms une fois ; à 100 traits elle n'est pas rendue, à 300 les images se valent, à 600 il y en a un tiers de plus. */
 const KEEP_MIN = 300;
-/** OU33 : un geste est en cours (objets tenus, copie glissée, forme tracée, rectangle de sélection), pas un simple cadre au repos. */
-const isGesture = (hidden: ReadonlySet<string>, o: EditOverlay): boolean => hidden.size > 0 || o.ghosts.length > 0 || o.shapes.length > 0 || o.band !== null;
+/** OU33 : un geste est en cours (objets tenus, copie glissée, forme tracée, rectangle de sélection), pas un simple cadre au repos ni la
+ *  gomme, qui masque un élément de plus à chaque touche. */
+const isGesture = (o: EditOverlay): boolean => o.ghosts.length > 0 || o.shapes.length > 0 || o.band !== null;
 const quietKey = (o: EditOverlay): string => JSON.stringify([o.center ?? null, o.framesHidden === true, o.frameMask ?? null]);
 
 export const SELECTION_COLOR = "#1e3a8a";
@@ -846,7 +847,7 @@ export class Canvas2DRenderer implements Renderer {
       content = this.paintUnder(ctx, page, camera, hidden);
       // Contenu gardé pour les images suivantes : dès la première d'un geste quand la vue ne bouge pas (OU33 : une seule scène
       // entière au début), sinon à la deuxième scène de suite qui ne diffère que par le calque.
-      const next = !quiet && ((this.lastView === key && isGesture(hidden, overlay)) || (same && !last.quiet));
+      const next = !quiet && ((this.lastView === key && isGesture(overlay)) || (same && !last.quiet));
       this.kept = { key, ids: page.elementIds, hidden: new Set(hidden), content, quiet, image: keep && next ? this.copyOfScene(ctx) : null };
       this.lastView = key;
       copies = this.paintOver(ctx, page, camera, overlay, content);

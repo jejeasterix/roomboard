@@ -1,4 +1,4 @@
-// OS11 (CL4-1 tenue), derrière l'essai « gestes » (OS17) : pendant un geste d'édition, le contenu de la scène est peint deux fois, puis une copie de la scène d'avant le
+// OS11 (CL4-1 tenue), par défaut depuis OU33 : pendant un geste d'édition, le contenu de la scène est peint une fois, puis une copie de la scène d'avant le
 // calque sert à chaque image ; le calque est peint par-dessus, aux mêmes opérations. Tout ce qui change le contenu jette la copie.
 import { describe, expect, it } from "vitest";
 import type { Bounds, Change, ElementView, GridLines } from "../../core/api";
@@ -134,6 +134,15 @@ describe("Canvas2DRenderer : contenu gardé pendant un geste d'édition (OS11)",
     draw(EMPTY_OVERLAY);
     expect([1, 2, 3].map((k) => full(draw(over(k), hidden)))).toEqual([true, false, false]);
     expect(layers).toHaveLength(1);
+  });
+
+  it("OU33 · gomme du stylet, un cadre de sélection montré : chaque élément touché masque de plus, aucune copie prise pour rien", () => {
+    const { draw, layers } = make();
+    const frame = { ...EMPTY_OVERLAY, frame: { x0: 0, y0: 0, x1: 10, y1: 10 }, handles: true };
+    draw(frame);
+    draw(frame, new Set(["a"]));
+    draw(frame, new Set(["a", "b"]));
+    expect(layers).toHaveLength(0);
   });
 
   it("OU33 · page de moins de 300 éléments : la copie coûterait plus qu'elle ne rend, chaque scène est entière", () => {
