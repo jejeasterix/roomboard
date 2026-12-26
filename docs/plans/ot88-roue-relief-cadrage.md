@@ -3,7 +3,7 @@
 **Demande** : le tirage au sort montre une vraie roue épaisse, en grand sur le tableau, et le nom tiré se lit du fond de la
 salle. Jérôme, 26/12, devant les dés en 3D : « peux-tu utiliser ce style pour les autres outils ? », puis « Go pour les sept
 outils », puis, images d'OT84 vues, « Go avec changements » (les deux changements visent d'autres outils). **Gabarit** : courte.
-Base : `origin/main` @ `41592c04`.
+Base : `origin/main` @ `77f67165` (OT75 comprise).
 
 ## Décisions
 
@@ -14,7 +14,7 @@ Base : `origin/main` @ `41592c04`.
 | 3 | Lumière du disque | L'image est rendue à l'angle d'arrêt : arêtes et noms justes une fois la roue posée. Pendant la rotation, la lumière des arêtes tourne avec elle. | hypothèse H4 | oui |
 | 4 | Sans 3D | La roue plate actuelle (SVG), à la même place, avec les mêmes gestes. | brief 1 | oui |
 | 5 | Une seule roue | « Roue » l'ouvre en grand sur le tableau. « Dans la fenêtre », ou toucher à côté, la range dans la fenêtre ; « Sur le tableau » la ressort. | brief 2 ; OT76 #11 | H1 |
-| 6 | Place | Le plus grand disque qui ne couvre ni barre, ni panneau, ni fenêtre ; à égalité, le plus près du milieu. | OT76 #3 | oui |
+| 6 | Place | Le plus grand disque qui ne couvre ni barre, ni panneau, ni fenêtre ; à égalité, au milieu de la place libre. Le panneau d'options se replie si la roue y gagne au moins un dixième. | OT76 #3 ; OJ7-R4, OT79 (panneau replié) | oui |
 | 7 | Nom tiré | Une carte blanche sur la moitié basse de la roue, à l'arrêt ; la part tirée reste visible sous le repère. Lettres aussi grandes que la roue le permet, nom entier (jamais coupé à 12 lettres). | brief 3 | H2 |
 | 8 | Pendant la rotation | Le nom d'avant s'efface ; le nouveau n'est ni montré, ni annoncé avant l'arrêt. | OT76 #1 | oui |
 | 9 | Page | La toile prend les touchers, comme pour les dés : aucun trait, rien d'écrit. | brief 2 | oui |
@@ -33,13 +33,13 @@ Base : `origin/main` @ `41592c04`.
 | `platform/dice-three.ts` | oui | lumière, ombre et emprunt du rendu, mis en commun | V |
 | `chance/session.ts` | oui | roue en grand ou non, le temps de la séance | V |
 | `ui/App.tsx`, `main.ts` | oui | montage | V |
-| `ui/shortcuts.ts` | oui | Aide, texte | V |
+| `ui/shortcuts.ts`, `ui/help/pictures.ts`, `ui/help/buttons.ts` | oui | Aide, texte et dessin (OT75 fusionnée le 26/12, avant ce lot) | V |
 | `scripts/verifier.sh`, essai neuf | oui | S1 à S5 | V |
 | `scripts/essais/oh15-le-hasard-navigateur.mjs` (S3, S4, S7), `ot76`, `ot79` | non | à garder verts | V |
 | `apps/cli`, `crates/`, format | non | aucun état enregistré | V |
 
 **Effets de bord** : dés inchangés (essais `ot76`, `ot79`, `DiceWindow.test.tsx`) ; solide de la page inchangé (`ot76` S5).
-**Chantiers en cours** : OT75 (PR 274 : `shortcuts.ts`, `rb.css`, `verifier.sh`), OT87 (PR 272 : `App.tsx`, `shortcuts.ts`,
+**Chantiers en cours** : OT87 (PR 272 : `App.tsx`, `shortcuts.ts`,
 `verifier.sh`), OT90 (PR 273 : `shortcuts.ts`, `verifier.sh`).
 **Termes cherchés** : `data-wheel`, `name-draw`, `DrawWindow`, `showing`, `BUSY`, `shared()`, `fitWord`, `VSMShadowMap`.
 **Modules à réutiliser ou à étendre** :
@@ -62,7 +62,7 @@ toucher à côté range la roue. Autres : H4 lumière des arêtes qui tourne pen
 - S5 Mouvement réduit : nom aussitôt. Sans WebGL : la roue plate, mêmes gestes.
 
 ## Hors périmètre
-Dessins de l'Aide (OT75), les autres outils en relief, un son de roue.
+Les autres outils en relief, un son de roue.
 
 ## Portes immédiates
 Aucune.
