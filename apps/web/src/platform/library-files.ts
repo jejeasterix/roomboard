@@ -7,7 +7,7 @@
 import type { TauriDirFs, TauriFs } from "./host-tauri";
 import { finished, lazyDb, result } from "./idb";
 
-export type LibraryRoot = "mine" | "shared" | "backgrounds" | "ready";
+export type LibraryRoot = "mine" | "shared" | "backgrounds" | "ready" | "dice";
 export interface LibraryPath {
   readonly path: string;
   readonly dir: boolean;

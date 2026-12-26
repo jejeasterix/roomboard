@@ -65,7 +65,7 @@ describe("OT76 : le jet", () => {
         });
       }
     }
-  });
+  }, 60_000); // calcul long, aucune durée jugée : le délai par défaut tombait sous charge
   it("les chocs sont relevés, avec leur force et leur moment : sur la table et entre dés, plus forts au début", () => {
     const p = planThrow(request(["d6", "d6"], seeded(3)))!;
     expect(p.impacts.length).toBeGreaterThan(3);

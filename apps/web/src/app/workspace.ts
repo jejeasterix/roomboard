@@ -306,6 +306,8 @@ export interface Workspace {
   exportBoard(format: BoardFormat): Promise<boolean>;
   /** C4 (D13, D14) : ressource posée dans l'onglet actif ; `at` client, null = centre de la vue. */
   insertResource(bytes: Uint8Array, name: string, at: Point | null): Promise<InsertOutcome>;
+  /** OT79 : ressource de la bibliothèque en image, grand côté `max`, pour la face d'un dé ; null : illisible. */
+  resourceImage(bytes: Uint8Array, max?: number): Promise<Blob | null>;
   /** C4 (D1, D2, D12) : sélection ou grille de la page de l'onglet actif, en `.rbitem`, avec sa vignette ; null : avis dit. */
   captureResource(what: "selection" | "grid"): Promise<CapturedResource | null>;
   /** C4 (D10) : question de confirmation (suppression, Vider) ; faux si la boîte échoue. */
@@ -630,6 +632,20 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
   const io = createContainerIO({ core, codec: deps.codec, say, makeAssets, ...(relinkMedia ? { relink } : {}) });
   // Vignette (D29) : une relecture en échec n'est qu'une vignette en moins, dite à la console, jamais par une boîte.
   const thumbIo = createContainerIO({ core, codec: deps.codec, say: async (m) => console.warn(`RoomBoard : vignette non rendue (${m})`), makeAssets });
+  /** Une ressource de la bibliothèque en image ; `max` : grand côté, celui d'une vignette par défaut. Null : illisible. */
+  const resourceImage = async (bytes: Uint8Array, max?: number): Promise<Blob | null> => {
+    if (deps.thumbnail === undefined) return null;
+    const read = await thumbIo.read("vignette", bytes, ["fragment", "grid"]);
+    if (read === null || read.kind === "document") return null;
+    try {
+      return await renderThumbnail(read.doc, read.assets, read.kind, deps.thumbnail, max);
+    } catch (e) {
+      console.warn(`RoomBoard : vignette non rendue (${messageOf(e)})`);
+      return null;
+    } finally {
+      read.doc.free();
+    }
+  };
   const clipboard = deps.clipboard ?? createClipboard(null);
   const fragments = createFragmentOps<TabSession>({ io, core, now: deps.now, appVersion: APP_VERSION, say, alive: (t) => !released.has(t), view: tabSessionView });
   /** Nom dit dans les messages d'un collage (aucun fichier). */
@@ -1576,6 +1592,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       return fragments.insertPages(tab, { ...file, name: baseName(file.name) });
     },
     insertResource: (bytes, name, at) => fragments.insertResource(ws.active(), bytes, name, at),
+    resourceImage,
     async captureResource(what) {
       const tab = ws.active();
       const bytes = what === "grid" ? await fragments.encodeGrid(tab) : await fragments.encodeSelection(tab, "export");
@@ -1585,20 +1602,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       }
       const kind = what === "grid" ? "grid" : "fragment";
       // D29 : vignette depuis la ressource relue (sélection extraite ou grille seule), jamais `tab.board.doc`.
-      let thumbnail: Blob | null = null;
-      const thumbDeps = deps.thumbnail;
-      if (thumbDeps !== undefined) {
-        const read = await thumbIo.read("vignette", bytes, kind);
-        if (read !== null) {
-          try {
-            thumbnail = await renderThumbnail(read.doc, read.assets, kind, thumbDeps);
-          } catch (e) {
-            console.warn(`RoomBoard : vignette non rendue (${messageOf(e)})`);
-          } finally {
-            read.doc.free();
-          }
-        }
-      }
+      const thumbnail = await resourceImage(bytes);
       return { bytes, kind, thumbnail };
     },
     ask,

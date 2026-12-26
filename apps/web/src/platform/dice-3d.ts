@@ -2,12 +2,13 @@
  * OT76 : ce que la fenêtre des dés demande à la 3D. Types seuls : le calcul du jet et le dessin (`dice-three.ts`, qui importe
  * `three`) sont chargés par `import()` au premier besoin, comme `model-view-three.ts` (GC17, X20).
  */
-import type { DieKind } from "../chance/dice/kinds";
+import type { DieSkin } from "../chance/dice/kinds";
 import type { handful, outline, poseAt, Pose, TableView, tableFor, throwTries, tumble } from "../chance/dice/throw";
 import type { PixelSize } from "./model-view";
 
 export interface DrawnDie {
-  readonly kind: DieKind;
+  /** OT79 : forme, faces et couleurs. */
+  readonly skin: DieSkin;
   readonly pose: Pose;
 }
 export interface Dice3d {

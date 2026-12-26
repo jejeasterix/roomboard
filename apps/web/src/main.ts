@@ -14,6 +14,8 @@ import { ANNOTATION_REMOTE_ACTIONS, annotationBarOf, resolveStartMode, type Dock
 import { createContainerIO } from "./app/container-io";
 import { createAssetStore } from "./core/asset-store";
 import { createMyBackgrounds, probeImage } from "./app/my-backgrounds";
+import { createMyDice } from "./app/my-dice";
+import { shrinkImage } from "./app/face-image";
 import { fetchPackFiles, sourceThumbnail } from "./app/backgrounds-apply";
 import type { ThumbDeps } from "./app/thumbnail";
 import { createTouchLog } from "./engine/input/contact-log";
@@ -424,6 +426,8 @@ async function start(): Promise<void> {
     probe: probeImage,
     thumbnail: (src) => sourceThumbnail(core, src, thumbDeps, () => createAssetStore()),
   });
+  // OT79 : dés de l'enseignant, dans IndexedDB partout, coque comprise : aucun fichier à montrer, aucune portée de plus.
+  const myDice = createMyDice(typeof window.indexedDB === "undefined" ? createMemoryLibraryFiles("dice") : createIdbLibraryFiles(window.indexedDB, "dice"), { now: () => new Date().toISOString(), shrink: shrinkImage });
   // Un seul codec des conteneurs : celui des onglets lit aussi le type d'une ressource sans compagnon (K4).
   const codec = createPageCodec(loadFormatsModule);
   const library = createResourceLibrary({
@@ -703,6 +707,7 @@ async function start(): Promise<void> {
     sidebar,
     calculator,
     dice3d,
+    myDice,
     ...(record === undefined ? {} : { record }),
     present: { fullscreen: ports === null ? webFullscreen(document) : tauriFullscreen(ports.win), f5: ipc !== null },
     ...(ctl === null || windows === null

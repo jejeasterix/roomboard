@@ -111,16 +111,15 @@ try {
     await tap(page, "[data-dice-roll]");
     await page.waitForFunction(() => document.querySelector("[data-dice-faces]")?.getAttribute("data-rolling") === "0", null, { timeout: 60000 }); // OT76 : jet en 3D, lent sans carte graphique
     const f = await faces(page);
-    const total = Number(await text(page, "[data-dice-total]"));
-    lire("total", total);
-    check(total >= 6 && total <= 36 && total === f.reduce((a, b) => a + b, 0), "S1 : total de 6 à 36, somme des faces lues");
+    const total = f.reduce((a, b) => a + b, 0);
+    check((await text(page, "[data-dice-calc]")) === `${f.join(" + ")} = ?`, "S1 : la fenêtre pose la question, sans la réponse (OT79)");
     await shot(page, '[data-class-window="dice"]', "des");
     const n0 = await elementCount(page);
     await tap(page, "[data-dice-tidy]"); // OT76 : les dés posés prennent les touchers du tableau
-    await tap(page, "[data-dice-place]");
-    check((await elementCount(page)) === n0 + 1, "S1 : « Poser sur la page » : un texte de plus");
+    await tap(page, "[data-dice-give]");
+    check((await elementCount(page)) === n0 + 1, "S1 : « Donner le résultat » : un texte de plus");
     const { elements } = await saved(page, tmp, "s1.roomboard");
-    check(elements.some((e) => e.kind === "text" && e.text?.content === String(total)), "S1 : le texte posé porte le total");
+    check(elements.some((e) => e.kind === "text" && e.text?.content === `${f.join(" + ")} = ${total}`), "S1 : le texte posé porte le calcul entier");
     await page.keyboard.press("ControlOrMeta+z");
     await frames(page);
     check((await elementCount(page)) === n0, "S1 : Annuler retire le texte posé");
@@ -144,10 +143,10 @@ try {
     for (let i = 0; i < 5; i++) await page.keyboard.press("-");
     check((await faces(page)).length === 1, "S2 : − cinq fois : 1 dé");
     await page.keyboard.press(" ");
-    const t1 = Number(await text(page, "[data-dice-total]"));
+    const t1 = Number(await text(page, "[data-dice-calc]"));
     await page.keyboard.press("Enter");
-    const t2 = Number(await text(page, "[data-dice-total]"));
-    check([t1, t2].every((t) => t >= 1 && t <= 6), "S2 : Espace puis Entrée : deux jets de 1 à 6, total aussitôt (mouvement réduit)");
+    const t2 = Number(await text(page, "[data-dice-calc]"));
+    check([t1, t2].every((t) => t >= 1 && t <= 6), "S2 : Espace puis Entrée : deux jets de 1 à 6, valeur aussitôt (mouvement réduit)");
     check((await page.locator("[data-dice-faces]").getAttribute("data-rolling")) === "0", "S2 : aucun roulement sous mouvement réduit");
     await page.keyboard.press("p");
     await frames(page);
@@ -246,8 +245,8 @@ try {
     const p0 = await page.getAttribute("#stage", "data-page");
     await page.keyboard.press(" ");
     await frames(page);
-    await page.waitForFunction(() => document.querySelector("[data-dice-total]")?.textContent !== "", null, { timeout: 60000 }); // OT76 : total à l'arrêt des dés
-    check((await page.getAttribute("#stage", "data-page")) === p0 && (await text(page, "[data-dice-total]")) !== "", "S5 : en présentation, Espace jette les dés, la page ne tourne pas");
+    await page.waitForFunction(() => document.querySelector("[data-dice-calc]")?.textContent !== "", null, { timeout: 60000 }); // OT76 : calcul à l'arrêt des dés
+    check((await page.getAttribute("#stage", "data-page")) === p0 && (await text(page, "[data-dice-calc]")) !== "", "S5 : en présentation, Espace jette les dés, la page ne tourne pas");
     await page.keyboard.press("Escape"); // ferme la fenêtre (gardée par la fenêtre)
     await page.keyboard.press("Escape"); // quitte la présentation
     await page.keyboard.press("?");
