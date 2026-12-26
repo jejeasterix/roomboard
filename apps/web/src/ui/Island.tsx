@@ -231,20 +231,21 @@ export interface IslandProps {
 const shownItems = (bar: Bar): ToolItem[] => bar.groups.flatMap((g) => g.items).filter((i) => i.kind !== "separator" && i.hidden !== true);
 /** OI61 D12 (3) : seules les barres de boutons changent d'orientation (ni Pages, ni le menu). */
 const reorientable = (bar: Bar): boolean => bar.role !== "pages" && bar.role !== "menu";
-/** OT74 : mesures d'une barre réglée, lues par `rb.css` (`[data-bar-px]`). */
-const barVars = (px: number): Readonly<Record<string, string>> => {
-  const m = barMetrics(px);
+/** OT74 : mesures d'une barre réglée, lues par `rb.css` (`[data-bar-px]`). `plain` (OT85) : aucune taille choisie : seuls les
+ *  boutons suivent, l'icône garde ses 24 px et le texte sa taille (charte). */
+const barVars = (px: number, plain: boolean): Readonly<Record<string, string>> => {
+  const m = plain ? { ...barMetrics(BUTTON_PX.m), btn: px } : barMetrics(px);
   return { "--rb-bar-btn": `${m.btn}px`, "--rb-bar-icon": `${m.icon}px`, "--rb-bar-gap": `${m.gap}px`, "--rb-bar-scale": String(m.scale) };
 };
 /** OT74 : rangée de contexte `ctx` d'une barre réglée à `px` : la taille choisie si elle tient dans l'épaisseur gardée devant la
  *  page (`max`, `contextRowPx`), sinon la plus grande qui y tient, 44 px au moins (la rangée du texte). */
-function fitContext(ctx: HTMLElement, px: number | null, max: number, column: boolean): void {
+function fitContext(ctx: HTMLElement, px: number | null, max: number, column: boolean, plain: boolean): void {
   if (px === null) {
-    for (const k of Object.keys(barVars(TOOLBAR_PX.min))) ctx.style.removeProperty(k);
+    for (const k of Object.keys(barVars(TOOLBAR_PX.min, plain))) ctx.style.removeProperty(k);
     return;
   }
   for (let btn = px; ; btn -= TOOLBAR_PX.step) {
-    for (const [k, v] of Object.entries(barVars(btn))) ctx.style.setProperty(k, v);
+    for (const [k, v] of Object.entries(barVars(btn, plain))) ctx.style.setProperty(k, v);
     const r = ctx.getBoundingClientRect();
     if ((column ? r.width : r.height) <= max + 1 || btn - TOOLBAR_PX.step < TOOLBAR_PX.min) return;
   }
@@ -253,6 +254,8 @@ function fitContext(ctx: HTMLElement, px: number | null, max: number, column: bo
 export interface BarSize {
   readonly px: number;
   readonly items: readonly ToolItem[];
+  /** OT85 : taille des boutons du profil, pas une taille choisie au curseur. */
+  readonly plain?: boolean;
   /** OT85 : largeur du panneau d'options ouvert, qu'une barre verticale et sa rangée laissent toujours libre. */
   readonly panel?: number;
 }
@@ -345,6 +348,7 @@ export function Island(props: IslandProps): JSX.Element {
       : { along: area.w - 2 * EDGE, across: area.h * (1 - PAGE_H) - 2 * EDGE - 2 * band - PAGE_GAPS, row: rowLength() };
     return fitBarPx(want.px, cellsOf(want.items), room);
   });
+  const plain = (): boolean => props.sized?.()?.plain === true;
   /** OT74 : épaisseur gardée pour la rangée de contexte de la barre réglée ; null sans réglage. */
   const rowPx = createMemo((): number | null => (px() === null ? null : contextRowPx(px()!, rowLength())));
   const at = motion.at;
@@ -477,7 +481,7 @@ export function Island(props: IslandProps): JSX.Element {
     ctx.style.maxInlineSize = `${Math.max(0, Math.floor(room))}px`;
     if (beside && px() !== null) ctx.style.maxBlockSize = `${Math.floor(rowLength())}px`;
     else ctx.style.removeProperty("max-block-size");
-    fitContext(ctx, px(), rowPx() ?? 0, beside);
+    fitContext(ctx, px(), rowPx() ?? 0, beside, plain());
     const r = ctx.getBoundingClientRect();
     const t = placeTip({ left: p.x, top: p.y, right: p.x + me.width, bottom: p.y + me.height }, { width: r.width, height: r.height }, { width: area.w, height: area.h }, GAP);
     // OT35 (S4) : îlot dans la moitié basse, la rangée s'ouvre vers le haut ; dessous, elle couvrirait les barres du bas.
@@ -660,7 +664,7 @@ export function Island(props: IslandProps): JSX.Element {
     return (item === undefined ? null : iconFor(item)) ?? "down";
   };
 
-  const barStyle = (): JSX.CSSProperties => (px() === null ? {} : barVars(px()!));
+  const barStyle = (): JSX.CSSProperties => (px() === null ? {} : barVars(px()!, plain()));
 
   return (
     <div

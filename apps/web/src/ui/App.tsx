@@ -1135,7 +1135,7 @@ export function App(props: AppProps): JSX.Element {
         size={size}
         barSize={(bar) => {
           const px = bar.id === firstToolsBar()?.id ? mainPx() : null;
-          return px === null ? null : { px, panel: optionsWidth(BUTTON_PX[size()]), items: itemsForMode(bar, props.active.capabilities(), mode()) };
+          return px === null ? null : { px, plain: profile().interface.toolbarPx === undefined, panel: optionsWidth(BUTTON_PX[size()]), items: itemsForMode(bar, props.active.capabilities(), mode()) };
         }}
         sheetOpen={() => panel() === "editor"}
         watch={islandWatch}

@@ -136,6 +136,15 @@ describe("Island (design-l2 L2-7 à L2-16)", () => {
     expect(island().hasAttribute("data-bar-px")).toBe(false);
   });
 
+  it("OT85 : sans taille choisie, seuls les boutons suivent : icône de 24 px et texte inchangés (charte)", () => {
+    const { container } = render(() => (
+      <Island bar={bar("outils", "tools")} anchor="side-start" movable profileId="defaut" area={() => MID} corners={() => TOP} sheet={() => null} sized={() => ({ px: 64, plain: true, items: [] })}>
+        {() => <div class="rb-bar" />}
+      </Island>
+    ));
+    const v = (n: string): string => container.querySelector<HTMLElement>(".rb-island")!.style.getPropertyValue(n);
+    expect([v("--rb-bar-btn"), v("--rb-bar-icon"), v("--rb-bar-gap"), v("--rb-bar-scale")]).toEqual(["64px", "24px", "4px", "1"]);
+  });
   it("OT85 : barre verticale : le panneau d'options ouvert garde sa place, la barre rapetisse s'il le faut", () => {
     const b: Bar = { ...bar("outils", "tools"), groups: [{ id: "g", rest: {}, items: Array.from({ length: 16 }, (_, i): ToolItem => ({ id: `t${i}`, kind: "tool", tool: "pen", label: "Stylo", requires: [], rest: {} })) }] };
     const [panel, setPanel] = createSignal(0);
