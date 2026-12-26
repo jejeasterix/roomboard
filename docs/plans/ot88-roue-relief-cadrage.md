@@ -16,6 +16,7 @@ Base : `origin/main` @ `77f67165` (OT75 comprise).
 | 5 | Une seule roue | « Roue » l'ouvre en grand sur le tableau. « Dans la fenêtre », ou toucher à côté, la range dans la fenêtre ; « Sur le tableau » la ressort. | brief 2 ; OT76 #11 | H1 |
 | 6 | Place | Le plus grand disque qui ne couvre ni barre, ni panneau, ni fenêtre ; à égalité, au milieu de la place libre. Le panneau d'options se replie si la roue y gagne au moins un dixième. | OT76 #3 ; OJ7-R4, OT79 (panneau replié) | oui |
 | 7 | Nom tiré | Une carte blanche sur la moitié basse de la roue, à l'arrêt ; la part tirée reste visible sous le repère. Lettres aussi grandes que la roue le permet, nom entier (jamais coupé à 12 lettres). | brief 3 | H2 |
+| 7 bis | Nom tiré, vue Liste | 64 px, sur deux lignes au besoin ; plus petit si l'écran a moins de 700 px de haut ou si un mot est trop long. Renverse « au moins 64 px » (décision 16 d'OH15) le 2026-12-26, OT88 : un nom long poussait « Nouvelle liste » et « Supprimer la liste » hors de l'écran. | relecture OT88 | oui |
 | 8 | Pendant la rotation | Le nom d'avant s'efface ; le nouveau n'est ni montré, ni annoncé avant l'arrêt. | OT76 #1 | oui |
 | 9 | Page | La toile prend les touchers, comme pour les dés : aucun trait, rien d'écrit. | brief 2 | oui |
 | 10 | Dés et roue | Une seule chose sur le tableau : jeter les dés range la roue dans sa fenêtre et donne son nom tout de suite ; sortir la roue range les dés, leur résultat reste dans leur fenêtre. | brief 5 ; OT76 #13 | oui |

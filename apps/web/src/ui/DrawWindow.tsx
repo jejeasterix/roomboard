@@ -8,7 +8,7 @@
  * du texte de l'`output`, de la zone et de la roue (GC6).
  * OT88 (2026-12-26) : la vue Roue sort une grande roue sur le tableau ; la fenêtre tient dans l'écran, jusqu'à 540 px de haut.
  */
-import { createEffect, createMemo, createSignal, For, on, onCleanup, Show, type JSX } from "solid-js";
+import { createEffect, createMemo, createRenderEffect, createSignal, For, on, onCleanup, Show, type JSX } from "solid-js";
 import { MAX_NAME_LISTS, type NameList } from "../core/api";
 import { fitWord } from "../chance/dice/words";
 import { appendNames, namesText, parseNames } from "../chance/names";
@@ -24,8 +24,6 @@ export const DEFAULT_LIST_TITLE = "Classe";
 export const ALL_DRAWN = "Tous les noms sont sortis";
 export const CUT_NOTICE = "Liste coupée : 200 noms au plus, 80 caractères par nom.";
 export const removeQuestion = (title: string): string => `Supprimer la liste « ${title} » ? Ctrl+Z la rétablit.`;
-/** Vue Liste : nom tiré, en px, dans la place gardée sous les noms, tablette étroite comprise. */
-const fitResult = (name: string) => fitWord(name, 336, 88, 64);
 /** Combinaisons Ctrl ou Cmd que la zone garde pour elle (sélection, copie, collage, annulation de la frappe, mots,
  *  modificateur seul) : la saisie continue. Toute autre remonte (Ctrl+S, Ctrl+W…) : la liste est écrite avant. */
 const TEXT_KEYS = new Set(["a", "c", "x", "v", "z", "y", "arrowleft", "arrowright", "arrowup", "arrowdown", "home", "end",
@@ -70,7 +68,10 @@ export function DrawWindow(props: DrawWindowProps): JSX.Element {
   const [result, setResult] = createSignal<string | null>(null);
   const [cut, setCut] = createSignal(false);
   let area!: HTMLTextAreaElement;
-  createEffect(() => s.follow(current().id, current().names));
+  // Avant les effets : la roue, refaite par l'un d'eux, lit un réservoir déjà remis à zéro.
+  createRenderEffect(() => s.follow(current().id, current().names));
+  /** Vue Liste : nom tiré, en px. 64 px sur deux lignes si l'écran a la hauteur ; plus petit plutôt que de cacher un bouton. */
+  const fitted = createMemo(() => fitWord(result() ?? "", props.mount.clientWidth > 900 ? 372 : 336, props.mount.clientHeight >= 700 ? 144 : 80, 64));
   const wheel = (): boolean => s.view() === "wheel";
   // Aucun nom, aucune roue : la zone des noms revient.
   createEffect(() => { if (wheel() && current().names.length === 0) s.setView("list"); });
@@ -199,7 +200,7 @@ export function DrawWindow(props: DrawWindowProps): JSX.Element {
         </Show>
       </div>
       <Show when={wheel()}>
-        <Wheel names={current().names} pool={pool()} random={props.random} reducedMotion={props.reducedMotion} {...(props.wheel3d === undefined ? {} : { load: props.wheel3d })}
+        <Wheel listId={current().id} names={current().names} pool={pool()} random={props.random} reducedMotion={props.reducedMotion} {...(props.wheel3d === undefined ? {} : { load: props.wheel3d })}
           result={result()} board={{ mount: props.mount, get big() { return s.bigWheel(); }, put: s.setBigWheel, panel: () => props.panel?.() ?? null }}
           started={() => setResult(null)} spun={picked} bind={(f, r) => { spin = f; resetWheel = r; }} />
       </Show>
@@ -218,7 +219,7 @@ export function DrawWindow(props: DrawWindowProps): JSX.Element {
       </div>
       {/* En vue Roue, le nom est écrit sur la roue ; il reste lu ici. */}
       <output class="rb-draw-result" data-draw-result data-on-wheel={wheel() ? "1" : undefined} aria-live="polite" aria-atomic="true"
-        style={{ "font-size": `${fitResult(result() ?? "").size.toFixed(1)}px` }}><NameLines lines={fitResult(result() ?? "").lines} /></output>
+        style={{ "font-size": `${fitted().size.toFixed(1)}px` }}><NameLines lines={fitted().lines} /></output>
       <div class="rb-draw-actions">
         <button type="button" class="rb-draw-go" data-draw-go disabled={left() === 0} onClick={draw}>Tirer</button>
         <Show when={done()}><button type="button" class="rb-draw-again" data-draw-again onClick={again}>Recommencer</button></Show>

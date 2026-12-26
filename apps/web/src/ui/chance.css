@@ -29,7 +29,7 @@
 .rb-draw-unique input { flex: none; inline-size: 28px; block-size: 28px; margin: 0; accent-color: var(--rf-violet-600); }
 .rb-draw-unique input:focus-visible { outline: 3px solid var(--rf-violet-400); outline-offset: 2px; }
 .rb-draw-left, .rb-draw-note { margin: 0; font-size: 15px; color: var(--rf-gray-800); }
-.rb-draw-result { display: grid; place-content: center; box-sizing: border-box; block-size: 88px; text-align: center; font-size: 64px; font-weight: 700; line-height: 1.1; white-space: nowrap; color: var(--rf-navy-900); }
+.rb-draw-result { display: grid; place-content: center; box-sizing: border-box; min-block-size: 88px; text-align: center; font-size: 64px; font-weight: 700; line-height: 1.1; white-space: nowrap; color: var(--rf-navy-900); }
 .rb-draw-result[data-on-wheel] { position: absolute; inline-size: 1px; block-size: 1px; min-block-size: 0; overflow: hidden; clip-path: inset(50%); }
 .rb-draw-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--rf-space-sm, 8px); }
 /* Tout est sorti : « Tirer » et « Recommencer » côte à côte. */

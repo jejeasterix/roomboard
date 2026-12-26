@@ -419,6 +419,37 @@ describe("OT88 : la roue en grand sur le tableau", () => {
     expect(q("[data-class-window='draw'] [data-wheel]")).not.toBeNull();
     expect(document.activeElement).toBe(q("[data-wheel]"));
   });
+  it("au clavier, Tab va de la grande roue à sa fenêtre : la roue est juste avant elle dans la page", () => {
+    const { q, mount } = open(CLASS);
+    mount.appendChild(document.createElement("button")); // une barre, posée après
+    q<HTMLButtonElement>("[data-draw-view]").click();
+    expect(q("[data-wheel-board]").nextElementSibling).toBe(q("[data-class-window='draw']"));
+  });
+  it("noms déjà tirés, puis liste changée ou annulée : une part par nom de la liste", () => {
+    const { q, type, undo } = open(CLASS);
+    type("Alice\nBruno\nChloé\nDavid\nEmma");
+    q<HTMLButtonElement>("[data-draw-view]").click();
+    for (let i = 0; i < 2; i++) q<HTMLButtonElement>("[data-draw-go]").click();
+    undo();
+    expect(q("[data-draw-count]").textContent).toBe("4");
+    expect(q("[data-wheel]").getAttribute("data-parts")).toBe("4");
+  });
+  it("deux listes aux mêmes noms : changer de liste pendant la rotation l'arrête, sans nom compté dans l'autre", () => {
+    vi.useFakeTimers();
+    try {
+      const { q, press } = open([...CLASS, { id: "b", title: "Liste 2", names: ALICE }], true, false);
+      q<HTMLButtonElement>("[data-draw-view]").click();
+      press("Enter");
+      const list = q<HTMLSelectElement>("[data-draw-list]");
+      list.value = "b";
+      list.dispatchEvent(new Event("change", { bubbles: true }));
+      vi.advanceTimersByTime(SPIN_MS + 200);
+      expect(q("[data-draw-result]").textContent).toBe("");
+      expect(q("[data-draw-count]").textContent).toBe("4");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   it("vue Liste : un nom long s'écrit plus petit, sur ses lignes, au lieu d'agrandir la fenêtre", () => {
     const size = (name: string): number => {
       const { q } = open([{ id: "a", title: "Classe", names: [name] }]);

@@ -39,6 +39,15 @@ const openNames = async (page, names) => {
   await page.evaluate(() => document.activeElement?.blur());
   await frames(page);
 };
+/** Colle un nom de plus, la fenêtre en vue Roue. */
+const pasteName = async (page) => {
+  await page.evaluate((s) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData("text/plain", "Zoé");
+    document.querySelector(s).dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
+  }, DRAW);
+  await frames(page);
+};
 async function openDraw(page, names = NAMES) {
   await openTile(page, "name-draw");
   await page.waitForSelector(DRAW);
@@ -174,7 +183,13 @@ scenario("S2", async ({ page, cdp }) => {
   check(!(await big(page)) && (await page.locator(`${DRAW} [data-wheel]`).count()) === 1, "S2 : toucher à côté range la roue dans la fenêtre");
   check((await text(page, "[data-wheel-name]")) === name, "S2 : le nom reste sur la petite roue");
   check((await attr(page, "data-elements")) === before, "S2 : aucun trait sur la page");
+  const count = () => text(page, "[data-draw-count]");
+  await pasteName(page);
+  check((await count()) === "25" && (await data(page, "parts")) === "25", "S2 : un nom collé après un tirage : la roue a une part par nom");
   await tap(page, "[data-draw-big]");
+  await page.locator("[data-wheel]").focus();
+  await page.keyboard.press("Tab");
+  check(await page.evaluate((s) => document.activeElement?.closest(s) !== null, DRAW), "S2 : Tab va de la grande roue à sa fenêtre");
   await page.locator("[data-wheel]").focus();
   await page.keyboard.press("Escape");
   await frames(page);

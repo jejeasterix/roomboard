@@ -28,6 +28,8 @@ const STRETCH = 1.15;
 const COLORS = ["var(--rf-navy-500)", "var(--rf-violet-600)", "var(--rf-navy-700)"];
 
 export interface WheelProps {
+  /** Liste montrée : en changer refait la roue, même si les noms sont les mêmes. */
+  readonly listId?: string;
   readonly names: readonly string[];
   readonly pool: readonly number[];
   readonly random: RandomSource;
@@ -98,6 +100,7 @@ export function Wheel(props: WheelProps): JSX.Element {
     disc.style.transform = `rotate(${to - base}deg)`;
   };
   const side = (): number => drawSize(root.clientWidth, root.clientWidth, window.devicePixelRatio).w;
+  const outgrown = (): boolean => side() > painted * STRETCH;
   /** Peint le relief à l'angle d'arrêt ; sans 3D : la roue plate. */
   const paint = (): void => {
     const px = side();
@@ -116,7 +119,7 @@ export function Wheel(props: WheelProps): JSX.Element {
     setTurning(false);
     pending = null;
     turn(angle(), angle(), 0);
-    if (look() === "flat") refresh(); // relief arrivé pendant la rotation
+    if (look() === "flat" || outgrown()) refresh(); // relief arrivé, ou roue agrandie, pendant la rotation
   };
   const finish = (): void => {
     const chosen = pending;
@@ -134,7 +137,7 @@ export function Wheel(props: WheelProps): JSX.Element {
   // Noms changés (écriture, annulation, autre liste) : parts refaites, et une rotation en cours est arrêtée sans nom (le
   // rang tiré viserait l'autre liste). Le seul réservoir qui change (un nom tiré) ne les refait pas : la part tirée reste
   // sous le repère jusqu'au lancer suivant.
-  const key = createMemo(() => props.names.join("\n")); // la liste est relue, en objets neufs, à chaque changement du moteur
+  const key = createMemo(() => `${props.listId ?? ""}\n${props.names.join("\n")}`); // la liste est relue, en objets neufs, à chaque changement du moteur
   createEffect(on(key, reset, { defer: true }));
   const spin = (turns = 5, duration = SPIN_MS): void => {
     if (turning() || props.pool.length === 0) return;
@@ -217,6 +220,7 @@ export function Wheel(props: WheelProps): JSX.Element {
     mount: place.mount,
     panel: () => place.panel?.() ?? null,
     wheel: root,
+    owner: () => slot.closest(".rb-cw"),
     beside: () => { if (!turning()) props.board!.put(false); },
     evicted: () => {
       finish();
@@ -236,7 +240,7 @@ export function Wheel(props: WheelProps): JSX.Element {
     if (focused) root.focus({ preventScroll: true });
   }));
 
-  const watch = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => { if (side() > painted * STRETCH) refresh(); });
+  const watch = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => { if (outgrown()) refresh(); });
   let patience: ReturnType<typeof setTimeout> | undefined;
   onMount(() => {
     watch?.observe(root);

@@ -17,6 +17,8 @@ export interface FoldingPanel {
 export interface WheelBoardDeps {
   readonly mount: HTMLElement;
   readonly wheel: HTMLElement;
+  /** Fenêtre de la roue : la toile se range juste avant elle, pour que Tab aille de l'une à l'autre. */
+  owner(): Element | null;
   panel(): FoldingPanel | null;
   /** Toucher à côté de la roue. */
   beside(): void;
@@ -33,7 +35,7 @@ export interface WheelBoard {
 /** Le panneau se replie si la roue y gagne au moins ce facteur. */
 const FOLD_GAIN = 1.1;
 
-export function createWheelBoard({ mount, wheel, panel, beside, evicted }: WheelBoardDeps): WheelBoard {
+export function createWheelBoard({ mount, wheel, owner, panel, beside, evicted }: WheelBoardDeps): WheelBoard {
   const layer = mount.ownerDocument.createElement("div");
   layer.className = "rb-wheel-board";
   layer.dataset["wheelBoard"] = "";
@@ -76,7 +78,8 @@ export function createWheelBoard({ mount, wheel, panel, beside, evicted }: Wheel
     show() {
       takeBoard(mount, me);
       layer.append(wheel);
-      mount.append(layer);
+      const window = owner(); // pas encore posée à l'ouverture d'un onglet : elle viendra après
+      mount.insertBefore(layer, window?.parentNode === mount ? window : null);
       watch?.observe(mount);
       const layout = mount.closest(".rb-layout");
       if (layout !== null) mode?.observe(layout, { attributeFilter: ["data-mode"] });
