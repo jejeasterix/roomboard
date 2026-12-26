@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { blobSource, zipWriter } from "../platform/zip-stored";
 import { BACKUP_DAMAGED, BACKUP_NEWER, NOT_A_BACKUP, openBackup, UNSAFE_BACKUP, writeBackup, type Backup } from "./backup-file";
 import { createDevicePlace } from "./device-place";
-import { inspect, recoverRestore, restore, TOO_MANY_DICE_RESTORED, type Choice } from "./restore";
+import { inspect, recoverRestore, restore, RESTORE_LATER, TOO_MANY_DICE_RESTORED, type Choice } from "./restore";
 import { addResource, backgroundsOf, diceOf, dump, fill, memoryKv, newDevice, type TestDevice } from "../test-support/environment";
 import { createProfileStore } from "../profile-store";
 import type { LibraryFiles } from "../platform/library-files";
@@ -247,4 +247,144 @@ it("un élément qui ne se lit plus sur le poste est nommé, la sauvegarde se fa
   const r = await writeBackup(place, await place.list(), [], META);
   expect(r.skipped.map((e) => e.name)).toEqual(["Alphabet"]);
   expect((await (await openBackup(blobSource(r.blob))).list()).some((e) => e.id === "alphabet")).toBe(false);
+});
+
+describe("OU3, relecture : rien d'ici ne se perd", () => {
+  const profiles = (d: TestDevice): string[] => createProfileStore(d.kv, d.builtins).list().filter((p) => !d.builtins.some((b) => b.id === p.id)).map((p) => p.id);
+  const names = async (f: LibraryFiles): Promise<string[]> => (await f.list()).filter((p) => !p.dir).map((p) => p.path);
+  const with_ = (d: TestDevice, root: "resource" | "background", over: Partial<LibraryFiles>): TestDevice => ({ ...d, roots: { ...d.roots, [root]: { ...d.roots[root], ...over } } });
+  /** Windows et macOS : ni la casse ni la forme des accents ne distinguent deux noms. */
+  const insensitive = (inner: LibraryFiles): LibraryFiles => {
+    const fold = (s: string): string => s.normalize("NFC").toLowerCase();
+    const real = async (path: string): Promise<string> => {
+      let out = "";
+      for (const seg of path.split("/")) {
+        const want = out === "" ? seg : `${out}/${seg}`;
+        out = (await inner.list()).find((p) => fold(p.path) === fold(want))?.path ?? want;
+      }
+      return out;
+    };
+    return { ...inner, read: async (p) => inner.read(await real(p)), write: async (p, b) => inner.write(await real(p), b), remove: async (p) => inner.remove(await real(p)) };
+  };
+  it("B1 : un dossier d'ici, écrit autrement (casse, accents), survit à une restauration défaite", async () => {
+    for (const [ici, la] of [["Maths", "maths"], ["Géométrie".normalize("NFD"), "Géométrie".normalize("NFC")]] as const) {
+      const from = newDevice();
+      await addResource(from.roots.resource, `${la}/nouveau`, "Nouveau");
+      await addResource(from.roots.resource, `${la}/panne`, "Panne");
+      const d = newDevice();
+      await addResource(d.roots.resource, `${ici}/mon-cours`, "Mon cours");
+      const disk = insensitive(d.roots.resource);
+      const before = await dump(d);
+      const parts = with_(d, "resource", { ...disk, write: async (p, b) => { if (p.includes("panne")) throw new Error("disque plein"); await disk.write(p, b); } });
+      const b = await opened(from);
+      await expect(restore(b, parts, await all(b))).rejects.toThrow("disque plein");
+      expect(await dump(d)).toEqual(before);
+    }
+  });
+  it("B2 : un fichier joint au nom très long garde sa fin et se retrouve ; un fichier écarté est compté", async () => {
+    const name = `Mathématiques CM2 - ${"Séquence 3 - Les fractions décimales - ".repeat(8)}corrigés.roomboard`;
+    const b = await openBackup(blobSource(await blobOf(old, [{ name, data: new Blob(["page"]) }])));
+    expect(b.files).toHaveLength(1);
+    expect(b.files[0]!.name).toMatch(/^Mathématiques CM2 .*\.roomboard$/);
+    expect(b.ignored).toBe(0);
+    expect((await openBackup(blobSource(await forged(env([], { files: [{ name: "jeu.exe", path: "a" }] }), { a: "x" })))).ignored).toBe(1);
+  });
+  it("B3 : noms longs, ou dossiers que seule la casse distingue : la sauvegarde se rouvre, rien n'y manque", async () => {
+    const from = newDevice();
+    const long = "sequence-".repeat(9);
+    for (const [path, name] of [[`${long}partie`, "Un"], [`${long}partie (2)`, "Deux"], ["Maths/fractions", "Trois"], ["maths/fractions", "Quatre"], ["con", "Cinq"], ["Fin./a", "Six"]] as const) await addResource(from.roots.resource, path, name);
+    const b = await opened(from);
+    expect((await b.list()).map((e) => e.name).sort()).toEqual(["Cinq", "Deux", "Quatre", "Six", "Trois", "Un"]);
+    const d = newDevice();
+    await restore(b, with_(d, "resource", insensitive(d.roots.resource)), await all(b));
+    expect((await createDevicePlace(d).list()).map((e) => e.name).sort()).toEqual(["Cinq", "Deux", "Quatre", "Six", "Trois", "Un"]);
+    expect((await names(d.roots.resource)).filter((p) => /(^|\/)con\.|\.\//i.test(p))).toEqual([]);
+  });
+  /** Un remplacement qui ne peut pas finir : l'ancien fichier est tenu par un autre programme. */
+  async function stuck(): Promise<{ d: TestDevice; parts: TestDevice; b: Backup; free: () => void }> {
+    const d = newDevice();
+    await addResource(d.roots.resource, "alphabet", "Alphabet", "le mien");
+    let held = true;
+    const parts = with_(d, "resource", { write: async (p, b) => { if (held && p === "alphabet.rbitem") throw new Error("verrouillé"); await d.roots.resource.write(p, b); } });
+    const b = await opened(old);
+    await expect(restore(b, parts, await all(b, "replace"))).rejects.toThrow(RESTORE_LATER);
+    return { d, parts, b, free: () => { held = false; } };
+  }
+  it("M1 : la reprise ne touche pas au profil créé depuis", async () => {
+    const { d, free } = await stuck();
+    const s = createProfileStore(d.kv, d.builtins);
+    s.save({ ...s.get("defaut")!, id: "apres", label: "Créé après" });
+    free();
+    expect(await recoverRestore(d)).toBe("finished");
+    expect(profiles(d)).toEqual(["ce2", "apres"]);
+  });
+  it("M2 : « Restaurer » une seconde fois finit d'abord la première", async () => {
+    const { d, parts, b, free } = await stuck();
+    await expect(restore(b, parts, await all(b, "replace"))).rejects.toThrow(RESTORE_LATER);
+    free();
+    expect(await restore(b, parts, await all(b, "replace"))).toEqual({ added: 0, replaced: 0 });
+    expect((await names(d.roots.resource)).filter((p) => p.endsWith(".rbitem"))).toEqual(["Fractions/Été/demi.rbitem", "alphabet.rbitem"]);
+    expect(await (await d.roots.resource.read("alphabet.rbitem")).text()).toBe("contenu de Alphabet");
+    expect(d.kv.getItem("roomboard.restauration")).toBeNull();
+  });
+  it("M3 : un élément d'ici que RoomBoard ne sait pas lire est un conflit, jamais écrasé ni retiré", async () => {
+    const d = newDevice();
+    const theirs = { "foret.json": '{"format":"roomboard-background","schema":2}', "foret.png": "image à moi" };
+    for (const [p, c] of Object.entries(theirs)) await d.roots.background.write(p, new Blob([c]));
+    const recent = JSON.stringify([{ format: "roomboard-profile", schema: 99, id: "ce2", label: "Récent" }]);
+    d.kv.setItem("roomboard.profils", recent);
+    const before = await dump(d);
+    const b = await opened(old);
+    const states = Object.fromEntries((await inspect(b, createDevicePlace(d))).map((c) => [`${c.element.kind}:${c.element.id}`, c.state]));
+    expect(states).toMatchObject({ "background:foret": "conflict", "profile:ce2": "conflict" });
+    await expect(restore(b, with_(d, "background", { write: async () => { throw new Error("disque plein"); } }), await all(b))).rejects.toThrow("disque plein");
+    expect(await dump(d)).toEqual(before);
+    await restore(b, d, await all(b));
+    for (const [p, c] of Object.entries(theirs)) expect(await (await d.roots.background.read(p)).text()).toBe(c);
+    expect(d.kv.getItem("roomboard.profils")).toContain('"Récent"');
+    expect(profiles(d)).toEqual(["ce2-2"]);
+  });
+  it("M4 : des réglages sous un autre identifiant : sauvegarde refusée", async () => {
+    await expect(openBackup(blobSource(await forged(env([one("settings", "autre", { ".json": "s" })]), { s: "{}" })))).rejects.toThrow(BACKUP_DAMAGED);
+  });
+  it("M6 : un profil créé dans une autre fenêtre pendant la restauration est gardé", async () => {
+    let once = true;
+    const b = await opened(old);
+    await restore(b, with_(fresh, "resource", { write: async (p, x) => {
+      if (once) { once = false; const s = createProfileStore(fresh.kv, fresh.builtins); s.save({ ...s.get("defaut")!, id: "autre-fenetre", label: "Autre" }); }
+      await fresh.roots.resource.write(p, x);
+    } }), await all(b));
+    expect(profiles(fresh)).toEqual(["autre-fenetre", "ce2"]);
+  });
+  it("m1 : une lecture refusée en finissant n'est pas « déjà fait » : le neuf reste, la suite au prochain lancement", async () => {
+    await addResource(fresh.roots.resource, "alphabet", "Alphabet", "le mien");
+    let once = true;
+    const b = await opened(old);
+    const parts = with_(fresh, "resource", { read: async (p) => { if (once && p === "alphabet (2).rbitem") { once = false; throw new Error("antivirus"); } return fresh.roots.resource.read(p); } });
+    await expect(restore(b, parts, await all(b, "replace"))).rejects.toThrow(RESTORE_LATER);
+    expect(await recoverRestore(parts)).toBe("finished");
+    expect(await (await fresh.roots.resource.read("alphabet.rbitem")).text()).toBe("contenu de Alphabet");
+  });
+  it("m2, m3 : ce qui ne se retrouverait pas est nommé : fond sans image, profil illisible", async () => {
+    old.kv.setItem("roomboard.profils", JSON.stringify([...(JSON.parse(old.kv.getItem("roomboard.profils")!) as unknown[]), { id: "vieux", label: "Vieux profil" }]));
+    await old.roots.background.write("foret.png", new Blob(["pas une image"]));
+    const place = createDevicePlace(old);
+    const r = await writeBackup(place, await place.list(), [], META);
+    expect(r.skipped.map((e) => e.name).sort()).toEqual(["Forêt", "Vieux profil"]);
+    expect((await inspect(await openBackup(blobSource(r.blob)), createDevicePlace(fresh))).map((c) => c.state)).toEqual(Array(6).fill("new"));
+  });
+  it("un fichier encore tenu à l'annulation : le journal reste, le lancement suivant finit de défaire", async () => {
+    let held = true;
+    const b = await opened(old);
+    const parts = with_(fresh, "resource", {
+      write: async (p, x) => { if (p.endsWith("demi.rbitem")) throw new Error("disque plein"); await fresh.roots.resource.write(p, x); },
+      remove: async (p) => { if (held) throw new Error("verrouillé"); await fresh.roots.resource.remove(p); },
+    });
+    const order = (await all(b)).sort((x) => (x.element.id === "alphabet" ? -1 : 1));
+    await expect(restore(b, parts, order)).rejects.toThrow("disque plein");
+    expect(fresh.kv.getItem("roomboard.restauration")).not.toBeNull();
+    held = false;
+    expect(await recoverRestore(parts)).toBe("undone");
+    expect(await dump(fresh)).toEqual({});
+  });
 });

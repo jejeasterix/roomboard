@@ -34,6 +34,8 @@ export interface ProfileStore {
   /** Rend `id` actif ; lève pour un id inconnu. Faux si le choix n'a pas pu être écrit (il reste en mémoire). */
   setActive(id: string): boolean;
   warnings(): readonly string[];
+  /** OU3 : profils gardés que cette version ne sait pas lire. */
+  unreadable(): readonly { readonly id: string; readonly label: string }[];
   /** OU3 : relit le stockage. */
   reload(): void;
   /** À dire à l'utilisateur au démarrage : des profils gardés sur l'appareil n'ont pas pu être lus (X1-6) ; null sinon. */
@@ -208,6 +210,11 @@ export function createProfileStore(kv: KeyValue | null, builtins: readonly Profi
       return write(ACTIVE_KEY, id);
     },
     warnings: () => warnings,
+    unreadable: () =>
+      unread.flatMap((e) => {
+        const { id, label } = (e ?? {}) as { id?: unknown; label?: unknown };
+        return typeof id === "string" && id !== "" ? [{ id, label: typeof label === "string" && label !== "" ? label : id }] : [];
+      }),
     reload: load,
   };
 }

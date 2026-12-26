@@ -47,7 +47,10 @@ export function createEnvironment(d: EnvironmentDeps): Environment {
     },
     async examine(picked, onPart) {
       const backup = await openBackup(picked.source);
-      return { backup, found: await inspect(backup, place, partOf(backup.size, onPart)) };
+      const read = partOf(backup.size, onPart);
+      const found = await inspect(backup, place, read);
+      for (const f of backup.files) await backup.file(f.name, read);
+      return { backup, found };
     },
     async restore(backup, chosen, onPart) {
       try {

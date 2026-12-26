@@ -87,6 +87,10 @@ function keepFocus(state: () => unknown): void {
     if (!(document.activeElement instanceof HTMLElement) || document.activeElement === document.body) document.querySelector<HTMLElement>('[data-panel^="env-"] [data-env="cancel"]')?.focus();
   }), { defer: true }));
 }
+/** Corps de la boîte : Entrée sur une case ou un bouton fait son geste ; ailleurs, elle vaut le bouton violet (`ModalDialog`). */
+function Body(props: { children: JSX.Element }): JSX.Element {
+  return <div class="rb-env-body" onKeyDown={(e) => { if (e.key === "Enter" && e.target instanceof Element && e.target.closest("button") !== null) e.stopPropagation(); }}>{props.children}</div>;
+}
 function choices(): { chosen: () => ReadonlySet<string>; choose(keys: readonly string[], on: boolean): void } {
   const [chosen, setChosen] = createSignal<ReadonlySet<string>>(new Set());
   return { chosen, choose: (keys, on) => setChosen((old) => new Set(on ? [...old, ...keys] : [...old].filter((k) => !keys.includes(k)))) };
@@ -110,7 +114,7 @@ export function BackupDialog(props: EnvironmentDialogProps): JSX.Element {
   onMount(async () => {
     try {
       const l = (await props.environment.elements()).map((element) => ({ element }));
-      choose(l.map((x) => elementKey(x.element)), true);
+      choose(l.filter((x) => x.element.unreadable !== true).map((x) => elementKey(x.element)), true);
       setItems(l);
     } catch (e) {
       props.fail(`Sauvegarde impossible : ${messageOf(e)}`);
@@ -165,6 +169,7 @@ export function BackupDialog(props: EnvironmentDialogProps): JSX.Element {
         </>
       }
     >
+      <Body>
       <p class="rb-env-lead">Tout tient dans un seul fichier. Copiez-le sur une clé USB, puis restaurez-le sur un autre ordinateur.</p>
       <Show when={step() === null} fallback={<Progress text="Sauvegarde en cours…" part={step()![0] / Math.max(1, step()![1])} />}>
         <Show when={items()} fallback={<p class="rb-env-lead" role="status">Lecture de votre environnement…</p>}>
@@ -173,7 +178,7 @@ export function BackupDialog(props: EnvironmentDialogProps): JSX.Element {
               <For each={ENV_KINDS.filter((k) => l().some((x) => x.element.kind === k))}>
                 {(kind) => {
                   const mine = l().filter((x) => x.element.kind === kind);
-                  return <Family kind={kind} items={mine} chosen={chosen()} detail={kind === "settings" ? undefined : some(mine.length, "élément")} fixed={() => null} choose={choose} />;
+                  return <Family kind={kind} items={mine} chosen={chosen()} detail={kind === "settings" ? undefined : some(mine.length, "élément")} fixed={(x) => (x.element.unreadable === true ? "Illisible : laissé de côté" : null)} choose={choose} />;
                 }}
               </For>
               <Show when={l().length === 0}><li class="rb-env-empty">Rien à garder pour l'instant : vous n'avez encore rien personnalisé.</li></Show>
@@ -186,7 +191,7 @@ export function BackupDialog(props: EnvironmentDialogProps): JSX.Element {
               <span>Tableaux et exports</span>
               <small>{joined().length === 0 ? "Ils restent où vous les avez rangés. Ajoutez ceux à emporter." : `${some(joined().length, "fichier")}, ${sizeText(joined().reduce((n, f) => n + f.source.size, 0))}`}</small>
             </div>
-            <button type="button" class="rb-env-add" data-env="join" onKeyDown={(e) => { if (e.key === "Enter") e.stopPropagation(); }} onClick={() => void add()}>
+            <button type="button" class="rb-env-add" data-env="join" onClick={() => void add()}>
               <Icon name="plus" /><span>Ajouter</span>
             </button>
           </div>
@@ -203,6 +208,7 @@ export function BackupDialog(props: EnvironmentDialogProps): JSX.Element {
         </section>
         <p class="rb-env-note">La place des barres et la gomme à la paume dépendent de l'écran : elles ne sont pas gardées.</p>
       </Show>
+      </Body>
     </ModalDialog>
   );
 }
@@ -256,6 +262,7 @@ export function RestoreDialog(props: EnvironmentDialogProps & { readonly picked:
     (read()?.found ?? []).filter((c) => chosen().has(elementKey(c.element))).map((c) => ({ element: c.element, clash: clash()[c.element.kind] ?? "both" })));
   const ready = (): boolean => busy() === null && picked().length > 0;
   const run = async (): Promise<void> => {
+    let done: string | null = null;
     const r = read();
     if (r === null || !ready()) return;
     writing = true;
@@ -269,9 +276,14 @@ export function RestoreDialog(props: EnvironmentDialogProps & { readonly picked:
         props.close();
         return props.say(text);
       }
-      setResult(text); // les tableaux et exports restent à ranger
+      done = text;
       await show(false);
+      setResult(text); // les tableaux et exports restent à ranger
     } catch (e) {
+      if (done !== null) { // tout est ajouté ; seule la relecture du fichier a échoué (clé retirée)
+        props.close();
+        return props.say(done);
+      }
       props.fail(`Restauration non faite : ${messageOf(e)}`);
       setBusy(null);
     } finally {
@@ -304,6 +316,7 @@ export function RestoreDialog(props: EnvironmentDialogProps & { readonly picked:
         </>
       }
     >
+      <Body>
       <p class="rb-env-lead">{lead()}</p>
       <Show when={busy() === null && result()}>{(t) => <p class="rb-env-result" role="status" data-env-result><Icon name="check" /><span>{t()}</span></p>}</Show>
       <Show when={busy() === null ? read() : null} fallback={<Progress text={busy() ?? ""} part={part()} />}>
@@ -328,6 +341,7 @@ export function RestoreDialog(props: EnvironmentDialogProps & { readonly picked:
               </For>
             </ul>
             <Show when={result() === null && r().found.length > 0 && r().found.every((c) => c.state === "same")}><p class="rb-env-lead" data-env-all-here>Tout est déjà sur cet ordinateur.</p></Show>
+            <Show when={r().backup.ignored > 0}><p class="rb-env-note">{some(r().backup.ignored, "fichier")} d'une sorte inconnue de RoomBoard : laissé de côté.</p></Show>
             <Show when={r().backup.files.length > 0}>
               <section class="rb-env-files" aria-label="Tableaux et exports">
                 <div class="rb-env-text"><span>Tableaux et exports</span><small>Enregistrez chacun où vous voulez.</small></div>
@@ -336,7 +350,7 @@ export function RestoreDialog(props: EnvironmentDialogProps & { readonly picked:
                     {(f) => (
                       <li class="rb-env-file" data-env-joined={f.name}>
                         <span class="rb-env-text"><span>{f.name}</span><small>{sizeText(f.size)}</small></span>
-                        <button type="button" class="rb-env-add" onKeyDown={(e) => { if (e.key === "Enter") e.stopPropagation(); }} onClick={() => void keep(f.name)}><Icon name="save" /><span>Enregistrer</span></button>
+                        <button type="button" class="rb-env-add" onClick={() => void keep(f.name)}><Icon name="save" /><span>Enregistrer</span></button>
                       </li>
                     )}
                   </For>
@@ -346,6 +360,7 @@ export function RestoreDialog(props: EnvironmentDialogProps & { readonly picked:
           </>
         )}
       </Show>
+      </Body>
     </ModalDialog>
   );
 }

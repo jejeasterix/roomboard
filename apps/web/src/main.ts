@@ -16,7 +16,7 @@ import { createAssetStore } from "./core/asset-store";
 import { createMyBackgrounds, probeImage } from "./app/my-backgrounds";
 import { createMyDice } from "./app/my-dice";
 import { createEnvironment } from "./app/environment";
-import { recoverRestore, type RestoreDeps } from "./environment/restore";
+import { recoverRestore, RESTORE_KEY, RESTORE_LATER, type RestoreDeps } from "./environment/restore";
 import { createTauriBackupFiles, createWebBackupFiles } from "./platform/backup-files";
 import { shrinkImage } from "./app/face-image";
 import { fetchPackFiles, sourceThumbnail } from "./app/backgrounds-apply";
@@ -464,7 +464,15 @@ async function start(): Promise<void> {
     myBackgrounds.changed();
     await Promise.all([library.reload(), myDice.load()]);
   };
-  const resumed = restoring === null ? null : await recoverRestore(restoring).catch((e: unknown) => void console.warn(`RoomBoard : restauration non reprise (${messageOf(e)})`));
+  const resumed = restoring === null ? null : await recoverRestore(restoring).catch((e: unknown) => {
+    console.warn(`RoomBoard : restauration non reprise (${messageOf(e)})`);
+    showToast({ text: RESTORE_LATER, tone: "info", icon: "hard-drive-upload" }, 8000);
+    return null;
+  });
+  // Une autre fenêtre vient de restaurer : relire, sinon le prochain enregistrement d'ici effacerait ses profils.
+  window.addEventListener("storage", (e) => {
+    if (e.key === RESTORE_KEY && e.newValue === null) void reloadEnvironment();
+  })
   if (resumed === "finished") await reloadEnvironment();
   if (resumed === "undone") showToast({ text: "La restauration n'était pas finie : rien n'a changé. Recommencez-la quand vous voulez.", tone: "info", icon: "hard-drive-upload" }, 8000);
   const environment = restoring === null ? null : createEnvironment({

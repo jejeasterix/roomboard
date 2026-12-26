@@ -167,6 +167,29 @@ describe("OU3 : boîte de restauration", () => {
   });
 });
 
+it("OU3, relecture : Entrée sur une case ou un chevron fait son geste, jamais la restauration", async () => {
+  const { container, h } = await openRestore(await save());
+  for (const b of [container.querySelector('[data-env-family="resource"] .rb-env-more')!, box(container, "resource")]) {
+    (b as HTMLElement).focus();
+    fireEvent.keyDown(b, { key: "Enter" });
+  }
+  await new Promise((r) => setTimeout(r, 30));
+  expect(await dump(fresh)).toEqual({});
+  expect(h.say).not.toHaveBeenCalled();
+});
+it("OU3, relecture : clé retirée juste après la restauration : le bilan reste juste", async () => {
+  const b = await save([picked("Leçon.roomboard", new Blob(["page"]))]);
+  const h = host();
+  const e = env(fresh);
+  let n = 0;
+  const { container } = render(() => <RestoreDialog environment={{ ...e, examine: (p, part) => (n++ === 0 ? e.examine(p, part) : Promise.reject(new Error("clé retirée"))) }} picked={picked(NAME, b)} {...h} />);
+  await vi.waitFor(() => expect(act(container, "restore").disabled).toBe(false));
+  fireEvent.click(act(container, "restore"));
+  await vi.waitFor(() => expect(h.say).toHaveBeenCalledWith(expect.stringContaining("7 éléments ajoutés")));
+  expect(h.fail).not.toHaveBeenCalled();
+  expect(h.close).toHaveBeenCalled();
+});
+
 it("nom et tailles", () => {
   expect(backupName(new Date(2027, 0, 5))).toBe("RoomBoard 2027-01-05.rbbackup");
   expect([1, 45_000, 1_000_000, 2_400_000, 45_300_000, 1_200_000_000].map(sizeText)).toEqual(["1 Ko", "45 Ko", "1 Mo", "2,4 Mo", "45 Mo", "1,2 Go"]);

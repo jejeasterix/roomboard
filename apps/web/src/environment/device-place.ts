@@ -5,7 +5,7 @@ import type { LibraryFiles } from "../platform/library-files";
 import { profileFromText, profileToFile } from "../profile-file";
 import { createProfileStore, type KeyValue, type ProfileStore } from "../profile-store";
 import type { Profile } from "../toolbar";
-import { ITEM_END, ITEM_ENDS, JSON_END, PROFILE_END, renamed, settingsFile, settingsOf, THUMB_END } from "./content";
+import { ITEM_END, ITEM_ENDS, JSON_END, PROFILE_END, renamed, SETTINGS_ID, settingsFile, settingsOf, THUMB_END } from "./content";
 import { SAVED_SETTINGS } from "./inventory";
 import type { EnvElement, EnvFile, EnvironmentPlace } from "./place";
 
@@ -14,13 +14,14 @@ export interface DeviceParts {
   readonly builtins: readonly Profile[];
   readonly roots: Readonly<Record<"resource" | "background" | "die", LibraryFiles>>;
 }
-const SETTINGS: EnvElement = { kind: "settings", id: "reglages", name: "Réglages" };
+const SETTINGS: EnvElement = { kind: "settings", id: SETTINGS_ID, name: "Réglages" };
+const UNREADABLE = { unreadable: true } as const;
 const isRoot = (kind: EnvElement["kind"]): kind is keyof DeviceParts["roots"] => kind === "resource" || kind === "background" || kind === "die";
 const gone = (e: EnvElement): Error => new Error(`${e.name} n'est plus sur cet appareil`);
 
 export function createDevicePlace(d: DeviceParts): EnvironmentPlace {
   const store = (): ProfileStore => createProfileStore(d.kv, d.builtins);
-  const text = async (files: LibraryFiles, path: string): Promise<string> => (await files.read(path)).text().catch(() => "");
+  const text = async (files: LibraryFiles, path: string): Promise<string> => files.read(path).then((b) => b.text()).catch(() => "");
   const drop = async (files: LibraryFiles, paths: readonly string[]): Promise<void> => {
     for (const p of paths) await files.remove(p).catch(() => undefined); // absent : rien à retirer
   };
@@ -47,9 +48,11 @@ export function createDevicePlace(d: DeviceParts): EnvironmentPlace {
       }
       out.push({ kind: "resource", id, name });
     }
-    for (const p of await d.roots.background.list()) {
-      const b = p.dir || !p.path.endsWith(JSON_END) ? null : parseBackground(p.path, await text(d.roots.background, p.path));
-      if (b !== null) out.push({ kind: "background", id: p.path.slice(0, -JSON_END.length), name: b.name });
+    // Un identifiant est pris dès qu'un fichier le porte : une image rangée à la main dans « Fonds » n'est jamais écrasée.
+    const bases = new Set((await d.roots.background.list()).flatMap((p) => (p.dir ? [] : [p.path.endsWith(THUMB_END) ? p.path.slice(0, -THUMB_END.length) : p.path.replace(/\.[^./]*$/, "")])));
+    for (const id of bases) {
+      const b = parseBackground(`${id}${JSON_END}`, await text(d.roots.background, `${id}${JSON_END}`));
+      out.push(b === null ? { kind: "background", id, name: id, ...UNREADABLE } : { kind: "background", id, name: b.name });
     }
     const dice = new Map<string, number>();
     for (const p of await d.roots.die.list()) {
@@ -58,7 +61,7 @@ export function createDevicePlace(d: DeviceParts): EnvironmentPlace {
     }
     for (const [id, rev] of dice) {
       const die = readDie(id, rev, await text(d.roots.die, fileOfDie({ id, rev })));
-      if (die !== null) out.push({ kind: "die", id, name: die.draft.name });
+      out.push(die === null ? { kind: "die", id, name: "Dé illisible", ...UNREADABLE } : { kind: "die", id, name: die.draft.name });
     }
     return out;
   }
@@ -69,10 +72,12 @@ export function createDevicePlace(d: DeviceParts): EnvironmentPlace {
       return [
         ...(Object.keys(settings()).length === 0 ? [] : [SETTINGS]),
         ...s.list().filter((p) => !s.isBuiltin(p.id) || s.hasOverride(p.id)).map((p): EnvElement => ({ kind: "profile", id: p.id, name: p.label })),
+        ...s.unreadable().map((p): EnvElement => ({ kind: "profile", id: p.id, name: p.label, ...UNREADABLE })),
         ...(await listRoots()),
       ];
     },
     async read(e) {
+      if (e.unreadable === true) throw new Error(`${e.name} ne peut pas être lu`);
       if (e.kind === "settings") return [settingsFile(settings())];
       if (e.kind === "profile") {
         const p = store().get(e.id);
@@ -121,6 +126,7 @@ export function createDevicePlace(d: DeviceParts): EnvironmentPlace {
       if (e.kind === "settings") for (const k of SAVED_SETTINGS) d.kv.removeItem(k);
       else if (e.kind === "profile") {
         const s = store();
+        if (s.get(e.id) === null) return;
         if (s.isBuiltin(e.id)) s.revert(e.id);
         else s.remove(e.id);
       } else if (e.kind === "die") await drop(d.roots.die, (await revisions(e.id)).map((rev) => fileOfDie({ id: e.id, rev })));

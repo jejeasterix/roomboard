@@ -7,17 +7,17 @@
  */
 import { MY_DICE_MAX } from "../app/my-dice";
 import type { LocksLike } from "../platform/recovery-idb";
-import { ACTIVE_KEY, type KeyValue } from "../profile-store";
-import type { Backup } from "./backup-file";
+import { ACTIVE_KEY, createProfileStore, type KeyValue } from "../profile-store";
 import { BACKUP_DAMAGED } from "./backup-file";
 import { numberedName, settingsFile, settingsOf } from "./content";
 import { createDevicePlace, type DeviceParts } from "./device-place";
-import { elementKey, type EnvElement, type EnvFile, type EnvironmentPlace } from "./place";
+import { elementKey, sameName, type EnvElement, type EnvFile, type EnvironmentPlace, type EnvironmentSource } from "./place";
 
 export const RESTORE_KEY = "roomboard.restauration";
 const LOCK = "roomboard-restauration";
 export const RESTORE_ELSEWHERE = "Une restauration est déjà en cours dans une autre fenêtre de RoomBoard.";
 export const RESTORE_LATER = "La restauration n'a pas pu se terminer. Elle se terminera au prochain démarrage de RoomBoard.";
+const CHANGED_MEANWHILE = "Un profil du même nom vient d'être créé dans une autre fenêtre. Recommencez la restauration.";
 export const TOO_MANY_DICE_RESTORED = (over: number): string =>
   `RoomBoard garde ${MY_DICE_MAX} dés au plus. Décochez ${over} dé${over > 1 ? "s" : ""}, ou supprimez-en dans « Mes dés ».`;
 
@@ -47,16 +47,16 @@ interface Journal {
   readonly moves?: readonly { readonly from: string; readonly to: EnvElement }[];
 }
 
+const SLICE = 8 * 1024 * 1024;
 async function sameContent(a: readonly EnvFile[], b: readonly EnvFile[]): Promise<boolean> {
   if (a.length !== b.length) return false;
   const other = new Map(b.map((f) => [f.suffix, f.data]));
-  for (const f of a) {
-    const g = other.get(f.suffix);
-    if (g === undefined || g.size !== f.data.size) return false;
-    const [x, y] = await Promise.all([f.data.arrayBuffer(), g.arrayBuffer()]);
-    const [p, q] = [new Uint8Array(x), new Uint8Array(y)];
-    if (p.some((v, i) => v !== q[i])) return false;
-  }
+  if (a.some((f) => other.get(f.suffix)?.size !== f.data.size)) return false;
+  for (const f of a)
+    for (let at = 0; at < f.data.size; at += SLICE) {
+      const [x, y] = await Promise.all([f.data, other.get(f.suffix)!].map(async (d) => new Uint8Array(await d.slice(at, at + SLICE).arrayBuffer())));
+      if (x!.some((v, i) => v !== y![i])) return false;
+    }
   return true;
 }
 const here = async (to: EnvironmentPlace): Promise<Map<string, EnvElement>> => new Map((await to.list()).map((e) => [elementKey(e), e]));
@@ -67,20 +67,25 @@ async function stateOf(files: readonly EnvFile[] | null, mine: EnvElement | unde
 }
 
 /** Lit toute la sauvegarde, la contrôle et la compare à ce poste ; lève si elle est abîmée. N'écrit rien. */
-export async function inspect(from: Backup, to: EnvironmentPlace, onBytes?: (n: number) => void): Promise<readonly Candidate[]> {
+export async function inspect(from: EnvironmentSource, to: EnvironmentPlace, onBytes?: (n: number) => void): Promise<readonly Candidate[]> {
   const mine = await here(to);
   const out: Candidate[] = [];
   for (const element of await from.list())
     out.push({ element, size: from.sizeOf(element), state: await stateOf(await from.examine(element, onBytes), mine.get(elementKey(element)), to) });
-  for (const f of from.files) await from.file(f.name, onBytes);
   return out;
 }
 
-/** Stockage local dont les écritures attendent `changes`. */
-function staged(kv: KeyValue): KeyValue & { changes(): (readonly [string, string | null])[] } {
+/** Stockage local dont les écritures attendent `changes` ; `stale` : une autre fenêtre a changé ce qui a été lu. */
+function staged(kv: KeyValue): KeyValue & { changes(): (readonly [string, string | null])[]; stale(): boolean } {
   const next = new Map<string, string | null>();
+  const seen = new Map<string, string | null>();
+  const read = (k: string): string | null => {
+    if (!seen.has(k)) seen.set(k, kv.getItem(k));
+    return seen.get(k)!;
+  };
   return {
-    getItem: (k) => (next.has(k) ? next.get(k)! : kv.getItem(k)),
+    getItem: (k) => (next.has(k) ? next.get(k)! : read(k)),
+    stale: () => [...seen].some(([k, v]) => kv.getItem(k) !== v),
     setItem: (k, v) => void next.set(k, v),
     removeItem: (k) => void next.set(k, null),
     changes: () => [...next],
@@ -109,21 +114,29 @@ async function alone<T>(locks: LocksLike | undefined, run: () => Promise<T>, bus
 }
 
 const foldersOf = (id: string): string[] => id.split("/").slice(0, -1).map((_, i, all) => all.slice(0, i + 1).join("/"));
+/** Retire ce que la restauration a écrit. Un fichier encore tenu par un autre programme : le journal reste, on recommencera. */
 async function undo(d: DeviceParts, j: Journal): Promise<void> {
   const place = createDevicePlace(d);
   for (const e of j.made) await place.remove(e);
+  const left = await here(place);
+  if (j.made.some((e) => left.has(elementKey(e)))) return;
   const files = d.roots.resource;
-  const left = (await files.list()).filter((p) => !p.dir).map((p) => p.path);
-  for (const dir of [...j.folders].sort((a, b) => b.length - a.length)) if (!left.some((p) => p.startsWith(`${dir}/`))) await files.remove(dir).catch(() => undefined);
+  const ours = new Set(j.folders.map(sameName));
+  const others = (await files.list()).map((p) => ({ dir: p.dir, path: sameName(p.path) })).filter((p) => !p.dir || !ours.has(p.path));
+  for (const dir of [...j.folders].sort((a, b) => b.length - a.length)) if (!others.some((p) => p.path.startsWith(`${sameName(dir)}/`))) await files.remove(dir).catch(() => undefined);
   d.kv.removeItem(RESTORE_KEY);
 }
 async function finish(d: DeviceParts, j: Journal): Promise<void> {
   putAll(d.kv, j.kv ?? []);
+  // Entrés une fois pour toutes : une reprise ne doit pas effacer ce que l'enseignant fait ensuite.
+  d.kv.setItem(RESTORE_KEY, JSON.stringify({ ...j, kv: [] } satisfies Journal));
   const place = createDevicePlace(d);
+  const left = await here(place);
   for (const m of j.moves ?? []) {
     const from: EnvElement = { ...m.to, id: m.from };
-    const files = await place.read(from).catch(() => null); // déjà déplacé avant l'arrêt
-    if (files !== null) await place.write(m.to, files);
+    const there = left.get(elementKey(from));
+    // Absent : déjà déplacé avant l'arrêt. Présent et refusé : l'erreur remonte, le journal reste.
+    if (there !== undefined && there.unreadable !== true) await place.write(m.to, await place.read(from));
     await place.remove(from);
   }
   d.kv.removeItem(RESTORE_KEY);
@@ -132,39 +145,43 @@ async function finish(d: DeviceParts, j: Journal): Promise<void> {
 /** Au lancement : défait ou termine une restauration arrêtée ; null : rien à faire. */
 export function recoverRestore(d: RestoreDeps): Promise<"undone" | "finished" | null> {
   if (d.kv.getItem(RESTORE_KEY) === null) return Promise.resolve(null);
-  return alone(d.locks, async () => {
-    const raw = d.kv.getItem(RESTORE_KEY);
-    if (raw === null) return null;
-    let j: Journal;
-    try {
-      j = JSON.parse(raw) as Journal;
-    } catch {
-      d.kv.removeItem(RESTORE_KEY);
-      return null;
-    }
-    if (j.phase === "finish") {
-      await finish(d, j);
-      return "finished";
-    }
-    await undo(d, j);
-    return "undone";
-  }, () => null);
+  return alone(d.locks, () => resume(d), () => null);
+}
+async function resume(d: DeviceParts): Promise<"undone" | "finished" | null> {
+  const raw = d.kv.getItem(RESTORE_KEY);
+  if (raw === null) return null;
+  let j: Journal;
+  try {
+    j = JSON.parse(raw) as Journal;
+  } catch {
+    d.kv.removeItem(RESTORE_KEY);
+    return null;
+  }
+  if (j.phase === "finish") await finish(d, j);
+  else await undo(d, j);
+  if (d.kv.getItem(RESTORE_KEY) !== null) throw new Error(RESTORE_LATER);
+  return j.phase === "finish" ? "finished" : "undone";
 }
 
 /** Ajoute les éléments choisis ; en échec, le poste est tel qu'avant. */
-export function restore(from: Backup, d: RestoreDeps, chosen: readonly Choice[], onBytes?: (n: number) => void): Promise<{ readonly added: number; readonly replaced: number }> {
+export function restore(from: EnvironmentSource, d: RestoreDeps, chosen: readonly Choice[], onBytes?: (n: number) => void): Promise<{ readonly added: number; readonly replaced: number }> {
   return alone(d.locks, () => run(from, d, chosen, onBytes), () => { throw new Error(RESTORE_ELSEWHERE); });
 }
 
+const profilesOf = (kv: KeyValue, d: DeviceParts): Set<string> => {
+  const s = createProfileStore(kv, d.builtins);
+  return new Set([...s.list().filter((p) => !s.isBuiltin(p.id) || s.hasOverride(p.id)), ...s.unreadable()].map((p) => p.id));
+};
 interface Planned {
   readonly from: EnvElement;
   /** Où il s'écrit d'abord, et ce qu'il remplace ensuite. */
   readonly at: EnvElement;
   readonly over: EnvElement | null;
 }
-async function run(from: Backup, d: DeviceParts, chosen: readonly Choice[], onBytes?: (n: number) => void): Promise<{ added: number; replaced: number }> {
-  const kv = staged(d.kv);
-  const to = createDevicePlace({ ...d, kv });
+async function run(from: EnvironmentSource, d: DeviceParts, chosen: readonly Choice[], onBytes?: (n: number) => void): Promise<{ added: number; replaced: number }> {
+  // Une restauration d'avant attend encore : elle passe d'abord.
+  await resume(d).catch((e: unknown) => { throw new Error(RESTORE_LATER, { cause: e }); });
+  const to = createDevicePlace(d);
   const mine = await here(to);
   const taken = new Set([...mine.keys(), ...d.builtins.map((b) => elementKey({ kind: "profile", id: b.id })), ...(await from.list()).map(elementKey)]);
   /** Identifiant et nom libres, sur ce poste comme dans la sauvegarde. */
@@ -191,18 +208,20 @@ async function run(from: Backup, d: DeviceParts, chosen: readonly Choice[], onBy
     else if (clash === "replace") plan.push({ from: element, at: { ...free(element), name: element.name }, over: old });
     else plan.push({ from: element, at: free(element), over: null });
   }
-  const dice = [...mine.values()].filter((e) => e.kind === "die").length + plan.filter((p) => p.at.kind === "die" && p.over === null).length - MY_DICE_MAX;
+  const dice = [...mine.values()].filter((e) => e.kind === "die" && e.unreadable !== true).length + plan.filter((p) => p.at.kind === "die" && p.over === null).length - MY_DICE_MAX;
   if (dice > 0 && plan.some((p) => p.at.kind === "die")) throw new Error(TOO_MANY_DICE_RESTORED(dice));
 
-  const inFiles = plan.filter((p) => p.at.kind !== "profile" && p.at.kind !== "settings");
-  const known = new Set((await d.roots.resource.list()).filter((p) => p.dir).map((p) => p.path));
-  const folders = [...new Set(inFiles.filter((p) => p.at.kind === "resource").flatMap((p) => foldersOf(p.at.id)))].filter((f) => !known.has(f));
+  const inStorage = plan.filter((p) => p.at.kind === "profile" || p.at.kind === "settings");
+  const inFiles = plan.filter((p) => !inStorage.includes(p));
+  const known = new Set((await d.roots.resource.list()).filter((p) => p.dir).map((p) => sameName(p.path)));
+  const folders = [...new Set(inFiles.filter((p) => p.at.kind === "resource").flatMap((p) => foldersOf(p.at.id)))].filter((f) => !known.has(sameName(f)));
   const journal: Journal = { phase: "add", made: inFiles.map((p) => ({ kind: p.at.kind, id: p.at.id })), folders };
   const active = new Map(plan.filter((p) => p.at.kind === "profile").map((p) => [p.from.id, p.at.id]));
   let next: Journal;
   try {
     d.kv.setItem(RESTORE_KEY, JSON.stringify(journal));
-    for (const p of plan) {
+    const contents = new Map<Planned, readonly EnvFile[]>();
+    for (const p of [...inFiles, ...inStorage]) {
       let files = await from.examine(p.from, onBytes);
       if (files === null) throw new Error(BACKUP_DAMAGED);
       if (p.at.kind === "settings") {
@@ -210,7 +229,23 @@ async function run(from: Backup, d: DeviceParts, chosen: readonly Choice[], onBy
         const id = active.get(values[ACTIVE_KEY] ?? "");
         if (id !== undefined) files = [settingsFile({ ...values, [ACTIVE_KEY]: id })];
       }
-      await to.write(p.at, files);
+      if (inStorage.includes(p)) contents.set(p, files);
+      else await to.write(p.at, files);
+    }
+    // Préparés en dernier, sur le stockage tel qu'il est : une autre fenêtre a pu y enregistrer un profil entre-temps.
+    let kv = staged(d.kv);
+    const prepare = async (): Promise<void> => {
+      const place = createDevicePlace({ ...d, kv });
+      const now = inStorage.length === 0 ? null : profilesOf(kv, d);
+      for (const [p, files] of contents) {
+        if (p.over === null && now?.has(p.at.id) === true) throw new Error(CHANGED_MEANWHILE);
+        await place.write(p.at, files);
+      }
+    };
+    await prepare();
+    while (kv.stale()) {
+      kv = staged(d.kv);
+      await prepare();
     }
     next = { ...journal, phase: "finish", kv: kv.changes(), moves: inFiles.flatMap((p) => (p.over === null ? [] : [{ from: p.at.id, to: { ...p.over, name: p.from.name } }])) };
     d.kv.setItem(RESTORE_KEY, JSON.stringify(next));
@@ -221,7 +256,7 @@ async function run(from: Backup, d: DeviceParts, chosen: readonly Choice[], onBy
       throw e;
     }
   } catch (e) {
-    await undo(d, journal);
+    await undo(d, journal).catch(() => undefined); // le journal reste : le lancement suivant défera
     throw e;
   }
   try {

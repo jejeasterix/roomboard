@@ -18,6 +18,8 @@ import type { EnvElement, EnvFile, EnvKind } from "./place";
 export const [JSON_END, PROFILE_END, ITEM_END, THUMB_END] = [".json", ".rbprofile", ".rbitem", ".thumb.png"];
 export const ITEM_ENDS: readonly string[] = [ITEM_END, `${ITEM_END}${JSON_END}`, `${ITEM_END}.png`];
 const IMAGE_END = /^\.[a-z0-9]{1,5}$/;
+/** Les réglages sont seuls de leur sorte : un seul identifiant possible. */
+export const SETTINGS_ID = "reglages";
 const SETTINGS = { format: "roomboard-settings", schema: 1 };
 const MIB = 1024 * 1024;
 const [TEXT_MAX, DIE_MAX, THUMB_MAX, CONTENT_MAX, VALUE_MAX] = [MIB, 8 * MIB, 8 * MIB, 256 * MIB, 100_000];
@@ -143,6 +145,12 @@ export async function renamed(to: EnvElement, files: readonly EnvFile[], builtin
     return { ...f, data: jsonBlob({ ...v, name: to.name, ...(image === null ? {} : { image: { ...image, file } }) }, to.kind === "die" ? undefined : 2) };
   }));
 }
+
+// Interdits dans un nom sous Windows ; un point ou un espace final y disparaît, et ces noms y désignent des appareils.
+const RESERVED = /^(con|prn|aux|nul|com\d|lpt\d)(?=\.|$)/i;
+/** Identifiant écrivable partout. Rien n'est raccourci : deux noms longs restent deux noms. */
+export const portable = (id: string): string =>
+  id.split("/").map((s) => s.replace(/[\\:*?"<>|\u0000-\u001f]/g, "_").replace(/^\./, "_").replace(/[. ]$/, "_").replace(RESERVED, "_$1")).join("/");
 
 /** « Fractions (2) » ; le début d'un nom trop long se raccourcit, jamais ce qui distingue deux éléments. */
 export function numberedName(e: EnvElement, n: number): string {

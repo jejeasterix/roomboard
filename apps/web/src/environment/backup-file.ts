@@ -2,15 +2,14 @@
  * Une sauvegarde `.rbbackup` (OU3) : le conteneur RoomBoard (ZIP sans compression, `manifest.json` au format « roomboard »,
  * `kind: "environment"`), avec dedans les fichiers que l'application connaît déjà : `.rbprofile`, `.rbitem`, fonds, dés, et les
  * tableaux et exports joints par l'enseignant. Écrite et lue par tranches, jamais tout en mémoire.
- * Lue, elle est un lieu de l'environnement (`list`, `read`) dont rien n'est sûr : chemins, tailles et contenus sont contrôlés.
+ * Lue, rien n'y est sûr : chemins, tailles et contenus sont contrôlés.
  */
-import { folderNameOf } from "../app/library";
 import { textTooDeep } from "../json-depth";
 import { BACKUP_EXTENSION } from "../platform/files";
 import { safeLibraryPath } from "../platform/library-files";
-import { openZipStored, zipWriter, ZIP_DAMAGED, ZIP_TOO_LARGE, type ByteSource, type StoredZip } from "../platform/zip-stored";
-import { allowedEnd, checked, jsonBlob } from "./content";
-import { elementKey, type EnvElement, type EnvFile, type EnvironmentPlace, type EnvKind } from "./place";
+import { blobSource, openZipStored, zipWriter, ZIP_DAMAGED, ZIP_TOO_LARGE, type ByteSource, type StoredZip } from "../platform/zip-stored";
+import { allowedEnd, checked, jsonBlob, portable, SETTINGS_ID } from "./content";
+import { elementKey, sameName, type EnvElement, type EnvFile, type EnvironmentPlace, type EnvironmentSource, type EnvKind } from "./place";
 
 export { BACKUP_EXTENSION };
 // vocabulaire : type technique, jamais montré
@@ -31,20 +30,20 @@ const DIRS: Readonly<Record<EnvKind, string>> = { settings: "reglages", profile:
 const JOINED_DIR = "fichiers";
 const MANIFEST_MAX = 32 * 1024 * 1024;
 const ID_MAX = 400;
+const NAME_MAX = 150;
 
 export interface JoinedFile {
   readonly name: string;
   readonly data: Blob;
 }
-export interface Backup extends Pick<EnvironmentPlace, "list" | "read"> {
+export interface Backup extends EnvironmentSource {
   readonly created: string;
   readonly appVersion: string;
   /** Octets de tout le contenu, pour l'avancement. */
   readonly size: number;
-  sizeOf(e: EnvElement): number;
-  /** Fichiers contrôlés ; null : contenu refusé, à ne jamais écrire. `onBytes` : octets lus. */
-  examine(e: EnvElement, onBytes?: (n: number) => void): Promise<readonly EnvFile[] | null>;
   readonly files: readonly { readonly name: string; readonly size: number }[];
+  /** Fichiers joints d'une sorte que RoomBoard n'écrit pas (un programme…) : comptés, jamais proposés. */
+  readonly ignored: number;
   file(name: string, onBytes?: (n: number) => void): Promise<Blob>;
 }
 
@@ -53,14 +52,19 @@ function freeName(name: string, taken: Set<string>): string {
   const dot = name.lastIndexOf(".");
   for (let n = 1; ; n++) {
     const candidate = n === 1 ? name : `${name.slice(0, dot)} (${n})${name.slice(dot)}`;
-    if (taken.has(candidate.toLowerCase())) continue;
-    taken.add(candidate.toLowerCase());
+    if (taken.has(sameName(candidate))) continue;
+    taken.add(sameName(candidate));
     return candidate;
   }
 }
+/** Nom d'un fichier joint, sans dossier ; trop long, c'est son début qui se raccourcit, jamais sa fin (« .roomboard »). */
+function joinedName(name: string): string {
+  const dot = name.lastIndexOf(".");
+  return `${[...portable(name.slice(0, dot).replaceAll("/", "_"))].slice(0, NAME_MAX).join("")}${name.slice(dot)}`;
+}
 export const isJoinable = (name: string): boolean => JOINED_EXTENSIONS.some((e) => name.toLowerCase().endsWith(e));
 
-/** `skipped` : éléments que ce poste ne sait plus lire, laissés de côté. */
+/** `skipped` : éléments qui ne se retrouveraient pas (illisibles, abîmés, trop gros), laissés de côté et nommés. */
 export async function writeBackup(
   from: Pick<EnvironmentPlace, "read">,
   elements: readonly EnvElement[],
@@ -70,6 +74,7 @@ export async function writeBackup(
 ): Promise<{ readonly blob: Blob; readonly skipped: readonly EnvElement[] }> {
   const zip = zipWriter();
   const taken = new Set<string>();
+  const ids = new Set<string>();
   const skipped: EnvElement[] = [];
   const items: unknown[] = [];
   const files: unknown[] = [];
@@ -77,22 +82,26 @@ export async function writeBackup(
   let done = 0;
   try {
     for (const e of elements) {
-      const read = await from.read(e).catch(() => null);
+      const read = await from.read(e).then((f) => checked(e, f)).catch(() => null);
       if (read === null) skipped.push(e);
       else {
-        const base = `${DIRS[e.kind]}/${e.kind === "resource" ? e.id : folderNameOf(e.id)}`;
+        // Deux noms distincts ici peuvent être le même sur un autre poste (« Maths/a » et « maths/a »).
+        let id = e.kind === "profile" ? e.id : portable(e.id);
+        for (let n = 2; ids.has(elementKey({ ...e, id })); n++) id = `${portable(e.id)} (${n})`;
+        ids.add(elementKey({ ...e, id }));
+        const base = `${DIRS[e.kind]}/${e.kind === "resource" ? id : portable(id).replaceAll("/", "_")}`;
         const listed: unknown[] = [];
         for (const f of read) {
           const path = freeName(`${base}${f.suffix}`, taken);
           await zip.add(path, f.data);
           listed.push({ suffix: f.suffix, path });
         }
-        items.push({ ...e, files: listed });
+        items.push({ kind: e.kind, id, name: e.name, files: listed });
       }
       onStep(++done, total);
     }
     for (const f of joined) {
-      const path = freeName(`${JOINED_DIR}/${folderNameOf(f.name)}`, taken);
+      const path = freeName(`${JOINED_DIR}/${joinedName(f.name)}`, taken);
       await zip.add(path, f.data);
       files.push({ name: path.slice(JOINED_DIR.length + 1), path });
       onStep(++done, total);
@@ -102,7 +111,10 @@ export async function writeBackup(
   } catch (e) {
     throw e instanceof Error && e.message === ZIP_TOO_LARGE ? new Error(BACKUP_TOO_BIG, { cause: e }) : e;
   }
-  return { blob: zip.finish(BACKUP_MIME), skipped };
+  const blob = zip.finish(BACKUP_MIME);
+  // Relue avant d'être dite faite : une sauvegarde qui ne s'ouvre pas ne sert à rien.
+  await openBackup(blobSource(blob));
+  return { blob, skipped };
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -113,10 +125,9 @@ const said = (e: unknown): unknown => (e instanceof Error && e.message === ZIP_D
 function safeId(kind: EnvKind, id: string): string {
   try {
     if (id === "" || id.length > ID_MAX) throw new Error(UNSAFE_BACKUP);
-    if (kind === "profile" || kind === "settings") return id;
-    if (kind === "die" ? !/^[\w-]+$/.test(id) : kind === "background" && id.includes("/")) throw new Error(UNSAFE_BACKUP);
-    // Un nom permis sur un poste peut ne pas l'être sur un autre (« ? » sous Windows).
-    return safeLibraryPath(id).split("/").map(folderNameOf).join("/");
+    if (kind === "profile") return id;
+    if (kind === "die" ? !/^[\w-]+$/.test(id) : kind !== "resource" && id.includes("/")) throw new Error(UNSAFE_BACKUP);
+    return portable(safeLibraryPath(id));
   } catch (e) {
     throw new Error(UNSAFE_BACKUP, { cause: e });
   }
@@ -159,6 +170,7 @@ export async function openBackup(src: ByteSource): Promise<Backup> {
     if (!isRecord(x) || typeof x["kind"] !== "string" || !Object.hasOwn(DIRS, x["kind"]) || typeof x["id"] !== "string" || !Array.isArray(x["files"])) throw damaged();
     const kind = x["kind"] as EnvKind;
     const id = safeId(kind, x["id"]);
+    if (kind === "settings" && id !== SETTINGS_ID) throw damaged();
     const name = typeof x["name"] === "string" && x["name"].trim() !== "" ? x["name"].slice(0, 200) : id;
     const paths = new Map<string, string>();
     for (const f of x["files"] as unknown[]) {
@@ -171,10 +183,12 @@ export async function openBackup(src: ByteSource): Promise<Backup> {
   }
   const joined = new Map<string, string>();
   const names = new Set<string>();
+  let ignored = 0;
   for (const f of m["files"] as unknown[]) {
     if (!isRecord(f) || typeof f["name"] !== "string") throw damaged();
     const path = claim(f["path"]);
-    if (isJoinable(f["name"])) joined.set(freeName(folderNameOf(f["name"].slice(-80)), names), path);
+    if (isJoinable(f["name"])) joined.set(freeName(joinedName(f["name"]), names), path);
+    else ignored++;
   }
   const at = (e: EnvElement): ReadonlyMap<string, string> => {
     const found = elements.get(elementKey(e));
@@ -200,12 +214,8 @@ export async function openBackup(src: ByteSource): Promise<Backup> {
     list: async () => [...elements.values()].map((x) => x.element),
     sizeOf: (e) => [...at(e).values()].reduce((n, p) => n + sizes.get(p)!, 0),
     examine,
-    async read(e) {
-      const files = await examine(e);
-      if (files === null) throw damaged();
-      return files;
-    },
     files: [...joined].map(([name, path]) => ({ name, size: sizes.get(path)! })),
+    ignored,
     file(name, onBytes) {
       const path = joined.get(name);
       if (path === undefined) return Promise.reject(damaged());

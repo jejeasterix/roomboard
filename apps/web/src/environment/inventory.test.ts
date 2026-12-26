@@ -27,13 +27,21 @@ describe("OU3 : tout ce que RoomBoard garde est classé", () => {
   });
   it("aucun autre fichier n'écrit dans le stockage du navigateur", () => {
     expect(having(/\b\w+\??\.setItem\(/).filter((f) => f !== "engine/engine.ts"), HOW).toEqual(WRITERS);
+    expect(having(/\blocalStorage\b/), HOW).toEqual(["profile-store.ts", "web/web-mark.ts"]);
     expect(having(/sessionStorage|document\.cookie|storage\.getDirectory|\bcaches\.open/), HOW).toEqual([]);
+  });
+  it("chaque écriture nomme une clé connue, jamais un texte écrit sur place", () => {
+    const keys = new Set(outside.filter((c) => WRITERS.includes(c.file)).flatMap((c) => [...c.text.matchAll(/\.setItem\(((?:[^,()]|\([^)]*\))+),/g)].map((m) => m[1]!)));
+    expect([...keys].sort(), HOW).toEqual(["BLOC_SECRET_KEY", "INSTRUMENTS_KEY", "ITEM_STYLE_KEY", "LEFT_KEY", "OPTION_SECTIONS_KEY", "PROFILES_KEY", "RESTORE_KEY", "SHARED_FOLDER_KEY", "SIDEBAR_KEY", "TEXT_LANGUAGE_KEY", "WEB_SITES_KEY", "backupKey(n)", "k", "key"]);
   });
   it("chaque clé écrite est une constante « roomboard.… »", () => {
     for (const c of outside.filter((x) => WRITERS.includes(x.file))) for (const m of c.text.matchAll(/const (\w+_KEY(?:_PREFIX)?) = (["'`])(.*?)\2/g)) expect(m[3], `${c.file} ${m[1]}`).toMatch(/^roomboard\./);
   });
   it("chaque base IndexedDB est dans l'inventaire", () => {
     expect(having(/(?<!function )\blazyDb\(|\.open\(\w*(?:name|DB)\w*, \w+\)/i), HOW).toEqual(["platform/idb.ts", "platform/library-files.ts", "platform/recovery-idb.ts"]);
+    // Un magasin de plus dans une base connue est aussi une donnée neuve.
+    expect(outside.flatMap((c) => [...c.text.matchAll(/\.createObjectStore\(([^)]*)\)/g)].map((m) => `${c.file} ${m[1]}`)).sort(), HOW).toEqual(["platform/library-files.ts s", "platform/recovery-idb.ts DOCUMENTS", "platform/recovery-idb.ts MEDIA"]);
+    expect(outside.find((c) => c.file === "platform/library-files.ts")!.text, HOW).toContain("const STORES = [ENTRIES, BYTES];");
     const bases = new Set(outside.flatMap((c) => [...c.text.matchAll(/const \w*DB = "([^"]+)"/g)].map((m) => m[1]!)));
     expect([...bases].sort(), HOW).toEqual(STORED.filter((s) => s.where === "base").map((s) => s.name).sort());
   });
@@ -41,7 +49,9 @@ describe("OU3 : tout ce que RoomBoard garde est classé", () => {
     expect(Object.keys(ROOT_KEPT).sort()).toEqual(["backgrounds", "dice", "mine", "ready", "shared"]);
   });
   it("chaque fichier tenu par la coque est dans l'inventaire", () => {
-    const held = new Set([...RUST.matchAll(/\b(?:root|local)\.join\((?:"([^"]+)"|VIDEOS)\)/g)].map((m) => m[1] ?? "videos"));
+    const shell = RUST.slice(0, RUST.indexOf("#[cfg(test)]\nmod "));
+    expect(shell.length).toBeGreaterThan(10_000);
+    const held = new Set([...shell.matchAll(/\.join\((?:"([^"]+)"|VIDEOS)\)/g)].map((m) => m[1] ?? "videos"));
     expect([...held].sort(), HOW).toEqual(STORED.filter((s) => s.where === "shell").map((s) => s.name).sort());
     expect([...RUST.matchAll(/\.path\(\)\s*\.(app_\w+_dir)\(/g)].map((m) => m[1]).sort(), HOW).toEqual(["app_cache_dir", "app_cache_dir", "app_local_data_dir"]);
   });

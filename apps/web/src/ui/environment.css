@@ -1,6 +1,7 @@
 /* OU3 : boîtes « Sauvegarder mon environnement » et « Restaurer une sauvegarde » (squelette et boutons : `.rb-pdf-*` de rb.css).
    Chaque cible fait 48 px au moins ; jetons de la charte seulement. */
 .rb-pdf-dialog:is([data-panel="env-save"], [data-panel="env-restore"]) { inline-size: min(648px, 100%); }
+.rb-env-body { display: contents; }
 .rb-env-lead { margin: 0; font-size: 16px; line-height: 24px; color: var(--rf-gray-800); overflow-wrap: anywhere; }
 .rb-env-result { display: flex; align-items: center; gap: 12px; margin: 0; padding: 12px var(--rf-space-md); border-radius: var(--rf-radius-lg); background: var(--rf-violet-100); font-size: 16px; line-height: 24px; color: var(--rf-gray-800); }
 .rb-env-result > .rb-icon { flex: none; color: var(--rf-violet-700); }
