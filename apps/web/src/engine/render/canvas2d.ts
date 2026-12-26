@@ -1290,7 +1290,7 @@ export class Canvas2DRenderer implements Renderer {
   private paintGroupShadow(ctx: CanvasRenderingContext2D, run: readonly Painted[]): void {
     ctx.save();
     applyOpacity(ctx, run[0]?.el.look);
-    paintRunShadow(ctx, run);
+    paintRunShadow(ctx, run, this.reliefs);
     ctx.restore();
   }
 

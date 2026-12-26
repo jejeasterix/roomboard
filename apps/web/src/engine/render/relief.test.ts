@@ -132,7 +132,7 @@ describe("reliefRuns : un groupe porte une seule ombre", () => {
   });
   it("l'ombre d'un groupe est un seul remplissage par couche : pas de tache aux joints", () => {
     const f = new FakeCtx();
-    paintRunShadow(asCtx(f), [0, 48, 96].map((y, i) => ({ el: block(`u${i}`, 0, y, ["g"]), pre: null })));
+    paintRunShadow(asCtx(f), [0, 48, 96].map((y, i) => ({ el: block(`u${i}`, 0, y, ["g"]), pre: null })), null);
     const fills = f.log.filter((l) => l.startsWith("fill "));
     expect(fills).toHaveLength(5);
     expect(f.path).toHaveLength(5 * 3 * 4);
@@ -173,10 +173,18 @@ describe("ReliefSprites : copies d'écran", () => {
       paint(s, c, shape);
     }
     expect(layers.length).toBe(4);
-    const n = c.log.length;
+    const n = c.images.length;
     c.m = [1, 0, 0, 1, 5000, 0];
     paint(s, c);
-    expect(c.log.length).toBe(n);
+    expect(c.images.length).toBe(n);
+  });
+  it("deux groupes pareils partagent la copie de leur ombre, où qu'ils soient", () => {
+    const layers: FakeCtx[] = [];
+    const s = new ReliefSprites(make(layers));
+    const c = new ScreenCtx();
+    const run = (x: number) => [0, 48].map((y, i) => ({ el: block(`u${x}${i}`, x, y, [`g${x}`]), pre: null }));
+    for (const x of [0, 100.3, 300]) paintRunShadow(asCtx(c), run(x), s);
+    expect([layers.length, c.images.length]).toEqual([1, 2]);
   });
   it("la mémoire reste sous sa limite, les plus anciennes copies sont rendues", () => {
     const layers: FakeCtx[] = [];

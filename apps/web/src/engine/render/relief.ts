@@ -20,13 +20,15 @@ interface Depth {
   readonly soft: number;
   /** Largeur de l'arête, à l'intérieur du trait. */
   readonly edge: number;
+  /** Force de l'arête sombre. */
+  readonly dark: number;
   /** Opacité du trait de la forme, qui fait le joint. */
   readonly joint: number;
 }
 /** `block` : le flanc reste sous l'écart d'un bloc cassé (`BREAK_GAP`, 12). `slab` : vu droit de dessus, sans flanc. */
 const DEPTHS: Readonly<Record<Relief, Depth>> = {
-  block: { flank: [8, 10], shadow: [12, 15], soft: 6, edge: 4, joint: 0.6 },
-  slab: { flank: [0, 0], shadow: [6, 8], soft: 7, edge: 5, joint: 1 },
+  block: { flank: [8, 10], shadow: [12, 15], soft: 6, edge: 4, dark: 0.32, joint: 0.6 },
+  slab: { flank: [0, 0], shadow: [6, 8], soft: 7, edge: 5, dark: 0.24, joint: 1 },
 };
 /** Plus petit côté sous lequel le volume rétrécit avec la forme. */
 const FULL_DEPTH_FROM = 48;
@@ -38,7 +40,6 @@ const FRONT_SHADE = "rgba(0, 0, 0, 0.5)";
 /** Arête : clair ou sombre selon que le côté regarde la lumière, en haut à gauche. */
 const LIGHT: Pt = [-0.64, -0.77];
 const EDGE_LIGHT = 0.6;
-const EDGE_DARK = 0.32;
 const EDGE_STEPS = 6;
 /** Débord le plus grand vers la droite et vers le bas, unités de la forme. */
 export const RELIEF_REACH: Pt = [18, 21];
@@ -99,9 +100,15 @@ const depthScale = (p: readonly Pt[]): number => {
 };
 const scaleOf = (m: Matrix): number => Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2]));
 
+interface ShadowRing {
+  readonly pts: readonly Pt[];
+  /** Décalage et bord fondu, mêmes unités que `pts`. */
+  readonly by: Pt;
+  readonly soft: number;
+}
 /** Ombre de l'union de `rings` : couches translucides de plus en plus larges, un seul remplissage chacune (deux formes qui se
  *  touchent n'assombrissent pas leur joint). */
-function castShadow(ctx: CanvasRenderingContext2D, rings: readonly { readonly pts: readonly Pt[]; readonly by: Pt; readonly soft: number }[]): void {
+function castShadow(ctx: CanvasRenderingContext2D, rings: readonly ShadowRing[]): void {
   for (let i = 0; i < SHADOW_LAYERS; i++) {
     ctx.beginPath();
     for (const { pts, by, soft } of rings) {
@@ -137,7 +144,7 @@ export function paintRelief(ctx: CanvasRenderingContext2D, s: ShapeData, style: 
   ctx.fillStyle = fill;
   ctx.fill();
   // Le trait couvre la moitié de sa largeur : l'arête commence après lui.
-  paintEdges(ctx, pts, inset(pts, style.width / 2 + D.edge * f, turn), turn, m);
+  paintEdges(ctx, pts, inset(pts, style.width / 2 + D.edge * f, turn), turn, m, D.dark);
   contour(0);
   const alpha = ctx.globalAlpha;
   ctx.globalAlpha = alpha * D.joint;
@@ -147,7 +154,7 @@ export function paintRelief(ctx: CanvasRenderingContext2D, s: ShapeData, style: 
 
 /** Arêtes : une bande par côté, de la même teinte sur toute sa longueur ; les côtés voisins de même teinte (un arc) forment un
  *  seul remplissage, sans couture. */
-function paintEdges(ctx: CanvasRenderingContext2D, outer: readonly Pt[], inner: readonly Pt[], turn: number, m: Matrix): void {
+function paintEdges(ctx: CanvasRenderingContext2D, outer: readonly Pt[], inner: readonly Pt[], turn: number, m: Matrix, dark: number): void {
   const bands = new Map<number, number[]>();
   outer.forEach((p, i) => {
     const q = outer[(i + 1) % outer.length]!;
@@ -164,7 +171,7 @@ function paintEdges(ctx: CanvasRenderingContext2D, outer: readonly Pt[], inner: 
       addRing(ctx, [outer[i]!, outer[j]!, inner[j]!, inner[i]!]);
     }
     const a = Math.abs(lit) / EDGE_STEPS;
-    ctx.fillStyle = lit > 0 ? `rgba(255, 255, 255, ${(EDGE_LIGHT * a).toFixed(3)})` : `rgba(0, 0, 0, ${(EDGE_DARK * a).toFixed(3)})`;
+    ctx.fillStyle = lit > 0 ? `rgba(255, 255, 255, ${(EDGE_LIGHT * a).toFixed(3)})` : `rgba(0, 0, 0, ${(dark * a).toFixed(3)})`;
     ctx.fill();
   }
 }
@@ -227,19 +234,29 @@ export interface Painted {
 }
 const placed = ({ el, pre }: Painted): Matrix => (pre === null ? el.transform : composeMatrix(pre, el.transform));
 
-/** Ombre commune des formes en relief d'un même groupe, dans le repère de la page. */
-export function paintRunShadow(ctx: CanvasRenderingContext2D, run: readonly Painted[]): void {
-  castShadow(ctx, run.flatMap((it) => {
+/** Ombre commune des formes en relief d'un même groupe, dans le repère de la page ; `sprites` : copies d'écran, null à l'export. */
+export function paintRunShadow(ctx: CanvasRenderingContext2D, run: readonly Painted[], sprites: ReliefSprites | null): void {
+  const members = run.flatMap((it) => {
     const { el } = it;
     const relief = el.kind === "shape" ? reliefOf(el.shape, el.look) : null;
-    if (el.kind !== "shape" || relief === null) return [];
-    const m = placed(it);
-    const own = outlineOf(el.shape, roundnessOf(el.look) === "round");
+    return el.kind !== "shape" || relief === null ? [] : [{ s: el.shape, relief, round: roundnessOf(el.look) === "round", m: placed(it) }];
+  });
+  const first = members[0];
+  if (first === undefined) return;
+  // Repère posé sur le premier membre : deux groupes pareils ont la même ombre, où qu'ils soient.
+  const [, , , , x0, y0] = first.m;
+  const rings = (): ShadowRing[] => members.flatMap(({ s, relief, round, m }) => {
+    const own = outlineOf(s, round);
     if (own.length < 3) return [];
     const k = scaleOf(m) * depthScale(own);
     const { shadow, soft } = DEPTHS[relief];
-    return [{ pts: own.map(([x, y]) => applyMatrix(m, x, y)), by: [shadow[0] * k, shadow[1] * k] as Pt, soft: soft * k }];
-  }));
+    return [{ pts: own.map(([x, y]) => applyMatrix([m[0], m[1], m[2], m[3], m[4] - x0, m[5] - y0], x, y)), by: [shadow[0] * k, shadow[1] * k] as Pt, soft: soft * k }];
+  });
+  ctx.save();
+  ctx.transform(1, 0, 0, 1, x0, y0);
+  if (sprites === null) castShadow(ctx, rings());
+  else sprites.shadow(ctx, members.map(({ s, relief, round, m }) => `${relief}${round ? "r" : ""}${sprites.shapeKey(s)}@${m.slice(0, 4).map((v) => v.toFixed(4)).join()},${(m[4] - x0).toFixed(2)},${(m[5] - y0).toFixed(2)}`).join(";"), rings);
+  ctx.restore();
 }
 
 /**
@@ -281,11 +298,18 @@ interface Sprite {
   readonly ctx: CanvasRenderingContext2D;
   readonly ox: number;
   readonly oy: number;
-  readonly bytes: number;
+  readonly w: number;
+  readonly h: number;
+}
+/** Contour à couvrir (repère courant) et débords, mêmes unités : de tous côtés, puis vers la droite et le bas de la page. */
+interface Extent {
+  readonly pts: readonly Pt[];
+  readonly pad: number;
+  readonly reach: Pt;
 }
 
 /**
- * Copies d'écran des formes en relief, par forme, couleurs, partie et matrice de l'appareil (zoom compris). Une clé vue une
+ * Copies d'écran des formes en relief et des ombres de groupe, par forme, couleurs, partie et matrice de l'appareil (zoom compris). Une clé vue une
  * seule fois se peint directement (une forme unique, une image d'un pincement) ; la copie est faite à la deuxième. La moins
  * récente part quand la mémoire dépasse `SPRITE_BYTES_MAX`. Jamais à l'export.
  */
@@ -300,55 +324,71 @@ export class ReliefSprites {
   }
 
   paint(ctx: CanvasRenderingContext2D, s: ShapeData, style: StrokeStyle, look: Look | undefined, relief: Relief, m: Matrix, part: ReliefPart): void {
+    const key = [relief, part, this.shapeKey(s), style.color, style.width, look?.strokeStyle, look?.roundness, ...m.slice(0, 4).map((v) => v.toFixed(4))].join("|");
+    const flat = part === "body" && relief === "slab";
+    this.draw(ctx, key, () => ({ pts: outlineOf(s, false), pad: style.width, reach: flat ? [0, 0] : RELIEF_REACH }), (c) => paintRelief(c, s, style, look, relief, m, part));
+  }
+
+  /** Ombre d'un groupe ; `rings` : ses contours, calculés seulement si la copie manque. */
+  shadow(ctx: CanvasRenderingContext2D, key: string, rings: () => ShadowRing[]): void {
+    this.draw(ctx, `ombre|${key}`, () => {
+      const all = rings();
+      const pad = Math.max(0, ...all.map((r) => r.soft));
+      return { pts: all.flatMap((r) => r.pts.map(([x, y]): Pt => [x + r.by[0], y + r.by[1]])), pad: 2 * pad, reach: [0, 0] };
+    }, (c) => castShadow(c, rings()));
+  }
+
+  private draw(ctx: CanvasRenderingContext2D, name: string, extent: () => Extent, direct: (c: CanvasRenderingContext2D) => void): void {
     const t = typeof ctx.getTransform === "function" ? ctx.getTransform() : null;
-    const direct = (c: CanvasRenderingContext2D): void => paintRelief(c, s, style, look, relief, m, part);
     if (t === null) return direct(ctx);
-    const pts = outlineOf(s, false);
-    const xs = pts.map(([x, y]) => t.a * x + t.c * y);
-    const ys = pts.map(([x, y]) => t.b * x + t.d * y);
-    // L'ombre tombe vers le bas à droite de l'écran, quelle que soit la rotation de la forme.
-    const k = scaleOf([t.a, t.b, t.c, t.d, 0, 0]);
-    const pad = style.width * Math.max(Math.hypot(t.a, t.b), Math.hypot(t.c, t.d)) + 1;
-    const [rx, ry] = part === "body" && relief === "slab" ? [0, 0] : [RELIEF_REACH[0] * k, RELIEF_REACH[1] * k];
-    const ox = Math.floor(Math.min(...xs) - pad);
-    const oy = Math.floor(Math.min(...ys) - pad);
-    const w = Math.ceil(Math.max(...xs) + pad + rx) - ox;
-    const h = Math.ceil(Math.max(...ys) + pad + ry) - oy;
-    // Posée au pixel entier : la copie reste nette.
-    const x = Math.round(t.e) + ox;
-    const y = Math.round(t.f) + oy;
-    if (x >= ctx.canvas.width || y >= ctx.canvas.height || x + w <= 0 || y + h <= 0) return;
-    if (!(w * h <= SPRITE_PIXELS_MAX)) return direct(ctx);
-    const key = [relief, part, this.shapeKey(s), style.color, style.width, look?.strokeStyle, look?.roundness, ...[t.a, t.b, t.c, t.d, m[0], m[1], m[2], m[3]].map((v) => v.toFixed(4))].join("|");
+    const key = [name, ...[t.a, t.b, t.c, t.d].map((v) => v.toFixed(4))].join("|");
     let sprite = this.kept.get(key);
-    if (sprite?.ctx.isContextLost?.() === true) {
+    if (sprite === undefined || sprite?.ctx.isContextLost?.() === true) {
       this.drop(key);
-      sprite = undefined;
-    }
-    if (sprite === undefined) {
       this.kept.set(key, null);
       this.trim();
       return direct(ctx);
     }
     if (sprite === null) {
-      const layer = this.makeLayer(w, h);
-      if (layer === null) return direct(ctx);
-      layer.setTransform(t.a, t.b, t.c, t.d, -ox, -oy);
-      direct(layer);
-      sprite = { ctx: layer, ox, oy, bytes: w * h * 4 };
-      this.bytes += sprite.bytes;
+      const made = this.make(t, extent(), direct);
+      if (made === null) return direct(ctx);
+      sprite = made;
+      this.bytes += sprite.w * sprite.h * 4;
     }
-    // Remise en fin de file : la plus récente part en dernier.
+    // Remise en fin de file : la moins récente part d'abord.
     this.kept.delete(key);
     this.kept.set(key, sprite);
     this.trim();
+    // Posée au pixel entier : la copie reste nette.
+    const x = Math.round(t.e) + sprite.ox;
+    const y = Math.round(t.f) + sprite.oy;
+    if (x >= ctx.canvas.width || y >= ctx.canvas.height || x + sprite.w <= 0 || y + sprite.h <= 0) return;
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.drawImage(sprite.ctx.canvas, x, y);
     ctx.restore();
   }
 
-  private shapeKey(s: ShapeData): string {
+  /** Copie neuve ; null : trop grande, ou pas de toile. */
+  private make(t: DOMMatrix, { pts, pad, reach }: Extent, direct: (c: CanvasRenderingContext2D) => void): Sprite | null {
+    const xs = pts.map(([x, y]) => t.a * x + t.c * y);
+    const ys = pts.map(([x, y]) => t.b * x + t.d * y);
+    // L'ombre tombe vers le bas à droite de l'écran, quelle que soit la rotation de la forme.
+    const k = scaleOf([t.a, t.b, t.c, t.d, 0, 0]);
+    const edge = pad * Math.max(Math.hypot(t.a, t.b), Math.hypot(t.c, t.d)) + 1;
+    const ox = Math.floor(Math.min(...xs) - edge);
+    const oy = Math.floor(Math.min(...ys) - edge);
+    const w = Math.ceil(Math.max(...xs) + edge + reach[0] * k) - ox;
+    const h = Math.ceil(Math.max(...ys) + edge + reach[1] * k) - oy;
+    if (!(w * h <= SPRITE_PIXELS_MAX)) return null;
+    const layer = this.makeLayer(w, h);
+    if (layer === null) return null;
+    layer.setTransform(t.a, t.b, t.c, t.d, -ox, -oy);
+    direct(layer);
+    return { ctx: layer, ox, oy, w, h };
+  }
+
+  shapeKey(s: ShapeData): string {
     let key = this.shapes.get(s);
     if (key === undefined) {
       key = [s.shape, s.w.toFixed(2), s.h.toFixed(2), s.fill, ...(s.points ?? []).map((v) => v.toFixed(2))].join(",");
@@ -360,7 +400,7 @@ export class ReliefSprites {
     const s = this.kept.get(key);
     this.kept.delete(key);
     if (s == null) return;
-    this.bytes -= s.bytes;
+    this.bytes -= s.w * s.h * 4;
     s.ctx.canvas.width = s.ctx.canvas.height = 0;
   }
   private trim(): void {
