@@ -234,6 +234,11 @@ const browserLayer = (w: number, h: number): CanvasRenderingContext2D | null => 
 };
 /** Habillage que le Stylo laisse montré : aucune autre partie n'est permise. */
 const isQuietOverlay = ({ center: _center, framesHidden: _hidden, frameMask: _mask, ...rest }: EditOverlay): boolean => isEmptyOverlay(rest);
+/** OU33 : éléments de la page à partir desquels le contenu est gardé pendant un geste. Mesuré en rendu logiciel : la copie bloque
+ *  25 à 30 ms une fois ; à 100 traits elle n'est pas rendue, à 300 les images se valent, à 600 il y en a un tiers de plus. */
+const KEEP_MIN = 300;
+/** OU33 : un geste est en cours (objets tenus, copie glissée, forme tracée, rectangle de sélection), pas un simple cadre au repos. */
+const isGesture = (hidden: ReadonlySet<string>, o: EditOverlay): boolean => hidden.size > 0 || o.ghosts.length > 0 || o.shapes.length > 0 || o.band !== null;
 const quietKey = (o: EditOverlay): string => JSON.stringify([o.center ?? null, o.framesHidden === true, o.frameMask ?? null]);
 
 export const SELECTION_COLOR = "#1e3a8a";
@@ -713,8 +718,11 @@ export class Canvas2DRenderer implements Renderer {
    */
   private painted: { readonly key: string; readonly ids: Set<string>; readonly above: Above } | null = null;
   /** OS11 : contenu de la dernière scène, sous le calque ; `image` : sa copie, dès la deuxième scène qui ne diffère que par le
-   *  calque. Jeté par tout ce qui change le contenu : écriture, arrivée (`repaint`), taille, aperçu de grille ou d'image. */
-  private kept: { readonly key: string; readonly ids: readonly string[]; readonly hidden: ReadonlySet<string>; readonly content: SceneContent; readonly image: CanvasRenderingContext2D | null } | null = null;
+   *  calque (OU33 : dès la première d'un geste). Jeté par tout ce qui change le contenu : écriture, arrivée (`repaint`), taille,
+   *  aperçu de grille ou d'image ; un média qui avance n'y repeint que sa boîte. */
+  private kept: { readonly key: string; readonly ids: readonly string[]; readonly hidden: ReadonlySet<string>; readonly content: SceneContent; readonly quiet: boolean; readonly image: CanvasRenderingContext2D | null } | null = null;
+  /** OU33 : `sceneKey` de la dernière scène entière, gardée après une écriture (page et vue n'ont pas bougé) ; null après un redessin demandé. */
+  private lastView: string | null = null;
   private readonly makeLayer: (w: number, h: number) => CanvasRenderingContext2D | null;
   /** OS11 (E1-2) : éléments liés de la dernière scène entière ; un trait peint seul n'a jamais de lien. */
   private linked: { readonly page: string; readonly ids: readonly string[] } | null = null;
@@ -821,8 +829,9 @@ export class Canvas2DRenderer implements Renderer {
     const same = last !== null && last.key === key && last.ids === page.elementIds && sameIds(last.hidden, hidden);
     let content: SceneContent;
     let copies: readonly LinkBadge[];
-    const keep = this.trials().gesturePreview;
-    if (keep && same && last.image !== null && last.image.isContextLost?.() !== true) {
+    const keep = page.elementIds.length >= KEEP_MIN && this.trials().gesturePreview;
+    const quiet = isQuietOverlay(overlay);
+    if (keep && same && last.image !== null && last.image.isContextLost?.() !== true && (!media || this.refreshKeptMedia(last.image, page, camera, hidden))) {
       content = last.content;
       ctx.save();
       ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -835,18 +844,20 @@ export class Canvas2DRenderer implements Renderer {
       this.dropKept();
       this.images?.beginScene?.(); // `data-pixels` ne compte que les images de cette scène (I33)
       content = this.paintUnder(ctx, page, camera, hidden);
-      // Deuxième scène qui ne diffère que par le calque (un geste d'édition) : son contenu est gardé pour les suivantes.
-      const image = keep && same && !isQuietOverlay(overlay) ? this.copyOfScene(ctx) : null;
-      this.kept = { key, ids: page.elementIds, hidden: new Set(hidden), content, image };
+      // Contenu gardé pour les images suivantes : dès la première d'un geste quand la vue ne bouge pas (OU33 : une seule scène
+      // entière au début), sinon à la deuxième scène de suite qui ne diffère que par le calque.
+      const next = !quiet && ((this.lastView === key && isGesture(hidden, overlay)) || (same && !last.quiet));
+      this.kept = { key, ids: page.elementIds, hidden: new Set(hidden), content, quiet, image: keep && next ? this.copyOfScene(ctx) : null };
+      this.lastView = key;
       copies = this.paintOver(ctx, page, camera, overlay, content);
       this.images?.endScene?.();
     }
     // Geste fini : la copie (la taille de la toile) n'est pas gardée en mémoire.
-    if (isQuietOverlay(overlay) && this.kept?.image != null) this.dropKept();
+    if (quiet && this.kept?.image != null) this.dropKept();
     // OJ81 : rien n'est peint au-dessus des éléments → un trait écrit ensuite pourra s'y peindre seul.
     const above = content.grid?.above === true || (page.grid ?? this.source.page?.(page.id)?.grid ?? null)?.above === true;
     const bare = !above && hidden.size === 0;
-    const clean = !this.forExport && this.gridPreview === null && this.imagePreview === null && isQuietOverlay(overlay);
+    const clean = !this.forExport && this.gridPreview === null && this.imagePreview === null && quiet;
     this.painted = bare && clean ? { key, ids: new Set(page.elementIds), above: { key: quietKey(overlay), frames: content.frames, badges: [...content.links, ...copies] } } : null;
     this.fresh.clear();
   }
@@ -978,7 +989,25 @@ export class Canvas2DRenderer implements Renderer {
     let i = 0;
     for (const id of last.ids) if (ids[i++] !== id) return false;
     if (!isQuietOverlay(overlay) || quietKey(overlay) !== last.above.key || sceneKey(page, camera) !== last.key) return false;
-    const ctx = this.scene;
+    // Une exception laisserait la scène à moitié peinte : la suivante est alors entière.
+    this.painted = null;
+    if (!this.inMediaBoxes(this.scene, camera, (skip) => this.paintOver(this.scene, page, camera, overlay, this.paintUnder(this.scene, page, camera, hidden, skip)))) return false;
+    this.painted = last;
+    return true;
+  }
+
+  /** OU33 : un média avance pendant un geste : ses boîtes sont repeintes dans la copie gardée, sans le calque ; faux : boîte inconnue. */
+  private refreshKeptMedia(copy: CanvasRenderingContext2D, page: PageView, camera: Camera, hidden: ReadonlySet<string>): boolean {
+    // Une exception viderait la copie : elle n'est rendue à `kept` qu'une fois repeinte.
+    const kept = this.kept;
+    this.kept = null;
+    const done = this.inMediaBoxes(copy, camera, (skip) => this.paintUnder(copy, page, camera, hidden, skip));
+    this.kept = kept;
+    return done;
+  }
+
+  /** Appelle `paint` sous une découpe aux boîtes des médias de la dernière scène ; faux, sans rien peindre, si une boîte est inconnue. */
+  private inMediaBoxes(ctx: CanvasRenderingContext2D, camera: Camera, paint: (skip: (id: string) => boolean) => void): boolean {
     const rects: (readonly [number, number, number, number])[] = [];
     const worlds: Bounds[] = [];
     for (const id of this.mediaIds) {
@@ -1009,15 +1038,13 @@ export class Canvas2DRenderer implements Renderer {
       }
       return away(box);
     };
-    // Une exception laisserait la scène à moitié peinte : la suivante est alors entière.
-    this.painted = null;
     ctx.save();
     try {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.beginPath();
       for (const r of rects) ctx.rect(...r);
       ctx.clip();
-      this.paintOver(ctx, page, camera, overlay, this.paintUnder(ctx, page, camera, hidden, skip));
+      paint(skip);
       ctx.restore();
     } catch (e) {
       // La peinture interrompue a laissé des `save` ouverts : la largeur réécrite rend le contexte à neuf, sans découpe.
@@ -1025,7 +1052,6 @@ export class Canvas2DRenderer implements Renderer {
       ctx.canvas.width = w;
       throw e;
     }
-    this.painted = last;
     return true;
   }
 
@@ -1064,14 +1090,14 @@ export class Canvas2DRenderer implements Renderer {
   /** OJ81 : la prochaine scène est peinte en entier (bitmap, tuile, image de média ou police arrivés hors du document). */
   repaint(): void {
     this.painted = null;
+    this.lastView = null; // redemandé à chaque image (objet 3D) : pas de copie prise pour rien
     this.dropKept();
   }
 
-  /** OS73 : la prochaine scène ne repeint que les boîtes des médias, quand rien d'autre n'a changé. La copie gardée d'un
-   *  geste porte l'ancienne image : elle est jetée. */
+  /** OS73 : la prochaine scène ne repeint que les boîtes des médias, quand rien d'autre n'a changé ; pendant un geste, dans la
+   *  copie gardée (OU33, `refreshKeptMedia`). */
   repaintMedia(): void {
     this.mediaDirty = true;
-    this.dropKept();
   }
 
   /** Boîtes (px CSS) des badges de `ids` : lien (T18, déc. 38) ou « copie » (OG23, T11) ; aucune à l'export. */

@@ -347,7 +347,7 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
             <For each={RENDU}>{engineRow}</For>
           </Section>
           <Section id="essais" icon="sliders-horizontal" title="Essais de fluidité">
-            <p class="rb-set-hint">Leur effet dépend de l'écran : essayer un seul à la fois.</p>
+            <p class="rb-set-hint">Leur effet dépend de l'écran : essayer un seul à la fois. « Image gardée pendant les gestes » est déjà allumée.</p>
             <For each={ESSAIS}>{engineRow}</For>
             <p id="reglages-recharge" class="rb-set-hint">{RELOAD_HINT}</p>
           </Section>

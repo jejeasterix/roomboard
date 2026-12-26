@@ -3,6 +3,9 @@
 Durée : 30 minutes. Il faut l'écran, son ordinateur et une version de RoomBoard qui porte « Essais de fluidité » : menu,
 « Réglages », puis le bouton « Diagnostic » en bas (OT37, 25/12 ; avant, directement dans « Réglages »). Aucun de ces essais n'a été fait sur un tel écran : le PC et la VM n'en disent rien.
 
+« Image gardée pendant les gestes » est allumée d'origine depuis OU33 (26/12/2026), sur les pages de 300 éléments et plus. Les autres
+réglages sont éteints d'origine.
+
 ## Avant
 
 1. Ouvrir « Réglages », puis « Diagnostic ». Noter la ligne du bas, « Dessin : … » (moteur, taille de la surface, affichage direct). La
@@ -13,7 +16,8 @@ Durée : 30 minutes. Il faut l'écran, son ordinateur et une version de RoomBoar
 
 ## Essayer, un seul réglage à la fois
 
-Allumer, refaire les mêmes gestes, noter « mieux », « pareil » ou « pire », puis **éteindre** avant le suivant.
+Allumer, refaire les mêmes gestes, noter « mieux », « pareil » ou « pire », puis **éteindre** avant le suivant. Pour « Image gardée
+pendant les gestes », l'inverse : ouvrir une page de 300 traits ou plus, éteindre, comparer, puis **rallumer**.
 
 | réglage (section « Essais de fluidité ») | à regarder surtout | à signaler |
 |---|---|---|
@@ -34,7 +38,7 @@ ensuite (un second Échap).
 ## Ensuite
 
 Allumer ensemble tous les réglages notés « mieux », refaire les gestes, et le dire. Rien n'est gardé : au prochain
-démarrage, tout est éteint. Dire lesquels allumer par défaut.
+démarrage, chaque réglage revient à son état d'origine. Dire lesquels allumer par défaut.
 
 ## Mesures au PC (PowerShell)
 
@@ -45,7 +49,7 @@ Le PC n'est pas un écran tactile interactif. Depuis un clone neuf de `main`, co
 $dist = "apps\web\dist"
 $sortie = "$env:TEMP\os17-mesures"
 New-Item -ItemType Directory -Force $sortie | Out-Null
-$essais = @("", "gestes", "effacement", "opaque", "surligneur", "reduite")
+$essais = @("", "sans-gestes", "effacement", "opaque", "surligneur", "reduite")
 foreach ($passe in 1..5) { foreach ($n in 1500, 5000) { foreach ($e in $essais) {
   $nom = if ($e) { $e } else { "sans" }
   $opt = if ($e) { @("--essais", $e) } else { @() }
@@ -62,3 +66,6 @@ Mêmes pixels avec et sans essai, sur la carte du PC :
 ```powershell
 node scripts/essais/os17-essais-fluidite-navigateur.mjs
 ```
+
+« sans » est ici l'application telle quelle, donc avec l'image gardée ; « sans-gestes » l'éteint. Avant OU33, c'était l'inverse (mot
+« gestes »).

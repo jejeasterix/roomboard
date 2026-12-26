@@ -20,7 +20,7 @@ const OFF: EffectiveEchelons = { prediction: false, inkTrail: "off", webgl: "off
 
 describe("réglages du moteur (lot 3b)", () => {
   it("défauts : prédiction auto, traînée et WebGL2 éteints, paume stricte, doigt qui déplace la vue", () => {
-    expect(DEFAULT_SETTINGS).toEqual({ prediction: "auto", inkTrail: "off", webgl: "off", palm: "strict", finger: "pan", liveBox: "off", opaqueScene: "off", inkAlpha: "off", boundedSurface: "off", fullscreen: "off", gesturePreview: "off" });
+    expect(DEFAULT_SETTINGS).toEqual({ prediction: "auto", inkTrail: "off", webgl: "off", palm: "strict", finger: "pan", liveBox: "off", opaqueScene: "off", inkAlpha: "off", boundedSurface: "off", fullscreen: "off", gesturePreview: "on" });
     expect(parseSettings("")).toEqual({ settings: DEFAULT_SETTINGS, errors: [] });
     expect(parseSettings("?banc")).toEqual({ settings: DEFAULT_SETTINGS, errors: [] });
   });
@@ -169,25 +169,31 @@ describe("réglages du moteur (lot 3b)", () => {
 });
 
 describe("essais de fluidité (OS17)", () => {
-  const words = ["effacement", "opaque", "surligneur", "reduite", "plein-ecran", "gestes"];
+  // OU33 : l'image gardée est le défaut ; son mot d'adresse l'éteint.
+  const words = ["effacement", "opaque", "surligneur", "reduite", "plein-ecran", "sans-gestes"];
 
-  it("six réglages neufs, tous éteints par défaut, sans rechargement", () => {
+  it("six réglages, éteints par défaut sauf l'image gardée pendant les gestes (OU33), sans rechargement", () => {
     expect(TRIAL_KEYS).toEqual(["liveBox", "opaqueScene", "inkAlpha", "boundedSurface", "fullscreen", "gesturePreview"]);
-    expect(TRIAL_KEYS.map((k) => DEFAULT_SETTINGS[k])).toEqual(TRIAL_KEYS.map(() => "off"));
+    expect(TRIAL_KEYS.map((k) => DEFAULT_SETTINGS[k])).toEqual(TRIAL_KEYS.map((k) => (k === "gesturePreview" ? "on" : "off")));
     expect(TRIAL_KEYS.filter((k) => needsReload(k))).toEqual([]);
     expect(parseSettings("").settings).toEqual(DEFAULT_SETTINGS);
   });
 
-  it("?essais= allume chacun par son mot, et l'adresse le redonne", () => {
+  it("?essais= change chacun par son mot, et l'adresse le redonne", () => {
     TRIAL_KEYS.forEach((key, i) => {
       const parsed = parseSettings(`?essais=${words[i]}`);
       expect(parsed.errors).toEqual([]);
-      expect(parsed.settings).toEqual({ ...DEFAULT_SETTINGS, [key]: "on" });
+      expect(parsed.settings).toEqual({ ...DEFAULT_SETTINGS, [key]: key === "gesturePreview" ? "off" : "on" });
       expect(settingsSearch(parsed.settings)).toBe(`?essais=${words[i]}`);
       expect(cycleSetting(DEFAULT_SETTINGS, key)).toEqual(parsed.settings);
       expect(cycleSetting(parsed.settings, key)).toEqual(DEFAULT_SETTINGS);
     });
     expect(settingsSearch(parseSettings(`?essais=${words.join(",")}`).settings)).toBe(`?essais=${words.join(",")}`);
+  });
+
+  it("OU33 : l'ancien mot « gestes » reste compris, sans effet ni message ; un autre essai garde l'image des gestes", () => {
+    expect(parseSettings("?essais=gestes")).toEqual({ settings: DEFAULT_SETTINGS, errors: [] });
+    expect(parseSettings("?essais=opaque").settings.gesturePreview).toBe("on");
   });
 
   it("un mot inconnu est signalé et ne change rien", () => {
@@ -203,7 +209,7 @@ describe("essais de fluidité (OS17)", () => {
       "Surligneur peint transparent : éteint",
       "Image réduite à 1440p : éteinte",
       "Plein écran : éteint",
-      "Image gardée pendant les gestes : éteinte",
+      "Image gardée pendant les gestes : allumée",
     ]);
     expect(settingLabel("fullscreen", { ...DEFAULT_SETTINGS, fullscreen: "on" }, OFF)).toBe("Plein écran : allumé");
   });
