@@ -5679,7 +5679,7 @@ describe("contrat OG23 lot B : vrai module wasm", () => {
     const r = d.apply({ type: "AddShape", page: p, shape: "rect", x0: 0, y0: 0, x1: 48, y1: 48, style: { color: "#1e1e1e", width: 2 }, fill: "#ffd43b" }).ids[0] ?? "";
     expect(d.apply({ type: "SetStyle", ids: [s, r], patch: { relief: "block" } }).ids).toEqual([r]);
     expect(lookOf(d, r)).toEqual({ relief: "block" });
-    const back = f.load(d.save());
+    const back = f.load(d.save("2026-12-26T00:00:00Z", "0.1.5"));
     expect(lookOf(back, r)).toEqual({ relief: "block" });
     back.free();
     d.undo();

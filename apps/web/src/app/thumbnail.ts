@@ -9,6 +9,7 @@ import type { AssetStore } from "../core/asset-store";
 import { PAGE_BACKGROUND, pageFrame } from "../engine/page";
 import type { BitmapDecoder, ImageSource } from "../engine/render/image-cache";
 import type { TileBitmap } from "../engine/render/pdf-port";
+import { paintedBounds } from "../engine/render/relief";
 import type { PageView } from "../engine/render/renderer";
 import { pageExportRect } from "./pdf-export";
 import { bakeAll, loadImageSource, type BakeImage, type ContentPainter, type ExportCanvas } from "./pdf-overlay";
@@ -38,7 +39,7 @@ export async function renderThumbnail(doc: CoreDocument, assets: AssetStore, kin
   if (pageId === undefined) return null;
   const view = { id: pageId, elementIds: doc.elementIds(pageId) } satisfies PageView;
   const rect: Bounds | null =
-    kind === "grid" ? { x0: 0, y0: 0, x1: GRID_THUMB_WORLD, y1: GRID_THUMB_WORLD } : doc.bounds(doc.elementIds(pageId));
+    kind === "grid" ? { x0: 0, y0: 0, x1: GRID_THUMB_WORLD, y1: GRID_THUMB_WORLD } : paintedBounds(doc, doc.elementIds(pageId));
   if (rect === null) return null;
   const size = thumbSize(rect);
   if (size === null) return null;
@@ -156,7 +157,7 @@ export async function renderPageThumb(
   if (page === null || !(width > 0) || aborted()) return null;
   const ids = doc.elementIds(pageId);
   const frame = pageFrame(page);
-  const rect = frame ?? pageExportRect(null, ids.length > 0 ? doc.bounds(ids) : null, page.backdrop?.rect ?? null);
+  const rect = frame ?? pageExportRect(null, paintedBounds(doc, ids), page.backdrop?.rect ?? null);
   const w = Math.max(1, Math.round(width));
   const scale = w / (rect.x1 - rect.x0);
   const h = Math.max(1, Math.round((rect.y1 - rect.y0) * scale));

@@ -9,7 +9,7 @@ import { PDF_PAGE_KIND } from "../../core/api";
 import { endArrowheadOf, opacityOf, roughnessOf, roundnessOf, startArrowheadOf, strokeKindOf, textAlignOf, type Arrowhead, type Look, type TextAlign } from "../../core/look";
 import type { BackdropView, Bounds, Change, Gradient, ElementView, GridLines, ImageEffects, ImageElement, Matrix, MediaData, Model3dData, ShapeData, ShapeElement, StrokeStyle, TableData, TextData } from "../../core/api";
 import { cropOf, displaySize, isPlainGeometry, orientMatrix, screenScale } from "../../core/image-params";
-import { arrowWings, applyMatrix, catmullRom, composeMatrix, flattenPath, invertMatrix, isFillable, lineGeomOf, linePath, normalizeShape } from "../../core/shapes";
+import { arrowWings, applyMatrix, catmullRom, composeMatrix, flattenPath, IDENTITY_MATRIX, invertMatrix, isFillable, lineGeomOf, linePath, normalizeShape } from "../../core/shapes";
 import { decodeGradient, gradientFrame } from "../../core/gradient";
 import { worldToScreen, type Camera } from "../camera";
 import { PAGE_BACKGROUND, PAGE_HEIGHT, PAGE_WIDTH, SURROUND_COLOR, pageFrame, visibleGridRect, visiblePageRect, type PageRect } from "../page";
@@ -65,6 +65,7 @@ import { moveHandlePoint, rotateHandlePoint } from "../tools/handles";
 import type { BackdropPainter, BackdropState, EraserPreview, GridPreview, ImagePreview, LiveLayer, LiveStrokeView, PageView, Renderer, SceneSource } from "./renderer";
 import { setLiveOpacity, NO_TRIALS, type RenderTrials } from "./renderer";
 import { cornerRadius, dashOf, diamondHead, hatched, headWings, seedOf, sketchShape, strokeWith, wingDashOf, type SketchMemo, type SketchPlan } from "./sketch";
+import { paintRelief, paintRunShadow, reliefOf, reliefRuns, ReliefSprites, type Painted, type ReliefPart } from "./relief";
 import { cellTextBoxes, paintTableGrid, type CellTextBox } from "./table-paint";
 
 export interface PathSink {
@@ -499,8 +500,17 @@ export function arrowhead(
 
 /** Forme dans son repère local (OG11) : tracé roughjs si `roughness` > 0 (graine `look.seed`, sinon `seed`) ; sinon le
  *  tracé net, tirets et angles seulement s'ils sont demandés — aspect absent ou neutre : les appels d'avant OG11, à
- *  l'identique (`ARCHITECTE_RECT_MAIN`). L'opacité est posée par l'appelant, dans le save/restore de l'élément. */
-export function paintShape(ctx: CanvasRenderingContext2D, s: ShapeData, style: StrokeStyle, look?: Look, seed?: number, memo?: SketchMemo): void {
+ *  l'identique (`ARCHITECTE_RECT_MAIN`). L'opacité est posée par l'appelant, dans le save/restore de l'élément.
+ *  OT90 : une forme en relief se peint par `relief.ts` ; `at` : sa matrice dans la page, la partie voulue, les copies d'écran. */
+export function paintShape(ctx: CanvasRenderingContext2D, s: ShapeData, style: StrokeStyle, look?: Look, seed?: number, memo?: SketchMemo, at?: { readonly m: Matrix; readonly part: ReliefPart; readonly sprites: ReliefSprites | null }): void {
+  const relief = reliefOf(s, look);
+  if (relief !== null) {
+    const m = at?.m ?? IDENTITY_MATRIX;
+    const part = at?.part ?? "all";
+    if (at?.sprites) at.sprites.paint(ctx, s, style, look, relief, m, part);
+    else paintRelief(ctx, s, style, look, relief, m, part);
+    return;
+  }
   if (roughnessOf(look) > 0 || hatched(s, look)) {
     sketchShape(ctx, s, style, look ?? {}, look?.seed ?? seed ?? 0, memo);
     return;
@@ -678,6 +688,8 @@ export class Canvas2DRenderer implements Renderer {
   private imagePreview: ImagePreview | null = null;
   /** Zoom du dernier `drawScene` : traits du cadre de rognage à 1 px écran. */
   private zoom = 1;
+  /** OT90 : copies d'écran des formes en relief ; null à l'export, qui reçoit le vrai dessin. */
+  private readonly reliefs: ReliefSprites | null;
   private readonly makePath: () => Path2D;
   private readonly images: ImageSource | null;
   private readonly media: MediaFrames | null;
@@ -750,6 +762,7 @@ export class Canvas2DRenderer implements Renderer {
     this.webHoles = opts.forExport === true ? null : (opts.webHoles ?? null);
     this.assetName = opts.assetName ?? null;
     this.forExport = opts.forExport === true;
+    this.reliefs = this.forExport ? null : new ReliefSprites(this.makeLayer);
     this.backdrop = opts.backdrop ?? null;
     this.onBackdrop = opts.onBackdrop ?? null;
     this.transparent = opts.transparent === true;
@@ -894,8 +907,8 @@ export class Canvas2DRenderer implements Renderer {
     const linked: string[] = [];
     const copyable: string[] = [];
     const frames = slideFramesOfViews(views.map(([, el]) => el));
+    this.paintInOrder(ctx, views.map(([, el]) => this.withImagePreview(el)), frames);
     for (const [id, el] of views) {
-      if (!isCellSet(el)) this.paintClipped(ctx, this.withImagePreview(el), frames);
       if (el.look?.link !== undefined) linked.push(id);
       if (el.look?.dragCopy === true) copyable.push(id);
     }
@@ -1222,7 +1235,7 @@ export class Canvas2DRenderer implements Renderer {
     this.paintAxesOf(ctx, page, false, camera, 1, rect);
     const frames = slideFramesOfViews(views);
     try {
-      for (const el of views) if (!isCellSet(el)) this.paintClipped(ctx, el, frames);
+      this.paintInOrder(ctx, views, frames);
     } finally {
       this.zoneView = outer;
     }
@@ -1249,19 +1262,35 @@ export class Canvas2DRenderer implements Renderer {
     return c;
   }
 
+  /** Éléments d'une page dans leur ordre, ensembles de cases exclus (déjà peints) ; OT90 : `reliefRuns`. */
+  private paintInOrder(ctx: CanvasRenderingContext2D, views: readonly ElementView[], frames: readonly SlideFrame[]): void {
+    const items = views.filter((el) => !isCellSet(el)).map((el) => ({ el, pre: null }));
+    reliefRuns(items, (run) => this.clipped(ctx, run[0]!.el, frames, () => this.paintGroupShadow(ctx, run)), ({ el }, part) => this.paintClipped(ctx, el, frames, part));
+  }
+
   /** OI68 (D14) : un élément dont le centre est dans un cadre est peint coupé au rectangle du cadre ; un cadre ne se
    *  peint pas lui-même (habillage en dernière passe) ; sans cadre dans la page, rendu inchangé (G12). */
-  private paintClipped(ctx: CanvasRenderingContext2D, el: ElementView, frames: readonly SlideFrame[]): void {
-    if (frames.length === 0) return this.paintElement(ctx, el, null);
-    if (isFrameView(el)) return;
-    const c = this.centreOf(el.id);
+  private paintClipped(ctx: CanvasRenderingContext2D, el: ElementView, frames: readonly SlideFrame[], relief: ReliefPart = "all"): void {
+    if (frames.length > 0 && isFrameView(el)) return;
+    this.clipped(ctx, el, frames, () => this.paintElement(ctx, el, null, { relief }));
+  }
+  /** `paint`, coupé au cadre qui tient le centre de `el`, s'il y en a un. */
+  private clipped(ctx: CanvasRenderingContext2D, el: ElementView, frames: readonly SlideFrame[], paint: () => void): void {
+    const c = frames.length === 0 ? null : this.centreOf(el.id);
     const f = c === null ? null : frameAt(frames, c[0], c[1]);
-    if (f === null) return this.paintElement(ctx, el, null);
+    if (f === null) return paint();
     ctx.save();
     ctx.beginPath();
     ctx.rect(f.rect.x0, f.rect.y0, f.rect.x1 - f.rect.x0, f.rect.y1 - f.rect.y0);
     ctx.clip();
-    this.paintElement(ctx, el, null);
+    paint();
+    ctx.restore();
+  }
+  /** OT90 : ombre d'un groupe de formes en relief, à leur opacité (la même pour toutes, `reliefRuns`). */
+  private paintGroupShadow(ctx: CanvasRenderingContext2D, run: readonly Painted[]): void {
+    ctx.save();
+    applyOpacity(ctx, run[0]?.el.look);
+    paintRunShadow(ctx, run);
     ctx.restore();
   }
 
@@ -1341,7 +1370,7 @@ export class Canvas2DRenderer implements Renderer {
   }
 
   /** Un élément dans son repère ; `pre` : matrice provisoire posée avant la sienne (fantôme, D38). */
-  private paintElement(ctx: CanvasRenderingContext2D, el: ElementView, pre: Matrix | null, opts?: { readonly noLabel?: boolean }): void {
+  private paintElement(ctx: CanvasRenderingContext2D, el: ElementView, pre: Matrix | null, opts?: { readonly noLabel?: boolean; readonly relief?: ReliefPart }): void {
     // OK25 (D7) : une zone quadrillée se peint par ses lignes, calées sur les pixels ; son image n'est que le repli.
     if (isZone(el) && this.zoneView !== null) {
       paintZone(ctx, el, pre, this.zoneView, this.zoneCache);
@@ -1362,7 +1391,8 @@ export class Canvas2DRenderer implements Renderer {
       ctx.fillStyle = el.fill.color;
       ctx.fill(path, "evenodd");
     } else if (el.kind === "shape") {
-      paintShape(ctx, el.shape, el.style, el.look, el.look === undefined ? undefined : (el.look.seed ?? seedOf(el.id)), { id: el.id, cache: this.sketches });
+      paintShape(ctx, el.shape, el.style, el.look, el.look === undefined ? undefined : (el.look.seed ?? seedOf(el.id)), { id: el.id, cache: this.sketches },
+        el.look?.relief === undefined ? undefined : { m: pre ? composeMatrix(pre, el.transform) : el.transform, part: opts?.relief ?? "all", sprites: this.reliefs });
     } else if (el.kind === "text") {
       paintText(ctx, this.linesOf(ctx, el.id, el.text, el.look), el.style.color, el.text.boxWidth, textAlignOf(el.look));
     } else if (el.kind === "image") {
@@ -1526,11 +1556,13 @@ export class Canvas2DRenderer implements Renderer {
     }
     // OJ39 : un tableau lu une fois par glisser (la lecture du cœur rend ses milliers de cases) ; relu après un `Change`.
     if (o.ghosts.length === 0) this.ghostTables.clear();
+    const ghosts: { el: ElementView; pre: Matrix; noLabel: boolean }[] = [];
     for (const g of o.ghosts) {
       const el = this.ghostTables.get(g.id) ?? this.source.element(g.id);
       if (el?.kind === "table") this.ghostTables.set(g.id, el);
-      if (el) this.paintElement(ctx, this.withImagePreview(el), g.matrix, g.noLabel ? { noLabel: true } : undefined);
+      if (el) ghosts.push({ el: this.withImagePreview(el), pre: g.matrix, noLabel: g.noLabel === true });
     }
+    reliefRuns(ghosts, (run) => this.paintGroupShadow(ctx, run), ({ el, pre, noLabel }, relief) => this.paintElement(ctx, el, pre, { noLabel, relief }));
     for (const s of o.shapes) {
       const n = normalizeShape(s.shape, s.x0, s.y0, s.x1, s.y1);
       ctx.save();
