@@ -119,12 +119,12 @@ export function Wheel(props: WheelProps): JSX.Element {
     setTurning(false);
     pending = null;
     turn(angle(), angle(), 0);
-    if (look() === "flat" || outgrown()) refresh(); // relief arrivé, ou roue agrandie, pendant la rotation
   };
   const finish = (): void => {
     const chosen = pending;
     if (chosen === null) return;
     stop();
+    if (look() === "flat" || outgrown()) refresh(); // relief arrivé, ou roue agrandie, pendant la rotation
     setWon(true);
     props.spun(chosen);
   };

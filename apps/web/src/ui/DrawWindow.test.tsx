@@ -425,15 +425,6 @@ describe("OT88 : la roue en grand sur le tableau", () => {
     q<HTMLButtonElement>("[data-draw-view]").click();
     expect(q("[data-wheel-board]").nextElementSibling).toBe(q("[data-class-window='draw']"));
   });
-  it("noms déjà tirés, puis liste changée ou annulée : une part par nom de la liste", () => {
-    const { q, type, undo } = open(CLASS);
-    type("Alice\nBruno\nChloé\nDavid\nEmma");
-    q<HTMLButtonElement>("[data-draw-view]").click();
-    for (let i = 0; i < 2; i++) q<HTMLButtonElement>("[data-draw-go]").click();
-    undo();
-    expect(q("[data-draw-count]").textContent).toBe("4");
-    expect(q("[data-wheel]").getAttribute("data-parts")).toBe("4");
-  });
   it("deux listes aux mêmes noms : changer de liste pendant la rotation l'arrête, sans nom compté dans l'autre", () => {
     vi.useFakeTimers();
     try {

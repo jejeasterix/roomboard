@@ -196,6 +196,22 @@ scenario("S2", async ({ page, cdp }) => {
   check(!(await big(page)) && (await page.locator(DRAW).count()) === 1, "S2 : Échap sur la grande roue la range, la fenêtre reste");
 });
 
+scenario("S2 présentation", async ({ page }) => {
+  await openDraw(page);
+  await tap(page, "[data-draw-view]");
+  await look(page, "relief");
+  const mode = () => page.evaluate(() => document.querySelector(".rb-layout")?.dataset.mode ?? null);
+  const before = await box(page, "[data-wheel]");
+  await page.keyboard.press("Control+Shift+Enter");
+  await page.waitForFunction(() => document.querySelector(".rb-layout")?.dataset.mode === "present", null, { timeout: 15000 });
+  await page.waitForTimeout(500);
+  check((await big(page)) && (await box(page, "[data-wheel]")).width > before.width, "S2 : en présentation, la roue reste et prend la place des barres");
+  await page.locator("[data-wheel]").focus();
+  await page.keyboard.press("Escape");
+  await frames(page);
+  check(!(await big(page)) && (await mode()) === "present", "S2 : en présentation, Échap sur la roue la range sans quitter");
+});
+
 scenario("S3", async ({ page }) => {
   await openDraw(page);
   await openTile(page, "dice");
