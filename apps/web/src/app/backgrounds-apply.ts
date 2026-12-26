@@ -8,10 +8,11 @@
  * d'annulation et N écritures pour un seul geste. De la capture, seule la forme `typed(blob, mime)` → `put` → `AssetRef`
  * est gardée.
  */
-import type { Command, CoreDocument, CoreFactory, PageView } from "../core/api";
+import type { Command, CoreDocument, CoreFactory, GridView, PageView } from "../core/api";
 import type { AssetStore } from "../core/asset-store";
 import type { PackBackground } from "../backgrounds/catalog";
 import type { BackgroundSource } from "../backgrounds/source";
+import { keepingMagnet, magnetGrid } from "../grid-edit";
 import { SVG_H, SVG_W, svgOf } from "../backgrounds/svg";
 import { typed } from "./container-io";
 import { renderPageImage, type ThumbDeps } from "./thumbnail";
@@ -81,15 +82,35 @@ export async function backgroundCommand(assets: Pick<AssetStore, "put">, src: Ba
 }
 
 export interface ApplyTarget {
-  run(cmd: Command): unknown;
+  /** Une seule étape d'annulation. */
+  runAll(cmds: readonly Command[]): unknown;
+  grid(page: string): GridView | null;
   readonly assets: Pick<AssetStore, "put">;
   pageIds(): readonly string[];
+}
+
+/** OT70 : un fond change la grille montrée, jamais l'aimant de la page. Sans grille : la grille cachée reste, et une grille
+ *  montrée se cache si elle aimante ; avec une grille : elle prend l'aimant de la page. */
+function gridUnder(next: BackgroundSource["grid"], cur: GridView | null): BackgroundSource["grid"] {
+  if (next !== null) return keepingMagnet(next, cur);
+  return cur?.visible === false ? cur : magnetGrid(cur);
 }
 
 /** Vrai si la commande est prise (`run` ne rend pas null ; le moteur rend null sur un refus, message dans son état). */
 export async function applyBackground(target: ApplyTarget, src: BackgroundSource, pages: "current" | "all", current: string): Promise<boolean> {
   const ids = pages === "all" ? target.pageIds() : [current];
-  return target.run(await backgroundCommand(target.assets, src, ids)) !== null;
+  const cmd = await backgroundCommand(target.assets, src, ids);
+  if (cmd.type !== "ApplyBackground") return false;
+  // Une commande par grille différente : une seule, sauf si l'aimant ou la grille cachée varie d'une page à l'autre.
+  const by = new Map<string, { pages: string[]; grid: typeof cmd.grid }>();
+  for (const page of ids) {
+    const grid = gridUnder(src.grid, target.grid(page));
+    const key = JSON.stringify(grid);
+    const same = by.get(key);
+    if (same === undefined) by.set(key, { pages: [page], grid });
+    else same.pages.push(page);
+  }
+  return target.runAll([...by.values()].map((g) => ({ ...cmd, ...g }))) !== null;
 }
 
 /** Q35 : pages visées dont le fond est une page PDF (elles ne gardent que couleur et grille). */

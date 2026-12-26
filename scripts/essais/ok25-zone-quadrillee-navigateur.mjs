@@ -20,7 +20,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DIST, Echec, clickItem, coqueCsp, dossierCaptures, frames, item, loadPlaywright, serve, stageBox } from "./commun.mjs";
+import { DIST, Echec, clickItem, coqueCsp, dossierCaptures, frames, gridFine, item, loadPlaywright, serve, stageBox } from "./commun.mjs";
 import { BIN, attr, newPage, press, readState, tapAt, touchDrag, useTool } from "./gestes.mjs";
 
 const LABEL = "OK25 zone quadrillée";
@@ -201,6 +201,8 @@ async function s4(env, tag, z) {
   await clickItem(page, "grid");
   await page.locator('[data-grille="gallery"]').first().waitFor({ state: "visible", timeout: 15000 });
   await tapSel(page, '#grille [data-choice="petits-carreaux"]');
+  await gridFine(page);
+  await page.click('#grille [data-grille="snap"]'); // OT70 : un modèle choisi n'allume plus l'aimant
   await tapSel(page, '[data-grille="apply"]');
   await page.locator("#grille").waitFor({ state: "detached", timeout: 15000 });
   const file = await saveAs(page, tmp, `${env.nom}-s4-grille.roomboard`);

@@ -293,13 +293,13 @@ const parts = {
       const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
       return [[x0, y0], [x1, y0], [x0, y1], [x1, y1], [(x0 + x1) / 2, (y0 + y1) / 2]].some(([x, y]) => off(x) < 0.01 && off(y) < 0.01);
     };
-    const at = [1013, 527];
+    const at = [713, 317]; // loin du milieu de la page, repère d'OT70 qui passe avant la grille
     await pose(page, "money", at, () => more(page, 3));
     check(onNode(await state(page)), "aimant : le billet posé au doigt est sur la grille");
     await useTool(page, "doigt", "pen");
     const c = await toScreen(page, at);
     const before = await state(page);
-    await two(page, cdp, add(c, -40, 0), add(c, 40, 0), add(c, 23, 71), add(c, 103, 71));
+    await two(page, cdp, add(c, -40, 0), add(c, 40, 0), add(c, -7, 31), add(c, 73, 31));
     const after = await state(page);
     console.log(`lu — aimant : ${JSON.stringify(before.map((e) => e.transform))} → ${JSON.stringify(after.map((e) => e.transform))}`);
     check(onNode(after) && JSON.stringify(after[0].transform) !== JSON.stringify(before[0].transform), "aimant : déplacé à deux doigts, il retombe sur la grille");

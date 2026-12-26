@@ -411,6 +411,7 @@ if [ "$E2E" = 1 ]; then
   essai_ok "OH48 nombres"
   essai scripts/essais/solides-navigateur.mjs
   essai scripts/essais/ot57-deux-doigts-navigateur.mjs
+  essai scripts/essais/ot70-reperes-navigateur.mjs
   essai scripts/essais/oh14-le-temps-navigateur.mjs
   essai_ok "OH14 le temps"
   essai scripts/essais/clic-fantome-navigateur.mjs

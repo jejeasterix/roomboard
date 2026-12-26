@@ -49,7 +49,8 @@ import { FRAME_OVERLAP_MESSAGE, isFrameView } from "../frames";
 import { expandToGroups, keepWholeGroups, viewsOf, type GroupedView } from "../groups";
 import { cellContent, cellLook, tableAt } from "../table-geom";
 import type { LivePart, RotationCenter, SelectionTool, ToolContext } from "./tool";
-import { magnetOn, magnetPoint, magnetResize } from "./magnet";
+import { startAlign, type Align, type GuideLine } from "./guides";
+import { magnetPoint } from "./magnet";
 import { HOLD_MS, HOLD_SLOP } from "./table";
 import { createNodeCursor, type NodeCursor } from "./node-cursor";
 import { CENTER_MENU_PX, type CellMenu } from "../../ui/cell-menu";
@@ -90,8 +91,8 @@ interface Drag {
   readonly zoom: number;
   readonly handle: HandleId | null;
   readonly base: Bounds | null;
-  /** OG69 (G5) : boîte d'accroche lue au départ d'un redimensionnement, si la page est aimantée ; null sinon. */
-  readonly snapBox: Bounds | null;
+  /** OT70 : accroche du geste (grille et repères), ouverte au premier déplacement. */
+  align?: Align;
   readonly shift: boolean;
   readonly reveal: Reveal | null;
   /** OG12 : poignée de point prise, direction « + », ligne liée (seuil 10 px), cible touchée, doigt ; premier échantillon. */
@@ -260,15 +261,16 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
   const targetOf = (d: Drag, m: Matrix): Bounds | null =>
     (carryOf(d).framed ? null : (cellDrop?.target(selection, d.x, d.y) ?? null)) ?? frameDrop?.target(selection, m) ?? null;
 
+  /** Une copie laisse l'original en place : il sert de repère. */
+  const alignOf = (d: Drag): Align => (d.align ??= startAlign(ctx, selection, d.mode === "resize" ? selection : d.mode === "copy" ? [] : carryOf(d).ids));
   /**
-   * Déplacement du glisser (C9, G7, G8) : aimanté depuis le déplacement brut, à chaque image et au relâché (l'aperçu
-   * et la Transform écrite sont le même calcul) ; brut si Alt est tenue.
+   * Déplacement du glisser (C9, G7, G8 ; OT70) : aimanté depuis le déplacement brut, à chaque image et au relâché
+   * (l'aperçu et la Transform écrite sont le même calcul) ; brut si Alt est tenue.
    */
-  const moveDelta = (d: Drag): readonly [number, number] => {
-    const dx = d.x - d.x0;
-    const dy = d.y - d.y0;
-    return ctx.alt?.() === true ? [dx, dy] : ctx.doc.snapDelta(ctx.page(), selection, dx, dy);
-  };
+  const moveDelta = (d: Drag): readonly [number, number] => alignOf(d).move(d.x - d.x0, d.y - d.y0);
+  /** OT70 : lignes montrées pendant le glisser ; aucune quand une case attend l'objet : il ne se posera pas là. */
+  const guidesOf = (d: Drag, m: Matrix): readonly GuideLine[] =>
+    d.mode === "move" && !carryOf(d).framed && (cellDrop?.target(selection, d.x, d.y) ?? null) !== null ? [] : alignOf(d).lines(m, d.mode === "resize" ? d.handle : null);
 
   /** Matrice provisoire du glisser ; identité tant que le seuil n'est pas franchi. */
   const matrixOf = (d: Drag): Matrix => {
@@ -277,8 +279,8 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
     if (d.mode === "resize" && d.base && d.handle) {
       // OI68 (D9) : un cadre A4 seul garde ses proportions sans Maj.
       const keep = ctx.shift?.() === true || frameDrop?.keepsRatio(selection) === true;
-      // G5 (OG69) : aimanté sur la boîte d'accroche (lue au départ, D28) ; sinon la poignée du cadre suit le pointeur.
-      const snapped = d.snapBox === null ? null : magnetResize(ctx, d.snapBox, d.handle, d.x - d.x0, d.y - d.y0, keep);
+      // G5 (OG69), OT70 : aimanté sur la boîte d'accroche ; sinon la poignée du cadre suit le pointeur.
+      const snapped = alignOf(d).resize(d.handle, d.x - d.x0, d.y - d.y0, keep);
       if (snapped !== null) return snapped;
       const [gx, gy] = handlePoint(d.base, d.handle);
       return resizeMatrix(d.base, d.handle, gx + d.x - d.x0, gy + d.y - d.y0, keep);
@@ -297,7 +299,6 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
       zoom: ctx.camera().zoom,
       handle: extra.handle ?? null,
       base: extra.base ?? null,
-      snapBox: mode === "resize" && magnetOn(ctx) ? ctx.doc.snapBox(selection) : null,
       shift: ctx.shift?.() === true,
       reveal: extra.reveal ?? null,
       ...(extra.hit ? { hit: extra.hit } : {}),
@@ -373,6 +374,7 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
         ...(dragging || armed ? {} : { points: pointHandles(pts, [], zoom, mids) }),
         ...(armed ? { copyBadges: [...selection] } : {}),
         target: dragging && d?.mode === "move" ? targetOf(d, m) : null,
+        ...(dragging && d ? { guides: guidesOf(d, m) } : {}),
       };
       return { strokes: [], erasers: [], hidden: dragging && d?.mode !== "copy" ? new Set(selection) : NONE, overlay };
     }
@@ -419,6 +421,7 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
       ...(armed ? { copyBadges: [...selection] } : {}),
       target: dragging && d?.mode === "move" ? targetOf(d, m) : null,
       ...(clash !== null ? { clash } : {}),
+      ...(dragging && d ? { guides: guidesOf(d, m) } : {}),
       ...(isNode(v) && !dragging && bounds ? { links: nodeLinks(bounds, zoom) } : {}),
       ...(d === null && selectionState().rotate ? { rotate: true } : {}),
       ...(selectionState().turned ? { noResize: true } : {}),
@@ -550,6 +553,7 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
             if (drag !== d || d.mode !== "move" || Math.hypot(d.x - d.x0, d.y - d.y0) * d.zoom >= HOLD_SLOP) return;
             d.mode = "copy";
             d.armed = true;
+            delete d.align; // l'original, qui reste, devient un repère
             ctx.requestFrame?.();
           }, HOLD_MS);
         }

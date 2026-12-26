@@ -1081,6 +1081,10 @@ class WasmCoreDocument implements CoreDocument {
     const v: unknown = this.d.snap_point(page, x, y);
     return v === null || v === undefined ? null : toPair(v);
   }
+  guideBoxes(page: string, v: Bounds, moving: readonly string[]): readonly Bounds[] {
+    const n = this.d.guide_boxes(page, new Float64Array([v.x0, v.y0, v.x1, v.y1]), [...moving]);
+    return Array.from({ length: n.length / 4 }, (_, i) => ({ x0: n[4 * i]!, y0: n[4 * i + 1]!, x1: n[4 * i + 2]!, y1: n[4 * i + 3]! }));
+  }
   snapDelta(page: string, ids: readonly string[], dx: number, dy: number): readonly [number, number] {
     return toPair(this.d.snap_delta(page, [...ids], dx, dy));
   }

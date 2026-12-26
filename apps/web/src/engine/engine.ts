@@ -10,7 +10,7 @@ import { createImageEdit, type ImageEdit, type ImageEditSession } from "./tools/
 import { createFadingInk, withAlpha } from "./fading-ink";
 import { NO_CHANGE, type Bounds, type CellLook, type Change, type Command, type CoreDocument, type CoverCommand, type GridView, type LineBinding, type Matrix, type PageLayout, type PageMode, type ShapeKind, type StrokeElement, type StrokeStyle } from "../core/api";
 import { createFrameLoop, type FrameLoopDeps } from "../proto/frame-loop";
-import { fitFor, fitFrame, isWhole, IDENTITY, panBy as panCamera, screenToWorld, worldToScreen, scrollBounds, scrollTo, zoomAt as zoomCamera, type Camera, type ScrollBounds } from "./camera";
+import { fitFor, fitFrame, isWhole, IDENTITY, panBy as panCamera, screenToWorld, worldToScreen, scrollBounds, scrollTo, viewBounds, zoomAt as zoomCamera, type Camera, type ScrollBounds } from "./camera";
 import type { CloseReason, DrawTool, GestureSink, ObjectPinchSink, ToolChoice, ViewSink } from "./input/gesture";
 import type { InputSample } from "./input/sampler";
 import { expandToGroups, keepWholeGroups, selectionUnits, viewsOf, type GroupedView } from "./groups";
@@ -1042,12 +1042,14 @@ export function createEngine(deps: EngineDeps): Engine {
     run({ type: "Transform", ids: [id], matrix: m });
     return doc.version() !== version;
   }
+  /** OT70 : partie visible de la page. */
+  const viewRect = (): Bounds => viewBounds(camera, viewW, viewH);
   /** OT57 : objet tenu à deux doigts ; son aperçu est peint comme le fantôme d'un glisser de la Sélection. */
   const pinch = createObjectPinch({
     doc,
     page: () => pageId,
     camera: () => camera,
-    view: () => [viewW, viewH],
+    viewRect,
     alt: () => altHeld,
     isSolid: (id) => deps.solids?.of(id) != null,
     run: (cmds) => void runAll(cmds),
@@ -2093,6 +2095,7 @@ export function createEngine(deps: EngineDeps): Engine {
     viewCenter: () => (viewW > 0 && viewH > 0 ? screenToWorld(camera, viewW / 2, viewH / 2) : screenToWorld(camera, CURSOR_HOME_PX[0], CURSOR_HOME_PX[1])),
     // OH48 (#17) : largeur visible en unités de page ; 0 avant la première mesure.
     viewWidth: () => (viewW > 0 ? viewW / camera.zoom : 0),
+    viewRect,
     // OG71 (D5) : une transaction (une étape), sans setTool ni sélection, à la différence d'`engine.insertFragment`.
     insert: (src) => commit(() => doc.insertFragment(src, pageId, 0, 0), false),
     // OG90 : un texte ; OG33 : le texte d'une forme.

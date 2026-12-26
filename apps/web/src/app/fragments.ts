@@ -13,6 +13,7 @@ import { anchorOf, CASCADE_STEP } from "../platform/image-import";
 import type { OpenedFile, Point } from "../platform/files";
 import type { Change, Command, CoreDocument, CoreFactory } from "../core/api";
 import type { AssetStore } from "../core/asset-store";
+import { keepingMagnet } from "../grid-edit";
 import { LINKED_COPY_MESSAGE, MissingAssetError, type ContainerIO, type ReadResult } from "./container-io";
 import type { TabSession } from "./workspace";
 
@@ -161,14 +162,15 @@ export function createFragmentOps<T>(deps: FragmentDeps<T>): FragmentOps<T> {
     if (!(await accept(tab, read, name))) return "refused";
     const src = read.doc;
     try {
-      const grid = src.page(src.pageIds()[0] ?? "")?.grid ?? null;
-      if (grid === null) {
+      const saved = src.page(src.pageIds()[0] ?? "")?.grid ?? null;
+      if (saved === null) {
         await deps.say(`${name} : ${EMPTY_GRID_MESSAGE}`);
         return "empty";
       }
       const v = deps.view(tab);
       const page = v.state().page;
       const current = v.doc.page(page)?.grid ?? null;
+      const grid = keepingMagnet(saved, current);
       if (current !== null && JSON.stringify(current) === JSON.stringify(grid)) return "inserted";
       return v.run({ type: "SetGrid", page, grid }) !== null ? "inserted" : "refused";
     } finally {

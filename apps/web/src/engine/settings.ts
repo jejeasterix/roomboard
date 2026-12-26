@@ -254,9 +254,9 @@ const WEBGL_LABELS: Record<WebglState, string> = { on: "allumé", off: "éteint"
 export function settingLabel(key: SettingKey, s: EngineSettings, e: EffectiveEchelons): string {
   switch (key) {
     case "finger":
-      return s.finger === "pan" ? "Doigt : vue" : "Doigt : trace";
+      return `Le doigt : ${s.finger === "pan" ? "déplace la page" : "écrit"}`;
     case "palm":
-      return s.palm === "strict" ? "Paume : stricte" : "Paume : souple";
+      return `La main posée avant le stylet : ${s.palm === "strict" ? "ne laisse pas de trace" : "compte comme un doigt"}`;
     case "prediction":
       // e.prediction : prédiction TS effective ; en auto sans elle, ce sont les prédits natifs bornés (OF73).
       if (s.prediction === "off") return "É2 prédiction : aucune (native comprise)";

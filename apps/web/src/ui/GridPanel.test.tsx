@@ -117,8 +117,8 @@ describe("GridPanel (C9 éditeur, E9)", () => {
     expect(last(apply)).toEqual(g);
   });
 
-  it("S2 : « Aucune » puis Appliquer → apply(null)", () => {
-    const { q, apply } = setup(grid([level("squares", 40)]));
+  it("S2 : « Aucune » puis Appliquer, aimant éteint → apply(null)", () => {
+    const { q, apply } = setup(grid([level("squares", 40)], { snap: false }));
     choose(q("kind"), "none");
     fireEvent.click(q("apply"));
     expect(apply).toHaveBeenCalledWith(null);
@@ -207,10 +207,10 @@ describe("GridPanel (C9 éditeur, E9)", () => {
     expect(container.querySelector('[data-grille="hint"]')).toBeNull();
     const sw = q("snap");
     expect([sw.tagName, sw.getAttribute("role"), sw.textContent]).toEqual(["BUTTON", "switch", "Aimant"]);
-    expect(sw.getAttribute("aria-checked")).toBe("true");
+    expect(sw.getAttribute("aria-checked")).toBe("false"); // OT70 : choisir un type n'allume plus l'aimant
     fireEvent.keyDown(sw, { key: " " });
-    expect(sw.getAttribute("aria-checked")).toBe("false");
-    expect(last(preview)?.snap).toBe(false);
+    expect(sw.getAttribute("aria-checked")).toBe("true");
+    expect(last(preview)?.snap).toBe(true);
     const w1 = q("lineWidth").querySelector<HTMLElement>('[data-choice="1"]')!;
     fireEvent.keyDown(w1, { key: "ArrowRight" });
     expect(chosen(q("lineWidth"))).toBe("2");

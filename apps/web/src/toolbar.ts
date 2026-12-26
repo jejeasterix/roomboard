@@ -141,7 +141,7 @@ export const TOOL_TABLE: Readonly<Record<ToolId, ToolEntry>> = Object.freeze({
 });
 
 /** Actions connues : celles de l'ancienne barre (inventaire du plan du lot 5b), et « Grille » (C9 éditeur). */
-export const ACTION_TABLE: Readonly<Record<ActionId, { readonly label: string }>> = Object.freeze({
+export const ACTION_TABLE: Readonly<Record<ActionId, { readonly label: string; readonly tip?: string }>> = Object.freeze({
   undo: { label: "Annuler" },
   redo: { label: "Rétablir" },
   "page-prev": { label: "Page précédente" },
@@ -177,8 +177,8 @@ export const ACTION_TABLE: Readonly<Record<ActionId, { readonly label: string }>
   "grid-toggle": { label: "Afficher la grille" },
   // OT37 (C9) : ouvre ou ferme la rangée des couleurs, des épaisseurs et du surligneur ; première barre de rôle `tools` seulement.
   colors: { label: "Couleurs" },
-  // OT37 : aimant de la grille, à côté du bouton Grille ; allumé ou éteint, grille montrée ou non.
-  magnet: { label: "Aimant" },
+  // OT37 : aimant, à côté du bouton Grille ; allumé ou éteint, grille montrée ou non. OT70 : `tip`, phrase de l'infobulle.
+  magnet: { label: "Aimant", tip: "Aimant : aligne les éléments sur la grille et entre eux" },
   library: { label: "Bibliothèque" },
   backgrounds: { label: "Fonds" },
   "desktop-annotation": { label: "Annotation du bureau" },

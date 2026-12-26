@@ -103,12 +103,13 @@ async function shot(page, tag, name, around) {
   console.log(`capture : ${file}`);
 }
 
-/** Créateur de grille : carreaux, pas de 80 (nœuds à 50 px à l'écran sur 1 280 px), aimant allumé d'office. */
+/** Créateur de grille : carreaux, pas de 80 (nœuds à 50 px à l'écran sur 1 280 px), aimant allumé. */
 async function setGrid(page) {
   await page.keyboard.press("Control+Shift+Quote");
   await page.waitForSelector("#grille", { state: "visible", timeout: 15000 });
   await gridFine(page); // OG72 (G6) : Type et pas sous « Réglages fins »
   await page.click('#grille [data-grille="kind"] [data-choice="squares"]');
+  await page.click('#grille [data-grille="snap"]'); // OT70 : un type choisi n'allume plus l'aimant
   // OG72 (G7) : page sans fond A4, pas en cases sur la largeur de 1 920 unités (pas de SPACING unités).
   await page.fill('#grille [data-grille="spacing"]', String(1920 / SPACING));
   await frames(page);

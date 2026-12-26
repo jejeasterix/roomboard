@@ -15,6 +15,7 @@ import { anchorFraction, DEFAULT_TEXT_BOX_WIDTH, TEXT_LINE_HEIGHT, fittedTextWid
 import { editedCellSizes } from "../table-geom";
 import { EMPTY_OVERLAY } from "../render/overlay";
 import { createCommitGate } from "./commit-gate";
+import { magnetPoint } from "./magnet";
 import { NO_LIVE, type GestureTool, type LivePart, type ToolContext } from "./tool";
 
 export const TEXT_HIT_TOL_PX = 6;
@@ -281,7 +282,8 @@ export function createTextTool(ctx: ToolContext, host: TextEditorHost, style: ()
     const el = hit === null ? null : ctx.doc.element(hit);
     if (el?.kind === "text") return reopen(page, el, cam);
     const st = style();
-    start({ page, id: null, matrix: [1, 0, 0, 1, x, y], boxWidth: DEFAULT_TEXT_BOX_WIDTH, color: st.color, size: st.size, initial: "", spans: plainSpans(""), ...(st.font !== undefined ? { font: st.font } : {}), ...styling(currentLook()) }, null, cam);
+    const [px, py] = magnetPoint(ctx, page, x, y); // OT70 : aimant, comme le départ d'une forme
+    start({ page, id: null, matrix: [1, 0, 0, 1, px, py], boxWidth: DEFAULT_TEXT_BOX_WIDTH, color: st.color, size: st.size, initial: "", spans: plainSpans(""), ...(st.font !== undefined ? { font: st.font } : {}), ...styling(currentLook()) }, null, cam);
   };
 
   /** OG33 (choix 8, 9) : séance sur le texte de la forme `id`, zone centrée dans sa boîte ; la forme est masquée et

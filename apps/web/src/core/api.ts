@@ -640,6 +640,9 @@ export interface CoreDocument {
   snapPoint(page: string, x: number, y: number): readonly [number, number] | null;
   /** OG69 (G5) : boîte d'accroche (G7) : boîte géométrique d'une forme, sans l'épaisseur du trait ; null sans élément. */
   snapBox(ids: readonly string[]): Bounds | null;
+  /** OT70 : boîtes d'accroche des objets de la page qui touchent `view`, sans ce qui bouge avec `moving` : un groupe est
+   *  une boîte ; ni traits, ni objets cachés, ni cadres. Une lecture par geste, jamais par image. */
+  guideBoxes(page: string, view: Bounds, moving: readonly string[]): readonly Bounds[];
   /** Déplacement aimanté depuis le déplacement brut (G7) ; brut sans grille, sans magnétisme ou sans élément. */
   snapDelta(page: string, ids: readonly string[], dx: number, dy: number): readonly [number, number];
   /** Lignes visibles de la grille dans `rect` (monde), familles sous `minStep` et points sous `minDotStep` sautés (G9). */

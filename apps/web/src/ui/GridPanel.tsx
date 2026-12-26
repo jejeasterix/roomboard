@@ -397,7 +397,7 @@ export function GridPanel(props: GridPanelProps): JSX.Element {
           <GridSwitch name="visible" label="Afficher la grille" on={draft().visible ?? true} disabled={off()} toggle={() => edit(withVisible(draft(), !(draft().visible ?? true)))} />
           <Show when={draft().visible === false && draft().snap}>
             <p class="rb-grid-note" data-grille="hidden-snap">
-              Grille cachée : les formes tracées se calent encore sur ses lignes.
+              Grille cachée : les éléments se calent encore sur ses lignes.
             </p>
           </Show>
         </div>

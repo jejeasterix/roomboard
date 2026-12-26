@@ -2165,6 +2165,22 @@ describe("canvas2d : lignes à points, pointes neuves, calque d'édition (OG12 T
     expect(c.calls[i + 1]).toBe("line 280,400");
     expect(c.calls.slice(i)).toContain(`styled ${TRACE_RING_COLOR} 1`);
   });
+  it("OT70 : repères d'alignement : liseré blanc de 4 px d'écran sous un trait violet de 2 px, 12 px de plus à chaque bout, à tout zoom", () => {
+    class GuideCtx extends PathCtx {
+      override stroke(): void {
+        super.stroke();
+        const me = this as unknown as { strokeStyle: unknown; lineWidth: unknown };
+        this.calls.push(`styled ${String(me.strokeStyle)} ${String(me.lineWidth)}`);
+      }
+    }
+    const c = new GuideCtx();
+    const src = { element: () => null, outline: () => null } as unknown as SceneSource;
+    const r = new Canvas2DRenderer(asCtx(c), asCtx(new FakeCtx()), src, { makePath: () => new FakePath() as unknown as Path2D });
+    r.drawScene({ id: "p", elementIds: [] }, { ...IDENTITY, zoom: 2 }, new Set(), { ...EMPTY_OVERLAY, guides: [[400, 150, 400, 700]] });
+    expect(c.calls.filter((x) => x === "move 400,144")).toHaveLength(2);
+    expect(c.calls).toContain("line 400,706");
+    expect(c.calls.filter((x) => x.startsWith("styled"))).toEqual(["styled #ffffff 2", `styled ${TRACE_RING_COLOR} 1`]);
+  });
   it("OG73 Point : poignée d'origine du Repère : anneau de 12 px écran (24 px), plein puis tracé", () => {
     const c = new PathCtx();
     const src = { element: () => null, outline: () => null } as unknown as SceneSource;

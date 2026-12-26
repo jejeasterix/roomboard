@@ -221,6 +221,47 @@ describe("OT58 (S2) : chercher un outil par son nom ou son usage", () => {
   });
 });
 
+describe("OT70 : place de la planche", () => {
+  /** Planche haute de `h` ; un bouton en bas de fenêtre, ou aucun ; happy-dom ne met rien en page. */
+  const open = (width: number, size: { w: number; h: number }, anchored: boolean) => {
+    const win = window as unknown as { innerWidth: number; innerHeight: number };
+    [win.innerWidth, win.innerHeight] = [width, 800];
+    const box = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      if (!this.hasAttribute("data-class-tools")) return new DOMRect(300, 700, 48, 48);
+      return new DOMRect(parseFloat(this.style.left) || 0, parseFloat(this.style.top || "88"), size.w, size.h);
+    });
+    const button = document.createElement("button");
+    render(() => <ClassToolsSheet view={view} host={{ setTool: vi.fn(), runAction: vi.fn() }} anchor={() => (anchored ? button : null)} close={vi.fn()} />);
+    const sheet = document.querySelector<HTMLElement>("[data-class-tools]")!;
+    const type = (v: string) => fireEvent.input(document.querySelector("[data-class-search]")!, { target: { value: v } });
+    return { sheet, type, box };
+  };
+  afterEach(() => vi.restoreAllMocks());
+  it("remontée pendant une recherche, elle redescend quand on efface", () => {
+    const size = { w: 794, h: 300 };
+    const { sheet, type } = open(1280, size, true);
+    const start = sheet.style.top;
+    size.h = 500;
+    type("a");
+    expect(sheet.style.top).not.toBe(start);
+    size.h = 300;
+    type("");
+    expect(sheet.style.top).toBe(start);
+  });
+  it("sans bouton visible, elle ne dépasse jamais en bas", () => {
+    const size = { w: 794, h: 300 };
+    const { sheet, type } = open(1280, size, false);
+    expect(sheet.style.top).toBe("");
+    size.h = 760;
+    type("a");
+    expect(sheet.style.top).toBe("32px");
+  });
+  it("à 820 px de large, une marge reste à droite", () => {
+    const { sheet } = open(820, { w: 794, h: 300 }, true);
+    expect(sheet.style.left).toBe("18px");
+  });
+});
+
 describe("OT58 (relecture) : « Dés » puis Entrée", () => {
   it("lance les dés, pas le pointeur laser", () => {
     const host = { setTool: vi.fn(), runAction: vi.fn() };

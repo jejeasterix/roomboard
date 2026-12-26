@@ -262,14 +262,14 @@ describe("OT57 : aimant de la grille à la pose", () => {
   const onNode = (b: Bounds): boolean =>
     ([[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1], [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2]] as const).some(([x, y]) => near(x) < 1e-4 && near(y) < 1e-4);
 
-  it("les cinq outils se posent sur un nœud quand il est allumé, au doigt, au glisser et au clavier, en une étape ; éteint : sous le doigt", () => {
+  it("les cinq outils se posent sur un nœud quand il est allumé, au doigt, au glisser et au clavier, en une étape ; éteint : sous le doigt (loin du milieu de la page, repère d'OT70)", () => {
     for (const id of ["times-table", "number-line", "fractions", "base-ten", "money"] as const) {
       for (const how of ["tap", "drag", "enter"] as const) {
         const posed = (snap: boolean) => {
-          const s = setup(MATHS_KINDS[id]!, { tool: id, view: [913, 517] });
+          const s = setup(MATHS_KINDS[id]!, { tool: id, view: [713, 217] });
           s.doc.apply({ type: "SetGrid", page: s.page, grid: grid(snap) });
-          if (how === "tap") s.tap(913, 517);
-          else if (how === "drag") s.drag([863, 487], [963, 547]);
+          if (how === "tap") s.tap(713, 217);
+          else if (how === "drag") s.drag([663, 187], [763, 247]);
           else s.tool.key(key("Enter"));
           return s;
         };

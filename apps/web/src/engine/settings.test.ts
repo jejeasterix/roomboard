@@ -146,10 +146,10 @@ describe("réglages du moteur (lot 3b)", () => {
     expect(settingLabel("inkTrail", s, { ...OFF, inkTrail: "absent" })).toBe("Pointe tracée par Windows : sans effet (navigator.ink absent)");
     expect(settingLabel("webgl", s, OFF)).toBe("Trait en cours par WebGL2 : éteint");
     expect(settingLabel("webgl", s, { ...OFF, webgl: "repli" })).toBe("Trait en cours par WebGL2 : repli Canvas 2D");
-    expect(settingLabel("palm", s, OFF)).toBe("Paume : stricte");
-    expect(settingLabel("palm", { ...s, palm: "lenient" }, OFF)).toBe("Paume : souple");
-    expect(settingLabel("finger", s, OFF)).toBe("Doigt : vue");
-    expect(settingLabel("finger", { ...s, finger: "draw" }, OFF)).toBe("Doigt : trace");
+    expect(settingLabel("palm", s, OFF)).toBe("La main posée avant le stylet : ne laisse pas de trace");
+    expect(settingLabel("palm", { ...s, palm: "lenient" }, OFF)).toBe("La main posée avant le stylet : compte comme un doigt");
+    expect(settingLabel("finger", s, OFF)).toBe("Le doigt : déplace la page");
+    expect(settingLabel("finger", { ...s, finger: "draw" }, OFF)).toBe("Le doigt : écrit");
   });
 
   it("store : set notifie une fois, rien si inchangé ; désabonnement", () => {

@@ -3,16 +3,21 @@
 //! cache du document (`Document::cached_outline`) : calculés une fois par trait, partagés par le rendu, la collision
 //! et la gomme d'objet (constat du lot 2 : 194 ms pour 1 000 traits sans cache).
 
+use std::collections::HashSet;
+
 use yrs::{Array, Map, MapRef, Out, ReadTxn};
 
 use crate::commands::{read_shape, read_stroke, similarity_scale, world_to_local_path};
 use crate::document::Document;
-use crate::element::{apply_transform, constant_ink, invert, out_string, Transform};
-use crate::fill_element::read_fill;
+use crate::element::{
+    apply_transform, constant_ink, invert, out_small_int, out_string, read_cell_link, read_group,
+    Transform,
+};
+use crate::fill_element::{read_fill, FILL_KIND};
 use crate::geometry::{read_form, shape_edge_hit, world_bounds, world_outline, Form, Geom};
 use crate::ink::hit::{dist_to_edges, hit_outline, path_hits_outline, point_in_polygon};
 use crate::ink::points::InkPoint;
-use crate::linear::{bind_box, BindBox, Outline, ANCHOR_RATIOS};
+use crate::linear::{bind_box, read_binding, BindBox, End, Outline, ANCHOR_RATIOS};
 use crate::shape::box_polygon;
 
 pub use crate::geometry::Bounds;
@@ -208,16 +213,86 @@ impl Document {
         self.union_of(&txn, ids, |e| self.element_bounds(&txn, e))
     }
 
+    /// Boîte d'accroche d'un élément : une forme compte sa boîte géométrique, sans l'épaisseur du trait.
+    /// Jamais recopiée dans ses appelants : `read_form` y pèserait deux fois dans le module Wasm.
+    #[inline(never)]
+    fn element_snap_box<T: ReadTxn>(&self, txn: &T, e: &MapRef) -> Option<Bounds> {
+        match read_form(txn, e)? {
+            Form::Shape { transform, shape } => {
+                world_bounds(&transform, &box_polygon(shape.w, shape.h))
+            }
+            form => self.form_geom(txn, e, form)?.world_bounds(),
+        }
+    }
+
     /// Boîte d'accroche (G7, HG6) : comme `bounds`, mais une forme compte sa boîte géométrique (0, 0)-(w, h) placée par
     /// sa transformation, sans l'épaisseur du trait ; texte, image, élément inconnu : leur boîte ; trait : son contour.
     pub fn snap_box(&self, ids: &[String]) -> Option<Bounds> {
         let txn = self.read();
-        self.union_of(&txn, ids, |e| match read_form(&txn, e)? {
-            Form::Shape { transform, shape } => {
-                world_bounds(&transform, &box_polygon(shape.w, shape.h))
+        self.union_of(&txn, ids, |e| self.element_snap_box(&txn, e))
+    }
+
+    /// OT70 : boîtes d'accroche des objets de la page qui touchent `view`, repères d'alignement d'un geste qui emporte
+    /// `moving`. Un groupe compte pour une boîte. Écartés : traits à main levée et remplissages (hors d'un groupe qui a
+    /// un objet), objets cachés (opacité 0), ce qui bouge avec le geste (groupe entamé, objet logé dans un tableau
+    /// déplacé, ligne liée à un objet déplacé). Un trait libre n'est jamais lu au-delà de son genre et de son groupe.
+    /// Les cadres, sans forme pour le cœur, sont ajoutés par la page.
+    pub fn guide_boxes(&self, page: &str, view: Bounds, moving: &[String]) -> Vec<Bounds> {
+        /// Un groupe, ou un objet seul (`id` absent).
+        struct Unit {
+            id: Option<String>,
+            members: Vec<MapRef>,
+            object: bool,
+            moves: bool,
+        }
+        let txn = self.read();
+        let moving: HashSet<&str> = moving.iter().map(String::as_str).collect();
+        let has = |id: Option<String>| id.is_some_and(|id| moving.contains(id.as_str()));
+        let mut units: Vec<Unit> = Vec::new();
+        for e in self.page_maps(&txn, page) {
+            let kind = out_string(e.get(&txn, "kind"));
+            let ink = matches!(kind.as_deref(), Some(k) if k == "stroke" || k == FILL_KIND);
+            let id = read_group(&txn, &e).map(|mut g| g.swap_remove(0));
+            if ink && id.is_none() {
+                continue;
             }
-            form => self.form_geom(&txn, e, form)?.world_bounds(),
-        })
+            let moves = has(out_string(e.get(&txn, "id")))
+                || has(read_cell_link(&txn, &e).map(|[table, _, _]| table))
+                || has(read_binding(&txn, &e, End::Start).map(|b| b.id))
+                || has(read_binding(&txn, &e, End::End).map(|b| b.id));
+            let hidden = out_small_int(e.get(&txn, "opacity"), 100.0) == Some(0.0);
+            // Les membres d'un groupe se suivent presque toujours : le dernier d'abord.
+            let at = match &id {
+                Some(_) => units.iter().rposition(|u| u.id == id),
+                None => None,
+            };
+            let at = at.unwrap_or_else(|| {
+                units.push(Unit {
+                    id,
+                    members: Vec::new(),
+                    object: false,
+                    moves: false,
+                });
+                units.len() - 1
+            });
+            let unit = &mut units[at];
+            unit.moves |= moves;
+            if !hidden {
+                unit.object |= !ink;
+                unit.members.push(e);
+            }
+        }
+        units
+            .iter()
+            .filter(|u| u.object && !u.moves)
+            .filter_map(|u| {
+                u.members
+                    .iter()
+                    .filter_map(|e| self.element_snap_box(&txn, e))
+                    .reduce(Bounds::union)
+            })
+            .filter(|b| b.x1 >= view.x0 && b.x0 <= view.x1 && b.y1 >= view.y0 && b.y0 <= view.y1)
+            .collect()
     }
 }
 

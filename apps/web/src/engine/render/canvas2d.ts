@@ -1644,6 +1644,25 @@ export class Canvas2DRenderer implements Renderer {
       ctx.stroke();
       ctx.restore();
     }
+    if (o.guides && o.guides.length > 0) {
+      // OT70 : repères d'alignement : violet d'accent sur un liseré blanc, lisible sur fond clair, foncé et sur une image ;
+      // 12 px d'écran de plus à chaque bout : elle se voit même quand les deux objets se touchent.
+      const over = 12 * px;
+      ctx.save();
+      ctx.setLineDash([]);
+      for (const [color, width] of [[HANDLE_FILL, 4], [TRACE_RING_COLOR, 2]] as const) {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width * px;
+        ctx.beginPath();
+        for (const [x0, y0, x1, y1] of o.guides) {
+          const [ox, oy] = x0 === x1 ? [0, over] : [over, 0];
+          ctx.moveTo(x0 - ox, y0 - oy);
+          ctx.lineTo(x1 + ox, y1 + oy);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
     if (o.origin) paintRingHandle(ctx, o.origin.x, o.origin.y, o.origin.active, false, px);
     if (o.center) paintRingHandle(ctx, o.center.x, o.center.y, o.center.active, true, px);
   }

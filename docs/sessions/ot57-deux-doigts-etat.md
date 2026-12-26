@@ -1,6 +1,6 @@
 # État — ot57-deux-doigts
 
-Statut : en cours
+Statut : terminé
 Gabarit : chantier
 Objectif : Un enseignant pose deux doigts sur un outil de maths et le manie, sans le choisir d'abord et sans que la page bouge.
 Avancement : 8/8 tâches terminées

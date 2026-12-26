@@ -19,6 +19,7 @@ import { readMoney } from "../maths/money";
 import { readNumberLine } from "../maths/number-line";
 import { readTimesTable } from "../maths/times-table";
 import { EMPTY_OVERLAY } from "../render/overlay";
+import { startAlign, type Align, type GuideCtx } from "./guides";
 import { matrixAngle } from "./handles";
 import { mirrorMembers } from "./mirror";
 import { SELECT_TOL_PX } from "./select";
@@ -44,11 +45,11 @@ const SOLID: Allowed = { turn: false, side: [160, 1600] };
 const MOVED: Allowed = { turn: false, side: null };
 
 export interface ObjectPinchDeps {
-  readonly doc: Pick<CoreDocument, "element" | "elementIds" | "bounds" | "hitTest" | "snapDelta">;
+  readonly doc: Pick<CoreDocument, "element" | "elementIds" | "bounds" | "hitTest"> & GuideCtx["doc"];
   page(): string;
   camera(): Camera;
-  /** Taille de la vue, px d'écran. */
-  view(): readonly [number, number];
+  /** Partie visible de la page. */
+  viewRect(): Bounds;
   /** Alt tenue : coupe l'aimant. */
   alt(): boolean;
   isSolid(id: string): boolean;
@@ -82,6 +83,8 @@ interface Held {
   /** A tourné ou changé de taille : l'aimant se tait jusqu'à la fin du geste. */
   free: boolean;
   plan: ReadonlyArray<readonly [string, Matrix]>;
+  /** OT70 : grille et repères, lus au premier déplacement. */
+  readonly align: Align;
 }
 
 /** Parts posées par l'outil : rectangles de même taille, ou secteurs ; un groupe de formes quelconques n'en est pas. */
@@ -128,11 +131,9 @@ export function createObjectPinch(deps: ObjectPinchDeps): ObjectPinch {
     if (allowed === null || box === null) return null;
     const reach = PINCH_REACH_PX / zoom;
     if (by[0] < box.x0 - reach || by[0] > box.x1 + reach || by[1] < box.y0 - reach || by[1] > box.y1 + reach) return null;
-    const [w, h] = deps.view();
-    const [vx0, vy0] = world([0, 0]);
-    const [vx1, vy1] = world([w, h]);
+    const v = deps.viewRect();
     const shown = (lo: number, hi: number, v0: number, v1: number): number => (Math.min(hi, v1) - Math.max(lo, v0)) / (v1 - v0);
-    if (shown(box.x0, box.x1, vx0, vx1) >= COVER_SHARE && shown(box.y0, box.y1, vy0, vy1) >= COVER_SHARE) return null;
+    if (shown(box.x0, box.x1, v.x0, v.x1) >= COVER_SHARE && shown(box.y0, box.y1, v.y0, v.y1) >= COVER_SHARE) return null;
     // Les objets logés dans les cases d'une table la suivent (emport du cœur) : l'aperçu les montre aussi.
     const guests = el.kind !== "table" ? [] : views().filter((v) => v.cell !== undefined && unit.includes(v.cell[0]) && !unit.includes(v.id)).map((v) => v.id);
     return { unit, ids: [...unit, ...guests], allowed, box };
@@ -159,7 +160,7 @@ export function createObjectPinch(deps: ObjectPinchDeps): ObjectPinch {
     if (k !== 1 || turn !== 0) h.free = true;
     if (!h.free) {
       const d: Pt = [to[0] - from[0], to[1] - from[1]];
-      const m = translateMatrix(...(deps.alt() ? d : doc.snapDelta(deps.page(), h.ids, d[0], d[1])));
+      const m = translateMatrix(...h.align.move(d[0], d[1]));
       return h.ids.map((id) => [id, m]);
     }
     const grow: Matrix = [k, 0, 0, k, to[0] - k * from[0], to[1] - k * from[1]];
@@ -199,7 +200,7 @@ export function createObjectPinch(deps: ObjectPinchDeps): ObjectPinch {
       const found = unitUnder(a0, b0) ?? unitUnder(b0, a0);
       if (found === null) return false;
       const shape = viewsIn(doc, found.unit).find((v) => v.kind === "shape");
-      held = { ...found, a0, b0, angle0: shape === undefined ? 0 : matrixAngle(shape.transform), next: null, started: false, free: false, plan: [] };
+      held = { ...found, a0, b0, angle0: shape === undefined ? 0 : matrixAngle(shape.transform), next: null, started: false, free: false, plan: [], align: startAlign(deps, found.ids) };
       return true;
     },
     move(a, b) {
@@ -227,7 +228,8 @@ export function createObjectPinch(deps: ObjectPinchDeps): ObjectPinch {
     live() {
       const plan = held === null ? [] : settle(held);
       if (held === null || plan.length === 0) return NO_LIVE;
-      return { strokes: [], erasers: [], hidden: new Set(held.ids), overlay: { ...EMPTY_OVERLAY, ghosts: plan.map(([id, matrix]) => ({ id, matrix })) } };
+      const guides = held.free ? [] : held.align.lines(plan[0]![1]);
+      return { strokes: [], erasers: [], hidden: new Set(held.ids), overlay: { ...EMPTY_OVERLAY, ghosts: plan.map(([id, matrix]) => ({ id, matrix })), guides } };
     },
   };
 }

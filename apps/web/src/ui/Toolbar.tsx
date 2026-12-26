@@ -78,6 +78,7 @@ function Button(props: { item: ToolItem; ctx: Ctx; onPress: () => void }): JSX.E
       pressed={st().pressed}
       disabled={st().disabled}
       shortcut={keys}
+      tip={props.item.kind === "action" ? ACTION_TABLE[props.item.action ?? ""]?.tip : undefined}
       attrs={primary ? { "data-item": props.item.id, class: "rb-primary" } : { "data-item": props.item.id }}
       onPress={() => props.onPress()}
     />
@@ -410,6 +411,7 @@ function MagnetRow(props: { view: Accessor<ToolbarView>; host: ToolbarHost }): J
       <IconButton
         icon="magnet"
         label={MAGNET_LABEL}
+        tip={ACTION_TABLE["magnet"]?.tip}
         pressed={props.view().magnet === true}
         shortcut={buttonShortcut("magnet")}
         attrs={{ "data-magnet": "" }}

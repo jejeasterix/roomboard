@@ -11,7 +11,6 @@ import {
   settingLabel,
   settingsSearch,
   type EffectiveEchelons,
-  type EngineSettings,
   type SettingKey,
   TRIAL_KEYS,
   type SettingsStore,
@@ -23,11 +22,6 @@ import "./settings.css";
 
 export const RELOAD_DIRTY_MESSAGE = "Recharger : ce qui n'est pas enregistré (onglets, vidéo du tableau) sera perdu. Continuer ?";
 
-/** OT37 (C13, 25/12) : les deux réglages du moteur que l'enseignant touche, en phrases ; valeurs et adresse inchangées. */
-const PHRASES: Readonly<Partial<Record<SettingKey, (s: EngineSettings) => string>>> = {
-  finger: (s) => `Le doigt : ${s.finger === "pan" ? "déplace la page" : "écrit"}`,
-  palm: (s) => `La main posée avant le stylet : ${s.palm === "strict" ? "ne laisse pas de trace" : "compte comme un doigt"}`,
-};
 export const DIAGNOSTIC_LABEL = "Diagnostic";
 export const DIAGNOSTIC_HINT = "Essais de fluidité, relevé des touchers et état du dessin : utiles seulement si l'écran réagit mal.";
 
@@ -246,7 +240,7 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
         aria-describedby={reload ? "reglages-recharge" : undefined}
         onClick={() => void click(key)}
       >
-        <RowText text={PHRASES[key]?.(settings()) ?? settingLabel(key, settings(), props.effective())} reload={reload} />
+        <RowText text={settingLabel(key, settings(), props.effective())} reload={reload} />
       </button>
     );
   };

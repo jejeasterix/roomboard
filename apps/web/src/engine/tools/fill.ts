@@ -57,7 +57,11 @@ export function createFillTool(ctx: ToolContext, color: () => string | null, mea
   let cursor: Cell | null = null;
   let lastCell: Cell | null = null;
 
-  const latticeNow = (): CellLattice | null => (magnetOn(ctx) ? cellLatticeOf(ctx.doc.page(ctx.page())?.grid) : null);
+  /** OT70 : jamais les cases d'une grille cachée, que l'aimant garde : le Pot colorerait une case invisible. */
+  const latticeNow = (): CellLattice | null => {
+    const grid = magnetOn(ctx) ? ctx.doc.page(ctx.page())?.grid : null;
+    return grid?.visible === true ? cellLatticeOf(grid) : null;
+  };
   const redraw = (): void => ctx.requestFrame?.();
 
   /** Une case dont le centre sort du cadre de la page Page est écartée (Infini : aucun cadre). */

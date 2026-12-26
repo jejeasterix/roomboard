@@ -9,6 +9,7 @@ import { FRAME_OVERLAP_MESSAGE, overlaps, slideFrames } from "../frames";
 import type { CloseReason } from "../input/gesture";
 import { enterAction } from "../input/keys";
 import { EMPTY_OVERLAY, type ShapePreview } from "../render/overlay";
+import { magnetPoint } from "./magnet";
 import { MIN_SHAPE_PX } from "./shape";
 import { NO_LIVE, type FrameTool, type LivePart, type ToolContext } from "./tool";
 
@@ -30,7 +31,11 @@ export function createFrameTool(ctx: ToolContext): FrameTool {
   /** Rectangle normalisé du geste, ou null sous `MIN_SHAPE_PX` d'écran sur un axe. */
   const rectOf = (d: Draft): Bounds | null => {
     if (Math.abs(d.x1 - d.x0) * d.zoom < MIN_SHAPE_PX || Math.abs(d.y1 - d.y0) * d.zoom < MIN_SHAPE_PX) return null;
-    return { x0: Math.min(d.x0, d.x1), y0: Math.min(d.y0, d.y1), x1: Math.max(d.x0, d.x1), y1: Math.max(d.y0, d.y1) };
+    // OT70 : coins aimantés comme ceux d'une forme ; aplati par l'aimant : rien.
+    const [ax, ay] = magnetPoint(ctx, d.page, d.x0, d.y0);
+    const [bx, by] = magnetPoint(ctx, d.page, d.x1, d.y1);
+    if (ax === bx || ay === by) return null;
+    return { x0: Math.min(ax, bx), y0: Math.min(ay, by), x1: Math.max(ax, bx), y1: Math.max(ay, by) };
   };
   return {
     begin(pointerId, samples) {

@@ -7,7 +7,7 @@ import { IDENTITY } from "../engine/camera";
 import type { TableGrid } from "./html-table";
 import { anchorOf, placement, visibleOf, type ImageTarget } from "./image-import";
 import {
-  BOARD_TOO_BIG_MESSAGE, hasXmlHead, PREPASS_KEEP_BYTES, isIwbName, isUbzName, createImporter, hasPdfMagic, hasZipMagic, importerOf, isRbitemName, isRbpackName, isRoomboardName, rbpackHandler, refusedMessage, SHEET_MAX_BYTES, WEB_MAX_BYTES,
+  BOARD_TOO_BIG_MESSAGE, FAMILIES, familiesOf, importRegistry, hasXmlHead, PREPASS_KEEP_BYTES, isIwbName, isUbzName, createImporter, hasPdfMagic, hasZipMagic, importerOf, isRbitemName, isRbpackName, isRoomboardName, rbpackHandler, refusedMessage, SHEET_MAX_BYTES, WEB_MAX_BYTES,
   ZIP_MAGIC, type ImportHandler,
 } from "./import";
 import { BAMBOO_NOT_FLIPCHART } from "./bamboo";
@@ -1342,6 +1342,13 @@ describe("OT58 (C19) : le message nomme des familles, seulement celles que la ve
   const all = { openPdf: vi.fn(async () => true), openBoard: vi.fn(async () => true), readSheet: vi.fn(), openOffice: vi.fn(async () => true) } as const;
   const start = "notes.xyz : RoomBoard ne sait pas ouvrir ce fichier. Formats acceptés : images, PDF, vidéos et sons";
   const end = "tableaux blancs d'autres logiciels, documents RoomBoard.";
+  it("OT70 : tout gestionnaire a sa famille, ou figure ici comme n'ouvrant rien à lui seul", () => {
+    const none = ["media-mkv", "media-avi", "office-web", "office-sans-convertisseur", "office-sheet-sans-convertisseur", "zip3d", "model3d-companion"];
+    const deps = { openDocument: vi.fn(async () => true), notify: vi.fn(async () => undefined), ...all, importPack: vi.fn(), model3d: {} } as unknown as Parameters<typeof importRegistry>[0];
+    const ids = [deps, { ...deps, convertOffice: vi.fn() }, { ...deps, convertOffice: vi.fn(), officeConverter: false }].flatMap((d) => importRegistry(d as typeof deps).map((h) => h.id));
+    expect([...new Set(ids)].filter((id) => FAMILIES[id] === undefined && !none.includes(id))).toEqual([]);
+    expect(familiesOf(importRegistry(deps))).toHaveLength(7);
+  });
   it("web : aucun format Office, sauf les tableaux Excel", async () => {
     expect(await said(all)).toBe(`${start}, tableaux Excel (.xlsx), ${end}`);
   });

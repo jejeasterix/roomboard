@@ -38,7 +38,7 @@ import {
   A4_PT,
   PT_PER_MM,
 } from "./grid-edit";
-import { AXES_KIND } from "./core/api";
+import { AXES_KIND, GRID_KINDS } from "./core/api";
 import { axesLevel, axesOf } from "./engine/repere";
 import type { PageView } from "./core/api";
 
@@ -112,8 +112,8 @@ describe("brouillon de la grille (C9 éditeur, E4 à E6)", () => {
     expect(toGrid(withKind(d, "squares"))?.levels).toEqual([{ ...g.levels[0], kind: "squares", spacingX: 40, spacingY: 40 }, g.levels[1]]);
   });
 
-  it("S2, E4 : « Aucune » → null (toute la grille retirée, niveaux suivants compris)", () => {
-    expect(toGrid(withKind(draftOf(grid([level("squares", 40), level("dots", 20)])), "none"))).toBeNull();
+  it("S2, E4 : « Aucune », aimant éteint → null (toute la grille retirée, niveaux suivants compris)", () => {
+    expect(toGrid(withKind(draftOf(grid([level("squares", 40), level("dots", 20)], { snap: false })), "none"))).toBeNull();
   });
 
   it("G5 : brouillon inchangé → la grille du document à l'identique (Appliquer sans réglage = aucune étape)", () => {
@@ -131,20 +131,33 @@ describe("brouillon de la grille (C9 éditeur, E4 à E6)", () => {
     const g = grid([]);
     expect(draftOf(g).kind).toBe("none");
     expect(toGrid(draftOf(g))).toEqual(g);
-    expect(toGrid(withKind(withKind(draftOf(g), "squares"), "none"))).toBeNull();
+    expect(toGrid(withKind(withKind(draftOf(g), "squares"), "none"))).toEqual({ ...g, visible: false });
   });
 
-  it("OG69 (G5) : grille choisie sur une page sans grille → aimant allumé, sauf Seyès et portée ; touché à la main, il ne suit plus le type", () => {
-    const d = draftOf(null);
-    expect(withKind(d, "squares").snap).toBe(true);
-    expect(withKind(d, "dots").snap).toBe(true);
-    expect(withKind(d, "seyes").snap).toBe(false);
-    expect(withKind(d, "music").snap).toBe(false);
-    expect(withKind(withKind(d, "squares"), "seyes").snap).toBe(false);
-    expect(withKind(withSnap(d, true), "seyes").snap).toBe(true);
-    expect(withKind(withSnap(withKind(d, "squares"), false), "dots").snap).toBe(false);
-    // Grille du document : son aimant est gardé au changement de type.
-    expect(withKind(draftOf(grid([level("seyes", 30)], { snap: false })), "squares").snap).toBe(false);
+  it("OT70 : choisir un type ou un modèle garde l'aimant, sauf le Géoplan qui l'allume ; « Aucune » cache la grille si l'aimant est allumé", () => {
+    for (const snap of [false, true]) {
+      const pages = [withSnap(draftOf(null), snap), draftOf(grid([level("seyes", 30)], { snap })), draftOf(grid([level("squares", 40)], { snap, visible: false }))];
+      for (const d of pages) {
+        for (const k of GRID_KINDS) expect(withKind(d, k).snap, k).toBe(snap);
+        for (const t of GRID_TEMPLATES) expect(withTemplate(d, t, A4).snap, t.id).toBe(snap || t.id === "geoplan");
+      }
+      expect(toGrid(withKind(pages[1]!, "none"))).toEqual(snap ? { ...pages[1]!.base, visible: false } : null);
+    }
+    // L'interrupteur du panneau décide, pas la page : « Aucune » suit l'aimant du brouillon, dans les deux ordres.
+    for (const base of [null, grid([level("squares", 40)], { snap: true }), grid([level("squares", 40)], { snap: false })]) {
+      for (const on of [true, false]) {
+        const d = withKind(draftOf(base), "dots");
+        for (const out of [toGrid(withKind(withSnap(d, on), "none")), toGrid(withSnap(withKind(d, "none"), on))]) {
+          expect(out === null ? null : [out.visible, out.snap]).toEqual(on ? [false, true] : null);
+        }
+      }
+    }
+    // Géoplan essayé puis quitté : l'aimant de la page revient.
+    expect(withTemplate(withTemplate(draftOf(null), GEOPLAN, A4), GRID_TEMPLATES[0]!, A4).snap).toBe(false);
+    expect(withKind(withTemplate(draftOf(null), GEOPLAN, A4), "squares").snap).toBe(false);
+    expect(withKind(withSnap(withTemplate(draftOf(null), GEOPLAN, A4), true), "squares").snap).toBe(true);
+    expect(withKind(withTemplate(draftOf(null), GEOPLAN, A4), "dots").snap).toBe(true); // type déjà pris : toujours le Géoplan
+    expect(withTemplate(withTemplate(draftOf(null), GEOPLAN, A4), GRID_TEMPLATES[3]!, A4).snap).toBe(false);
   });
 
   it("OG69 (G3) : texte du champ Pas ramené à la borne dès la saisie ; un chiffre 1 à 3, début possible d'un pas valide, attend", () => {
@@ -262,7 +275,7 @@ describe("OG72 (G9) : au-dessus des objets, cachée mais aimantée", () => {
     expect(toGrid(draftOf(g))).toEqual(g);
     const out = toGrid(withAbove(withVisible(draftOf(g), true), false))!;
     expect([out.visible, out.above, out.snap]).toEqual([true, false, true]);
-    const neuf = toGrid(withVisible(withKind(draftOf(null), "squares"), false))!;
+    const neuf = toGrid(withVisible(withSnap(withKind(draftOf(null), "squares"), true), false))!;
     expect([neuf.visible, neuf.snap]).toEqual([false, true]);
   });
 });
@@ -280,7 +293,7 @@ describe("OG72 (G6) : galerie de modèles scolaires", () => {
     expect(g.snap).toBe(false);
     const mm = toGrid(withTemplate(draftOf(null), GRID_TEMPLATES[5]!, DEFAULT_SCALE))!;
     expect(mm.levels.map((l) => Math.round(l.spacingX * 1000) / 1000)).toEqual([64.646, 6.465]);
-    expect(mm.snap).toBe(true);
+    expect(mm.snap).toBe(false);
   });
 
   it("le brouillon dit son modèle ; un pas touché n'en a plus ; le modèle garde l'aimant d'une grille du document", () => {
