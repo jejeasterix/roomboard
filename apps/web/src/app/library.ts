@@ -77,7 +77,7 @@ export interface ResourceLibrary {
   onChange(listener: () => void): () => void;
 }
 
-export const ROOT_LABELS: Readonly<Record<LibraryRoot, string>> = Object.freeze({ mine: "Mes ressources", shared: "Ressources partagées", backgrounds: "Mes fonds", ready: "Activités prêtes" });
+export const ROOT_LABELS: Readonly<Record<LibraryRoot, string>> = Object.freeze({ mine: "Mes ressources", shared: "Ressources partagées", backgrounds: "Mes fonds", ready: "Activités prêtes", dice: "Mes dés" });
 const EXT = ".rbitem";
 const NAME_MAX = 80;
 /** Diacritiques combinants, la classe de `slug` (`profile-file.ts:20`). */

@@ -1,0 +1,207 @@
+/**
+ * « Mes dés » (OT79) : dés à six faces de l'enseignant, à mots et à images, rangés sur l'appareil (racine « dice » de
+ * `LibraryFiles` : IndexedDB, sur le web et dans la coque), jamais dans le document ni sur le réseau. Un dé est un seul fichier
+ * `<id>.<version>.json`, images comprises : modifier écrit un fichier neuf, puis retire l'ancien ; un stockage plein ou une coupure
+ * laisse toujours un dé entier. Lecture tolérante : un fichier abîmé est ignoré.
+ */
+import type { Die, DieFace, DieId, DiePicture, FaceMark } from "../chance/dice/kinds";
+import { MY_LOOK } from "../chance/dice/look";
+import { cleanWord } from "../chance/dice/words";
+import { fromBase64, toBase64 } from "../platform/clipboard";
+import { messageOf } from "../platform/controller";
+import type { SmallImage } from "./face-image";
+import { STORAGE_FULL_MESSAGE } from "../platform/idb";
+import type { LibraryFiles } from "../platform/library-files";
+
+export const MY_DICE_MAX = 24;
+export const DIE_NAME_MAX = 30;
+export const FACES = 6;
+const FORMAT = "roomboard-die";
+const SCHEMA = 1;
+export const TOO_MANY_DICE = `Vous avez déjà ${MY_DICE_MAX} dés. Supprimez-en un pour en ajouter un autre.`;
+export const DICE_FULL = "Il n'y a plus de place sur cet appareil : le dé n'est pas enregistré. Vos autres dés sont intacts.";
+
+export type DraftFace = Extract<FaceMark, { readonly type: "word" | "image" }>;
+export interface DieDraft {
+  readonly name: string;
+  /** Six places ; null : face vide. */
+  readonly faces: readonly (DraftFace | null)[];
+}
+export interface MyDie extends Die {
+  readonly draft: DieDraft;
+}
+export interface MyDiceDeps {
+  now(): string;
+  shrink(blob: Blob, name: string): Promise<SmallImage | null>;
+}
+export interface MyDice {
+  /** Dés lus, du plus ancien au plus récent. */
+  all(): readonly MyDie[];
+  get(id: DieId): MyDie | undefined;
+  load(): Promise<void>;
+  /** `id` null : un dé neuf. Refus : une phrase pour l'enseignant, rien n'a changé. */
+  save(draft: DieDraft, id: DieId | null): Promise<DieId>;
+  copy(id: DieId): Promise<DieId>;
+  /** Rend le retour en arrière. */
+  remove(id: DieId): Promise<() => Promise<void>>;
+  /** Image réduite ; null : pas une image lisible. */
+  picture(blob: Blob, name: string): Promise<DiePicture | null>;
+  onChange(listener: () => void): () => void;
+}
+
+export const emptyDraft = (): DieDraft => ({ name: "", faces: Array.from({ length: FACES }, () => null) });
+
+/** Pourquoi ces faces ne font pas un dé ; null : elles en font un, aux chances égales. */
+export function facesProblem(faces: readonly (DraftFace | null)[]): string | null {
+  const n = faces.filter((f) => f !== null).length;
+  if (n < 2) return "Remplissez au moins deux faces.";
+  return FACES % n === 0 ? null : `Avec ${n} faces remplies, certaines sortiraient plus souvent que d'autres. Remplissez 2, 3 ou 6 faces.`;
+}
+
+/** Image d'une face ; son adresse vit autant que la page (300 Ko au plus, quelques dés). */
+export function pictureOf(blob: Blob, name: string, w: number, h: number): DiePicture {
+  let url: string | null = null;
+  let img: HTMLImageElement | null = null;
+  let wait: Promise<void> | null = null;
+  const self: DiePicture = {
+    name, blob, w, h,
+    get url() { return (url ??= URL.createObjectURL(blob)); },
+    image: () => img,
+    ready: () =>
+      (wait ??= (async () => {
+        const i = new Image();
+        i.src = self.url;
+        await i.decode();
+        img = i;
+      })().catch(() => undefined)),
+  };
+  return self;
+}
+
+interface Stored {
+  readonly id: string;
+  readonly rev: number;
+  readonly created: string;
+  readonly draft: DieDraft;
+}
+const isText = (v: unknown): v is string => typeof v === "string";
+const isSize = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v > 0;
+
+async function write(s: Stored): Promise<Blob> {
+  const faces = await Promise.all(s.draft.faces.map(async (f) => {
+    if (f === null) return null;
+    if (f.type === "word") return { word: f.text };
+    const { name, w, h, blob } = f.picture;
+    return { image: { name, w, h, mime: blob.type, data: toBase64(new Uint8Array(await blob.arrayBuffer())) } };
+  }));
+  // vocabulaire : type technique, jamais montré
+  return new Blob([JSON.stringify({ format: FORMAT, schema: SCHEMA, name: s.draft.name, created: s.created, faces })], { type: "application/json" });
+}
+function readFace(v: unknown): DraftFace | null {
+  const o = (v ?? {}) as { word?: unknown; image?: { name?: unknown; w?: unknown; h?: unknown; mime?: unknown; data?: unknown } };
+  if (isText(o.word) && cleanWord(o.word) !== "") return { type: "word", text: cleanWord(o.word) };
+  const i = o.image;
+  if (i === undefined || !isText(i.name) || !isText(i.mime) || !isText(i.data) || !isSize(i.w) || !isSize(i.h)) return null;
+  const bytes = fromBase64(i.data);
+  if (bytes === null) return null;
+  return { type: "image", picture: pictureOf(new Blob([bytes as BlobPart], { type: i.mime }), i.name, i.w, i.h) };
+}
+function read(id: string, rev: number, text: string): Stored | null {
+  try {
+    const o = JSON.parse(text) as Record<string, unknown>;
+    if (o["format"] !== FORMAT || o["schema"] !== SCHEMA || !isText(o["name"]) || !isText(o["created"]) || !Array.isArray(o["faces"])) return null;
+    const l: unknown[] = o["faces"];
+    const faces = Array.from({ length: FACES }, (_, i) => readFace(l[i]));
+    return facesProblem(faces) === null ? { id, rev, created: o["created"], draft: { name: o["name"], faces } } : null;
+  } catch {
+    return null;
+  }
+}
+const PREFIX = "x:";
+const fileOf = (s: Pick<Stored, "id" | "rev">): string => `${s.id}.${s.rev}.json`;
+/** Faces jouées : les faces remplies, répétées autant de fois l'une que l'autre. */
+function dieOf(s: Stored): MyDie {
+  const filled = s.draft.faces.filter((f) => f !== null);
+  const faces = Array.from({ length: FACES }, (_, i): DieFace => ({ value: null, mark: filled[i % filled.length]! }));
+  return { id: `${PREFIX}${s.id}`, label: s.draft.name, short: s.draft.name, numeric: false, draft: s.draft, parts: [{ key: `${s.id}.${s.rev}`, shape: "d6", faces, look: MY_LOOK }] };
+}
+
+export function createMyDice(files: LibraryFiles, deps: MyDiceDeps): MyDice {
+  let kept: { readonly stored: Stored; readonly die: MyDie }[] = [];
+  const listeners = new Set<() => void>();
+  const set = (l: typeof kept): void => {
+    kept = l.sort((a, b) => (a.stored.created < b.stored.created ? -1 : a.stored.created > b.stored.created ? 1 : 0));
+    for (const f of listeners) f();
+  };
+  const find = (id: DieId) => kept.find((k) => k.die.id === id);
+  const freeName = (base: string): string => {
+    for (let i = 1; ; i++) {
+      const name = i === 1 ? base : `${base} ${i}`;
+      if (!kept.some((k) => k.die.label === name)) return name;
+    }
+  };
+  /** Écrit la version neuve, puis retire l'ancienne : à tout instant, un fichier entier existe. */
+  async function store(s: Stored): Promise<DieId> {
+    const old = kept.find((k) => k.stored.id === s.id);
+    if (old === undefined && kept.length >= MY_DICE_MAX) throw new Error(TOO_MANY_DICE);
+    try {
+      await files.write(fileOf(s), await write(s));
+    } catch (e) {
+      throw new Error(messageOf(e).includes(STORAGE_FULL_MESSAGE) ? DICE_FULL : `Le dé n'est pas enregistré : ${messageOf(e)}`, { cause: e });
+    }
+    if (old !== undefined) await files.remove(fileOf(old.stored)).catch(() => undefined); // la version la plus haute gagne à la lecture
+    const die = dieOf(s);
+    set([...kept.filter((k) => k.stored.id !== s.id), { stored: s, die }]);
+    return die.id;
+  }
+  const save = (draft: DieDraft, id: DieId | null): Promise<DieId> => {
+    const problem = facesProblem(draft.faces);
+    if (problem !== null) return Promise.reject(new Error(problem));
+    const old = id === null ? undefined : find(id);
+    const name = [...draft.name.replace(/\s+/g, " ").trim()].slice(0, DIE_NAME_MAX).join("");
+    return store({
+      id: old?.stored.id ?? crypto.randomUUID(),
+      rev: (old?.stored.rev ?? 0) + 1,
+      created: old?.stored.created ?? deps.now(),
+      draft: { name: name === "" ? (old?.die.label ?? freeName("Mon dé")) : name, faces: draft.faces },
+    });
+  };
+  return {
+    all: () => kept.map((k) => k.die),
+    get: (id) => find(id)?.die,
+    async load() {
+      const top = new Map<string, Stored>();
+      for (const p of await files.list()) {
+        const m = /^([\w-]+)\.(\d+)\.json$/.exec(p.path);
+        if (p.dir || m === null) continue;
+        const [id, rev] = [m[1]!, Number(m[2])];
+        if ((top.get(id)?.rev ?? 0) >= rev) continue;
+        const now = kept.find((k) => k.stored.id === id && k.stored.rev === rev)?.stored;
+        const s = now ?? read(id, rev, await files.read(p.path).then((b) => b.text()).catch(() => ""));
+        if (s !== null) top.set(id, s);
+      }
+      set([...top.values()].map((stored) => kept.find((k) => k.stored === stored) ?? { stored, die: dieOf(stored) }));
+    },
+    save,
+    async copy(id) {
+      const from = find(id);
+      if (from === undefined) throw new Error("Ce dé n'existe plus.");
+      return save({ ...from.stored.draft, name: freeName(`${[...from.die.label].slice(0, DIE_NAME_MAX - 8).join("")} (copie)`) }, null);
+    },
+    async remove(id) {
+      const gone = find(id);
+      if (gone === undefined) return async () => undefined;
+      await files.remove(fileOf(gone.stored));
+      set(kept.filter((k) => k !== gone));
+      return async () => void (await store({ ...gone.stored, rev: gone.stored.rev + 1 }));
+    },
+    async picture(blob, name) {
+      const small = await deps.shrink(blob, name);
+      return small === null ? null : pictureOf(small.blob, name.replace(/\.[^.]*$/, "") || "image", small.w, small.h);
+    },
+    onChange(listener) {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+  };
+}

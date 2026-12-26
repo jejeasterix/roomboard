@@ -9,7 +9,7 @@
 | id | titre | dépend de | fichiers touchés | worktree | qui | preuve | scénario | section |
 |----|-------|-----------|------------------|----------|-----|--------|----------|---------|
 | T1 | Dés, calcul, séance | — | chance/dice/kinds.ts, look.ts, reckon.ts, shapes.ts, chance/session.ts, tests | partagé | session | `reckon.test`, `kinds.test`, `session.test`, `mille-*.test` | S1, S2 | T1 |
-| T2 | Dés de l'enseignant | T1 | chance/dice/my-dice.ts, words.ts, platform/library-files.ts, app/library.ts, tests | partagé | session | `my-dice.test`, `words.test` | S4 | T2 |
+| T2 | Dés de l'enseignant | T1 | app/my-dice.ts, app/face-image.ts, chance/dice/words.ts, platform/library-files.ts, app/library.ts, tests | partagé | session | `my-dice.test`, `words.test` | S4 | T2 |
 | T3 | Rendu 3D par habillage | T1 | platform/dice-3d.ts, dice-three.ts, ui/DieFace.tsx | partagé | session | essai navigateur | S1, S4 | T3 |
 | T4 | Pose du résultat | T1 | chance/place.ts, test | partagé | session | `place.test` | S3, S5 | T4 |
 | T5 | Table et bandeau | T3 | ui/dice-table.ts, test-support | partagé | session | `DiceWindow.test` | S1 | T5 |

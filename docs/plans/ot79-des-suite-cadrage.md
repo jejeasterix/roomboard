@@ -55,7 +55,7 @@ appelants inchangé (`place.test.ts`) ; vignettes de la bibliothèque toujours �
 - rendu d'une ressource · `app/thumbnail.ts` `renderThumbnail` · étendre (taille)
 - écriture en une étape · `Engine.runAll` · réutiliser
 - avis avec « Annuler » · `ui/toast.ts` `showToast` · réutiliser
-- dés gardés · nouveau module `chance/dice/my-dice.ts` : `my-backgrounds.ts` range un compagnon et une image en deux fichiers, donc pas d'écriture d'un seul coup.
+- dés gardés · nouveau module `app/my-dice.ts` : `my-backgrounds.ts` range un compagnon et une image en deux fichiers, donc pas d'écriture d'un seul coup.
 
 ## Hypothèses à revoir
 Visibles : H1 couleurs par paire de cent faces ; H2 retour à « + » ; H3 libellé « Poser sur la page » sans calcul ; H4 refus d'un dé à
