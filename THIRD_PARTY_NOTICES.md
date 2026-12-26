@@ -778,6 +778,7 @@ recopiés dans `apps/web/src/ui/icons.ts`.
 - Enregistrer (OJ61) : `video` (Enregistrer), `mic` et `mic-off` (Avec le micro), lues au même commit `7981a0798a` par `gh api`, recopiées telles quelles ; `square` (Arrêter), `pause` et `play` existaient déjà.
 - Voir en réalité augmentée (OJ10) : `view`, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
 - Pinceau « Garder » du fond (OJ83) : `brush`, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
+- Bouton « Suivant » des activités, montré dans l'Aide (OT75) : `arrow-right`, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
 - Gomme « objet entier » (OJ85) : `square-x`, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
 - Surligneur (OT35) : `highlighter`, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
 - Traceur de courbes (OK16, M15) : `chart-spline`, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // OT75 : l'Aide illustrée, dans l'application construite. Ouvre chaque section, cherche des mots, vérifie qu'aucun dessin ne
-// manque, qu'aucun n'est vide, que rien ne déborde aux trois tailles, et que la barre d'outils reste libre.
+// manque, qu'aucun n'est vide, que rien ne déborde aux trois tailles et dans une fenêtre de 400 px, et que la barre d'outils reste libre.
 // Code de sortie : 0 réussi, 1 échec, 2 outil absent.
 // Usage : node scripts/essais/ot75-aide-illustree-navigateur.mjs [--dist <build>] [--vues <dossier>] [--taille 1280x800]
 import { mkdirSync } from "node:fs";
@@ -61,7 +61,7 @@ const faults = (page) => page.evaluate(([pop, section]) => {
 }, [POP, SECTION]);
 
 try {
-  for (const [w, h] of (flag("--taille") ? [flag("--taille").split("x").map(Number)] : [[1280, 800], [1920, 1080], [820, 1180]])) {
+  for (const [w, h] of (flag("--taille") ? [flag("--taille").split("x").map(Number)] : [[1280, 800], [1920, 1080], [820, 1180], [400, 800]])) {
     const tag = `${w}×${h}`;
     await scenario(`Aide ${tag}`, { width: w, height: h }, async (page) => {
       const t0 = Date.now();

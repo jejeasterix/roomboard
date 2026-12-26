@@ -153,7 +153,7 @@ export const SHORTCUTS: readonly Shortcut[] = Object.freeze([
   s("present-bar", "Présenter", "Petite barre", "Tab"),
   s("present-exit", "Présenter", "Quitter la présentation", "Échap"),
 ]);
-const MAC: ReadonlyArray<readonly [string, string]> = [["Ctrl+", "⌘"], ["Maj+", "⇧"], ["Alt+", "⌥"]];
+const MAC: ReadonlyArray<readonly [string, string]> = [["Ctrl+", "⌘"], ["Maj+", "⇧"], ["Alt+", "⌥"], ["Alt tenu", "⌥ tenu"]];
 /** OH45 : touches d'une ligne écrites pour macOS (Ctrl → ⌘, Maj → ⇧, Alt → ⌥). */
 export function macKeys(keys: string, mac: boolean): string {
   return mac ? MAC.reduce((t, [a, b]) => t.split(a).join(b), keys) : keys;
@@ -210,7 +210,7 @@ export const MATHS_GESTURES: readonly GridGesture[] = Object.freeze([
   { id: "polygon-edit", label: "Polygone posé", touch: "Il se modifie comme toute ligne fermée : une poignée de côté ne garde pas les côtés égaux", keys: "Maj+F10 ouvre sa barre" },
   { id: "turn-angle", label: "Angle en tournant", touch: "Glisser la poignée de rotation : la bulle montre l'angle ; second doigt posé, ou Maj : pas de 15°", keys: "Alt+T, Alt+Maj+T (15°) ; Maj+R, Alt+Maj+R (90°)" },
   { id: "angles", label: "Angles", touch: "Toucher « Angles » dans la barre de l'élément ; encore : masqués", keys: "Maj+F10, flèches jusqu'à « Angles », Entrée" },
-  { id: "rotation-center", label: "Centre de rotation", touch: "« Centre de rotation » dans la barre de l'élément, ou appui long sur la page ; glisser la marque ; appui long sur elle : « Retirer le centre »", keys: "Maj+F10, « Centre de rotation », Entrée, flèches, Entrée ; Échap retire le centre" },
+  { id: "rotation-center", label: "Centre de rotation", touch: "« Centre de rotation » dans la barre de l'élément, ou appui long sur la page, puis « Centre de rotation » ; glisser la marque ; appui long sur elle : « Retirer le centre »", keys: "Maj+F10, « Centre de rotation », Entrée, flèches, Entrée ; Échap retire le centre" },
   { id: "keep-original", label: "Garder la figure de départ", touch: "Centre posé : toucher « Garder la figure de départ » dans la barre de l'élément, puis tourner : une copie tournée, l'original reste", keys: "Maj+F10, flèches jusqu'au bouton, Entrée" },
   { id: "geoboard", label: "Géoplan", touch: "Outils de classe, onglet Maths, « Géoplan » : une planche de clous", keys: "Ctrl+Maj+O, onglet Maths, « Géoplan », Entrée" },
   { id: "elastic", label: "Élastique", touch: "Toucher les clous clou par clou : chaque segment est droit, oblique compris ; glisser le doigt suit les lignes de points ; toucher le premier clou ferme", keys: "Flèches jusqu'au clou, Espace pose chaque clou ; Entrée ferme l'élastique" },
@@ -346,7 +346,6 @@ export const COVER_GESTURES: readonly GridGesture[] = Object.freeze([
 ]);
 
 /** OT75 : les gestes de tous les jours, en tête de l'Aide. */
-const HAND_ONLY = "Aucune touche : au doigt, au stylet ou à la souris";
 export const FIRST_GESTURES: readonly GridGesture[] = Object.freeze([
   { id: "first-ink", label: "Écrire et dessiner", touch: "Outil Stylo : tracer sur la page, au doigt ou au stylet", keys: "P choisit le Stylo" },
   { id: "first-draw", label: "Poser une forme", touch: "Choisir « Rectangle », « Ellipse » ou « Flèche », puis glisser d'un coin à l'autre", keys: "R, O ou A choisit la forme" },
@@ -354,16 +353,16 @@ export const FIRST_GESTURES: readonly GridGesture[] = Object.freeze([
   { id: "first-pick", label: "Choisir un élément", touch: "Outil Sélection : toucher l'élément", keys: "V choisit Sélection" },
   { id: "first-many", label: "Choisir plusieurs éléments", touch: "Outil Sélection : glisser un cadre qui les entoure en entier", keys: "Ctrl+A choisit tout" },
   { id: "first-move", label: "Déplacer un élément", touch: "Outil Sélection : glisser l'élément, sans le choisir avant", keys: "Élément choisi : ← → ↑ ↓, Maj : 5 px" },
-  { id: "first-size", label: "Agrandir ou réduire un élément", touch: "Élément choisi : glisser un carré du cadre ; un coin change les deux dimensions, un côté une seule", keys: HAND_ONLY },
+  { id: "first-size", label: "Agrandir ou réduire un élément", touch: "Élément choisi : glisser un carré du cadre ; un coin change les deux dimensions, un côté une seule", keys: "Aucune touche : au doigt, au stylet ou à la souris" },
   { id: "first-turn", label: "Tourner un élément", touch: "Élément choisi : glisser la poignée ronde, sous le coin en bas à droite", keys: "Alt+T, Alt+Maj+T : 15°" },
-  { id: "first-fill", label: "Remplir une forme", touch: "Outil Pot : toucher la forme", keys: HAND_ONLY },
+  { id: "first-fill", label: "Remplir une forme", touch: "Outil Pot : toucher la forme", keys: "Forme choisie : G ouvre la couleur de l'arrière-plan" },
   { id: "first-erase", label: "Gommer", touch: "Outil Gomme : frotter", keys: "E choisit la Gomme" },
   { id: "first-palm", label: "Gommer avec la paume", touch: "Stylo ou forme en main : poser la paume à plat et frotter ; l'outil revient dès qu'elle se lève", keys: "Ctrl+Maj+H coupe ou rallume cette gomme" },
 ]);
 
 /** OT73 : deux doigts, avec la Sélection puis avec n'importe quel outil. */
 export const TWO_FINGER_GESTURES: readonly GridGesture[] = Object.freeze([
-  { id: "two-fingers-select", label: "Déplacer, tourner ou agrandir un élément", touch: "Outil Sélection : poser deux doigts sur l'élément, sans le choisir avant ; s'il fait partie d'une sélection, toute la sélection suit ; un tableau, un texte, une vidéo ou un objet 3D ne tourne pas", keys: "Élément choisi : flèches pour déplacer, Alt+T pour tourner" },
+  { id: "two-fingers-select", label: "Déplacer, tourner ou agrandir un élément", touch: "Outil Sélection : poser deux doigts sur l'élément, sans le choisir avant ; s'il fait partie d'une sélection, toute la sélection suit ; un tableau, un texte, une vidéo ou un modèle 3D ne tourne pas", keys: "Élément choisi : flèches pour déplacer, Alt+T pour tourner" },
   { id: "two-fingers-hand", label: "Déplacer ou agrandir la page", touch: "Avec n'importe quel outil : poser deux doigts à côté des éléments ; Main s'allume, puis l'outil revient dès qu'un doigt se lève", keys: "H choisit Main ; ou Espace tenu, puis glisser" },
 ]);
 

@@ -17,10 +17,10 @@
 .rb-help-pic .faint { stroke: var(--rf-gray-300); stroke-width: 0.75; }
 .rb-help-pic .night { fill: var(--rf-navy-500); }
 .rb-help-pic .light { fill: var(--rf-white); stroke: var(--rf-violet-600); stroke-width: 1.5; }
+.rb-help-pic .mark { fill: var(--rf-violet-100); stroke: var(--rf-violet-600); stroke-width: 1; }
 .rb-help-pic .shade { fill: var(--rf-gray-300); }
 /* Avant le geste : tirets gris */
-.rb-help-pic .ghost, .rb-help-pic .ghostf, .rb-help-pic .ghostw { stroke: var(--rf-gray-500); stroke-width: 1.5; stroke-dasharray: 4 4; }
-.rb-help-pic .ghostf { fill: var(--rf-white); }
+.rb-help-pic .ghost, .rb-help-pic .ghostw { stroke: var(--rf-gray-500); stroke-width: 1.5; stroke-dasharray: 4 4; }
 .rb-help-pic .ghostw { stroke: var(--rf-white); }
 .rb-help-pic .gone { opacity: 0.4; }
 /* Fenêtres et boutons */
@@ -67,6 +67,7 @@
 /* Mots */
 .rb-help-pic text { fill: var(--rf-navy-500); font-weight: 600; font-size: 11px; text-anchor: middle; }
 .rb-help-pic .ws { text-anchor: start; font-size: 10px; }
+.rb-help-pic .wn { font-size: 8.5px; font-weight: 400; }
 .rb-help-pic .wl { font-size: 15px; }
 .rb-help-pic .wx { font-size: 21px; }
 .rb-help-pic .wq { font-size: 26px; fill: var(--rf-white); }

@@ -3,6 +3,8 @@
 import { ACTION_TABLE, TOOL_TABLE } from "../../toolbar";
 import { ACTION_ICONS, TOOL_ICONS } from "../icons";
 import { OBJECT_ACTIONS } from "../object-bar";
+import { A4_CHOICES } from "../option-choices";
+import { PHOTO_CHOICES } from "../PhotoLayer";
 
 /** Bouton qui ne porte qu'un mot. */
 const WORDS = [
@@ -10,30 +12,30 @@ const WORDS = [
   "Jeter les dés", "Donner le résultat", "Mes dés", "Nouveau dé", "Tirer", "Ranger", "Recommencer", "Roue", "Liste",
   "Plus tard", "Enregistrer", "Reprendre", "Poser", "Activer le programme de ce bloc", "Oui, activer le programme",
   "10 × 10", "Table de", "Barre", "Disque", "Écrire la fraction", "Unité", "Dizaine", "Centaine", "Affichés", "Masqués", "√",
-  "Redresser les formes", "Poser dans la page", "Vérifier", "Suivant", "Vrai", "Faux", "Je savais", "À revoir", "Quitter le plein écran",
+  "Redresser les formes", "Poser dans la page", "Vrai", "Faux", "Je savais", "À revoir", "Quitter le plein écran",
 ];
 const ICON_OF: Readonly<Record<string, string>> = {
   "Fermer": "close", "Démarrer": "play", "Pause": "pause", "Remettre à zéro": "rotate-ccw", "Tour": "flag",
   "Heure au hasard": "shuffle", "Son": "volume-2", "Derniers fichiers": "clock",
   "Utiliser la page": "pointer", "Utiliser le bloc": "pointer", "Revenir au tableau": "pointer", "Arrêter": "square", "Relancer": "play", "Afficher la carte": "id-card",
-  "Sur cette page": "image-plus", "Sur une nouvelle page": "file-new", "Avec le micro": "mic-off", "Filmer": "video",
+  "Avec le micro": "mic-off", "Filmer": "video",
   "Revenir de face": "rotate-ccw", "Arêtes cachées": "box", "Couleur des faces": "palette", "Vue éclatée": "boxes", "Déplacer": "move", "Tourner": "rotate-3d", "Remettre en place": "rotate-ccw",
   "Déplier": "scan", "Replier": "scan", "Patron à imprimer": "layers", "Languettes": "link",
   "Tracer": "pen-line", "Bord suivant": "next", "Ranger le rideau": "close", "Glisser une copie": "copy", "Faire une centaine": "merge", "Montrer": "eye",
-  "Cadre A4 portrait": "rectangle-vertical", "Cadre A4 paysage": "rectangle-horizontal", "Avancer": "chevron-up", "Reculer": "chevron-down",
-  "Créer une activité": "square-plus", "Ajouter une ligne": "plus", "Montrer la solution": "eye", "Plein écran": "scan",
+  "Avancer": "chevron-up", "Reculer": "chevron-down",
+  "Créer une activité": "square-plus", "Ajouter une ligne": "plus", "Montrer la solution": "eye", "Plein écran": "scan", "Vérifier": "check", "Suivant": "arrow-right",
 };
 /** Le même mot, un autre bouton : `<geste>/<nom>`. */
 const HERE: Readonly<Record<string, string | null>> = {
   "put-away/Ranger": "close", "cover-away/Ranger": "close",
   "time-pause/Reprendre": "play", "record-pause/Reprendre": "play", "curve/Tracer": null,
-  "web-open/Ouvrir dans le navigateur": "external-link", "activity-restart/Recommencer": "rotate-ccw",
+  "curve-list/œil": "eye-off", "web-open/Ouvrir dans le navigateur": "external-link", "activity-restart/Recommencer": "rotate-ccw",
 };
 
 const TABLE: ReadonlyMap<string, string | null> = new Map<string, string | null>([
   ...Object.entries(TOOL_TABLE).map(([id, t]) => [t.label, TOOL_ICONS[id as keyof typeof TOOL_ICONS] ?? null] as const),
   ...Object.entries(ACTION_TABLE).map(([id, t]) => [t.label, ACTION_ICONS[id as keyof typeof ACTION_ICONS] ?? null] as const),
-  ...OBJECT_ACTIONS.map((a) => [a.label, a.icon] as const),
+  ...[...OBJECT_ACTIONS, ...A4_CHOICES, ...PHOTO_CHOICES].map((a) => [a.label, a.icon ?? null] as const),
   ...Object.entries(ICON_OF),
   ...WORDS.map((w) => [w, null] as const),
 ]);
@@ -56,7 +58,7 @@ export function pieces(text: string, id = ""): readonly Piece[] {
   let at = 0;
   for (const m of text.matchAll(NAMED)) {
     const label = m[1] ?? m[0].replace(/^[Oo]util /, "");
-    const icon = m[1] === undefined ? (BARE[m[0]] ?? buttonIcon(label)) : buttonIcon(label, id);
+    const icon = m[1] === undefined ? (HERE[`${id}/${m[0]}`] ?? BARE[m[0]] ?? buttonIcon(label)) : buttonIcon(label, id);
     if (icon === undefined) continue;
     if (m.index > at) out.push({ text: text.slice(at, m.index) });
     out.push({ text: m[0], icon });

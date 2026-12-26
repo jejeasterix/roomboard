@@ -23,7 +23,7 @@ Jérôme, 25/12 : « La documentation doit être illustré autant que faire ce p
 |---|---|---|---|
 | `ui/HelpPanel.tsx`, `ui/rb.css`, `ui/help.css` (neuf), `ui/help/*` (neuf) | oui | D1 à D10 | V |
 | `ui/shortcuts.ts` | oui | textes faux corrigés, section D7 | V |
-| `ui/HelpPanel.test.tsx`, `ui/grid-gestures.test.ts` | oui | ordre des sections, compte des gestes, texte de « Point » | V |
+| `ui/HelpPanel.test.tsx`, `ui/grid-gestures.test.ts`, `ui/shortcuts.test.ts`, `vocabulaire.test.ts` (à garder vert) | oui | ordre des sections, compte des gestes, textes corrigés, mots interdits | V |
 | essais `ot58`, `oh12`, `oh14`, `oh15`, `ot35`, `ot37`, `instruments`, `ecrire-les-maths`, `grille-classe`, `personnalisation-2` | non | ils lisent le texte et la place de l'Aide : à garder verts | V |
 | `scripts/verifier.sh` | oui | essai neuf | V |
 | `ui/Toolbar.tsx`, `ui/ObjectBar.tsx` (raccourcis des boutons) | non | `SHORTCUTS` ne change pas | V |

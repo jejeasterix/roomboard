@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
 import { ICONS } from "../icons";
 import * as table from "../shortcuts";
@@ -32,6 +33,14 @@ describe("OT75 : boutons et touches des phrases de l'Aide", () => {
     expect(buttonIcon("Ranger", "chance-tidy")).toBeNull();
     expect(buttonIcon("Ranger", "cover-away")).toBe("close");
     expect(pieces("Outil Sélection : toucher").map((p) => p.icon)).toEqual(["select", undefined]);
+  });
+  it("l'icône est celle du bouton réel : masquer une courbe, vérifier, passer à la suite", () => {
+    const curve = GESTURES.find((g) => g.id === "curve-list")!;
+    expect(pieces(curve.touch, curve.id).map((p) => p.icon).filter((i) => i !== undefined)).toEqual(["eye-off", "trash"]);
+    expect([buttonIcon("Vérifier"), buttonIcon("Suivant"), buttonIcon("Cadre A4 paysage"), buttonIcon("Sur cette page")]).toEqual(["check", "arrow-right", "rectangle-horizontal", "image-plus"]);
+  });
+  it("macOS : « Alt tenu » s'écrit comme les autres touches", () => {
+    expect(table.macKeys("Alt+G allume ou éteint ; Alt tenu coupe", true)).toBe("⌥G allume ou éteint ; ⌥ tenu coupe");
   });
   it("touches : combinaisons, flèches, lettres et signes ; ni les mots, ni les nombres", () => {
     expect(caps("Ctrl+Maj+=")).toEqual(["Ctrl", "Maj", "="]);
