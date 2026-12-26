@@ -6,7 +6,7 @@ Objectif : Un enseignant lit l'heure et le temps restant dans le style des dés,
 Avancement : 5/5 tâches terminées
 Étage : 4 — depuis 2026-12-26 08:30
 Questions à Jérôme : —
-Worktree : /home/adminjd/taches/ot87   Branche : feat/ot87-temps-relief   Base : origin/main @ 9b4e1cd0
+Worktree : /home/adminjd/taches/ot87   Branche : feat/ot87-temps-relief   Base : origin/main @ 41592c04
 Cadrage : docs/plans/ot87-temps-relief-cadrage.md   Plan(s) : docs/plans/ot87-temps-relief-PLAN.md
 
 ## Référence
@@ -25,6 +25,8 @@ S1 à S5 : `scripts/essais/ot87-coach-navigateur.mjs`, réussi ; S4 avec une vra
 - `:active` ne s'applique pas à un doigt posé (protocole tactile de Chromium) : l'enfoncement suit `pointerdown`.
 - `page.clock.install()` arrête aussi `page.waitForFunction` : lire depuis Node pendant un contact tenu.
 - `setAttribute` de Solid réécrit l'attribut même sans changement : passer par `createMemo` ce qui se relit à chaque rafraîchissement.
+
+- La CI n'a pas les polices de la VM : DejaVu Sans, 20 % plus large, sortait le temps de son écran. Les tailles suivent la largeur mesurée (`ui/font-width.ts`) ; `--police "DejaVu Sans"` le rejoue ici.
 
 ## Hors périmètre
 - Dessin de l'Aide pour ces outils : après la fusion d'OT75.

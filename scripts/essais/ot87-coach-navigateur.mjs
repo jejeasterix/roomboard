@@ -2,7 +2,7 @@
 // OT87 : chronomètre de coach, séance par intervalles, cadran et sablier (docs/plans/ot87-temps-relief-cadrage.md, S1 à S5).
 // Au doigt (CDP), horloge du navigateur installée. `--ancien <build>` : un RoomBoard plus ancien ouvre le fichier enregistré.
 // Code de sortie : 0 réussi, 1 échec, 2 outil absent.
-// Usage : node scripts/essais/ot87-coach-navigateur.mjs [--dist <build>] [--ancien <build de la 0.1.4>]
+// Usage : node scripts/essais/ot87-coach-navigateur.mjs [--dist <build>] [--ancien <build de la 0.1.4>] [--police "DejaVu Sans"]
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -13,6 +13,7 @@ const argv = process.argv.slice(2);
 const flag = (name) => { const i = argv.indexOf(name); return i < 0 ? undefined : argv[i + 1]; };
 const dist = flag("--dist");
 const old = flag("--ancien");
+const font = flag("--police");
 const pw = await loadPlaywright();
 if (!pw) { console.error("Playwright absent (cache npx)"); process.exit(2); }
 const tmp = mkdtempSync(join(tmpdir(), "ot87-"));
@@ -48,6 +49,8 @@ async function scenario(name, run, { size = { width: 1280, height: 900 }, motion
       const set = AudioParam.prototype.setValueAtTime;
       AudioParam.prototype.setValueAtTime = function (v, t) { if (v > 20) window.__notes.push(Math.round(v)); return set.call(this, v, t); };
     });
+    // Police de la page remplacée : une police large (celle de la CI) doit tenir aussi.
+    if (font !== undefined) await s.page.addInitScript((f) => document.addEventListener("DOMContentLoaded", () => { const st = document.createElement("style"); st.textContent = `* { font-family: "${f}" !important; }`; document.head.append(st); }), font);
     await s.page.clock.install();
     await s.page.reload();
     await s.page.waitForSelector('#stage[data-ready="1"]', { timeout: 30000 });

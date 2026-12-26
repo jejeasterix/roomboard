@@ -33,8 +33,9 @@ function Hand(props: { readonly name: "hour" | "minute" | "second"; readonly deg
 
 /** Tout le cadran est la cible ; à plus de 60 % du rayon, l'aiguille des minutes, sinon celle des heures. Les aiguilles ne
  *  se tirent qu'en Exercice ; en Heure actuelle, un toucher choisit seulement la fenêtre (T8bis). */
-export function TimeDial(props: { readonly minutes: number; readonly seconds: number | null; readonly size: number; readonly spoken: string; readonly exercise: boolean; set(minutes: number): void }): JSX.Element {
+export function TimeDial(props: { readonly minutes: number; readonly seconds: number | null; readonly size: number; readonly spoken: string; readonly exercise: boolean; /** `fontWidth` : une police large rétrécit les chiffres, ils ne touchent jamais une graduation. */ readonly wide: number; set(minutes: number): void }): JSX.Element {
   const id = createUniqueId();
+  const font = (): number => DIAL.font / props.wide;
   const a = createMemo(() => handAngles(props.minutes, props.seconds ?? undefined));
   const onDown = (e: PointerEvent): void => {
     if (e.button > 0 || !props.exercise) return;
@@ -91,7 +92,7 @@ export function TimeDial(props: { readonly minutes: number; readonly seconds: nu
         {(n) => {
           const p = polar(n * 30, DIAL.numbers);
           return (
-            <text class="rb-time-dial-num" font-size={String(DIAL.font)} x={fix(p.x)} y={fix(p.y + DIAL.font * HALF_CAP)} text-anchor="middle">
+            <text class="rb-time-dial-num" font-size={fix(font())} x={fix(p.x)} y={fix(p.y + font() * HALF_CAP)} text-anchor="middle">
               {n}
             </text>
           );

@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { fontWidth } from "./font-width";
 import { sandLevels } from "./Hourglass";
 import { DIAL, polar } from "./TimeDial";
 
@@ -25,5 +26,19 @@ describe("sablier (OT87)", () => {
       expect(steps[i]!.top).toBeLessThanOrEqual(steps[i - 1]!.top);
       expect(steps[i]!.bottom).toBeLessThanOrEqual(steps[i - 1]!.bottom);
     }
+  });
+});
+
+describe("largeur de la police du système (OT87)", () => {
+  afterEach(() => vi.restoreAllMocks());
+  const withDigit = (px: number | null): number => {
+    const pen = px === null ? null : { font: "", measureText: () => ({ width: px }) };
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(pen as never);
+    return fontWidth(document.body);
+  };
+  it("une police large rétrécit les chiffres, une police étroite ne les grandit pas ; sans mesure, 1", () => {
+    expect(withDigit(69.6)).toBeCloseTo(1.2, 5);
+    expect(withDigit(50)).toBe(1);
+    expect(withDigit(null)).toBe(1);
   });
 });

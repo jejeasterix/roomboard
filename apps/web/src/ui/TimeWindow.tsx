@@ -11,6 +11,7 @@ import { TIME_TABS, type TimeTab } from "../time/time-tab";
 import { Hourglass } from "./Hourglass";
 import { Icon, IconButton } from "./IconButton";
 import { RadioChoices, type RadioOption } from "./RadioChoices";
+import { fontWidth } from "./font-width";
 import { focusStage } from "./stage-focus";
 import { TimeCheck } from "./TimeCheck";
 import { TimeCoach } from "./TimeCoach";
@@ -109,6 +110,7 @@ export interface TimeWindowProps {
 export function TimeWindow(props: TimeWindowProps): JSX.Element {
   const s = props.session;
   let root: HTMLDivElement | undefined;
+  const [wide, setWide] = createSignal(1);
   const [ver, bump] = createSignal(undefined, { equals: false });
   const [now, setNow] = createSignal(s.now());
   /** À la seconde : le cadran ne se redessine pas entre deux. */
@@ -136,6 +138,8 @@ export function TimeWindow(props: TimeWindowProps): JSX.Element {
   );
   onMount(() => {
     const doc = root!.ownerDocument;
+    setWide(fontWidth(root!));
+    root!.style.setProperty("--rb-wide", wide().toFixed(3));
     let writing = false;
     let beat = 0;
     const press = (e: Event): void => void (writing = !root!.contains(e.target as Node));
@@ -228,7 +232,7 @@ export function TimeWindow(props: TimeWindowProps): JSX.Element {
             <Show when={hourglass()}>
               <Hourglass left={share()} running={c().phase === "running"} height={hourglassPx(size().w, size().h)} />
             </Show>
-            <p class="rb-time-digits" data-time-digits data-ended={c().phase === "ended" ? "1" : "0"} style={{ "font-size": `${timerPx(size().w, size().h, hourglass())}px` }}>
+            <p class="rb-time-digits" data-time-digits data-ended={c().phase === "ended" ? "1" : "0"} style={{ "font-size": `${Math.floor(timerPx(size().w, size().h, hourglass()) / wide())}px` }}>
               {leftText()}
             </p>
           </div>
@@ -276,13 +280,14 @@ export function TimeWindow(props: TimeWindowProps): JSX.Element {
           size={dialPx(size().w, size().h, k().look === "both")}
           spoken={spokenTime(shownMin(), h24())}
           exercise={k().exercise}
+          wide={wide()}
           set={(m) => run({ type: "clock-set", minutes: m })}
         />
       </Show>
       <Show when={k().look !== "hands"}>
         <div class="rb-case rb-time-case">
           <div class="rb-screen rb-time-screen">
-            <p class="rb-time-digits" data-time-clock-digits aria-live={k().exercise ? "polite" : "off"} style={{ "font-size": `${clockPx(size().w, size().h, k().look === "both")}px` }}>
+            <p class="rb-time-digits" data-time-clock-digits aria-live={k().exercise ? "polite" : "off"} style={{ "font-size": `${Math.floor(clockPx(size().w, size().h, k().look === "both") / wide())}px` }}>
               {formatClock(shownMin(), h24())}
             </p>
           </div>
