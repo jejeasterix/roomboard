@@ -444,6 +444,8 @@ if [ "$E2E" = 1 ]; then
   essai scripts/essais/or91-releve-charge-navigateur.mjs
   # OS17 : essais de fluidité, mêmes pixels avec et sans chacun ; aucune durée.
   essai scripts/essais/os17-essais-fluidite-navigateur.mjs
+  # OU33 : image gardée pendant un geste, mêmes pixels que la scène repeinte à chaque pas (zoom, annulation, page, loupe, vidéo compris).
+  essai scripts/essais/ou33-geste-image-navigateur.mjs
   # OK16 (M16) : diagramme depuis un tableau, au doigt, au clavier et sur iPad.
   essai scripts/essais/ok16-diagramme-navigateur.mjs
   essai_ok "OK16 diagramme"

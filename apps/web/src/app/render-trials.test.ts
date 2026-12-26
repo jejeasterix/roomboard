@@ -29,8 +29,9 @@ describe("boundedDpr (B5)", () => {
 });
 
 describe("renderTrials", () => {
-  it("tous éteints par défaut, chacun suit son réglage", () => {
-    expect(renderTrials(DEFAULT_SETTINGS)).toEqual({ liveBox: false, inkAlpha: false, opaqueScene: false, gesturePreview: false });
+  it("éteints par défaut sauf l'image gardée pendant les gestes (OU33), chacun suit son réglage", () => {
+    expect(renderTrials(DEFAULT_SETTINGS)).toEqual({ liveBox: false, inkAlpha: false, opaqueScene: false, gesturePreview: true });
+    expect(renderTrials({ ...DEFAULT_SETTINGS, gesturePreview: "off" }).gesturePreview).toBe(false);
     expect(renderTrials({ ...DEFAULT_SETTINGS, inkAlpha: "on" }).inkAlpha).toBe(true);
   });
 });

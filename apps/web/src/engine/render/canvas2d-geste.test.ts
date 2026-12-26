@@ -1,4 +1,4 @@
-// OS11 (CL4-1 tenue), derrière l'essai « gestes » (OS17) : pendant un geste d'édition, le contenu de la scène est peint deux fois, puis une copie de la scène d'avant le
+// OS11 (CL4-1 tenue), par défaut depuis OU33 : pendant un geste d'édition, le contenu de la scène est peint une fois, puis une copie de la scène d'avant le
 // calque sert à chaque image ; le calque est peint par-dessus, aux mêmes opérations. Tout ce qui change le contenu jette la copie.
 import { describe, expect, it } from "vitest";
 import type { Bounds, Change, ElementView, GridLines } from "../../core/api";
@@ -12,7 +12,9 @@ const fakePath = (): Path2D => ({ moveTo() {}, lineTo() {}, closePath() {} }) as
 const square = new Float32Array([0, 0, 10, 0, 10, 10, 0, 10]);
 const stroke = (id: string, extra: object = {}): ElementView => ({ id, kind: "stroke", transform: [1, 0, 0, 1, 5, 6], style: { color: `#0000${id.repeat(2)}`, width: 4 }, ...extra }) as unknown as ElementView;
 const VIEWS: Record<string, ElementView> = { a: stroke("a"), b: stroke("b", { look: { link: "https://example.org" } }), c: stroke("c") };
-const PAGE: PageView = { id: "p", elementIds: ["a", "b", "c"] };
+/** OU33 : page chargée (600 éléments, dont trois lus) : en dessous, chaque scène reste entière. */
+const PAD = Array.from({ length: 597 }, (_, i) => `x${i}`);
+const PAGE: PageView = { id: "p", elementIds: [...PAD, "a", "b", "c"] };
 const CAM: Camera = { zoom: 2, tx: 10, ty: -4 };
 const NONE: ReadonlySet<string> = new Set();
 const ghost = (dx: number): EditOverlay => ({ ...EMPTY_OVERLAY, ghosts: [{ id: "c", matrix: [1, 0, 0, 1, dx, 0] }], frame: { x0: dx, y0: 0, x1: dx + 10, y1: 10 } });
@@ -82,7 +84,7 @@ describe("Canvas2DRenderer : contenu gardé pendant un geste d'édition (OS11)",
       image: (c) => (c.r.setImagePreview(null), c.draw(band(9))),
       vue: (c) => c.draw(band(9), NONE, PAGE, { ...CAM, tx: 11 }),
       fond: (c) => c.draw(band(9), NONE, { ...PAGE, background: "#fef3c7" }),
-      liste: (c) => c.draw(band(9), NONE, { ...PAGE, elementIds: ["a", "b", "c"] }),
+      liste: (c) => c.draw(band(9), NONE, { ...PAGE, elementIds: [...PAGE.elementIds] }),
       masqués: (c) => c.draw(band(9), new Set(["a"])),
     };
     for (const [nom, act] of Object.entries(cases)) {
@@ -101,7 +103,7 @@ describe("Canvas2DRenderer : contenu gardé pendant un geste d'édition (OS11)",
     expect(layers[0]!.canvas.width).toBe(0);
     VIEWS["d"] = stroke("d", { transform: [1, 0, 0, 1, 80, 60] });
     r.invalidate({ pages: ["p"], ids: ["d"], removed: [], full: false, version: 3 });
-    const log = draw(EMPTY_OVERLAY, NONE, { ...PAGE, elementIds: ["a", "b", "c", "d"] });
+    const log = draw(EMPTY_OVERLAY, NONE, { ...PAGE, elementIds: [...PAGE.elementIds, "d"] });
     delete VIEWS["d"];
     expect(log.some((l) => l.startsWith("drawImage"))).toBe(false);
   });
@@ -124,5 +126,120 @@ describe("Canvas2DRenderer : contenu gardé pendant un geste d'édition (OS11)",
     on = false;
     expect(full(c.draw(band(4)))).toBe(true);
     expect(c.layers[0]!.canvas.width).toBe(0);
+  });
+
+  // OU33 : chaque scène entière d'un tableau chargé se voit (70 ms à 1 500 traits au PC) : une seule au début du geste.
+  it.each([["glisser", ghost, new Set(["c"])], ["bande", band, NONE]] as const)("OU33 · %s sur une page déjà montrée : une seule scène entière, la copie dès la première image", (_n, over, hidden) => {
+    const { draw, layers } = make();
+    draw(EMPTY_OVERLAY);
+    expect([1, 2, 3].map((k) => full(draw(over(k), hidden)))).toEqual([true, false, false]);
+    expect(layers).toHaveLength(1);
+  });
+
+  it("OU33 · gomme du stylet, un cadre de sélection montré : chaque élément touché masque de plus, aucune copie prise pour rien", () => {
+    const { draw, layers } = make();
+    const frame = { ...EMPTY_OVERLAY, frame: { x0: 0, y0: 0, x1: 10, y1: 10 }, handles: true };
+    draw(frame);
+    draw(frame, new Set(["a"]));
+    draw(frame, new Set(["a", "b"]));
+    expect(layers).toHaveLength(0);
+  });
+
+  it("OU33 · page de moins de 600 éléments : la copie coûterait plus qu'elle ne rend, chaque scène est entière", () => {
+    const { draw, layers } = make();
+    const light = { ...PAGE, elementIds: PAGE.elementIds.slice(1) };
+    draw(EMPTY_OVERLAY, NONE, light);
+    for (const k of [1, 2, 3]) expect(full(draw(ghost(k), new Set(["c"]), light))).toBe(true);
+    expect(layers).toHaveLength(0);
+  });
+
+  it("OU33 · un cadre de sélection au repos ne prend pas de copie à sa première image", () => {
+    const { draw, layers } = make();
+    draw(EMPTY_OVERLAY);
+    draw({ ...EMPTY_OVERLAY, frame: { x0: 0, y0: 0, x1: 10, y1: 10 }, handles: true });
+    expect(layers).toHaveLength(0);
+  });
+
+  it("OU33 · zoom pendant le geste : scènes entières, aucune copie prise tant que la vue bouge, puis une seule", () => {
+    const { draw, layers } = make();
+    draw(EMPTY_OVERLAY);
+    draw(ghost(1), new Set(["c"]));
+    expect(layers).toHaveLength(1);
+    for (const tx of [11, 12, 13]) expect(full(draw(ghost(2), new Set(["c"]), PAGE, { ...CAM, tx }))).toBe(true);
+    expect(layers).toHaveLength(1);
+    const last = { ...CAM, tx: 13 };
+    expect([3, 4].map((k) => full(draw(ghost(k), new Set(["c"]), PAGE, last)))).toEqual([true, false]);
+    expect(layers).toHaveLength(2);
+  });
+
+  it("OU33 · trait écrit par une autre main pendant le geste : une scène entière qui le porte, puis la copie neuve", () => {
+    const { r, draw, layers } = make();
+    draw(EMPTY_OVERLAY);
+    draw(ghost(1), new Set(["c"]));
+    VIEWS["d"] = stroke("d");
+    r.invalidate({ pages: ["p"], ids: ["d"], removed: [], full: false, version: 3 });
+    const more = { ...PAGE, elementIds: [...PAGE.elementIds, "d"] };
+    const log = draw(ghost(2), new Set(["c"]), more);
+    expect(log.some((l) => l.startsWith("fill #0000dd"))).toBe(true);
+    expect(full(draw(ghost(3), new Set(["c"]), more))).toBe(false);
+    delete VIEWS["d"];
+    expect(layers.map((l) => l.canvas.width)).toEqual([0, 400]);
+  });
+
+  it("OU33 · redessin demandé à chaque image (objet 3D qui tourne) : aucune copie inutile", () => {
+    const { r, draw, layers } = make();
+    draw(EMPTY_OVERLAY);
+    for (const k of [1, 2, 3, 4]) {
+      r.repaint();
+      expect(full(draw(ghost(k), new Set(["c"])))).toBe(true);
+    }
+    expect(layers).toHaveLength(0);
+  });
+
+  it("OU33 · geste abandonné (annulation au milieu) : la page entière revient, la mémoire est rendue", () => {
+    const { draw, layers } = make();
+    const rest = draw(EMPTY_OVERLAY);
+    for (const k of [1, 2, 3]) draw(ghost(k), new Set(["c"]));
+    expect(draw(EMPTY_OVERLAY)).toEqual(rest);
+    expect(layers[0]!.canvas.width).toBe(0);
+  });
+
+  describe("OU33 · vidéo en lecture pendant le geste", () => {
+    const video = { id: "v", kind: "media", transform: [1, 0, 0, 1, 5, 6], media: { asset: "v", mediaType: "video", w: 10, h: 10, duration: 10, trimStart: 0, trimEnd: null, loop: false, volume: 100, poster: null } } as unknown as ElementView;
+    const page = { ...PAGE, elementIds: ["v", ...PAGE.elementIds] };
+    const playing = () => {
+      VIEWS["v"] = video;
+      const c = make();
+      c.draw(EMPTY_OVERLAY, NONE, page);
+      c.draw(ghost(1), new Set(["c"]), page);
+      return c;
+    };
+
+    it("sa boîte est repeinte dans la copie, avec ce qui la recouvre, sans l'objet tenu ; la scène reste posée d'un coup", () => {
+      const { r, draw, layers } = playing();
+      layers[0]!.log.length = 0;
+      r.repaintMedia();
+      expect(full(draw(ghost(2), new Set(["c"]), page))).toBe(false);
+      expect(layers).toHaveLength(1);
+      const log = layers[0]!.log;
+      expect(log.filter((l) => l === "clip").length).toBeGreaterThan(0);
+      expect(log.some((l) => l.startsWith("fill #0000aa"))).toBe(true);
+      expect(log.some((l) => l.startsWith("fill #0000cc"))).toBe(false);
+      layers[0]!.log.length = 0;
+      draw(ghost(3), new Set(["c"]), page);
+      expect(layers[0]!.log).toEqual([]);
+    });
+
+    it("une exception pendant cette peinture : la copie, vidée, ne sert plus", () => {
+      const { r, draw, layers } = playing();
+      const fill = layers[0]!.fill;
+      layers[0]!.fill = () => {
+        throw new Error("bitmap fermé");
+      };
+      r.repaintMedia();
+      expect(() => draw(ghost(2), new Set(["c"]), page)).toThrow("bitmap fermé");
+      layers[0]!.fill = fill;
+      expect(full(draw(ghost(3), new Set(["c"]), page))).toBe(true);
+    });
   });
 });

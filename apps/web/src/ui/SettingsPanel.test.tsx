@@ -146,12 +146,12 @@ describe("SettingsPanel (T92)", () => {
     expect(btn("palm").title).toBe("");
   });
 
-  it("OS17 : un essai de fluidité s'allume au toucher, sans recharger", () => {
+  it("OS17 : un essai de fluidité change au toucher, sans recharger (OU33 : l'image gardée des gestes s'éteint)", () => {
     const { store, btn, navigate } = setup();
     for (const k of TRIAL_KEYS) {
       expect(btn(k).title).toBe("");
       fireEvent.click(btn(k));
-      expect(store.get()[k]).toBe("on");
+      expect(store.get()[k]).toBe(k === "gesturePreview" ? "off" : "on");
     }
     expect(btn("fullscreen").textContent).toBe("Plein écran : allumé");
     expect(navigate).not.toHaveBeenCalled();
