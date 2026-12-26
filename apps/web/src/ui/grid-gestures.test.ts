@@ -25,7 +25,7 @@ describe("Aide — Point du Repère (OG73 L4)", () => {
   it("OG73 T19 : ligne « Point », doigt et clavier", () => {
     const p = GRID_GESTURES.find((g) => g.id === "point")!;
     expect(p.label).toBe("Point");
-    expect(p.touch).toBe("Outil Point : toucher un nœud ; glisser l'origine pour la déplacer");
+    expect(p.touch).toBe("Outil Point, rangé avec Ligne : toucher un nœud ; sur un repère, glisser l'origine pour la déplacer");
     expect(p.keys).toBe("Flèches pour choisir le nœud, Entrée pose le point, Maj+Entrée pose l'origine");
   });
 });

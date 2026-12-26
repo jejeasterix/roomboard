@@ -1,0 +1,95 @@
+/* OT75 : l'Aide illustrée. Couleurs, traits et rayons de la charte (docs/design/charte.md) ; les dessins n'ont pas d'autre style. */
+.rb-help-pic { display: block; inline-size: 100%; block-size: auto; border-radius: var(--rf-radius-lg); background: var(--rf-gray-50); }
+.rb-help-pic * { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+/* Objets de la page */
+.rb-help-pic .obj { fill: var(--rf-violet-100); stroke: var(--rf-navy-500); stroke-width: 1.5; }
+.rb-help-pic .obj2 { fill: var(--rf-white); stroke: var(--rf-navy-500); stroke-width: 1.5; }
+.rb-help-pic .obj3 { fill: var(--rf-gray-300); stroke: var(--rf-navy-500); stroke-width: 1.5; }
+.rb-help-pic .full { fill: var(--rf-violet-400); stroke: var(--rf-navy-500); stroke-width: 1.5; }
+.rb-help-pic .wh { fill: var(--rf-white); stroke: var(--rf-navy-500); stroke-width: 1.5; }
+.rb-help-pic .coin { fill: var(--rf-white); stroke: var(--rf-navy-500); stroke-width: 3; }
+.rb-help-pic .solid { fill: var(--rf-navy-500); }
+.rb-help-pic .ink { stroke: var(--rf-navy-500); stroke-width: 3; }
+.rb-help-pic .inkw { stroke: var(--rf-white); stroke-width: 3; }
+.rb-help-pic .ln { stroke: var(--rf-navy-500); stroke-width: 1.5; }
+.rb-help-pic .thin2 { stroke: var(--rf-navy-500); stroke-width: 1; }
+.rb-help-pic .thin { stroke: var(--rf-gray-300); stroke-width: 1; }
+.rb-help-pic .faint { stroke: var(--rf-gray-300); stroke-width: 0.75; }
+.rb-help-pic .night { fill: var(--rf-navy-500); }
+.rb-help-pic .light { fill: var(--rf-white); stroke: var(--rf-violet-600); stroke-width: 1.5; }
+.rb-help-pic .mark { fill: var(--rf-violet-100); stroke: var(--rf-violet-600); stroke-width: 1; }
+.rb-help-pic .shade { fill: var(--rf-gray-300); }
+/* Avant le geste : tirets gris */
+.rb-help-pic .ghost, .rb-help-pic .ghostw { stroke: var(--rf-gray-500); stroke-width: 1.5; stroke-dasharray: 4 4; }
+.rb-help-pic .ghostw { stroke: var(--rf-white); }
+.rb-help-pic .gone { opacity: 0.4; }
+/* Fenêtres et boutons */
+.rb-help-pic .win, .rb-help-pic .b, .rb-help-pic .key { fill: var(--rf-white); stroke: var(--rf-gray-300); stroke-width: 1.5; }
+.rb-help-pic .key { fill: var(--rf-gray-50); }
+.rb-help-pic .bo { fill: var(--rf-violet-100); stroke: var(--rf-violet-600); stroke-width: 1.5; }
+.rb-help-pic .bm { fill: var(--rf-violet-600); }
+.rb-help-pic .frame { fill: var(--rf-white); stroke: var(--rf-gray-500); stroke-width: 1.5; }
+.rb-help-pic .i * { stroke: var(--rf-navy-500); stroke-width: 1.75; }
+.rb-help-pic .iw * { stroke: var(--rf-white); stroke-width: 2; }
+.rb-help-pic .track { stroke: var(--rf-gray-300); stroke-width: 5; }
+.rb-help-pic .trackOn { stroke: var(--rf-violet-600); stroke-width: 5; }
+.rb-help-pic .tick { stroke: var(--rf-white); stroke-width: 2.5; }
+/* Choix, poignées, repères */
+.rb-help-pic .pick { stroke: var(--rf-navy-500); stroke-width: 1.25; stroke-dasharray: 4 3; }
+.rb-help-pic .grab { fill: var(--rf-white); stroke: var(--rf-violet-600); stroke-width: 1.5; }
+.rb-help-pic .kl { stroke: var(--rf-violet-600); stroke-width: 1.25; }
+.rb-help-pic .dot, .rb-help-pic .dotb { fill: var(--rf-violet-600); stroke: var(--rf-white); stroke-width: 2; }
+.rb-help-pic .sel { stroke: var(--rf-violet-600); stroke-width: 2.5; }
+.rb-help-pic .lasso { fill: var(--rf-violet-100); fill-opacity: 0.45; stroke: var(--rf-violet-600); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.rb-help-pic .guide { stroke: var(--rf-violet-600); stroke-width: 2; }
+.rb-help-pic .side, .rb-help-pic .band2 { stroke: var(--rf-violet-600); stroke-width: 3.5; }
+.rb-help-pic .cross { fill: var(--rf-white); stroke: var(--rf-violet-600); stroke-width: 2; }
+.rb-help-pic .ring { fill: var(--rf-white); stroke: var(--rf-violet-600); stroke-width: 3; }
+.rb-help-pic .hand { stroke: var(--rf-navy-500); stroke-width: 4; }
+.rb-help-pic .speed { stroke: var(--rf-gray-500); stroke-width: 2; }
+/* Le geste */
+.rb-help-pic .wave { fill: var(--rf-violet-400); fill-opacity: 0.28; }
+.rb-help-pic .from { fill: var(--rf-white); stroke: var(--rf-violet-600); stroke-width: 2.5; }
+.rb-help-pic .mw { stroke: var(--rf-white); stroke-width: 7; }
+.rb-help-pic .mv { stroke: var(--rf-violet-600); stroke-width: 3; }
+.rb-help-pic .mh { fill: var(--rf-violet-600); }
+.rb-help-pic .then { stroke: var(--rf-gray-500); stroke-width: 2.5; }
+.rb-help-pic .badge { fill: var(--rf-violet-700); }
+.rb-help-pic .bl { stroke: var(--rf-white); stroke-width: 2; }
+/* La main et le stylet */
+.rb-help-pic .ho { stroke: var(--rf-navy-500); stroke-width: 12.5; }
+.rb-help-pic .po { stroke: var(--rf-navy-500); stroke-width: 24.5; }
+.rb-help-pic .hf { stroke: var(--rf-white); stroke-width: 9.5; }
+.rb-help-pic .pf { stroke: var(--rf-white); stroke-width: 21.5; }
+.rb-help-pic .hl { stroke: var(--rf-navy-500); stroke-width: 1.25; }
+.rb-help-pic .pen { fill: var(--rf-white); stroke: var(--rf-navy-500); stroke-width: 1.5; }
+.rb-help-pic .band { fill: var(--rf-violet-600); }
+/* Mots */
+.rb-help-pic text { fill: var(--rf-navy-500); font-weight: 600; font-size: 11px; text-anchor: middle; }
+.rb-help-pic .ws { text-anchor: start; font-size: 10px; }
+.rb-help-pic .wn { font-size: 8.5px; font-weight: 400; }
+.rb-help-pic .wl { font-size: 15px; }
+.rb-help-pic .wx { font-size: 21px; }
+.rb-help-pic .wq { font-size: 26px; fill: var(--rf-white); }
+.rb-help-pic .wb { fill: var(--rf-white); }
+
+/* Les lignes : le dessin à gauche, le nom, la phrase et les touches à droite ; sans dessin, toute la largeur. */
+.rb-help-panel { container-type: inline-size; }
+.rb-help-group li[data-gesture-id]:has(> .rb-help-pic) { grid-template-columns: 200px minmax(0, 1fr); column-gap: 16px; align-content: center; padding-block: 12px; }
+.rb-help-group li[data-gesture-id] > .rb-help-pic { grid-row: 1 / span 3; align-self: center; }
+.rb-help-group li[data-gesture-id]:has(> .rb-help-pic) > .rb-help-name { align-self: end; }
+.rb-help-group li[data-gesture-id]:has(> .rb-help-pic) > kbd { align-self: start; }
+.rb-help-name { font-weight: 600; }
+.rb-help-row { display: flex; align-items: center; gap: 10px; }
+.rb-help-row .rb-icon { flex: none; }
+.rb-help-group summary .rb-icon { flex: none; color: var(--rf-violet-700); }
+@container (max-width: 480px) {
+  .rb-help-group li[data-gesture-id]:has(> .rb-help-pic) { grid-template-columns: minmax(0, 1fr); }
+  .rb-help-group li[data-gesture-id] > .rb-help-pic { grid-row: auto; max-inline-size: 280px; }
+}
+/* Un bouton nommé dans une phrase */
+.rb-help-button { position: relative; display: inline-block; max-inline-size: 100%; box-sizing: border-box; margin-block: 1px; padding: 1px 6px; border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-md); background: var(--rf-white); color: var(--rf-navy-500); font-weight: 500; line-height: 1.5; }
+.rb-help-combo { white-space: nowrap; }
+.rb-help-button .rb-icon { display: inline-block; inline-size: 18px; block-size: 18px; margin-inline-end: 4px; vertical-align: -4px; }
+/* Une touche du clavier */
+.rb-help-group .rb-key { display: inline-block; min-inline-size: 1.7em; box-sizing: border-box; padding: 0 5px; border: 1px solid var(--rf-gray-300); border-block-end-width: 3px; border-radius: var(--rf-radius-sm); background: var(--rf-white); color: var(--rf-navy-500); font-size: 1em; font-weight: 500; line-height: 1.5; text-align: center; white-space: nowrap; }
