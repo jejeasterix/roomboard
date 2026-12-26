@@ -757,7 +757,7 @@ describe("App (T95)", () => {
     expect(container.querySelector<HTMLElement>('[data-island="outils"]')!.dataset["anchor"]).toBe("top-center");
     expect(device.barLow()).toBe(false);
   });
-  it("OT74 : taille choisie, barre posée « À gauche » : même bord, sa rangée s'ouvre à côté d'elle ; sans taille choisie, elle reste dans la barre", () => {
+  it("OT74, OT85 : barre posée « À gauche » : même bord, sa rangée s'ouvre à côté d'elle, avec ou sans taille choisie ; « En haut » sans taille choisie, elle reste dans la barre", () => {
     const { container, store, active } = renderApp();
     const left = setDock(BUILTIN_PROFILES[0]!, "outils", "left");
     store.save({ ...left, id: "gauche", label: "Gauche" });
@@ -767,7 +767,10 @@ describe("App (T95)", () => {
       return [island.dataset["anchor"], island.dataset["orient"], island.dataset["barPx"], island.querySelector("[data-island-context]") !== null];
     };
     active.choose("gauche");
-    expect(seen()).toEqual(["side-start", "v", undefined, false]);
+    expect(seen()).toEqual(["side-start", "v", "48", true]);
+    store.save({ ...setDock(BUILTIN_PROFILES[0]!, "outils", "top"), id: "haut", label: "Haut" });
+    active.choose("haut");
+    expect(seen()).toEqual(["top-center", "h", undefined, false]);
     active.choose("gauche96");
     expect(seen()).toEqual(["side-start", "v", "96", true]);
     expect(container.querySelectorAll("[data-bar-px]")).toHaveLength(1);
@@ -781,6 +784,27 @@ describe("App (T95)", () => {
     expect(order[0]).toBe("outils");
     active.choose("fin96");
     expect(sides()).toEqual(order);
+    // OT85 : une seconde barre posée « À gauche » reste derrière la barre d'outils, avec ou sans taille choisie.
+    const main = left.toolbars.find((b) => b.id === "outils")!;
+    const two = { ...left, toolbars: [...left.toolbars, { ...main, id: "perso" }] };
+    store.save({ ...two, id: "deux", label: "Deux" });
+    store.save({ ...setToolbarPx(two, 96), id: "deux96", label: "Deux 96" });
+    for (const id of ["deux", "deux96"]) {
+      active.choose(id);
+      expect(sides().slice(0, 2), id).toEqual(["outils", "perso"]);
+    }
+  });
+  it("OT85 : barre d'outils lâchée au bord gauche : sa rangée et sa taille suivent la règle d'une barre posée « À gauche » ; profil changé, remise : rien ne casse", () => {
+    const device = createDeviceSettings(null);
+    device.setIsland("defaut", "outils", { at: { x: 16, y: 300 }, collapsed: null, orient: "v", side: "start" });
+    const { container, store, active } = renderApp({ device });
+    const px = () => container.querySelector<HTMLElement>('[data-island="outils"]')!.dataset["barPx"];
+    expect(px()).toBe("48");
+    store.save({ ...BUILTIN_PROFILES[0]!, id: "autre", label: "Autre" });
+    active.choose("autre");
+    expect(px()).toBeUndefined();
+    active.choose("defaut");
+    expect(px()).toBe("48");
   });
   it("OT35 (C12) : barre d'outils repliée : le panneau reprend couleur et épaisseur ; un panneau passager ouvert laisse la palette s'ouvrir", async () => {
     const device = createDeviceSettings(null);

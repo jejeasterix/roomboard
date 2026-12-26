@@ -1,6 +1,6 @@
 import { createSignal, getOwner, onCleanup, type Accessor } from "solid-js";
 import { NO_ISLAND, type DeviceSettings, type IslandState } from "../device-settings";
-import { nudge, orientAfterDrop, snapIsland, stickTo, type Box, type Orient, type Point, type SnapEdges } from "./island-place";
+import { EDGE, nudge, orientAfterDrop, snapIsland, stickTo, type Box, type Orient, type Point, type SnapEdges } from "./island-place";
 import { startPointerGesture } from "./pointer-gesture";
 
 /**
@@ -42,6 +42,8 @@ export interface IslandMotion {
   readonly drag: Accessor<Point | null>;
   readonly collapsed: Accessor<boolean>;
   readonly orient: Accessor<Orient>;
+  /** OT85 : bord gauche (`start`) ou droit (`end`) où une barre debout a été lâchée ; null : ailleurs, ou déplacée au clavier. */
+  readonly side: Accessor<"start" | "end" | null>;
   /** D17 : dernier îlot touché (poignée appuyée ou prise au clavier). */
   readonly front: Accessor<boolean>;
   onGripDown(e: PointerEvent): void;
@@ -76,15 +78,21 @@ export function createIslandMotion(o: IslandMotionOptions): IslandMotion {
   const front = (): boolean => frontToken() === token;
   const collapsed = (): boolean => own() ?? o.start.collapsed;
   const orient = (): Orient => ownOrient() ?? o.start.orient;
+  /** Bord d'une barre debout en `p` : `edge` (bord du lâcher, ou gardé), sinon le gauche contre sa marge (positions d'avant OT85). */
+  const sideOf = (p: Point | null, edge: "start" | "end" | null): "start" | "end" | null =>
+    o.reorients !== true || p === null || orient() !== "v" ? null : (edge ?? (p.x === EDGE ? "start" : null));
+  const [side, setSide] = createSignal(sideOf(saved.at, saved.side ?? null));
   const locked = (): boolean => o.locked?.() === true;
   let stopDrag: (() => void) | null = null;
 
   const write = (): void => {
     const r = ownOrient();
-    const v: IslandState = r === null ? { at: at(), collapsed: own() } : { at: at(), collapsed: own(), orient: r };
+    const b = side();
+    const v: IslandState = { at: at(), collapsed: own(), ...(r === null ? {} : { orient: r }), ...(b === null ? {} : { side: b }) };
     o.store?.setIsland(o.profileId, o.id, v);
   };
-  const commit = (p: Point | null): void => {
+  const commit = (p: Point | null, edge: "start" | "end" | null = null): void => {
+    setSide(sideOf(p, edge));
     setAt(p);
     write();
   };
@@ -126,7 +134,7 @@ export function createIslandMotion(o: IslandMotionOptions): IslandMotion {
             p = o.place(stickTo(d, edges, o.size(), o.area()));
           }
         }
-        commit(p);
+        commit(p, edges.x);
       },
     });
   };
@@ -167,7 +175,7 @@ export function createIslandMotion(o: IslandMotionOptions): IslandMotion {
     if (n === null) return;
     taken();
     setFrontToken(token);
-    commit(o.place(n));
+    commit(o.place(n), n.x === p!.x ? side() : null); // monter ou descendre le long du bord ne l'en décolle pas
   };
 
   const toggle = (): void => {
@@ -188,5 +196,5 @@ export function createIslandMotion(o: IslandMotionOptions): IslandMotion {
     if (w) write();
   };
 
-  return { at, drag, collapsed, orient, front, onGripDown, onGripKey, home, toggle, expand, fold, stop, shift, save: write };
+  return { at, drag, collapsed, orient, side, front, onGripDown, onGripKey, home, toggle, expand, fold, stop, shift, save: write };
 }

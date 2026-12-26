@@ -713,6 +713,18 @@ export function parseProfile(json: unknown): ParsedProfile {
 /** personnalisation-1a (décisions 19, 25, 27) : actions de navigation, posées dans la barre d'outils. */
 const PAGE_NAV_ACTIONS: readonly ActionId[] = Object.freeze(["page-prev", "page-number", "page-next"]);
 const isActionOf = (it: ToolItem, ids: readonly ActionId[]): boolean => it.kind === "action" && ids.includes(it.action ?? "");
+/** OT85 : les éléments d'une barre, « Précédente », le compteur et « Suivante » réunis quand ils se suivent : ils ne se séparent
+ *  pas d'une rangée à l'autre. */
+export function withNavTogether(items: readonly ToolItem[]): readonly (ToolItem | readonly ToolItem[])[] {
+  const out: (ToolItem | ToolItem[])[] = [];
+  for (const it of items) {
+    const last = out.at(-1);
+    if (!isActionOf(it, PAGE_NAV_ACTIONS)) out.push(it);
+    else if (Array.isArray(last)) last.push(it);
+    else out.push([it]);
+  }
+  return out;
+}
 const barHas = (b: Toolbar, ids: readonly ActionId[]): boolean => b.groups.some((g) => g.items.some((it) => isActionOf(it, ids)));
 
 /**

@@ -74,7 +74,7 @@ function kites(tip: number): V3[] {
 
 const TIPS: readonly V3[] = [[1, 1, 1], [1, -1, -1], [-1, 1, -1], [-1, -1, 1]];
 /** Part de l'arête coupée à chaque pointe du dé à quatre faces. */
-const CUT = 0.36;
+const CUT = 0.4;
 const cutTips = TIPS.flatMap((p) => TIPS.filter((q) => q !== p).map((q): V3 => [p[0] + (q[0] - p[0]) * CUT, p[1] + (q[1] - p[1]) * CUT, p[2] + (q[2] - p[2]) * CUT]));
 
 /** Sommets, rayon de la boule qui les porte (taille vue), arrondi. */

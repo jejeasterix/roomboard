@@ -25,23 +25,24 @@ export interface ThumbDeps {
   readonly bake?: BakeImage;
 }
 
-export function thumbSize(box: Bounds): { readonly w: number; readonly h: number; readonly scale: number } | null {
+/** `max` : grand côté ; OT79 : plus grand pour la face d'un dé. */
+export function thumbSize(box: Bounds, max = THUMB_MAX): { readonly w: number; readonly h: number; readonly scale: number } | null {
   const bw = box.x1 - box.x0;
   const bh = box.y1 - box.y0;
   const side = Math.max(bw, bh);
   if (!(side > 0) || !Number.isFinite(side)) return null;
-  const scale = THUMB_MAX / side;
+  const scale = max / side;
   return { w: Math.max(1, Math.round(bw * scale)), h: Math.max(1, Math.round(bh * scale)), scale };
 }
 
-export async function renderThumbnail(doc: CoreDocument, assets: AssetStore, kind: "fragment" | "grid", deps: ThumbDeps): Promise<Blob | null> {
+export async function renderThumbnail(doc: CoreDocument, assets: AssetStore, kind: "fragment" | "grid", deps: ThumbDeps, max = THUMB_MAX): Promise<Blob | null> {
   const pageId = doc.pageIds()[0];
   if (pageId === undefined) return null;
   const view = { id: pageId, elementIds: doc.elementIds(pageId) } satisfies PageView;
   const rect: Bounds | null =
     kind === "grid" ? { x0: 0, y0: 0, x1: GRID_THUMB_WORLD, y1: GRID_THUMB_WORLD } : paintedBounds(doc, doc.elementIds(pageId));
   if (rect === null) return null;
-  const size = thumbSize(rect);
+  const size = thumbSize(rect, max);
   if (size === null) return null;
   const images = await loadImageSource(doc, assets, deps.decode);
   const canvas = deps.canvas(size.w, size.h);

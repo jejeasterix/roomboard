@@ -3,13 +3,17 @@
 // `WeakMap<BoardSession, ChanceSession>`. Signaux Solid : les fenêtres suivent.
 import { createSignal, type Accessor } from "solid-js";
 import type { Point } from "../ui/island-place";
-import { DIE_ORDER, type DieKind } from "./dice/kinds";
+import { bodiesOf, NUMBER_DICE, type DieId } from "./dice/kinds";
+import { BONUS_MAX, type Op } from "./dice/reckon";
 
 export type ChanceKind = "dice" | "draw";
 export type DrawView = "list" | "wheel";
 export const MIN_DICE = 1;
 export const MAX_DICE = 6;
-const START_DICE: readonly DieKind[] = ["d6", "d6"];
+const START_DICE: readonly DieId[] = ["d6", "d6"];
+/** Dés à nombres d'abord, puis ceux de l'enseignant dans l'ordre où il les ajoute. */
+const rankOf = (id: DieId): number => (NUMBER_DICE.includes(id) ? NUMBER_DICE.indexOf(id) : NUMBER_DICE.length);
+const bodies = (l: readonly DieId[]): number => l.reduce((a, id) => a + bodiesOf(id), 0);
 
 export interface ChanceSession {
   drawn(listId: string): ReadonlySet<number>;
@@ -17,12 +21,20 @@ export interface ChanceSession {
   reset(listId: string): void;
   /** Remet à zéro les tirés de `listId` si ses noms ont changé depuis l'appel précédent (écriture, annulation). */
   follow(listId: string, names: readonly string[]): void;
-  /** Dés du jet, rangés par sorte, de `MIN_DICE` à `MAX_DICE`. */
-  readonly dice: Accessor<readonly DieKind[]>;
-  addDie(k: DieKind): void;
-  removeDie(k: DieKind): void;
+  /** Dés du jet, rangés par sorte, de `MIN_DICE` à `MAX_DICE` ; le dé à cent faces compte pour deux (OT79). */
+  readonly dice: Accessor<readonly DieId[]>;
+  canAdd(k: DieId): boolean;
+  addDie(k: DieId): void;
+  removeDie(k: DieId): void;
+  /** OT79 : retire du jet les dés supprimés ; le jet n'est jamais vide. */
+  keepDice(exists: (k: DieId) => boolean): void;
+  /** OT79 : bonus du jet, de −20 à +20, et opération choisie, gardés pour la séance. */
+  readonly bonus: Accessor<number>;
+  setBonus(n: number): void;
+  readonly op: Accessor<Op>;
+  setOp(op: Op): void;
   /** Sorte des touches « + » et « − » : la dernière touchée, ou une sorte présente. */
-  readonly currentDie: Accessor<DieKind>;
+  readonly currentDie: Accessor<DieId>;
   readonly view: Accessor<DrawView>;
   setView(v: DrawView): void;
   readonly listId: Accessor<string | null>;
@@ -37,8 +49,11 @@ export function createChanceSession(): ChanceSession {
   const [drawnMap, setDrawnMap] = createSignal<ReadonlyMap<string, ReadonlySet<number>>>(new Map());
   const seen = new Map<string, string>();
   const places = new Map<ChanceKind, Point>();
-  const [dice, setDice] = createSignal<readonly DieKind[]>(START_DICE);
-  const [currentDie, setCurrentDie] = createSignal<DieKind>("d6");
+  const [dice, setDice] = createSignal<readonly DieId[]>(START_DICE);
+  const [currentDie, setCurrentDie] = createSignal<DieId>("d6");
+  const [bonus, setBonus] = createSignal(0);
+  const [op, setOp] = createSignal<Op>("+");
+  const canAdd = (k: DieId): boolean => bodies(dice()) + bodiesOf(k) <= MAX_DICE;
   const [view, setView] = createSignal<DrawView>("list");
   const [listId, setListId] = createSignal<string | null>(null);
   const put = (id: string, s: ReadonlySet<number>): void => {
@@ -54,9 +69,10 @@ export function createChanceSession(): ChanceSession {
       seen.set(id, key);
     },
     dice,
+    canAdd,
     addDie: (k) => {
-      if (dice().length >= MAX_DICE) return;
-      setDice((l) => [...l, k].sort((a, b) => DIE_ORDER.indexOf(a) - DIE_ORDER.indexOf(b)));
+      if (!canAdd(k)) return;
+      setDice((l) => [...l, k].sort((a, b) => rankOf(a) - rankOf(b)));
       setCurrentDie(k);
     },
     removeDie: (k) => {
@@ -65,6 +81,16 @@ export function createChanceSession(): ChanceSession {
       setDice((l) => l.filter((_, j) => j !== i));
       setCurrentDie(dice().includes(k) ? k : dice().at(-1)!);
     },
+    keepDice: (exists) => {
+      const kept = dice().filter(exists);
+      if (kept.length === dice().length) return;
+      setDice(kept.length === 0 ? START_DICE.slice(0, MIN_DICE) : kept);
+      if (!dice().includes(currentDie())) setCurrentDie(dice().at(-1)!);
+    },
+    bonus,
+    setBonus: (n) => setBonus(Math.min(BONUS_MAX, Math.max(-BONUS_MAX, n))),
+    op,
+    setOp: (o) => setOp(o),
     currentDie,
     view,
     setView: (v) => setView(v),
