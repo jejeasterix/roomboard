@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Command } from "../core/api";
+import { chronometrer, DELAI_TEST_MS, dureeSousLimite } from "../test-support/duree-sous-charge";
+import { realCore } from "../test-support/real-core";
 import { placeResult, type ResultPart, type TakenRect } from "./place";
 
 const picture = { name: "chat", blob: new Blob(["x"], { type: "image/webp" }), w: 400, h: 200, url: "", image: () => null, ready: async () => undefined };
-function target(o: { busy?: TakenRect[]; elements?: { x0: number; y0: number; x1: number; y1: number }[]; zoom?: number; refuse?: boolean; gone?: boolean; frame?: boolean; panel?: TakenRect } = {}) {
+function target(o: { busy?: TakenRect[]; elements?: { x0: number; y0: number; x1: number; y1: number }[]; zoom?: number; refuse?: boolean; gone?: boolean; frame?: boolean; panel?: TakenRect; at?: [number, number] } = {}) {
   const zoom = o.zoom ?? 1;
   let panel = o.panel;
   const elements = [...(o.elements ?? [])];
@@ -19,17 +21,17 @@ function target(o: { busy?: TakenRect[]; elements?: { x0: number; y0: number; x1
     }),
     select: vi.fn(),
     textStyle: () => ({ color: "#1e40af", size: 32 }),
-    camera: () => ({ zoom, tx: 0, ty: 0 }),
+    camera: () => ({ zoom, tx: o.at?.[0] ?? 0, ty: o.at?.[1] ?? 0 }),
     state: () => ({ page: "p1" }),
   };
   const doc = {
     page: () => ({ width: 1920, height: 1080, mode: o.frame === true ? "page" : "infinite" }),
-    idsInRect: () => elements.map((_, i) => String(i)),
+    elementIds: () => elements.map((_, i) => String(i)),
     bounds: ([id]: readonly string[]) => elements[Number(id)] ?? null,
   };
   const put = vi.fn(async () => "sha");
   const stage = { getBoundingClientRect: () => ({ left: 0, top: 0, width: 1280, height: 800 }) } as unknown as HTMLElement;
-  const t = { engine: engine as never, doc: doc as never, assets: { put }, stage, measure: (s: string, size: number) => s.length * size * 0.5, busy: () => [...(o.busy ?? []), ...(panel === undefined ? [] : [panel])], makeRoom: () => { const was = panel !== undefined; panel = undefined; return was; }, alive: () => o.gone !== true };
+  const t = { engine: engine as never, doc: doc as never, assets: { put }, stage, measure: (s: string, size: number) => s.length * size * 0.5, busy: () => [...(o.busy ?? []), ...(panel === undefined ? [] : [panel])], panel: () => (panel === undefined ? null : { open: panel, folded: { x: panel.x, y: panel.y, w: 60, h: 100 }, fold: () => { panel = undefined; } }), alive: () => o.gone !== true };
   return { t, lots, engine, elements, put };
 }
 const text = (s: string): ResultPart => ({ type: "text", text: s });
@@ -77,15 +79,20 @@ describe("OT79 : le résultat sur la page", () => {
     expect(b.t.busy()).toHaveLength(1);
     expect(b.elements[0]!.x0).toBeGreaterThanOrEqual(380);
   });
-  it("aucune place libre : posé quand même, dans l'écran", async () => {
-    const { t, elements } = target({ elements: [{ x0: -50, y0: -50, x1: 3000, y1: 3000 }] });
+  it("aucune place libre : posé quand même, en grand, dans l'écran ; le panneau, qui n'y est pour rien, reste", async () => {
+    const { t, elements, lots } = target({ elements: [{ x0: -50, y0: -50, x1: 3000, y1: 3000 }], panel: { x: 0, y: 0, w: 380, h: 800 } });
     expect(await placeResult(t, "12", [])).not.toBeNull();
+    expect(t.busy()).toHaveLength(1);
     const e = elements.at(-1)!;
+    expect(lots[0]![0]).toMatchObject({ size: 72 }); // rien à gagner à écrire petit
     expect(e.x0 >= 0 && e.y0 >= 0 && e.x1 <= 1280 && e.y1 <= 800).toBe(true);
   });
   it("page à bords : dans la page, pas à côté", async () => {
-    const { t, elements } = target({ zoom: 0.4, frame: true });
+    // Page de 768 × 432 px, à droite de l'écran : le milieu de l'écran est hors d'elle.
+    const { t, elements } = target({ zoom: 0.4, frame: true, at: [700, 300] });
     await placeResult(t, "12", []);
+    expect(elements[0]!.x0).toBeGreaterThanOrEqual(0);
+    expect(elements[0]!.y0).toBeGreaterThanOrEqual(0);
     expect(elements[0]!.x1).toBeLessThanOrEqual(1920);
     expect(elements[0]!.y1).toBeLessThanOrEqual(1080);
   });
@@ -103,6 +110,21 @@ describe("OT79 : le résultat sur la page", () => {
     expect(elements[1]!.x0).toBeLessThan(elements[2]!.x0);
     expect(elements[2]!.x0).toBeLessThan(elements[3]!.x0);
   });
+  it("vrai cœur : un objet qui dépasse de l'écran n'est pas recouvert", async () => {
+    const doc = realCore.blank("infinite");
+    const page = doc.pageIds()[0]!;
+    const put = (x: number, y: number): void => void doc.apply({ type: "SetText", page, id: null, x, y, content: "phrase", color: "#000000", size: 100, boxWidth: 1500, boxHeight: 300, spans: [{ text: "phrase", attrs: {} }] });
+    put(-200, -100); // dépasse en haut et à gauche
+    const { t, elements, lots } = target();
+    await placeResult({ ...t, doc, engine: { ...(t.engine as object), state: () => ({ page }) } as never }, "4 × 3 = 12", []);
+    expect(lots).toHaveLength(1);
+    expect(elements[0]!.y0).toBeLessThan(400); // la recherche part bien du haut, où est l'objet
+    expect(crosses(elements[0]!, doc.bounds(doc.elementIds(page))!)).toBe(false);
+  });
+  it("page de 3 000 objets sans place : moins d'une seconde", async () => {
+    const { t } = target({ elements: Array.from({ length: 3000 }, (_, i) => ({ x0: (i % 60) * 21, y0: Math.floor(i / 60) * 16, x1: (i % 60) * 21 + 30, y1: Math.floor(i / 60) * 16 + 25 })) });
+    await dureeSousLimite(1000, () => chronometrer(async () => void (await placeResult(t, "4 × 3 = 12", [text("chat"), text("loup")]))));
+  }, DELAI_TEST_MS);
   it("rien à poser, refus du moteur, onglet fermé pendant la lecture d'une image : null", async () => {
     const a = target();
     expect(await placeResult(a.t, null, [])).toBeNull();

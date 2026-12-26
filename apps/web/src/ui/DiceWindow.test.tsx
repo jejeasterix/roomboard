@@ -10,12 +10,13 @@ import type { RandomSource } from "../chance/random";
 import type { Dice3d, DrawnDie } from "../platform/dice-3d";
 import { seeded } from "../test-support/dice-throws";
 import { DiceWindow } from "./DiceWindow";
+import type { FaceSources } from "./MyDicePanel";
 
 const cycle = (...xs: number[]): RandomSource => { let i = 0; return () => xs[i++ % xs.length]!; };
 beforeEach(() => void vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame", "performance"] }));
 afterEach(() => { cleanup(); document.body.innerHTML = ""; vi.useRealTimers(); });
 
-interface Opts { load?: Promise<void>; reduce?: boolean; random?: RandomSource; no3d?: boolean; kinds?: string[]; mine?: MyDice; mount?: HTMLElement; sound?: { on(): boolean; set(on: boolean): void; onChange?(cb: () => void): () => void } }
+interface Opts { load?: Promise<void>; reduce?: boolean; random?: RandomSource; no3d?: boolean; kinds?: string[]; mine?: MyDice; sources?: Partial<FaceSources>; mount?: HTMLElement; sound?: { on(): boolean; set(on: boolean): void; onChange?(cb: () => void): () => void } }
 function open(o: Opts = {}) {
   const mount = o.mount ?? document.createElement("div");
   document.body.appendChild(mount);
@@ -40,7 +41,7 @@ function open(o: Opts = {}) {
   const close = vi.fn();
   const r = render(() => (
     <DiceWindow mount={mount} session={session} random={o.random ?? seeded(4)} reducedMotion={() => o.reduce === true} give={give} onPage={(ids) => ids.some((i) => !erased.has(i))} notify={notify} close={close}
-      {...(o.mine === undefined ? {} : { mine: { dice: o.mine, sources: { pick: async () => [] } } })}
+      {...(o.mine === undefined ? {} : { mine: { dice: o.mine, sources: { pick: async () => [], ...o.sources } } })}
       {...(o.no3d === true ? {} : { dice3d: async () => { await o.load; return view; } })} {...(o.sound === undefined ? {} : { sound: o.sound })} />
   ));
   const roots = mount.querySelectorAll<HTMLElement>("[data-class-window='dice']");
@@ -428,6 +429,17 @@ describe("OT79 : opération, bonus et bouton du résultat", () => {
     await tap();
     expect(give).toHaveBeenCalledTimes(3);
   });
+  it("autre page : le calcul s'y écrit aussi ; de retour, pas de doublon", async () => {
+    const { q, give, erased } = await flatJet([4, 3]);
+    const tap = async () => { q("[data-dice-give]").click(); await flush(); };
+    await tap();
+    erased.add("t1"); // page 2 : t1 n'y est pas
+    await tap();
+    erased.clear();
+    erased.add("t2"); // page 1 de nouveau
+    await tap();
+    expect(give).toHaveBeenCalledTimes(2);
+  });
   it("deux appuis pendant l'écriture : une seule ; écriture refusée : un avis, la réponse reste cachée", async () => {
     const { q, give, notify, total } = await flatJet([4, 3]);
     give.mockImplementationOnce(async () => { await new Promise((r) => setTimeout(r, 10)); return null; });
@@ -526,23 +538,46 @@ describe("OT79 : dés de l'enseignant dans le jet", () => {
     await flush();
     expect(w.give).toHaveBeenCalledWith(null, [{ type: "text", text: "chat" }], []);
   });
-  it("dé modifié : le jet affiché s'efface ; supprimé : il quitte le jet", async () => {
+  it("dé modifié ou supprimé : le résultat montré reste, et peut encore être donné ; le jet suivant suit le dé", async () => {
     const { mine, ids } = await myDice(["Animaux", "chat"]);
     const w = open({ reduce: true, kinds: [ids[0]!], mine });
+    await mine.load();
     await w.start();
     await mine.save({ name: "Animaux", faces: [word("loup"), word("loup"), null, null, null, null] }, ids[0]!);
-    expect(w.total()).toBe("");
+    expect(w.q("[data-dice-outs]").textContent).toBe("chat");
     await w.start();
     expect(w.q("[data-dice-outs]").textContent).toBe("loup");
     await mine.remove(ids[0]!);
+    expect(w.session.dice()).toEqual(["d6", "d6"]);
+    w.q("[data-dice-give]").click();
+    await flush();
+    expect(w.give.mock.calls[0]![1]).toEqual([{ type: "text", text: "loup" }]);
+  });
+  it("en 3D, dé modifié : les dés posés, au vieux dessin, se rangent ; le résultat reste", async () => {
+    const { mine, ids } = await myDice(["Animaux", "chat"]);
+    await mine.load();
+    const w = open({ kinds: [ids[0]!], mine });
+    await w.start();
+    await vi.advanceTimersByTimeAsync(4000);
+    const kept = w.total();
+    await mine.save({ name: "Animaux", faces: [word("loup"), word("loup"), null, null, null, null] }, ids[0]!);
+    await vi.advanceTimersByTimeAsync(400);
+    expect(w.table()).toBeNull();
+    expect(w.total()).toBe(kept);
+  });
+  it("dé supprimé pendant que la fenêtre était cachée : il a quitté le jet au retour, qui n'est pas vide", async () => {
+    const { mine, ids } = await myDice(["Animaux", "chat"]);
+    await mine.load();
+    await mine.remove(ids[0]!);
+    const w = open({ reduce: true, kinds: [ids[0]!], mine });
     expect(w.session.dice()).toEqual(["d6", "d6"]);
   });
 });
 
 describe("OT79 : fabriquer un dé", () => {
-  const editor = async (dice?: MyDice) => {
+  const editor = async (dice?: MyDice, sources: Partial<FaceSources> = {}) => {
     const mine = dice ?? (await myDice()).mine;
-    const w = open({ reduce: true, mine });
+    const w = open({ reduce: true, mine, sources });
     w.q("[data-dice-mine]").click();
     await flush();
     const type = (sel: string, v: string) => { const i = w.q<HTMLInputElement>(sel); i.value = v; i.dispatchEvent(new InputEvent("input", { bubbles: true })); };
@@ -582,20 +617,53 @@ describe("OT79 : fabriquer un dé", () => {
     expect(w.q("[data-die-face='1']").getAttribute("aria-label")).toBe("Face 1 : a");
     expect(w.mine.all()).toHaveLength(0);
   });
-  it("Échap ou la croix sur un dé commencé : retour à la liste, « Reprendre » le rend ; la fenêtre reste", async () => {
+  it("Échap ou la croix sur un dé commencé : retour à la liste, où il attend ; la fenêtre reste", async () => {
     const w = await editor();
     w.q("[data-my-dice-new]").click();
     w.type("[data-die-word]", "chat");
     w.q("[data-class-window-close]").click();
     expect(w.close).not.toHaveBeenCalled();
-    const [, undo, label] = w.notify.mock.calls[0]!;
-    expect(label).toBe("Reprendre");
-    undo!();
+    // Un autre dé, commencé puis quitté : les deux attendent.
+    w.q("[data-my-dice-new]").click();
+    w.type("[data-die-name]", "Second");
+    w.press("[data-die-word]", "Escape");
+    expect([...w.root.querySelectorAll("[data-my-die-started]")].map((x) => x.getAttribute("data-my-die-started"))).toEqual(["", "Second"]);
+    w.q("[data-my-die-resume]").click();
     expect(w.q("[data-die-face='1']").getAttribute("aria-label")).toBe("Face 1 : chat");
     w.press("[data-die-word]", "Escape");
     w.press("[data-my-dice-new]", "Escape");
     expect(w.q("[data-dice-roll]").closest("[hidden]")).toBeNull();
     expect(w.close).not.toHaveBeenCalled();
+  });
+  it("fenêtre démontée pendant la fabrication (autre onglet du tableau) : le dé commencé attend ; enregistré, il n'attend plus", async () => {
+    const w = await editor();
+    w.q("[data-my-dice-new]").click();
+    for (const m of ["pile", "face"]) { w.type("[data-die-word]", m); w.press("[data-die-word]", "Enter"); }
+    w.unmount();
+    const again = await editor(w.mine);
+    again.q("[data-my-die-resume]").click();
+    again.q("[data-die-save]").click();
+    await flush();
+    expect(again.names()).toEqual(["Mon dé"]);
+    expect(again.root.querySelector("[data-my-die-started]")).toBeNull();
+  });
+  it("bibliothèque : une ressource devient l'image de la face choisie ; illisible : dit, rien n'est perdu", async () => {
+    const mine = createMyDice(createMemoryLibraryFiles("dice"), { now: () => "2026-12-26", shrink: async (b) => (b.size > 1 ? { blob: b, w: 10, h: 10 } : null) });
+    const from = (name: string, data: string) => ({ name, thumbnail: async () => null, image: async () => new Blob([data]) });
+    const w = await editor(mine, { library: async () => [from("Volcan", "image"), from("Vide", "")] });
+    w.q("[data-my-dice-new]").click();
+    w.q("[data-die-face='3']").click();
+    w.q("[data-die-library]").click();
+    await flush();
+    w.q("[data-die-shelf='Volcan']").click();
+    await flush();
+    expect(w.q("[data-die-face='3']").getAttribute("aria-label")).toBe("Face 3 : image Volcan");
+    w.q("[data-die-library]").click();
+    await flush();
+    w.q("[data-die-shelf='Vide']").click();
+    await flush();
+    expect(w.q("[data-my-dice-note]").textContent).toContain("pas une image lisible");
+    expect(w.q("[data-die-face='3']").getAttribute("aria-label")).toBe("Face 3 : image Volcan");
   });
   it("copier, supprimer, puis annuler la suppression", async () => {
     const { mine } = await myDice(["Animaux", "chat"]);

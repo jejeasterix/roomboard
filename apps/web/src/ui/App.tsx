@@ -455,11 +455,10 @@ export function App(props: AppProps): JSX.Element {
     if (fold) foldOptions?.();
     return placed;
   };
-  /** OT79 : replie le panneau d'options s'il est déplié. */
-  const foldPanel = (): boolean => {
-    if (foldOptions === undefined || optionsIn(props.stages) === null) return false;
-    foldOptions();
-    return true;
+  /** OT79 : panneau d'options déplié, qui peut se replier pour faire place à un résultat. */
+  const foldable = () => {
+    const o = foldOptions === undefined ? null : optionsIn(props.stages);
+    return o === null ? null : { open: o.panel, folded: o.folded, fold: () => foldOptions?.() };
   };
   /** OK15 : une activité neuve se pose à droite du panneau d'options déplié (son titre reste lisible) ; faute de place (820 px),
    *  le panneau se replie. Rend les px écran à laisser libres à gauche. */
@@ -1326,13 +1325,16 @@ export function App(props: AppProps): JSX.Element {
                         give={(calc, parts, dice) => {
                           const tab = props.workspace.active();
                           return placeResult(
-                            { engine: b.engine, doc: b.doc, assets: tab.assets, stage: b.stage, measure: b.measure, busy: () => [...zonesIn(b.stage, BUSY), ...dice], makeRoom: foldPanel, alive: () => props.workspace.active() === tab },
+                            { engine: b.engine, doc: b.doc, assets: tab.assets, stage: b.stage, measure: b.measure, busy: () => [...zonesIn(b.stage, BUSY), ...dice], panel: foldable, alive: () => props.workspace.active() === tab },
                             calc,
                             parts,
                           );
                         }}
-                        onPage={(ids) => ids.some((id) => b.doc.element(id) !== null)}
-                        notify={(text, undo, label = "Annuler") => showToast({ text, tone: "info", icon: "dices", ...(undo === undefined ? {} : { action: { label, run: undo } }) })}
+                        onPage={(ids) => {
+                          const here = new Set(b.doc.elementIds(b.engine.state().page));
+                          return ids.some((id) => here.has(id));
+                        }}
+                        notify={(text, undo) => showToast({ text, tone: "info", icon: "dices", ...(undo === undefined ? {} : { action: { label: "Annuler", run: undo } }) })}
                         close={(r) => closeChance(w, r)}
                       />
                     ) : (

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // OT79 : dé à cent faces, dés à mots et à images, bonus, opérations, résultat par un bouton (cadrage
-// docs/plans/ot79-des-suite-cadrage.md, S1 à S5 ; S6 : le bandeau avec six dés). Application construite servie en local, Chromium sans tête, au doigt et à la souris.
+// docs/plans/ot79-des-suite-cadrage.md, S1 à S5 ; S6 : le bandeau avec six dés ; S7 : autre page ; S8 : bibliothèque). Application construite servie en local, Chromium sans tête, au doigt et à la souris.
 // Le hasard n'est pas fixé : l'essai refait chaque calcul à partir des dés lus.
 // `--captures <dossier>` : images des écrans, par taille d'écran.
 // Usage : node scripts/essais/ot79-des-suite-navigateur.mjs [--dist <build>] [--captures <dossier>] [--seul <motif>]
@@ -234,6 +234,56 @@ try {
     check(true, "S3 : annulé, le calcul s'écrit de nouveau");
   });
 
+  // Un objet qui dépasse de l'écran n'est pas recouvert ; sur une autre page, le même calcul s'écrit aussi.
+  await scenario("S7", async ({ page }) => {
+    await openDice(page);
+    await roll(page);
+    await tap(page, "[data-dice-give]");
+    await page.waitForFunction(() => !document.querySelector("[data-dice-calc]").textContent.endsWith("?"));
+    await tap(page, "[data-dice-tidy]");
+    await page.waitForTimeout(400);
+    const n0 = await count(page);
+    await tap(page, item("page-next"));
+    await page.waitForFunction((n) => Number(document.querySelector("#stage").dataset.elements) !== n, n0, { timeout: 5000 }).catch(() => undefined);
+    if ((await count(page)) === 0) {
+      await tap(page, "[data-dice-give]");
+      await page.waitForFunction(() => Number(document.querySelector("#stage").dataset.elements) === 1);
+      check(true, "S7 : page suivante : le calcul s'y écrit aussi");
+    } else throw new Echec("échec — S7 : pas de page suivante");
+  });
+
+  // Une ressource de « Mes ressources » devient l'image d'une face.
+  await scenario("S8", async ({ page }) => {
+    await openDice(page);
+    await roll(page);
+    await tap(page, "[data-dice-give]");
+    await page.waitForFunction(() => !document.querySelector("[data-dice-calc]").textContent.endsWith("?"));
+    await tap(page, `${DICE} [data-class-window-close]`);
+    await page.keyboard.press("v");
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.click(item("library"));
+    await page.click('[data-lib="add-selection"]');
+    await page.fill('[data-lib="name"]', "Calcul");
+    await page.click('[data-lib="submit"]');
+    await page.waitForSelector('[data-panel="library"] [data-resource]');
+    await page.keyboard.press("Escape");
+    await openDice(page);
+    await tap(page, "[data-dice-mine]");
+    await tap(page, "[data-my-dice-new]");
+    await tap(page, "[data-die-library]");
+    await page.waitForSelector('[data-die-shelf="Calcul"]');
+    await tap(page, '[data-die-shelf="Calcul"]');
+    await page.waitForSelector('[data-die-face="1"] image');
+    const wide = await page.evaluate(async () => {
+      const i = new Image();
+      i.src = document.querySelector('[data-die-face="1"] image').href.baseVal;
+      await i.decode();
+      return Math.max(i.naturalWidth, i.naturalHeight);
+    });
+    lire("grand côté de l'image tirée de la bibliothèque", wide);
+    check(wide === 512, "S8 : une ressource de la bibliothèque devient l'image d'une face, nette (512 px)");
+  });
+
   await scenario("S4 S5", async ({ page }) => {
     await openDice(page);
     await tap(page, "[data-dice-mine]");
@@ -246,8 +296,8 @@ try {
     await tap(page, "[data-die-save]");
     check((await text(page, "[data-my-dice-note]")).includes("plus souvent"), "S4 : quatre faces remplies : refus expliqué");
     await tap(page, "[data-die-cancel]");
-    await tap(page, "[data-toast-action]");
-    check((await page.getAttribute('[data-die-face="4"]', "aria-label")) === "Face 4 : d", "S4 : « Reprendre » rend le dé commencé");
+    await tap(page, "[data-my-die-resume]");
+    check((await page.getAttribute('[data-die-face="4"]', "aria-label")) === "Face 4 : d", "S4 : quitté sans enregistrer, le dé commencé attend dans la liste");
     await tap(page, "[data-die-cancel]");
 
     const url = page.url();

@@ -39,6 +39,8 @@ export interface MyDice {
   all(): readonly MyDie[];
   get(id: DieId): MyDie | undefined;
   load(): Promise<void>;
+  /** Vrai après une première lecture réussie : un dé absent n'existe plus. */
+  loaded(): boolean;
   /** `id` null : un dé neuf. Refus : une phrase pour l'enseignant, rien n'a changé. */
   save(draft: DieDraft, id: DieId | null): Promise<DieId>;
   copy(id: DieId): Promise<DieId>;
@@ -47,6 +49,15 @@ export interface MyDice {
   /** Image réduite ; null : pas une image lisible. */
   picture(blob: Blob, name: string): Promise<DiePicture | null>;
   onChange(listener: () => void): () => void;
+  /** Dés commencés et quittés sans « Enregistrer » : proposés dans la liste tant que l'application est ouverte. */
+  unfinished(): readonly Unfinished[];
+  keepUnfinished(u: Unfinished): void;
+  dropUnfinished(u: Unfinished): void;
+}
+export interface Unfinished {
+  /** Dé modifié ; null : un dé neuf. */
+  readonly id: DieId | null;
+  readonly draft: DieDraft;
 }
 
 export const emptyDraft = (): DieDraft => ({ name: "", faces: Array.from({ length: FACES }, () => null) });
@@ -118,6 +129,7 @@ function read(id: string, rev: number, text: string): Stored | null {
   }
 }
 const PREFIX = "x:";
+const NAME = /^([\w-]+)\.(\d+)\.json$/;
 // vocabulaire : nom de fichier, jamais montré
 const fileOf = (s: Pick<Stored, "id" | "rev">): string => `${s.id}.${s.rev}.json`;
 /** Faces jouées : les faces remplies, répétées autant de fois l'une que l'autre. */
@@ -134,23 +146,41 @@ export function createMyDice(files: LibraryFiles, deps: MyDiceDeps): MyDice {
     kept = l.sort((a, b) => (a.stored.created < b.stored.created ? -1 : a.stored.created > b.stored.created ? 1 : 0));
     for (const f of listeners) f();
   };
+  let started: readonly Unfinished[] = [];
+  let read1 = false;
+  /** Lectures et écritures l'une après l'autre : une lecture lente ne fait pas disparaître un dé enregistré pendant ce temps. */
+  let last: Promise<unknown> = Promise.resolve();
+  const queued = <T>(run: () => Promise<T>): Promise<T> => {
+    const p = last.then(run, run);
+    last = p.catch(() => undefined);
+    return p;
+  };
+  /** Versions gardées d'un dé, relues sur l'appareil : un autre onglet du navigateur a pu écrire. */
+  const versions = async (id: string): Promise<number[]> => (await files.list()).flatMap((p) => { const m = NAME.exec(p.path); return m !== null && m[1] === id ? [Number(m[2])] : []; });
+  const forget = async (id: string, revs: readonly number[]): Promise<void> => {
+    for (const rev of revs) await files.remove(fileOf({ id, rev }));
+  };
   const find = (id: DieId) => kept.find((k) => k.die.id === id);
-  const freeName = (base: string): string => {
+  /** Nom libre ; le début se raccourcit, jamais ce qui distingue deux dés. */
+  const freeName = (base: string, end = ""): string => {
     for (let i = 1; ; i++) {
-      const name = i === 1 ? base : `${base} ${i}`;
+      const tail = i === 1 ? end : `${end} ${i}`;
+      const name = `${[...base].slice(0, DIE_NAME_MAX - tail.length).join("").trimEnd()}${tail}`;
       if (!kept.some((k) => k.die.label === name)) return name;
     }
   };
   /** Écrit la version neuve, puis retire l'ancienne : à tout instant, un fichier entier existe. */
-  async function store(s: Stored): Promise<DieId> {
-    const old = kept.find((k) => k.stored.id === s.id);
+  async function store(next: Omit<Stored, "rev">): Promise<DieId> {
+    const old = kept.find((k) => k.stored.id === next.id);
     if (old === undefined && kept.length >= MY_DICE_MAX) throw new Error(TOO_MANY_DICE);
+    const before = await versions(next.id);
+    const s: Stored = { ...next, rev: Math.max(0, ...before) + 1 };
     try {
       await files.write(fileOf(s), await write(s));
     } catch (e) {
       throw new Error(messageOf(e).includes(STORAGE_FULL_MESSAGE) ? DICE_FULL : `Le dé n'est pas enregistré : ${messageOf(e)}`, { cause: e });
     }
-    if (old !== undefined) await files.remove(fileOf(old.stored)).catch(() => undefined); // la version la plus haute gagne à la lecture
+    await forget(s.id, before).catch(() => undefined); // la version la plus haute gagne à la lecture
     const die = dieOf(s);
     set([...kept.filter((k) => k.stored.id !== s.id), { stored: s, die }]);
     return die.id;
@@ -160,20 +190,21 @@ export function createMyDice(files: LibraryFiles, deps: MyDiceDeps): MyDice {
     if (problem !== null) return Promise.reject(new Error(problem));
     const old = id === null ? undefined : find(id);
     const name = [...draft.name.replace(/\s+/g, " ").trim()].slice(0, DIE_NAME_MAX).join("");
-    return store({
+    const next = {
       id: old?.stored.id ?? crypto.randomUUID(),
-      rev: (old?.stored.rev ?? 0) + 1,
       created: old?.stored.created ?? deps.now(),
       draft: { name: name === "" ? (old?.die.label ?? freeName("Mon dé")) : name, faces: draft.faces },
-    });
+    };
+    return queued(() => store(next));
   };
   return {
     all: () => kept.map((k) => k.die),
     get: (id) => find(id)?.die,
-    async load() {
+    loaded: () => read1,
+    load: () => queued(async () => {
       const top = new Map<string, Stored>();
       for (const p of await files.list()) {
-        const m = /^([\w-]+)\.(\d+)\.json$/.exec(p.path);
+        const m = NAME.exec(p.path);
         if (p.dir || m === null) continue;
         const [id, rev] = [m[1]!, Number(m[2])];
         if ((top.get(id)?.rev ?? 0) >= rev) continue;
@@ -182,19 +213,22 @@ export function createMyDice(files: LibraryFiles, deps: MyDiceDeps): MyDice {
         if (s !== null) top.set(id, s);
       }
       set([...top.values()].map((stored) => kept.find((k) => k.stored === stored) ?? { stored, die: dieOf(stored) }));
-    },
+      read1 = true;
+    }),
     save,
     async copy(id) {
       const from = find(id);
       if (from === undefined) throw new Error("Ce dé n'existe plus.");
-      return save({ ...from.stored.draft, name: freeName(`${[...from.die.label].slice(0, DIE_NAME_MAX - 8).join("")} (copie)`) }, null);
+      return save({ ...from.stored.draft, name: freeName(from.die.label.replace(/ \(copie\)( \d+)?$/, ""), " (copie)") }, null);
     },
     async remove(id) {
       const gone = find(id);
       if (gone === undefined) return async () => undefined;
-      await files.remove(fileOf(gone.stored));
-      set(kept.filter((k) => k !== gone));
-      return async () => void (await store({ ...gone.stored, rev: gone.stored.rev + 1 }));
+      await queued(async () => {
+        await forget(gone.stored.id, await versions(gone.stored.id));
+        set(kept.filter((k) => k.stored.id !== gone.stored.id));
+      });
+      return async () => void (await queued(() => store(gone.stored)));
     },
     async picture(blob, name) {
       const small = await deps.shrink(blob, name);
@@ -203,6 +237,15 @@ export function createMyDice(files: LibraryFiles, deps: MyDiceDeps): MyDice {
     onChange(listener) {
       listeners.add(listener);
       return () => void listeners.delete(listener);
+    },
+    unfinished: () => started,
+    keepUnfinished(u) {
+      started = [...started.filter((x) => x !== u && (u.id === null || x.id !== u.id)), u];
+      set(kept);
+    },
+    dropUnfinished(u) {
+      started = started.filter((x) => x !== u);
+      set(kept);
     },
   };
 }

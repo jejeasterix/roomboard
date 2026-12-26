@@ -41,10 +41,10 @@ export interface DiceWindowProps {
   reducedMotion(): boolean;
   /** OT79 : écrit le calcul, puis les mots et les images, hors des dés posés ; rend les objets écrits. */
   give(calc: string | null, parts: readonly ResultPart[], taken: readonly TakenRect[]): Promise<readonly string[] | null>;
-  /** OT79 : ces objets sont-ils encore sur la page ? */
+  /** OT79 : un de ces objets est-il sur la page montrée ? */
   onPage(ids: readonly string[]): boolean;
-  /** Avis court ; `undo` : bouton de l'avis, « Annuler » sauf autre nom. */
-  notify(text: string, undo?: () => void, label?: string): void;
+  /** Avis court ; `undo` : bouton « Annuler ». */
+  notify(text: string, undo?: () => void): void;
   close(refocus: boolean): void;
 }
 
@@ -100,7 +100,8 @@ export function DiceWindow(props: DiceWindowProps): JSX.Element {
   const dice = createMemo<readonly Die[]>(() => (mineRead(), diceOf(s.dice(), mineOf)), [], { equals: (a, b) => a.length === b.length && a.every((d, i) => d === b[i]) });
   const reckonOf = (l: readonly DieResult[]): Reckoning | null => reckon(numbered(l).map((r) => valueOf(r)!), s.op(), s.bonus());
   const reckoning = createMemo(() => (results() === null ? null : reckonOf(results()!)));
-  const numbers = (): number => dice().filter((d) => d.numeric).length;
+  /** Nombres du jet montré, sinon des dés choisis. */
+  const numbers = (): number => (results()?.map((r) => r.die) ?? dice()).filter((d) => d.numeric).length;
 
   /** Calculs de ce jet déjà donnés, et ce qu'ils ont écrit ; vidé quand un dé repart. */
   const [given, setGiven] = createSignal<ReadonlyMap<string, readonly string[]>>(new Map());
@@ -172,13 +173,17 @@ export function DiceWindow(props: DiceWindowProps): JSX.Element {
   });
   // Une autre fenêtre de dés a changé le réglage.
   const unwatch = props.sound?.onChange?.(() => setSoundOn(props.sound!.on()));
-  // Un dé de l'enseignant modifié ou supprimé, ici ou dans une autre fenêtre : le jet affiché ne vaut plus.
-  const unwatchMine = mine?.onChange(() => {
+  // Un dé de l'enseignant modifié ou supprimé, ici, dans une autre fenêtre ou pendant que cet onglet du tableau était caché : les
+  // dés posés, qui portent l'ancien dessin, se rangent ; le résultat montré reste, et peut encore être donné.
+  const followMine = (): void => {
+    if (mine?.loaded() !== true) return;
     const before = dice();
     s.keepDice((id) => !isMine(id) || mine.get(id) !== undefined);
     setMineRead((n) => n + 1);
-    if (dice() !== before) table.clear();
-  });
+    if (dice() !== before) table.tidy();
+  };
+  followMine();
+  const unwatchMine = mine?.onChange(followMine);
   onCleanup(() => {
     unwatch?.();
     unwatchMine?.();
@@ -242,7 +247,7 @@ export function DiceWindow(props: DiceWindowProps): JSX.Element {
       });
       const ids = await props.give(reckoning()?.answer ?? null, parts, table.taken()).catch(() => null);
       if (ids === null) props.notify("Le résultat n'a pas pu être posé sur la page.");
-      else if (results() === l) setGiven((m) => new Map(m).set(key, ids));
+      else if (results() === l) setGiven((m) => new Map(m).set(key, [...(m.get(key) ?? []), ...ids]));
     } finally {
       writing = false;
     }
@@ -330,9 +335,9 @@ export function DiceWindow(props: DiceWindowProps): JSX.Element {
             </div>
             <div class="rb-dice-bonus" role="group" aria-label="Bonus" data-off={reckoning()?.bonusOff === true ? "1" : "0"}>
               <span aria-hidden="true">Bonus</span>
-              <button type="button" data-dice-bonus="-1" aria-label="Bonus : un de moins" disabled={s.bonus() <= -BONUS_MAX} aria-disabled={reckoning()?.bonusOff === true} onClick={() => stepBonus(-1)}><Icon name="minus" /></button>
+              <button type="button" data-dice-bonus="-1" aria-label="Bonus : un de moins" aria-disabled={reckoning()?.bonusOff === true || s.bonus() <= -BONUS_MAX} onClick={() => stepBonus(-1)}><Icon name="minus" /></button>
               <output data-dice-bonus-value aria-live="polite">{s.bonus() === 0 ? "0" : bonusText(s.bonus())}</output>
-              <button type="button" data-dice-bonus="1" aria-label="Bonus : un de plus" disabled={s.bonus() >= BONUS_MAX} aria-disabled={reckoning()?.bonusOff === true} onClick={() => stepBonus(1)}><Icon name="plus" /></button>
+              <button type="button" data-dice-bonus="1" aria-label="Bonus : un de plus" aria-disabled={reckoning()?.bonusOff === true || s.bonus() >= BONUS_MAX} onClick={() => stepBonus(1)}><Icon name="plus" /></button>
             </div>
           </div>
         </Show>
@@ -379,7 +384,7 @@ export function DiceWindow(props: DiceWindowProps): JSX.Element {
               change(() => s.addDie(id));
               leaveMine();
             }}
-            notify={(text, undo, label) => props.notify(text, undo, label)}
+            notify={(text, undo) => props.notify(text, undo)}
             leave={leaveMine}
             back={back}
             resized={() => fit()}

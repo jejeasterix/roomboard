@@ -9,14 +9,14 @@ donné le résultat directement sur le Canva ». **Gabarit** : chantier. Base : 
 
 | # | point | décision | source | réversible ? |
 |---|---|---|---|---|
-| 1 | Modèle | Un `Die` a un ou deux `DieSkin` (forme physique, faces, couleurs). Un résultat garde son `Die` : modifier ou supprimer un dé ne change pas un résultat déjà montré. La physique ne connaît que `DieKind`. | OT76 #17 ; brief | oui |
+| 1 | Modèle | Un `Die` a un ou deux `DieSkin` (forme physique, faces, couleurs). Un résultat garde son `Die` : modifier ou supprimer un dé ne change pas un résultat déjà montré (les dés posés, au vieux dessin, se rangent). La physique ne connaît que `DieKind`. | OT76 #17 ; brief | oui |
 | 2 | Cent faces | Deux dés à dix faces, « 00 » à « 90 » et « 0 » à « 9 », opposées de somme 9 ; 00 et 0 valent 100. Compte pour deux. Toucher l'un relance les deux. | brief 1 | oui |
 | 3 | Deux cent faces ensemble | Chaque paire a ses couleurs (bleu nuit et blanc, violet, gris), sinon on ne sait pas quel dé va avec lequel. | hypothèse H1 | oui |
 | 4 | Calcul | Module pur `chance/dice/reckon.ts`. Une seule opération, puis le bonus. « − » et « ÷ » : deux valeurs exactement, la plus grande d'abord. Reste : « 17 = 5 × 3 + 2 », bonus éteint. Aucune parenthèse n'est jamais utile : le bonus vient après. | brief 2, 8 | oui |
 | 5 | Opération impossible | Bouton éteint, qui dit pourquoi quand on le touche. L'opération choisie est gardée : si le jet ne la permet plus, « + » sert, et elle revient quand il la permet. | brief 8 ; H2 | oui |
 | 6 | Réponse cachée | Fenêtre et bandeau montrent « 4 × 3 = ? ». Le bouton écrit le calcul sur la page ; la fenêtre montre alors la réponse et le bandeau s'en va. **Renverse** le point 5 d'OT76 (total affiché seul) et « Poser sur la page ». | brief 9 | oui |
-| 7 | Doublon | Même jet et même calcul, texte encore sur la page : rien n'est écrit. Texte annulé ou effacé : le bouton l'écrit de nouveau. Opération ou bonus changés : c'est un autre calcul. | brief 9 | oui |
-| 8 | Place du résultat | Partie visible de la page, hors barres, fenêtres, dés et objets de la page ; grand (9 % du petit côté de l'écran), réduit seulement faute de place. | brief 9 | oui |
+| 7 | Doublon | Même jet et même calcul, texte encore sur la page montrée : rien n'est écrit. Texte annulé ou effacé : le bouton l'écrit de nouveau. Opération ou bonus changés : c'est un autre calcul. | brief 9 | oui |
+| 8 | Place du résultat | Partie visible de la page, hors barres, fenêtres, dés et objets de la page ; grand (9 % du petit côté de l'écran), réduit seulement faute de place. Si le panneau d'options prend la seule place, il se replie. Rien n'est choisi ensuite : l'outil en main reste. | brief 9 | oui |
 | 9 | Mots et images | Jamais dans le calcul. Même bouton, nommé « Poser sur la page » sans calcul. Avec un calcul : le calcul, puis mots et images dessous. Une seule étape à annuler (`runAll`). | brief 6 ; H3 | oui |
 | 10 | Mot | 20 caractères au plus, trois lignes au plus sur la face, taille réduite pour tenir. | brief 3 | oui |
 | 11 | Image | Réduite à 512 px au plus, 300 Ko au plus ; l'original n'est pas gardé. | brief 5 | oui |
@@ -38,6 +38,7 @@ donné le résultat directement sur le Canva ». **Gabarit** : chantier. Base : 
 | `platform/library-files.ts`, `app/library.ts` | oui | racine « dice » | V |
 | `app/thumbnail.ts`, `app/workspace.ts` | oui | ressource rendue en grand | V |
 | `ui/{DiceWindow,DieFace}.tsx`, `ui/dice-table.ts`, `ui/dice.css` | oui | fenêtre, bandeau, relance par dé | V |
+| `ui/ClassWindow.tsx` | oui | la fenêtre reste dans l'écran quand son contenu grandit (`bindFit`, facultatif) | V |
 | `ui/App.tsx`, `main.ts`, `ui/shortcuts.ts` | oui | montage, aide | V |
 | `scripts/essais/oh15…`, `ot76…`, `scripts/verifier.sh` | oui | total remplacé par le bouton ; essai neuf | V |
 | `crates/`, `apps/cli`, coque, format de fichier | non | textes et images ordinaires | V |

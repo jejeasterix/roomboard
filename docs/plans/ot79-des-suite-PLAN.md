@@ -13,7 +13,7 @@
 | T3 | Rendu 3D par habillage | T1 | platform/dice-3d.ts, dice-three.ts, ui/DieFace.tsx | partagé | session | essai navigateur | S1, S4 | T3 |
 | T4 | Pose du résultat | T1 | chance/place.ts, test | partagé | session | `place.test` | S3, S5 | T4 |
 | T5 | Table et bandeau | T3 | ui/dice-table.ts, test-support | partagé | session | `DiceWindow.test` | S1 | T5 |
-| T6 | Fenêtre et éditeur | T2, T4, T5 | ui/DiceWindow.tsx, MyDicePanel.tsx, dice.css, App.tsx, main.ts, workspace.ts, thumbnail.ts, shortcuts.ts, tests | partagé | session | `DiceWindow.test`, `MyDicePanel.test` | S1 à S5 | T6 |
+| T6 | Fenêtre et éditeur | T2, T4, T5 | ui/DiceWindow.tsx, MyDicePanel.tsx, dice.css, App.tsx, main.ts, workspace.ts, thumbnail.ts, shortcuts.ts, tests | partagé | session | `DiceWindow.test` (éditeur compris), `my-dice.test`, `face-image.test` | S1 à S5 | T6 |
 | T7 | Essais navigateur, captures | T6 | scripts/essais/ot79-…, oh15, ot76, verifier.sh | partagé | session | essais verts, captures | S1 à S5 | T7 |
 
 ### Tâche T1 — Dés, calcul, séance

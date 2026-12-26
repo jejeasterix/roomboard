@@ -20,14 +20,14 @@ export interface TakenRect {
 }
 export interface PlaceTarget {
   readonly engine: Pick<Engine, "runAll" | "textStyle" | "camera" | "state">;
-  readonly doc: Pick<CoreDocument, "idsInRect" | "bounds" | "page">;
+  readonly doc: Pick<CoreDocument, "elementIds" | "bounds" | "page">;
   readonly assets: Pick<AssetStore, "put">;
   readonly stage: HTMLElement;
   readonly measure: Measure;
   /** Barres, fenêtres et dés posés. */
   busy(): readonly TakenRect[];
-  /** Aucune place libre : replie le panneau d'options ; faux si rien n'a changé. */
-  makeRoom(): boolean;
+  /** Panneau d'options déplié, et sa place replié : il se replie si c'est lui qui gêne ; null : pas de panneau. */
+  panel(): { readonly open: TakenRect; readonly folded: TakenRect; fold(): void } | null;
   /** Faux : l'onglet s'est fermé pendant la lecture d'une image. */
   alive(): boolean;
 }
@@ -37,6 +37,8 @@ const LETTER = 0.09;
 const SHRINK: readonly number[] = [1, 0.8, 0.62, 0.48, 0.36];
 /** Hauteur d'une image, en lettres. */
 const IMAGE = 2.6;
+/** Part recouverte en moins qui vaut d'écrire plus petit, ou de replier le panneau. */
+const WORTH = 0.02;
 const EDGE = 12;
 const STEP = 24;
 
@@ -72,15 +74,20 @@ function layout(rows: readonly (readonly ResultPart[])[], px: number, measure: M
   return { w: wide, h: y - gap * 0.4, px, items: lines.flat().map(({ row, ...i }) => ({ ...i, x: i.x + (wide - row) / 2 })) };
 }
 
-/** Place de `w` × `h` dans `area` : la plus proche du haut, au milieu, parmi celles qui recouvrent le moins. */
+/** Place de `w` × `h` dans `area` : la plus proche du haut, au milieu, parmi celles qui recouvrent le moins ; `over` : part
+ *  recouverte. Une page peut porter des milliers d'objets : seuls ceux de la bande testée comptent, et une place déjà pire s'arrête. */
 function spot(w: number, h: number, area: Bounds, taken: readonly Bounds[]): { x: number; y: number; over: number } | null {
   if (w > area.x1 - area.x0 || h > area.y1 - area.y0) return null;
   let best: { x: number; y: number; over: number; far: number } | null = null;
   const [mx, my] = [area.x1 - w, area.y1 - h];
   for (let y = area.y0; ; y = Math.min(my, y + STEP)) {
+    const band = taken.filter((t) => t.y1 > y && t.y0 < y + h);
     for (let x = area.x0; ; x = Math.min(mx, x + STEP)) {
       let over = 0;
-      for (const t of taken) over += Math.max(0, Math.min(x + w, t.x1) - Math.max(x, t.x0)) * Math.max(0, Math.min(y + h, t.y1) - Math.max(y, t.y0));
+      for (const t of band) {
+        over += (Math.max(0, Math.min(x + w, t.x1) - Math.max(x, t.x0)) * (Math.min(y + h, t.y1) - Math.max(y, t.y0))) / (w * h);
+        if (best !== null && over > best.over) break;
+      }
       const far = Math.abs(x + w / 2 - (area.x0 + area.x1) / 2) / (area.x1 - area.x0) + (y - area.y0) / (area.y1 - area.y0);
       if (best === null || over < best.over || (over === best.over && far < best.far)) best = { x, y, over, far };
       if (x >= mx) break;
@@ -96,8 +103,8 @@ interface Spot {
   readonly y: number;
   readonly over: number;
 }
-/** Meilleure place sur la page montrée, au plus grand possible ; `over` : px² recouverts, 0 si la place est libre. */
-function bestSpot(t: PlaceTarget, page: string, camera: Camera, calc: string | null, parts: readonly ResultPart[]): Spot {
+/** Meilleure place sur la page montrée, au plus grand possible ; `over` : part recouverte, 0 si la place est libre. */
+function bestSpot(t: PlaceTarget, page: string, camera: Camera, calc: string | null, parts: readonly ResultPart[], busy: readonly TakenRect[]): Spot {
   const { width, height } = t.stage.getBoundingClientRect();
   const view = t.doc.page(page);
   const seen = visiblePageRect(camera, width, height, view === null ? null : pageFrame(view));
@@ -107,14 +114,13 @@ function bestSpot(t: PlaceTarget, page: string, camera: Camera, calc: string | n
     const [[x0, y0], [x1, y1]] = [worldToScreen(camera, seen.x0, seen.y0), worldToScreen(camera, seen.x1, seen.y1)];
     area = { x0: Math.max(EDGE, x0 + EDGE), y0: Math.max(EDGE, y0 + EDGE), x1: Math.min(width, x1) - EDGE, y1: Math.min(height, y1) - EDGE };
   }
-  const [vx0, vy0] = screenToWorld(camera, 0, 0);
-  const [vx1, vy1] = screenToWorld(camera, width, height);
-  const taken: Bounds[] = t.busy().map((r) => ({ x0: r.x - EDGE, y0: r.y - EDGE, x1: r.x + r.w + EDGE, y1: r.y + r.h + EDGE }));
-  for (const id of t.doc.idsInRect(page, { x0: vx0, y0: vy0, x1: vx1, y1: vy1 })) {
+  const taken: Bounds[] = busy.map((r) => ({ x0: r.x - EDGE, y0: r.y - EDGE, x1: r.x + r.w + EDGE, y1: r.y + r.h + EDGE }));
+  // Tous les objets qui touchent l'écran : `idsInRect` ne rend que ceux qui y tiennent en entier.
+  for (const id of t.doc.elementIds(page)) {
     const b = t.doc.bounds([id]);
     if (b === null) continue;
     const [[x0, y0], [x1, y1]] = [worldToScreen(camera, b.x0, b.y0), worldToScreen(camera, b.x1, b.y1)];
-    taken.push({ x0, y0, x1, y1 });
+    if (x1 > area.x0 && x0 < area.x1 && y1 > area.y0 && y0 < area.y1) taken.push({ x0, y0, x1, y1 });
   }
 
   const head: readonly ResultPart[] = calc === null ? [] : [{ type: "text", text: calc }];
@@ -131,7 +137,7 @@ function bestSpot(t: PlaceTarget, page: string, camera: Camera, calc: string | n
       const l = layout(rowsOf(per), letter * k, t.measure);
       const at = spot(l.w, l.h, area, taken);
       if (at === null) continue;
-      if (best === null || at.over < best.over) best = { l, ...at };
+      if (best === null || at.over < best.over - WORTH) best = { l, ...at };
       if (at.over === 0) break search;
     }
   if (best === null) {
@@ -152,10 +158,16 @@ export async function placeResult(t: PlaceTarget, calc: string | null, parts: re
 
   const page = t.engine.state().page;
   const camera = t.engine.camera();
-  let best = bestSpot(t, page, camera, calc, parts);
-  if (best.over > 0 && t.makeRoom()) {
-    const again = bestSpot(t, page, camera, calc, parts);
-    if (again.over < best.over) best = again;
+  const busy = t.busy();
+  let best = bestSpot(t, page, camera, calc, parts, busy);
+  const panel = best.over > 0 ? t.panel() : null;
+  if (panel !== null) {
+    const { open, folded } = panel;
+    const without = bestSpot(t, page, camera, calc, parts, [...busy.filter((r) => r.x !== open.x || r.y !== open.y || r.w !== open.w || r.h !== open.h), folded]);
+    if (without.over < best.over - WORTH) {
+      panel.fold();
+      best = without;
+    }
   }
 
   const { l, x: left, y: top } = best;

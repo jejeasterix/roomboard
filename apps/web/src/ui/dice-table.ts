@@ -50,7 +50,7 @@ export interface DiceTable {
   tidy(): void;
   /** OT79 : le bandeau a changé (opération, bonus) : il reprend sa taille et sa place. */
   refit(): void;
-  /** OT79 : dés posés, en px du tableau. */
+  /** OT79 : dés posés sur le tableau, de cette fenêtre ou d'une autre, en px du tableau. */
   taken(): readonly WindowRect[];
   /** Oublie le résultat (les dés choisis ont changé). */
   clear(): void;
@@ -91,7 +91,7 @@ interface BannerSize {
 }
 /** Vide entre le bandeau et un dé posé (px). */
 const BESIDE = 10;
-const showing = new WeakMap<HTMLElement, { leave(): void }>();
+const showing = new WeakMap<HTMLElement, { leave(): void; taken(): readonly WindowRect[] }>();
 
 export function createDiceTable(deps: DiceTableDeps): DiceTable {
   const { mount } = deps;
@@ -529,7 +529,7 @@ export function createDiceTable(deps: DiceTableDeps): DiceTable {
   });
   watch?.observe(mount);
 
-  const me = { leave: () => leave("away", readable()) };
+  const me = { leave: () => leave("away", readable()), taken: () => (phase === "rested" && gl !== null && view !== null ? seen() : []) };
   return {
     roll(l) {
       if (phase === "rolling") return finish();
@@ -566,7 +566,7 @@ export function createDiceTable(deps: DiceTableDeps): DiceTable {
     refit: () => {
       if (phase === "rested") placeBanner();
     },
-    taken: () => (phase === "rested" && gl !== null && view !== null ? seen() : []),
+    taken: () => showing.get(mount)?.taken() ?? [],
     clear: () => leave("away", null),
     dispose() {
       if (disposed) return;

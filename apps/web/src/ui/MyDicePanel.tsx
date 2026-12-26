@@ -1,10 +1,10 @@
 /**
  * « Mes dés » (OT79), dans la fenêtre des dés : la liste (ajouter au jet, modifier, copier, supprimer avec retour en arrière) et
  * l'éditeur : les six faces à plat, un mot ou une image par face. Rien ne s'enregistre avant « Enregistrer » ; quitter un dé
- * commencé propose de le reprendre.
+ * commencé, même en fermant la fenêtre, le garde dans la liste, marqué « non enregistré ».
  */
 import { createEffect, createSignal, For, on, onCleanup, onMount, Show, type JSX } from "solid-js";
-import { DIE_NAME_MAX, emptyDraft, FACES, facesProblem, type DieDraft, type DraftFace, type MyDice, type MyDie } from "../app/my-dice";
+import { DIE_NAME_MAX, emptyDraft, FACES, facesProblem, type DieDraft, type DraftFace, type MyDice, type MyDie, type Unfinished } from "../app/my-dice";
 import type { DieId } from "../chance/dice/kinds";
 import { MY_LOOK } from "../chance/dice/look";
 import { cleanWord, WORD_MAX } from "../chance/dice/words";
@@ -29,7 +29,7 @@ export interface MyDicePanelProps {
   readonly sources: FaceSources;
   canAdd(id: DieId): boolean;
   add(id: DieId): void;
-  notify(text: string, undo?: () => void, label?: string): void;
+  notify(text: string, undo?: () => void): void;
   leave(): void;
   /** Rempli ici : un cran en arrière (Échap, croix), et « un dé est en cours ». */
   readonly back: { act: () => void; busy: () => boolean };
@@ -56,6 +56,7 @@ function Thumb(props: { readonly from: LibraryPicture }): JSX.Element {
 
 export function MyDicePanel(props: MyDicePanelProps): JSX.Element {
   const [list, setList] = createSignal<readonly MyDie[]>(props.dice.all());
+  const [started, setStarted] = createSignal<readonly Unfinished[]>(props.dice.unfinished());
   const [editing, setEditing] = createSignal<Editing | null>(null);
   const [draft, setDraft] = createSignal<DieDraft>(emptyDraft());
   const [at, setAt] = createSignal(0);
@@ -63,7 +64,10 @@ export function MyDicePanel(props: MyDicePanelProps): JSX.Element {
   const [shelf, setShelf] = createSignal<readonly LibraryPicture[] | null>(null);
   const [saving, setSaving] = createSignal(false);
   let panel!: HTMLDivElement;
-  onCleanup(props.dice.onChange(() => setList(props.dice.all())));
+  onCleanup(props.dice.onChange(() => {
+    setList(props.dice.all());
+    setStarted(props.dice.unfinished());
+  }));
   props.dice.load().catch(() => setNote("Vos dés n'ont pas pu être lus sur cet appareil."));
 
   const dirty = (): boolean => editing() !== null && draft() !== editing()!.start;
@@ -74,16 +78,23 @@ export function MyDicePanel(props: MyDicePanelProps): JSX.Element {
     setDraft(now);
     setEditing({ id, start });
   };
+  const keep = (): void => {
+    if (dirty()) props.dice.keepUnfinished({ id: editing()!.id, draft: draft() });
+  };
   const quit = (): void => {
-    const [was, now] = [editing()!, draft()];
-    const lost = dirty();
+    keep();
     setEditing(null);
     setNote("");
-    if (lost) props.notify("Le dé n'est pas enregistré.", () => void (panel.isConnected && edit(was.id, was.start, now)), "Reprendre");
+  };
+  const resume = (u: Unfinished): void => {
+    // Départ vide : le dé repris reste « commencé » tant qu'il n'est pas enregistré.
+    edit(u.id, emptyDraft(), u.draft);
+    props.dice.dropUnfinished(u);
   };
   props.back.act = () => (shelf() !== null ? void setShelf(null) : editing() !== null ? quit() : props.leave());
   props.back.busy = dirty;
   onCleanup(() => {
+    keep();
     props.back.act = props.leave;
     props.back.busy = () => false;
   });
@@ -182,6 +193,21 @@ export function MyDicePanel(props: MyDicePanelProps): JSX.Element {
                 </For>
               </ul>
             </Show>
+            <Show when={started().length > 0}>
+              <ul class="rb-dice-list" aria-label="Dés non enregistrés">
+                <For each={started()}>
+                  {(u) => (
+                    <li data-my-die-started={u.draft.name}>
+                      <button type="button" class="rb-dice-add" data-my-die-resume onClick={() => resume(u)}>
+                        <MarkFace mark={u.draft.faces.find((f) => f !== null) ?? null} look={MY_LOOK} />
+                        <span>{u.draft.name === "" ? "Dé sans nom" : u.draft.name}<small>non enregistré : reprendre</small></span>
+                      </button>
+                      <button type="button" data-my-die-drop aria-label="Abandonner ce dé non enregistré" title="Abandonner" onClick={() => props.dice.dropUnfinished(u)}><Icon name="trash" /></button>
+                    </li>
+                  )}
+                </For>
+              </ul>
+            </Show>
             <button type="button" class="rb-dice-give" data-my-dice-new onClick={() => edit(null, emptyDraft())}>Nouveau dé</button>
           </>
         }
@@ -230,11 +256,11 @@ export function MyDicePanel(props: MyDicePanelProps): JSX.Element {
                 <Show when={props.sources.library}>
                   {(read) => <button type="button" data-die-library onClick={() => void guard(async () => setShelf(await read()()))}><Icon name="library" /> Bibliothèque</button>}
                 </Show>
-                <button type="button" data-die-clear disabled={draft().faces[at()] === null} onClick={() => setFace(at(), null)}>Vider</button>
+                <button type="button" data-die-clear aria-disabled={draft().faces[at()] === null} onClick={() => setFace(at(), null)}>Vider</button>
               </div>
               <div class="rb-dice-foot">
                 <button type="button" data-die-cancel onClick={quit}>Annuler</button>
-                <button type="button" class="rb-dice-give" data-die-save disabled={saving()} onClick={() => void save()}>Enregistrer</button>
+                <button type="button" class="rb-dice-give" data-die-save aria-disabled={saving()} onClick={() => void save()}>Enregistrer</button>
               </div>
             </>
           }

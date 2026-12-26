@@ -283,7 +283,7 @@ export const CHANCE_GESTURES: readonly GridGesture[] = Object.freeze([
   { id: "chance-roll", label: "Jeter les dés", touch: "« Jeter les dés » ; ou glisser depuis ce bouton et lâcher : les dés partent dans le sens du doigt", keys: "Espace ou Entrée" },
   { id: "chance-stop", label: "Finir le jet tout de suite", touch: "Toucher le tableau pendant le jet", keys: "Espace ou Entrée" },
   { id: "chance-one", label: "Relancer un seul dé", touch: "Toucher ce dé sur le tableau, ou le lancer du doigt", keys: "Aucune touche : au doigt, au stylet ou à la souris" },
-  { id: "chance-tidy", label: "Ranger les dés", touch: "Toucher le tableau à côté des dés, ou « Ranger les dés »", keys: "Tab jusqu'au bouton, Entrée" },
+  { id: "chance-tidy", label: "Ranger les dés", touch: "Toucher le tableau à côté des dés, ou « Ranger »", keys: "Tab jusqu'au bouton, Entrée" },
   { id: "chance-sound", label: "Couper ou remettre le son des dés", touch: "« Son » dans la fenêtre des dés", keys: "Tab jusqu'au bouton, Entrée" },
   { id: "chance-count", label: "Un dé de plus, de moins", touch: "Toucher une sorte de dé l'ajoute, « − » dessous la retire", keys: "+ et − (aussi = et le pavé numérique), sur la dernière sorte touchée" },
   { id: "chance-op", label: "Choisir l'opération, ajouter un bonus", touch: "« + », « − », « × », « ÷ », puis les boutons de « Bonus »", keys: "Tab jusqu'au bouton, Entrée" },

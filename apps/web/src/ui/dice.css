@@ -61,6 +61,7 @@
 .rb-cw .rb-dice-list button { display: grid; place-items: center; padding: 0; }
 .rb-cw .rb-dice-list button.rb-dice-add { flex: 1; min-inline-size: 0; display: flex; align-items: center; gap: 8px; padding: 0 8px; min-block-size: 56px; }
 .rb-dice-add span { flex: 1; min-inline-size: 0; overflow: hidden; text-align: start; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; }
+.rb-dice-add small { display: block; font-size: 13px; color: var(--rf-text-muted-aa); }
 .rb-dice-add .rb-die { flex: none; inline-size: 44px; block-size: 44px; }
 .rb-dice-list button:not(.rb-dice-add) { align-self: center; }
 .rb-dice-name { display: grid; gap: 4px; font-size: 14px; color: var(--rf-gray-800); }

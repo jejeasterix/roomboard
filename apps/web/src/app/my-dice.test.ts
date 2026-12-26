@@ -105,6 +105,37 @@ describe("OT79 : dés gardés sur l'appareil", () => {
     await again.load();
     expect(again.all().map((d) => d.label)).toEqual(["B"]);
   });
+  it("deux onglets du navigateur : le dernier enregistré gagne ; supprimé dans l'un, il ne revient pas", async () => {
+    const [a, b] = [createMyDice(files, deps), createMyDice(files, deps)];
+    const id = await a.save({ name: "A1", faces: six(word("un"), word("deux")) }, null);
+    await b.load();
+    for (const name of ["A2", "A3"]) await a.save({ name, faces: six(word("un"), word("deux")) }, id);
+    await b.save({ name: "B2", faces: six(word("un"), word("deux")) }, id);
+    const c = createMyDice(files, deps);
+    await c.load();
+    expect(c.all().map((d) => d.label)).toEqual(["B2"]);
+    await a.remove(id);
+    await c.load();
+    expect(c.all()).toEqual([]);
+  });
+  it("dé enregistré pendant une lecture lente : il reste dans la liste", async () => {
+    const dice = createMyDice(files, deps);
+    await dice.save({ name: "A", faces: six(word("un"), word("deux")) }, null);
+    const list = files.list;
+    (files as { list: unknown }).list = async () => { const l = await list(); await new Promise((r) => setTimeout(r, 20)); return l; };
+    await Promise.all([dice.load(), dice.save({ name: "B", faces: six(word("un"), word("deux")) }, null)]);
+    expect(dice.all().map((d) => d.label)).toEqual(["A", "B"]);
+  });
+  it("copies d'un dé au nom long : trois noms différents, 30 caractères au plus", async () => {
+    const dice = createMyDice(files, deps);
+    const id = await dice.save({ name: "Les animaux de la ferme du Nord", faces: six(word("un"), word("deux")) }, null);
+    await dice.copy(id);
+    await dice.copy(id);
+    const l = dice.all().map((d) => d.label);
+    expect(new Set(l).size).toBe(3);
+    expect(l.every((n) => n.length <= 30)).toBe(true);
+    expect(l[2]).toMatch(/\(copie\) 2$/);
+  });
   it("pas une image : null ; prévient à chaque changement", async () => {
     const dice = createMyDice(files, deps);
     expect(await dice.picture(new Blob(["texte"]), "notes.txt")).toBeNull();
