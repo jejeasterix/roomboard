@@ -27,6 +27,8 @@ export const TIME_LABEL = "Minuteur, chronomètre et horloge";
 /** Rafraîchissement de l'affichage : il relit l'horloge, il ne compte rien. OT87 : 70 ms, pas 100, pour que le dernier
  *  chiffre des centièmes change à chaque fois ; seul un texte qui change est redessiné. */
 export const REFRESH_MS = 70;
+/** Pendant qu'on écrit sur la page, un rafraîchissement sur trois : le trait garde le calcul (mesuré, OT87). */
+const WRITING_PACE = 3;
 export const TAB_LABELS: Readonly<Record<TimeTab, string>> = Object.freeze({ timer: "Minuteur", stopwatch: "Chronomètre", clock: "Horloge" });
 
 const ENDS: readonly { readonly id: keyof EndOptions; readonly label: string }[] = [
@@ -132,11 +134,24 @@ export function TimeWindow(props: TimeWindowProps): JSX.Element {
     }),
   );
   onMount(() => {
+    const doc = root!.ownerDocument;
+    let writing = false;
+    let beat = 0;
+    const press = (e: Event): void => void (writing = !root!.contains(e.target as Node));
+    const release = (): void => void (writing = false);
+    doc.addEventListener("pointerdown", press, true);
+    doc.addEventListener("pointerup", release, true);
+    doc.addEventListener("pointercancel", release, true);
     const id = setInterval(() => {
       s.refresh();
-      tick();
+      if (!writing || ++beat % WRITING_PACE === 0) tick();
     }, REFRESH_MS);
-    onCleanup(() => clearInterval(id));
+    onCleanup(() => {
+      clearInterval(id);
+      doc.removeEventListener("pointerdown", press, true);
+      doc.removeEventListener("pointerup", release, true);
+      doc.removeEventListener("pointercancel", release, true);
+    });
   });
   const tab = (): TimeTab => {
     ver();

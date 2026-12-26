@@ -446,6 +446,28 @@ describe("OT87 : chronomètre de coach, séance par intervalles, sablier", () =>
     expect(digits()).toBe("05:00");
     expect(px()).toBeLessThan(before);
   });
+  it("pendant qu'on écrit sur la page, l'affichage passe à un rafraîchissement sur trois, puis reprend ; le temps reste juste", () => {
+    const { clickOn, advance, digits, stages, q } = setup("stopwatch");
+    clickOn("[data-watch-go]");
+    const changes = (): number => {
+      let n = 0;
+      let last = digits();
+      for (let i = 0; i < 12; i++) {
+        advance(REFRESH_MS);
+        if (digits() !== last) n++;
+        last = digits();
+      }
+      return n;
+    };
+    const press = (type: string, el: Element): void => void el.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 9 }));
+    press("pointerdown", stages);
+    expect(changes()).toBe(4);
+    press("pointerup", stages);
+    expect(changes()).toBe(12);
+    press("pointerdown", q("[data-time-digits]"));
+    expect(changes()).toBe(12);
+    expect(digits()).toBe("00:02,52");
+  });
   it("rien ne bouge à l'écran entre deux rafraîchissements d'un chronomètre arrêté ou d'une horloge (coût, D15)", async () => {
     for (const tab of ["stopwatch", "clock"] as const) {
       const { root, advance } = setup(tab);
