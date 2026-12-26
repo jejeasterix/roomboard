@@ -189,6 +189,9 @@ try {
     }
     check(rest.size === 2, "S2 : quatre opérations justes, avec et sans reste, réponse au bouton seulement");
     check((await count(page)) === n0 + 8, "S2 : huit calculs écrits sur la page");
+    await tap(page, '[data-dice-op="+"]');
+    for (let i = 0; i < 20; i++) await page.locator('[data-dice-bonus="1"]').click();
+    check(await page.evaluate((d) => { const b = document.querySelector(`${d} .rb-cw-body`); return b.scrollWidth <= b.clientWidth; }, DICE), "S2 : « + 20 » tient dans la fenêtre");
     await tap(page, '[data-dice-more="d6"]');
     await tap(page, '[data-dice-op="−"]');
     check((await text(page, "[data-dice-why]")).includes("exactement deux"), "S2 : trois dés : « − » éteint, et il dit pourquoi");

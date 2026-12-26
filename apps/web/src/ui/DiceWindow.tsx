@@ -351,14 +351,16 @@ export function DiceWindow(props: DiceWindowProps): JSX.Element {
           <span>Jeter les dés</span>
         </button>
         <Show when={results() !== null && drawnOnes(results()!).length > 0 && shown().phase !== "rested"}><Drawings l={drawnOnes(results()!)} /></Show>
-        <Show when={numbers() > 0}>
-          <div class="rb-dice-calc" data-dice-calc data-flat={isFlat()}>
-            <Show when={reckoning()} keyed>{(r) => <Calc r={r} told={told()} />}</Show>
-          </div>
-        </Show>
-        <button type="button" class="rb-dice-give" data-dice-give disabled={results() === null} onClick={() => void give()}>
-          {numbers() > 0 ? "Donner le résultat" : "Poser sur la page"}
-        </button>
+        <div class="rb-dice-answer">
+          <Show when={numbers() > 0}>
+            <div class="rb-dice-calc" data-dice-calc data-flat={isFlat()}>
+              <Show when={reckoning()} keyed>{(r) => <span><Calc r={r} told={told()} /></span>}</Show>
+            </div>
+          </Show>
+          <button type="button" class="rb-dice-give" data-dice-give disabled={results() === null} onClick={() => void give()}>
+            {numbers() > 0 ? "Donner le résultat" : "Poser sur la page"}
+          </button>
+        </div>
         <div class="rb-dice-foot">
           <button type="button" data-dice-sound aria-pressed={soundOn()} onClick={toggleSound}><Icon name="volume-2" /> Son</button>
           <Show when={mine !== undefined}><button type="button" data-dice-mine onClick={openMine}>Mes dés</button></Show>
