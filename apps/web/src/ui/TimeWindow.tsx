@@ -4,23 +4,33 @@
 import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show, type Accessor, type JSX } from "solid-js";
 import type { EndOptions, TimeSession } from "../app/time-session";
 import { keyOf } from "../key-of";
-import { angleOf, dragHour, dragMinute, formatClock, handAngles, handAt, realMinutes, spokenTime, type ClockLook, type ClockState } from "../time/clock-face";
+import { formatClock, realMinutes, spokenTime, type ClockLook, type ClockState } from "../time/clock-face";
 import * as cd from "../time/countdown";
-import * as sw from "../time/stopwatch";
 import { controlTakes, timeKey, type TimeCommand } from "../time/time-keys";
 import { TIME_TABS, type TimeTab } from "../time/time-tab";
+import { Hourglass } from "./Hourglass";
 import { Icon, IconButton } from "./IconButton";
-import { startPointerGesture } from "./pointer-gesture";
 import { RadioChoices, type RadioOption } from "./RadioChoices";
+import { fontWidth } from "./font-width";
 import { focusStage } from "./stage-focus";
+import { TimeCheck } from "./TimeCheck";
+import { TimeCoach } from "./TimeCoach";
+import { TimeDial } from "./TimeDial";
 import type { WindowLimits, WindowRect } from "./tool-window";
 import { keepFocus, ToolWindow } from "./ToolWindow";
+import "./time.css";
 
 export const TIME_WINDOW_SIZE = Object.freeze({ w: 416, h: 560 } as const);
+/** OT87 (D16) : le chronomètre du coach se lit de loin et se règle au doigt : il s'ouvre plus grand. */
+const COACH_WINDOW_SIZE = Object.freeze({ w: 512, h: 720 } as const);
+export const timeWindowSize = (tab: TimeTab): { readonly w: number; readonly h: number } => (tab === "stopwatch" ? COACH_WINDOW_SIZE : TIME_WINDOW_SIZE);
 export const TIME_WINDOW_MIN = Object.freeze({ w: 384, h: 520 } as const);
 export const TIME_LABEL = "Minuteur, chronomètre et horloge";
-/** Rafraîchissement de l'affichage (dixièmes du chronomètre) : il relit l'horloge, il ne compte rien. */
-export const REFRESH_MS = 100;
+/** Rafraîchissement de l'affichage : il relit l'horloge, il ne compte rien. OT87 : 70 ms, pas 100, pour que le dernier
+ *  chiffre des centièmes change à chaque fois ; seul un texte qui change est redessiné. */
+export const REFRESH_MS = 70;
+/** Pendant qu'on écrit sur la page, un rafraîchissement sur trois : le trait garde le calcul (mesuré, OT87). */
+const WRITING_PACE = 3;
 export const TAB_LABELS: Readonly<Record<TimeTab, string>> = Object.freeze({ timer: "Minuteur", stopwatch: "Chronomètre", clock: "Horloge" });
 
 const ENDS: readonly { readonly id: keyof EndOptions; readonly label: string }[] = [
@@ -39,7 +49,6 @@ const MODES: readonly RadioOption<"real" | "exercise">[] = [
 ];
 /** Touche tenue : une seule action par appui pour ces commandes. */
 const ONCE: ReadonlySet<TimeCommand["type"]> = new Set(["digit", "start", "toggle", "reset", "watch-toggle", "lap", "watch-reset", "clock-random"]);
-const NUMBERS: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 
 /** T8 : hauteur prise en plus au contenu par la place réservée au coin d'agrandissement (48 au lieu de 16 en bas). */
 const CORNER_RESERVE = 32;
@@ -49,13 +58,19 @@ export function digitsPx(w: number, h: number, chars: number): number {
   const byHeight = h - 430 - CORNER_RESERVE;
   return Math.max(48, Math.min(400, Math.floor(Math.min(byWidth, byHeight))));
 }
+/** Largeur du sablier, en part de sa hauteur, avec son écart aux chiffres. */
+const GLASS_SHARE = 0.76;
+/** OT87 (D17) : hauteur du sablier, puis chiffres dans la largeur qui reste ; sans lui, les chiffres d'avant. */
+export const hourglassPx = (w: number, h: number): number => Math.max(72, Math.min(420, Math.floor(Math.min((w - 144) * 0.42, h - 432 - CORNER_RESERVE))));
+export function timerPx(w: number, h: number, glass: boolean): number {
+  return digitsPx(glass ? w - hourglassPx(w, h) * GLASS_SHARE : w, h, 5);
+}
+/** Chiffres de l'horloge ; sous le cadran, une ligne plus basse, qui lui laisse la place dans la plus petite fenêtre. */
+export const clockPx = (w: number, h: number, withDial: boolean): number => (withDial ? Math.max(36, Math.min(digitsPx(w, h, 5), Math.floor(h * 0.11), Math.floor(h * 0.6 - 276))) : digitsPx(w, h, 5));
 /** Côté du cadran (points entiers) ; plus petit quand les chiffres l'accompagnent. */
 export function dialPx(w: number, h: number, withDigits: boolean): number {
   return Math.max(120, Math.floor(Math.min(w - 48, h - (withDigits ? 420 : 330) - CORNER_RESERVE)));
 }
-
-const polar = (deg: number, r: number): { readonly x: number; readonly y: number } => ({ x: Math.sin((deg * Math.PI) / 180) * r, y: -Math.cos((deg * Math.PI) / 180) * r });
-const fix = (v: number): string => v.toFixed(2);
 
 function TimeButton(props: { readonly label: string; readonly icon?: string; readonly main?: boolean; readonly disabled?: boolean; readonly attrs: Readonly<Record<string, string>>; onPress(): void }): JSX.Element {
   return (
@@ -71,60 +86,6 @@ function TimeButton(props: { readonly label: string; readonly icon?: string; rea
       <Show when={props.icon}>{(name) => <Icon name={name()} />}</Show>
       <span>{props.label}</span>
     </button>
-  );
-}
-
-/** Cadran SVG : tout le cadran est la cible ; à plus de 60 % du rayon, l'aiguille des minutes, sinon celle des heures.
- *  T8bis : les aiguilles ne se tirent qu'en Exercice ; en Heure actuelle, un toucher choisit seulement la fenêtre. */
-function ClockFace(props: { readonly minutes: number; readonly seconds: number | null; readonly size: number; readonly spoken: string; readonly exercise: boolean; set(minutes: number): void }): JSX.Element {
-  const a = createMemo(() => handAngles(props.minutes, props.seconds ?? undefined));
-  const onDown = (e: PointerEvent): void => {
-    if (e.button > 0 || !props.exercise) return;
-    const box = (e.currentTarget as Element).getBoundingClientRect();
-    const at = (p: PointerEvent): { readonly r: number; readonly deg: number } => {
-      const dx = p.clientX - (box.left + box.width / 2);
-      const dy = p.clientY - (box.top + box.height / 2);
-      return { r: Math.hypot(dx, dy), deg: angleOf(dx, dy) };
-    };
-    const hand = handAt(at(e).r, box.width / 2);
-    let min = props.minutes;
-    const apply = (p: PointerEvent): void => {
-      min = hand === "minute" ? dragMinute(min, at(p).deg) : dragHour(at(p).deg);
-      props.set(min);
-    };
-    startPointerGesture(e, { move: apply, finish() {} });
-    apply(e);
-  };
-  return (
-    <svg
-      class="rb-time-dial"
-      data-time-dial
-      viewBox="-100 -100 200 200"
-      width={props.size}
-      height={props.size}
-      role="img"
-      aria-label={props.spoken}
-      style={{ "touch-action": "none" }}
-      onPointerDown={onDown}
-    >
-      <circle class="rb-time-dial-face" r="96" />
-      <For each={NUMBERS}>
-        {(n) => {
-          const p = polar(n * 30, 78);
-          return (
-            <text class="rb-time-dial-num" x={fix(p.x)} y={fix(p.y + 7)} text-anchor="middle">
-              {n}
-            </text>
-          );
-        }}
-      </For>
-      <line class="rb-time-hand rb-time-hand-hour" data-hand="hour" x1="0" y1="0" x2={fix(polar(a().hour, 48).x)} y2={fix(polar(a().hour, 48).y)} />
-      <line class="rb-time-hand rb-time-hand-minute" data-hand="minute" x1="0" y1="0" x2={fix(polar(a().minute, 72).x)} y2={fix(polar(a().minute, 72).y)} />
-      <Show when={a().second !== null}>
-        <line class="rb-time-hand rb-time-hand-second" data-hand="second" x1="0" y1="0" x2={fix(polar(a().second ?? 0, 80).x)} y2={fix(polar(a().second ?? 0, 80).y)} />
-      </Show>
-      <circle class="rb-time-dial-pin" r="5" />
-    </svg>
   );
 }
 
@@ -149,9 +110,11 @@ export interface TimeWindowProps {
 export function TimeWindow(props: TimeWindowProps): JSX.Element {
   const s = props.session;
   let root: HTMLDivElement | undefined;
+  const [wide, setWide] = createSignal(1);
   const [ver, bump] = createSignal(undefined, { equals: false });
   const [now, setNow] = createSignal(s.now());
-  const [wall, setWall] = createSignal(s.wallClock());
+  /** À la seconde : le cadran ne se redessine pas entre deux. */
+  const [wall, setWall] = createSignal(s.wallClock(), { equals: (a, b) => Math.floor(a.getTime() / 1000) === Math.floor(b.getTime() / 1000) });
   const holds = (): boolean => root !== undefined && root.contains(root.ownerDocument.activeElement);
   /** T8bis : le focus était dans la fenêtre et son élément a disparu (onglet changé à la fin) ou s'est grisé (« Tour »,
    *  « − ») : il revient sur la racine, jamais sur la page, où Espace tournerait la page et R choisirait le Rectangle. */
@@ -161,20 +124,39 @@ export function TimeWindow(props: TimeWindowProps): JSX.Element {
     const lost = a === null || !a.isConnected || !root.contains(a);
     if (lost || (a as HTMLButtonElement).disabled === true) root.focus({ preventScroll: true });
   };
-  const sync = (): void => {
-    const had = holds();
+  const tick = (had = holds()): void => {
     setNow(s.now());
     setWall(s.wallClock());
-    bump();
     if (had) refocus();
   };
-  onCleanup(s.onChange(sync));
+  onCleanup(
+    s.onChange(() => {
+      const had = holds();
+      bump();
+      tick(had);
+    }),
+  );
   onMount(() => {
+    const doc = root!.ownerDocument;
+    setWide(fontWidth(root!));
+    root!.style.setProperty("--rb-wide", wide().toFixed(3));
+    let writing = false;
+    let beat = 0;
+    const press = (e: Event): void => void (writing = !root!.contains(e.target as Node));
+    const release = (): void => void (writing = false);
+    doc.addEventListener("pointerdown", press, true);
+    doc.addEventListener("pointerup", release, true);
+    doc.addEventListener("pointercancel", release, true);
     const id = setInterval(() => {
       s.refresh();
-      sync();
+      if (!writing || ++beat % WRITING_PACE === 0) tick();
     }, REFRESH_MS);
-    onCleanup(() => clearInterval(id));
+    onCleanup(() => {
+      clearInterval(id);
+      doc.removeEventListener("pointerdown", press, true);
+      doc.removeEventListener("pointerup", release, true);
+      doc.removeEventListener("pointercancel", release, true);
+    });
   });
   const tab = (): TimeTab => {
     ver();
@@ -184,13 +166,6 @@ export function TimeWindow(props: TimeWindowProps): JSX.Element {
     ver();
     return s.countdown();
   };
-  const w = (): sw.Stopwatch => {
-    ver();
-    return s.stopwatch();
-  };
-  /** Lignes des tours recalculées seulement quand le chronomètre change, pas à chaque rafraîchissement. */
-  const watch = createMemo(w);
-  const laps = createMemo(() => sw.lapRows(watch()));
   const k = (): ClockState => {
     ver();
     return s.clock();
@@ -204,11 +179,26 @@ export function TimeWindow(props: TimeWindowProps): JSX.Element {
     ver();
     return s.blinking();
   };
+  const watch = createMemo(() => {
+    ver();
+    return s.stopwatch();
+  });
+  const coach = createMemo(() => {
+    ver();
+    return s.intervals();
+  });
   const left = (): number => cd.remainingMs(c(), now());
+  const leftText = createMemo(() => cd.formatCountdown(left()));
+  const hourglass = (): boolean => {
+    ver();
+    return s.hourglass();
+  };
+  /** Part du temps qui reste, à la seconde ; « + » peut dépasser la durée de départ : le sablier est alors plein. */
+  const share = createMemo(() => Math.min(1, (Math.ceil(left() / 1000) * 1000) / c().durationMs));
   const run = (cmd: TimeCommand): void => s.run(cmd);
   const size = (): WindowRect => props.rect();
   const tabText = (id: TimeTab): string =>
-    id === "timer" && tab() !== "timer" && c().phase === "running" ? `${TAB_LABELS.timer} ${cd.formatCountdown(left())}` : TAB_LABELS[id];
+    id === "timer" && tab() !== "timer" && c().phase === "running" ? `${TAB_LABELS.timer} ${leftText()}` : TAB_LABELS[id];
 
   const onKey = (e: KeyboardEvent): void => {
     if (e.type === "keydown" && s.blinking()) s.ack();
@@ -237,9 +227,16 @@ export function TimeWindow(props: TimeWindowProps): JSX.Element {
     <div class="rb-time-pane" data-time-pane="timer" role="tabpanel" aria-label={TAB_LABELS.timer}>
       <div class="rb-time-row">
         <IconButton icon="minus" label="Une minute de moins" keepFocus disabled={!cd.canStep(c(), -1, now())} attrs={{ "data-time-step": "-1", class: "rb-time-icon" }} onPress={() => run({ type: "step", by: -1 })} />
-        <p class="rb-time-digits" data-time-digits data-ended={c().phase === "ended" ? "1" : "0"} style={{ "font-size": `${digitsPx(size().w, size().h, 5)}px` }}>
-          {cd.formatCountdown(left())}
-        </p>
+        <div class="rb-case rb-time-case">
+          <div class="rb-screen rb-time-screen">
+            <Show when={hourglass()}>
+              <Hourglass left={share()} running={c().phase === "running"} height={hourglassPx(size().w, size().h)} />
+            </Show>
+            <p class="rb-time-digits" data-time-digits data-ended={c().phase === "ended" ? "1" : "0"} style={{ "font-size": `${Math.floor(timerPx(size().w, size().h, hourglass()) / wide())}px` }}>
+              {leftText()}
+            </p>
+          </div>
+        </div>
         <IconButton icon="plus" label="Une minute de plus" keepFocus disabled={!cd.canStep(c(), 1, now())} attrs={{ "data-time-step": "1", class: "rb-time-icon" }} onPress={() => run({ type: "step", by: 1 })} />
       </div>
       <div class="rb-time-presets">
@@ -257,30 +254,16 @@ export function TimeWindow(props: TimeWindowProps): JSX.Element {
       <fieldset class="rb-time-ends">
         <legend>Fin du minuteur</legend>
         <For each={ENDS}>
-          {(o) => (
-            <label class="rb-time-end" onPointerDown={keepFocus} onMouseDown={keepFocus}>
-              <input type="checkbox" data-time-end={o.id} checked={ends()[o.id]} onChange={(e) => s.setEnds({ [o.id]: e.currentTarget.checked })} />
-              <span>{o.label}</span>
-            </label>
-          )}
+          {(o) => <TimeCheck label={o.label} checked={ends()[o.id]} attrs={{ "data-time-end": o.id }} set={(on) => s.setEnds({ [o.id]: on })} />}
         </For>
       </fieldset>
+      <TimeCheck label="Montrer le sablier" checked={hourglass()} attrs={{ "data-time-hourglass": "" }} set={(on) => run({ type: "hourglass", on })} />
     </div>
   );
 
   const watchPane = (): JSX.Element => (
     <div class="rb-time-pane" data-time-pane="stopwatch" role="tabpanel" aria-label={TAB_LABELS.stopwatch}>
-      <p class="rb-time-digits" data-time-digits style={{ "font-size": `${digitsPx(size().w, size().h, 7)}px` }}>
-        {sw.formatElapsed(sw.elapsedMs(w(), now()))}
-      </p>
-      <div class="rb-time-actions">
-        <TimeButton main label={sw.goLabel(w())} icon={sw.isRunning(w()) ? "pause" : "play"} attrs={{ "data-watch-go": "" }} onPress={() => run({ type: "watch-toggle" })} />
-        <TimeButton label="Tour" icon="flag" disabled={!sw.isRunning(w())} attrs={{ "data-watch-lap": "" }} onPress={() => run({ type: "lap" })} />
-        <TimeButton label="Remettre à zéro" icon="rotate-ccw" attrs={{ "data-watch-reset": "" }} onPress={() => run({ type: "watch-reset" })} />
-      </div>
-      <ol class="rb-time-laps" data-time-laps>
-        <For each={laps()}>{(r) => <li data-lap={String(r.n)}>{sw.lapText(r)}</li>}</For>
-      </ol>
+      <TimeCoach watch={watch()} intervals={coach()} now={now()} run={run} />
     </div>
   );
 
@@ -291,25 +274,31 @@ export function TimeWindow(props: TimeWindowProps): JSX.Element {
       <RadioChoices name="time-look" label="Aspect de l'horloge" look="segment" keepFocus options={LOOKS} value={k().look} choose={(look) => run({ type: "clock-look", look })} />
       <RadioChoices name="time-mode" label="Heure montrée" look="segment" keepFocus options={MODES} value={k().exercise ? "exercise" : "real"} choose={(v) => run({ type: "clock-mode", exercise: v === "exercise" })} />
       <Show when={k().look !== "digits"}>
-        <ClockFace
+        <TimeDial
           minutes={shownMin()}
           seconds={k().exercise ? null : wall().getSeconds()}
           size={dialPx(size().w, size().h, k().look === "both")}
           spoken={spokenTime(shownMin(), h24())}
           exercise={k().exercise}
+          wide={wide()}
           set={(m) => run({ type: "clock-set", minutes: m })}
         />
       </Show>
       <Show when={k().look !== "hands"}>
-        <p class="rb-time-digits" data-time-clock-digits aria-live={k().exercise ? "polite" : "off"} style={{ "font-size": `${digitsPx(size().w, size().h, 5)}px` }}>
-          {formatClock(shownMin(), h24())}
-        </p>
+        <div class="rb-case rb-time-case">
+          <div class="rb-screen rb-time-screen">
+            <p class="rb-time-digits" data-time-clock-digits aria-live={k().exercise ? "polite" : "off"} style={{ "font-size": `${Math.floor(clockPx(size().w, size().h, k().look === "both") / wide())}px` }}>
+              {formatClock(shownMin(), h24())}
+            </p>
+          </div>
+        </div>
       </Show>
       <TimeButton label="Heure au hasard" icon="shuffle" attrs={{ "data-clock-random": "" }} onPress={() => run({ type: "clock-random" })} />
     </div>
   );
 
-  createEffect(() => root?.setAttribute("data-blink", blinking() ? "1" : "0"));
+  const blink = createMemo(blinking);
+  createEffect(() => root?.setAttribute("data-blink", blink() ? "1" : "0"));
   return (
     <ToolWindow
       label={props.label ?? TIME_LABEL}

@@ -414,6 +414,7 @@ if [ "$E2E" = 1 ]; then
   essai scripts/essais/ot73-deux-doigts-selection-navigateur.mjs
   essai scripts/essais/ot70-reperes-navigateur.mjs
   essai scripts/essais/oh14-le-temps-navigateur.mjs
+  essai scripts/essais/ot87-coach-navigateur.mjs
   essai_ok "OH14 le temps"
   essai scripts/essais/clic-fantome-navigateur.mjs
   essai_ok "clic fantôme"
