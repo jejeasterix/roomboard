@@ -28,6 +28,7 @@ describe("OT79 : opération entre les dés, puis bonus", () => {
     const r = reckon([3, 17], "÷", 4)!;
     expect([r.question, r.answer]).toEqual(["17 ÷ 3 = ?", "17 = 5 × 3 + 2"]);
     expect([r.bonus, r.bonusOff]).toEqual([0, true]);
+    expect(reckon([3, 17], "÷", 0)!.bonusOff).toBe(true); // éteint aussi à zéro : on ne peut pas en choisir un
   });
   it("un seul dé : sa valeur, rien à chercher ; avec un bonus, un calcul", () => {
     expect(reckon([5], "×", 0)).toMatchObject({ question: "5", answer: "5", hidden: false });

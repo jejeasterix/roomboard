@@ -455,6 +455,12 @@ export function App(props: AppProps): JSX.Element {
     if (fold) foldOptions?.();
     return placed;
   };
+  /** OT79 : replie le panneau d'options s'il est déplié. */
+  const foldPanel = (): boolean => {
+    if (foldOptions === undefined || optionsIn(props.stages) === null) return false;
+    foldOptions();
+    return true;
+  };
   /** OK15 : une activité neuve se pose à droite du panneau d'options déplié (son titre reste lisible) ; faute de place (820 px),
    *  le panneau se replie. Rend les px écran à laisser libres à gauche. */
   const clearOptions = (): number => {
@@ -1313,7 +1319,7 @@ export function App(props: AppProps): JSX.Element {
                         give={(calc, parts, dice) => {
                           const tab = props.workspace.active();
                           return placeResult(
-                            { engine: b.engine, doc: b.doc, assets: tab.assets, stage: b.stage, measure: b.measure, busy: () => [...zonesIn(b.stage, BUSY), ...dice], alive: () => props.workspace.active() === tab },
+                            { engine: b.engine, doc: b.doc, assets: tab.assets, stage: b.stage, measure: b.measure, busy: () => [...zonesIn(b.stage, BUSY), ...dice], makeRoom: foldPanel, alive: () => props.workspace.active() === tab },
                             calc,
                             parts,
                           );

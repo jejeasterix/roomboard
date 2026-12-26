@@ -85,6 +85,12 @@ interface OnTable {
 }
 /** Tailles du bandeau, de la plus grande à la plus petite ; toutes montrent le calcul entier (`data-fit`, dice.css). */
 const FITS = [0, 1, 2] as const;
+interface BannerSize {
+  readonly w: number;
+  readonly h: number;
+}
+/** Vide entre le bandeau et un dé posé (px). */
+const BESIDE = 10;
 const showing = new WeakMap<HTMLElement, { leave(): void }>();
 
 export function createDiceTable(deps: DiceTableDeps): DiceTable {
@@ -129,6 +135,7 @@ export function createDiceTable(deps: DiceTableDeps): DiceTable {
     return { x: (x - o.left) / t.px - t.w / 2, y: t.h / 2 - (y - o.top) / t.px };
   };
   const boxOf = (r: WindowRect, t: TableView): Rect => ({ x0: r.x / t.px - t.w / 2, x1: (r.x + r.w) / t.px - t.w / 2, y0: t.h / 2 - (r.y + r.h) / t.px, y1: t.h / 2 - r.y / t.px });
+  const wider = (r: Rect, px: number, t: TableView): Rect => ({ x0: r.x0 - px / t.px, y0: r.y0 - px / t.px, x1: r.x1 + px / t.px, y1: r.y1 + px / t.px });
   const busy = (t: TableView, zones = BUSY): Rect[] =>
     zonesIn(mount, zones)
       .map((r) => boxOf(r, t))
@@ -219,41 +226,53 @@ export function createDiceTable(deps: DiceTableDeps): DiceTable {
       }
     return best;
   };
+  /** Taille du bandeau tel qu'il est ; null : le calcul ne tient pas sur une ligne de cette taille. */
+  const bannerSize = (): BannerSize | null => ([...deps.banner.children].some((c) => c.scrollWidth > c.clientWidth) ? null : { w: deps.banner.offsetWidth, h: deps.banner.offsetHeight });
   /** Taille du bandeau de ce résultat, pour chaque `data-fit` ; il est dans la page, mais caché. */
-  const bannerSizes = (results: readonly DieResult[]): { w: number; h: number }[] => {
+  const bannerSizes = (results: readonly DieResult[]): (BannerSize | null)[] => {
     deps.banner.style.setProperty("--rb-dice-big", `${big()}px`);
     if (deps.banner.parentNode !== mount) mount.append(deps.banner);
     deps.sketch(results);
     const sizes = FITS.map((f) => {
       deps.banner.dataset["fit"] = String(f);
-      return { w: deps.banner.offsetWidth, h: deps.banner.offsetHeight };
+      return bannerSize();
     });
     deps.sketch(null);
     return sizes;
   };
   /** Place gardée pour le bandeau pendant le jet, hors des dés immobiles ; aucune si elle cacherait quelque chose. */
-  const bannerRoom = (t: TableView, { w, h }: { w: number; h: number }, still: readonly Rect[]): Rect[] => {
-    const p = spotFor(w, h, [...still, ...busy(t, WINDOWS)], busy(t), t);
-    return p.hides ? [] : [boxOf({ x: p.x, y: p.y, w, h }, t)];
+  const bannerRoom = (t: TableView, size: BannerSize | null, still: readonly Rect[]): Rect[] => {
+    if (size === null) return [];
+    const { w, h } = size;
+    const p = spotFor(w, h, [...still.map((r) => wider(r, BESIDE, t)), ...busy(t, WINDOWS)], busy(t), t);
+    return p.hides ? [] : [wider(boxOf({ x: p.x, y: p.y, w, h }, t), BESIDE, t)];
   };
   const placeBanner = (): void => {
     if (gl === null || view === null) return;
     const t = view;
-    const never = [...dice.map((d) => gl!.outline(t, d.skin.shape, d.pose)), ...busy(t, WINDOWS)];
+    const never = [...dice.map((d) => wider(gl!.outline(t, d.skin.shape, d.pose), BESIDE - 1, t)), ...busy(t, WINDOWS)];
     const bars = busy(t);
     let p = { x: 0, y: 0, hides: true };
     for (const f of FITS) {
       deps.banner.dataset["fit"] = String(f);
-      p = spotFor(deps.banner.offsetWidth, deps.banner.offsetHeight, never, bars, t);
+      const size = bannerSize();
+      if (size === null && f !== FITS.at(-1)) continue;
+      p = spotFor(size?.w ?? deps.banner.offsetWidth, size?.h ?? deps.banner.offsetHeight, never, bars, t);
       if (!p.hides) break;
     }
     deps.banner.style.left = `${Math.round(p.x)}px`;
     deps.banner.style.top = `${Math.round(p.y)}px`;
   };
+  /** Contour vu de chaque corps posé, en px du tableau. */
+  const seen = (): WindowRect[] => {
+    const [g, t] = [gl!, view!];
+    return dice.map((d) => g.outline(t, d.skin.shape, d.pose)).map((o) => ({ x: (o.x0 + t.w / 2) * t.px, y: (t.h / 2 - o.y1) * t.px, w: (o.x1 - o.x0) * t.px, h: (o.y1 - o.y0) * t.px }));
+  };
   const settle = (): void => {
     stop();
     roll = null;
     layer.dataset["diceAt"] = centres();
+    layer.dataset["diceBox"] = seen().map((r) => [r.x, r.y, r.w, r.h].map(Math.round).join(",")).join(" ");
     show("rested", readable());
     if (fine < 1) paint();
     placeBanner();
@@ -317,7 +336,7 @@ export function createDiceTable(deps: DiceTableDeps): DiceTable {
     return null;
   };
   /** Lance les dés `which` de la table, les autres immobiles. */
-  const launch = async (which: readonly number[], hand: Hand, starts: boolean, hop: boolean, sizes: readonly { w: number; h: number }[]): Promise<void> => {
+  const launch = async (which: readonly number[], hand: Hand, starts: boolean, hop: boolean, sizes: readonly (BannerSize | null)[]): Promise<void> => {
     const mine = order;
     const t = view!;
     const request = (table: TableView, boxes: readonly Rect[], keep: readonly Rect[]): ThrowRequest => ({
@@ -333,16 +352,16 @@ export function createDiceTable(deps: DiceTableDeps): DiceTable {
     const all = busy(t);
     const small = tighter(t);
     const still = dice.flatMap((d, i) => (which.includes(i) ? [] : [gl!.outline(t, d.skin.shape, d.pose)]));
-    /** Demande qui laisse sa place au bandeau de la taille `f` ; aucune s'il n'en a pas. */
-    const beside = (table: TableView, boxes: readonly Rect[], f: number, others: readonly Rect[]): (() => ThrowRequest)[] => {
-      const room = bannerRoom(table, sizes[f]!, others);
-      return room.length === 0 ? [] : [() => request(table, boxes, room)];
+    /** Demande qui laisse sa place au bandeau, à sa plus grande taille qui en trouve une ; aucune s'il n'en a pas. */
+    const beside = (table: TableView, boxes: readonly Rect[], others: readonly Rect[]): (() => ThrowRequest)[] => {
+      const room = FITS.map((f) => bannerRoom(table, sizes[f] ?? null, others)).find((r) => r.length > 0);
+      return room === undefined ? [] : [() => request(table, boxes, room)];
     };
+    const smaller = tighter(small);
     const found = await search(mine, [
-      ...FITS.flatMap((f) => beside(t, all, f, still)),
-      // Tableau très encombré : des dés plus petits, puis des dés qui évitent au moins leur fenêtre.
-      ...(starts ? [] : [...beside(small, busy(small), 1, []), ...beside(small, busy(small), 2, []), () => request(small, busy(small), [])]),
-      () => request(t, all, []),
+      ...beside(t, all, still),
+      // Tableau très encombré : des dés plus petits, plutôt que cachés sous un panneau.
+      ...(starts ? [() => request(t, all, [])] : [...beside(small, busy(small), []), ...beside(smaller, busy(smaller), []), () => request(smaller, busy(smaller), [])]),
       () => request(t, [boxOf({ x: own.left - o.left, y: own.top - o.top, w: own.width, h: own.height }, t)], []),
     ]);
     if (found === undefined || mine !== order) return;
@@ -387,7 +406,8 @@ export function createDiceTable(deps: DiceTableDeps): DiceTable {
     if (mine !== order || disposed) return;
     if (!ok) return flat(results);
     const sizes = bannerSizes(results);
-    if (!starts) view = freshView(l, sizes[0]!.w * sizes[0]!.h);
+    const first = sizes.find((x) => x !== null);
+    if (!starts) view = freshView(l, first === undefined ? 0 : first.w * first.h);
     drawn = true;
     thrown = l;
     const before = dice;
@@ -546,11 +566,7 @@ export function createDiceTable(deps: DiceTableDeps): DiceTable {
     refit: () => {
       if (phase === "rested") placeBanner();
     },
-    taken: () => {
-      if (phase !== "rested" || gl === null || view === null) return [];
-      const [g, t] = [gl, view];
-      return dice.map((d) => g.outline(t, d.skin.shape, d.pose)).map((o) => ({ x: (o.x0 + t.w / 2) * t.px, y: (t.h / 2 - o.y1) * t.px, w: (o.x1 - o.x0) * t.px, h: (o.y1 - o.y0) * t.px }));
-    },
+    taken: () => (phase === "rested" && gl !== null && view !== null ? seen() : []),
     clear: () => leave("away", null),
     dispose() {
       if (disposed) return;

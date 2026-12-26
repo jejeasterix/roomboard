@@ -4,7 +4,7 @@
 import type { AssetRef, Bounds, Command, CoreDocument } from "../core/api";
 import type { AssetStore } from "../core/asset-store";
 import { plainSpans } from "../core/rich-text";
-import { screenToWorld, worldToScreen } from "../engine/camera";
+import { screenToWorld, worldToScreen, type Camera } from "../engine/camera";
 import type { Engine } from "../engine/engine";
 import { pageFrame, visiblePageRect } from "../engine/page";
 import { layoutRich, richBoxHeight, type Measure } from "../engine/text-layout";
@@ -19,13 +19,15 @@ export interface TakenRect {
   readonly h: number;
 }
 export interface PlaceTarget {
-  readonly engine: Pick<Engine, "runAll" | "select" | "textStyle" | "camera" | "state">;
+  readonly engine: Pick<Engine, "runAll" | "textStyle" | "camera" | "state">;
   readonly doc: Pick<CoreDocument, "idsInRect" | "bounds" | "page">;
   readonly assets: Pick<AssetStore, "put">;
   readonly stage: HTMLElement;
   readonly measure: Measure;
   /** Barres, fenêtres et dés posés. */
   busy(): readonly TakenRect[];
+  /** Aucune place libre : replie le panneau d'options ; faux si rien n'a changé. */
+  makeRoom(): boolean;
   /** Faux : l'onglet s'est fermé pendant la lecture d'une image. */
   alive(): boolean;
 }
@@ -88,16 +90,14 @@ function spot(w: number, h: number, area: Bounds, taken: readonly Bounds[]): { x
   return best;
 }
 
-/** Écrit `calc` et `parts` ; rend les objets écrits, ou null (rien à écrire, refus, onglet fermé). */
-export async function placeResult(t: PlaceTarget, calc: string | null, parts: readonly ResultPart[]): Promise<readonly string[] | null> {
-  if (calc === null && parts.length === 0) return null;
-  const refs = new Map<DiePicture, AssetRef>();
-  for (const p of parts)
-    if (p.type === "image" && !refs.has(p.picture)) refs.set(p.picture, { id: await t.assets.put(p.picture.blob), name: p.picture.name, mime: p.picture.blob.type, size: p.picture.blob.size });
-  if (!t.alive()) return null;
-
-  const page = t.engine.state().page;
-  const camera = t.engine.camera();
+interface Spot {
+  readonly l: Layout;
+  readonly x: number;
+  readonly y: number;
+  readonly over: number;
+}
+/** Meilleure place sur la page montrée, au plus grand possible ; `over` : px² recouverts, 0 si la place est libre. */
+function bestSpot(t: PlaceTarget, page: string, camera: Camera, calc: string | null, parts: readonly ResultPart[]): Spot {
   const { width, height } = t.stage.getBoundingClientRect();
   const view = t.doc.page(page);
   const seen = visiblePageRect(camera, width, height, view === null ? null : pageFrame(view));
@@ -117,13 +117,15 @@ export async function placeResult(t: PlaceTarget, calc: string | null, parts: re
     taken.push({ x0, y0, x1, y1 });
   }
 
-  const rowsOf = (per: number): ResultPart[][] => [
-    ...(calc === null ? [] : [[{ type: "text" as const, text: calc }]]),
+  const head: readonly ResultPart[] = calc === null ? [] : [{ type: "text", text: calc }];
+  /** `per` mots ou images par ligne sous le calcul ; 0 : tout sur une seule ligne. */
+  const rowsOf = (per: number): (readonly ResultPart[])[] => per === 0 ? [[...head, ...parts]] : [
+    ...(head.length === 0 ? [] : [head]),
     ...Array.from({ length: Math.ceil(parts.length / per) }, (_, i) => parts.slice(i * per, (i + 1) * per)),
   ];
-  const pers = parts.length < 2 ? [1] : [...new Set([parts.length, Math.ceil(parts.length / 2), Math.ceil(parts.length / 3)])];
+  const pers = [...new Set([Math.max(1, parts.length), Math.max(1, Math.ceil(parts.length / 2)), Math.max(1, Math.ceil(parts.length / 3)), ...(head.length > 0 && parts.length > 0 ? [0] : [])])];
   const letter = Math.min(width, height) * LETTER;
-  let best: { l: Layout; x: number; y: number; over: number } | null = null;
+  let best: Spot | null = null;
   search: for (const k of SHRINK)
     for (const per of pers) {
       const l = layout(rowsOf(per), letter * k, t.measure);
@@ -135,7 +137,25 @@ export async function placeResult(t: PlaceTarget, calc: string | null, parts: re
   if (best === null) {
     // Page à peine visible : au milieu de l'écran.
     const l = layout(rowsOf(pers[0]!), letter * SHRINK.at(-1)!, t.measure);
-    best = { l, x: (width - l.w) / 2, y: (height - l.h) / 2, over: 0 };
+    return { l, x: (width - l.w) / 2, y: (height - l.h) / 2, over: 0 };
+  }
+  return best;
+}
+
+/** Écrit `calc` et `parts` ; rend les objets écrits, ou null (rien à écrire, refus, onglet fermé). */
+export async function placeResult(t: PlaceTarget, calc: string | null, parts: readonly ResultPart[]): Promise<readonly string[] | null> {
+  if (calc === null && parts.length === 0) return null;
+  const refs = new Map<DiePicture, AssetRef>();
+  for (const p of parts)
+    if (p.type === "image" && !refs.has(p.picture)) refs.set(p.picture, { id: await t.assets.put(p.picture.blob), name: p.picture.name, mime: p.picture.blob.type, size: p.picture.blob.size });
+  if (!t.alive()) return null;
+
+  const page = t.engine.state().page;
+  const camera = t.engine.camera();
+  let best = bestSpot(t, page, camera, calc, parts);
+  if (best.over > 0 && t.makeRoom()) {
+    const again = bestSpot(t, page, camera, calc, parts);
+    if (again.over < best.over) best = again;
   }
 
   const { l, x: left, y: top } = best;
@@ -154,7 +174,6 @@ export async function placeResult(t: PlaceTarget, calc: string | null, parts: re
     return { type: "SetText", page, id: null, x, y, content: text, color, size, boxWidth, boxHeight: Math.ceil(richBoxHeight(layoutRich(spans, { size }, boxWidth, t.measure))), spans };
   });
   const change = t.engine.runAll(cmds);
-  if (change === null || change.ids.length === 0) return null;
-  t.engine.select(change.ids);
-  return change.ids;
+  // Rien n'est choisi : la barre et le panneau de l'objet couvriraient la page, et l'outil en main changerait devant la classe.
+  return change === null || change.ids.length === 0 ? null : change.ids;
 }

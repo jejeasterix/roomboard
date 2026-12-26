@@ -13,11 +13,11 @@ const SHAPE: Readonly<Record<string, { readonly points: string; readonly y: numb
   d10: { points: "20,2 38,18 38,24 20,38 2,24 2,18", y: 27, size: 18 },
   d12: { points: "20,2 31,5.5 38,15 38,26 31,35 20,38 9,35 2,26 2,15 9,5.5", y: 26.5, size: 18 },
   d20: { points: "20,2 36,11 36,29 20,38 4,29 4,11", y: 26.5, size: 17 },
-  d100: { points: "16,1 32,15 32,21 16,33 0,21 0,15", y: 25, size: 17 },
+  d100: { points: "16,2 31,14.5 31,20.5 16,33 1,20.5 1,14.5", y: 23, size: 17 },
 };
 const EDGE = "#182946";
 /** Second corps du dé à cent faces, derrière le premier. */
-const BEHIND = "24,7 40,21 40,27 24,39 8,27 8,21";
+const BEHIND = "24,8 39,20.5 39,26.5 24,39 9,26.5 9,20.5";
 const WORD_SIDE = 32;
 
 /** Mot ou image d'une face, dans un carré de `WORD_SIDE` au milieu. */
@@ -80,7 +80,7 @@ export function DieFace(props: { readonly die: Die; readonly faces: readonly num
       <For each={((m) => (m?.type === "pips" ? PIPS[m.n] ?? [] : []))(mark())}>{([x, y]) => <circle cx={20 + x * 19} cy={20 + y * 19} r="3.8" fill={look().ink} />}</For>
       <Show when={drawn()} keyed>{(m) => <Drawn mark={m} ink={look().ink} />}</Show>
       <Show when={text() !== ""}>
-        <text x={shape() === HUNDRED ? 16 : 20} y={shape() === HUNDRED ? 23.5 : s().y} text-anchor="middle" font-size={String(text().length > 2 ? 14 : s().size)} font-weight="700" fill={look().ink} text-decoration={lined() ? "underline" : undefined}>{text()}</text>
+        <text x={shape() === HUNDRED ? 16 : 20} y={s().y} text-anchor="middle" font-size={String(text().length > 2 ? 14 : s().size)} font-weight="700" fill={look().ink} text-decoration={lined() ? "underline" : undefined}>{text()}</text>
       </Show>
     </svg>
   );

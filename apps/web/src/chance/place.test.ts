@@ -3,8 +3,9 @@ import type { Command } from "../core/api";
 import { placeResult, type ResultPart, type TakenRect } from "./place";
 
 const picture = { name: "chat", blob: new Blob(["x"], { type: "image/webp" }), w: 400, h: 200, url: "", image: () => null, ready: async () => undefined };
-function target(o: { busy?: TakenRect[]; elements?: { x0: number; y0: number; x1: number; y1: number }[]; zoom?: number; refuse?: boolean; gone?: boolean; frame?: boolean } = {}) {
+function target(o: { busy?: TakenRect[]; elements?: { x0: number; y0: number; x1: number; y1: number }[]; zoom?: number; refuse?: boolean; gone?: boolean; frame?: boolean; panel?: TakenRect } = {}) {
   const zoom = o.zoom ?? 1;
+  let panel = o.panel;
   const elements = [...(o.elements ?? [])];
   const lots: Command[][] = [];
   const engine = {
@@ -28,19 +29,19 @@ function target(o: { busy?: TakenRect[]; elements?: { x0: number; y0: number; x1
   };
   const put = vi.fn(async () => "sha");
   const stage = { getBoundingClientRect: () => ({ left: 0, top: 0, width: 1280, height: 800 }) } as unknown as HTMLElement;
-  const t = { engine: engine as never, doc: doc as never, assets: { put }, stage, measure: (s: string, size: number) => s.length * size * 0.5, busy: () => o.busy ?? [], alive: () => o.gone !== true };
+  const t = { engine: engine as never, doc: doc as never, assets: { put }, stage, measure: (s: string, size: number) => s.length * size * 0.5, busy: () => [...(o.busy ?? []), ...(panel === undefined ? [] : [panel])], makeRoom: () => { const was = panel !== undefined; panel = undefined; return was; }, alive: () => o.gone !== true };
   return { t, lots, engine, elements, put };
 }
 const text = (s: string): ResultPart => ({ type: "text", text: s });
 const crosses = (a: { x0: number; y0: number; x1: number; y1: number }, b: { x0: number; y0: number; x1: number; y1: number }) => a.x1 > b.x0 && a.x0 < b.x1 && a.y1 > b.y0 && a.y0 < b.y1;
 
 describe("OT79 : le résultat sur la page", () => {
-  it("calcul en grand, texte ordinaire, couleur courante, choisi ensuite", async () => {
+  it("calcul en grand, texte ordinaire, couleur courante ; l'outil en main reste, rien n'est choisi", async () => {
     const { t, lots, engine } = target();
     expect(await placeResult(t, "4 × 3 = 12", [])).toEqual(["e1-0"]);
     const [c] = lots[0]!;
     expect(c).toMatchObject({ type: "SetText", page: "p1", id: null, content: "4 × 3 = 12", color: "#1e40af", size: 72 });
-    expect(engine.select).toHaveBeenCalledWith(["e1-0"]);
+    expect(engine.select).not.toHaveBeenCalled();
   });
   it("même grandeur à l'écran quel que soit le zoom", async () => {
     const { t, lots } = target({ zoom: 0.5 });
@@ -64,6 +65,17 @@ describe("OT79 : le résultat sur la page", () => {
     const [c] = lots[0]!;
     expect(c!.type === "SetText" && c!.size < 72).toBe(true);
     expect(elements[0]!.x1).toBeLessThanOrEqual(420);
+  });
+  it("aucune place libre à cause du panneau d'options : il se replie ; assez de place : il reste", async () => {
+    const wall: TakenRect = { x: 400, y: 0, w: 880, h: 800 };
+    const a = target({ busy: [wall], panel: { x: 0, y: 0, w: 380, h: 800 } });
+    await placeResult(a.t, "4 + 2 = 6", []);
+    expect(a.t.busy()).toEqual([wall]);
+    expect(a.elements[0]!.x1).toBeLessThanOrEqual(400);
+    const b = target({ panel: { x: 0, y: 0, w: 380, h: 800 } });
+    await placeResult(b.t, "4 + 2 = 6", []);
+    expect(b.t.busy()).toHaveLength(1);
+    expect(b.elements[0]!.x0).toBeGreaterThanOrEqual(380);
   });
   it("aucune place libre : posé quand même, dans l'écran", async () => {
     const { t, elements } = target({ elements: [{ x0: -50, y0: -50, x1: 3000, y1: 3000 }] });
@@ -91,7 +103,7 @@ describe("OT79 : le résultat sur la page", () => {
     expect(elements[1]!.x0).toBeLessThan(elements[2]!.x0);
     expect(elements[2]!.x0).toBeLessThan(elements[3]!.x0);
   });
-  it("rien à poser, refus du moteur, onglet fermé pendant la lecture d'une image : null, rien choisi", async () => {
+  it("rien à poser, refus du moteur, onglet fermé pendant la lecture d'une image : null", async () => {
     const a = target();
     expect(await placeResult(a.t, null, [])).toBeNull();
     const b = target({ refuse: true });
@@ -99,6 +111,5 @@ describe("OT79 : le résultat sur la page", () => {
     const c = target({ gone: true });
     expect(await placeResult(c.t, null, [{ type: "image", picture }])).toBeNull();
     expect(c.lots).toHaveLength(0);
-    for (const x of [a, b, c]) expect(x.engine.select).not.toHaveBeenCalled();
   });
 });

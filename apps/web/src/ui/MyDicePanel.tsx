@@ -51,7 +51,7 @@ function Thumb(props: { readonly from: LibraryPicture }): JSX.Element {
     const u = url();
     if (u !== null) URL.revokeObjectURL(u);
   });
-  return <Show when={url()} fallback={<Icon name="image" />}>{(u) => <img src={u()} alt="" draggable={false} />}</Show>;
+  return <Show when={url()} fallback={<Icon name="image" />}>{(u) => <img src={u()} alt="" />}</Show>;
 }
 
 export function MyDicePanel(props: MyDicePanelProps): JSX.Element {

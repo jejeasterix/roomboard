@@ -80,7 +80,7 @@ function Drawings(props: { readonly l: readonly DieResult[] }): JSX.Element {
       <For each={props.l}>
         {(r) => {
           const { mark } = faceOf(r);
-          return mark.type === "image" ? <img src={mark.picture.url} alt={mark.picture.name} draggable={false} style={{ "aspect-ratio": `${mark.picture.w} / ${mark.picture.h}` }} /> : <b>{resultText(r)}</b>;
+          return mark.type === "image" ? <img src={mark.picture.url} alt={mark.picture.name} style={{ "aspect-ratio": `${mark.picture.w} / ${mark.picture.h}` }} /> : <b>{resultText(r)}</b>;
         }}
       </For>
     </div>

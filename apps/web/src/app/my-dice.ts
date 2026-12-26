@@ -118,6 +118,7 @@ function read(id: string, rev: number, text: string): Stored | null {
   }
 }
 const PREFIX = "x:";
+// vocabulaire : nom de fichier, jamais montré
 const fileOf = (s: Pick<Stored, "id" | "rev">): string => `${s.id}.${s.rev}.json`;
 /** Faces jouées : les faces remplies, répétées autant de fois l'une que l'autre. */
 function dieOf(s: Stored): MyDie {

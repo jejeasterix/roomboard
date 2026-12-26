@@ -426,6 +426,8 @@ if [ "$E2E" = 1 ]; then
   essai scripts/essais/oh15-le-hasard-navigateur.mjs
   essai_ok "OH15 le hasard"
   essai scripts/essais/ot76-des-3d-navigateur.mjs
+  # OT79 : dé à cent faces, dés à mots et à images, bonus, opérations, résultat par un bouton (S1 à S5)
+  essai scripts/essais/ot79-des-suite-navigateur.mjs
   essai_ok "OT76 dés en 3D"
   essai scripts/essais/oh16-ecrire-plus-vite-navigateur.mjs
   essai_ok "OH16 écrire plus vite"
