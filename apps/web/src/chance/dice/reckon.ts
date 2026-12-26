@@ -18,6 +18,8 @@ export interface Reckoning {
   readonly bonus: number;
   /** Bonus choisi mais éteint : la division a un reste. */
   readonly bonusOff: boolean;
+  /** Les dés et l'opération seuls, « 4 × 3 » : le bonus se montre à part. */
+  readonly dice: string;
   /** « 4 × 3 = ? » ; un seul dé sans bonus : son nombre. */
   readonly question: string;
   /** « 4 × 3 = 12 ». */
@@ -42,11 +44,11 @@ export function reckon(values: readonly number[], chosen: Op, bonus: number): Re
   const order = values.map((_, i) => i);
   if (op === "−" || op === "÷") order.sort((a, b) => values[b]! - values[a]!);
   const l = order.map((i) => values[i]!);
-  const base = { order, op, bonus, bonusOff: false, hidden: true };
+  const base = { order, op, bonus, bonusOff: false, hidden: true, dice: l.join(` ${op} `) };
   const [a, b] = [l[0]!, l[1] ?? 1];
   if (op === "÷" && a % b !== 0) return { ...base, bonus: 0, bonusOff: bonus !== 0, question: `${a} ÷ ${b} = ?`, answer: `${a} = ${Math.floor(a / b)} × ${b} + ${a % b}` };
   const total = op === "+" ? l.reduce((x, y) => x + y, 0) : op === "×" ? l.reduce((x, y) => x * y, 1) : op === "−" ? a - b : a / b;
-  const left = `${l.join(` ${op} `)}${bonus === 0 ? "" : ` ${bonusText(bonus)}`}`;
+  const left = `${base.dice}${bonus === 0 ? "" : ` ${bonusText(bonus)}`}`;
   if (l.length === 1 && bonus === 0) return { ...base, question: left, answer: left, hidden: false };
   return { ...base, question: `${left} = ?`, answer: `${left} = ${shown(total + bonus)}` };
 }

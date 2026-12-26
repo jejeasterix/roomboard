@@ -31,6 +31,8 @@ export interface ClassWindowProps {
   paste?(text: string): void;
   /** Élément focalisé à l'ouverture ; absent ou null : la racine. */
   initialFocus?(): HTMLElement | null;
+  /** OT79 : reçoit de quoi ramener la fenêtre dans l'écran quand son contenu change de taille. */
+  bindFit?(fit: () => void): void;
   readonly children: JSX.Element;
 }
 
@@ -140,6 +142,7 @@ export function ClassWindow(props: ClassWindowProps): null {
     if (text !== "") props.paste(text);
   };
   const onResize = (): void => put(at, false);
+  props.bindFit?.(onResize);
   onMount(() => {
     props.mount.appendChild(root);
     bar.addEventListener("pointerdown", onBarDown);

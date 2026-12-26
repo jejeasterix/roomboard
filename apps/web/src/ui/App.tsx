@@ -101,8 +101,12 @@ import type { ToolbarView } from "./item-state";
 import { Toolbar } from "./Toolbar";
 import { cryptoSource } from "../chance/random";
 import { createChanceSession, type ChanceKind, type ChanceSession } from "../chance/session";
-import { placeText } from "../chance/place";
+import { placeResult } from "../chance/place";
 import { DiceWindow } from "./DiceWindow";
+import { BUSY } from "./dice-table";
+import type { LibraryPicture } from "./MyDicePanel";
+import { FACE_SIDES } from "../app/face-image";
+import type { MyDice } from "../app/my-dice";
 import type { Dice3dLoader } from "../platform/dice-3d";
 import { DrawWindow } from "./DrawWindow";
 import { Toasts } from "./Toasts";
@@ -170,6 +174,8 @@ export interface AppProps {
   readonly present?: { readonly fullscreen: FullscreenPort; readonly f5: boolean };
   /** OT76 : calcul et dessin des dés en 3D, chargés à l'ouverture des Dés ; absents : résultat à plat. */
   readonly dice3d?: Dice3dLoader;
+  /** OT79 : dés de l'enseignant, gardés sur l'appareil ; absents (tests anciens) : pas de « Mes dés ». */
+  readonly myDice?: MyDice;
   /** OH46 (M3) : calculatrice (lecteur d'expressions du cœur) ; absente (tests anciens) : l'action n'ouvre rien. */
   readonly calculator?: Calculator;
   /** OJ61 (O19) : enregistrer le tableau en vidéo ; `probe` dit si le moteur enregistre vraiment (essai d'une fraction de
@@ -476,6 +482,17 @@ export function App(props: AppProps): JSX.Element {
       w.sessions.set(b, s);
     }
     return s;
+  };
+  /** OT79 : ressources de l'enseignant, images possibles d'une face de dé. */
+  const libraryPictures = async (): Promise<readonly LibraryPicture[]> => {
+    const lib = props.library!.library;
+    await lib.refresh();
+    const walk = (root: "mine" | "shared", path: string): LibraryPicture[] => {
+      const f = lib.folder(root, path);
+      const own = f.items.map((e): LibraryPicture => ({ name: e.name, thumbnail: () => lib.thumbnail(e), image: async () => props.workspace.resourceImage(await lib.read(e), FACE_SIDES[0]) }));
+      return [...own, ...f.folders.flatMap((d) => walk(root, d))];
+    };
+    return lib.roots().flatMap((r) => (r === "mine" || r === "shared" ? walk(r, "") : []));
   };
   const [chanceWins, setChanceWins] = createSignal<readonly ChanceWin[]>([]);
   const random = cryptoSource();
@@ -1290,7 +1307,19 @@ export function App(props: AppProps): JSX.Element {
                         {...(props.dice3d === undefined ? {} : { dice3d: props.dice3d })}
                         {...(props.device === undefined ? {} : { sound: { on: props.device.diceSound, set: (on: boolean) => void props.device!.setDiceSound(on), onChange: props.device.onChange } })}
                         reducedMotion={reducedMotion}
-                        place={(text) => placeText({ engine: b.engine, stage: b.stage, measure: b.measure }, text)}
+                        {...(props.myDice === undefined
+                          ? {}
+                          : { mine: { dice: props.myDice, sources: { pick: () => props.workspace.pickFiles(), ...(props.library === undefined ? {} : { library: libraryPictures }) } } })}
+                        give={(calc, parts, dice) => {
+                          const tab = props.workspace.active();
+                          return placeResult(
+                            { engine: b.engine, doc: b.doc, assets: tab.assets, stage: b.stage, measure: b.measure, busy: () => [...zonesIn(b.stage, BUSY), ...dice], alive: () => props.workspace.active() === tab },
+                            calc,
+                            parts,
+                          );
+                        }}
+                        onPage={(ids) => ids.some((id) => b.doc.element(id) !== null)}
+                        notify={(text, undo, label = "Annuler") => showToast({ text, tone: "info", icon: "dices", ...(undo === undefined ? {} : { action: { label, run: undo } }) })}
                         close={(r) => closeChance(w, r)}
                       />
                     ) : (

@@ -2,7 +2,9 @@
 import { cleanup, render } from "@solidjs/testing-library";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { handful, outline, poseAt, tableFor, throwTries, tumble } from "../chance/dice/throw";
-import type { DieKind } from "../chance/dice/kinds";
+import { createMyDice, type DraftFace, type MyDice } from "../app/my-dice";
+import type { ResultPart, TakenRect } from "../chance/place";
+import { createMemoryLibraryFiles } from "../platform/library-files";
 import { createChanceSession } from "../chance/session";
 import type { RandomSource } from "../chance/random";
 import type { Dice3d, DrawnDie } from "../platform/dice-3d";
@@ -13,7 +15,7 @@ const cycle = (...xs: number[]): RandomSource => { let i = 0; return () => xs[i+
 beforeEach(() => void vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame", "performance"] }));
 afterEach(() => { cleanup(); document.body.innerHTML = ""; vi.useRealTimers(); });
 
-interface Opts { load?: Promise<void>; reduce?: boolean; random?: RandomSource; no3d?: boolean; kinds?: DieKind[]; mount?: HTMLElement; sound?: { on(): boolean; set(on: boolean): void; onChange?(cb: () => void): () => void } }
+interface Opts { load?: Promise<void>; reduce?: boolean; random?: RandomSource; no3d?: boolean; kinds?: string[]; mine?: MyDice; mount?: HTMLElement; sound?: { on(): boolean; set(on: boolean): void; onChange?(cb: () => void): () => void } }
 function open(o: Opts = {}) {
   const mount = o.mount ?? document.createElement("div");
   document.body.appendChild(mount);
@@ -31,10 +33,14 @@ function open(o: Opts = {}) {
     release: () => { view.released++; },
     onLost: (cb) => { lost = cb; return () => { lost = null; }; },
   };
-  const place = vi.fn((_t: string) => "t1");
+  let written = 0;
+  const erased = new Set<string>();
+  const give = vi.fn(async (_calc: string | null, _parts: readonly ResultPart[], _taken: readonly TakenRect[]): Promise<readonly string[] | null> => [`t${++written}`]);
+  const notify = vi.fn((_t: string, _undo?: () => void, _label?: string) => undefined);
   const close = vi.fn();
   const r = render(() => (
-    <DiceWindow mount={mount} session={session} random={o.random ?? seeded(4)} reducedMotion={() => o.reduce === true} place={place} close={close}
+    <DiceWindow mount={mount} session={session} random={o.random ?? seeded(4)} reducedMotion={() => o.reduce === true} give={give} onPage={(ids) => ids.some((i) => !erased.has(i))} notify={notify} close={close}
+      {...(o.mine === undefined ? {} : { mine: { dice: o.mine, sources: { pick: async () => [] } } })}
       {...(o.no3d === true ? {} : { dice3d: async () => { await o.load; return view; } })} {...(o.sound === undefined ? {} : { sound: o.sound })} />
   ));
   const roots = mount.querySelectorAll<HTMLElement>("[data-class-window='dice']");
@@ -43,25 +49,25 @@ function open(o: Opts = {}) {
   const faces = () => [...root.querySelectorAll("[data-dice-faces] [data-die]")].map((d) => Number(d.getAttribute("data-die")));
   const table = () => mount.querySelector<HTMLElement>("[data-dice-table]");
   const touch = (target: Element, x: number, y: number, type = "pointerdown") => target.dispatchEvent(new PointerEvent(type, { clientX: x, clientY: y, pointerId: 1, button: 0, bubbles: true, cancelable: true }));
-  const total = () => q("[data-dice-total]").textContent;
+  const total = () => q("[data-dice-calc]").textContent;
   const start = async () => { q<HTMLButtonElement>("[data-dice-roll]").click(); await vi.advanceTimersByTimeAsync(20); };
   /** Milieu, en px, du dé `i` à la dernière image. */
   const centre = (i: number): [number, number] => {
     const last = drawn.at(-1)!;
-    const t = tableFor(1280, 800, session.dice());
-    const b = outline(t, last[i]!.kind, last[i]!.pose);
+    const t = tableFor(1280, 800, last.map((d) => d.skin.shape));
+    const b = outline(t, last[i]!.skin.shape, last[i]!.pose);
     return [((b.x0 + b.x1) / 2 + t.w / 2) * t.px, (t.h / 2 - (b.y0 + b.y1) / 2) * t.px];
   };
-  return { ...r, mount, session, place, close, q, root, faces, table, touch, total, start, centre, drawn, view, lose: () => { view.on = false; lost?.(); } };
+  return { ...r, mount, session, give, erased, notify, close, q, root, faces, table, touch, total, start, centre, drawn, view, lose: () => { view.on = false; lost?.(); } };
 }
 
 describe("OT76 : composer le jet", () => {
-  it("fenêtre « Dés » : deux dés à six faces au départ, aucun total, « Poser » grisé", () => {
+  it("fenêtre « Dés » : deux dés à six faces au départ, aucun calcul, « Donner le résultat » grisé", () => {
     const { root, session, total, q } = open({ reduce: true });
     expect(root.getAttribute("aria-label")).toBe("Dés");
     expect(session.dice()).toEqual(["d6", "d6"]);
     expect(total()).toBe("");
-    expect(q<HTMLButtonElement>("[data-dice-place]").disabled).toBe(true);
+    expect(q<HTMLButtonElement>("[data-dice-give]").disabled).toBe(true);
   });
   it("toucher une sorte l'ajoute, « − » la retire ; six dés au plus, un au moins", () => {
     const { q, session, faces } = open({ reduce: true });
@@ -79,20 +85,20 @@ describe("OT76 : composer le jet", () => {
   it("changer les dés oublie le résultat d'avant", async () => {
     const { q, total, start } = open({ reduce: true, random: cycle(0, 5) });
     await start();
-    expect(total()).toBe("7");
+    expect(total()).toBe("1 + 6 = ?");
     q("[data-dice-more='d6']").click();
     expect(total()).toBe("");
   });
 });
 
 describe("OT76 : repli sans jet", () => {
-  it.each([["mouvement réduit", { reduce: true }], ["pas de 3D", { no3d: true }]])("%s : faces et total tout de suite, aucune toile", async (_n, o) => {
+  it.each([["mouvement réduit", { reduce: true }], ["pas de 3D", { no3d: true }]])("%s : faces et calcul tout de suite, aucune toile", async (_n, o) => {
     const { start, faces, total, table, q } = open({ ...o, random: cycle(0, 5) });
     await start();
     expect(faces()).toEqual([1, 6]);
-    expect(total()).toBe("7");
+    expect(total()).toBe("1 + 6 = ?");
     expect(table()).toBeNull();
-    expect(q("[data-dice-said]").textContent).toBe("Dé à 6 faces : 1. Dé à 6 faces : 6. Total : 7.");
+    expect(q("[data-dice-said]").textContent).toBe("Dé à 6 faces : 1. Dé à 6 faces : 6.");
   });
   it("clavier : « − » et « + » sur la sorte courante, Espace et Entrée jettent", async () => {
     const { root, session, total } = open({ reduce: true });
@@ -107,16 +113,10 @@ describe("OT76 : repli sans jet", () => {
     await press("Enter");
     expect(total()).not.toBe("");
   });
-  it("« Poser sur la page » remet le total seul", async () => {
-    const { start, q, place } = open({ reduce: true, random: cycle(0, 5) });
-    await start();
-    q("[data-dice-place]").click();
-    expect(place).toHaveBeenCalledWith("7");
-  });
 });
 
 describe("OT76 : le jet en 3D", () => {
-  it("rien n'est montré ni lu avant l'arrêt ; puis valeurs, total et bandeau ; plus aucune image ensuite", async () => {
+  it("rien n'est montré ni lu avant l'arrêt ; puis valeurs, calcul et bandeau ; plus aucune image ensuite", async () => {
     const { start, faces, total, q, mount, drawn, table } = open({ kinds: ["d20"] });
     await start();
     expect(table()!.dataset["phase"]).toBe("rolling");
@@ -126,8 +126,8 @@ describe("OT76 : le jet en 3D", () => {
     await vi.advanceTimersByTimeAsync(4000);
     expect(table()!.dataset["phase"]).toBe("rested");
     const l = faces();
-    expect(Number(total())).toBe(l.reduce((a, b) => a + b, 0));
-    expect(mount.querySelector("[data-dice-banner]")!.textContent).toContain(`= ${total()}`);
+    expect(total()).toBe(`${l.join(" + ")} = ?`);
+    expect(mount.querySelector("[data-dice-banner]")!.textContent).toContain("= ?");
     expect(mount.querySelector("[data-dice-banner]")!.textContent).toContain("20 faces");
     const n = drawn.length;
     await vi.advanceTimersByTimeAsync(3000);
@@ -251,11 +251,11 @@ describe("OT76 : le jet en 3D", () => {
     q("[data-dice-roll]").dispatchEvent(enter);
     expect(enter.defaultPrevented).toBe(true);
   });
-  it("« Poser sur la page » se grise quand un dé repart : le focus revient à la fenêtre", async () => {
+  it("« Donner le résultat » se grise quand un dé repart : le focus revient à la fenêtre", async () => {
     const { start, q, root } = open();
     await start();
     await vi.advanceTimersByTimeAsync(4000);
-    q("[data-dice-place]").focus();
+    q("[data-dice-give]").focus();
     root.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true }));
     expect(document.activeElement).toBe(root);
   });
@@ -374,6 +374,244 @@ describe("OT76 : le jet en 3D", () => {
   });
 });
 
+const word = (text: string): DraftFace => ({ type: "word", text });
+async function myDice(...l: [string, string, string?][]): Promise<{ mine: MyDice; ids: string[] }> {
+  let n = 0;
+  const mine = createMyDice(createMemoryLibraryFiles("dice"), { now: () => new Date(1_800_000_000_000 + n++).toISOString(), shrink: async () => null });
+  const ids: string[] = [];
+  for (const [name, a, b = a] of l) ids.push(await mine.save({ name, faces: [word(a), word(b), null, null, null, null] }, null));
+  return { mine, ids };
+}
+const flush = () => vi.advanceTimersByTimeAsync(20);
+
+describe("OT79 : opération, bonus et bouton du résultat", () => {
+  const flatJet = async (faces: number[], kinds: string[] = []) => {
+    const w = open({ reduce: true, random: cycle(...faces.map((f) => f - 1)), kinds });
+    await w.start();
+    return w;
+  };
+  it("la réponse n'est nulle part avant le bouton ; après, elle est dans la fenêtre et lue", async () => {
+    const { q, total, give, root } = await flatJet([4, 3]);
+    q("[data-dice-op='×']").click();
+    expect(total()).toBe("4 × 3 = ?");
+    expect(root.textContent).not.toMatch(/= 12|égale/);
+    q("[data-dice-give]").click();
+    await flush();
+    expect(give).toHaveBeenCalledWith("4 × 3 = 12", [], []);
+    expect(total()).toBe("4 × 3 = 12");
+    expect(q("[data-dice-said]").textContent).toContain("4 fois 3 égale 12");
+  });
+  it("changer l'opération ou le bonus ne relance pas les dés et pose une autre question", async () => {
+    const { q, total, faces } = await flatJet([4, 3]);
+    q("[data-dice-give]").click();
+    await flush();
+    expect(total()).toBe("4 + 3 = 7");
+    for (let i = 0; i < 3; i++) q("[data-dice-bonus='1']").click();
+    expect(total()).toBe("4 + 3 + 3 = ?");
+    q("[data-dice-op='×']").click();
+    expect(total()).toBe("4 × 3 + 3 = ?");
+    for (let i = 0; i < 3; i++) q("[data-dice-bonus='-1']").click();
+    q("[data-dice-op='+']").click();
+    expect(total()).toBe("4 + 3 = 7"); // déjà donnée
+    expect(faces()).toEqual([4, 3]);
+  });
+  it("second appui : pas de doublon ; texte annulé : écrit de nouveau ; nouveau jet : écrit", async () => {
+    const { q, give, erased, start } = await flatJet([4, 3]);
+    const tap = async () => { q("[data-dice-give]").click(); await flush(); };
+    await tap();
+    await tap();
+    expect(give).toHaveBeenCalledTimes(1);
+    erased.add("t1");
+    await tap();
+    expect(give).toHaveBeenCalledTimes(2);
+    await start();
+    await tap();
+    expect(give).toHaveBeenCalledTimes(3);
+  });
+  it("deux appuis pendant l'écriture : une seule ; écriture refusée : un avis, la réponse reste cachée", async () => {
+    const { q, give, notify, total } = await flatJet([4, 3]);
+    give.mockImplementationOnce(async () => { await new Promise((r) => setTimeout(r, 10)); return null; });
+    q("[data-dice-give]").click();
+    q("[data-dice-give]").click();
+    await flush();
+    expect(give).toHaveBeenCalledTimes(1);
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(total()).toBe("4 + 3 = ?");
+  });
+  it("trois dés : « − » et « ÷ » éteints, avec leur raison ; l'opération choisie revient à deux dés", async () => {
+    const { q, session } = open({ reduce: true });
+    q("[data-dice-op='−']").click();
+    q("[data-dice-more='d6']").click();
+    expect(q("[data-dice-op='−']").getAttribute("aria-disabled")).toBe("true");
+    expect(q("[data-dice-op='+']").getAttribute("aria-pressed")).toBe("true");
+    q("[data-dice-op='÷']").click();
+    expect(q("[data-dice-why]").textContent).toContain("exactement deux");
+    expect(session.op()).toBe("−");
+    q("[data-dice-less='d6']").click();
+    expect(q("[data-dice-op='−']").getAttribute("aria-pressed")).toBe("true");
+  });
+  it("division à reste : bonus éteint, avec sa raison", async () => {
+    const { q, total, session } = await flatJet([5, 2]);
+    q("[data-dice-bonus='1']").click();
+    q("[data-dice-op='÷']").click();
+    expect(total()).toBe("5 ÷ 2 = ?");
+    expect(q("[data-dice-bonus='1']").getAttribute("aria-disabled")).toBe("true");
+    q("[data-dice-bonus='1']").click();
+    expect(session.bonus()).toBe(1);
+    expect(q("[data-dice-why]").textContent).toContain("reste");
+    q("[data-dice-give]").click();
+    await flush();
+    expect(total()).toBe("5 = 2 × 2 + 1");
+  });
+  it("un seul dé sans bonus : sa valeur, écrite telle quelle", async () => {
+    const w = open({ reduce: true, random: cycle(4) });
+    w.q("[data-dice-less='d6']").click();
+    await w.start();
+    expect(w.total()).toBe("5");
+    w.q("[data-dice-give]").click();
+    await flush();
+    expect(w.give).toHaveBeenCalledWith("5", [], []);
+  });
+});
+
+describe("OT79 : dé à cent faces dans la fenêtre", () => {
+  it("compte pour deux, montre une seule valeur", async () => {
+    const w = open({ reduce: true, random: cycle(0, 0, 4, 7), kinds: ["d100"] });
+    await w.start();
+    expect(w.faces()).toEqual([1, 1, 47]);
+    expect(w.total()).toBe("1 + 1 + 47 = ?");
+    expect(w.q("[data-dice-said]").textContent).toContain("Dé à cent faces : 47.");
+    w.q("[data-dice-more='d100']").click();
+    expect(w.q<HTMLButtonElement>("[data-dice-more='d4']").disabled).toBe(true);
+  });
+  it("en 3D : deux corps ; toucher l'un relance les deux, les autres dés ne bougent pas", async () => {
+    const w = open({ kinds: ["d100"] });
+    await w.start();
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(w.drawn.at(-1)!.map((d) => d.skin.key)).toEqual(["d6", "d6", "d100-0-dizaines", "d100-0-unites"]);
+    const before = w.drawn.at(-1)!.map((d) => d.pose);
+    const kept = w.faces().slice(0, 2);
+    const [x, y] = w.centre(3);
+    w.touch(w.table()!, x, y);
+    w.touch(w.table()!, x, y, "pointerup");
+    await vi.advanceTimersByTimeAsync(4000);
+    const after = w.drawn.at(-1)!.map((d) => d.pose);
+    expect(after.slice(0, 2)).toEqual(before.slice(0, 2));
+    expect(after[2]).not.toEqual(before[2]);
+    expect(after[3]).not.toEqual(before[3]);
+    expect(w.faces().slice(0, 2)).toEqual(kept);
+  });
+});
+
+describe("OT79 : dés de l'enseignant dans le jet", () => {
+  it("un mot n'entre pas dans le calcul ; calcul et mots posés ensemble", async () => {
+    const { mine, ids } = await myDice(["Animaux", "chat"]);
+    const w = open({ reduce: true, random: cycle(3, 2, 0), kinds: [ids[0]!], mine });
+    await w.start();
+    expect(w.total()).toBe("4 + 3 = ?");
+    expect(w.q("[data-dice-outs]").textContent).toBe("chat");
+    w.q("[data-dice-give]").click();
+    await flush();
+    expect(w.give).toHaveBeenCalledWith("4 + 3 = 7", [{ type: "text", text: "chat" }], []);
+  });
+  it("aucun dé à nombres : ni opération, ni bonus, ni calcul ; « Poser sur la page »", async () => {
+    const { mine, ids } = await myDice(["Animaux", "chat"]);
+    const w = open({ reduce: true, kinds: [ids[0]!], mine });
+    w.session.setBonus(3);
+    for (let i = 0; i < 2; i++) w.q("[data-dice-less='d6']").click();
+    await w.start();
+    for (const x of ["[data-dice-op]", "[data-dice-bonus]", "[data-dice-calc]"]) expect(w.q(x)).toBeNull();
+    expect(w.q("[data-dice-give]").textContent).toBe("Poser sur la page");
+    w.q("[data-dice-give]").click();
+    await flush();
+    expect(w.give).toHaveBeenCalledWith(null, [{ type: "text", text: "chat" }], []);
+  });
+  it("dé modifié : le jet affiché s'efface ; supprimé : il quitte le jet", async () => {
+    const { mine, ids } = await myDice(["Animaux", "chat"]);
+    const w = open({ reduce: true, kinds: [ids[0]!], mine });
+    await w.start();
+    await mine.save({ name: "Animaux", faces: [word("loup"), word("loup"), null, null, null, null] }, ids[0]!);
+    expect(w.total()).toBe("");
+    await w.start();
+    expect(w.q("[data-dice-outs]").textContent).toBe("loup");
+    await mine.remove(ids[0]!);
+    expect(w.session.dice()).toEqual(["d6", "d6"]);
+  });
+});
+
+describe("OT79 : fabriquer un dé", () => {
+  const editor = async (dice?: MyDice) => {
+    const mine = dice ?? (await myDice()).mine;
+    const w = open({ reduce: true, mine });
+    w.q("[data-dice-mine]").click();
+    await flush();
+    const type = (sel: string, v: string) => { const i = w.q<HTMLInputElement>(sel); i.value = v; i.dispatchEvent(new InputEvent("input", { bubbles: true })); };
+    const press = (sel: string, k: string) => w.q(sel).dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }));
+    const names = () => [...w.root.querySelectorAll("[data-my-die]")].map((x) => x.getAttribute("data-my-die"));
+    return { ...w, mine, type, press, names };
+  };
+  it("nom, mots (Entrée passe à la face suivante), enregistrer, puis ajouter au jet", async () => {
+    const w = await editor();
+    w.q("[data-my-dice-new]").click();
+    w.type("[data-die-name]", "Animaux");
+    for (const m of ["chat", "chien", "loup"]) { w.type("[data-die-word]", m); w.press("[data-die-word]", "Enter"); }
+    w.q("[data-die-save]").click();
+    await flush();
+    expect(w.names()).toEqual(["Animaux"]);
+    w.q("[data-my-die-add]").click();
+    expect(w.session.dice()).toEqual(["d6", "d6", w.mine.all()[0]!.id]);
+    expect(w.q("[data-dice-roll]").closest("[hidden]")).toBeNull();
+  });
+  it("« + », « − », « = » et Espace tapés dans un champ s'écrivent, sans toucher au jet", async () => {
+    const w = await editor();
+    w.q("[data-my-dice-new]").click();
+    for (const k of ["+", "-", "=", " "]) {
+      const e = new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true });
+      w.q("[data-die-word]").dispatchEvent(e);
+      expect(e.defaultPrevented).toBe(false);
+    }
+    expect(w.session.dice()).toHaveLength(2);
+  });
+  it("quatre faces remplies : refus expliqué, rien n'est perdu", async () => {
+    const w = await editor();
+    w.q("[data-my-dice-new]").click();
+    for (const m of ["a", "b", "c", "d"]) { w.type("[data-die-word]", m); w.press("[data-die-word]", "Enter"); }
+    w.q("[data-die-save]").click();
+    await flush();
+    expect(w.q("[data-my-dice-note]").textContent).toContain("plus souvent");
+    expect(w.q("[data-die-face='1']").getAttribute("aria-label")).toBe("Face 1 : a");
+    expect(w.mine.all()).toHaveLength(0);
+  });
+  it("Échap ou la croix sur un dé commencé : retour à la liste, « Reprendre » le rend ; la fenêtre reste", async () => {
+    const w = await editor();
+    w.q("[data-my-dice-new]").click();
+    w.type("[data-die-word]", "chat");
+    w.q("[data-class-window-close]").click();
+    expect(w.close).not.toHaveBeenCalled();
+    const [, undo, label] = w.notify.mock.calls[0]!;
+    expect(label).toBe("Reprendre");
+    undo!();
+    expect(w.q("[data-die-face='1']").getAttribute("aria-label")).toBe("Face 1 : chat");
+    w.press("[data-die-word]", "Escape");
+    w.press("[data-my-dice-new]", "Escape");
+    expect(w.q("[data-dice-roll]").closest("[hidden]")).toBeNull();
+    expect(w.close).not.toHaveBeenCalled();
+  });
+  it("copier, supprimer, puis annuler la suppression", async () => {
+    const { mine } = await myDice(["Animaux", "chat"]);
+    const w = await editor(mine);
+    w.q("[data-my-die-copy]").click();
+    await flush();
+    expect(w.names()).toEqual(["Animaux", "Animaux (copie)"]);
+    w.q("[data-my-die-remove]").click();
+    await flush();
+    expect(w.names()).toEqual(["Animaux (copie)"]);
+    w.notify.mock.calls.at(-1)![1]!();
+    await flush();
+    expect(w.names()).toEqual(["Animaux", "Animaux (copie)"]);
+  });
+});
+
 describe("OT76 : son commun aux fenêtres", () => {
   it("coupé dans l'une, il l'est dans l'autre", () => {
     let on = true;
@@ -394,7 +632,7 @@ describe("OJ7-R2 : repère de rang et place rangée", () => {
     Object.defineProperty(mount, "clientWidth", { value: 1000 });
     Object.defineProperty(mount, "clientHeight", { value: 800 });
     const session = createChanceSession();
-    render(() => <DiceWindow mount={mount} session={session} random={cycle(0)} reducedMotion={() => true} place={vi.fn(() => "t")} close={vi.fn()} {...extra} />);
+    render(() => <DiceWindow mount={mount} session={session} random={cycle(0)} reducedMotion={() => true} give={vi.fn(async () => null)} onPage={() => false} notify={vi.fn()} close={vi.fn()} {...extra} />);
     return { mount, session, root: mount.querySelector<HTMLElement>("[data-class-window='dice']")! };
   }
   it("rang 2 : « Dés 2 » dans la tête et pour le lecteur d'écran", () => {

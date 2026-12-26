@@ -1,8 +1,11 @@
 /* OT76 : les Dés. Fenêtre (cadre .rb-cw de chance.css), dés à plat, toile du jet au-dessus de la page, bandeau du résultat.
    Couleurs de la charte ; celles des dés : chance/dice/look.ts. */
-.rb-cw[data-class-window="dice"] { inline-size: 384px; }
-.rb-cw[data-class-window="dice"] .rb-cw-body { gap: 12px; }
-.rb-dice-kinds { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+.rb-cw[data-class-window="dice"] { inline-size: 416px; max-block-size: calc(100% - 32px); display: flex; flex-direction: column; }
+.rb-cw[data-class-window="dice"] .rb-cw-body { padding: 12px 16px; overflow-y: auto; overscroll-behavior: contain; }
+.rb-dice-view { display: grid; gap: 10px; min-inline-size: 0; }
+.rb-dice-view[hidden] { display: none; }
+.rb-dice-view > * { min-inline-size: 0; }
+.rb-dice-kinds { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; padding-block-start: 6px; }
 .rb-dice-kind { display: grid; gap: 4px; }
 .rb-cw .rb-dice-kind button[type="button"] { position: relative; display: grid; place-items: center; inline-size: 100%; min-inline-size: 0; padding: 0; }
 .rb-cw .rb-dice-kind button[data-dice-more] { min-block-size: 56px; }
@@ -10,17 +13,59 @@
 .rb-dice-kind .rb-die { inline-size: 40px; block-size: 40px; }
 .rb-dice-kind button:disabled .rb-die { opacity: 0.45; }
 .rb-dice-count { position: absolute; inset-block-start: -6px; inset-inline-end: -4px; min-inline-size: 22px; block-size: 22px; box-sizing: border-box; padding: 0 5px; border-radius: 11px; background: var(--rf-violet-600); color: #ffffff; font-size: 14px; font-weight: 600; line-height: 22px; }
-.rb-cw button.rb-dice-roll[data-dice-roll] { display: grid; justify-items: center; align-content: center; gap: 8px; min-block-size: 104px; padding: 12px; border: none; background: var(--rf-violet-600); color: #ffffff; font-size: 18px; font-weight: 600; touch-action: none; user-select: none; cursor: grab; }
+.rb-cw button.rb-dice-roll[data-dice-roll] { display: grid; justify-items: center; align-content: center; gap: 8px; min-block-size: 96px; padding: 10px; border: none; background: var(--rf-violet-600); color: #ffffff; font-size: 18px; font-weight: 600; touch-action: none; user-select: none; cursor: grab; }
 .rb-dice-faces { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding: 6px; border-radius: 8px; background: #ffffff; pointer-events: none; }
 .rb-dice-faces .rb-die { inline-size: 44px; block-size: 44px; }
 .rb-dice-faces[data-flat="1"] .rb-die { inline-size: 64px; block-size: 64px; }
 .rb-dice-faces[data-rolling="1"] .rb-die { opacity: 0.35; }
 .rb-die text { font-family: inherit; }
 .rb-dice-foot { display: flex; align-items: center; gap: 8px; }
-.rb-dice-foot > button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; }
+.rb-cw .rb-dice-foot > button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0 8px; white-space: nowrap; }
 .rb-cw .rb-dice-foot > button[aria-pressed="true"] { background: var(--rf-violet-100); border-color: var(--rf-violet-100); color: var(--rf-violet-700); }
-.rb-dice-total { flex: 1; min-block-size: 48px; text-align: center; font-size: 40px; font-weight: 700; line-height: 48px; color: var(--rf-navy-900); }
-.rb-dice-total[data-flat="1"] { font-size: 64px; line-height: 72px; }
+/* OT79 : opération et bonus sur une ligne. */
+.rb-dice-rules { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.rb-dice-ops { display: flex; gap: 2px; }
+.rb-cw .rb-dice-ops button { padding: 0; font-size: 24px; font-weight: 600; line-height: 1; }
+.rb-cw .rb-dice-ops button[aria-pressed="true"] { background: var(--rf-violet-100); border-color: var(--rf-violet-600); color: var(--rf-violet-700); }
+.rb-cw .rb-dice-view button[aria-disabled="true"] { color: var(--rf-gray-500); background: var(--rf-gray-50); }
+.rb-dice-bonus { display: flex; align-items: center; gap: 2px; font-size: 14px; color: var(--rf-gray-800); }
+.rb-dice-bonus output { min-inline-size: 40px; text-align: center; font-size: 18px; font-weight: 600; color: var(--rf-navy-900); white-space: nowrap; }
+.rb-dice-bonus[data-off="1"] output { text-decoration: line-through; color: var(--rf-gray-500); }
+.rb-cw .rb-dice-bonus button { display: grid; place-items: center; padding: 0; }
+.rb-dice-why { margin: 0; font-size: 15px; line-height: 1.35; color: var(--rf-danger-text); }
+.rb-dice-calc { min-block-size: 36px; text-align: center; font-size: 28px; font-weight: 700; line-height: 36px; color: var(--rf-navy-900); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.rb-dice-calc[data-flat="1"] { font-size: 44px; line-height: 52px; }
+/* Le bonus se distingue des dés : il ne vient d'aucun. */
+.rb-dice-plus { color: var(--rf-violet-600); }
+.rb-cw button.rb-dice-give { min-block-size: 52px; border-color: var(--rf-violet-600); background: #ffffff; color: var(--rf-violet-700); font-size: 18px; font-weight: 600; }
+.rb-cw button.rb-dice-give:disabled { border-color: #e0e0e8; color: var(--rf-gray-500); }
+.rb-dice-outs { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 20px; }
+.rb-dice-outs b { font-size: calc(0.8 * var(--rb-dice-big, 56px)); line-height: 1.15; font-weight: 700; color: var(--rf-navy-900); }
+.rb-dice-outs img { block-size: calc(2 * var(--rb-dice-big, 56px)); inline-size: auto; max-inline-size: 100%; object-fit: contain; }
+/* Mes dés : liste, éditeur, bibliothèque. */
+.rb-dice-head { display: flex; align-items: center; gap: 8px; }
+.rb-dice-head h3 { margin: 0; font-size: 18px; font-weight: 600; color: var(--rf-navy-900); }
+.rb-cw .rb-dice-head button { display: grid; place-items: center; padding: 0; }
+.rb-dice-hint { margin: 0; font-size: 16px; line-height: 1.4; color: var(--rf-gray-800); }
+.rb-dice-list { display: grid; gap: 6px; max-block-size: 340px; margin: 0; padding: 2px; overflow-y: auto; list-style: none; }
+.rb-dice-list li { display: flex; gap: 4px; }
+.rb-cw .rb-dice-list button { display: grid; place-items: center; padding: 0; }
+.rb-cw .rb-dice-list button.rb-dice-add { flex: 1; min-inline-size: 0; display: flex; align-items: center; gap: 8px; padding: 0 8px; min-block-size: 56px; }
+.rb-dice-add span { flex: 1; min-inline-size: 0; overflow: hidden; text-align: start; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; }
+.rb-dice-add .rb-die { flex: none; inline-size: 44px; block-size: 44px; }
+.rb-dice-list button:not(.rb-dice-add) { align-self: center; }
+.rb-dice-name { display: grid; gap: 4px; font-size: 14px; color: var(--rf-gray-800); }
+.rb-dice-name input { box-sizing: border-box; inline-size: 100%; min-block-size: var(--rb-btn-m); padding: 0 12px; border: 1px solid #e0e0e8; border-radius: 12px; font: inherit; font-size: 18px; color: var(--rf-navy-900); }
+.rb-dice-name input:focus-visible { outline: 3px solid var(--rf-violet-400); outline-offset: 1px; }
+.rb-dice-net { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.rb-cw .rb-dice-net button { position: relative; display: grid; place-items: center; padding: 4px; border: 2px solid transparent; }
+.rb-cw .rb-dice-net button[aria-pressed="true"] { border-color: var(--rf-violet-600); background: var(--rf-violet-100); }
+.rb-dice-net .rb-die { inline-size: 96px; block-size: 96px; }
+.rb-dice-void { position: absolute; font-size: 28px; color: var(--rf-text-muted-aa); }
+.rb-dice-shelf { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; max-block-size: 420px; overflow-y: auto; }
+.rb-cw .rb-dice-shelf button { display: grid; justify-items: center; align-content: center; gap: 4px; min-inline-size: 0; padding: 8px 4px; }
+.rb-dice-shelf img { inline-size: 88px; block-size: 72px; object-fit: contain; }
+.rb-dice-shelf span { max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
 .rb-dice-said { position: absolute; inline-size: 1px; block-size: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* Au-dessus de la page et de ses instruments, sous les barres et les fenêtres. */
@@ -33,11 +78,22 @@
 .rb-dice-banner { position: absolute; z-index: 3; inset-block-start: 16px; inset-inline-start: 0; inline-size: max-content; max-inline-size: calc(100% - 32px); box-sizing: border-box; padding: 12px 24px 8px; border: 1px solid #e0e0e8; border-radius: 12px; background: #ffffff; box-shadow: var(--rf-shadow-modal, 0 12px 32px rgb(20 24 60 / 18%)); color: var(--rf-navy-900); pointer-events: none; visibility: hidden; }
 .rb-dice-banner[data-phase="rested"] { visibility: visible; animation: rb-dice-in 180ms ease-out; }
 @keyframes rb-dice-in { from { opacity: 0; transform: translateY(8px); } }
-.rb-dice-banner[data-short="1"]:has(b) :is(.rb-dice-one, p) { display: none; }
+.rb-dice-banner[data-empty="1"] { visibility: hidden; }
+/* OT79 : trois tailles, choisies par la place libre ; la plus petite écrit le calcul en chiffres, jamais moins que lui. */
+.rb-dice-text { display: none; white-space: nowrap; }
+.rb-dice-banner[data-fit="1"] { --rb-dice-scale: 0.72; padding: 8px 16px; }
+.rb-dice-banner[data-fit="2"] { --rb-dice-scale: 0.7; padding: 6px 14px; }
+.rb-dice-banner:is([data-fit="1"], [data-fit="2"]) :is(p, small) { display: none; }
+.rb-dice-banner[data-fit="2"] .rb-dice-line { display: none; }
+.rb-dice-banner[data-fit="2"] .rb-dice-text { display: block; text-align: center; font-size: calc(0.6 * var(--rb-dice-big, 72px)); line-height: 1.2; }
 .rb-dice-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 12px; }
 .rb-dice-one { display: grid; justify-items: center; gap: 4px; }
-.rb-dice-one .rb-die { inline-size: var(--rb-dice-big, 72px); block-size: var(--rb-dice-big, 72px); }
+.rb-dice-one .rb-die { inline-size: calc(var(--rb-dice-scale, 1) * var(--rb-dice-big, 72px)); block-size: calc(var(--rb-dice-scale, 1) * var(--rb-dice-big, 72px)); }
 .rb-dice-one small { font-size: 16px; font-weight: 500; color: var(--rf-gray-800); }
-.rb-dice-line b { font-size: calc(1.15 * var(--rb-dice-big, 72px)); line-height: 1; font-weight: 700; font-variant-numeric: tabular-nums; }
+.rb-dice-line b { font-size: calc(0.9 * var(--rb-dice-scale, 1) * var(--rb-dice-big, 72px)); line-height: 1; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rb-dice-banner:not([data-fit="1"]) .rb-dice-line:has(small) > b { padding-block-end: 24px; }
+.rb-dice-text + .rb-dice-outs { margin-block-start: 8px; padding-block-start: 8px; border-block-start: 1px solid #e0e0e8; }
+.rb-dice-banner .rb-dice-outs b { font-size: calc(1.1 * var(--rb-dice-scale, 1) * var(--rb-dice-big, 72px)); }
+.rb-dice-banner .rb-dice-outs img { block-size: calc(2.2 * var(--rb-dice-scale, 1) * var(--rb-dice-big, 72px)); }
 .rb-dice-banner p { margin: 8px 0 0; text-align: center; font-size: 14px; color: var(--rf-text-muted-aa); }
 @media (prefers-reduced-motion: reduce) { .rb-dice-table, .rb-dice-banner { transition: none; animation: none !important; } }

@@ -22,36 +22,41 @@ import {
   VSMShadowMap,
   type Texture,
 } from "three";
-import { DIE_KINDS, type DieKind } from "../chance/dice/kinds";
-import { DIE_LOOK, PIPS } from "../chance/dice/look";
+import type { DieKind, DieSkin } from "../chance/dice/kinds";
+import { PIPS } from "../chance/dice/look";
 import { atlasGrid, cellHalf, dieMesh } from "../chance/dice/mesh";
+import { fitWord, LINE } from "../chance/dice/words";
 import { handful, outline, poseAt, tableFor, throwTries, tumble, type TableView } from "../chance/dice/throw";
 import type { Dice3d } from "./dice-3d";
 import type { ModelView } from "./model-view";
 
 const CELL = 256;
+/** OT79 : case d'un mot ou d'une image, plus fine qu'un chiffre. */
+const FINE_CELL = 512;
+/** Côté du carré plat d'une face du dé à six faces où tiennent un mot ou une image. */
+const FLAT = 0.76;
 /** Hauteur des chiffres, en unités du dé. */
-const DIGIT: Readonly<Record<DieKind, number>> = { d4: 0.4, d6: 0.6, d8: 0.66, d10: 0.54, d12: 0.58, d20: 0.44 };
+const DIGIT: Readonly<Record<DieKind, number>> = { d4: 0.52, d6: 0.6, d8: 0.66, d10: 0.54, d12: 0.58, d20: 0.44 };
 const PIP = 0.1;
 
-/** Image des numéros d'une sorte ; `relief` : la même en gris, creux en noir. */
-function atlas(kind: DieKind, relief: boolean): HTMLCanvasElement {
-  const { faces } = DIE_KINDS[kind];
+/** Image des faces d'un dé ; `relief` : la même en gris, creux en noir (une image n'est pas creusée). */
+function atlas(skin: DieSkin, relief: boolean): HTMLCanvasElement {
+  const { faces, shape, look } = skin;
   const { cols, rows } = atlasGrid(faces.length);
+  const cell = faces.some((f) => f.mark.type === "word" || f.mark.type === "image") ? FINE_CELL : CELL;
   const canvas = document.createElement("canvas");
-  canvas.width = cols * CELL;
-  canvas.height = rows * CELL;
+  canvas.width = cols * cell;
+  canvas.height = rows * cell;
   const g = canvas.getContext("2d")!;
-  const { body, ink } = DIE_LOOK[kind];
-  const unit = CELL / (2 * cellHalf(kind));
-  g.fillStyle = relief ? "#fff" : body;
+  const unit = cell / (2 * cellHalf(shape));
+  g.fillStyle = relief ? "#fff" : look.body;
   g.fillRect(0, 0, canvas.width, canvas.height);
-  g.fillStyle = relief ? "#000" : ink;
+  g.fillStyle = relief ? "#000" : look.ink;
   g.textAlign = "center";
   g.textBaseline = "alphabetic";
   faces.forEach(({ mark }, i) => {
-    const x = ((i % cols) + 0.5) * CELL;
-    const y = (Math.floor(i / cols) + 0.5) * CELL;
+    const x = ((i % cols) + 0.5) * cell;
+    const y = (Math.floor(i / cols) + 0.5) * cell;
     if (mark.type === "pips") {
       for (const [px, py] of PIPS[mark.n] ?? []) {
         g.beginPath();
@@ -60,7 +65,25 @@ function atlas(kind: DieKind, relief: boolean): HTMLCanvasElement {
       }
       return;
     }
-    const size = DIGIT[kind] * unit * (mark.text.length > 1 ? 0.88 : 1) * 1.38; // un chiffre fait 0,72 de sa taille
+    if (mark.type === "image") {
+      const image = mark.picture.image();
+      if (relief || image === null) return;
+      const k = (FLAT * unit) / Math.max(mark.picture.w, mark.picture.h);
+      const [w, h] = [mark.picture.w * k, mark.picture.h * k];
+      g.drawImage(image, x - w / 2, y - h / 2, w, h);
+      return;
+    }
+    if (mark.type === "word") {
+      const side = FLAT * unit;
+      const { lines, size } = fitWord(mark.text);
+      g.font = `700 ${size * side}px Inter, "Segoe UI", sans-serif`;
+      // La largeur vraie de la police a le dernier mot.
+      const px = size * side * Math.min(1, side / Math.max(...lines.map((l) => g.measureText(l).width)));
+      g.font = `700 ${px}px Inter, "Segoe UI", sans-serif`;
+      lines.forEach((l, n) => g.fillText(l, x, y + (n - (lines.length - 1) / 2) * px * LINE + px * 0.35));
+      return;
+    }
+    const size = DIGIT[shape] * unit * (mark.text.length > 1 ? 0.88 : 1) * 1.38; // un chiffre fait 0,72 de sa taille
     g.font = `700 ${size}px Inter, "Segoe UI", sans-serif`;
     const m = g.measureText(mark.text);
     const down = (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2;
@@ -75,16 +98,16 @@ interface Kit {
   readonly material: MeshPhysicalMaterial;
   readonly images: readonly Texture[];
 }
-function kitOf(kind: DieKind): Kit {
-  const m = dieMesh(kind);
+function kitOf(skin: DieSkin): Kit {
+  const m = dieMesh(skin.shape);
   const geometry = new BufferGeometry();
   geometry.setAttribute("position", new BufferAttribute(m.positions, 3));
   geometry.setAttribute("normal", new BufferAttribute(m.normals, 3));
   geometry.setAttribute("uv", new BufferAttribute(m.uvs, 2));
-  const map = new CanvasTexture(atlas(kind, false));
+  const map = new CanvasTexture(atlas(skin, false));
   map.colorSpace = SRGBColorSpace;
   map.anisotropy = 8;
-  const bumpMap = new CanvasTexture(atlas(kind, true));
+  const bumpMap = new CanvasTexture(atlas(skin, true));
   bumpMap.anisotropy = 4;
   const material = new MeshPhysicalMaterial({ map, bumpMap, bumpScale: 2.5, roughness: 0.55, clearcoat: 0.25, clearcoatRoughness: 0.3 });
   return { geometry, material, images: [map, bumpMap] };
@@ -93,11 +116,11 @@ function kitOf(kind: DieKind): Kit {
 export function createDice3d(view: ModelView): Dice3d | null {
   if (view.shared === undefined || view.shared() === null) return null;
   const shared = view.shared;
-  let set: { scene: Scene; camera: PerspectiveCamera; sun: DirectionalLight; ground: Mesh<PlaneGeometry, ShadowMaterial>; meshes: { kind: DieKind; mesh: Mesh }[] } | null = null;
-  const kits = new Map<DieKind, Kit>();
-  const kit = (k: DieKind): Kit => {
-    let it = kits.get(k);
-    if (it === undefined) kits.set(k, (it = kitOf(k)));
+  let set: { scene: Scene; camera: PerspectiveCamera; sun: DirectionalLight; ground: Mesh<PlaneGeometry, ShadowMaterial>; meshes: { key: string; mesh: Mesh }[] } | null = null;
+  const kits = new Map<string, Kit>();
+  const kit = (k: DieSkin): Kit => {
+    let it = kits.get(k.key);
+    if (it === undefined) kits.set(k.key, (it = kitOf(k)));
     return it;
   };
   const build = (): NonNullable<typeof set> => {
@@ -142,15 +165,15 @@ export function createDice3d(view: ModelView): Dice3d | null {
       const gl = shared();
       if (gl === null) return null;
       const s = (set ??= build());
-      if (s.meshes.length !== dice.length || dice.some((d, i) => s.meshes[i]!.kind !== d.kind)) {
+      if (s.meshes.length !== dice.length || dice.some((d, i) => s.meshes[i]!.key !== d.skin.key)) {
         for (const m of s.meshes) s.scene.remove(m.mesh);
-        s.meshes = dice.map(({ kind }) => {
-          const k = kit(kind);
+        s.meshes = dice.map(({ skin }) => {
+          const k = kit(skin);
           const mesh = new Mesh(k.geometry, k.material);
           mesh.castShadow = true;
           mesh.receiveShadow = true;
           s.scene.add(mesh);
-          return { kind, mesh };
+          return { key: skin.key, mesh };
         });
       }
       dice.forEach(({ pose }, i) => {
