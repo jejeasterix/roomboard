@@ -172,6 +172,37 @@ describe("OT76 : le jet en 3D", () => {
     expect(faces().slice(0, 2)).toEqual(before.slice(0, 2));
     expect(drawn.at(-1)!.slice(0, 2).map((d) => d.pose)).toEqual(still);
   });
+  it("OU32 : stylet, bouton latéral tenu : il lance et relance comme la pointe ; clic droit de la souris et gomme du stylet : rien", async () => {
+    const { q, table, faces, centre } = open({ kinds: ["d20"] });
+    const press = (target: Element, x: number, y: number, pointerType: string, button: number) => {
+      for (const type of ["pointerdown", "pointerup"]) target.dispatchEvent(new PointerEvent(type, { clientX: x, clientY: y, pointerId: 1, pointerType, button, bubbles: true, cancelable: true }));
+      return vi.advanceTimersByTimeAsync(20);
+    };
+    const hand = q("[data-dice-roll]");
+    await press(hand, 5, 5, "mouse", 2);
+    await press(hand, 5, 5, "pen", 5);
+    expect(table()).toBeNull();
+    await press(hand, 5, 5, "pen", 2);
+    expect(table()!.dataset["phase"]).toBe("rolling");
+    await press(hand, 5, 5, "pen", 2); // comme un toucher : finit le jet
+    expect(table()!.dataset["phase"]).toBe("rested");
+    await vi.advanceTimersByTimeAsync(1000);
+    const before = faces();
+    const [x, y] = centre(2);
+    await press(table()!, x, y, "mouse", 2);
+    await press(table()!, x, y, "pen", 5);
+    expect(table()!.dataset["phase"]).toBe("rested");
+    await press(table()!, x, y, "pen", 2);
+    expect(table()!.dataset["phase"]).toBe("rolling");
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(faces().slice(0, 2)).toEqual(before.slice(0, 2));
+    // Menu du navigateur : celui de la souris reste, celui du bouton latéral ne s'ouvre pas sur les dés.
+    for (const pointerType of ["pen", "mouse"]) {
+      const menu = new PointerEvent("contextmenu", { pointerType, bubbles: true, cancelable: true });
+      hand.dispatchEvent(menu);
+      expect(menu.defaultPrevented).toBe(pointerType === "pen");
+    }
+  });
   it("toucher à côté range les dés, rend la mémoire et garde le résultat ; la page n'a reçu aucun toucher", async () => {
     const { start, table, touch, mount, total, view } = open();
     const page = vi.fn();
@@ -477,6 +508,30 @@ describe("OU10 : on voit qu'un seul dé se relance", () => {
     w.q<HTMLButtonElement>('[data-dice-bonus="1"]').click();
     const [bx, by] = [parseFloat(banner.style.left), parseFloat(banner.style.top)];
     expect(dice.filter(([x, y, l, h]) => bx < x + l && bx + bw > x && by < y + h && by + bh > y)).toEqual([]);
+  });
+  it("OU32 : bandeau : une taille plus basse qui tient entre les barres plutôt que la plus grande dessus ; aucune ne tient : la plus grande", async () => {
+    const w = open();
+    w.q("[data-dice-less='d6']").click();
+    await w.start();
+    await vi.advanceTimersByTimeAsync(4000);
+    const banner = w.mount.querySelector<HTMLElement>("[data-dice-banner]")!;
+    const sizes = { "0": [900, 170], "1": [640, 110], "2": [400, 74] } as Record<string, [number, number]>;
+    Object.defineProperty(banner, "offsetWidth", { get: () => sizes[banner.dataset["fit"]!]![0] });
+    Object.defineProperty(banner, "offsetHeight", { get: () => sizes[banner.dataset["fit"]!]![1] });
+    const top = w.table()!.dataset["diceBox"]!.split(",").map(Number)[1]! > 400 ? 100 : 560;
+    const bars: DOMRect[] = [new DOMRect(0, 0, 1280, top), new DOMRect(0, top + 130, 1280, 800)];
+    for (const i of [0, 1]) {
+      const bar = document.createElement("div");
+      bar.dataset["toolbar"] = "";
+      bar.getBoundingClientRect = () => bars[i]!;
+      w.mount.append(bar);
+    }
+    w.q<HTMLButtonElement>('[data-dice-bonus="1"]').click();
+    const y = parseFloat(banner.style.top);
+    expect([banner.dataset["fit"], y >= top, y + 110 <= top + 130]).toEqual(["1", true, true]);
+    bars[1] = new DOMRect(0, top + 40, 1280, 800);
+    w.q<HTMLButtonElement>('[data-dice-bonus="1"]').click();
+    expect(banner.dataset["fit"]).toBe("0");
   });
   it("mouvement réduit demandé pendant le jet : l'indication écrite, aucun anneau", async () => {
     const o: Opts = {};

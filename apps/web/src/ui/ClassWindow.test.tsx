@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { cleanup, render } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ClassWindow, clampPlace, startPlace, type ClassWindowProps } from "./ClassWindow";
+import { windowMovers } from "./tool-window";
 
 afterEach(cleanup);
 
@@ -29,6 +30,12 @@ describe("ClassWindow (DA-5)", () => {
   it("clampPlace borne au conteneur à EDGE ; startPlace centre en haut", () => {
     expect(clampPlace({ x: -50, y: 9999 }, { w: 200, h: 100 }, { w: 1000, h: 700 })).toEqual({ x: 16, y: 584 });
     expect(startPlace({ w: 200, h: 100 }, { w: 1000, h: 700 })).toEqual({ x: 400, y: 96 });
+  });
+  it("OU32 : écartée par l'application, sa nouvelle place est retenue (sinon un changement d'onglet la remettrait sur une autre)", () => {
+    const { root, moved } = mountWin();
+    windowMovers.get(root)!({ x: 40, y: 200 });
+    expect([root.style.left, root.style.top]).toEqual(["40px", "200px"]);
+    expect(moved).toHaveBeenLastCalledWith({ x: 40, y: 200 });
   });
   it("racine dans le conteneur : dialogue nommé, focus à l'ouverture, retirée au démontage", () => {
     const { root } = mountWin();

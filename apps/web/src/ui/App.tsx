@@ -31,7 +31,7 @@ import { cascadeRect, createTimeWindows, TIME_WINDOWS_MAX, type TimeWin } from "
 import { webChime, type ChimePort } from "../platform/chime";
 import type { TimeTab } from "../time/time-tab";
 import { TimeWindow, TIME_LABEL, TIME_WINDOW_MIN, TIME_WINDOW_SIZE } from "./TimeWindow";
-import { BAR_ZONES, clearOfOptions, fitWindow, freeRank, optionsIn, placeNext, placeOrFold, shownRank, startRect, zonesIn, type WindowLimits, type WindowRect } from "./tool-window";
+import { BAR_ZONES, clearOfOptions, fitWindow, freeRank, optionsIn, placeNext, placeOrFold, shownRank, spreadWindows, startRect, windowMovers, zonesIn, type WindowLimits, type WindowRect } from "./tool-window";
 import { ephemeralFade, type ClassTab } from "../class-tools";
 import type { FadeDelay } from "../engine/fading-ink";
 import { webFullscreen, type FullscreenPort } from "../platform/fullscreen";
@@ -434,15 +434,14 @@ export function App(props: AppProps): JSX.Element {
   const calcRank = (c: CalcWin): number | undefined => shownRank(c.slot, calcs().length);
   /** OJ7-R2 : place d'une fenêtre à taille fixe (calculatrice, dés, tirage) : coin haut droit comme le temps, puis à côté de l'une
    *  des fenêtres ouvertes (du temps, calculatrices, hasard), sans en recouvrir aucune ni rien rétrécir (taille réelle mesurée). */
-  const fixedRects = (self: HTMLElement | null): WindowRect[] => {
+  const fixedRects = (self: HTMLElement | null): WindowRect[] => [...windowRects("[data-calculator], [data-class-window]")].flatMap(([e, r]) => (e === self ? [] : [r]));
+  /** Fenêtres de la page (celles du temps sont hors de `stages`, sur la même case), en px de la case. */
+  const windowRects = (selector: string): Map<HTMLElement, WindowRect> => {
     const origin = props.stages.getBoundingClientRect();
-    const out: WindowRect[] = [];
-    for (const e of props.stages.querySelectorAll<HTMLElement>("[data-calculator], [data-class-window]")) {
-      if (e === self) continue;
+    return new Map([...props.stages.ownerDocument.querySelectorAll<HTMLElement>(selector)].map((e) => {
       const r = e.getBoundingClientRect();
-      out.push({ x: Math.round(r.left - origin.left), y: Math.round(r.top - origin.top), w: Math.round(r.width), h: Math.round(r.height) });
-    }
-    return out;
+      return [e, { x: Math.round(r.left - origin.left), y: Math.round(r.top - origin.top), w: Math.round(r.width), h: Math.round(r.height) }];
+    }));
   };
   /** OJ7-R4 : replie le panneau d'options (posé par lui au montage). */
   let foldOptions: (() => void) | undefined;
@@ -776,6 +775,26 @@ export function App(props: AppProps): JSX.Element {
     setTimeArea({ w: Math.round(timeHost.clientWidth), h: Math.round(timeHost.clientHeight) });
     for (const w of time.list()) if (w.rect !== null) time.place(w.id, fitWindow(w.rect, timeLimits()));
   };
+  /** OU32 : fenêtre de l'application redimensionnée : chaque fenêtre d'outil se reborne seule, puis celles que cela a mises l'une
+   *  sur l'autre s'écartent (`spreadWindows`), avant l'image suivante. */
+  let beforeResize: Map<HTMLElement, WindowRect> | null = null;
+  const spreadOnResize = (): void => {
+    if (beforeResize !== null) return;
+    const all = "[data-time-window], [data-calculator], [data-class-window]";
+    beforeResize = windowRects(all);
+    requestAnimationFrame(() => {
+      const wins = [...windowRects(all)].map(([el, now]) => ({ el, now, before: beforeResize?.get(el) ?? now }));
+      beforeResize = null;
+      const area = { w: props.stages.clientWidth, h: props.stages.clientHeight };
+      spreadWindows(wins, area, popTop(), zonesIn(props.stages)).forEach((r, i) => {
+        const { el, now } = wins[i]!;
+        if (r === now) return;
+        const timed = time.list().find((w) => String(w.id) === el.dataset["timeWindow"]);
+        if (timed !== undefined) time.place(timed.id, { ...timeShown(timed), x: r.x, y: r.y });
+        else windowMovers.get(el)?.(r);
+      });
+    });
+  };
   let lastFade: FadeDelay | null = null;
   // Retient le dernier délai choisi au panneau d'options (« Stylo éphémère » le reprend).
   createEffect(() => {
@@ -981,10 +1000,12 @@ export function App(props: AppProps): JSX.Element {
   onMount(() => {
     measureTime();
     const win = props.stages.ownerDocument.defaultView;
+    win?.addEventListener("resize", spreadOnResize, true); // avant les fenêtres : leurs places d'avant
     win?.addEventListener("resize", measureTime);
     const ro = typeof ResizeObserver === "function" && timeHost !== undefined ? new ResizeObserver(measureTime) : null;
     if (ro !== null && timeHost !== undefined) ro.observe(timeHost);
     onCleanup(() => {
+      win?.removeEventListener("resize", spreadOnResize, true);
       win?.removeEventListener("resize", measureTime);
       ro?.disconnect();
     });
