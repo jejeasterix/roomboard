@@ -336,6 +336,14 @@ describe("device-settings : orient d'un îlot (OI61 D5)", () => {
     d.setIsland("p", "b", s);
     expect(createDeviceSettings(kv).island("p", "b")).toEqual(s);
   });
+  it("OT85 : le bord où la barre a été lâchée est gardé ; illisible, il compte comme absent", () => {
+    const m = new Map<string, string>();
+    const kv = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) };
+    createDeviceSettings(kv).setIsland("p", "b", { at: { x: 1, y: 2 }, collapsed: null, orient: "v", side: "end" });
+    expect(createDeviceSettings(kv).island("p", "b")).toEqual({ at: { x: 1, y: 2 }, collapsed: null, orient: "v", side: "end" });
+    m.set("roomboard.ilot.p.b", '{"x":10,"y":20,"side":"haut"}');
+    expect(createDeviceSettings(kv).island("p", "b")).toEqual({ at: { x: 10, y: 20 }, collapsed: null });
+  });
   it("parseIsland garde une valeur sans orient", () => {
     const kv = memoryKv();
     const m = kv.map;

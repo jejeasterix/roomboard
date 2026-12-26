@@ -20,6 +20,7 @@ import {
   type Toolbar as Bar,
   type ToolId,
   type ToolItem,
+  withNavTogether,
 } from "../toolbar";
 import { DEFAULT_FILL_TOLERANCE } from "../engine/engine";
 import { FormatRow } from "./FormatRow";
@@ -53,6 +54,8 @@ export interface ToolbarProps {
   readonly mode?: Accessor<StartMode>;
   /** design-l2 (L2-8) : barre repliée dans son îlot (poignée et Déplier seuls) ; absent : dépliée. */
   readonly collapsed?: Accessor<boolean>;
+  /** OT85 : rangées contextuelles dans un îlot séparé même quand la barre est posée à un bord ; absent : seulement en `floating`. */
+  readonly apart?: Accessor<boolean>;
 }
 
 interface Ctx {
@@ -530,6 +533,7 @@ const CONTEXT_ROLES: ReadonlySet<string> = new Set(["tools", ANNOTATION_ROLE]);
 
 export function Toolbar(props: ToolbarProps): JSX.Element {
   const items = createMemo(() => itemsForMode(props.bar, props.caps(), props.mode?.() ?? "board"));
+  const apart = (): boolean => props.bar.dock === "floating" || props.apart?.() === true;
   const markerInBar = createMemo(() => items().some((i) => i.tool === "highlighter"));
   /** OT37 (C9) : avec un bouton « Couleurs », la rangée du trait attend son toucher ; elle se referme avec l'outil. */
   const onDemand = createMemo(() => items().some((i) => i.action === COLORS_ACTION));
@@ -554,7 +558,7 @@ export function Toolbar(props: ToolbarProps): JSX.Element {
       <ShapeRow items={items} view={props.view} host={props.host} />
       <Show when={props.presets !== undefined && (!onDemand() || colorsOpen())}>
         <Show
-          when={props.bar.dock === "floating" && props.host.style !== undefined && styleInRow(props.view().tool, props.view().elastic ?? null)}
+          when={apart() && props.host.style !== undefined && styleInRow(props.view().tool, props.view().elastic ?? null)}
           fallback={<PresetRow presets={() => props.presets?.() ?? {}} view={props.view} host={props.host} />}
         >
           <StyleRow presets={() => props.presets?.() ?? {}} view={props.view} host={props.host} />
@@ -578,9 +582,11 @@ export function Toolbar(props: ToolbarProps): JSX.Element {
       role="toolbar"
       aria-label={BAR_NAMES[props.bar.role] ?? "Barre d'outils"}
     >
-      <For each={items()}>{(item) => RENDER[item.kind](item, ctx)}</For>
+      <For each={withNavTogether(items())}>
+        {(it) => (it instanceof Array ? <span class="rb-nav"><For each={it}>{(item) => RENDER[item.kind](item, ctx)}</For></span> : RENDER[it.kind](it, ctx))}
+      </For>
       <Show when={CONTEXT_ROLES.has(props.bar.role)}>
-        <Show when={props.bar.dock === "floating"} fallback={rows()}>
+        <Show when={apart()} fallback={rows()}>
           <div class="rb-context" data-island-context>
             {rows()}
           </div>

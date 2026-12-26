@@ -48,8 +48,9 @@ export interface RecoveryDeps<T> {
 }
 
 export interface Recovery<T> {
-  /** Le document a peut-être changé : à appeler sans compter, le travail est différé. */
-  touch(tab: T): void;
+  /** Le document a peut-être changé : à appeler sans compter, le travail est différé. `waited` (OT85) : l'attente du calme a
+   *  déjà eu lieu ailleurs (fenêtre d'annotation), la copie part tout de suite ; contact et `COST_RATIO` gardés. */
+  touch(tab: T, waited?: boolean): void;
   /** Le contact vient de finir : une copie qui n'attendait que cela part tout de suite. Relire l'état de temps en temps ne suffit
    *  pas : en écriture continue, chaque relecture peut tomber sur un trait. */
   contactEnded(tab: T): void;
@@ -81,6 +82,8 @@ interface Track {
   /** Dernière version vue par `touch` : un état publié sans changement du document ne repousse pas l'écriture. */
   seen: number | null;
   since: number | null;
+  /** Calme déjà attendu ailleurs (`touch`). */
+  waited: boolean;
   timer: ReturnType<typeof setTimeout> | null;
   notBefore: number;
   /** Durée du dernier encodage. */
@@ -97,7 +100,7 @@ export function createRecovery<T extends object>(d: RecoveryDeps<T>): Recovery<T
   const tracks = new Map<T, Track>();
   const drops = new Set<Promise<void>>();
   let reserved = 0;
-  const fresh = (): Track => ({ copy: null, old: null, media: new Map(), bytes: 0, written: null, seen: null, since: null, timer: null, notBefore: 0, cost: 0, running: null, held: false, abort: new AbortController(), told: false });
+  const fresh = (): Track => ({ copy: null, old: null, media: new Map(), bytes: 0, written: null, seen: null, since: null, waited: false, timer: null, notBefore: 0, cost: 0, running: null, held: false, abort: new AbortController(), told: false });
   const trackOf = (tab: T): Track => {
     let t = tracks.get(tab);
     if (t === undefined) tracks.set(tab, (t = fresh()));
@@ -139,7 +142,7 @@ export function createRecovery<T extends object>(d: RecoveryDeps<T>): Recovery<T
     stop(t);
     const at = now();
     t.since ??= at;
-    const due = Math.max(Math.min(at + QUIET_MS, t.since + Math.max(LATEST_MS, t.cost * LATEST_RATIO)), t.notBefore);
+    const due = Math.max(Math.min(at + (t.waited ? 0 : QUIET_MS), t.since + Math.max(LATEST_MS, t.cost * LATEST_RATIO)), t.notBefore);
     t.timer = setTimeout(() => fire(tab, t), Math.max(0, due - at));
   }
 
@@ -171,6 +174,7 @@ export function createRecovery<T extends object>(d: RecoveryDeps<T>): Recovery<T
     const s = d.snapshot(tab);
     measure("encodage", started);
     t.since = null;
+    t.waited = false;
     t.cost = now() - before;
     t.notBefore = now() + t.cost * COST_RATIO;
     if (s === null) return;
@@ -209,7 +213,7 @@ export function createRecovery<T extends object>(d: RecoveryDeps<T>): Recovery<T
     }
   }
 
-  function touch(tab: T): void {
+  function touch(tab: T, waited = false): void {
     const t = tracks.get(tab);
     let version: number;
     try {
@@ -224,6 +228,7 @@ export function createRecovery<T extends object>(d: RecoveryDeps<T>): Recovery<T
     if (t !== undefined && (t.written === version || (t.timer !== null && t.seen === version))) return;
     const track = trackOf(tab);
     track.seen = version;
+    track.waited ||= waited;
     plan(tab, track);
   }
 

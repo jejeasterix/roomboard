@@ -1016,7 +1016,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       const tab = annotationEntry()?.session;
       if (tab === undefined || recovery === null) return;
       ink.set(tab, { doc, n: (ink.get(tab)?.n ?? 0) + 1 });
-      recovery.touch(tab);
+      recovery.touch(tab, true); // OT85 : la fenêtre d'annotation a déjà attendu le calme
     },
     recoverable: async () => offer?.list() ?? [],
     async recover(docs) {
