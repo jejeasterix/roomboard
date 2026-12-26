@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // OT79 : dé à cent faces, dés à mots et à images, bonus, opérations, résultat par un bouton (cadrage
-// docs/plans/ot79-des-suite-cadrage.md, S1 à S5 ; S6 : le bandeau avec six dés ; S7 : autre page ; S8 : bibliothèque). Application construite servie en local, Chromium sans tête, au doigt et à la souris.
+// docs/plans/ot79-des-suite-cadrage.md, S1 à S5 ; S6 : le bandeau avec six dés, et son indication « Touchez un dé pour le relancer » (OU10), aussi en présentation ; S7 : autre page ; S8 : bibliothèque). Application construite servie en local, Chromium sans tête, au doigt et à la souris.
 // Le hasard n'est pas fixé : l'essai refait chaque calcul à partir des dés lus.
 // `--captures <dossier>` : images des écrans, par taille d'écran.
 // Usage : node scripts/essais/ot79-des-suite-navigateur.mjs [--dist <build>] [--captures <dossier>] [--seul <motif>]
@@ -107,6 +107,15 @@ const bannerClear = (page) => page.evaluate(([t, d]) => {
     && document.querySelector(t).dataset.diceBox.split(" ").map((p) => p.split(",").map(Number)).every(([x, y, l, h]) => !over(x + o.left, y + o.top, x + o.left + l, y + o.top + h));
 }, [TABLE, DICE]);
 
+/** OU10 : l'indication se lit en entier, à 20 px au moins, dans le bandeau. */
+const tipShown = (page) => page.evaluate(() => {
+  const s = document.querySelector("[data-dice-banner] [data-dice-tip] strong");
+  const b = document.querySelector("[data-dice-banner]").getBoundingClientRect();
+  const r = s?.getBoundingClientRect();
+  return r !== undefined && r.height > 0 && r.left >= b.left && r.right <= b.right && r.bottom <= b.bottom && parseFloat(getComputedStyle(s).fontSize) >= 20 && s.innerText === "Touchez un dé pour le relancer";
+});
+const rings = (page) => page.locator("[data-dice-ring]").count();
+
 async function scenario(name, run, opts = {}) {
   if (seul !== undefined && !name.includes(seul)) return;
   const s = await newPage(browser, base, { scale: 1, ...opts });
@@ -197,14 +206,29 @@ try {
     check((await text(page, "[data-dice-why]")).includes("exactement deux"), "S2 : trois dés : « − » éteint, et il dit pourquoi");
   });
 
-  for (const [width, height] of [[1280, 800], [820, 1180]])
+  for (const [width, height, present] of [[1280, 800, false], [820, 1180, false], [1280, 800, true]])
     await scenario("S6", async ({ page }) => {
       await openDice(page);
+      if (present) {
+        await page.keyboard.press("Control+Shift+Enter");
+        await page.waitForSelector('.rb-layout[data-mode="present"]');
+      }
       for (const k of ["d4", "d8", "d10", "d12"]) await tap(page, `[data-dice-more="${k}"]`);
       for (let i = 0; i < 4; i++) {
         await roll(page);
-        check(await bannerClear(page), `S6 : ${width} × ${height}, six dés, jet ${i + 1} : toute la question, aucun dé caché`);
+        check(await bannerClear(page), `S6 : ${width} × ${height}${present ? ", présentation" : ""}, six dés, jet ${i + 1} : toute la question, aucun dé caché`);
+        check((await tipShown(page)) && (await rings(page)) === 6, `S6 : jet ${i + 1} : « Touchez un dé pour le relancer » se lit, un anneau par dé`);
       }
+      const [before, at] = [await values(page), await spots(page)];
+      // Machine chargée : un dé peut s'arrêter sous un panneau (dernier repli du jet) ; on touche un dé qu'on voit.
+      const seen = await page.evaluate(([l, t]) => l.findIndex(([x, y]) => document.elementFromPoint(x, y)?.closest(t)), [at, TABLE]);
+      check(seen >= 0, "S6 : au moins un dé se touche");
+      await tapAt(page, ...at[seen]);
+      await until(page, "rolling");
+      await until(page, "rested");
+      const [after, now] = [await values(page), await spots(page)];
+      check([0, 1, 2, 3, 4, 5].filter((i) => i !== seen).every((i) => after[i] === before[i] && now[i].join() === at[i].join()), "S6 : le dé touché repart seul, les autres gardent place et valeur");
+      check((await bannerClear(page)) && (await tipShown(page)) && (await rings(page)) === 0, "S6 : un seul dé relancé : l'indication reste, sans anneau");
     }, { size: { width, height } });
 
   await scenario("S3", async ({ page }) => {
@@ -330,6 +354,16 @@ try {
     const outs = await page.evaluate(() => [...document.querySelectorAll("[data-dice-banner] [data-dice-outs] > *")].map((e) => e.alt ?? e.textContent));
     lire("mot et image", outs.join(" | "));
     check(outs.length === 2 && ["lion", "raconte une histoire", "anticonstitutionnel"].includes(outs[0]) && outs[1].startsWith("chat v"), "S5 : le mot et l'image sortis sont montrés en grand");
+    check((await bannerClear(page)) && (await tipShown(page)), "S5 : avec un mot et une image, l'indication se lit et ne cache aucun dé");
+    const heights = await page.evaluate(() => {
+      const b = document.querySelector("[data-dice-banner]");
+      const was = b.dataset.fit;
+      const l = ["0", "1", "2"].map((f) => ((b.dataset.fit = f), b.offsetHeight));
+      b.dataset.fit = was;
+      return l;
+    });
+    lire("hauteurs du bandeau", heights.join(", "));
+    check(heights.every((h, i) => i === 0 || h < heights[i - 1]), "S5 : chaque taille du bandeau est moins haute que la précédente");
     const n0 = await count(page);
     await tap(page, "[data-dice-give]");
     await page.waitForFunction((n) => Number(document.querySelector("#stage").dataset.elements) === n, n0 + 3);

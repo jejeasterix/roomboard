@@ -51,6 +51,10 @@ export interface DiceWindowProps {
 /** « Dé à 6 faces : 3. Dé à cent faces : 47. » : les valeurs, jamais la réponse. */
 export const spoken = (results: readonly DieResult[]): string => results.map((r) => `${r.die.label} : ${resultText(r)}.`).join(" ");
 
+/** OU10 : ce que fait un toucher quand les dés sont posés ; le bandeau le montre, le lecteur d'écran le dit. */
+const TIP = "Touchez un dé pour le relancer";
+const TIP_MORE = ", à côté pour ranger";
+
 const numbered = (l: readonly DieResult[]): DieResult[] => l.filter((r) => r.die.numeric);
 const drawnOnes = (l: readonly DieResult[]): DieResult[] => l.filter((r) => !r.die.numeric);
 const isMine = (id: DieId): boolean => !NUMBER_DICE.includes(id);
@@ -148,7 +152,7 @@ export function DiceWindow(props: DiceWindowProps): JSX.Element {
                 )}
               </Show>
               <Show when={nums.length < l.length}><Drawings l={drawnOnes(l)} /></Show>
-              <p>Touchez un dé pour le relancer, à côté pour ranger.</p>
+              <p class="rb-dice-tip" data-dice-tip><Icon name="pointer-finger" /><span><strong>{TIP}</strong><span class="rb-dice-tip-more">{TIP_MORE}</span></span></p>
             </>
           );
         }}
@@ -372,6 +376,7 @@ export function DiceWindow(props: DiceWindowProps): JSX.Element {
           <button type="button" data-dice-tidy aria-label="Ranger les dés" disabled={!onTable()} onClick={() => { table.tidy(); keepFocus(); }}>Ranger</button>
         </div>
         <p class="rb-dice-said" role="status" aria-live="polite" data-dice-said>{said()}</p>
+        <p class="rb-dice-said" aria-live="polite" data-dice-tip-said>{shown().phase === "rested" && !told() ? `${TIP}${TIP_MORE}.` : ""}</p>
         <p class="rb-dice-said" aria-live="polite">{chosen()}</p>
       </div>
       <Show when={view() === "mine" ? props.mine : undefined}>

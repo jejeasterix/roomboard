@@ -385,6 +385,110 @@ async function myDice(...l: [string, string, string?][]): Promise<{ mine: MyDice
 }
 const flush = () => vi.advanceTimersByTimeAsync(20);
 
+describe("OU10 : on voit qu'un seul dé se relance", () => {
+  const tip = (w: ReturnType<typeof open>) => w.mount.querySelector("[data-dice-banner] [data-dice-tip]");
+  const rings = (w: ReturnType<typeof open>) => [...w.mount.querySelectorAll<HTMLElement>("[data-dice-ring]")];
+  const rested = async (o: Opts = {}) => {
+    const w = open(o);
+    await w.start();
+    await vi.advanceTimersByTimeAsync(4000);
+    return w;
+  };
+  const again = async (w: ReturnType<typeof open>, i: number) => {
+    const [x, y] = w.centre(i);
+    w.touch(w.table()!, x, y);
+    w.touch(w.table()!, x, y, "pointerup");
+    await vi.advanceTimersByTimeAsync(20);
+  };
+  it("bandeau : le geste d'abord, avec un doigt, puis « à côté pour ranger », moins fort", async () => {
+    const w = await rested();
+    expect(tip(w)!.querySelector("svg")).not.toBeNull();
+    expect(tip(w)!.querySelector("strong")!.textContent).toBe("Touchez un dé pour le relancer");
+    expect(tip(w)!.textContent).toBe("Touchez un dé pour le relancer, à côté pour ranger");
+  });
+  it("lecteur d'écran : la même phrase à l'arrêt, sans répéter les valeurs ; rien pendant le jet ni une fois rangés", async () => {
+    const w = open();
+    const heard = () => w.q("[data-dice-tip-said]").textContent;
+    await w.start();
+    expect(heard()).toBe("");
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(heard()).toBe("Touchez un dé pour le relancer, à côté pour ranger.");
+    expect(w.q("[data-dice-said]").textContent).not.toContain("Touchez");
+    w.q<HTMLButtonElement>("[data-dice-tidy]").click();
+    expect(heard()).toBe("");
+    // Résultat donné : le bandeau s'en va, l'annonce avec lui.
+    const g = await rested();
+    g.q<HTMLButtonElement>("[data-dice-give]").click();
+    await vi.advanceTimersByTimeAsync(20);
+    expect([tip(g), g.q("[data-dice-tip-said]").textContent]).toEqual([null, ""]);
+  });
+  it("sans jet en 3D, aucun dé à toucher : la phrase n'est ni montrée ni dite", async () => {
+    const w = open({ reduce: true });
+    await w.start();
+    expect(tip(w)).toBeNull();
+    expect(w.q("[data-dice-tip-said]").textContent).toBe("");
+  });
+  it("à l'arrêt du jet, un anneau autour de chaque dé, à sa place ; aucune image de plus", async () => {
+    const w = await rested({ kinds: ["d20"] });
+    expect(rings(w)).toHaveLength(3);
+    for (const [i, r] of rings(w).entries()) {
+      const [x, y] = w.centre(i);
+      expect(Math.abs(parseFloat(r.style.left) + parseFloat(r.style.width) / 2 - x)).toBeLessThan(1.5);
+      expect(Math.abs(parseFloat(r.style.top) + parseFloat(r.style.height) / 2 - y)).toBeLessThan(1.5);
+    }
+    const n = w.drawn.length;
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(w.drawn.length).toBe(n);
+  });
+  it("relancer un seul dé retire les anneaux et n'en remet pas ; tout rejeter les remet", async () => {
+    const w = await rested();
+    await again(w, 0);
+    expect(rings(w)).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(w.table()!.dataset["phase"]).toBe("rested");
+    expect(rings(w)).toHaveLength(0);
+    expect(tip(w)).not.toBeNull();
+    await w.start();
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(rings(w)).toHaveLength(2);
+  });
+  it("bandeau : plutôt couvrir des barres que mordre un peu sur un dé", async () => {
+    const w = open();
+    w.q("[data-dice-less='d6']").click();
+    await w.start();
+    await vi.advanceTimersByTimeAsync(4000);
+    const banner = w.mount.querySelector<HTMLElement>("[data-dice-banner]")!;
+    const [bw, bh] = [600, 100];
+    Object.defineProperty(banner, "offsetWidth", { value: bw });
+    Object.defineProperty(banner, "offsetHeight", { value: bh });
+    const dice = w.table()!.dataset["diceBox"]!.split(" ").map((b) => b.split(",").map(Number) as [number, number, number, number]);
+    const [dx, dy, dw, dh] = dice[0]!;
+    // Seul endroit sans barre : un trou à la taille du bandeau, sur la grille des places essayées, qui mord de 9 à 20 px sur le dé.
+    const grid = (v: number, max: number) => 16 + 12 * Math.floor((Math.max(16, Math.min(max, v)) - 16) / 12);
+    const hx = grid(dx + dw / 2 - bw / 2, 1280 - bw - 16);
+    const hy = dy > 200 ? grid(dy + 20 - bh, 800) : grid(dy + dh - 9, 800);
+    for (const [x, y, l, h] of [[0, 0, 1280, hy], [0, hy + bh, 1280, 800], [0, hy, hx, bh], [hx + bw, hy, 1280, bh]] as const)
+      for (let i = 0; i < 5; i++) { // les îlots de l'application s'emboîtent : une même place y compte plusieurs fois
+        const bar = document.createElement("div");
+        bar.dataset["toolbar"] = "";
+        bar.getBoundingClientRect = () => new DOMRect(x, y, l, h);
+        w.mount.append(bar);
+      }
+    w.q<HTMLButtonElement>('[data-dice-bonus="1"]').click();
+    const [bx, by] = [parseFloat(banner.style.left), parseFloat(banner.style.top)];
+    expect(dice.filter(([x, y, l, h]) => bx < x + l && bx + bw > x && by < y + h && by + bh > y)).toEqual([]);
+  });
+  it("mouvement réduit demandé pendant le jet : l'indication écrite, aucun anneau", async () => {
+    const o: Opts = {};
+    const w = open(o);
+    await w.start();
+    o.reduce = true;
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(tip(w)).not.toBeNull();
+    expect(rings(w)).toHaveLength(0);
+  });
+});
+
 describe("OT79 : opération, bonus et bouton du résultat", () => {
   const flatJet = async (faces: number[], kinds: string[] = []) => {
     const w = open({ reduce: true, random: cycle(...faces.map((f) => f - 1)), kinds });
