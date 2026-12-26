@@ -70,8 +70,9 @@ export function DrawWindow(props: DrawWindowProps): JSX.Element {
   let area!: HTMLTextAreaElement;
   // Avant les effets : la roue, refaite par l'un d'eux, lit un réservoir déjà remis à zéro.
   createRenderEffect(() => s.follow(current().id, current().names));
-  /** Vue Liste : nom tiré, en px. 64 px sur deux lignes si l'écran a la hauteur ; plus petit plutôt que de cacher un bouton. */
-  const fitted = createMemo(() => fitWord(result() ?? "", props.mount.clientWidth > 900 ? 372 : 336, props.mount.clientHeight >= 700 ? 144 : 80, 64));
+  /** Vue Liste : nom tiré, en px. 64 px sur deux lignes si l'écran a la hauteur ; plus petit plutôt que de cacher un bouton. Largeur : celle
+   *  de la fenêtre moins 5 %, car la police de la machine peut être plus large que l'estimation. */
+  const fitted = createMemo(() => fitWord(result() ?? "", props.mount.clientWidth > 900 ? 354 : 318, props.mount.clientHeight >= 700 ? 144 : 80, 64));
   const wheel = (): boolean => s.view() === "wheel";
   // Aucun nom, aucune roue : la zone des noms revient.
   createEffect(() => { if (wheel() && current().names.length === 0) s.setView("list"); });
