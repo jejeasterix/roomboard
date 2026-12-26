@@ -62,9 +62,9 @@ describe("OT79 : le résultat sur la page", () => {
     });
   });
   it("petits objets partout : plus petit, dans une place libre, plutôt que sur l'un d'eux", async () => {
-    const elements = Array.from({ length: 60 }, (_, i) => ({ x0: 20 + (i % 6) * 210, y0: 20 + Math.floor(i / 6) * 80, x1: 28 + (i % 6) * 210, y1: 28 + Math.floor(i / 6) * 80 }));
+    const elements = Array.from({ length: 60 }, (_, i) => ({ x0: 20 + (i % 6) * 210, y0: 20 + Math.floor(i / 6) * 90, x1: 28 + (i % 6) * 210, y1: 28 + Math.floor(i / 6) * 90 }));
     const { t, elements: all } = target({ elements });
-    await placeResult(t, "12", []);
+    await placeResult(t, "4 + 2 + 3 = 9", []);
     for (const e of elements) expect(crosses(all.at(-1)!, e)).toBe(false);
   });
   it("place étroite : plus petit plutôt que par-dessus", async () => {
