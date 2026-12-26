@@ -45,6 +45,8 @@ Gabarit : **chantier** (budget 40 questions, 36 consommées, contre-relecture 1 
 | D26 | CLI | Non touchée : aucune commande, aucune opération, aucun format, aucun champ de l'état ne change (D15 du profil). `ACTION_TABLE` n'est pas lu par `apps/cli/src` (`git grep`). | profil § CLI | oui |
 | D27 | Essai navigateur | Nouveau `scripts/essais/oi61-barres-navigateur.mjs`, sur le patron de `design-l2-navigateur.mjs` (Chromium de Playwright, pointeur `touch` par `dispatchEvent` de `PointerEvent` `pointerType: "touch"`, souris, clavier). Il est joué par `verifier.sh --e2e`. | profil ; `scripts/essais/design-l2-navigateur.mjs` | oui |
 
+**OT85 (26/12)**, D12 et D12 bis : la barre d'outils lâchée au bord gauche ou droit se range entre la rangée du haut et celle du bas, comme une barre posée « À gauche » ou « À droite » dans le profil. Elle remonte avant de passer sur une colonne de plus. Avant, elle couvrait ☰, l'onglet, « Annuler » et « Rétablir ». Le bord est gardé sur l'appareil (`side`). Les autres barres, et une barre déplacée au clavier ou loin d'un bord, restent où on les met.
+
 ## 3. Carte d'impact
 
 Rubriques déduites (le profil n'a pas de ligne « Surfaces d'impact ») : affichage, persistance sur l'appareil, profil, aide, tests, essais navigateur, CLI, autres dépôts. Graphe interrogé (`~/.cache/graphes/roomboard`, frais à 18:02), puis `git grep`.

@@ -100,7 +100,7 @@ async function s1(browser, base) {
       // OT35 : resserré à 1280 × 800 pour tenir sur la rangée du haut (cibles vérifiées dessous) ; à 1920, taille naturelle.
       const compact = (await page.getAttribute(TOOLS, "data-compact")) !== null;
       check(compact === (viewport === MID), `îlot ${viewport === MID ? "resserré" : "à sa taille naturelle"}`);
-      const buttons = await page.$$eval(`${TOOLS} > button, ${TOOLS} > .rb-bar > button`, (bs) =>
+      const buttons = await page.$$eval(`${TOOLS} > button, ${TOOLS} > .rb-bar > button, ${TOOLS} > .rb-bar > .rb-nav > button`, (bs) =>
         bs.map((b) => {
           const r = b.getBoundingClientRect();
           return { id: b.getAttribute("data-item") ?? b.getAttribute("aria-label"), grip: b.hasAttribute("data-island-grip"), x: r.x, w: r.width, h: r.height };

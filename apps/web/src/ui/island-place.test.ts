@@ -535,6 +535,19 @@ describe("OT74 : taille réglée de la barre d'outils", () => {
     expect(fitBarPx(64, CELLS, { along: 928, across: 221, row: 928 })).toBe(64);
     expect(fitBarPx(96, CELLS, { along: 648, across: 540 })).toBe(96); // éditeur ouvert : la rangée se masque, sa place ne compte pas
   });
+  it("OT85 : fitBarPx : un groupe qui reste ensemble passe entier à la rangée suivante ; dans une colonne, un par un", () => {
+    const nav = ["button", "wide", "button"] as const;
+    const apart: BarCell[] = ["button", "button", ...nav];
+    const together: BarCell[] = ["button", "button", nav];
+    // Place intérieure : 440 px à 96 px, soit deux boutons et le compteur ; « Suivante » seule, ou le groupe entier, à la rangée suivante.
+    const room = { along: 616, across: 210 };
+    expect([fitBarPx(96, apart, room), fitBarPx(96, together, room)]).toEqual([96, 96]);
+    // 330 px : trois boutons par rangée, mais pas le groupe entier : une rangée de plus.
+    const tight = { along: 506, across: 210 };
+    expect(fitBarPx(96, together, tight)).toBeLessThanOrEqual(fitBarPx(96, apart, tight));
+    const column = { along: 616, across: 300, vertical: true };
+    expect(fitBarPx(96, together, column)).toBe(fitBarPx(96, apart, column));
+  });
   it("fitBarPx, barre verticale : colonnes comptées avec leurs séparateurs, le compteur plus large que la sienne (820 × 1180)", () => {
     // Trois colonnes à 96 px (deux ne suffisent pas : les séparateurs prennent une place) : 96 + 173 + 96, deux écarts, 8 de marge.
     expect(fitBarPx(96, CELLS, { along: 1020, across: 389, vertical: true })).toBe(96);

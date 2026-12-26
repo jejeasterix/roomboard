@@ -19,13 +19,13 @@ const TOP: Corners = { start: 208, end: 108, band: 56 };
 const store = (saved: IslandState = { at: null, collapsed: null }) =>
   ({ island: vi.fn(() => saved), setIsland: vi.fn(() => true) }) satisfies IslandStore;
 
-function setup(o: { b?: Bar; saved?: IslandState; sheet?: Lane | null; noStore?: boolean; anchor?: Anchor; px?: Accessor<number | null> } = {}) {
+function setup(o: { b?: Bar; saved?: IslandState; sheet?: Lane | null; noStore?: boolean; anchor?: Anchor; px?: Accessor<number | null>; panel?: Accessor<number> } = {}) {
   const s = store(o.saved);
   const [area, setArea] = createSignal<Box>(MID);
   const onPlaced = vi.fn();
   const b = o.b ?? bar("outils", "tools");
   const r = render(() => (
-    <Island bar={b} anchor={o.anchor ?? "top-center"} movable profileId="defaut" {...(o.noStore ? {} : { store: s })} area={area} corners={() => TOP} sheet={() => o.sheet ?? null} onPlaced={onPlaced} {...(o.px === undefined ? {} : { sized: () => { const px = o.px!(); return px === null ? null : { px, items: b.groups.flatMap((g) => g.items) }; } })}>
+    <Island bar={b} anchor={o.anchor ?? "top-center"} movable profileId="defaut" {...(o.noStore ? {} : { store: s })} area={area} corners={() => TOP} sheet={() => o.sheet ?? null} onPlaced={onPlaced} {...(o.px === undefined ? {} : { sized: () => { const px = o.px!(); return px === null ? null : { px, panel: o.panel?.() ?? 0, items: b.groups.flatMap((g) => g.items) }; } })}>
       {(c) => <div data-toolbar={b.id} data-probe={c() ? "1" : "0"} />}
     </Island>
   ));
@@ -134,6 +134,16 @@ describe("Island (design-l2 L2-7 à L2-16)", () => {
     expect(island().getAttribute("data-bar-px")).toBe("44");
     setPx(null);
     expect(island().hasAttribute("data-bar-px")).toBe(false);
+  });
+
+  it("OT85 : barre verticale : le panneau d'options ouvert garde sa place, la barre rapetisse s'il le faut", () => {
+    const b: Bar = { ...bar("outils", "tools"), groups: [{ id: "g", rest: {}, items: Array.from({ length: 16 }, (_, i): ToolItem => ({ id: `t${i}`, kind: "tool", tool: "pen", label: "Stylo", requires: [], rest: {} })) }] };
+    const [panel, setPanel] = createSignal(0);
+    const { island, setArea } = setup({ b, anchor: "side-start", px: () => 64, panel });
+    setArea({ w: 960, h: 540 });
+    expect(island().getAttribute("data-bar-px")).toBe("64");
+    setPanel(500);
+    expect(Number(island().getAttribute("data-bar-px"))).toBeLessThan(64);
   });
 
   it("OT74 : panneau des profils ouvert : dans sa voie si la barre y tient à sa taille, sinon à sa place, à sa taille", () => {
@@ -979,7 +989,7 @@ describe("OI61 : toutes les barres mobiles (T2)", () => {
     expect(island().getAttribute("data-moved")).toBe("1");
     g.dispatchEvent(ptr("pointerup", 80, 100));
     // Aimanté au seul bord gauche : la barre de boutons devient verticale (D12), orientation écrite avec la position.
-    expect(s.setIsland).toHaveBeenLastCalledWith("defaut", "outils", { at: { x: 16, y: 200 }, collapsed: null, orient: "v" });
+    expect(s.setIsland).toHaveBeenLastCalledWith("defaut", "outils", { at: { x: 16, y: 200 }, collapsed: null, orient: "v", side: "start" });
     expect(island().getAttribute("data-orient")).toBe("v");
   });
   it("barre rangée à la verticale hors voie latérale : hauteur bornée à la case sous elle (essai navigateur OI61)", () => {

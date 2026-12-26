@@ -107,7 +107,16 @@ describe("island-motion (OI61 DA-2)", () => {
     const v = setup({ saved: { at: { x: 100, y: 300 }, collapsed: null }, reorients: true });
     v.drag(30, 100);
     expect(v.m.orient()).toBe("v");
-    expect(v.writes.at(-1)).toEqual({ at: { x: 16, y: 300 }, collapsed: null, orient: "v" });
+    expect(v.writes.at(-1)).toEqual({ at: { x: 16, y: 300 }, collapsed: null, orient: "v", side: "start" });
+    // OT85 : le bord est gardé, relu, et oublié dès que la barre est déplacée au clavier ou remise à sa place.
+    expect(v.m.side()).toBe("start");
+    const again = setup({ saved: { at: { x: 1204, y: 300 }, collapsed: null, orient: "v", side: "end" }, reorients: true });
+    expect(again.m.side()).toBe("end");
+    again.m.home();
+    expect([again.m.side(), "side" in again.writes.at(-1)!]).toEqual([null, false]);
+    // Gardé avant OT85 : contre la marge gauche, debout.
+    expect(setup({ saved: { at: { x: 16, y: 300 }, collapsed: null, orient: "v" }, reorients: true }).m.side()).toBe("start");
+    expect(setup({ saved: { at: { x: 40, y: 300 }, collapsed: null, orient: "v" }, reorients: true }).m.side()).toBeNull();
     // Sans réorientation (Pages, menu, options) : l'orientation reste, rien n'est écrit pour elle.
     const h = setup({ saved: { at: { x: 100, y: 300 }, collapsed: null }, reorients: false });
     h.drag(30, 100);

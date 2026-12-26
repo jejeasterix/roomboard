@@ -2,6 +2,7 @@
 // OT74 : taille de la barre d'outils au curseur, dans le profil. Application construite, Chromium sans tête.
 // S1 glisser, enregistrer, recharger, exporter, importer ; S2 sans réglage, « Rétablir les barres » ; S3 quatre écrans, quatre
 // tailles, neuf places, quatre outils : barre entière, boutons atteignables, page dégagée ; S4 doigt, clavier, nom lu, curseur atteignable.
+// S6 (OT85) : barre à gauche ou à droite, posée par le profil ou lâchée au bord, sans taille choisie, trois tailles de boutons, panneau d'options replié et ouvert.
 // S5 restes d'OT37 : menu dans une fenêtre basse, « √ » barre repliée.
 // `--dist <build>` : autre construction (celle de main échoue). `--captures <dossier>` : images. `--seul S3` : un scénario.
 // Code : 0 réussi, 1 échec, 2 outil absent.
@@ -157,13 +158,16 @@ scenario("S2 mesures égales", { width: 1920, height: 1080 }, async ({ page, ok 
 });
 
 /** Barre, rangée et page à la taille montrée, pour un outil. */
-const controle = async ({ page, ok }, quoi, [w, h], { ilots = true } = {}) => {
+const controle = async ({ page, ok }, quoi, [w, h], { ilots = true, panneau = false } = {}) => {
   const d = await defauts(page);
   ok(d.length === 0, `${quoi} : barre et rangée entières, chaque bouton atteignable${d.length ? ` (${d.join(" ; ")})` : ""}`);
   if (!ilots) return;
   const caches = await page.evaluate(() => [...document.querySelectorAll(".rb-island button")].flatMap((b) => {
     const r = b.getBoundingClientRect();
     if (r.width === 0 || (b.hasAttribute("data-island-grip") && getComputedStyle(b).opacity === "0")) return [];
+    // Panneau d'options ouvert : ce qui a défilé hors de sa boîte s'atteint en défilant.
+    const p = b.matches("[data-options-toggle]") ? null : b.closest(".rb-options:not([data-collapsed])")?.getBoundingClientRect();
+    if (p && p.bottom <= innerHeight && (r.top + r.height / 2 > p.bottom - 2 || r.top + r.height / 2 < p.top + 2)) return [];
     const t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
     return t !== null && b.contains(t) ? [] : [b.getAttribute("aria-label") ?? b.textContent];
   }));
@@ -172,7 +176,8 @@ const controle = async ({ page, ok }, quoi, [w, h], { ilots = true } = {}) => {
   ok(croises.length === 0, `${quoi} : aucune barre sur une autre${croises.length ? ` (${croises.join(", ")})` : ""}`);
   const c = await cadre(page);
   ok(c !== null && c.y1 - c.y0 >= 60 && c.x0 >= 0 && c.y1 <= h && c.x1 <= w, `${quoi} : la page est entière (${c === null ? "absente" : `${Math.round(c.x1 - c.x0)} × ${Math.round(c.y1 - c.y0)}`} px)`);
-  const sur = await surLaPage(page, c);
+  // Un panneau d'options que l'enseignant ouvre passe devant la page.
+  const sur = (await surLaPage(page, c)).filter((nom) => !panneau || !nom.includes("rb-options"));
   ok(sur.length === 0, `${quoi} : rien ne passe sous une barre${sur.length ? ` (${sur.join(", ")})` : ""}`);
 };
 /** Place, sélecteur de l'éditeur, valeur, tailles essayées. */
@@ -181,7 +186,8 @@ const PLACES = [
   ["flottante", "anchor", "top-center", [44, 48, 64, 96]],
   ["bord-haut", "dock", "top", [64, 96]], ["bord-bas", "dock", "bottom", [64, 96]], ["bord-gauche", "dock", "left", [64, 96]], ["bord-droit", "dock", "right", [64, 96]],
 ];
-for (const [w, h] of [[1280, 800], [1920, 1080], [820, 1180], [960, 540]]) {
+const ECRANS = [[1280, 800], [1920, 1080], [820, 1180], [960, 540]];
+for (const [w, h] of ECRANS) {
   for (const [place, choix, valeur, essais] of PLACES) {
     scenario(`S3 ${w} × ${h}, ${place}`, { width: w, height: h }, async (s) => {
       const { page, ok, photo } = s;
@@ -204,6 +210,9 @@ for (const [w, h] of [[1280, 800], [1920, 1080], [820, 1180], [960, 540]]) {
         const quoi = `S3 ${w} × ${h}, ${place}, ${px} px`;
         await photo(`${w}x${h}-${place}-${px}`);
         const montre = Number((await tailles(page)).px);
+        // OT85 : « Précédente », « 1 / 1 » et « Suivante » ne se séparent pas d'une rangée à l'autre.
+        const hauts = await page.$$eval(`${OUTILS}[data-orient="h"] :is([data-item="page-prev"], #pages, [data-item="page-next"])`, (bs) => bs.map((b) => Math.round(b.getBoundingClientRect().top)));
+        ok(new Set(hauts).size <= 1, `${quoi} : le groupe des pages reste sur une rangée (${hauts.join(", ")})`);
         // La page garde sa place : dans les petites fenêtres, 96 px peut ne pas tenir (cadrage D7).
         ok(montre === px || (px === 96 && w < 1920 && montre >= 64), `${quoi} : montrée à ${montre} px`);
         const stylo = await cadre(page);
@@ -218,6 +227,45 @@ for (const [w, h] of [[1280, 800], [1920, 1080], [820, 1180], [960, 540]]) {
         vues.push(montre);
       }
       ok(vues.every((v, i) => i === 0 || v >= vues[i - 1]), `S3 ${w} × ${h}, ${place} : jamais plus petite quand le curseur monte (${vues.join(", ")})`);
+    });
+  }
+}
+
+// OT85 : sans taille choisie, une barre à gauche ou à droite suit la même règle, aux trois tailles de boutons.
+for (const [w, h] of ECRANS) {
+  for (const [place, choix, valeur] of [["gauche", "anchor", "side-start"], ["droite", "anchor", "side-end"], ["bord-gauche", "dock", "left"], ["bord-droit", "dock", "right"], ["lachee-gauche"], ["lachee-droite"]]) {
+    scenario(`S6 ${w} × ${h}, ${place}`, { width: w, height: h }, async ({ page, photo, ok: dit }) => {
+      const rates = []; // toutes les combinaisons sont jouées : un échec les nomme toutes
+      const s = { page, ok: (cond, msg) => (cond ? dit(true, msg) : void rates.push(msg)) };
+      if (choix === undefined) {
+        // Lâchée au bord, sans rien régler : la poignée d'une barre couchée est à sa gauche.
+        const g = await page.locator(`${OUTILS} > [data-island-grip]`).boundingBox();
+        await page.mouse.move(g.x + g.width / 2, g.y + g.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(place === "lachee-gauche" ? 20 : w - 20, h * 0.4, { steps: 8 });
+        await page.mouse.up();
+        await page.reload();
+        await page.waitForSelector('#stage[data-ready="1"]');
+        await calme(page, 500);
+        dit((await page.getAttribute(OUTILS, "data-orient")) === "v", `S6 ${w} × ${h}, ${place} : debout au bord, rechargée`);
+      }
+      // Dernier cas, dans la petite fenêtre : « Grands » et une barre réglée au plus grand, panneau ouvert compris.
+      for (const [taille, px] of [["s"], ["m"], ["l"], ...(w === 960 ? [["l", 96]] : [])]) {
+        await editeur(page);
+        if (choix !== undefined) await page.click(`[data-edit-bar="outils"] [data-edit="${choix}"] [data-choice="${valeur}"]`);
+        await page.click(`[data-edit="button-size"] [data-choice="${taille}"]`);
+        if (px !== undefined) await page.fill(CURSEUR, String(px));
+        await enregistre(page);
+        for (const panneau of ["replié", "ouvert"]) {
+          if ((await page.locator("[data-options-toggle]").getAttribute("aria-expanded")) !== String(panneau === "ouvert")) await clic(page, "[data-options-toggle]");
+          for (const outil of ["text", "fill", "pen"]) {
+            await clic(page, `${OUTILS} ${item(outil)}`);
+            await photo(`cote-${w}x${h}-${place}-${taille}${px ?? ""}-${panneau === "ouvert" ? "ouvert" : "replie"}-${outil}`);
+            await controle(s, `S6 ${w} × ${h}, ${place}, boutons ${taille}${px === undefined ? "" : ` et barre à ${px} px`}, panneau ${panneau}, ${outil}`, [w, h], { panneau: panneau === "ouvert" });
+          }
+        }
+      }
+      dit(rates.length === 0, `S6 ${w} × ${h}, ${place} : ${rates.length} défauts\n  ${rates.join("\n  ")}`);
     });
   }
 }

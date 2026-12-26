@@ -164,13 +164,16 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
    reste alignée) ; écarts de 2 px. Valeurs entières : l'icône de 24 reste au pixel entier. */
 .rb-island[data-compact="1"], .rb-island[data-compact="1"] > .rb-bar { gap: 2px; }
 .rb-island[data-compact="1"] > .rb-bar { --rb-btn-w: max(var(--rb-btn-s), calc(var(--rb-btn) - 4px)); }
-.rb-island[data-compact="1"] > .rb-bar > button.rb-ib { inline-size: var(--rb-btn-w); min-width: var(--rb-btn-w); }
+.rb-island[data-compact="1"] > .rb-bar > button.rb-ib, .rb-island[data-compact="1"] > .rb-bar > .rb-nav > button.rb-ib { inline-size: var(--rb-btn-w); min-width: var(--rb-btn-w); }
 .rb-island[data-compact="1"] > .rb-bar > .rb-sep { margin: 0 2px; }
 .rb-island[data-compact="1"] > .rb-island-chrome:not([data-island-grip]) { inline-size: var(--rb-btn-s); }
 /* OT74 (25/12) : barre d'outils à la taille choisie au curseur du profil (`Island.tsx`, `barMetrics`) : boutons, icônes, écarts et
    textes suivent, dans la barre, sa rangée de contexte, sa poignée et son chevron. Un îlot à taille choisie n'est jamais
    resserré : le réglage gagne sur OT35 (44 px sur les petits écrans) et OT37 (960 px). */
 .rb-island[data-bar-px] { gap: var(--rb-bar-gap); }
+/* OT85 : « Précédente », le compteur et « Suivante » passent ensemble à la rangée suivante. */
+.rb-nav { display: contents; }
+.rb-island[data-bar-px][data-orient="h"] > .rb-bar > .rb-nav { display: inline-flex; gap: var(--rb-bar-gap); }
 .rb-island[data-bar-px] > .rb-bar, .rb-island[data-bar-px] .rb-context { --rb-btn: var(--rb-bar-btn); --rb-icon: var(--rb-bar-icon); --rb-gap: calc(2 * var(--rb-bar-gap)); --rb-pad: calc(3 * var(--rb-bar-gap)); gap: var(--rb-bar-gap); font-size: calc(16px * var(--rb-bar-scale)); }
 .rb-island[data-bar-px] > .rb-bar :is(.rb-context, .rb-row-group) { gap: var(--rb-bar-gap); }
 .rb-island[data-bar-px] > .rb-bar button { font-size: calc(40px / 3 * var(--rb-bar-scale)); }
