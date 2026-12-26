@@ -11,11 +11,11 @@ Un relief commun, peint par la page elle-même, donne à la base dix et aux frac
 | D3 | Peinture | module `relief.ts` appelé par `paintShape` : ombre en couches, flanc, dessus à arête dégradée | `voie-technique.md` OT84 | oui |
 | D4 | `block` | flancs bas et droit : base dix ; `slab` : épais, sans flanc : fractions | brief points 4 et 5 | oui |
 | D5 | Lumière | fixe dans la page (en haut à gauche), même si l'objet tourne | `style.md` OT84 | oui |
-| D6 | Groupe | les membres voisins d'un même groupe se peignent en deux temps : ombres et flancs, puis dessus | sans cela une part ombre sa voisine | oui |
+| D6 | Groupe | les membres voisins d'un même groupe portent une seule ombre, puis se peignent du haut à gauche au bas à droite ; s'ils se recouvrent, l'ordre de la page est gardé | sans cela une part ombre sa voisine | oui |
 | D7 | Copie d'écran | par genre, forme, taille, couleurs et matrice de l'appareil ; faite à la deuxième demande ; 48 Mo au plus ; jamais à l'export | brief point 2 | oui |
 | D8 | Couleurs | base dix jaune, bleu, orange ; part prise `#4dabf7` exact, `isBlue` inchangé | brief points 4 et 5 | oui |
 | D9 | Contour | le trait de la forme reste peint : il fait le joint, et suit la couleur choisie | choix de l'agent | oui |
-| D10 | Aspects dessinés | tracé à main levée, hachures, dégradé, sans fond : dessin d'avant | choix de l'agent | oui |
+| D10 | Aspects dessinés | tracé à main levée, hachures, dégradé, sans fond, transparence (sous 100 %) : dessin plat d'avant | choix de l'agent | oui |
 | D11 | Anciens objets | restent plats, aussi après « Casser » et « Regrouper » | brief point 3 | oui |
 | D12 | Bord d'export | boîte élargie (`relief.ts`) pour le PDF et les vignettes ; `bounds` du cœur inchangé | brief point 6 | oui |
 
@@ -40,7 +40,8 @@ Un relief commun, peint par la page elle-même, donne à la base dix et aux frac
 
 ## 4. Hypothèses à revoir
 1. Visibles : force de l'ombre et hauteur des flancs (réglées sur captures).
-2. Autres : 48 Mo de copies d'écran.
+2. Autres : 48 Mo de copies d'écran ; dessin plat d'une forme transparente.
+3. Accepté : pendant qu'une vidéo joue, deux formes d'un même groupe séparées par un trait peuvent partager leur ombre dans la seule boîte de la vidéo.
 
 ## 5. Scénarios
 - S1 : poser unité, dizaine, centaine ; casser, regrouper ; annuler.

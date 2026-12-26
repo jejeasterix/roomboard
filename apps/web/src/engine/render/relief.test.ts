@@ -40,6 +40,7 @@ describe("reliefOf : quelles formes ont un volume", () => {
     expect(reliefOf({ ...unit, fill: null }, { relief: "block" })).toBeNull();
     expect(reliefOf(unit, { relief: "block", roughness: 1 })).toBeNull();
     expect(reliefOf(unit, { relief: "block", fillStyle: "hachure" })).toBeNull();
+    expect(reliefOf(unit, { relief: "block", opacity: 50 })).toBeNull();
     expect(reliefOf({ shape: "line", w: 10, h: 10, fill: "#fff" }, { relief: "slab" })).toBeNull();
   });
   it("sans marque, le dessin plat d'avant, à l'appel près", () => {
@@ -126,9 +127,14 @@ describe("reliefRuns : un groupe porte une seule ombre", () => {
     const part = (id: string, x: number): ElementView => ({ ...block(id, x, 0, ["g"]), look: { relief: "slab" } }) as ElementView;
     expect(order([part("b", 48), part("a", 0)])).toEqual(["ombre ba", "b body", "a body"]);
   });
-  it("formes libres, groupes différents ou opacités différentes : chacune son ombre", () => {
-    const faded = { ...block("e", 0, 200, ["h"]), look: { relief: "block", opacity: 0 } } as ElementView;
-    expect(order([block("a", 0, 0), block("b", 0, 48), block("c", 0, 96, ["g"]), block("d", 0, 144, ["h"]), faded])).toEqual(["a all", "b all", "c all", "d all", "e all"]);
+  it("une unité posée sur une centaine, puis groupée, reste devant : l'ordre de la page est gardé", () => {
+    expect(order([block("a", 0, 0, ["g"]), block("b", 48, 0, ["g"]), block("u", 10, 10, ["g"]), block("c", 0, 48, ["g"])]).slice(1)).toEqual(["a body", "b body", "u body", "c body"]);
+  });
+  it("formes libres ou groupes différents : chacune son ombre ; un groupe à cheval sur deux cadres : une ombre par cadre", () => {
+    expect(order([block("a", 0, 0), block("b", 0, 48), block("c", 0, 96, ["g"]), block("d", 0, 144, ["h"])])).toEqual(["a all", "b all", "c all", "d all"]);
+    const out: string[] = [];
+    reliefRuns([0, 48, 96, 144].map((y) => ({ el: block(`${y}`, 0, y, ["g"]), pre: null })), (run) => out.push(run.map((r) => r.el.id).join("+")), () => undefined, ({ el }) => (el.transform[5] < 96 ? "A" : ""));
+    expect(out).toEqual(["0+48", "96+144"]);
   });
   it("l'ombre d'un groupe est un seul remplissage par couche : pas de tache aux joints", () => {
     const f = new FakeCtx();
@@ -160,9 +166,24 @@ describe("ReliefSprites : copies d'écran", () => {
     }
     expect([layers.length, c.images.length]).toEqual([1, 2]);
     for (const i of c.images) expect([i.x, i.y].every(Number.isInteger)).toBe(true);
-    // La copie contient tout le débord vers la droite et le bas.
-    expect(layers[0]!.canvas.width).toBeGreaterThanOrEqual(48 + RELIEF_REACH[0]);
-    expect(layers[0]!.canvas.height).toBeGreaterThanOrEqual(48 + RELIEF_REACH[1]);
+  });
+  it("la copie contient tout ce qui est peint : part à angle aigu, forme tournée, forme étirée", () => {
+    const ring = sectorRing([0, 0], 150, 11, 12);
+    const last = ring.at(-1)!;
+    const part: ShapeData = { shape: "line", polygon: true, w: last[0], h: last[1], points: ring.slice(1, -1).flat(), fill: "#4dabf7" };
+    for (const [shape, kind] of [[part, "slab"], [unit, "block"]] as const) for (const m of [I, [0, 1, -1, 0, 0, 0], [0.7, 0.7, -0.7, 0.7, 0, 0], [3, 0, 0, 1, 0, 0]] as Matrix[]) {
+      const layers: FakeCtx[] = [];
+      const s = new ReliefSprites(make(layers));
+      const c = new ScreenCtx();
+      c.m = [...m];
+      for (let i = 0; i < 2; i++) s.paint(asCtx(c), shape, style, { relief: kind }, kind, m, "all");
+      const l = layers[0]!;
+      const [a, b, d, e, x0, y0] = (l.log.find((t) => t.startsWith("setTransform")) ?? "").slice(13).split(",").map(Number) as [number, number, number, number, number, number];
+      for (const [, x, y] of l.path) {
+        const [px, py] = [a * x + d * y + x0, b * x + e * y + y0];
+        expect(px >= 0 && py >= 0 && px <= l.canvas.width && py <= l.canvas.height, `${kind} ${m.join()} : ${px}, ${py}`).toBe(true);
+      }
+    }
   });
   it("une autre couleur ou un autre zoom a sa copie ; hors de l'écran, rien n'est peint", () => {
     const layers: FakeCtx[] = [];

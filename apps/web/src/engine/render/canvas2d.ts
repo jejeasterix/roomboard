@@ -65,7 +65,7 @@ import { moveHandlePoint, rotateHandlePoint } from "../tools/handles";
 import type { BackdropPainter, BackdropState, EraserPreview, GridPreview, ImagePreview, LiveLayer, LiveStrokeView, PageView, Renderer, SceneSource } from "./renderer";
 import { setLiveOpacity, NO_TRIALS, type RenderTrials } from "./renderer";
 import { cornerRadius, dashOf, diamondHead, hatched, headWings, seedOf, sketchShape, strokeWith, wingDashOf, type SketchMemo, type SketchPlan } from "./sketch";
-import { paintRelief, paintRunShadow, reliefOf, reliefRuns, ReliefSprites, type Painted, type ReliefPart } from "./relief";
+import { paintRelief, paintRunShadow, reliefOf, reliefRuns, ReliefSprites, type ReliefPart } from "./relief";
 import { cellTextBoxes, paintTableGrid, type CellTextBox } from "./table-paint";
 
 export interface PathSink {
@@ -1265,7 +1265,7 @@ export class Canvas2DRenderer implements Renderer {
   /** Éléments d'une page dans leur ordre, ensembles de cases exclus (déjà peints) ; OT90 : `reliefRuns`. */
   private paintInOrder(ctx: CanvasRenderingContext2D, views: readonly ElementView[], frames: readonly SlideFrame[]): void {
     const items = views.filter((el) => !isCellSet(el)).map((el) => ({ el, pre: null }));
-    reliefRuns(items, (run) => this.clipped(ctx, run[0]!.el, frames, () => this.paintGroupShadow(ctx, run)), ({ el }, part) => this.paintClipped(ctx, el, frames, part));
+    reliefRuns(items, (run) => this.clipped(ctx, run[0]!.el, frames, () => paintRunShadow(ctx, run, this.reliefs)), ({ el }, part) => this.paintClipped(ctx, el, frames, part), ({ el }) => (frames.length === 0 ? "" : (this.frameOf(el, frames)?.id ?? "")));
   }
 
   /** OI68 (D14) : un élément dont le centre est dans un cadre est peint coupé au rectangle du cadre ; un cadre ne se
@@ -1274,10 +1274,14 @@ export class Canvas2DRenderer implements Renderer {
     if (frames.length > 0 && isFrameView(el)) return;
     this.clipped(ctx, el, frames, () => this.paintElement(ctx, el, null, { relief }));
   }
+  /** Cadre qui tient le centre de `el`, ou null. */
+  private frameOf(el: ElementView, frames: readonly SlideFrame[]): SlideFrame | null {
+    const c = frames.length === 0 ? null : this.centreOf(el.id);
+    return c === null ? null : frameAt(frames, c[0], c[1]);
+  }
   /** `paint`, coupé au cadre qui tient le centre de `el`, s'il y en a un. */
   private clipped(ctx: CanvasRenderingContext2D, el: ElementView, frames: readonly SlideFrame[], paint: () => void): void {
-    const c = frames.length === 0 ? null : this.centreOf(el.id);
-    const f = c === null ? null : frameAt(frames, c[0], c[1]);
+    const f = this.frameOf(el, frames);
     if (f === null) return paint();
     ctx.save();
     ctx.beginPath();
@@ -1286,14 +1290,6 @@ export class Canvas2DRenderer implements Renderer {
     paint();
     ctx.restore();
   }
-  /** OT90 : ombre d'un groupe de formes en relief, à leur opacité (la même pour toutes, `reliefRuns`). */
-  private paintGroupShadow(ctx: CanvasRenderingContext2D, run: readonly Painted[]): void {
-    ctx.save();
-    applyOpacity(ctx, run[0]?.el.look);
-    paintRunShadow(ctx, run, this.reliefs);
-    ctx.restore();
-  }
-
   /** Trait de `lw` px d'écran net : centre posé sur la grille des pixels de l'appareil (impair : demi-pixel). */
   private snapPx(v: number, lw: number): number {
     const odd = Math.round(lw * this.dpr) % 2 === 1 ? 0.5 : 0;
@@ -1562,7 +1558,7 @@ export class Canvas2DRenderer implements Renderer {
       if (el?.kind === "table") this.ghostTables.set(g.id, el);
       if (el) ghosts.push({ el: this.withImagePreview(el), pre: g.matrix, noLabel: g.noLabel === true });
     }
-    reliefRuns(ghosts, (run) => this.paintGroupShadow(ctx, run), ({ el, pre, noLabel }, relief) => this.paintElement(ctx, el, pre, { noLabel, relief }));
+    reliefRuns(ghosts, (run) => paintRunShadow(ctx, run, this.reliefs), ({ el, pre, noLabel }, relief) => this.paintElement(ctx, el, pre, { noLabel, relief }));
     for (const s of o.shapes) {
       const n = normalizeShape(s.shape, s.x0, s.y0, s.x1, s.y1);
       ctx.save();

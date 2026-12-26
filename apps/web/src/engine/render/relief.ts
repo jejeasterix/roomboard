@@ -3,7 +3,7 @@
  * arête claire. Aplats et transparence seulement : l'export PDF (`record-ctx.ts`) reçoit le même dessin, net à
  * tout zoom ; il ne connaît ni flou ni ombre portée. Toutes les teintes viennent du fond et du trait de la forme.
  * La lumière est fixe dans la page : un objet tourné garde son ombre en bas à droite. La boîte de la forme ne change pas ;
- * le débord (`RELIEF_REACH`) ne sert qu'au bord d'export et à la copie d'écran.
+ * le débord (`RELIEF_REACH`) ne sert qu'au bord d'export.
  */
 import type { Bounds, CoreDocument, ElementView, Matrix, ShapeData, StrokeStyle } from "../../core/api";
 import { opacityOf, roughnessOf, roundnessOf, strokeKindOf, type Look, type Relief } from "../../core/look";
@@ -45,10 +45,10 @@ const EDGE_STEPS = 6;
 export const RELIEF_REACH: Pt = [18, 21];
 
 /** Relief à peindre ; null : forme plate. Un aspect dessiné (main levée, hachures), un dégradé, une courbe ou un fond absent
- *  gardent leur dessin. */
+ *  gardent leur dessin ; une forme transparente aussi : son ombre et ses flancs se verraient à travers elle. */
 export function reliefOf(s: ShapeData, look: Look | undefined): Relief | null {
   const r = look?.relief;
-  if (r === undefined || s.fill === null || s.gradient !== undefined || !isFillable(s)) return null;
+  if (r === undefined || s.fill === null || s.gradient !== undefined || !isFillable(s) || opacityOf(look) < 100) return null;
   return roughnessOf(look) > 0 || hatched(s, look) ? null : r;
 }
 
@@ -76,8 +76,9 @@ const area2 = (p: readonly Pt[]): number => p.reduce((a, [x, y], i) => {
   const [u, v] = p[(i + 1) % p.length]!;
   return a + x * v - u * y;
 }, 0);
-/** Contour rentré de `d` (sorti si négatif) : chaque côté se déplace d'autant, l'angle suit. */
-function inset(p: readonly Pt[], d: number, turn: number): Pt[] {
+/** Contour rentré de `d` (sorti si négatif) : chaque côté se déplace d'autant, l'angle suit ; `least` borne la pointe d'un angle
+ *  aigu (0,5 : pas plus de deux fois `d`). */
+function inset(p: readonly Pt[], d: number, turn: number, least = 0.05): Pt[] {
   const normal = (a: Pt, b: Pt): Pt => {
     const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
     return [(-turn * (b[1] - a[1])) / l, (turn * (b[0] - a[0])) / l];
@@ -85,7 +86,7 @@ function inset(p: readonly Pt[], d: number, turn: number): Pt[] {
   return p.map((q, i): Pt => {
     const m = normal(p[(i + p.length - 1) % p.length]!, q);
     const n = normal(q, p[(i + 1) % p.length]!);
-    const k = d / Math.max(0.05, 1 + m[0] * n[0] + m[1] * n[1]);
+    const k = d / Math.max(least, 1 + m[0] * n[0] + m[1] * n[1]);
     return [q[0] + k * (m[0] + n[0]), q[1] + k * (m[1] + n[1])];
   });
 }
@@ -100,6 +101,13 @@ const depthScale = (p: readonly Pt[]): number => {
 };
 const scaleOf = (m: Matrix): number => Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2]));
 
+/** Vecteur `v` de la page dans le repère d'une forme de matrice `m`, à l'échelle de la forme. */
+function toLocal(m: Matrix, [x, y]: Pt): Pt {
+  const inv = invertMatrix([m[0], m[1], m[2], m[3], 0, 0]);
+  const k = scaleOf(m);
+  return inv === null ? [x, y] : [k * (inv[0] * x + inv[2] * y), k * (inv[1] * x + inv[3] * y)];
+}
+
 interface ShadowRing {
   readonly pts: readonly Pt[];
   /** Décalage et bord fondu, mêmes unités que `pts`. */
@@ -113,7 +121,7 @@ function castShadow(ctx: CanvasRenderingContext2D, rings: readonly ShadowRing[])
     ctx.beginPath();
     for (const { pts, by, soft } of rings) {
       const turn = turnOf(pts);
-      const p = inset(pts, (-soft * i) / (SHADOW_LAYERS - 1), turn).map(([x, y]): Pt => [x + by[0], y + by[1]]);
+      const p = inset(pts, (-soft * i) / (SHADOW_LAYERS - 1), turn, 0.5).map(([x, y]): Pt => [x + by[0], y + by[1]]);
       addRing(ctx, turn > 0 ? p : p.reverse());
     }
     ctx.fillStyle = SHADOW_FILL;
@@ -129,10 +137,7 @@ export function paintRelief(ctx: CanvasRenderingContext2D, s: ShapeData, style: 
   const turn = turnOf(pts);
   const f = depthScale(pts);
   const D = DEPTHS[relief];
-  // Vecteur de la page rendu dans le repère de la forme, à l'échelle de la forme.
-  const inv = invertMatrix([m[0], m[1], m[2], m[3], 0, 0]);
-  const k = scaleOf(m) * f;
-  const local = ([x, y]: Pt): Pt => (inv === null ? [x, y] : [k * (inv[0] * x + inv[2] * y), k * (inv[1] * x + inv[3] * y)]);
+  const local = ([x, y]: Pt): Pt => toLocal(m, [x * f, y * f]);
   const contour = (d: number): void => {
     ctx.beginPath();
     if (s.shape === "ellipse") ctx.ellipse(s.w / 2, s.h / 2, Math.max(0, s.w / 2 - d), Math.max(0, s.h / 2 - d), 0, 0, 2 * Math.PI);
@@ -259,20 +264,41 @@ export function paintRunShadow(ctx: CanvasRenderingContext2D, run: readonly Pain
   ctx.restore();
 }
 
+/** Boîte de la forme dans la page, côtés touchés exclus. */
+function boxOf(it: Painted): Bounds {
+  const m = placed(it);
+  const { w = 0, h = 0 } = it.el.kind === "shape" ? it.el.shape : {};
+  const xs = [0, m[0] * w, m[2] * h, m[0] * w + m[2] * h];
+  const ys = [0, m[1] * w, m[3] * h, m[1] * w + m[3] * h];
+  return { x0: m[4] + Math.min(...xs) + 1, y0: m[5] + Math.min(...ys) + 1, x1: m[4] + Math.max(...xs) - 1, y1: m[5] + Math.max(...ys) - 1 };
+}
+/** Au-delà, l'ordre de la page est gardé sans chercher de recouvrement (coût au carré). */
+const SORT_MAX = 1000;
+/** Blocs côte à côte : du haut à gauche au bas à droite, le dessus d'une case couvre le flanc de la précédente. Des blocs qui se
+ *  recouvrent (une unité posée sur une centaine) gardent l'ordre de la page. */
+function inLight<T extends Painted>(run: readonly T[]): readonly T[] {
+  if (run.length > SORT_MAX) return run;
+  const boxes = run.map((it) => ({ it, b: boxOf(it) }));
+  const apart = boxes.every(({ b }, i) => {
+    for (let j = i + 1; j < boxes.length; j++) {
+      const c = boxes[j]!.b;
+      if (b.x0 < c.x1 && c.x0 < b.x1 && b.y0 < c.y1 && c.y0 < b.y1) return false;
+    }
+    return true;
+  });
+  return apart ? boxes.sort((p, q) => p.b.x0 + p.b.y0 - q.b.x0 - q.b.y0).map(({ it }) => it) : run;
+}
+
 /**
- * Peint `items` dans l'ordre. Des formes en relief qui se suivent dans un même groupe posent d'abord une seule ombre
- * (`shadow`), puis leurs corps : aucune n'ombre sa voisine. Les blocs passent du haut à gauche au bas à droite, quel que soit
- * leur rang : le dessus d'une case couvre le flanc de la précédente.
+ * Peint `items` dans l'ordre. Des formes en relief qui se suivent dans un même groupe (et un même cadre, `zoneOf`) posent
+ * d'abord une seule ombre (`shadow`), puis leurs corps : aucune n'ombre sa voisine.
  */
-export function reliefRuns<T extends Painted>(items: readonly T[], shadow: (run: readonly T[]) => void, paint: (item: T, part: ReliefPart) => void): void {
-  const runOf = ({ el }: T): string | null => {
+export function reliefRuns<T extends Painted>(items: readonly T[], shadow: (run: readonly T[]) => void, paint: (item: T, part: ReliefPart) => void, zoneOf: (item: T) => string = () => ""): void {
+  const runOf = (it: T): string | null => {
+    const { el } = it;
     const g = el.kind === "shape" ? el.group?.[0] : undefined;
     const relief = g !== undefined && el.kind === "shape" ? reliefOf(el.shape, el.look) : null;
-    return relief === null ? null : `${g} ${relief} ${opacityOf(el.look)}`;
-  };
-  const rank = (it: T): number => {
-    const m = placed(it);
-    return m[4] + m[5];
+    return relief === null ? null : `${g} ${relief} ${zoneOf(it)}`;
   };
   for (let i = 0; i < items.length; ) {
     const first = items[i]!;
@@ -283,8 +309,7 @@ export function reliefRuns<T extends Painted>(items: readonly T[], shadow: (run:
     else {
       const run = items.slice(i, j);
       shadow(run);
-      const block = first.el.look?.relief === "block";
-      for (const it of block ? run.map((r) => ({ r, k: rank(r) })).sort((a, b) => a.k - b.k).map(({ r }) => r) : run) paint(it, "body");
+      for (const it of first.el.look?.relief === "block" ? inLight(run) : run) paint(it, "body");
     }
     i = j;
   }
@@ -301,11 +326,10 @@ interface Sprite {
   readonly w: number;
   readonly h: number;
 }
-/** Contour à couvrir (repère courant) et débords, mêmes unités : de tous côtés, puis vers la droite et le bas de la page. */
+/** Points à couvrir (repère courant) et débord de tous côtés, mêmes unités. */
 interface Extent {
   readonly pts: readonly Pt[];
   readonly pad: number;
-  readonly reach: Pt;
 }
 
 /**
@@ -325,8 +349,12 @@ export class ReliefSprites {
 
   paint(ctx: CanvasRenderingContext2D, s: ShapeData, style: StrokeStyle, look: Look | undefined, relief: Relief, m: Matrix, part: ReliefPart): void {
     const key = [relief, part, this.shapeKey(s), style.color, style.width, look?.strokeStyle, look?.roundness, ...m.slice(0, 4).map((v) => v.toFixed(4))].join("|");
-    const flat = part === "body" && relief === "slab";
-    this.draw(ctx, key, () => ({ pts: outlineOf(s, false), pad: style.width, reach: flat ? [0, 0] : RELIEF_REACH }), (c) => paintRelief(c, s, style, look, relief, m, part));
+    this.draw(ctx, key, () => {
+      const pts = outlineOf(s, false);
+      const { flank, shadow, soft } = DEPTHS[relief];
+      const [dx, dy] = toLocal(m, part === "all" ? shadow : flank);
+      return { pts: [...pts, ...pts.map(([x, y]): Pt => [x + dx, y + dy])], pad: style.width + (part === "all" ? 2 * soft : 0) };
+    }, (c) => paintRelief(c, s, style, look, relief, m, part));
   }
 
   /** Ombre d'un groupe ; `rings` : ses contours, calculés seulement si la copie manque. */
@@ -334,7 +362,7 @@ export class ReliefSprites {
     this.draw(ctx, `ombre|${key}`, () => {
       const all = rings();
       const pad = Math.max(0, ...all.map((r) => r.soft));
-      return { pts: all.flatMap((r) => r.pts.map(([x, y]): Pt => [x + r.by[0], y + r.by[1]])), pad: 2 * pad, reach: [0, 0] };
+      return { pts: all.flatMap((r) => r.pts.map(([x, y]): Pt => [x + r.by[0], y + r.by[1]])), pad: 2 * pad };
     }, (c) => castShadow(c, rings()));
   }
 
@@ -370,16 +398,14 @@ export class ReliefSprites {
   }
 
   /** Copie neuve ; null : trop grande, ou pas de toile. */
-  private make(t: DOMMatrix, { pts, pad, reach }: Extent, direct: (c: CanvasRenderingContext2D) => void): Sprite | null {
+  private make(t: DOMMatrix, { pts, pad }: Extent, direct: (c: CanvasRenderingContext2D) => void): Sprite | null {
     const xs = pts.map(([x, y]) => t.a * x + t.c * y);
     const ys = pts.map(([x, y]) => t.b * x + t.d * y);
-    // L'ombre tombe vers le bas à droite de l'écran, quelle que soit la rotation de la forme.
-    const k = scaleOf([t.a, t.b, t.c, t.d, 0, 0]);
     const edge = pad * Math.max(Math.hypot(t.a, t.b), Math.hypot(t.c, t.d)) + 1;
     const ox = Math.floor(Math.min(...xs) - edge);
     const oy = Math.floor(Math.min(...ys) - edge);
-    const w = Math.ceil(Math.max(...xs) + edge + reach[0] * k) - ox;
-    const h = Math.ceil(Math.max(...ys) + edge + reach[1] * k) - oy;
+    const w = Math.ceil(Math.max(...xs) + edge) - ox;
+    const h = Math.ceil(Math.max(...ys) + edge) - oy;
     if (!(w * h <= SPRITE_PIXELS_MAX)) return null;
     const layer = this.makeLayer(w, h);
     if (layer === null) return null;
