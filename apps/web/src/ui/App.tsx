@@ -103,7 +103,7 @@ import { cryptoSource } from "../chance/random";
 import { createChanceSession, type ChanceKind, type ChanceSession } from "../chance/session";
 import { placeResult } from "../chance/place";
 import { DiceWindow } from "./DiceWindow";
-import { BUSY } from "./dice-table";
+import { BUSY } from "./board-show";
 import type { LibraryPicture } from "./MyDicePanel";
 import { FACE_SIDES } from "../app/face-image";
 import type { MyDice } from "../app/my-dice";

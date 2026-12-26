@@ -21,15 +21,15 @@ export interface FittedWord {
 const cuts = (words: readonly string[], n: number): string[][] =>
   n === 1 || words.length === 1 ? [[words.join(" ")]] : words.slice(1).flatMap((_, i) => cuts(words.slice(i + 1), n - 1).map((rest) => [words.slice(0, i + 1).join(" "), ...rest]));
 
-/** Le découpage qui donne les plus grandes lettres dans un carré de côté 1. */
-export function fitWord(text: string): FittedWord {
+/** Le découpage qui donne les plus grandes lettres dans une boîte `w` × `h` (une face : un carré de côté 1), `most` au plus. */
+export function fitWord(text: string, w = 1, h = 1, most = 0.5): FittedWord {
   const words = text.split(" ");
   let best: FittedWord = { lines: [text], size: 0, width: 0 };
   for (let n = 1; n <= Math.min(LINES, words.length); n++)
     for (const lines of cuts(words, n)) {
-      const w = Math.max(...lines.map(wide));
-      const size = Math.min(0.5, 1 / w, 1 / (lines.length * LINE));
-      if (size > best.size) best = { lines, size, width: w * size };
+      const long = Math.max(...lines.map(wide));
+      const size = Math.min(most, w / long, h / (lines.length * LINE));
+      if (size > best.size) best = { lines, size, width: long * size };
     }
   return best;
 }

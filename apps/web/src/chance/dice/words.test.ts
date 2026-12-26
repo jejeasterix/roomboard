@@ -21,4 +21,11 @@ describe("OT79 : mot sur une face", () => {
     }
     expect(fitWord("chat").size).toBeGreaterThan(fitWord("anticonstitutionnel").size);
   });
+  it("OT88 : même calcul dans une boîte large (nom tiré), taille bornée", () => {
+    const f = fitWord("Marie-Charlotte Dupont-Lefèvre", 0.8, 0.3, 0.2);
+    expect(f.lines).toEqual(["Marie-Charlotte", "Dupont-Lefèvre"]);
+    expect(f.width).toBeLessThanOrEqual(0.8 + 1e-9);
+    expect(f.lines.length * f.size * 1.1).toBeLessThanOrEqual(0.3 + 1e-9);
+    expect(fitWord("Léa", 0.8, 0.3, 0.2).size).toBe(0.2);
+  });
 });
