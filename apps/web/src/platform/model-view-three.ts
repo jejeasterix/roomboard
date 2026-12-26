@@ -48,7 +48,7 @@ import {
   gltfCompression,
   normalizePath,
 } from "./model3d-import";
-import type { LoadedModel, ModelSource, ModelView, PixelSize } from "./model-view";
+import { MAX_DRAW_SIDE, type LoadedModel, type ModelSource, type ModelView, type PixelSize } from "./model-view";
 import { fitRelief, PLASTIC, reliefScene, renderRelief, type ReliefScene, type ReliefTarget } from "./relief-three";
 
 export const FIELD_OF_VIEW = 35;
@@ -298,7 +298,8 @@ function aimStage(stage: SolidStage, it: Internal, v: ModelCamera, px: PixelSize
   const p = faces.geometry.getAttribute("position");
   let low = 0;
   for (let i = 0; i < p.count; i++) low = Math.min(low, e[2]! * p.getX(i) + e[6]! * p.getY(i) + e[10]! * p.getZ(i) + e[14]!);
-  stage.ground.position.z = low - it.radius * 0.005;
+  // Une pièce tirée très loin derrière le cadre ne recule pas le sol : il sortirait du champ, et l'ombre avec lui.
+  stage.ground.position.z = Math.max(low, -it.radius) - it.radius * 0.005;
   fitRelief(stage, it.radius * 3.4, it.radius * 3.4); // plus large que l'image : le bord de la carte d'ombre laisse des traces
   const { camera } = stage;
   const out = { w: Math.round(px.w * (1 + SHADOW_MARGIN)), h: Math.round(px.h * (1 + SHADOW_MARGIN)) };
@@ -495,8 +496,10 @@ export function createThreeModelView(deps: ThreeViewDeps = {}): ModelView {
       shown = it;
     }
     if (stage !== null && it.solid !== undefined) {
-      aimSolid(it.solid, v, px);
-      const out = aimStage(stage, it, v, px);
+      const k = Math.min(1, MAX_DRAW_SIDE / Math.round(Math.max(px.w, px.h) * (1 + SHADOW_MARGIN))); // X22, débord compris
+      const box = k === 1 ? px : { w: Math.max(1, Math.floor(px.w * k)), h: Math.max(1, Math.floor(px.h * k)) };
+      aimSolid(it.solid, v, box);
+      const out = aimStage(stage, it, v, box);
       renderRelief({ renderer, canvas }, stage, stage.camera, out);
       return canvas;
     }

@@ -93,14 +93,14 @@ async function addModel(
   target: ImageTarget,
   p: {
     readonly main: Blob; readonly name: string; readonly format: Model3dFormat; readonly files: readonly { readonly path: string; readonly blob: Blob }[];
-    readonly snapshot: Blob | null; readonly shadow?: boolean; readonly box: PixelBox; matrix(): Matrix;
+    readonly snapshot: Blob | null; readonly shadow: boolean; readonly box: PixelBox; matrix(): Matrix;
   },
 ): Promise<Change | null | "closed"> {
   const ref = async (blob: Blob, name: string): Promise<AssetRef> => ({ id: await target.assets.put(blob), name, mime: blob.type, size: blob.size });
   const asset = await ref(p.main, p.name);
   const linked: Array<{ readonly path: string; readonly asset: AssetRef }> = [];
   for (const f of p.files) linked.push({ path: f.path, asset: await ref(f.blob, baseName(f.path)) });
-  const snap = p.snapshot === null ? null : await ref(new Blob([p.snapshot], { type: SNAPSHOT_MIME }), snapshotName(p.name, p.shadow === true));
+  const snap = p.snapshot === null ? null : await ref(new Blob([p.snapshot], { type: SNAPSHOT_MIME }), snapshotName(p.name, p.shadow));
   if (target.alive?.() === false) return "closed";
   const cmd: Command = {
     type: "AddModel3d",
@@ -166,6 +166,7 @@ async function insertModel(
   }
   let view: ModelView;
   let snapshot: Blob | null;
+  let shadow: boolean;
   let missing: string[];
   let mtl: boolean | null;
   const mainBlob = new Blob([m.main], { type: MODEL3D_MIME[m.format] });
@@ -176,6 +177,7 @@ async function insertModel(
     view = await deps.view();
     const shot = await snapModel(view, { format: m.format, name: m.name, main: mainBlob, files: new Map(files.map((f) => [f.path, f.blob])) }, MODEL_BOX);
     snapshot = shot.snapshot;
+    shadow = shot.shadow;
     // Un fichier cité écarté car trop gros (déjà dit) n'est pas redit absent par le rendu (mineur C15).
     const unsaid = (x: string): boolean => !g.missing.includes(x) && resolveReference(x, m.path, g.skipped) === null;
     missing = [...g.missing, ...shot.missing.filter(unsaid)];
@@ -185,7 +187,7 @@ async function insertModel(
     return "failed";
   }
   const done = await addModel(target, {
-    main: mainBlob, name: m.name, format: m.format, files, snapshot, box: MODEL_BOX,
+    main: mainBlob, name: m.name, format: m.format, files, snapshot, shadow, box: MODEL_BOX,
     matrix: () => {
       const rect = target.stageRect();
       const camera = target.camera();

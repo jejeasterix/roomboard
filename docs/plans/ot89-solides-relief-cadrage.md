@@ -29,7 +29,7 @@ Jérôme, 26/12, devant les dés en 3D : « Le design des dés est magnifique, p
 | `platform/model-view-three.ts`, `platform/relief-three.ts` | oui | rendu des solides, lumières réglables | V |
 | `engine/maths/solids.ts` | oui | teinte, taille d'image, marque et débord de l'ombre | V |
 | `engine/render/canvas2d.ts`, `model-frames.ts`, `platform/model-sessions.ts` | oui | image peinte avec son débord | V |
-| `app/session-solids.ts`, `app/board-session.ts`, `platform/model3d-handlers.ts` | oui | nom de l'instantané (trois écritures) | V |
+| `app/session-solids.ts`, `app/board-session.ts`, `platform/model3d-handlers.ts` | oui | nom de l'instantané (quatre écritures, import compris) | V |
 | `app/thumbnail.ts`, `app/pdf-export.ts` | oui | cadre élargi | V |
 | `engine/maths/usdz.ts`, `solidGlb` | non | suivent la teinte | V |
 | `crates/`, `apps/cli` | non | la CLI écrit et relit le nom tel quel | S |

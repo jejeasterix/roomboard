@@ -1,6 +1,6 @@
 import { Box3, DoubleSide, GreaterDepth, LessEqualDepth, type Mesh, type Object3D, PCFShadowMap, type PerspectiveCamera, Sphere, Vector3, VSMShadowMap } from "three";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { defaultSolid, SOLID_KINDS, solidGlb, type SolidSpec } from "../engine/maths/solids";
+import { clampPieceMove, defaultSolid, SOLID_KINDS, solidGlb, type SolidSpec } from "../engine/maths/solids";
 import { SHADOW_MARGIN } from "../engine/render/solid-shadow";
 import { DEFAULT_CAMERA } from "../engine/render/model-frames";
 import { COMPRESSED_MESSAGE } from "./model3d-import";
@@ -434,12 +434,12 @@ describe("OH49 rendu des solides (cadrage #9, #12)", () => {
   it("OH49 solide, arêtes cachées : deux passes de traits, la seconde en pointillés derrière les faces (GreaterDepth)", async () => {
     const { v, lines } = capture();
     const m = await v.load(solid(defaultSolid("cube")));
-    v.draw(m, DEFAULT_CAMERA, { w: 2048, h: 2048 });
+    v.draw(m, DEFAULT_CAMERA, { w: 1200, h: 1200 });
     const edges = lines().filter((l) => l.name.startsWith("solid-edges"));
     expect(edges).toHaveLength(2);
     expect(edges.map((l) => [l.material.dashed, l.material.depthFunc])).toEqual([[false, LessEqualDepth], [true, GreaterDepth]]);
     // OT89 : la largeur suit la boîte (480 unités), pas l'image.
-    expect(edges.map((l) => l.material.linewidth)).toEqual([(4 * 2048) / 480, (3 * 2048) / 480]);
+    expect(edges.map((l) => l.material.linewidth)).toEqual([10, 7.5]);
     v.draw(m, DEFAULT_CAMERA, { w: 480, h: 360 });
     expect(lines().filter((l) => l.name.startsWith("solid-edges")).map((l) => l.material.linewidth)).toEqual([4, 3]);
   });
@@ -523,6 +523,30 @@ describe("OH49 rendu des solides (cadrage #9, #12)", () => {
       expect(g.shadow).toBeUndefined();
       v.draw(g, DEFAULT_CAMERA, { w: 1000, h: 800 });
       expect(r.sizes.at(-1)).toEqual([1000, 800]);
+    });
+
+    it("toile bornée à 2 048 px, débord compris", async () => {
+      const { r, v } = stage();
+      v.draw(await v.load(solid(defaultSolid("cube"))), DEFAULT_CAMERA, { w: 2048, h: 1024 });
+      expect(r.sizes.at(-1)).toEqual([2048, 1023]); // même proportion, au pixel près
+    });
+
+    it("pièce déplacée à fond, à toute vue : le sol reste dans le champ (l'ombre ne disparaît pas d'un coup)", async () => {
+      const { seen, v } = stage();
+      const lost: string[] = [];
+      for (const kind of ["cube", "pyramid", "sphere"] as const) {
+        const s = { ...defaultSolid(kind), explode: 0 };
+        const m = await v.load(solid(defaultSolid(kind)));
+        for (const far of [[10, 0, 0], [0, 0, -10], [-10, 10, 0]] as const) {
+          v.reshape?.(m, { ...s, pieces: [{ i: 0, move: clampPieceMove(s, 0, far), turn: [0, 0, 0, 1] }] });
+          for (let yaw = -180; yaw < 180; yaw += 30) {
+            v.draw(m, { yaw: (yaw * Math.PI) / 180, pitch: 0.35 }, { w: 480, h: 480 });
+            const cam = seen.camera!;
+            if (cam.position.z - seen.scene!.getObjectByName("relief-ground")!.position.z >= cam.far) lost.push(`${kind} ${far} ${yaw}`);
+          }
+        }
+      }
+      expect(lost).toEqual([]);
     });
 
     it("matière des dés, ombre portée ; le réglage des ombres du rendu partagé est rendu", async () => {
