@@ -103,11 +103,12 @@ import { cryptoSource } from "../chance/random";
 import { createChanceSession, type ChanceKind, type ChanceSession } from "../chance/session";
 import { placeResult } from "../chance/place";
 import { DiceWindow } from "./DiceWindow";
-import { BUSY } from "./dice-table";
+import { BUSY } from "./board-show";
 import type { LibraryPicture } from "./MyDicePanel";
 import { FACE_SIDES } from "../app/face-image";
 import type { MyDice } from "../app/my-dice";
 import type { Dice3dLoader } from "../platform/dice-3d";
+import type { Wheel3dLoader } from "../platform/wheel-3d";
 import { DrawWindow } from "./DrawWindow";
 import { Toasts } from "./Toasts";
 import { installTouchTap } from "./touch-tap";
@@ -174,6 +175,8 @@ export interface AppProps {
   readonly present?: { readonly fullscreen: FullscreenPort; readonly f5: boolean };
   /** OT76 : calcul et dessin des dés en 3D, chargés à l'ouverture des Dés ; absents : résultat à plat. */
   readonly dice3d?: Dice3dLoader;
+  /** OT88 : roue du tirage en relief. */
+  readonly wheel3d?: Wheel3dLoader;
   /** OT79 : dés de l'enseignant, gardés sur l'appareil ; absents (tests anciens) : pas de « Mes dés ». */
   readonly myDice?: MyDice;
   /** OH46 (M3) : calculatrice (lecteur d'expressions du cœur) ; absente (tests anciens) : l'action n'ouvre rien. */
@@ -1335,6 +1338,8 @@ export function App(props: AppProps): JSX.Element {
                         arrange={arrangeFixed}
                         session={chanceOf(w, b)}
                         random={random}
+                        {...(props.wheel3d === undefined ? {} : { wheel3d: props.wheel3d })}
+                        panel={foldable}
                         reducedMotion={reducedMotion}
                         lists={() => {
                           state(); // relu à chaque changement du moteur (écriture, annulation)

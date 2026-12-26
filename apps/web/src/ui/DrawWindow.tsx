@@ -5,21 +5,27 @@
  * Sans liste, « Classe » est un brouillon : rien n'est écrit avant un nom (RF2). Tirés en mémoire de l'onglet
  * (`ChanceSession`), remis à zéro dès que les noms changent, annulation comprise (#9). La valeur de la zone de texte
  * n'est pas liée à un signal (le curseur sauterait) : elle est posée par un effet, seulement hors saisie. Aucun nom hors
- * du texte de l'`output` et de la zone (GC6).
+ * du texte de l'`output`, de la zone et de la roue (GC6).
+ * OT88 (2026-12-26) : la vue Roue sort une grande roue sur le tableau ; la fenêtre tient dans l'écran, jusqu'à 540 px de haut.
  */
-import { createEffect, createMemo, createSignal, For, onCleanup, Show, type JSX } from "solid-js";
+import { createEffect, createMemo, createSignal, For, on, onCleanup, Show, type JSX } from "solid-js";
 import { MAX_NAME_LISTS, type NameList } from "../core/api";
+import { fitWord } from "../chance/dice/words";
 import { appendNames, namesText, parseNames } from "../chance/names";
 import { drawIndex, randomInt, type RandomSource } from "../chance/random";
 import type { ChanceSession } from "../chance/session";
 import type { Box, Point } from "./island-place";
+import type { Wheel3dLoader } from "../platform/wheel-3d";
 import { ClassWindow, isControl } from "./ClassWindow";
-import { Wheel } from "./Wheel";
+import { NameLines, Wheel } from "./Wheel";
+import type { FoldingPanel } from "./wheel-board";
 
 export const DEFAULT_LIST_TITLE = "Classe";
 export const ALL_DRAWN = "Tous les noms sont sortis";
 export const CUT_NOTICE = "Liste coupée : 200 noms au plus, 80 caractères par nom.";
 export const removeQuestion = (title: string): string => `Supprimer la liste « ${title} » ? Ctrl+Z la rétablit.`;
+/** Vue Liste : nom tiré, en px, dans la place gardée sous les noms, tablette étroite comprise. */
+const fitResult = (name: string) => fitWord(name, 336, 88, 64);
 /** Combinaisons Ctrl ou Cmd que la zone garde pour elle (sélection, copie, collage, annulation de la frappe, mots,
  *  modificateur seul) : la saisie continue. Toute autre remonte (Ctrl+S, Ctrl+W…) : la liste est écrite avant. */
 const TEXT_KEYS = new Set(["a", "c", "x", "v", "z", "y", "arrowleft", "arrowright", "arrowup", "arrowdown", "home", "end",
@@ -33,6 +39,10 @@ export interface DrawWindowProps {
   arrange?(self: HTMLElement, box: Box): Point;
   readonly session: ChanceSession;
   readonly random: RandomSource;
+  /** OT88 : roue en relief ; absente : roue plate. */
+  readonly wheel3d?: Wheel3dLoader;
+  /** OT88 : panneau d'options à replier si la grande roue y gagne ; absent ou null : aucun. */
+  panel?(): FoldingPanel | null;
   reducedMotion(): boolean;
   lists(): readonly NameList[];
   /** `SetNameLists` par `engine.run` ; vrai si la commande est passée. */
@@ -61,6 +71,9 @@ export function DrawWindow(props: DrawWindowProps): JSX.Element {
   const [cut, setCut] = createSignal(false);
   let area!: HTMLTextAreaElement;
   createEffect(() => s.follow(current().id, current().names));
+  const wheel = (): boolean => s.view() === "wheel";
+  // Aucun nom, aucune roue : la zone des noms revient.
+  createEffect(() => { if (wheel() && current().names.length === 0) s.setView("list"); });
   createEffect(() => {
     const t = namesText(current().names);
     if (editing() === null && area.value !== t) area.value = t;
@@ -102,16 +115,20 @@ export function DrawWindow(props: DrawWindowProps): JSX.Element {
     if (unique()) s.markDrawn(c.id, i);
     setResult(c.names[i] ?? null);
   };
+  let resetWheel: () => void = () => undefined;
+  let fit: () => void = () => undefined;
+  createEffect(on(() => [wheel(), s.bigWheel(), done(), cut(), props.lists().length, result()], () => fit(), { defer: true }));
   let spin: (() => void) | null = null; // posé par la Roue (T7) ; `draw` le prend seulement en vue Roue
   const draw = (): void => {
     commit();
     if (pool().length === 0) return;
-    if (s.view() === "wheel" && spin !== null) return spin();
+    if (wheel() && spin !== null) return spin();
     picked(drawIndex(pool(), props.random));
   };
   const again = (): void => {
     s.reset(current().id);
     setResult(null);
+    if (wheel()) resetWheel();
   };
   const paste = (text: string): void => {
     commit();
@@ -165,36 +182,46 @@ export function DrawWindow(props: DrawWindowProps): JSX.Element {
   onCleanup(commit); // démontage (changement d'onglet, annotation) : la saisie en cours n'est pas perdue
   return (
     <ClassWindow kind="draw" title={props.rank === undefined ? "Tirage au sort" : `Tirage au sort ${props.rank}`} mount={props.mount} {...(props.arrange === undefined ? {} : { arrange: props.arrange })} start={s.place("draw")} moved={(p) => s.setPlace("draw", p)}
-      close={close} key={key} paste={paste} initialFocus={() => (current().names.length === 0 ? area : null)}>
-      <Show when={props.lists().length >= 2}>
-        <select class="rb-draw-list" data-draw-list aria-label="Liste" value={current().id}
-          onChange={(e) => { commit(); s.setListId(e.currentTarget.value); setResult(null); }}>
-          <For each={props.lists()}>{(l) => <option value={l.id} selected={l.id === current().id}>{l.title}</option>}</For>
-        </select>
-      </Show>
-      <button type="button" class="rb-draw-view" data-draw-view onClick={() => { commit(); s.setView(s.view() === "list" ? "wheel" : "list"); }}>
-        {s.view() === "list" ? "Roue" : "Liste"}
-      </button>
-      <Show when={s.view() === "wheel"}>
-        <Wheel names={current().names} pool={pool()} random={props.random} reducedMotion={props.reducedMotion}
-          spun={picked} bind={(f) => { spin = f; }} />
+      close={close} key={key} paste={paste} bindFit={(f) => { fit = f; }} initialFocus={() => (current().names.length === 0 ? area : null)}>
+      <div class="rb-draw-top">
+        <Show when={props.lists().length >= 2}>
+          <select class="rb-draw-list" data-draw-list aria-label="Liste" value={current().id}
+            onChange={(e) => { commit(); s.setListId(e.currentTarget.value); setResult(null); }}>
+            <For each={props.lists()}>{(l) => <option value={l.id} selected={l.id === current().id}>{l.title}</option>}</For>
+          </select>
+        </Show>
+        <button type="button" data-draw-view disabled={!wheel() && (typed() ?? current().names).length === 0}
+          onClick={() => { commit(); s.setView(wheel() ? "list" : "wheel"); }}>
+          {wheel() ? "Liste" : "Roue"}
+        </button>
+        <Show when={wheel()}>
+          <button type="button" data-draw-big onClick={() => s.setBigWheel(!s.bigWheel())}>{s.bigWheel() ? "Dans la fenêtre" : "Sur le tableau"}</button>
+        </Show>
+      </div>
+      <Show when={wheel()}>
+        <Wheel names={current().names} pool={pool()} random={props.random} reducedMotion={props.reducedMotion} {...(props.wheel3d === undefined ? {} : { load: props.wheel3d })}
+          result={result()} board={{ mount: props.mount, get big() { return s.bigWheel(); }, put: s.setBigWheel, panel: () => props.panel?.() ?? null }}
+          started={() => setResult(null)} spun={picked} bind={(f, r) => { spin = f; resetWheel = r; }} />
       </Show>
       {/* Zone gardée montée, cachée en vue Roue : `area` et sa valeur restent. */}
       <textarea ref={area} class="rb-draw-names" data-draw-names aria-label="Noms, un par ligne" rows={6} spellcheck={false}
-        hidden={s.view() === "wheel"} onInput={(e) => setEditing(e.currentTarget.value)} onChange={commit} onBlur={commit} />
+        hidden={wheel()} onInput={(e) => setEditing(e.currentTarget.value)} onChange={commit} onBlur={commit} />
       <Show when={cut()}><p class="rb-draw-note" data-draw-cut>{CUT_NOTICE}</p></Show>
-      <label class="rb-draw-unique">
-        <input type="checkbox" data-draw-unique checked={unique()} onChange={(e) => setUnique(e.currentTarget.checked)} />
-        Ne pas tirer deux fois le même
-      </label>
-      <p class="rb-draw-left">Restants : <span data-draw-count>{left()}</span></p>
-      <output class="rb-draw-result" data-draw-result aria-live="polite">{result() ?? ""}</output>
-      <Show when={done()}>
-        <p class="rb-draw-note" data-draw-done>{ALL_DRAWN}</p>
-        <button type="button" data-draw-again onClick={again}>Recommencer</button>
-      </Show>
+      <div class="rb-draw-rules">
+        <label class="rb-draw-unique">
+          <input type="checkbox" data-draw-unique checked={unique()} onChange={(e) => setUnique(e.currentTarget.checked)} />
+          Ne pas tirer deux fois le même
+        </label>
+        <Show when={done()} fallback={<p class="rb-draw-left">Restants : <span data-draw-count>{left()}</span></p>}>
+          <p class="rb-draw-note" data-draw-done>{ALL_DRAWN}</p>
+        </Show>
+      </div>
+      {/* En vue Roue, le nom est écrit sur la roue ; il reste lu ici. */}
+      <output class="rb-draw-result" data-draw-result data-on-wheel={wheel() ? "1" : undefined} aria-live="polite" aria-atomic="true"
+        style={{ "font-size": `${fitResult(result() ?? "").size.toFixed(1)}px` }}><NameLines lines={fitResult(result() ?? "").lines} /></output>
       <div class="rb-draw-actions">
         <button type="button" class="rb-draw-go" data-draw-go disabled={left() === 0} onClick={draw}>Tirer</button>
+        <Show when={done()}><button type="button" class="rb-draw-again" data-draw-again onClick={again}>Recommencer</button></Show>
         <button type="button" data-draw-new disabled={props.lists().length >= MAX_NAME_LISTS} onClick={addList}>Nouvelle liste</button>
         <button type="button" class="rb-draw-remove" data-draw-remove disabled={!stored()} onClick={removeList}>Supprimer la liste</button>
       </div>

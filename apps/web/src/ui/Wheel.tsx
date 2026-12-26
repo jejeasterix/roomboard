@@ -4,92 +4,160 @@
  * réservoir). Le nom est tiré avant l'animation (#13) ; la force d'un balayage ne change que les tours et la durée.
  * Mouvement réduit : posée aussitôt sur la part tirée, sans rotation animée. Les parts portent leur rang
  * (`data-part`), jamais un nom (GC6).
+ * OT88 (2026-12-26) : en relief, dans le style des dés, quand la 3D est là (`wheel-three.ts`) ; plate sinon. Le nom tiré s'écrit
+ * en entier et en gros sur le bas de la roue, à l'arrêt. La même roue va de la fenêtre au tableau (`wheel-board.ts`) ; une
+ * rotation s'arrêterait net en changeant de place : elle est alors finie, son nom donné tout de suite.
  */
-import { createEffect, createSignal, For, on, onCleanup, type JSX } from "solid-js";
-import { drawIndex, randomInt, type RandomSource } from "../chance/random";
+import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show, type JSX } from "solid-js";
+import { fitWord, LINE } from "../chance/dice/words";
+import { drawIndex, type RandomSource } from "../chance/random";
+import { leftHalf, partLabel, partMiddle, partTone, stopAngle, wheelParts } from "../chance/wheel";
+import { drawSize } from "../platform/model-view";
+import { WHEEL_R as R, type Wheel3d, type Wheel3dLoader } from "../platform/wheel-3d";
 import { startPointerGesture } from "./pointer-gesture";
+import { createWheelBoard, type FoldingPanel } from "./wheel-board";
 
-export const MAX_PARTS = 40;
-export const LABEL_CHARS = 12;
 export const SPIN_MS = 3500;
-const R = 96;
+/** Première image de la rotation, plus tardive que la minuterie : le nom ne sort jamais avant l'arrêt. */
+const SETTLE_MS = 100;
+/** Attente de la 3D au plus, avant de montrer la roue plate. */
+const PATIENCE_MS = 1200;
+/** L'image est repeinte quand la roue la dépasse de ce facteur. */
+const STRETCH = 1.15;
+/** Roue plate : teintes dans l'ordre de `partTone`. */
 const COLORS = ["var(--rf-navy-500)", "var(--rf-violet-600)", "var(--rf-navy-700)"];
 
 export interface WheelProps {
   readonly names: readonly string[];
   readonly pool: readonly number[];
   readonly random: RandomSource;
+  /** Roue en relief, chargée au montage ; absente : roue plate. */
+  readonly load?: Wheel3dLoader;
+  /** Nom tiré ; montré sur la roue arrêtée, si c'est elle qui l'a tiré. */
+  readonly result?: string | null;
+  /** Tableau où la roue peut aller ; absent : elle reste où elle est montée. */
+  readonly board?: { readonly mount: HTMLElement; readonly big: boolean; put(big: boolean): void; panel?(): FoldingPanel | null };
   reducedMotion(): boolean;
+  started?(): void;
   spun(index: number): void;
-  bind?(spin: () => void): void;
-}
-
-export const partLabel = (name: string): string => {
-  const c = [...name];
-  return c.length > LABEL_CHARS ? `${c.slice(0, LABEL_CHARS - 1).join("")}…` : name;
-};
-
-export function wheelParts(pool: readonly number[], chosen: number | null, src: RandomSource, max = MAX_PARTS): number[] {
-  if (pool.length <= max) return [...pool];
-  if (chosen === null) return pool.slice(0, max);
-  const others = pool.filter((i) => i !== chosen);
-  for (let k = others.length - 1; k > 0; k--) {
-    const j = randomInt(k + 1, src);
-    [others[k], others[j]] = [others[j]!, others[k]!];
-  }
-  const parts = [chosen, ...others.slice(0, max - 1)];
-  const at = randomInt(max, src);
-  [parts[0], parts[at]] = [parts[at]!, parts[0]!];
-  return parts;
-}
-
-/** Rotation (degrés, sens horaire) qui pose le milieu de la part `at` sous le repère du haut, `turns` tours plus loin. */
-export function stopAngle(from: number, parts: number, at: number, turns: number): number {
-  const seg = 360 / parts;
-  return Math.ceil(from / 360) * 360 + turns * 360 - (at + 0.5) * seg;
+  /** `reset` : la roue reprend les noms du réservoir (« Recommencer »). */
+  bind?(spin: () => void, reset: () => void): void;
 }
 
 const pt = (deg: number, r: number): string => {
   const a = (deg * Math.PI) / 180;
   return `${(r * Math.sin(a)).toFixed(3)} ${(-r * Math.cos(a)).toFixed(3)}`;
 };
+/** Les lignes d'un nom ; le texte lu reste le nom, espaces compris. */
+export const NameLines = (props: { readonly lines: readonly string[] }): JSX.Element => (
+  <For each={props.lines}>{(l, i) => <span>{i() < props.lines.length - 1 ? `${l} ` : l}</span>}</For>
+);
+/** Nom entier, en lettres aussi grandes que la roue le permet ; tailles en côtés de la roue. */
+function NameCard(props: { readonly name: string }): JSX.Element {
+  const fit = () => fitWord(props.name, 0.8, 0.3, 0.2);
+  return (
+    <div class="rb-wheel-name" data-wheel-name aria-hidden="true" style={{ "font-size": `${(fit().size * 100).toFixed(2)}cqi`, "line-height": LINE }}>
+      <NameLines lines={fit().lines} />
+    </div>
+  );
+}
 
 export function Wheel(props: WheelProps): JSX.Element {
-  const [parts, setParts] = createSignal<number[]>(wheelParts(props.pool, null, props.random));
+  // Tous les noms sortis : la roue les montre encore, elle n'est jamais vide.
+  const fresh = (): number[] => wheelParts(props.pool.length > 0 ? props.pool : props.names.map((_, i) => i), null, props.random);
+  const [parts, setParts] = createSignal<number[]>(fresh());
   const [angle, setAngle] = createSignal(0);
-  const [ms, setMs] = createSignal(0);
   const [turning, setTurning] = createSignal(false);
+  /** Vrai quand la part sous le repère vient d'un lancer. */
+  const [won, setWon] = createSignal(false);
+  const [look, setLook] = createSignal<"wait" | "flat" | "relief">(props.load === undefined ? "flat" : "wait");
+  let gl: Wheel3d | null = null;
+  /** Angle et côté (px) de l'image peinte ; la roue plate est dessinée à 0. */
+  let base = 0;
+  let painted = 0;
+  let pending: number | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let abort: (() => void) | null = null;
-  onCleanup(() => {
+  let closed = false;
+
+  // `createElement`, pas de JSX : une toile tirée d'un gabarit de Solid n'a pas de police avant d'être posée dans la page.
+  const layer = (): HTMLCanvasElement => {
+    const c = document.createElement("canvas");
+    c.setAttribute("aria-hidden", "true");
+    return c;
+  };
+  const layers = { under: layer(), disc: layer(), over: layer() };
+
+  /** Tourne l'image de l'angle `from` à l'angle `to`, en `ms`. */
+  const turn = (from: number, to: number, ms: number): void => {
+    disc.style.transition = "none";
+    disc.style.transform = `rotate(${from - base}deg)`;
+    if (ms === 0 && from === to) return;
+    void disc.offsetWidth; // le départ est posé avant la rotation
+    if (ms > 0) disc.style.transition = `transform ${ms}ms cubic-bezier(0.17, 0.67, 0.21, 1)`;
+    disc.style.transform = `rotate(${to - base}deg)`;
+  };
+  const side = (): number => drawSize(root.clientWidth, root.clientWidth, window.devicePixelRatio).w;
+  /** Peint le relief à l'angle d'arrêt ; sans 3D : la roue plate. */
+  const paint = (): void => {
+    const px = side();
+    const ok = gl !== null && root.clientWidth > 0 && gl.draw(parts().map((i) => props.names[i] ?? ""), angle(), px, layers);
+    base = ok ? angle() : 0;
+    painted = ok ? px : 0;
+    setLook(ok ? "relief" : "flat");
+  };
+  const refresh = (): void => {
+    if (closed || turning() || gl === null) return;
+    paint();
+    turn(angle(), angle(), 0);
+  };
+  const stop = (): void => {
     clearTimeout(timer);
-    abort?.();
-  });
+    setTurning(false);
+    pending = null;
+    turn(angle(), angle(), 0);
+    if (look() === "flat") refresh(); // relief arrivé pendant la rotation
+  };
+  const finish = (): void => {
+    const chosen = pending;
+    if (chosen === null) return;
+    stop();
+    setWon(true);
+    props.spun(chosen);
+  };
+  const reset = (): void => {
+    setParts(fresh());
+    setWon(false);
+    stop();
+    refresh();
+  };
   // Noms changés (écriture, annulation, autre liste) : parts refaites, et une rotation en cours est arrêtée sans nom (le
   // rang tiré viserait l'autre liste). Le seul réservoir qui change (un nom tiré) ne les refait pas : la part tirée reste
   // sous le repère jusqu'au lancer suivant.
-  createEffect(on(() => props.names.join("\n"), () => {
-    clearTimeout(timer);
-    setTurning(false);
-    setMs(0);
-    setParts(wheelParts(props.pool, null, props.random));
-  }, { defer: true }));
+  const key = createMemo(() => props.names.join("\n")); // la liste est relue, en objets neufs, à chaque changement du moteur
+  createEffect(on(key, reset, { defer: true }));
   const spin = (turns = 5, duration = SPIN_MS): void => {
     if (turning() || props.pool.length === 0) return;
     const chosen = drawIndex(props.pool, props.random); // tiré avant l'animation (#13)
     const ps = wheelParts(props.pool, chosen, props.random);
     const reduce = props.reducedMotion();
+    const from = angle();
+    props.started?.();
+    setWon(false);
+    if (props.board?.big === true) board?.place(); // une fenêtre a pu bouger depuis
     setParts(ps);
-    setMs(reduce ? 0 : duration);
-    setAngle(stopAngle(angle(), ps.length, ps.indexOf(chosen), reduce ? 1 : turns));
-    if (reduce) return props.spun(chosen);
+    setAngle(stopAngle(from, ps.length, ps.indexOf(chosen), reduce ? 1 : turns));
+    paint();
+    turn(reduce ? angle() : from, angle(), reduce ? 0 : duration);
+    if (reduce) {
+      setWon(true);
+      return props.spun(chosen);
+    }
+    pending = chosen;
     setTurning(true);
-    timer = setTimeout(() => {
-      setTurning(false);
-      props.spun(chosen);
-    }, duration);
+    timer = setTimeout(finish, duration + SETTLE_MS);
   };
-  props.bind?.(() => spin());
+  props.bind?.(() => spin(), reset);
   const onDown = (e: PointerEvent): void => {
     const t0 = performance.now();
     const x0 = e.clientX;
@@ -106,32 +174,91 @@ export function Wheel(props: WheelProps): JSX.Element {
     });
   };
   const onKey = (e: KeyboardEvent): void => {
-    if (e.key !== "Enter" && e.key !== " ") return;
+    if (e.key === "Escape" && props.board?.big === true) props.board.put(false);
+    else if (e.key === "Enter" || e.key === " ") spin();
+    else return;
     e.preventDefault();
     e.stopPropagation();
-    spin();
   };
   const seg = (): number => 360 / Math.max(1, parts().length);
-  // Moitié gauche (à l'arrêt, après la rotation visée) : le nom est retourné de 180° pour se lire à l'endroit.
-  const leftHalf = (k: number): boolean => Math.sin((((k + 0.5) * seg() + angle()) * Math.PI) / 180) < -1e-9;
-  return (
-    <svg class="rb-wheel" viewBox="-110 -110 220 220" role="button" tabindex="0" aria-label="Lancer la roue" data-wheel
+  const disc = (
+    <div class="rb-wheel-disc" data-wheel-disc>
+      <Show when={look() !== "relief"} fallback={layers.disc}>
+        <svg viewBox="-110 -110 220 220" aria-hidden="true">
+          <For each={parts()}>
+            {(i, k) => (
+              <g data-part={k()}>
+                {parts().length === 1
+                  ? <circle r={R} fill={COLORS[partTone(k(), 1)]} />
+                  : <path d={`M0 0 L${pt(k() * seg(), R)} A${R} ${R} 0 ${seg() > 180 ? 1 : 0} 1 ${pt((k() + 1) * seg(), R)} Z`} fill={COLORS[partTone(k(), parts().length)]} />}
+                <text transform={`rotate(${partMiddle(k(), parts().length) - 90}) translate(58 0)${leftHalf(k(), parts().length, angle()) ? " rotate(180)" : ""}`} text-anchor="middle" dominant-baseline="middle" fill="#ffffff" font-size={parts().length > 20 ? "7" : "11"}>
+                  {partLabel(props.names[i] ?? "")}
+                </text>
+              </g>
+            )}
+          </For>
+        </svg>
+      </Show>
+    </div>
+  ) as HTMLDivElement;
+  const root = (
+    <div class="rb-wheel" role="button" tabindex="0" aria-label="Lancer la roue" data-wheel data-look={look()} data-parts={parts().length}
       data-turning={turning() ? "1" : "0"} on:pointerdown={onDown} on:keydown={onKey}>
-      <g style={{ transform: `rotate(${angle()}deg)`, transition: ms() > 0 ? `transform ${ms()}ms cubic-bezier(0.17, 0.67, 0.21, 1)` : "none" }}>
-        <For each={parts()}>
-          {(i, k) => (
-            <g data-part={k()}>
-              {parts().length === 1
-                ? <circle r={R} fill={COLORS[0]} />
-                : <path d={`M0 0 L${pt(k() * seg(), R)} A${R} ${R} 0 ${seg() > 180 ? 1 : 0} 1 ${pt((k() + 1) * seg(), R)} Z`} fill={COLORS[k() % COLORS.length]} />}
-              <text transform={`rotate(${(k() + 0.5) * seg() - 90}) translate(58 0)${leftHalf(k()) ? " rotate(180)" : ""}`} text-anchor="middle" dominant-baseline="middle" fill="#ffffff" font-size={parts().length > 20 ? "7" : "11"}>
-                {partLabel(props.names[i] ?? "")}
-              </text>
-            </g>
-          )}
-        </For>
-      </g>
-      <path class="rb-wheel-pointer" d="M-9 -108 L9 -108 L0 -90 Z" />
-    </svg>
-  );
+      <Show when={look() === "relief"}>{layers.under}</Show>
+      {disc}
+      <Show when={look() === "relief"} fallback={<svg viewBox="-110 -110 220 220" aria-hidden="true"><path class="rb-wheel-pointer" d="M-9 -108 L9 -108 L0 -90 Z" /></svg>}>{layers.over}</Show>
+      <Show when={won() && !turning() ? props.result : null}>{(name) => <NameCard name={name()} />}</Show>
+    </div>
+  ) as HTMLDivElement;
+  const slot = (<div class="rb-wheel-slot">{root}</div>) as HTMLDivElement;
+
+  const place = props.board;
+  const board = place === undefined ? null : createWheelBoard({
+    mount: place.mount,
+    panel: () => place.panel?.() ?? null,
+    wheel: root,
+    beside: () => { if (!turning()) props.board!.put(false); },
+    evicted: () => {
+      finish();
+      props.board!.put(false);
+    },
+  });
+  createEffect(on(() => props.board?.big === true, (big, before) => {
+    if (big === (before ?? false)) return;
+    finish();
+    const focused = root.contains(document.activeElement); // perdu quand l'élément change de parent
+    slot.hidden = big;
+    if (big) board!.show();
+    else {
+      board!.hide();
+      slot.append(root);
+    }
+    if (focused) root.focus({ preventScroll: true });
+  }));
+
+  const watch = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => { if (side() > painted * STRETCH) refresh(); });
+  let patience: ReturnType<typeof setTimeout> | undefined;
+  onMount(() => {
+    watch?.observe(root);
+    const { load } = props;
+    if (load === undefined) return;
+    patience = setTimeout(() => setLook((l) => (l === "wait" ? "flat" : l)), PATIENCE_MS);
+    void load().catch(() => null).then((it) => {
+      clearTimeout(patience);
+      if (closed) return it?.release();
+      gl = it;
+      if (gl === null) setLook("flat");
+      else refresh();
+    });
+  });
+  onCleanup(() => {
+    closed = true;
+    clearTimeout(timer);
+    clearTimeout(patience);
+    abort?.();
+    watch?.disconnect();
+    board?.hide();
+    gl?.release();
+  });
+  return slot;
 }
