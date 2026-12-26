@@ -1,34 +1,16 @@
 // @vitest-environment happy-dom
 import { cleanup, render } from "@solidjs/testing-library";
 import { createSignal } from "solid-js";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RandomSource } from "../chance/random";
-import { partLabel, stopAngle, Wheel, wheelParts } from "./Wheel";
+import { partUnder } from "../chance/wheel";
+import type { Wheel3d } from "../platform/wheel-3d";
+import { SPIN_MS, Wheel } from "./Wheel";
 
 afterEach(cleanup);
 const cycle = (...xs: number[]): RandomSource => { let i = 0; return () => xs[i++ % xs.length]!; };
-const norm = (a: number) => ((a % 360) + 360) % 360;
 
 describe("Wheel (O15, #13, #17)", () => {
-  it("stopAngle met la part tirée sous le repère, toujours plus loin que l'angle de départ", () => {
-    for (const [from, n, at] of [[0, 4, 0], [725, 7, 3], [10, 40, 39]] as const) {
-      const r = stopAngle(from, n, at, 5);
-      expect(r).toBeGreaterThan(from);
-      expect(norm((at + 0.5) * (360 / n) + r)).toBeCloseTo(0, 6);
-    }
-  });
-  it("partLabel coupe au-delà de 12 caractères", () => {
-    expect(partLabel("Alice")).toBe("Alice");
-    expect(partLabel("Marie-Charlotte Dupont")).toBe("Marie-Charl…");
-  });
-  it("wheelParts : 40 parts au plus, dont le nom tiré ; sous 40 : tout le réservoir", () => {
-    const pool = Array.from({ length: 60 }, (_, i) => i);
-    const parts = wheelParts(pool, 55, cycle(7, 3, 11));
-    expect(parts).toHaveLength(40);
-    expect(parts).toContain(55);
-    expect(new Set(parts).size).toBe(40);
-    expect(wheelParts([1, 2, 3], null, cycle(0))).toEqual([1, 2, 3]);
-  });
   it("une part par nom restant", () => {
     const { container } = render(() => <Wheel names={["A", "B", "C"]} pool={[0, 2]} random={cycle(0)} reducedMotion={() => true} spun={() => undefined} />);
     expect(container.querySelectorAll("[data-part]")).toHaveLength(2);
@@ -98,9 +80,89 @@ describe("Wheel (O15, #13, #17)", () => {
     const flips = (): boolean[] => [...container.querySelectorAll("[data-part] text")].map((t) => /rotate\(180\)/.test(t.getAttribute("transform") ?? ""));
     expect(flips()).toEqual([false, false, true, true]); // au repos : centres à 45°, 135°, 225°, 315° ; les deux derniers sont à gauche
     container.querySelector("[data-wheel]")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
-    const g = container.querySelector("[data-wheel] > g")!.getAttribute("style") ?? "";
+    const g = container.querySelector("[data-wheel-disc]")!.getAttribute("style") ?? "";
     const a = Number(/rotate\((-?[\d.]+)deg\)/.exec(g)![1]);
     const expected = [0, 1, 2, 3].map((k) => Math.sin((((k + 0.5) * 90 + a) * Math.PI) / 180) < -1e-9);
     expect(flips()).toEqual(expected);
+  });
+});
+
+describe("Wheel en relief (OT88)", () => {
+  const relief = (works = true) => {
+    const calls: { labels: readonly string[]; angle: number }[] = [];
+    const wheel: Wheel3d = { draw: vi.fn((labels, angle) => { calls.push({ labels, angle }); return works; }), release: vi.fn() };
+    return { calls, wheel, load: () => Promise.resolve(wheel) };
+  };
+  const NAMES = ["A", "B", "C", "D", "E"];
+  const turned = (c: HTMLElement) => c.querySelector<HTMLElement>("[data-wheel-disc]")!.style.transform;
+  const press = (c: HTMLElement) => c.querySelector("[data-wheel]")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+  const look = (c: HTMLElement) => c.querySelector("[data-wheel]")!.getAttribute("data-look");
+  beforeEach(() => void vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(320));
+  afterEach(() => vi.restoreAllMocks());
+
+  it("l'image est peinte à l'angle d'arrêt, le nom tiré sous le repère, et finit droite", async () => {
+    const r = relief();
+    const spun = vi.fn();
+    const { container } = render(() => <Wheel names={NAMES} pool={[0, 2, 4]} random={cycle(1)} reducedMotion={() => true} load={r.load} spun={spun} />);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(look(container)).toBe("relief");
+    press(container);
+    expect(spun).toHaveBeenCalledWith(2);
+    const { labels, angle } = r.calls.at(-1)!;
+    expect(labels).toEqual(["A", "C", "E"]);
+    expect(labels[partUnder(angle, labels.length)]).toBe("C");
+    expect(turned(container)).toBe("rotate(0deg)");
+  });
+  it("même hasard, même nom, avec ou sans relief", async () => {
+    const got = [];
+    for (const load of [undefined, relief().load, relief(false).load]) {
+      const spun = vi.fn();
+      const { container, unmount } = render(() => <Wheel names={NAMES} pool={[0, 1, 2, 3, 4]} random={cycle(3)} reducedMotion={() => true} {...(load === undefined ? {} : { load })} spun={spun} />);
+      await Promise.resolve();
+      await Promise.resolve();
+      press(container);
+      got.push(spun.mock.calls[0]![0]);
+      unmount();
+    }
+    expect(got).toEqual([3, 3, 3]);
+  });
+  it("sans 3D, ou rendu impossible : la roue plate", async () => {
+    for (const load of [() => Promise.resolve(null), () => Promise.reject(new Error("non")), relief(false).load]) {
+      const { container, unmount } = render(() => <Wheel names={NAMES} pool={[0, 1]} random={cycle(0)} reducedMotion={() => true} load={load} spun={() => undefined} />);
+      for (let i = 0; i < 4; i++) await Promise.resolve();
+      expect(look(container)).toBe("flat");
+      expect(container.querySelectorAll("[data-part]")).toHaveLength(2);
+      unmount();
+    }
+  });
+  it("3D longue à venir : roue plate après une courte attente ; le relief qui arrive pendant la rotation attend l'arrêt", async () => {
+    vi.useFakeTimers();
+    try {
+      const r = relief();
+      let arrive!: (w: Wheel3d) => void;
+      const { container } = render(() => <Wheel names={NAMES} pool={[0, 1]} random={cycle(0)} reducedMotion={() => false} load={() => new Promise((ok) => { arrive = ok; })} spun={() => undefined} />);
+      expect(look(container)).toBe("wait");
+      press(container);
+      expect(look(container)).toBe("flat");
+      arrive(r.wheel);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(look(container)).toBe("flat");
+      await vi.advanceTimersByTimeAsync(SPIN_MS + 200);
+      expect(look(container)).toBe("relief");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("le nom tiré s'affiche en entier à l'arrêt, sans être lu deux fois ; mémoire rendue à la fermeture", async () => {
+    const r = relief();
+    const { container, unmount } = render(() => <Wheel names={NAMES} pool={[0]} random={cycle(0)} reducedMotion={() => true} load={r.load} result="Marie-Charlotte Dupont" spun={() => undefined} />);
+    await Promise.resolve();
+    await Promise.resolve();
+    const card = container.querySelector("[data-wheel-name]")!;
+    expect(card.textContent!.replace(/\s+/g, " ").trim()).toBe("Marie-Charlotte Dupont");
+    expect(card.getAttribute("aria-hidden")).toBe("true");
+    unmount();
+    expect(r.wheel.release).toHaveBeenCalled();
   });
 });

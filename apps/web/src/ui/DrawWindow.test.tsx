@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { NameList } from "../core/api";
 import type { RandomSource } from "../chance/random";
 import { createChanceSession } from "../chance/session";
+import { takeBoard } from "./board-show";
 import { ALL_DRAWN, DrawWindow } from "./DrawWindow";
 import { SPIN_MS } from "./Wheel";
 
@@ -253,5 +254,117 @@ describe("OJ7-R2 : repère de rang et place rangée", () => {
     expect(root.querySelector(".rb-cw-title")!.textContent).toBe("Tirage au sort 2");
     expect(arrange.mock.calls[0]![0]).toBe(root);
     expect(session.place("draw")).toEqual({ x: 80, y: 70 });
+  });
+});
+
+describe("OT88 : la roue en grand sur le tableau", () => {
+  const CLASS = [{ id: "a", title: "Classe", names: ALICE }];
+  const parts = (mount: HTMLElement) => ({
+    board: () => mount.querySelector<HTMLElement>("[data-wheel-board]"),
+    big: () => mount.querySelector("[data-wheel-board] [data-wheel]") !== null,
+    small: () => mount.querySelector("[data-class-window='draw'] [data-wheel]") !== null,
+  });
+  const tap = (el: Element) => {
+    for (const type of ["pointerdown", "pointerup"]) el.dispatchEvent(new PointerEvent(type, { clientX: 5, clientY: 5, pointerId: 1, button: 0, bubbles: true, cancelable: true }));
+  };
+  it("« Roue » la sort sur le tableau ; « Dans la fenêtre » la range, « Sur le tableau » la ressort ; rien n'est écrit", () => {
+    const { q, mount, write } = open(CLASS);
+    const on = parts(mount);
+    q<HTMLButtonElement>("[data-draw-view]").click();
+    expect([on.big(), on.small()]).toEqual([true, false]);
+    expect(q("[data-draw-big]").textContent).toBe("Dans la fenêtre");
+    q<HTMLButtonElement>("[data-draw-big]").click();
+    expect([on.board(), on.small()]).toEqual([null, true]);
+    expect(q("[data-draw-big]").textContent).toBe("Sur le tableau");
+    q<HTMLButtonElement>("[data-draw-big]").click();
+    expect([on.big(), on.small()]).toEqual([true, false]);
+    q<HTMLButtonElement>("[data-draw-view]").click();
+    expect(on.board()).toBeNull();
+    expect(q("[data-wheel]")).toBeNull();
+    expect(write).not.toHaveBeenCalled();
+  });
+  it("toucher à côté range la roue dans la fenêtre ; la page ne reçoit aucun toucher", () => {
+    const { q, mount } = open(CLASS);
+    const on = parts(mount);
+    const page = vi.fn();
+    for (const t of ["pointerdown", "pointermove", "pointerup", "click", "wheel", "touchstart"]) mount.addEventListener(t, page);
+    q<HTMLButtonElement>("[data-draw-view]").click();
+    page.mockClear();
+    tap(q("[data-wheel]"));
+    expect(ALICE).toContain(q("[data-draw-result]").textContent);
+    expect(on.big()).toBe(true);
+    const board = on.board()!;
+    for (const t of ["click", "wheel", "touchstart", "pointermove"]) board.dispatchEvent(new Event(t, { bubbles: true, cancelable: true }));
+    tap(board);
+    expect(page).not.toHaveBeenCalled();
+    expect([on.board(), on.small()]).toEqual([null, true]);
+  });
+  it("nom d'avant effacé pendant la rotation ; le nouveau, en grand, seulement à l'arrêt", () => {
+    vi.useFakeTimers();
+    try {
+      const { q, press } = open(CLASS, true, false);
+      q<HTMLButtonElement>("[data-draw-view]").click();
+      press("Enter");
+      vi.advanceTimersByTime(SPIN_MS + 200);
+      const first = q("[data-draw-result]").textContent!;
+      expect(q("[data-wheel-name]").textContent).toBe(first);
+      press("Enter");
+      expect(q("[data-draw-result]").textContent).toBe("");
+      expect(q("[data-wheel-name]")).toBeNull();
+      vi.advanceTimersByTime(SPIN_MS + 200);
+      expect(q("[data-draw-result]").textContent).not.toBe("");
+      expect(q("[data-draw-result]").textContent).not.toBe(first);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("les dés arrivent pendant la rotation : la roue rentre dans la fenêtre et donne son nom tout de suite, une seule fois", () => {
+    vi.useFakeTimers();
+    try {
+      const { q, mount, press } = open(CLASS, true, false);
+      const on = parts(mount);
+      q<HTMLButtonElement>("[data-draw-view]").click();
+      press("Enter");
+      expect(q("[data-draw-result]").textContent).toBe("");
+      const dice = { leave: vi.fn(), taken: () => [] };
+      takeBoard(mount, dice);
+      const name = q("[data-draw-result]").textContent!;
+      expect(ALICE).toContain(name);
+      expect([on.board(), on.small()]).toEqual([null, true]);
+      expect(q("[data-wheel]").getAttribute("data-turning")).toBe("0");
+      vi.advanceTimersByTime(SPIN_MS + 200);
+      expect(q("[data-draw-result]").textContent).toBe(name);
+      expect(q("[data-draw-count]").textContent).toBe("3");
+      q<HTMLButtonElement>("[data-draw-big]").click(); // et l'inverse : la roue fait partir les dés
+      expect(dice.leave).toHaveBeenCalledTimes(1);
+      expect(on.big()).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("fermer la fenêtre retire la roue du tableau", () => {
+    const { q, mount } = open(CLASS);
+    q<HTMLButtonElement>("[data-draw-view]").click();
+    cleanup();
+    expect(mount.querySelector("[data-wheel-board]")).toBeNull();
+  });
+  it("aucun nom : « Roue » est grisé ; une liste neuve ramène la zone des noms", () => {
+    const { q, area } = open();
+    expect(q<HTMLButtonElement>("[data-draw-view]").disabled).toBe(true);
+    const full = open(CLASS);
+    full.q<HTMLButtonElement>("[data-draw-view]").click();
+    full.q<HTMLButtonElement>("[data-draw-new]").click();
+    expect(full.q("[data-wheel]")).toBeNull();
+    expect(full.area().hidden).toBe(false);
+    expect(document.activeElement).toBe(full.area());
+    expect(area().hidden).toBe(false);
+  });
+  it("nom long écrit en entier, sans aucun nom dans un attribut", () => {
+    const { q, press, mount } = open([{ id: "a", title: "Classe", names: ["Marie-Charlotte Dupont"] }]);
+    q<HTMLButtonElement>("[data-draw-view]").click();
+    press("Enter");
+    expect(q("[data-wheel-name]").textContent!.replace(/\s+/g, " ").trim()).toBe("Marie-Charlotte Dupont");
+    const attrs = [...mount.querySelectorAll("*")].flatMap((el) => [...el.attributes].map((a) => a.value));
+    expect(attrs.some((v) => v.includes("Dupont"))).toBe(false);
   });
 });
