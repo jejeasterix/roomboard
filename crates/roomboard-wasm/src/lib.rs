@@ -258,6 +258,7 @@ fn look_of(
         line_height: None,
         space_before: None,
         space_after: None,
+        relief: None,
     })
 }
 
@@ -1887,8 +1888,11 @@ impl Document {
         gradient_set: bool,
         gradient_nums: Vec<f64>,
         gradient_colors: Vec<String>,
+        relief_set: bool,
+        relief: Option<String>,
     ) -> Result<JsValue, JsError> {
         let patch = StylePatch {
+            relief: relief_set.then_some(relief),
             color,
             width,
             fill: fill_set.then_some(fill),

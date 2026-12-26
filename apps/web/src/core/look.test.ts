@@ -99,6 +99,14 @@ describe("dragCopy (OG23, T10)", () => {
   });
 });
 
+describe("relief (OT90)", () => {
+  it("toLook lit block et slab ; toute autre valeur est plate", () => {
+    expect(toLook({ relief: "block" })).toEqual({ relief: "block" });
+    expect(toLook({ relief: "slab" })).toEqual({ relief: "slab" });
+    for (const v of ["cube", true, 1, null]) expect(toLook({ relief: v }), String(v)).toBeUndefined();
+  });
+});
+
 describe("look OG12", () => {
   it("pointe losange : valeurs reconnues, inconnue refusée", () => {
     expect(ARROWHEADS.slice(-2)).toEqual(["diamond", "diamond_outline"]);

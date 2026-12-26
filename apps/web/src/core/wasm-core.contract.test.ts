@@ -5672,6 +5672,25 @@ describe("contrat OG33 Rotate : vrai module wasm", () => {
 describe("contrat OG23 lot B : vrai module wasm", () => {
   const f = realCore;
   const lookOf = (d: CoreDocument, id: string): unknown => (d.element(id) as { look?: unknown } | null)?.look;
+  it("SetStyle relief (OT90) : posé sur une forme seule (une étape), null retire, valeur inconnue refusée", () => {
+    const d = f.blank();
+    const p = first(d);
+    const s = commit(d, p, 100);
+    const r = d.apply({ type: "AddShape", page: p, shape: "rect", x0: 0, y0: 0, x1: 48, y1: 48, style: { color: "#1e1e1e", width: 2 }, fill: "#ffd43b" }).ids[0] ?? "";
+    expect(d.apply({ type: "SetStyle", ids: [s, r], patch: { relief: "block" } }).ids).toEqual([r]);
+    expect(lookOf(d, r)).toEqual({ relief: "block" });
+    const back = f.load(d.save());
+    expect(lookOf(back, r)).toEqual({ relief: "block" });
+    back.free();
+    d.undo();
+    expect(lookOf(d, r)).toBeUndefined();
+    d.apply({ type: "SetStyle", ids: [r], patch: { relief: "slab" } });
+    d.apply({ type: "SetStyle", ids: [r], patch: { relief: null } });
+    expect(lookOf(d, r)).toBeUndefined();
+    unchanged(d, () => expect(messageOf(() => d.apply({ type: "SetStyle", ids: [r], patch: { relief: "cube" } as unknown as LookPatch }))).toBe("style invalide"));
+    d.free();
+  });
+
   it("SetStyle dragCopy : true pose (une étape), false retire, même valeur sans étape, non booléen refusé", () => {
     const d = f.blank();
     const p = first(d);

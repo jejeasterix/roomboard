@@ -728,6 +728,13 @@ try {
     const hors = cli(["run", gi, "--ops", "-"], lignes(seed(9999)));
     verifie("personnalisation-2-retours : départ hors de l'image refusé (code 1)", hors.code === 1, hors.brut);
     console.log("personnalisation-2-retours : dragCopy");
+    // OT90 (D15) : relief posé sur une forme, relu, retiré ; valeur inconnue : code 1.
+    const carre = cli(["run", f, "--save", "--ops", "-"], lignes({ type: "AddShape", page: "$page:0", shape: "rect", x0: 0, y0: 0, x1: 48, y1: 48, style: { color: "#1e1e1e", width: 2 }, fill: "#ffd43b" }));
+    const rid = carre.lignes[0]?.ids?.[0] ?? "";
+    const rel = cli(["run", f, "--ops", "-"], lignes({ type: "SetStyle", ids: [rid], patch: { relief: "block" } }, { op: "state" }, { type: "SetStyle", ids: [rid], patch: { relief: null } }, { op: "state" }));
+    verifie("ot90 : SetStyle relief posé relu, puis retiré absent", rel.code === 0 && el(rel.lignes[1].state, rid)?.look?.relief === "block" && el(rel.lignes[3].state, rid)?.look?.relief === undefined, `${carre.brut} ${rel.brut}`);
+    const faux = cli(["run", f, "--ops", "-"], lignes({ type: "SetStyle", ids: [rid], patch: { relief: "cube" } }));
+    verifie("ot90 : relief inconnu refusé (code 1)", faux.code === 1, faux.brut);
   }
 
   // personnalisation-1a (T7, D15) : SetPageMode, AddPage mode, MovePage, DuplicatePage ; refus code 1.

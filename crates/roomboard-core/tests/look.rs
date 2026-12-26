@@ -2091,3 +2091,60 @@ fn fill_opacity_other_style_fields_ignored() {
     assert_eq!(got, want, "seule l'opacité s'ajoute");
     assert_eq!(d.element(&f).unwrap().fill.unwrap().color, "#ef4444");
 }
+
+// --- OT90 : `relief` (`block` ou `slab`, forme à fond seule ; absent = plat, le neutre). ---
+
+fn relief(v: Option<&str>) -> StylePatch {
+    StylePatch {
+        relief: Some(v.map(str::to_string)),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn set_style_relief_one_step_on_fillable_shapes_only() {
+    let mut d = blank();
+    let r = add_rect(&mut d, Look::default());
+    let s = add_stroke(&mut d, Look::default());
+    let t = set_text(&mut d, None, "Bonjour", Look::default())[0].clone();
+    let c = set_style(&mut d, &[&r, &s, &t], relief(Some("block"))).expect("pose");
+    assert_eq!(c.ids, vec![r.clone()], "trait et texte ignorés sans erreur");
+    assert_eq!(look_of(&d, &r).relief.as_deref(), Some("block"));
+    assert_eq!(raw_field(&d, &r, "relief").as_deref(), Some("block"));
+    assert!(d.undo());
+    assert_eq!(look_of(&d, &r).relief, None, "une seule étape");
+    set_style(&mut d, &[&r], relief(Some("slab"))).expect("pose");
+    set_style(&mut d, &[&r], relief(None)).expect("retrait");
+    assert!(!raw_keys(&d, &r).contains(&"relief".to_string()));
+    assert!(set_style(&mut d, &[&r], relief(Some("cube"))).is_err());
+}
+
+/// Une valeur d'une version plus récente est lue plate, et gardée au fichier.
+#[test]
+fn relief_unknown_is_flat_and_kept() {
+    let mut d = blank();
+    let r = add_rect(&mut d, Look::default());
+    let e = with_raw_field(&d, &r, "relief", In::from("cube"));
+    assert_eq!(e.element(&r).expect("vue").look, None);
+    assert_eq!(raw_field(&e, &r, "relief").as_deref(), Some("cube"));
+}
+
+#[test]
+fn relief_kept_by_extract_and_fill() {
+    let mut d = blank();
+    let page = first_page(&d);
+    let id = add_rect(&mut d, Look::default());
+    set_style(&mut d, &[&id], relief(Some("slab"))).expect("pose");
+    let fill = StylePatch {
+        fill: Some(Some("#4dabf7".to_string())),
+        ..Default::default()
+    };
+    set_style(&mut d, &[&id], fill).expect("fond");
+    let frag = d
+        .extract(&page, std::slice::from_ref(&id))
+        .expect("extraction");
+    let ins = d
+        .insert_fragment(&frag, &page, 10.0, 10.0)
+        .expect("insertion");
+    assert_eq!(look_of(&d, &ins.ids[0]).relief.as_deref(), Some("slab"));
+}
