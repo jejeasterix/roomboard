@@ -63,7 +63,7 @@ export function setLiveOpacity(canvas: unknown, opacity: number | undefined): vo
   if (style.opacity !== v) style.opacity = v;
 }
 
-/** OS17 : essais de fluidité du rendu (réglages), tous éteints par défaut. */
+/** OS17 : essais de fluidité du rendu (réglages) ; `NO_TRIALS` : rendu sans réglages (export, vignettes, tests). */
 export interface RenderTrials {
   readonly liveBox: boolean;
   readonly inkAlpha: boolean;
