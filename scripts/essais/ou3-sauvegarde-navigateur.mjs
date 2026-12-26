@@ -325,13 +325,13 @@ if (gros === undefined) {
       IDBObjectStore.prototype.put = function (...args) {
         if (++n <= 40) return put.apply(this, args);
         this.transaction.oncomplete = null;
-        Object.defineProperty(this.transaction, "oncomplete", { set() { window.__arret = true; } });
+        Object.defineProperty(this.transaction, "oncomplete", { configurable: true, set() { window.__arret = true; } });
         return put.apply(this, args);
       };
     });
     await restore(page);
     await page.waitForFunction(() => window.__arret === true);
-    check((await kept(page))["roomboard.restauration"]?.includes('"add"') === true && (await written(page)) > 2, "S5 : arrêt en plein ajout, des ressources sont déjà écrites");
+    check((await kept(page))["roomboard.restauration"]?.includes('"add"') === true && (await written(page)) > 10, "S5 : arrêt en plein ajout, des ressources sont déjà écrites");
     await page.close();
     const again = await ctx.newPage();
     await again.goto(`${base}/?fichiers=repli`);

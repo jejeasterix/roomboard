@@ -98,7 +98,8 @@ try {
   // OJ41 : l'icône de « Pages web » et celle de « Ajouter » s'ajoutent (8 → 10).
   // OS17 : l'icône du titre « Essais de fluidité » (10 → 11).
   // OT37 : la flèche de « Diagnostic » et le titre « Relevé des touchers » (11 → 13).
-  check(boxes.length === 13 && bad.length === 0, `S3 calage : ${boxes.length} icônes sur la grille de pixels${bad.length ? `, hors grille : ${JSON.stringify(bad)}` : ""}`);
+  // OU3 : l'icône du titre « Sauvegarde » (13 → 14).
+  check(boxes.length === 14 && bad.length === 0, `S3 calage : ${boxes.length} icônes sur la grille de pixels${bad.length ? `, hors grille : ${JSON.stringify(bad)}` : ""}`);
   const icon = fringes(await pixelsOf(page, clipOf(await page.locator(`${PANEL} [data-section="saisie"] .rb-set-h svg`).boundingBox())), WHITE, NAVY);
   check(icon === 0, `S3 : icône de section, ${icon} frange colorée`);
   const name = fringes(await pixelsOf(page, clipOf(await page.locator(`${ROW("finger")} .rb-set-name`).boundingBox())), WHITE, NAVY);
