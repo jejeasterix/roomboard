@@ -4,6 +4,7 @@
  * touchers : la page ne reçoit aucun trait. Rien ne tourne quand les dés sont posés (aucune image demandée).
  * OT79 : un dé peut avoir deux corps (cent faces) : il se relance en entier. Le bandeau est mesuré avant le jet, avec les valeurs
  * déjà tirées : les dés s'arrêtent à côté de lui, il ne les cache pas.
+ * OU10 : à l'arrêt d'un jet entier, un anneau bref sur chaque dé montre qu'il se touche (dice.css) ; pas après un dé relancé seul.
  * Un seul jet sur le tableau : un jet d'une autre fenêtre range les dés de la première, dont le résultat reste affiché (OT88 :
  * la roue du tirage aussi, `board-show.ts`).
  */
@@ -90,6 +91,8 @@ interface BannerSize {
 }
 /** Vide entre le bandeau et un dé posé (px). */
 const BESIDE = 10;
+/** Vide entre un dé et son anneau (px). */
+const RING_GAP = 6;
 
 export function createDiceTable(deps: DiceTableDeps): DiceTable {
   const { mount } = deps;
@@ -111,6 +114,9 @@ export function createDiceTable(deps: DiceTableDeps): DiceTable {
   let fine = 1;
   let slow = 0;
   let restedAt = 0;
+  /** OU10 : le jet en cours est entier ; ses dés montreront à l'arrêt qu'ils se touchent. */
+  let whole = false;
+  const rings: HTMLElement[] = [];
 
   const layer = doc.createElement("div");
   layer.className = "rb-dice-table";
@@ -122,6 +128,7 @@ export function createDiceTable(deps: DiceTableDeps): DiceTable {
   const show = (p: DicePhase, results: readonly DieResult[] | null): void => {
     phase = p;
     layer.dataset["phase"] = deps.banner.dataset["phase"] = p;
+    for (const r of rings.splice(0)) r.remove();
     deps.changed({ phase: p, results });
   };
   /** Faux tant que les dés en main n'ont pas été tirés : ce qu'on y voit n'est pas un résultat. */
@@ -217,7 +224,8 @@ export function createDiceTable(deps: DiceTableDeps): DiceTable {
         const over = (l: readonly Rect[]): number =>
           l.reduce((a, r) => a + Math.max(0, Math.min(b.x1, r.x1) - Math.max(b.x0, r.x0)) * Math.max(0, Math.min(b.y1, r.y1) - Math.max(b.y0, r.y0)), 0) / ((b.x1 - b.x0) * (b.y1 - b.y0));
         const hidden = over(never);
-        const cost = hidden * 100 + over(bars) * 8 + (Math.abs(x + bw / 2 - w / 2) / w + y / h) / 2;
+        // Mordre même un peu sur un dé coûte plus que couvrir des barres entières (OU10).
+        const cost = (hidden > 0 ? 1000 : 0) + hidden * 100 + over(bars) * 8 + (Math.abs(x + bw / 2 - w / 2) / w + y / h) / 2;
         if (cost < best.cost) best = { x, y, cost, hides: hidden > 0 };
       }
     return best;
@@ -264,6 +272,18 @@ export function createDiceTable(deps: DiceTableDeps): DiceTable {
     const [g, t] = [gl!, view!];
     return dice.map((d) => g.outline(t, d.skin.shape, d.pose)).map((o) => ({ x: (o.x0 + t.w / 2) * t.px, y: (t.h / 2 - o.y1) * t.px, w: (o.x1 - o.x0) * t.px, h: (o.y1 - o.y0) * t.px }));
   };
+  const invite = (): void => {
+    if (!whole || deps.reducedMotion()) return;
+    for (const b of seen()) {
+      const r = doc.createElement("span");
+      r.className = "rb-dice-ring";
+      r.dataset["diceRing"] = "";
+      const d = Math.max(b.w, b.h) + 2 * RING_GAP;
+      Object.assign(r.style, { left: `${b.x + (b.w - d) / 2}px`, top: `${b.y + (b.h - d) / 2}px`, width: `${d}px`, height: `${d}px` });
+      rings.push(r);
+    }
+    layer.append(...rings);
+  };
   const settle = (): void => {
     stop();
     roll = null;
@@ -272,6 +292,7 @@ export function createDiceTable(deps: DiceTableDeps): DiceTable {
     show("rested", readable());
     if (fine < 1) paint();
     placeBanner();
+    invite();
     deps.sound()?.rest();
     restedAt = performance.now();
   };
@@ -393,6 +414,7 @@ export function createDiceTable(deps: DiceTableDeps): DiceTable {
     const mine = ++order;
     // Les dés posés repartent de leur place ; sinon ils sortent de la fenêtre.
     const starts = held || (phase === "rested" && same(l));
+    whole = true;
     const results = rollResults(l, deps.random);
     deps.sound()?.unlock();
     if (!starts) drawn = false;
@@ -414,6 +436,7 @@ export function createDiceTable(deps: DiceTableDeps): DiceTable {
   const mates = (i: number): number[] => dice.flatMap((d, j) => (d.die === dice[i]!.die ? [j] : []));
   const again = (i: number, hand: Hand, hop: boolean): void => {
     order++;
+    whole = false;
     deps.sound()?.unlock();
     const which = mates(i);
     const [r] = rollResults([thrown[dice[i]!.die]!], deps.random);
