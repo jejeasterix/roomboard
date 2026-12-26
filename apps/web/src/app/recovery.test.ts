@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RECOVERY_MAX_BYTES, type RecoveryStore } from "../platform/recovery-store";
 import { decodeRecovery } from "./recovery-file";
-import { CONTACT_MS, createRecovery, LATEST_MS, QUIET_MS, RECOVERY_FAILED_MESSAGE, RECOVERY_TOO_BIG_MESSAGE, RETRY_MS, type RecoverySnapshot } from "./recovery";
+import { CONTACT_MS, COST_RATIO, createRecovery, LATEST_MS, QUIET_MS, RECOVERY_FAILED_MESSAGE, RECOVERY_TOO_BIG_MESSAGE, RETRY_MS, type RecoverySnapshot } from "./recovery";
 
 const id = (c: string): string => c.repeat(64);
 /** Blob d'une taille annoncée, sans ses octets. */
@@ -119,6 +119,46 @@ describe("suivi des copies de reprise (OT34, C1)", () => {
     expect(await s.written()).toEqual([1]);
     await pass(QUIET_MS);
     expect(await s.written()).toEqual([s.tab.version]);
+  });
+  it("OT85 : calme déjà attendu ailleurs : la copie part tout de suite, une fois, sans gagner sur un contact ni sur le coût", async () => {
+    const s = setup();
+    const received = (): void => {
+      s.tab.version += 1;
+      s.recovery.touch(s.tab, true);
+    };
+    s.state.cost = 100;
+    received();
+    await pass(0);
+    expect(await s.written()).toEqual([1]);
+    received();
+    await pass(100 * COST_RATIO - 1);
+    expect(await s.written()).toEqual([1]);
+    s.state.busy = true;
+    await pass(1);
+    expect(await s.written()).toEqual([1]);
+    s.state.busy = false;
+    s.recovery.contactEnded(s.tab);
+    await pass(0);
+    expect(await s.written()).toEqual([2]);
+    await pass(100 * COST_RATIO);
+    s.edit();
+    await pass(QUIET_MS - 1);
+    expect(await s.written()).toEqual([2]);
+    await pass(1);
+    expect(await s.written()).toEqual([3]);
+  });
+  it("OT85 : reçu pendant une écriture : la suivante part dès que le coût le permet, sans second calme", async () => {
+    const s = setup();
+    let open = (): void => undefined;
+    s.hold(new Promise<void>((r) => (open = r)));
+    s.tab.blobs = [[id("a"), heavy(1)]];
+    s.edit();
+    await pass(QUIET_MS);
+    s.tab.version += 1;
+    s.recovery.touch(s.tab, true);
+    open();
+    await pass(1);
+    expect(await s.written()).toEqual([2]);
   });
   it("un état publié sans changement du document ne repousse pas la copie", async () => {
     const s = setup();
