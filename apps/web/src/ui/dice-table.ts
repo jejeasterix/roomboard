@@ -13,7 +13,7 @@ import type { RandomSource } from "../chance/random";
 import type { Dice3d, Dice3dLoader } from "../platform/dice-3d";
 import type { DiceSoundPort } from "../platform/dice-sound";
 import { drawSize } from "../platform/model-view";
-import { startPointerGesture } from "./pointer-gesture";
+import { isPress, startPointerGesture } from "./pointer-gesture";
 import { BAR_ZONES, zonesIn, type WindowRect } from "./tool-window";
 
 /** `away` : aucun dé sur le tableau ; `flat` : résultat donné sans jet (pas de 3D, mouvement réduit). */
@@ -471,6 +471,7 @@ export function createDiceTable(deps: DiceTableDeps): DiceTable {
       frame = requestAnimationFrame(swing);
     };
     const cancel = startPointerGesture(e, {
+      barrel: true,
       move: (m) => {
         const t = performance.now();
         at = { x: m.clientX, y: m.clientY };
@@ -511,7 +512,7 @@ export function createDiceTable(deps: DiceTableDeps): DiceTable {
     e.preventDefault(); // le focus reste dans la fenêtre : Espace relance
     e.stopPropagation();
     if (phase === "rolling") return finish();
-    if (phase !== "rested" || drop !== null || view === null || gl === null || e.button > 0) return;
+    if (phase !== "rested" || drop !== null || view === null || gl === null || !isPress(e)) return;
     // Heure du toucher, pas de son traitement : posé avant l'arrêt, il visait le jet.
     const since = Math.min(e.timeStamp || Infinity, performance.now()) - restedAt;
     if (since < 0) return;
@@ -560,7 +561,11 @@ export function createDiceTable(deps: DiceTableDeps): DiceTable {
       void throwAll(l, windowHand(), false);
     },
     grab(l, e) {
-      if (e.button > 0 || phase === "rolling" || phase === "waiting" || phase === "held" || drop !== null) return;
+      if (!isPress(e)) return;
+      // Bouton latéral tenu : aucun clic ne suit, le toucher jette (ou finit le jet) lui-même.
+      const tap = e.button > 0 ? () => this.roll(l) : () => undefined;
+      if (phase === "rolling") return tap();
+      if (phase === "waiting" || phase === "held" || drop !== null) return;
       const mine = order;
       void ready(mine);
       const bodies = l.flatMap((d, die) => d.parts.map((skin) => ({ die, skin })));
@@ -576,7 +581,7 @@ export function createDiceTable(deps: DiceTableDeps): DiceTable {
           return true;
         },
         () => bodies.map((_, i) => i),
-        () => undefined, // un simple toucher : le clic du bouton jette
+        tap, // un simple toucher : le clic du bouton jette
         (h) => {
           if (h === null) finishHeld(bodies.map((_, i) => i));
           else void throwAll(l, h, phase === "held");

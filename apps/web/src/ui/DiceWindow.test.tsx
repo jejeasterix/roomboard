@@ -172,6 +172,34 @@ describe("OT76 : le jet en 3D", () => {
     expect(faces().slice(0, 2)).toEqual(before.slice(0, 2));
     expect(drawn.at(-1)!.slice(0, 2).map((d) => d.pose)).toEqual(still);
   });
+  it("OU32 : stylet, bouton latéral tenu : il lance et relance comme la pointe ; clic droit de la souris et gomme du stylet : rien", async () => {
+    const { q, table, faces, centre } = open({ kinds: ["d20"] });
+    const press = (target: Element, x: number, y: number, pointerType: string, button: number) => {
+      for (const type of ["pointerdown", "pointerup"]) target.dispatchEvent(new PointerEvent(type, { clientX: x, clientY: y, pointerId: 1, pointerType, button, bubbles: true, cancelable: true }));
+      return vi.advanceTimersByTimeAsync(20);
+    };
+    const hand = q("[data-dice-roll]");
+    await press(hand, 5, 5, "mouse", 2);
+    await press(hand, 5, 5, "pen", 5);
+    expect(table()).toBeNull();
+    await press(hand, 5, 5, "pen", 2);
+    expect(table()!.dataset["phase"]).toBe("rolling");
+    await press(hand, 5, 5, "pen", 2); // comme un toucher : finit le jet
+    expect(table()!.dataset["phase"]).toBe("rested");
+    await vi.advanceTimersByTimeAsync(1000);
+    const before = faces();
+    const [x, y] = centre(2);
+    await press(table()!, x, y, "mouse", 2);
+    await press(table()!, x, y, "pen", 5);
+    expect(table()!.dataset["phase"]).toBe("rested");
+    await press(table()!, x, y, "pen", 2);
+    expect(table()!.dataset["phase"]).toBe("rolling");
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(faces().slice(0, 2)).toEqual(before.slice(0, 2));
+    const menu = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+    hand.dispatchEvent(menu);
+    expect(menu.defaultPrevented).toBe(true);
+  });
   it("toucher à côté range les dés, rend la mémoire et garde le résultat ; la page n'a reçu aucun toucher", async () => {
     const { start, table, touch, mount, total, view } = open();
     const page = vi.fn();

@@ -7,7 +7,12 @@
  */
 export const DRAG_THRESHOLD_PX = 4;
 
+/** Le stylet garde son sens quand la main serre son bouton latéral (bouton 2) ; le clic droit de la souris n'est pas un appui. */
+export const isPress = (e: PointerEvent): boolean => !(e.button > 0) || (e.pointerType === "pen" && e.button === 2);
+
 export interface PointerGesture {
+  /** OU32 : le stylet compte aussi, bouton latéral tenu. */
+  readonly barrel?: boolean;
   /** Au premier mouvement au-delà du seuil (écarts absolus, type de pointeur de l'appui) : faux abandonne le geste. */
   accept?(dx: number, dy: number, pointerType: string): boolean;
   move(m: PointerEvent): void;
@@ -18,7 +23,7 @@ export interface PointerGesture {
  *  pendant le geste) ; sans effet une fois le geste fini. */
 export function startPointerGesture(e: PointerEvent, g: PointerGesture): () => void {
   const source = e.currentTarget as HTMLElement | null;
-  if (source === null || e.button > 0) return () => undefined;
+  if (source === null || !(g.barrel === true ? isPress(e) : !(e.button > 0))) return () => undefined;
   const doc = source.ownerDocument;
   const x0 = e.clientX;
   const y0 = e.clientY;

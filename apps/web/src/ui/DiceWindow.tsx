@@ -353,6 +353,7 @@ export function DiceWindow(props: DiceWindowProps): JSX.Element {
           ref={hand}
           onClick={roll}
           onPointerDown={(e) => table.grab(dice(), e)}
+          onContextMenu={(e) => e.preventDefault()}
         >
           <span class="rb-dice-faces" data-dice-faces data-rolling={rolling() ? "1" : "0"} data-flat={isFlat()}>
             <For each={results() ?? dice().map((die) => ({ die, faces: null }))}>{(d) => <DieFace die={d.die} faces={d.faces} />}</For>
