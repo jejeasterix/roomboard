@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // OT88 : roue du tirage en relief, en grand sur le tableau (docs/plans/ot88-roue-relief-cadrage.md, S1 à S5). Application construite
 // servie en local, Chromium sans tête, au doigt. Le hasard n'est pas fixé : la part vue sous le repère est lue sur l'image (sa
-// teinte), puis comparée au nom donné. Aucun seuil de temps.
+// teinte, et le nom écrit en haut du disque), puis comparée au nom donné. Aucune durée n'est jugée ; un contrôle « elle tourne »
+// a les trois secondes et demie de la rotation pour lire.
 // Usage : node scripts/essais/ot88-roue-navigateur.mjs [--dist <build>] [--seul <motif>]
 import { Echec, frames, item, loadPlaywright, serve } from "./commun.mjs";
 import { attr, newPage, tapAt, touchDrag } from "./gestes.mjs";
@@ -33,11 +34,15 @@ async function openTile(page, id) {
   if ((await page.locator(`[data-class-tool="${id}"]`).count()) === 0) await tap(page, '[data-class-tab="classe"]');
   await tap(page, `[data-class-tool="${id}"]`);
 }
+const openNames = async (page, names) => {
+  await page.fill("[data-draw-names]", names.join("\n"));
+  await page.evaluate(() => document.activeElement?.blur());
+  await frames(page);
+};
 async function openDraw(page, names = NAMES) {
   await openTile(page, "name-draw");
   await page.waitForSelector(DRAW);
-  await page.fill("[data-draw-names]", names.join("\n"));
-  await page.evaluate(() => document.activeElement?.blur());
+  await openNames(page, names);
 }
 /** Teintes, dans l'ordre des parts (chance/wheel.ts, `partTone`). */
 const toneOf = (k, n) => (n % 3 === 1 && k === n - 1 ? 1 : k % 3);
@@ -65,6 +70,22 @@ const toneSeen = async (page) => {
     return near[0] === near[1] ? near[0] : `${near[0]} et ${near[1]}`;
   }, [png, parts]);
 };
+/** Note l'angle (degrés depuis midi) de chaque nom écrit sur une image, dans l'ordre. */
+const watchLabels = () => {
+  window.__ecrits = [];
+  const { fillText } = CanvasRenderingContext2D.prototype;
+  CanvasRenderingContext2D.prototype.fillText = function (t, ...a) {
+    const { e, f } = this.getTransform();
+    window.__ecrits.push({ t, deg: (Math.atan2(e - this.canvas.width / 2, this.canvas.height / 2 - f) * 180) / Math.PI });
+    return fillText.call(this, t, ...a);
+  };
+};
+/** Nom écrit sous le repère à la dernière image ; chaque nom est écrit deux fois (creux, puis encre). */
+const labelOnTop = (page) => page.evaluate(() => {
+  const last = window.__ecrits.slice(-2 * Number(document.querySelector("[data-wheel]").dataset.parts));
+  const straight = new DOMMatrix(getComputedStyle(document.querySelector("[data-wheel-disc]")).transform);
+  return Math.abs(straight.b) > 1e-3 ? "disque de travers" : last.reduce((a, l) => (Math.abs(l.deg) < Math.abs(a.deg) ? l : a)).t;
+});
 /** Boutons cachés, hors de l'écran ou couverts. */
 const unreachable = (page) => page.$$eval(`${DRAW} button, ${DRAW} [data-draw-unique]`, (els) => els.flatMap((e) => {
   const b = e.getBoundingClientRect();
@@ -116,14 +137,23 @@ scenario("S1", async ({ page }) => {
     const want = toneOf(left.indexOf(name), left.length);
     const got = await toneSeen(page);
     check(got === want, `S1 : lancer ${i} : la part sous le repère est celle de ce nom (teinte ${got}, attendue ${want})`);
+    check((await labelOnTop(page)) === name, `S1 : lancer ${i} : ce nom est écrit sous le repère`);
     left = left.filter((n) => n !== name);
   }
+  await tap(page, "[data-draw-go]");
+  await page.keyboard.press("e"); // autre outil : le document bouge, pas les noms
+  check((await data(page, "turning")) === "1", "S1 : changer d'outil n'arrête pas la roue");
+  await stopped(page);
+  const kept = await text(page, "[data-draw-result]");
+  await page.keyboard.press("p");
+  await frames(page);
+  check(left.includes(kept) && (await text(page, "[data-wheel-name]")) === kept && (await labelOnTop(page)) === kept, "S1 : elle donne son nom, et le garde sous le repère");
   const card = await box(page, "[data-wheel-name]");
   const size = await page.evaluate(() => parseFloat(getComputedStyle(document.querySelector("[data-wheel-name]")).fontSize));
   lire("lettres du nom tiré (px)", Math.round(size));
   check(size >= 48 && card.x >= 0 && card.y + card.height <= 800, "S1 : nom d'au moins 48 px, dans l'écran");
   check((await attr(page, "data-elements")) === before, "S1 : rien n'est écrit sur la page");
-});
+}, { init: watchLabels });
 
 scenario("S2", async ({ page, cdp }) => {
   await page.keyboard.press("p");
@@ -186,6 +216,14 @@ for (const [width, height] of [[1280, 800], [960, 540], [820, 1180]]) scenario(`
   const at = `S4 ${width} × ${height}`;
   const all = async (what) => { const l = await unreachable(page); check(l.length === 0, `${at}, ${what} : tous les boutons visibles et touchables (${l.join(", ") || "aucun caché"})`); };
   await all("liste");
+  const long = "Marie-Charlotte Dupont-Lefèvre";
+  await openNames(page, [long]);
+  await tap(page, "[data-draw-go]");
+  check((await text(page, "[data-draw-result]")) === long, `${at} : nom long tiré en vue Liste`);
+  await all("nom long tiré, liste épuisée");
+  const spill = await page.evaluate(() => { const o = document.querySelector("[data-draw-result]"); return o.scrollWidth > o.clientWidth + 1 || o.scrollHeight > o.clientHeight + 4; }); // 4 : jambages
+  check(!spill, `${at} : le nom long tient dans sa place`);
+  await openNames(page, NAMES);
   await tap(page, "[data-draw-view]");
   await look(page, "relief");
   await page.waitForTimeout(100);

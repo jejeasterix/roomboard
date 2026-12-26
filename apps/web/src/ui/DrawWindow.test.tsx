@@ -20,6 +20,8 @@ function open(initial: readonly NameList[] = [], confirm = true, reduced = true)
   const history: (readonly NameList[])[] = [];
   const write = vi.fn((next: readonly NameList[]) => { history.push(lists()); setLists(next); return true; });
   const undo = () => setLists(history.pop() ?? []);
+  /** Comme le vrai moteur : des objets neufs à chaque changement du document, mêmes noms. */
+  const touchDocument = () => setLists((ls) => ls.map((l) => ({ ...l, names: [...l.names] })));
   const session = createChanceSession();
   render(() => (
     <DrawWindow mount={mount} session={session} random={cycle(0)} reducedMotion={() => reduced} lists={lists} write={write}
@@ -35,7 +37,7 @@ function open(initial: readonly NameList[] = [], confirm = true, reduced = true)
   const root = () => q<HTMLElement>("[data-class-window='draw']");
   const press = (key: string, target: Element = root(), mods: KeyboardEventInit = {}) =>
     target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...mods }));
-  return { mount, q, area, type, root, press, write, lists, undo, session };
+  return { mount, q, area, type, root, press, write, lists, undo, touchDocument, session };
 }
 
 describe("DrawWindow (O14, #7, #9, #10, #16)", () => {
@@ -365,6 +367,70 @@ describe("OT88 : la roue en grand sur le tableau", () => {
     expect(fold).not.toHaveBeenCalled();
     await at(800);
     expect(fold).toHaveBeenCalledTimes(1);
+  });
+  it("le document bouge sans changer les noms (stylet, trait) : la roue continue, puis garde sa part et son nom", () => {
+    vi.useFakeTimers();
+    try {
+      const { q, press, mount, touchDocument } = open(CLASS, true, false);
+      q<HTMLButtonElement>("[data-draw-view]").click();
+      press("Enter");
+      touchDocument();
+      expect(q("[data-wheel]").getAttribute("data-turning")).toBe("1");
+      vi.advanceTimersByTime(SPIN_MS + 200);
+      const name = q("[data-draw-result]").textContent!;
+      expect(ALICE).toContain(name);
+      touchDocument();
+      expect(q("[data-wheel]").getAttribute("data-parts")).toBe("4");
+      expect(q("[data-wheel-name]").textContent!.trim()).toBe(name);
+      expect(mount.querySelectorAll("[data-part]")).toHaveLength(4);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("la roue ne montre que le nom qu'elle a tiré : ni celui de la vue Liste, ni celui d'une liste changée", () => {
+    const { q, type, undo } = open(CLASS);
+    q<HTMLButtonElement>("[data-draw-go]").click();
+    expect(q("[data-draw-result]").textContent).not.toBe("");
+    q<HTMLButtonElement>("[data-draw-view]").click();
+    expect(q("[data-wheel-name]")).toBeNull();
+    q<HTMLButtonElement>("[data-draw-view]").click();
+    type("Alice\nBruno\nChloé\nDavid\nEmma");
+    q<HTMLButtonElement>("[data-draw-view]").click();
+    q<HTMLButtonElement>("[data-draw-go]").click();
+    expect(q("[data-wheel-name]")).not.toBeNull();
+    undo();
+    expect(q("[data-wheel-name]")).toBeNull();
+    expect(q("[data-wheel]").getAttribute("data-parts")).toBe("4");
+  });
+  it("tout est sorti, « Recommencer » : la roue retrouve tous ses noms", () => {
+    const { q } = open(CLASS);
+    q<HTMLButtonElement>("[data-draw-view]").click();
+    for (let i = 0; i < 4; i++) q<HTMLButtonElement>("[data-draw-go]").click();
+    expect(q("[data-wheel]").getAttribute("data-parts")).toBe("1");
+    q<HTMLButtonElement>("[data-draw-again]").click();
+    expect(q("[data-wheel]").getAttribute("data-parts")).toBe("4");
+    expect(q("[data-wheel-name]")).toBeNull();
+  });
+  it("Échap sur la grande roue la range et garde le focus sur elle : Entrée relance", () => {
+    const { q, press } = open(CLASS);
+    q<HTMLButtonElement>("[data-draw-view]").click();
+    q<HTMLElement>("[data-wheel]").focus();
+    press("Escape", q("[data-wheel]"));
+    expect(q("[data-class-window='draw'] [data-wheel]")).not.toBeNull();
+    expect(document.activeElement).toBe(q("[data-wheel]"));
+  });
+  it("vue Liste : un nom long s'écrit plus petit, sur ses lignes, au lieu d'agrandir la fenêtre", () => {
+    const size = (name: string): number => {
+      const { q } = open([{ id: "a", title: "Classe", names: [name] }]);
+      q<HTMLButtonElement>("[data-draw-go]").click();
+      expect(q("[data-draw-result]").textContent).toBe(name);
+      const px = parseFloat(q<HTMLElement>("[data-draw-result]").style.fontSize);
+      cleanup();
+      return px;
+    };
+    expect(size("Léa")).toBe(64);
+    expect(size("Marie-Charlotte Dupont-Lefèvre")).toBeLessThan(44);
+    expect(size("Marie-Charlotte Dupont-Lefèvre")).toBeGreaterThan(28);
   });
   it("fermer la fenêtre retire la roue du tableau", () => {
     const { q, mount } = open(CLASS);

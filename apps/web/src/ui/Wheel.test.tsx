@@ -36,6 +36,11 @@ describe("Wheel (O15, #13, #17)", () => {
       vi.useRealTimers();
     }
   });
+  it("roue plate : deux parts voisines n'ont jamais la même couleur, 4 parts comprises", () => {
+    const { container } = render(() => <Wheel names={["A", "B", "C", "D"]} pool={[0, 1, 2, 3]} random={cycle(0)} reducedMotion={() => true} spun={() => undefined} />);
+    const fills = [...container.querySelectorAll("[data-part] path")].map((p) => p.getAttribute("fill"));
+    fills.forEach((f, i) => expect(f).not.toBe(fills[(i + 1) % fills.length]));
+  });
   it("réservoir vide : rien ne tourne", () => {
     const spun = vi.fn();
     const { container } = render(() => <Wheel names={["A"]} pool={[]} random={cycle(0)} reducedMotion={() => true} spun={spun} />);
@@ -159,6 +164,8 @@ describe("Wheel en relief (OT88)", () => {
     const { container, unmount } = render(() => <Wheel names={NAMES} pool={[0]} random={cycle(0)} reducedMotion={() => true} load={r.load} result="Marie-Charlotte Dupont" spun={() => undefined} />);
     await Promise.resolve();
     await Promise.resolve();
+    expect(container.querySelector("[data-wheel-name]")).toBeNull(); // rien tiré par cette roue
+    press(container);
     const card = container.querySelector("[data-wheel-name]")!;
     expect(card.textContent!.replace(/\s+/g, " ").trim()).toBe("Marie-Charlotte Dupont");
     expect(card.getAttribute("aria-hidden")).toBe("true");

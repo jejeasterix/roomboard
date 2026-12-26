@@ -62,6 +62,8 @@ export function createWheelBoard({ mount, wheel, panel, beside, evicted }: Wheel
     const side = (r * WHEEL_SIDE) / WHEEL_REACH;
     wheel.style.cssText = `inline-size:${Math.round(side)}px;left:${Math.round(x - side / 2)}px;top:${Math.round(y - side / 2)}px`;
   };
+  // Présentation : les barres s'en vont ou reviennent sans que le tableau change de taille.
+  const mode = typeof MutationObserver === "undefined" ? null : new MutationObserver(() => requestAnimationFrame(place));
   const watch = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
   const me = {
     leave: evicted,
@@ -76,12 +78,15 @@ export function createWheelBoard({ mount, wheel, panel, beside, evicted }: Wheel
       layer.append(wheel);
       mount.append(layer);
       watch?.observe(mount);
+      const layout = mount.closest(".rb-layout");
+      if (layout !== null) mode?.observe(layout, { attributeFilter: ["data-mode"] });
       queueMicrotask(place); // une fois la fenêtre à sa taille et à sa place
     },
     place,
     hide() {
       leaveBoard(mount, me);
       watch?.disconnect();
+      mode?.disconnect();
       layer.remove();
       wheel.removeAttribute("style");
     },

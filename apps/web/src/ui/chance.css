@@ -14,8 +14,8 @@
 
 /* Les Dés : dice.css (OT76). */
 /* OT88 : la fenêtre du tirage tient dans l'écran, jusqu'à 540 px de haut : la zone des noms et la roue cèdent leur place, puis le
-   contenu défile. */
-.rb-cw[data-class-window="draw"] { max-block-size: calc(100% - 32px); display: flex; flex-direction: column; }
+   contenu défile. Largeur fixe : une phrase plus longue ne pousse pas la fenêtre hors de l'écran. */
+.rb-cw[data-class-window="draw"] { inline-size: 402px; max-block-size: calc(100% - 32px); display: flex; flex-direction: column; }
 .rb-cw[data-class-window="draw"] .rb-cw-body { display: flex; flex-direction: column; gap: 12px; min-block-size: 0; padding: 12px; overflow-y: auto; overscroll-behavior: contain; }
 .rb-cw[data-class-window="draw"] .rb-cw-body > * { flex: none; }
 .rb-draw-top { display: flex; gap: var(--rf-space-sm, 8px); }
@@ -29,7 +29,7 @@
 .rb-draw-unique input { flex: none; inline-size: 28px; block-size: 28px; margin: 0; accent-color: var(--rf-violet-600); }
 .rb-draw-unique input:focus-visible { outline: 3px solid var(--rf-violet-400); outline-offset: 2px; }
 .rb-draw-left, .rb-draw-note { margin: 0; font-size: 15px; color: var(--rf-gray-800); }
-.rb-draw-result { display: block; min-block-size: 80px; text-align: center; font-size: 64px; font-weight: 700; line-height: 80px; overflow-wrap: anywhere; color: var(--rf-navy-900); }
+.rb-draw-result { display: grid; place-content: center; box-sizing: border-box; block-size: 88px; text-align: center; font-size: 64px; font-weight: 700; line-height: 1.1; white-space: nowrap; color: var(--rf-navy-900); }
 .rb-draw-result[data-on-wheel] { position: absolute; inline-size: 1px; block-size: 1px; min-block-size: 0; overflow: hidden; clip-path: inset(50%); }
 .rb-draw-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--rf-space-sm, 8px); }
 /* Tout est sorti : « Tirer » et « Recommencer » côte à côte. */
@@ -50,7 +50,7 @@
 .rb-wheel-pointer { fill: var(--rf-navy-900); }
 /* Le nom, du fond de la salle ; la part tirée reste visible au-dessus de lui, sous le repère. */
 .rb-wheel-name { position: absolute; inset-block-start: 68%; inset-inline-start: 50%; transform: translate(-50%, -50%); box-sizing: border-box; inline-size: max-content; padding: 2.5cqi 5cqi; border: 1px solid #e0e0e8; border-radius: 12px; background: #ffffff; box-shadow: var(--rf-shadow-modal, 0 12px 32px rgb(20 24 60 / 18%)); color: var(--rf-navy-900); font-weight: 700; text-align: center; white-space: nowrap; pointer-events: none; animation: rb-wheel-name 180ms ease-out; }
-.rb-wheel-name span { display: block; }
+.rb-wheel-name span, .rb-draw-result span { display: block; }
 @keyframes rb-wheel-name { from { opacity: 0; } }
 /* Devant la page et ses instruments, sous les barres et les fenêtres, comme les dés. */
 .rb-wheel-board { position: absolute; inset: 0; z-index: 2; overflow: hidden; touch-action: none; }

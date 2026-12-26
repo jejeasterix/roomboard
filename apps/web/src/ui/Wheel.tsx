@@ -8,10 +8,10 @@
  * en entier et en gros sur le bas de la roue, à l'arrêt. La même roue va de la fenêtre au tableau (`wheel-board.ts`) ; une
  * rotation s'arrêterait net en changeant de place : elle est alors finie, son nom donné tout de suite.
  */
-import { createEffect, createSignal, For, on, onCleanup, onMount, Show, type JSX } from "solid-js";
+import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show, type JSX } from "solid-js";
 import { fitWord, LINE } from "../chance/dice/words";
 import { drawIndex, type RandomSource } from "../chance/random";
-import { leftHalf, partLabel, partMiddle, stopAngle, wheelParts } from "../chance/wheel";
+import { leftHalf, partLabel, partMiddle, partTone, stopAngle, wheelParts } from "../chance/wheel";
 import { drawSize } from "../platform/model-view";
 import { WHEEL_R as R, type Wheel3d, type Wheel3dLoader } from "../platform/wheel-3d";
 import { startPointerGesture } from "./pointer-gesture";
@@ -24,6 +24,7 @@ const SETTLE_MS = 100;
 const PATIENCE_MS = 1200;
 /** L'image est repeinte quand la roue la dépasse de ce facteur. */
 const STRETCH = 1.15;
+/** Roue plate : teintes dans l'ordre de `partTone`. */
 const COLORS = ["var(--rf-navy-500)", "var(--rf-violet-600)", "var(--rf-navy-700)"];
 
 export interface WheelProps {
@@ -32,26 +33,31 @@ export interface WheelProps {
   readonly random: RandomSource;
   /** Roue en relief, chargée au montage ; absente : roue plate. */
   readonly load?: Wheel3dLoader;
-  /** Nom tiré, montré sur la roue arrêtée. */
+  /** Nom tiré ; montré sur la roue arrêtée, si c'est elle qui l'a tiré. */
   readonly result?: string | null;
   /** Tableau où la roue peut aller ; absent : elle reste où elle est montée. */
   readonly board?: { readonly mount: HTMLElement; readonly big: boolean; put(big: boolean): void; panel?(): FoldingPanel | null };
   reducedMotion(): boolean;
   started?(): void;
   spun(index: number): void;
-  bind?(spin: () => void): void;
+  /** `reset` : la roue reprend les noms du réservoir (« Recommencer »). */
+  bind?(spin: () => void, reset: () => void): void;
 }
 
 const pt = (deg: number, r: number): string => {
   const a = (deg * Math.PI) / 180;
   return `${(r * Math.sin(a)).toFixed(3)} ${(-r * Math.cos(a)).toFixed(3)}`;
 };
+/** Les lignes d'un nom ; le texte lu reste le nom, espaces compris. */
+export const NameLines = (props: { readonly lines: readonly string[] }): JSX.Element => (
+  <For each={props.lines}>{(l, i) => <span>{i() < props.lines.length - 1 ? `${l} ` : l}</span>}</For>
+);
 /** Nom entier, en lettres aussi grandes que la roue le permet ; tailles en côtés de la roue. */
 function NameCard(props: { readonly name: string }): JSX.Element {
   const fit = () => fitWord(props.name, 0.8, 0.3, 0.2);
   return (
     <div class="rb-wheel-name" data-wheel-name aria-hidden="true" style={{ "font-size": `${(fit().size * 100).toFixed(2)}cqi`, "line-height": LINE }}>
-      <For each={fit().lines}>{(l) => <span>{l} </span>}</For>
+      <NameLines lines={fit().lines} />
     </div>
   );
 }
@@ -62,6 +68,8 @@ export function Wheel(props: WheelProps): JSX.Element {
   const [parts, setParts] = createSignal<number[]>(fresh());
   const [angle, setAngle] = createSignal(0);
   const [turning, setTurning] = createSignal(false);
+  /** Vrai quand la part sous le repère vient d'un lancer. */
+  const [won, setWon] = createSignal(false);
   const [look, setLook] = createSignal<"wait" | "flat" | "relief">(props.load === undefined ? "flat" : "wait");
   let gl: Wheel3d | null = null;
   /** Angle et côté (px) de l'image peinte ; la roue plate est dessinée à 0. */
@@ -114,16 +122,20 @@ export function Wheel(props: WheelProps): JSX.Element {
     const chosen = pending;
     if (chosen === null) return;
     stop();
+    setWon(true);
     props.spun(chosen);
+  };
+  const reset = (): void => {
+    setParts(fresh());
+    setWon(false);
+    stop();
+    refresh();
   };
   // Noms changés (écriture, annulation, autre liste) : parts refaites, et une rotation en cours est arrêtée sans nom (le
   // rang tiré viserait l'autre liste). Le seul réservoir qui change (un nom tiré) ne les refait pas : la part tirée reste
   // sous le repère jusqu'au lancer suivant.
-  createEffect(on(() => props.names.join("\n"), () => {
-    setParts(fresh());
-    stop();
-    refresh();
-  }, { defer: true }));
+  const key = createMemo(() => props.names.join("\n")); // la liste est relue, en objets neufs, à chaque changement du moteur
+  createEffect(on(key, reset, { defer: true }));
   const spin = (turns = 5, duration = SPIN_MS): void => {
     if (turning() || props.pool.length === 0) return;
     const chosen = drawIndex(props.pool, props.random); // tiré avant l'animation (#13)
@@ -131,17 +143,21 @@ export function Wheel(props: WheelProps): JSX.Element {
     const reduce = props.reducedMotion();
     const from = angle();
     props.started?.();
+    setWon(false);
     if (props.board?.big === true) board?.place(); // une fenêtre a pu bouger depuis
     setParts(ps);
     setAngle(stopAngle(from, ps.length, ps.indexOf(chosen), reduce ? 1 : turns));
     paint();
     turn(reduce ? angle() : from, angle(), reduce ? 0 : duration);
-    if (reduce) return props.spun(chosen);
+    if (reduce) {
+      setWon(true);
+      return props.spun(chosen);
+    }
     pending = chosen;
     setTurning(true);
     timer = setTimeout(finish, duration + SETTLE_MS);
   };
-  props.bind?.(() => spin());
+  props.bind?.(() => spin(), reset);
   const onDown = (e: PointerEvent): void => {
     const t0 = performance.now();
     const x0 = e.clientX;
@@ -173,8 +189,8 @@ export function Wheel(props: WheelProps): JSX.Element {
             {(i, k) => (
               <g data-part={k()}>
                 {parts().length === 1
-                  ? <circle r={R} fill={COLORS[0]} />
-                  : <path d={`M0 0 L${pt(k() * seg(), R)} A${R} ${R} 0 ${seg() > 180 ? 1 : 0} 1 ${pt((k() + 1) * seg(), R)} Z`} fill={COLORS[k() % COLORS.length]} />}
+                  ? <circle r={R} fill={COLORS[partTone(k(), 1)]} />
+                  : <path d={`M0 0 L${pt(k() * seg(), R)} A${R} ${R} 0 ${seg() > 180 ? 1 : 0} 1 ${pt((k() + 1) * seg(), R)} Z`} fill={COLORS[partTone(k(), parts().length)]} />}
                 <text transform={`rotate(${partMiddle(k(), parts().length) - 90}) translate(58 0)${leftHalf(k(), parts().length, angle()) ? " rotate(180)" : ""}`} text-anchor="middle" dominant-baseline="middle" fill="#ffffff" font-size={parts().length > 20 ? "7" : "11"}>
                   {partLabel(props.names[i] ?? "")}
                 </text>
@@ -191,7 +207,7 @@ export function Wheel(props: WheelProps): JSX.Element {
       <Show when={look() === "relief"}>{layers.under}</Show>
       {disc}
       <Show when={look() === "relief"} fallback={<svg viewBox="-110 -110 220 220" aria-hidden="true"><path class="rb-wheel-pointer" d="M-9 -108 L9 -108 L0 -90 Z" /></svg>}>{layers.over}</Show>
-      <Show when={turning() ? null : props.result}>{(name) => <NameCard name={name()} />}</Show>
+      <Show when={won() && !turning() ? props.result : null}>{(name) => <NameCard name={name()} />}</Show>
     </div>
   ) as HTMLDivElement;
   const slot = (<div class="rb-wheel-slot">{root}</div>) as HTMLDivElement;
@@ -210,10 +226,14 @@ export function Wheel(props: WheelProps): JSX.Element {
   createEffect(on(() => props.board?.big === true, (big, before) => {
     if (big === (before ?? false)) return;
     finish();
+    const focused = root.contains(document.activeElement); // perdu quand l'élément change de parent
     slot.hidden = big;
-    if (big) return board!.show();
-    board!.hide();
-    slot.append(root);
+    if (big) board!.show();
+    else {
+      board!.hide();
+      slot.append(root);
+    }
+    if (focused) root.focus({ preventScroll: true });
   }));
 
   const watch = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => { if (side() > painted * STRETCH) refresh(); });

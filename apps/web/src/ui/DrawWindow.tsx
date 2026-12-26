@@ -10,19 +10,22 @@
  */
 import { createEffect, createMemo, createSignal, For, on, onCleanup, Show, type JSX } from "solid-js";
 import { MAX_NAME_LISTS, type NameList } from "../core/api";
+import { fitWord } from "../chance/dice/words";
 import { appendNames, namesText, parseNames } from "../chance/names";
 import { drawIndex, randomInt, type RandomSource } from "../chance/random";
 import type { ChanceSession } from "../chance/session";
 import type { Box, Point } from "./island-place";
 import type { Wheel3dLoader } from "../platform/wheel-3d";
 import { ClassWindow, isControl } from "./ClassWindow";
-import { Wheel } from "./Wheel";
+import { NameLines, Wheel } from "./Wheel";
 import type { FoldingPanel } from "./wheel-board";
 
 export const DEFAULT_LIST_TITLE = "Classe";
 export const ALL_DRAWN = "Tous les noms sont sortis";
 export const CUT_NOTICE = "Liste coupée : 200 noms au plus, 80 caractères par nom.";
 export const removeQuestion = (title: string): string => `Supprimer la liste « ${title} » ? Ctrl+Z la rétablit.`;
+/** Vue Liste : nom tiré, en px, dans la place gardée sous les noms, tablette étroite comprise. */
+const fitResult = (name: string) => fitWord(name, 336, 88, 64);
 /** Combinaisons Ctrl ou Cmd que la zone garde pour elle (sélection, copie, collage, annulation de la frappe, mots,
  *  modificateur seul) : la saisie continue. Toute autre remonte (Ctrl+S, Ctrl+W…) : la liste est écrite avant. */
 const TEXT_KEYS = new Set(["a", "c", "x", "v", "z", "y", "arrowleft", "arrowright", "arrowup", "arrowdown", "home", "end",
@@ -112,8 +115,9 @@ export function DrawWindow(props: DrawWindowProps): JSX.Element {
     if (unique()) s.markDrawn(c.id, i);
     setResult(c.names[i] ?? null);
   };
+  let resetWheel: () => void = () => undefined;
   let fit: () => void = () => undefined;
-  createEffect(on(() => [wheel(), s.bigWheel(), done(), cut(), props.lists().length], () => fit(), { defer: true }));
+  createEffect(on(() => [wheel(), s.bigWheel(), done(), cut(), props.lists().length, result()], () => fit(), { defer: true }));
   let spin: (() => void) | null = null; // posé par la Roue (T7) ; `draw` le prend seulement en vue Roue
   const draw = (): void => {
     commit();
@@ -124,6 +128,7 @@ export function DrawWindow(props: DrawWindowProps): JSX.Element {
   const again = (): void => {
     s.reset(current().id);
     setResult(null);
+    if (wheel()) resetWheel();
   };
   const paste = (text: string): void => {
     commit();
@@ -196,7 +201,7 @@ export function DrawWindow(props: DrawWindowProps): JSX.Element {
       <Show when={wheel()}>
         <Wheel names={current().names} pool={pool()} random={props.random} reducedMotion={props.reducedMotion} {...(props.wheel3d === undefined ? {} : { load: props.wheel3d })}
           result={result()} board={{ mount: props.mount, get big() { return s.bigWheel(); }, put: s.setBigWheel, panel: () => props.panel?.() ?? null }}
-          started={() => setResult(null)} spun={picked} bind={(f) => { spin = f; }} />
+          started={() => setResult(null)} spun={picked} bind={(f, r) => { spin = f; resetWheel = r; }} />
       </Show>
       {/* Zone gardée montée, cachée en vue Roue : `area` et sa valeur restent. */}
       <textarea ref={area} class="rb-draw-names" data-draw-names aria-label="Noms, un par ligne" rows={6} spellcheck={false}
@@ -212,7 +217,8 @@ export function DrawWindow(props: DrawWindowProps): JSX.Element {
         </Show>
       </div>
       {/* En vue Roue, le nom est écrit sur la roue ; il reste lu ici. */}
-      <output class="rb-draw-result" data-draw-result data-on-wheel={wheel() ? "1" : undefined} aria-live="polite">{result() ?? ""}</output>
+      <output class="rb-draw-result" data-draw-result data-on-wheel={wheel() ? "1" : undefined} aria-live="polite" aria-atomic="true"
+        style={{ "font-size": `${fitResult(result() ?? "").size.toFixed(1)}px` }}><NameLines lines={fitResult(result() ?? "").lines} /></output>
       <div class="rb-draw-actions">
         <button type="button" class="rb-draw-go" data-draw-go disabled={left() === 0} onClick={draw}>Tirer</button>
         <Show when={done()}><button type="button" class="rb-draw-again" data-draw-again onClick={again}>Recommencer</button></Show>
