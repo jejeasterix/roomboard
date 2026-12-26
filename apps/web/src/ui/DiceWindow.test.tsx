@@ -196,9 +196,12 @@ describe("OT76 : le jet en 3D", () => {
     expect(table()!.dataset["phase"]).toBe("rolling");
     await vi.advanceTimersByTimeAsync(4000);
     expect(faces().slice(0, 2)).toEqual(before.slice(0, 2));
-    const menu = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
-    hand.dispatchEvent(menu);
-    expect(menu.defaultPrevented).toBe(true);
+    // Menu du navigateur : celui de la souris reste, celui du bouton latéral ne s'ouvre pas sur les dés.
+    for (const pointerType of ["pen", "mouse"]) {
+      const menu = new PointerEvent("contextmenu", { pointerType, bubbles: true, cancelable: true });
+      hand.dispatchEvent(menu);
+      expect(menu.defaultPrevented).toBe(pointerType === "pen");
+    }
   });
   it("toucher à côté range les dés, rend la mémoire et garde le résultat ; la page n'a reçu aucun toucher", async () => {
     const { start, table, touch, mount, total, view } = open();

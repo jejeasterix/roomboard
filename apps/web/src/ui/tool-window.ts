@@ -123,53 +123,68 @@ export function readableSpot(placed: readonly WindowRect[], size: Box, home: Poi
   return hit === undefined ? null : hit.p;
 }
 
-/** Pas de la recherche d'une place, px. */
+/** Pas de la recherche d'une place, px : une fenêtre seule, puis toutes ensemble. */
 const SEARCH_STEP = 16;
+const JOINT_STEP = 56;
+/** Essais au plus d'une recherche à plusieurs (quelques dizaines de ms) : au-delà de trois ou quatre fenêtres, on renonce. */
+const JOINT_TRIES = 200_000;
 
 /** OU32 : la case a changé et chaque fenêtre vient d'y être rebornée (`before`, puis `now`) : place de chacune, dans l'ordre reçu.
- *  Seule bouge une fenêtre qui en recouvre une autre depuis ce changement, d'abord celle que le bord a déjà poussée ; ce que
- *  l'enseignant avait mis l'une sur l'autre y reste. Elle va à la place libre la plus proche (à `top` au plus haut), hors d'`avoid`
- *  si possible ; à défaut les autres lui font place ; à défaut encore, chacune garde à découvert sa bande lisible
- *  (`readableBand`, « Fermer » compris), quelle que soit celle du dessus, au besoin sur les îlots du haut. Rien de tout cela ne tient : inchangée. */
+ *  Seule bouge une fenêtre que ce changement a mise sur une autre, ou rapprochée d'elle jusqu'à cacher un « Fermer » ; d'abord
+ *  celle que le bord a poussée. Elle va à la place libre la plus proche (à `top` au plus haut), hors d'`avoid` si possible ; à défaut
+ *  les autres lui font place ; à défaut encore, chacune garde à découvert le bout droit de son haut, « Fermer » compris, quelle
+ *  que soit celle du dessus, au besoin sur les îlots du haut. Rien de tout cela ne tient : inchangée. */
 export function spreadWindows(wins: readonly { readonly before: WindowRect; readonly now: WindowRect }[], area: Box, top: number, avoid: readonly WindowRect[] = []): WindowRect[] {
   const out = wins.map((w) => w.now);
   const pushed = ({ before, now }: (typeof wins)[number]): number => Number(before.x !== now.x || before.y !== now.y);
   const placed: number[] = [];
   for (const i of [...wins.keys()].sort((a, b) => pushed(wins[a]!) - pushed(wins[b]!))) {
     const r = out[i]!;
-    const others = placed.map((j) => out[j]!);
-    if (placed.some((j) => crosses(r, out[j]!) && !crosses(wins[i]!.before, wins[j]!.before))) {
-      /** `r` ailleurs, les autres en place ; sinon `r` ici ou dans un coin, chacune des autres au plus près. */
+    const spoiled = (j: number): boolean => {
+      const [a, b] = [wins[i]!.before, wins[j]!.before];
+      const o = out[j]!;
+      const closer = r.x - o.x !== a.x - b.x || r.y - o.y !== a.y - b.y;
+      return closer && crosses(r, o) && (!crosses(a, b) || !reachable(r, o));
+    };
+    if (placed.some(spoiled)) {
+      const others = placed.map((j) => out[j]!);
       const settle = (ok: Fits, high: number): WindowRect[] | undefined => {
-        const spots = spotsFor(r, others, area, high);
-        const corners = spots.filter((p) => (p.x === 0 || p.x === area.w - r.w) && (p.y === Math.min(high, r.y) || p.y === area.h - r.h));
-        const alone = spots.find((p) => ok(p, others) && !avoid.some((z) => crosses(z, p))) ?? spots.find((p) => ok(p, others));
-        if (alone !== undefined) return [alone, ...others];
-        for (const start of [r, ...corners]) {
-          const all = [start];
-          for (const o of others) {
-            const p = spotsFor(o, all, area, high).find((q) => ok(q, all));
-            if (p !== undefined) all.push(p);
-          }
-          if (all.length > others.length) return all;
-        }
-        return undefined;
+        const free = spotsFor(r, others, area, high).filter((p) => others.every((o) => ok(p, o)));
+        const alone = free.find((p) => !avoid.some((z) => crosses(z, p))) ?? free[0];
+        return alone !== undefined ? [alone, ...others] : settleAll([r, ...others], area, high, ok);
       };
-      (settle(apart, top) ?? settle(bothReadable, EDGE))?.forEach((p, n) => (out[[i, ...placed][n]!] = p));
+      (settle(apart, top) ?? settle(readable, EDGE) ?? settle(reachable, 0))?.forEach((p, n) => (out[[i, ...placed][n]!] = p));
     }
     placed.push(i);
   }
   return out;
 }
-type Fits = (p: WindowRect, others: readonly WindowRect[]) => boolean;
-const apart: Fits = (p, others) => !others.some((o) => crosses(widened(o), p));
-const bothReadable: Fits = (p, others) => !others.some((o) => crosses(readableBand(o), p) || crosses(readableBand(p), o));
-const widened = (r: WindowRect): WindowRect => ({ x: r.x - GAP, y: r.y - GAP, w: r.w + 2 * GAP, h: r.h + 2 * GAP });
+type Fits = (a: WindowRect, b: WindowRect) => boolean;
+const apart: Fits = (a, b) => !crosses({ x: b.x - GAP, y: b.y - GAP, w: b.w + 2 * GAP, h: b.h + 2 * GAP }, a);
+const readable: Fits = (a, b) => !crosses(readableBand(a), b) && !crosses(readableBand(b), a);
+/** « Fermer » (48 px, ses marges) et un bout de barre de titre à sa gauche. */
+const closeBand = (r: WindowRect): WindowRect => ({ x: r.x + r.w - 112, y: r.y, w: 112, h: 60 });
+const reachable: Fits = (a, b) => !crosses(closeBand(a), b) && !crosses(closeBand(b), a);
+/** Une place pour chacune, toutes à la fois, chacune au plus près de la sienne. */
+function settleAll(rects: readonly WindowRect[], area: Box, top: number, ok: Fits): WindowRect[] | undefined {
+  const spots = rects.map((r) => spotsFor(r, [], area, top, JOINT_STEP));
+  let tries = JOINT_TRIES;
+  const next = (done: readonly WindowRect[]): WindowRect[] | undefined => {
+    if (done.length === rects.length) return [...done];
+    for (const p of spots[done.length]!) {
+      if (--tries < 0) return undefined;
+      const all = done.every((o) => ok(p, o)) ? next([...done, p]) : undefined;
+      if (all !== undefined) return all;
+    }
+    return undefined;
+  };
+  return next([]);
+}
 /** Places de `r` dans la case, la plus proche d'abord : une grille, et les places juste à côté des autres fenêtres. */
-function spotsFor(r: WindowRect, others: readonly WindowRect[], area: Box, top: number): WindowRect[] {
+function spotsFor(r: WindowRect, others: readonly WindowRect[], area: Box, top: number, step = SEARCH_STEP): WindowRect[] {
   const along = (from: number, to: number, near: readonly number[]): number[] => {
     const l = near.filter((v) => v >= from && v <= to);
-    for (let v = from; v <= to; v += SEARCH_STEP) l.push(v);
+    for (let v = from; v < to; v += step) l.push(v);
     return [...l, Math.max(from, to)];
   };
   const xs = along(0, area.w - r.w, [r.x, ...others.flatMap((o) => [o.x - GAP - r.w, o.x + o.w + GAP])]);

@@ -143,7 +143,7 @@ export function ClassWindow(props: ClassWindowProps): null {
   };
   const onResize = (): void => put(at, false);
   props.bindFit?.(onResize);
-  windowMovers.set(root, (p) => put(p, false));
+  windowMovers.set(root, (p) => put(p, true));
   onMount(() => {
     props.mount.appendChild(root);
     bar.addEventListener("pointerdown", onBarDown);

@@ -65,16 +65,18 @@ const angleOf = (e) => (Math.atan2(e.transform[1], e.transform[0]) * 180) / Math
 const scaleOf = (e) => Math.hypot(e.transform[0], e.transform[1]);
 
 /** Deux doigts de `a0`, `b0` à `a1`, `b1` (px de la fenêtre), le second 30 ms après le premier ; `during` : avant le relâché.
- *  Les heures sont données au protocole (patron `doubleTouch`) : sous charge, une pause réelle dépasserait les 150 ms. */
+ *  Les heures sont données au protocole (patron `doubleTouch`) : sous charge, une pause réelle dépasserait les 150 ms. OU32 : les
+ *  appuis partent sans attendre que la page ait traité le précédent, comme de vrais doigts ; attendu, un premier doigt traité en
+ *  plus de 500 ms devenait un appui long (menu de la case ouvert sous le second). */
 async function two(page, cdp, a0, b0, a1, b1, { during, steps = 8 } = {}) {
   const P = ([x, y], id) => ({ x: Math.round(x), y: Math.round(y), id, radiusX: 8, radiusY: 8 });
   const mix = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
   const t0 = Date.now() / 1000;
   let n = 0;
   const send = (type, touchPoints) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints, timestamp: t0 + 0.03 * n++ });
-  await send("touchStart", [P(a0, 0)]);
-  await send("touchStart", [P(a0, 0), P(b0, 1)]);
-  for (let i = 1; i <= steps; i++) await send("touchMove", [P(mix(a0, a1, i / steps), 0), P(mix(b0, b1, i / steps), 1)]);
+  const sent = [send("touchStart", [P(a0, 0)]), send("touchStart", [P(a0, 0), P(b0, 1)])];
+  for (let i = 1; i <= steps; i++) sent.push(send("touchMove", [P(mix(a0, a1, i / steps), 0), P(mix(b0, b1, i / steps), 1)]));
+  await Promise.all(sent);
   await frames(page);
   if (during) await during();
   // Un doigt se lève avant l'autre ; celui qui reste bouge encore : l'objet ne doit pas sauter.

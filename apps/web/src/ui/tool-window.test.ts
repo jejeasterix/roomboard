@@ -530,6 +530,32 @@ describe("OU32 : la case rétrécit, les fenêtres ouvertes s'écartent", () => 
     const stacked = [{ ...timer, x: 300 }, { ...draw, x: 350 }];
     expect(shrink(stacked, area)).toEqual(stacked);
   });
+  /** « Fermer » de chacune : 48 px au bout droit de la barre de titre, sous aucune autre. */
+  const closes = (l: readonly WindowRect[]) => l.every((a, i) => l.every((b, j) => i === j || !cross({ x: a.x + a.w - 64, y: a.y, w: 64, h: 56 }, b)));
+  it("déjà un peu l'une sur l'autre, « Fermer » visibles : le bord ne les met pas pile l'une sur l'autre", () => {
+    for (const h of [800, 1180]) {
+      const area = { w: 820, h };
+      const out = shrink([timer, { x: 490, y: 88, w: 362, h: 629 }], area);
+      expect(closes(out), String(h)).toBe(true);
+      expect(out.every((r) => inside(r, area))).toBe(true);
+    }
+  });
+  it("trois fenêtres et peu de place : chaque « Fermer » reste à découvert", () => {
+    const dice: WindowRect = { x: 16, y: 88, w: 394, h: 560 };
+    const calc: WindowRect = { x: 16, y: 88, w: 300, h: 420 };
+    const pick: WindowRect = { x: 890, y: 88, w: 362, h: 629 };
+    for (const [before, area] of [
+      [[{ ...timer, x: 1488 }, { ...pick, x: 1110 }, { ...dice, x: 700 }], { w: 820, h: 1080 }],
+      [[pick, { ...dice, x: 480 }, { ...calc, x: 160 }], { w: 820, h: 800 }],
+      [[timer, { ...pick, x: 470 }, { ...calc, x: 130 }], { w: 820, h: 800 }],
+    ] as const) {
+      const t0 = performance.now();
+      const out = shrink(before, area);
+      expect(performance.now() - t0).toBeLessThan(1000);
+      expect(closes(out), JSON.stringify(out)).toBe(true);
+      expect(out.every((r) => inside(r, area))).toBe(true);
+    }
+  });
   it("trois fenêtres ; et une case où rien ne tient : chacune garde sa place bornée", () => {
     const area = { w: 900, h: 1500 };
     const out = shrink([timer, draw, { x: 60, y: 88, w: 320, h: 420 }], area);

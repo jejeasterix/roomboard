@@ -89,7 +89,10 @@ export function ObjectBar(props: ObjectBarProps): JSX.Element {
   /** Donne ce doigt à la scène, comme s'il s'y était posé : elle capture le pointeur, le bouton touché n'agit pas. */
   const toStage = (e: PointerEvent): void => {
     const { pointerId, pointerType, isPrimary, clientX, clientY, width, height, pressure, buttons } = e;
-    props.stage().dispatchEvent(new PointerEvent("pointerdown", { pointerId, pointerType, isPrimary, clientX, clientY, width, height, pressure, buttons, button: 0, bubbles: true, cancelable: true }));
+    const init = { pointerId, pointerType, isPrimary, clientX, clientY, width, height, pressure, buttons, button: 0, bubbles: true, cancelable: true };
+    // Le bouton ne verra pas le lever : son appui est annulé (sinon l'infobulle d'appui long s'ouvrirait et resterait).
+    if (e.target !== null && root?.contains(e.target as Node)) e.target.dispatchEvent(new PointerEvent("pointercancel", { ...init, bubbles: false }));
+    props.stage().dispatchEvent(new PointerEvent("pointerdown", init));
   };
   /** Le focus est dans la barre (ou y était quand son bouton a disparu). */
   let inside = false;

@@ -98,9 +98,10 @@ function hands(cdp) {
 }
 async function two(page, cdp, [a0, b0], [a1, b1], { during, stay } = {}) {
   const send = hands(cdp);
-  await send("touchStart", [P(a0, 0)]);
-  await send("touchStart", [P(a0, 0), P(b0, 1)]);
-  for (let i = 1; i <= 8; i++) await send("touchMove", [P(mix(a0, a1, i / 8), 0), P(mix(b0, b1, i / 8), 1)]);
+  // OU32 : sans attendre la page entre deux appuis, comme de vrais doigts (ot57) : un premier doigt traité tard devenait un appui long.
+  const sent = [send("touchStart", [P(a0, 0)]), send("touchStart", [P(a0, 0), P(b0, 1)])];
+  for (let i = 1; i <= 8; i++) sent.push(send("touchMove", [P(mix(a0, a1, i / 8), 0), P(mix(b0, b1, i / 8), 1)]));
+  await Promise.all(sent);
   await frames(page);
   if (during) await during();
   await send("touchEnd", [P(b1, 1)]); // un doigt se lève ; l'autre bouge encore : rien ne doit suivre

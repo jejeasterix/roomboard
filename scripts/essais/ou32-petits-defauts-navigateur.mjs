@@ -3,6 +3,7 @@
 // grille : barre de défilement visible (comme sous Windows), aucune barre horizontale dans le panneau Grille ;
 // fenetres : l'application passe de 1 280 à 820 px, le minuteur et le tirage ouverts s'écartent, ou gardent titre et « Fermer » ;
 // barre : deux doigts à 40, 56 et 80 px au-dessus d'un objet choisi manient la page, même posés sur sa barre d'actions ;
+// fige : la page se fige entre deux doigts posés à 30 ms : le geste n'est pas perdu ;
 // des : six dés à 1 280 × 800, le bandeau du résultat ne couvre ni dé ni barre d'outils ;
 // stylet : bouton latéral tenu, le stylet jette les dés et en relance un ; le clic droit de la souris, non.
 // `--captures <dossier>` : images. `--avant` : construction d'avant, chaque contrôle est dit sans arrêter l'essai.
@@ -121,7 +122,7 @@ const parts = {
       const start = await state("avant");
       await tapAt(page, ...(await at(k.touch, 540)));
       let onBar = 0;
-      for (const d of [40, 56, 80]) for (const [mode, gap] of [["ensemble", 0], ["l'un après l'autre", 0.06], ["second doigt tardif", 0.6]]) {
+      for (const d of [40, 56, 80]) for (const [mode, gap] of [["ensemble", 0], ["l'un après l'autre", 0.06], ["second doigt tardif", 0.3]]) {
         await page.waitForSelector("[data-object-bar]:not([hidden])");
         await page.waitForTimeout(400); // Chrome perd un toucher trop proche du contact d'avant
         const cam = await camera();
@@ -130,10 +131,11 @@ const parts = {
         onBar += await page.evaluate((l) => l.filter(([x, y]) => document.elementFromPoint(x, y)?.closest("[data-object-bar]")).length, [P(-45, 0, 0), P(45, 0, 1)].map((p) => [p.x, p.y]));
         const t0 = Date.now() / 1000;
         const send = (type, touchPoints, t) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints, timestamp: t0 + t });
-        if (gap === 0) await send("touchStart", [P(-45, 0, 0), P(45, 0, 1)], 0);
-        else { await send("touchStart", [P(-45, 0, 0)], 0); await send("touchStart", [P(-45, 0, 0), P(45, 0, 1)], gap); }
+        // Sans attendre la page entre deux appuis, comme de vrais doigts : sous charge, l'attente ferait un appui long.
+        const sent = gap === 0 ? [send("touchStart", [P(-45, 0, 0), P(45, 0, 1)], 0)] : [send("touchStart", [P(-45, 0, 0)], 0), send("touchStart", [P(-45, 0, 0), P(45, 0, 1)], gap)];
         const way = d === 56 ? -1 : 1; // la page va et vient : l'objet reste au milieu de l'écran
-        for (let i = 1; i <= 6; i++) await send("touchMove", [P(-45 + i * 5 * way, i * 6 * way, 0), P(45 + i * 5 * way, i * 6 * way, 1)], gap + i * 0.03);
+        for (let i = 1; i <= 6; i++) sent.push(send("touchMove", [P(-45 + i * 5 * way, i * 6 * way, 0), P(45 + i * 5 * way, i * 6 * way, 1)], gap + i * 0.03));
+        await Promise.all(sent);
         await frames(page);
         await send("touchEnd", [], gap + 0.3);
         await frames(page);
@@ -187,6 +189,38 @@ const parts = {
     }
     // Machine très chargée : la place du bandeau peut ne pas être gardée à temps (dernier repli du jet), une fois au plus ici.
     check(free >= 3, `dés : six dés à 1 280 × 800 : bandeau hors de toute barre, ${free} jets sur 4`);
+    await ctx.close();
+  },
+
+  /** Ordinateur lent : la page se fige entre les deux doigts, plus longtemps qu'un appui long (vert avant OU32 aussi : le rouge passager d'ot57 venait de l'essai). */
+  async fige() {
+    const { page, cdp, ctx } = await newPage(browser, base, { size: { width: 1280, height: 800 } });
+    await page.click(item("class-tools"));
+    await page.click('[data-class-tab="maths"]');
+    await page.click('[data-class-tool="times-table"]');
+    await frames(page);
+    const box = await page.locator("#stage").boundingBox();
+    const [z, tx, ty] = (await attr(page, "data-camera")).split(",").map(Number);
+    const c = [box.x + 1000 * z + tx, box.y + 520 * z + ty];
+    await tapAt(page, ...c);
+    await page.waitForFunction(() => document.querySelector("#stage").getAttribute("data-elements") === "1", null, { timeout: 30000 });
+    for (const tool of ["table", "select"]) {
+      await useTool(page, "doigt", tool);
+      await page.waitForTimeout(400);
+      const version = await attr(page, "data-version");
+      const t0 = Date.now() / 1000;
+      const P = (x, d, id) => ({ x: Math.round(c[0] + x + d), y: Math.round(c[1]), id, radiusX: 8, radiusY: 8 });
+      const send = (type, touchPoints, n) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints, timestamp: t0 + 0.03 * n });
+      await send("touchStart", [P(-50, 0, 0)], 0);
+      const stuck = page.evaluate(() => { const until = performance.now() + 1200; while (performance.now() < until); });
+      const second = send("touchStart", [P(-50, 0, 0), P(50, 0, 1)], 1);
+      await Promise.all([stuck, second]);
+      for (let i = 1; i <= 6; i++) await send("touchMove", [P(-50, i * 5, 0), P(50, i * 5, 1)], 1 + i);
+      await send("touchEnd", [], 8);
+      const done = await page.waitForFunction((v) => document.querySelector("#stage").getAttribute("data-version") !== v, version, { timeout: 5000 }).then(() => true, () => false);
+      check(done && (await page.locator('[role="menu"]:visible').count()) === 0, `figé : outil ${tool} : page figée 1,2 s entre les deux doigts : la table suit, aucun menu ne s'ouvre`);
+      await page.waitForTimeout(400);
+    }
     await ctx.close();
   },
 

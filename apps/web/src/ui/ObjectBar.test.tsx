@@ -92,6 +92,26 @@ describe("ObjectBar (OG41, D18-D27)", () => {
     }
     expect(t.bar().querySelector("[draggable=true]")).toBeNull();
   });
+  it("OU32 : doigts donnés à la scène : l'infobulle d'appui long du bouton ne s'ouvre pas", () => {
+    vi.useFakeTimers();
+    try {
+      const t = setup();
+      const touch = (target: Element, id: number) => target.dispatchEvent(new PointerEvent("pointerdown", { pointerId: id, pointerType: "touch", clientX: 260, clientY: 270, bubbles: true, cancelable: true }));
+      touch(t.bar().querySelector("[data-object-button]")!, 1);
+      vi.advanceTimersByTime(600);
+      expect(document.querySelector(".rb-tip")).not.toBeNull(); // un doigt seul : comme avant
+      window.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1, pointerType: "touch" }));
+      t.bar().querySelector("[data-object-button]")!.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1, pointerType: "touch", bubbles: true }));
+      vi.advanceTimersByTime(5000);
+      expect(document.querySelector(".rb-tip")).toBeNull();
+      touch(t.bar().querySelector("[data-object-button]")!, 2);
+      touch(t.stage, 3);
+      vi.advanceTimersByTime(2000);
+      expect(document.querySelector(".rb-tip")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   it("OU32 : deux doigts dont le premier est sur la barre : la scène les reçoit tous les deux, aucun bouton n'agit ; un seul doigt reste à la barre", () => {
     const t = setup();
     const seen: [number, number, number][] = [];
