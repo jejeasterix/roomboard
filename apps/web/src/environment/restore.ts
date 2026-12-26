@@ -256,20 +256,16 @@ async function run(from: EnvironmentSource, d: DeviceParts, chosen: readonly Cho
       else await to.write(p.at, files);
     }
     // Préparés en dernier, sur le stockage tel qu'il est : une autre fenêtre a pu y enregistrer un profil entre-temps.
-    let kv = staged(d.kv);
-    const prepare = async (): Promise<void> => {
+    let kv: ReturnType<typeof staged>;
+    do {
+      kv = staged(d.kv);
       const place = createDevicePlace({ ...d, kv });
-      const now = inStorage.length === 0 ? null : profilesOf(kv, d);
+      const now = profilesOf(kv, d);
       for (const [p, files] of contents) {
-        if (p.over === null && now?.has(p.at.id) === true) throw new Error(CHANGED_MEANWHILE);
+        if (p.at.kind === "profile" && p.over === null && now.has(p.at.id)) throw new Error(CHANGED_MEANWHILE);
         await place.write(p.at, files);
       }
-    };
-    await prepare();
-    while (kv.stale()) {
-      kv = staged(d.kv);
-      await prepare();
-    }
+    } while (kv.stale());
     next = { ...journal, phase: "finish", kv: kv.changes(), moves: inFiles.flatMap((p) => (p.over === null ? [] : [{ from: p.at.id, to: { kind: p.over.kind, id: p.over.id, name: p.from.name } }])) };
     d.kv.setItem(RESTORE_KEY, JSON.stringify(next));
     try {
