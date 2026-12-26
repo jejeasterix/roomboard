@@ -781,6 +781,7 @@ recopiés dans `apps/web/src/ui/icons.ts`.
 - Bouton « Suivant » des activités, montré dans l'Aide (OT75) : `arrow-right`, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
 - Gomme « objet entier » (OJ85) : `square-x`, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
 - Surligneur (OT35) : `highlighter`, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
+- Bandeau des dés, « Touchez un dé pour le relancer » (OU10) : Lucide `pointer`, nommée `pointer-finger` ici, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
 - Traceur de courbes (OK16, M15) : `chart-spline`, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
 - Diagramme depuis un tableau (OK16, M16) : `chart-column-big`, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
 

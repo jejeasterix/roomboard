@@ -150,7 +150,7 @@ export const PICTURES: Readonly<Record<string, Picture>> = Object.freeze({
   // Le hasard
   "chance-roll": [...button(8, 66, 64, { text: "Jeter", main: true }), die(92, 40, 20, 3, 18), die(120, 14, 22, 5, -14), die(146, 40, 20, 1, 30), ...drag(62, 80, 94, 66)],
   "chance-stop": [die(24, 16, 22, 3, 20), path("speed", "M8 10l10 5M6 24l12 3M50 12l-6 4"), die(56, 26, 22, 5, -18), arrowOn(104, 34), die(120, 20, 22, 3), die(148, 20, 22, 5), ...tap(48, 64)],
-  "chance-one": [die(18, 40, 26, 3), die(56, 40, 26, 5), ...drag(69, 53, 124, 26), die(136, 6, 24, 1, 20)],
+  "chance-one": [die(10, 28, 26, 3), die(44, 28, 26, 5), arrowOn(88, 41), die(105, 28, 26, 3), die(139, 28, 26, 1, 20), ...tap(57, 44)],
   "chance-tidy": [die(18, 22, 26, 3, -8), die(52, 34, 26, 5, 10), arrowOn(102, 40), box("ghost", 118, 20, 22, 22, 5), box("ghost", 144, 34, 22, 22, 5), ...tap(52, 78)],
   "chance-count": [box("bo", 40, 10, 48, 44, 6), die(52, 18, 24, 5), disc("badge", 88, 14, 10), word(88, 18, "3", "wb"), ...button(40, 62, 30, { icon: "minus" }), ...tap(82, 48)],
   "chance-leave": [...pane(12, 10, 128, 82), box("sel", 22, 32, 56, 50, 3), letters(30, 44, 36, 3), ...tap(110, 52)],

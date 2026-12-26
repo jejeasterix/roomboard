@@ -95,10 +95,10 @@
 /* OT79 : trois tailles, choisies par la place libre ; la plus petite écrit le calcul en chiffres, jamais moins que lui. */
 .rb-dice-text { display: none; }
 .rb-dice-banner[data-fit="1"] { --rb-dice-scale: 0.72; padding: 8px 16px; }
-.rb-dice-banner[data-fit="2"] { --rb-dice-scale: 0.7; padding: 6px 14px; }
-.rb-dice-banner:is([data-fit="1"], [data-fit="2"]) :is(p, small) { display: none; }
+.rb-dice-banner[data-fit="2"] { padding: 4px 12px; }
+.rb-dice-banner:is([data-fit="1"], [data-fit="2"]) small { display: none; }
 .rb-dice-banner[data-fit="2"] .rb-dice-line { display: none; }
-.rb-dice-banner[data-fit="2"] .rb-dice-text { display: block; text-align: center; font-size: calc(0.6 * var(--rb-dice-big, 72px)); line-height: 1.2; }
+.rb-dice-banner[data-fit="2"] .rb-dice-text { display: block; text-align: center; font-size: calc(0.5 * var(--rb-dice-big, 72px)); line-height: 1.1; }
 .rb-dice-line { display: flex; align-items: center; justify-content: center; gap: 8px 12px; }
 .rb-dice-one { flex: none; display: grid; justify-items: center; gap: 4px; }
 .rb-dice-one .rb-die { inline-size: calc(var(--rb-dice-scale, 1) * var(--rb-dice-big, 72px)); block-size: calc(var(--rb-dice-scale, 1) * var(--rb-dice-big, 72px)); }
@@ -108,5 +108,20 @@
 .rb-dice-text + .rb-dice-outs { margin-block-start: 8px; padding-block-start: 8px; border-block-start: 1px solid #e0e0e8; }
 .rb-dice-banner .rb-dice-outs b { font-size: calc(1.1 * var(--rb-dice-scale, 1) * var(--rb-dice-big, 72px)); }
 .rb-dice-banner .rb-dice-outs img { block-size: calc(2.2 * var(--rb-dice-scale, 1) * var(--rb-dice-big, 72px)); }
-.rb-dice-banner p { margin: 8px 0 0; text-align: center; font-size: 14px; color: var(--rf-text-muted-aa); }
-@media (prefers-reduced-motion: reduce) { .rb-dice-table, .rb-dice-banner { transition: none; animation: none !important; } }
+/* OU10 : on relance un seul dé en le touchant. Lisible debout devant le tableau, dans les trois tailles ; la plus petite laisse
+   « à côté pour ranger » et serre le reste, pour ne pas prendre plus de place que le calcul seul d'avant (OT79 : aucun dé caché). */
+.rb-dice-tip { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 10px 0 0; padding: 6px 14px; border-radius: 8px; background: var(--rf-violet-100); font-size: max(20px, calc(0.28 * var(--rb-dice-big, 72px))); line-height: 1.25; color: var(--rf-navy-500); }
+.rb-dice-tip strong { font-weight: 600; }
+.rb-dice-tip svg { flex: none; inline-size: 1.4em; block-size: 1.4em; color: var(--rf-violet-700); }
+.rb-dice-tip-more { font-size: 0.8em; color: var(--rf-gray-800); }
+.rb-dice-banner[data-fit="1"] .rb-dice-tip { margin-block-start: 6px; padding-block: 3px; }
+.rb-dice-banner[data-fit="2"] .rb-dice-tip { margin: 0; padding: 0 6px; gap: 6px; }
+.rb-dice-banner[data-fit="2"] .rb-dice-tip svg { inline-size: 1.2em; block-size: 1.2em; }
+.rb-dice-banner[data-fit="2"] .rb-dice-tip-more { display: none; }
+.rb-dice-banner[data-fit="2"] .rb-dice-outs { margin-block-start: 0; padding-block: 0 2px; }
+.rb-dice-banner[data-fit="2"] .rb-dice-outs b { font-size: calc(0.5 * var(--rb-dice-big, 72px)); }
+.rb-dice-banner[data-fit="2"] .rb-dice-outs img { block-size: var(--rb-dice-big, 72px); }
+/* Deux battements, puis plus rien. Le filet blanc tient l'anneau sur une page foncée. */
+.rb-dice-ring { position: absolute; box-sizing: border-box; border: 4px solid var(--rf-violet-600); border-radius: 50%; box-shadow: 0 0 0 2px #ffffff, inset 0 0 0 2px #ffffff; opacity: 0; pointer-events: none; animation: rb-dice-ring 800ms ease-out 200ms 2; }
+@keyframes rb-dice-ring { from { opacity: 0; transform: scale(0.8); } 35% { opacity: 1; transform: none; } to { opacity: 0; transform: scale(1.12); } }
+@media (prefers-reduced-motion: reduce) { .rb-dice-table, .rb-dice-banner, .rb-dice-ring { transition: none; animation: none !important; } }
