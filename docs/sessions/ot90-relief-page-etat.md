@@ -1,6 +1,6 @@
 # État — ot90-relief-page
 
-Statut : en cours
+Statut : PR 273 prête, non fusionnée (la 0.1.5 n'est pas publiée)
 Gabarit : courte
 Objectif : Un enseignant pose des blocs de base dix et des fractions en relief, dans le style des dés, à l'écran comme dans le PDF.
 Avancement : 5/5 tâches terminées
@@ -24,6 +24,11 @@ Captures : `~/rapports/ot90-oeil/` (VM).
 ## Pièges trouvés
 - L'ombre d'un groupe se peint en un seul remplissage par couche : ombre par ombre, chaque joint fait une tache.
 - `reorder_refuses_duplicate_in_near_linear_time` (cœur, seuil de temps) a rougi une fois sous charge 14, sans rapport avec ce chantier.
+
+- Module Wasm : + 975 o dans la CI (1 530 807 o). Sur la VM, `main` dépasse déjà l'alerte de 32 Ko (1 541 212 o) : les essais qui la lisent (`nombres`, `geometrie`…) y rougissent sans rapport avec le relief.
+
+## Suites
+`scripts/verifier.sh` complet, tête 9a3e0a09 : « verifier.sh : OK ». Après l'intégration de `main` (OT79, OT85) : tests du rendu, des outils et de l'Aide verts ; le reste par la CI de la PR.
 
 ## Relecture unique (tour 1, tête 811126ac)
 - Deux `major` corrigés : unité posée sur une centaine groupée cachée par le tri ; transparence partielle dessinée de deux façons (désormais à plat).
