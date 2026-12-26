@@ -1,6 +1,6 @@
 import { For, Show, createSignal, onMount, type JSX } from "solid-js";
 import { matches } from "./tool-search";
-import { ACTIVITY_GESTURES, PHOTO_GESTURES, RECORD_GESTURES, BAR_GESTURES, CHANCE_GESTURES, COVER_GESTURES, FRAME_GESTURES, GRID_GESTURES, INSTRUMENT_GESTURES, isMac, KEEP_GESTURES, MATHS_GESTURES, macKeys, SIDE_BAR_GESTURES, SHORTCUTS, WEB_GESTURES, shortcutText, TIME_GESTURES, WRITE_GESTURES, type GridGesture, type Shortcut } from "./shortcuts";
+import { ACTIVITY_GESTURES, PHOTO_GESTURES, RECORD_GESTURES, BAR_GESTURES, CHANCE_GESTURES, COVER_GESTURES, FRAME_GESTURES, GRID_GESTURES, INSTRUMENT_GESTURES, isMac, KEEP_GESTURES, MATHS_GESTURES, macKeys, SIDE_BAR_GESTURES, SHORTCUTS, WEB_GESTURES, shortcutText, TIME_GESTURES, TWO_FINGER_GESTURES, WRITE_GESTURES, type GridGesture, type Shortcut } from "./shortcuts";
 
 export interface HelpPanelProps {
   close(): void;
@@ -24,6 +24,7 @@ const gestures = (title: string, rows: readonly GridGesture[], attrs: Record<str
 const sections = (): readonly Section[] => [
   ...groupedShortcuts().map(([group, rows]): Section => ({ title: group, shortcuts: rows, attrs: { "data-group": group } })),
   gestures("Garder son travail", KEEP_GESTURES),
+  gestures("Deux doigts", TWO_FINGER_GESTURES),
   gestures("Outils de la grille", GRID_GESTURES, { "data-grid-gestures": "" }),
   gestures("Barres", BAR_GESTURES, { "data-bar-gestures": "" }),
   gestures("Instruments", INSTRUMENT_GESTURES),

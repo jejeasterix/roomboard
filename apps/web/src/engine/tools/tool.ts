@@ -130,12 +130,24 @@ export interface FillTool extends GestureTool {
   key(e: KeyLike): boolean;
 }
 
+/** OT73 : `band` : cadre de sélection ; `object` : objets tenus par leur corps ; `other` : poignée, copie, marque du centre.
+ *  `moved` : le glisser se voit ; `ids`, `from` (point d'appui) et `by` (déplacement) : unités de page. */
+export interface SelectHold {
+  readonly kind: "band" | "object" | "other";
+  readonly moved: boolean;
+  readonly ids: readonly string[];
+  readonly from: readonly [number, number];
+  readonly by: readonly [number, number];
+}
+
 /** Outil Sélection (D15) : la sélection survit aux gestes ; le moteur la lit (Suppr, état) et la vide. */
 export interface SelectionTool extends GestureTool {
   selection(): readonly string[];
   setSelection(ids: readonly string[]): void;
   /** Retire les ids absents de la page montrée (après annuler, rétablir, suppression). */
   prune(): void;
+  /** OT73 : ce que le doigt du geste en cours tient ; null : aucun geste de cet outil. */
+  held?(): SelectHold | null;
   /** personnalisation-3 : loge la sélection dans la case sous son centre (out : la sort) ; false si rien à faire. */
   placeInCell?(out: boolean): boolean;
   /** OG73 (D23) : ouvre (vrai) ou ferme le mode Axe ; ouvrir est faux sans sélection ou sans ligne de grille. */

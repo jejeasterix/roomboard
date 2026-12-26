@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { startAnnotateWindow } from "./annotate-start";
+import { mountAnnotationNotice } from "./app/annotation-page";
+import { createFingerNotice, FINGER_NOTICE, startAnnotateWindow } from "./annotate-start";
 import type { KeyLike } from "./engine/input/keys";
 import type { TauriIpc } from "./platform/host-tauri";
 import { ANNOTATION_EVENTS } from "./platform/annotation-port";
@@ -74,5 +75,26 @@ describe("fenêtre d'annotation : avis d'erreur (reste d'OS4)", () => {
     t.receive();
     t.fail();
     expect(t.text()).toMatch(/erreur est survenue/);
+  });
+});
+
+describe("OT73 : avis du doigt dans l'annotation", () => {
+  it("une seule fois, jamais en mode Souris ; « Écrire au doigt » change le réglage et ferme l'avis", () => {
+    document.body.innerHTML = "";
+    let writing = false;
+    const draw = vi.fn();
+    const told = createFingerNotice(mountAnnotationNotice(document), () => writing, draw);
+    const el = document.querySelector(".rb-annot-notice")!;
+    told();
+    expect(el.textContent).toBe("");
+    writing = true;
+    told();
+    expect(el.textContent).toContain(FINGER_NOTICE);
+    expect(el.getAttribute("role")).toBe("status");
+    el.querySelector("button")!.click();
+    expect(draw).toHaveBeenCalledTimes(1);
+    expect(el.textContent).toBe("");
+    told();
+    expect(el.textContent).toBe("");
   });
 });

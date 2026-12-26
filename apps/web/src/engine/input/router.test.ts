@@ -1068,3 +1068,74 @@ describe("OT35 (C5) : le doigt déplace la page après un stylet", () => {
     expect(router.roleOf(4)).toBe("ink");
   });
 });
+
+describe("OT73 routeur : second doigt tardif en Sélection, outil temporaire", () => {
+  function select(yields: boolean | null, tool: ToolChoice = "select", opts: RouterOptions = DEFAULT_ROUTER_OPTIONS, taken = false) {
+    const log: string[] = [];
+    const router = createRouter(opts, {
+      currentTool: () => tool,
+      gestures: { begin: (id, t) => log.push(`begin ${id} ${t}`), extend: (id) => log.push(`extend ${id}`), close: (id, how) => log.push(`close ${id} ${how}`) },
+      view: { panBy: () => log.push("pan"), zoomAt: () => log.push("zoom") },
+      modifier: (held) => log.push(`maj ${held}`),
+      acting: (t) => log.push(`acting ${t}`),
+      object: { ...(yields === null ? {} : { yields: (id, at, late) => { log.push(`yields ${id} ${at} ${late}`); return yields; } }), begin: () => taken, move: () => log.push("object"), end: () => log.push("written") },
+    });
+    const t = (kind: GestureKind, id: number, x: number, time: number, size = 10): void =>
+      router.handle(ev(kind, id, "touch", kind === "end" ? [] : [s(x, 200, time)], { contact: { width: size, height: size } }));
+    return { log, t };
+  }
+  it("le geste cède : abandonné, puis deux doigts, même après 150 ms ; la question est posée avant l'abandon", () => {
+    const { log, t } = select(true);
+    t("start", 1, 100, 0);
+    t("start", 2, 200, 900);
+    expect(log).toEqual(["begin 1 select", "yields 1 200,200 true", "close 1 abort", "acting hand"]);
+  });
+  it("il ne cède pas : le doigt tardif vaut Maj, le geste continue", () => {
+    const { log, t } = select(false);
+    t("start", 1, 100, 0);
+    t("start", 2, 200, 900);
+    t("move", 1, 110, 910);
+    expect(log).toEqual(["begin 1 select", "yields 1 200,200 true", "maj true", "extend 1"]);
+  });
+  it("les outils de forme et le stylo ne posent pas la question : Maj, ou rien", () => {
+    for (const [tool, last] of [["rect", ["maj true"]], ["pen", []]] as const) {
+      const { log, t } = select(true, tool);
+      t("start", 1, 100, 0);
+      t("start", 2, 200, 900);
+      expect(log).toEqual([`begin 1 ${tool}`, ...last]);
+    }
+  });
+  it("Main agit tant que deux doigts tiennent la page ; il en reste un : fini, ce doigt ne fait plus rien, le suivant travaille", () => {
+    for (const tool of ["pen", "highlighter", "eraser", "rect", "select"] as const) {
+      const { log, t } = select(null, tool);
+      t("start", 1, 100, 0);
+      t("start", 2, 200, 20);
+      t("move", 2, 260, 30);
+      t("end", 2, 0, 40);
+      expect(log.filter((l) => l.startsWith("acting"))).toEqual(["acting hand", "acting null"]);
+      log.length = 0;
+      t("move", 1, 400, 50);
+      t("start", 3, 300, 500);
+      expect(log).toEqual([`begin 3 ${tool}`]);
+    }
+  });
+  it("deux doigts sur un objet : aucun outil temporaire ; un stylet posé : fini sans rien écrire", () => {
+    const { log, t } = select(true, "select", DEFAULT_ROUTER_OPTIONS, true);
+    t("start", 1, 100, 0);
+    t("start", 2, 200, 20);
+    t("move", 2, 260, 30);
+    expect(log.filter((l) => l.startsWith("acting"))).toEqual([]);
+  });
+  it("une paume : la Gomme agit jusqu'à son lever, au stylo et au surligneur ; un contact qui s'élargit aussi", () => {
+    for (const tool of ["pen", "highlighter"] as const) {
+      for (const first of [140, 10]) {
+        const { log, t } = select(null, tool, { ...DEFAULT_ROUTER_OPTIONS, autoEraser: true });
+        t("start", 1, 100, 0, first);
+        t("move", 1, 110, 50, 140);
+        t("move", 1, 160, 80, 140);
+        t("end", 1, 0, 100);
+        expect(log.filter((l) => l.startsWith("acting"))).toEqual(["acting eraser", "acting null"]);
+      }
+    }
+  });
+});

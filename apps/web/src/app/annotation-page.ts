@@ -56,17 +56,32 @@ export function mountAnnotationFrame(doc: Document): (on: boolean) => void {
   };
 }
 
-/** Avis d'erreur de la fenêtre `annotate` (reste d'OS4) : un texte posé sur le bureau, qui ne prend aucun appui ; rend la
- *  fonction qui l'écrit. `ms` absent : il reste. */
-export function mountAnnotationNotice(doc: Document): (text: string, ms?: number) => void {
+export type AnnotationNotice = (text: string, ms?: number, action?: { readonly label: string; run(): void }) => void;
+
+/** Avis de la fenêtre `annotate` (reste d'OS4) : un texte posé sur le bureau, qui ne prend aucun appui ; rend la fonction
+ *  qui l'écrit. `ms` absent : il reste. OT73 : `action` : simple information, avec un bouton, seul à prendre l'appui. */
+export function mountAnnotationNotice(doc: Document): AnnotationNotice {
   const el = doc.createElement("div");
   el.className = "rb-annot-notice";
   el.setAttribute("role", "alert");
   doc.body.append(el);
   let timer: ReturnType<typeof setTimeout> | undefined;
-  return (text, ms) => {
+  return (text, ms, action) => {
     clearTimeout(timer);
     el.textContent = text;
+    el.setAttribute("role", action === undefined ? "alert" : "status");
+    if (action !== undefined) {
+      const b = doc.createElement("button");
+      b.type = "button";
+      b.className = "rb-toast-action";
+      b.textContent = action.label;
+      b.addEventListener("click", () => {
+        clearTimeout(timer);
+        el.textContent = "";
+        action.run();
+      });
+      el.append(b);
+    }
     if (ms !== undefined) timer = setTimeout(() => (el.textContent = ""), ms);
   };
 }
@@ -79,6 +94,7 @@ export type AnnotationView = ToolbarView & { readonly itemStyle?: ItemStyle };
 export function viewOf(s: EngineState): AnnotationView {
   return {
     tool: s.tool,
+    acting: s.acting ?? null,
     canUndo: s.canUndo,
     canRedo: s.canRedo,
     pageIndex: s.pageIndex,
