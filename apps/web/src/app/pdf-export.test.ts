@@ -1,3 +1,4 @@
+import { RELIEF_REACH } from "../engine/render/relief";
 import { decodePDFRawStream, degrees, PDFArray, PDFDict, PDFDocument, PDFName, PDFObjectCopier, PDFPage, PDFRawStream, PDFStream, rgb, StandardFonts } from "pdf-lib";
 import { describe, expect, it, vi } from "vitest";
 import type { Bounds, CurtainView, ElementView, SpotlightView } from "../core/api";
@@ -443,6 +444,20 @@ describe("rectangle d'une page neuve et cadre de page (DA4, T9)", () => {
       [842, Math.round(((900 * 842) / 1400) * 1000) / 1000],
     ]);
     expect(seen[0]?.box).toEqual({ w: 842, h: (500 * 842) / 1000 });
+  });
+
+  it("OT90 : l'ombre d'un objet en relief élargit une page infinie ; un objet qui tient dans la page n'en change pas le format", async () => {
+    const seen: OverlayRequest[] = [];
+    const at = (y1: number): Bounds => ({ x0: 0, y0: y1 - 48, x1: 48, y1 });
+    const base = source([{ mode: "infinite", elements: 1, bounds: at(48) }, { elements: 1, bounds: at(1075) }, { elements: 1, bounds: at(2000) }]);
+    const unit = { kind: "shape", transform: [1, 0, 0, 1, 0, 0], style: { color: "#1e1e1e", width: 2 }, shape: { shape: "rect", w: 48, h: 48, fill: "#ffd43b" }, look: { relief: "block" } };
+    const doc: ExportSource = { ...base, pageIds: () => base.pageIds(), elementIds: (p) => base.elementIds(p), bounds: (i) => base.bounds(i), page: (p) => base.page(p), element: () => unit as never };
+    await done(exportPdf(doc, store({}), deps({ overlay: pngProducer(seen) })));
+    expect(seen.map((q) => q.rect)).toEqual([
+      { x0: 0, y0: 0, x1: 48 + RELIEF_REACH[0], y1: 48 + RELIEF_REACH[1] },
+      { x0: 0, y0: 0, x1: 1920, y1: 1080 },
+      { x0: 0, y0: 0, x1: 1920, y1: 2000 + RELIEF_REACH[1] },
+    ]);
   });
 
   it("page : règle actuelle, à partir de pageFrame (cadre étendu vers le bas par le fond, puis jusqu'au contenu)", async () => {
