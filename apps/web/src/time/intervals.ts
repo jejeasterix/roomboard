@@ -116,7 +116,8 @@ function signalsOf(p: IntervalPlan): readonly Signal[] {
   const list = phasesOf(p);
   const out: Signal[] = list[0]!.kind === "work" ? [{ atMs: 0, cue: "work" }] : [];
   list.forEach((x, i) => {
-    for (let s = COUNTDOWN_S; s > 0; s--) out.push({ atMs: x.endMs - s * 1000, cue: "tick" });
+    // Une phase plus courte que le compte (fichier modifié) : jamais un bref avant son début.
+    for (let s = COUNTDOWN_S; s > 0; s--) if (x.endMs - s * 1000 > x.startMs) out.push({ atMs: x.endMs - s * 1000, cue: "tick" });
     const n = list[i + 1];
     out.push({ atMs: x.endMs, cue: n === undefined ? "end" : n.kind === "work" ? "work" : "rest" });
   });

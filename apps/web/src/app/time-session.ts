@@ -190,7 +190,7 @@ export function createTimeSession(deps: TimeSessionDeps): TimeSession {
       k = { look: s.clock.look, exercise: s.clock.exercise, minutes: s.clock.minutes };
       ends = { ...s.ends };
       const i = s.intervals;
-      coach = i === undefined ? { shown: false, sound: true, run: iv.newRun() } : { shown: i.shown, sound: i.sound, run: { plan: i.plan, startedAt: null, carriedMs: Math.min(i.elapsedMs, iv.totalMs(i.plan)) } };
+      coach = i === undefined ? { shown: false, sound: true, run: iv.newRun() } : { shown: i.shown, sound: i.sound, run: { plan: i.plan, startedAt: null, carriedMs: i.elapsedMs } };
       heard = coach.run.carriedMs === 0 ? -1 : coach.run.carriedMs;
       hourglass = s.hourglass ?? false;
       blinkUntil = null;
@@ -237,8 +237,6 @@ export function createTimeSession(deps: TimeSessionDeps): TimeSession {
           if (!coach.shown) w = sw.lap(w, now);
           else {
             setRun(iv.skip(coach.run, now));
-            // La phase sautée ne sonne plus ; celle qui commence, si.
-            if (coach.run.startedAt !== null) heard = coach.run.carriedMs - 1;
             settleRun();
           }
           break;

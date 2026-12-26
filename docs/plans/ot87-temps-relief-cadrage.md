@@ -21,7 +21,7 @@ Jérôme, 26/12 : « Le design des dés est magnifique, peux-tu utiliser ce styl
 | D13 | dessin | horloge et sablier en SVG ; boîtiers en CSS (dégradés, ombres). Ni `three`, ni filtre de flou | brief, point 4 ; `voie-technique.md` | oui |
 | D14 | police du boîtier | unités de conteneur CSS (`cqw`, `cqh`), avec une taille fixe avant pour un moteur qui ne les lit pas | mesure de l'écran sans code | oui |
 | D15 | coût | l'affichage ne se redessine que si son texte change ; rythme 70 ms pour que les centièmes vivent, un sur trois pendant qu'on écrit sur la page | brief, point 4 | oui |
-| D16 | taille à l'ouverture | le chronomètre s'ouvre en 512 × 680, bornée à l'écran ; les autres gardent 416 × 560 | lecture de loin, réglages au doigt | oui |
+| D16 | taille à l'ouverture | le chronomètre s'ouvre en 512 × 720, bornée à l'écran ; les autres gardent 416 × 560 | lecture de loin, réglages au doigt | oui |
 | D17 | sablier | case « Montrer le sablier », éteinte au départ, gardée avec la fenêtre | brief, point 3 | oui |
 
 ## 3. Carte d'impact

@@ -85,6 +85,8 @@
 .rb-laps td:last-child { color: var(--rf-violet-700); }
 .rb-laps tr[data-mark] { background: var(--rf-violet-100); }
 
+@container (max-width: 360px) { .rb-laps :is(th, td) { padding-inline: 0.15em; } }
+
 /* Séance par intervalles : la phase se lit au mot, à la forme et au fond. */
 .rb-coach-screen[data-phase="work"] { color: var(--rf-white); background: linear-gradient(160deg, var(--rf-violet-600), var(--rf-violet-700)); }
 .rb-coach-screen[data-phase="prepare"] { background: var(--rf-violet-100); }

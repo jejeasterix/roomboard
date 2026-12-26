@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTimeSession } from "../app/time-session";
 import type { TimeTab } from "../time/time-tab";
 import type { WindowRect } from "./tool-window";
-import { dialPx, digitsPx, REFRESH_MS, TIME_WINDOW_MIN, TimeWindow } from "./TimeWindow";
+import { dialPx, digitsPx, REFRESH_MS, TIME_WINDOW_MIN, TimeWindow, timeWindowSize } from "./TimeWindow";
 
 /** Touches arrivées jusqu'à `window` (moteur, raccourcis de l'App) pendant le test. */
 let seen: string[] = [];
@@ -392,9 +392,11 @@ describe("OT87 : chronomètre de coach, séance par intervalles, sablier", () =>
     expect([text(root, "[data-watch-go]"), side()]).toEqual(["Reprendre", "Remettre à zéro"]);
   });
   it("99 tours : le bouton de côté le dit et se grise, le temps continue", () => {
-    const { root, q, key, advance } = setup("stopwatch");
+    const { root, q, key, advance, digits } = setup("stopwatch");
     key(" ");
     for (let i = 0; i < 99; i++) { advance(10); key("t"); }
+    advance(5010);
+    expect(digits()).toBe("00:06,00");
     expect(text(root, "[data-watch-side]")).toBe("99 tours");
     expect(q<HTMLButtonElement>("[data-watch-side]").disabled).toBe(true);
     expect(root.querySelectorAll("[data-lap]")).toHaveLength(99);
@@ -426,6 +428,37 @@ describe("OT87 : chronomètre de coach, séance par intervalles, sablier", () =>
     clickOn('[data-plan-less="workS"]');
     expect([text(root, '[data-plan-value="sets"]'), text(root, '[data-plan-value="workS"]')]).toEqual(["2", "15 s"]);
     expect(text(root, "[data-interval-total]")).toBe("7:30"); // 10 + 2 × (8 × 15 + 7 × 10) + 60
+  });
+  it("doigt posé sur « Pause », la séance finit, le doigt se lève : elle reste terminée", () => {
+    const { root, q, clickOn, advance } = setup("stopwatch");
+    clickOn('[data-choice="intervals"]');
+    clickOn("[data-watch-go]");
+    advance(575_000);
+    expect(text(root, "[data-watch-go]")).toBe("Pause");
+    const go = q("[data-watch-go]");
+    go.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, pointerId: 4 }));
+    advance(10_000);
+    go.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 4 }));
+    go.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    expect(text(root, "[data-phase-name]")).toBe("Terminé");
+    go.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, pointerId: 4 }));
+    go.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    expect(text(root, "[data-phase-name]")).toBe("Prépare-toi");
+  });
+  it("le son se coupe tant que la séance tourne, même derrière les tours ; série écrite", () => {
+    const { root, clickOn, advance } = setup("stopwatch");
+    expect(root.querySelector("[data-interval-sound]")).toBeNull();
+    clickOn('[data-choice="intervals"]');
+    clickOn('[data-interval-model="45-15"]');
+    clickOn("[data-watch-go]");
+    advance(460_000);
+    expect(text(root, "[data-phase-rep]")).toBe("Répétition 1 sur 6Série 2 sur 2");
+    clickOn('[data-choice="laps"]');
+    expect(root.querySelector("[data-interval-sound]")).not.toBeNull();
+  });
+  it("le chronomètre s'ouvre plus grand que le minuteur et l'horloge", () => {
+    expect(timeWindowSize("stopwatch")).toEqual({ w: 512, h: 720 });
+    expect(timeWindowSize("timer")).toEqual(timeWindowSize("clock"));
   });
   it("les touches du chronomètre mènent la séance : Espace, T, R", () => {
     const { root, key, clickOn } = setup("stopwatch");
@@ -464,9 +497,16 @@ describe("OT87 : chronomètre de coach, séance par intervalles, sablier", () =>
     expect(changes()).toBe(4);
     press("pointerup", stages);
     expect(changes()).toBe(12);
+    press("pointerdown", stages);
+    press("pointercancel", stages);
+    expect(changes()).toBe(12);
     press("pointerdown", q("[data-time-digits]"));
     expect(changes()).toBe(12);
-    expect(digits()).toBe("00:02,52");
+    expect(digits()).toBe("00:03,36");
+    const off = vi.spyOn(document, "removeEventListener");
+    cleanup();
+    expect(off.mock.calls.map((c) => c[0])).toEqual(expect.arrayContaining(["pointerdown", "pointerup", "pointercancel"]));
+    off.mockRestore();
   });
   it("rien ne bouge à l'écran entre deux rafraîchissements d'un chronomètre arrêté ou d'une horloge (coût, D15)", async () => {
     for (const tab of ["stopwatch", "clock"] as const) {

@@ -41,10 +41,12 @@ export const currentLapMs = (s: Stopwatch, now: number): number => Math.max(0, e
 /** Le tour le plus récent d'abord. OT87 : le plus rapide et le plus lent, dès deux temps différents (à égalité, le premier). */
 export function lapRows(s: Stopwatch): readonly LapRow[] {
   const times = s.laps.map((total, i) => total - (i === 0 ? 0 : s.laps[i - 1]!));
-  const min = Math.min(...times);
-  const max = Math.max(...times);
-  const fastest = min === max ? -1 : times.indexOf(min);
-  const slowest = min === max ? -1 : times.indexOf(max);
+  // Comparés au centième, comme ils se lisent : deux tours affichés égaux ne se contredisent pas.
+  const shown = times.map((t) => Math.floor(t / 10));
+  const min = Math.min(...shown);
+  const max = Math.max(...shown);
+  const fastest = min === max ? -1 : shown.indexOf(min);
+  const slowest = min === max ? -1 : shown.indexOf(max);
   return times.map((lapMs, i): LapRow => ({ n: i + 1, lapMs, totalMs: s.laps[i]!, mark: i === fastest ? "fastest" : i === slowest ? "slowest" : null })).reverse();
 }
 

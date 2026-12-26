@@ -38,7 +38,7 @@ const FIELD_NAMES: Readonly<Record<keyof iv.IntervalPlan, string>> = Object.free
   setRestS: "Repos entre les séries",
 });
 const fieldText = (p: iv.IntervalPlan, f: keyof iv.IntervalPlan): string => (f === "reps" || f === "sets" ? String(p[f]) : iv.formatSeconds(p[f]));
-const times = (n: number, word: string): string => `${n} ${word}`;
+const times = (n: number, word: string): string => `${n} ${word}${n > 1 && !word.endsWith("s") ? "s" : ""}`;
 const modelHint = (p: iv.IntervalPlan): string => (p.sets > 1 ? `${p.sets} séries de ${p.reps}` : times(p.reps, "fois"));
 
 /** Le temps en deux morceaux : les centièmes, plus petits, ne redessinent pas les minutes et les secondes. */
@@ -56,6 +56,8 @@ function CaseButton(props: { readonly side?: boolean; readonly label: string; re
   // `:active` ne prend pas au doigt sur tous les moteurs : l'enfoncement suit le contact.
   const [down, setDown] = createSignal(false);
   const up = (): void => void setDown(false);
+  /** Rôle du bouton quand le doigt s'est posé : si la séance finit avant qu'il se lève, l'appui ne vaut plus rien. */
+  let pressed = "";
   return (
     <button
       {...props.attrs}
@@ -66,12 +68,15 @@ function CaseButton(props: { readonly side?: boolean; readonly label: string; re
       onPointerDown={(e) => {
         keepFocus(e);
         setDown(true);
+        pressed = props.label;
       }}
       onPointerUp={up}
       onPointerCancel={up}
       onPointerLeave={up}
       onMouseDown={keepFocus}
-      onClick={() => props.onPress()}
+      onClick={(e) => {
+        if (e.detail === 0 || pressed === props.label) props.onPress();
+      }}
     >
       {/* D3 : le dessin s'enfonce, la cible reste. */}
       <span class="rb-coach-cap">
@@ -121,7 +126,7 @@ export function TimeCoach(props: TimeCoachProps): JSX.Element {
     </div>
   );
   const readyScreen = (): JSX.Element => (
-    <div class="rb-screen rb-coach-screen" data-phase="ready">
+    <div class="rb-screen rb-coach-screen" data-phase="ready" data-long={iv.totalMs(plan()) >= 3_600_000 ? "1" : "0"}>
       <p class="rb-coach-lap">Durée totale</p>
       <p class="rb-coach-total" data-time-digits data-interval-total>
         {iv.formatTotal(iv.totalMs(plan()))}
@@ -142,9 +147,9 @@ export function TimeCoach(props: TimeCoachProps): JSX.Element {
         </p>
       </Show>
       <p class="rb-phase-rep" data-phase-rep>
-        <span>{phase() === "done" ? times(plan().reps * plan().sets, "répétitions") : `Répétition ${place().rep} sur ${plan().reps}`}</span>
+        <span>{phase() === "done" ? times(plan().reps * plan().sets, "répétition") : `Répétition ${place().rep} sur ${plan().reps}`}</span>
         <Show when={plan().sets > 1}>
-          <span>{phase() === "done" ? times(plan().sets, "séries") : `Série ${place().set} sur ${plan().sets}`}</span>
+          <span>{phase() === "done" ? times(plan().sets, "série") : `Série ${place().set} sur ${plan().sets}`}</span>
         </Show>
       </p>
       <p class="rb-phase-next" data-phase-next>
@@ -249,13 +254,14 @@ export function TimeCoach(props: TimeCoachProps): JSX.Element {
           </div>
         </Show>
         <Show when={shown() && state() === "ready"}>{settings()}</Show>
-        <Show when={shown()}>
-          <label class="rb-time-end" onPointerDown={keepFocus} onMouseDown={keepFocus}>
-            <input type="checkbox" data-interval-sound checked={props.intervals.sound} onChange={(e) => props.run({ type: "interval-sound", on: e.currentTarget.checked })} />
-            <span>Son des changements de phase</span>
-          </label>
-        </Show>
       </div>
+      {/* Hors de la zone qui défile, et tant qu'une séance peut sonner, même derrière les tours. */}
+      <Show when={shown() || state() === "running"}>
+        <label class="rb-time-end" onPointerDown={keepFocus} onMouseDown={keepFocus}>
+          <input type="checkbox" data-interval-sound checked={props.intervals.sound} onChange={(e) => props.run({ type: "interval-sound", on: e.currentTarget.checked })} />
+          <span>Son des changements de phase</span>
+        </label>
+      </Show>
     </>
   );
 }

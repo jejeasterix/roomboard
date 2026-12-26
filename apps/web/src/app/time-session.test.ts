@@ -413,13 +413,24 @@ describe("OT87 : séance par intervalles", () => {
     expect(s.intervals().run.plan).toEqual(PLAN);
   });
   it("passer la dernière phase : terminé, le son de fin ; Démarrer repart du début", () => {
-    const { s, place, cues } = coach();
+    const { s, place, cues, chime, advance } = coach();
     s.run({ type: "watch-toggle" });
+    expect(chime.unlock).toHaveBeenCalledTimes(1);
     for (let i = 0; i < 6; i++) s.run({ type: "lap" });
     expect(place().kind).toBe("done");
     expect(cues().at(-1)).toBe("end");
     s.run({ type: "watch-toggle" });
     expect(place()).toMatchObject({ kind: "prepare", leftMs: 10_000 });
+    chime.play.mockClear();
+    advance(7000);
+    expect(cues()).toEqual(["tick"]); // la deuxième séance s'entend aussi
+  });
+  it("Espace ou un toucher pile après la fin ne relance pas la séance", () => {
+    const { s, jump, place } = coach();
+    s.run({ type: "watch-toggle" });
+    jump(90_000);
+    s.run({ type: "watch-toggle" });
+    expect(place().kind).toBe("done");
   });
   it("son coupé : aucun signal ; les réglages ne changent pas pendant la marche", () => {
     const { s, advance, cues } = coach();

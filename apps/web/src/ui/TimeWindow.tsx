@@ -20,7 +20,7 @@ import "./time.css";
 
 export const TIME_WINDOW_SIZE = Object.freeze({ w: 416, h: 560 } as const);
 /** OT87 (D16) : le chronomètre du coach se lit de loin et se règle au doigt : il s'ouvre plus grand. */
-const COACH_WINDOW_SIZE = Object.freeze({ w: 512, h: 680 } as const);
+const COACH_WINDOW_SIZE = Object.freeze({ w: 512, h: 720 } as const);
 export const timeWindowSize = (tab: TimeTab): { readonly w: number; readonly h: number } => (tab === "stopwatch" ? COACH_WINDOW_SIZE : TIME_WINDOW_SIZE);
 export const TIME_WINDOW_MIN = Object.freeze({ w: 384, h: 520 } as const);
 export const TIME_LABEL = "Minuteur, chronomètre et horloge";
@@ -63,8 +63,8 @@ export const hourglassPx = (w: number, h: number): number => Math.max(72, Math.m
 export function timerPx(w: number, h: number, glass: boolean): number {
   return digitsPx(glass ? w - hourglassPx(w, h) * GLASS_SHARE : w, h, 5);
 }
-/** Chiffres de l'horloge ; à côté du cadran, une ligne plus basse. */
-export const clockPx = (w: number, h: number, withDial: boolean): number => (withDial ? Math.max(48, Math.min(digitsPx(w, h, 5), Math.floor(h * 0.11))) : digitsPx(w, h, 5));
+/** Chiffres de l'horloge ; sous le cadran, une ligne plus basse, qui lui laisse la place dans la plus petite fenêtre. */
+export const clockPx = (w: number, h: number, withDial: boolean): number => (withDial ? Math.max(36, Math.min(digitsPx(w, h, 5), Math.floor(h * 0.11), Math.floor(h * 0.6 - 276))) : digitsPx(w, h, 5));
 /** Côté du cadran (points entiers) ; plus petit quand les chiffres l'accompagnent. */
 export function dialPx(w: number, h: number, withDigits: boolean): number {
   return Math.max(120, Math.floor(Math.min(w - 48, h - (withDigits ? 420 : 330) - CORNER_RESERVE)));

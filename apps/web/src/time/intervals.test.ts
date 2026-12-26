@@ -17,6 +17,7 @@ describe("séance par intervalles (OT87)", () => {
     const at = iv.placeAt(TABATA, 75_000); // 10 + 2 × 30 = 70 : troisième effort
     expect(at).toMatchObject({ kind: "work", rep: 3, set: 1, leftMs: 15_000, next: { kind: "rest", ms: 10_000 } });
     expect(iv.placeAt(TABATA, 70_000)).toMatchObject({ kind: "work", rep: 3, leftMs: 20_000 });
+    expect(iv.placeAt({ ...TABATA, reps: 1, sets: 2 }, 95_000)).toMatchObject({ kind: "work", rep: 1, set: 2 });
     expect(iv.placeAt(TABATA, iv.totalMs(TABATA))).toMatchObject({ kind: "done", leftMs: 0, next: null });
   });
   it("marche, pause, reprise : relues sur l'horloge ; finie : le bouton repart du début", () => {
@@ -47,6 +48,10 @@ describe("séance par intervalles (OT87)", () => {
     // Sans préparation, le départ est un effort : il s'entend.
     expect(iv.lastSignal({ ...TABATA, prepareS: 0 }, -1, 0)).toEqual({ atMs: 0, cue: "work" });
     expect(iv.lastSignal(TABATA, -1, 0)).toBeNull();
+    // Repos de 2 s (fichier modifié) : le repos s'annonce, aucun bref ne le cache.
+    expect(iv.lastSignal({ ...TABATA, restS: 2 }, 29_999, 30_000)?.cue).toBe("rest");
+    // Le repos entre les séries sonne comme un repos.
+    expect(iv.lastSignal({ ...TABATA, prepareS: 0, reps: 1, sets: 2 }, 19_999, 20_000)?.cue).toBe("rest");
     expect(iv.nextSignalMs(TABATA, 0)).toBe(7000);
     expect(iv.nextSignalMs(TABATA, 7000)).toBe(8000);
     expect(iv.nextSignalMs(TABATA, iv.totalMs(TABATA))).toBeNull();

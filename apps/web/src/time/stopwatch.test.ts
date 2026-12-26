@@ -23,6 +23,7 @@ describe("chronomètre (OH14, DA-2, #19)", () => {
     expect(lapRows(s).map((r) => r.mark)).toEqual([null]);
     s = lap(s, 2000);
     expect(lapRows(s).map((r) => r.mark)).toEqual([null, null]);
+    expect(lapRows({ startedAt: null, carriedMs: 0, laps: [10_000.2, 20_000.9] }).map((r) => r.mark)).toEqual([null, null]);
     s = lap(lap(s, 5000), 8000);
     expect(lapRows(s).map((r) => r.mark)).toEqual([null, "slowest", null, "fastest"]);
   });

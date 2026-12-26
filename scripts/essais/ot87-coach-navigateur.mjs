@@ -6,8 +6,8 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Echec, frames, item, loadPlaywright, serve } from "./commun.mjs";
-import { newPage, saved, tapAt } from "./gestes.mjs";
+import { Echec, frames, item, loadPlaywright, serve, stageBox } from "./commun.mjs";
+import { newPage, saved, tapAt, touchDrag } from "./gestes.mjs";
 
 const argv = process.argv.slice(2);
 const flag = (name) => { const i = argv.indexOf(name); return i < 0 ? undefined : argv[i + 1]; };
@@ -77,6 +77,7 @@ const tidy = async (page, label) => {
         if (b.width > 0 && (tall || b.left < s.left - 1 || b.right > s.right + 1)) out.push(`écran : ${e.textContent || e.tagName}`);
       }
     }
+    for (const e of w.querySelectorAll(".rb-laps, .rb-coach-pane")) if (e.scrollWidth > e.clientWidth) out.push(`déborde en largeur : ${e.className}`);
     for (const e of w.querySelectorAll("button, label")) {
       const b = e.getBoundingClientRect();
       if (b.width > 0 && (b.width < 44 || b.height < 44 || e.scrollWidth > e.clientWidth)) out.push(`cible : ${e.textContent} ${Math.round(b.width)}x${Math.round(b.height)}`);
@@ -252,6 +253,28 @@ try {
       await tidy(page, `${size.width} × ${size.height} : repos, deux séries`);
     }, { size });
   }
+  await scenario("S1 petite", async (s) => {
+    const { page } = s;
+    await open(page, "stopwatch");
+    const c = await page.locator(`${W} [data-window-corner]`).boundingBox();
+    const b = await stageBox(page);
+    const from = [c.x + c.width / 2 - b.x, c.y + c.height / 2 - b.y];
+    await touchDrag(page, s.cdp, from, [from[0] - 300, from[1] - 300]);
+    const size = await page.locator(W).boundingBox();
+    check(size.width === 384 && size.height === 520, "S1 : la plus petite fenêtre, 384 × 520");
+    await touch(page, "[data-watch-go]");
+    for (const ms of [31000, 29000, 33000]) { await forward(page, ms); await touch(page, "[data-watch-side]"); }
+    await tidy(page, "S1 : plus petite fenêtre, trois tours");
+    await forward(page, 3_600_000);
+    await tidy(page, "S1 : plus petite fenêtre, plus d'une heure");
+    await touch(page, '[data-choice="intervals"]');
+    check(await page.locator(`${W} [data-interval-sound]`).isVisible(), "S2 : la case du son est à l'écran");
+    await tidy(page, "S2 : plus petite fenêtre, réglages");
+    await touch(page, '[data-interval-model="45-15"]');
+    await touch(page, "[data-watch-go]");
+    await forward(page, 360_000);
+    await tidy(page, "S2 : plus petite fenêtre, repos entre les séries");
+  });
 } catch (e) {
   failed = true;
   console.error(e instanceof Echec ? `ÉCHEC : ${e.message}` : e);
