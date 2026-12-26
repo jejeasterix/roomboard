@@ -182,7 +182,7 @@ interface Internal {
 /** Largeur des traits, en unités de la page pour la boîte posée (`SOLID_BOX`) : elle suit la taille du solide, à l'écran comme dans
  *  l'instantané. OT89, 26/12/2026 : renverse « 2 px de l'image rendue » (OH49 #9, #12), moins d'un demi-pixel une fois sur la page.
  *  Pièce choisie : blanc bordé de marine, le violet de la charte ne se voit pas sur les faces (renverse OJ7). */
-const EDGE = { front: 3, back: 2, piece: 5, rim: 9 } as const;
+const EDGE = { front: 4, back: 3, piece: 6, rim: 10 } as const;
 /** Pointillés des arêtes cachées, en unités du solide (cube de côté 1). */
 const DASH = { dashSize: 0.07, gapSize: 0.05 } as const;
 

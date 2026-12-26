@@ -439,9 +439,9 @@ describe("OH49 rendu des solides (cadrage #9, #12)", () => {
     expect(edges).toHaveLength(2);
     expect(edges.map((l) => [l.material.dashed, l.material.depthFunc])).toEqual([[false, LessEqualDepth], [true, GreaterDepth]]);
     // OT89 : la largeur suit la boîte (480 unités), pas l'image.
-    expect(edges.map((l) => l.material.linewidth)).toEqual([(3 * 2048) / 480, (2 * 2048) / 480]);
+    expect(edges.map((l) => l.material.linewidth)).toEqual([(4 * 2048) / 480, (3 * 2048) / 480]);
     v.draw(m, DEFAULT_CAMERA, { w: 480, h: 360 });
-    expect(lines().filter((l) => l.name.startsWith("solid-edges")).map((l) => l.material.linewidth)).toEqual([3, 2]);
+    expect(lines().filter((l) => l.name.startsWith("solid-edges")).map((l) => l.material.linewidth)).toEqual([4, 3]);
   });
 
   it("OH49 solide sans arêtes cachées : une seule passe pleine", async () => {
