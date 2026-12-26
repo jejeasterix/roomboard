@@ -54,6 +54,8 @@ export interface SettingsPanelProps {
   readonly touchLog?: TouchLog;
   /** OI61 (D6) : remet les barres et le panneau d'options à leur place de départ ; n'écrit ni le profil ni le fichier. */
   readonly onResetBars: () => void;
+  /** OU3 : sauvegarde et restauration ; absent (tests anciens) : aucune section. */
+  readonly environment?: (what: "save" | "restore") => void;
   /** OT37 (C13) : bouton « Fermer ». */
   close(): void;
 }
@@ -323,6 +325,19 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
         {(dev) => (
           <Section id="annotation" icon="annotate" title="Annotation">
             <SwitchRow reglage="cadre" on={frame()} labels={FRAME_LABELS} toggle={() => void dev().setFrame(!dev().frame())} />
+          </Section>
+        )}
+      </Show>
+      <Show when={props.environment}>
+        {(open) => (
+          <Section id="sauvegarde" icon="hard-drive-download" title="Sauvegarde">
+            <button type="button" class="rb-set-row" data-reglage="sauvegarder" onClick={() => open()("save")}>
+              Sauvegarder mon environnement
+            </button>
+            <button type="button" class="rb-set-row" data-reglage="restaurer" onClick={() => open()("restore")}>
+              Restaurer une sauvegarde
+            </button>
+            <p class="rb-set-hint">Pour retrouver vos réglages, vos profils et votre bibliothèque sur un autre ordinateur, sans compte.</p>
           </Section>
         )}
       </Show>

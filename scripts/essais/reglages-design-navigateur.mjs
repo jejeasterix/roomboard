@@ -73,7 +73,7 @@ try {
   const heads = await page.$$eval(`${PANEL} .rb-set-h`, (l) => l.map((h) => h.textContent));
   // OI61 D6 : Réglages gagne la section « Barres » (« Remettre les barres à leur place »). Avant : trois sections. Après :
   // les trois mêmes, dans le même ordre, puis « Barres » ; OI77 : « Lecture du texte » en deuxième.
-  check(JSON.stringify(heads) === JSON.stringify(["Stylet et doigt", "Lecture du texte", "Pages web", "Annotation", "Barres", "Affichage de l'encre", "Essais de fluidité", "Relevé des touchers"]), `S1 : huit sections titrées (${heads.join(", ")})`);
+  check(JSON.stringify(heads) === JSON.stringify(["Stylet et doigt", "Lecture du texte", "Pages web", "Annotation", "Sauvegarde", "Barres", "Affichage de l'encre", "Essais de fluidité", "Relevé des touchers"]), `S1 : neuf sections titrées (${heads.join(", ")})`);
 
   // S2 — cibles tactiles : chaque rangée fait 44 px au moins ; le panneau tient sans défilement horizontal.
   const rows = await page.$$eval(`${PANEL} button[data-reglage]`, (l) => l.map((b) => ({ k: b.dataset.reglage, h: b.getBoundingClientRect().height })));
@@ -82,7 +82,8 @@ try {
   // OJ7 : l'interrupteur « proposer-texte » retiré (une seule question à l'import d'un PDF) : 9 → 8 rangées.
   // OJ41 : le bouton « Ajouter » de la liste des sites s'ajoute (8 → 9).
   // OS17 : six essais de fluidité (9 → 15).
-  check(rows.length === 15 && rows.some((r) => r.k === "barres-reset") && low.length === 0, `S2 : ${rows.length} rangées, toutes de 44 px au moins${low.length ? ` (trop basses : ${JSON.stringify(low)})` : ""}`);
+  // OU3 : « Sauvegarder mon environnement » et « Restaurer une sauvegarde » (15 → 17).
+  check(rows.length === 17 && rows.some((r) => r.k === "barres-reset") && low.length === 0, `S2 : ${rows.length} rangées, toutes de 44 px au moins${low.length ? ` (trop basses : ${JSON.stringify(low)})` : ""}`);
   const overflow = await popover.evaluate((el) => el.scrollWidth - el.clientWidth);
   check(overflow <= 0, `S2 : aucun défilement horizontal du panneau (${overflow} px de trop)`);
 

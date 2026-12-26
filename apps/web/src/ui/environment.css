@@ -1,0 +1,38 @@
+/* OU3 : boîtes « Sauvegarder mon environnement » et « Restaurer une sauvegarde » (squelette et boutons : `.rb-pdf-*` de rb.css).
+   Chaque cible fait 48 px au moins ; jetons de la charte seulement. */
+.rb-pdf-dialog:is([data-panel="env-save"], [data-panel="env-restore"]) { inline-size: min(648px, 100%); }
+.rb-env-lead { margin: 0; font-size: 16px; line-height: 24px; color: var(--rf-gray-800); overflow-wrap: anywhere; }
+.rb-env-result { display: flex; align-items: center; gap: 12px; margin: 0; padding: 12px var(--rf-space-md); border-radius: var(--rf-radius-lg); background: var(--rf-violet-100); font-size: 16px; line-height: 24px; color: var(--rf-gray-800); }
+.rb-env-result > .rb-icon { flex: none; color: var(--rf-violet-700); }
+.rb-env-note { margin: 0; font-size: 14px; line-height: 20px; color: var(--rf-text-muted-aa); }
+.rb-env-list, .rb-env-items { margin: 0; padding: 0; list-style: none; }
+.rb-env-list { display: grid; gap: var(--rf-space-sm); }
+.rb-env-family, .rb-env-files { border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-lg); }
+.rb-env-files { padding: var(--rf-space-sm) var(--rf-space-sm) var(--rf-space-sm) var(--rf-space-md); }
+.rb-env-empty { font-size: 16px; line-height: 24px; color: var(--rf-gray-800); }
+.rb-env-line { display: flex; align-items: center; gap: var(--rf-space-sm); }
+.rb-env-check { flex: 1 1 auto; min-inline-size: 0; box-sizing: border-box; display: flex; align-items: center; gap: 12px; min-block-size: 56px; padding: var(--rf-space-sm) var(--rf-space-md); border: 0; border-radius: var(--rf-radius-lg); background: transparent; color: var(--rf-gray-800); font: inherit; text-align: start; cursor: pointer; }
+.rb-env-small { inline-size: 100%; min-block-size: 48px; padding-block: 4px; }
+.rb-env-check:not(:disabled):hover, .rb-env-more:hover, .rb-env-add:hover { background: var(--rf-gray-50); }
+.rb-env-check:disabled { cursor: default; }
+.rb-env-box { flex: none; box-sizing: border-box; display: grid; place-items: center; inline-size: 24px; block-size: 24px; border: 2px solid var(--rf-text-muted-aa); border-radius: var(--rf-radius-md); background: var(--rf-white); color: var(--rf-white); }
+.rb-env-box > .rb-icon { inline-size: 20px; block-size: 20px; }
+.rb-env-check:is([aria-checked="true"], [aria-checked="mixed"]) .rb-env-box { border-color: var(--rf-violet-600); background: var(--rf-violet-600); }
+.rb-env-check:disabled .rb-env-box { border-color: var(--rf-gray-300); background: var(--rf-gray-50); }
+.rb-env-text { flex: 1 1 auto; display: grid; min-inline-size: 0; font-size: 16px; font-weight: 600; line-height: 22px; overflow-wrap: anywhere; }
+.rb-env-small .rb-env-text, .rb-env-file .rb-env-text { font-weight: 400; }
+.rb-env-text small { font-size: 14px; font-weight: 400; line-height: 20px; color: var(--rf-text-muted-aa); }
+.rb-env-items { border-block-start: 1px solid var(--rf-gray-300); max-block-size: 288px; overflow-y: auto; }
+.rb-env-items:empty { display: none; }
+.rb-env-family .rb-env-items { padding-inline-start: 36px; }
+.rb-env-files .rb-env-items { margin-block-start: var(--rf-space-sm); }
+.rb-env-file { display: flex; align-items: center; gap: var(--rf-space-sm); min-block-size: 56px; }
+.rb-env-more { flex: none; box-sizing: border-box; display: grid; place-items: center; inline-size: 48px; block-size: 48px; border: 0; border-radius: var(--rf-radius-lg); background: transparent; color: var(--rf-navy-500); cursor: pointer; }
+.rb-env-add { flex: none; box-sizing: border-box; display: inline-flex; align-items: center; gap: var(--rf-space-sm); min-block-size: 48px; padding: 0 var(--rf-space-md); border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-lg); background: var(--rf-white); color: var(--rf-navy-500); font: inherit; font-size: 15px; font-weight: 500; cursor: pointer; }
+.rb-env-clash { display: flex; flex-wrap: wrap; align-items: center; gap: var(--rf-space-sm); padding: 0 var(--rf-space-md) var(--rf-space-sm) 52px; font-size: 14px; color: var(--rf-gray-800); }
+.rb-env-clash .rb-radio { min-block-size: 48px; padding: 0 var(--rf-space-md); white-space: nowrap; }
+.rb-env-progress { display: grid; gap: var(--rf-space-sm); padding-block: var(--rf-space-md); }
+.rb-env-progress p { margin: 0; font-size: 16px; line-height: 24px; color: var(--rf-gray-800); }
+.rb-env-progress progress { inline-size: 100%; block-size: 8px; accent-color: var(--rf-violet-600); }
+[data-panel^="env-"] .rb-pdf-actions { position: sticky; inset-block-end: calc(-1 * var(--rf-space-lg)); margin-block-end: calc(-1 * var(--rf-space-lg)); padding-block: var(--rf-space-sm) var(--rf-space-lg); background: var(--rf-white); }
+[data-panel^="env-"] .rb-pdf-actions button:is(:disabled, [aria-disabled="true"]) { cursor: default; opacity: 0.6; }

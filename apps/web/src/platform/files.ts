@@ -8,6 +8,8 @@ export const ROOMBOARD_MIME = "application/x-roomboard";
 export const RBITEM_EXTENSION = ".rbitem";
 export const RBITEM_MIME = "application/x-roomboard-item";
 export const RBPACK_EXTENSION = ".rbpack";
+/** OU3 : sauvegarde de l'environnement. */
+export const BACKUP_EXTENSION = ".rbbackup";
 export const RBPACK_MIME = "application/x-roomboard-pack";
 export const UNTITLED = "Sans titre.roomboard";
 export const FILE_FILTER = { name: "Document RoomBoard", extensions: ["roomboard"] } as const;

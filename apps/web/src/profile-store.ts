@@ -34,6 +34,8 @@ export interface ProfileStore {
   /** Rend `id` actif ; lève pour un id inconnu. Faux si le choix n'a pas pu être écrit (il reste en mémoire). */
   setActive(id: string): boolean;
   warnings(): readonly string[];
+  /** OU3 : relit le stockage. */
+  reload(): void;
   /** À dire à l'utilisateur au démarrage : des profils gardés sur l'appareil n'ont pas pu être lus (X1-6) ; null sinon. */
   notice(): string | null;
 }
@@ -92,36 +94,44 @@ export function createProfileStore(kv: KeyValue | null, builtins: readonly Profi
   let unreadableList: string | null = null;
   /** Vrai dès qu'une liste illisible a été lue : l'avis reste dû après la copie. */
   let listUnreadable = false;
-  const raw = read(PROFILES_KEY);
-  if (raw !== null) {
-    let arr: unknown;
-    try {
-      arr = JSON.parse(raw);
-    } catch (e) {
-      warnings.push(`profils stockés illisibles : ${String(e)}`);
-    }
-    if (arr !== undefined && !Array.isArray(arr)) warnings.push("profils stockés illisibles : tableau attendu");
-    if (!Array.isArray(arr)) {
-      unreadableList = raw;
-      listUnreadable = true;
-    }
-    if (Array.isArray(arr)) {
-      for (const entry of arr) {
-        const r = parseProfile(entry);
-        if ("errors" in r) {
-          warnings.push(`profil stocké écarté : ${r.errors.join(" ; ")}`);
-          unread.push(entry);
-        } else if (saved.some((u) => u.id === r.profile.id)) {
-          warnings.push(`profil stocké écarté : ${r.profile.id} en double`);
-        } else {
-          // OI76 : boutons livrés depuis l'écriture du profil, en mémoire ; écrits au prochain « Enregistrer ».
-          saved.push(upgradeProfile(r.profile, builtins));
-          warnings.push(...r.warnings);
+  /** Lit le stockage ; OU3 : relu après une restauration, qui écrit les profils sans passer par ce magasin. */
+  const load = (): void => {
+    saved = [];
+    unread = [];
+    unreadableList = null;
+    listUnreadable = false;
+    const raw = read(PROFILES_KEY);
+    if (raw !== null) {
+      let arr: unknown;
+      try {
+        arr = JSON.parse(raw);
+      } catch (e) {
+        warnings.push(`profils stockés illisibles : ${String(e)}`);
+      }
+      if (arr !== undefined && !Array.isArray(arr)) warnings.push("profils stockés illisibles : tableau attendu");
+      if (!Array.isArray(arr)) {
+        unreadableList = raw;
+        listUnreadable = true;
+      }
+      if (Array.isArray(arr)) {
+        for (const entry of arr) {
+          const r = parseProfile(entry);
+          if ("errors" in r) {
+            warnings.push(`profil stocké écarté : ${r.errors.join(" ; ")}`);
+            unread.push(entry);
+          } else if (saved.some((u) => u.id === r.profile.id)) {
+            warnings.push(`profil stocké écarté : ${r.profile.id} en double`);
+          } else {
+            // OI76 : boutons livrés depuis l'écriture du profil, en mémoire ; écrits au prochain « Enregistrer ».
+            saved.push(upgradeProfile(r.profile, builtins));
+            warnings.push(...r.warnings);
+          }
         }
       }
     }
-  }
-  active = read(ACTIVE_KEY);
+    active = read(ACTIVE_KEY);
+  };
+  load();
 
   /** Écrit `next` d'abord (sérialisation et stockage peuvent lever) ; la mémoire ne change qu'une fois l'écriture faite.
    *  Un profil trop imbriqué (OG45) lève avant `JSON.stringify`, sans compter sur le débordement de pile. */
@@ -198,6 +208,7 @@ export function createProfileStore(kv: KeyValue | null, builtins: readonly Profi
       return write(ACTIVE_KEY, id);
     },
     warnings: () => warnings,
+    reload: load,
   };
 }
 

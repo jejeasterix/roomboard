@@ -239,6 +239,9 @@ export const ICONS: Readonly<Record<string, IconNode>> = Object.freeze({
   "move": [["path", { d: "M12 2v20" }], ["path", { d: "m15 19-3 3-3-3" }], ["path", { d: "m19 9 3 3-3 3" }], ["path", { d: "M2 12h20" }], ["path", { d: "m5 9-3 3 3 3" }], ["path", { d: "m9 5 3-3 3 3" }]],
   "rotate-3d": [["path", { d: "m15.194 13.707 3.814 1.86-1.86 3.814" }], ["path", { d: "M16.47214 7.52786 A 5 10 0 1 0 13 21.79796" }], ["path", { d: "M21.79796 11 A 10 5 0 1 0 19 15.57071" }]],
   // OI77 : Lucide scan-text (ISC), trait 1,5 comme les autres.
+  // OU3 : Lucide `hard-drive-download`, `hard-drive-upload`.
+  "hard-drive-download": [["path", { d: "M12 2v8" }], ["path", { d: "m16 6-4 4-4-4" }], ["rect", { width: "20", height: "8", x: "2", y: "14", rx: "2" }], ["path", { d: "M6 18h.01" }], ["path", { d: "M10 18h.01" }]],
+  "hard-drive-upload": [["path", { d: "m16 6-4-4-4 4" }], ["path", { d: "M12 2v8" }], ["rect", { width: "20", height: "8", x: "2", y: "14", rx: "2" }], ["path", { d: "M6 18h.01" }], ["path", { d: "M10 18h.01" }]],
   "scan-text": [["path", { d: "M3 7V5a2 2 0 0 1 2-2h2" }], ["path", { d: "M17 3h2a2 2 0 0 1 2 2v2" }], ["path", { d: "M21 17v2a2 2 0 0 1-2 2h-2" }], ["path", { d: "M7 21H5a2 2 0 0 1-2-2v-2" }], ["path", { d: "M7 8h8" }], ["path", { d: "M7 12h10" }], ["path", { d: "M7 16h6" }]],
   // OJ10 : Lucide view (ISC, @7981a0798a), trait 1,5 comme les autres ; le cercle est gardé tel quel.
   "view": [["path", { d: "M21 17v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2" }], ["path", { d: "M21 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v2" }], ["circle", { cx: "12", cy: "12", r: "1" }], ["path", { d: "M18.944 12.33a1 1 0 0 0 0-.66 7.5 7.5 0 0 0-13.888 0 1 1 0 0 0 0 .66 7.5 7.5 0 0 0 13.888 0" }]],
@@ -378,6 +381,8 @@ export const ACTION_ICONS: Readonly<Record<ActionId, string>> = Object.freeze({
   "file-save": "save",
   "file-save-as": "save",
   settings: "settings",
+  "environment-save": "hard-drive-download",
+  "environment-restore": "hard-drive-upload",
   help: "circle-help",
   "page-clear": "eraser",
   "bars-reset": "reset",

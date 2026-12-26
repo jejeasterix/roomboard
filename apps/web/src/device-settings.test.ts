@@ -392,4 +392,18 @@ describe("OT35 (S4) : barre d'outils en bas", () => {
     expect(kept.size).toBe(0);
     expect(createDeviceSettings(null).setDiceSound(false)).toBe(false);
   });
+
+  it("OU3 : reload relit chaque réglage écrit par une restauration, et prévient une fois", () => {
+    const map = new Map<string, string>();
+    const kv = { getItem: (k: string) => map.get(k) ?? null, setItem: (k: string, v: string) => void map.set(k, v), removeItem: (k: string) => void map.delete(k) };
+    const d = createDeviceSettings(kv);
+    d.setSidebar({ tab: "pages", thumb: "s" });
+    d.setOptionSection("trait", true);
+    d.setInstruments({ ...d.instruments(), unit: "cm" });
+    let n = 0;
+    d.onChange(() => n++);
+    for (const [k, v] of [["annotation.cadre", "non"], ["des.son", "non"], ["symboles-maths", "oui"], ["texte.langue", "eng"], ["pages-web.sites", '["exemple.fr"]'], ["laterale", '{"tab":"calques","thumb":"l"}'], ["options-sections", '{"fond":true}'], ["instruments", '{"unit":"cases"}']]) map.set(`roomboard.${k}`, v!);
+    d.reload();
+    expect([d.frame(), d.diceSound(), d.mathSymbols(), d.textLanguage(), d.webSites(), d.sidebar(), d.optionSections(), d.instruments().unit, n]).toEqual([false, false, true, "eng", ["exemple.fr"], { tab: "calques", thumb: "l" }, { fond: true }, "cases", 1]);
+  });
 });

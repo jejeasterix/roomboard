@@ -42,6 +42,8 @@ export const USAGE_WORDS: Readonly<Record<string, string>> = Object.freeze({
   money: "euros pièces billets prix rendre la monnaie",
   solids: "3d cube pyramide cylindre patron volume",
   curve: "fonction graphique repère tracer équation",
+  "environment-save": "sauvegarde copie de sécurité garder emporter exporter autre ordinateur changer d'ordinateur clé usb réglages profils bibliothèque",
+  "environment-restore": "sauvegarde récupérer retrouver importer autre ordinateur nouvel ordinateur clé usb réglages profils bibliothèque",
   "grid-zone": "quadrillage carreaux aire surface",
 });
 

@@ -20,6 +20,7 @@ import {
 import { OfficeConvertError, type OriginalChange } from "./office-import";
 import { validLink } from "../core/look";
 import { createWriteWait } from "./write-wait";
+import type { ByteSource } from "./zip-stored";
 
 export interface DialogFilter {
   readonly name: string;
@@ -140,6 +141,34 @@ export interface DropPayload {
   readonly position: Point | null;
   /** OS14 : second lancement ou Finder, pas un glisser-déposer. */
   readonly opened?: boolean;
+}
+
+/** OU3 : fichier choisi dans une boîte native, lu par tranches : `granted_file_size` accorde un fichier de cette portée. */
+export async function pickedSource(ipc: TauriIpc, path: string): Promise<ByteSource> {
+  const size = await ipc.invoke<number>("granted_file_size", { path });
+  const each = async (from: number, to: number, take: (b: Uint8Array<ArrayBuffer>) => void): Promise<void> => {
+    for (let offset = from; offset < to; ) {
+      const part = new Uint8Array(await ipc.invoke<ArrayBuffer>("read_granted_file", { path, offset, len: Math.min(READ_CHUNK, to - offset) }));
+      if (part.length === 0) return;
+      take(part);
+      offset += part.length;
+    }
+  };
+  return {
+    size,
+    async bytes(from, to) {
+      const out = new Uint8Array(to - from);
+      let at = 0;
+      await each(from, to, (p) => { out.set(p, at); at += p.length; });
+      return out.subarray(0, at);
+    },
+    // Chaque tranche devient un Blob : la page n'en tient jamais qu'une.
+    async blob(from, to) {
+      const parts: Blob[] = [];
+      await each(from, to, (p) => void parts.push(new Blob([p])));
+      return new Blob(parts);
+    },
+  };
 }
 
 /** Fichier accordé par la coque : lu par `read_granted_file`, par morceaux (jamais par `plugin-fs`). */

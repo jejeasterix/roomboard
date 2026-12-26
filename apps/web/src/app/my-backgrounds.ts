@@ -52,6 +52,8 @@ export interface MyBackgrounds {
   thumbnail(entry: MyBackground): Promise<Blob | null>;
   remove(entry: MyBackground): Promise<void>;
   onChange(listener: () => void): () => void;
+  /** OU3 : prévient, après une restauration. */
+  changed(): void;
 }
 
 // vocabulaire : nom de fichier ou type technique, jamais montré
@@ -78,7 +80,8 @@ export async function probeImage(blob: Blob, name: string): Promise<ProbedImage 
   return size === null ? null : { mime: IMAGE_MIME[kind], w: size.w, h: size.h };
 }
 
-function parse(file: string, text: string): MyBackground | null {
+/** Compagnon lu ; null : ce n'est pas un fond. `file` : son nom, dont dépend celui de l'image. */
+export function parseBackground(file: string, text: string): MyBackground | null {
   let v: unknown;
   try {
     v = JSON.parse(text);
@@ -150,7 +153,7 @@ export function createMyBackgrounds(files: LibraryFiles, deps: MyBackgroundsDeps
       for (const p of await files.list()) {
         if (p.dir || !p.path.endsWith(JSON_EXT) || p.path.includes("/")) continue;
         try {
-          const e = parse(p.path, await (await files.read(p.path)).text());
+          const e = parseBackground(p.path, await (await files.read(p.path)).text());
           if (e !== null) out.push(e);
         } catch {
           // Entrée illisible (stockage) : ignorée, les autres restent listées.
@@ -192,6 +195,7 @@ export function createMyBackgrounds(files: LibraryFiles, deps: MyBackgroundsDeps
       }
       changed();
     },
+    changed,
     onChange(listener) {
       listeners.add(listener);
       return () => void listeners.delete(listener);

@@ -61,6 +61,8 @@ const ALSO: ReadonlyArray<readonly [string, string]> = [
   // vocabulaire : mot cherché par l'enseignant, jamais montré
   ["Stylo", "crayon"],
   ["Filmer", "enregistrer la vidéo"],
+  ["Sauvegarder mon environnement", "sauvegarde copie autre ordinateur emporter"],
+  ["Restaurer une sauvegarde", "restauration récupérer clé USB réglages profils bibliothèque"],
 ];
 const answers = (query: string, ...parts: readonly string[]): boolean => {
   const text = parts.join(" ");

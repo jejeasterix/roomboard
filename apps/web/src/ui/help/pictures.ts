@@ -240,7 +240,7 @@ export const NO_PICTURE: Readonly<Record<string, string>> = Object.freeze({
   ...only("web-paste", "web-code-new", "web-edit", "web-open", "web-use", "web-stop", "web-card"),
   // vocabulaire : identifiant de geste, jamais montré
   ...only("web-scripts"),
-  ...only("keep-resume", "keep-recent", "photo-open", "photo-here", "photo-new-page", "photo-copy", "photo-leave"),
+  ...only("keep-resume", "keep-recent", "keep-backup", "keep-restore", "photo-open", "photo-here", "photo-new-page", "photo-copy", "photo-leave"),
   ...only("record-open", "record-mic", "record-start", "record-pause", "record-stop", "record-leave"),
   ...only("activity-create", "activity-place", "activity-cards-rank", "activity-restart", "activity-solution", "activity-fullscreen"),
   "reset-calculator": "Aucun geste au doigt ne la remet en place : fermer puis rouvrir.",

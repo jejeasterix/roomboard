@@ -72,6 +72,9 @@ import { SideBar } from "./SideBar";
 import { PdfImportDialog } from "./PdfImportDialog";
 import { CloseDialog } from "./CloseDialog";
 import { RecoveryDialog } from "./RecoveryDialog";
+import { BackupDialog, RestoreDialog } from "./EnvironmentDialogs";
+import type { Environment } from "../app/environment";
+import type { PickedSource } from "../platform/backup-files";
 import type { RecoverableDocument } from "../app/recovery-offer";
 import type { QuestionQueue } from "../app/question-queue";
 import type { UnsavedAnswer } from "../app/workspace";
@@ -174,6 +177,8 @@ export interface AppProps {
   readonly present?: { readonly fullscreen: FullscreenPort; readonly f5: boolean };
   /** OT76 : calcul et dessin des dés en 3D, chargés à l'ouverture des Dés ; absents : résultat à plat. */
   readonly dice3d?: Dice3dLoader;
+  /** OU3 : sauvegarde et restauration ; absentes (tests anciens, stockage refusé) : aucune commande. */
+  readonly environment?: Environment;
   /** OT79 : dés de l'enseignant, gardés sur l'appareil ; absents (tests anciens) : pas de « Mes dés ». */
   readonly myDice?: MyDice;
   /** OH46 (M3) : calculatrice (lecteur d'expressions du cœur) ; absente (tests anciens) : l'action n'ouvre rien. */
@@ -202,6 +207,8 @@ function withoutLow(bar: Bar): Bar {
   return out;
 }
 
+const NO_STORAGE = "Ce navigateur ne laisse rien enregistrer sur cet ordinateur : il n'y a rien à sauvegarder, ni où restaurer.";
+
 /** OJ61 : vignettes cachées de la boîte « Outils de classe » selon l'essai du moteur. */
 const RECORD_HIDDEN: ReadonlySet<string> = new Set(["record"]);
 const NONE_HIDDEN: ReadonlySet<string> = new Set();
@@ -214,6 +221,18 @@ export function App(props: AppProps): JSX.Element {
   const [panel, setPanel] = createSignal<Panel | null>(null);
   const [recoverable, setRecoverable] = createSignal<readonly RecoverableDocument[]>([]);
   props.bindRecovery?.(async () => void setRecoverable(await ws.recoverable()));
+  /** OU3 : boîte ouverte ; la restauration s'ouvre avec le fichier choisi. */
+  const [environmentBox, setEnvironmentBox] = createSignal<"save" | PickedSource | null>(null);
+  const openEnvironment = (what: "save" | "restore"): void => {
+    const env = props.environment;
+    if (env === undefined) return void ws.say(NO_STORAGE);
+    leaveEditor(() => {
+      setPanel(null);
+      if (what === "save") return void setEnvironmentBox("save");
+      env.files.pick().then((f) => { if (f !== null) setEnvironmentBox(f); }, (e: unknown) => ws.say(`Fichier non ouvert : ${e instanceof Error ? e.message : String(e)}`));
+    });
+  };
+  const environmentHost = { close: () => void setEnvironmentBox(null), say: (text: string) => showToast({ text, tone: "info", icon: "hard-drive-download" }, 8000), fail: (text: string) => ws.say(text) };
   const recents = props.recents;
   const menuRecents = recents === undefined ? {} : { recents: { list: () => recents.list(), clear: () => recents.clear(), open: (path: string) => void ws.openRecent(path) } };
   /** OI69 (T8) : bloc ouvert dans l'éditeur ; null avec le panneau « code » : bloc neuf. */
@@ -772,6 +791,7 @@ export function App(props: AppProps): JSX.Element {
       importFiles: (files, at) => void (ann !== undefined && annotating() ? ann.control.dropOnZone(files, at ?? null) : ws.importFiles(files, at)),
       insertPages: () => void ws.insertPages(),
       resetBars: () => resetBars(),
+      environment: (what) => openEnvironment(what),
       lowerBar: () => {
         // La place gardée de la seule barre d'outils s'efface : elle va au bord demandé ; les autres barres ne bougent pas.
         const pid = profile().id;
@@ -1439,6 +1459,7 @@ export function App(props: AppProps): JSX.Element {
             palmEraser={optionSettings}
             {...(props.touchLog === undefined ? {} : { touchLog: props.touchLog })}
             onResetBars={resetBars}
+            {...(props.environment === undefined ? {} : { environment: openEnvironment })}
             close={() => leaveEditor(() => setPanel(null))}
           />
         </div>
@@ -1622,6 +1643,11 @@ export function App(props: AppProps): JSX.Element {
       </Show>
       <Show when={props.pdfChoice?.pending() ?? null}>
         {(q) => <PdfImportDialog name={q().name} word={q().word} choose={(m) => props.pdfChoice?.answer(m)} cancel={() => props.pdfChoice?.answer(null)} />}
+      </Show>
+      <Show when={props.environment === undefined ? null : environmentBox()} keyed>
+        {(box) => (box === "save"
+          ? <BackupDialog environment={props.environment!} {...environmentHost} />
+          : <RestoreDialog environment={props.environment!} picked={box} {...environmentHost} />)}
       </Show>
       <Show when={recoverable().length > 0}>
         <RecoveryDialog
