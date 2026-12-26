@@ -60,7 +60,7 @@ describe("OH48 M12 monnaie (#35, #36, § 9, R2)", () => {
     const s = pose(500);
     const id = s.ids[0]!;
     const real = () => realMoney(s.doc.element(id) as ShapeElement) !== null;
-    for (const [matrix, kept] of [[[-1, 0, 0, 1, 0, 0], false], [[1, 0, 0, 1.6, 0, 0], false], [[0, 2, -2, 0, 0, 0], true]] as const) {
+    for (const [matrix, kept] of [[[-1, 0, 0, 1, 0, 0], false], [[1, 0, 0, 1.6, 0, 0], false], [[1, 0.6, 0.6, 1, 0, 0], false], [[0, 2, -2, 0, 0, 0], true]] as const) {
       s.doc.apply({ type: "Transform", ids: [id], matrix });
       expect(real(), matrix.join()).toBe(kept);
       s.doc.undo();

@@ -187,9 +187,12 @@ function notesOn(doc: ExportSource, ids: readonly string[], frames: readonly Sli
   return ids.flatMap((id) => {
     const el = doc.element?.(id);
     const mark = el?.kind === "shape" ? realMoney(el) : null;
-    const box = mark?.kind === "note" ? doc.bounds([id]) : null;
-    if (el?.kind !== "shape" || mark === null || box === null) return [];
+    const around = mark?.kind === "note" ? doc.bounds([id]) : null;
+    if (el?.kind !== "shape" || mark === null || around === null) return [];
     const [a, b, c, d] = el.transform;
+    // Le trait, compté par `bounds`, n'est pas peint : un billet posé contre le bord n'est pas coupé.
+    const pen = (el.style.width / 2) * Math.max(Math.hypot(a, b), Math.hypot(c, d)) + 0.01;
+    const box = { x0: around.x0 + pen, y0: around.y0 + pen, x1: around.x1 - pen, y1: around.y1 - pen };
     const size = [el.shape.w * Math.hypot(a, b), el.shape.h * Math.hypot(c, d)] as const;
     return [{ id, mark, size, box, frame: frameAt(frames, (box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2)?.rect ?? null }];
   });

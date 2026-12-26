@@ -471,6 +471,7 @@ describe("rectangle d'une page neuve et cadre de page (DA4, T9)", () => {
       [note(1.6, 1500), true], // coupé par le bord : plus d'un tiers de la surface
       [note(1, 1700), false], // coupé, mais petit
       [note(2, 5000), false], // hors de la page
+      [{ ...note(1.6, 0), box: { x0: -1.6, y0: -1.6, x1: 577.6, y1: 299.2 } }, false], // contre le bord : le trait déborde, pas le billet
     ];
     for (const [i, [n, plain]] of cases.entries()) {
       const seen: OverlayRequest[] = [];

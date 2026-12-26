@@ -51,6 +51,7 @@ import { cellContent, cellLook, tableAt } from "../table-geom";
 import type { LivePart, RotationCenter, SelectionTool, ToolContext } from "./tool";
 import { startAlign, type Align, type GuideLine } from "./guides";
 import { magnetPoint } from "./magnet";
+import { realMoney } from "../maths/money";
 import { HOLD_MS, HOLD_SLOP } from "./table";
 import { createNodeCursor, type NodeCursor } from "./node-cursor";
 import { CENTER_MENU_PX, type CellMenu } from "../../ui/cell-menu";
@@ -81,6 +82,8 @@ interface Reveal {
 }
 
 interface Drag {
+  /** OT91 : la sélection tient une pièce ou un billet au vrai dessin ; lu au premier redimensionnement. */
+  money?: boolean;
   readonly pointerId: number;
   /** `tap-shade` devient `move` au-delà de `REVEAL_TAP_PX`. */
   mode: Mode;
@@ -283,7 +286,12 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
     if (d.mode === "move" || d.mode === "copy") return translateMatrix(...moveDelta(d));
     if (d.mode === "resize" && d.base && d.handle) {
       // OI68 (D9) : un cadre A4 seul garde ses proportions sans Maj.
-      const keep = ctx.shift?.() === true || frameDrop?.keepsRatio(selection) === true;
+      // OT91 : une pièce ou un billet au vrai dessin aussi (étiré, un billet le perdrait).
+      d.money ??= selection.some((id) => {
+        const el = ctx.doc.element(id);
+        return el?.kind === "shape" && realMoney(el) !== null;
+      });
+      const keep = ctx.shift?.() === true || d.money || frameDrop?.keepsRatio(selection) === true;
       // G5 (OG69), OT70 : aimanté sur la boîte d'accroche ; sinon la poignée du cadre suit le pointeur.
       const snapped = alignOf(d).resize(d.handle, d.x - d.x0, d.y - d.y0, keep);
       if (snapped !== null) return snapped;

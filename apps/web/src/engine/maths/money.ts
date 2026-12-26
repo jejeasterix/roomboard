@@ -84,7 +84,8 @@ export function readMoney(doc: Pick<CoreDocument, "element">, ids: readonly stri
 /** Billet entier, à l'endroit et dans ses proportions (1 % près) : « specimen » se lit comme la BCE l'a posé. */
 function upright(v: MoneyValue, { w, h }: ShapeElement["shape"], [a, b, c, d]: ShapeElement["transform"]): boolean {
   const ratio = (w * Math.hypot(a, b) * v.mm[1]) / (h * Math.hypot(c, d) * v.mm[0]);
-  return a * d - b * c > 0 && Math.abs(ratio - 1) < 0.01;
+  const skew = Math.abs(a * c + b * d) / (Math.hypot(a, b) * Math.hypot(c, d));
+  return a * d - b * c > 0 && Math.abs(ratio - 1) < 0.01 && skew < 0.01;
 }
 /** Marque de la pièce ou du billet à peindre au vrai dessin ; null : sans marque, ou objet changé (couleur, texte, transparence,
  *  tracé à la main ; billet étiré ou retourné) : la forme se peint alors telle qu'elle est, sans le dessin officiel. */
