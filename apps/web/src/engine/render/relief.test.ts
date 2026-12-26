@@ -136,6 +136,21 @@ describe("reliefRuns : un groupe porte une seule ombre", () => {
     reliefRuns([0, 48, 96, 144].map((y) => ({ el: block(`${y}`, 0, y, ["g"]), pre: null })), (run) => out.push(run.map((r) => r.el.id).join("+")), () => undefined, ({ el }) => (el.transform[5] < 96 ? "A" : ""));
     expect(out).toEqual(["0+48", "96+144"]);
   });
+  it("une dizaine tournée garde chaque dessus devant le flanc de sa voisine, à tout angle", () => {
+    for (const deg of [0, 20, 135, 185, 200, 315]) {
+      const [c, n] = [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)];
+      const els = [0, 1, 2, 3].map((i) => ({ ...block(`${i}`, 0, 0, ["g"]), transform: [c, n, -n, c, -n * 48 * i, c * 48 * i] }) as unknown as ElementView);
+      const depth = (e: string): number => 8 * els[Number(e[0])]!.transform[4] + 10 * els[Number(e[0])]!.transform[5];
+      const seen = order(els).slice(1).map(depth);
+      expect(seen, `${deg}°`).toEqual([...seen].sort((a, b) => a - b));
+    }
+  });
+  it("disque à cheval sur un cadre, ou part cachée : toutes les ombres d'abord, aucune sur une part voisine", () => {
+    const part = (id: string, x: number, opacity?: number): ElementView => ({ ...block(id, x, 0, ["g"]), look: { relief: "slab", ...(opacity === undefined ? {} : { opacity }) } }) as ElementView;
+    const out: string[] = [];
+    reliefRuns([part("a", 0), part("b", 48), part("c", 96, 0), part("d", 144)].map((el) => ({ el, pre: null })), (run) => out.push(`ombre ${run.map((r) => r.el.id).join("")}`), ({ el }) => out.push(el.id), ({ el }) => (el.id === "b" ? "A" : ""));
+    expect(out).toEqual(["ombre acd", "ombre b", "a", "b", "c", "d"]);
+  });
   it("l'ombre d'un groupe est un seul remplissage par couche : pas de tache aux joints", () => {
     const f = new FakeCtx();
     paintRunShadow(asCtx(f), [0, 48, 96].map((y, i) => ({ el: block(`u${i}`, 0, y, ["g"]), pre: null })), null);

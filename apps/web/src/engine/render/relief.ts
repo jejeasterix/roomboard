@@ -264,9 +264,9 @@ export function paintRunShadow(ctx: CanvasRenderingContext2D, run: readonly Pain
   ctx.restore();
 }
 
-/** Boîte de la forme dans la page, côtés touchés exclus. */
-function boxOf(it: Painted): Bounds {
-  const m = placed(it);
+/** Boîte de la forme dans le repère `to`, côtés touchés exclus. */
+function boxOf(it: Painted, to: Matrix): Bounds {
+  const m = composeMatrix(to, placed(it));
   const { w = 0, h = 0 } = it.el.kind === "shape" ? it.el.shape : {};
   const xs = [0, m[0] * w, m[2] * h, m[0] * w + m[2] * h];
   const ys = [0, m[1] * w, m[3] * h, m[1] * w + m[3] * h];
@@ -278,7 +278,14 @@ const SORT_MAX = 1000;
  *  recouvrent (une unité posée sur une centaine) gardent l'ordre de la page. */
 function inLight<T extends Painted>(run: readonly T[]): readonly T[] {
   if (run.length > SORT_MAX) return run;
-  const boxes = run.map((it) => ({ it, b: boxOf(it) }));
+  // Recouvrement cherché dans le repère du premier bloc : les boîtes droites de cases tournées se chevaucheraient dans la page.
+  const [a, c, d, e] = placed(run[0]!);
+  const to = invertMatrix([a, c, d, e, 0, 0]);
+  if (to === null) return run;
+  const boxes = run.map((it) => {
+    const m = placed(it);
+    return { it, b: boxOf(it, to), depth: m[4] * DEPTHS.block.flank[0] + m[5] * DEPTHS.block.flank[1] };
+  });
   const apart = boxes.every(({ b }, i) => {
     for (let j = i + 1; j < boxes.length; j++) {
       const c = boxes[j]!.b;
@@ -286,19 +293,18 @@ function inLight<T extends Painted>(run: readonly T[]): readonly T[] {
     }
     return true;
   });
-  return apart ? boxes.sort((p, q) => p.b.x0 + p.b.y0 - q.b.x0 - q.b.y0).map(({ it }) => it) : run;
+  return apart ? boxes.sort((p, q) => p.depth - q.depth).map(({ it }) => it) : run;
 }
 
 /**
- * Peint `items` dans l'ordre. Des formes en relief qui se suivent dans un même groupe (et un même cadre, `zoneOf`) posent
- * d'abord une seule ombre (`shadow`), puis leurs corps : aucune n'ombre sa voisine.
+ * Peint `items` dans l'ordre. Des formes en relief qui se suivent dans un même groupe posent
+ * d'abord leur ombre (`shadow`, une par cadre selon `zoneOf`), puis leurs corps : aucune n'ombre sa voisine. Un membre transparent
+ * reste dans la suite, sans ombre.
  */
 export function reliefRuns<T extends Painted>(items: readonly T[], shadow: (run: readonly T[]) => void, paint: (item: T, part: ReliefPart) => void, zoneOf: (item: T) => string = () => ""): void {
-  const runOf = (it: T): string | null => {
-    const { el } = it;
+  const runOf = ({ el }: T): string | null => {
     const g = el.kind === "shape" ? el.group?.[0] : undefined;
-    const relief = g !== undefined && el.kind === "shape" ? reliefOf(el.shape, el.look) : null;
-    return relief === null ? null : `${g} ${relief} ${zoneOf(it)}`;
+    return g === undefined || el.look?.relief === undefined ? null : `${g} ${el.look.relief}`;
   };
   for (let i = 0; i < items.length; ) {
     const first = items[i]!;
@@ -308,7 +314,14 @@ export function reliefRuns<T extends Painted>(items: readonly T[], shadow: (run:
     if (j === i + 1) paint(first, "all");
     else {
       const run = items.slice(i, j);
-      shadow(run);
+      const zones = new Map<string, T[]>();
+      for (const it of run) {
+        const z = zoneOf(it);
+        const same = zones.get(z);
+        if (same === undefined) zones.set(z, [it]);
+        else same.push(it);
+      }
+      for (const same of zones.values()) shadow(same);
       for (const it of first.el.look?.relief === "block" ? inLight(run) : run) paint(it, "body");
     }
     i = j;
