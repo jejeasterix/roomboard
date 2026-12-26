@@ -345,8 +345,8 @@ export const COVER_GESTURES: readonly GridGesture[] = Object.freeze([
 
 /** OT73 : deux doigts, avec la Sélection puis avec n'importe quel outil. */
 export const TWO_FINGER_GESTURES: readonly GridGesture[] = Object.freeze([
-  { id: "two-fingers-select", label: "Déplacer, tourner ou agrandir un objet", touch: "Outil Sélection : poser deux doigts sur l'objet, sans le choisir avant ; s'il fait partie d'une sélection, toute la sélection suit ; un tableau, un texte ou une vidéo ne tourne pas", keys: "Objet choisi : flèches pour déplacer, Alt+T pour tourner" },
-  { id: "two-fingers-hand", label: "Déplacer ou agrandir la page", touch: "Avec n'importe quel outil : poser deux doigts à côté des objets ; Main s'allume, puis l'outil revient dès qu'un doigt se lève", keys: "H choisit Main ; ou Espace tenu, puis glisser" },
+  { id: "two-fingers-select", label: "Déplacer, tourner ou agrandir un élément", touch: "Outil Sélection : poser deux doigts sur l'élément, sans le choisir avant ; s'il fait partie d'une sélection, toute la sélection suit ; un tableau, un texte ou une vidéo ne tourne pas", keys: "Élément choisi : flèches pour déplacer, Alt+T pour tourner" },
+  { id: "two-fingers-hand", label: "Déplacer ou agrandir la page", touch: "Avec n'importe quel outil : poser deux doigts à côté des éléments ; Main s'allume, puis l'outil revient dès qu'un doigt se lève", keys: "H choisit Main ; ou Espace tenu, puis glisser" },
 ]);
 
 /** OI61 (D23) : gestes des barres, doigt ou souris puis clavier ; même forme que `GRID_GESTURES`. Hors de `SHORTCUTS` :
