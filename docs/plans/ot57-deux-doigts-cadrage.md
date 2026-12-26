@@ -1,5 +1,7 @@
 # Cadrage — ot57-deux-doigts
 
+> **OT73, 26/12/2026** : « maths seulement » est renversé avec l'outil Sélection, où tout objet se prend à deux doigts (`ot73-deux-doigts-selection-cadrage.md`, D2). Rien ne change avec les autres outils.
+
 ## 1. Demande et gabarit
 Un enseignant pose deux doigts sur un outil de maths et le manie, sans le choisir d'abord et sans que la page bouge
 (Jérôme, 25/12/2026 : « Les outils mathématiques doivent être manipulable avec 2 doigts », puis « Étendre le geste à deux

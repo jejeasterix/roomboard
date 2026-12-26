@@ -1,5 +1,7 @@
 # Cadrage — oh47-geometrie (chapitre 6, lot B : M5, M6, M7, M17)
 
+> **OT73, 26/12/2026** : au doigt, un appui dans le vide ne vide plus la sélection au contact, mais au premier mouvement ou au lever (`ot73-deux-doigts-selection-cadrage.md`, D10). Stylet et souris : inchangé.
+
 ## 1. Demande et gabarit
 
 Livrer le lot B du chapitre 6 « Outils mathématiques » : polygones réguliers et triangles (M5), angles affichés (M6),

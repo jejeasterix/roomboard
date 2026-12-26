@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { beforeAll, expect, it, vi } from "vitest";
-import { backgroundCommand, resolvePack, type PackFiles } from "../../web/src/app/backgrounds-apply";
+import { backgroundCommand, backgroundCommands, resolvePack, type PackFiles } from "../../web/src/app/backgrounds-apply";
 import { loadPack } from "../../web/src/backgrounds/catalog";
 import { MAX_PIXELS, TOO_MANY_PIXELS } from "../../web/src/platform/image-import";
 import { diskPackFiles, listBackgrounds, packDir } from "./backgrounds";
@@ -11,10 +11,10 @@ import { main } from "./main";
 import { nodeSession } from "./session";
 import { describeWasm, memoryIO, pngBytes, pngHead, warmModules, WEB_SRC, type Json } from "./testing";
 
-// Chemin commun (Q32) : la CLI doit appeler `resolvePack` et `backgroundCommand` du web ; espions sur les originaux.
+// Chemin commun (Q32) : la CLI doit appeler `resolvePack` et `backgroundCommands` du web ; espions sur les originaux.
 vi.mock("../../web/src/app/backgrounds-apply", async (importOriginal) => {
   const m = await importOriginal<typeof import("../../web/src/app/backgrounds-apply")>();
-  return { ...m, resolvePack: vi.fn(m.resolvePack), backgroundCommand: vi.fn(m.backgroundCommand) };
+  return { ...m, resolvePack: vi.fn(m.resolvePack), backgroundCommands: vi.fn(m.backgroundCommands) };
 });
 
 const dir = mkdtempSync(join(tmpdir(), "roomboard-cli-fonds-"));
@@ -58,18 +58,18 @@ it("diskPackFiles : octets du fichier du pack ; fichier absent : command « fond
 
 describeWasm("personnalisation-1b : CLI des fonds (Q32, S4)", () => {
   beforeAll(warmModules);
-  it("parité avec l'interface (patron écarté) : resolvePack puis backgroundCommand du web, même état, une étape", async () => {
+  it("parité avec l'interface (patron écarté) : resolvePack puis backgroundCommands du web, même état, une étape", async () => {
     const venn = (await loadPack()).find((b) => b.id === "venn");
     expect(venn).toBeDefined();
     const s = await two();
     vi.mocked(resolvePack).mockClear();
-    vi.mocked(backgroundCommand).mockClear();
+    vi.mocked(backgroundCommands).mockClear();
     await s.exec('{"op":"background","id":"venn","pages":"all"}');
     const tab = s.tabs.active()!.session;
     expect(vi.mocked(resolvePack)).toHaveBeenCalledTimes(1);
     expect(vi.mocked(resolvePack).mock.calls[0]![0]).toEqual(venn);
-    expect(vi.mocked(backgroundCommand)).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(backgroundCommand).mock.calls[0]![2]).toEqual(tab.doc.pageIds());
+    expect(vi.mocked(backgroundCommands)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(backgroundCommands).mock.calls[0]![2]).toEqual(tab.doc.pageIds());
     // Onglet jumeau : la commande du web jouée telle quelle ; la CLI doit donner le même aspect et le même magasin.
     const t = await two();
     const twin = t.tabs.active()!.session;
@@ -93,6 +93,18 @@ describeWasm("personnalisation-1b : CLI des fonds (Q32, S4)", () => {
     expect(io.json()[0]).toMatchObject({ id: "seyes-8mm" });
     expect(await main(["backgrounds", "trop"], memoryIO())).toBe(2);
     expect(await main(["backgrounds", "--section", "bidule"], memoryIO())).toBe(2);
+  });
+  it("OT73 : un fond garde l'aimant de chaque page, comme dans l'application ; une seule étape", async () => {
+    const s = await two();
+    const doc = s.tabs.active()!.session.doc;
+    const [a, b] = doc.pageIds() as [string, string];
+    const grid = { visible: true, snap: true, above: false, levels: [{ kind: "squares", spacingX: 40, spacingY: 40, originX: 0, originY: 0, color: "#cccccc", line: "solid", lineWidth: 1, snap: true, visible: true }] };
+    doc.apply({ type: "SetGrid", page: a, grid } as never);
+    const before = [a, b].map((p) => doc.page(p)!.grid);
+    await s.exec('{"op":"background","id":"seyes-8mm","pages":"all"}');
+    expect([a, b].map((p) => doc.page(p)!.grid?.snap)).toEqual([true, false]);
+    await s.exec('{"op":"undo"}');
+    expect([a, b].map((p) => doc.page(p)!.grid)).toEqual(before);
   });
   it("background id + pages all : grille seyes sur chaque page, une étape", async () => {
     const s = await two();

@@ -218,3 +218,14 @@ describe("icône d'état (design-l1, L1-3)", () => {
     expect(itemState(act("ephemeral-pen"), { ...base, tool: "hand", inkFade: "3" }).pressed).toBe(false);
   });
 });
+
+describe("OT73 : outil temporaire", () => {
+  it("son bouton est allumé à la place de celui de l'outil courant, qui garde son nom", () => {
+    const lit = (v: ToolbarView) => (["pen", "hand", "eraser", "select"] as const).filter((t) => itemState(tool(t), v).pressed);
+    expect(lit(view({ acting: "hand" }))).toEqual(["hand"]);
+    expect(lit(view({ acting: "eraser" }))).toEqual(["eraser"]);
+    expect(lit(view({ tool: "select", acting: null }))).toEqual(["select"]);
+    expect(itemState(tool("pen"), view({ tool: "highlighter", acting: "eraser" }))).toMatchObject({ pressed: false, label: "Surligneur" });
+    expect(itemState(tool("hand"), view({ tool: "hand", acting: "hand" })).pressed).toBe(true);
+  });
+});
