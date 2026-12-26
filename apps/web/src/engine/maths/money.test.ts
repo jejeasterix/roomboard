@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { ShapeElement } from "../../core/api";
+import { parseMoneyMark } from "../../core/money-mark";
 import { realCore } from "../../test-support/real-core";
 import { composeInsert } from "../tools/compose";
 import { DEFAULT_MATHS, type MathsEnv } from "./kind";
-import { MONEY, MONEY_VALUES, moneyOf, PLAY_NOTE, readMoney } from "./money";
+import { INK } from "./kind";
+import { MONEY, MONEY_VALUES, moneyOf, notePrintable, readMoney, realMoney } from "./money";
 import { MATHS_KINDS } from "./registry";
 
 const measure = (s: string, size: number): number => s.length * size * 0.6;
@@ -17,36 +19,73 @@ function pose(cents: number) {
 }
 
 describe("OH48 M12 monnaie (#35, #36, § 9, R2)", () => {
-  it("OH48 M12 valeurs : treize, dans l'ordre ; pièces à 4 unités par mm, billets à 2", () => {
+  it("OT91 valeurs : treize, dans l'ordre ; pièces à 5 unités par mm, billets à 3 ; une marque chacune", () => {
     expect(MONEY_VALUES.map((v) => v.label)).toEqual(["1 c", "2 c", "5 c", "10 c", "20 c", "50 c", "1 €", "2 €", "5 €", "10 €", "20 €", "50 €", "100 €"]);
-    expect(MONEY_VALUES[0]).toMatchObject({ kind: "coin", w: 65, fill: "#a18072" });
-    expect(MONEY_VALUES[7]).toMatchObject({ kind: "coin", w: 103, fill: "#ced4da", core: { fill: "#fab005" } });
-    expect(MONEY_VALUES[8]).toMatchObject({ kind: "note", w: 240, h: 124, fill: "#e9ecef" });
-    expect(MONEY_VALUES[12]).toMatchObject({ kind: "note", w: 294, h: 154, fill: "#b2f2bb" });
+    expect(MONEY_VALUES[0]).toMatchObject({ kind: "coin", w: 81, mark: "EUR/coin/1" });
+    expect(MONEY_VALUES[7]).toMatchObject({ kind: "coin", w: 129, mark: "EUR/coin/200" });
+    expect(MONEY_VALUES[8]).toMatchObject({ kind: "note", w: 360, h: 186, mark: "EUR/note/500" });
+    expect(MONEY_VALUES[12]).toMatchObject({ kind: "note", w: 441, h: 231, mark: "EUR/note/10000" });
   });
-  it("OH48 M12 pose 50 c : une ellipse or, valeur écrite ; une étape", () => {
-    const s = pose(50);
-    expect(s.shapes).toHaveLength(1);
-    expect(s.shapes[0]!.shape).toMatchObject({ shape: "ellipse", fill: "#fab005", label: "50 c" });
-    s.doc.undo();
-    expect(s.doc.elementIds(s.page)).toHaveLength(0);
+  it("OT91 pose : une seule forme marquée, sa valeur écrite, une étape ; relue après enregistrement", () => {
+    for (const v of MONEY_VALUES) {
+      const s = pose(v.cents);
+      expect(s.shapes).toHaveLength(1);
+      expect(s.shapes[0]!.shape).toMatchObject({ shape: v.kind === "note" ? "rect" : "ellipse", label: v.kind === "note" ? `${v.label}\nspécimen` : v.label });
+      expect(s.shapes[0]!.look).toEqual({ relief: "slab", money: v.mark });
+      expect(readMoney(s.doc, s.ids)).toBe(v);
+      const back = realCore.load(s.doc.save("2026-12-26T00:00:00Z", "0.1.5"));
+      expect(realMoney(back.element(s.ids[0]!) as ShapeElement)?.key).toBe(v.mark);
+      back.free();
+      s.doc.undo();
+      expect(s.doc.elementIds(s.page)).toHaveLength(0);
+    }
   });
-  it("OH48 M12 pose 2 € : anneau gris et cœur or groupés, valeur sur le cœur", () => {
-    const s = pose(200);
-    expect(s.shapes).toHaveLength(2);
-    expect(new Set(s.shapes.map((e) => e.group?.[0])).size).toBe(1);
-    const core = s.shapes.find((e) => e.shape.label === "2 €")!;
-    expect(core.shape.fill).toBe("#fab005");
-    expect(s.shapes.find((e) => e !== core)!.shape.fill).toBe("#ced4da");
-  });
-  it("OH48 M12 pose 5 € : rectangle à coins arrondis, « 5 € » et « pour jouer » (§ 9)", () => {
+  it("OT91 vrai dessin : perdu si la couleur, le texte, la transparence ou le tracé change ; la valeur se compte encore", () => {
     const s = pose(500);
-    expect(s.shapes[0]!.shape).toMatchObject({ shape: "rect", w: 240, h: 124, fill: "#e9ecef", label: `5 €\n${PLAY_NOTE}` });
-    expect(s.shapes[0]!.look?.roundness).toBe("round");
+    const id = s.ids[0]!;
+    const real = () => realMoney(s.doc.element(id) as ShapeElement)?.key ?? null;
+    expect(real()).toBe("EUR/note/500");
+    for (const patch of [{ fill: "#ff0000" }, { color: "#dc2626" }, { opacity: 50 }, { roughness: 1 as const }]) {
+      s.doc.apply({ type: "SetStyle", ids: [id], patch });
+      expect(real(), JSON.stringify(patch)).toBeNull();
+      expect(readMoney(s.doc, [id])?.cents).toBe(500);
+      s.doc.undo();
+      expect(real()).toBe("EUR/note/500");
+    }
+    s.doc.apply({ type: "SetShapeLabel", id, label: "7 €" });
+    expect(real()).toBeNull();
+    expect(readMoney(s.doc, [id])).toBeNull();
+  });
+  it("OT91 anciens objets : 50 c seule, 2 € en deux disques groupés, billet « pour jouer » : reconnus, sans vrai dessin", () => {
+    const doc = realCore.blank();
+    const page = doc.pageIds()[0]!;
+    const old = (shape: "ellipse" | "rect", fill: string, label?: string): string => {
+      const id = doc.apply({ type: "AddShape", page, shape, x0: 0, y0: 0, x1: 100, y1: 100, style: { color: INK, width: 2 }, fill }).ids[0]!;
+      if (label !== undefined) doc.apply({ type: "SetShapeLabel", id, label });
+      return id;
+    };
+    const half = old("ellipse", "#fab005", "50 c");
+    const ring = old("ellipse", "#ced4da");
+    const core = old("ellipse", "#fab005", "2 €");
+    doc.apply({ type: "Group", ids: [ring, core] });
+    const bill = old("rect", "#e9ecef", "5 €\npour jouer");
+    expect([[half], [ring, core], [bill]].map((ids) => readMoney(doc, ids)?.cents)).toEqual([50, 200, 500]);
+    expect(readMoney(doc, [core])).toBeNull();
+    for (const id of [half, ring, core, bill]) expect(realMoney(doc.element(id) as ShapeElement)).toBeNull();
+  });
+  it("OT91 impression d'un billet (BCE/2013/10, art. 2, § 3) : 75 % au plus, 125 % au moins ; coupé : moins d'un tiers", () => {
+    const five = parseMoneyMark("EUR/note/500")!;
+    const at = (k: number, cut = false, l = k) => notePrintable(five, [120 * k, 62 * l], cut);
+    expect([0.46, 0.75, 1.25, 2].map((k) => at(k))).toEqual([true, true, true, true]);
+    expect([0.76, 1, 1.24].map((k) => at(k))).toEqual([false, false, false]);
+    expect(at(0.7, false, 1.3)).toBe(false);
+    expect(at(0.7, false, 0.8)).toBe(false);
+    expect([at(0.46, true), at(0.6, true), at(1.3, true)]).toEqual([true, false, false]);
   });
   it("OH48 M12 lecture : moneyOf, readMoney ; une ellipse marquée « 5 € » n'est pas un billet ; find", () => {
     expect(moneyOf("2 €")?.cents).toBe(200);
     expect(moneyOf("5 €\npour jouer")?.cents).toBe(500);
+    expect(moneyOf("5 €\nspécimen")?.cents).toBe(500);
     expect(moneyOf("1 c")?.cents).toBe(1);
     expect(moneyOf("3 €")).toBeNull();
     const s = pose(200);

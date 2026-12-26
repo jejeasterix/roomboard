@@ -1,5 +1,6 @@
 // OG11 (déc. 24) : aspect facultatif d'un élément, noms d'Excalidraw (MIT) ; absent = neutre.
 import type { GradientRaw } from "./api";
+import { parseMoneyMark } from "./money-mark";
 export type StrokeKind = "solid" | "dashed" | "dotted";
 export type Roughness = 0 | 1 | 2;
 export type Roundness = "sharp" | "round";
@@ -38,6 +39,8 @@ export interface Look {
   readonly elbowed?: true;
   /** OT90 : volume d'une forme à fond : `block` (bloc à flancs) ou `slab` (part épaisse vue de dessus) ; absent = plat. */
   readonly relief?: Relief;
+  /** OT91 : marque d'une pièce ou d'un billet posé, `EUR/coin/200` (`money-mark.ts`). */
+  readonly money?: string;
 }
 export interface LookPatch {
   readonly color?: string;
@@ -68,6 +71,8 @@ export interface LookPatch {
   readonly gradient?: GradientRaw | null;
   /** OT90 : formes remplissables ; null retire (plat). */
   readonly relief?: Relief | null;
+  /** OT91 : formes remplissables ; null retire. */
+  readonly money?: string | null;
 }
 /** Copie d'`element.rs` (OT90) : reliefs ; plat est le neutre. */
 export const RELIEFS: readonly string[] = ["block", "slab"];
@@ -150,6 +155,8 @@ export function toLook(v: unknown): Look | undefined {
   if (v["dragCopy"] === true) out.dragCopy = true;
   const relief = str("relief", RELIEFS);
   if (relief !== undefined) out.relief = relief as Relief;
+  const money = parseMoneyMark(typeof v["money"] === "string" ? v["money"] : undefined);
+  if (money !== null) out.money = money.key;
   if (v["elbowed"] === true) out.elbowed = true;
   return Object.keys(out).length === 0 ? undefined : out;
 }

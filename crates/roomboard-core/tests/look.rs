@@ -2148,3 +2148,43 @@ fn relief_kept_by_extract_and_fill() {
         .expect("insertion");
     assert_eq!(look_of(&d, &ins.ids[0]).relief.as_deref(), Some("slab"));
 }
+
+// --- OT91 : `money` (`EUR/coin/200`), marque d'une pièce ou d'un billet, forme à fond seule. ---
+
+fn money(v: Option<&str>) -> StylePatch {
+    StylePatch {
+        money: Some(v.map(str::to_string)),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn set_style_money_one_step_on_fillable_shapes_only() {
+    let mut d = blank();
+    let r = add_rect(&mut d, Look::default());
+    let s = add_stroke(&mut d, Look::default());
+    let c = set_style(&mut d, &[&r, &s], money(Some("EUR/note/500"))).expect("pose");
+    assert_eq!(c.ids, vec![r.clone()], "trait ignoré sans erreur");
+    assert_eq!(look_of(&d, &r).money.as_deref(), Some("EUR/note/500"));
+    assert!(d.undo());
+    assert_eq!(look_of(&d, &r).money, None, "une seule étape");
+    // Une monnaie que cette version ne dessine pas est acceptée : la liste vit dans l'interface.
+    set_style(&mut d, &[&r], money(Some("JPY/coin/500"))).expect("autre monnaie");
+    set_style(&mut d, &[&r], money(None)).expect("retrait");
+    assert!(!raw_keys(&d, &r).contains(&"money".to_string()));
+}
+
+#[test]
+fn money_malformed_refused_and_read_as_absent() {
+    let mut d = blank();
+    let r = add_rect(&mut d, Look::default());
+    for bad in [
+        "", "EUR", "eur/coin/200", "EURO/coin/200", "EUR/card/200", "EUR/coin/", "EUR/coin/0",
+        "EUR/coin/02", "EUR/coin/-1", "EUR/coin/1234567890", "EUR/coin/200/1",
+    ] {
+        assert!(set_style(&mut d, &[&r], money(Some(bad))).is_err(), "{bad}");
+    }
+    let e = with_raw_field(&d, &r, "money", In::from("EUR/card/200"));
+    assert_eq!(e.element(&r).expect("vue").look, None);
+    assert_eq!(raw_field(&e, &r, "money").as_deref(), Some("EUR/card/200"));
+}

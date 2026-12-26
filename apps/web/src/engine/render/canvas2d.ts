@@ -65,7 +65,9 @@ import { moveHandlePoint, rotateHandlePoint } from "../tools/handles";
 import type { BackdropPainter, BackdropState, EraserPreview, GridPreview, ImagePreview, LiveLayer, LiveStrokeView, PageView, Renderer, SceneSource } from "./renderer";
 import { setLiveOpacity, NO_TRIALS, type RenderTrials } from "./renderer";
 import { cornerRadius, dashOf, diamondHead, hatched, headWings, seedOf, sketchShape, strokeWith, wingDashOf, type SketchMemo, type SketchPlan } from "./sketch";
-import { paintRelief, paintRunShadow, reliefOf, reliefRuns, ReliefSprites, type ReliefPart } from "./relief";
+import { paintRelief, paintRunShadow, reliefOf, reliefRuns, ReliefSprites, type ReliefFace, type ReliefPart } from "./relief";
+import { moneyFace } from "./money-art";
+import { realMoney } from "../maths/money";
 import { cellTextBoxes, paintTableGrid, type CellTextBox } from "./table-paint";
 
 export interface PathSink {
@@ -502,13 +504,13 @@ export function arrowhead(
  *  tracé net, tirets et angles seulement s'ils sont demandés — aspect absent ou neutre : les appels d'avant OG11, à
  *  l'identique (`ARCHITECTE_RECT_MAIN`). L'opacité est posée par l'appelant, dans le save/restore de l'élément.
  *  OT90 : une forme en relief se peint par `relief.ts` ; `at` : sa matrice dans la page, la partie voulue, les copies d'écran. */
-export function paintShape(ctx: CanvasRenderingContext2D, s: ShapeData, style: StrokeStyle, look?: Look, seed?: number, memo?: SketchMemo, at?: { readonly m: Matrix; readonly part: ReliefPart; readonly sprites: ReliefSprites | null }): void {
+export function paintShape(ctx: CanvasRenderingContext2D, s: ShapeData, style: StrokeStyle, look?: Look, seed?: number, memo?: SketchMemo, at?: { readonly m: Matrix; readonly part: ReliefPart; readonly sprites: ReliefSprites | null; readonly face?: ReliefFace | null }): void {
   const relief = reliefOf(s, look);
   if (relief !== null) {
     const m = at?.m ?? IDENTITY_MATRIX;
     const part = at?.part ?? "all";
-    if (at?.sprites) at.sprites.paint(ctx, s, style, look, relief, m, part);
-    else paintRelief(ctx, s, style, look, relief, m, part);
+    if (at?.sprites) at.sprites.paint(ctx, s, style, look, relief, m, part, at.face);
+    else paintRelief(ctx, s, style, look, relief, m, part, at?.face);
     return;
   }
   if (roughnessOf(look) > 0 || hatched(s, look)) {
@@ -692,6 +694,8 @@ export class Canvas2DRenderer implements Renderer {
   private readonly reliefs: ReliefSprites | null;
   private readonly makePath: () => Path2D;
   private readonly images: ImageSource | null;
+  /** OT91 : `PageView.plainNotes` du contenu en cours de dessin. */
+  private plainNotes: ReadonlySet<string> | null = null;
   private readonly media: MediaFrames | null;
   private readonly models: ModelFrames | null;
   private readonly webHoles: WebHoles | null;
@@ -1216,6 +1220,7 @@ export class Canvas2DRenderer implements Renderer {
     const grid = this.source.gridLines?.(page.id, rect, MIN_GRID_PX / scale, MIN_DOT_PX / scale) ?? null;
     const outer = this.zoneView;
     this.zoneView = { camera, sx: 1, sy: 1, dpr: 1, fill: page.background ?? PAGE_BACKGROUND };
+    this.plainNotes = page.plainNotes ?? null;
     const views: ElementView[] = [];
     const near = 2 / scale; // bords lissés
     const away = (b: Bounds | null | undefined): boolean => b != null && (b.x1 < rect.x0 - near || b.x0 > rect.x1 + near || b.y1 < rect.y0 - near || b.y0 > rect.y1 + near);
@@ -1238,6 +1243,7 @@ export class Canvas2DRenderer implements Renderer {
       this.paintInOrder(ctx, views, frames);
     } finally {
       this.zoneView = outer;
+      this.plainNotes = null;
     }
     if (grid && grid.above) paintGrid(ctx, grid, camera, 1, 1, 1);
     this.paintAxesOf(ctx, page, true, camera, 1, rect);
@@ -1372,6 +1378,9 @@ export class Canvas2DRenderer implements Renderer {
       paintZone(ctx, el, pre, this.zoneView, this.zoneCache);
       return;
     }
+    // OT91 : pièce ou billet au vrai dessin ; la valeur écrite de la forme n'est alors pas peinte.
+    const money = el.kind === "shape" && opts?.noLabel !== true && this.plainNotes?.has(el.id) !== true ? realMoney(el) : null;
+    const face = money === null ? null : moneyFace(money, (key) => this.images?.bitmap(key) ?? null);
     const path = el.kind === "stroke" || el.kind === "fill" ? this.pathOf(el.id, el.kind) : null;
     if ((el.kind === "stroke" || el.kind === "fill") && !path) return;
     ctx.save();
@@ -1388,7 +1397,7 @@ export class Canvas2DRenderer implements Renderer {
       ctx.fill(path, "evenodd");
     } else if (el.kind === "shape") {
       paintShape(ctx, el.shape, el.style, el.look, el.look === undefined ? undefined : (el.look.seed ?? seedOf(el.id)), { id: el.id, cache: this.sketches },
-        el.look?.relief === undefined ? undefined : { m: pre ? composeMatrix(pre, el.transform) : el.transform, part: opts?.relief ?? "all", sprites: this.reliefs });
+        el.look?.relief === undefined ? undefined : { m: pre ? composeMatrix(pre, el.transform) : el.transform, part: opts?.relief ?? "all", sprites: this.reliefs, face });
     } else if (el.kind === "text") {
       paintText(ctx, this.linesOf(ctx, el.id, el.text, el.look), el.style.color, el.text.boxWidth, textAlignOf(el.look));
     } else if (el.kind === "image") {
@@ -1414,7 +1423,7 @@ export class Canvas2DRenderer implements Renderer {
     // OG33 (choix 8) : texte de la forme, centré dans sa boîte ; C5 : hors du repère de la forme, posé sans son échelle
     // (`labelPlacement`, même calcul que la zone d'édition et l'export) ; fantôme : placé sur sa matrice provisoire
     // composée, comme il le sera une fois l'étape posée (un redimensionnement en cours n'étire pas les lettres).
-    if (el.kind === "shape" && el.shape.label !== undefined && opts?.noLabel !== true) {
+    if (el.kind === "shape" && el.shape.label !== undefined && face === null && opts?.noLabel !== true) {
       const place = labelPlacement(el.shape, pre ? composeMatrix(pre, el.transform) : el.transform);
       if (place !== null) {
         const lines = this.labelLinesOf(ctx, el, el.shape.label, place.box);

@@ -207,8 +207,8 @@ describe("OT57 deux doigts : qui prend le geste", () => {
   it("un doigt sur l'objet, l'autre à 48 px d'écran au plus de sa boîte : pris, à tous les zooms, quel que soit l'ordre", () => {
     for (const zoom of [0.5, 1, 2]) {
       const s = setup({ zoom, tx: 0, ty: 0 });
-      s.build(MONEY, [300, 200], { money: { cents: 1000 } }); // billet de 254 × 134, trait de 2
-      const right = 300 + 128;
+      s.build(MONEY, [300, 200], { money: { cents: 1000 } }); // billet de 381 × 201, trait de 2
+      const right = 300 + 191.5;
       const near: Pt = [right + (PINCH_REACH_PX - 1) / zoom, 200];
       const far: Pt = [right + (PINCH_REACH_PX + 2) / zoom, 200];
       expect(s.pinch.begin(s.px([300, 200]), s.px(near))).toBe(true);
@@ -236,7 +236,7 @@ describe("OT57 deux doigts : qui prend le geste", () => {
   it("les deux doigts à côté de l'objet : la page garde le geste", () => {
     const s = setup();
     s.build(MONEY, [300, 200], { money: { cents: 1000 } });
-    expect(s.pinch.begin([160, 200], [440, 200])).toBe(false);
+    expect(s.pinch.begin([50, 200], [550, 200])).toBe(false);
   });
   it("un objet qui couvre les trois quarts de la vue dans les deux sens laisse le geste à la page ; une barre large, non", () => {
     const big = setup({ zoom: 3, tx: -900, ty: -450 });

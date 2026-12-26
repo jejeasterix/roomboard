@@ -147,3 +147,10 @@ describe("look — OG91", () => {
     expect(TEXT_ALIGNS).toEqual(["center", "right", "justify"]);
   });
 });
+
+describe("money (OT91)", () => {
+  it("lue si la marque est bien formée, monnaie inconnue comprise", () => {
+    for (const v of ["EUR/coin/200", "EUR/note/500", "JPY/coin/500"]) expect(toLook({ money: v })).toEqual({ money: v });
+    for (const v of ["", "eur/coin/200", "EUR/card/200", "EUR/coin/0", "EUR/coin/1234567890", "EUR/coin/200\n", true, 1, null]) expect(toLook({ money: v }), String(v)).toBeUndefined();
+  });
+});

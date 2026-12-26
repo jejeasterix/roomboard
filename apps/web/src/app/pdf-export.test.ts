@@ -460,6 +460,28 @@ describe("rectangle d'une page neuve et cadre de page (DA4, T9)", () => {
     ]);
   });
 
+  it("OT91 : un billet au vrai dessin sort en dessin schématique quand la règle d'impression le refuse, et l'export le dit", async () => {
+    const note = (k: number, x: number): { el: unknown; box: Bounds } => ({
+      el: { kind: "shape", transform: [k, 0, 0, k, x, 0], style: { color: "#1e1e1e", width: 2 }, shape: { shape: "rect", w: 360, h: 186, fill: "#e9ecef", label: "5 €\nspécimen" }, look: { relief: "slab", money: "EUR/note/500" } },
+      box: { x0: x, y0: 0, x1: x + 360 * k, y1: 186 * k },
+    });
+    // Page de 1 920 unités sur 297 mm : un billet posé est à 46 %.
+    const cases: ReadonlyArray<readonly [ReturnType<typeof note>, boolean]> = [
+      [note(1, 0), false], [note(1.6, 0), false], [note(2, 0), true], [note(2.6, 0), true], [note(2.8, 0), false],
+      [note(1.6, 1500), true], // coupé par le bord : plus d'un tiers de la surface
+      [note(1, 1700), false], // coupé, mais petit
+      [note(2, 5000), false], // hors de la page
+    ];
+    for (const [i, [n, plain]] of cases.entries()) {
+      const seen: OverlayRequest[] = [];
+      const base = source([{ elements: 1, bounds: n.box }]);
+      const doc: ExportSource = { ...base, element: () => n.el as never };
+      const r = await done(exportPdf(doc, store({}), deps({ overlay: pngProducer(seen) })));
+      expect([...(seen[0]!.plainNotes ?? [])], `cas ${i}`).toEqual(plain ? ["p0e0"] : []);
+      expect(r.plainNotes ?? false, `cas ${i}`).toBe(plain);
+    }
+  });
+
   it("page : règle actuelle, à partir de pageFrame (cadre étendu vers le bas par le fond, puis jusqu'au contenu)", async () => {
     const seen: OverlayRequest[] = [];
     const doc = source([

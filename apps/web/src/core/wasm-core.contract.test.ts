@@ -5691,6 +5691,21 @@ describe("contrat OG23 lot B : vrai module wasm", () => {
     d.free();
   });
 
+  it("SetStyle money (OT91) : posée sur une forme seule (une étape), null retire, marque mal formée refusée", () => {
+    const d = f.blank();
+    const p = first(d);
+    const s = commit(d, p, 100);
+    const r = d.apply({ type: "AddShape", page: p, shape: "ellipse", x0: 0, y0: 0, x1: 48, y1: 48, style: { color: "#1e1e1e", width: 2 }, fill: "#ffd43b" }).ids[0] ?? "";
+    expect(d.apply({ type: "SetStyle", ids: [s, r], patch: { money: "EUR/coin/200" } }).ids).toEqual([r]);
+    const back = f.load(d.save("2026-12-26T00:00:00Z", "0.1.5"));
+    expect(lookOf(back, r)).toEqual({ money: "EUR/coin/200" });
+    back.free();
+    unchanged(d, () => expect(messageOf(() => d.apply({ type: "SetStyle", ids: [r], patch: { money: "EUR/card/200" } }))).toBe("style invalide"));
+    d.apply({ type: "SetStyle", ids: [r], patch: { money: null } });
+    expect(lookOf(d, r)).toBeUndefined();
+    d.free();
+  });
+
   it("SetStyle dragCopy : true pose (une étape), false retire, même valeur sans étape, non booléen refusé", () => {
     const d = f.blank();
     const p = first(d);

@@ -9,6 +9,7 @@ import type { AssetStore } from "../core/asset-store";
 import { PAGE_BACKGROUND, pageFrame } from "../engine/page";
 import type { BitmapDecoder, ImageSource } from "../engine/render/image-cache";
 import type { TileBitmap } from "../engine/render/pdf-port";
+import { notesOf } from "../engine/render/money-notes";
 import { paintedBounds } from "../engine/render/relief";
 import type { PageView } from "../engine/render/renderer";
 import { pageExportRect } from "./pdf-export";
@@ -44,7 +45,8 @@ export async function renderThumbnail(doc: CoreDocument, assets: AssetStore, kin
   if (rect === null) return null;
   const size = thumbSize(rect, max);
   if (size === null) return null;
-  const images = await loadImageSource(doc, assets, deps.decode);
+  const notes = await notesOf(doc, view.elementIds);
+  const images = await loadImageSource(doc, assets, deps.decode, undefined, notes);
   const canvas = deps.canvas(size.w, size.h);
   try {
     canvas.ctx.fillStyle = "#ffffff";
@@ -71,7 +73,8 @@ export async function renderPageImage(doc: CoreDocument, assets: AssetStore, pag
   const w = Math.max(1, Math.round(page.width * scale));
   const h = Math.max(1, Math.round(page.height * scale));
   const ids = doc.elementIds(pageId);
-  const images = await loadImageSource(doc, assets, deps.decode, await bakeAll(doc, ids, assets, deps.bake));
+  const notes = notesOf(doc, ids);
+  const images = await loadImageSource(doc, assets, deps.decode, await bakeAll(doc, ids, assets, deps.bake), await notes);
   const canvas = deps.canvas(w, h);
   try {
     const ctx = canvas.ctx;
@@ -163,7 +166,9 @@ export async function renderPageThumb(
   const scale = w / (rect.x1 - rect.x0);
   const h = Math.max(1, Math.round((rect.y1 - rect.y0) * scale));
   const view: PageView = { id: pageId, elementIds: ids, background: page.background, backdrop: page.backdrop, width: page.width, height: page.height, mode: page.mode };
-  const images = await loadImageSource(doc, assets, deps.decode);
+  const notes = await notesOf(doc, ids);
+  if (aborted()) return null;
+  const images = await loadImageSource(doc, assets, deps.decode, undefined, notes);
   const pdfBitmap = page.backdrop && !aborted() ? await untilAborted(pdfBackdropBitmap(page.backdrop, w, scale, deps.pdfPages), signal) : null;
   if (aborted()) {
     images.dispose();

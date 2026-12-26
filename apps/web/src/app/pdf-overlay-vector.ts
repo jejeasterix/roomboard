@@ -12,6 +12,7 @@
 import type { CoreDocument } from "../core/api";
 import type { AssetStore } from "../core/asset-store";
 import type { ImageSource } from "../engine/render/image-cache";
+import { NOTE_MIME, noteFile, notesOf } from "../engine/render/money-notes";
 import { Canvas2DRenderer, exportPainterOptions } from "../engine/render/canvas2d";
 import { RecordingContext2D, RecordingPath, type RecordedList } from "../engine/render/record-ctx";
 import type { PdfJob } from "../platform/container";
@@ -107,7 +108,8 @@ export function createVectorOverlay(deps: VectorOverlayDeps): OverlayProducer {
     async pages(requests) {
       // Ids et images citées lus avant le premier `await` (comme le producteur PNG) ; tailles lues dans les en-têtes ;
       // puis le dessin de chaque page, `alive()` relu.
-      const views = requests.map((r) => ({ r, page: { id: r.pageId, elementIds: deps.doc.elementIds(r.pageId) } }));
+      const views = requests.map((r) => ({ r, page: { id: r.pageId, elementIds: deps.doc.elementIds(r.pageId), ...(r.plainNotes ? { plainNotes: r.plainNotes } : {}) } }));
+      const notes = notesOf(deps.doc, views.flatMap((v) => v.page.elementIds));
       const cited: { readonly id: string; readonly mime: string; readonly blob: Blob }[] = [];
       for (const a of deps.doc.citedAssets()) {
         const blob = a.mime.startsWith("image/") ? deps.assets.get(a.id) : undefined;
@@ -125,6 +127,7 @@ export function createVectorOverlay(deps: VectorOverlayDeps): OverlayProducer {
         const size = kind === null ? null : await probeSize(c.blob, kind);
         tokens.set(c.id, size === null ? { asset: c.id, mime: c.mime } : { asset: c.id, mime: c.mime, width: size.w, height: size.h });
       }
+      for (const key of await notes) tokens.set(key, { asset: key, mime: NOTE_MIME });
       const tokenOf = (id: string): CanvasImageSource | null => (tokens.get(id) as unknown as CanvasImageSource | undefined) ?? null;
       const images: ImageSource = {
         bitmap: tokenOf,
@@ -141,7 +144,7 @@ export function createVectorOverlay(deps: VectorOverlayDeps): OverlayProducer {
       if (list.drawn.every((n) => n === 0)) return requests.map(() => null);
       const bytes: Uint8Array[] = [];
       for (const t of list.images as readonly Token[]) {
-        const blob = baked.get(t.asset) ?? deps.assets.get(t.asset);
+        const blob = baked.get(t.asset) ?? noteFile(t.asset) ?? deps.assets.get(t.asset);
         if (blob === undefined) throw new Error(`image ${t.asset} absente`);
         bytes.push(t.mime === "image/png" || t.mime === "image/jpeg" ? new Uint8Array(await blob.arrayBuffer()) : await deps.toPng(typed(blob, t.mime), t.mime));
       }

@@ -518,10 +518,30 @@ pub struct Look {
     /// OT90 : `block` (bloc à flancs) ou `slab` (part épaisse vue de dessus) sur une forme à fond ; plat est le neutre.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub relief: Option<String>,
+    /// OT91 : marque d'une pièce ou d'un billet, `EUR/coin/200` (`valid_money`), sur une forme à fond.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub money: Option<String>,
 }
 
 /// Reliefs lisibles (OT90) ; plat est le neutre (champ absent).
 pub const RELIEFS: [&str; 2] = ["block", "slab"];
+
+/// Marque de monnaie (OT91) : code ISO 4217, `coin` ou `note`, valeur entière dans la plus petite unité (neuf chiffres
+/// au plus). La liste des monnaies dessinées vit dans l'interface.
+pub(crate) fn valid_money(s: &str) -> bool {
+    let mut parts = s.split('/');
+    let (Some(code), Some(kind), Some(value), None) =
+        (parts.next(), parts.next(), parts.next(), parts.next())
+    else {
+        return false;
+    };
+    code.len() == 3
+        && code.bytes().all(|b| b.is_ascii_uppercase())
+        && matches!(kind, "coin" | "note")
+        && (1..=9).contains(&value.len())
+        && !value.starts_with('0')
+        && value.bytes().all(|b| b.is_ascii_digit())
+}
 
 /// Styles de trait lisibles ; le trait plein est le neutre (champ absent).
 pub const STROKE_STYLES: [&str; 2] = ["dashed", "dotted"];
@@ -652,6 +672,7 @@ impl Look {
                 .relief
                 .clone()
                 .filter(|s| RELIEFS.contains(&s.as_str())),
+            money: self.money.clone().filter(|s| valid_money(s)),
         }
     }
 }
@@ -740,6 +761,7 @@ pub(crate) fn read_look<T: ReadTxn>(txn: &T, e: &MapRef) -> Look {
         space_before: out_f64(e.get(txn, "spaceBefore")),
         space_after: out_f64(e.get(txn, "spaceAfter")),
         relief: out_string(e.get(txn, "relief")),
+        money: out_string(e.get(txn, "money")),
     }
     .sanitized()
 }

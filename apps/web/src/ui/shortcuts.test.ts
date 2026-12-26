@@ -420,7 +420,7 @@ describe("OH48 : aide des nombres", () => {
     expect(g.keys).toContain("X");
   });
   it("OH48 MATHS_GESTURES : les lignes des nombres après la géométrie, ids uniques, geste et touche non vides", () => {
-    const ids = ["times-table", "times-table-cell", "number-line", "number-line-point", "number-line-bond", "number-line-number", "fractions", "fractions-color", "base-ten", "base-ten-break", "money", "maths-stock"];
+    const ids = ["times-table", "times-table-cell", "number-line", "number-line-point", "number-line-bond", "number-line-number", "fractions", "fractions-color", "base-ten", "base-ten-break", "money", "money-print", "maths-stock"];
     const from = MATHS_GESTURES.findIndex((g) => g.id === "elastic") + 1;
     expect(MATHS_GESTURES.slice(from, from + ids.length).map((g) => g.id)).toEqual(ids);
     expect(MATHS_GESTURES.slice(from, from + ids.length).every((g) => g.label !== "" && g.touch !== "" && g.keys !== "")).toBe(true);
