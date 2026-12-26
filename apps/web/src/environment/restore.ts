@@ -9,7 +9,7 @@ import { MY_DICE_MAX } from "../app/my-dice";
 import type { LocksLike } from "../platform/recovery-idb";
 import { ACTIVE_KEY, createProfileStore, type KeyValue } from "../profile-store";
 import { BACKUP_DAMAGED } from "./backup-file";
-import { numberedName, settingsFile, settingsOf } from "./content";
+import { numberedName, portable, settingsFile, settingsOf } from "./content";
 import { createDevicePlace, type DeviceParts } from "./device-place";
 import { elementKey, sameName, type EnvElement, type EnvFile, type EnvironmentPlace, type EnvironmentSource } from "./place";
 
@@ -44,7 +44,13 @@ interface Journal {
   readonly made: readonly Ref[];
   readonly folders: readonly string[];
   readonly kv?: readonly (readonly [string, string | null])[];
-  readonly moves?: readonly { readonly from: string; readonly to: EnvElement }[];
+  /** `written` : le remplaçant est déjà en place, il reste à retirer sa copie. */
+  readonly moves?: readonly Move[];
+}
+interface Move {
+  readonly from: string;
+  readonly to: EnvElement;
+  readonly written?: true;
 }
 
 const SLICE = 8 * 1024 * 1024;
@@ -59,7 +65,16 @@ async function sameContent(a: readonly EnvFile[], b: readonly EnvFile[]): Promis
     }
   return true;
 }
-const here = async (to: EnvironmentPlace): Promise<Map<string, EnvElement>> => new Map((await to.list()).map((e) => [elementKey(e), e]));
+/** Éléments d'ici, par clé ; aussi sous le nom écrivable partout qu'une sauvegarde leur donne (« aux » devient « _aux »). */
+async function here(to: EnvironmentPlace): Promise<Map<string, EnvElement>> {
+  const all = await to.list();
+  const out = new Map(all.map((e) => [elementKey(e), e]));
+  for (const e of all) {
+    const k = elementKey(e.kind === "profile" ? e : { ...e, id: portable(e.id) });
+    if (!out.has(k)) out.set(k, e);
+  }
+  return out;
+}
 async function stateOf(files: readonly EnvFile[] | null, mine: EnvElement | undefined, to: EnvironmentPlace): Promise<Found> {
   if (files === null) return "bad";
   if (mine === undefined) return "new";
@@ -119,7 +134,12 @@ async function undo(d: DeviceParts, j: Journal): Promise<void> {
   const place = createDevicePlace(d);
   for (const e of j.made) await place.remove(e);
   const left = await here(place);
-  if (j.made.some((e) => left.has(elementKey(e)))) return;
+  const held = j.made.filter((e) => left.has(elementKey(e)));
+  if (held.length > 0) {
+    // Seulement ce qui reste : un nom libéré peut servir à l'enseignant avant la prochaine fois.
+    d.kv.setItem(RESTORE_KEY, JSON.stringify({ ...j, made: held } satisfies Journal));
+    return;
+  }
   const files = d.roots.resource;
   const ours = new Set(j.folders.map(sameName));
   const others = (await files.list()).map((p) => ({ dir: p.dir, path: sameName(p.path) })).filter((p) => !p.dir || !ours.has(p.path));
@@ -128,16 +148,19 @@ async function undo(d: DeviceParts, j: Journal): Promise<void> {
 }
 async function finish(d: DeviceParts, j: Journal): Promise<void> {
   putAll(d.kv, j.kv ?? []);
-  // Entrés une fois pour toutes : une reprise ne doit pas effacer ce que l'enseignant fait ensuite.
-  d.kv.setItem(RESTORE_KEY, JSON.stringify({ ...j, kv: [] } satisfies Journal));
+  let moves = j.moves ?? [];
+  // Chaque pas fait sort du journal : une reprise ne doit ni effacer ce que l'enseignant fait ensuite, ni s'y tromper.
+  const note = (next: readonly Move[]): void => d.kv.setItem(RESTORE_KEY, JSON.stringify({ ...j, kv: [], moves: (moves = next) } satisfies Journal));
+  note(moves);
   const place = createDevicePlace(d);
-  const left = await here(place);
-  for (const m of j.moves ?? []) {
+  for (let m = moves[0]; m !== undefined; m = moves[0]) {
     const from: EnvElement = { ...m.to, id: m.from };
-    const there = left.get(elementKey(from));
-    // Absent : déjà déplacé avant l'arrêt. Présent et refusé : l'erreur remonte, le journal reste.
-    if (there !== undefined && there.unreadable !== true) await place.write(m.to, await place.read(from));
+    if (m.written !== true) {
+      await place.write(m.to, await place.read(from));
+      note([{ ...m, written: true }, ...moves.slice(1)]);
+    }
     await place.remove(from);
+    note(moves.slice(1));
   }
   d.kv.removeItem(RESTORE_KEY);
 }
@@ -208,7 +231,7 @@ async function run(from: EnvironmentSource, d: DeviceParts, chosen: readonly Cho
     else if (clash === "replace") plan.push({ from: element, at: { ...free(element), name: element.name }, over: old });
     else plan.push({ from: element, at: free(element), over: null });
   }
-  const dice = [...mine.values()].filter((e) => e.kind === "die" && e.unreadable !== true).length + plan.filter((p) => p.at.kind === "die" && p.over === null).length - MY_DICE_MAX;
+  const dice = [...mine.values()].filter((e) => e.kind === "die" && e.unreadable === undefined).length + plan.filter((p) => p.at.kind === "die" && p.over === null).length - MY_DICE_MAX;
   if (dice > 0 && plan.some((p) => p.at.kind === "die")) throw new Error(TOO_MANY_DICE_RESTORED(dice));
 
   const inStorage = plan.filter((p) => p.at.kind === "profile" || p.at.kind === "settings");
@@ -247,7 +270,7 @@ async function run(from: EnvironmentSource, d: DeviceParts, chosen: readonly Cho
       kv = staged(d.kv);
       await prepare();
     }
-    next = { ...journal, phase: "finish", kv: kv.changes(), moves: inFiles.flatMap((p) => (p.over === null ? [] : [{ from: p.at.id, to: { ...p.over, name: p.from.name } }])) };
+    next = { ...journal, phase: "finish", kv: kv.changes(), moves: inFiles.flatMap((p) => (p.over === null ? [] : [{ from: p.at.id, to: { kind: p.over.kind, id: p.over.id, name: p.from.name } }])) };
     d.kv.setItem(RESTORE_KEY, JSON.stringify(next));
     try {
       putAll(d.kv, next.kv ?? []);

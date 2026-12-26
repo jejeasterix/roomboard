@@ -471,7 +471,12 @@ async function start(): Promise<void> {
   });
   // Une autre fenêtre vient de restaurer : relire, sinon le prochain enregistrement d'ici effacerait ses profils.
   window.addEventListener("storage", (e) => {
-    if (e.key === RESTORE_KEY && e.newValue === null) void reloadEnvironment();
+    if (e.key !== RESTORE_KEY) return;
+    if (e.newValue === null) void reloadEnvironment();
+    else if (e.newValue.startsWith('{"phase":"finish"')) {
+      store.reload(); // les profils entrent avant les déplacements de fichiers, qui peuvent durer
+      active.refresh();
+    }
   })
   if (resumed === "finished") await reloadEnvironment();
   if (resumed === "undone") showToast({ text: "La restauration n'était pas finie : rien n'a changé. Recommencez-la quand vous voulez.", tone: "info", icon: "hard-drive-upload" }, 8000);

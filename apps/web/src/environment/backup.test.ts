@@ -4,7 +4,7 @@ import { blobSource, zipWriter } from "../platform/zip-stored";
 import { BACKUP_DAMAGED, BACKUP_NEWER, NOT_A_BACKUP, openBackup, UNSAFE_BACKUP, writeBackup, type Backup } from "./backup-file";
 import { createDevicePlace } from "./device-place";
 import { inspect, recoverRestore, restore, RESTORE_LATER, TOO_MANY_DICE_RESTORED, type Choice } from "./restore";
-import { addResource, backgroundsOf, diceOf, dump, fill, memoryKv, newDevice, type TestDevice } from "../test-support/environment";
+import { addResource, backgroundsOf, diceOf, dump, fill, memoryKv, newDevice, png, type TestDevice } from "../test-support/environment";
 import { createProfileStore } from "../profile-store";
 import type { LibraryFiles } from "../platform/library-files";
 
@@ -386,5 +386,83 @@ describe("OU3, relecture : rien d'ici ne se perd", () => {
     held = false;
     expect(await recoverRestore(parts)).toBe("undone");
     expect(await dump(fresh)).toEqual({});
+  });
+  it("N1 : remplacer un fond d'ici illisible aboutit, et ne bloque pas la suite", async () => {
+    await fresh.roots.background.write("foret.json", new Blob(['{"schema":2}']));
+    await fresh.roots.background.write("foret.png", new Blob(["à moi"]));
+    const b = await opened(old);
+    expect(await restore(b, fresh, await all(b, "replace"))).toEqual({ added: 6, replaced: 1 });
+    expect((await names(fresh.roots.background)).sort()).toEqual(["foret.json", "foret.png", "foret.thumb.png"]);
+    expect(fresh.kv.getItem("roomboard.restauration")).toBeNull();
+  });
+  it("N2 : après une annulation incomplète, une ressource créée depuis n'est pas retirée", async () => {
+    let held = true;
+    const from = newDevice();
+    for (const n of ["alphabet", "fractions", "zoo"]) await addResource(from.roots.resource, n, n);
+    const parts = with_(fresh, "resource", {
+      write: async (p, x) => { if (p === "zoo.rbitem") throw new Error("disque plein"); await fresh.roots.resource.write(p, x); },
+      remove: async (p) => { if (held && p === "alphabet.rbitem") throw new Error("verrouillé"); await fresh.roots.resource.remove(p); },
+    });
+    const b = await opened(from);
+    await expect(restore(b, parts, await all(b))).rejects.toThrow("disque plein");
+    await addResource(fresh.roots.resource, "fractions", "Mes fractions");
+    held = false;
+    expect(await recoverRestore(parts)).toBe("undone");
+    expect((await names(fresh.roots.resource)).filter((p) => p.endsWith(".rbitem"))).toEqual(["fractions.rbitem"]);
+  });
+  it("N3 : après une fin incomplète, une ressource créée depuis sous un nom libéré n'est pas prise pour le remplaçant", async () => {
+    let held = true;
+    const from = newDevice();
+    for (const n of ["alphabet", "zoo"]) {
+      await addResource(from.roots.resource, n, n, "neuf");
+      await addResource(fresh.roots.resource, n, n, "ancien");
+    }
+    const parts = with_(fresh, "resource", { write: async (p, x) => { if (held && p === "zoo.rbitem") throw new Error("verrouillé"); await fresh.roots.resource.write(p, x); } });
+    const b = await opened(from);
+    await expect(restore(b, parts, await all(b, "replace"))).rejects.toThrow(RESTORE_LATER);
+    await addResource(fresh.roots.resource, "alphabet (2)", "Alphabet", "de l'enseignant");
+    held = false;
+    expect(await recoverRestore(parts)).toBe("finished");
+    const read = async (p: string): Promise<string> => (await fresh.roots.resource.read(p)).text();
+    expect([await read("alphabet.rbitem"), await read("alphabet (2).rbitem"), await read("zoo.rbitem")]).toEqual(["neuf", "de l'enseignant", "neuf"]);
+  });
+  it("n1 : fond : une lecture refusée en finissant garde le neuf pour le prochain lancement", async () => {
+    await backgroundsOf(fresh.roots.background).addImage(new Blob([await png().arrayBuffer(), "x"], { type: "image/png" }), "Forêt");
+    for (const refused of ["foret-2.json", "foret-2.png"]) {
+      const d = newDevice();
+      for (const p of await names(fresh.roots.background)) await d.roots.background.write(p, await fresh.roots.background.read(p));
+      let once = true;
+      const parts = with_(d, "background", { read: async (p) => { if (once && p === refused) { once = false; throw new Error("antivirus"); } return d.roots.background.read(p); } });
+      const b = await opened(old);
+      await expect(restore(b, parts, await all(b, "replace")), refused).rejects.toThrow(RESTORE_LATER);
+      expect(await recoverRestore(parts)).toBe("finished");
+      expect((await inspect(b, createDevicePlace(d))).find((c) => c.element.kind === "background")!.state).toBe("same");
+      expect(await names(d.roots.background)).toHaveLength(3);
+    }
+  });
+  it("n2, n3 : noms réservés par Windows : « déjà là » sur le même poste, et un fond « Aux » se retrouve", async () => {
+    const from = newDevice();
+    await addResource(from.roots.resource, "aux", "Aux");
+    await addResource(from.roots.resource, "Maths etc./a", "A");
+    await backgroundsOf(from.roots.background).addImage(png(), "Aux");
+    const b = await opened(from);
+    expect((await inspect(b, createDevicePlace(from))).filter((c) => c.element.kind === "resource").map((c) => c.state)).toEqual(["same", "same"]);
+    await restore(b, fresh, await all(b));
+    expect((await backgroundsOf(fresh.roots.background).list()).map((x) => [x.name, x.image?.file])).toEqual([["Aux", "_aux.png"]]);
+  });
+  it("n4 : un chemin démesuré est nommé et laissé de côté, le reste est sauvegardé", async () => {
+    await addResource(old.roots.resource, `${"d".repeat(79)}/`.repeat(6) + "a", "Trop loin");
+    const place = createDevicePlace(old);
+    const r = await writeBackup(place, await place.list(), [], META);
+    expect(r.skipped.map((e) => e.name)).toEqual(["Trop loin"]);
+  });
+  it("n6 : un fichier étranger rangé dans « Fonds » n'est ni montré ni écrasé", async () => {
+    await fresh.roots.background.write("Thumbs.db", new Blob(["windows"]));
+    await fresh.roots.background.write("foret.png", new Blob(["à moi"]));
+    expect((await createDevicePlace(fresh).list()).map((e) => e.unreadable)).toEqual(["foreign", "foreign"]);
+    const b = await opened(old);
+    await restore(b, fresh, await all(b));
+    expect(await (await fresh.roots.background.read("foret.png")).text()).toBe("à moi");
+    expect((await backgroundsOf(fresh.roots.background).list()).map((x) => x.name)).toEqual(["Forêt (2)"]);
   });
 });

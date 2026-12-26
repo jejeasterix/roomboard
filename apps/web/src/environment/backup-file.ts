@@ -8,7 +8,7 @@ import { textTooDeep } from "../json-depth";
 import { BACKUP_EXTENSION } from "../platform/files";
 import { safeLibraryPath } from "../platform/library-files";
 import { blobSource, openZipStored, zipWriter, ZIP_DAMAGED, ZIP_TOO_LARGE, type ByteSource, type StoredZip } from "../platform/zip-stored";
-import { allowedEnd, checked, jsonBlob, portable, SETTINGS_ID } from "./content";
+import { allowedEnd, checked, jsonBlob, portable, renamed, SETTINGS_ID } from "./content";
 import { elementKey, sameName, type EnvElement, type EnvFile, type EnvironmentPlace, type EnvironmentSource, type EnvKind } from "./place";
 
 export { BACKUP_EXTENSION };
@@ -82,13 +82,14 @@ export async function writeBackup(
   let done = 0;
   try {
     for (const e of elements) {
-      const read = await from.read(e).then((f) => checked(e, f)).catch(() => null);
-      if (read === null) skipped.push(e);
+      const good = portable(e.id).length > ID_MAX - 10 ? null : await from.read(e).then((f) => checked(e, f)).catch(() => null);
+      if (good === null) skipped.push(e);
       else {
         // Deux noms distincts ici peuvent être le même sur un autre poste (« Maths/a » et « maths/a »).
         let id = e.kind === "profile" ? e.id : portable(e.id);
         for (let n = 2; ids.has(elementKey({ ...e, id })); n++) id = `${portable(e.id)} (${n})`;
         ids.add(elementKey({ ...e, id }));
+        const read = id === e.id ? good : await renamed({ ...e, id }, good, () => false);
         const base = `${DIRS[e.kind]}/${e.kind === "resource" ? id : portable(id).replaceAll("/", "_")}`;
         const listed: unknown[] = [];
         for (const f of read) {

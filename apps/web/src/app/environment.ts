@@ -35,7 +35,7 @@ export function createEnvironment(d: EnvironmentDeps): Environment {
     return (n) => onPart(total === 0 ? 1 : Math.min(1, (done += n) / total));
   };
   return {
-    elements: () => place.list(),
+    elements: async () => (await place.list()).filter((e) => e.unreadable !== "foreign"),
     files: d.files,
     async backup(elements, joined, onStep) {
       const now = d.now();

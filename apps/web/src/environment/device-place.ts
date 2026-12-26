@@ -15,7 +15,7 @@ export interface DeviceParts {
   readonly roots: Readonly<Record<"resource" | "background" | "die", LibraryFiles>>;
 }
 const SETTINGS: EnvElement = { kind: "settings", id: SETTINGS_ID, name: "Réglages" };
-const UNREADABLE = { unreadable: true } as const;
+const UNREADABLE = { unreadable: "damaged" } as const;
 const isRoot = (kind: EnvElement["kind"]): kind is keyof DeviceParts["roots"] => kind === "resource" || kind === "background" || kind === "die";
 const gone = (e: EnvElement): Error => new Error(`${e.name} n'est plus sur cet appareil`);
 
@@ -49,8 +49,14 @@ export function createDevicePlace(d: DeviceParts): EnvironmentPlace {
       out.push({ kind: "resource", id, name });
     }
     // Un identifiant est pris dès qu'un fichier le porte : une image rangée à la main dans « Fonds » n'est jamais écrasée.
-    const bases = new Set((await d.roots.background.list()).flatMap((p) => (p.dir ? [] : [p.path.endsWith(THUMB_END) ? p.path.slice(0, -THUMB_END.length) : p.path.replace(/\.[^./]*$/, "")])));
+    const held = await d.roots.background.list();
+    const abouts = new Set(held.map((p) => p.path).filter((p) => p.endsWith(JSON_END)));
+    const bases = new Set(held.flatMap((p) => (p.dir ? [] : [p.path.endsWith(THUMB_END) ? p.path.slice(0, -THUMB_END.length) : p.path.replace(/\.[^./]*$/, "")])));
     for (const id of bases) {
+      if (!abouts.has(`${id}${JSON_END}`)) {
+        out.push({ kind: "background", id, name: id, unreadable: "foreign" });
+        continue;
+      }
       const b = parseBackground(`${id}${JSON_END}`, await text(d.roots.background, `${id}${JSON_END}`));
       out.push(b === null ? { kind: "background", id, name: id, ...UNREADABLE } : { kind: "background", id, name: b.name });
     }
@@ -77,7 +83,7 @@ export function createDevicePlace(d: DeviceParts): EnvironmentPlace {
       ];
     },
     async read(e) {
-      if (e.unreadable === true) throw new Error(`${e.name} ne peut pas être lu`);
+      if (e.unreadable !== undefined) throw new Error(`${e.name} ne peut pas être lu`);
       if (e.kind === "settings") return [settingsFile(settings())];
       if (e.kind === "profile") {
         const p = store().get(e.id);
@@ -93,7 +99,11 @@ export function createDevicePlace(d: DeviceParts): EnvironmentPlace {
       const main = `${e.id}${e.kind === "resource" ? ITEM_END : JSON_END}`;
       const first = await files.read(main);
       const others = e.kind === "background" ? (await ofBackground(e.id)).filter((p) => p !== main) : ITEM_ENDS.slice(1).map((s) => `${e.id}${s}`);
-      const rest = await Promise.all(others.map(async (p): Promise<EnvFile | null> => files.read(p).then((data) => ({ suffix: p.slice(e.id.length), data }), () => null)));
+      const rest = await Promise.all(others.map(async (p): Promise<EnvFile | null> =>
+        files.read(p).then((data) => ({ suffix: p.slice(e.id.length), data }), async (err: unknown) => {
+          if ((await files.list()).some((x) => x.path === p)) throw err; // présent et refusé : ce n'est pas une ressource sans vignette
+          return null;
+        })));
       return [{ suffix: main.slice(e.id.length), data: first }, ...rest.filter((f) => f !== null)];
     },
     async write(e, given) {

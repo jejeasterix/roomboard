@@ -9,8 +9,9 @@ export interface EnvElement {
   readonly kind: EnvKind;
   readonly id: string;
   readonly name: string;
-  /** Présent, mais RoomBoard ne sait pas le lire (abîmé, ou d'une version plus récente) : jamais écrasé, jamais emporté. */
-  readonly unreadable?: true;
+  /** Présent, mais RoomBoard ne sait pas le lire : jamais écrasé sans accord, jamais emporté. `damaged` : abîmé, ou d'une version plus
+   *  récente ; `foreign` : fichier d'un autre programme, qui tient seulement le nom. */
+  readonly unreadable?: "damaged" | "foreign";
 }
 export interface EnvFile {
   /** Fin du nom : « .rbitem », « .rbitem.png »… Le lieu décide du reste. */

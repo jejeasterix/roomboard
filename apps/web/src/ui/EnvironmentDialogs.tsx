@@ -114,7 +114,7 @@ export function BackupDialog(props: EnvironmentDialogProps): JSX.Element {
   onMount(async () => {
     try {
       const l = (await props.environment.elements()).map((element) => ({ element }));
-      choose(l.filter((x) => x.element.unreadable !== true).map((x) => elementKey(x.element)), true);
+      choose(l.filter((x) => x.element.unreadable === undefined).map((x) => elementKey(x.element)), true);
       setItems(l);
     } catch (e) {
       props.fail(`Sauvegarde impossible : ${messageOf(e)}`);
@@ -178,7 +178,7 @@ export function BackupDialog(props: EnvironmentDialogProps): JSX.Element {
               <For each={ENV_KINDS.filter((k) => l().some((x) => x.element.kind === k))}>
                 {(kind) => {
                   const mine = l().filter((x) => x.element.kind === kind);
-                  return <Family kind={kind} items={mine} chosen={chosen()} detail={kind === "settings" ? undefined : some(mine.length, "élément")} fixed={(x) => (x.element.unreadable === true ? "Illisible : laissé de côté" : null)} choose={choose} />;
+                  return <Family kind={kind} items={mine} chosen={chosen()} detail={kind === "settings" ? undefined : some(mine.length, "élément")} fixed={(x) => (x.element.unreadable !== undefined ? "Illisible : laissé de côté" : null)} choose={choose} />;
                 }}
               </For>
               <Show when={l().length === 0}><li class="rb-env-empty">Rien à garder pour l'instant : vous n'avez encore rien personnalisé.</li></Show>
