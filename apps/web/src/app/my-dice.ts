@@ -170,11 +170,12 @@ export function createMyDice(files: LibraryFiles, deps: MyDiceDeps): MyDice {
     }
   };
   /** Écrit la version neuve, puis retire l'ancienne : à tout instant, un fichier entier existe. */
-  async function store(next: Omit<Stored, "rev">): Promise<DieId> {
+  /** `above` : version à dépasser, celle d'un dé rendu après sa suppression. */
+  async function store(next: Omit<Stored, "rev">, above = 0): Promise<DieId> {
     const old = kept.find((k) => k.stored.id === next.id);
     if (old === undefined && kept.length >= MY_DICE_MAX) throw new Error(TOO_MANY_DICE);
     const before = await versions(next.id);
-    const s: Stored = { ...next, rev: Math.max(0, ...before) + 1 };
+    const s: Stored = { ...next, rev: Math.max(above, ...before) + 1 };
     try {
       await files.write(fileOf(s), await write(s));
     } catch (e) {
@@ -216,11 +217,12 @@ export function createMyDice(files: LibraryFiles, deps: MyDiceDeps): MyDice {
       read1 = true;
     }),
     save,
-    async copy(id) {
+    copy: (id) => queued(async () => {
       const from = find(id);
       if (from === undefined) throw new Error("Ce dé n'existe plus.");
-      return save({ ...from.stored.draft, name: freeName(from.die.label.replace(/ \(copie\)( \d+)?$/, ""), " (copie)") }, null);
-    },
+      const name = freeName(from.die.label.replace(/ \(copie\)( \d+)?$/, ""), " (copie)");
+      return store({ id: crypto.randomUUID(), created: deps.now(), draft: { ...from.stored.draft, name } });
+    }),
     async remove(id) {
       const gone = find(id);
       if (gone === undefined) return async () => undefined;
@@ -228,7 +230,7 @@ export function createMyDice(files: LibraryFiles, deps: MyDiceDeps): MyDice {
         await forget(gone.stored.id, await versions(gone.stored.id));
         set(kept.filter((k) => k.stored.id !== gone.stored.id));
       });
-      return async () => void (await queued(() => store(gone.stored)));
+      return async () => void (await queued(() => store(gone.stored, gone.stored.rev)));
     },
     async picture(blob, name) {
       const small = await deps.shrink(blob, name);
@@ -240,7 +242,7 @@ export function createMyDice(files: LibraryFiles, deps: MyDiceDeps): MyDice {
     },
     unfinished: () => started,
     keepUnfinished(u) {
-      started = [...started.filter((x) => x !== u && (u.id === null || x.id !== u.id)), u];
+      started = [...started.filter((x) => x !== u), u];
       set(kept);
     },
     dropUnfinished(u) {

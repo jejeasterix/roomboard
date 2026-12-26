@@ -647,6 +647,30 @@ describe("OT79 : fabriquer un dé", () => {
     expect(again.names()).toEqual(["Mon dé"]);
     expect(again.root.querySelector("[data-my-die-started]")).toBeNull();
   });
+  it("« Vider » une face vide ne commence pas un dé ; quitter pendant l'écriture n'en laisse pas un double", async () => {
+    const w = await editor();
+    const started = () => w.root.querySelectorAll("[data-my-die-started]").length;
+    w.q("[data-my-dice-new]").click();
+    w.q("[data-die-clear]").click();
+    w.q("[data-die-cancel]").click();
+    expect(started()).toBe(0);
+    w.q("[data-my-dice-new]").click();
+    for (const m of ["pile", "face"]) { w.type("[data-die-word]", m); w.press("[data-die-word]", "Enter"); }
+    w.q("[data-die-save]").click();
+    w.press("[data-die-word]", "Escape");
+    await flush();
+    expect([w.names(), started()]).toEqual([["Mon dé"], 0]);
+  });
+  it("« Abandonner » un dé commencé : il s'en va, le focus reste dans la fenêtre", async () => {
+    const w = await editor();
+    w.q("[data-my-dice-new]").click();
+    w.type("[data-die-word]", "chat");
+    w.q("[data-die-cancel]").click();
+    w.q("[data-my-die-drop]").focus();
+    w.q("[data-my-die-drop]").click();
+    expect(w.root.querySelector("[data-my-die-started]")).toBeNull();
+    expect(w.root.contains(document.activeElement)).toBe(true);
+  });
   it("bibliothèque : une ressource devient l'image de la face choisie ; illisible : dit, rien n'est perdu", async () => {
     const mine = createMyDice(createMemoryLibraryFiles("dice"), { now: () => "2026-12-26", shrink: async (b) => (b.size > 1 ? { blob: b, w: 10, h: 10 } : null) });
     const from = (name: string, data: string) => ({ name, thumbnail: async () => null, image: async () => new Blob([data]) });

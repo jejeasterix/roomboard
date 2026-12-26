@@ -137,7 +137,7 @@ function bestSpot(t: PlaceTarget, page: string, camera: Camera, calc: string | n
       const l = layout(rowsOf(per), letter * k, t.measure);
       const at = spot(l.w, l.h, area, taken);
       if (at === null) continue;
-      if (best === null || at.over < best.over - WORTH) best = { l, ...at };
+      if (best === null || at.over === 0 || at.over < best.over - WORTH) best = { l, ...at };
       if (at.over === 0) break search;
     }
   if (best === null) {

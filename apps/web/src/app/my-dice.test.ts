@@ -118,6 +118,21 @@ describe("OT79 : dés gardés sur l'appareil", () => {
     await c.load();
     expect(c.all()).toEqual([]);
   });
+  it("suppression annulée : la version avance, un autre onglet voit le vrai dé", async () => {
+    const [a, b] = [createMyDice(files, deps), createMyDice(files, deps)];
+    const id = await a.save({ name: "chat", faces: six(word("un"), word("deux")) }, null);
+    await b.load();
+    await a.save({ name: "loup", faces: six(word("un"), word("deux")) }, id);
+    await (await a.remove(id))();
+    await b.load();
+    expect(b.get(id)!.label).toBe("loup");
+  });
+  it("deux appuis rapides sur « Copier » : deux noms", async () => {
+    const dice = createMyDice(files, deps);
+    const id = await dice.save({ name: "A", faces: six(word("un"), word("deux")) }, null);
+    await Promise.all([dice.copy(id), dice.copy(id)]);
+    expect(dice.all().map((d) => d.label)).toEqual(["A", "A (copie)", "A (copie) 2"]);
+  });
   it("dé enregistré pendant une lecture lente : il reste dans la liste", async () => {
     const dice = createMyDice(files, deps);
     await dice.save({ name: "A", faces: six(word("un"), word("deux")) }, null);
