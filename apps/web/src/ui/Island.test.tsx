@@ -168,9 +168,10 @@ describe("Island (design-l2 L2-7 à L2-16)", () => {
   });
 
   it("OT74 : barre réglée à gauche : le panneau d'options se pose après sa rangée ; sans réglage, après la barre", async () => {
+    let empty = false;
     vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
       if (this.classList.contains("rb-islands")) return new DOMRect(0, 0, 1280, 800);
-      if (this.hasAttribute("data-island-context")) return new DOMRect(0, 0, 80, 500);
+      if (this.hasAttribute("data-island-context")) return empty ? new DOMRect(0, 0, 0, 0) : new DOMRect(0, 0, 80, 500);
       return this.classList.contains("rb-island") && this.getAttribute("data-island") === "outils" ? new DOMRect(16, 80, 200, 600) : new DOMRect(0, 0, 0, 0);
     });
     const [px, setPx] = createSignal<number | null>(null);
@@ -190,6 +191,10 @@ describe("Island (design-l2 L2-7 à L2-16)", () => {
     setPx(64);
     await new Promise((r) => setTimeout(r, 60));
     expect(right()).toBe(216 + 8 + 80);
+    empty = true; // aucune rangée pour l'outil : pas d'écart en plus
+    setPx(68);
+    await new Promise((r) => setTimeout(r, 60));
+    expect(right()).toBe(216);
   });
 
   it("OT74 (reste d'OT37) : la rangée qui se masque à côté du panneau des profils rend son focus à la barre", async () => {

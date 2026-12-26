@@ -771,7 +771,8 @@ export function IslandLayer(props: IslandLayerProps): JSX.Element {
     setSidePlaced((m) => {
       const { [id]: _old, ...rest } = m;
       // OT74 : barre à taille réglée : le panneau d'options se pose après la rangée ouverte à côté d'elle, jamais dessous.
-      const w = p === null || p.row === undefined || !p.ctx ? 0 : p.ctx.x + p.ctx.w - p.x;
+      const beside = p?.row !== undefined && p.ctx && p.ctx.w > 0 && p.ctx.x >= p.x + p.w;
+      const w = beside ? p.ctx!.x + p.ctx!.w - p.x : 0;
       return p === null ? rest : { ...rest, [id]: { x: p.x, y: p.y, w: Math.max(p.w, w), h: p.h } };
     });
   };
