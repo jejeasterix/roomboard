@@ -71,9 +71,9 @@ const compter = () => {
 const add = ([x, y], dx, dy) => [x + dx, y + dy];
 const P = ([x, y], id) => ({ x: Math.round(x), y: Math.round(y), id, radiusX: 8, radiusY: 8 });
 
-/** Une séance : tableau ouvert, Sélection prise ; `noter` relève la scène. */
-async function seance(eteinte) {
-  const s = await newPage(browser, base, { query: `/?fichiers=repli${eteinte ? "&essais=sans-gestes" : ""}`, init: compter });
+/** Une séance : tableau ouvert avec ces essais de fluidité, Sélection prise ; `noter` relève la scène. */
+async function seance(essais) {
+  const s = await newPage(browser, base, { query: `/?fichiers=repli${essais ? `&essais=${essais}` : ""}`, init: compter });
   const { page, cdp } = s;
   await dropFile(page, "#stage", "objets.roomboard", readFileSync(DOC), "application/octet-stream");
   await page.waitForFunction((n) => Number(document.querySelector("#stage")?.getAttribute("data-elements")) === n, ELEMENTS, { timeout: 15000 });
@@ -205,7 +205,7 @@ const parts = {
 
 /** Vidéo en lecture : rien n'y est comparable au pixel ; l'image avance dans sa boîte et le reste de la page ne bouge pas. */
 async function video() {
-  const s = await seance(false);
+  const s = await seance("");
   const { page } = s;
   await dropFile(page, "#stage", "essai.webm", await webmAnime(s.ctx), "video/webm", [820, 560]);
   await page.waitForTimeout(1000);
@@ -236,15 +236,15 @@ let failed = false;
 try {
   for (const [nom, run] of Object.entries(parts)) {
     if (only && !only.includes(nom)) continue;
-    const jouer = async (eteinte) => {
-      const s = await seance(eteinte);
+    const jouer = async (essais) => {
+      const s = await seance(essais);
       await run(s);
-      if (captures && !eteinte) await s.page.screenshot({ path: join(captures, `${nom}.png`) });
+      if (captures && !essais) await s.page.screenshot({ path: join(captures, `${nom}.png`) });
       const r = { vues: s.vues, poses: await s.poses(), errors: s.errors };
       await s.ctx.close();
       return r;
     };
-    const [sans, avec] = await Promise.all([jouer(true), jouer(false)]);
+    const [sans, avec] = await Promise.all([jouer("sans-gestes"), jouer("")]);
     const ecarts = sans.vues.flatMap(([n, h], i) => (avec.vues[i]?.[1] === h ? [] : [n]));
     check(sans.vues.length === avec.vues.length && ecarts.length === 0, `${nom} : ${sans.vues.length} vues aux mêmes pixels${ecarts.length ? ` (écarts : ${ecarts.join(", ")})` : ""}`);
     check(new Set(sans.vues.map(([, h]) => h)).size >= 4, `${nom} : les gestes changent bien la scène`);
@@ -253,6 +253,18 @@ try {
     check(inutiles.length === 0 && sans.poses === 0, `${nom} : image gardée posée ${avec.poses} fois, à chaque geste${inutiles.length ? ` (jamais : ${inutiles.join(", ")})` : ""} ; éteinte ${sans.poses}`);
     if (argv.includes("--detail")) console.log(avec.vues.map(([n, , p]) => `${n} : ${p} poses`).join("\n"));
     check(sans.errors.length + avec.errors.length === 0, `${nom} : aucune erreur ${[...sans.errors, ...avec.errors].join(" ; ")}`);
+  }
+  if (!only || only.includes("essais")) {
+    // Avec les autres essais de dessin allumés (toile opaque remplacée, opacité peinte), image gardée ou non. « Fond opaque » change
+    // à lui seul le lissage du texte : il est allumé des deux côtés.
+    const [sans, tous] = await Promise.all(["effacement,opaque,surligneur,sans-gestes", "effacement,opaque,surligneur"].map(async (essais) => {
+      const s = await seance(essais);
+      await parts.glisser(s);
+      const r = { vues: s.vues.map(([, h]) => h).join(), poses: await s.poses() };
+      await s.ctx.close();
+      return r;
+    }));
+    check(sans.vues === tous.vues && tous.poses > 0, `essais : mêmes pixels avec les autres réglages allumés (${tous.poses} poses)`);
   }
   if (!only || only.includes("video")) await video();
   console.log("OU33 image des gestes : OK");
