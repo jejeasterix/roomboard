@@ -618,7 +618,21 @@ describe("espace de travail : dépôt et lancement (T86, T87)", () => {
     expect(order).toEqual(["onDrop", "listening", "launch"]);
     expect(ws.tabs.list()).toHaveLength(1); // OG99 (D21) : importé par openLaunched, après le montage de l'interface
     await ws.openLaunched();
-    expect(ws.tabs.list()).toHaveLength(2);
+    expect(ws.tabs.list().map((t) => t.session.files.name())).toEqual(["a.roomboard"]); // OU32 : le « Sans titre » jamais touché s'en va
+  });
+
+  it("OU32 : fichiers du lancement : l'onglet où l'on a écrit reste ; un fichier illisible laisse l'onglet vide", async () => {
+    const drawn = await setupWorkspace({ launch: async () => [roomboardFile("/c/a.roomboard"), roomboardFile("/c/b.roomboard")] });
+    drawOn(drawn.active());
+    await drawn.openLaunched();
+    expect(drawn.tabs.list()).toHaveLength(3);
+    const two = await setupWorkspace({ launch: async () => [roomboardFile("/c/a.roomboard"), roomboardFile("/c/b.roomboard")] });
+    await two.openLaunched();
+    expect(two.tabs.list().map((t) => t.session.files.name())).toEqual(["a.roomboard", "b.roomboard"]);
+    const bad = await setupWorkspace({ launch: async () => [plainFile("/c/cassé.roomboard", new Uint8Array([1, 2, 3]))] });
+    await bad.openLaunched();
+    expect(bad.tabs.list()).toHaveLength(1);
+    expect(bad.active().files.target()).toBeNull();
   });
 
   it("chemin Windows \\\\?\\C:\\… : l'onglet et le titre portent le nom de base seulement", async () => {
