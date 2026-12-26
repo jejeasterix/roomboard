@@ -4,7 +4,7 @@ Statut : en cours
 Gabarit : correctif
 Objectif : Déplacer, tourner ou agrandir une forme reste fluide sur une page de 1 500 traits, sans changer un pixel au repos ni perdre un trait.
 Avancement : 1/1 tâches terminées
-Étage : 3 — depuis 2026-12-26 20:00
+Étage : 4 — depuis 2026-12-26 20:15   PR : #280
 Questions à Jérôme : —
 Worktree : /home/adminjd/taches/ou33 (clone dédié)   Branche : feat/ou33-geste-fluide   Base : origin/main @ 381b52af
 Branche principale locale au lancement : 381b52af
@@ -41,3 +41,35 @@ aucune copie · S5 moins de 300 éléments : aucune copie. Essai `ou33-geste-ima
 
 ## Hors périmètre
 - « Fond opaque » (éteint d'origine) change le lissage du texte : l'essai OS17 ne le voit pas, sa page n'a pas de texte.
+
+## Relecture unique
+Sur 3a24bd5e : 0 `blocker`, 0 `major`, 2 `minor`, corrigés : la gomme du stylet en Sélection prenait des copies pour rien ; textes restés à
+l'ancien comportement. Aucun constat de simplification.
+
+## Preuve
+Mesures avant et après, essais et ce qui n'est pas vérifié : description de la PR #280.
+
+## Notes du coffre à poser
+
+Chemin : `02_Decisions/2026-12-26-roomboard-image-gardee-pendant-les-gestes.md`
+
+```markdown
+---
+id: 2026-12-26-roomboard-image-gardee-pendant-les-gestes
+type: decision
+summary: "RoomBoard : pendant un geste d'édition, la page est gardée en image par défaut dès 300 éléments ; copie prise à la première image du geste, vidéo repeinte dans sa boîte ; le réglage de « Diagnostic » l'éteint (`?essais=sans-gestes`)."
+created: 2026-12-26
+status: actif
+evidence: "apps/web/src/engine/render/canvas2d.ts (drawScene, KEEP_MIN) ; scripts/essais/ou33-geste-image-navigateur.mjs ; PR 280"
+---
+
+# RoomBoard : la page gardée en image pendant les gestes (OU33)
+
+Renverse, pour ce seul réglage, le choix d'OS11 et d'OS17 (livré éteint). Au PC, avec carte graphique, OS54 l'avait trouvé seul réglage au gain net. Choix pris par l'agent.
+
+- **Cause** : chaque image d'un geste repeignait tous les éléments. 1 500 traits : 12 à 16 images par seconde au PC (OT38).
+- **Seuil** : 300 éléments. Sous ce nombre, en rendu logiciel, la copie coûte plus qu'elle ne rend.
+- **Début du geste** : une scène entière et une copie, au lieu de deux scènes et une copie. En rendu logiciel et en 3840 × 2160, la copie bloque encore plus de 100 ms, une fois.
+- **Ce qui jette la copie** : écriture, vue qui bouge, taille, arrivée d'une image ou d'une tuile. Une vidéo y repeint sa boîte.
+- **Non vérifié** : aucun écran interactif ; la latence d'un tel écran n'est pas réglée par ce lot.
+```
