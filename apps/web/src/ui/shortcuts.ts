@@ -308,6 +308,10 @@ export const KEEP_GESTURES: readonly GridGesture[] = Object.freeze([
   { id: "keep-recent", label: "Rouvrir un des derniers fichiers (application de bureau)", touch: "Menu ☰, puis « Derniers fichiers »", keys: "Flèches, puis Entrée" },
   { id: "keep-backup", label: "Sauvegarder ses réglages, ses profils et sa bibliothèque", touch: "Réglages, « Sauvegarder mon environnement » ; ajouter les tableaux à emporter, puis copier le fichier sur une clé USB", keys: "Tab jusqu'au bouton, puis Entrée" },
   { id: "keep-restore", label: "Tout retrouver sur un autre ordinateur", touch: "Réglages, « Restaurer une sauvegarde » ; cocher ce qu'il faut ajouter. Rien n'est remplacé sans votre accord", keys: "Tab jusqu'au bouton, puis Entrée" },
+  // OU4 : connexion facultative, présente seulement dans certaines versions de l'application de bureau.
+  { id: "cloud-connect", label: "Connecter son compte Google Drive (facultatif)", touch: "Si les Réglages montrent « Google Drive » : le toucher, puis « Se connecter avec Google » et donner son accord", keys: "Tab jusqu'au bouton, puis Entrée" },
+  { id: "cloud-other", label: "Retrouver son environnement sur un autre poste", touch: "Se connecter avec le même compte ; les tableaux s'ouvrent depuis la boîte « Google Drive »", keys: "Tab jusqu'au bouton, puis Entrée" },
+  { id: "cloud-leave", label: "Se déconnecter d'un ordinateur partagé", touch: "Boîte « Google Drive », « Se déconnecter » : le poste redevient comme avant", keys: "Tab jusqu'au bouton, puis Entrée" },
 ]);
 /** OH17 (O18) : la Photo d'une zone, montrée par l'Aide sous « Photo ». */
 export const PHOTO_GESTURES: readonly GridGesture[] = Object.freeze([

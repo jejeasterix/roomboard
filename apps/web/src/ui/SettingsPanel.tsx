@@ -56,6 +56,8 @@ export interface SettingsPanelProps {
   readonly onResetBars: () => void;
   /** OU3 : sauvegarde et restauration ; absent (tests anciens) : aucune section. */
   readonly environment?: (what: "save" | "restore") => void;
+  /** OU4 : ouvre la boîte Google Drive ; absent (web, version sans identifiant Google) : aucun bouton. */
+  readonly cloud?: () => void;
   /** OT37 (C13) : bouton « Fermer ». */
   close(): void;
 }
@@ -338,6 +340,12 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
               Restaurer une sauvegarde
             </button>
             <p class="rb-set-hint">Pour retrouver vos réglages, vos profils et votre bibliothèque sur un autre ordinateur, sans compte.</p>
+            <Show when={props.cloud}>
+              <button type="button" class="rb-set-row" data-reglage="google-drive" onClick={() => props.cloud?.()}>
+                Google Drive
+              </button>
+              <p class="rb-set-hint">Facultatif : connectez un compte Google pour que vos changements vous suivent d'un poste à l'autre.</p>
+            </Show>
           </Section>
         )}
       </Show>

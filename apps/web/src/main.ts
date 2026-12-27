@@ -16,6 +16,10 @@ import { createAssetStore } from "./core/asset-store";
 import { createMyBackgrounds, probeImage } from "./app/my-backgrounds";
 import { createMyDice } from "./app/my-dice";
 import { createEnvironment } from "./app/environment";
+import { createCloud } from "./cloud/controller";
+import { tauriCloudPort } from "./cloud/port-tauri";
+import { createCloudSession } from "./cloud/session";
+import { idbSnapshots } from "./cloud/snapshot-idb";
 import { recoverRestore, RESTORE_KEY, RESTORE_LATER, type RestoreDeps } from "./environment/restore";
 import { createTauriBackupFiles, createWebBackupFiles } from "./platform/backup-files";
 import { shrinkImage } from "./app/face-image";
@@ -487,6 +491,19 @@ async function start(): Promise<void> {
     now: () => new Date(),
     reload: reloadEnvironment,
   });
+  // OU4 : Google Drive, application de bureau avec identifiant seulement. Aucune requête avant « Se connecter avec Google ».
+  const cloudPort = ipc === null || restoring === null ? null : await tauriCloudPort(ipc);
+  let forgetWork: () => Promise<void> = async () => undefined;
+  const cloud =
+    cloudPort === null || restoring === null
+      ? null
+      : createCloud({
+          port: cloudPort,
+          session: (idle) => createCloudSession({ device: restoring, port: cloudPort, snapshots: idbSnapshots(window.indexedDB), now: () => new Date(), idle }),
+          events: window,
+          reload: reloadEnvironment,
+          forget: () => forgetWork(),
+        });
   const packFiles =
     ports === null ? createWebTypedFiles(browserFallbackDeps(document, URL), RBPACK_TYPE) : createTauriTypedFiles(ports.dialog, ports.fs, RBPACK_TYPE);
   const markConversion = withConversionMark(document.documentElement);
@@ -748,6 +765,7 @@ async function start(): Promise<void> {
     dice3d,
     myDice,
     ...(environment === null ? {} : { environment }),
+    ...(cloud === null ? {} : { cloud }),
     ...(record === undefined ? {} : { record }),
     present: { fullscreen: ports === null ? webFullscreen(document) : tauriFullscreen(ports.win), f5: ipc !== null },
     ...(ctl === null || windows === null
@@ -760,6 +778,14 @@ async function start(): Promise<void> {
       });
     },
   });
+
+  // OU4 : à la déconnexion, rien de l'enseignant ne reste en copie de reprise ni dans les derniers fichiers.
+  forgetWork = async () => {
+    await workspace.discardCopies();
+    for (const orphan of (await recovery?.orphans()) ?? []) await recovery!.drop(orphan.id);
+    await recents?.clear();
+  };
+  await cloud?.start();
 
   // OG99 (D21) : fichiers du lancement importés une fois la boîte « Comment importer ce PDF ? » montée, avant « ready ».
   await workspace.openLaunched();

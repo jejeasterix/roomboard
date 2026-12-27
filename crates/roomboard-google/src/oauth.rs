@@ -56,10 +56,21 @@ fn unescape(s: &str) -> String {
 const DONE: &str = "Connexion reçue. Vous pouvez fermer cet onglet et revenir à RoomBoard.";
 const REFUSED: &str = "La connexion n'a pas abouti. Fermez cet onglet et revenez à RoomBoard.";
 
+// vocabulaire : page de réponse au navigateur ; l'enseignant n'en voit que la phrase
+const PAGE_HEAD: &str = "<!doctype html><meta charset=\"utf-8\"><title>RoomBoard</title><p>";
+// vocabulaire : type technique, jamais montré
+const PAGE_TYPE: &str = "text/html; charset=utf-8";
+
 fn reply(mut s: TcpStream, status: &str, text: &str) {
-    let body =
-        format!("<!doctype html><meta charset=\"utf-8\"><title>RoomBoard</title><p>{text}</p>");
-    let _ = write!(s, "HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+    let body = format!("{}{text}</p>", PAGE_HEAD);
+    let head = format!(
+        "HTTP/1.1 {status}\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        PAGE_TYPE,
+        body.len()
+    );
+    let _ = s
+        .write_all(head.as_bytes())
+        .and_then(|()| s.write_all(body.as_bytes()));
 }
 
 /// Attend le retour du navigateur et rend le code. Une requête sans le bon `state` est refusée sans rien interrompre.

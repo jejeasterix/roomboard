@@ -1,0 +1,27 @@
+/* OU4 : boîte « Google Drive » et pastille d'état. Cibles de 48 px au moins ; jetons de la charte seulement. */
+.rb-pdf-dialog[data-panel="cloud"] { inline-size: min(648px, 100%); }
+.rb-cloud { display: grid; gap: var(--rf-space-sm); }
+.rb-cloud-lead { margin: 0; font-size: 16px; line-height: 24px; color: var(--rf-gray-800); overflow-wrap: anywhere; }
+.rb-cloud-note { margin: 0; font-size: 14px; line-height: 20px; color: var(--rf-text-muted-aa); }
+.rb-cloud-alert { margin: 0; font-size: 16px; line-height: 24px; color: var(--rf-danger-text); overflow-wrap: anywhere; }
+.rb-cloud-result { margin: 0; padding: 12px var(--rf-space-md); border-radius: var(--rf-radius-lg); background: var(--rf-violet-100); font-size: 16px; line-height: 24px; color: var(--rf-gray-800); }
+.rb-cloud-head { margin: var(--rf-space-sm) 0 0; font-size: 16px; line-height: 22px; color: var(--rf-navy-500); }
+.rb-cloud-state { display: flex; align-items: center; gap: 12px; padding: var(--rf-space-sm) var(--rf-space-md); border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-lg); }
+.rb-cloud-state > div { flex: 1 1 auto; display: grid; min-inline-size: 0; overflow-wrap: anywhere; }
+.rb-cloud-state p { margin: 0; font-size: 16px; font-weight: 600; line-height: 22px; color: var(--rf-gray-800); }
+.rb-cloud-state small { font-size: 14px; line-height: 20px; color: var(--rf-text-muted-aa); }
+.rb-cloud-dot { flex: none; inline-size: 12px; block-size: 12px; border-radius: 50%; background: var(--rf-success); }
+:is(.rb-cloud-state, .rb-cloud-badge):is([data-sync="waiting"], [data-sync="busy"]) .rb-cloud-dot { background: var(--rf-gray-500); }
+:is(.rb-cloud-state, .rb-cloud-badge)[data-sync="failed"] .rb-cloud-dot, .rb-cloud-badge[data-pending] .rb-cloud-dot { background: var(--rf-danger); }
+.rb-cloud-button { box-sizing: border-box; min-block-size: 48px; padding: 0 var(--rf-space-md); border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-lg); background: var(--rf-white); color: var(--rf-navy-500); font: inherit; font-size: 15px; font-weight: 500; cursor: pointer; }
+.rb-cloud-button:hover { background: var(--rf-gray-50); }
+.rb-cloud-row { display: flex; flex-wrap: wrap; gap: var(--rf-space-sm); }
+.rb-cloud-pending { display: flex; flex-wrap: wrap; align-items: center; gap: var(--rf-space-sm); padding: var(--rf-space-sm) var(--rf-space-md); border-radius: var(--rf-radius-lg); background: var(--rf-violet-100); font-size: 16px; line-height: 24px; color: var(--rf-gray-800); }
+.rb-cloud-pending > span { flex: 1 1 240px; }
+.rb-cloud-files { margin: 0; padding: 0; list-style: none; max-block-size: 232px; overflow-y: auto; }
+.rb-cloud-files li { display: flex; align-items: center; justify-content: space-between; gap: var(--rf-space-sm); min-block-size: 56px; font-size: 16px; color: var(--rf-gray-800); }
+.rb-cloud-files li > span { min-inline-size: 0; overflow-wrap: anywhere; }
+.rb-cloud .rb-radio { min-block-size: 48px; padding: 0 var(--rf-space-md); }
+[data-panel="cloud"] .rb-pdf-actions { position: sticky; inset-block-end: calc(-1 * var(--rf-space-lg)); margin-block-end: calc(-1 * var(--rf-space-lg)); padding-block: var(--rf-space-sm) var(--rf-space-lg); background: var(--rf-white); }
+[data-panel="cloud"] .rb-pdf-actions button:disabled { cursor: default; opacity: 0.6; }
+.rb-cloud-badge { position: fixed; z-index: 3; inset-inline-end: var(--rf-space-md); inset-block-start: 50%; display: inline-flex; align-items: center; gap: var(--rf-space-sm); min-block-size: 48px; padding: 0 var(--rf-space-md); border: 0; border-radius: var(--rf-radius-xl); background: var(--rf-white); box-shadow: var(--rf-shadow-hover), 0 0 0 1px var(--rf-gray-300); color: var(--rf-navy-500); font: inherit; font-size: 14px; cursor: pointer; }

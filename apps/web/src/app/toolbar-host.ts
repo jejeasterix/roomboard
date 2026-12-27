@@ -91,6 +91,8 @@ export interface HostTargets {
   lowerBar?(): void;
   /** OU3 : ouvre la boîte de sauvegarde ou de restauration ; absent (hôte partiel) : sans effet. */
   environment?(what: "save" | "restore"): void;
+  /** OU4 : ouvre la boîte Google Drive ; absent : sans effet. */
+  cloud?(): void;
   /** OI61 (D6) : remet les barres du profil montré et le panneau d'options à leur place de départ. */
   resetBars?(): void;
   /** C12 (PF19) : « Exporter en PDF… » ; absent (hôte partiel) : sans effet (PC9). */
@@ -212,6 +214,7 @@ export const ACTIONS: Readonly<Record<string, (t: HostTargets) => void>> = {
   settings: (t) => t.toggle("settings"),
   "environment-save": (t) => t.environment?.("save"),
   "environment-restore": (t) => t.environment?.("restore"),
+  "google-drive": (t) => t.cloud?.(),
   "bars-reset": (t) => t.resetBars?.(),
   help: (t) => t.toggle("help"),
   // OJ85 (déc. 8) : sans question ; une étape ; l'avis « Annuler » ne défait que si rien n'a suivi l'effacement.

@@ -74,6 +74,9 @@ import { CloseDialog } from "./CloseDialog";
 import { RecoveryDialog } from "./RecoveryDialog";
 import { BackupDialog, RestoreDialog } from "./EnvironmentDialogs";
 import type { Environment } from "../app/environment";
+import type { Cloud } from "../cloud/controller";
+import type { CloudFile } from "../cloud/port";
+import { CloudBadge, CloudDialog, type CloudExport } from "./CloudDialog";
 import type { PickedSource } from "../platform/backup-files";
 import type { RecoverableDocument } from "../app/recovery-offer";
 import type { QuestionQueue } from "../app/question-queue";
@@ -179,6 +182,8 @@ export interface AppProps {
   readonly dice3d?: Dice3dLoader;
   /** OU3 : sauvegarde et restauration ; absentes (tests anciens, stockage refusé) : aucune commande. */
   readonly environment?: Environment;
+  /** OU4 : connexion Google ; absente (web, version sans identifiant) : rien ne la montre. */
+  readonly cloud?: Cloud;
   /** OT79 : dés de l'enseignant, gardés sur l'appareil ; absents (tests anciens) : pas de « Mes dés ». */
   readonly myDice?: MyDice;
   /** OH46 (M3) : calculatrice (lecteur d'expressions du cœur) ; absente (tests anciens) : l'action n'ouvre rien. */
@@ -231,6 +236,43 @@ export function App(props: AppProps): JSX.Element {
       if (what === "save") return void setEnvironmentBox("save");
       env.files.pick().then((f) => { if (f !== null) setEnvironmentBox(f); }, (e: unknown) => ws.say(`Fichier non ouvert : ${e instanceof Error ? e.message : String(e)}`));
     });
+  };
+  /** OU4 : boîte Google Drive ouverte. */
+  const [cloudBox, setCloudBox] = createSignal(false);
+  const openCloud = (): void => {
+    if (props.cloud === undefined) return;
+    leaveEditor(() => {
+      setPanel(null);
+      setCloudBox(true);
+    });
+  };
+  const cloudExport = (format: CloudExport): void => {
+    const cloud = props.cloud;
+    if (cloud === undefined) return;
+    const send = async (name: string, bytes: Uint8Array): Promise<boolean> => {
+      try {
+        const as = await cloud.send(format === "roomboard" ? "board" : "export", name, bytes);
+        showToast({ text: `Enregistré sur Google Drive : ${as}`, tone: "info", icon: "cloud" }, 8000);
+        return true;
+      } catch (e) {
+        await ws.say(`Non enregistré sur Google Drive : ${e instanceof Error ? e.message : String(e)}`);
+        return false;
+      }
+    };
+    if (format === "roomboard") void ws.boardCopy().then((c) => (c === null ? false : send(c.name, c.bytes)));
+    else if (format === "pdf") void ws.exportPdf({ sink: send });
+    else void ws.exportBoard(format, send);
+  };
+  const cloudTake = async (file: CloudFile): Promise<void> => {
+    const cloud = props.cloud!;
+    const bytes = await cloud.open(file);
+    if (/\.roomboard$/i.test(file.name)) {
+      setCloudBox(false);
+      await ws.openDocument({ name: file.name, bytes, target: null });
+    } else if (/\.(iwb|ubz)$/i.test(file.name)) {
+      setCloudBox(false);
+      await ws.openBoard({ name: file.name, blob: new Blob([bytes as BlobPart]), format: /\.ubz$/i.test(file.name) ? "ubz" : "iwb" });
+    } else await props.environment?.files.save(file.name, new Blob([bytes as BlobPart]));
   };
   const environmentHost = { close: () => void setEnvironmentBox(null), say: (text: string) => showToast({ text, tone: "info", icon: "hard-drive-download" }, 8000), fail: (text: string) => ws.say(text) };
   const recents = props.recents;
@@ -540,7 +582,10 @@ export function App(props: AppProps): JSX.Element {
   const [recordSound, setRecordSound] = createSignal(false);
   const [recordOk, setRecordOk] = createSignal(props.record !== undefined);
   void props.record?.probe().then(setRecordOk, () => setRecordOk(false));
-  const hiddenTools = (): ReadonlySet<string> => (recordOk() ? NONE_HIDDEN : RECORD_HIDDEN);
+  const hiddenTools = (): ReadonlySet<string> => {
+    const base = recordOk() ? NONE_HIDDEN : RECORD_HIDDEN;
+    return props.cloud === undefined ? new Set([...base, "google-drive"]) : base;
+  };
   /** Lance ou arrête, posée par la barre montée. */
   let recordToggle: (() => void) | null = null;
   /** OS12 (U3-4) : vraie tant qu'une vidéo est en cours ou pas encore enregistrée ; un réglage qui recharge la page demande alors. */
@@ -811,6 +856,7 @@ export function App(props: AppProps): JSX.Element {
       insertPages: () => void ws.insertPages(),
       resetBars: () => resetBars(),
       environment: (what) => openEnvironment(what),
+      cloud: () => openCloud(),
       lowerBar: () => {
         // La place gardée de la seule barre d'outils s'efface : elle va au bord demandé ; les autres barres ne bougent pas.
         const pid = profile().id;
@@ -1481,6 +1527,7 @@ export function App(props: AppProps): JSX.Element {
             {...(props.touchLog === undefined ? {} : { touchLog: props.touchLog })}
             onResetBars={resetBars}
             {...(props.environment === undefined ? {} : { environment: openEnvironment })}
+            {...(props.cloud === undefined ? {} : { cloud: openCloud })}
             close={() => leaveEditor(() => setPanel(null))}
           />
         </div>
@@ -1664,6 +1711,24 @@ export function App(props: AppProps): JSX.Element {
       </Show>
       <Show when={props.pdfChoice?.pending() ?? null}>
         {(q) => <PdfImportDialog name={q().name} word={q().word} choose={(m) => props.pdfChoice?.answer(m)} cancel={() => props.pdfChoice?.answer(null)} />}
+      </Show>
+      <Show when={props.cloud} keyed>
+        {(cloud) => (
+          <>
+            <CloudBadge cloud={cloud} open={openCloud} />
+            <Show when={cloudBox()}>
+              <CloudDialog
+                cloud={cloud}
+                close={() => setCloudBox(false)}
+                say={(text) => showToast({ text, tone: "info", icon: "cloud" }, 8000)}
+                fail={(text) => ws.say(text)}
+                export={cloudExport}
+                take={cloudTake}
+                restart={() => props.navigate(window.location.search)}
+              />
+            </Show>
+          </>
+        )}
       </Show>
       <Show when={props.environment === undefined ? null : environmentBox()} keyed>
         {(box) => (box === "save"

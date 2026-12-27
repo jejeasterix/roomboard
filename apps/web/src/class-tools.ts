@@ -69,6 +69,7 @@ export const CLASS_TOOLS: readonly ClassTool[] = Object.freeze([
 export const SEARCH_ONLY: readonly ClassTool[] = Object.freeze([
   { item: action("environment-save") },
   { item: action("environment-restore") },
+  { item: action("google-drive") },
 ]);
 
 /** Vignettes de l'onglet ; `hidden` : ids que la machine ne sait pas faire (OJ61 : « Filmer le tableau » si le moteur refuse). */

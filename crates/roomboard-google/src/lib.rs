@@ -126,6 +126,8 @@ struct Secret {
     email: String,
 }
 
+// vocabulaire : type technique des requêtes, jamais montré
+const JSON: &str = "application/json";
 const MIME_FOLDER: &str = "application/vnd.google-apps.folder";
 const FIELDS: &str = "id,name,mimeType,appProperties,modifiedTime,size";
 
@@ -389,7 +391,7 @@ impl Client {
             self.agent
                 .post(format!("{}/files", self.config.endpoints.api))
                 .header("authorization", self.bearer()?)
-                .header("content-type", "application/json")
+                .header("content-type", JSON)
                 .send(meta.to_string())
                 .map_err(offline)?,
         )?;
@@ -448,7 +450,7 @@ impl Client {
                 .query("uploadType", "resumable")
                 .query("fields", FIELDS)
                 .header("authorization", self.bearer()?)
-                .header("content-type", "application/json; charset=UTF-8")
+                .header("content-type", JSON)
                 .header("x-upload-content-length", data.len().to_string())
                 .send(meta.to_string())
                 .map_err(offline)?,
@@ -503,7 +505,7 @@ impl Client {
             self.agent
                 .patch(url)
                 .header("authorization", self.bearer()?)
-                .header("content-type", "application/json")
+                .header("content-type", JSON)
                 .send(body.to_string())
                 .map_err(offline)?,
         )?;
