@@ -1,0 +1,207 @@
+/**
+ * Ce que l'interface voit de la connexion (OU4) : un état, des gestes, et l'envoi qui part seul. Aucun appel au réseau tant que
+ * l'enseignant n'a pas touché « Se connecter avec Google ». L'envoi attend que l'écran soit au repos : jamais pendant qu'on écrit.
+ */
+import { CLOUD_MESSAGES, CloudError, type CloudFile, type CloudPort } from "./port";
+import type { CloudSession, JoinMode } from "./session";
+import type { Pending } from "./sync";
+
+export const SYNC_EVERY_MS = 120_000;
+export const REST_MS = 5_000;
+
+export interface CloudView {
+  readonly phase: "off" | "consent" | "on";
+  readonly email: string | null;
+  readonly connecting: boolean;
+  /** `waiting` : des changements attendent le réseau. */
+  readonly sync: "ok" | "busy" | "waiting" | "failed";
+  readonly reason: string | null;
+  readonly waiting: readonly string[];
+  readonly pending: readonly Pending[];
+  readonly notes: readonly string[];
+}
+export interface Cloud {
+  view(): CloudView;
+  subscribe(listener: () => void): () => void;
+  /** Au lancement : termine ce qui était coupé, puis fait partir les changements. */
+  start(): Promise<void>;
+  connect(): Promise<void>;
+  cancel(): Promise<void>;
+  consent(mode: JoinMode): Promise<void>;
+  syncNow(): Promise<void>;
+  resolve(p: Pending, choice: "delete" | "keep"): Promise<void>;
+  /** Tableaux et exports du dossier « RoomBoard ». */
+  documents(): Promise<readonly CloudFile[]>;
+  /** Rend le nom sous lequel le fichier est rangé. */
+  send(kind: "board" | "export", name: string, bytes: Uint8Array): Promise<string>;
+  open(file: CloudFile): Promise<Uint8Array>;
+  /** Dernier envoi tenté ; rend ce qui n'est pas parti. */
+  prepareLeave(): Promise<readonly string[]>;
+  leave(): Promise<{ readonly revoked: boolean }>;
+}
+export interface CloudDeps {
+  readonly port: CloudPort;
+  session(idle: () => Promise<void>): CloudSession;
+  /** La fenêtre : toucher, clavier, perte de focus, retour du réseau. */
+  readonly events: EventTarget;
+  /** Ce poste a reçu quelque chose : relire. */
+  reload(): Promise<void>;
+  /** Copies de reprise et derniers fichiers de l'enseignant. */
+  forget(): Promise<void>;
+}
+
+const reasonOf = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+/** « Cours.roomboard », puis « Cours (2).roomboard ». */
+function freeName(name: string, taken: ReadonlySet<string>): string {
+  const dot = name.lastIndexOf(".");
+  const [stem, end] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ""];
+  for (let n = 1; ; n++) {
+    const candidate = n === 1 ? name : `${stem} (${n})${end}`;
+    if (!taken.has(candidate.toLowerCase())) return candidate;
+  }
+}
+
+export function createCloud(d: CloudDeps): Cloud {
+  let touching = false;
+  let touched = -REST_MS;
+  /** L'enseignant attend, boîte ouverte : pas de repos à attendre. */
+  let urgent = false;
+  const note = (): void => void (touched = Date.now());
+  for (const [type, down] of [["pointerdown", true], ["pointerup", false], ["pointercancel", false], ["keydown", null], ["wheel", null]] as const)
+    d.events.addEventListener(type, () => {
+      if (down !== null) touching = down;
+      note();
+    }, { capture: true, passive: true });
+  const idle = async (): Promise<void> => {
+    while (!urgent && (touching || Date.now() - touched < REST_MS)) await new Promise((done) => setTimeout(done, 1000));
+  };
+  const session = d.session(idle);
+  const listeners = new Set<() => void>();
+  const initial = (): CloudView => {
+    const s = session.state();
+    const phase = s === null || s.phase === "leaving" ? "off" : s.phase === "consent" ? "consent" : "on";
+    return { phase, email: s?.email ?? null, connecting: false, sync: "ok", reason: null, waiting: [], pending: [], notes: [] };
+  };
+  let view = initial();
+  const show = (next: Partial<CloudView>): void => {
+    view = { ...view, ...next };
+    for (const l of listeners) l();
+  };
+  const reset = (): void => show(initial());
+  /** Fichiers envoyés ou ouverts depuis ce poste, par nom : eux seuls peuvent être remplacés. */
+  const mine = new Map<string, string>();
+
+  async function pass(): Promise<void> {
+    if (session.state()?.phase !== "on") return;
+    show({ sync: "busy" });
+    try {
+      const report = await session.sync();
+      if (report.changed) await d.reload();
+      const waiting = await session.waiting();
+      show({ sync: "ok", reason: null, waiting, pending: report.pending, notes: report.notes });
+    } catch (e) {
+      const offline = e instanceof CloudError && e.code === "offline";
+      show({ sync: offline ? "waiting" : "failed", reason: reasonOf(e), waiting: await session.waiting().catch(() => []) });
+    }
+  }
+  async function urgently<T>(act: () => Promise<T>): Promise<T> {
+    urgent = true;
+    try {
+      return await act();
+    } finally {
+      urgent = false;
+    }
+  }
+  let started = false;
+  function schedule(): void {
+    if (started) return;
+    started = true;
+    setInterval(() => void pass(), SYNC_EVERY_MS);
+    for (const type of ["online", "blur"]) d.events.addEventListener(type, () => void pass());
+  }
+  const live = async (kind: "board" | "export"): Promise<CloudFile[]> => (await d.port.list()).filter((f) => f.kind === kind);
+
+  return {
+    view: () => view,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    async start() {
+      try {
+        if (await session.resume()) await d.reload();
+      } catch (e) {
+        show({ sync: "failed", reason: reasonOf(e) });
+      }
+      if (view.sync !== "failed") reset();
+      schedule();
+      void pass();
+    },
+    async connect() {
+      show({ connecting: true, reason: null });
+      try {
+        await session.connect();
+        reset();
+        // Reconnexion après un accès expiré : l'envoi repart sans redemander l'accord.
+        if (view.phase === "on") void urgently(pass);
+      } catch (e) {
+        show({ connecting: false, reason: e instanceof CloudError && e.code === "cancelled" ? CLOUD_MESSAGES.cancelled : reasonOf(e) });
+      }
+    },
+    cancel: () => d.port.cancel(),
+    async consent(mode) {
+      try {
+        await session.consent(mode);
+        reset();
+        await d.reload();
+        await urgently(pass);
+      } catch (e) {
+        show({ sync: "failed", reason: reasonOf(e) });
+      }
+    },
+    syncNow: () => urgently(pass),
+    async resolve(p, choice) {
+      await session.resolve(p, choice);
+      if (choice === "delete") await d.reload();
+      show({ pending: view.pending.filter((x) => x.key !== p.key) });
+      await urgently(pass);
+    },
+    async documents() {
+      return (await d.port.list()).filter((f) => f.kind === "board" || f.kind === "export").sort((a, b) => b.modified.localeCompare(a.modified));
+    },
+    async send(kind, name, bytes) {
+      const files = await live(kind);
+      const known = mine.get(`${kind}/${name}`);
+      // Le sien, encore tel qu'il l'a laissé : remplacé. Sinon un nom libre : rien d'un autre poste n'est recouvert.
+      const over = files.find((f) => f.id === known);
+      const as = over?.name ?? freeName(name, new Set(files.map((f) => f.name.toLowerCase())));
+      const file = await d.port.upload(kind, as, {}, new Blob([bytes as BlobPart]));
+      mine.set(`${kind}/${name}`, file.id);
+      if (over !== undefined) await d.port.trash(over.id);
+      return as;
+    },
+    async open(file) {
+      const bytes = new Uint8Array(await (await d.port.download(file.id)).arrayBuffer());
+      if (file.kind === "board" || file.kind === "export") mine.set(`${file.kind}/${file.name}`, file.id);
+      return bytes;
+    },
+    async prepareLeave() {
+      if (session.state()?.phase !== "on") return [];
+      await urgently(pass);
+      return session.waiting().catch(() => []);
+    },
+    async leave() {
+      await d.forget();
+      mine.clear();
+      try {
+        const out = await session.leave();
+        reset();
+        await d.reload();
+        return out;
+      } catch (e) {
+        show({ sync: "failed", reason: reasonOf(e) });
+        throw e;
+      }
+    },
+  };
+}
