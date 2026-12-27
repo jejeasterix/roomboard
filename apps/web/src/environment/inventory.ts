@@ -35,6 +35,8 @@ export const STORED: readonly StoredData[] = Object.freeze([
   key("roomboard.restauration", "device", "journal d'une restauration en cours sur ce poste"),
   key("roomboard.bloc.secret", "device", "secret de l'installation : ne s'écrit jamais dans un fichier"),
   { where: "base", name: "roomboard-bibliotheque", kept: "saved", why: "ressources, fonds et dés ; détail par racine dans ROOT_KEPT" },
+  key("roomboard.nuage", "device", "connexion Google de ce poste et ce qui est déjà envoyé"),
+  { where: "base", name: "roomboard-avant-connexion", kept: "device", why: "le poste d'avant la connexion : il y revient à la déconnexion" },
   { where: "base", name: "roomboard-reprise", kept: "device", why: "copies de reprise : elles ne vivent que jusqu'à l'enregistrement" },
   { where: "shell", name: "reprise", kept: "device", why: "copies de reprise : elles ne vivent que jusqu'à l'enregistrement" },
   { where: "shell", name: "derniers-fichiers", kept: "device", why: "chemins de fichiers de ce poste" },
