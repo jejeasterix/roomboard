@@ -13,7 +13,7 @@ import "./cloud.css";
 export const CLOUD_TITLE = "Google Drive";
 export type CloudExport = "roomboard" | "pdf" | "iwb" | "ubz";
 export const CONSENT_TEXT = (email: string): string =>
-  `Vos réglages, profils, ressources, fonds et dés partiront dans un dossier « RoomBoard » de votre Google Drive (${email}). Vos tableaux et exports ne partent que si vous le demandez. Ce qui contient des noms d'élèves irait chez Google.`;
+  `Vos réglages, profils, ressources, fonds et dés partiront dans un dossier «\u00a0RoomBoard\u00a0» de votre Google Drive (${email}). Vos tableaux et exports ne partent que si vous le demandez. Ce qui contient des noms d'élèves irait chez Google.`;
 export const LEAVE_TEXT = "Cet ordinateur redeviendra comme avant votre connexion. Les tableaux ouverts seront fermés : ceux qui ne sont enregistrés nulle part seront perdus.";
 export const BROWSER_REMINDER = "Sur un ordinateur partagé, déconnectez-vous aussi de Google dans le navigateur.";
 export const NOT_REVOKED = "Votre environnement est retiré de ce poste. L'accès à Google n'a pas pu être retiré entièrement : faites-le sur myaccount.google.com/permissions.";
@@ -145,7 +145,7 @@ export function CloudDialog(props: CloudDialogProps): JSX.Element {
           />
         </Show>
         <Show when={step() === "on"}>
-          <div class="rb-cloud-state" data-sync={view().sync}>
+          <div class="rb-cloud-state" data-sync={view().sync} data-pending={view().pending.length > 0 ? "" : undefined}>
             <span class="rb-cloud-dot" aria-hidden="true" />
             <div>
               <p role="status">{statusText(view())}</p>

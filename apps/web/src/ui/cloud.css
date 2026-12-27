@@ -12,7 +12,7 @@
 .rb-cloud-state small { font-size: 14px; line-height: 20px; color: var(--rf-text-muted-aa); }
 .rb-cloud-dot { flex: none; inline-size: 12px; block-size: 12px; border-radius: 50%; background: var(--rf-success); }
 :is(.rb-cloud-state, .rb-cloud-badge):is([data-sync="waiting"], [data-sync="busy"]) .rb-cloud-dot { background: var(--rf-gray-500); }
-:is(.rb-cloud-state, .rb-cloud-badge)[data-sync="failed"] .rb-cloud-dot, .rb-cloud-badge[data-pending] .rb-cloud-dot { background: var(--rf-danger); }
+:is(.rb-cloud-state, .rb-cloud-badge):is([data-sync="failed"], [data-pending]) .rb-cloud-dot { background: var(--rf-danger); }
 .rb-cloud-button { box-sizing: border-box; min-block-size: 48px; padding: 0 var(--rf-space-md); border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-lg); background: var(--rf-white); color: var(--rf-navy-500); font: inherit; font-size: 15px; font-weight: 500; cursor: pointer; }
 .rb-cloud-button:hover { background: var(--rf-gray-50); }
 .rb-cloud-row { display: flex; flex-wrap: wrap; gap: var(--rf-space-sm); }
@@ -24,4 +24,4 @@
 .rb-cloud .rb-radio { min-block-size: 48px; padding: 0 var(--rf-space-md); }
 [data-panel="cloud"] .rb-pdf-actions { position: sticky; inset-block-end: calc(-1 * var(--rf-space-lg)); margin-block-end: calc(-1 * var(--rf-space-lg)); padding-block: var(--rf-space-sm) var(--rf-space-lg); background: var(--rf-white); }
 [data-panel="cloud"] .rb-pdf-actions button:disabled { cursor: default; opacity: 0.6; }
-.rb-cloud-badge { position: fixed; z-index: 3; inset-inline-end: var(--rf-space-md); inset-block-start: 50%; display: inline-flex; align-items: center; gap: var(--rf-space-sm); min-block-size: 48px; padding: 0 var(--rf-space-md); border: 0; border-radius: var(--rf-radius-xl); background: var(--rf-white); box-shadow: var(--rf-shadow-hover), 0 0 0 1px var(--rf-gray-300); color: var(--rf-navy-500); font: inherit; font-size: 14px; cursor: pointer; }
+.rb-cloud-badge { position: fixed; z-index: 3; inset-inline-end: var(--rf-space-md); inset-block-start: 88px; display: inline-flex; align-items: center; gap: var(--rf-space-sm); min-block-size: 48px; padding: 0 var(--rf-space-md); border: 0; border-radius: var(--rf-radius-xl); background: var(--rf-white); box-shadow: var(--rf-shadow-hover), 0 0 0 1px var(--rf-gray-300); color: var(--rf-navy-500); font: inherit; font-size: 14px; cursor: pointer; }
