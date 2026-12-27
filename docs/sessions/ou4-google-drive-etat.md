@@ -23,7 +23,7 @@ S1 à S5 : essais automatiques (cloud/session.test.ts, review.test.ts, controlle
 
 ## Pièges trouvés
 - La coque simulée des essais refuse toute commande inconnue : une commande appelée au démarrage s'ajoute à `scripts/essais/coque-simulee.mjs`.
-- `ot57-deux-doigts` (solide tourné d'un doigt) : rouge deux fois dans la CI complète 52040705229, vert seul en CI (52048104370) et en local ; intermittent, non expliqué.
+- `ot57-deux-doigts` (solide tourné d'un doigt) : course préexistante de l'essai (appui traité en plus de 500 ms = copie ; relâché avant l'orbite = rien). La base OU3 rougit pareil page ralentie. Essai corrigé ; pourquoi le rouge n'est tombé que sur cette branche : non expliqué (charge supposée).
 
 ## Hors périmètre et limites
 - Limites d'OU3 non aggravées : certains réglages reviennent à la réouverture ; dossiers vides non gardés.

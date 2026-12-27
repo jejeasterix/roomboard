@@ -168,9 +168,14 @@ const parts = {
     await useTool(page, "doigt", "select");
     const c = await toScreen(page, AT);
     const P = (x) => [{ x: Math.round(c[0] + x), y: Math.round(c[1]), id: 0 }];
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: P(0) });
-    for (let i = 1; i <= 10; i++) { await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: P(8 * i) }); await wait(page, 40); }
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    // Rien n'attend la page entre l'appui et le glisser : traité en plus de 500 ms, l'appui devenait un appui long (copie). Le
+    // relâché attend l'orbite : un glisser relâché avant son ouverture n'écrit rien (OH49).
+    const send = (type, touchPoints) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
+    const sent = [send("touchStart", P(0))];
+    for (let i = 1; i <= 10; i++) sent.push(send("touchMove", P(8 * i)));
+    await Promise.all(sent);
+    await page.waitForFunction(() => document.querySelector("#stage")?.getAttribute("data-model3d")?.split(";")[1] === "orbite", null, { timeout: 20000 }).catch(() => { throw new Echec("échec — solide : le glisser n'ouvre pas la rotation"); });
+    await send("touchEnd", []);
     const a = r.before[0].model3d;
     let b = (await state(page))[0];
     // La vue est écrite après un rendu : 20 s au plus.
