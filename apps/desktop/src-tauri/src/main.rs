@@ -1,10 +1,15 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod google;
+
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 
+use roomboard_shell::annotation::{self as ann, Rect as AnnRect, RestoreStep};
+use roomboard_shell::capture;
+use roomboard_shell::links;
 use roomboard_shell::media_path::Access;
 use roomboard_shell::media_serve;
 use roomboard_shell::office::{self, Converter, Search, CONVERT_TIMEOUT};
@@ -19,9 +24,6 @@ use roomboard_shell::{
 use serde::Serialize;
 use tauri::menu::{Menu, MenuItem, MenuItemKind};
 use tauri::{AppHandle, DragDropEvent, Emitter, Manager, RunEvent, Runtime, State, WindowEvent};
-use roomboard_shell::annotation::{self as ann, Rect as AnnRect, RestoreStep};
-use roomboard_shell::capture;
-use roomboard_shell::links;
 use tauri::{PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_fs::FsExt;
 
@@ -126,7 +128,10 @@ async fn save_document<R: Runtime>(
 
 fn may_write<R: Runtime>(app: &AppHandle<R>, p: &std::path::Path) -> bool {
     app.fs_scope().is_allowed(p)
-        || app.path().document_dir().is_ok_and(|d| save::in_own_folders(p, &d))
+        || app
+            .path()
+            .document_dir()
+            .is_ok_and(|d| save::in_own_folders(p, &d))
 }
 
 /// OS12 (H16) : gros fichier envoyé par morceaux (un seul appel de 453 Mo reste sans réponse sous Windows, OS16). Même
@@ -198,7 +203,9 @@ struct Reprise(Option<Recovery>);
 
 impl Reprise {
     fn get(&self) -> Result<&Recovery, String> {
-        self.0.as_ref().ok_or_else(|| "dossier de données inaccessible".to_string())
+        self.0
+            .as_ref()
+            .ok_or_else(|| "dossier de données inaccessible".to_string())
     }
 }
 
@@ -223,7 +230,14 @@ async fn recovery_list(reprise: State<'_, Reprise>) -> Result<RecoveryList, Stri
     let copies = r.orphans().map_err(err)?;
     Ok(RecoveryList {
         own: r.own().to_string(),
-        copies: copies.into_iter().map(|c| RecoveryCopy { id: c.id, saved: c.saved, bytes: c.bytes }).collect(),
+        copies: copies
+            .into_iter()
+            .map(|c| RecoveryCopy {
+                id: c.id,
+                saved: c.saved,
+                bytes: c.bytes,
+            })
+            .collect(),
     })
 }
 
@@ -246,7 +260,10 @@ async fn recovery_read(
     offset: u64,
     len: u64,
 ) -> Result<tauri::ipc::Response, String> {
-    let bytes = reprise.get()?.read(&copy, &name, offset, len).map_err(err)?;
+    let bytes = reprise
+        .get()?
+        .read(&copy, &name, offset, len)
+        .map_err(err)?;
     Ok(tauri::ipc::Response::new(bytes))
 }
 
@@ -323,7 +340,9 @@ async fn recent_open<R: Runtime>(
     path: String,
 ) -> Result<(), String> {
     match recents.find(&path).map_err(err)? {
-        Found::Ready if is_document(std::path::Path::new(&path)) => app.fs_scope().allow_file(&path).map_err(err),
+        Found::Ready if is_document(std::path::Path::new(&path)) => {
+            app.fs_scope().allow_file(&path).map_err(err)
+        }
         Found::Gone => Err("gone".into()),
         Found::Away => Err("away".into()),
         _ => Err("unknown".into()),
@@ -341,7 +360,11 @@ fn clear_drafts<R: Runtime>(app: &AppHandle<R>) {
     let app = app.clone();
     std::thread::spawn(move || {
         app.state::<Drafts>().clear();
-        if let Some(r) = app.try_state::<Reprise>().as_ref().and_then(|r| r.0.as_ref()) {
+        if let Some(r) = app
+            .try_state::<Reprise>()
+            .as_ref()
+            .and_then(|r| r.0.as_ref())
+        {
             r.close();
         }
         let _ = done.send(());
@@ -421,7 +444,10 @@ fn launch_files<R: Runtime>(app: AppHandle<R>, launch: State<'_, Launch>) -> Vec
 fn allow_documents<R: Runtime>(app: &AppHandle<R>, paths: &[PathBuf]) {
     for p in paths.iter().filter(|p| is_document(p)) {
         if let Err(e) = app.fs_scope().allow_file(p) {
-            eprintln!("RoomBoard : {} s'enregistrera sous un autre nom ({e})", p.display());
+            eprintln!(
+                "RoomBoard : {} s'enregistrera sous un autre nom ({e})",
+                p.display()
+            );
         }
     }
 }
@@ -484,7 +510,11 @@ fn office_converter(office: State<'_, Office>) -> bool {
 /// `read_granted_file`, puis libéré par `release_conversion`. Rejet : code stable (`no-program`, `timeout`, …).
 /// OS14 : `word` : l'utilisateur accepte de confier à Word un `.doc`, un `.rtf` ou un document qui en inclut un (code `word-consent` sinon).
 #[tauri::command]
-async fn convert_office(app: AppHandle, path: String, word: Option<bool>) -> Result<ConvertedPayload, String> {
+async fn convert_office(
+    app: AppHandle,
+    path: String,
+    word: Option<bool>,
+) -> Result<ConvertedPayload, String> {
     let handle = app.clone();
     let done = tauri::async_runtime::spawn_blocking(move || {
         let office = handle.state::<Office>();
@@ -594,7 +624,12 @@ fn reimport_original(app: AppHandle, office: State<'_, Office>, id: String) -> R
 }
 
 /// Accorde d'abord, émet ensuite (CL5b-13) : la page ne lit jamais un chemin pas encore accordé.
-fn grant_and_emit<R: Runtime>(app: &AppHandle<R>, paths: &[PathBuf], position: Option<Point>, opened: bool) {
+fn grant_and_emit<R: Runtime>(
+    app: &AppHandle<R>,
+    paths: &[PathBuf],
+    position: Option<Point>,
+    opened: bool,
+) {
     let kept = app.state::<GrantedPaths>().grant(paths.iter().cloned());
     if kept.is_empty() {
         return;
@@ -655,7 +690,10 @@ fn on_event<R: Runtime>(app: &AppHandle<R>, event: RunEvent) {
 fn on_run_event<R: Runtime>(app: &AppHandle<R>, event: RunEvent) {
     match event {
         RunEvent::Opened { urls } => {
-            open_files(app, urls.iter().filter_map(|u| u.to_file_path().ok()).collect());
+            open_files(
+                app,
+                urls.iter().filter_map(|u| u.to_file_path().ok()).collect(),
+            );
         }
         RunEvent::ExitRequested {
             code: None, api, ..
@@ -724,22 +762,34 @@ fn err(e: impl std::fmt::Display) -> String {
 }
 
 fn main_window(app: &AppHandle) -> Result<tauri::WebviewWindow, String> {
-    app.get_webview_window(MAIN).ok_or_else(|| "fenêtre principale absente".to_string())
+    app.get_webview_window(MAIN)
+        .ok_or_else(|| "fenêtre principale absente".to_string())
 }
 
 /// Écrans de la géométrie d'annotation : rectangle physique et échelle de chacun.
 fn screens_of(monitors: &[tauri::Monitor]) -> Vec<(AnnRect, f64)> {
-    monitors.iter().map(|m| (rect_of(m), m.scale_factor())).collect()
+    monitors
+        .iter()
+        .map(|m| (rect_of(m), m.scale_factor()))
+        .collect()
 }
 
 /// Centre de la fenêtre principale (position externe, taille intérieure), en pixels physiques.
 fn center_of(pos: PhysicalPosition<i32>, size: PhysicalSize<u32>) -> (i32, i32) {
-    (pos.x + (size.width / 2) as i32, pos.y + (size.height / 2) as i32)
+    (
+        pos.x + (size.width / 2) as i32,
+        pos.y + (size.height / 2) as i32,
+    )
 }
 
 fn rect_of(m: &tauri::Monitor) -> AnnRect {
     let (p, s) = (m.position(), m.size());
-    AnnRect { x: p.x, y: p.y, w: s.width, h: s.height }
+    AnnRect {
+        x: p.x,
+        y: p.y,
+        w: s.width,
+        h: s.height,
+    }
 }
 
 /// C11a (P16) : session détectée par l'environnement ; nombre d'écrans pour « Écran suivant » (P15). C11b (P18) :
@@ -747,11 +797,25 @@ fn rect_of(m: &tauri::Monitor) -> AnnRect {
 #[tauri::command]
 fn annotation_support(app: AppHandle) -> AnnotationSupport {
     let session = ann::detect_session(std::env::consts::OS, |k| std::env::var(k).ok());
-    let screens = app.available_monitors().map(|m| m.len()).unwrap_or(1).max(1);
+    let screens = app
+        .available_monitors()
+        .map(|m| m.len())
+        .unwrap_or(1)
+        .max(1);
     let transparent = ann::transparency(session, capture::composited());
     match ann::supported(session) {
-        Ok(()) => AnnotationSupport { supported: true, reason: None, screens, transparent },
-        Err(ann::Unsupported::Wayland) => AnnotationSupport { supported: false, reason: Some("wayland"), screens, transparent },
+        Ok(()) => AnnotationSupport {
+            supported: true,
+            reason: None,
+            screens,
+            transparent,
+        },
+        Err(ann::Unsupported::Wayland) => AnnotationSupport {
+            supported: false,
+            reason: Some("wayland"),
+            screens,
+            transparent,
+        },
     }
 }
 
@@ -782,24 +846,37 @@ async fn annotation_enter(
     {
         let mut s = saved.0.lock().unwrap_or_else(|e| e.into_inner());
         if s.is_none() {
-            *s = Some(Saved { pos, size, maximized });
+            *s = Some(Saved {
+                pos,
+                size,
+                maximized,
+            });
         }
     }
     let center = center_of(pos, size);
     // C11b (P22) : même géométrie que `annotation_capture`, par la fonction pure partagée.
-    let ann::Placement { index: i, bar, area, .. } = ann::placement(&screens, screen, center, &dock, thickness);
+    let ann::Placement {
+        index: i,
+        bar,
+        area,
+        ..
+    } = ann::placement(&screens, screen, center, &dock, thickness);
     let annotate = match app.get_webview_window(ANNOTATE) {
         Some(w) => w,
         None => {
             // vocabulaire : nom de fichier ou type technique, jamais montré
-            let builder = WebviewWindowBuilder::new(&app, ANNOTATE, WebviewUrl::App("index.html?fenetre=annotation".into()))
-                .title("RoomBoard — annotation")
-                .transparent(true)
-                .decorations(false)
-                .always_on_top(true)
-                .skip_taskbar(true)
-                .focused(false)
-                .visible(false);
+            let builder = WebviewWindowBuilder::new(
+                &app,
+                ANNOTATE,
+                WebviewUrl::App("index.html?fenetre=annotation".into()),
+            )
+            .title("RoomBoard — annotation")
+            .transparent(true)
+            .decorations(false)
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .focused(false)
+            .visible(false);
             #[cfg(windows)]
             let builder = builder.drag_and_drop(false);
             builder.build().map_err(err)?
@@ -807,16 +884,27 @@ async fn annotation_enter(
     };
     main.set_decorations(false).map_err(err)?;
     main.set_always_on_top(true).map_err(err)?;
-    main.set_position(PhysicalPosition::new(bar.x, bar.y)).map_err(err)?;
-    main.set_size(PhysicalSize::new(bar.w, bar.h)).map_err(err)?;
-    annotate.set_position(PhysicalPosition::new(area.x, area.y)).map_err(err)?;
-    annotate.set_size(PhysicalSize::new(area.w, area.h)).map_err(err)?;
+    main.set_position(PhysicalPosition::new(bar.x, bar.y))
+        .map_err(err)?;
+    main.set_size(PhysicalSize::new(bar.w, bar.h))
+        .map_err(err)?;
+    annotate
+        .set_position(PhysicalPosition::new(area.x, area.y))
+        .map_err(err)?;
+    annotate
+        .set_size(PhysicalSize::new(area.w, area.h))
+        .map_err(err)?;
     annotate.show().map_err(err)?;
     Ok(i)
 }
 
 fn restore_main(app: &AppHandle, saved: &SavedGeometry) -> Result<(), String> {
-    let Some(Saved { pos, size, maximized }) = saved.0.lock().unwrap_or_else(|e| e.into_inner()).take() else {
+    let Some(Saved {
+        pos,
+        size,
+        maximized,
+    }) = saved.0.lock().unwrap_or_else(|e| e.into_inner()).take()
+    else {
         return Ok(());
     };
     let main = main_window(app)?;
@@ -868,7 +956,16 @@ fn annotation_cursor(window: tauri::WebviewWindow) -> Option<(f64, f64)> {
     let p = window.inner_position().ok()?;
     let s = window.inner_size().ok()?;
     let scale = window.scale_factor().ok()?;
-    ann::cursor_in((c.x, c.y), AnnRect { x: p.x, y: p.y, w: s.width, h: s.height }, scale)
+    ann::cursor_in(
+        (c.x, c.y),
+        AnnRect {
+            x: p.x,
+            y: p.y,
+            w: s.width,
+            h: s.height,
+        },
+        scale,
+    )
 }
 
 /// C11a (P16) : même exécutable, mêmes arguments, `GDK_BACKEND=x11` ; puis sortie (rien n'est modifié au démarrage).
@@ -933,7 +1030,9 @@ async fn annotation_capture(
         .get_webview_window(ANNOTATE)
         .filter(|w| w.is_visible().unwrap_or(false));
     // Aucun `?` entre cacher et remontrer : un échec de `hide()` n'empêche pas de remontrer les deux fenêtres.
-    let hidden = main.hide().and_then(|()| annotate.as_ref().map_or(Ok(()), |w| w.hide()));
+    let hidden = main
+        .hide()
+        .and_then(|()| annotate.as_ref().map_or(Ok(()), |w| w.hide()));
     let done = if hidden.is_ok() {
         let handle = app.clone();
         Some(
@@ -955,10 +1054,13 @@ async fn annotation_capture(
         eprintln!("annotation_capture : fenêtres non remontrées ({e})");
     }
     hidden.map_err(capture_failed)?;
-    let captured = done.ok_or_else(|| capture_failed("capture non lancée"))?.map_err(capture_failed)?.map_err(|e| {
-        eprintln!("annotation_capture : {e}");
-        e.code().to_string()
-    })?;
+    let captured = done
+        .ok_or_else(|| capture_failed("capture non lancée"))?
+        .map_err(capture_failed)?
+        .map_err(|e| {
+            eprintln!("annotation_capture : {e}");
+            e.code().to_string()
+        })?;
     Ok(CapturedPayload {
         id: captured.id,
         path: captured.path.to_string_lossy().into_owned(),
@@ -1000,6 +1102,7 @@ fn main() {
         .manage(Launch(Mutex::new((strings(&at_launch), false))))
         .manage(SavedGeometry::default())
         .manage(Drafts::default())
+        .manage(google::Google::from_build())
         // C16 (O9, O23, O24) : racine privée dans le cache de l'application ; restes purgés ; convertisseur cherché une fois.
         // OS14 : le schéma `asset` des médias liés, à la place du protocole de Tauri (`media_serve`) : un chemin non
         // accordé est refusé sans être résolu, donc sans joindre le serveur d'un chemin réseau.
@@ -1019,7 +1122,10 @@ fn main() {
                 for (k, v) in r.headers {
                     b = b.header(k, v);
                 }
-                responder.respond(b.body(r.body).unwrap_or_else(|_| tauri::http::Response::new(Vec::new())));
+                responder.respond(
+                    b.body(r.body)
+                        .unwrap_or_else(|_| tauri::http::Response::new(Vec::new())),
+                );
             });
         })
         // OI69 (DA-3, DA-5) : page hôte du bloc de code, d'origine opaque (`sandbox allow-scripts` en en-tête), servie
@@ -1028,14 +1134,22 @@ fn main() {
         .register_uri_scheme_protocol("rbbloc", |ctx, request| {
             let path = request.uri().path().to_string();
             // vocabulaire : nom de fichier ou type technique, jamais montré
-            let body = ctx.app_handle().asset_resolver().get("bloc-hote.html".to_string()).map(|a| a.bytes);
+            let body = ctx
+                .app_handle()
+                .asset_resolver()
+                .get("bloc-hote.html".to_string())
+                .map(|a| a.bytes);
             let r = roomboard_shell::bloc::bloc_response(&path, body);
             let mut b = tauri::http::Response::builder().status(r.status);
             for (k, v) in r.headers {
                 b = b.header(k, v);
             }
-            b.body(std::borrow::Cow::Owned(r.body))
-                .unwrap_or_else(|_| tauri::http::Response::builder().status(500).body(std::borrow::Cow::Owned(Vec::new())).expect("réponse vide"))
+            b.body(std::borrow::Cow::Owned(r.body)).unwrap_or_else(|_| {
+                tauri::http::Response::builder()
+                    .status(500)
+                    .body(std::borrow::Cow::Owned(Vec::new()))
+                    .expect("réponse vide")
+            })
         })
         .setup(|app| {
             let root = app.path().app_cache_dir()?;
@@ -1100,11 +1214,23 @@ fn main() {
             recent_add,
             recent_list,
             recent_open,
-            recent_clear
+            recent_clear,
+            google::google_available,
+            google::google_account,
+            google::google_connect,
+            google::google_cancel,
+            google::google_disconnect,
+            google::google_list,
+            google::google_download,
+            google::google_upload,
+            google::google_trash,
+            google::google_keep
         ])
         .on_window_event(|window, event| match event {
             // C11a (P18) : seuls les dépôts de `main` (réduite à la barre en annotation) sont accordés et émis.
-            WindowEvent::DragDrop(DragDropEvent::Drop { paths, position }) if window.label() == MAIN => {
+            WindowEvent::DragDrop(DragDropEvent::Drop { paths, position })
+                if window.label() == MAIN =>
+            {
                 let at = Point {
                     x: position.x,
                     y: position.y,
@@ -1188,7 +1314,10 @@ mod tests {
         save(&encode(&allowed), b"un").expect("fichier neuf");
         save(&encode(&allowed), b"deux").expect("remplacement");
         assert_eq!(std::fs::read(&allowed).expect("lu"), b"deux");
-        assert_eq!(save(&encode(&other), b"x").err(), Some("fichier non accordé".into()));
+        assert_eq!(
+            save(&encode(&other), b"x").err(),
+            Some("fichier non accordé".into())
+        );
         assert_eq!(std::fs::read(&other).expect("lu"), b"ancien");
         assert_eq!(std::fs::read_dir(&dir).expect("dossier").count(), 2);
         std::fs::remove_dir_all(&dir).expect("retiré");
@@ -1202,7 +1331,12 @@ mod tests {
         let app = mock_builder()
             .plugin(tauri_plugin_fs::init())
             .manage(Drafts::default())
-            .invoke_handler(tauri::generate_handler![save_open, save_piece, save_commit, save_abandon])
+            .invoke_handler(tauri::generate_handler![
+                save_open,
+                save_piece,
+                save_commit,
+                save_abandon
+            ])
             .build(mock_context(noop_assets()))
             .expect("application");
         let window = WebviewWindowBuilder::new(&app, MAIN, WebviewUrl::default())
@@ -1227,7 +1361,13 @@ mod tests {
         let json = |v: serde_json::Value| InvokeBody::Json(v);
         let target = dir.join("Leçon 3.roomboard");
         std::fs::write(&target, b"ancien").expect("ancien");
-        let open = || call("save_open", json(serde_json::json!({ "path": target })), None);
+        let open = || {
+            call(
+                "save_open",
+                json(serde_json::json!({ "path": target })),
+                None,
+            )
+        };
         assert_eq!(open().err(), Some("fichier non accordé".into()));
         app.fs_scope().allow_file(&target).expect("portée");
         let id: u64 = open().expect("ouvert").deserialize().expect("numéro");
@@ -1250,7 +1390,8 @@ mod tests {
     /// OT34 : la page écrit et relit une copie sans nommer de chemin, et ne rouvre qu'un fichier que la coque a retenu.
     #[test]
     fn copies_and_recent_files_never_open_a_path_from_the_page() {
-        let dir = std::env::temp_dir().join(format!("roomboard-reprise-coque-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("roomboard-reprise-coque-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("dossier");
         let app = mock_builder()
@@ -1260,8 +1401,20 @@ mod tests {
             .manage(Recents::new(dir.join("derniers-fichiers")))
             .manage(GrantedPaths::default())
             .invoke_handler(tauri::generate_handler![
-                save_piece, save_commit, recovery_list, recovery_open, recovery_read, recovery_drop, recovery_target,
-                recovery_restore, recent_add, recent_list, recent_open, recent_clear, granted_file_size, read_granted_file
+                save_piece,
+                save_commit,
+                recovery_list,
+                recovery_open,
+                recovery_read,
+                recovery_drop,
+                recovery_target,
+                recovery_restore,
+                recent_add,
+                recent_list,
+                recent_open,
+                recent_clear,
+                granted_file_size,
+                read_granted_file
             ])
             .build(mock_context(noop_assets()))
             .expect("application");
@@ -1285,47 +1438,125 @@ mod tests {
             get_ipc_response(&window, request)
         };
         let call = |cmd: &str, v: serde_json::Value| send(cmd, InvokeBody::Json(v), None);
-        let value = |r: Result<InvokeResponseBody, serde_json::Value>| r.expect("accepté").deserialize::<serde_json::Value>().expect("JSON");
+        let value = |r: Result<InvokeResponseBody, serde_json::Value>| {
+            r.expect("accepté")
+                .deserialize::<serde_json::Value>()
+                .expect("JSON")
+        };
         let list = value(call("recovery_list", serde_json::json!({})));
         assert_eq!(list["copies"], serde_json::json!([]));
         let copy = format!("{}/1", list["own"].as_str().expect("instance"));
-        let id = value(call("recovery_open", serde_json::json!({ "copy": copy, "name": "document" }))).as_u64().expect("numéro");
+        let id = value(call(
+            "recovery_open",
+            serde_json::json!({ "copy": copy, "name": "document" }),
+        ))
+        .as_u64()
+        .expect("numéro");
         send("save_piece", InvokeBody::Raw(b"trait".to_vec()), Some(id)).expect("morceau");
         call("save_commit", serde_json::json!({ "id": id })).expect("rangé");
-        let read = call("recovery_read", serde_json::json!({ "copy": copy, "name": "document", "offset": 0, "len": 99 }));
+        let read = call(
+            "recovery_read",
+            serde_json::json!({ "copy": copy, "name": "document", "offset": 0, "len": 99 }),
+        );
         assert!(matches!(read, Ok(InvokeResponseBody::Raw(b)) if b == b"trait"));
-        assert!(call("recovery_open", serde_json::json!({ "copy": "../x", "name": "document" })).is_err());
-        assert!(call("recovery_open", serde_json::json!({ "copy": copy, "name": "../../secret" })).is_err());
+        assert!(call(
+            "recovery_open",
+            serde_json::json!({ "copy": "../x", "name": "document" })
+        )
+        .is_err());
+        assert!(call(
+            "recovery_open",
+            serde_json::json!({ "copy": copy, "name": "../../secret" })
+        )
+        .is_err());
 
         let file = dir.join("cours.roomboard");
         std::fs::write(&file, b"lundi").expect("fichier");
         let refused = Some(serde_json::json!("fichier non accordé"));
-        assert_eq!(call("recent_add", serde_json::json!({ "path": file })).err(), refused);
-        assert_eq!(call("recovery_target", serde_json::json!({ "copy": copy, "path": file, "stamp": "" })).err(), refused);
-        assert_eq!(call("recent_open", serde_json::json!({ "path": file })).err(), Some("unknown".into()));
+        assert_eq!(
+            call("recent_add", serde_json::json!({ "path": file })).err(),
+            refused
+        );
+        assert_eq!(
+            call(
+                "recovery_target",
+                serde_json::json!({ "copy": copy, "path": file, "stamp": "" })
+            )
+            .err(),
+            refused
+        );
+        assert_eq!(
+            call("recent_open", serde_json::json!({ "path": file })).err(),
+            Some("unknown".into())
+        );
         // OU3 : `granted_file_size` n'accorde qu'un fichier déjà dans la portée de la boîte.
-        assert_eq!(call("granted_file_size", serde_json::json!({ "path": file })).err(), refused);
-        let piece = || call("read_granted_file", serde_json::json!({ "path": file, "offset": 1, "len": 3 }));
+        assert_eq!(
+            call("granted_file_size", serde_json::json!({ "path": file })).err(),
+            refused
+        );
+        let piece = || {
+            call(
+                "read_granted_file",
+                serde_json::json!({ "path": file, "offset": 1, "len": 3 }),
+            )
+        };
         assert_eq!(piece().err(), refused);
         assert!(!app.fs_scope().is_allowed(&file), "un refus n'ouvre rien");
 
         app.fs_scope().allow_file(&file).expect("boîte");
-        assert_eq!(value(call("granted_file_size", serde_json::json!({ "path": file }))), serde_json::json!(5));
+        assert_eq!(
+            value(call(
+                "granted_file_size",
+                serde_json::json!({ "path": file })
+            )),
+            serde_json::json!(5)
+        );
         assert!(matches!(piece(), Ok(InvokeResponseBody::Raw(b)) if b == b"und"));
         let stamp = value(call("recent_add", serde_json::json!({ "path": file })));
-        call("recovery_target", serde_json::json!({ "copy": copy, "path": file, "stamp": stamp })).expect("retenue");
-        assert_eq!(value(call("recovery_restore", serde_json::json!({ "copy": copy }))), serde_json::json!(file));
+        call(
+            "recovery_target",
+            serde_json::json!({ "copy": copy, "path": file, "stamp": stamp }),
+        )
+        .expect("retenue");
+        assert_eq!(
+            value(call(
+                "recovery_restore",
+                serde_json::json!({ "copy": copy })
+            )),
+            serde_json::json!(file)
+        );
         std::fs::write(&file, b"mardi, ailleurs").expect("fichier");
-        assert_eq!(value(call("recovery_restore", serde_json::json!({ "copy": copy }))), serde_json::Value::Null);
-        assert_eq!(value(call("recent_list", serde_json::json!({}))), serde_json::json!([file]));
+        assert_eq!(
+            value(call(
+                "recovery_restore",
+                serde_json::json!({ "copy": copy })
+            )),
+            serde_json::Value::Null
+        );
+        assert_eq!(
+            value(call("recent_list", serde_json::json!({}))),
+            serde_json::json!([file])
+        );
         call("recent_open", serde_json::json!({ "path": file })).expect("dans la liste");
         std::fs::remove_file(&file).expect("retiré");
-        assert_eq!(call("recent_open", serde_json::json!({ "path": file })).err(), Some("gone".into()));
-        assert_eq!(value(call("recent_list", serde_json::json!({}))), serde_json::json!([]));
+        assert_eq!(
+            call("recent_open", serde_json::json!({ "path": file })).err(),
+            Some("gone".into())
+        );
+        assert_eq!(
+            value(call("recent_list", serde_json::json!({}))),
+            serde_json::json!([])
+        );
 
         call("recovery_drop", serde_json::json!({ "copy": copy })).expect("retirée");
         on_event(app.handle(), RunEvent::Exit);
-        assert_eq!(std::fs::read_dir(dir.join("reprise")).expect("base").count(), 1, "seul le verrou commun reste");
+        assert_eq!(
+            std::fs::read_dir(dir.join("reprise"))
+                .expect("base")
+                .count(),
+            1,
+            "seul le verrou commun reste"
+        );
         std::fs::remove_dir_all(&dir).expect("retiré");
     }
 
@@ -1368,12 +1599,16 @@ mod tests {
             .and_then(|s| s.split(']').next())
             .expect("generate_handler!")
             .split(',')
-            .map(str::trim)
+            .map(|c| c.trim().trim_start_matches("google::"))
             .collect();
         assert!(commands.len() > 20, "{commands:?}");
         for c in commands {
             let own = ["annotation_cursor", "annotation_ignore"].contains(&c);
-            assert_eq!(reaches(&main, c), c != "annotation_cursor", "{c}, fenêtre principale");
+            assert_eq!(
+                reaches(&main, c),
+                c != "annotation_cursor",
+                "{c}, fenêtre principale"
+            );
             assert_eq!(reaches(&annotate, c), own, "{c}, fenêtre d'annotation");
         }
     }
@@ -1393,7 +1628,8 @@ mod tests {
             let _ = tx.send(());
         });
         on_menu(app.handle(), QUIT_ID);
-        rx.recv_timeout(Duration::from_secs(5)).expect("question posée");
+        rx.recv_timeout(Duration::from_secs(5))
+            .expect("question posée");
     }
 
     /// OS9 (R8-6) : fichiers d'un second lancement gardés tant que la page ne les a pas demandés, émis ensuite.
@@ -1412,17 +1648,31 @@ mod tests {
             .manage(Launch(Mutex::new((Vec::new(), false))))
             .build(mock_context(noop_assets()))
             .expect("application");
-        let args = || ["roomboard.exe", "--option", "a.roomboard", "note.txt", "absent.roomboard"].map(String::from).to_vec();
+        let args = || {
+            [
+                "roomboard.exe",
+                "--option",
+                "a.roomboard",
+                "note.txt",
+                "absent.roomboard",
+            ]
+            .map(String::from)
+            .to_vec()
+        };
         let cwd = dir.to_string_lossy().into_owned();
         on_second_launch(app.handle(), args(), cwd.clone());
-        assert_eq!(launch_files(app.handle().clone(), app.state::<Launch>()), file);
+        assert_eq!(
+            launch_files(app.handle().clone(), app.state::<Launch>()),
+            file
+        );
         let (tx, rx) = std::sync::mpsc::channel();
         app.listen_any(DROPPED_EVENT, move |e| {
             let _ = tx.send(e.payload().to_string());
         });
         on_second_launch(app.handle(), args(), cwd);
         let payload: serde_json::Value =
-            serde_json::from_str(&rx.recv_timeout(Duration::from_secs(5)).expect("émis")).expect("JSON");
+            serde_json::from_str(&rx.recv_timeout(Duration::from_secs(5)).expect("émis"))
+                .expect("JSON");
         assert_eq!(payload["paths"], serde_json::json!(file));
         std::fs::remove_dir_all(&dir).expect("retiré");
     }
@@ -1433,7 +1683,14 @@ mod tests {
     fn only_a_document_opened_by_the_system_becomes_writable() {
         let dir = std::env::temp_dir().join(format!("roomboard-ecriture-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("dossier");
-        for name in ["lance.roomboard", "second.roomboard", "depose.roomboard", "voisin.roomboard", "cible.txt", "item.rbitem"] {
+        for name in [
+            "lance.roomboard",
+            "second.roomboard",
+            "depose.roomboard",
+            "voisin.roomboard",
+            "cible.txt",
+            "item.rbitem",
+        ] {
             std::fs::write(dir.join(name), b"x").expect("fichier");
         }
         let app = mock_builder()
@@ -1443,17 +1700,27 @@ mod tests {
             .build(mock_context(noop_assets()))
             .expect("application");
         let writable = |name: &str| app.fs_scope().is_allowed(dir.join(name));
-        open_files(app.handle(), vec![dir.join("lance.roomboard"), dir.join("item.rbitem")]);
+        open_files(
+            app.handle(),
+            vec![dir.join("lance.roomboard"), dir.join("item.rbitem")],
+        );
         #[cfg(unix)]
         {
-            std::os::unix::fs::symlink(dir.join("cible.txt"), dir.join("lien.roomboard")).expect("lien");
+            std::os::unix::fs::symlink(dir.join("cible.txt"), dir.join("lien.roomboard"))
+                .expect("lien");
             open_files(app.handle(), vec![dir.join("lien.roomboard")]);
         }
         launch_files(app.handle().clone(), app.state::<Launch>());
         open_files(app.handle(), vec![dir.join("second.roomboard")]);
         grant_and_emit(app.handle(), &[dir.join("depose.roomboard")], None, false);
         assert!(writable("lance.roomboard") && writable("second.roomboard"));
-        for name in ["depose.roomboard", "voisin.roomboard", "cible.txt", "item.rbitem", "neuf.roomboard"] {
+        for name in [
+            "depose.roomboard",
+            "voisin.roomboard",
+            "cible.txt",
+            "item.rbitem",
+            "neuf.roomboard",
+        ] {
             assert!(!writable(name), "{name}");
         }
         std::fs::remove_dir_all(&dir).expect("retiré");
