@@ -1,0 +1,138 @@
+//! Connexion d'une application installée : PKCE `S256`, `state`, retour sur 127.0.0.1 ouvert le temps de la connexion.
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
+
+use base64::Engine;
+use sha2::{Digest, Sha256};
+
+use crate::{Code, Error};
+
+pub(crate) fn random() -> Result<String, Error> {
+    let mut b = [0u8; 32];
+    getrandom::fill(&mut b).map_err(|e| Error::new(Code::Server, e))?;
+    Ok(base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(b))
+}
+
+pub(crate) fn challenge(verifier: &str) -> String {
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()))
+}
+
+pub(crate) fn escape(s: &str) -> String {
+    s.bytes()
+        .map(|b| {
+            if b.is_ascii_alphanumeric() || b"-._~".contains(&b) {
+                (b as char).to_string()
+            } else {
+                format!("%{b:02X}")
+            }
+        })
+        .collect()
+}
+
+fn unescape(s: &str) -> String {
+    let b = s.as_bytes();
+    let hex = |c: u8| (c as char).to_digit(16);
+    let (mut out, mut i) = (Vec::new(), 0);
+    while i < b.len() {
+        let pair = (b[i] == b'%' && i + 2 < b.len())
+            .then(|| hex(b[i + 1]).zip(hex(b[i + 2])))
+            .flatten();
+        match pair {
+            Some((h, l)) => {
+                out.push((h * 16 + l) as u8);
+                i += 3;
+            }
+            None => {
+                out.push(if b[i] == b'+' { b' ' } else { b[i] });
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+const DONE: &str = "Connexion reçue. Vous pouvez fermer cet onglet et revenir à RoomBoard.";
+const REFUSED: &str = "La connexion n'a pas abouti. Fermez cet onglet et revenez à RoomBoard.";
+
+fn reply(mut s: TcpStream, status: &str, text: &str) {
+    let body =
+        format!("<!doctype html><meta charset=\"utf-8\"><title>RoomBoard</title><p>{text}</p>");
+    let _ = write!(s, "HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+}
+
+/// Attend le retour du navigateur et rend le code. Une requête sans le bon `state` est refusée sans rien interrompre.
+pub(crate) fn wait_for_code(
+    listener: &TcpListener,
+    state: &str,
+    cancel: &AtomicBool,
+    wait: Duration,
+) -> Result<String, Error> {
+    let io = |e: std::io::Error| Error::new(Code::Server, e);
+    listener.set_nonblocking(true).map_err(io)?;
+    let until = Instant::now() + wait;
+    loop {
+        if cancel.load(Ordering::SeqCst) || Instant::now() >= until {
+            return Err(Error::new(Code::Cancelled, "connexion abandonnée"));
+        }
+        let stream = match listener.accept() {
+            Ok((s, _)) => s,
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                std::thread::sleep(Duration::from_millis(50));
+                continue;
+            }
+            Err(e) => return Err(io(e)),
+        };
+        if stream.set_nonblocking(false).is_err()
+            || stream
+                .set_read_timeout(Some(Duration::from_secs(2)))
+                .is_err()
+        {
+            continue;
+        }
+        let Ok(copy) = stream.try_clone() else {
+            continue;
+        };
+        let mut line = String::new();
+        let mut reader = BufReader::new(copy.take(16 * 1024));
+        if reader.read_line(&mut line).is_err() {
+            continue;
+        }
+        // Les en-têtes sont lus avant de répondre : fermer avec des octets non lus couperait la réponse.
+        let mut header = String::new();
+        while reader.read_line(&mut header).is_ok_and(|n| n > 2) {
+            header.clear();
+        }
+        let query = line
+            .split_whitespace()
+            .nth(1)
+            .and_then(|t| t.split_once('?'))
+            .map_or("", |x| x.1);
+        let value = |k: &str| {
+            query
+                .split('&')
+                .filter_map(|p| p.split_once('='))
+                .find(|p| p.0 == k)
+                .map(|p| unescape(p.1))
+        };
+        if value("state").as_deref() != Some(state) {
+            reply(stream, "404 Not Found", "");
+            continue;
+        }
+        if let Some(e) = value("error") {
+            reply(stream, "200 OK", REFUSED);
+            let code = if e == "access_denied" {
+                Code::Cancelled
+            } else {
+                Code::Blocked
+            };
+            return Err(Error::new(code, e));
+        }
+        if let Some(code) = value("code") {
+            reply(stream, "200 OK", DONE);
+            return Ok(code);
+        }
+        reply(stream, "404 Not Found", "");
+    }
+}
