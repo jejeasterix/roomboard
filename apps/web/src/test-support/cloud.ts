@@ -32,7 +32,7 @@ export function fakeDrive(): FakeDrive {
       return {
         connected: () => account !== null,
         account: async () => account,
-        connect: async () => (account = "prof@exemple.test"),
+        connect: async (_expected?: string) => (account = "prof@exemple.test"),
         cancel: async () => undefined,
         disconnect: async () => {
           account = null;

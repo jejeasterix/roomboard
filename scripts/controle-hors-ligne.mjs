@@ -196,7 +196,9 @@ export const NETWORK_EXCEPTION = Object.freeze({
 });
 /** Espaces de noms XML que les formats lus et écrits par le cœur nomment, jamais chargés. */
 const RUST_NAMESPACES = new Set(["purl.org", "uniboard.mnemis.com", "www.imsglobal.org", "openoffice.org"]);
-const NETWORK_CRATES = /^\s*(?:ureq|reqwest|hyper|hyper-util|curl|isahc|attohttpc|minreq|surf|tungstenite|tokio-tungstenite|tauri-plugin-http|tauri-plugin-updater)\s*=/m;
+const NETWORK_NAMES = "(?:ureq|reqwest|hyper|hyper-util|curl|isahc|attohttpc|minreq|surf|tungstenite|tokio-tungstenite|tauri-plugin-http|tauri-plugin-updater)";
+// `x = …`, `x.workspace = true`, `[dependencies.x]` et `alias = { package = "x" }`.
+const NETWORK_CRATES = new RegExp(`^\\s*${NETWORK_NAMES}\\s*[=.]|^\\s*\\[[^\\]]*dependencies\\.${NETWORK_NAMES}\\]|package\\s*=\\s*"${NETWORK_NAMES}"`, "m");
 
 /** Code Rust de la coque (commentaires et tests écartés) et dépendances réseau. */
 export function checkShell(root) {

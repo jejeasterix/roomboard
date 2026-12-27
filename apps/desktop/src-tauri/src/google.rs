@@ -2,7 +2,7 @@
 //! l'enseignant ; la page ne voit ni jeton ni adresse. Sans identifiant à la construction, `google_available` rend faux.
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use roomboard_google::{system_store, Client, Code, Config, DriveFile, Error, Kind};
@@ -18,14 +18,15 @@ const CONNECT_WAIT: Duration = Duration::from_secs(300);
 #[derive(Default)]
 pub struct Google {
     client: Option<Arc<Client>>,
-    cancel: Arc<AtomicBool>,
+    /// Un drapeau par tentative : en relancer une arrête la précédente.
+    cancel: Mutex<Arc<AtomicBool>>,
 }
 
 impl Google {
     pub fn from_build() -> Self {
         Google {
             client: Config::from_build().map(|c| Arc::new(Client::new(c, system_store()))),
-            cancel: Arc::default(),
+            cancel: Mutex::default(),
         }
     }
 }
@@ -54,11 +55,12 @@ pub async fn google_account(google: State<'_, Google>) -> Result<Option<String>,
 }
 
 #[tauri::command]
-pub async fn google_connect(google: State<'_, Google>) -> Result<String, Error> {
-    let cancel = google.cancel.clone();
-    cancel.store(false, Ordering::SeqCst);
+pub async fn google_connect(google: State<'_, Google>, expected: Option<String>) -> Result<String, Error> {
+    let cancel = Arc::new(AtomicBool::new(false));
+    std::mem::replace(&mut *google.cancel.lock().expect("annulation"), cancel.clone()).store(true, Ordering::SeqCst);
     with(&google, move |c| {
         c.connect(
+            expected.as_deref(),
             &|url| links::open_link(url).map_err(|e| e.to_string()),
             &cancel,
             CONNECT_WAIT,
@@ -69,7 +71,7 @@ pub async fn google_connect(google: State<'_, Google>) -> Result<String, Error> 
 
 #[tauri::command]
 pub fn google_cancel(google: State<'_, Google>) {
-    google.cancel.store(true, Ordering::SeqCst);
+    google.cancel.lock().expect("annulation").store(true, Ordering::SeqCst);
 }
 
 /// Déconnexion : jeton révoqué et oublié ; les copies de travail de la coque (originaux, vidéos) partent aussi.
@@ -79,7 +81,7 @@ pub async fn google_disconnect<R: Runtime>(
     google: State<'_, Google>,
 ) -> Result<bool, Error> {
     if let Ok(cache) = app.path().app_cache_dir() {
-        for dir in ["originaux", "videos"] {
+        for dir in ["originaux", "videos", "captures", "conversions"] {
             // Absent, ou tenu par un autre programme : la déconnexion continue.
             let _ = std::fs::remove_dir_all(cache.join(dir));
             let _ = std::fs::create_dir_all(cache.join(dir));

@@ -287,6 +287,7 @@ async function start(): Promise<void> {
   const calculator = createWasmCalculator(wasm);
   /** OT35 (C5) : avis posé par l'application. */
   let fingerPanned: (() => void) | undefined;
+  const itemStyle = createSharedItemStyle(() => device.itemStyle(), (s) => void device.setItemStyle(s));
   const shared: SessionShared = {
     touchLog,
     onWebEdit: (id) => editBlock(id),
@@ -300,7 +301,7 @@ async function start(): Promise<void> {
     // T18 (déc. 38) : lien d'un élément, ouvert par la coque (onglet `noopener` en web, commande `open_link` de roomboard-shell dans la coque).
     openLink: (url) => prepared.shell.openLink?.(url),
     // OG11 (déc. 23) : style courant gardé sur l'appareil ; `device` (plus bas) n'est lu qu'à la création d'une session.
-    ...createSharedItemStyle(() => device.itemStyle(), (s) => void device.setItemStyle(s)),
+    ...itemStyle,
     // OG25 (déc. 25) : gomme automatique à la paume, réglage de l'appareil lu à chaque pose (`device`, plus bas).
     palmEraser: () => device.palmEraser(),
     fingerPanned: () => fingerPanned?.(),
@@ -464,6 +465,7 @@ async function start(): Promise<void> {
   const reloadEnvironment = async (): Promise<void> => {
     store.reload();
     device.reload();
+    itemStyle.reload();
     active.refresh();
     myBackgrounds.changed();
     await Promise.all([library.reload(), myDice.load()]);
@@ -493,16 +495,17 @@ async function start(): Promise<void> {
   });
   // OU4 : Google Drive, application de bureau avec identifiant seulement. Aucune requête avant « Se connecter avec Google ».
   const cloudPort = ipc === null || restoring === null ? null : await tauriCloudPort(ipc);
-  let forgetWork: () => Promise<void> = async () => undefined;
+  let forgetWork: (keep: readonly string[]) => Promise<void> = async () => undefined;
   const cloud =
     cloudPort === null || restoring === null
       ? null
       : createCloud({
           port: cloudPort,
-          session: (idle) => createCloudSession({ device: restoring, port: cloudPort, snapshots: idbSnapshots(window.indexedDB), now: () => new Date(), idle }),
+          session: (idle, applied) => createCloudSession({ device: restoring, port: cloudPort, snapshots: idbSnapshots(window.indexedDB), now: () => new Date(), idle, applied }),
           events: window,
           reload: reloadEnvironment,
-          forget: () => forgetWork(),
+          copies: async () => ((await recovery?.orphans()) ?? []).map((c) => c.id),
+          forget: (keep) => forgetWork(keep),
         });
   const packFiles =
     ports === null ? createWebTypedFiles(browserFallbackDeps(document, URL), RBPACK_TYPE) : createTauriTypedFiles(ports.dialog, ports.fs, RBPACK_TYPE);
@@ -780,9 +783,9 @@ async function start(): Promise<void> {
   });
 
   // OU4 : à la déconnexion, rien de l'enseignant ne reste en copie de reprise ni dans les derniers fichiers.
-  forgetWork = async () => {
+  forgetWork = async (keep) => {
     await workspace.discardCopies();
-    for (const orphan of (await recovery?.orphans()) ?? []) await recovery!.drop(orphan.id);
+    for (const orphan of (await recovery?.orphans()) ?? []) if (!keep.includes(orphan.id)) await recovery!.drop(orphan.id);
     await recents?.clear();
   };
   await cloud?.start();

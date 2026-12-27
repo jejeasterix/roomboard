@@ -76,6 +76,7 @@ import { BackupDialog, RestoreDialog } from "./EnvironmentDialogs";
 import type { Environment } from "../app/environment";
 import type { Cloud } from "../cloud/controller";
 import type { CloudFile } from "../cloud/port";
+import { isJoinable } from "../environment/backup-file";
 import { CloudBadge, CloudDialog, type CloudExport } from "./CloudDialog";
 import type { PickedSource } from "../platform/backup-files";
 import type { RecoverableDocument } from "../app/recovery-offer";
@@ -249,9 +250,10 @@ export function App(props: AppProps): JSX.Element {
   const cloudExport = (format: CloudExport): void => {
     const cloud = props.cloud;
     if (cloud === undefined) return;
+    const source = ws.tabs.active()?.id;
     const send = async (name: string, bytes: Uint8Array): Promise<boolean> => {
       try {
-        const as = await cloud.send(format === "roomboard" ? "board" : "export", name, bytes);
+        const as = await cloud.send(format === "roomboard" ? "board" : "export", name, bytes, source);
         showToast({ text: `Enregistré sur Google Drive : ${as}`, tone: "info", icon: "cloud" }, 8000);
         return true;
       } catch (e) {
@@ -268,11 +270,14 @@ export function App(props: AppProps): JSX.Element {
     const bytes = await cloud.open(file);
     if (/\.roomboard$/i.test(file.name)) {
       setCloudBox(false);
-      await ws.openDocument({ name: file.name, bytes, target: null });
+      const tab = (await ws.openDocument({ name: file.name, bytes, target: null })) ? ws.tabs.active()?.id : undefined;
+      if (tab !== undefined) cloud.adopt(tab, file);
     } else if (/\.(iwb|ubz)$/i.test(file.name)) {
       setCloudBox(false);
       await ws.openBoard({ name: file.name, blob: new Blob([bytes as BlobPart]), format: /\.ubz$/i.test(file.name) ? "ubz" : "iwb" });
-    } else await props.environment?.files.save(file.name, new Blob([bytes as BlobPart]));
+    } else if (isJoinable(file.name)) await props.environment?.files.save(file.name, new Blob([bytes as BlobPart]));
+    // Un fichier renommé à la main dans le Drive en programme n'est pas posé sur l'ordinateur.
+    else await ws.say(`« ${file.name} » n'est pas un fichier que RoomBoard sait écrire.`);
   };
   const environmentHost = { close: () => void setEnvironmentBox(null), say: (text: string) => showToast({ text, tone: "info", icon: "hard-drive-download" }, 8000), fail: (text: string) => ws.say(text) };
   const recents = props.recents;

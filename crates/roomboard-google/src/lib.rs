@@ -31,6 +31,7 @@ pub enum Code {
     Cancelled,
     TooBig,
     NotFound,
+    OtherAccount,
     Vault,
     Server,
 }
@@ -201,8 +202,10 @@ impl Client {
             .max_redirects(0)
             .timeout_connect(Some(Duration::from_secs(15)))
             .timeout_global(Some(Duration::from_secs(600)))
+            .https_only(config.endpoints.api.starts_with("https://"))
             .tls_config(
                 ureq::tls::TlsConfig::builder()
+                    .provider(ureq::tls::TlsProvider::NativeTls)
                     .root_certs(ureq::tls::RootCerts::PlatformVerifier)
                     .build(),
             )
@@ -269,6 +272,7 @@ impl Client {
     /// Ouvre le navigateur du système (`open`), attend son retour et range le jeton. Rend l'adresse du compte.
     pub fn connect(
         &self,
+        expected: Option<&str>,
         open: &dyn Fn(&str) -> Result<(), String>,
         cancel: &AtomicBool,
         wait: Duration,
@@ -313,8 +317,10 @@ impl Client {
             .as_str()
             .ok_or_else(|| Error::new(Code::Server, "jeton de renouvellement absent"))?
             .to_string();
-        self.folders.lock().expect("dossiers").clear();
-        let token = self.keep_access(&v)?;
+        let token = v["access_token"]
+            .as_str()
+            .ok_or_else(|| Error::new(Code::Server, "jeton absent"))?
+            .to_string();
         let about = parsed(
             self.agent
                 .get(format!("{}/about", self.config.endpoints.api))
@@ -323,10 +329,17 @@ impl Client {
                 .call()
                 .map_err(offline)?,
         )?;
+        // Le compte est contrôlé avant de garder quoi que ce soit : aucun envoi ne peut partir chez un autre.
         let email = about["user"]["emailAddress"]
             .as_str()
-            .unwrap_or("compte Google")
+            .ok_or_else(|| Error::new(Code::Server, "compte sans adresse"))?
             .to_string();
+        if expected.is_some_and(|e| e != email) {
+            self.revoke(&refresh);
+            return Err(Error::new(Code::OtherAccount, "autre compte"));
+        }
+        self.folders.lock().expect("dossiers").clear();
+        self.keep_access(&v)?;
         self.store.save(
             &serde_json::to_string(&Secret {
                 refresh,
@@ -337,18 +350,26 @@ impl Client {
         Ok(email)
     }
 
+    fn revoke(&self, refresh: &str) -> bool {
+        let request = self
+            .agent
+            .post(&self.config.endpoints.revoke)
+            .config()
+            .timeout_global(Some(Duration::from_secs(10)))
+            .build();
+        request
+            .send_form([("token", refresh)])
+            .is_ok_and(|r| r.status().is_success())
+    }
+
     /// Oublie le jeton, quoi qu'il arrive ; rend `false` si Google n'a pas confirmé la révocation.
     pub fn disconnect(&self) -> bool {
         let secret = self.secret();
         *self.access.lock().expect("jeton") = None;
         self.folders.lock().expect("dossiers").clear();
-        let revoked = secret.is_none_or(|s| {
-            self.agent
-                .post(&self.config.endpoints.revoke)
-                .send_form([("token", s.refresh.as_str())])
-                .is_ok_and(|r| r.status().is_success())
-        });
-        self.store.clear().is_ok() && revoked
+        // Le coffre d'abord : un réseau lent ne laisse pas le jeton sur le poste.
+        let cleared = self.store.clear().is_ok();
+        secret.is_none_or(|s| self.revoke(&s.refresh)) && cleared
     }
 
     /// Tous les fichiers que RoomBoard a créés et qui ne sont pas à la corbeille, dossiers compris.
@@ -359,7 +380,7 @@ impl Client {
             let mut req = self
                 .agent
                 .get(format!("{}/files", self.config.endpoints.api))
-                .query("q", "trashed=false")
+                .query("q", "trashed=false and 'me' in owners")
                 .query("pageSize", "1000")
                 .query("fields", format!("nextPageToken,files({FIELDS})"));
             if let Some(p) = &page {

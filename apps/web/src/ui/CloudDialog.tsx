@@ -16,7 +16,7 @@ export const CONSENT_TEXT = (email: string): string =>
   `Vos réglages, profils, ressources, fonds et dés partiront dans un dossier « RoomBoard » de votre Google Drive (${email}). Vos tableaux et exports ne partent que si vous le demandez. Ce qui contient des noms d'élèves irait chez Google.`;
 export const LEAVE_TEXT = "Cet ordinateur redeviendra comme avant votre connexion. Les tableaux ouverts seront fermés : ceux qui ne sont enregistrés nulle part seront perdus.";
 export const BROWSER_REMINDER = "Sur un ordinateur partagé, déconnectez-vous aussi de Google dans le navigateur.";
-export const NOT_REVOKED = "Ce poste est vidé. Google n'a pas pu être prévenu : retirez l'accès de RoomBoard sur myaccount.google.com/permissions.";
+export const NOT_REVOKED = "Votre environnement est retiré de ce poste. L'accès à Google n'a pas pu être retiré entièrement : faites-le sur myaccount.google.com/permissions.";
 
 /** La ligne d'état, la même dans la boîte et sur la pastille. */
 export function statusText(v: CloudView): string {
@@ -88,10 +88,13 @@ export function CloudDialog(props: CloudDialogProps): JSX.Element {
   const leave = async (): Promise<void> => {
     if (busy()) return;
     setBusy(true);
+    // Avant l'accord, rien n'a changé sur ce poste : la boîte se ferme, la page reste telle quelle.
+    const refused = view().phase === "consent";
     try {
       const { revoked } = await props.cloud.leave();
       if (!revoked) await props.fail(NOT_REVOKED);
-      props.restart();
+      if (refused) props.close();
+      else props.restart();
     } catch (e) {
       setBusy(false);
       await props.fail(`Déconnexion non terminée : ${messageOf(e)}`);

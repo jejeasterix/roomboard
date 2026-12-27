@@ -1,5 +1,5 @@
 //! Connexion d'une application installée : PKCE `S256`, `state`, retour sur 127.0.0.1 ouvert le temps de la connexion.
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -73,6 +73,26 @@ fn reply(mut s: TcpStream, status: &str, text: &str) {
         .and_then(|()| s.write_all(body.as_bytes()));
 }
 
+/// La première ligne de la requête, tous les en-têtes lus (fermer avec des octets non lus couperait la réponse). Deux secondes
+/// pour toute la requête : un programme local qui l'égrène ne bloque ni l'annulation ni la limite d'attente.
+fn request_line(mut stream: &TcpStream) -> Option<String> {
+    let until = Instant::now() + Duration::from_secs(2);
+    let (mut got, mut part) = (Vec::new(), [0u8; 2048]);
+    while !got.windows(4).any(|w| w == b"\r\n\r\n") {
+        if got.len() > 16 * 1024 || Instant::now() >= until {
+            return None;
+        }
+        match stream.read(&mut part) {
+            Ok(0) | Err(_) => return None,
+            Ok(n) => got.extend_from_slice(&part[..n]),
+        }
+    }
+    String::from_utf8_lossy(&got)
+        .lines()
+        .next()
+        .map(str::to_string)
+}
+
 /// Attend le retour du navigateur et rend le code. Une requête sans le bon `state` est refusée sans rien interrompre.
 pub(crate) fn wait_for_code(
     listener: &TcpListener,
@@ -97,24 +117,17 @@ pub(crate) fn wait_for_code(
         };
         if stream.set_nonblocking(false).is_err()
             || stream
+                .set_write_timeout(Some(Duration::from_secs(2)))
+                .is_err()
+            || stream
                 .set_read_timeout(Some(Duration::from_secs(2)))
                 .is_err()
         {
             continue;
         }
-        let Ok(copy) = stream.try_clone() else {
+        let Some(line) = request_line(&stream) else {
             continue;
         };
-        let mut line = String::new();
-        let mut reader = BufReader::new(copy.take(16 * 1024));
-        if reader.read_line(&mut line).is_err() {
-            continue;
-        }
-        // Les en-têtes sont lus avant de répondre : fermer avec des octets non lus couperait la réponse.
-        let mut header = String::new();
-        while reader.read_line(&mut header).is_ok_and(|n| n > 2) {
-            header.clear();
-        }
         let query = line
             .split_whitespace()
             .nth(1)

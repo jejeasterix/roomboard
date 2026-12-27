@@ -14,8 +14,8 @@ export interface CloudFile {
 export interface CloudPort {
   /** Adresse du compte gardé sur ce poste ; null : aucun jeton. */
   account(): Promise<string | null>;
-  /** Ouvre le navigateur du système et attend le retour. */
-  connect(): Promise<string>;
+  /** Ouvre le navigateur du système et attend le retour. `expected` : le seul compte admis, vérifié avant de garder le jeton. */
+  connect(expected?: string): Promise<string>;
   cancel(): Promise<void>;
   /** Oublie le jeton ; false : Google n'a pas confirmé la révocation. */
   disconnect(): Promise<boolean>;
@@ -28,7 +28,7 @@ export interface CloudPort {
   keepAside(id: string, name: string): Promise<void>;
 }
 
-export type CloudCode = "offline" | "revoked" | "quota" | "blocked" | "cancelled" | "too-big" | "not-found" | "vault" | "server";
+export type CloudCode = "offline" | "revoked" | "quota" | "blocked" | "cancelled" | "too-big" | "not-found" | "other-account" | "vault" | "server";
 export const CLOUD_MESSAGES: Readonly<Record<CloudCode, string>> = Object.freeze({
   offline: "Google Drive est injoignable (réseau coupé ou proxy). Vos changements restent sur cet ordinateur et partiront plus tard.",
   revoked: "L'accès à votre Google Drive a expiré ou a été retiré. Reconnectez-vous. Rien n'est perdu sur cet ordinateur.",
@@ -37,6 +37,7 @@ export const CLOUD_MESSAGES: Readonly<Record<CloudCode, string>> = Object.freeze
   cancelled: "La connexion a été abandonnée.",
   "too-big": "Ce fichier dépasse 100 Mo : il n'est pas envoyé.",
   "not-found": "Ce fichier n'est plus dans Google Drive.",
+  "other-account": "Ce n'est pas le compte de ce poste.",
   vault: "Le coffre de cet ordinateur n'a pas pu garder la connexion.",
   server: "Google Drive a répondu par une erreur. RoomBoard réessaiera.",
 });

@@ -16,7 +16,8 @@ async function setup() {
   const port = drive.port();
   const cloud = createCloud({
     port,
-    session: (idle) => createCloudSession({ device: d, port, snapshots: memorySnapshots(), now: () => new Date(), idle }),
+    session: (idle, applied) => createCloudSession({ device: d, port, snapshots: memorySnapshots(), now: () => new Date(), idle, applied }),
+    copies: async () => [],
     events,
     reload,
     forget,
@@ -86,15 +87,15 @@ describe("OU4 : tableaux et exports", () => {
   it("un même nom envoyé par ailleurs n'est jamais recouvert ; le sien est remplacé", async () => {
     const { cloud, drive } = await connected();
     const bytes = (s: string) => new TextEncoder().encode(s);
-    expect(await cloud.send("board", "Cours.roomboard", bytes("1"))).toBe("Cours.roomboard");
-    await cloud.send("board", "Cours.roomboard", bytes("2"));
+    expect(await cloud.send("board", "Cours.roomboard", bytes("1"), "o1")).toBe("Cours.roomboard");
+    await cloud.send("board", "Cours.roomboard", bytes("2"), "o1");
     expect(drive.files("board").map((f) => f.name)).toEqual(["Cours.roomboard"]);
     drive.trashByHand(drive.files("board")[0]!.id);
     await drive.port().connect();
     const other = drive.port();
     await other.connect();
     await other.upload("board", "Cours.roomboard", {}, new Blob(["d'ailleurs"]));
-    expect(await cloud.send("board", "Cours.roomboard", bytes("3"))).toBe("Cours (2).roomboard");
+    expect(await cloud.send("board", "Cours.roomboard", bytes("3"), "o1")).toBe("Cours (2).roomboard");
     expect(drive.files("board").length).toBe(2);
     expect((await cloud.documents()).map((f) => f.name)).toEqual(["Cours (2).roomboard", "Cours.roomboard"]);
   });

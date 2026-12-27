@@ -5,9 +5,10 @@
 import { createDevicePlace, type DeviceParts } from "../environment/device-place";
 import { SAVED_SETTINGS } from "../environment/inventory";
 import type { EnvElement, EnvFile } from "../environment/place";
+import { RESTORE_KEY } from "../environment/restore";
 import { BACKUP_KEY, PROFILES_KEY } from "../profile-store";
-import type { CloudPort } from "./port";
-import { resolvePending, syncOnce, waiting, type Bases, type Pending, type SyncReport } from "./sync";
+import { CloudError, type CloudPort } from "./port";
+import { keyOf, resolvePending, syncOnce, waiting, type Bases, type Pending, type SyncReport } from "./sync";
 
 export const CLOUD_KEY = "roomboard.nuage";
 export type JoinMode = "mine" | "fresh";
@@ -16,6 +17,9 @@ export interface CloudState {
   readonly email: string;
   readonly mode?: JoinMode;
   readonly bases: Bases;
+  /** Départ en cours : ce qu'il reste à retirer, et le poste déjà remis (la reprise ne touche plus à rien d'autre). */
+  readonly remove?: readonly EnvElement[];
+  readonly restored?: true;
 }
 /** Le poste avant la connexion. */
 export interface Snapshot {
@@ -23,6 +27,8 @@ export interface Snapshot {
   readonly keys: readonly (readonly [string, string | null])[];
   readonly elements: readonly { readonly element: EnvElement; readonly files: readonly EnvFile[] }[];
   readonly folders: readonly string[];
+  /** Copies de reprise déjà là : elles ne sont pas à l'enseignant. */
+  readonly copies: readonly string[];
 }
 export interface SnapshotStore {
   load(): Promise<Snapshot | null>;
@@ -45,11 +51,15 @@ export interface SessionDeps {
   now(): Date;
   /** Attend que l'écran soit au repos. */
   idle?(): Promise<void>;
+  /** Le poste vient d'être écrit par la synchronisation. */
+  applied?(): Promise<void>;
 }
 export interface CloudSession {
   state(): CloudState | null;
   connect(): Promise<void>;
-  consent(mode: JoinMode): Promise<void>;
+  consent(mode: JoinMode, copies?: readonly string[]): Promise<void>;
+  /** Copies de reprise d'avant la connexion. */
+  copiesBefore(): Promise<readonly string[]>;
   /** Sans accord ou hors connexion : rien. Un seul passage à la fois. */
   sync(): Promise<SyncReport>;
   waiting(): Promise<string[]>;
@@ -75,28 +85,20 @@ export function createCloudSession(d: SessionDeps): CloudSession {
     }
   };
   const keep = (s: CloudState): void => kv.setItem(CLOUD_KEY, JSON.stringify(s));
-  let running: Promise<SyncReport> | null = null;
+  let running: Promise<unknown> | null = null;
+  let syncing: Promise<SyncReport> | null = null;
   let stopping = false;
 
   const folders = async (): Promise<string[]> => (await d.device.roots.resource.list()).filter((p) => p.dir).map((p) => p.path);
   const inFiles = (e: EnvElement): boolean => e.kind !== "profile" && e.kind !== "settings" && e.unreadable === undefined;
 
-  async function capture(): Promise<Snapshot> {
+  const applied = async (): Promise<void> => void (await d.applied?.());
+  async function capture(copies: readonly string[]): Promise<Snapshot> {
     const elements = [];
     for (const element of (await place.list()).filter(inFiles)) elements.push({ element, files: await place.read(element) });
-    return { keys: RAW_KEYS.map((k) => [k, kv.getItem(k)] as const), elements, folders: await folders() };
+    return { keys: RAW_KEYS.map((k) => [k, kv.getItem(k)] as const), elements, folders: await folders(), copies };
   }
   const put = (k: string, v: string | null): void => (v === null ? kv.removeItem(k) : kv.setItem(k, v));
-  /** Ôte les fichiers et dossiers vides venus depuis la connexion. */
-  async function clearFiles(kept: readonly string[]): Promise<void> {
-    for (const e of (await place.list()).filter(inFiles)) await place.remove(e);
-    // Le lieu passe sur les fichiers absents ; un fichier tenu par un autre programme resterait sans rien dire.
-    const left = (await place.list()).filter(inFiles);
-    if (left.length > 0) throw new Error(LEFT_BEHIND(left.map((e) => e.name)));
-    const root = d.device.roots.resource;
-    const added = (await folders()).filter((f) => !kept.includes(f)).sort((a, b) => b.length - a.length);
-    for (const dir of added) if (!(await root.list()).some((p) => p.path.startsWith(`${dir}/`))) await root.remove(dir);
-  }
   async function join(s: CloudState): Promise<void> {
     const before = await d.snapshots.load();
     if (s.mode === "fresh" && before !== null) {
@@ -105,19 +107,60 @@ export function createCloudSession(d: SessionDeps): CloudSession {
     }
     keep({ ...s, phase: "on" });
   }
+  /**
+   * D'abord les profils et les réglages d'avant, puis les fichiers : ce qui peut partir part. Ce que le système retient est
+   * noté, et la reprise ne retire que cela : entre-temps, un collègue a pu travailler.
+   */
   async function wipe(): Promise<void> {
+    const s = state();
     const before = await d.snapshots.load();
-    // Sans copie (jamais d'accord, ou stockage vidé), rien du poste n'a été touché : rien à retirer ni à remettre.
-    if (before !== null) {
-      await clearFiles(before.folders);
-      for (const [k, v] of before.keys) put(k, v);
-      for (const x of before.elements) await place.write(x.element, x.files);
-      for (const f of before.folders) await d.device.roots.resource.mkdir(f);
+    // Sans copie (stockage vidé), rien du poste n'a été mis de côté : on n'efface pas à l'aveugle.
+    if (s !== null && before !== null) {
+      const targets = s.remove ?? (await place.list()).filter(inFiles);
+      if (s.restored !== true) {
+        keep({ ...s, remove: targets });
+        for (const [k, v] of before.keys) put(k, v);
+      }
+      for (const e of targets) await place.remove(e);
+      const kept = new Set<string>();
+      for (const x of before.elements) kept.add(await keyOf(x.element));
+      if (s.restored !== true) {
+        for (const x of before.elements) await place.write(x.element, x.files);
+        for (const f of before.folders) await d.device.roots.resource.mkdir(f);
+      }
+      // Les dossiers vides venus depuis la connexion portent les noms choisis par l'enseignant.
+      const root = d.device.roots.resource;
+      const added = (await folders()).filter((f) => !before.folders.includes(f)).sort((a, b) => b.length - a.length);
+      for (const dir of added) if (!(await root.list()).some((p) => p.path.startsWith(`${dir}/`))) await root.remove(dir);
+      // Le lieu passe sur les fichiers absents ; un fichier tenu par un autre programme resterait sans rien dire.
+      const present = new Set<string>();
+      for (const e of (await place.list()).filter(inFiles)) present.add(await keyOf(e));
+      const left: EnvElement[] = [];
+      for (const e of targets) {
+        const key = await keyOf(e);
+        if (present.has(key) && !kept.has(key)) left.push(e);
+      }
+      if (left.length > 0) {
+        keep({ ...s, remove: left, restored: true });
+        throw new Error(LEFT_BEHIND(left.map((e) => e.name)));
+      }
     }
     kv.removeItem(CLOUD_KEY);
     await d.snapshots.clear();
   }
 
+  /** Repos de l'écran ; la synchronisation s'arrête pour un départ, ou tant qu'une sauvegarde se restaure. */
+  const idle = async (): Promise<void> => {
+    await d.idle?.();
+    if (stopping || kv.getItem(RESTORE_KEY) !== null) throw new Stopped();
+  };
+  /** Une seule tâche à la fois sur la base. */
+  async function alone<T>(act: () => Promise<T>): Promise<T> {
+    while (running !== null) await running.catch(() => undefined);
+    const task = act();
+    running = task.finally(() => (running = null));
+    return task;
+  }
   async function run(): Promise<SyncReport> {
     const s = state();
     if (s?.phase !== "on") return IDLE_REPORT;
@@ -126,11 +169,7 @@ export function createCloudSession(d: SessionDeps): CloudSession {
       const now = state();
       if (now?.phase === "on") keep({ ...now, bases });
     };
-    const idle = async (): Promise<void> => {
-      await d.idle?.();
-      if (stopping) throw new Stopped();
-    };
-    return syncOnce({ place, port: d.port, bases, save, idle, now: d.now }).catch((e: unknown) => {
+    return syncOnce({ place, port: d.port, bases, save, idle, applied, now: d.now }).catch((e: unknown) => {
       if (e instanceof Stopped) return IDLE_REPORT;
       throw e;
     });
@@ -139,41 +178,54 @@ export function createCloudSession(d: SessionDeps): CloudSession {
   return {
     state,
     async connect() {
-      const email = await d.port.connect();
+      if (state()?.phase === "leaving") await this.resume();
       const s = state();
-      if (s === null) return keep({ phase: "consent", email, bases: {} });
-      if (s.email === email) return;
-      await d.port.disconnect();
-      throw new Error(OTHER_ACCOUNT(s.email));
+      if (s === null) await d.snapshots.clear();
+      let email: string;
+      try {
+        email = await d.port.connect(s?.email);
+      } catch (e) {
+        if (s !== null && e instanceof CloudError && e.code === "other-account") throw new Error(OTHER_ACCOUNT(s.email), { cause: e });
+        throw e;
+      }
+      if (s === null) keep({ phase: "consent", email, bases: {} });
     },
-    async consent(mode) {
+    async consent(mode, copies = []) {
       const s = state();
       if (s?.phase !== "consent") return;
-      await d.snapshots.save(await capture());
+      await d.snapshots.save(await capture(copies));
       const next: CloudState = { ...s, phase: "joining", mode };
       keep(next);
       await join(next);
     },
+    copiesBefore: async () => (await d.snapshots.load())?.copies ?? [],
     sync() {
-      running ??= run().finally(() => (running = null));
-      return running;
+      syncing ??= alone(run).finally(() => (syncing = null));
+      return syncing;
     },
     waiting: async () => {
       const s = state();
-      return s?.phase === "on" ? waiting(place, s.bases) : [];
+      return s?.phase === "on" ? waiting(place, s.bases, async () => void (await d.idle?.())) : [];
     },
-    async resolve(p, choice) {
-      await running?.catch(() => undefined);
-      const s = state();
-      if (s?.phase !== "on") return;
-      const bases: Bases = { ...s.bases };
-      await resolvePending({ place, port: d.port, bases, save: () => keep({ ...s, bases }), now: d.now }, p, choice);
-    },
+    resolve: (p, choice) =>
+      alone(async () => {
+        const s = state();
+        if (s?.phase !== "on") return;
+        const bases: Bases = { ...s.bases };
+        await resolvePending({ place, bases, save: () => keep({ ...s, bases }), applied }, p, choice);
+      }),
     async leave() {
       stopping = true;
       try {
         await running?.catch(() => undefined);
         const s = state();
+        // Sans accord, rien n'a été copié ni changé : seul le jeton part.
+        if (s?.phase === "consent") {
+          const revoked = await d.port.disconnect().catch(() => false);
+          kv.removeItem(CLOUD_KEY);
+          await d.snapshots.clear();
+          return { revoked };
+        }
         if (s !== null) keep({ ...s, phase: "leaving" });
         const revoked = await d.port.disconnect().catch(() => false);
         await wipe();

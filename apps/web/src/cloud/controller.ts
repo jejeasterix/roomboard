@@ -33,21 +33,25 @@ export interface Cloud {
   /** Tableaux et exports du dossier « RoomBoard ». */
   documents(): Promise<readonly CloudFile[]>;
   /** Rend le nom sous lequel le fichier est rangé. */
-  send(kind: "board" | "export", name: string, bytes: Uint8Array): Promise<string>;
+  send(kind: "board" | "export", name: string, bytes: Uint8Array, source?: string): Promise<string>;
   open(file: CloudFile): Promise<Uint8Array>;
+  /** L'onglet `source` montre ce fichier : un nouvel envoi de cet onglet le remplacera. */
+  adopt(source: string, file: CloudFile): void;
   /** Dernier envoi tenté ; rend ce qui n'est pas parti. */
   prepareLeave(): Promise<readonly string[]>;
   leave(): Promise<{ readonly revoked: boolean }>;
 }
 export interface CloudDeps {
   readonly port: CloudPort;
-  session(idle: () => Promise<void>): CloudSession;
+  session(idle: () => Promise<void>, applied: () => Promise<void>): CloudSession;
   /** La fenêtre : toucher, clavier, perte de focus, retour du réseau. */
   readonly events: EventTarget;
   /** Ce poste a reçu quelque chose : relire. */
   reload(): Promise<void>;
-  /** Copies de reprise et derniers fichiers de l'enseignant. */
-  forget(): Promise<void>;
+  /** Copies de reprise présentes. */
+  copies(): Promise<readonly string[]>;
+  /** Copies de reprise et derniers fichiers de l'enseignant ; `keep` : les copies d'avant la connexion. */
+  forget(keep: readonly string[]): Promise<void>;
 }
 
 const reasonOf = (e: unknown): string => (e instanceof Error ? e.message : String(e));
@@ -75,7 +79,7 @@ export function createCloud(d: CloudDeps): Cloud {
   const idle = async (): Promise<void> => {
     while (!urgent && (touching || Date.now() - touched < REST_MS)) await new Promise((done) => setTimeout(done, 1000));
   };
-  const session = d.session(idle);
+  const session = d.session(idle, () => d.reload());
   const listeners = new Set<() => void>();
   const initial = (): CloudView => {
     const s = session.state();
@@ -88,17 +92,17 @@ export function createCloud(d: CloudDeps): Cloud {
     for (const l of listeners) l();
   };
   const reset = (): void => show(initial());
-  /** Fichiers envoyés ou ouverts depuis ce poste, par nom : eux seuls peuvent être remplacés. */
+  /** Fichiers envoyés ou ouverts par chaque onglet : lui seul peut remplacer le sien. */
   const mine = new Map<string, string>();
 
+  let passed = 0;
   async function pass(): Promise<void> {
     if (session.state()?.phase !== "on") return;
+    passed = Date.now();
     show({ sync: "busy" });
     try {
       const report = await session.sync();
-      if (report.changed) await d.reload();
-      const waiting = await session.waiting();
-      show({ sync: "ok", reason: null, waiting, pending: report.pending, notes: report.notes });
+      show({ sync: "ok", reason: null, waiting: [], pending: report.pending, notes: report.notes });
     } catch (e) {
       const offline = e instanceof CloudError && e.code === "offline";
       show({ sync: offline ? "waiting" : "failed", reason: reasonOf(e), waiting: await session.waiting().catch(() => []) });
@@ -117,7 +121,9 @@ export function createCloud(d: CloudDeps): Cloud {
     if (started) return;
     started = true;
     setInterval(() => void pass(), SYNC_EVERY_MS);
-    for (const type of ["online", "blur"]) d.events.addEventListener(type, () => void pass());
+    d.events.addEventListener("online", () => void pass());
+    // Changer de fenêtre toutes les dix secondes ne relit pas la bibliothèque à chaque fois.
+    d.events.addEventListener("blur", () => void (Date.now() - passed >= SYNC_EVERY_MS / 2 && pass()));
   }
   const live = async (kind: "board" | "export"): Promise<CloudFile[]> => (await d.port.list()).filter((f) => f.kind === kind);
 
@@ -151,7 +157,7 @@ export function createCloud(d: CloudDeps): Cloud {
     cancel: () => d.port.cancel(),
     async consent(mode) {
       try {
-        await session.consent(mode);
+        await session.consent(mode, await d.copies());
         reset();
         await d.reload();
         await urgently(pass);
@@ -162,36 +168,41 @@ export function createCloud(d: CloudDeps): Cloud {
     syncNow: () => urgently(pass),
     async resolve(p, choice) {
       await session.resolve(p, choice);
-      if (choice === "delete") await d.reload();
       show({ pending: view.pending.filter((x) => x.key !== p.key) });
       await urgently(pass);
     },
     async documents() {
       return (await d.port.list()).filter((f) => f.kind === "board" || f.kind === "export").sort((a, b) => b.modified.localeCompare(a.modified));
     },
-    async send(kind, name, bytes) {
+    async send(kind, name, bytes, source) {
       const files = await live(kind);
-      const known = mine.get(`${kind}/${name}`);
+      const slot = source === undefined ? null : `${kind}/${source}/${name}`;
+      const known = slot === null ? undefined : mine.get(slot);
       // Le sien, encore tel qu'il l'a laissé : remplacé. Sinon un nom libre : rien d'un autre poste n'est recouvert.
       const over = files.find((f) => f.id === known);
       const as = over?.name ?? freeName(name, new Set(files.map((f) => f.name.toLowerCase())));
       const file = await d.port.upload(kind, as, {}, new Blob([bytes as BlobPart]));
-      mine.set(`${kind}/${name}`, file.id);
+      if (slot !== null) mine.set(slot, file.id);
       if (over !== undefined) await d.port.trash(over.id);
       return as;
     },
-    async open(file) {
-      const bytes = new Uint8Array(await (await d.port.download(file.id)).arrayBuffer());
-      if (file.kind === "board" || file.kind === "export") mine.set(`${file.kind}/${file.name}`, file.id);
-      return bytes;
+    open: async (file) => new Uint8Array(await (await d.port.download(file.id)).arrayBuffer()),
+    adopt(source, file) {
+      mine.set(`${file.kind}/${source}/${file.name}`, file.id);
     },
     async prepareLeave() {
       if (session.state()?.phase !== "on") return [];
       await urgently(pass);
-      return session.waiting().catch(() => []);
+      // Ne pas pouvoir vérifier se dit : « rien à envoyer » serait faux.
+      return urgently(() => session.waiting()).catch(() => ["impossible à vérifier"]);
     },
     async leave() {
-      await d.forget();
+      if (session.state()?.phase === "consent") {
+        const out = await session.leave();
+        reset();
+        return out;
+      }
+      await d.forget(await session.copiesBefore());
       mine.clear();
       try {
         const out = await session.leave();

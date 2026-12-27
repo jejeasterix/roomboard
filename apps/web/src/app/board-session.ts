@@ -180,11 +180,18 @@ export interface SessionShared {
 export function createSharedItemStyle(
   read: () => ItemStyle | null,
   write: (s: ItemStyle) => void,
-): Pick<SessionShared, "itemStyle" | "onItemStyle" | "subscribeItemStyle"> {
+): Pick<SessionShared, "itemStyle" | "onItemStyle" | "subscribeItemStyle"> & {
+  /** Le style gardé a changé (restauration, synchronisation) : relu, et montré. */
+  reload(): void;
+} {
   let current: ItemStyle | null = null;
   const listeners = new Set<(s: ItemStyle) => void>();
   return {
     itemStyle: () => (current ??= read()),
+    reload() {
+      current = read();
+      if (current !== null) for (const cb of [...listeners]) cb(current);
+    },
     onItemStyle(s) {
       current = s;
       write(s);

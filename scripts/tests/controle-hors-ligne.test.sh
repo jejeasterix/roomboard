@@ -224,6 +224,10 @@ coque "$tmp/c3"; echo 'const P: &str = "https://telemetrie.exemple.org";' >> "$t
 cas=$((cas + 1)); ! juge "$tmp/c3" > /dev/null || echec "coque : un hôte de plus dans endpoints.rs"
 coque "$tmp/c4"; echo 'reqwest = "0.12"' >> "$tmp/c4/crates/autre/Cargo.toml"
 cas=$((cas + 1)); ! juge "$tmp/c4" > /dev/null || echec "coque : client réseau hors de roomboard-google"
+for dep in 'reqwest.workspace = true' 'h = { package = "ureq" }' '[dependencies.hyper]'; do
+  rm -rf "$tmp/c5"; coque "$tmp/c5"; echo "$dep" >> "$tmp/c5/crates/autre/Cargo.toml"
+  cas=$((cas + 1)); ! juge "$tmp/c5" > /dev/null || echec "coque : client réseau caché ($dep)"
+done
 cas=$((cas + 1)); juge "$racine" || echec "coque : le dépôt lui-même"
 
 echo "controle-hors-ligne.test.sh : $cas cas OK"

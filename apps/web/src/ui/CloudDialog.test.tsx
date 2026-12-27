@@ -23,7 +23,8 @@ async function mount() {
   const port = drive.port();
   const cloud = createCloud({
     port,
-    session: (idle) => createCloudSession({ device: d, port, snapshots: memorySnapshots(), now: () => new Date(), idle }),
+    session: (idle, applied) => createCloudSession({ device: d, port, snapshots: memorySnapshots(), now: () => new Date(), idle, applied }),
+    copies: async () => [],
     events: new EventTarget(),
     reload: async () => undefined,
     forget: async () => undefined,

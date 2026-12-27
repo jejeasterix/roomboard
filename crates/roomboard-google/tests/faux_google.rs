@@ -15,7 +15,7 @@ fn client(f: &Fake) -> (Client, std::sync::Arc<MemoryStore>) {
 }
 
 fn sign_in(c: &Client, f: &Fake) -> Result<String, roomboard_google::Error> {
-    c.connect(&|url| f.browse(url), &AtomicBool::new(false), WAIT)
+    c.connect(None, &|url| f.browse(url), &AtomicBool::new(false), WAIT)
 }
 
 #[test]
@@ -64,7 +64,9 @@ fn cancelling_stops_the_wait() {
     let (c, _) = client(&f);
     let cancel = AtomicBool::new(true);
     assert_eq!(
-        c.connect(&|_| Ok(()), &cancel, WAIT).unwrap_err().code,
+        c.connect(None, &|_| Ok(()), &cancel, WAIT)
+            .unwrap_err()
+            .code,
         Code::Cancelled
     );
 }
@@ -157,4 +159,59 @@ fn an_identifier_from_the_page_cannot_reach_another_address() {
         assert_eq!(c.download(bad).unwrap_err().code, Code::NotFound);
         assert_eq!(c.trash(bad).unwrap_err().code, Code::NotFound);
     }
+}
+
+/// Le faux serveur parle en clair : sans cet essai, une pile TLS mal branchée ne se verrait qu'avec le vrai Google.
+#[test]
+fn an_https_address_really_starts_a_tls_handshake() {
+    use std::io::Read;
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!(
+        "https://127.0.0.1:{}/token",
+        listener.local_addr().unwrap().port()
+    );
+    let first = std::thread::spawn(move || {
+        let mut byte = [0u8];
+        listener
+            .accept()
+            .ok()
+            .and_then(|(mut s, _)| s.read_exact(&mut byte).ok())
+            .map(|()| byte[0])
+    });
+    let f = fake();
+    let mut config = f.config();
+    config.endpoints.token = url;
+    let store = std::sync::Arc::new(MemoryStore::default());
+    store.save(r#"{"refresh":"r","email":"a@b.test"}"#).unwrap();
+    let error = Client::new(config, Box::new(store)).list().unwrap_err();
+    assert!(
+        !error.detail.contains("requires feature"),
+        "{}",
+        error.detail
+    );
+    assert_eq!(
+        first.join().unwrap(),
+        Some(0x16),
+        "salut TLS attendu : {}",
+        error.detail
+    );
+}
+
+#[test]
+fn another_account_is_refused_before_anything_is_kept() {
+    let f = fake();
+    let (c, store) = client(&f);
+    sign_in(&c, &f).unwrap();
+    let kept = store.load();
+    let refused = c
+        .connect(
+            Some("autre@exemple.test"),
+            &|url| f.browse(url),
+            &AtomicBool::new(false),
+            WAIT,
+        )
+        .unwrap_err();
+    assert_eq!(refused.code, Code::OtherAccount);
+    assert_eq!(store.load(), kept);
+    assert_eq!(f.revoked(), ["refresh-1"]);
 }
