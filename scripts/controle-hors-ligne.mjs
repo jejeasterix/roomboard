@@ -198,7 +198,8 @@ export const NETWORK_EXCEPTION = Object.freeze({
 const RUST_NAMESPACES = new Set(["purl.org", "uniboard.mnemis.com", "www.imsglobal.org", "openoffice.org"]);
 const NETWORK_NAMES = "(?:ureq|reqwest|hyper|hyper-util|curl|isahc|attohttpc|minreq|surf|tungstenite|tokio-tungstenite|tauri-plugin-http|tauri-plugin-updater)";
 // `x = …`, `x.workspace = true`, `[dependencies.x]` et `alias = { package = "x" }`.
-const NETWORK_CRATES = new RegExp(`^\\s*${NETWORK_NAMES}\\s*[=.]|^\\s*\\[[^\\]]*dependencies\\.${NETWORK_NAMES}\\]|package\\s*=\\s*"${NETWORK_NAMES}"`, "m");
+const QUOTE = `["']`;
+const NETWORK_CRATES = new RegExp(`^\\s*${QUOTE}?${NETWORK_NAMES}${QUOTE}?\\s*[=.]|^\\s*\\[[^\\]]*dependencies\\.${QUOTE}?${NETWORK_NAMES}${QUOTE}?\\]|package\\s*=\\s*${QUOTE}${NETWORK_NAMES}${QUOTE}`, "m");
 
 /** Code Rust de la coque (commentaires et tests écartés) et dépendances réseau. */
 export function checkShell(root) {

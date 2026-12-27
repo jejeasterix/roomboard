@@ -215,3 +215,56 @@ describe("relecture : deux tableaux de même nom", () => {
     expect(drive.files("board").length).toBe(2);
   });
 });
+
+describe("seconde relecture", () => {
+  it("un départ incomplet fait quand même relire : rien de l'enseignant ne reste en mémoire", async () => {
+    const drive = fakeDrive();
+    const d = newDevice();
+    const port = drive.port();
+    const reload = vi.fn(async () => undefined);
+    const cloud = createCloud({ port, events: new EventTarget(), reload, forget: async () => undefined, copies: async () => [], session: (idle, applied) => createCloudSession({ device: d, port, snapshots: memorySnapshots(), now: () => new Date(), idle, applied }) });
+    await cloud.connect();
+    await cloud.consent("fresh");
+    await addResource(d.roots.resource, "tenu", "Tenu");
+    d.roots.resource.remove = async () => Promise.reject(new Error("tenu"));
+    reload.mockClear();
+    await expect(cloud.leave()).rejects.toThrow("Tenu");
+    expect(reload).toHaveBeenCalled();
+  });
+  it("un fichier d'avant que le système refuse d'écrire : les autres reviennent, et la reprise n'écrit que lui", async () => {
+    const drive = fakeDrive();
+    const common = post(drive);
+    await addResource(common.d.roots.resource, "commun", "Commun");
+    await addResource(common.d.roots.resource, "zebre", "Zèbre");
+    await join(common, "fresh");
+    const root = common.d.roots.resource;
+    const write = root.write.bind(root);
+    root.write = async (path, data) => (path.startsWith("commun") ? Promise.reject(new Error("tenu")) : write(path, data));
+    await expect(common.s.leave()).rejects.toThrow("Commun");
+    expect(await names(common.d)).toContain("resource:Zèbre");
+    root.write = write;
+    common.d.kv.setItem("roomboard.des.son", "collegue");
+    await common.s.resume();
+    expect(common.d.kv.getItem("roomboard.des.son")).toBe("collegue");
+    expect(await names(common.d)).toEqual(expect.arrayContaining(["resource:Commun", "resource:Zèbre"]));
+  });
+  it("une modification faite pendant la relecture part ensuite", async () => {
+    const { a, b } = await twoPosts();
+    rename(a.d, "ce2", "De A");
+    await a.s.sync();
+    b.applied.mockImplementationOnce(async () => rename(b.d, "ce2", "Retouché pendant la relecture"));
+    await b.s.sync();
+    expect(await b.s.waiting()).toContain("Retouché pendant la relecture");
+  });
+  it("annuler avant l'accord ne vide pas les copies de travail de la coque", async () => {
+    const drive = fakeDrive();
+    const p = post(drive);
+    const disconnect = vi.spyOn(p.port, "disconnect");
+    await p.s.connect();
+    await p.s.leave();
+    expect(disconnect).toHaveBeenLastCalledWith(false);
+    await join(p);
+    await p.s.leave();
+    expect(disconnect).toHaveBeenLastCalledWith(true);
+  });
+});

@@ -74,7 +74,7 @@ describe("OU4 : deux postes", () => {
     rename(a.d, "ce2", "CE2 du lundi");
     expect((await a.s.waiting()).length).toBe(1);
     await a.s.sync();
-    expect((await b.s.sync()).changed).toBe(true);
+    await b.s.sync();
     expect(label(b.d, "ce2")).toBe("CE2 du lundi");
   });
   it("le même profil changé des deux côtés : les deux versions restent, nommées", async () => {
@@ -251,7 +251,7 @@ describe("OU4 : poste partagé", () => {
     const root = common.d.roots.resource;
     const remove = root.remove.bind(root);
     root.remove = async () => Promise.reject(new Error("fichier tenu"));
-    await expect(common.s.leave()).rejects.toThrow("n'a pas pu retirer");
+    await expect(common.s.leave()).rejects.toThrow("n'a pas pu");
     expect(common.s.state()?.phase).toBe("leaving");
     root.remove = remove;
     await common.s.resume();

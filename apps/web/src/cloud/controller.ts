@@ -137,6 +137,7 @@ export function createCloud(d: CloudDeps): Cloud {
       try {
         if (await session.resume()) await d.reload();
       } catch (e) {
+        await d.reload().catch(() => undefined);
         show({ sync: "failed", reason: reasonOf(e) });
       }
       if (view.sync !== "failed") reset();
@@ -210,6 +211,8 @@ export function createCloud(d: CloudDeps): Cloud {
         await d.reload();
         return out;
       } catch (e) {
+        // Le poste est déjà en partie remis : sans relecture, le prochain enregistrement y réécrirait l'enseignant.
+        await d.reload().catch(() => undefined);
         show({ sync: "failed", reason: reasonOf(e) });
         throw e;
       }

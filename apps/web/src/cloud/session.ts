@@ -17,9 +17,14 @@ export interface CloudState {
   readonly email: string;
   readonly mode?: JoinMode;
   readonly bases: Bases;
-  /** Départ en cours : ce qu'il reste à retirer, et le poste déjà remis (la reprise ne touche plus à rien d'autre). */
+  /**
+   * Départ en cours. Dès que les clés d'avant sont remises (`keysBack`), la reprise ne fait que ce qui manque : retirer
+   * `remove`, écrire `write` (rangs dans la copie), ôter les dossiers `folders`. Un collègue a pu travailler depuis.
+   */
   readonly remove?: readonly EnvElement[];
-  readonly restored?: true;
+  readonly write?: readonly number[];
+  readonly folders?: readonly string[];
+  readonly keysBack?: true;
 }
 /** Le poste avant la connexion. */
 export interface Snapshot {
@@ -43,7 +48,7 @@ export function memorySnapshots(): SnapshotStore {
 export const OTHER_ACCOUNT = (email: string): string =>
   `Ce poste est connecté à ${email}. Déconnectez-vous d'abord : les environnements de deux comptes ne se mélangent pas.`;
 export const LEFT_BEHIND = (names: readonly string[]): string =>
-  `RoomBoard n'a pas pu retirer de cet ordinateur : ${names.join(", ")}. Fermez les programmes qui les utilisent, puis relancez RoomBoard.`;
+  `RoomBoard n'a pas pu retirer ou remettre sur cet ordinateur : ${names.join(", ")}. Fermez les programmes qui les utilisent, puis relancez RoomBoard.`;
 export interface SessionDeps {
   readonly device: DeviceParts;
   readonly port: CloudPort;
@@ -71,7 +76,7 @@ export interface CloudSession {
 }
 
 const RAW_KEYS: readonly string[] = [PROFILES_KEY, ...SAVED_SETTINGS, ...Array.from({ length: 10 }, (_, n) => (n === 0 ? BACKUP_KEY : `${BACKUP_KEY}-${n + 1}`))];
-const IDLE_REPORT: SyncReport = { changed: false, pending: [], notes: [] };
+const IDLE_REPORT: SyncReport = { pending: [], notes: [] };
 class Stopped extends Error {}
 
 export function createCloudSession(d: SessionDeps): CloudSession {
@@ -92,7 +97,8 @@ export function createCloudSession(d: SessionDeps): CloudSession {
   const folders = async (): Promise<string[]> => (await d.device.roots.resource.list()).filter((p) => p.dir).map((p) => p.path);
   const inFiles = (e: EnvElement): boolean => e.kind !== "profile" && e.kind !== "settings" && e.unreadable === undefined;
 
-  const applied = async (): Promise<void> => void (await d.applied?.());
+  // Une relecture qui échoue (dossier partagé injoignable) ne doit pas arrêter le passage.
+  const applied = async (): Promise<void> => void (await d.applied?.().catch(() => undefined));
   async function capture(copies: readonly string[]): Promise<Snapshot> {
     const elements = [];
     for (const element of (await place.list()).filter(inFiles)) elements.push({ element, files: await place.read(element) });
@@ -108,31 +114,37 @@ export function createCloudSession(d: SessionDeps): CloudSession {
     keep({ ...s, phase: "on" });
   }
   /**
-   * D'abord les profils et les réglages d'avant, puis les fichiers : ce qui peut partir part. Ce que le système retient est
-   * noté, et la reprise ne retire que cela : entre-temps, un collègue a pu travailler.
+   * D'abord les profils et les réglages d'avant, puis les fichiers : ce qui peut partir part, ce qui peut revenir revient.
+   * Ce que le système retient est noté, et la reprise ne fait que cela.
    */
   async function wipe(): Promise<void> {
     const s = state();
     const before = await d.snapshots.load();
     // Sans copie (stockage vidé), rien du poste n'a été mis de côté : on n'efface pas à l'aveugle.
     if (s !== null && before !== null) {
+      const root = d.device.roots.resource;
       const targets = s.remove ?? (await place.list()).filter(inFiles);
-      if (s.restored !== true) {
-        keep({ ...s, remove: targets });
+      // Les dossiers venus depuis la connexion portent les noms choisis par l'enseignant.
+      const added = s.folders ?? (await folders()).filter((f) => !before.folders.includes(f));
+      const todo = s.write ?? before.elements.map((_, i) => i);
+      const note = (more: Partial<CloudState>): void => keep({ ...s, remove: targets, folders: added, write: todo, ...more });
+      if (s.keysBack !== true) {
+        note({});
         for (const [k, v] of before.keys) put(k, v);
+        note({ keysBack: true });
       }
-      for (const e of targets) await place.remove(e);
+      for (const e of targets) await place.remove(e).catch(() => undefined);
+      const unwritten: number[] = [];
+      for (const i of todo) {
+        const x = before.elements[i]!;
+        await place.write(x.element, x.files).catch(() => unwritten.push(i));
+      }
+      for (const f of before.folders) await root.mkdir(f);
+      for (const dir of [...added].sort((a, b) => b.length - a.length))
+        if (!(await root.list()).some((p) => p.path.startsWith(`${dir}/`))) await root.remove(dir).catch(() => undefined);
+      // Le lieu passe sur les fichiers absents ; un fichier tenu par un autre programme resterait sans rien dire.
       const kept = new Set<string>();
       for (const x of before.elements) kept.add(await keyOf(x.element));
-      if (s.restored !== true) {
-        for (const x of before.elements) await place.write(x.element, x.files);
-        for (const f of before.folders) await d.device.roots.resource.mkdir(f);
-      }
-      // Les dossiers vides venus depuis la connexion portent les noms choisis par l'enseignant.
-      const root = d.device.roots.resource;
-      const added = (await folders()).filter((f) => !before.folders.includes(f)).sort((a, b) => b.length - a.length);
-      for (const dir of added) if (!(await root.list()).some((p) => p.path.startsWith(`${dir}/`))) await root.remove(dir);
-      // Le lieu passe sur les fichiers absents ; un fichier tenu par un autre programme resterait sans rien dire.
       const present = new Set<string>();
       for (const e of (await place.list()).filter(inFiles)) present.add(await keyOf(e));
       const left: EnvElement[] = [];
@@ -140,9 +152,9 @@ export function createCloudSession(d: SessionDeps): CloudSession {
         const key = await keyOf(e);
         if (present.has(key) && !kept.has(key)) left.push(e);
       }
-      if (left.length > 0) {
-        keep({ ...s, remove: left, restored: true });
-        throw new Error(LEFT_BEHIND(left.map((e) => e.name)));
+      if (left.length > 0 || unwritten.length > 0) {
+        note({ keysBack: true, remove: left, write: unwritten });
+        throw new Error(LEFT_BEHIND([...left.map((e) => e.name), ...unwritten.map((i) => before.elements[i]!.element.name)]));
       }
     }
     kv.removeItem(CLOUD_KEY);
@@ -158,7 +170,9 @@ export function createCloudSession(d: SessionDeps): CloudSession {
   async function alone<T>(act: () => Promise<T>): Promise<T> {
     while (running !== null) await running.catch(() => undefined);
     const task = act();
-    running = task.finally(() => (running = null));
+    // Jamais de rejet sans lecteur : un passage hors ligne n'est pas une erreur de l'application.
+    const settled = (): void => void (running = null);
+    running = task.then(settled, settled);
     return task;
   }
   async function run(): Promise<SyncReport> {
@@ -221,13 +235,13 @@ export function createCloudSession(d: SessionDeps): CloudSession {
         const s = state();
         // Sans accord, rien n'a été copié ni changé : seul le jeton part.
         if (s?.phase === "consent") {
-          const revoked = await d.port.disconnect().catch(() => false);
+          const revoked = await d.port.disconnect(false).catch(() => false);
           kv.removeItem(CLOUD_KEY);
           await d.snapshots.clear();
           return { revoked };
         }
         if (s !== null) keep({ ...s, phase: "leaving" });
-        const revoked = await d.port.disconnect().catch(() => false);
+        const revoked = await d.port.disconnect(true).catch(() => false);
         await wipe();
         return { revoked };
       } finally {
@@ -238,7 +252,7 @@ export function createCloudSession(d: SessionDeps): CloudSession {
       const s = state();
       if (s?.phase === "joining") await join(s);
       else if (s?.phase === "leaving") {
-        await d.port.disconnect().catch(() => false);
+        await d.port.disconnect(true).catch(() => false);
         await wipe();
       } else return false;
       return true;

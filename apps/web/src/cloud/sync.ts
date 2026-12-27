@@ -29,8 +29,6 @@ export interface Pending {
   readonly fileId: string | null;
 }
 export interface SyncReport {
-  /** Ce poste a reçu quelque chose : à relire. */
-  readonly changed: boolean;
   readonly pending: readonly Pending[];
   readonly notes: readonly string[];
 }
@@ -103,7 +101,6 @@ export async function syncOnce(d: SyncDeps): Promise<SyncReport> {
   const { port, place, bases } = d;
   const notes: string[] = [];
   const pending: Pending[] = [];
-  let changed = false;
 
   const listed = (await port.list()).filter((f) => f.kind === "env" && typeof f.props["key"] === "string");
   // Un remplacement coupé avant la corbeille : on le termine.
@@ -167,19 +164,18 @@ export async function syncOnce(d: SyncDeps): Promise<SyncReport> {
   /** Écrit ici ce qui vient du Drive, puis note ce que le poste en a gardé. */
   async function receive(key: string, element: EnvElement, files: readonly EnvFile[], fileId: string): Promise<void> {
     await place.write(element, files);
-    changed = true;
-    await d.applied();
+    // L'empreinte avant la relecture : ce que l'enseignant change pendant qu'elle dure reste à envoyer.
     const now = (await place.list()).find((x) => x.kind === element.kind && x.id === element.id) ?? element;
     const l = await readLocal(place, now);
     local.set(key, l);
     put(key, { hash: l.hash, id: fileId, name: now.name });
+    await d.applied();
   }
   /** La version d'ailleurs, gardée à côté sous un nom qui la dit. */
   async function keepBoth(key: string, r: Remote): Promise<boolean> {
     const got = await fetch(key, r);
     if (got === null) return false;
     const e = got.element;
-    if (await full(e)) return false;
     // L'identifiant de la copie vient du contenu gardé : refaire le même conflit, ici ou ailleurs, ne fait pas une copie de plus.
     const mark = r.hash.slice(0, 8);
     const id = e.kind === "resource" ? `${e.id} (autre version ${mark})` : `${e.id}-autre-${mark}`;
@@ -188,12 +184,13 @@ export async function syncOnce(d: SyncDeps): Promise<SyncReport> {
     for (let n = 2; names.has(name); n++) name = `${e.name} (autre version ${n})`;
     const copy: EnvElement = { kind: e.kind, id, name };
     const copyKey = await keyOf(copy);
-    if (local.has(copyKey) || remote.has(copyKey) || bases[copyKey] !== undefined) return true;
+    // Déjà gardée, ici ou dans le Drive. Une copie que l'enseignant a supprimée depuis ne compte pas.
+    if (local.has(copyKey) || remote.get(copyKey)?.some((x) => !x.deleted) === true) return true;
+    if (await full(e)) return false;
     await place.write(copy, got.files);
-    changed = true;
-    await d.applied();
     const l = await readLocal(place, (await place.list()).find((x) => x.kind === copy.kind && x.id === copy.id) ?? copy);
     local.set(copyKey, l);
+    await d.applied();
     notes.push(`« ${e.name} » a changé sur deux postes : la version d'ailleurs est gardée sous « ${l.element.name} ».`);
     if (l.files !== null) await send(copyKey, l, null);
     return true;
@@ -292,13 +289,11 @@ export async function syncOnce(d: SyncDeps): Promise<SyncReport> {
       if (clash) lost.push(r);
     }
     const ordered = (v: SettingValues): string => JSON.stringify(Object.entries(v).sort(([x], [y]) => x.localeCompare(y)));
-    if (ordered(merged) !== ordered(mine)) {
-      await place.write(element, [settingsFile(merged)]);
-      changed = true;
-      await d.applied();
-    }
-    if (Object.keys(merged).length === 0) return;
+    const received = ordered(merged) !== ordered(mine);
+    if (received) await place.write(element, [settingsFile(merged)]);
+    if (Object.keys(merged).length === 0) return void (received && (await d.applied()));
     const now = await readLocal(place, element);
+    if (received) await d.applied();
     for (const { r } of read.filter((x) => lost.includes(x.r))) {
       await port.keepAside(r.file.id, `Réglages (autre version, ${d.now().toISOString().slice(0, 10)})${FILE_END}`);
       notes.push("Un réglage a changé sur deux postes : celui d'ici est gardé, l'autre version reste dans Google Drive.");
@@ -318,7 +313,7 @@ export async function syncOnce(d: SyncDeps): Promise<SyncReport> {
     await d.idle();
     await (key === settingsKey ? settings(key) : element(key));
   }
-  return { changed, pending, notes };
+  return { pending, notes };
 }
 
 /** « Supprimer ici aussi » ou « Garder ». */

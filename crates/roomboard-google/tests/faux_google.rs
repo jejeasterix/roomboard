@@ -33,7 +33,6 @@ fn connecting_uses_pkce_state_and_drive_file_only() {
     assert!(q["prompt"].contains("select_account"));
     // Le faux serveur refuse un vérificateur qui ne donne pas le défi annoncé.
     assert!(store.load().unwrap().contains("refresh-1"));
-    assert_eq!(c.account().as_deref(), Some("prof@exemple.test"));
 }
 
 #[test]

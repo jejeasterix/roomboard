@@ -50,11 +50,6 @@ pub fn google_available(google: State<'_, Google>) -> bool {
 }
 
 #[tauri::command]
-pub async fn google_account(google: State<'_, Google>) -> Result<Option<String>, Error> {
-    with(&google, |c| Ok(c.account())).await
-}
-
-#[tauri::command]
 pub async fn google_connect(google: State<'_, Google>, expected: Option<String>) -> Result<String, Error> {
     let cancel = Arc::new(AtomicBool::new(false));
     std::mem::replace(&mut *google.cancel.lock().expect("annulation"), cancel.clone()).store(true, Ordering::SeqCst);
@@ -74,13 +69,14 @@ pub fn google_cancel(google: State<'_, Google>) {
     google.cancel.lock().expect("annulation").store(true, Ordering::SeqCst);
 }
 
-/// Déconnexion : jeton révoqué et oublié ; les copies de travail de la coque (originaux, vidéos) partent aussi.
+/// Déconnexion : jeton révoqué et oublié ; `purge` (vrai départ, pas un accord refusé) : les copies de travail partent aussi.
 #[tauri::command]
 pub async fn google_disconnect<R: Runtime>(
     app: AppHandle<R>,
     google: State<'_, Google>,
+    purge: bool,
 ) -> Result<bool, Error> {
-    if let Ok(cache) = app.path().app_cache_dir() {
+    if let Some(cache) = purge.then(|| app.path().app_cache_dir().ok()).flatten() {
         for dir in ["originaux", "videos", "captures", "conversions"] {
             // Absent, ou tenu par un autre programme : la déconnexion continue.
             let _ = std::fs::remove_dir_all(cache.join(dir));

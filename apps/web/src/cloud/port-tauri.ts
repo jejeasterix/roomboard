@@ -14,10 +14,9 @@ export async function tauriCloudPort(ipc: TauriIpc): Promise<CloudPort | null> {
       throw asError(e);
     });
   return {
-    account: () => call<string | null>("google_account"),
     connect: (expected) => call<string>("google_connect", { expected: expected ?? null }),
     cancel: () => call<void>("google_cancel"),
-    disconnect: () => call<boolean>("google_disconnect"),
+    disconnect: (purge) => call<boolean>("google_disconnect", { purge }),
     list: () => call<CloudFile[]>("google_list"),
     download: async (id) => new Blob([await call<ArrayBuffer>("google_download", { id })]),
     upload: async (kind, name, props, data) =>

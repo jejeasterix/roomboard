@@ -12,13 +12,11 @@ export interface CloudFile {
   readonly size: number;
 }
 export interface CloudPort {
-  /** Adresse du compte gardé sur ce poste ; null : aucun jeton. */
-  account(): Promise<string | null>;
   /** Ouvre le navigateur du système et attend le retour. `expected` : le seul compte admis, vérifié avant de garder le jeton. */
   connect(expected?: string): Promise<string>;
   cancel(): Promise<void>;
-  /** Oublie le jeton ; false : Google n'a pas confirmé la révocation. */
-  disconnect(): Promise<boolean>;
+  /** Oublie le jeton ; false : Google n'a pas confirmé la révocation. `purge` : les copies de travail de la coque aussi. */
+  disconnect(purge: boolean): Promise<boolean>;
   list(): Promise<readonly CloudFile[]>;
   download(id: string): Promise<Blob>;
   /** Toujours un fichier neuf, jamais une réécriture. */

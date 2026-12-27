@@ -31,10 +31,9 @@ export function fakeDrive(): FakeDrive {
       };
       return {
         connected: () => account !== null,
-        account: async () => account,
         connect: async (_expected?: string) => (account = "prof@exemple.test"),
         cancel: async () => undefined,
-        disconnect: async () => {
+        disconnect: async (_purge?: boolean) => {
           account = null;
           return drive.down === null;
         },

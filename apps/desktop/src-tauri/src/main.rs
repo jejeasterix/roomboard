@@ -1105,7 +1105,6 @@ fn main() {
             recent_open,
             recent_clear,
             google::google_available,
-            google::google_account,
             google::google_connect,
             google::google_cancel,
             google::google_disconnect,

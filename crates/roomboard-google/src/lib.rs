@@ -224,10 +224,6 @@ impl Client {
         serde_json::from_str(&self.store.load()?).ok()
     }
 
-    pub fn account(&self) -> Option<String> {
-        self.secret().map(|s| s.email)
-    }
-
     fn token_call(&self, fields: &[(&str, &str)]) -> Result<Value, Error> {
         let mut form = vec![("client_id", self.config.client_id.as_str())];
         if let Some(s) = &self.config.client_secret {
