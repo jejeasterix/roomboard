@@ -3378,3 +3378,7 @@ Images et dessins ajoutés à l'installeur (détail et sources : `THIRD_PARTY_NO
 | Billets en euros, fichiers `eur-{5,10,20,50,100}.jpg` | © Banque centrale européenne | réemploi permis en citant la source, décision BCE/2013/10 : 72 dpi au plus, « specimen » visible |
 | Dessin des pièces en euros (face commune, redessiné) | © Union européenne (Commission européenne) | reproduction sans relief permise si elle ne nuit pas à l'image de l'euro |
 | Billets en livres, fichiers `gbp-{5,10,20,50}.jpg` | © Bank of England | CC BY-NC-ND 2.0 : **usage commercial interdit**, aucune modification |
+
+Billets en livres : licence https://creativecommons.org/licenses/by-nc-nd/2.0/, source https://www.flickr.com/photos/bankofengland/albums/72157662787666013.
+
+Icônes Lucide (ISC), recopiées telles quelles (voir `THIRD_PARTY_NOTICES.md`) : `hard-drive-download`, `hard-drive-upload`.
