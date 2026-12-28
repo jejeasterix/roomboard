@@ -5,7 +5,7 @@ import { createCloud } from "../cloud/controller";
 import { createCloudSession, memorySnapshots } from "../cloud/session";
 import { fakeDrive } from "../test-support/cloud";
 import { fill, newDevice } from "../test-support/environment";
-import { CloudBadge, CloudDialog, LEAVE_TEXT, NOT_REVOKED } from "./CloudDialog";
+import { CloudBadge, CloudDialog, LEAVE_TEXT, NOT_REVOKED, SITES_REMINDER } from "./CloudDialog";
 
 let dispose: () => void = () => undefined;
 afterEach(() => {
@@ -72,5 +72,28 @@ describe("OU4 : boîte « Google Drive »", () => {
     click('[data-cloud="confirm-leave"]');
     await vi.waitFor(() => expect(props.restart).toHaveBeenCalled());
     expect(props.fail).toHaveBeenCalledWith(NOT_REVOKED);
+  });
+  it("quand un envoi serait perdu, « Rester connecté » est le bouton mis en avant ; partir reste possible", async () => {
+    const { drive, d } = await mount();
+    click('[data-cloud="connect"]');
+    await shown('[data-choice="mine"]');
+    click('[data-choice="mine"]');
+    click('[data-cloud="accept"]');
+    await shown('[data-cloud="leave"]');
+    const primary = (): string | undefined => q(".rb-pdf-actions .rb-pdf-import")?.dataset["cloud"];
+    await vi.waitFor(() => expect((q('[data-cloud="leave"]') as HTMLButtonElement).disabled).toBe(false));
+    click('[data-cloud="leave"]');
+    await shown('[data-cloud="confirm-leave"]');
+    expect(primary()).toBe("confirm-leave");
+    expect(document.body.textContent).toContain(SITES_REMINDER);
+    click('[data-cloud="stay"]');
+    drive.down = "offline";
+    d.kv.setItem("roomboard.des.son", "non");
+    await vi.waitFor(() => expect((q('[data-cloud="leave"]') as HTMLButtonElement).disabled).toBe(false));
+    click('[data-cloud="leave"]');
+    await shown('[role="alert"]');
+    expect(primary()).toBe("stay");
+    expect(q('[data-cloud="confirm-leave"]')).not.toBeNull();
+    expect(document.querySelectorAll(".rb-pdf-actions button").length).toBe(2);
   });
 });

@@ -50,9 +50,16 @@ pub fn google_available(google: State<'_, Google>) -> bool {
 }
 
 #[tauri::command]
-pub async fn google_connect(google: State<'_, Google>, expected: Option<String>) -> Result<String, Error> {
+pub async fn google_connect(
+    google: State<'_, Google>,
+    expected: Option<String>,
+) -> Result<String, Error> {
     let cancel = Arc::new(AtomicBool::new(false));
-    std::mem::replace(&mut *google.cancel.lock().expect("annulation"), cancel.clone()).store(true, Ordering::SeqCst);
+    std::mem::replace(
+        &mut *google.cancel.lock().expect("annulation"),
+        cancel.clone(),
+    )
+    .store(true, Ordering::SeqCst);
     with(&google, move |c| {
         c.connect(
             expected.as_deref(),
@@ -66,7 +73,31 @@ pub async fn google_connect(google: State<'_, Google>, expected: Option<String>)
 
 #[tauri::command]
 pub fn google_cancel(google: State<'_, Google>) {
-    google.cancel.lock().expect("annulation").store(true, Ordering::SeqCst);
+    google
+        .cancel
+        .lock()
+        .expect("annulation")
+        .store(true, Ordering::SeqCst);
+}
+
+/// Efface chaque cookie, même si l'un refuse ; faux : il a pu en rester.
+fn drop_cookies<C, E>(all: Result<Vec<C>, E>, delete: impl FnMut(C) -> Result<(), E>) -> bool {
+    all.is_ok_and(|cookies| {
+        cookies
+            .into_iter()
+            .map(delete)
+            .fold(true, |ok, one| one.is_ok() && ok)
+    })
+}
+
+/// Les pages web cadrées gardent les cookies de leurs sites (YouTube, Genially…) ; RoomBoard n'en pose aucun. À appeler
+/// hors du fil principal (Windows : `cookies` y bloque).
+fn forget_web_cookies<R: Runtime>(app: &AppHandle<R>) {
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    // Le résultat ne change rien à la déconnexion : la boîte dit déjà qu'un site peut garder des traces.
+    drop_cookies(window.cookies(), |c| window.delete_cookie(c));
 }
 
 /// Déconnexion : jeton révoqué et oublié ; `purge` (vrai départ, pas un accord refusé) : les copies de travail partent aussi.
@@ -82,6 +113,10 @@ pub async fn google_disconnect<R: Runtime>(
             let _ = std::fs::remove_dir_all(cache.join(dir));
             let _ = std::fs::create_dir_all(cache.join(dir));
         }
+    }
+    if purge {
+        let app = app.clone();
+        let _ = tauri::async_runtime::spawn_blocking(move || forget_web_cookies(&app)).await;
     }
     with(&google, |c| Ok(c.disconnect())).await
 }
@@ -161,5 +196,22 @@ mod tests {
         );
         assert!(sent(None).is_err());
         assert!(sent(Some("%7B")).is_err());
+    }
+
+    #[test]
+    fn every_web_cookie_goes_even_when_one_refuses() {
+        let mut gone = Vec::new();
+        let all = drop_cookies(Ok::<_, ()>(vec!["a", "b", "c"]), |c| {
+            gone.push(c);
+            if c == "b" {
+                Err(())
+            } else {
+                Ok(())
+            }
+        });
+        assert!(!all);
+        assert_eq!(gone, ["a", "b", "c"]);
+        assert!(drop_cookies(Ok::<Vec<&str>, ()>(vec![]), |_| Ok(())));
+        assert!(!drop_cookies(Err::<Vec<&str>, ()>(()), |_| Ok(())));
     }
 }

@@ -27,9 +27,10 @@ Sources lues le 27/12/2026. Google change souvent ses écrans : les noms de menu
 
 - « Testing » : 100 testeurs au plus, et l'accès expire après 7 jours (https://support.google.com/cloud/answer/15549945). Suffit pour l'essai, pas pour des enseignants.
 - « Production » externe : Google exige une page d'accueil et une politique de confidentialité (« These links are required for all external production apps. », https://support.google.com/cloud/answer/15549049). Textes proposés : `page-accueil.md` et `confidentialite.md`.
-- Domaine : « The homepage must be hosted on a verified domain you own » (https://support.google.com/cloud/answer/13464321).
-  - **GitHub Pages (`*.github.io`) : non tranché.** Aucune page lue ne l'accepte ni ne le refuse. À essayer : publier les deux textes sur GitHub Pages, puis vérifier l'adresse dans Google Search Console (propriété « préfixe d'URL », fichier HTML déposé sur le site), puis la déclarer dans « Branding ». Gratuit dans les deux cas.
-  - Si Google la refuse, il faut un nom de domaine à soi, **donc une dépense annuelle** : à décider par Jérôme. Un domaine déjà possédé convient.
+- Domaine : « The homepage must be hosted on a verified domain you own » (https://support.google.com/cloud/answer/13464321). Google vérifie le **domaine principal possédé** (« top private domain »), pas un sous-domaine : pour une page sur `sub.example.com`, il demande de vérifier `example.com` (https://developers.google.com/identity/protocols/oauth2/production-readiness/brand-verification, lue le 28/12/2026).
+  - **GitHub Pages (`*.github.io`) : peu probable.** La page ci-dessus n'en parle pas. Un utilisateur dit avoir reçu « Domain not found » pour son adresse `github.io` pourtant vérifiée en « préfixe d'URL » (https://discuss.google.dev/t/google-oauth-domain-not-found-for-verified-github-pages-domain/404025, message du 13/10/2026, sans réponse). C'est un seul témoignage.
+  - **Un sous-domaine d'un domaine déjà possédé évite la dépense** : on vérifie ce domaine dans Google Search Console, et la page peut rester hébergée par GitHub Pages avec ce sous-domaine comme adresse.
+  - Sans aucun domaine possédé, en acheter un est **une dépense annuelle**, à décider par Jérôme.
 - Sans « vérification de marque », l'écran de Google ne montre ni le nom ni le logo de l'application, seulement son domaine (même page). Avec la seule portée `drive.file`, pas d'audit de sécurité.
 
 ## Essai avec un vrai compte (reste à faire)

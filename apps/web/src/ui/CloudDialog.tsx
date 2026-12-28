@@ -16,6 +16,7 @@ export const CONSENT_TEXT = (email: string): string =>
   `Vos réglages, profils, ressources, fonds et dés partiront dans un dossier «\u00a0RoomBoard\u00a0» de votre Google Drive (${email}). Vos tableaux et exports ne partent que si vous le demandez. Ce qui contient des noms d'élèves irait chez Google.`;
 export const LEAVE_TEXT = "Cet ordinateur redeviendra comme avant votre connexion. Les tableaux ouverts seront fermés : ceux qui ne sont enregistrés nulle part seront perdus.";
 export const BROWSER_REMINDER = "Sur un ordinateur partagé, déconnectez-vous aussi de Google dans le navigateur.";
+export const SITES_REMINDER = "Un site ouvert dans une page web peut garder d'autres traces de vous : déconnectez-vous de ce site avant.";
 export const NOT_REVOKED = "Votre environnement est retiré de ce poste. L'accès à Google n'a pas pu être retiré entièrement : faites-le sur myaccount.google.com/permissions.";
 
 /** La ligne d'état, la même dans la boîte et sur la pastille. */
@@ -100,6 +101,7 @@ export function CloudDialog(props: CloudDialogProps): JSX.Element {
       await props.fail(`Déconnexion non terminée : ${messageOf(e)}`);
     }
   };
+  const unsent = (): boolean => (leaving() ?? []).length > 0;
   const step = (): "off" | "consent" | "on" | "leave" => (leaving() !== null ? "leave" : view().phase);
   const enter = (): void => void (step() === "off" ? connect() : step() === "consent" ? accept() : undefined);
 
@@ -118,8 +120,14 @@ export function CloudDialog(props: CloudDialogProps): JSX.Element {
         <button type="button" class="rb-pdf-import" data-cloud="close" onClick={close}>Fermer</button>
       </Show>
       <Show when={step() === "leave"}>
-        <button type="button" class="rb-pdf-cancel" data-cloud="stay" disabled={busy()} onClick={() => setLeaving(null)}>Rester connecté</button>
-        <button type="button" class="rb-pdf-import" data-cloud="confirm-leave" disabled={busy()} onClick={() => void leave()}>Se déconnecter</button>
+        {/* Ce qui serait perdu met « Rester connecté » en avant, à la place habituelle du bouton principal. */}
+        <For each={unsent() ? (["confirm-leave", "stay"] as const) : (["stay", "confirm-leave"] as const)}>
+          {(which) => (
+            <button type="button" class={which === (unsent() ? "stay" : "confirm-leave") ? "rb-pdf-import" : "rb-pdf-cancel"} data-cloud={which} disabled={busy()} onClick={() => (which === "stay" ? setLeaving(null) : void leave())}>
+              {which === "stay" ? "Rester connecté" : "Se déconnecter"}
+            </button>
+          )}
+        </For>
       </Show>
     </>
   );
@@ -193,10 +201,11 @@ export function CloudDialog(props: CloudDialogProps): JSX.Element {
         </Show>
         <Show when={step() === "leave"}>
           <p class="rb-cloud-lead">{LEAVE_TEXT}</p>
-          <Show when={(leaving() ?? []).length > 0}>
+          <Show when={unsent()}>
             <p class="rb-cloud-alert" role="alert">Pas encore envoyé, et perdu si vous continuez : {(leaving() ?? []).join(", ")}.</p>
           </Show>
           <p class="rb-cloud-note">{BROWSER_REMINDER}</p>
+          <p class="rb-cloud-note">{SITES_REMINDER}</p>
         </Show>
       </div>
     </ModalDialog>
