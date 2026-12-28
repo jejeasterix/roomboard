@@ -2,10 +2,11 @@
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createCloud } from "../cloud/controller";
-import { createCloudSession, memorySnapshots } from "../cloud/session";
+import { createCloudSession } from "../cloud/session";
+import { createMemoryLibraryFiles } from "../platform/library-files";
 import { fakeDrive } from "../test-support/cloud";
 import { fill, newDevice } from "../test-support/environment";
-import { CloudBadge, CloudDialog, LEAVE_TEXT, NOT_REVOKED, SITES_REMINDER } from "./CloudDialog";
+import { CloudBadge, CloudDialog, FOLLOWS_TEXT, LEAVE_TEXT, NOT_REVOKED, SITES_REMINDER } from "./CloudDialog";
 
 let dispose: () => void = () => undefined;
 afterEach(() => {
@@ -16,20 +17,18 @@ const q = (s: string): HTMLElement | null => document.querySelector<HTMLElement>
 const click = (s: string): void => q(s)!.click();
 const shown = async (s: string): Promise<void> => vi.waitFor(() => expect(q(s), s).not.toBeNull());
 
-async function mount() {
-  const drive = fakeDrive();
+async function mount(drive = fakeDrive()) {
   const d = newDevice();
   await fill(d);
   const port = drive.port();
+  const account = createMemoryLibraryFiles("dice");
   const cloud = createCloud({
     port,
-    session: (idle, applied) => createCloudSession({ device: d, port, snapshots: memorySnapshots(), now: () => new Date(), idle, applied }),
-    copies: async () => [],
+    session: (idle, applied) => createCloudSession({ device: d, dice: { local: d.roots.die, account }, port, now: () => new Date(), idle, applied }),
     events: new EventTarget(),
     reload: async () => undefined,
-    forget: async () => undefined,
   });
-  const props = { close: vi.fn(), say: vi.fn(), fail: vi.fn(async () => undefined), export: vi.fn(), take: vi.fn(async () => undefined), restart: vi.fn() };
+  const props = { close: vi.fn(), fail: vi.fn(async () => undefined), export: vi.fn(), take: vi.fn(async () => undefined) };
   const root = document.body.appendChild(document.createElement("div"));
   dispose = render(() => (
     <>
@@ -37,79 +36,83 @@ async function mount() {
       <CloudDialog cloud={cloud} {...props} />
     </>
   ), root);
-  return { drive, d, cloud, props };
+  return { drive, d, cloud, props, account };
 }
 
+const accept = async (): Promise<void> => {
+  click('[data-cloud="connect"]');
+  await shown('[data-cloud="accept"]');
+  click('[data-cloud="accept"]');
+  await shown('[data-cloud="leave"]');
+};
+const askLeave = async (): Promise<void> => {
+  await vi.waitFor(() => expect((q('[data-cloud="leave"]') as HTMLButtonElement).disabled).toBe(false));
+  click('[data-cloud="leave"]');
+  await shown('[data-cloud="confirm-leave"]');
+};
+
 describe("OU4 : boîte « Google Drive »", () => {
-  it("se connecter, donner son accord avec un choix, voir « à jour » et la pastille", async () => {
+  it("se connecter, donner son accord, voir « à jour » et la pastille", async () => {
     const { drive } = await mount();
     expect(q(".rb-cloud-badge")).toBeNull();
+    expect(document.body.textContent).toContain(FOLLOWS_TEXT);
     click('[data-cloud="connect"]');
     await shown('[data-cloud="accept"]');
     expect(document.body.textContent).toContain("noms d'élèves");
-    expect((q('[data-cloud="accept"]') as HTMLButtonElement).disabled).toBe(true);
+    expect(q("[data-choice]")).toBeNull();
     expect(drive.uploads).toBe(0);
-    click('[data-choice="mine"]');
     click('[data-cloud="accept"]');
     await vi.waitFor(() => expect(q(".rb-cloud-state p")?.textContent).toBe("À jour"));
     expect(q(".rb-cloud-badge")?.getAttribute("aria-label")).toContain("prof@exemple.test");
     expect(drive.uploads).toBeGreaterThan(0);
   });
-  it("se déconnecter demande confirmation, dit ce qui n'est pas parti, puis repart de zéro", async () => {
-    const { drive, d, props } = await mount();
+  it("Drive rempli et poste avec ses profils : le choix est obligatoire", async () => {
+    const first = await mount();
+    await accept();
+    await vi.waitFor(() => expect(q(".rb-cloud-state p")?.textContent).toBe("À jour"));
+    dispose();
+    document.body.innerHTML = "";
+    await mount(first.drive);
     click('[data-cloud="connect"]');
-    await shown('[data-choice="mine"]');
-    click('[data-choice="mine"]');
+    await shown('[data-choice="aside"]');
+    expect((q('[data-cloud="accept"]') as HTMLButtonElement).disabled).toBe(true);
+    click('[data-choice="aside"]');
     click('[data-cloud="accept"]');
     await shown('[data-cloud="leave"]');
+  });
+  it("se déconnecter demande confirmation, dit ce qui n'est pas parti, puis ferme la boîte", async () => {
+    const { drive, d, props } = await mount();
+    await accept();
     drive.down = "offline";
     d.kv.setItem("roomboard.des.son", "non");
-    await vi.waitFor(() => expect((q('[data-cloud="leave"]') as HTMLButtonElement).disabled).toBe(false));
-    click('[data-cloud="leave"]');
-    await shown('[data-cloud="confirm-leave"]');
+    await askLeave();
     expect(document.body.textContent).toContain(LEAVE_TEXT);
     expect(q('[role="alert"]')?.textContent).toContain("Réglages");
     click('[data-cloud="confirm-leave"]');
-    await vi.waitFor(() => expect(props.restart).toHaveBeenCalled());
+    await vi.waitFor(() => expect(props.close).toHaveBeenCalled());
     expect(props.fail).toHaveBeenCalledWith(NOT_REVOKED);
   });
   it("quand un envoi serait perdu, « Rester connecté » est le bouton mis en avant ; partir reste possible", async () => {
     const { drive, d } = await mount();
-    click('[data-cloud="connect"]');
-    await shown('[data-choice="mine"]');
-    click('[data-choice="mine"]');
-    click('[data-cloud="accept"]');
-    await shown('[data-cloud="leave"]');
+    await accept();
     const primary = (): string | undefined => q(".rb-pdf-actions .rb-pdf-import")?.dataset["cloud"];
-    await vi.waitFor(() => expect((q('[data-cloud="leave"]') as HTMLButtonElement).disabled).toBe(false));
-    click('[data-cloud="leave"]');
-    await shown('[data-cloud="confirm-leave"]');
+    await askLeave();
     expect(primary()).toBe("confirm-leave");
     expect(document.body.textContent).toContain(SITES_REMINDER);
     click('[data-cloud="stay"]');
     drive.down = "offline";
     d.kv.setItem("roomboard.des.son", "non");
-    await vi.waitFor(() => expect((q('[data-cloud="leave"]') as HTMLButtonElement).disabled).toBe(false));
-    click('[data-cloud="leave"]');
+    await askLeave();
     await shown('[role="alert"]');
     expect(primary()).toBe("stay");
-    expect(q('[data-cloud="confirm-leave"]')).not.toBeNull();
     expect(document.querySelectorAll(".rb-pdf-actions button").length).toBe(2);
   });
-  it("départ incomplet : dit, puis la page repart sans les tableaux ouverts", async () => {
-    const { d, props } = await mount();
-    click('[data-cloud="connect"]');
-    await shown('[data-choice="fresh"]');
-    click('[data-choice="fresh"]');
-    click('[data-cloud="accept"]');
-    await shown('[data-cloud="leave"]');
-    await d.roots.resource.write("tenu.rbitem", new Blob(["x"]));
-    d.roots.resource.remove = async () => Promise.reject(new Error("tenu"));
-    await vi.waitFor(() => expect((q('[data-cloud="leave"]') as HTMLButtonElement).disabled).toBe(false));
-    click('[data-cloud="leave"]');
-    await shown('[data-cloud="confirm-leave"]');
+  it("départ incomplet : dit", async () => {
+    const { account, props } = await mount();
+    await accept();
+    account.clear = async () => Promise.reject(new Error("tenu"));
+    await askLeave();
     click('[data-cloud="confirm-leave"]');
-    await vi.waitFor(() => expect(props.restart).toHaveBeenCalled());
-    expect(props.fail).toHaveBeenCalledWith(expect.stringContaining("non terminée"));
+    await vi.waitFor(() => expect(props.fail).toHaveBeenCalledWith(expect.stringContaining("non terminée")));
   });
 });

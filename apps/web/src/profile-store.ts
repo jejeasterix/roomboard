@@ -13,7 +13,7 @@ export const ACTIVE_KEY = "roomboard.profil-actif";
 /** Copie du texte brut d'une liste de profils illisible, faite avant de l'écraser. */
 export const BACKUP_KEY = "roomboard.profils-secours";
 /** Place de la n-ième copie (depuis 0) : une liste illisible de plus n'écrase pas les copies déjà faites. */
-const backupKey = (n: number): string => (n === 0 ? BACKUP_KEY : `${BACKUP_KEY}-${n + 1}`);
+export const backupKey = (n: number): string => (n === 0 ? BACKUP_KEY : `${BACKUP_KEY}-${n + 1}`);
 
 export interface ProfileStore {
   list(): readonly Profile[];
@@ -52,7 +52,7 @@ export const UNREADABLE_LIST_MESSAGE = "Les profils enregistrés sur cet apparei
  * `list()` et `get()`, à la même place (U11, P5), et `revert` la retire. Le stockage ne contient que les profils de
  * l'utilisateur et ces copies. Aucun fichier ni boîte ici : import et export passent par `profile-file.ts` (HC2-12).
  */
-export function createProfileStore(kv: KeyValue | null, builtins: readonly Profile[]): ProfileStore {
+export function createProfileStore(kv: KeyValue | null, builtins: readonly Profile[], removed: (id: string) => void = () => undefined): ProfileStore {
   const warnings: string[] = [];
   const builtinIds = new Set(builtins.map((b) => b.id));
   /** Profils de l'utilisateur et copies des livrés, dans l'ordre d'enregistrement. */
@@ -183,13 +183,16 @@ export function createProfileStore(kv: KeyValue | null, builtins: readonly Profi
       if (builtinIds.has(id)) throw new Error(`profil livré : ${id} ne se supprime pas (revert retire sa copie)`);
       commit(saved.filter((u) => u.id !== id));
       if (active === id) active = null;
+      removed(id);
     },
     revert(id) {
       if (!builtinIds.has(id)) throw new Error(`profil non livré : ${id} (rien à rétablir)`);
       if (copyOf(id) === undefined) return;
       commit(saved.filter((u) => u.id !== id));
+      removed(id);
     },
     resetAll() {
+      const gone = [...saved.map((u) => u.id), ...unread.flatMap((e) => { const id = (e as { id?: unknown } | null)?.id; return typeof id === "string" ? [id] : []; })];
       saved = [];
       active = null;
       unread = [];
@@ -199,6 +202,7 @@ export function createProfileStore(kv: KeyValue | null, builtins: readonly Profi
       const activeErased = erase(ACTIVE_KEY);
       let backupErased = true;
       for (let n = 0; n === 0 || read(backupKey(n)) !== null; n++) backupErased = erase(backupKey(n)) && backupErased;
+      if (profilesErased) for (const id of gone) removed(id);
       return profilesErased && activeErased && backupErased;
     },
     activeId() {

@@ -34,6 +34,7 @@ import { TimeWindow, TIME_LABEL, TIME_WINDOW_MIN, TIME_WINDOW_SIZE, timeWindowSi
 import { BAR_ZONES, clearOfOptions, fitWindow, freeRank, optionsIn, placeNext, placeOrFold, shownRank, spreadWindows, startRect, windowMovers, zonesIn, type WindowLimits, type WindowRect } from "./tool-window";
 import { ephemeralFade, type ClassTab } from "../class-tools";
 import type { FadeDelay } from "../engine/fading-ink";
+import { messageOf } from "../platform/messages";
 import { webFullscreen, type FullscreenPort } from "../platform/fullscreen";
 import { ClassToolsSheet } from "./ClassToolsSheet";
 import { PresentLayer } from "./PresentLayer";
@@ -260,11 +261,14 @@ export function App(props: AppProps): JSX.Element {
         showToast({ text: `Enregistré sur Google Drive : ${as}`, tone: "info", icon: "cloud" }, 8000);
         return true;
       } catch (e) {
-        await ws.say(`Non enregistré sur Google Drive : ${e instanceof Error ? e.message : String(e)}`);
+        await ws.say(`Non enregistré sur Google Drive : ${messageOf(e)}`);
         return false;
       }
     };
-    if (format === "roomboard") void ws.boardCopy().then((c) => (c === null ? false : send(c.name, c.bytes)));
+    if (format === "backup") void props.environment?.pack().then(async ({ name, blob, skipped }) => {
+      if ((await send(name, new Uint8Array(await blob.arrayBuffer()))) && skipped.length > 0) await ws.say(`Pas dans la sauvegarde : ${skipped.map((e) => e.name).join(", ")}.`);
+    }).catch((e: unknown) => ws.say(`Sauvegarde non faite : ${messageOf(e)}`));
+    else if (format === "roomboard") void ws.boardCopy().then((c) => (c === null ? false : send(c.name, c.bytes)));
     else if (format === "pdf") void ws.exportPdf({ sink: send });
     else void ws.exportBoard(format, send);
   };
@@ -278,7 +282,7 @@ export function App(props: AppProps): JSX.Element {
     } else if (/\.(iwb|ubz)$/i.test(file.name)) {
       setCloudBox(false);
       await ws.openBoard({ name: file.name, blob: new Blob([bytes as BlobPart]), format: /\.ubz$/i.test(file.name) ? "ubz" : "iwb" });
-    } else if (isJoinable(file.name)) await props.environment?.files.save(file.name, new Blob([bytes as BlobPart]));
+    } else if (isJoinable(file.name) || /\.rbbackup$/i.test(file.name)) await props.environment?.files.save(file.name, new Blob([bytes as BlobPart]));
     // Un fichier renommé à la main dans le Drive en programme n'est pas posé sur l'ordinateur.
     else await ws.say(`« ${file.name} » n'est pas un fichier que RoomBoard sait écrire.`);
   };
@@ -505,6 +509,8 @@ export function App(props: AppProps): JSX.Element {
     optionSettings.setMathSymbols(on);
     setMathSymbols(on);
   };
+  // OV10 : un réglage venu du Drive, ou rendu à la déconnexion, se voit aussitôt.
+  onCleanup(optionSettings.onChange(() => setMathSymbols(optionSettings.mathSymbols())));
   const symbolsSwitch = { shown: mathSymbols, toggle: () => showSymbols(!mathSymbols()) };
   /** OJ7-R4 : place d'une fenêtre neuve, hors du panneau d'options et de la rangée des couleurs ; faute de place, le panneau se
    *  replie et la fenêtre évite le panneau replié (`placeOrFold`). */
@@ -1750,11 +1756,9 @@ export function App(props: AppProps): JSX.Element {
               <CloudDialog
                 cloud={cloud}
                 close={() => setCloudBox(false)}
-                say={(text) => showToast({ text, tone: "info", icon: "cloud" }, 8000)}
                 fail={(text) => ws.say(text)}
                 export={cloudExport}
                 take={cloudTake}
-                restart={() => props.navigate(window.location.search)}
               />
             </Show>
           </>

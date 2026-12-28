@@ -163,3 +163,21 @@ describe("OT79 : dés gardés sur l'appareil", () => {
     expect(n).toBe(2);
   });
 });
+
+describe("OV10 : dés du poste et dés du compte", () => {
+  it("un dé commencé sur le poste ne se montre pas sous le compte, et revient au départ ; celui du compte disparaît", async () => {
+    let account = false;
+    const files = createMemoryLibraryFiles("dice");
+    const dice = createMyDice(files, { now: () => "2026-12-28", shrink: async () => null, account: () => account });
+    await dice.load();
+    dice.keepUnfinished({ id: null, draft: { name: "Du poste", faces: [] } });
+    account = true;
+    await dice.load();
+    expect(dice.unfinished()).toEqual([]);
+    dice.keepUnfinished({ id: null, draft: { name: "Du compte", faces: [] } });
+    dice.keepUnfinished({ id: null, draft: { name: "Ouvert avant", faces: [] } }, false);
+    account = false;
+    await dice.load();
+    expect(dice.unfinished().map((u) => u.draft.name)).toEqual(["Du poste", "Ouvert avant"]);
+  });
+});

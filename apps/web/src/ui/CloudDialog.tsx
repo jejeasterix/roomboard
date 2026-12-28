@@ -12,10 +12,13 @@ import { RadioChoices } from "./RadioChoices";
 import "./cloud.css";
 
 export const CLOUD_TITLE = "Google Drive";
-export type CloudExport = "roomboard" | "pdf" | "iwb" | "ubz";
+export type CloudExport = "roomboard" | "pdf" | "iwb" | "ubz" | "backup";
+export const FOLLOWS_TEXT = "Vos réglages, profils et dés personnalisés vous suivent d'un poste à l'autre. Vos tableaux, ressources, fonds et sauvegardes restent à vous : enregistrez-les où vous voulez.";
 export const CONSENT_TEXT = (email: string): string =>
-  `Vos réglages, profils, ressources, fonds et dés partiront dans un dossier «\u00a0RoomBoard\u00a0» de votre Google Drive (${email}). Vos tableaux et exports ne partent que si vous le demandez. Ce qui contient des noms d'élèves irait chez Google.`;
-export const LEAVE_TEXT = "Cet ordinateur redeviendra comme avant votre connexion. Les tableaux ouverts seront fermés : ceux qui ne sont enregistrés nulle part seront perdus.";
+  `Vos réglages, profils et dés personnalisés partiront dans un dossier «\u00a0RoomBoard\u00a0» de votre Google Drive (${email}). Des noms d'élèves écrits sur un dé ou dans un profil iraient chez Google.`;
+export const CHOOSE_TEXT = (email: string): string =>
+  `Votre Google Drive (${email}) a déjà votre environnement RoomBoard : il va s'afficher. Cet ordinateur a aussi des profils ou des dés.`;
+export const LEAVE_TEXT = "Vos réglages, profils et dés personnalisés quittent cet ordinateur ; ceux d'avant reviennent. Les tableaux ouverts restent ouverts ; vos ressources et vos fonds ne changent pas.";
 export const BROWSER_REMINDER = "Sur un ordinateur partagé, déconnectez-vous aussi de Google dans le navigateur.";
 export const SITES_REMINDER = "Un site ouvert dans une page web peut garder d'autres traces de vous : déconnectez-vous de ce site avant.";
 export const NOT_REVOKED = "Votre environnement est retiré de ce poste. L'accès à Google n'a pas pu être retiré entièrement : faites-le sur myaccount.google.com/permissions.";
@@ -26,7 +29,7 @@ export function statusText(v: CloudView): string {
   if (v.sync === "busy") return "Envoi en cours…";
   if (v.sync === "waiting") return `En attente : ${count}`;
   if (v.sync === "failed") return "Échec de l'envoi";
-  return v.pending.length > 0 ? "Une suppression à confirmer" : "À jour";
+  return "À jour";
 }
 export function useCloud(cloud: Cloud): () => CloudView {
   const [view, setView] = createSignal(cloud.view(), { equals: false });
@@ -37,19 +40,15 @@ export function useCloud(cloud: Cloud): () => CloudView {
 export interface CloudDialogProps {
   readonly cloud: Cloud;
   close(): void;
-  /** Avis non modal. */
-  say(text: string): void;
   /** À lire et à fermer. */
   fail(text: string): Promise<void>;
   /** Enregistre l'onglet montré dans le Drive ; l'avis est dit par l'appelant. */
   export(format: CloudExport): void;
   /** Ouvre un tableau du Drive, ou enregistre l'export sur cet ordinateur. */
   take(file: CloudFile): Promise<void>;
-  /** Après la déconnexion : la page repart de zéro. */
-  restart(): void;
 }
 
-const EXPORTS: readonly (readonly [CloudExport, string])[] = [["roomboard", "Le tableau"], ["pdf", "En PDF"], ["iwb", "En .iwb"], ["ubz", "En .ubz"]];
+const EXPORTS: readonly (readonly [CloudExport, string])[] = [["roomboard", "Le tableau"], ["pdf", "En PDF"], ["iwb", "En .iwb"], ["ubz", "En .ubz"], ["backup", "La sauvegarde complète"]];
 
 export function CloudDialog(props: CloudDialogProps): JSX.Element {
   const view = useCloud(props.cloud);
@@ -78,7 +77,7 @@ export function CloudDialog(props: CloudDialogProps): JSX.Element {
     await refresh();
   };
   const accept = async (): Promise<void> => {
-    const m = mode();
+    const m = view().ask === "choose" ? mode() : "add";
     if (m === null || busy()) return;
     setBusy(true);
     await props.cloud.consent(m);
@@ -93,18 +92,14 @@ export function CloudDialog(props: CloudDialogProps): JSX.Element {
   const leave = async (): Promise<void> => {
     if (busy()) return;
     setBusy(true);
-    // Avant l'accord, rien n'a changé sur ce poste : la boîte se ferme, la page reste telle quelle.
-    const refused = view().phase === "consent";
     try {
       const { revoked } = await props.cloud.leave();
       if (!revoked) await props.fail(NOT_REVOKED);
-      if (refused) props.close();
-      else props.restart();
+      props.close();
     } catch (e) {
       setBusy(false);
       await props.fail(`Déconnexion non terminée : ${messageOf(e)}`);
-      // Le poste est en partie remis : les tableaux ouverts ne restent pas à l'écran.
-      if (!refused) props.restart();
+      props.close();
     }
   };
   const unsent = (): boolean => (leaving() ?? []).length > 0;
@@ -121,7 +116,9 @@ export function CloudDialog(props: CloudDialogProps): JSX.Element {
       </Show>
       <Show when={step() === "consent"}>
         <button type="button" class="rb-pdf-cancel" data-cloud="refuse" disabled={busy()} onClick={() => void leave()}>Annuler la connexion</button>
-        <button type="button" class="rb-pdf-import" data-cloud="accept" disabled={mode() === null || busy()} onClick={() => void accept()}>J'accepte, synchroniser</button>
+        <Show when={view().ask} fallback={<button type="button" class="rb-pdf-import" data-cloud="retry" disabled={busy()} onClick={() => void props.cloud.look()}>Réessayer</button>}>
+          <button type="button" class="rb-pdf-import" data-cloud="accept" disabled={(view().ask === "choose" && mode() === null) || busy()} onClick={() => void accept()}>J'accepte, synchroniser</button>
+        </Show>
       </Show>
       <Show when={step() === "on"}>
         <button type="button" class="rb-pdf-cancel" data-cloud="leave" disabled={busy()} onClick={() => void askLeave()}>Se déconnecter</button>
@@ -140,25 +137,29 @@ export function CloudDialog(props: CloudDialogProps): JSX.Element {
     <ModalDialog panel="cloud" title={CLOUD_TITLE} initial='[data-cloud="close"], [data-cloud="refuse"], [data-cloud="stay"]' enter={enter} cancel={close} actions={actions()}>
       <div class="rb-cloud" onKeyDown={(e) => { if (e.key === "Enter" && e.target instanceof Element && e.target.closest("button") !== null) e.stopPropagation(); }}>
         <Show when={step() === "off"}>
-          <p class="rb-cloud-lead">Connectez-vous pour retrouver vos réglages, vos profils et votre bibliothèque sur un autre poste. C'est facultatif : sans connexion, RoomBoard reste hors ligne.</p>
+          <p class="rb-cloud-lead">{FOLLOWS_TEXT}</p>
+          <p class="rb-cloud-note">La connexion est facultative : sans elle, RoomBoard reste hors ligne.</p>
           <Show when={view().connecting}><p class="rb-cloud-result" role="status">Terminez la connexion dans votre navigateur.</p></Show>
           <Show when={view().reason}><p class="rb-cloud-alert" role="alert">{view().reason}</p></Show>
         </Show>
         <Show when={step() === "consent"}>
-          <p class="rb-cloud-lead">{CONSENT_TEXT(view().email ?? "")}</p>
-          <p class="rb-cloud-note">Ce que cet ordinateur contient déjà :</p>
-          <RadioChoices<JoinMode>
-            name="poste"
-            look="card"
-            label="Ce que cet ordinateur contient déjà"
-            options={[{ value: "mine", label: "C'est à moi : l'ajouter à mon Drive" }, { value: "fresh", label: "Ordinateur partagé : le mettre de côté" }]}
-            value={mode()}
-            choose={setMode}
-          />
+          <Show when={view().ask === "send"}><p class="rb-cloud-lead">{CONSENT_TEXT(view().email ?? "")}</p></Show>
+          <Show when={view().ask === "choose"}>
+            <p class="rb-cloud-lead">{CHOOSE_TEXT(view().email ?? "")}</p>
+            <RadioChoices<JoinMode>
+              name="poste"
+              look="card"
+              label="Les profils et les dés de cet ordinateur"
+              options={[{ value: "add", label: "Les ajouter à mon Drive" }, { value: "aside", label: "Les laisser de côté" }]}
+              value={mode()}
+              choose={setMode}
+            />
+            <p class="rb-cloud-note">Laissés de côté, ils reviennent quand vous vous déconnectez.</p>
+          </Show>
           <Show when={view().reason}><p class="rb-cloud-alert" role="alert">{view().reason}</p></Show>
         </Show>
         <Show when={step() === "on"}>
-          <div class="rb-cloud-state" data-sync={view().sync} data-pending={view().pending.length > 0 ? "" : undefined}>
+          <div class="rb-cloud-state" data-sync={view().sync}>
             <span class="rb-cloud-dot" aria-hidden="true" />
             <div>
               <p role="status">{statusText(view())}</p>
@@ -170,15 +171,6 @@ export function CloudDialog(props: CloudDialogProps): JSX.Element {
           <Show when={view().reason !== null && view().sync === "failed"}>
             <button type="button" class="rb-cloud-button" data-cloud="reconnect" onClick={() => void connect()}>Se reconnecter</button>
           </Show>
-          <For each={view().pending}>
-            {(p) => (
-              <div class="rb-cloud-pending" data-pending={p.element.name}>
-                <span>« {p.element.name} » a été supprimé sur un autre poste.</span>
-                <button type="button" class="rb-cloud-button" data-cloud="keep" onClick={() => void props.cloud.resolve(p, "keep")}>Garder</button>
-                <button type="button" class="rb-cloud-button" data-cloud="delete" onClick={() => void props.cloud.resolve(p, "delete")}>Supprimer ici aussi</button>
-              </div>
-            )}
-          </For>
           <For each={view().notes}>{(n) => <p class="rb-cloud-note">{n}</p>}</For>
           <h3 class="rb-cloud-head">Enregistrer sur Google Drive</h3>
           <div class="rb-cloud-row">
@@ -223,7 +215,7 @@ export function CloudBadge(props: { cloud: Cloud; open(): void }): JSX.Element {
   const label = (): string => `Google Drive : ${statusText(view())} (${view().email ?? ""})`;
   return (
     <Show when={view().phase === "on"}>
-      <button type="button" class="rb-cloud-badge" data-sync={view().sync} data-pending={view().pending.length > 0 ? "" : undefined} aria-label={label()} title={label()} onClick={() => props.open()}>
+      <button type="button" class="rb-cloud-badge" data-sync={view().sync} aria-label={label()} title={label()} onClick={() => props.open()}>
         <span class="rb-cloud-dot" aria-hidden="true" />
         <span>Drive</span>
       </button>

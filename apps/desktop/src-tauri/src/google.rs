@@ -102,7 +102,7 @@ fn forget_web_cookies<R: Runtime>(app: &AppHandle<R>) {
     drop_cookies(window.cookies(), |c| window.delete_cookie(c));
 }
 
-/// Déconnexion : jeton révoqué et oublié ; `purge` (vrai départ, pas un accord refusé) : les copies de travail partent aussi.
+/// Déconnexion : jeton révoqué et oublié ; `purge` (vrai départ, pas un accord refusé) : les cookies des pages web partent aussi.
 #[tauri::command]
 pub async fn google_disconnect<R: Runtime>(
     app: AppHandle<R>,
@@ -112,13 +112,6 @@ pub async fn google_disconnect<R: Runtime>(
     // Le jeton d'abord : rien de ce qui suit ne peut le laisser sur le poste.
     let revoked = with(&google, |c| Ok(c.disconnect())).await;
     if purge {
-        if let Ok(cache) = app.path().app_cache_dir() {
-            for dir in ["originaux", crate::VIDEOS, "captures", "conversions"] {
-                // Absent, ou tenu par un autre programme : la déconnexion continue.
-                let _ = std::fs::remove_dir_all(cache.join(dir));
-                let _ = std::fs::create_dir_all(cache.join(dir));
-            }
-        }
         let app = app.clone();
         let _ = tauri::async_runtime::spawn_blocking(move || {
             // Une page qui ne répond pas ne retient pas la déconnexion.
@@ -187,11 +180,6 @@ pub async fn google_upload(
 #[tauri::command]
 pub async fn google_trash(google: State<'_, Google>, id: String) -> Result<(), Error> {
     with(&google, move |c| c.trash(&id)).await
-}
-
-#[tauri::command]
-pub async fn google_keep(google: State<'_, Google>, id: String, name: String) -> Result<(), Error> {
-    with(&google, move |c| c.keep_aside(&id, &name)).await
 }
 
 #[cfg(test)]

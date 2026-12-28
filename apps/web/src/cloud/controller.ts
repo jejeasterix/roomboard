@@ -6,11 +6,12 @@ import { freeName } from "../environment/backup-file";
 import { sameName } from "../environment/place";
 import { messageOf } from "../platform/messages";
 import { CLOUD_MESSAGES, CloudError, type CloudFile, type CloudPort } from "./port";
-import type { CloudSession, JoinMode } from "./session";
-import type { Pending } from "./sync";
+import type { CloudSession, JoinMode, Question } from "./session";
 
 export const SYNC_EVERY_MS = 120_000;
 export const REST_MS = 5_000;
+/** Un réglage changé est daté à dix secondes près. */
+export const NOTE_EVERY_MS = 10_000;
 
 export interface CloudView {
   readonly phase: "off" | "consent" | "on";
@@ -20,7 +21,8 @@ export interface CloudView {
   readonly sync: "ok" | "busy" | "waiting" | "failed";
   readonly reason: string | null;
   readonly waiting: readonly string[];
-  readonly pending: readonly Pending[];
+  /** Ce que l'accord demande ; null : rien, ou pas encore su. */
+  readonly ask: Question;
   readonly notes: readonly string[];
 }
 export interface Cloud {
@@ -31,8 +33,9 @@ export interface Cloud {
   connect(): Promise<void>;
   cancel(): Promise<void>;
   consent(mode: JoinMode): Promise<void>;
+  /** Connecté sans accord : relit le Drive pour savoir quoi demander ; sans question à poser, la connexion se termine seule. */
+  look(): Promise<void>;
   syncNow(): Promise<void>;
-  resolve(p: Pending, choice: "delete" | "keep"): Promise<void>;
   /** Tableaux et exports du dossier « RoomBoard ». */
   documents(): Promise<readonly CloudFile[]>;
   /** Rend le nom sous lequel le fichier est rangé. */
@@ -51,10 +54,8 @@ export interface CloudDeps {
   readonly events: EventTarget;
   /** Ce poste a reçu quelque chose : relire. */
   reload(): Promise<void>;
-  /** Copies de reprise présentes. */
-  copies(): Promise<readonly string[]>;
-  /** Copies de reprise et derniers fichiers de l'enseignant ; `keep` : les copies d'avant la connexion. */
-  forget(keep: readonly string[]): Promise<void>;
+  /** Un brouillon est à l'écran : ce qui part seul attend. */
+  busy?(): boolean;
 }
 
 export function createCloud(d: CloudDeps): Cloud {
@@ -74,14 +75,14 @@ export function createCloud(d: CloudDeps): Cloud {
   // Un relâchement perdu hors de la fenêtre ne doit pas bloquer l'envoi pour toujours.
   d.events.addEventListener("blur", () => held.clear());
   const idle = async (): Promise<void> => {
-    while (held.size > 0 || (urgent === 0 && Date.now() - touched < REST_MS)) await new Promise((done) => setTimeout(done, 1000));
+    while (held.size > 0 || (urgent === 0 && (Date.now() - touched < REST_MS || d.busy?.() === true))) await new Promise((done) => setTimeout(done, 1000));
   };
   const session = d.session(idle, () => d.reload());
   const listeners = new Set<() => void>();
   const initial = (): CloudView => {
     const s = session.state();
     const phase = s === null || s.phase === "leaving" ? "off" : s.phase === "consent" ? "consent" : "on";
-    return { phase, email: phase === "off" ? null : (s?.email ?? null), connecting: false, sync: "ok", reason: null, waiting: [], pending: [], notes: [] };
+    return { phase, email: phase === "off" ? null : (s?.email ?? null), connecting: false, sync: "ok", reason: null, waiting: [], ask: null, notes: [] };
   };
   let view = initial();
   const show = (next: Partial<CloudView>): void => {
@@ -100,7 +101,7 @@ export function createCloud(d: CloudDeps): Cloud {
     try {
       const report = await session.sync();
       const waiting = report.failed === true ? await session.waiting().catch(() => []) : [];
-      show({ sync: report.failed === true ? "failed" : "ok", reason: null, waiting, pending: report.pending, notes: report.notes });
+      show({ sync: report.failed === true ? "failed" : "ok", reason: null, waiting, notes: report.notes });
     } catch (e) {
       const offline = e instanceof CloudError && e.code === "offline";
       show({ sync: offline ? "waiting" : "failed", reason: messageOf(e), waiting: await session.waiting().catch(() => []) });
@@ -119,11 +120,35 @@ export function createCloud(d: CloudDeps): Cloud {
     if (started) return;
     started = true;
     setInterval(() => void pass(), SYNC_EVERY_MS);
+    const note = (): void => void session.note().catch(() => undefined);
+    setInterval(note, NOTE_EVERY_MS);
+    d.events.addEventListener("pagehide", note);
     d.events.addEventListener("online", () => void pass());
     // Changer de fenêtre toutes les dix secondes ne relit pas la bibliothèque à chaque fois.
     d.events.addEventListener("blur", () => void (Date.now() - passed >= SYNC_EVERY_MS / 2 && pass()));
   }
   const live = async (kind: "board" | "export"): Promise<CloudFile[]> => (await d.port.list()).filter((f) => f.kind === kind);
+
+  async function consent(mode: JoinMode): Promise<void> {
+    try {
+      await session.consent(mode);
+      reset();
+      await d.reload();
+      await urgently(pass);
+    } catch (e) {
+      show({ sync: "failed", reason: messageOf(e) });
+    }
+  }
+  async function look(): Promise<void> {
+    if (session.state()?.phase !== "consent") return;
+    try {
+      const ask = await session.question();
+      if (ask === null) return consent("aside");
+      show({ ask, reason: null });
+    } catch (e) {
+      show({ ask: null, reason: messageOf(e) });
+    }
+  }
 
   return {
     view: () => view,
@@ -142,6 +167,7 @@ export function createCloud(d: CloudDeps): Cloud {
       }
       if (view.sync !== "failed") reset();
       schedule();
+      void look();
       void pass();
     },
     async connect() {
@@ -149,6 +175,7 @@ export function createCloud(d: CloudDeps): Cloud {
       try {
         await session.connect();
         reset();
+        await look();
         // Reconnexion après un accès expiré : l'envoi repart sans redemander l'accord.
         if (view.phase === "on") void urgently(pass);
       } catch (e) {
@@ -156,22 +183,9 @@ export function createCloud(d: CloudDeps): Cloud {
       }
     },
     cancel: () => d.port.cancel(),
-    async consent(mode) {
-      try {
-        await session.consent(mode, await d.copies());
-        reset();
-        await d.reload();
-        await urgently(pass);
-      } catch (e) {
-        show({ sync: "failed", reason: messageOf(e) });
-      }
-    },
+    consent,
+    look,
     syncNow: () => urgently(pass),
-    async resolve(p, choice) {
-      await session.resolve(p, choice);
-      show({ pending: view.pending.filter((x) => x.key !== p.key) });
-      await urgently(pass);
-    },
     async documents() {
       return (await d.port.list()).filter((f) => f.kind === "board" || f.kind === "export").sort((a, b) => b.modified.localeCompare(a.modified));
     },
@@ -195,20 +209,12 @@ export function createCloud(d: CloudDeps): Cloud {
       if (session.state()?.phase !== "on") return [];
       await urgently(pass);
       // Ne pas pouvoir vérifier se dit : « rien à envoyer » serait faux.
-      const unsent = await urgently(() => session.waiting()).catch(() => ["impossible à vérifier"]);
-      // Un « Garder ou supprimer ? » sans réponse : la copie d'ici est peut-être la dernière.
-      return [...new Set([...unsent, ...view.pending.map((p) => p.element.name)])];
+      return urgently(() => session.waiting()).catch(() => ["impossible à vérifier"]);
     },
     async leave() {
-      if (session.state()?.phase === "consent") {
-        const out = await session.leave();
-        reset();
-        return out;
-      }
-      await d.forget(await session.copiesBefore());
-      mine.clear();
       try {
         const out = await session.leave();
+        mine.clear();
         reset();
         await d.reload();
         return out;

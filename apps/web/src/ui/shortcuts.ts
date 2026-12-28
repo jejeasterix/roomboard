@@ -317,8 +317,8 @@ export const KEEP_GESTURES: readonly GridGesture[] = Object.freeze([
   { id: "keep-restore", label: "Tout retrouver sur un autre ordinateur", touch: "Réglages, « Restaurer une sauvegarde » ; cocher ce qu'il faut ajouter. Rien n'est remplacé sans votre accord", keys: "Tab jusqu'au bouton, puis Entrée" },
   // OU4 : connexion facultative, présente seulement dans certaines versions de l'application de bureau.
   { id: "cloud-connect", label: "Connecter son compte Google Drive (facultatif)", touch: "Si les Réglages montrent « Google Drive » : le toucher, puis « Se connecter avec Google » et donner son accord", keys: "Tab jusqu'au bouton, puis Entrée" },
-  { id: "cloud-other", label: "Retrouver son environnement sur un autre poste", touch: "Se connecter avec le même compte ; les tableaux s'ouvrent depuis la boîte « Google Drive »", keys: "Tab jusqu'au bouton, puis Entrée" },
-  { id: "cloud-leave", label: "Se déconnecter d'un ordinateur partagé", touch: "Boîte « Google Drive », « Se déconnecter » : le poste redevient comme avant", keys: "Tab jusqu'au bouton, puis Entrée" },
+  { id: "cloud-other", label: "Retrouver ses réglages, profils et dés sur un autre poste", touch: "Se connecter avec le même compte ; tableaux, ressources et fonds restent à vous : « Enregistrer sur Google Drive » les envoie si vous le voulez", keys: "Tab jusqu'au bouton, puis Entrée" },
+  { id: "cloud-leave", label: "Se déconnecter d'un ordinateur partagé", touch: "Boîte « Google Drive », « Se déconnecter » : réglages, profils et dés du compte quittent le poste, ceux d'avant reviennent", keys: "Tab jusqu'au bouton, puis Entrée" },
 ]);
 /** OH17 (O18) : la Photo d'une zone, montrée par l'Aide sous « Photo ». */
 export const PHOTO_GESTURES: readonly GridGesture[] = Object.freeze([

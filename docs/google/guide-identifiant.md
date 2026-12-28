@@ -35,4 +35,4 @@ Sources lues le 27/12/2026. Google change souvent ses écrans : les noms de menu
 
 ## Essai avec un vrai compte (reste à faire)
 
-Sous Windows, puis macOS : connexion ; le jeton est dans le Gestionnaire d'identification (ou le Trousseau) sous `org.roomboard.app` ; dossier « RoomBoard » visible dans le Drive ; second poste ; même profil changé des deux côtés ; suppression ; coupure du réseau ; accès retiré sur https://myaccount.google.com/permissions ; déconnexion d'un poste partagé ; compte d'école ; réseau avec proxy.
+Sous Windows, puis macOS : connexion ; le jeton est dans le Gestionnaire d'identification (ou le Trousseau) sous `org.roomboard.app` ; dossier « RoomBoard » visible dans le Drive ; second poste (seuls réglages, profils et dés personnalisés suivent) ; même profil changé des deux côtés ; suppression d'un profil et d'un dé ; envoi manuel d'un tableau et de la sauvegarde complète ; coupure du réseau ; accès retiré sur https://myaccount.google.com/permissions ; déconnexion d'un poste partagé ; compte d'école ; réseau avec proxy.

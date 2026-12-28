@@ -18,8 +18,7 @@ import { createMyDice } from "./app/my-dice";
 import { createEnvironment } from "./app/environment";
 import { createCloud } from "./cloud/controller";
 import { tauriCloudPort } from "./cloud/port-tauri";
-import { createCloudSession } from "./cloud/session";
-import { idbSnapshots } from "./cloud/snapshot-idb";
+import { ACCOUNT_DICE_DB, accountActive, createCloudSession, noteRemoved } from "./cloud/session";
 import { recoverRestore, RESTORE_KEY, RESTORE_LATER, type RestoreDeps } from "./environment/restore";
 import { createTauriBackupFiles, createWebBackupFiles } from "./platform/backup-files";
 import { shrinkImage } from "./app/face-image";
@@ -37,7 +36,7 @@ import { createResourceLibrary, createSharedFolder, importedMessage, mineOrMemor
 import { createWorkspace, type TabSession } from "./app/workspace";
 import { APP_VERSION, messageOf } from "./platform/controller";
 import { createReadyLibraryFiles } from "./activities/ready-files";
-import { createIdbLibraryFiles, createMemoryLibraryFiles, createTauriLibraryFiles } from "./platform/library-files";
+import { createIdbLibraryFiles, createMemoryLibraryFiles, createSwitchingLibraryFiles, createTauriLibraryFiles } from "./platform/library-files";
 import type { CoreDocument, CoreFactory } from "./core/api";
 import { frameTemplateFor } from "./engine/frame-template";
 import { Canvas2DRenderer, exportPainterOptions } from "./engine/render/canvas2d";
@@ -344,7 +343,7 @@ async function start(): Promise<void> {
   const settingsKv = browserKeyValue(window);
   // design-l4 (L4-14) : réglages de l'appareil, sur le même stockage que les profils (`roomboard.<zone>.<réglage>`).
   const device = createDeviceSettings(settingsKv);
-  const store = createProfileStore(settingsKv, BUILTIN_PROFILES);
+  const store = createProfileStore(settingsKv, BUILTIN_PROFILES, (id) => noteRemoved(settingsKv, "profile", id));
   // Avertissements de l'amorce (profil stocké écarté, stockage illisible), pour le détail.
   for (const w of store.warnings()) console.warn(w);
   const active = createActiveProfile(store, runtimeCapabilities(wasm.capabilities(detectPlatform(env)), env));
@@ -441,8 +440,16 @@ async function start(): Promise<void> {
     thumbnail: (src) => sourceThumbnail(core, src, thumbDeps, () => createAssetStore()),
   });
   // OT79 : dés de l'enseignant, dans IndexedDB partout, coque comprise : aucun fichier à montrer, aucune portée de plus.
-  const diceFiles = typeof window.indexedDB === "undefined" ? createMemoryLibraryFiles("dice") : createIdbLibraryFiles(window.indexedDB, "dice");
-  const myDice = createMyDice(diceFiles, { now: () => new Date().toISOString(), shrink: shrinkImage });
+  // OV10 : les dés du compte connecté ont leur propre rangement ; ceux du poste ne bougent pas.
+  const diceStore = (name?: string) => (typeof window.indexedDB === "undefined" ? createMemoryLibraryFiles("dice") : createIdbLibraryFiles(window.indexedDB, "dice", name));
+  const dice = { local: diceStore(), account: diceStore(ACCOUNT_DICE_DB) };
+  const diceFiles = createSwitchingLibraryFiles(() => (accountActive(settingsKv) ? dice.account : dice.local));
+  const myDice = createMyDice(diceFiles, {
+    now: () => new Date().toISOString(),
+    shrink: shrinkImage,
+    removed: (id) => noteRemoved(settingsKv, "die", id),
+    account: () => accountActive(settingsKv),
+  });
   // Un seul codec des conteneurs : celui des onglets lit aussi le type d'une ressource sans compagnon (K4).
   const codec = createPageCodec(loadFormatsModule);
   const library = createResourceLibrary({
@@ -468,13 +475,17 @@ async function start(): Promise<void> {
     settingsKv === null
       ? null
       : { kv: settingsKv, builtins: BUILTIN_PROFILES, roots: { resource: mine.files, background: fonds.files, die: diceFiles }, ...(navigator.locks === undefined ? {} : { locks: navigator.locks }) };
-  const reloadEnvironment = async (): Promise<void> => {
+  // OV10 : ce que la connexion relit ; la bibliothèque et les fonds, dossiers de l'enseignant, n'en sont pas.
+  const reloadFollowing = async (): Promise<void> => {
     store.reload();
     device.reload();
     itemStyle.reload();
     active.refresh();
+    await myDice.load();
+  };
+  const reloadEnvironment = async (): Promise<void> => {
     myBackgrounds.changed();
-    await Promise.all([library.reload(), myDice.load()]);
+    await Promise.all([reloadFollowing(), library.reload()]);
   };
   const resumed = restoring === null ? null : await recoverRestore(restoring).catch((e: unknown) => {
     console.warn(`RoomBoard : restauration non reprise (${messageOf(e)})`);
@@ -500,20 +511,17 @@ async function start(): Promise<void> {
     reload: reloadEnvironment,
   });
   // OU4 : Google Drive, application de bureau avec identifiant seulement. Aucune requête avant « Se connecter avec Google ».
-  // OU97 : dossier introuvable, bibliothèque en mémoire : synchroniser ou déconnecter la prendrait pour vide.
-  const realLibrary = mine.notice === null && fonds.notice === null;
-  const cloudPort = ipc === null || restoring === null || !realLibrary ? null : await tauriCloudPort(ipc);
-  let forgetWork: (keep: readonly string[]) => Promise<void> = async () => undefined;
+  const cloudPort = ipc === null || restoring === null ? null : await tauriCloudPort(ipc);
   const cloud =
     cloudPort === null || restoring === null
       ? null
       : createCloud({
           port: cloudPort,
-          session: (idle, applied) => createCloudSession({ device: restoring, port: cloudPort, snapshots: idbSnapshots(window.indexedDB), now: () => new Date(), idle, applied }),
+          session: (idle, applied) => createCloudSession({ device: restoring, dice, port: cloudPort, now: () => new Date(), idle, applied }),
           events: window,
-          reload: reloadEnvironment,
-          copies: async () => ((await recovery?.orphans()) ?? []).map((c) => c.id),
-          forget: (keep) => forgetWork(keep),
+          reload: reloadFollowing,
+          // Éditeur de profil ouvert : rien n'arrive sous le brouillon.
+          busy: () => document.querySelector('[data-panel="profils"]') !== null,
         });
   const packFiles =
     ports === null ? createWebTypedFiles(browserFallbackDeps(document, URL), RBPACK_TYPE) : createTauriTypedFiles(ports.dialog, ports.fs, RBPACK_TYPE);
@@ -791,12 +799,6 @@ async function start(): Promise<void> {
     },
   });
 
-  // OU4 : à la déconnexion, rien de l'enseignant ne reste en copie de reprise ni dans les derniers fichiers.
-  forgetWork = async (keep) => {
-    await workspace.discardCopies();
-    for (const orphan of (await recovery?.orphans()) ?? []) if (!keep.includes(orphan.id)) await recovery!.drop(orphan.id);
-    await recents?.clear();
-  };
   await cloud?.start();
 
   // OG99 (D21) : fichiers du lancement importés une fois la boîte « Comment importer ce PDF ? » montée, avant « ready ».

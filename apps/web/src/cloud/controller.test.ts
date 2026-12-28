@@ -4,7 +4,8 @@ import { fakeDrive } from "../test-support/cloud";
 import { fill, newDevice } from "../test-support/environment";
 import { createCloud, REST_MS, SYNC_EVERY_MS } from "./controller";
 import { CLOUD_MESSAGES } from "./port";
-import { createCloudSession, memorySnapshots } from "./session";
+import { createCloudSession } from "./session";
+import { createMemoryLibraryFiles } from "../platform/library-files";
 
 async function setup() {
   const drive = fakeDrive();
@@ -12,22 +13,19 @@ async function setup() {
   await fill(d);
   const events = new EventTarget();
   const reload = vi.fn(async () => undefined);
-  const forget = vi.fn(async () => undefined);
   const port = drive.port();
   const cloud = createCloud({
     port,
-    session: (idle, applied) => createCloudSession({ device: d, port, snapshots: memorySnapshots(), now: () => new Date(), idle, applied }),
-    copies: async () => [],
+    session: (idle, applied) => createCloudSession({ device: d, dice: { local: d.roots.die, account: createMemoryLibraryFiles("dice") }, port, now: () => new Date(), idle, applied }),
     events,
     reload,
-    forget,
   });
-  return { drive, d, events, cloud, forget, reload };
+  return { drive, d, events, cloud, reload };
 }
 const connected = async () => {
   const s = await setup();
   await s.cloud.connect();
-  await s.cloud.consent("mine");
+  await s.cloud.consent("add");
   return s;
 };
 
@@ -47,7 +45,7 @@ describe("OU4 : état montré", () => {
   it("après l'accord : envoyé, « à jour »", async () => {
     const { cloud, drive } = await connected();
     expect(cloud.view()).toMatchObject({ phase: "on", sync: "ok", email: "prof@exemple.test" });
-    expect(drive.uploads).toBeGreaterThan(5);
+    expect(drive.uploads).toBeGreaterThan(3);
   });
   it("réseau coupé : « en attente » avec la raison ; au retour, l'envoi reprend seul", async () => {
     const { cloud, drive, d } = await connected();
@@ -83,6 +81,49 @@ describe("OU4 : état montré", () => {
   });
 });
 
+describe("OV10 : accord et écran", () => {
+  it("Drive rempli et poste sans profils ni dés à lui : aucune question, l'environnement arrive", async () => {
+    const first = await connected();
+    const d = newDevice();
+    const port = first.drive.port();
+    const cloud = createCloud({
+      port, events: new EventTarget(), reload: async () => undefined,
+      session: (idle, applied) => createCloudSession({ device: d, dice: { local: d.roots.die, account: createMemoryLibraryFiles("dice") }, port, now: () => new Date(), idle, applied }),
+    });
+    await cloud.connect();
+    expect(cloud.view().phase).toBe("on");
+    expect(d.kv.getItem("roomboard.profils")).toContain("Classe de CE2");
+  });
+  it("un autre onglet n'écrase pas le premier", async () => {
+    const { cloud, drive } = await connected();
+    const bytes = new Uint8Array([1]);
+    expect(await cloud.send("board", "Sans titre.roomboard", bytes, "onglet-1")).toBe("Sans titre.roomboard");
+    expect(await cloud.send("board", "Sans titre.roomboard", bytes, "onglet-2")).toBe("Sans titre (2).roomboard");
+    expect(await cloud.send("board", "Sans titre.roomboard", bytes, "onglet-1")).toBe("Sans titre.roomboard");
+    expect(drive.files("board").length).toBe(2);
+  });
+  it("stylet posé, un autre doigt se lève : la synchronisation attend toujours", async () => {
+    vi.useFakeTimers();
+    try {
+      const { cloud, events, drive } = await setup();
+      await cloud.connect();
+      const list = vi.spyOn(drive, "files");
+      await cloud.consent("add");
+      list.mockClear();
+      const uploads = drive.uploads;
+      const pointer = (type: string, pointerId: number) => events.dispatchEvent(Object.assign(new Event(type), { pointerId }));
+      pointer("pointerdown", 1);
+      pointer("pointerdown", 2);
+      pointer("pointerup", 2);
+      void cloud.syncNow();
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(drive.uploads).toBe(uploads);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe("OU4 : tableaux et exports", () => {
   it("un même nom envoyé par ailleurs n'est jamais recouvert ; le sien est remplacé", async () => {
     const { cloud, drive } = await connected();
@@ -103,12 +144,12 @@ describe("OU4 : tableaux et exports", () => {
 
 describe("OU4 : déconnexion", () => {
   it("dit ce qui n'est pas parti, puis retire et oublie", async () => {
-    const { cloud, drive, d, forget } = await connected();
+    const { cloud, drive, d, reload } = await connected();
     drive.down = "offline";
     d.kv.setItem("roomboard.des.son", "non");
     expect(await cloud.prepareLeave()).toEqual(["Réglages"]);
     expect(await cloud.leave()).toEqual({ revoked: false });
-    expect(forget).toHaveBeenCalled();
+    expect(reload).toHaveBeenCalled();
     expect(cloud.view().phase).toBe("off");
   });
 });

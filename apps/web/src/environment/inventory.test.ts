@@ -32,15 +32,15 @@ describe("OU3 : tout ce que RoomBoard garde est classé", () => {
   });
   it("chaque écriture nomme une clé connue, jamais un texte écrit sur place", () => {
     const keys = new Set(outside.filter((c) => WRITERS.includes(c.file)).flatMap((c) => [...c.text.matchAll(/\.setItem\(((?:[^,()]|\([^)]*\))+),/g)].map((m) => m[1]!)));
-    expect([...keys].sort(), HOW).toEqual(["BLOC_SECRET_KEY", "CLOUD_KEY", "CURRENCY_KEY", "INSTRUMENTS_KEY", "ITEM_STYLE_KEY", "LEFT_KEY", "OPTION_SECTIONS_KEY", "PROFILES_KEY", "RESTORE_KEY", "SHARED_FOLDER_KEY", "SIDEBAR_KEY", "TEXT_LANGUAGE_KEY", "WEB_SITES_KEY", "backupKey(n)", "k", "key"]);
+    expect([...keys].sort(), HOW).toEqual(["BEFORE_KEY", "BLOC_SECRET_KEY", "CLOUD_KEY", "CURRENCY_KEY", "DATES_KEY", "INSTRUMENTS_KEY", "ITEM_STYLE_KEY", "LEFT_KEY", "OPTION_SECTIONS_KEY", "PROFILES_KEY", "REMOVED_KEY", "RESTORE_KEY", "SHARED_FOLDER_KEY", "SIDEBAR_KEY", "TEXT_LANGUAGE_KEY", "WEB_SITES_KEY", "backupKey(n)", "k", "key"]);
   });
   it("chaque clé écrite est une constante « roomboard.… »", () => {
     for (const c of outside.filter((x) => WRITERS.includes(x.file))) for (const m of c.text.matchAll(/const (\w+_KEY(?:_PREFIX)?) = (["'`])(.*?)\2/g)) expect(m[3], `${c.file} ${m[1]}`).toMatch(/^roomboard\./);
   });
   it("chaque base IndexedDB est dans l'inventaire", () => {
-    expect(having(/(?<!function )\blazyDb\(|\.open\(\w*(?:name|DB)\w*, \w+\)/i), HOW).toEqual(["cloud/snapshot-idb.ts", "platform/idb.ts", "platform/library-files.ts", "platform/recovery-idb.ts"]);
+    expect(having(/(?<!function )\blazyDb\(|\.open\(\w*(?:name|DB)\w*, \w+\)/i), HOW).toEqual(["platform/idb.ts", "platform/library-files.ts", "platform/recovery-idb.ts"]);
     // Un magasin de plus dans une base connue est aussi une donnée neuve.
-    expect(outside.flatMap((c) => [...c.text.matchAll(/\.createObjectStore\(([^)]*)\)/g)].map((m) => `${c.file} ${m[1]}`)).sort(), HOW).toEqual(["cloud/snapshot-idb.ts STORE", "platform/library-files.ts s", "platform/recovery-idb.ts DOCUMENTS", "platform/recovery-idb.ts MEDIA"]);
+    expect(outside.flatMap((c) => [...c.text.matchAll(/\.createObjectStore\(([^)]*)\)/g)].map((m) => `${c.file} ${m[1]}`)).sort(), HOW).toEqual(["platform/library-files.ts s", "platform/recovery-idb.ts DOCUMENTS", "platform/recovery-idb.ts MEDIA"]);
     expect(outside.find((c) => c.file === "platform/library-files.ts")!.text, HOW).toContain("const STORES = [ENTRIES, BYTES];");
     const bases = new Set(outside.flatMap((c) => [...c.text.matchAll(/const \w*DB = "([^"]+)"/g)].map((m) => m[1]!)));
     expect([...bases].sort(), HOW).toEqual(STORED.filter((s) => s.where === "base").map((s) => s.name).sort());

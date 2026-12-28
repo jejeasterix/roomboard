@@ -83,8 +83,6 @@ pub enum Kind {
     Env,
     Board,
     Export,
-    /// Une version mise de côté (réglages d'un autre poste) : gardée, jamais relue.
-    Kept,
 }
 
 impl Kind {
@@ -93,18 +91,17 @@ impl Kind {
             Kind::Env => "env",
             Kind::Board => "board",
             Kind::Export => "export",
-            Kind::Kept => "kept",
         }
     }
     fn of(tag: &str) -> Option<Kind> {
-        [Kind::Env, Kind::Board, Kind::Export, Kind::Kept]
+        [Kind::Env, Kind::Board, Kind::Export]
             .into_iter()
             .find(|k| k.tag() == tag)
     }
     /// Dossier visible, sous « RoomBoard ».
     fn folder(self) -> (&'static str, &'static str) {
         match self {
-            Kind::Env | Kind::Kept => ("dir-env", "Environnement"),
+            Kind::Env => ("dir-env", "Environnement"),
             Kind::Board => ("dir-board", "Tableaux"),
             Kind::Export => ("dir-export", "Exports"),
         }
@@ -519,14 +516,6 @@ impl Client {
     /// À la corbeille du Drive, jamais effacé : Google le garde 30 jours.
     pub fn trash(&self, id: &str) -> Result<(), Error> {
         self.patch(id, json!({"trashed": true}))
-    }
-
-    /// Garde le fichier sous un nom parlant, hors de la synchronisation.
-    pub fn keep_aside(&self, id: &str, name: &str) -> Result<(), Error> {
-        self.patch(
-            id,
-            json!({"name": name, "appProperties": {"rb": Kind::Kept.tag()}}),
-        )
     }
 }
 

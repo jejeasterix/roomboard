@@ -38,6 +38,9 @@ export interface MyDicePanelProps {
 interface Editing {
   readonly id: DieId | null;
   readonly start: DieDraft;
+  /** La version ouverte : une autre a pu arriver d'un autre poste pendant la saisie. */
+  readonly key: string | undefined;
+  readonly account: boolean;
 }
 
 function Thumb(props: { readonly from: LibraryPicture }): JSX.Element {
@@ -66,6 +69,14 @@ export function MyDicePanel(props: MyDicePanelProps): JSX.Element {
   let panel!: HTMLDivElement;
   let gone = false;
   onCleanup(props.dice.onChange(() => {
+    const e = editing();
+    // Connexion ou déconnexion : un dé ouvert ne passe pas d'un rangement à l'autre.
+    if (e !== null && e.account !== props.dice.account()) {
+      if (dirty()) props.dice.keepUnfinished({ id: e.id, draft: draft() }, e.account);
+      setEditing(null);
+      setDraft(emptyDraft());
+      setShelf(null);
+    }
     setList(props.dice.all());
     setStarted(props.dice.unfinished());
   }));
@@ -77,10 +88,10 @@ export function MyDicePanel(props: MyDicePanelProps): JSX.Element {
     setShelf(null);
     setAt(Math.max(0, now.faces.indexOf(null)));
     setDraft(now);
-    setEditing({ id, start });
+    setEditing({ id, start, key: id === null ? undefined : props.dice.get(id)?.parts[0]?.key, account: props.dice.account() });
   };
   const keep = (): void => {
-    if (dirty()) props.dice.keepUnfinished({ id: editing()!.id, draft: draft() });
+    if (dirty()) props.dice.keepUnfinished({ id: editing()!.id, draft: draft() }, editing()!.account);
   };
   const quit = (): void => {
     if (saving()) return; // l'écriture finit, puis la liste s'ouvre
@@ -155,7 +166,11 @@ export function MyDicePanel(props: MyDicePanelProps): JSX.Element {
       if (problem !== null) throw new Error(problem);
       setSaving(true);
       try {
-        await props.dice.save({ name: draft().name, faces }, editing()!.id).catch((e: unknown) => {
+        const { id, key } = editing()!;
+        // Changé ailleurs pendant la saisie : les deux versions restent.
+        const moved = id !== null && props.dice.get(id) !== undefined && props.dice.get(id)!.parts[0]!.key !== key;
+        const name = moved ? `${[...draft().name].slice(0, DIE_NAME_MAX - 16).join("").trimEnd()} (autre version)` : draft().name;
+        await props.dice.save({ name, faces }, moved ? null : id).catch((e: unknown) => {
           if (gone) props.dice.keepUnfinished({ id: editing()!.id, draft: draft() });
           throw e;
         });

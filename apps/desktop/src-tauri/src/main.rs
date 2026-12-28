@@ -1111,8 +1111,7 @@ fn main() {
             google::google_list,
             google::google_download,
             google::google_upload,
-            google::google_trash,
-            google::google_keep
+            google::google_trash
         ])
         .on_window_event(|window, event| match event {
             // C11a (P18) : seuls les dépôts de `main` (réduite à la barre en annotation) sont accordés et émis.

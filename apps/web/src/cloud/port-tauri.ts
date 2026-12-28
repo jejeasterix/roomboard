@@ -24,6 +24,5 @@ export async function tauriCloudPort(ipc: TauriIpc): Promise<CloudPort | null> {
         headers: { "x-roomboard-cloud": encodeURIComponent(JSON.stringify({ kind, name, props })) },
       }),
     trash: (id) => call<void>("google_trash", { id }),
-    keepAside: (id, name) => call<void>("google_keep", { id, name }),
   };
 }

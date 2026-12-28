@@ -48,7 +48,6 @@ const COMMANDS: &[&str] = &[
     "google_download",
     "google_upload",
     "google_trash",
-    "google_keep",
 ];
 
 fn main() {

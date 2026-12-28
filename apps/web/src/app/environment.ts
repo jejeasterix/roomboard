@@ -8,6 +8,8 @@ import type { BackupFiles, PickedSource } from "../platform/backup-files";
 export interface Environment {
   elements(): Promise<readonly EnvElement[]>;
   readonly files: BackupFiles;
+  /** OV10 : la sauvegarde complète en mémoire, pour l'envoi que l'enseignant demande vers son Drive. */
+  pack(): Promise<{ readonly name: string; readonly blob: Blob; readonly skipped: readonly EnvElement[] }>;
   /** `name` null : boîte annulée ; `skipped` : ce que ce poste ne sait plus lire. */
   backup(elements: readonly EnvElement[], joined: readonly PickedSource[], onStep: (done: number, total: number) => void): Promise<{ readonly name: string | null; readonly size: number; readonly skipped: readonly EnvElement[] }>;
   /** Ouvre, contrôle et compare ; n'écrit rien. */
@@ -37,6 +39,12 @@ export function createEnvironment(d: EnvironmentDeps): Environment {
   return {
     elements: async () => (await place.list()).filter((e) => e.unreadable !== "foreign"),
     files: d.files,
+    async pack() {
+      const now = d.now();
+      const readable = (await place.list()).filter((e) => e.unreadable === undefined);
+      const { blob, skipped } = await writeBackup(place, readable, [], { appVersion: d.appVersion, now: now.toISOString() });
+      return { name: backupName(now), blob, skipped };
+    },
     async backup(elements, joined, onStep) {
       const now = d.now();
       const data = [];

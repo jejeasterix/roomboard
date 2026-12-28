@@ -1,5 +1,7 @@
 # OU4 — connexion Google facultative et environnement retrouvé : cadrage
 
+> OV10 (28/12/2026) : la synchronisation est réduite aux réglages, profils et dés personnalisés ; la mise de côté des fichiers, le seuil de disparition groupée et la question « Garder ou supprimer ? » sont retirés. Les lignes ci-dessous décrivent la première version.
+
 Demande : un enseignant qui se connecte à Google retrouve son environnement sur chaque poste ; sans connexion, rien ne change. Gabarit : chantier.
 Source de rang 1 : brief OU4 (Jérôme, 26/12, « "Go" dans un premier temps… je ne veux aucun frais pour moi »).
 

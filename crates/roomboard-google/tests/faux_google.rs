@@ -93,9 +93,6 @@ fn files_go_up_come_back_and_go_to_the_bin() {
     assert_eq!(f.folder_names(), ["Environnement", "RoomBoard", "Tableaux"]);
     c.trash(&up.id).unwrap();
     assert_eq!(c.list().unwrap().len(), 1);
-    c.keep_aside(&c.list().unwrap()[0].id, "Réglages (autre poste)")
-        .unwrap();
-    assert_eq!(c.list().unwrap()[0].kind, Kind::Kept);
 }
 
 #[test]

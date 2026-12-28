@@ -2,13 +2,17 @@
 import { CloudError, type CloudCode, type CloudFile, type CloudKind, type CloudPort } from "../cloud/port";
 
 export interface FakeDrive {
-  port(): CloudPort & { connected(): boolean };
+  port(): CloudPort;
   /** Fichiers hors corbeille. */
   files(kind?: CloudKind): (CloudFile & { data: Blob })[];
   uploads: number;
   /** Le `n`-ième envoi à partir de maintenant échoue. */
   failUpload(n: number, code?: CloudCode): void;
   down: CloudCode | null;
+  /** Le `n`-ième envoi à partir de maintenant arrive, mais sa réponse se perd. */
+  loseReply(n: number): void;
+  /** Heure de Google, en millisecondes : elle date chaque fichier. */
+  clock: number;
   trashByHand(id: string): void;
 }
 
@@ -16,10 +20,13 @@ export function fakeDrive(): FakeDrive {
   let held: (CloudFile & { data: Blob; trashed: boolean })[] = [];
   let next = 0;
   let failIn = 0;
+  let loseIn = 0;
   let failCode: CloudCode = "offline";
   const drive: FakeDrive = {
     uploads: 0,
     down: null,
+    clock: Date.parse("2026-12-27T10:00:00Z"),
+    loseReply: (n) => void (loseIn = n),
     files: (kind) => held.filter((f) => !f.trashed && (kind === undefined || f.kind === kind)),
     failUpload: (n, code = "offline") => void ([failIn, failCode] = [n, code]),
     trashByHand: (id) => void (held = held.map((f) => (f.id === id ? { ...f, trashed: true } : f))),
@@ -30,7 +37,6 @@ export function fakeDrive(): FakeDrive {
         if (account === null) throw new CloudError("revoked");
       };
       return {
-        connected: () => account !== null,
         connect: async (_expected?: string) => (account = "prof@exemple.test"),
         cancel: async () => undefined,
         disconnect: async (_purge?: boolean) => {
@@ -47,16 +53,13 @@ export function fakeDrive(): FakeDrive {
         upload: async (kind, name, props, data) => {
           reach();
           if (failIn > 0 && --failIn === 0) throw new CloudError(failCode);
-          const f = { id: `f${++next}`, name, kind, props: { ...props }, modified: new Date(next * 1000).toISOString(), size: data.size, data, trashed: false };
+          const f = { id: `f${++next}`, name, kind, props: { ...props }, modified: new Date((drive.clock += 1000)).toISOString(), size: data.size, data, trashed: false };
           held.push(f);
           drive.uploads++;
+          if (loseIn > 0 && --loseIn === 0) throw new CloudError("offline");
           return f;
         },
         trash: async (id) => (reach(), drive.trashByHand(id)),
-        keepAside: async (id, name) => {
-          reach();
-          held = held.map((f) => (f.id === id ? { ...f, name, kind: "kept" } : f));
-        },
       };
     },
   };

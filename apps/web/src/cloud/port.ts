@@ -2,7 +2,7 @@
  * Ce que RoomBoard demande à Google Drive (OU4). La coque le fait en Rust ; la page ne voit ni jeton ni adresse, seulement des
  * fichiers nommés par leur identifiant. Absent (application web, version sans identifiant Google) : la connexion n'existe pas.
  */
-export type CloudKind = "env" | "board" | "export" | "kept";
+export type CloudKind = "env" | "board" | "export";
 export interface CloudFile {
   readonly id: string;
   readonly name: string;
@@ -15,7 +15,7 @@ export interface CloudPort {
   /** Ouvre le navigateur du système et attend le retour. `expected` : le seul compte admis, vérifié avant de garder le jeton. */
   connect(expected?: string): Promise<string>;
   cancel(): Promise<void>;
-  /** Oublie le jeton ; false : Google n'a pas confirmé la révocation. `purge` : les copies de travail de la coque aussi. */
+  /** Oublie le jeton ; false : Google n'a pas confirmé la révocation. `purge` (vrai départ) : les cookies des pages web aussi. */
   disconnect(purge: boolean): Promise<boolean>;
   list(): Promise<readonly CloudFile[]>;
   download(id: string): Promise<Blob>;
@@ -23,7 +23,6 @@ export interface CloudPort {
   upload(kind: CloudKind, name: string, props: Readonly<Record<string, string>>, data: Blob): Promise<CloudFile>;
   /** À la corbeille du Drive. */
   trash(id: string): Promise<void>;
-  keepAside(id: string, name: string): Promise<void>;
 }
 
 export type CloudCode = "offline" | "revoked" | "quota" | "blocked" | "cancelled" | "too-big" | "not-found" | "other-account" | "vault" | "server";
