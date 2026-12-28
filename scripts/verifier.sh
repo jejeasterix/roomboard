@@ -411,6 +411,7 @@ if [ "$E2E" = 1 ]; then
   essai_ok "OH48 nombres"
   essai scripts/essais/ot90-relief-navigateur.mjs
   essai scripts/essais/ot91-monnaie-navigateur.mjs
+  essai scripts/essais/ot93-monnaies-navigateur.mjs
   essai scripts/essais/solides-navigateur.mjs
   essai scripts/essais/ot57-deux-doigts-navigateur.mjs
   essai scripts/essais/ot73-deux-doigts-selection-navigateur.mjs

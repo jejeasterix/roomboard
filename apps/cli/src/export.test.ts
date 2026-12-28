@@ -289,18 +289,18 @@ describeWasm("OH48 — nombres : pose en une étape, fichier, reconnaissance, PD
     expect(r.pdf?.pages).toBe(1);
   });
   it("OH48 M12 — monnaie : 2 €, 50 c, 5 € : une étape chacun ; relus à l'identique ; reconnus ; billet en image dans le PDF", async () => {
-    const at = (cents: number) => ({ ...MONEY, build: (...a: Parameters<typeof MONEY.build>) => MONEY.build(a[0], a[1], a[2], { ...a[3], opts: { ...a[3].opts, money: { cents } } }, a[4]) });
-    const r = await mathsFile([{ kind: at(200), at: [400, 400] }, { kind: at(50), at: [700, 400] }, { kind: at(500), at: [1100, 400] }], DEFAULT_MATHS);
+    const at = (mark: string) => ({ ...MONEY, build: (...a: Parameters<typeof MONEY.build>) => MONEY.build(a[0], a[1], a[2], { ...a[3], opts: { ...a[3].opts, money: { mark } } }, a[4]) });
+    const r = await mathsFile([{ kind: at("EUR/coin/200"), at: [400, 400] }, { kind: at("EUR/coin/50"), at: [700, 400] }, { kind: at("EUR/note/500"), at: [1100, 400] }], DEFAULT_MATHS);
     expect(r.changes.map((c) => c?.ids.length)).toEqual([1, 1, 1]);
     expect(r.same).toBe(true);
-    expect(MONEY.find!(r.env).map((u) => readMoney(r.back, u)?.cents).sort((a, b) => a! - b!)).toEqual([50, 200, 500]);
+    expect(MONEY.find!(r.env).map((u) => readMoney(r.back, u)?.value).sort((a, b) => a! - b!)).toEqual([50, 200, 500]);
     expect(r.code).toBe(0);
     // OT91 : vrai dessin, valeurs non écrites ; le fichier de la BCE est repris octet pour octet.
     expect(flat(r.pdf?.texts[0])).toBe("");
     expect(r.bytes.includes(readFileSync(new URL("../../web/src/engine/render/notes/eur-5.jpg", import.meta.url)))).toBe(true);
   });
   it("OH48 M12 — les cinq objets dans un fichier (S5) : relus à l'identique, chacun reconnu, PDF lisible", async () => {
-    const opts = { ...DEFAULT_MATHS, timesTable: { n: 7 }, fractions: { parts: 4, shape: "bar" as const, write: true }, baseTen: { block: "ten" as const }, money: { cents: 500 } };
+    const opts = { ...DEFAULT_MATHS, timesTable: { n: 7 }, fractions: { parts: 4, shape: "bar" as const, write: true }, baseTen: { block: "ten" as const }, money: { mark: "EUR/note/500" } };
     const r = await mathsFile([
       { kind: TIMES_TABLE, at: [200, 520] }, { kind: NUMBER_LINE, at: [1100, 150] }, { kind: FRACTIONS, at: [1100, 420] },
       { kind: BASE_TEN, at: [700, 600] }, { kind: MONEY, at: [1300, 800] },

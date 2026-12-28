@@ -3,7 +3,7 @@ import { plainSpans } from "./rich-text";
 import { layoutRich, richBoxHeight } from "../engine/text-layout";
 import { LABEL_PAD, LABEL_SIZE, NOTE_COLORS, isNote, labelBox, labelPlacement, labelTop, labelSizeOf, noteInner, noteLabelSize, NOTE_LABEL_MIN } from "./shape-label";
 import { TABLE_FILLS } from "../toolbar";
-import { MONEY_VALUES } from "../engine/maths/money";
+import { MONEY_VALUES } from "../engine/maths/currencies";
 
 describe("texte de forme : boîte (OG33 lot 2b, choix 8)", () => {
   it("rectangle 200 x 100 : largeur moins deux marges, centre vertical", () => {

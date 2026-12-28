@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ElementView, Matrix, ShapeData } from "../../core/api";
+import type { Pt } from "../../core/shapes";
 import { sectorRing } from "../maths/fractions";
 import { Canvas2DRenderer, paintShape } from "./canvas2d";
 import { asCtx, FakeCtx } from "./fake-ctx";
@@ -190,6 +191,31 @@ describe("ReliefSprites : copies d'écran", () => {
     const face = { key: "EUR/coin/200", edge: true, paint: () => void painted++ };
     for (const f of [face, face, null, null, face, null]) s.paint(asCtx(c), unit, style, { relief: "slab" }, "slab", I, "all", f);
     expect([layers.length, painted, c.images.length]).toEqual([2, 2, 4]);
+  });
+  it("OT93 : l'ombre d'une pièce trouée laisse le trou libre, dans chaque couche, seule ou dans un groupe", () => {
+    let fills: Pt[][][] = [];
+    let path: Pt[][] = [];
+    const ctx = new Proxy(asCtx(new FakeCtx()), { get: (o, k) => k === "beginPath" ? () => void (path = []) : k === "moveTo" ? (x: number, y: number) => void path.push([[x, y]]) : k === "lineTo" ? (x: number, y: number) => void path.at(-1)!.push([x, y]) : k === "fill" ? () => void fills.push(path) : Reflect.get(o, k) });
+    const ring = (r: number): Pt[] => [[50 - r, 50 - r], [50 + r, 50 - r], [50 + r, 50 + r], [50 - r, 50 + r]];
+    const face = { key: "x", edge: false, hole: () => ring(12), paint: () => undefined };
+    const coin: ShapeData = { ...unit, shape: "ellipse", w: 100, h: 100 };
+    /** Tours de `rings` autour d'un point : 0, le remplissage ne le couvre pas. */
+    const winding = (rings: Pt[][], [px, py]: Pt): number => rings.flatMap((r) => r.map((p, i) => [p, r[(i + 1) % r.length]!] as const)).reduce((n, [[x, y], [u, v]]) => {
+      const side = (u - x) * (py - y) - (px - x) * (v - y);
+      return n + (y <= py && v > py && side > 0 ? 1 : y > py && v <= py && side < 0 ? -1 : 0);
+    }, 0);
+    for (const cast of [
+      () => paintRelief(ctx, coin, style, { relief: "slab" }, "slab", I, "all", face),
+      () => paintRunShadow(ctx, [0, 200].map((x) => ({ el: block(`c${x}`, x, 0, ["g"], coin), pre: null })), null, () => face),
+    ]) {
+      fills = [];
+      cast();
+      expect(fills).toHaveLength(5);
+      for (const f of fills) {
+        for (const p of [[50, 50], [40, 40], [60, 60]] as const) expect(winding(f, p), p.join()).toBe(0);
+        expect(winding(f, [50, 80])).not.toBe(0);
+      }
+    }
   });
   it("la copie contient tout ce qui est peint : part à angle aigu, forme tournée, forme étirée", () => {
     const ring = sectorRing([0, 0], 150, 11, 12);

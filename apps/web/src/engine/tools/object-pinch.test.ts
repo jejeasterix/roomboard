@@ -107,7 +107,7 @@ describe("OT57 deux doigts : fractions et monnaie", () => {
   it("disque, pièce simple, pièce de deux couleurs et billet : tournés et agrandis, toujours reconnus ; relus à l'identique", () => {
     const s = setup();
     const disc = s.build(FRACTIONS, [300, 300], fr({ shape: "disc", parts: 5 }));
-    const coins = [50, 200, 1000].map((cents, i) => s.build(MONEY, [700 + 300 * i, 300], { money: { cents } }));
+    const coins = ["EUR/coin/50", "EUR/coin/200", "EUR/note/1000"].map((mark, i) => s.build(MONEY, [700 + 300 * i, 300], { money: { mark } }));
     s.go([250, 300], [350, 300], [230, 260], [370, 380]);
     coins.forEach((ids, i) => expect(s.go([690 + 300 * i, 300], [715 + 300 * i, 300], [680 + 300 * i, 290], [720 + 300 * i, 330])).toBe(true));
     expect(s.writes()).toBe(4);
@@ -115,9 +115,9 @@ describe("OT57 deux doigts : fractions et monnaie", () => {
     const m = s.doc.element(coins[0]![0]!)!.transform;
     expect(Math.hypot(m[0], m[1])).toBeGreaterThan(1.3);
     expect(Math.abs(m[1])).toBeGreaterThan(0.3);
-    expect(coins.map((ids) => readMoney(s.doc, ids)?.cents)).toEqual([50, 200, 1000]);
+    expect(coins.map((ids) => readMoney(s.doc, ids)?.value)).toEqual([50, 200, 1000]);
     const again = realCore.load(s.doc.save("2026-12-25T00:00:00Z", "0.0.0"));
-    expect(coins.map((ids) => readMoney(again, ids)?.cents)).toEqual([50, 200, 1000]);
+    expect(coins.map((ids) => readMoney(again, ids)?.value)).toEqual([50, 200, 1000]);
     expect(again.elementIds(s.page).map((id) => again.element(id))).toEqual(s.doc.elementIds(s.page).map((id) => s.doc.element(id)));
   });
   it("de petites hésitations ne tournent ni n'agrandissent ; un toucher à deux doigts n'écrit rien", () => {
@@ -140,7 +140,7 @@ describe("OT57 deux doigts : fractions et monnaie", () => {
   });
   it("taille bornée : ni plus petite que 48, ni plus grande que 3 200", () => {
     const s = setup();
-    const ids = s.build(MONEY, [800, 400], { money: { cents: 200 } });
+    const ids = s.build(MONEY, [800, 400], { money: { mark: "EUR/coin/200" } });
     s.go([760, 400], [840, 400], [799, 400], [801, 400]);
     expect(s.width(ids)).toBeCloseTo(48, 0);
     for (let i = 0; i < 6; i++) s.go([799, 400], [801, 400], [700, 400], [900, 400]);
@@ -207,7 +207,7 @@ describe("OT57 deux doigts : qui prend le geste", () => {
   it("un doigt sur l'objet, l'autre à 48 px d'écran au plus de sa boîte : pris, à tous les zooms, quel que soit l'ordre", () => {
     for (const zoom of [0.5, 1, 2]) {
       const s = setup({ zoom, tx: 0, ty: 0 });
-      s.build(MONEY, [300, 200], { money: { cents: 1000 } }); // billet de 381 × 201, trait de 2
+      s.build(MONEY, [300, 200], { money: { mark: "EUR/note/1000" } }); // billet de 381 × 201, trait de 2
       const right = 300 + 191.5;
       const near: Pt = [right + (PINCH_REACH_PX - 1) / zoom, 200];
       const far: Pt = [right + (PINCH_REACH_PX + 2) / zoom, 200];
@@ -235,7 +235,7 @@ describe("OT57 deux doigts : qui prend le geste", () => {
   });
   it("les deux doigts à côté de l'objet : la page garde le geste", () => {
     const s = setup();
-    s.build(MONEY, [300, 200], { money: { cents: 1000 } });
+    s.build(MONEY, [300, 200], { money: { mark: "EUR/note/1000" } });
     expect(s.pinch.begin([50, 200], [550, 200])).toBe(false);
   });
   it("un objet qui couvre les trois quarts de la vue dans les deux sens laisse le geste à la page ; une barre large, non", () => {
@@ -285,7 +285,7 @@ describe("OT57 deux doigts : aperçu, abandon, aimant", () => {
   });
   it("objet changé ou supprimé pendant le geste : rien d'écrit", () => {
     const s = setup();
-    const ids = s.build(MONEY, [800, 400], { money: { cents: 1000 } });
+    const ids = s.build(MONEY, [800, 400], { money: { mark: "EUR/note/1000" } });
     s.pinch.begin([780, 400], [820, 400]);
     s.pinch.move([880, 400], [920, 400]);
     s.doc.apply({ type: "Delete", ids: [...ids] });

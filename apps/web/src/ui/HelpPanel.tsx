@@ -7,8 +7,9 @@ import { matches } from "./tool-search";
 import "./help.css";
 import { ACTIVITY_GESTURES, FIRST_GESTURES, PHOTO_GESTURES, RECORD_GESTURES, BAR_GESTURES, CHANCE_GESTURES, COVER_GESTURES, FRAME_GESTURES, GRID_GESTURES, INSTRUMENT_GESTURES, isMac, KEEP_GESTURES, MATHS_GESTURES, macKeys, SIDE_BAR_GESTURES, SHORTCUTS, WEB_GESTURES, shortcutText, TIME_GESTURES, TWO_FINGER_GESTURES, WRITE_GESTURES, type GridGesture, type Shortcut } from "./shortcuts";
 
-/** OT91 : mention demandée par la Banque centrale européenne pour ses images, et origine du dessin des pièces. */
-export const MONEY_SOURCE = "Billets : images de la Banque centrale européenne (www.ecb.europa.eu), non modifiées. Pièces : face commune, © Union européenne, redessinée à plat d'après les images de la Banque centrale européenne.";
+/** OT91, OT93 : mentions demandées pour les images des billets (Banque centrale européenne, Banque d'Angleterre), origine du dessin
+ *  des pièces en euros, et ce qui est simplifié. */
+export const MONEY_SOURCE = "Billets en euros : images de la Banque centrale européenne (www.ecb.europa.eu), non modifiées. Pièces en euros : face commune, © Union européenne, redessinée à plat d'après les images de la Banque centrale européenne. Billets en livres : images © Bank of England (CC BY-NC-ND 2.0), non modifiées. Pièces britanniques, dollar, yuan, roupie, rouble et yen : dessins simplifiés propres à RoomBoard.";
 
 export interface HelpPanelProps {
   close(): void;

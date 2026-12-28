@@ -39,7 +39,7 @@ export const USAGE_WORDS: Readonly<Record<string, string>> = Object.freeze({
   "number-line": "nombres axe gradué relatifs placer",
   fractions: "parts moitié quart tiers partage numérateur",
   "base-ten": "unités dizaines centaines numération cubes",
-  money: "euros pièces billets prix rendre la monnaie",
+  money: "euros pièces billets prix rendre la monnaie centimes livre sterling pence penny dollar cents yuan jiao roupie rouble yen devise argent",
   solids: "3d cube pyramide cylindre patron volume",
   curve: "fonction graphique repère tracer équation",
   "grid-zone": "quadrillage carreaux aire surface",

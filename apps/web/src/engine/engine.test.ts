@@ -6137,9 +6137,9 @@ describe("OH48 outil Maths (moteur, DA-1)", () => {
   it("OH48 moteur : setMaths publie les réglages (normalizeMaths) ; opts() les lit", () => {
     const { engine, seen } = mathsEngine();
     expect(engine.state().maths).toEqual(DEFAULT_MATHS);
-    engine.setMaths({ ...DEFAULT_MATHS, money: { cents: 200 } });
-    expect(engine.state().maths?.money.cents).toBe(200);
-    expect(seen.opts?.().money.cents).toBe(200);
+    engine.setMaths({ ...DEFAULT_MATHS, money: { mark: "EUR/coin/200" } });
+    expect(engine.state().maths?.money.mark).toBe("EUR/coin/200");
+    expect(seen.opts?.().money.mark).toBe("EUR/coin/200");
   });
   it("OH48 moteur : Entrée et flèches vont à l'outil Maths avant l'espace de déplacement ; autre outil : non", () => {
     const { engine, seen } = mathsEngine();

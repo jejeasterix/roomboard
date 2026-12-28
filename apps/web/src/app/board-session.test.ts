@@ -1448,6 +1448,12 @@ describe("session : style courant (OG11 T9)", () => {
     s.engine.setItemStyle({ opacity: 40 });
     expect(seen[seen.length - 1]).toMatchObject({ strokeStyle: "dashed", opacity: 40 });
   });
+  it("OT93 : l'outil Monnaie part de la monnaie gardée ; rien de gardé ou inconnue : 1 €", async () => {
+    for (const [kept, mark] of [["JPY", "JPY/coin/100"], ["XYZ", "EUR/coin/100"], [null, "EUR/coin/100"]] as const) {
+      const s = await createBoardSession(realCore.blank(), { ...shared, currency: () => kept });
+      expect(s.engine.state().maths?.money.mark).toBe(mark);
+    }
+  });
   it("session : style courant absent ou illisible (null) : style par défaut", async () => {
     const s = await createBoardSession(realCore.blank(), { ...shared, itemStyle: () => null });
     expect(s.engine.itemStyle()).toEqual(DEFAULT_ITEM_STYLE);

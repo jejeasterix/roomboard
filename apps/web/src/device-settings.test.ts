@@ -381,6 +381,16 @@ describe("OT35 (S4) : barre d'outils en bas", () => {
     createDeviceSettings(kv).setBarLow(false);
     expect(kv.map.has("roomboard.barre-outils")).toBe(false);
   });
+  it("OT93 : aucune monnaie gardée au départ ; le choix tient au démarrage suivant, ou en mémoire si le stockage refuse", () => {
+    const kv = memoryKv();
+    const d = createDeviceSettings(kv);
+    expect(d.currency()).toBeNull();
+    expect(d.setCurrency("JPY")).toBe(true);
+    expect(createDeviceSettings(kv).currency()).toBe("JPY");
+    const none = createDeviceSettings(null);
+    expect(none.setCurrency("GBP")).toBe(false);
+    expect(none.currency()).toBe("GBP");
+  });
   it("OT76 : son des dés allumé au départ ; coupé, il le reste sur l'appareil", () => {
     const kept = new Map<string, string>();
     const kv = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) };

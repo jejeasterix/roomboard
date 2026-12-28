@@ -20,6 +20,8 @@ export interface ReliefFace {
   readonly edge: boolean;
   /** Contour réel, s'il n'est pas celui de la forme (tranche à creux). */
   readonly outline?: (s: ShapeData) => readonly Pt[];
+  /** Trou au milieu : la page s'y voit, sans ombre. */
+  readonly hole?: (s: ShapeData) => readonly Pt[];
   paint(ctx: CanvasRenderingContext2D, s: ShapeData): void;
 }
 interface Depth {
@@ -120,6 +122,7 @@ function toLocal(m: Matrix, [x, y]: Pt): Pt {
 
 interface ShadowRing {
   readonly pts: readonly Pt[];
+  readonly hole?: readonly Pt[] | undefined;
   /** Décalage et bord fondu, mêmes unités que `pts`. */
   readonly by: Pt;
   readonly soft: number;
@@ -129,10 +132,12 @@ interface ShadowRing {
 function castShadow(ctx: CanvasRenderingContext2D, rings: readonly ShadowRing[]): void {
   for (let i = 0; i < SHADOW_LAYERS; i++) {
     ctx.beginPath();
-    for (const { pts, by, soft } of rings) {
+    for (const { pts, hole, by, soft } of rings) {
       const turn = turnOf(pts);
       const p = inset(pts, (-soft * i) / (SHADOW_LAYERS - 1), turn, 0.5).map(([x, y]): Pt => [x + by[0], y + by[1]]);
       addRing(ctx, turn > 0 ? p : p.reverse());
+      // Sens contraire, sans décalage : l'ombre s'arrête au bord du trou.
+      if (hole !== undefined) addRing(ctx, turnOf(hole) < 0 ? hole : [...hole].reverse());
     }
     ctx.fillStyle = SHADOW_FILL;
     ctx.fill();
@@ -153,7 +158,7 @@ export function paintRelief(ctx: CanvasRenderingContext2D, s: ShapeData, style: 
     if (s.shape === "ellipse") ctx.ellipse(s.w / 2, s.h / 2, Math.max(0, s.w / 2 - d), Math.max(0, s.h / 2 - d), 0, 0, 2 * Math.PI);
     else addRing(ctx, d === 0 ? pts : inset(pts, d, turn));
   };
-  if (part === "all") castShadow(ctx, [{ pts, by: local(D.shadow), soft: D.soft * f }]);
+  if (part === "all") castShadow(ctx, [{ pts, hole: face?.hole?.(s), by: local(D.shadow), soft: D.soft * f }]);
   if (face !== null) {
     face.paint(ctx, s);
     if (face.edge) paintEdges(ctx, pts, inset(pts, D.edge * f, turn), turn, m, D.dark);
@@ -254,28 +259,31 @@ export interface Painted {
 }
 const placed = ({ el, pre }: Painted): Matrix => (pre === null ? el.transform : composeMatrix(pre, el.transform));
 
-/** Ombre commune des formes en relief d'un même groupe, dans le repère de la page ; `sprites` : copies d'écran, null à l'export. */
-export function paintRunShadow(ctx: CanvasRenderingContext2D, run: readonly Painted[], sprites: ReliefSprites | null): void {
+/** Ombre commune des formes en relief d'un même groupe, dans le repère de la page ; `sprites` : copies d'écran, null à l'export ;
+ *  `faceOf` : visage d'un membre, dont l'ombre suit le contour et le trou. */
+export function paintRunShadow(ctx: CanvasRenderingContext2D, run: readonly Painted[], sprites: ReliefSprites | null, faceOf: (el: ElementView) => ReliefFace | null = () => null): void {
   const members = run.flatMap((it) => {
     const { el } = it;
     const relief = el.kind === "shape" ? reliefOf(el.shape, el.look) : null;
-    return el.kind !== "shape" || relief === null ? [] : [{ s: el.shape, relief, round: roundnessOf(el.look) === "round", m: placed(it) }];
+    return el.kind !== "shape" || relief === null ? [] : [{ s: el.shape, relief, round: roundnessOf(el.look) === "round", m: placed(it), face: faceOf(el) }];
   });
   const first = members[0];
   if (first === undefined) return;
   // Repère posé sur le premier membre : deux groupes pareils ont la même ombre, où qu'ils soient.
   const [, , , , x0, y0] = first.m;
-  const rings = (): ShadowRing[] => members.flatMap(({ s, relief, round, m }) => {
-    const own = outlineOf(s, round);
+  const rings = (): ShadowRing[] => members.flatMap(({ s, relief, round, m, face }) => {
+    const own = face?.outline?.(s) ?? outlineOf(s, round);
     if (own.length < 3) return [];
     const k = scaleOf(m) * depthScale(own);
     const { shadow, soft } = DEPTHS[relief];
-    return [{ pts: own.map(([x, y]) => applyMatrix([m[0], m[1], m[2], m[3], m[4] - x0, m[5] - y0], x, y)), by: [shadow[0] * k, shadow[1] * k] as Pt, soft: soft * k }];
+    const put = (p: readonly Pt[]): Pt[] => p.map(([x, y]) => applyMatrix([m[0], m[1], m[2], m[3], m[4] - x0, m[5] - y0], x, y));
+    const hole = face?.hole?.(s);
+    return [{ pts: put(own), hole: hole === undefined ? undefined : put(hole), by: [shadow[0] * k, shadow[1] * k] as Pt, soft: soft * k }];
   });
   ctx.save();
   ctx.transform(1, 0, 0, 1, x0, y0);
   if (sprites === null) castShadow(ctx, rings());
-  else sprites.shadow(ctx, members.map(({ s, relief, round, m }) => `${relief}${round ? "r" : ""}${sprites.shapeKey(s)}@${m.slice(0, 4).map((v) => v.toFixed(4)).join()},${(m[4] - x0).toFixed(2)},${(m[5] - y0).toFixed(2)}`).join(";"), rings);
+  else sprites.shadow(ctx, members.map(({ s, relief, round, m, face }) => `${face?.key ?? ""}${relief}${round ? "r" : ""}${sprites.shapeKey(s)}@${m.slice(0, 4).map((v) => v.toFixed(4)).join()},${(m[4] - x0).toFixed(2)},${(m[5] - y0).toFixed(2)}`).join(";"), rings);
   ctx.restore();
 }
 

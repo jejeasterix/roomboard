@@ -738,6 +738,9 @@ try {
     // OT91 (D15) : marque de monnaie posée, relue, retirée ; mal formée : code 1.
     const sou = cli(["run", f, "--ops", "-"], lignes({ type: "SetStyle", ids: [rid], patch: { money: "EUR/note/500" } }, { op: "state" }, { type: "SetStyle", ids: [rid], patch: { money: null } }, { op: "state" }));
     verifie("ot91 : SetStyle money posée relue, puis retirée absente", sou.code === 0 && el(sou.lignes[1].state, rid)?.look?.money === "EUR/note/500" && el(sou.lignes[3].state, rid)?.look?.money === undefined, sou.brut);
+    // OT93 : une monnaie hors de la liste de l'outil garde sa marque.
+    const autre = cli(["run", f, "--ops", "-"], lignes({ type: "SetStyle", ids: [rid], patch: { money: "XYZ/coin/7" } }, { op: "state" }));
+    verifie("ot93 : marque d'une monnaie inconnue gardée", autre.code === 0 && el(autre.lignes[1].state, rid)?.look?.money === "XYZ/coin/7", autre.brut);
     const faussaire = cli(["run", f, "--ops", "-"], lignes({ type: "SetStyle", ids: [rid], patch: { money: "EUR/card/200" } }));
     verifie("ot91 : marque de monnaie mal formée refusée (code 1)", faussaire.code === 1, faussaire.brut);
   }

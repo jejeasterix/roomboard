@@ -47,6 +47,7 @@ import { HIDDEN_MAGNET_GRID } from "../grid-edit";
 import { DEFAULT_ZONE_TEMPLATE, isZone, ZONE_TEMPLATES } from "../grid-zone";
 import { blocksView, breakPlan, groupPlan } from "./maths/base-ten";
 import { shadeCounts } from "./maths/times-table";
+import { currencyOf } from "./maths/currencies";
 import { MATHS_KINDS, normalizeMaths } from "./maths/registry";
 import { traceStyleOf } from "./elastic";
 import { CURSOR_HOME_PX } from "./tools/node-cursor";
@@ -255,6 +256,8 @@ export interface EngineDeps {
   readonly penStyle?: StrokeStyle;
   /** OG11 (déc. 23) : style courant gardé sur l'appareil ; absent : `penStyle` fusionné au style par défaut. */
   readonly itemStyle?: ItemStyle;
+  /** OT93 : code de la monnaie gardée sur l'appareil ; absent ou inconnu : l'euro. */
+  readonly currency?: string;
   /** C5 (I29) : couleur d'origine d'un pixel source, pour la pipette ; absent : la pipette ne rend rien. */
   readonly images?: { colorAt(asset: string, x: number, y: number): string | null; thumbnail?(asset: string, size: number): globalThis.ImageData | null; dropPreview?(id: string): void };
   /** OF83 : haut de la page ajustée, en px de scène, lu à chaque ajustement (sous les îlots du haut) ; absent : 16. */
@@ -804,7 +807,7 @@ export function createEngine(deps: EngineDeps): Engine {
   let fillTolerance = DEFAULT_FILL_TOLERANCE;
   let eraserWhole = false;
   let polygon: PolygonOpts = DEFAULT_POLYGON;
-  let maths: MathsOpts = DEFAULT_MATHS;
+  let maths: MathsOpts = deps.currency === undefined ? DEFAULT_MATHS : { ...DEFAULT_MATHS, money: { mark: currencyOf(deps.currency).start } };
   /** OH49 (#4) : sorte posée par l'outil Solides, état de séance. */
   let solidKind: SolidKind = "cube";
   /** OK25 (D15) : modèle posé par l'outil Zone quadrillée, état de séance. */

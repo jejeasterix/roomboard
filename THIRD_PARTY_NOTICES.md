@@ -958,3 +958,17 @@ Commission européenne. Reproduction sans relief permise si elle ne nuit pas à 
 (https://economy-finance.ec.europa.eu/euro/euro-coins-and-notes/copyright-and-reproduction-rules-euro-coins-and-notes_en).
 Tracé vectoriel **redessiné et simplifié** pour RoomBoard d'après les images de la BCE
 (https://www.ecb.europa.eu/euro/coins/common/html/index.en.html, lues le 2026-12-26). Aucune face nationale.
+
+## Billets en livres sterling (OT93)
+
+La licence du dépôt (`LICENSE`) **ne s'étend pas** à ces images. Règles relevées à la source :
+`docs/etudes/ot93-regles-six-monnaies.md`.
+
+**Billets** (`apps/web/src/engine/render/notes/gbp-{5,10,20,50}.jpg`) : © Bank of England, licence CC BY-NC-ND 2.0
+(https://creativecommons.org/licenses/by-nc-nd/2.0/). Source : « Banknote image library », rectos « King Charles III » de 5, 10, 20 et
+50 £, https://www.flickr.com/photos/bankofengland/albums/72157662787666013 (photos 52573857530, 52573412241, 52573683419 et
+52573411731), taille « Medium 640 », lus le 2026-12-26. **Aucune modification** : fichiers recopiés octet pour octet, seul leur nom
+change ; l'image est montrée entière, avec son mot « SPECIMEN ». Usage non commercial, et conditions de reproduction de la Banque
+d'Angleterre à tenir par qui reprend ces fichiers : https://www.bankofengland.co.uk/banknotes/using-images-of-banknotes.
+
+Pièces britanniques, dollar, yuan, roupie, rouble et yen : dessins simplifiés faits pour RoomBoard, sans élément des vrais dessins.
