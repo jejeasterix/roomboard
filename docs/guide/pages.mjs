@@ -1,0 +1,66 @@
+// Les pages du guide : titre, phrase d'introduction, gestes de l'Aide (par leur id) et captures prises dans l'application.
+// Fabrication : voir l'en-tête de `fabriquer.mjs`.
+import * as S from "./scenes.mjs";
+
+export const VERSION = "Ce guide décrit RoomBoard au 28 décembre 2026 (version 0.1.5 et nouveautés qui la suivent). Les captures viennent de la version à ouvrir dans un navigateur ; l'application Windows montre en plus « Annotation du bureau ».";
+
+export const PAGES = [
+  { key: "demarrer", title: "Démarrer et trouver les barres", views: S.demarrer,
+    intro: "RoomBoard s'ouvre sur une page blanche, prête à écrire. Tout se touche au doigt, au stylet ou à la souris. L'Aide est dans le « Menu ☰ ».",
+    gestures: ["bars-move", "bars-fold", "bars-home"] },
+  { key: "ecrire", title: "Écrire et dessiner", views: S.ecrire,
+    intro: "Le Stylo est déjà choisi à l'ouverture. Les couleurs, les épaisseurs et le Surligneur sont juste sous la barre.",
+    gestures: ["first-ink"] },
+  { key: "gommer", title: "Effacer et se corriger", views: S.gommer,
+    gestures: ["first-erase", "first-palm"],
+    note: "Une erreur se reprend avec « Annuler », en bas à gauche ; « Rétablir » la remet." },
+  { key: "choisir", title: "Choisir, déplacer, tourner", views: S.choisir,
+    intro: "Prenez « Sélection » pour agir sur ce qui est déjà écrit ou dessiné.",
+    gestures: ["first-pick", "first-many", "first-move", "first-size", "first-turn"] },
+  { key: "deux-doigts", title: "Les gestes à deux doigts", views: S.deuxDoigts,
+    gestures: ["two-fingers-select", "two-fingers-hand"] },
+  { key: "formes", title: "Les formes", views: S.formes,
+    gestures: ["first-draw", "first-fill", "straighten", "to-shape"] },
+  { key: "texte", title: "Le texte et le tableau", views: S.texte,
+    gestures: ["first-write", { id: "tableau", label: "Poser un tableau", icon: "table", touch: "Outil « Tableau » : toucher la page, puis la case de la grille qui donne la taille voulue (ou écrire les nombres et toucher « Créer ») ; la saisie s'ouvre sur la première case. Pour écrire ailleurs, avec le même outil, toucher la case" }] },
+  { key: "pages", title: "Les pages", views: S.pages,
+    intro: "Un document peut avoir plusieurs pages. Leur barre est à gauche, repliée au départ : touchez le chevron pour la déplier.",
+    gestures: [
+      { id: "page-ajouter", label: "Ajouter une page", icon: "plus", touch: "Dans la barre des pages dépliée, « Ajouter une page » ; « Dupliquer la page » la copie" },
+      { id: "page-changer", label: "Changer de page", icon: "next", touch: "Toucher sa vignette, ou les flèches « Page précédente » et « Page suivante » de la barre d'outils" },
+      "side-width-drag"] },
+  { key: "grille", title: "La grille et l'aimant", views: S.grille,
+    intro: "« Afficher la grille » et « Aimant » sont deux boutons séparés, en bas à gauche.",
+    gestures: ["align", "fill-cells", "drag-copy"] },
+  { key: "instruments", title: "Les instruments", views: S.instruments,
+    intro: "Règle, équerre, rapporteur et compas sont dans « Outils de classe », onglet Maths.",
+    gestures: ["pose", "move", "turn", "trace", "put-away"] },
+  { key: "temps", title: "Le temps : minuteur et chronomètre", views: S.temps,
+    gestures: ["time-open", "time-duration", "time-start", "time-move", "time-leave"] },
+  { key: "hasard", title: "Le tirage au sort et les dés", views: S.hasard,
+    gestures: ["chance-open", "chance-roll", "chance-one", "chance-draw", "chance-spin"] },
+  { key: "monnaie", title: "La monnaie et la base dix", views: S.monnaie,
+    gestures: ["money", "base-ten", "base-ten-break", "maths-stock"] },
+  { key: "fractions", title: "Les fractions", views: S.fractions,
+    gestures: ["fractions", "fractions-color", "two-fingers-fractions"] },
+  { key: "solides", title: "Les solides", views: S.solides,
+    gestures: ["solids", "solid-turn", "solid-move", "solid-explode", "solid-unfold"] },
+  { key: "importer", title: "Importer un document", views: S.importer,
+    gestures: [
+      { id: "import", label: "Ouvrir un PDF", icon: "file-import", touch: "Menu ☰, puis « Importer » : choisir le fichier. « Garder la page telle quelle » : une image fidèle de chaque page. « Pouvoir modifier le texte et les images » : la mise en page peut un peu changer." },
+      { id: "office", label: "Word, PowerPoint, Excel", icon: "file-open", touch: "Application Windows seulement, avec LibreOffice installé sur l'ordinateur. Dans un navigateur, enregistrez d'abord le document en PDF" },
+    ] },
+  { key: "garder", title: "Enregistrer, exporter, reprendre", views: S.garder,
+    gestures: [
+      { id: "save", label: "Enregistrer", icon: "save", touch: "Menu ☰, « Enregistrer » : le fichier .roomboard se rouvre et se modifie" },
+      { id: "export", label: "Exporter en PDF", icon: "pdf", touch: "Menu ☰, « Exporter », puis « Exporter en PDF… » : un document à distribuer" },
+      "keep-close", "keep-resume"] },
+  { key: "profils", title: "Profils et taille des boutons", views: S.profils,
+    gestures: [
+      { id: "profil", label: "Changer de profil", icon: "profile", touch: "« Profil », en haut à droite : choisir « Simple (grands boutons) » pour de gros boutons en colonne" },
+      { id: "taille", label: "Taille des boutons", icon: "profile", touch: "« Profil », « Modifier… », puis « Taille des boutons » ou « Taille de la barre d'outils », et « Enregistrer »" },
+    ] },
+  { key: "sauvegarder", title: "Sauvegarder et restaurer son environnement", views: S.sauvegarder,
+    intro: "Vos réglages, profils et bibliothèque peuvent vous suivre sur un autre ordinateur. Cette fonction est arrivée après la version 0.1.5.",
+    gestures: ["keep-backup", "keep-restore"] },
+];
