@@ -177,7 +177,7 @@ describe("shortcuts", () => {
     expect(shortcutText("compass", false)).toBe("C");
   });
   it("OH14 (#30) : table des gestes du temps : chaque geste a son doigt et sa touche, aucune touche globale", () => {
-    expect(TIME_GESTURES.map((g) => g.label)).toEqual(["Ouvrir", "Choisir la fenêtre", "Changer d'onglet", "Durée", "Démarrer", "Pause ou reprise", "Remettre à zéro", "Tour", "Aspect et mode de l'horloge", "Avancer ou reculer l'horloge", "Heure au hasard", "Fin du minuteur", "Déplacer la fenêtre", "Agrandir la fenêtre", "Rendre la main à la page", "Fermer"]);
+    expect(TIME_GESTURES.map((g) => g.label)).toEqual(["Ouvrir", "Choisir la fenêtre", "Changer d'onglet", "Durée", "Démarrer", "Pause ou reprise", "Remettre à zéro", "Sablier du minuteur", "Tour ou arrivée", "Séance de sport par intervalles", "Phase suivante, recommencer", "Couper le son de la séance", "Aspect et mode de l'horloge", "Avancer ou reculer l'horloge", "Heure au hasard", "Fin du minuteur", "Déplacer la fenêtre", "Agrandir la fenêtre", "Rendre la main à la page", "Fermer"]);
     // T8bis : Entrée ne démarre que le Minuteur ; le Chronomètre démarre par Espace.
     const by = (id: string) => TIME_GESTURES.find((g) => g.id === id);
     expect(by("time-start")?.keys).toBe("Minuteur : Entrée ; Chronomètre : Espace");
@@ -285,9 +285,9 @@ describe("OG33 lot 2b : rotation au clavier", () => {
 });
 
 describe("OH15 : gestes du hasard", () => {
-  it("OH15 (#22) : CHANCE_GESTURES : 20 gestes (OT76 : quatre pour les dés, OT79 : deux), ids distincts préfixés, hors de SHORTCUTS", () => {
-    expect(CHANCE_GESTURES).toHaveLength(20);
-    expect(new Set(CHANCE_GESTURES.map((g) => g.id)).size).toBe(20);
+  it("OH15 (#22) : CHANCE_GESTURES : 21 gestes (OT76 : quatre pour les dés, OT79 : deux ; OT88 : un pour la roue), ids distincts préfixés, hors de SHORTCUTS", () => {
+    expect(CHANCE_GESTURES).toHaveLength(21);
+    expect(new Set(CHANCE_GESTURES.map((g) => g.id)).size).toBe(21);
     expect(CHANCE_GESTURES.every((g) => g.id.startsWith("chance-") && g.touch !== "" && g.keys !== "")).toBe(true);
     expect(SHORTCUTS.some((s) => s.id.startsWith("chance-"))).toBe(false);
   });
@@ -420,11 +420,16 @@ describe("OH48 : aide des nombres", () => {
     expect(g.keys).toContain("X");
   });
   it("OH48 MATHS_GESTURES : les lignes des nombres après la géométrie, ids uniques, geste et touche non vides", () => {
-    const ids = ["times-table", "times-table-cell", "number-line", "number-line-point", "number-line-bond", "number-line-number", "fractions", "fractions-color", "base-ten", "base-ten-break", "money", "maths-stock"];
+    const ids = ["times-table", "times-table-cell", "number-line", "number-line-point", "number-line-bond", "number-line-number", "fractions", "fractions-color", "base-ten", "base-ten-break", "money", "money-currency", "money-print", "maths-stock"];
     const from = MATHS_GESTURES.findIndex((g) => g.id === "elastic") + 1;
     expect(MATHS_GESTURES.slice(from, from + ids.length).map((g) => g.id)).toEqual(ids);
     expect(MATHS_GESTURES.slice(from, from + ids.length).every((g) => g.label !== "" && g.touch !== "" && g.keys !== "")).toBe(true);
     expect(new Set(MATHS_GESTURES.map((g) => g.id)).size).toBe(MATHS_GESTURES.length);
+  });
+  it("OT93 : l'Aide nomme les sept monnaies et dit lesquelles sont dessinées fidèlement", () => {
+    const { touch } = MATHS_GESTURES.find((g) => g.id === "money-currency")!;
+    for (const name of ["euro", "livre sterling", "dollar", "yuan", "roupie", "rouble", "yen"]) expect(touch).toContain(name);
+    expect(touch).toContain("Dessins fidèles : l'euro et les billets en livres ; tout le reste est un dessin simplifié");
   });
   it("OH48 MATHS_GESTURES : réserve par « Glisser une copie » du panneau d'options (R6) ; petites graduations bornées à 120 (R1)", () => {
     expect(MATHS_GESTURES.find((g) => g.id === "maths-stock")!.touch).toContain("Glisser une copie");

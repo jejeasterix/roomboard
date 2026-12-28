@@ -65,6 +65,12 @@ export const CLASS_TOOLS: readonly ClassTool[] = Object.freeze([
   { item: tool("grid-zone"), tab: "maths", hint: "un quadrillage sur une partie de la page" },
 ]);
 
+/** OU3 : jamais dans un onglet, montrées par la recherche seulement ; leur place ordinaire est dans les Réglages. */
+export const SEARCH_ONLY: readonly ClassTool[] = Object.freeze([
+  { item: action("environment-save") },
+  { item: action("environment-restore") },
+]);
+
 /** Vignettes de l'onglet ; `hidden` : ids que la machine ne sait pas faire (OJ61 : « Filmer le tableau » si le moteur refuse). */
 export function classToolsOf(tab: ClassTab, hidden?: ReadonlySet<string>): readonly ClassTool[] {
   return CLASS_TOOLS.filter((c) => (c.tab ?? "classe") === tab && hidden?.has(c.item.id) !== true);

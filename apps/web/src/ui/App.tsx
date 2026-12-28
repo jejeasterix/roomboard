@@ -30,7 +30,7 @@ import { createPresenter, watchPresentSize } from "../app/present";
 import { cascadeRect, createTimeWindows, TIME_WINDOWS_MAX, type TimeWin } from "../app/time-windows";
 import { webChime, type ChimePort } from "../platform/chime";
 import type { TimeTab } from "../time/time-tab";
-import { TimeWindow, TIME_LABEL, TIME_WINDOW_MIN, TIME_WINDOW_SIZE } from "./TimeWindow";
+import { TimeWindow, TIME_LABEL, TIME_WINDOW_MIN, TIME_WINDOW_SIZE, timeWindowSize } from "./TimeWindow";
 import { BAR_ZONES, clearOfOptions, fitWindow, freeRank, optionsIn, placeNext, placeOrFold, shownRank, spreadWindows, startRect, windowMovers, zonesIn, type WindowLimits, type WindowRect } from "./tool-window";
 import { ephemeralFade, type ClassTab } from "../class-tools";
 import type { FadeDelay } from "../engine/fading-ink";
@@ -72,6 +72,9 @@ import { SideBar } from "./SideBar";
 import { PdfImportDialog } from "./PdfImportDialog";
 import { CloseDialog } from "./CloseDialog";
 import { RecoveryDialog } from "./RecoveryDialog";
+import { BackupDialog, RestoreDialog } from "./EnvironmentDialogs";
+import type { Environment } from "../app/environment";
+import type { PickedSource } from "../platform/backup-files";
 import type { RecoverableDocument } from "../app/recovery-offer";
 import type { QuestionQueue } from "../app/question-queue";
 import type { UnsavedAnswer } from "../app/workspace";
@@ -103,11 +106,12 @@ import { cryptoSource } from "../chance/random";
 import { createChanceSession, type ChanceKind, type ChanceSession } from "../chance/session";
 import { placeResult } from "../chance/place";
 import { DiceWindow } from "./DiceWindow";
-import { BUSY } from "./dice-table";
+import { BUSY } from "./board-show";
 import type { LibraryPicture } from "./MyDicePanel";
 import { FACE_SIDES } from "../app/face-image";
 import type { MyDice } from "../app/my-dice";
 import type { Dice3dLoader } from "../platform/dice-3d";
+import type { Wheel3dLoader } from "../platform/wheel-3d";
 import { DrawWindow } from "./DrawWindow";
 import { Toasts } from "./Toasts";
 import { installTouchTap } from "./touch-tap";
@@ -174,6 +178,10 @@ export interface AppProps {
   readonly present?: { readonly fullscreen: FullscreenPort; readonly f5: boolean };
   /** OT76 : calcul et dessin des dés en 3D, chargés à l'ouverture des Dés ; absents : résultat à plat. */
   readonly dice3d?: Dice3dLoader;
+  /** OT88 : roue du tirage en relief. */
+  readonly wheel3d?: Wheel3dLoader;
+  /** OU3 : sauvegarde et restauration ; absentes (tests anciens, stockage refusé) : aucune commande. */
+  readonly environment?: Environment;
   /** OT79 : dés de l'enseignant, gardés sur l'appareil ; absents (tests anciens) : pas de « Mes dés ». */
   readonly myDice?: MyDice;
   /** OH46 (M3) : calculatrice (lecteur d'expressions du cœur) ; absente (tests anciens) : l'action n'ouvre rien. */
@@ -202,6 +210,8 @@ function withoutLow(bar: Bar): Bar {
   return out;
 }
 
+const NO_STORAGE = "Ce navigateur ne laisse rien enregistrer sur cet ordinateur : il n'y a rien à sauvegarder, ni où restaurer.";
+
 /** OJ61 : vignettes cachées de la boîte « Outils de classe » selon l'essai du moteur. */
 const RECORD_HIDDEN: ReadonlySet<string> = new Set(["record"]);
 const NONE_HIDDEN: ReadonlySet<string> = new Set();
@@ -214,6 +224,18 @@ export function App(props: AppProps): JSX.Element {
   const [panel, setPanel] = createSignal<Panel | null>(null);
   const [recoverable, setRecoverable] = createSignal<readonly RecoverableDocument[]>([]);
   props.bindRecovery?.(async () => void setRecoverable(await ws.recoverable()));
+  /** OU3 : boîte ouverte ; la restauration s'ouvre avec le fichier choisi. */
+  const [environmentBox, setEnvironmentBox] = createSignal<"save" | PickedSource | null>(null);
+  const openEnvironment = (what: "save" | "restore"): void => {
+    const env = props.environment;
+    if (env === undefined) return void ws.say(NO_STORAGE);
+    leaveEditor(() => {
+      setPanel(null);
+      if (what === "save") return void setEnvironmentBox("save");
+      env.files.pick().then((f) => { if (f !== null) setEnvironmentBox(f); }, (e: unknown) => ws.say(`Fichier non ouvert : ${e instanceof Error ? e.message : String(e)}`));
+    });
+  };
+  const environmentHost = { close: () => void setEnvironmentBox(null), say: (text: string) => showToast({ text, tone: "info", icon: "hard-drive-download" }, 8000), fail: (text: string) => ws.say(text) };
   const recents = props.recents;
   const menuRecents = recents === undefined ? {} : { recents: { list: () => recents.list(), clear: () => recents.clear(), open: (path: string) => void ws.openRecent(path) } };
   /** OI69 (T8) : bloc ouvert dans l'éditeur ; null avec le panneau « code » : bloc neuf. */
@@ -725,7 +747,7 @@ export function App(props: AppProps): JSX.Element {
   const [timeArea, setTimeArea] = createSignal<Box>({ w: 0, h: 0 });
   const timeLimits = (): WindowLimits => ({ min: TIME_WINDOW_MIN, area: timeArea() });
   /** #9 : coin haut droit de la case, sous les îlots (`popTop`). */
-  const timeHome = (): WindowRect => fitWindow(startRect(timeArea(), popTop(), TIME_WINDOW_SIZE), timeLimits());
+  const timeHome = (size: Box = TIME_WINDOW_SIZE): WindowRect => fitWindow(startRect(timeArea(), popTop(), size), timeLimits());
   /** Place de départ d'une fenêtre : celle du rang, décalée en cascade de la précédente. */
   const timeStart = (w: TimeWin): WindowRect => cascadeRect(timeHome(), w.slot, timeLimits());
   const timeShown = (w: TimeWin): WindowRect => {
@@ -741,9 +763,9 @@ export function App(props: AppProps): JSX.Element {
     }
     // La fenêtre neuve se pose à côté de la précédente (rangée suivante, précédente rétrécie sur une case étroite, puis cascade).
     const lim = timeLimits();
-    const size = fitWindow({ ...timeHome(), ...TIME_WINDOW_SIZE }, lim);
+    const home = timeHome(timeWindowSize(tab));
     const list = time.list();
-    const { fresh, prev } = placeFolding((avoid) => placeNext(list.map((x) => timeShown(x)), size, timeHome(), lim, { obstacles: fixedRects(null), avoid }));
+    const { fresh, prev } = placeFolding((avoid) => placeNext(list.map((x) => timeShown(x)), home, home, lim, { obstacles: fixedRects(null), avoid }));
     const last = list.at(-1);
     if (prev !== undefined && last !== undefined) time.place(last.id, prev);
     const w = time.add(tab, fresh);
@@ -791,6 +813,7 @@ export function App(props: AppProps): JSX.Element {
       importFiles: (files, at) => void (ann !== undefined && annotating() ? ann.control.dropOnZone(files, at ?? null) : ws.importFiles(files, at)),
       insertPages: () => void ws.insertPages(),
       resetBars: () => resetBars(),
+      environment: (what) => openEnvironment(what),
       lowerBar: () => {
         // La place gardée de la seule barre d'outils s'efface : elle va au bord demandé ; les autres barres ne bougent pas.
         const pid = profile().id;
@@ -1356,6 +1379,8 @@ export function App(props: AppProps): JSX.Element {
                         arrange={arrangeFixed}
                         session={chanceOf(w, b)}
                         random={random}
+                        {...(props.wheel3d === undefined ? {} : { wheel3d: props.wheel3d })}
+                        panel={foldable}
                         reducedMotion={reducedMotion}
                         lists={() => {
                           state(); // relu à chaque changement du moteur (écriture, annulation)
@@ -1460,6 +1485,7 @@ export function App(props: AppProps): JSX.Element {
             palmEraser={optionSettings}
             {...(props.touchLog === undefined ? {} : { touchLog: props.touchLog })}
             onResetBars={resetBars}
+            {...(props.environment === undefined ? {} : { environment: openEnvironment })}
             close={() => leaveEditor(() => setPanel(null))}
           />
         </div>
@@ -1643,6 +1669,11 @@ export function App(props: AppProps): JSX.Element {
       </Show>
       <Show when={props.pdfChoice?.pending() ?? null}>
         {(q) => <PdfImportDialog name={q().name} word={q().word} choose={(m) => props.pdfChoice?.answer(m)} cancel={() => props.pdfChoice?.answer(null)} />}
+      </Show>
+      <Show when={props.environment === undefined ? null : environmentBox()} keyed>
+        {(box) => (box === "save"
+          ? <BackupDialog environment={props.environment!} {...environmentHost} />
+          : <RestoreDialog environment={props.environment!} picked={box} {...environmentHost} />)}
       </Show>
       <Show when={recoverable().length > 0}>
         <RecoveryDialog

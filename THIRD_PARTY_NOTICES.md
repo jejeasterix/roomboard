@@ -782,6 +782,7 @@ recopiés dans `apps/web/src/ui/icons.ts`.
 - Gomme « objet entier » (OJ85) : `square-x`, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
 - Surligneur (OT35) : `highlighter`, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
 - Bandeau des dés, « Touchez un dé pour le relancer » (OU10) : Lucide `pointer`, nommée `pointer-finger` ici, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
+- Sauvegarde et restauration (OU3) : `hard-drive-download` et `hard-drive-upload`, lues au même commit `7981a0798a` par `gh api`, recopiées telles quelles.
 - Traceur de courbes (OK16, M15) : `chart-spline`, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
 - Diagramme depuis un tableau (OK16, M16) : `chart-column-big`, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
 
@@ -940,3 +941,35 @@ poids n'ont pas de licence écrite propre (publiés par l'auteur hors de son dé
 d'entraînement (DUTS) viennent d'ImageNet, dont les conditions visent « non-commercial research and educational
 purposes ». Aucune clause écrite n'interdit leur usage dans un produit ; ce n'est pas une certitude juridique. Étude et
 sources : `docs/etudes/oi89-detourage-automatique.md` (§ 1).
+
+## Pièces et billets en euros (OT91)
+
+La licence du dépôt (`LICENSE`) **ne s'étend pas** à ces images ni à ces dessins. Règles relevées à la source :
+`docs/etudes/ot91-regles-monnaie-euro.md`.
+
+**Billets** (`apps/web/src/engine/render/notes/eur-{5,10,20,50,100}.jpg`) : © Banque centrale européenne. Source : Banque centrale
+européenne, « Banknotes ES2 Specimen 72dpi.zip », https://www.ecb.europa.eu/euro/banknotes/images/html/index.en.html, lu le
+2026-12-26, gratuit sur ce site. Rectos de la série « Europe », signature Lagarde. **Aucune modification** : fichiers recopiés octet pour
+octet, seul leur nom change ; à l'écran et dans le PDF, l'image est mise à l'échelle, entière, avec son mot « specimen ». Réemploi permis en citant la
+source (https://www.ecb.europa.eu/services/disclaimer/html/index.en.html) et en respectant la décision BCE/2013/10 : 72 dpi
+au plus à la taille réelle, « specimen » en diagonale, jamais retiré, réduit ni caché. Qui reprend ces fichiers doit tenir ces règles.
+
+**Pièces** (`apps/web/src/engine/render/euro-coins.ts`) : dessin de la face commune, © Union européenne, représentée par la
+Commission européenne. Reproduction sans relief permise si elle ne nuit pas à l'image de l'euro
+(https://economy-finance.ec.europa.eu/euro/euro-coins-and-notes/copyright-and-reproduction-rules-euro-coins-and-notes_en).
+Tracé vectoriel **redessiné et simplifié** pour RoomBoard d'après les images de la BCE
+(https://www.ecb.europa.eu/euro/coins/common/html/index.en.html, lues le 2026-12-26). Aucune face nationale.
+
+## Billets en livres sterling (OT93)
+
+La licence du dépôt (`LICENSE`) **ne s'étend pas** à ces images. Règles relevées à la source :
+`docs/etudes/ot93-regles-six-monnaies.md`.
+
+**Billets** (`apps/web/src/engine/render/notes/gbp-{5,10,20,50}.jpg`) : © Bank of England, licence CC BY-NC-ND 2.0
+(https://creativecommons.org/licenses/by-nc-nd/2.0/). Source : « Banknote image library », rectos « King Charles III » de 5, 10, 20 et
+50 £, https://www.flickr.com/photos/bankofengland/albums/72157662787666013 (photos 52573857530, 52573412241, 52573683419 et
+52573411731), taille « Medium 640 », lus le 2026-12-26. **Aucune modification** : fichiers recopiés octet pour octet, seul leur nom
+change ; l'image est montrée entière, avec son mot « SPECIMEN ». Usage non commercial, et conditions de reproduction de la Banque
+d'Angleterre à tenir par qui reprend ces fichiers : https://www.bankofengland.co.uk/banknotes/using-images-of-banknotes.
+
+Pièces britanniques, dollar, yuan, roupie, rouble et yen : dessins simplifiés faits pour RoomBoard, sans élément des vrais dessins.

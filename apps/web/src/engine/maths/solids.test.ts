@@ -243,22 +243,23 @@ describe("OH49 M14 — patrons", () => {
   };
 
   it("OH49 M14 GLB replié : solidGlb(defaultSolid(\"cube\")) identique à M13", () => {
-    // Empreintes relevées sur e22b918e (feat/oh49-espace, M13), solids.ts non modifié.
+    // Empreintes relevées sur e22b918e (feat/oh49-espace, M13), solids.ts non modifié ; OT89 : refaites pour la teinte neuve, seule
+    // différence (le cube en couleurs, qui ne la porte pas, garde la sienne).
     const got = [
       ...SOLID_KINDS.map((k) => solidGlb(defaultSolid(k))),
       solidGlb({ ...defaultSolid("cube"), colored: true, hidden: false }),
       solidGlb({ ...defaultSolid("cuboid"), unfold: 0 }),
     ].map(sha);
     expect(got).toEqual([
-      "f375411b859bff06", // cube
-      "eac1ba54b1edeb70", // pavé
-      "a227332f73215c32", // prisme
-      "11f7e91ee3f32468", // pyramide
-      "3fae28877fba6e6d", // cylindre
-      "47238869da595ee4", // cône
-      "4c6e69a336d1b703", // sphère
+      "2b708803749e0591", // cube
+      "46e84e9cc21103ad", // pavé
+      "e9fd6b93d2a5d3b0", // prisme
+      "78f494c4404936e9", // pyramide
+      "e792795b8630c2fd", // cylindre
+      "110ce0a81b8ae204", // cône
+      "bce03620c78adc7f", // sphère
       "0f9879e15a0629cb", // cube en couleurs, arêtes cachées masquées
-      "eac1ba54b1edeb70", // pavé, unfold 0 : comme le pavé
+      "46e84e9cc21103ad", // pavé, unfold 0 : comme le pavé
     ]);
   });
 

@@ -24,6 +24,12 @@ const file = (name: string, bytes = new Uint8Array([80, 75, 3, 4]), path?: strin
   name, size: bytes.length, mime: "", path, head: async (n: number) => bytes.slice(0, n), blob: async () => new Blob([bytes]),
 });
 
+describe("OU3 : une sauvegarde déposée sur le tableau", () => {
+  it("le message dit où la restaurer, au lieu d'un fichier inconnu", () => {
+    expect(refusedMessage(["RoomBoard 2026-12-26.rbbackup"], ["images"])).toBe("RoomBoard 2026-12-26.rbbackup est une sauvegarde. Pour la retrouver ici : Réglages, « Restaurer une sauvegarde ».");
+  });
+});
+
 describe("importFiles (T86, usage § 8 point 12, Q1)", () => {
   it("un .roomboard s'ouvre (nouvel onglet), sans cible d'écriture (CL5b-4)", async () => {
     const openDocument = vi.fn(async () => true);

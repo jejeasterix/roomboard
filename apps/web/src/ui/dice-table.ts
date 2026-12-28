@@ -5,7 +5,8 @@
  * OT79 : un dé peut avoir deux corps (cent faces) : il se relance en entier. Le bandeau est mesuré avant le jet, avec les valeurs
  * déjà tirées : les dés s'arrêtent à côté de lui, il ne les cache pas.
  * OU10 : à l'arrêt d'un jet entier, un anneau bref sur chaque dé montre qu'il se touche (dice.css) ; pas après un dé relancé seul.
- * Un seul jet sur le tableau : un jet d'une autre fenêtre range les dés de la première, dont le résultat reste affiché.
+ * Un seul jet sur le tableau : un jet d'une autre fenêtre range les dés de la première, dont le résultat reste affiché (OT88 :
+ * la roue du tirage aussi, `board-show.ts`).
  */
 import { rollResults, type Die, type DieKind, type DieResult, type DieSkin } from "../chance/dice/kinds";
 import type { Pose, Rect, TableView, ThrowPlan, ThrowRequest } from "../chance/dice/throw";
@@ -13,8 +14,9 @@ import type { RandomSource } from "../chance/random";
 import type { Dice3d, Dice3dLoader } from "../platform/dice-3d";
 import type { DiceSoundPort } from "../platform/dice-sound";
 import { drawSize } from "../platform/model-view";
+import { boardTaken, BUSY, leaveBoard, shieldPage, takeBoard, WINDOWS } from "./board-show";
 import { isPress, startPointerGesture } from "./pointer-gesture";
-import { BAR_ZONES, zonesIn, type WindowRect } from "./tool-window";
+import { zonesIn, type WindowRect } from "./tool-window";
 
 /** `away` : aucun dé sur le tableau ; `flat` : résultat donné sans jet (pas de 3D, mouvement réduit). */
 export type DicePhase = "away" | "flat" | "waiting" | "held" | "rolling" | "rested";
@@ -58,9 +60,6 @@ export interface DiceTable {
   dispose(): void;
 }
 
-/** Zones où aucun dé ne s'arrête : barres, panneaux et fenêtres posées sur le tableau. */
-const WINDOWS = ".rb-cw, [data-time-window], .rb-calculator, .rb-curves, .rb-record";
-export const BUSY = `[data-toolbar], .rb-island, .rb-popover, .rb-instrument-bar, .rb-present-bar, ${BAR_ZONES}, ${WINDOWS}`;
 const FADE_MS = 220;
 /** Hauteur des dés tenus. */
 const HELD = 4.4;
@@ -100,7 +99,6 @@ interface Spot {
 const BESIDE = 10;
 /** Vide entre un dé et son anneau (px). */
 const RING_GAP = 6;
-const showing = new WeakMap<HTMLElement, { leave(): void; taken(): readonly WindowRect[] }>();
 
 export function createDiceTable(deps: DiceTableDeps): DiceTable {
   const { mount } = deps;
@@ -185,9 +183,7 @@ export function createDiceTable(deps: DiceTableDeps): DiceTable {
   const enter = (): void => {
     win.clearTimeout(fading);
     fading = undefined;
-    const before = showing.get(mount);
-    if (before !== me) before?.leave();
-    showing.set(mount, me);
+    takeBoard(mount, me);
     if (layer.parentNode !== mount) mount.append(layer, deps.banner);
   };
   /** Dés retirés ; `results` reste lisible dans la fenêtre. */
@@ -198,7 +194,7 @@ export function createDiceTable(deps: DiceTableDeps): DiceTable {
     drop = null;
     roll = null;
     view = null;
-    if (showing.get(mount) === me) showing.delete(mount);
+    leaveBoard(mount, me);
     deps.sound()?.rest();
     show(p, results);
     deps.banner.remove();
@@ -547,11 +543,7 @@ export function createDiceTable(deps: DiceTableDeps): DiceTable {
     if (which.length < dice.length) again(which[0]!, windowHand(), true);
     else void throwAll(thrown, windowHand(), true);
   };
-  for (const type of ["pointermove", "pointerup", "click", "dblclick", "contextmenu", "wheel", "touchstart", "touchend"] as const)
-    layer.addEventListener(type, (e) => {
-      if (e.cancelable && type !== "pointermove" && type !== "pointerup") e.preventDefault();
-      e.stopPropagation();
-    }, { passive: false });
+  shieldPage(layer);
 
   // Tableau redimensionné : les places calculées ne valent plus.
   const watch = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => {
@@ -602,7 +594,7 @@ export function createDiceTable(deps: DiceTableDeps): DiceTable {
     refit: () => {
       if (phase === "rested") placeBanner();
     },
-    taken: () => showing.get(mount)?.taken() ?? [],
+    taken: () => boardTaken(mount),
     clear: () => leave("away", null),
     dispose() {
       if (disposed) return;

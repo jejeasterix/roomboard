@@ -32,4 +32,6 @@ export const degrees = (r: number): number => Math.round((r * 180) / Math.PI);
 export interface ModelFrames {
   /** Image du rendu partagé pour l'élément (séance ouverte, rendu prêt) ; null : instantané (X25). */
   frame(elementId: string): CanvasImageSource | null;
+  /** OT89 : cette image porte son ombre et déborde de la boîte (`solid-shadow.ts`). Absent : non. */
+  shadowed?(elementId: string): boolean;
 }
