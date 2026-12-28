@@ -9,7 +9,7 @@ import { PHOTO_CHOICES } from "../PhotoLayer";
 /** Bouton qui ne porte qu'un mot. */
 const WORDS = [
   "1 min", "10 min", "Aiguilles", "Chiffres", "Les deux", "Heure actuelle", "Exercice", "+", "−", "×", "÷", "…",
-  "Jeter les dés", "Donner le résultat", "Mes dés", "Nouveau dé", "Tirer", "Ranger", "Recommencer", "Roue", "Liste",
+  "Jeter les dés", "Donner le résultat", "Mes dés", "Nouveau dé", "Tirer", "Ranger", "Recommencer", "Roue", "Liste", "Dans la fenêtre", "Sur le tableau",
   "Plus tard", "Enregistrer", "Reprendre", "Poser", "Activer le programme de ce bloc", "Oui, activer le programme",
   "10 × 10", "Table de", "Barre", "Disque", "Écrire la fraction", "Unité", "Dizaine", "Centaine", "Affichés", "Masqués", "√",
   "Redresser les formes", "Poser dans la page", "Vrai", "Faux", "Je savais", "À revoir", "Quitter le plein écran",
