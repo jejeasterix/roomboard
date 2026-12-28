@@ -1000,6 +1000,8 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
    la petite barre (32). Îlot de la boîte : fond blanc, filet gris, rayon 12, ombre modale. */
 .rb-time-host { grid-area: stage; position: relative; z-index: 3; min-inline-size: 0; min-block-size: 0; pointer-events: none; }
 .rb-layout[data-mode="present"] .rb-time-host { z-index: 33; }
+.rb-time-host[data-under] { z-index: 2; }  /* OU96 : un tirage, des dés ou une calculatrice sont devant */
+.rb-layout[data-mode="present"] .rb-time-host[data-under] { z-index: 32; }
 .rb-tool-window { position: absolute; display: flex; flex-direction: column; box-sizing: border-box; pointer-events: auto; background: var(--rf-white); border: 1px solid var(--rf-gray-300); border-radius: 12px; box-shadow: var(--rf-shadow-modal); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overflow: hidden; outline: none; }
 .rb-tool-window:focus-within { box-shadow: 0 0 0 2px var(--rf-violet-600), var(--rf-shadow-modal); }
 .rb-tool-window-head { display: flex; align-items: center; gap: 4px; padding: 4px; touch-action: none; cursor: grab; }
