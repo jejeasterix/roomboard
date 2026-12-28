@@ -161,7 +161,7 @@ describe("relecture : annuler la connexion, et le poste partagé", () => {
   it("une vieille copie restée en place ne revient jamais sur un poste jamais mis de côté", async () => {
     const drive = fakeDrive();
     const snapshots = memorySnapshots();
-    await snapshots.save({ keys: [["roomboard.des.son", "vieux"]], elements: [], folders: [], files: [], copies: [] });
+    await snapshots.save({ keys: [["roomboard.des.son", "vieux"]], elements: [], folders: [], files: [], unusable: [], copies: [] });
     const p = post(drive, newDevice(), snapshots);
     await p.s.connect();
     await addResource(p.d.roots.resource, "neuf", "Neuf");
@@ -443,5 +443,84 @@ describe("troisième relecture : la page", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("dernière relecture : aucun fichier ne part sans le dire", () => {
+  const blob = (s: string): Blob => new Blob([s]);
+  const listing = (d: TestDevice, path: string, dir: boolean): void => {
+    const r = d.roots.resource;
+    const real = r.list.bind(r);
+    r.list = async () => [...(await real()), { path, dir }];
+  };
+
+  it("un fichier ajouté que rien n'envoie est annoncé avant le départ", async () => {
+    const p = post(fakeDrive());
+    await join(p);
+    await p.d.roots.background.write("photo.jpg", blob("photo"));
+    await p.d.roots.resource.write("sequence.pdf", blob("pdf"));
+    expect(await p.s.waiting()).toEqual(expect.arrayContaining(["photo.jpg", "sequence.pdf"]));
+  });
+  it("poste partagé : un fichier du collègue illisible refuse l'accord, rien n'est retiré", async () => {
+    const p = post(fakeDrive());
+    await addResource(p.d.roots.resource, "commun", "Commun");
+    const r = p.d.roots.resource;
+    const read = r.read.bind(r);
+    r.read = async (path) => (path === "commun.rbitem" ? Promise.reject(new Error("tenu")) : read(path));
+    await p.s.connect();
+    await expect(p.s.consent("fresh")).rejects.toThrow("commun.rbitem");
+    expect((await r.list()).map((f) => f.path)).toContain("commun.rbitem");
+    expect(p.s.state()?.phase).toBe("consent");
+  });
+  it("un fichier tenu de même taille mais d'un autre contenu n'est pas « remis »", async () => {
+    const p = post(fakeDrive());
+    await p.d.roots.resource.write("commun.rbitem", blob("AVANT"));
+    await join(p);
+    const r = p.d.roots.resource;
+    await r.write("commun.rbitem", blob("APRES"));
+    r.write = async () => Promise.reject(new Error("tenu"));
+    await expect(p.s.leave()).rejects.toThrow("commun");
+  });
+  it("un dossier d'avant au nom refusé n'empêche pas de finir", async () => {
+    const p = post(fakeDrive());
+    listing(p.d, "Cours 12:03", true);
+    await join(p);
+    await p.s.leave();
+    expect(p.s.state()).toBeNull();
+  });
+  it("un fichier ajouté au nom refusé est signalé une fois, et le départ se termine", async () => {
+    const p = post(fakeDrive());
+    await join(p);
+    listing(p.d, "Bilan 12:03.pdf", false);
+    await expect(p.s.leave()).rejects.toThrow("Bilan 12:03.pdf");
+    expect(p.s.state()).toBeNull();
+  });
+  it("un fichier tenu qui ne diffère que par la casse : le fichier d'avant sera réécrit à la reprise", async () => {
+    const p = post(fakeDrive());
+    await p.d.roots.resource.write("Alphabet.rbitem", blob("AVANT"));
+    await join(p);
+    const r = p.d.roots.resource;
+    await r.write("alphabet.rbitem", blob("APRES"));
+    r.remove = async () => Promise.reject(new Error("tenu"));
+    await p.s.leave().catch(() => undefined);
+    expect(p.s.state()?.write?.length).toBe(1);
+  });
+  it("une ressource sans compagnon ne multiplie pas les copies de conflit", async () => {
+    const { a, b } = await twoPosts();
+    await addResource(a.d.roots.resource, "nue", "nue");
+    await a.d.roots.resource.remove("nue.rbitem.json");
+    await a.s.sync();
+    await b.s.sync();
+    for (let i = 0; i < 3; i++) {
+      await b.d.roots.resource.write("nue.rbitem", blob("base"));
+      await b.s.sync();
+      await a.s.sync();
+      await a.d.roots.resource.write("nue.rbitem", blob("A"));
+      await b.d.roots.resource.write("nue.rbitem", blob("B"));
+      await a.s.sync();
+      await b.s.sync();
+      await a.s.sync();
+    }
+    expect((await names(b.d)).filter((n) => n.startsWith("resource:nue")).length).toBe(2);
   });
 });

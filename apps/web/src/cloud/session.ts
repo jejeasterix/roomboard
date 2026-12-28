@@ -2,13 +2,16 @@
  * La connexion d'un poste (OU4) : accord, mise de côté, synchronisation, départ. Ce que le poste avait avant la connexion est
  * copié avant tout changement, et revient tel quel à la déconnexion. Tout pas coupé se termine au lancement suivant.
  */
+import { webCryptoHasher } from "../core/asset-store";
+import { DIE_FILE } from "../app/my-dice";
 import { createDevicePlace, type DeviceParts } from "../environment/device-place";
 import { SAVED_SETTINGS } from "../environment/inventory";
-import type { EnvElement } from "../environment/place";
+import { sameName, type EnvElement } from "../environment/place";
 import { RESTORE_KEY } from "../environment/restore";
+import { safeLibraryPath } from "../platform/library-files";
 import { BACKUP_KEY, PROFILES_KEY } from "../profile-store";
 import { CloudError, type CloudPort } from "./port";
-import { resolvePending, syncOnce, waiting, type Bases, type Pending, type SyncReport } from "./sync";
+import { localElements, resolvePending, syncOnce, waiting, type Bases, type Pending, type SyncReport } from "./sync";
 
 export const CLOUD_KEY = "roomboard.nuage";
 export type JoinMode = "mine" | "fresh";
@@ -44,6 +47,8 @@ export interface Snapshot {
   /** Chaque fichier de la bibliothèque, tel quel ; `data` nul : illisible (tenu), jamais retiré ni réécrit. */
   readonly files: readonly { readonly root: Root; readonly path: string; readonly data: Blob | null }[];
   readonly folders: readonly string[];
+  /** Les noms refusés déjà là : ils ne sont pas à l'enseignant. */
+  readonly unusable: readonly string[];
   /** Copies de reprise déjà là : elles ne sont pas à l'enseignant. */
   readonly copies: readonly string[];
 }
@@ -61,6 +66,18 @@ export const OTHER_ACCOUNT = (email: string): string =>
   `Ce poste est connecté à ${email}. Déconnectez-vous d'abord : les environnements de deux comptes ne se mélangent pas.`;
 export const LEFT_BEHIND = (names: readonly string[]): string =>
   `RoomBoard n'a pas pu retirer ou remettre sur cet ordinateur : ${names.join(", ")}. Fermez les programmes qui les utilisent, puis relancez RoomBoard.`;
+export const UNREADABLE_BEFORE = (files: readonly string[]): string =>
+  `RoomBoard ne peut pas lire : ${files.join(", ")}. Il ne pourrait pas les remettre à la déconnexion. Fermez les programmes qui les utilisent, puis réessayez.`;
+export const BAD_NAMES = (files: readonly string[]): string =>
+  `Vous êtes déconnecté, mais RoomBoard ne peut pas retirer ces fichiers à cause de leur nom : ${files.join(", ")}. Supprimez-les vous-même.`;
+/** Un nom que la bibliothèque refuse (« : » d'un Finder) : ni lu, ni écrit, ni retiré. */
+const usable = (path: string): boolean => {
+  try {
+    return safeLibraryPath(path) !== "";
+  } catch {
+    return false;
+  }
+};
 export interface SessionDeps {
   readonly device: DeviceParts;
   readonly port: CloudPort;
@@ -106,12 +123,34 @@ export function createCloudSession(d: SessionDeps): CloudSession {
   let syncing: Promise<SyncReport> | null = null;
   let stopping = false;
 
-  const folders = async (): Promise<string[]> => (await d.device.roots.resource.list()).filter((p) => p.dir).map((p) => p.path);
+  const allPaths = async (root: Root): Promise<readonly { readonly path: string; readonly dir: boolean }[]> => d.device.roots[root].list();
+  const folders = async (): Promise<string[]> => (await allPaths("resource")).filter((p) => p.dir && usable(p.path)).map((p) => p.path);
   const inFiles = (e: EnvElement): boolean => e.kind !== "profile" && e.kind !== "settings" && e.unreadable === undefined;
   async function paths(): Promise<{ readonly root: Root; readonly path: string }[]> {
     const out = [];
-    for (const root of ROOTS) for (const p of await d.device.roots[root].list()) if (!p.dir) out.push({ root, path: p.path });
+    for (const root of ROOTS) for (const p of await allPaths(root)) if (!p.dir && usable(p.path)) out.push({ root, path: p.path });
     return out;
+  }
+
+  async function unusable(): Promise<string[]> {
+    const out = [];
+    for (const root of ROOTS) for (const p of await allPaths(root)) if (!usable(p.path)) out.push(p.path);
+    return out;
+  }
+  /** Les fichiers venus depuis la connexion qu'aucun élément envoyé ne porte : un départ les perdrait. */
+  async function strays(): Promise<string[]> {
+    const before = await d.snapshots.load();
+    if (before === null) return [];
+    const theirs = new Set(before.files.map(at));
+    const sent = new Set<string>();
+    const dice = new Set<string>();
+    for (const l of (await localElements(place)).values()) {
+      if (l.files === null) continue;
+      if (l.element.kind === "die") dice.add(l.element.id);
+      else for (const f of l.files) sent.add(`${l.element.kind}/${l.element.id}${f.suffix}`);
+    }
+    const carried = (f: { readonly root: Root; readonly path: string }): boolean => sent.has(at(f)) || (f.root === "die" && dice.has(DIE_FILE.exec(f.path)?.[1] ?? ""));
+    return (await paths()).filter((f) => !theirs.has(at(f)) && !carried(f)).map((f) => f.path);
   }
 
   // Une relecture qui échoue (dossier partagé injoignable) ne doit pas arrêter le passage.
@@ -120,7 +159,7 @@ export function createCloudSession(d: SessionDeps): CloudSession {
     const files = [];
     for (const f of await paths()) files.push({ ...f, data: await d.device.roots[f.root].read(f.path).catch(() => null) });
     const elements = (await place.list()).filter(inFiles);
-    return { keys: RAW_KEYS.map((k) => [k, kv.getItem(k)] as const), elements, files, folders: await folders(), copies };
+    return { keys: RAW_KEYS.map((k) => [k, kv.getItem(k)] as const), elements, files, folders: await folders(), unusable: await unusable(), copies };
   }
   const put = (k: string, v: string | null): void => (v === null ? kv.removeItem(k) : kv.setItem(k, v));
   async function join(s: CloudState): Promise<void> {
@@ -162,14 +201,18 @@ export function createCloudSession(d: SessionDeps): CloudSession {
         await roots[f.root].write(f.path, f.data!).catch(async () => {
           // Tenu mais déjà tel qu'avant : rien ne manque.
           const now = await roots[f.root].read(f.path).catch(() => null);
-          if (now === null || now.size !== f.data!.size) unwritten.push(i);
+          if (now === null || (await webCryptoHasher(now)) !== (await webCryptoHasher(f.data!))) unwritten.push(i);
         });
       }
-      for (const f of before.folders) await roots.resource.mkdir(f);
+      for (const f of before.folders) if (usable(f)) await roots.resource.mkdir(f).catch(() => undefined);
       for (const dir of [...added].sort((a, b) => b.length - a.length))
         if (!(await roots.resource.list()).some((p) => p.path.startsWith(`${dir}/`))) await roots.resource.remove(dir).catch(() => undefined);
       const present = new Set((await paths()).map(at));
       const left = targets.filter((f) => present.has(at(f)));
+      // Sous Windows et macOS, ôter « alphabet » ôterait « Alphabet » : ce fichier d'avant sera réécrit ensuite.
+      before.files.forEach((b, i) => {
+        if (b.data !== null && !unwritten.includes(i) && left.some((l) => l.root === b.root && sameName(l.path) === sameName(b.path))) unwritten.push(i);
+      });
       const listed = await roots.resource.list();
       const stuck = added.filter((dir) => listed.some((p) => p.path === dir) && !listed.some((p) => p.path.startsWith(`${dir}/`)));
       if (left.length > 0 || unwritten.length > 0 || stuck.length > 0) {
@@ -178,8 +221,10 @@ export function createCloudSession(d: SessionDeps): CloudSession {
         throw new Error(LEFT_BEHIND([...new Set([...left.map((f) => f.name), ...unwritten.map((i) => nameOf(before.files[i]!.path)), ...stuck])]));
       }
     }
+    const bad = before === null ? [] : (await unusable()).filter((p) => !before.unusable.includes(p));
     kv.removeItem(CLOUD_KEY);
     await d.snapshots.clear();
+    if (bad.length > 0) throw new Error(BAD_NAMES(bad));
   }
 
   /** Repos de l'écran ; la synchronisation s'arrête pour un départ, ou tant qu'une sauvegarde se restaure. */
@@ -228,7 +273,11 @@ export function createCloudSession(d: SessionDeps): CloudSession {
     async consent(mode, copies = []) {
       const s = state();
       if (s?.phase !== "consent") return;
-      await d.snapshots.save(await capture(copies));
+      const before = await capture(copies);
+      // Poste partagé : on ne retire pas ce qu'on ne saurait pas remettre.
+      const locked = mode === "fresh" ? before.files.filter((f) => f.data === null).map((f) => f.path) : [];
+      if (locked.length > 0) throw new Error(UNREADABLE_BEFORE(locked));
+      await d.snapshots.save(before);
       const next: CloudState = { ...s, phase: "joining", mode };
       keep(next);
       await join(next);
@@ -240,7 +289,9 @@ export function createCloudSession(d: SessionDeps): CloudSession {
     },
     waiting: async () => {
       const s = state();
-      return s?.phase === "on" ? waiting(place, s.bases, async () => void (await d.idle?.())) : [];
+      if (s?.phase !== "on") return [];
+      const unsent = await waiting(place, s.bases, async () => void (await d.idle?.()));
+      return [...unsent, ...(await strays())];
     },
     resolve: (p, choice) =>
       alone(async () => {

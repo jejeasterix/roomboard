@@ -8,7 +8,7 @@
 import { MY_DICE_MAX } from "../app/my-dice";
 import { webCryptoHasher } from "../core/asset-store";
 import { openBackup, writeBackup } from "../environment/backup-file";
-import { checked, portable, settingsFile, settingsOf, SETTINGS_ID, type SettingValues } from "../environment/content";
+import { checked, ITEM_ENDS, portable, settingsFile, settingsOf, SETTINGS_ID, type SettingValues } from "../environment/content";
 import { elementKey, type EnvElement, type EnvFile, type EnvironmentPlace, type EnvKind } from "../environment/place";
 import { blobSource } from "../platform/zip-stored";
 import { CloudError, type CloudFile, type CloudPort } from "./port";
@@ -217,6 +217,8 @@ export async function syncOnce(d: SyncDeps): Promise<SyncReport> {
       const names = new Set([...local.values()].map((x) => x.element.name));
       let name = `${e.name} (autre version)`;
       for (let n = 2; names.has(name); n++) name = `${e.name} (autre version ${n})`;
+      // Une ressource sans compagnon porte le nom de son fichier : l'empreinte doit être prise sur ce nom-là.
+      if (e.kind === "resource" && !got.files.some((f) => f.suffix === ITEM_ENDS[1])) name = id.slice(id.lastIndexOf("/") + 1);
       const l = await written({ kind: e.kind, id, name }, got.files);
       if (l.files === null) return false;
       local.set(copyKey, l);
