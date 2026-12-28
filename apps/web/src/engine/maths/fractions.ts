@@ -62,6 +62,7 @@ const build: MathsKind["build"] = (add, fp, at, env) => {
     }
   }
   if (ids.length !== n) return null;
+  add({ type: "SetStyle", ids: [...ids], patch: { relief: "slab" } }); // OT90 : parts épaisses
   if (o.write) {
     const t = addCenteredText(add, fp, at[0], at[1] + h / 2 + FRACTION_GAP, `0/${n}`, FRACTION_SIZE, INK, env.measure);
     if (t !== null) ids.push(t);

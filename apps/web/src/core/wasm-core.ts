@@ -776,6 +776,7 @@ class WasmCoreDocument implements CoreDocument {
           // OG91 (D10) : paires `*_set`, valeur ; non nombre : NaN, refusé par `StylePatch::validate`.
           "lineHeight" in p, num(p.lineHeight), "spaceBefore" in p, num(p.spaceBefore), "spaceAfter" in p, num(p.spaceAfter),
           "gradient" in p, g?.nums ?? new Float64Array(0), g?.colors ?? [],
+          "relief" in p, p.relief ?? undefined, // OT90
         ));
       }
       case "Transform":

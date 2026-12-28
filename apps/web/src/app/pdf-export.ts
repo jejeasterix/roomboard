@@ -29,6 +29,7 @@ import type { AssetStore } from "../core/asset-store";
 import { frameMembers, slideFrames, type SlideFrame } from "../engine/frames";
 import { pageFrame, type PageRect } from "../engine/page";
 import { A4_PT } from "../grid-edit";
+import { paintedBounds } from "../engine/render/relief";
 import { tryParseColor } from "../engine/render/webgl2";
 
 export const NEW_PAGE_WIDTH = 842;
@@ -224,7 +225,9 @@ function snapshot(doc: ExportSource, wholePages: boolean): { readonly units: Sna
     const pdf = b !== null && b.kind === PDF_PAGE_KIND && b.page !== null && b.rect !== null ? { asset: b.asset, index: b.page, rect: { ...b.rect } } : null;
     const frame = pageFrame({ width: view?.width ?? PAGE_WIDTH, height: view?.height ?? PAGE_HEIGHT, backdrop: b, mode: view?.mode ?? "page" });
     const backdrop = b?.rect ? { ...b.rect } : null;
-    const whole: Snapshot = { id, pdf, bounds: bounds === null ? null : { ...bounds }, content: ids.length > 0 || view?.grid?.visible === true, frame, backdrop, color: pageColorOf(view?.background), frameRect: null, size: null };
+    // OT90 : l'ombre d'un objet en relief élargit le bord d'export, sauf si l'objet tient dans la page : son format ne change pas.
+    const painted = bounds !== null && pdf === null && (frame === null || bounds.y1 > frame.y1) ? paintedBounds(doc, ids) : bounds;
+    const whole: Snapshot = { id, pdf, bounds: painted === null ? null : { ...painted }, content: ids.length > 0 || view?.grid?.visible === true, frame, backdrop, color: pageColorOf(view?.background), frameRect: null, size: null };
     // Page à fond `pdf-page` : cadres ignorés (le fond n'est pas dans la superposition, D20).
     const frames = wholePages || pdf !== null ? [] : framesOf(doc, id);
     if (frames.length === 0) {
