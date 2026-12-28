@@ -265,10 +265,10 @@ function snapshot(doc: ExportSource, wholePages: boolean): { readonly units: Sna
     const pdf = b !== null && b.kind === PDF_PAGE_KIND && b.page !== null && b.rect !== null ? { asset: b.asset, index: b.page, rect: { ...b.rect } } : null;
     const frame = pageFrame({ width: view?.width ?? PAGE_WIDTH, height: view?.height ?? PAGE_HEIGHT, backdrop: b, mode: view?.mode ?? "page" });
     const backdrop = b?.rect ? { ...b.rect } : null;
-    // OT90, OT89 : l'ombre d'un objet en relief ou d'un solide élargit le bord d'export, sauf si l'objet tient dans la page :
-    // son format ne change pas.
+    // OT90 : l'ombre d'un objet en relief élargit le bord d'export, sauf si l'objet tient dans la page : son format ne change pas.
+    // OT89 : celle d'un solide, seulement sur une page infinie ; un cadre fixe ne grandit pas pour elle.
     const bounds = ids.length > 0 ? doc.bounds(ids) : null;
-    const painted = bounds !== null && pdf === null && (frame === null || bounds.y1 > frame.y1) ? paintedBounds(doc, ids) : bounds;
+    const painted = bounds !== null && pdf === null && (frame === null || bounds.y1 > frame.y1) ? paintedBounds(doc, ids, frame === null) : bounds;
     const whole: Snapshot = { id, pdf, bounds: painted === null ? null : { ...painted }, content: ids.length > 0 || view?.grid?.visible === true, frame, backdrop, color: pageColorOf(view?.background), frameRect: null, size: null, notes: notesOn(doc, ids, framesOf(doc, id)) };
     // Page à fond `pdf-page` : cadres ignorés (le fond n'est pas dans la superposition, D20).
     const frames = wholePages || pdf !== null ? [] : framesOf(doc, id);

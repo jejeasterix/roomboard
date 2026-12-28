@@ -237,9 +237,9 @@ function paintFlanks(ctx: CanvasRenderingContext2D, pts: readonly Pt[], turn: nu
 
 /** Boîte de `ids`, ombres et flancs compris (relief et solides) : bord d'un export ou d'une vignette ; `bounds` du cœur reste
  *  celle de la forme. */
-export function paintedBounds(doc: Pick<CoreDocument, "bounds"> & Partial<Pick<CoreDocument, "element">> & Parameters<typeof solidBounds>[0], ids: readonly string[]): Bounds | null {
+export function paintedBounds(doc: Pick<CoreDocument, "bounds"> & Partial<Pick<CoreDocument, "element">> & Parameters<typeof solidBounds>[0], ids: readonly string[], solids = true): Bounds | null {
   if (ids.length === 0) return null;
-  const b = solidBounds(doc, ids);
+  const b = solids ? solidBounds(doc, ids) : doc.bounds(ids);
   if (b === null || doc.element === undefined) return b;
   let { x1, y1 } = b;
   for (const id of ids) {

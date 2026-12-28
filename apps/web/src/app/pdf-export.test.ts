@@ -1,3 +1,4 @@
+import { SHADOW_MARGIN, snapshotName } from "../engine/render/solid-shadow";
 import { RELIEF_REACH } from "../engine/render/relief";
 import { decodePDFRawStream, degrees, PDFArray, PDFDict, PDFDocument, PDFName, PDFObjectCopier, PDFPage, PDFRawStream, PDFStream, rgb, StandardFonts } from "pdf-lib";
 import { describe, expect, it, vi } from "vitest";
@@ -457,6 +458,19 @@ describe("rectangle d'une page neuve et cadre de page (DA4, T9)", () => {
       { x0: 0, y0: 0, x1: 48 + RELIEF_REACH[0], y1: 48 + RELIEF_REACH[1] },
       { x0: 0, y0: 0, x1: 1920, y1: 1080 },
       { x0: 0, y0: 0, x1: 1920, y1: 2000 + RELIEF_REACH[1] },
+    ]);
+  });
+
+  it("OU88 : l'ombre d'un solide élargit une page infinie, jamais un cadre fixe, même déjà dépassé", async () => {
+    const seen: OverlayRequest[] = [];
+    const at = (y1: number): Bounds => ({ x0: 0, y0: y1 - 200, x1: 100, y1 });
+    const base = source([{ mode: "infinite", elements: 1, bounds: at(200) }, { elements: 1, bounds: at(1100) }]);
+    const solid = { kind: "model3d", transform: [1, 0, 0, 1, 0, 0], model3d: { w: 100, h: 200, snapshot: "n" } };
+    const doc: ExportSource = { ...base, pageIds: () => base.pageIds(), elementIds: (p) => base.elementIds(p), bounds: (i) => base.bounds(i), page: (p) => base.page(p), element: () => solid as never, asset: () => ({ name: snapshotName("Cube.glb", true) }) };
+    await done(exportPdf(doc, store({}), deps({ overlay: pngProducer(seen) })));
+    expect(seen.map((q) => q.rect)).toEqual([
+      { x0: 0, y0: 0, x1: 100 * (1 + SHADOW_MARGIN), y1: 200 * (1 + SHADOW_MARGIN) },
+      { x0: 0, y0: 0, x1: 1920, y1: 1100 },
     ]);
   });
 
