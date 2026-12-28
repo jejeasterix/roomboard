@@ -20,7 +20,7 @@ describe("OH48 contrat des sortes (DA-1, #6)", () => {
       numberLine: { start: 0, end: 10, step: 1, minor: false, numbers: true },
       fractions: { parts: 4, shape: "bar", write: false },
       baseTen: { block: "unit" },
-      money: { cents: 100 },
+      money: { mark: "EUR/coin/100" },
     });
   });
   it("OH48 kind : unitsOf : un groupe extérieur (membres dans l'ordre de la page) et les éléments libres ; unitOf", () => {

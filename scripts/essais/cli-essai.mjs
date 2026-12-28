@@ -728,6 +728,21 @@ try {
     const hors = cli(["run", gi, "--ops", "-"], lignes(seed(9999)));
     verifie("personnalisation-2-retours : départ hors de l'image refusé (code 1)", hors.code === 1, hors.brut);
     console.log("personnalisation-2-retours : dragCopy");
+    // OT90 (D15) : relief posé sur une forme, relu, retiré ; valeur inconnue : code 1.
+    const carre = cli(["run", f, "--save", "--ops", "-"], lignes({ type: "AddShape", page: "$page:0", shape: "rect", x0: 0, y0: 0, x1: 48, y1: 48, style: { color: "#1e1e1e", width: 2 }, fill: "#ffd43b" }));
+    const rid = carre.lignes[0]?.change?.ids?.[0] ?? "";
+    const rel = cli(["run", f, "--ops", "-"], lignes({ type: "SetStyle", ids: [rid], patch: { relief: "block" } }, { op: "state" }, { type: "SetStyle", ids: [rid], patch: { relief: null } }, { op: "state" }));
+    verifie("ot90 : SetStyle relief posé relu, puis retiré absent", rel.code === 0 && el(rel.lignes[1].state, rid)?.look?.relief === "block" && el(rel.lignes[3].state, rid)?.look?.relief === undefined, `${carre.brut} ${rel.brut}`);
+    const faux = cli(["run", f, "--ops", "-"], lignes({ type: "SetStyle", ids: [rid], patch: { relief: "cube" } }));
+    verifie("ot90 : relief inconnu refusé (code 1)", faux.code === 1, faux.brut);
+    // OT91 (D15) : marque de monnaie posée, relue, retirée ; mal formée : code 1.
+    const sou = cli(["run", f, "--ops", "-"], lignes({ type: "SetStyle", ids: [rid], patch: { money: "EUR/note/500" } }, { op: "state" }, { type: "SetStyle", ids: [rid], patch: { money: null } }, { op: "state" }));
+    verifie("ot91 : SetStyle money posée relue, puis retirée absente", sou.code === 0 && el(sou.lignes[1].state, rid)?.look?.money === "EUR/note/500" && el(sou.lignes[3].state, rid)?.look?.money === undefined, sou.brut);
+    // OT93 : une monnaie hors de la liste de l'outil garde sa marque.
+    const autre = cli(["run", f, "--ops", "-"], lignes({ type: "SetStyle", ids: [rid], patch: { money: "XYZ/coin/7" } }, { op: "state" }));
+    verifie("ot93 : marque d'une monnaie inconnue gardée", autre.code === 0 && el(autre.lignes[1].state, rid)?.look?.money === "XYZ/coin/7", autre.brut);
+    const faussaire = cli(["run", f, "--ops", "-"], lignes({ type: "SetStyle", ids: [rid], patch: { money: "EUR/card/200" } }));
+    verifie("ot91 : marque de monnaie mal formée refusée (code 1)", faussaire.code === 1, faussaire.brut);
   }
 
   // personnalisation-1a (T7, D15) : SetPageMode, AddPage mode, MovePage, DuplicatePage ; refus code 1.

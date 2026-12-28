@@ -56,6 +56,25 @@ describe("fenetres.dat dans le conteneur", () => {
   });
 });
 
+describe("OT87 : séance par intervalles et sablier dans l'enregistrement", () => {
+  const intervals = { shown: true, sound: false, plan: { prepareS: 10, workS: 20, restS: 10, reps: 8, sets: 1, setRestS: 60 }, elapsedMs: 75000 };
+  const withIntervals = (v: unknown): Fenetres => {
+    const s = sample();
+    return { version: 1, time: [{ ...s.time[0]!, session: { ...s.time[0]!.session, intervals: v as typeof intervals, hourglass: true } }] };
+  };
+  it("aller-retour", () => {
+    expect(decodeFenetres(encodeFenetres(withIntervals(intervals)))).toEqual(withIntervals(intervals));
+  });
+  it("séance abîmée ou hors bornes : écartée seule, la fenêtre et ses temps restent", () => {
+    for (const bad of [null, 3, { ...intervals, plan: { ...intervals.plan, reps: 1e9 } }, { ...intervals, elapsedMs: -1 }]) {
+      const back = decodeFenetres(encodeFenetres(withIntervals(bad)))!;
+      expect(back.time).toHaveLength(1);
+      expect(back.time[0]!.session.intervals).toBeUndefined();
+      expect(back.time[0]!.session.countdown.leftMs).toBe(123000);
+    }
+  });
+});
+
 describe("OJ7 : identifiant stable de chaque fenêtre", () => {
   it("l'identifiant fait l'aller-retour", () => {
     const f = decodeFenetres(encodeFenetres(sample()))!;

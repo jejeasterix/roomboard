@@ -42,9 +42,11 @@ export const SOLID_LABELS: Readonly<Record<SolidKind, string>> = Object.freeze({
   sphere: "Sphère",
 });
 export const SOLID_BOX = { w: 480, h: 480 } as const;
-export const SOLID_SNAPSHOT_LONG_SIDE = 2048;
+/** Grand côté de la boîte dans l'instantané ; l'image fait 2 048 px, ombre comprise (OT89). */
+export const SOLID_SNAPSHOT_LONG_SIDE = 1575;
 export const SOLID_EDGE = "#182946";
-export const SOLID_FACE = "#EDE8FD";
+/** OT89, 26/12/2026 : violet clair de la charte, comme les dés ; renverse la lavande `#EDE8FD` d'OH49. */
+export const SOLID_FACE = "#8B6FEF";
 export const SOLID_NO_WEBGL = "Ce poste ne peut pas afficher les solides";
 /** M14 (#3) : seuls le cube et le pavé se déplient. */
 export const canUnfold = (k: SolidKind): boolean => k === "cube" || k === "cuboid";

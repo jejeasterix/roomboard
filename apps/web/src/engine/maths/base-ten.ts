@@ -31,6 +31,12 @@ function addTen(add: Add, fp: string, x: number, y: number, fill: string): strin
   return ids;
 }
 
+/** OT90 : le volume est un aspect des unités : l'objet garde sa forme, donc sa reconnaissance (#33). */
+const raised = (add: Add, ids: string[]): string[] => {
+  add({ type: "SetStyle", ids, patch: { relief: "block" } });
+  return ids;
+};
+
 const build: MathsKind["build"] = (add, fp, at, env) => {
   const k = env.opts.baseTen.block;
   const [w, h] = blockSize(k);
@@ -38,9 +44,12 @@ const build: MathsKind["build"] = (add, fp, at, env) => {
   const y0 = at[1] - h / 2;
   if (k === "unit") {
     const id = addUnit(add, fp, x0, y0, BLOCK_COLORS.unit);
-    return id === null ? null : [id];
+    return id === null ? null : raised(add, [id]);
   }
-  if (k === "ten") return addTen(add, fp, x0, y0, BLOCK_COLORS.ten);
+  if (k === "ten") {
+    const ten = addTen(add, fp, x0, y0, BLOCK_COLORS.ten);
+    return ten === null ? null : raised(add, ten);
+  }
   const all: string[] = [];
   for (let i = 0; i < 10; i++) {
     const ten = addTen(add, fp, x0 + i * UNIT, y0, BLOCK_COLORS.hundred);
@@ -49,7 +58,7 @@ const build: MathsKind["build"] = (add, fp, at, env) => {
   }
   // DA-5 : un id d'un groupe vaut tout son groupe extérieur : les dix dizaines deviennent un niveau de plus.
   add({ type: "Group", ids: all });
-  return all;
+  return raised(add, all);
 };
 
 const isUnitShape = (v: ElementView): boolean =>

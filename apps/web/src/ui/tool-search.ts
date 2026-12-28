@@ -19,7 +19,7 @@ export const USAGE_WORDS: Readonly<Record<string, string>> = Object.freeze({
   spotlight: "éclairer attirer l'attention cacher autour zone lumineuse",
   magnifier: "agrandir zoom grossir voir de près",
   timer: "compte à rebours temps restant durée sablier minutes",
-  stopwatch: "mesurer le temps durée course tours",
+  stopwatch: "mesurer le temps durée course tours arrivées coach sport chrono intervalles effort repos séance répétitions séries",
   clock: "heure quelle heure montre cadran apprendre à lire l'heure",
   dice: "hasard aléatoire lancer jeu nombre",
   "name-draw": "hasard aléatoire désigner un élève nom roue interroger",
@@ -39,9 +39,11 @@ export const USAGE_WORDS: Readonly<Record<string, string>> = Object.freeze({
   "number-line": "nombres axe gradué relatifs placer",
   fractions: "parts moitié quart tiers partage numérateur",
   "base-ten": "unités dizaines centaines numération cubes",
-  money: "euros pièces billets prix rendre la monnaie",
+  money: "euros pièces billets prix rendre la monnaie centimes livre sterling pence penny dollar cents yuan jiao roupie rouble yen devise argent",
   solids: "3d cube pyramide cylindre patron volume",
   curve: "fonction graphique repère tracer équation",
+  "environment-save": "sauvegarde copie de sécurité garder emporter exporter autre ordinateur changer d'ordinateur clé usb réglages profils bibliothèque",
+  "environment-restore": "sauvegarde récupérer retrouver importer autre ordinateur nouvel ordinateur clé usb réglages profils bibliothèque",
   "grid-zone": "quadrillage carreaux aire surface",
 });
 

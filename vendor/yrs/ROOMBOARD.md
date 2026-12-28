@@ -17,7 +17,7 @@
    garde l'ordre de parcours ; `gc` marque les mêmes blocs dans un autre ordre, sans effet. Sans cela, des types emboîtés sur des milliers de niveaux et marqués supprimés débordent la pile.
    Test : `deeply_nested_deleted_types_do_not_overflow_the_stack`.
 3. `Cargo.toml` : `[lints.rust] warnings = "allow"` (une dépendance par chemin n'a pas le silence d'une crate publiée). Fichiers
-   retirés : `.gitignore`, `.cargo_vcs_info.json`.
+   retirés : `.gitignore`, `.cargo_vcs_info.json`, `Cargo.lock` (Cargo ne le lit pas pour une dépendance par chemin ; il faisait lever trois fausses alertes de sécurité).
 
 ## Limite connue, non corrigée
 

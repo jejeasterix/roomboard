@@ -17,7 +17,7 @@ const square = (add: Add, fp: string, at: Pt): string | null =>
 const pair = (over: Partial<MathsKind> = {}): MathsKind => ({
   id: "money",
   selectAfterTap: false,
-  step: (o, d) => ({ ...o, money: { cents: o.money.cents + d } }),
+  step: (o, d) => ({ ...o, money: { mark: `EUR/coin/${Number(o.money.mark.slice(9)) + d}` } }),
   build: (add, fp, at) => {
     const a = square(add, fp, at);
     const b = square(add, fp, [at[0] + 60, at[1]]);
@@ -290,7 +290,7 @@ describe("OT57 : aimant de la grille à la pose", () => {
     s.doc.apply({ type: "SetZoneGrid", id: zone, grid: grid(true) });
     const posed = (x: number, y: number): Bounds => {
       s.tap(x, y);
-      return s.doc.snapBox(s.doc.elementIds(s.page).slice(-2))!;
+      return s.doc.snapBox(s.doc.elementIds(s.page).slice(-1))!;
     };
     expect(onNode(posed(413, 317))).toBe(true);
     const out = posed(1013, 317);

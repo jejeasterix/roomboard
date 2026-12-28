@@ -13,7 +13,7 @@ function seen(yaw: number, pitch: number, aspect: number): { l: number; c: numbe
   const d = Math.hypot(p.x, p.y, p.z);
   return NORMALS.map((n) => ({ n, c: (n[0] * p.x + n[1] * p.y + n[2] * p.z) / d }))
     .filter((f) => f.c >= 0.1)
-    .map((f) => ({ l: solidFaceLight(f.n, { yaw, pitch }, CUBE_RADIUS, aspect), c: f.c }));
+    .map((f) => ({ l: solidFaceLight(f.n, { yaw, pitch }), c: f.c }));
 }
 
 describe("OJ8 : éclairage des faces d'un solide", () => {

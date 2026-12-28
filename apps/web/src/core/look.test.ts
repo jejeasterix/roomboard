@@ -99,6 +99,14 @@ describe("dragCopy (OG23, T10)", () => {
   });
 });
 
+describe("relief (OT90)", () => {
+  it("toLook lit block et slab ; toute autre valeur est plate", () => {
+    expect(toLook({ relief: "block" })).toEqual({ relief: "block" });
+    expect(toLook({ relief: "slab" })).toEqual({ relief: "slab" });
+    for (const v of ["cube", true, 1, null]) expect(toLook({ relief: v }), String(v)).toBeUndefined();
+  });
+});
+
 describe("look OG12", () => {
   it("pointe losange : valeurs reconnues, inconnue refusée", () => {
     expect(ARROWHEADS.slice(-2)).toEqual(["diamond", "diamond_outline"]);
@@ -137,5 +145,12 @@ describe("look — OG91", () => {
   it("OG91 bornes", () => {
     expect([LINE_HEIGHT_MIN, LINE_HEIGHT_MAX, LINE_HEIGHT_NEUTRAL, SPACE_MAX]).toEqual([0.5, 4, 1.25, 10]);
     expect(TEXT_ALIGNS).toEqual(["center", "right", "justify"]);
+  });
+});
+
+describe("money (OT91)", () => {
+  it("lue si la marque est bien formée, monnaie inconnue comprise", () => {
+    for (const v of ["EUR/coin/200", "EUR/note/500", "JPY/coin/500"]) expect(toLook({ money: v })).toEqual({ money: v });
+    for (const v of ["", "eur/coin/200", "EUR/card/200", "EUR/coin/0", "EUR/coin/1234567890", "EUR/coin/200\n", true, 1, null]) expect(toLook({ money: v }), String(v)).toBeUndefined();
   });
 });

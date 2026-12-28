@@ -117,7 +117,8 @@ function readFace(v: unknown): DraftFace | null {
   if (bytes === null) return null;
   return { type: "image", picture: pictureOf(new Blob([bytes as BlobPart], { type: i.mime }), i.name, i.w, i.h) };
 }
-function read(id: string, rev: number, text: string): Stored | null {
+/** Dé lu ; null : fichier abîmé. */
+export function readDie(id: string, rev: number, text: string): Stored | null {
   try {
     const o = JSON.parse(text) as Record<string, unknown>;
     if (o["format"] !== FORMAT || o["schema"] !== SCHEMA || !isText(o["name"]) || !isText(o["created"]) || !Array.isArray(o["faces"])) return null;
@@ -129,9 +130,10 @@ function read(id: string, rev: number, text: string): Stored | null {
   }
 }
 const PREFIX = "x:";
-const NAME = /^([\w-]+)\.(\d+)\.json$/;
+/** `<id>.<version>.json` : la version la plus haute gagne. */
+export const DIE_FILE = /^([\w-]+)\.(\d+)\.json$/;
 // vocabulaire : nom de fichier, jamais montré
-const fileOf = (s: Pick<Stored, "id" | "rev">): string => `${s.id}.${s.rev}.json`;
+export const fileOfDie = (s: Pick<Stored, "id" | "rev">): string => `${s.id}.${s.rev}.json`;
 /** Faces jouées : les faces remplies, répétées autant de fois l'une que l'autre. */
 function dieOf(s: Stored): MyDie {
   const filled = s.draft.faces.filter((f) => f !== null);
@@ -156,9 +158,9 @@ export function createMyDice(files: LibraryFiles, deps: MyDiceDeps): MyDice {
     return p;
   };
   /** Versions gardées d'un dé, relues sur l'appareil : un autre onglet du navigateur a pu écrire. */
-  const versions = async (id: string): Promise<number[]> => (await files.list()).flatMap((p) => { const m = NAME.exec(p.path); return m !== null && m[1] === id ? [Number(m[2])] : []; });
+  const versions = async (id: string): Promise<number[]> => (await files.list()).flatMap((p) => { const m = DIE_FILE.exec(p.path); return m !== null && m[1] === id ? [Number(m[2])] : []; });
   const forget = async (id: string, revs: readonly number[]): Promise<void> => {
-    for (const rev of revs) await files.remove(fileOf({ id, rev }));
+    for (const rev of revs) await files.remove(fileOfDie({ id, rev }));
   };
   const find = (id: DieId) => kept.find((k) => k.die.id === id);
   /** Nom libre ; le début se raccourcit, jamais ce qui distingue deux dés. */
@@ -177,7 +179,7 @@ export function createMyDice(files: LibraryFiles, deps: MyDiceDeps): MyDice {
     const before = await versions(next.id);
     const s: Stored = { ...next, rev: Math.max(above, ...before) + 1 };
     try {
-      await files.write(fileOf(s), await write(s));
+      await files.write(fileOfDie(s), await write(s));
     } catch (e) {
       throw new Error(messageOf(e).includes(STORAGE_FULL_MESSAGE) ? DICE_FULL : `Le dé n'est pas enregistré : ${messageOf(e)}`, { cause: e });
     }
@@ -205,12 +207,12 @@ export function createMyDice(files: LibraryFiles, deps: MyDiceDeps): MyDice {
     load: () => queued(async () => {
       const top = new Map<string, Stored>();
       for (const p of await files.list()) {
-        const m = NAME.exec(p.path);
+        const m = DIE_FILE.exec(p.path);
         if (p.dir || m === null) continue;
         const [id, rev] = [m[1]!, Number(m[2])];
         if ((top.get(id)?.rev ?? 0) >= rev) continue;
         const now = kept.find((k) => k.stored.id === id && k.stored.rev === rev)?.stored;
-        const s = now ?? read(id, rev, await files.read(p.path).then((b) => b.text()).catch(() => ""));
+        const s = now ?? readDie(id, rev, await files.read(p.path).then((b) => b.text()).catch(() => ""));
         if (s !== null) top.set(id, s);
       }
       set([...top.values()].map((stored) => kept.find((k) => k.stored === stored) ?? { stored, die: dieOf(stored) }));

@@ -16,7 +16,7 @@
 import { messageOf, openFailedMessage } from "./messages";
 import { BAMBOO_NOT_FLIPCHART, hasBambooMagic } from "./bamboo";
 import type { BoardSourceFormat } from "./board-reader";
-import { FLIPCHART_EXTENSION, IMPORT_EXTENSIONS, IWB_EXTENSION, NOTEBOOK_EXTENSION, OLF_EXTENSION, UBZ_EXTENSION, RBITEM_EXTENSION, RBPACK_EXTENSION, ROOMBOARD_EXTENSION, type DroppedFile, type Notify, type Point, type SaveTarget } from "./files";
+import { BACKUP_EXTENSION, FLIPCHART_EXTENSION, IMPORT_EXTENSIONS, IWB_EXTENSION, NOTEBOOK_EXTENSION, OLF_EXTENSION, UBZ_EXTENSION, RBITEM_EXTENSION, RBPACK_EXTENSION, ROOMBOARD_EXTENSION, type DroppedFile, type Notify, type Point, type SaveTarget } from "./files";
 import type { TableGrid } from "./html-table";
 import { hasExtension, hasZipMagic, isSheetFile, SHEET_MAX_BYTES, type ImageTarget, type ImportHandler, type ImportOutcome } from "./import-handler";
 import { HEAD_BYTES, imageHandler, type ImageDecoder } from "./image-import";
@@ -58,8 +58,10 @@ export function familiesOf(registry: readonly ImportHandler[]): readonly string[
  *  nomme des familles (`familiesOf`). */
 export function refusedMessage(names: readonly string[], families: readonly string[] = []): string {
   const known = names.filter((n) => IMPORT_EXTENSIONS.includes(extensionOf(n) as (typeof IMPORT_EXTENSIONS)[number]));
-  const unknown = names.filter((n) => !known.includes(n));
-  const parts: string[] = [];
+  // OU3 : une sauvegarde ne s'ouvre pas comme un tableau ; dire où elle se restaure.
+  const backups = names.filter((n) => hasExtension(n, BACKUP_EXTENSION));
+  const unknown = names.filter((n) => !known.includes(n) && !backups.includes(n));
+  const parts: string[] = backups.map((n) => `${n} est une sauvegarde. Pour la retrouver ici : Réglages, « Restaurer une sauvegarde ».`);
   const accepted = families.length > 0 ? ` Formats acceptés : ${families.join(", ")}.` : "";
   if (unknown.length > 0) parts.push(`${unknown.join(", ")} : RoomBoard ne sait pas ouvrir ${unknown.length > 1 ? "ces fichiers" : "ce fichier"}.${accepted}`);
   if (known.length > 0) parts.push(`${known.join(", ")} : RoomBoard ne sait pas lire ${known.length > 1 ? "ces fichiers. Ils sont peut-être abîmés, protégés par un mot de passe, ou leur contenu ne correspond pas à leur nom." : "ce fichier. Il est peut-être abîmé, protégé par un mot de passe, ou son contenu ne correspond pas à son nom."}`);

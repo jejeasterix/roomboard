@@ -9,10 +9,10 @@ import { PHOTO_CHOICES } from "../PhotoLayer";
 /** Bouton qui ne porte qu'un mot. */
 const WORDS = [
   "1 min", "10 min", "Aiguilles", "Chiffres", "Les deux", "Heure actuelle", "Exercice", "+", "−", "×", "÷", "…",
-  "Jeter les dés", "Donner le résultat", "Mes dés", "Nouveau dé", "Tirer", "Ranger", "Recommencer", "Roue", "Liste",
+  "Jeter les dés", "Donner le résultat", "Mes dés", "Nouveau dé", "Tirer", "Ranger", "Recommencer", "Roue", "Liste", "Dans la fenêtre", "Sur le tableau",
   "Plus tard", "Enregistrer", "Reprendre", "Poser", "Activer le programme de ce bloc", "Oui, activer le programme",
   "10 × 10", "Table de", "Barre", "Disque", "Écrire la fraction", "Unité", "Dizaine", "Centaine", "Affichés", "Masqués", "√",
-  "Redresser les formes", "Poser dans la page", "Vrai", "Faux", "Je savais", "À revoir", "Quitter le plein écran",
+  "Redresser les formes", "Montrer le sablier", "Intervalles", "Son des changements de phase", "Poser dans la page", "Vrai", "Faux", "Je savais", "À revoir", "Quitter le plein écran",
 ];
 const ICON_OF: Readonly<Record<string, string>> = {
   "Fermer": "close", "Démarrer": "play", "Pause": "pause", "Remettre à zéro": "rotate-ccw", "Tour": "flag",
@@ -22,13 +22,13 @@ const ICON_OF: Readonly<Record<string, string>> = {
   "Revenir de face": "rotate-ccw", "Arêtes cachées": "box", "Couleur des faces": "palette", "Vue éclatée": "boxes", "Déplacer": "move", "Tourner": "rotate-3d", "Remettre en place": "rotate-ccw",
   "Déplier": "scan", "Replier": "scan", "Patron à imprimer": "layers", "Languettes": "link",
   "Tracer": "pen-line", "Bord suivant": "next", "Ranger le rideau": "close", "Glisser une copie": "copy", "Faire une centaine": "merge", "Montrer": "eye",
-  "Avancer": "chevron-up", "Reculer": "chevron-down",
+  "Phase suivante": "chevron-right", "Avancer": "chevron-up", "Reculer": "chevron-down",
   "Créer une activité": "square-plus", "Ajouter une ligne": "plus", "Montrer la solution": "eye", "Plein écran": "scan", "Vérifier": "check", "Suivant": "arrow-right",
 };
 /** Le même mot, un autre bouton : `<geste>/<nom>`. */
 const HERE: Readonly<Record<string, string | null>> = {
   "put-away/Ranger": "close", "cover-away/Ranger": "close",
-  "time-pause/Reprendre": "play", "record-pause/Reprendre": "play", "curve/Tracer": null,
+  "time-phase/Recommencer": "rotate-ccw", "time-pause/Reprendre": "play", "record-pause/Reprendre": "play", "curve/Tracer": null,
   "curve-list/œil": "eye-off", "web-open/Ouvrir dans le navigateur": "external-link", "activity-restart/Recommencer": "rotate-ccw",
 };
 

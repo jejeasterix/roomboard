@@ -433,17 +433,17 @@ async function s5(tag) {
   await scenario(`S5 ${tag}`, SIZES[tag], async ({ page, cdp }) => {
     await pickTool(page, "money");
     const free = await freeArea(page);
-    await stepTo(page, "money.cents", "2 €");
+    await stepTo(page, "money", "2 €");
     await tapPt(page, at(free, 0.2, 0.3)); await tapPt(page, at(free, 0.35, 0.3));
-    await stepTo(page, "money.cents", "50 c", -1);
+    await stepTo(page, "money", "50 c", -1);
     await tapPt(page, at(free, 0.5, 0.3));
-    await stepTo(page, "money.cents", "5 €");
+    await stepTo(page, "money", "5 €");
     await tapPt(page, at(free, 0.75, 0.3));
     let els = (await snap(page, `s5-${tag}`)).elements;
     const rs = rectsOf(els);
     const note = rs.find((e) => labelOf(e).startsWith("5 €"));
     check(els.filter((e) => labelOf(e) === "2 €").length === 2 && els.filter((e) => labelOf(e) === "50 c").length === 1, `S5 ${tag} : deux pièces de 2 € et une de 50 c`);
-    check(note !== undefined && labelOf(note).includes("pour jouer"), `S5 ${tag} : le billet de 5 € dit « pour jouer »`);
+    check(note !== undefined && labelOf(note).includes("spécimen"), `S5 ${tag} : le billet de 5 € dit « spécimen »`);
     lire("billet", labelOf(note).replace(/\n/g, " "));
     await shot(page, `monnaie-${tag}`);
     await tap(page, item("select"));
@@ -479,7 +479,7 @@ async function cinqObjets(page) {
   await pickTool(page, "number-line"); await tapPt(page, at(free, 0.62, 0.12));
   await pickTool(page, "fractions"); await tapPt(page, at(free, 0.62, 0.45));
   await pickTool(page, "base-ten"); await tap(page, opt("baseTen", "ten")); await tapPt(page, at(free, 0.95, 0.75));
-  await pickTool(page, "money"); await stepTo(page, "money.cents", "5 €"); await tapPt(page, at(free, 0.62, 0.8));
+  await pickTool(page, "money"); await stepTo(page, "money", "5 €"); await tapPt(page, at(free, 0.62, 0.8));
   const keep = await snap(page, "s5-cinq");
   const out = join(tmp, "cli-nombres.pdf");
   const ex = spawnSync("node", [BIN, "export", keep.file, out], { encoding: "utf8" });

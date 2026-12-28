@@ -43,6 +43,8 @@ const BAR_LOW = "bas";
 /** OT37 (C18) : symboles de maths montrés pendant la frappe ; « oui » quand ils le sont, absente : cachés. */
 export const MATH_SYMBOLS_KEY = "roomboard.symboles-maths";
 const MATH_SYMBOLS_ON = "oui";
+/** OT93 : code de la monnaie choisie dans l'outil Monnaie ; absente : l'euro. */
+export const CURRENCY_KEY = "roomboard.monnaie";
 
 /** OG11 (déc. 23) : style courant commun aux outils (`ItemStyle`), JSON ; illisible : style par défaut (null). */
 export const ITEM_STYLE_KEY = "roomboard.style-courant";
@@ -212,6 +214,10 @@ export interface DeviceSettings {
   mathSymbols(): boolean;
   /** Vrai si gardé sur l'appareil ; faux : mémoire seule. Prévient `onChange`. */
   setMathSymbols(on: boolean): boolean;
+  /** OT93 : code de la monnaie choisie (`currencies.ts`), lu tel quel ; null : aucun choix gardé. */
+  currency(): string | null;
+  /** Vrai si gardé sur l'appareil ; faux : mémoire seule. Ne déclenche pas `onChange`. */
+  setCurrency(code: string): boolean;
   /** OI77 (D10) : langue de la lecture du texte. */
   textLanguage(): CodeLangue;
   /** Vrai si gardé sur l'appareil ; faux : mémoire seule. Prévient `onChange`. */
@@ -241,6 +247,8 @@ export interface DeviceSettings {
   /** Gardé en mémoire, puis sur le poste s'il le permet (vrai) ; faux : mémoire seule. Ne déclenche pas `onChange`. */
   setInstruments(p: InstrumentPrefs): boolean;
   onChange(cb: () => void): () => void;
+  /** OU3 : relit le stockage après une restauration, et prévient `onChange`. */
+  reload(): void;
 }
 
 /** Réglage d'appareil booléen : vrai par défaut, la valeur « coupée » écrite sous `key` quand il est faux. */
@@ -270,13 +278,22 @@ export function createDeviceSettings(kv: KeyValue | null): DeviceSettings {
   let barLow = !readFlag(kv, BAR_LOW_KEY, BAR_LOW);
   let diceSound = readFlag(kv, DICE_SOUND_KEY, DICE_SOUND_OFF);
   let mathSymbols = !readFlag(kv, MATH_SYMBOLS_KEY, MATH_SYMBOLS_ON);
-  let textLanguage = ((): CodeLangue => {
+  const readCurrency = (): string | null => {
+    try {
+      return kv?.getItem(CURRENCY_KEY) ?? null;
+    } catch {
+      return null;
+    }
+  };
+  let currency = readCurrency();
+  const readLanguage = (): CodeLangue => {
     try {
       return parseTextLanguage(kv?.getItem(TEXT_LANGUAGE_KEY) ?? null);
     } catch {
       return LANGUE_PAR_DEFAUT;
     }
-  })();
+  };
+  let textLanguage = readLanguage();
   let webSites = readWebSites(kv);
   const listeners = new Set<() => void>();
   const islands = new Map<string, IslandState>();
@@ -320,6 +337,16 @@ export function createDeviceSettings(kv: KeyValue | null): DeviceSettings {
       const kept = keepFlag(kv, MATH_SYMBOLS_KEY, MATH_SYMBOLS_ON, !on);
       for (const cb of [...listeners]) cb();
       return kept;
+    },
+    currency: () => currency,
+    setCurrency(code) {
+      currency = code;
+      try {
+        kv?.setItem(CURRENCY_KEY, code);
+        return kv !== null;
+      } catch {
+        return false;
+      }
     },
     textLanguage: () => textLanguage,
     setTextLanguage(l) {
@@ -439,6 +466,21 @@ export function createDeviceSettings(kv: KeyValue | null): DeviceSettings {
       } catch {
         return false;
       }
+    },
+    reload() {
+      frame = readFlag(kv, FRAME_KEY, FRAME_HIDDEN);
+      palmEraser = readFlag(kv, PALM_ERASER_KEY, PALM_ERASER_OFF);
+      barLow = !readFlag(kv, BAR_LOW_KEY, BAR_LOW);
+      diceSound = readFlag(kv, DICE_SOUND_KEY, DICE_SOUND_OFF);
+      mathSymbols = !readFlag(kv, MATH_SYMBOLS_KEY, MATH_SYMBOLS_ON);
+      textLanguage = readLanguage();
+      currency = readCurrency();
+      webSites = readWebSites(kv);
+      item = undefined;
+      sidebar = null;
+      sections = null;
+      instruments = null;
+      for (const cb of [...listeners]) cb();
     },
     onChange(cb) {
       listeners.add(cb);

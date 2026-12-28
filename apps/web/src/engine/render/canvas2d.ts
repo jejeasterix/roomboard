@@ -9,7 +9,7 @@ import { PDF_PAGE_KIND } from "../../core/api";
 import { endArrowheadOf, opacityOf, roughnessOf, roundnessOf, startArrowheadOf, strokeKindOf, textAlignOf, type Arrowhead, type Look, type TextAlign } from "../../core/look";
 import type { BackdropView, Bounds, Change, Gradient, ElementView, GridLines, ImageEffects, ImageElement, Matrix, MediaData, Model3dData, ShapeData, ShapeElement, StrokeStyle, TableData, TextData } from "../../core/api";
 import { cropOf, displaySize, isPlainGeometry, orientMatrix, screenScale } from "../../core/image-params";
-import { arrowWings, applyMatrix, catmullRom, composeMatrix, flattenPath, invertMatrix, isFillable, lineGeomOf, linePath, normalizeShape } from "../../core/shapes";
+import { arrowWings, applyMatrix, catmullRom, composeMatrix, flattenPath, IDENTITY_MATRIX, invertMatrix, isFillable, lineGeomOf, linePath, normalizeShape } from "../../core/shapes";
 import { decodeGradient, gradientFrame } from "../../core/gradient";
 import { worldToScreen, type Camera } from "../camera";
 import { PAGE_BACKGROUND, PAGE_HEIGHT, PAGE_WIDTH, SURROUND_COLOR, pageFrame, visibleGridRect, visiblePageRect, type PageRect } from "../page";
@@ -24,6 +24,7 @@ import { imageShape, roundedRectPath, shadowBounds, tracePath, type ImageShape }
 import type { ImageSource } from "./image-cache";
 import type { MediaFrames } from "./media-frames";
 import type { ModelFrames } from "./model-frames";
+import { hasShadow, SHADOW_MARGIN } from "./solid-shadow";
 import type { WebHoles } from "./web-holes";
 import { GridLinesCache } from "./grid-cache";
 import { paintAxes } from "./axes-paint";
@@ -65,6 +66,9 @@ import { moveHandlePoint, rotateHandlePoint } from "../tools/handles";
 import type { BackdropPainter, BackdropState, EraserPreview, GridPreview, ImagePreview, LiveLayer, LiveStrokeView, PageView, Renderer, SceneSource } from "./renderer";
 import { setLiveOpacity, NO_TRIALS, type RenderTrials } from "./renderer";
 import { cornerRadius, dashOf, diamondHead, hatched, headWings, seedOf, sketchShape, strokeWith, wingDashOf, type SketchMemo, type SketchPlan } from "./sketch";
+import { paintRelief, paintRunShadow, reliefOf, reliefRuns, ReliefSprites, type ReliefFace, type ReliefPart } from "./relief";
+import { moneyFace } from "./money-art";
+import { realMoney } from "../maths/money";
 import { cellTextBoxes, paintTableGrid, type CellTextBox } from "./table-paint";
 
 export interface PathSink {
@@ -365,17 +369,19 @@ function paintMedia(
 export const MODEL3D_CARD_LABEL = "Modèle 3D";
 
 /** Boîte (0, 0)-(w, h) d'un objet 3D : image du rendu partagé, sinon instantané, sinon carte « Objet 3D » + nom.
- *  Même boîte pour l'image vivante et l'instantané : pas de saut au relâché. */
+ *  Même boîte pour l'image vivante et l'instantané : pas de saut au relâché. `shadow` (OT89) : l'image déborde pour son ombre. */
 function paintModel3d(
   ctx: CanvasRenderingContext2D,
   m: Model3dData,
   frame: CanvasImageSource | null,
   images: ImageSource | null,
   name: string | null,
+  shadow: boolean,
 ): void {
   const bmp = frame ?? (m.snapshot !== null ? (images?.bitmap(m.snapshot) ?? null) : null);
   if (bmp !== null) {
-    ctx.drawImage(bmp, 0, 0, m.w, m.h);
+    const k = shadow ? 1 + SHADOW_MARGIN : 1;
+    ctx.drawImage(bmp, 0, 0, m.w * k, m.h * k);
     return;
   }
   paintPlaceholder(ctx, m.w, m.h, MODEL3D_CARD_LABEL);
@@ -505,8 +511,17 @@ export function arrowhead(
 
 /** Forme dans son repère local (OG11) : tracé roughjs si `roughness` > 0 (graine `look.seed`, sinon `seed`) ; sinon le
  *  tracé net, tirets et angles seulement s'ils sont demandés — aspect absent ou neutre : les appels d'avant OG11, à
- *  l'identique (`ARCHITECTE_RECT_MAIN`). L'opacité est posée par l'appelant, dans le save/restore de l'élément. */
-export function paintShape(ctx: CanvasRenderingContext2D, s: ShapeData, style: StrokeStyle, look?: Look, seed?: number, memo?: SketchMemo): void {
+ *  l'identique (`ARCHITECTE_RECT_MAIN`). L'opacité est posée par l'appelant, dans le save/restore de l'élément.
+ *  OT90 : une forme en relief se peint par `relief.ts` ; `at` : sa matrice dans la page, la partie voulue, les copies d'écran. */
+export function paintShape(ctx: CanvasRenderingContext2D, s: ShapeData, style: StrokeStyle, look?: Look, seed?: number, memo?: SketchMemo, at?: { readonly m: Matrix; readonly part: ReliefPart; readonly sprites: ReliefSprites | null; readonly face?: ReliefFace | null }): void {
+  const relief = reliefOf(s, look);
+  if (relief !== null) {
+    const m = at?.m ?? IDENTITY_MATRIX;
+    const part = at?.part ?? "all";
+    if (at?.sprites) at.sprites.paint(ctx, s, style, look, relief, m, part, at.face);
+    else paintRelief(ctx, s, style, look, relief, m, part, at?.face);
+    return;
+  }
   if (roughnessOf(look) > 0 || hatched(s, look)) {
     sketchShape(ctx, s, style, look ?? {}, look?.seed ?? seed ?? 0, memo);
     return;
@@ -684,8 +699,12 @@ export class Canvas2DRenderer implements Renderer {
   private imagePreview: ImagePreview | null = null;
   /** Zoom du dernier `drawScene` : traits du cadre de rognage à 1 px écran. */
   private zoom = 1;
+  /** OT90 : copies d'écran des formes en relief ; null à l'export, qui reçoit le vrai dessin. */
+  private readonly reliefs: ReliefSprites | null;
   private readonly makePath: () => Path2D;
   private readonly images: ImageSource | null;
+  /** OT91 : `PageView.plainNotes` du contenu en cours de dessin. */
+  private plainNotes: ReadonlySet<string> | null = null;
   private readonly media: MediaFrames | null;
   private readonly models: ModelFrames | null;
   private readonly webHoles: WebHoles | null;
@@ -759,6 +778,7 @@ export class Canvas2DRenderer implements Renderer {
     this.webHoles = opts.forExport === true ? null : (opts.webHoles ?? null);
     this.assetName = opts.assetName ?? null;
     this.forExport = opts.forExport === true;
+    this.reliefs = this.forExport ? null : new ReliefSprites(this.makeLayer);
     this.backdrop = opts.backdrop ?? null;
     this.onBackdrop = opts.onBackdrop ?? null;
     this.transparent = opts.transparent === true;
@@ -906,8 +926,8 @@ export class Canvas2DRenderer implements Renderer {
     const linked: string[] = [];
     const copyable: string[] = [];
     const frames = slideFramesOfViews(views.map(([, el]) => el));
+    this.paintInOrder(ctx, views.map(([, el]) => this.withImagePreview(el)), frames);
     for (const [id, el] of views) {
-      if (!isCellSet(el)) this.paintClipped(ctx, this.withImagePreview(el), frames);
       if (el.look?.link !== undefined) linked.push(id);
       if (el.look?.dragCopy === true) copyable.push(id);
     }
@@ -1230,6 +1250,7 @@ export class Canvas2DRenderer implements Renderer {
     const grid = this.source.gridLines?.(page.id, rect, MIN_GRID_PX / scale, MIN_DOT_PX / scale) ?? null;
     const outer = this.zoneView;
     this.zoneView = { camera, sx: 1, sy: 1, dpr: 1, fill: page.background ?? PAGE_BACKGROUND };
+    this.plainNotes = page.plainNotes ?? null;
     const views: ElementView[] = [];
     const near = 2 / scale; // bords lissés
     const away = (b: Bounds | null | undefined): boolean => b != null && (b.x1 < rect.x0 - near || b.x0 > rect.x1 + near || b.y1 < rect.y0 - near || b.y0 > rect.y1 + near);
@@ -1249,9 +1270,10 @@ export class Canvas2DRenderer implements Renderer {
     this.paintAxesOf(ctx, page, false, camera, 1, rect);
     const frames = slideFramesOfViews(views);
     try {
-      for (const el of views) if (!isCellSet(el)) this.paintClipped(ctx, el, frames);
+      this.paintInOrder(ctx, views, frames);
     } finally {
       this.zoneView = outer;
+      this.plainNotes = null;
     }
     if (grid && grid.above) paintGrid(ctx, grid, camera, 1, 1, 1);
     this.paintAxesOf(ctx, page, true, camera, 1, rect);
@@ -1276,22 +1298,34 @@ export class Canvas2DRenderer implements Renderer {
     return c;
   }
 
+  /** Éléments d'une page dans leur ordre, ensembles de cases exclus (déjà peints) ; OT90 : `reliefRuns`. */
+  private paintInOrder(ctx: CanvasRenderingContext2D, views: readonly ElementView[], frames: readonly SlideFrame[]): void {
+    const items = views.filter((el) => !isCellSet(el)).map((el) => ({ el, pre: null }));
+    reliefRuns(items, (run) => this.clipped(ctx, run[0]!.el, frames, () => paintRunShadow(ctx, run, this.reliefs, (el) => this.faceOf(el))), ({ el }, part) => this.paintClipped(ctx, el, frames, part), ({ el }) => (frames.length === 0 ? "" : (this.frameOf(el, frames)?.id ?? "")));
+  }
+
   /** OI68 (D14) : un élément dont le centre est dans un cadre est peint coupé au rectangle du cadre ; un cadre ne se
    *  peint pas lui-même (habillage en dernière passe) ; sans cadre dans la page, rendu inchangé (G12). */
-  private paintClipped(ctx: CanvasRenderingContext2D, el: ElementView, frames: readonly SlideFrame[]): void {
-    if (frames.length === 0) return this.paintElement(ctx, el, null);
-    if (isFrameView(el)) return;
-    const c = this.centreOf(el.id);
-    const f = c === null ? null : frameAt(frames, c[0], c[1]);
-    if (f === null) return this.paintElement(ctx, el, null);
+  private paintClipped(ctx: CanvasRenderingContext2D, el: ElementView, frames: readonly SlideFrame[], relief: ReliefPart = "all"): void {
+    if (frames.length > 0 && isFrameView(el)) return;
+    this.clipped(ctx, el, frames, () => this.paintElement(ctx, el, null, { relief }));
+  }
+  /** Cadre qui tient le centre de `el`, ou null. */
+  private frameOf(el: ElementView, frames: readonly SlideFrame[]): SlideFrame | null {
+    const c = frames.length === 0 ? null : this.centreOf(el.id);
+    return c === null ? null : frameAt(frames, c[0], c[1]);
+  }
+  /** `paint`, coupé au cadre qui tient le centre de `el`, s'il y en a un. */
+  private clipped(ctx: CanvasRenderingContext2D, el: ElementView, frames: readonly SlideFrame[], paint: () => void): void {
+    const f = this.frameOf(el, frames);
+    if (f === null) return paint();
     ctx.save();
     ctx.beginPath();
     ctx.rect(f.rect.x0, f.rect.y0, f.rect.x1 - f.rect.x0, f.rect.y1 - f.rect.y0);
     ctx.clip();
-    this.paintElement(ctx, el, null);
+    paint();
     ctx.restore();
   }
-
   /** Trait de `lw` px d'écran net : centre posé sur la grille des pixels de l'appareil (impair : demi-pixel). */
   private snapPx(v: number, lw: number): number {
     const odd = Math.round(lw * this.dpr) % 2 === 1 ? 0.5 : 0;
@@ -1367,13 +1401,20 @@ export class Canvas2DRenderer implements Renderer {
     return "";
   }
 
+  /** OT91, OT93 : dessin d'une pièce ou d'un billet, vrai ou simplifié ; la valeur écrite de la forme n'est alors pas peinte. */
+  private faceOf(el: ElementView): ReliefFace | null {
+    const money = el.kind === "shape" && this.plainNotes?.has(el.id) !== true ? realMoney(el) : null;
+    return money === null ? null : moneyFace(money, (key) => this.images?.bitmap(key) ?? null);
+  }
+
   /** Un élément dans son repère ; `pre` : matrice provisoire posée avant la sienne (fantôme, D38). */
-  private paintElement(ctx: CanvasRenderingContext2D, el: ElementView, pre: Matrix | null, opts?: { readonly noLabel?: boolean }): void {
+  private paintElement(ctx: CanvasRenderingContext2D, el: ElementView, pre: Matrix | null, opts?: { readonly noLabel?: boolean; readonly relief?: ReliefPart }): void {
     // OK25 (D7) : une zone quadrillée se peint par ses lignes, calées sur les pixels ; son image n'est que le repli.
     if (isZone(el) && this.zoneView !== null) {
       paintZone(ctx, el, pre, this.zoneView, this.zoneCache);
       return;
     }
+    const face = opts?.noLabel === true ? null : this.faceOf(el);
     const path = el.kind === "stroke" || el.kind === "fill" ? this.pathOf(el.id, el.kind) : null;
     if ((el.kind === "stroke" || el.kind === "fill") && !path) return;
     ctx.save();
@@ -1389,7 +1430,8 @@ export class Canvas2DRenderer implements Renderer {
       ctx.fillStyle = el.fill.color;
       ctx.fill(path, "evenodd");
     } else if (el.kind === "shape") {
-      paintShape(ctx, el.shape, el.style, el.look, el.look === undefined ? undefined : (el.look.seed ?? seedOf(el.id)), { id: el.id, cache: this.sketches });
+      paintShape(ctx, el.shape, el.style, el.look, el.look === undefined ? undefined : (el.look.seed ?? seedOf(el.id)), { id: el.id, cache: this.sketches },
+        el.look?.relief === undefined ? undefined : { m: pre ? composeMatrix(pre, el.transform) : el.transform, part: opts?.relief ?? "all", sprites: this.reliefs, face });
     } else if (el.kind === "text") {
       paintText(ctx, this.linesOf(ctx, el.id, el.text, el.look), el.style.color, el.text.boxWidth, textAlignOf(el.look));
     } else if (el.kind === "image") {
@@ -1401,7 +1443,10 @@ export class Canvas2DRenderer implements Renderer {
         audio ? (this.assetName?.(el.media.asset) ?? null) : null, !this.forExport,
       );
     } else if (el.kind === "model3d") {
-      paintModel3d(ctx, el.model3d, this.models?.frame(el.id) ?? null, this.images, this.assetName?.(el.model3d.asset) ?? null);
+      const m = el.model3d;
+      const frame = this.models?.frame(el.id) ?? null;
+      const shadow = frame !== null ? this.models?.shadowed?.(el.id) === true : m.snapshot !== null && hasShadow(this.source.asset?.(m.snapshot)?.name);
+      paintModel3d(ctx, m, frame, this.images, this.assetName?.(m.asset) ?? null, shadow);
     } else if (el.kind === "table") {
       paintTableGrid(ctx, el.table, this.images ?? null);
       const boxes = boxesOf(el.table);
@@ -1415,7 +1460,7 @@ export class Canvas2DRenderer implements Renderer {
     // OG33 (choix 8) : texte de la forme, centré dans sa boîte ; C5 : hors du repère de la forme, posé sans son échelle
     // (`labelPlacement`, même calcul que la zone d'édition et l'export) ; fantôme : placé sur sa matrice provisoire
     // composée, comme il le sera une fois l'étape posée (un redimensionnement en cours n'étire pas les lettres).
-    if (el.kind === "shape" && el.shape.label !== undefined && opts?.noLabel !== true) {
+    if (el.kind === "shape" && el.shape.label !== undefined && face === null && opts?.noLabel !== true) {
       const place = labelPlacement(el.shape, pre ? composeMatrix(pre, el.transform) : el.transform);
       if (place !== null) {
         const lines = this.labelLinesOf(ctx, el, el.shape.label, place.box);
@@ -1553,11 +1598,13 @@ export class Canvas2DRenderer implements Renderer {
     }
     // OJ39 : un tableau lu une fois par glisser (la lecture du cœur rend ses milliers de cases) ; relu après un `Change`.
     if (o.ghosts.length === 0) this.ghostTables.clear();
+    const ghosts: { el: ElementView; pre: Matrix; noLabel: boolean }[] = [];
     for (const g of o.ghosts) {
       const el = this.ghostTables.get(g.id) ?? this.source.element(g.id);
       if (el?.kind === "table") this.ghostTables.set(g.id, el);
-      if (el) this.paintElement(ctx, this.withImagePreview(el), g.matrix, g.noLabel ? { noLabel: true } : undefined);
+      if (el) ghosts.push({ el: this.withImagePreview(el), pre: g.matrix, noLabel: g.noLabel === true });
     }
+    reliefRuns(ghosts, (run) => paintRunShadow(ctx, run, this.reliefs, (el) => this.faceOf(el)), ({ el, pre, noLabel }, relief) => this.paintElement(ctx, el, pre, { noLabel, relief }));
     for (const s of o.shapes) {
       const n = normalizeShape(s.shape, s.x0, s.y0, s.x1, s.y1);
       ctx.save();
