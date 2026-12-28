@@ -1,6 +1,7 @@
 // @vitest-environment node
 // Défauts trouvés par les relectures d'OU4 : chacun était reproductible.
 import { describe, expect, it, vi } from "vitest";
+import { islandKey } from "../device-settings";
 import { createDevicePlace } from "../environment/device-place";
 import { createProfileStore } from "../profile-store";
 import { fakeDrive, type FakeDrive } from "../test-support/cloud";
@@ -541,5 +542,125 @@ describe("la monnaie choisie (OU88)", () => {
     expect(a.d.kv.getItem(KEY)).toBe("JPY");
     await b.s.leave();
     expect(b.d.kv.getItem(KEY)).toBeNull();
+  });
+});
+
+describe("relecture OU97 : rien n'est perdu ni laissé", () => {
+  const blob = (s: string): Blob => new Blob([s]);
+  const resources = async (d: TestDevice): Promise<string[]> => (await names(d)).filter((n) => n.startsWith("resource:"));
+  const deletions = (drive: FakeDrive): number => drive.files("env").filter((f) => f.props["deleted"] === "1").length;
+
+  it("une bibliothèque vidée d'un coup revient du Drive au lieu d'y être supprimée", async () => {
+    const { drive, a } = await twoPosts();
+    await addResource(a.d.roots.resource, "trois", "Trois");
+    await a.s.sync();
+    const before = await resources(a.d);
+    for (const f of await a.d.roots.resource.list()) if (!f.dir) await a.d.roots.resource.remove(f.path);
+    const report = await a.s.sync();
+    expect(deletions(drive)).toBe(0);
+    expect(await resources(a.d)).toEqual(before);
+    expect(report.notes.join(" ")).toContain("revenu");
+  });
+  it("un fichier d'avant la connexion, modifié pendant, est annoncé avant le départ", async () => {
+    const p = post(fakeDrive());
+    await p.d.roots.resource.write("sequence.docx", blob("AVANT"));
+    await join(p);
+    expect(await p.s.waiting()).toEqual([]);
+    await p.d.roots.resource.write("sequence.docx", blob("APRES"));
+    expect(await p.s.waiting()).toContain("sequence.docx");
+  });
+  it("un élément tenu n'arrête pas les autres ni les réglages", async () => {
+    const { a, b } = await twoPosts();
+    await addResource(a.d.roots.resource, "bloque", "Bloqué");
+    await addResource(a.d.roots.resource, "suivant", "Suivant");
+    a.d.kv.setItem("roomboard.texte.langue", "eng");
+    await a.s.sync();
+    const r = b.d.roots.resource;
+    const write = r.write.bind(r);
+    r.write = async (path, data) => (path.startsWith("bloque") ? Promise.reject(new Error("tenu")) : write(path, data));
+    const report = await b.s.sync();
+    expect(await names(b.d)).toContain("resource:Suivant");
+    expect(b.d.kv.getItem("roomboard.texte.langue")).toBe("eng");
+    expect(report.notes.join(" ")).toContain("Bloqué");
+  });
+  it("une réception coupée entre deux fichiers ne remplace pas la bonne version", async () => {
+    const { drive, a, b } = await twoPosts();
+    await addResource(a.d.roots.resource, "alphabet", "Alphabet neuf", "neuf");
+    await a.s.sync();
+    const r = b.d.roots.resource;
+    const write = r.write.bind(r);
+    r.write = async (path, data) => (path === "alphabet.rbitem.json" ? Promise.reject(new Error("tenu")) : write(path, data));
+    const uploads = drive.uploads;
+    for (let i = 0; i < 3; i++) await b.s.sync().catch(() => undefined);
+    expect(drive.uploads).toBe(uploads);
+    r.write = write;
+    await b.s.sync();
+    await a.s.sync();
+    expect(await resources(b.d)).toEqual(await resources(a.d));
+    expect(await resources(a.d)).toContain("resource:Alphabet neuf");
+  });
+  it("une copie de conflit à moitié écrite est retirée, pas multipliée", async () => {
+    const { a, b } = await twoPosts();
+    await addResource(a.d.roots.resource, "alphabet", "De A", "A");
+    await addResource(b.d.roots.resource, "alphabet", "De B", "B");
+    await a.s.sync();
+    const r = b.d.roots.resource;
+    const write = r.write.bind(r);
+    r.write = async (path, data) => (path.includes("autre version") && path.endsWith(".json") ? Promise.reject(new Error("tenu")) : write(path, data));
+    for (let i = 0; i < 3; i++) await b.s.sync();
+    expect((await r.list()).filter((f) => f.path.includes("autre version"))).toEqual([]);
+  });
+  it("poste partagé : un fichier du collègue impossible à retirer refuse l'accord et ne part pas", async () => {
+    const drive = fakeDrive();
+    const p = post(drive);
+    await addResource(p.d.roots.resource, "eleves", "Élèves");
+    await addResource(p.d.roots.resource, "autre", "Autre");
+    p.d.kv.setItem("roomboard.texte.langue", "eng");
+    const r = p.d.roots.resource;
+    const remove = r.remove.bind(r);
+    r.remove = async (path) => (path === "eleves.rbitem" ? Promise.reject(new Error("tenu")) : remove(path));
+    await p.s.connect();
+    await expect(p.s.consent("fresh")).rejects.toThrow("Élèves");
+    await p.s.sync();
+    expect(drive.files("env")).toEqual([]);
+    expect(p.s.state()?.phase).toBe("consent");
+    expect(await resources(p.d)).toEqual(["resource:Autre", "resource:Élèves"]);
+    expect(p.d.kv.getItem("roomboard.texte.langue")).toBe("eng");
+  });
+  it("une restauration pas finie refuse l'accord", async () => {
+    const p = post(fakeDrive());
+    p.d.kv.setItem("roomboard.restauration", "{}");
+    await p.s.connect();
+    await expect(p.s.consent("mine")).rejects.toThrow("restauration");
+  });
+  it("une restauration coincée pendant la connexion se dit, et ne survit pas au départ", async () => {
+    const p = post(fakeDrive());
+    await join(p);
+    p.d.kv.setItem("roomboard.restauration", "{}");
+    await expect(p.s.sync()).rejects.toThrow("restauration");
+    await p.s.leave();
+    expect(p.d.kv.getItem("roomboard.restauration")).toBeNull();
+  });
+  it("le dossier partagé et la place des barres de l'enseignant ne restent pas", async () => {
+    const p = post(fakeDrive());
+    p.d.kv.setItem("roomboard.bibliotheque.partage", "E:/Collègue");
+    await join(p, "fresh");
+    expect(p.d.kv.getItem("roomboard.bibliotheque.partage")).toBeNull();
+    p.d.kv.setItem("roomboard.bibliotheque.partage", "E:/Mme Dupont/CM2");
+    const store = createProfileStore(p.d.kv, p.d.builtins);
+    store.save({ ...store.get("defaut")!, id: "cm2", label: "CM2", basedOn: "defaut" });
+    for (const bar of store.get("cm2")!.toolbars) p.d.kv.setItem(islandKey("cm2", bar.id), "{}");
+    await p.s.leave();
+    expect(p.d.kv.getItem("roomboard.bibliotheque.partage")).toBe("E:/Collègue");
+    expect([...p.d.kv.map.keys()].filter((k) => k.startsWith("roomboard.ilot.cm2"))).toEqual([]);
+  });
+  it("une suppression à confirmer est rappelée au départ", async () => {
+    const { drive, a } = await twoPosts();
+    drive.trashByHand(drive.files("env").find((f) => f.name.includes("Alphabet"))!.id);
+    const cloud = createCloud({
+      port: a.port, events: new EventTarget(), reload: async () => undefined, forget: async () => undefined, copies: async () => [],
+      session: () => a.s,
+    });
+    expect(await cloud.prepareLeave()).toContain("Alphabet");
   });
 });

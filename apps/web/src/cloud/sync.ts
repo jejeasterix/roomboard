@@ -2,7 +2,9 @@
  * Synchronisation d'un poste avec le Drive (OU4). Un fichier par élément, contrôlé comme une sauvegarde (OU3). Règles :
  *  - rien n'est réécrit : un fichier neuf nomme celui qu'il remplace (`of`), seul celui-là va à la corbeille ;
  *  - changé des deux côtés : les deux versions restent ;
- *  - supprimé ailleurs : rien n'est retiré ici sans que l'enseignant le demande.
+ *  - supprimé ailleurs : rien n'est retiré ici sans que l'enseignant le demande ;
+ *  - une bibliothèque vidée d'un coup n'est pas une suppression voulue : elle revient du Drive ;
+ *  - un élément en échec n'arrête pas les autres.
  * La base (`Bases`) dit ce que ce poste et le Drive avaient en commun au dernier passage.
  */
 import { MY_DICE_MAX } from "../app/my-dice";
@@ -24,6 +26,10 @@ export interface Base {
   readonly from?: string;
   /** Copie pas encore envoyée (`id` vide) : son contenu à la création. */
   readonly made?: string;
+  /** Réception commencée et pas finie : ce qui est ici est à moitié écrit, pas un changement de l'enseignant. */
+  readonly writing?: true;
+  /** Ce qu'une réception en échec a laissé ici. */
+  readonly partial?: string;
 }
 export type Bases = Record<string, Base>;
 /** Supprimé sur un autre poste (ou jeté dans le Drive) : à l'enseignant de dire. */
@@ -54,6 +60,10 @@ const KIND_NAMES: Readonly<Record<EnvKind, string>> = { settings: "Réglages", p
 // vocabulaire : nom de fichier et type technique, jamais montrés
 const FILE_END = ".rbbackup";
 const APP = "google-drive";
+/** Autant d'éléments d'une sorte disparus tous ensemble : un dossier vidé ou déplacé, pas un geste. */
+const VANISHED_MIN = 3;
+/** Pannes qui touchent tout le passage ; les autres ne touchent que leur élément. */
+const STOPS: ReadonlySet<string> = new Set(["offline", "revoked", "quota", "blocked", "cancelled", "vault"]);
 
 const text = (s: string): Promise<string> => webCryptoHasher(new Blob([s]));
 /** Le même élément sur deux postes, même quand son nom de fichier change d'un système à l'autre. */
@@ -118,6 +128,7 @@ export async function syncOnce(d: SyncDeps): Promise<SyncReport> {
     remote.set(key, [...(remote.get(key) ?? []), { file, hash: file.props["hash"] ?? "", deleted: file.props["deleted"] === "1" }]);
   }
   const local = await localElements(place, d.idle);
+  const vanished = new Set<string>();
   /** Copies créées pendant ce passage : déjà traitées. */
   const made = new Set<string>();
   const from = (value: string | undefined): { from?: string } => (value === undefined ? {} : { from: value });
@@ -182,7 +193,14 @@ export async function syncOnce(d: SyncDeps): Promise<SyncReport> {
     return { element, files: kept, hash: kept === null ? "" : await contentHash(element, kept) };
   }
   async function receive(key: string, element: EnvElement, files: readonly EnvFile[], file: CloudFile): Promise<void> {
-    const l = await written(element, files);
+    const before: Base = bases[key] ?? { hash: "", id: "", name: element.name };
+    put(key, { ...before, writing: true });
+    const l = await written(element, files).catch(async (e: unknown) => {
+      // Tel que le prochain passage le listera : un compagnon resté ancien lui laisse l'ancien nom.
+      const left = (await place.list()).find((x) => x.kind === element.kind && x.id === element.id);
+      put(key, { ...before, writing: true, ...(left === undefined ? {} : { partial: (await readLocal(place, left)).hash }) });
+      throw e;
+    });
     // Illisible ou non gardé : sans repère, le prochain passage recommence.
     if (l.files === null) return;
     local.set(key, l);
@@ -219,7 +237,12 @@ export async function syncOnce(d: SyncDeps): Promise<SyncReport> {
       for (let n = 2; names.has(name); n++) name = `${e.name} (autre version ${n})`;
       // Une ressource sans compagnon porte le nom de son fichier : l'empreinte doit être prise sur ce nom-là.
       if (e.kind === "resource" && !got.files.some((f) => f.suffix === ITEM_ENDS[1])) name = id.slice(id.lastIndexOf("/") + 1);
-      const l = await written({ kind: e.kind, id, name }, got.files);
+      const copy: EnvElement = { kind: e.kind, id, name };
+      // Une copie à moitié écrite est retirée : gardée, chaque passage en ferait une de plus.
+      const l = await written(copy, got.files).catch(async (err: unknown) => {
+        await place.remove(copy).catch(() => undefined);
+        throw err;
+      });
       if (l.files === null) return false;
       local.set(copyKey, l);
       made.add(copyKey);
@@ -233,7 +256,8 @@ export async function syncOnce(d: SyncDeps): Promise<SyncReport> {
   async function element(key: string): Promise<void> {
     const l = local.get(key);
     const b = bases[key];
-    if (l !== undefined && l.files === null) return void notes.push(`« ${l.element.name} » est illisible sur cet ordinateur : laissé tel quel.`);
+    const unfinished = b?.writing === true && (b.partial === undefined || l === undefined || l.hash === b.partial);
+    if (l !== undefined && l.files === null && !unfinished) return void notes.push(`« ${l.element.name} » est illisible sur cet ordinateur : laissé tel quel.`);
     const all = remote.get(key) ?? [];
     // La même règle sur tous les postes : sinon chacun jetterait la version que l'autre garde.
     const alive = all.filter((r) => !r.deleted).sort((x, y) => x.file.id.localeCompare(y.file.id));
@@ -247,13 +271,20 @@ export async function syncOnce(d: SyncDeps): Promise<SyncReport> {
     if (main !== undefined) for (const t of tombs) await port.trash(t.file.id);
     const known = b !== undefined && b.deleted !== true && b.id !== "";
 
+    if (unfinished && main !== undefined) {
+      const got = await fetch(key, main);
+      if (got !== null) await receive(key, l === undefined ? got.element : { ...got.element, id: l.element.id }, got.files, main.file);
+      return;
+    }
+    if (l !== undefined && l.files === null) return void notes.push(`« ${l.element.name} » est illisible sur cet ordinateur : laissé tel quel.`);
+
     if (l === undefined) {
       if (main === undefined) {
         if (tombs[0] !== undefined) put(key, { hash: "", id: tombs[0].file.id, name: b?.name ?? tombs[0].file.name, deleted: true });
         else if (b !== undefined) forget(key);
         return;
       }
-      if (known && (b.id === main.file.id || b.hash === main.hash)) {
+      if (known && !vanished.has(key) && (b.id === main.file.id || b.hash === main.hash)) {
         // Supprimé ici : la marque le dit aux autres postes, qui demanderont.
         const mark = await port.upload("env", main.file.name, { key, deleted: "1", of: main.file.id }, new Blob([]));
         put(key, { hash: "", id: mark.id, name: b.name, deleted: true });
@@ -262,7 +293,7 @@ export async function syncOnce(d: SyncDeps): Promise<SyncReport> {
       }
       const got = await fetch(key, main);
       if (got === null || (await full(got.element))) return;
-      if (known) notes.push(`« ${got.element.name} », supprimé ici mais changé ailleurs, est revenu.`);
+      if (known && !vanished.has(key)) notes.push(`« ${got.element.name} », supprimé ici mais changé ailleurs, est revenu.`);
       return receive(key, got.element, got.files, main.file);
     }
 
@@ -346,10 +377,22 @@ export async function syncOnce(d: SyncDeps): Promise<SyncReport> {
   const settingsKey = await keyOf({ kind: "settings", id: SETTINGS_ID });
   // Les réglages en dernier : le profil choisi doit déjà être arrivé.
   const keys = [...new Set([...local.keys(), ...remote.keys(), ...Object.keys(bases)])].filter((k) => k !== settingsKey);
+  for (const kind of ["resource", "background", "die"] as const) {
+    const had = keys.filter((k) => bases[k] !== undefined && bases[k].deleted !== true && bases[k].id !== "" && remote.get(k)?.some((r) => !r.deleted && r.file.name.startsWith(`${KIND_NAMES[kind]} - `)));
+    if (had.length < VANISHED_MIN || had.some((k) => local.has(k))) continue;
+    for (const k of had) vanished.add(k);
+    notes.push(`${had.length} éléments « ${KIND_NAMES[kind]} » avaient disparu d'un coup de cet ordinateur : ils sont revenus de Google Drive. Pour les supprimer, faites-le un par un.`);
+  }
   for (const key of [...keys, settingsKey]) {
     if (made.has(key)) continue;
     await d.idle();
-    await (key === settingsKey ? settings(key) : element(key));
+    try {
+      await (key === settingsKey ? settings(key) : element(key));
+    } catch (e) {
+      if (e instanceof CloudError && STOPS.has(e.code)) throw e;
+      const name = local.get(key)?.element.name ?? bases[key]?.name ?? remote.get(key)?.[0]?.file.name ?? KIND_NAMES.settings;
+      notes.push(`« ${name} » n'a pas pu être synchronisé. RoomBoard réessaiera.`);
+    }
   }
   return { pending, notes };
 }

@@ -192,7 +192,9 @@ export function createCloud(d: CloudDeps): Cloud {
       if (session.state()?.phase !== "on") return [];
       await urgently(pass);
       // Ne pas pouvoir vérifier se dit : « rien à envoyer » serait faux.
-      return urgently(() => session.waiting()).catch(() => ["impossible à vérifier"]);
+      const unsent = await urgently(() => session.waiting()).catch(() => ["impossible à vérifier"]);
+      // Un « Garder ou supprimer ? » sans réponse : la copie d'ici est peut-être la dernière.
+      return [...new Set([...unsent, ...view.pending.map((p) => p.element.name)])];
     },
     async leave() {
       if (session.state()?.phase === "consent") {

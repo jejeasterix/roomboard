@@ -2,14 +2,16 @@
  * La connexion d'un poste (OU4) : accord, mise de côté, synchronisation, départ. Ce que le poste avait avant la connexion est
  * copié avant tout changement, et revient tel quel à la déconnexion. Tout pas coupé se termine au lancement suivant.
  */
+import { SHARED_FOLDER_KEY } from "../app/library";
 import { webCryptoHasher } from "../core/asset-store";
 import { DIE_FILE } from "../app/my-dice";
 import { createDevicePlace, type DeviceParts } from "../environment/device-place";
 import { SAVED_SETTINGS } from "../environment/inventory";
+import { islandKey } from "../device-settings";
 import { sameName, type EnvElement } from "../environment/place";
 import { RESTORE_KEY } from "../environment/restore";
 import { safeLibraryPath } from "../platform/library-files";
-import { BACKUP_KEY, PROFILES_KEY } from "../profile-store";
+import { BACKUP_KEY, createProfileStore, PROFILES_KEY } from "../profile-store";
 import { CloudError, type CloudPort } from "./port";
 import { localElements, resolvePending, syncOnce, waiting, type Bases, type Pending, type SyncReport } from "./sync";
 
@@ -68,6 +70,9 @@ export const LEFT_BEHIND = (names: readonly string[]): string =>
   `RoomBoard n'a pas pu retirer ou remettre sur cet ordinateur : ${names.join(", ")}. Fermez les programmes qui les utilisent, puis relancez RoomBoard.`;
 export const UNREADABLE_BEFORE = (files: readonly string[]): string =>
   `RoomBoard ne peut pas lire : ${files.join(", ")}. Il ne pourrait pas les remettre à la déconnexion. Fermez les programmes qui les utilisent, puis réessayez.`;
+export const HELD_BEFORE = (names: readonly string[]): string =>
+  `RoomBoard ne peut pas mettre de côté : ${names.join(", ")}. Rien n'a changé ni été envoyé. Fermez les programmes qui les utilisent, puis réessayez.`;
+export const RESTORE_PENDING = "Une restauration n'est pas terminée : relancez RoomBoard, puis réessayez.";
 export const BAD_NAMES = (files: readonly string[]): string =>
   `Vous êtes déconnecté, mais RoomBoard ne peut pas retirer ces fichiers à cause de leur nom : ${files.join(", ")}. Supprimez-les vous-même.`;
 /** Un nom que la bibliothèque refuse (« : » d'un Finder) : ni lu, ni écrit, ni retiré. */
@@ -104,7 +109,7 @@ export interface CloudSession {
   resume(): Promise<boolean>;
 }
 
-const RAW_KEYS: readonly string[] = [PROFILES_KEY, ...SAVED_SETTINGS, ...Array.from({ length: 10 }, (_, n) => (n === 0 ? BACKUP_KEY : `${BACKUP_KEY}-${n + 1}`))];
+const RAW_KEYS: readonly string[] = [PROFILES_KEY, SHARED_FOLDER_KEY, ...SAVED_SETTINGS, ...Array.from({ length: 10 }, (_, n) => (n === 0 ? BACKUP_KEY : `${BACKUP_KEY}-${n + 1}`))];
 const IDLE_REPORT: SyncReport = { pending: [], notes: [] };
 class Stopped extends Error {}
 
@@ -137,11 +142,11 @@ export function createCloudSession(d: SessionDeps): CloudSession {
     for (const root of ROOTS) for (const p of await allPaths(root)) if (!usable(p.path)) out.push(p.path);
     return out;
   }
-  /** Les fichiers venus depuis la connexion qu'aucun élément envoyé ne porte : un départ les perdrait. */
+  /** Les fichiers venus ou changés depuis la connexion qu'aucun élément envoyé ne porte : un départ les perdrait. */
   async function strays(): Promise<string[]> {
     const before = await d.snapshots.load();
     if (before === null) return [];
-    const theirs = new Set(before.files.map(at));
+    const theirs = new Map(before.files.map((f) => [at(f), f]));
     const sent = new Set<string>();
     const dice = new Set<string>();
     for (const l of (await localElements(place)).values()) {
@@ -150,9 +155,18 @@ export function createCloudSession(d: SessionDeps): CloudSession {
       else for (const f of l.files) sent.add(`${l.element.kind}/${l.element.id}${f.suffix}`);
     }
     const carried = (f: { readonly root: Root; readonly path: string }): boolean => sent.has(at(f)) || (f.root === "die" && dice.has(DIE_FILE.exec(f.path)?.[1] ?? ""));
-    return (await paths()).filter((f) => !theirs.has(at(f)) && !carried(f)).map((f) => f.path);
+    const out = [];
+    for (const f of await paths()) {
+      if (carried(f)) continue;
+      const old = theirs.get(at(f));
+      // Jamais lu avant : jamais réécrit, rien à perdre.
+      if (old !== undefined && (old.data === null || (await same(old.data, await d.device.roots[f.root].read(f.path).catch(() => null))))) continue;
+      out.push(f.path);
+    }
+    return out;
   }
 
+  const same = async (a: Blob, b: Blob | null): Promise<boolean> => b !== null && a.size === b.size && (await webCryptoHasher(a)) === (await webCryptoHasher(b));
   // Une relecture qui échoue (dossier partagé injoignable) ne doit pas arrêter le passage.
   const applied = async (): Promise<void> => void (await d.applied?.().catch(() => undefined));
   async function capture(copies: readonly string[]): Promise<Snapshot> {
@@ -166,6 +180,16 @@ export function createCloudSession(d: SessionDeps): CloudSession {
     const before = await d.snapshots.load();
     if (s.mode === "fresh" && before !== null) {
       for (const e of before.elements) await place.remove(e);
+      // Un élément encore là partirait dans le Drive de l'enseignant : tout revient, et rien n'est accordé.
+      const left = new Set((await place.list()).filter(inFiles).map((e) => `${e.kind}/${e.id}`));
+      const held = before.elements.filter((e) => left.has(`${e.kind}/${e.id}`));
+      if (held.length > 0) {
+        const present = new Set((await paths()).map(at));
+        for (const f of before.files) if (f.data !== null && !present.has(at(f))) await d.device.roots[f.root].write(f.path, f.data);
+        keep({ phase: "consent", email: s.email, bases: {} });
+        await d.snapshots.clear();
+        throw new Error(HELD_BEFORE(held.map((e) => e.name)));
+      }
       for (const [k] of before.keys) kv.removeItem(k);
     }
     keep({ ...s, phase: "on" });
@@ -191,6 +215,12 @@ export function createCloudSession(d: SessionDeps): CloudSession {
       const note = (more: Partial<CloudState>): void => keep({ ...s, remove: targets, folders: added, write: todo, ...more });
       if (s.keysBack !== true) {
         note({});
+        // La place des barres porte les noms de ses profils ; une restauration lancée depuis la connexion est à lui.
+        const old = before.keys.find(([k]) => k === PROFILES_KEY)?.[1] ?? null;
+        const had = createProfileStore({ getItem: (k) => (k === PROFILES_KEY ? old : null), setItem: () => undefined, removeItem: () => undefined }, d.device.builtins);
+        const mine = createProfileStore(kv, d.device.builtins);
+        for (const p of mine.list().filter((x) => !mine.isBuiltin(x.id) && had.get(x.id) === null)) for (const bar of p.toolbars) kv.removeItem(islandKey(p.id, bar.id));
+        kv.removeItem(RESTORE_KEY);
         for (const [k, v] of before.keys) put(k, v);
         note({ keysBack: true });
       }
@@ -244,6 +274,8 @@ export function createCloudSession(d: SessionDeps): CloudSession {
   async function run(): Promise<SyncReport> {
     const s = state();
     if (s?.phase !== "on") return IDLE_REPORT;
+    // Sans le dire, l'écran afficherait « À jour » alors que rien ne part.
+    if (kv.getItem(RESTORE_KEY) !== null) throw new Error(RESTORE_PENDING);
     const bases: Bases = { ...s.bases };
     const save = (): void => {
       const now = state();
@@ -273,6 +305,7 @@ export function createCloudSession(d: SessionDeps): CloudSession {
     async consent(mode, copies = []) {
       const s = state();
       if (s?.phase !== "consent") return;
+      if (kv.getItem(RESTORE_KEY) !== null) throw new Error(RESTORE_PENDING);
       const before = await capture(copies);
       // Poste partagé : on ne retire pas ce qu'on ne saurait pas remettre.
       const locked = mode === "fresh" ? before.files.filter((f) => f.data === null).map((f) => f.path) : [];

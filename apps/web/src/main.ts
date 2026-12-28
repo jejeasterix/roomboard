@@ -500,7 +500,9 @@ async function start(): Promise<void> {
     reload: reloadEnvironment,
   });
   // OU4 : Google Drive, application de bureau avec identifiant seulement. Aucune requête avant « Se connecter avec Google ».
-  const cloudPort = ipc === null || restoring === null ? null : await tauriCloudPort(ipc);
+  // OU97 : dossier introuvable, bibliothèque en mémoire : synchroniser ou déconnecter la prendrait pour vide.
+  const realLibrary = mine.notice === null && fonds.notice === null;
+  const cloudPort = ipc === null || restoring === null || !realLibrary ? null : await tauriCloudPort(ipc);
   let forgetWork: (keep: readonly string[]) => Promise<void> = async () => undefined;
   const cloud =
     cloudPort === null || restoring === null

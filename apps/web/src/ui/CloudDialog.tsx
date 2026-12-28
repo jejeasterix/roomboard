@@ -155,6 +155,7 @@ export function CloudDialog(props: CloudDialogProps): JSX.Element {
             value={mode()}
             choose={setMode}
           />
+          <Show when={view().reason}><p class="rb-cloud-alert" role="alert">{view().reason}</p></Show>
         </Show>
         <Show when={step() === "on"}>
           <div class="rb-cloud-state" data-sync={view().sync} data-pending={view().pending.length > 0 ? "" : undefined}>
