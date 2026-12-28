@@ -2,13 +2,13 @@
 // Fabrication : voir l'en-tête de `fabriquer.mjs`.
 import * as S from "./scenes.mjs";
 
-export const VERSION = "Ce guide décrit RoomBoard au 28 décembre 2026 : la version 0.1.5 et ce qui l'a suivie. La grande roue, les vrais dessins des pièces et billets et la sauvegarde de l'environnement arrivent avec la version suivante. Les captures viennent de la version pour navigateur ; l'application Windows montre en plus « Annotation du bureau ».";
+export const VERSION = "Ce guide décrit RoomBoard au 28 décembre 2026 : la version 0.1.5 et ce qui l'a suivie. La grande roue, les nouveaux minuteur et chronomètre, le relief des blocs, des fractions et des solides, les vrais dessins des pièces et billets et la sauvegarde de l'environnement arrivent avec la version suivante. Les captures viennent de la version pour navigateur ; l'application Windows montre en plus « Annotation du bureau ».";
 
 export const PAGES = [
   { key: "demarrer", title: "Démarrer et trouver les barres", views: S.demarrer,
     intro: "RoomBoard s'ouvre sur une page blanche, prête à écrire. Tout se touche au doigt, au stylet ou à la souris. L'Aide est dans le « Menu ☰ ».",
     gestures: ["bars-move", "bars-fold", "bars-home"],
-    note: "Installer sur Windows : lancer le fichier « RoomBoard…x64-setup.exe ». Si « Windows a protégé votre ordinateur » s'affiche : « Informations complémentaires », puis « Exécuter quand même ». Seule la barre d'outils montre sa poignée ; les autres se déplacent par un appui long. Une barre repliée se rouvre par le bouton qui reste." },
+    note: "Installer sur Windows : lancer le fichier « RoomBoard…x64-setup.exe ». Si « Windows a protégé votre ordinateur » s'affiche : « Informations complémentaires », puis « Exécuter quand même ». Seule la barre d'outils montre sa poignée ; les autres la montrent après un appui long : glissez-la ensuite. Une barre repliée se rouvre par le bouton qui reste." },
   { key: "ecrire", title: "Écrire et dessiner", views: S.ecrire,
     intro: "Le Stylo est déjà choisi à l'ouverture. Les couleurs, les épaisseurs et le Surligneur sont juste sous la barre.",
     gestures: ["first-ink"],
@@ -61,7 +61,7 @@ export const PAGES = [
       { id: "export", label: "Exporter en PDF", icon: "pdf", touch: "Menu ☰, « Exporter », puis « Exporter en PDF… » : un document à distribuer" },
       { id: "rouvrir", label: "Rouvrir un fichier", icon: "file-open", touch: "Menu ☰, « Ouvrir », puis choisir le fichier" },
       "keep-close", "keep-resume"],
-    note: "Dans un navigateur, le fichier enregistré va dans les téléchargements." },
+    note: "Dans Chrome ou Edge, choisissez où ranger le fichier ; dans un autre navigateur, il va dans les téléchargements." },
   { key: "profils", title: "Profils et taille des boutons", views: S.profils,
     gestures: [
       { id: "profil", label: "Changer de profil", icon: "profile", touch: "« Profil », en haut à droite : choisir « Simple (grands boutons) » pour de gros boutons en colonne. Pour revenir : « Menu ☰ », « Profil », « Par défaut »" },
