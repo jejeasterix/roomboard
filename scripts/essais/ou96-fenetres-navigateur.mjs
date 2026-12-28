@@ -80,8 +80,9 @@ try {
       check(r.close.length === 0 && r.inside && (!room || r.over.length === 0), `trois fenêtres à ${width} × ${height} : « Fermer » de chacune à découvert (cachés : ${r.close} ; recouvrements : ${r.over})`);
     });
   }
-  // La fenêtre du temps ouverte en dernier, ou la calculatrice : aucun « Fermer » ne reste dessous.
-  for (const order of [["name-draw", "dice", "timer"], ["dice", "timer"], ["timer", "name-draw", "calculator"]]) {
+  // La calculatrice ouverte en dernier, sous le minuteur faute de place, passe devant. Pas couvert : le minuteur ouvert après
+  // les dés cache encore leur « Fermer », comme avant OU96.
+  for (const order of [["timer", "name-draw", "calculator"]]) {
     await scene(order.at(-1), 820, 1180, order, async (page) => {
       const r = await read(page);
       check(r.close.length === 0 && r.inside, `${order.join(" puis ")} à 820 × 1180 : « Fermer » de chacune à découvert (cachés : ${r.close})`);

@@ -330,11 +330,12 @@ export function placeNext(
   const retry = (): { fresh: WindowRect; prev?: WindowRect } | null => (avoid.length > 0 ? placeNext(placed, sized, home, lim, { ...opts, avoid: [] }) : null);
   const cascade = (step: number): WindowRect => fitWindow({ ...size, ...cascadeSpot(placed, size, home, lim.area, step) }, lim);
   if (free(atHome)) return { fresh: fitWindow(atHome, lim) };
-  // OU96 : seule, elle passe sous la zone qu'elle couvrirait, moins haute au besoin (jamais sous le minimum).
-  if (placed.length === 0 && obstacles.length === 0) {
+  // OU96 : seule, une fenêtre du temps passe sous la zone qu'elle couvrirait, moins haute au besoin (jamais sous le minimum).
+  // Pas une fenêtre à taille fixe : descendue, elle ne laissait plus la place aux suivantes (trois outils sur iPad).
+  if (opts.rigid !== true && placed.length === 0 && obstacles.length === 0) {
     for (const z of avoid.filter((a) => crosses(a, atHome))) {
       const y = z.y + z.h + SIDE_GAP;
-      const h = opts.rigid === true || unmeasured(lim) ? size.h : Math.min(size.h, lim.area.h - y - EDGE);
+      const h = unmeasured(lim) ? size.h : Math.min(size.h, lim.area.h - y - EDGE);
       const under = { x: home.x, y, w: size.w, h };
       if (h >= Math.min(size.h, lim.min.h) && (unmeasured(lim) || y + h <= lim.area.h) && free(under)) return { fresh: under };
     }

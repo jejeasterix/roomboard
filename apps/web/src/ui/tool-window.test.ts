@@ -593,6 +593,12 @@ describe("OU96 : petit écran, les fenêtres ne se cachent plus", () => {
     expect(fresh.h).toBeGreaterThanOrEqual(min.h);
     expect(fresh.w).toBe(size.w);
   });
+  it("seule, une fenêtre à taille fixe reste en haut : les suivantes gardent la place dessous (dés sur iPad)", () => {
+    const dice = { w: 396, h: 477 };
+    const home = { x: 408, y: 204 };
+    const { fresh } = placeNext([], dice, home, { min: dice, area: { w: 820, h: 1180 } }, { rigid: true, avoid: [{ x: 161, y: 196, w: 498, h: 56 }] });
+    expect(fresh).toMatchObject(home);
+  });
   it("case trop basse pour passer dessous : la place de départ reste", () => {
     const home = { x: 432, y: 20 };
     const { fresh } = placeNext([], { w: 512, h: 520 }, home, { min, area: { w: 960, h: 540 } }, { avoid: [{ x: 231, y: 144, w: 498, h: 56 }] });
