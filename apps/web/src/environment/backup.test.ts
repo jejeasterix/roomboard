@@ -6,6 +6,7 @@ import { createDevicePlace } from "./device-place";
 import { inspect, recoverRestore, restore, RESTORE_LATER, TOO_MANY_DICE_RESTORED, type Choice } from "./restore";
 import { addResource, backgroundsOf, diceOf, dump, fill, memoryKv, newDevice, png, type TestDevice } from "../test-support/environment";
 import { createProfileStore } from "../profile-store";
+import { createDeviceSettings } from "../device-settings";
 import type { LibraryFiles } from "../platform/library-files";
 
 const META = { appVersion: "0.1.5", now: "2026-12-26T10:00:00.000Z" };
@@ -47,6 +48,12 @@ describe("OU3 : aller et retour", () => {
     await dice.load();
     expect(dice.all().map((d) => d.label)).toEqual(["Animaux"]);
     expect((await backgroundsOf(fresh.roots.background).list()).map((x) => x.name)).toEqual(["Forêt"]);
+  });
+  it("OU88 : la monnaie choisie dans l'outil Monnaie suit l'enseignant", async () => {
+    createDeviceSettings(old.kv).setCurrency("JPY");
+    const b = await opened(old);
+    await restore(b, fresh, await all(b));
+    expect(createDeviceSettings(fresh.kv).currency()).toBe("JPY");
   });
   it("le secret du poste n'est écrit nulle part dans la sauvegarde", async () => {
     expect(await (await blobOf(old)).text()).not.toContain("secret-du-poste");
