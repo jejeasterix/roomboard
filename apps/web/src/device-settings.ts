@@ -247,6 +247,8 @@ export interface DeviceSettings {
   /** Gardé en mémoire, puis sur le poste s'il le permet (vrai) ; faux : mémoire seule. Ne déclenche pas `onChange`. */
   setInstruments(p: InstrumentPrefs): boolean;
   onChange(cb: () => void): () => void;
+  /** OU3 : relit le stockage après une restauration, et prévient `onChange`. */
+  reload(): void;
 }
 
 /** Réglage d'appareil booléen : vrai par défaut, la valeur « coupée » écrite sous `key` quand il est faux. */
@@ -276,20 +278,22 @@ export function createDeviceSettings(kv: KeyValue | null): DeviceSettings {
   let barLow = !readFlag(kv, BAR_LOW_KEY, BAR_LOW);
   let diceSound = readFlag(kv, DICE_SOUND_KEY, DICE_SOUND_OFF);
   let mathSymbols = !readFlag(kv, MATH_SYMBOLS_KEY, MATH_SYMBOLS_ON);
-  let currency = ((): string | null => {
+  const readCurrency = (): string | null => {
     try {
       return kv?.getItem(CURRENCY_KEY) ?? null;
     } catch {
       return null;
     }
-  })();
-  let textLanguage = ((): CodeLangue => {
+  };
+  let currency = readCurrency();
+  const readLanguage = (): CodeLangue => {
     try {
       return parseTextLanguage(kv?.getItem(TEXT_LANGUAGE_KEY) ?? null);
     } catch {
       return LANGUE_PAR_DEFAUT;
     }
-  })();
+  };
+  let textLanguage = readLanguage();
   let webSites = readWebSites(kv);
   const listeners = new Set<() => void>();
   const islands = new Map<string, IslandState>();
@@ -462,6 +466,21 @@ export function createDeviceSettings(kv: KeyValue | null): DeviceSettings {
       } catch {
         return false;
       }
+    },
+    reload() {
+      frame = readFlag(kv, FRAME_KEY, FRAME_HIDDEN);
+      palmEraser = readFlag(kv, PALM_ERASER_KEY, PALM_ERASER_OFF);
+      barLow = !readFlag(kv, BAR_LOW_KEY, BAR_LOW);
+      diceSound = readFlag(kv, DICE_SOUND_KEY, DICE_SOUND_OFF);
+      mathSymbols = !readFlag(kv, MATH_SYMBOLS_KEY, MATH_SYMBOLS_ON);
+      textLanguage = readLanguage();
+      currency = readCurrency();
+      webSites = readWebSites(kv);
+      item = undefined;
+      sidebar = null;
+      sections = null;
+      instruments = null;
+      for (const cb of [...listeners]) cb();
     },
     onChange(cb) {
       listeners.add(cb);

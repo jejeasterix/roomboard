@@ -167,6 +167,9 @@ export const ACTION_TABLE: Readonly<Record<ActionId, { readonly label: string; r
   "file-save": { label: "Enregistrer" },
   "file-save-as": { label: "Enregistrer sous" },
   settings: { label: "Réglages" },
+  // OU3 : dans les Réglages et la recherche des Outils de classe ; aucune barre livrée ne les porte.
+  "environment-save": { label: "Sauvegarder mon environnement" },
+  "environment-restore": { label: "Restaurer une sauvegarde" },
   help: { label: "Aide" },
   "page-clear": { label: "Effacer la page" },
   // OI61 (D6) : remet toutes les barres du profil montré et le panneau d'options à leur place de départ ; n'écrit pas le profil.

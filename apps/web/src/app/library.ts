@@ -73,6 +73,8 @@ export interface ResourceLibrary {
   /** `skipped` : ressources sans compagnon dont le cœur ne lit aucun type, laissées hors du paquet (K4, avis). */
   exportPack(root: LibraryRoot, folder: string): Promise<{ readonly name: string; readonly bytes: Uint8Array; readonly skipped: readonly string[] }>;
   importPack(bytes: Uint8Array, fileName: string): Promise<{ readonly folder: string; readonly count: number }>;
+  /** OU3 : relit les racines et prévient, après une restauration. */
+  reload(): Promise<void>;
   /** K3 : prévient après un import, d'où qu'il vienne (panneau ou `.rbpack` déposé sur la scène) ; rend le désabonnement. */
   onChange(listener: () => void): () => void;
 }
@@ -379,6 +381,10 @@ export function createResourceLibrary(deps: LibraryDeps): ResourceLibrary {
       }
       for (const l of [...listeners]) l();
       return { folder, count: pack.items.length };
+    },
+    async reload() {
+      await Promise.all([...index.values()].map(load));
+      for (const l of [...listeners]) l();
     },
     onChange(listener) {
       listeners.add(listener);

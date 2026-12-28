@@ -23,9 +23,10 @@ function crcTables(): Uint32Array {
   tables = t;
   return t;
 }
-export function crc32(bytes: Uint8Array): number {
+/** `before` : somme des octets qui précèdent, pour un contenu lu par tranches. */
+export function crc32(bytes: Uint8Array, before = 0): number {
   const t = crcTables();
-  let c = 0xffffffff;
+  let c = before ^ 0xffffffff;
   let i = 0;
   for (const n = bytes.length - 3; i < n; i += 4) {
     c ^= bytes[i]! | (bytes[i + 1]! << 8) | (bytes[i + 2]! << 16) | (bytes[i + 3]! << 24);

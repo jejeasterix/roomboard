@@ -62,6 +62,24 @@ describe("planche « Outils de classe » (OH12, O1)", () => {
   });
 });
 
+describe("OU3 : la sauvegarde se trouve par la recherche des outils", () => {
+  it("« sauvegarde », « restaurer », « autre ordinateur », « clé USB » ; jamais dans un onglet", () => {
+    const host = { setTool: vi.fn(), runAction: vi.fn() };
+    render(() => <ClassToolsSheet view={view} host={host} anchor={() => null} close={vi.fn()} />);
+    const ids = () => [...document.querySelectorAll("[data-class-tool]")].map((t) => t.getAttribute("data-class-tool"));
+    expect(ids()).not.toContain("environment-save");
+    const type = (v: string) => fireEvent.input(document.querySelector("[data-class-search]")!, { target: { value: v } });
+    for (const word of ["sauvegarde", "autre ordinateur", "cle usb"]) {
+      type(word);
+      expect(ids(), word).toEqual(expect.arrayContaining(["environment-save", "environment-restore"]));
+    }
+    type("restaurer");
+    expect(ids()).toEqual(["environment-restore"]);
+    fireEvent.click(document.querySelector('[data-class-tool="environment-restore"]')!);
+    expect(host.runAction).toHaveBeenCalledWith("environment-restore");
+  });
+});
+
 describe("planche « Outils de classe » : onglets (OH45, DA-5)", () => {
   function setupTabs(initialTab?: "classe" | "maths") {
     const host = { setTool: vi.fn(), runAction: vi.fn() };

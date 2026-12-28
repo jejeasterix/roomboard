@@ -15,6 +15,9 @@ import { createContainerIO } from "./app/container-io";
 import { createAssetStore } from "./core/asset-store";
 import { createMyBackgrounds, probeImage } from "./app/my-backgrounds";
 import { createMyDice } from "./app/my-dice";
+import { createEnvironment } from "./app/environment";
+import { recoverRestore, RESTORE_KEY, RESTORE_LATER, type RestoreDeps } from "./environment/restore";
+import { createTauriBackupFiles, createWebBackupFiles } from "./platform/backup-files";
 import { shrinkImage } from "./app/face-image";
 import { fetchPackFiles, sourceThumbnail } from "./app/backgrounds-apply";
 import type { ThumbDeps } from "./app/thumbnail";
@@ -433,7 +436,8 @@ async function start(): Promise<void> {
     thumbnail: (src) => sourceThumbnail(core, src, thumbDeps, () => createAssetStore()),
   });
   // OT79 : dés de l'enseignant, dans IndexedDB partout, coque comprise : aucun fichier à montrer, aucune portée de plus.
-  const myDice = createMyDice(typeof window.indexedDB === "undefined" ? createMemoryLibraryFiles("dice") : createIdbLibraryFiles(window.indexedDB, "dice"), { now: () => new Date().toISOString(), shrink: shrinkImage });
+  const diceFiles = typeof window.indexedDB === "undefined" ? createMemoryLibraryFiles("dice") : createIdbLibraryFiles(window.indexedDB, "dice");
+  const myDice = createMyDice(diceFiles, { now: () => new Date().toISOString(), shrink: shrinkImage });
   // Un seul codec des conteneurs : celui des onglets lit aussi le type d'une ressource sans compagnon (K4).
   const codec = createPageCodec(loadFormatsModule);
   const library = createResourceLibrary({
@@ -453,6 +457,41 @@ async function start(): Promise<void> {
         ? null
         : { pickFolder: (start) => ports.pickFolder(start), open: (path) => createTauriLibraryFiles({ ...ports.fs, ...ports.dirFs }, path, "shared") },
     library,
+  });
+  // OU3 : une restauration arrêtée par une coupure se défait ou se termine ici, avant que rien ne soit montré.
+  const restoring: RestoreDeps | null =
+    settingsKv === null
+      ? null
+      : { kv: settingsKv, builtins: BUILTIN_PROFILES, roots: { resource: mine.files, background: fonds.files, die: diceFiles }, ...(navigator.locks === undefined ? {} : { locks: navigator.locks }) };
+  const reloadEnvironment = async (): Promise<void> => {
+    store.reload();
+    device.reload();
+    active.refresh();
+    myBackgrounds.changed();
+    await Promise.all([library.reload(), myDice.load()]);
+  };
+  const resumed = restoring === null ? null : await recoverRestore(restoring).catch((e: unknown) => {
+    console.warn(`RoomBoard : restauration non reprise (${messageOf(e)})`);
+    showToast({ text: RESTORE_LATER, tone: "info", icon: "hard-drive-upload" }, 8000);
+    return null;
+  });
+  // Une autre fenêtre vient de restaurer : relire, sinon le prochain enregistrement d'ici effacerait ses profils.
+  window.addEventListener("storage", (e) => {
+    if (e.key !== RESTORE_KEY) return;
+    if (e.newValue === null) void reloadEnvironment();
+    else if (e.newValue.startsWith('{"phase":"finish"')) {
+      store.reload(); // les profils entrent avant les déplacements de fichiers, qui peuvent durer
+      active.refresh();
+    }
+  })
+  if (resumed === "finished") await reloadEnvironment();
+  if (resumed === "undone") showToast({ text: "La restauration n'était pas finie : rien n'a changé. Recommencez-la quand vous voulez.", tone: "info", icon: "hard-drive-upload" }, 8000);
+  const environment = restoring === null ? null : createEnvironment({
+    device: restoring,
+    files: ports === null ? createWebBackupFiles(browserFallbackDeps(document, URL)) : createTauriBackupFiles(ports.dialog, ports.fs, ports.ipc),
+    appVersion: APP_VERSION,
+    now: () => new Date(),
+    reload: reloadEnvironment,
   });
   const packFiles =
     ports === null ? createWebTypedFiles(browserFallbackDeps(document, URL), RBPACK_TYPE) : createTauriTypedFiles(ports.dialog, ports.fs, RBPACK_TYPE);
@@ -715,6 +754,7 @@ async function start(): Promise<void> {
     dice3d,
     wheel3d,
     myDice,
+    ...(environment === null ? {} : { environment }),
     ...(record === undefined ? {} : { record }),
     present: { fullscreen: ports === null ? webFullscreen(document) : tauriFullscreen(ports.win), f5: ipc !== null },
     ...(ctl === null || windows === null

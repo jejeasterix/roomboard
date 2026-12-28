@@ -91,9 +91,17 @@ async fn read_granted_file(
         .map_err(|e| e.to_string())
 }
 
+/// OU3 : un chemin choisi par le sélecteur de fichiers est dans la portée fs : il devient accordé ici, pour être lu par morceaux
+/// (une sauvegarde de plusieurs centaines de Mo ne passe pas en un appel).
 #[tauri::command]
-async fn granted_file_size(granted: State<'_, GrantedPaths>, path: String) -> Result<u64, String> {
-    size_granted(&granted, &PathBuf::from(path)).map_err(|e| e.to_string())
+async fn granted_file_size<R: Runtime>(
+    app: AppHandle<R>,
+    granted: State<'_, GrantedPaths>,
+    path: String,
+) -> Result<u64, String> {
+    let path = PathBuf::from(path);
+    granted.grant_if_in_scope(&path, |p| app.fs_scope().is_allowed(p));
+    size_granted(&granted, &path).map_err(|e| e.to_string())
 }
 
 /// OS4 (H3) : document en corps brut, chemin dans l'en-tête `x-roomboard-path` ; écrit par `roomboard_shell::save`
@@ -1250,9 +1258,10 @@ mod tests {
             .manage(Drafts::default())
             .manage(Reprise(Recovery::open(dir.join("reprise")).ok()))
             .manage(Recents::new(dir.join("derniers-fichiers")))
+            .manage(GrantedPaths::default())
             .invoke_handler(tauri::generate_handler![
                 save_piece, save_commit, recovery_list, recovery_open, recovery_read, recovery_drop, recovery_target,
-                recovery_restore, recent_add, recent_list, recent_open, recent_clear
+                recovery_restore, recent_add, recent_list, recent_open, recent_clear, granted_file_size, read_granted_file
             ])
             .build(mock_context(noop_assets()))
             .expect("application");
@@ -1294,9 +1303,15 @@ mod tests {
         assert_eq!(call("recent_add", serde_json::json!({ "path": file })).err(), refused);
         assert_eq!(call("recovery_target", serde_json::json!({ "copy": copy, "path": file, "stamp": "" })).err(), refused);
         assert_eq!(call("recent_open", serde_json::json!({ "path": file })).err(), Some("unknown".into()));
+        // OU3 : `granted_file_size` n'accorde qu'un fichier déjà dans la portée de la boîte.
+        assert_eq!(call("granted_file_size", serde_json::json!({ "path": file })).err(), refused);
+        let piece = || call("read_granted_file", serde_json::json!({ "path": file, "offset": 1, "len": 3 }));
+        assert_eq!(piece().err(), refused);
         assert!(!app.fs_scope().is_allowed(&file), "un refus n'ouvre rien");
 
         app.fs_scope().allow_file(&file).expect("boîte");
+        assert_eq!(value(call("granted_file_size", serde_json::json!({ "path": file }))), serde_json::json!(5));
+        assert!(matches!(piece(), Ok(InvokeResponseBody::Raw(b)) if b == b"und"));
         let stamp = value(call("recent_add", serde_json::json!({ "path": file })));
         call("recovery_target", serde_json::json!({ "copy": copy, "path": file, "stamp": stamp })).expect("retenue");
         assert_eq!(value(call("recovery_restore", serde_json::json!({ "copy": copy }))), serde_json::json!(file));

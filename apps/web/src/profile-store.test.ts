@@ -380,4 +380,16 @@ describe("entrées illisibles : remise à zéro, remplacement et liste tronquée
     const s = createProfileStore(kvWith(JSON.stringify([{ ...broken, deep }])), BUILTIN_PROFILES);
     expect(s.notice()).toBe(LOST_PROFILE_MESSAGE);
   });
+
+  it("OU3 : reload relit ce qu'une restauration a écrit, sans doubler ni garder l'ancien", () => {
+    const kv = kvWith("[]");
+    const s = createProfileStore(kv, BUILTIN_PROFILES);
+    s.save(userProfile("ancien").p);
+    createProfileStore(kv, BUILTIN_PROFILES).save(userProfile("neuf").p);
+    createProfileStore(kv, BUILTIN_PROFILES).setActive("neuf");
+    s.reload();
+    s.reload();
+    expect(s.list().filter((p) => !s.isBuiltin(p.id)).map((p) => p.id)).toEqual(["ancien", "neuf"]);
+    expect(s.activeId()).toBe("neuf");
+  });
 });

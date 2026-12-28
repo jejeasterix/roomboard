@@ -116,6 +116,16 @@ describe("HelpPanel", () => {
     expect(ids).toHaveLength(FIRST_GESTURES.length + GRID_GESTURES.length + INSTRUMENT_GESTURES.length + MATHS_GESTURES.length + CHANCE_GESTURES.length + TIME_GESTURES.length + COVER_GESTURES.length + BAR_GESTURES.length + SIDE_BAR_GESTURES.length + WEB_GESTURES.length + FRAME_GESTURES.length + WRITE_GESTURES.length + ACTIVITY_GESTURES.length + PHOTO_GESTURES.length + RECORD_GESTURES.length + KEEP_GESTURES.length + TWO_FINGER_GESTURES.length);
     expect(new Set(ids).size).toBe(ids.length);
   });
+  it("OU3 : l'Aide répond à « sauvegarde », « restaurer », « autre ordinateur » et « clé USB »", () => {
+    const { container } = render(() => <HelpPanel close={() => undefined} />);
+    const found = (q: string): (string | null)[] => {
+      fireEvent.input(container.querySelector("[data-help-search]")!, { target: { value: q } });
+      return [...container.querySelectorAll("[data-gesture-id]")].map((l) => l.getAttribute("data-gesture-id"));
+    };
+    expect(found("sauvegarde")).toContain("keep-backup");
+    expect(found("restaurer")).toEqual(["keep-restore"]);
+    for (const q of ["autre ordinateur", "clé usb"]) expect(found(q), q).toEqual(["keep-backup", "keep-restore"]);
+  });
   it("bouton Fermer ≥ 44 px (classe de cible tactile) ferme", () => {
     const close = vi.fn();
     const { container } = render(() => <HelpPanel close={close} />);

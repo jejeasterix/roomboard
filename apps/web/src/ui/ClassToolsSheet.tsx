@@ -3,7 +3,7 @@
 // de page), puis les seules vignettes de l'onglet montré ; la planche est replacée à chaque changement d'onglet.
 import { For, Show, createSignal, onCleanup, onMount, type Accessor, type JSX } from "solid-js";
 import type { ToolbarHost } from "../app/toolbar-host";
-import { CLASS_TABS, classToolsOf, type ClassGroup, type ClassTab, type ClassTool } from "../class-tools";
+import { CLASS_TABS, classToolsOf, SEARCH_ONLY, type ClassGroup, type ClassTab, type ClassTool } from "../class-tools";
 import type { ToolItem } from "../toolbar";
 import { Icon } from "./IconButton";
 import { iconFor } from "./icons";
@@ -58,7 +58,7 @@ export function ClassToolsSheet(props: ClassToolsSheetProps): JSX.Element {
   /** OT58 (S2) : la recherche porte sur les deux onglets ; l'enseignant ne sait pas où est rangé l'outil. */
   const tools = (): readonly ClassTool[] =>
     searching()
-      ? namedFirst(CLASS_TABS.flatMap((t) => classToolsOf(t.id, props.hidden?.())).filter((c) => classToolMatches(c, query())), query())
+      ? namedFirst([...CLASS_TABS.flatMap((t) => classToolsOf(t.id, props.hidden?.())), ...SEARCH_ONLY].filter((c) => classToolMatches(c, query())), query())
       : classToolsOf(tab(), props.hidden?.());
   const [cols, setCols] = createSignal(SHEET_COLS);
   /** OT58 : la planche montre ses groupes (Classe) ; Maths n'en a pas. */

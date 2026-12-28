@@ -444,6 +444,9 @@ if [ "$E2E" = 1 ]; then
   # OT75 : Aide illustrée, chaque section ouverte aux trois tailles, aucun dessin manquant ni hors du panneau
   essai scripts/essais/ot75-aide-illustree-navigateur.mjs
   essai_ok "OT75 Aide illustrée"
+  # OU3 : sauvegarde complète et restauration entre deux postes neufs, conflits, fichiers abîmés, arrêt au milieu (S1 à S5, S7)
+  essai scripts/essais/ou3-sauvegarde-navigateur.mjs
+  essai_ok "OU3 sauvegarde et restauration"
   essai scripts/essais/oh16-ecrire-plus-vite-navigateur.mjs
   essai_ok "OH16 écrire plus vite"
   essai scripts/essais/oh17-photo-navigateur.mjs
