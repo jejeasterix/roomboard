@@ -41,6 +41,9 @@ serviront si la bibliothèque (C4) range des ressources par portée.
 fourni, pas des couleurs d'interface : noir `#000000`, rouge `#dc2626`, bleu `#1d4ed8`
 (`apps/web/src/toolbar-profiles.ts:62-64`) ; bleu de remplissage `#bfdbfe` (`apps/web/src/toolbar.ts:159`).
 
+**Objets en relief** (OT89, 26/12/2026) : les faces d'un solide sont en `--rf-violet-400`, ses arêtes en `--rf-navy-500` ; ce violet n'est donc
+plus réservé au fond sombre. Matière et ombre : `apps/web/src/platform/relief-three.ts`, communes aux dés, à la roue et aux solides.
+
 ## Ombres
 
 | Jeton | Valeur web (l.) | Équivalent rf2 (`Tokens.Semantic.xaml`) | Usage |

@@ -79,7 +79,10 @@ export const EMPTY_LIVE: LiveLayer = { strokes: [], erasers: [] };
 
 /** Ce que le rendu lit du document : vue d'un élément, contour local, lignes de la grille et, pour l'aperçu de l'éditeur,
  *  lignes d'une grille non enregistrée (C9) ; `page` (OG73) : grille de la page, d'où viennent les axes du repère. */
-export type SceneSource = Pick<CoreDocument, "element" | "outline"> & Partial<Pick<CoreDocument, "gridLines" | "gridLinesOf" | "zoneLines" | "fillRings" | "bounds" | "page" | "version">>;
+export type SceneSource = Pick<CoreDocument, "element" | "outline"> & Partial<Pick<CoreDocument, "gridLines" | "gridLinesOf" | "zoneLines" | "fillRings" | "bounds" | "page" | "version">> & {
+  /** OT89 : nom d'une image (`solid-shadow.ts`). */
+  asset?(id: string): { readonly name: string } | null;
+};
 
 /** Aperçu de la grille (C9 éditeur, DAE1) : `grid` remplace celle du document sur `page` ; null = aucune grille. */
 export interface GridPreview {

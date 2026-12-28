@@ -5,6 +5,7 @@
  * La lumière est fixe dans la page : un objet tourné garde son ombre en bas à droite. La boîte de la forme ne change pas ;
  * le débord (`RELIEF_REACH`) ne sert qu'au bord d'export.
  */
+import { paintedBounds as solidBounds } from "./solid-shadow";
 import type { Bounds, CoreDocument, ElementView, Matrix, ShapeData, StrokeStyle } from "../../core/api";
 import { opacityOf, roughnessOf, roundnessOf, strokeKindOf, type Look, type Relief } from "../../core/look";
 import { applyMatrix, composeMatrix, invertMatrix, isFillable, isSegment, linePath, type Pt } from "../../core/shapes";
@@ -234,10 +235,11 @@ function paintFlanks(ctx: CanvasRenderingContext2D, pts: readonly Pt[], turn: nu
   }
 }
 
-/** Boîte de `ids`, ombre et flancs compris : bord d'un export ou d'une vignette ; `bounds` du cœur reste celle de la forme. */
-export function paintedBounds(doc: Pick<CoreDocument, "bounds"> & Partial<Pick<CoreDocument, "element">>, ids: readonly string[]): Bounds | null {
+/** Boîte de `ids`, ombres et flancs compris (relief et solides) : bord d'un export ou d'une vignette ; `bounds` du cœur reste
+ *  celle de la forme. */
+export function paintedBounds(doc: Pick<CoreDocument, "bounds"> & Partial<Pick<CoreDocument, "element">> & Parameters<typeof solidBounds>[0], ids: readonly string[]): Bounds | null {
   if (ids.length === 0) return null;
-  const b = doc.bounds(ids);
+  const b = solidBounds(doc, ids);
   if (b === null || doc.element === undefined) return b;
   let { x1, y1 } = b;
   for (const id of ids) {

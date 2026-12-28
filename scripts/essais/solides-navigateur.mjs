@@ -6,13 +6,14 @@
 // S3 : flèches, + et −, 0) dépendent de T4 : ils tournent par défaut, `--sans-t4` les saute.
 // Usage : node scripts/essais/solides-navigateur.mjs [--dist <build>] [--captures <dossier>] [--sans-t4] [--seulement S1,S4]
 // M14 : parties P1 à P4 (Patron : doigt, réglette, clavier, page à imprimer) ; `--seulement P1,P2,P3,P4` finit par « PATRON : OK ».
+// OT89 : partie O1 (matière et ombre des dés, boîte inchangée, fichier d'avant `fixtures/solide-avant-ot89.roomboard`).
 // Code de sortie : 0 réussi (ligne « Solides : OK »), 1 échec, 2 outil absent.
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Echec, clickItem, dropFile, frames, item, loadPlaywright, serve, zipEntries } from "./commun.mjs";
-import { BIN, newPage, saved, tapAt, touchDrag } from "./gestes.mjs";
+import { BIN, newPage, pixelAt, saved, tapAt, touchDrag } from "./gestes.mjs";
 
 const argv = process.argv.slice(2);
 const flag = (name) => { const i = argv.indexOf(name); return i < 0 ? undefined : argv[i + 1]; };
@@ -780,6 +781,74 @@ async function r1() {
   await shot(page, "realite-augmentee", "ipad");
   await s.ctx.close();
 }
+// --- OT89 : l'ombre déborde de la boîte, qui ne change pas ; l'image de la page est celle du geste ------------------------------
+/** Boîte du solide en px d'écran, et couleur d'un point donné en parts de la boîte. */
+async function framed(page) {
+  const { c, w } = await centerOf(page);
+  const sb = await page.locator("#stage").boundingBox();
+  return { w, at: (fx, fy) => pixelAt(page, c[0] - sb.x + (fx - 0.5) * w, c[1] - sb.y + (fy - 0.5) * w) };
+}
+const same = (a, b, tol) => a.every((v, i) => Math.abs(v - b[i]) <= tol);
+const isWhite = (p) => same(p, [255, 255, 255, 255], 1);
+const isViolet = (p) => p[2] > p[0] + 40 && p[0] > p[1] + 10;
+const isShadow = (p) => p[0] < 215 && p[0] > 140 && Math.max(...p.slice(0, 3)) - Math.min(...p.slice(0, 3)) < 25;
+async function untilPixel(page, f, [x, y], ok, msg) {
+  const end = Date.now() + 20000;
+  let p;
+  while (!ok((p = await f.at(x, y)))) { if (Date.now() > end) throw new Echec(`échec — ${msg} (pixel ${p})`); await wait(page, 200); }
+  console.log(`ok — ${msg} (${p.slice(0, 3)})`);
+}
+/** Dans la boîte (une face), puis hors de la boîte, en bas (l'ombre). */
+const FACE = [0.4, 0.55];
+const BELOW = [0.72, 1.03];
+async function o1() {
+  const s = await fresh(DESK);
+  const { page, cdp } = s;
+  const AT = [700, 420];
+  await pose(page, "cube", AT);
+  const f = await framed(page);
+  await page.keyboard.press("Escape");
+  await untilPixel(page, f, FACE, isViolet, "O1 : la face du cube posé est violette");
+  await untilPixel(page, f, BELOW, isShadow, "O1 : l'ombre se voit sous la boîte de sélection");
+  check(isWhite(await f.at(0.5, -0.06)) && isWhite(await f.at(-0.06, 0.5)), "O1 : rien au-dessus ni à gauche de la boîte");
+  // Tourné : l'image du geste (séance ouverte) et celle de la page (séance fermée) sont la même, à la même place.
+  await reselect(page, AT);
+  await touchDrag(page, cdp, AT, [AT[0] + 60, AT[1] + 20]);
+  await wait(page, 1500);
+  const spots = [];
+  for (let x = 0.15; x < 1.25; x += 0.22) for (let y = 0.26; y < 1.25; y += 0.2) spots.push([x, y]);
+  const read = async () => { const out = []; for (const [x, y] of spots) out.push(await f.at(x, y)); return out; };
+  // La sélection reste tant que la séance est ouverte : ses traits et poignées sont hors des points lus.
+  const live = await read();
+  await page.keyboard.press("Escape");
+  await wait(page, 1500);
+  const rest = await read();
+  const off = spots.filter((_, i) => !same(live[i], rest[i], 24));
+  check(off.length <= 2, `O1 : image du geste et image de la page identiques sur ${spots.length - off.length} points sur ${spots.length}`);
+  check(rest.filter(isViolet).length >= 5, "O1 : les points lus portent bien le cube");
+  await s.ctx.close();
+  // Fichier d'avant : même boîte, ancienne image (lavande, sans ombre) ; tourné, il prend la nouvelle, même boîte.
+  const b = await fresh(DESK);
+  await dropFile(b.page, "#stage", "avant.roomboard", readFileSync(new URL("./fixtures/solide-avant-ot89.roomboard", import.meta.url)), "application/x-roomboard");
+  await untilElements(b.page, 1, "O1 : fichier d'avant ouvert");
+  await tap(b.page, item("select"));
+  await tapAt(b.page, AT[0], AT[1]);
+  await b.page.waitForSelector("[data-solid-bar]", { timeout: 20000 });
+  const g = await framed(b.page);
+  check(near(g.w, f.w, 0.5), `O1 : fichier d'avant : même taille (${g.w} px)`);
+  await b.page.keyboard.press("Escape");
+  await untilPixel(b.page, g, FACE, (p) => Math.min(...p.slice(0, 3)) > 180 && !isWhite(p), "O1 : fichier d'avant : il garde son image");
+  check(isWhite(await g.at(...BELOW)), "O1 : fichier d'avant : pas d'ombre");
+  await reselect(b.page, AT);
+  await touchDrag(b.page, b.cdp, AT, [AT[0] + 12, AT[1]]);
+  await wait(b.page, 1500);
+  await b.page.keyboard.press("Escape");
+  await untilPixel(b.page, g, FACE, isViolet, "O1 : fichier d'avant tourné : il prend la nouvelle matière");
+  await untilPixel(b.page, g, BELOW, isShadow, "O1 : fichier d'avant tourné : son ombre se voit");
+  await reselect(b.page, AT);
+  check(near((await framed(b.page)).w, f.w, 0.5), "O1 : fichier d'avant tourné : même taille");
+  await b.ctx.close();
+}
 let failed = false;
 const run = async (name, fn) => {
   if (!wanted(name)) return;
@@ -789,6 +858,7 @@ const run = async (name, fn) => {
 if (only?.includes("AV")) await run("AV", eclateeAvant);
 await run("E1", async () => { await eclateeCube(IPAD, "ipad"); await eclateeCube(FULL, "bureau"); });
 await run("E2", eclateeSept);
+await run("O1", o1);
 await run("S1", s1);
 await run("S4", s4);
 await run("S5", s5);

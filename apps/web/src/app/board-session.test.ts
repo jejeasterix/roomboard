@@ -1583,11 +1583,11 @@ describe("OH49 session : solides (index solidOf, pose, interrupteurs)", () => {
     const snaps: Array<{ w: number; h: number }> = [];
     const view: ModelView = {
       available: () => webgl,
-      load: async () => ({ missing: [] }),
+      load: async () => ({ missing: [], shadow: true }),
       draw: () => null,
       snapshot: async (_m, _v, px) => {
         snaps.push(px);
-        return webgl ? new Blob([new Uint8Array([137, 80, 78, 71])], { type: "image/png" }) : null;
+        return webgl ? new Blob([new Uint8Array([137, 80, 78, 71, snaps.length])], { type: "image/png" }) : null;
       },
       release: () => undefined,
       onLost: () => () => undefined,
@@ -1597,7 +1597,7 @@ describe("OH49 session : solides (index solidOf, pose, interrupteurs)", () => {
   const rect = (page: string, x: number) =>
     ({ type: "AddShape", page, shape: "rect", x0: x, y0: 0, x1: x + 10, y1: 10, style: { color: "#000000", width: 4 }, fill: null }) as const;
 
-  it("OH49 poseSolid : un model3d posé, choisi, outil Sélection, solidOf aussitôt ; instantané à 2 048", async () => {
+  it("OH49 poseSolid : un model3d posé, choisi, outil Sélection, solidOf aussitôt ; instantané à 2 048, ombre comprise", async () => {
     const views = loader();
     const s = await createBoardSession(realCore.blank(), { ...shared, modelView: views });
     const page = s.engine.state().page;
@@ -1610,7 +1610,8 @@ describe("OH49 session : solides (index solidOf, pose, interrupteurs)", () => {
     expect(s.engine.state().selection).toEqual([id]);
     expect(s.solidOf(id ?? "")?.kind).toBe("pyramid");
     expect(s.selectedSolid()?.spec.kind).toBe("pyramid");
-    expect(views.snaps.at(-1)).toEqual({ w: 2048, h: 2048 });
+    // OT89 : la boîte ; l'image déborde de 30 %.
+    expect(views.snaps.at(-1)).toEqual({ w: 1575, h: 1575 });
     s.engine.undo();
     expect(s.doc.elementIds(page)).toEqual([]);
   });
@@ -1697,6 +1698,25 @@ describe("OH49 session : solides (index solidOf, pose, interrupteurs)", () => {
     );
     s.engine.undo();
     expect(s.doc.elementIds(page)).toEqual([a, old, c]);
+  });
+
+  it("OT89 : le nom de l'instantané dit qu'il porte son ombre, à la pose, tourné et réglé", async () => {
+    const s = await createBoardSession(realCore.blank(), { ...shared, modelView: loader() });
+    const shot = (): { readonly asset: string | null; readonly name: string | undefined } => {
+      const e = s.doc.element(s.engine.state().selection[0] ?? "");
+      const asset = e?.kind === "model3d" ? e.model3d.snapshot : null;
+      return { asset, name: s.doc.asset(asset ?? "")?.name };
+    };
+    await s.poseSolid("cube", [300, 200]);
+    const posed = shot();
+    expect(posed.name).toBe("Cube.glb.ombre.png");
+    s.engine.key({ key: "ArrowRight", ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, isComposing: false, target: null });
+    await vi.waitFor(() => expect(shot().asset).not.toBe(posed.asset));
+    const turned = shot();
+    expect(turned.name).toBe("Cube.glb.ombre.png");
+    await s.setSolidOption("hidden", false);
+    expect(shot().asset).not.toBe(turned.asset);
+    expect(shot().name).toBe("Cube.glb.ombre.png");
   });
 
   it("OH49 → → → rapides : la session écrit la dernière vue demandée (+45°), rendus fusionnés, aucune étape en double", async () => {

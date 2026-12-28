@@ -11,11 +11,13 @@ import {
   Color,
   DirectionalLight,
   DoubleSide,
+  Euler,
   GreaterDepth,
   Group,
   HemisphereLight,
   LoadingManager,
   Mesh,
+  MeshPhysicalMaterial,
   MeshStandardMaterial,
   Object3D,
   PerspectiveCamera,
@@ -24,6 +26,7 @@ import {
   Scene,
   Sphere,
   SRGBColorSpace,
+  Vector3,
   WebGLRenderer,
   type Material,
 } from "three";
@@ -35,8 +38,9 @@ import { STLLoader } from "three/addons/loaders/STLLoader.js";
 import { LineMaterial } from "three/addons/lines/LineMaterial.js";
 import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
-import { isExploded, readSolidBlob, solidFrame, solidMesh, solidPieces, solidSilhouette, SOLID_EDGE, SOLID_FOV_DEG, type SolidSpec } from "../engine/maths/solids";
+import { isExploded, readSolidBlob, solidFrame, solidMesh, solidPieces, solidSilhouette, SOLID_BOX, SOLID_EDGE, SOLID_FOV_DEG, type SolidSpec } from "../engine/maths/solids";
 import type { ModelCamera } from "../engine/render/model-frames";
+import { SHADOW_MARGIN } from "../engine/render/solid-shadow";
 import {
   COMPRESSED_MESSAGE,
   baseName,
@@ -44,41 +48,27 @@ import {
   gltfCompression,
   normalizePath,
 } from "./model3d-import";
-import type { LoadedModel, ModelSource, ModelView, PixelSize } from "./model-view";
+import { MAX_DRAW_SIDE, type LoadedModel, type ModelSource, type ModelView, type PixelSize } from "./model-view";
+import { fitRelief, PLASTIC, reliefScene, renderRelief, type ReliefScene, type ReliefTarget } from "./relief-three";
 
 export const FIELD_OF_VIEW = 35;
 /** OH49 : champ de vue des solides (défini avec leur maths, `SOLID_FOV_DEG`) ; la caméra recule d'autant. */
 export const SOLID_FIELD_OF_VIEW = SOLID_FOV_DEG;
-/** OH49 : éclairage des solides (ambiance douce, lumière de face forte) pour distinguer les faces planes ; le relief garde le sien. */
-const SOLID_LIGHT = { hemisphere: 1.3, ground: 0xffffff, key: 1.2, offset: [0, 2, 3] } as const;
-const RELIEF_LIGHT = { hemisphere: 1.2, ground: 0x444444, key: 1.5, offset: [1, 1, 2] } as const;
+/** OT89 : éclairage des solides. Le soleil des dés ne porte que l'ombre ; une lampe du même côté, plus rasante, éclaire les faces :
+ *  avec la lumière des dés, une face tombait à 22 % de la plus claire et deux voisines se confondaient (seuils d'OJ8 : 45 % et 8 %). */
+const SOLID_LIGHT = { sky: 1.35, ground: "#BABCC6", ambient: 0.78, sun: 0, lamp: 1.3, from: [-0.47, 0.7, 0.53] } as const;
 
-/** OJ8 : éclairement relatif (même unité pour toutes les faces) d'une face de normale `n` (repère du monde) vue sous `v`,
- *  mêmes termes que les deux lumières de la scène : hémisphère (blanc en haut, gris 0x444444 en bas) + directionnelle
- *  attachée à la caméra, décalée de `offset` dans le repère de la caméra, dirigée vers l'origine. */
-export function solidFaceLight(
-  n: readonly [number, number, number],
-  v: ModelCamera,
-  radius: number,
-  aspect: number,
-  light: { readonly hemisphere: number; readonly ground: number; /* hexadécimal sRVB */ readonly key: number; readonly offset: readonly number[] } = SOLID_LIGHT,
-  fovDeg = SOLID_FIELD_OF_VIEW,
-): number {
-  const p = orbitPose(v, radius, aspect, fovDeg);
-  const d = Math.hypot(p.x, p.y, p.z);
-  const [bx, by, bz] = [p.x / d, p.y / d, p.z / d]; // z de la caméra
-  const [rx, rz] = [Math.cos(v.yaw), -Math.sin(v.yaw)]; // x de la caméra (y nul)
-  const [ux, uy, uz] = [by * rz, bz * rx - bx * rz, -by * rx]; // y de la caméra = z × x
-  const [ox, oy, oz] = light.offset as readonly [number, number, number];
-  const lx = p.x + rx * ox + ux * oy + bx * oz;
-  const ly = p.y + uy * oy + by * oz;
-  const lz = p.z + rz * ox + uz * oy + bz * oz;
-  const ln = Math.hypot(lx, ly, lz);
-  const lambert = Math.max(0, (n[0] * lx + n[1] * ly + n[2] * lz) / ln);
-  const ground = new Color(light.ground).r; // linéaire, comme three
-  const sky = 0.5 + 0.5 * n[1];
-  return light.hemisphere * (ground + (1 - ground) * sky) + light.key * lambert;
+/** OJ8 : éclairement relatif (même unité pour toutes les faces) d'une face de normale `n` (repère du solide) vue sous `v`. Le solide
+ *  tourne devant une caméra fixe : mêmes termes que les lumières de la scène, dans le repère de l'écran. */
+export function solidFaceLight(n: readonly [number, number, number], v: ModelCamera): number {
+  const at = new Vector3(...n).applyEuler(solidTurn(v));
+  const lit = Math.max(0, at.dot(new Vector3(...SOLID_LIGHT.from).normalize()));
+  const ground = new Color(SOLID_LIGHT.ground).r; // linéaire, comme three
+  const sky = ground + (1 - ground) * (0.5 + 0.5 * at.y);
+  return SOLID_LIGHT.sky * sky + SOLID_LIGHT.ambient + SOLID_LIGHT.lamp * lit;
 }
+/** Rotation du solide qui le montre comme une caméra placée en `v`. */
+const solidTurn = (v: ModelCamera): Euler => new Euler(v.pitch, -v.yaw, 0);
 export const MESH_GREY = "#b8bec6";
 /** Attente des textures d'un OBJ + MTL (chargées après `parse`). */
 const TEXTURE_WAIT_MS = 15_000;
@@ -95,6 +85,7 @@ export interface RendererLike {
   setPixelRatio(r: number): void;
   setClearColor(c: number, a: number): void;
   render(scene: Scene, camera: PerspectiveCamera): void;
+  readonly shadowMap: ReliefTarget["renderer"]["shadowMap"];
   dispose(): void;
 }
 export interface ThreeViewDeps {
@@ -188,11 +179,10 @@ interface Internal {
   piece?: number | null;
 }
 
-/** Accent de la charte (`--rf-violet-600`, docs/design/charte.md) : arêtes de la pièce choisie. */
-export const SOLID_PIECE_EDGE = "#6044EB";
-
-/** OH49 (#9, #12) : largeur des arêtes, en px de l'image rendue (instantané compris). */
-export const SOLID_EDGE_PX = 2;
+/** Largeur des traits, en unités de la page pour la boîte posée (`SOLID_BOX`) : elle suit la taille du solide, à l'écran comme dans
+ *  l'instantané. OT89, 26/12/2026 : renverse « 2 px de l'image rendue » (OH49 #9, #12), moins d'un demi-pixel une fois sur la page.
+ *  Pièce choisie : blanc bordé de marine, le violet de la charte ne se voit pas sur les faces (renverse OJ7). */
+const EDGE = { front: 4, back: 3, piece: 6, rim: 10 } as const;
 /** Pointillés des arêtes cachées, en unités du solide (cube de côté 1). */
 const DASH = { dashSize: 0.07, gapSize: 0.05 } as const;
 
@@ -200,11 +190,9 @@ interface SolidParts {
   readonly spec: SolidSpec;
   /** Contour vu des ronds (génératrices, cercle de la sphère), recalculé à chaque vue ; null pour un polyèdre. */
   readonly contour: LineSegments2 | null;
-  readonly lines: readonly LineMaterial[];
+  /** Traits et leur largeur (`EDGE`). */
+  readonly lines: readonly (readonly [LineMaterial, number])[];
 }
-
-const edgeMaterial = (extra: ConstructorParameters<typeof LineMaterial>[0] = {}): LineMaterial =>
-  new LineMaterial({ color: new Color(SOLID_EDGE).getHex(), linewidth: SOLID_EDGE_PX, ...extra });
 
 /** OH49 (#9) : faces (une couleur par sommet, lue en sRVB), arêtes pleines devant, arêtes en pointillés derrière les faces
  *  (test de profondeur inversé) si `hidden`, contour vu des ronds. Les faces sont repoussées en profondeur pour que les
@@ -226,42 +214,35 @@ function solidRoot(spec: SolidSpec, piece: number | null = null): { root: Group;
   geo.computeVertexNormals();
   const faces = new Mesh(
     geo,
-    new MeshStandardMaterial({ color: 0xffffff, vertexColors: true, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }),
+    new MeshPhysicalMaterial({ ...PLASTIC, vertexColors: true, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }),
   );
   faces.name = "solid-faces";
+  faces.castShadow = true; // aucune ombre reçue : les faces gardent chacune leur teinte
   const root = new Group();
   root.add(faces);
+  const lines: [LineMaterial, number][] = [];
+  const draw = (name: string, geometry: LineSegmentsGeometry, order: number, width: number, extra: ConstructorParameters<typeof LineMaterial>[0] = {}): LineSegments2 => {
+    const it = new LineSegments2(geometry, new LineMaterial({ color: new Color(SOLID_EDGE).getHex(), ...extra }));
+    it.name = name;
+    it.renderOrder = order;
+    lines.push([it.material, width]);
+    root.add(it);
+    return it;
+  };
   const edges = new LineSegmentsGeometry().setPositions(m.edges);
-  const lines: LineMaterial[] = [];
-  const front = new LineSegments2(edges, edgeMaterial());
-  front.name = "solid-edges";
-  front.renderOrder = 1;
-  lines.push(front.material);
-  root.add(front);
-  if (spec.hidden) {
-    const back = new LineSegments2(edges, edgeMaterial({ dashed: true, ...DASH, depthFunc: GreaterDepth, depthWrite: false }));
-    back.computeLineDistances();
-    back.name = "solid-edges-hidden";
-    back.renderOrder = 2;
-    lines.push(back.material);
-    root.add(back);
-  }
+  draw("solid-edges", edges, 1, EDGE.front);
+  if (spec.hidden) draw("solid-edges-hidden", edges, 2, EDGE.back, { dashed: true, ...DASH, depthFunc: GreaterDepth, depthWrite: false }).computeLineDistances();
   const chosen = piece !== null && isExploded(spec) ? solidPieces(spec)[piece] : undefined;
   if (chosen !== undefined && chosen.mesh.edges.length > 0) {
-    const mark = new LineSegments2(new LineSegmentsGeometry().setPositions(chosen.mesh.edges), edgeMaterial({ color: new Color(SOLID_PIECE_EDGE).getHex() }));
-    mark.name = "solid-piece";
-    mark.renderOrder = 3;
-    lines.push(mark.material);
-    root.add(mark);
+    const mark = new LineSegmentsGeometry().setPositions(chosen.mesh.edges);
+    draw("solid-piece-rim", mark, 3, EDGE.rim);
+    draw("solid-piece", mark, 4, EDGE.piece, { color: 0xffffff, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
   }
   let contour: LineSegments2 | null = null;
   if (spec.kind === "cylinder" || spec.kind === "cone" || spec.kind === "sphere") {
-    contour = new LineSegments2(new LineSegmentsGeometry(), edgeMaterial());
-    contour.name = "solid-contour";
-    contour.renderOrder = 1;
+    // Posé sur le bord de la surface, qui en cachait la moitié ; éclaté, une autre pièce peut le cacher.
+    contour = draw("solid-contour", new LineSegmentsGeometry(), 1, EDGE.front, { depthTest: isExploded(spec) });
     contour.visible = false;
-    lines.push(contour.material);
-    root.add(contour);
   }
   return { root, parts: { spec, contour, lines } };
 }
@@ -281,9 +262,9 @@ function centeredSolid(spec: SolidSpec, piece: number | null = null): { root: Gr
   return { root, parts, radius: sphere.radius };
 }
 
-/** OH49 (#9) : contour vu de `v`, et largeur des traits à la taille de l'image. */
+/** OH49 (#9) : contour vu de `v`, et largeur des traits à la taille de la boîte `px`. */
 function aimSolid(parts: SolidParts, v: ModelCamera, px: PixelSize): void {
-  for (const mat of parts.lines) mat.resolution.set(px.w, px.h);
+  for (const [mat, width] of parts.lines) mat.linewidth = Math.max(1, (width * Math.max(px.w, px.h)) / SOLID_BOX.w);
   const contour = parts.contour;
   if (contour === null) return;
   const seg = solidSilhouette(parts.spec, v);
@@ -295,6 +276,40 @@ function aimSolid(parts: SolidParts, v: ModelCamera, px: PixelSize): void {
   contour.geometry = new LineSegmentsGeometry().setPositions(seg);
   old.dispose();
   contour.visible = true;
+}
+
+interface SolidStage extends ReliefScene {
+  readonly camera: PerspectiveCamera;
+}
+function solidStage(): SolidStage {
+  const relief = reliefScene(14, 25, SOLID_LIGHT);
+  const lamp = new DirectionalLight(0xffffff, SOLID_LIGHT.lamp);
+  lamp.position.set(...SOLID_LIGHT.from);
+  relief.scene.add(lamp);
+  return { ...relief, camera: new PerspectiveCamera(SOLID_FIELD_OF_VIEW) };
+}
+/** OT89 : tourne le solide devant la caméra fixe, pose le sol sous son point le plus reculé et cadre la boîte `px` comme avant ;
+ *  l'image déborde de `SHADOW_MARGIN` à droite et en bas. Rend la taille de l'image. */
+function aimStage(stage: SolidStage, it: Internal, v: ModelCamera, px: PixelSize): PixelSize {
+  it.pivot.setRotationFromEuler(solidTurn(v));
+  it.pivot.updateMatrixWorld(true);
+  const faces = it.pivot.getObjectByName("solid-faces") as Mesh;
+  const e = faces.matrixWorld.elements;
+  const p = faces.geometry.getAttribute("position");
+  let low = 0;
+  for (let i = 0; i < p.count; i++) low = Math.min(low, e[2]! * p.getX(i) + e[6]! * p.getY(i) + e[10]! * p.getZ(i) + e[14]!);
+  // Une pièce tirée très loin derrière le cadre ne recule pas le sol : il sortirait du champ, et l'ombre avec lui.
+  stage.ground.position.z = Math.max(low, -it.radius) - it.radius * 0.005;
+  fitRelief(stage, it.radius * 3.4, it.radius * 3.4); // plus large que l'image : le bord de la carte d'ombre laisse des traces
+  const { camera } = stage;
+  const out = { w: Math.round(px.w * (1 + SHADOW_MARGIN)), h: Math.round(px.h * (1 + SHADOW_MARGIN)) };
+  const pose = orbitPose({ yaw: 0, pitch: 0 }, it.radius, px.w / px.h, SOLID_FIELD_OF_VIEW);
+  camera.position.z = pose.z;
+  camera.aspect = px.w / px.h;
+  camera.near = pose.near;
+  camera.far = pose.far;
+  camera.setViewOffset(px.w, px.h, 0, 0, out.w, out.h); // recalcule la projection
+  return out;
 }
 
 const grey = (vertexColors: boolean): MeshStandardMaterial =>
@@ -450,12 +465,12 @@ export function createThreeModelView(deps: ThreeViewDeps = {}): ModelView {
   });
   const scene = new Scene();
   const camera = new PerspectiveCamera(FIELD_OF_VIEW, 4 / 3, 0.01, 1000);
-  const ambient = new HemisphereLight(0xffffff, 0x444444, RELIEF_LIGHT.hemisphere);
-  scene.add(ambient);
-  const key = new DirectionalLight(0xffffff, RELIEF_LIGHT.key);
+  scene.add(new HemisphereLight(0xffffff, 0x444444, 1.2));
+  const key = new DirectionalLight(0xffffff, 1.5);
   key.position.set(1, 1, 2);
   camera.add(key); // X22 : lumière liée à la caméra
   scene.add(camera);
+  let solids: SolidStage | null = null;
   const models = new WeakMap<LoadedModel, Internal>();
   let shown: Internal | null = null;
 
@@ -474,22 +489,23 @@ export function createThreeModelView(deps: ThreeViewDeps = {}): ModelView {
   const draw = (m: LoadedModel, v: ModelCamera, px: PixelSize): HTMLCanvasElement | null => {
     const it = models.get(m);
     if (renderer === null || !alive || it === undefined) return null;
+    const stage = it.solid === undefined ? null : (solids ??= solidStage());
     if (shown !== it) {
-      if (shown !== null) scene.remove(shown.pivot);
-      scene.add(it.pivot);
+      shown?.pivot.removeFromParent();
+      (stage?.scene ?? scene).add(it.pivot);
       shown = it;
     }
-    if (it.solid !== undefined) aimSolid(it.solid, v, px);
+    if (stage !== null && it.solid !== undefined) {
+      const k = Math.min(1, MAX_DRAW_SIDE / Math.round(Math.max(px.w, px.h) * (1 + SHADOW_MARGIN))); // X22, débord compris
+      const box = k === 1 ? px : { w: Math.max(1, Math.floor(px.w * k)), h: Math.max(1, Math.floor(px.h * k)) };
+      aimSolid(it.solid, v, box);
+      const out = aimStage(stage, it, v, box);
+      renderRelief({ renderer, canvas }, stage, stage.camera, out);
+      return canvas;
+    }
     renderer.setPixelRatio(1);
     renderer.setSize(px.w, px.h, false);
-    const fov = it.solid !== undefined ? SOLID_FIELD_OF_VIEW : FIELD_OF_VIEW;
-    const light = it.solid !== undefined ? SOLID_LIGHT : RELIEF_LIGHT;
-    ambient.intensity = light.hemisphere;
-    ambient.groundColor.setHex(light.ground);
-    key.intensity = light.key;
-    key.position.set(light.offset[0], light.offset[1], light.offset[2]);
-    const pose = orbitPose(v, it.radius, px.w / px.h, fov);
-    camera.fov = fov;
+    const pose = orbitPose(v, it.radius, px.w / px.h);
     camera.aspect = px.w / px.h;
     camera.near = pose.near;
     camera.far = pose.far;
@@ -527,7 +543,7 @@ export function createThreeModelView(deps: ThreeViewDeps = {}): ModelView {
           const { root, parts, radius } = centeredSolid(spec);
           const pivot = new Group();
           pivot.add(root);
-          const m: LoadedModel = { missing };
+          const m: LoadedModel = { missing, shadow: true };
           models.set(m, { pivot, radius, urls: own, solid: parts });
           return m;
         }
@@ -580,7 +596,7 @@ export function createThreeModelView(deps: ThreeViewDeps = {}): ModelView {
       if (it === undefined) return;
       models.delete(m);
       if (shown === it) {
-        scene.remove(it.pivot);
+        it.pivot.removeFromParent();
         shown = null;
       }
       disposeTree(it.pivot);

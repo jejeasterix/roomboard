@@ -24,6 +24,7 @@ import { imageShape, roundedRectPath, shadowBounds, tracePath, type ImageShape }
 import type { ImageSource } from "./image-cache";
 import type { MediaFrames } from "./media-frames";
 import type { ModelFrames } from "./model-frames";
+import { hasShadow, SHADOW_MARGIN } from "./solid-shadow";
 import type { WebHoles } from "./web-holes";
 import { GridLinesCache } from "./grid-cache";
 import { paintAxes } from "./axes-paint";
@@ -368,17 +369,19 @@ function paintMedia(
 export const MODEL3D_CARD_LABEL = "Modèle 3D";
 
 /** Boîte (0, 0)-(w, h) d'un objet 3D : image du rendu partagé, sinon instantané, sinon carte « Objet 3D » + nom.
- *  Même boîte pour l'image vivante et l'instantané : pas de saut au relâché. */
+ *  Même boîte pour l'image vivante et l'instantané : pas de saut au relâché. `shadow` (OT89) : l'image déborde pour son ombre. */
 function paintModel3d(
   ctx: CanvasRenderingContext2D,
   m: Model3dData,
   frame: CanvasImageSource | null,
   images: ImageSource | null,
   name: string | null,
+  shadow: boolean,
 ): void {
   const bmp = frame ?? (m.snapshot !== null ? (images?.bitmap(m.snapshot) ?? null) : null);
   if (bmp !== null) {
-    ctx.drawImage(bmp, 0, 0, m.w, m.h);
+    const k = shadow ? 1 + SHADOW_MARGIN : 1;
+    ctx.drawImage(bmp, 0, 0, m.w * k, m.h * k);
     return;
   }
   paintPlaceholder(ctx, m.w, m.h, MODEL3D_CARD_LABEL);
@@ -1440,7 +1443,10 @@ export class Canvas2DRenderer implements Renderer {
         audio ? (this.assetName?.(el.media.asset) ?? null) : null, !this.forExport,
       );
     } else if (el.kind === "model3d") {
-      paintModel3d(ctx, el.model3d, this.models?.frame(el.id) ?? null, this.images, this.assetName?.(el.model3d.asset) ?? null);
+      const m = el.model3d;
+      const frame = this.models?.frame(el.id) ?? null;
+      const shadow = frame !== null ? this.models?.shadowed?.(el.id) === true : m.snapshot !== null && hasShadow(this.source.asset?.(m.snapshot)?.name);
+      paintModel3d(ctx, m, frame, this.images, this.assetName?.(m.asset) ?? null, shadow);
     } else if (el.kind === "table") {
       paintTableGrid(ctx, el.table, this.images ?? null);
       const boxes = boxesOf(el.table);

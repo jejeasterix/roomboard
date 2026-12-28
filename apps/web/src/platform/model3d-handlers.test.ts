@@ -53,14 +53,14 @@ function fakeTarget(rect = RECT) {
 const decoded = (w: number, h: number) =>
   vi.fn(async (_b: Blob, _k: string) => ({ bitmap: { close: vi.fn() } as unknown as ImageBitmap, w, h }));
 
-function fakeView(opts: { webgl?: boolean; missing?: string[]; fail?: boolean } = {}) {
+function fakeView(opts: { webgl?: boolean; missing?: string[]; fail?: boolean; shadow?: true } = {}) {
   const loads: ModelSource[] = [];
   const view: ModelView = {
     available: () => opts.webgl ?? true,
     load: vi.fn(async (s: ModelSource) => {
       loads.push(s);
       if (opts.fail) throw new Error("x");
-      return { missing: opts.missing ?? [] };
+      return { missing: opts.missing ?? [], ...(opts.shadow === true ? { shadow: true as const } : {}) };
     }),
     draw: () => null,
     snapshot: vi.fn(async () => ((opts.webgl ?? true) ? new Blob([new Uint8Array([137, 80, 78, 71])], { type: "image/png" }) : null)),
@@ -75,7 +75,7 @@ const realZip = { readZip: async (b: Blob) => checkZipReply({ entries: unzipMode
 type AddModel3d = Extract<Command, { type: "AddModel3d" }>;
 type AddImage = Extract<Command, { type: "AddImage" }>;
 
-function setup(opts: { webgl?: boolean; missing?: string[]; fail?: boolean; target?: ImageTarget } = {}) {
+function setup(opts: { webgl?: boolean; missing?: string[]; fail?: boolean; shadow?: true; target?: ImageTarget } = {}) {
   const t = fakeTarget();
   const notify = vi.fn(async (_m: string) => undefined);
   const { view, loads } = fakeView(opts);
@@ -88,6 +88,11 @@ function setup(opts: { webgl?: boolean; missing?: string[]; fail?: boolean; targ
 }
 
 describe("gestionnaire 3D (C15)", () => {
+  it("OT89 : solide importé comme fichier : son image avec ombre porte la marque", async () => {
+    const s = setup({ shadow: true });
+    await s.importer.importFiles([file("Cube.glb", cubeGlb())], null);
+    expect((s.t.cmds[0] as AddModel3d).snapshot?.name).toBe("Cube.glb.ombre.png");
+  });
   it("GLB seul : AddModel3d en une commande, boîte 640 × 480 au point de dépôt, vue par défaut, instantané PNG (S1, X6, X7)", async () => {
     const s = setup();
     const at = { x: 120, y: 90 };

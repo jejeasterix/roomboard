@@ -1498,6 +1498,24 @@ describe("Canvas2DRenderer — objet 3D (C15, X25)", () => {
     expect(scene.images).toEqual([{ img: snap, x: 0, y: 0, w: 640, h: 480 }]);
   });
 
+  it("OT89 : image avec son ombre, vivante ou instantané : elle déborde à droite et en bas, l'élément garde sa boîte ; export pareil", () => {
+    const named = (name: string) => (id: string) => (id === SNAP ? { name } : null);
+    const paint = (name: string, opts: Parameters<typeof sceneOf>[1]) => {
+      const scene = new FakeCtx();
+      const src: SceneSource = { element: () => el(), outline: () => null, asset: named(name) };
+      const r = new Canvas2DRenderer(asCtx(scene), null, src, opts);
+      r.resize(100, 100, 1);
+      r.drawScene({ id: "p", elementIds: ["o"] }, IDENTITY, new Set());
+      return scene.images;
+    };
+    const wide = { x: 0, y: 0, w: 640 * 1.3, h: 480 * 1.3 };
+    expect(paint("Cube.glb.ombre.png", { images })).toEqual([{ img: snap, ...wide }]);
+    expect(paint("Cube.glb.ombre.png", exportPainterOptions(images))).toEqual([{ img: snap, ...wide }]);
+    // Ancien solide tourné : l'image vivante déborde déjà, son instantané pas encore.
+    expect(paint("Cube.glb.png", { images, models: { frame: () => frame, shadowed: () => true } })).toEqual([{ img: frame, ...wide }]);
+    expect(paint("Cube.glb.png", { images })).toEqual([{ img: snap, x: 0, y: 0, w: 640, h: 480 }]);
+  });
+
   it("ni rendu ni instantané : carte grise « Objet 3D » et le nom", () => {
     const scene = sceneOf(el({ snapshot: null }), { images, assetName: () => "cube.glb" });
     expect(scene.images).toEqual([]);

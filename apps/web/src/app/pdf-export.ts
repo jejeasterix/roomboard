@@ -71,6 +71,8 @@ export interface ExportSource {
   /** OI68 (DA5) : cadres de la page (`slideFrames`) ; absents : aucun cadre, export d'avant. */
   elementIdsOfKind?(page: string, kind: string): readonly string[];
   element?(id: string): ElementView | null;
+  /** OT89 : nom d'une image, pour l'ombre d'un solide. */
+  asset?(id: string): { readonly name: string } | null;
 }
 /** Superposition demandée : rectangle monde exporté, boîte vue (points, après /Rotate) où la poser. */
 export interface OverlayRequest {
@@ -259,12 +261,13 @@ function snapshot(doc: ExportSource, wholePages: boolean): { readonly units: Sna
   for (const id of doc.pageIds()) {
     const view = doc.page(id);
     const ids = doc.elementIds(id);
-    const bounds = ids.length > 0 ? doc.bounds(ids) : null;
     const b = view?.backdrop ?? null;
     const pdf = b !== null && b.kind === PDF_PAGE_KIND && b.page !== null && b.rect !== null ? { asset: b.asset, index: b.page, rect: { ...b.rect } } : null;
     const frame = pageFrame({ width: view?.width ?? PAGE_WIDTH, height: view?.height ?? PAGE_HEIGHT, backdrop: b, mode: view?.mode ?? "page" });
     const backdrop = b?.rect ? { ...b.rect } : null;
-    // OT90 : l'ombre d'un objet en relief élargit le bord d'export, sauf si l'objet tient dans la page : son format ne change pas.
+    // OT90, OT89 : l'ombre d'un objet en relief ou d'un solide élargit le bord d'export, sauf si l'objet tient dans la page :
+    // son format ne change pas.
+    const bounds = ids.length > 0 ? doc.bounds(ids) : null;
     const painted = bounds !== null && pdf === null && (frame === null || bounds.y1 > frame.y1) ? paintedBounds(doc, ids) : bounds;
     const whole: Snapshot = { id, pdf, bounds: painted === null ? null : { ...painted }, content: ids.length > 0 || view?.grid?.visible === true, frame, backdrop, color: pageColorOf(view?.background), frameRect: null, size: null, notes: notesOn(doc, ids, framesOf(doc, id)) };
     // Page à fond `pdf-page` : cadres ignorés (le fond n'est pas dans la superposition, D20).
