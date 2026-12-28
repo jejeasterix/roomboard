@@ -3,7 +3,9 @@
  * → AddTable, saisie ouverte sur la première cellule. Appui sur un tableau → le plus haut sous le point, même sous
  * l'encre (I2) : sa cellule (l'ancre d'une zone) devient active ; au relâché, sans changement de cellule, la saisie
  * s'ouvre (F14, HB-12) ; un glisser vers une autre cellule du même tableau, ou Maj+clic, fait une plage, élargie aux
- * zones qu'elle touche. Un appui pendant une saisie ouverte valide seulement. Une SetTableCell par validation, hauteur
+ * zones qu'elle touche. Pendant une saisie (OU99), un appui relâché sur une autre case valide et ouvre la saisie dans
+ * cette case, en un geste ; sur la case en cours, la saisie reste ouverte ; ailleurs, avec Maj, en tirant une poignée ou
+ * en glissant vers une autre case, il valide seulement. Une SetTableCell par validation, hauteur
  * exigée mesurée comme le dessin, à la largeur de la zone (T5, F7, B1) ; Tab, Maj+Tab, flèches au bord par `navigate`
  * (DAC3, F16) ; porte IME partagée avec l'outil Texte. Fusionner, Diviser, Ombrer, Désombrer, pastilles,
  * insertions et suppressions agissent sur la plage, sinon sur la zone de la cellule active. Cellule active et plage
@@ -105,6 +107,20 @@ interface Press {
   held: boolean;
 }
 
+/** Appui sur une case pendant une saisie (OU99) : la zone reste ouverte jusqu'au relâché (clavier tactile gardé, paume et
+ *  pincement sans effet). */
+interface Jump {
+  readonly pointerId: number;
+  readonly ref: CellRef;
+  /** Point écran de l'appui : sous `HOLD_SLOP`, un tremblement reste un appui. */
+  readonly sx: number;
+  readonly sy: number;
+  /** Appui sur une poignée ou un bord : le tirer valide seulement ; le toucher ouvre la case sous le point. */
+  readonly edge: boolean;
+}
+
+const sameCell = (a: CellRef, b: CellRef): boolean => a.id === b.id && a.row === b.row && a.col === b.col;
+
 /** Bordure tirée (D13) : ligne ou colonne `index` du tableau `id`, coordonnée locale de départ, taille de départ. */
 interface Resize {
   readonly pointerId: number;
@@ -143,6 +159,9 @@ export function createTableTool(ctx: ToolContext, editor: TextEditorHost, picker
   let swallowed: number | null = null;
   let pickedBy: number | null = null;
   let opened: Opened | null = null;
+  let jump: Jump | null = null;
+  /** Case touchée pendant une composition : ouverte quand la validation différée a eu lieu. */
+  let after: CellRef | null = null;
   let resize: Resize | null = null;
   let moving: Moving | null = null;
   /** Dernier appui sur une bordure ou une poignée (D14) : le suivant, proche dans le temps et l'espace, ajuste. */
@@ -297,6 +316,7 @@ export function createTableTool(ctx: ToolContext, editor: TextEditorHost, picker
       return;
     }
     active = at.ref;
+    after = null;
     const r = cellRect(at.table, at.cell);
     const colWidth = r.x1 - r.x0;
     const inner = cellInnerBox(at.table, at.cell);
@@ -320,6 +340,17 @@ export function createTableTool(ctx: ToolContext, editor: TextEditorHost, picker
       ctx.camera(),
     );
     ctx.stateChanged?.();
+  };
+
+  /** Valide la saisie et l'ouvre sur `ref` ; pendant une composition, les deux attendent sa fin. */
+  const moveTo = (ref: CellRef): void => {
+    gate.request();
+    if (opened !== null) {
+      after = ref;
+      return;
+    }
+    setActive(ref);
+    openActive();
   };
 
   /** Grille choisie (T6) : coin au point, décalé à gauche si le tableau dépasse la largeur de la page (T4, x ≥ 0) ; page
@@ -452,9 +483,21 @@ export function createTableTool(ctx: ToolContext, editor: TextEditorHost, picker
         return;
       }
       press = null;
-      // Appui pendant la saisie : valide seulement (T7 de C10a, F14), même s'il glisse ; grille ouverte : la ferme.
+      jump = null;
+      // Appui pendant la saisie : sur une case, le relâché décide (OU99) ; ailleurs, il valide seulement ; grille ouverte : la ferme.
       if (opened !== null) {
+        const [wx, wy] = screenToWorld(ctx.camera(), s.x, s.y);
+        const grab = grabAt(s.x, s.y, wx, wy);
+        const hit = ctx.shift?.() === true || moveAt(s.x, s.y) !== null ? null : tableAt(ctx.doc, ctx.page(), wx, wy);
+        const ref = hit === null ? null : refAt(hit.id, hit.table, hit.cell.row, hit.cell.col);
+        if (hit !== null && ref !== null) {
+          // D14 : un bord intérieur touché deux fois de suite ajuste, saisie ouverte comprise.
+          if (grab !== null) lastTap = { id: grab.id, axis: grab.edge.axis, index: grab.edge.index, t: s.t, sx: s.x, sy: s.y };
+          jump = { pointerId, ref, sx: s.x, sy: s.y, edge: grab !== null };
+          return;
+        }
         swallowed = pointerId;
+        after = null;
         gate.request();
         return;
       }
@@ -508,6 +551,22 @@ export function createTableTool(ctx: ToolContext, editor: TextEditorHost, picker
       picker.open({ x: s.x, y: s.y }, (cols, rows) => create(x, y, cols, rows));
     },
     extend(pointerId, samples) {
+      const j = jump;
+      if (j !== null && j.pointerId === pointerId) {
+        const s0 = samples[samples.length - 1];
+        if (!s0 || Math.hypot(s0.x - j.sx, s0.y - j.sy) <= HOLD_SLOP) return;
+        const hit = tableAt(ctx.doc, ctx.page(), ...screenToWorld(ctx.camera(), s0.x, s0.y));
+        // Glisser vers une autre case : valide seulement, aucune plage (F14).
+        const over = hit === null ? null : refAt(hit.id, hit.table, hit.cell.row, hit.cell.col);
+        if (j.edge || (over !== null && !sameCell(over, j.ref))) {
+          jump = null;
+          lastTap = null;
+          swallowed = pointerId;
+          after = null;
+          gate.request();
+        }
+        return;
+      }
       const mvg = moving;
       if (mvg !== null && mvg.pointerId === pointerId) {
         const s0 = samples[samples.length - 1];
@@ -565,6 +624,14 @@ export function createTableTool(ctx: ToolContext, editor: TextEditorHost, picker
         swallowed = null;
         return;
       }
+      const j = jump;
+      if (j !== null && j.pointerId === pointerId) {
+        jump = null;
+        const o = opened;
+        // Interrompu (paume, pincement) ou case en cours de saisie, sans ouverture en attente : la zone reste comme elle est.
+        if (how === "end" && (o === null || after !== null || !sameCell(o.ref, j.ref))) moveTo(j.ref);
+        return;
+      }
       const mvg = moving;
       if (mvg !== null && mvg.pointerId === pointerId) {
         moving = null;
@@ -606,6 +673,8 @@ export function createTableTool(ctx: ToolContext, editor: TextEditorHost, picker
     leave() {
       stopHold(press);
       menu?.close();
+      jump = null;
+      after = null;
       gate.request();
       picker.close();
       resize = null;
@@ -804,6 +873,7 @@ export function createTableTool(ctx: ToolContext, editor: TextEditorHost, picker
       // I1 : tableau, ligne ou colonne disparus : cellule retirée, saisie fermée sans rien écrire.
       active = null;
       corner = null;
+      after = null;
       if (opened !== null) {
         opened = null;
         gate.reset();
@@ -878,6 +948,9 @@ export function createTableTool(ctx: ToolContext, editor: TextEditorHost, picker
     },
     compositionEnd() {
       gate.compositionEnd();
+      const ref = after;
+      after = null;
+      if (ref !== null) moveTo(ref);
     },
     requestCommit() {
       gate.request();

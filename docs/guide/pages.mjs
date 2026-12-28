@@ -26,7 +26,7 @@ export const PAGES = [
     gestures: ["first-draw", "first-fill", "straighten", "to-shape"],
     note: "La case « Redresser les formes » est dans « Options de l'outil », le bouton à réglettes (numéro 6 de la page 2)." },
   { key: "texte", title: "Le texte et le tableau", views: S.texte,
-    gestures: ["first-write", { id: "tableau", label: "Poser un tableau", icon: "table", touch: "Outil « Tableau » : toucher la page, puis la case de la grille qui donne la taille voulue (ou écrire les nombres et toucher « Créer ») ; la saisie s'ouvre sur la première case. Pour écrire ailleurs, avec le même outil : toucher l'autre case une fois pour finir la première, puis une seconde fois pour y écrire" }] },
+    gestures: ["first-write", { id: "tableau", label: "Poser un tableau", icon: "table", touch: "Outil « Tableau » : toucher la page, puis la case de la grille qui donne la taille voulue (ou écrire les nombres et toucher « Créer ») ; la saisie s'ouvre sur la première case. Pour écrire ailleurs, avec le même outil : toucher l'autre case ; le texte est gardé et la saisie s'ouvre aussitôt dans la nouvelle" }] },
   { key: "pages", title: "Les pages", views: S.pages,
     intro: "Un document peut avoir plusieurs pages. Leur barre est à gauche, repliée au départ : touchez le « + » en bas de cette petite barre, elle se déplie.",
     gestures: [
