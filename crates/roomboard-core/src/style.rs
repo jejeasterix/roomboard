@@ -6,7 +6,7 @@ use yrs::{Any, In, Map, MapRef};
 use crate::commands::{Change, CommandError};
 use crate::document::Document;
 use crate::element::{
-    finite_positive, out_string, read_look, read_polygon, valid_link, ARROWHEADS,
+    finite_positive, out_string, read_look, read_polygon, valid_link, valid_money, ARROWHEADS,
     END_ARROWHEAD_DEFAULT, FILL_STYLES, LINE_HEIGHT_MAX, LINE_HEIGHT_MIN, LINE_HEIGHT_NEUTRAL,
     RELIEFS, SPACE_MAX, START_ARROWHEAD_DEFAULT, STROKE_STYLES, TEXT_ALIGNS, VARIABILITY_CONSTANT,
 };
@@ -52,6 +52,8 @@ pub struct StylePatch {
     pub gradient: Option<Option<Vec<Any>>>,
     /// OT90 : `Some(Some("block" | "slab"))` pose le relief, `Some(None)` le retire ; formes remplissables seules.
     pub relief: Option<Option<String>>,
+    /// OT91 : `Some(Some("EUR/coin/200"))` pose la marque de monnaie, `Some(None)` la retire ; formes remplissables seules.
+    pub money: Option<Option<String>>,
 }
 
 /// `Some(Some(x))` non fini ou hors de `[lo, hi]`.
@@ -96,6 +98,7 @@ impl StylePatch {
             || matches!(&self.link, Some(Some(l)) if !valid_link(l))
             || outside(&self.variability, &[VARIABILITY_CONSTANT])
             || outside(&self.relief, &RELIEFS)
+            || matches!(&self.money, Some(Some(m)) if !valid_money(m))
             || out_of_range(self.line_height, LINE_HEIGHT_MIN, LINE_HEIGHT_MAX)
             || out_of_range(self.space_before, 0.0, SPACE_MAX)
             || out_of_range(self.space_after, 0.0, SPACE_MAX)
@@ -207,6 +210,11 @@ fn writes_for(
     if let Some(r) = &p.relief {
         if filled {
             w.push(("relief", r.as_deref().map(In::from)));
+        }
+    }
+    if let Some(m) = &p.money {
+        if filled {
+            w.push(("money", m.as_deref().map(In::from)));
         }
     }
     if is_shape && shape == Some("arrow") {

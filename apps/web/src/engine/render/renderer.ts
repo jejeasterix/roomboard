@@ -17,6 +17,8 @@ export interface PageView {
   readonly width?: number;
   readonly height?: number;
   readonly mode?: string;
+  /** OT91 : billets au dessin schématique (`pdf-export.ts`) ; absent : tous au vrai dessin. */
+  readonly plainNotes?: ReadonlySet<string>;
 }
 
 /** C12 (PF15) : état du fond après une scène — "" sans fond, `attente`, `pret`, `echec` (`#stage[data-fond]`). */

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Command } from "../../core/api";
+import type { Command, ShapeElement } from "../../core/api";
 import { realCore } from "../../test-support/real-core";
 import type { CloseReason } from "../input/gesture";
 import type { InputSample } from "../input/sampler";
@@ -7,6 +7,8 @@ import { BUBBLE_KEY_MS, createSelectTool } from "./select";
 import { rotationMatrix } from "../../core/arrange";
 import { moveHandlePoint, rotateHandlePoint, transformBounds } from "./handles";
 import type { SelectionTool, ToolContext } from "./tool";
+import { INK } from "../maths/kind";
+import { MONEY_VALUES, realMoney } from "../maths/money";
 import type { SolidSpec } from "../maths/solids";
 import type { KeyLike } from "../input/keys";
 import type { CellMenu, CellMenuItem } from "../../ui/cell-menu";
@@ -177,6 +179,22 @@ describe("outil Sélection (D15, D38)", () => {
     gesture(tool, [[202, 202], [306, 250]]);
     expect(tool.selection()).toEqual([a]);
     expect(runs).toEqual([{ type: "Transform", ids: [a], matrix: [2, 0, 0, 2, -98, -98] }]);
+  });
+
+  it("OT91 : une pièce ou un billet garde ses proportions sans Maj : le vrai dessin reste", () => {
+    for (const v of MONEY_VALUES.filter((m) => m.label === "5 €" || m.label === "2 €")) {
+      const { doc, tool } = setup();
+      const page = doc.pageIds()[0]!;
+      const id = doc.apply({ type: "AddShape", page, shape: v.kind === "note" ? "rect" : "ellipse", x0: 100, y0: 100, x1: 100 + v.w, y1: 100 + v.h, style: { color: INK, width: 2 }, fill: v.fill }).ids[0]!;
+      doc.apply({ type: "SetShapeLabel", id, label: v.text });
+      doc.apply({ type: "SetStyle", ids: [id], patch: { relief: "slab", money: v.mark } });
+      tool.setSelection([id]);
+      gesture(tool, [[101 + v.w, 101 + v.h], [201 + v.w, 211 + v.h]]);
+      const el = doc.element(id) as ShapeElement;
+      expect(el.transform[0], v.label).toBeGreaterThan(1.2);
+      expect(el.transform[3] / el.transform[0], v.label).toBeCloseTo(1, 6);
+      expect(realMoney(el)?.key).toBe(v.mark);
+    }
   });
 
   it("tiret de 20×4 unités à zoom 1 : appui au centre puis glisser = déplacer, pas redimensionner", () => {

@@ -3,12 +3,18 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { cleanup, fireEvent, render } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { HelpPanel } from "./HelpPanel";
+import { HelpPanel, MONEY_SOURCE } from "./HelpPanel";
 import { ACTIVITY_GESTURES, FIRST_GESTURES, PHOTO_GESTURES, RECORD_GESTURES, KEEP_GESTURES, TWO_FINGER_GESTURES, BAR_GESTURES, CHANCE_GESTURES, WEB_GESTURES, COVER_GESTURES, FRAME_GESTURES, GRID_GESTURES, INSTRUMENT_GESTURES, MATHS_GESTURES, SHORTCUTS, SIDE_BAR_GESTURES, TIME_GESTURES, WRITE_GESTURES } from "./shortcuts";
 
 afterEach(cleanup);
 
 describe("HelpPanel", () => {
+  it("OT91 : la source des images de billets et de pièces est citée au bas de l'Aide", () => {
+    render(() => <HelpPanel close={() => undefined} />);
+    expect(document.querySelector("[data-help-source]")!.textContent).toBe(MONEY_SOURCE);
+    expect(MONEY_SOURCE).toContain("Banque centrale européenne (www.ecb.europa.eu), non modifiées");
+    expect(MONEY_SOURCE).toContain("© Union européenne");
+  });
   it("Aide liste Dupliquer et Ctrl+D", () => {
     const { container } = render(() => <HelpPanel close={() => undefined} />);
     const root = container.querySelector('[data-panel-aide], [data-panel="aide"]')!;

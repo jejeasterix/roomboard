@@ -735,6 +735,11 @@ try {
     verifie("ot90 : SetStyle relief posé relu, puis retiré absent", rel.code === 0 && el(rel.lignes[1].state, rid)?.look?.relief === "block" && el(rel.lignes[3].state, rid)?.look?.relief === undefined, `${carre.brut} ${rel.brut}`);
     const faux = cli(["run", f, "--ops", "-"], lignes({ type: "SetStyle", ids: [rid], patch: { relief: "cube" } }));
     verifie("ot90 : relief inconnu refusé (code 1)", faux.code === 1, faux.brut);
+    // OT91 (D15) : marque de monnaie posée, relue, retirée ; mal formée : code 1.
+    const sou = cli(["run", f, "--ops", "-"], lignes({ type: "SetStyle", ids: [rid], patch: { money: "EUR/note/500" } }, { op: "state" }, { type: "SetStyle", ids: [rid], patch: { money: null } }, { op: "state" }));
+    verifie("ot91 : SetStyle money posée relue, puis retirée absente", sou.code === 0 && el(sou.lignes[1].state, rid)?.look?.money === "EUR/note/500" && el(sou.lignes[3].state, rid)?.look?.money === undefined, sou.brut);
+    const faussaire = cli(["run", f, "--ops", "-"], lignes({ type: "SetStyle", ids: [rid], patch: { money: "EUR/card/200" } }));
+    verifie("ot91 : marque de monnaie mal formée refusée (code 1)", faussaire.code === 1, faussaire.brut);
   }
 
   // personnalisation-1a (T7, D15) : SetPageMode, AddPage mode, MovePage, DuplicatePage ; refus code 1.

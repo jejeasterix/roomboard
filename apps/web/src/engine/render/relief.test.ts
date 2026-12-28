@@ -182,6 +182,15 @@ describe("ReliefSprites : copies d'écran", () => {
     expect([layers.length, c.images.length]).toEqual([1, 2]);
     for (const i of c.images) expect([i.x, i.y].every(Number.isInteger)).toBe(true);
   });
+  it("OT91 : un visage a ses propres copies ; la même forme sans visage n'en prend pas une", () => {
+    const layers: FakeCtx[] = [];
+    const s = new ReliefSprites(make(layers));
+    const c = new ScreenCtx();
+    let painted = 0;
+    const face = { key: "EUR/coin/200", edge: true, paint: () => void painted++ };
+    for (const f of [face, face, null, null, face, null]) s.paint(asCtx(c), unit, style, { relief: "slab" }, "slab", I, "all", f);
+    expect([layers.length, painted, c.images.length]).toEqual([2, 2, 4]);
+  });
   it("la copie contient tout ce qui est peint : part à angle aigu, forme tournée, forme étirée", () => {
     const ring = sectorRing([0, 0], 150, 11, 12);
     const last = ring.at(-1)!;

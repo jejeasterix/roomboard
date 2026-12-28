@@ -443,7 +443,7 @@ async function s5(tag) {
     const rs = rectsOf(els);
     const note = rs.find((e) => labelOf(e).startsWith("5 €"));
     check(els.filter((e) => labelOf(e) === "2 €").length === 2 && els.filter((e) => labelOf(e) === "50 c").length === 1, `S5 ${tag} : deux pièces de 2 € et une de 50 c`);
-    check(note !== undefined && labelOf(note).includes("pour jouer"), `S5 ${tag} : le billet de 5 € dit « pour jouer »`);
+    check(note !== undefined && labelOf(note).includes("spécimen"), `S5 ${tag} : le billet de 5 € dit « spécimen »`);
     lire("billet", labelOf(note).replace(/\n/g, " "));
     await shot(page, `monnaie-${tag}`);
     await tap(page, item("select"));

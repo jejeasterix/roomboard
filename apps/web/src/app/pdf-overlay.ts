@@ -16,6 +16,7 @@ import { needsPixels, pixelJobOf, pixelKey } from "../core/image-params";
 import type { PixelParams, PixelSize } from "../platform/pixel-runner";
 import type { AssetStore } from "../core/asset-store";
 import type { BitmapDecoder, BitmapLike, ImageSource } from "../engine/render/image-cache";
+import { NOTE_MIME, noteFile, notesOf } from "../engine/render/money-notes";
 import type { PageView } from "../engine/render/renderer";
 import { typed } from "./container-io";
 import type { Overlay, OverlayProducer, OverlayRequest } from "./pdf-export";
@@ -123,8 +124,9 @@ async function decodeInto(
 ): Promise<void> {
   for (const key of keys) {
     const png = from.baked.get(key);
-    const mime = png === undefined ? from.cited.get(key) : "image/png";
-    const blob = png ?? from.assets.get(key);
+    const note = noteFile(key); // OT91
+    const mime = png !== undefined ? "image/png" : note !== undefined ? NOTE_MIME : from.cited.get(key);
+    const blob = png ?? note ?? from.assets.get(key);
     if (pool.has(key) || mime === undefined || blob === undefined || from.alive?.() === false) continue;
     try {
       pool.set(key, await from.decode(typed(blob, mime)));
@@ -134,16 +136,17 @@ async function decodeInto(
   }
 }
 
-/** Bitmaps de toutes les images citées, décodés d'avance (vignettes : une seule page). */
+/** Bitmaps de toutes les images citées et des billets `notes` (`notesOf`), décodés d'avance (vignettes : une seule page). */
 export async function loadImageSource(
   doc: Pick<CoreDocument, "citedAssets">,
   assets: Pick<AssetStore, "get">,
   decode: BitmapDecoder,
   baked: ReadonlyMap<string, Blob> = new Map(),
+  notes: readonly string[] = [],
 ): Promise<ImageSource & { dispose(): void }> {
   const cited = citedImages(doc);
   const pool = new Map<string, BitmapLike>();
-  await decodeInto(pool, [...cited.keys(), ...baked.keys()], { cited, baked, assets, decode });
+  await decodeInto(pool, [...cited.keys(), ...baked.keys(), ...notes], { cited, baked, assets, decode });
   return {
     ...sourceOf(baked, (key) => pool.get(key) ?? null),
     dispose() {
@@ -168,8 +171,10 @@ export function createPngOverlay(deps: PngOverlayDeps): OverlayProducer {
   return {
     async pages(requests) {
       const cited = citedImages(deps.doc);
-      const views = requests.map((r) => ({ r, page: { id: r.pageId, elementIds: deps.doc.elementIds(r.pageId) } satisfies PageView }));
+      const views = requests.map((r) => ({ r, page: { id: r.pageId, elementIds: deps.doc.elementIds(r.pageId), ...(r.plainNotes ? { plainNotes: r.plainNotes } : {}) } satisfies PageView }));
+      const notes = notesOf(deps.doc, views.flatMap((v) => v.page.elementIds));
       const baked = await bakeAll(deps.doc, views.flatMap((v) => v.page.elementIds), deps.assets, deps.bake);
+      await notes;
       const pool = new Map<string, BitmapLike>();
       try {
         const needs = views.map(({ r, page }) => (deps.alive() ? imagesOf(r, page, baked) : new Set<string>()));

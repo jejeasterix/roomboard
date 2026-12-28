@@ -26,9 +26,11 @@
 import type { PDFDocument, PDFPage } from "pdf-lib";
 import { PAGE_HEIGHT, PAGE_WIDTH, PDF_PAGE_KIND, type Bounds, type ElementView } from "../core/api";
 import type { AssetStore } from "../core/asset-store";
-import { frameMembers, slideFrames, type SlideFrame } from "../engine/frames";
+import { frameAt, frameMembers, slideFrames, type SlideFrame } from "../engine/frames";
 import { pageFrame, type PageRect } from "../engine/page";
 import { A4_PT } from "../grid-edit";
+import type { MoneyMark } from "../core/money-mark";
+import { notePrintable, realMoney } from "../engine/maths/money";
 import { paintedBounds } from "../engine/render/relief";
 import { tryParseColor } from "../engine/render/webgl2";
 
@@ -39,6 +41,8 @@ export const PDF_RASTER_MESSAGE = "PDF d'origine non recopié : pages en image";
 /** OI68 (D21) : un élément a son centre hors de tout cadre d'une page exportée par cadres. */
 /** OS5 (R6-3) : aucun repli en image (CLI) : le PDF garde un carré vide à la place du caractère. */
 export const PDF_MISSING_GLYPHS_MESSAGE = "des caractères absents de la police (✓, ∈, emoji…) sont des carrés vides dans le PDF";
+/** OT91 : règle de la Banque centrale européenne pour l'impression (`notePrintable`). */
+export const PDF_PLAIN_NOTES_MESSAGE = "des billets seraient imprimés trop près de leur taille réelle, ou coupés par le bord : un dessin simple les remplace dans le PDF (règle de la Banque centrale européenne) ; pour garder le vrai dessin, les agrandir, les réduire ou les poser en entier dans la page";
 export const PDF_OUTSIDE_FRAMES_MESSAGE = "du contenu hors des cadres n'est pas exporté";
 
 export type PdfLib = Pick<typeof import("pdf-lib"), "PDFDocument" | "PDFObjectCopier" | "PDFName" | "PDFPage" | "degrees" | "rgb">;
@@ -73,6 +77,8 @@ export interface OverlayRequest {
   readonly pageId: string;
   readonly rect: Bounds;
   readonly box: { readonly w: number; readonly h: number };
+  /** OT91 : billets que la règle d'impression refuse à cette taille : dessin schématique. */
+  readonly plainNotes?: ReadonlySet<string>;
 }
 export type Overlay = { readonly kind: "png"; readonly bytes: Uint8Array } | { readonly kind: "pdf"; readonly bytes: Uint8Array; readonly index: number; /** OS5 (R6-3) : un caractère de la page manque à la police. */ readonly missing?: true };
 /** Producteur interchangeable (DAPF3, PC6) : une réponse par requête, dans l'ordre ; null : rien à poser. */
@@ -110,6 +116,8 @@ export interface ExportResult {
   readonly outsideFrames: boolean;
   /** OS5 (R6-3) : une page écrite porte un caractère absent de sa police (`PDF_MISSING_GLYPHS_MESSAGE`). */
   readonly missingGlyphs?: true;
+  /** OT91 : un billet au moins est sorti en dessin schématique (`PDF_PLAIN_NOTES_MESSAGE`). */
+  readonly plainNotes?: true;
 }
 
 export type Quarter = 0 | 90 | 180 | 270;
@@ -164,6 +172,37 @@ interface Snapshot {
   readonly frameRect: Bounds | null;
   /** OI68 (D20) : taille de la page neuve en points, `A4_PT` exact pour un cadre A4 ; null : 842 pt de large. */
   readonly size: readonly [number, number] | null;
+  /** OT91 : billets au vrai dessin de la page. */
+  readonly notes: readonly PlacedNote[];
+}
+/** Billet posé : taille en unités de la page, boîte, cadre qui le coupe. */
+interface PlacedNote {
+  readonly id: string;
+  readonly mark: MoneyMark;
+  readonly size: readonly [number, number];
+  readonly box: Bounds;
+  readonly frame: Bounds | null;
+}
+function notesOn(doc: ExportSource, ids: readonly string[], frames: readonly SlideFrame[]): PlacedNote[] {
+  return ids.flatMap((id) => {
+    const el = doc.element?.(id);
+    const mark = el?.kind === "shape" ? realMoney(el) : null;
+    const around = mark?.kind === "note" ? doc.bounds([id]) : null;
+    if (el?.kind !== "shape" || mark === null || around === null) return [];
+    const [a, b, c, d] = el.transform;
+    // Le trait, compté par `bounds`, n'est pas peint : un billet posé contre le bord n'est pas coupé.
+    const pen = (el.style.width / 2) * Math.max(Math.hypot(a, b), Math.hypot(c, d)) + 0.01;
+    const box = { x0: around.x0 + pen, y0: around.y0 + pen, x1: around.x1 - pen, y1: around.y1 - pen };
+    const size = [el.shape.w * Math.hypot(a, b), el.shape.h * Math.hypot(c, d)] as const;
+    return [{ id, mark, size, box, frame: frameAt(frames, (box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2)?.rect ?? null }];
+  });
+}
+const MM_PER_PT = 25.4 / 72;
+/** Billets de `notes` présents dans `rect`, imprimé sur `width` points, que la règle refuse. */
+function refusedNotes(notes: readonly PlacedNote[], rect: Bounds, width: number): ReadonlySet<string> {
+  const mm = (width * MM_PER_PT) / (rect.x1 - rect.x0);
+  const seen = notes.filter(({ box: b }) => b.x1 > rect.x0 && b.x0 < rect.x1 && b.y1 > rect.y0 && b.y0 < rect.y1);
+  return new Set(seen.filter((n) => !notePrintable(n.mark, [n.size[0] * mm, n.size[1] * mm], outside(n.box, rect) || (n.frame !== null && outside(n.box, n.frame)))).map((n) => n.id));
 }
 
 /** OI75 : couleur de page en composantes 0..1 et son opacité (0..1). */
@@ -227,7 +266,7 @@ function snapshot(doc: ExportSource, wholePages: boolean): { readonly units: Sna
     const backdrop = b?.rect ? { ...b.rect } : null;
     // OT90 : l'ombre d'un objet en relief élargit le bord d'export, sauf si l'objet tient dans la page : son format ne change pas.
     const painted = bounds !== null && pdf === null && (frame === null || bounds.y1 > frame.y1) ? paintedBounds(doc, ids) : bounds;
-    const whole: Snapshot = { id, pdf, bounds: painted === null ? null : { ...painted }, content: ids.length > 0 || view?.grid?.visible === true, frame, backdrop, color: pageColorOf(view?.background), frameRect: null, size: null };
+    const whole: Snapshot = { id, pdf, bounds: painted === null ? null : { ...painted }, content: ids.length > 0 || view?.grid?.visible === true, frame, backdrop, color: pageColorOf(view?.background), frameRect: null, size: null, notes: notesOn(doc, ids, framesOf(doc, id)) };
     // Page à fond `pdf-page` : cadres ignorés (le fond n'est pas dans la superposition, D20).
     const frames = wholePages || pdf !== null ? [] : framesOf(doc, id);
     if (frames.length === 0) {
@@ -323,6 +362,7 @@ export async function exportPdf(doc: ExportSource, assets: Pick<AssetStore, "get
   let annotated = false;
   let rasterized = false;
   let rasterMissing = false;
+  let plainNotes = false;
   for (const [k, p] of snap.entries()) {
     if (!deps.alive()) return null;
     let page: PDFPage | null = null;
@@ -359,7 +399,10 @@ export async function exportPdf(doc: ExportSource, assets: Pick<AssetStore, "get
     pages.push(page);
     if (p.content) {
       requestOf.set(k, requests.length);
-      requests.push({ pageId: p.id, rect, box: viewBox(page.getCropBox(), page.getRotation().angle) });
+      const box = viewBox(page.getCropBox(), page.getRotation().angle);
+      const refused = refusedNotes(p.notes, rect, box.w);
+      plainNotes ||= refused.size > 0;
+      requests.push({ pageId: p.id, rect, box, ...(refused.size > 0 ? { plainNotes: refused } : {}) });
     }
   }
 
@@ -404,5 +447,5 @@ export async function exportPdf(doc: ExportSource, assets: Pick<AssetStore, "get
   }
   const bytes = await out.save({ useObjectStreams: false });
   if (!deps.alive()) return null;
-  return { bytes, pages: pages.length, cut, annotated, rasterized, rasterMissing, outsideFrames, ...(overlays.some((o) => o?.kind === "pdf" && o.missing) ? { missingGlyphs: true as const } : {}) };
+  return { bytes, pages: pages.length, cut, annotated, rasterized, rasterMissing, outsideFrames, ...(overlays.some((o) => o?.kind === "pdf" && o.missing) ? { missingGlyphs: true as const } : {}), ...(plainNotes ? { plainNotes: true as const } : {}) };
 }

@@ -12,6 +12,16 @@ import { cornerRadius, dashOf, hatched, strokeWith } from "./sketch";
 
 /** `all` : ombre comprise ; `body` : flancs et dessus, l'ombre de tout le groupe est déjà posée (`paintRunShadow`). */
 export type ReliefPart = "all" | "body";
+/** OT91 : dessin posé à la place du fond et du trait de la forme (pièce ou billet) ; l'ombre reste celle de la forme. */
+export interface ReliefFace {
+  /** Distingue les copies d'écran. */
+  readonly key: string;
+  /** Arête claire et sombre au bord. */
+  readonly edge: boolean;
+  /** Contour réel, s'il n'est pas celui de la forme (tranche à creux). */
+  readonly outline?: (s: ShapeData) => readonly Pt[];
+  paint(ctx: CanvasRenderingContext2D, s: ShapeData): void;
+}
 interface Depth {
   /** Flanc visible, unités de la forme, repère de la page. */
   readonly flank: Pt;
@@ -130,8 +140,8 @@ function castShadow(ctx: CanvasRenderingContext2D, rings: readonly ShadowRing[])
 }
 
 /** Peint `s` en relief dans son repère ; `m` : matrice de la forme dans la page (la lumière et l'ombre en dépendent). */
-export function paintRelief(ctx: CanvasRenderingContext2D, s: ShapeData, style: StrokeStyle, look: Look | undefined, relief: Relief, m: Matrix, part: ReliefPart): void {
-  const pts = outlineOf(s, roundnessOf(look) === "round");
+export function paintRelief(ctx: CanvasRenderingContext2D, s: ShapeData, style: StrokeStyle, look: Look | undefined, relief: Relief, m: Matrix, part: ReliefPart, face: ReliefFace | null = null): void {
+  const pts = face?.outline?.(s) ?? outlineOf(s, roundnessOf(look) === "round");
   const fill = s.fill;
   if (pts.length < 3 || fill === null) return;
   const turn = turnOf(pts);
@@ -144,6 +154,11 @@ export function paintRelief(ctx: CanvasRenderingContext2D, s: ShapeData, style: 
     else addRing(ctx, d === 0 ? pts : inset(pts, d, turn));
   };
   if (part === "all") castShadow(ctx, [{ pts, by: local(D.shadow), soft: D.soft * f }]);
+  if (face !== null) {
+    face.paint(ctx, s);
+    if (face.edge) paintEdges(ctx, pts, inset(pts, D.edge * f, turn), turn, m, D.dark);
+    return;
+  }
   if (D.flank[0] > 0) paintFlanks(ctx, pts, turn, local(D.flank), m, fill, style, D.joint);
   contour(0);
   ctx.fillStyle = fill;
@@ -360,14 +375,14 @@ export class ReliefSprites {
     return { sprites: [...this.kept.values()].filter((s) => s !== null).length, bytes: this.bytes };
   }
 
-  paint(ctx: CanvasRenderingContext2D, s: ShapeData, style: StrokeStyle, look: Look | undefined, relief: Relief, m: Matrix, part: ReliefPart): void {
-    const key = [relief, part, this.shapeKey(s), style.color, style.width, look?.strokeStyle, look?.roundness, ...m.slice(0, 4).map((v) => v.toFixed(4))].join("|");
+  paint(ctx: CanvasRenderingContext2D, s: ShapeData, style: StrokeStyle, look: Look | undefined, relief: Relief, m: Matrix, part: ReliefPart, face: ReliefFace | null = null): void {
+    const key = [face?.key, relief, part, this.shapeKey(s), style.color, style.width, look?.strokeStyle, look?.roundness, ...m.slice(0, 4).map((v) => v.toFixed(4))].join("|");
     this.draw(ctx, key, () => {
       const pts = outlineOf(s, false);
       const { flank, shadow, soft } = DEPTHS[relief];
       const [dx, dy] = toLocal(m, part === "all" ? shadow : flank);
       return { pts: [...pts, ...pts.map(([x, y]): Pt => [x + dx, y + dy])], pad: style.width + (part === "all" ? 2 * soft : 0) };
-    }, (c) => paintRelief(c, s, style, look, relief, m, part));
+    }, (c) => paintRelief(c, s, style, look, relief, m, part, face));
   }
 
   /** Ombre d'un groupe ; `rings` : ses contours, calculés seulement si la copie manque. */

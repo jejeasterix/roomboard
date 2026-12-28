@@ -16,6 +16,7 @@
  */
 import type { ImageElement } from "../../core/api";
 import type { AssetStore } from "../../core/asset-store";
+import { isNoteKey, loadNotes, noteFile } from "./money-notes";
 import { needsPixels, pixelJobOf, pixelKey } from "../../core/image-params";
 // Type seul (effacé à la compilation) : le moteur ne dépend pas de la couche `platform` à l'exécution.
 import type { PixelRunner } from "../../platform/pixel-runner";
@@ -198,7 +199,21 @@ export function createImageCache(
       return hit;
     }
     if (disposed || pending.has(asset) || failed.has(asset)) return null;
-    const blob = assets.get(asset);
+    const note = isNoteKey(asset);
+    const blob = note ? noteFile(asset) : assets.get(asset);
+    if (blob === undefined && note) {
+      // OT91 : image d'un billet, livrée avec l'application ; redessiné dès qu'elle est lue.
+      pending.add(asset);
+      loadNotes().then(
+        () => {
+          pending.delete(asset);
+          if (noteFile(asset) === undefined) failed.add(asset);
+          else if (!disposed) ready();
+        },
+        () => pending.delete(asset),
+      );
+      return null;
+    }
     if (blob === undefined) return null;
     pending.add(asset);
     decode(blob).then(
