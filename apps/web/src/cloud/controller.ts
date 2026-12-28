@@ -99,7 +99,8 @@ export function createCloud(d: CloudDeps): Cloud {
     show({ sync: "busy" });
     try {
       const report = await session.sync();
-      show({ sync: "ok", reason: null, waiting: [], pending: report.pending, notes: report.notes });
+      const waiting = report.failed === true ? await session.waiting().catch(() => []) : [];
+      show({ sync: report.failed === true ? "failed" : "ok", reason: null, waiting, pending: report.pending, notes: report.notes });
     } catch (e) {
       const offline = e instanceof CloudError && e.code === "offline";
       show({ sync: offline ? "waiting" : "failed", reason: messageOf(e), waiting: await session.waiting().catch(() => []) });
@@ -135,6 +136,8 @@ export function createCloud(d: CloudDeps): Cloud {
         if (await session.resume()) await d.reload();
       } catch (e) {
         await d.reload().catch(() => undefined);
+        // La phase d'abord : une reprise refusée a pu revenir à l'accord.
+        reset();
         show({ sync: "failed", reason: messageOf(e) });
       }
       if (view.sync !== "failed") reset();

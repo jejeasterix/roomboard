@@ -42,6 +42,8 @@ export interface Pending {
 export interface SyncReport {
   readonly pending: readonly Pending[];
   readonly notes: readonly string[];
+  /** Au moins un élément n'est pas passé : ne pas dire « à jour ». */
+  readonly failed?: true;
 }
 export interface SyncDeps {
   readonly place: EnvironmentPlace;
@@ -128,7 +130,7 @@ export async function syncOnce(d: SyncDeps): Promise<SyncReport> {
     remote.set(key, [...(remote.get(key) ?? []), { file, hash: file.props["hash"] ?? "", deleted: file.props["deleted"] === "1" }]);
   }
   const local = await localElements(place, d.idle);
-  const vanished = new Set<string>();
+  let failed = false;
   /** Copies créées pendant ce passage : déjà traitées. */
   const made = new Set<string>();
   const from = (value: string | undefined): { from?: string } => (value === undefined ? {} : { from: value });
@@ -238,6 +240,8 @@ export async function syncOnce(d: SyncDeps): Promise<SyncReport> {
       // Une ressource sans compagnon porte le nom de son fichier : l'empreinte doit être prise sur ce nom-là.
       if (e.kind === "resource" && !got.files.some((f) => f.suffix === ITEM_ENDS[1])) name = id.slice(id.lastIndexOf("/") + 1);
       const copy: EnvElement = { kind: e.kind, id, name };
+      // Stockage plein : échouer avant d'écrire, pas après.
+      d.save();
       // Une copie à moitié écrite est retirée : gardée, chaque passage en ferait une de plus.
       const l = await written(copy, got.files).catch(async (err: unknown) => {
         await place.remove(copy).catch(() => undefined);
@@ -256,7 +260,8 @@ export async function syncOnce(d: SyncDeps): Promise<SyncReport> {
   async function element(key: string): Promise<void> {
     const l = local.get(key);
     const b = bases[key];
-    const unfinished = b?.writing === true && (b.partial === undefined || l === undefined || l.hash === b.partial);
+    // Autre chose que ce que la réception a laissé ou trouvé : c'est l'enseignant, les deux versions restent.
+    const unfinished = b?.writing === true && (l === undefined || l.hash === b.partial || l.hash === b.hash);
     if (l !== undefined && l.files === null && !unfinished) return void notes.push(`« ${l.element.name} » est illisible sur cet ordinateur : laissé tel quel.`);
     const all = remote.get(key) ?? [];
     // La même règle sur tous les postes : sinon chacun jetterait la version que l'autre garde.
@@ -273,7 +278,8 @@ export async function syncOnce(d: SyncDeps): Promise<SyncReport> {
 
     if (unfinished && main !== undefined) {
       const got = await fetch(key, main);
-      if (got !== null) await receive(key, l === undefined ? got.element : { ...got.element, id: l.element.id }, got.files, main.file);
+      // Changé ici pendant le téléchargement : au prochain passage.
+      if (got !== null && (l === undefined || (await readLocal(place, l.element)).hash === l.hash)) await receive(key, l === undefined ? got.element : { ...got.element, id: l.element.id }, got.files, main.file);
       return;
     }
     if (l !== undefined && l.files === null) return void notes.push(`« ${l.element.name} » est illisible sur cet ordinateur : laissé tel quel.`);
@@ -284,7 +290,7 @@ export async function syncOnce(d: SyncDeps): Promise<SyncReport> {
         else if (b !== undefined) forget(key);
         return;
       }
-      if (known && !vanished.has(key) && (b.id === main.file.id || b.hash === main.hash)) {
+      if (known && (b.id === main.file.id || b.hash === main.hash)) {
         // Supprimé ici : la marque le dit aux autres postes, qui demanderont.
         const mark = await port.upload("env", main.file.name, { key, deleted: "1", of: main.file.id }, new Blob([]));
         put(key, { hash: "", id: mark.id, name: b.name, deleted: true });
@@ -293,7 +299,7 @@ export async function syncOnce(d: SyncDeps): Promise<SyncReport> {
       }
       const got = await fetch(key, main);
       if (got === null || (await full(got.element))) return;
-      if (known && !vanished.has(key)) notes.push(`« ${got.element.name} », supprimé ici mais changé ailleurs, est revenu.`);
+      if (known) notes.push(`« ${got.element.name} », supprimé ici mais changé ailleurs, est revenu.`);
       return receive(key, got.element, got.files, main.file);
     }
 
@@ -380,7 +386,9 @@ export async function syncOnce(d: SyncDeps): Promise<SyncReport> {
   for (const kind of ["resource", "background", "die"] as const) {
     const had = keys.filter((k) => bases[k] !== undefined && bases[k].deleted !== true && bases[k].id !== "" && remote.get(k)?.some((r) => !r.deleted && r.file.name.startsWith(`${KIND_NAMES[kind]} - `)));
     if (had.length < VANISHED_MIN || had.some((k) => local.has(k))) continue;
-    for (const k of had) vanished.add(k);
+    // Oubliés, et gardé ainsi : même coupé en route, aucun passage suivant ne les prendra pour supprimés.
+    for (const k of had) delete bases[k];
+    d.save();
     notes.push(`${had.length} éléments « ${KIND_NAMES[kind]} » avaient disparu d'un coup de cet ordinateur : ils sont revenus de Google Drive. Pour les supprimer, faites-le un par un.`);
   }
   for (const key of [...keys, settingsKey]) {
@@ -392,9 +400,10 @@ export async function syncOnce(d: SyncDeps): Promise<SyncReport> {
       if (e instanceof CloudError && STOPS.has(e.code)) throw e;
       const name = local.get(key)?.element.name ?? bases[key]?.name ?? remote.get(key)?.[0]?.file.name ?? KIND_NAMES.settings;
       notes.push(`« ${name} » n'a pas pu être synchronisé. RoomBoard réessaiera.`);
+      failed = true;
     }
   }
-  return { pending, notes };
+  return { pending, notes, ...(failed ? { failed } : {}) };
 }
 
 /** « Supprimer ici aussi » ou « Garder ». */

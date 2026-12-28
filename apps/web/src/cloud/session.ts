@@ -73,6 +73,14 @@ export const UNREADABLE_BEFORE = (files: readonly string[]): string =>
 export const HELD_BEFORE = (names: readonly string[]): string =>
   `RoomBoard ne peut pas mettre de côté : ${names.join(", ")}. Rien n'a changé ni été envoyé. Fermez les programmes qui les utilisent, puis réessayez.`;
 export const RESTORE_PENDING = "Une restauration n'est pas terminée : relancez RoomBoard, puis réessayez.";
+export const BROKEN_PROFILES = "La liste des profils de cet ordinateur est illisible : rien n'est synchronisé.";
+const isList = (raw: string | null): boolean => {
+  try {
+    return raw === null || Array.isArray(JSON.parse(raw));
+  } catch {
+    return false;
+  }
+};
 export const BAD_NAMES = (files: readonly string[]): string =>
   `Vous êtes déconnecté, mais RoomBoard ne peut pas retirer ces fichiers à cause de leur nom : ${files.join(", ")}. Supprimez-les vous-même.`;
 /** Un nom que la bibliothèque refuse (« : » d'un Finder) : ni lu, ni écrit, ni retiré. */
@@ -185,7 +193,14 @@ export function createCloudSession(d: SessionDeps): CloudSession {
       const held = before.elements.filter((e) => left.has(`${e.kind}/${e.id}`));
       if (held.length > 0) {
         const present = new Set((await paths()).map(at));
-        for (const f of before.files) if (f.data !== null && !present.has(at(f))) await d.device.roots[f.root].write(f.path, f.data);
+        const missing: number[] = [];
+        for (const [i, f] of before.files.entries())
+          if (f.data !== null && !present.has(at(f))) await d.device.roots[f.root].write(f.path, f.data).catch(() => void missing.push(i));
+        if (missing.length > 0) {
+          // La reprise d'un départ ne réécrit que ces fichiers : rien de plus n'est retiré.
+          keep({ phase: "leaving", email: s.email, bases: {}, keysBack: true, remove: [], folders: [], write: missing });
+          throw new Error(LEFT_BEHIND(held.map((e) => e.name)));
+        }
         keep({ phase: "consent", email: s.email, bases: {} });
         await d.snapshots.clear();
         throw new Error(HELD_BEFORE(held.map((e) => e.name)));
@@ -276,6 +291,8 @@ export function createCloudSession(d: SessionDeps): CloudSession {
     if (s?.phase !== "on") return IDLE_REPORT;
     // Sans le dire, l'écran afficherait « À jour » alors que rien ne part.
     if (kv.getItem(RESTORE_KEY) !== null) throw new Error(RESTORE_PENDING);
+    // Une liste abîmée ressemblerait à des profils tous supprimés.
+    if (!isList(kv.getItem(PROFILES_KEY))) throw new Error(BROKEN_PROFILES);
     const bases: Bases = { ...s.bases };
     const save = (): void => {
       const now = state();

@@ -7,6 +7,7 @@ import { createProfileStore } from "../profile-store";
 import { fakeDrive, type FakeDrive } from "../test-support/cloud";
 import { addResource, backgroundsOf, dump, fill, newDevice, png, type TestDevice } from "../test-support/environment";
 import { createCloud } from "./controller";
+import { CloudError } from "./port";
 import { CLOUD_KEY, createCloudSession, memorySnapshots, type CloudSession, type SnapshotStore } from "./session";
 
 interface Post { readonly d: TestDevice; readonly s: CloudSession; readonly port: ReturnType<FakeDrive["port"]>; readonly applied: ReturnType<typeof vi.fn> }
@@ -662,5 +663,71 @@ describe("relecture OU97 : rien n'est perdu ni laissé", () => {
       session: () => a.s,
     });
     expect(await cloud.prepareLeave()).toContain("Alphabet");
+  });
+});
+
+describe("relecture OU97 des correctifs", () => {
+  const blob = (s: string): Blob => new Blob([s]);
+  const deletions = (drive: FakeDrive): number => drive.files("env").filter((f) => f.props["deleted"] === "1").length;
+
+  it("retour d'une bibliothèque vidée, coupé en route : rien n'est supprimé du Drive ensuite", async () => {
+    const { drive, a } = await twoPosts();
+    await addResource(a.d.roots.resource, "trois", "Trois");
+    await a.s.sync();
+    for (const f of await a.d.roots.resource.list()) if (!f.dir) await a.d.roots.resource.remove(f.path);
+    const download = a.port.download.bind(a.port);
+    let calls = 0;
+    a.port.download = async (id) => (++calls === 2 ? Promise.reject(new CloudError("offline")) : download(id));
+    await a.s.sync().catch(() => undefined);
+    a.port.download = download;
+    await a.s.sync();
+    expect(deletions(drive)).toBe(0);
+    expect((await names(a.d)).filter((n) => n.startsWith("resource:")).length).toBe(3);
+  });
+  it("réception interrompue sans trace, puis modifiée par l'enseignant : rien n'est écrasé", async () => {
+    const { a, b } = await twoPosts();
+    await addResource(a.d.roots.resource, "alphabet", "Alphabet", "version de A");
+    await a.s.sync();
+    const state = b.s.state()!;
+    for (const base of Object.values(state.bases)) if (base.name === "Alphabet") Object.assign(base, { writing: true });
+    b.d.kv.setItem(CLOUD_KEY, JSON.stringify(state));
+    await b.d.roots.resource.write("alphabet.rbitem", blob("travail de B"));
+    await b.s.sync();
+    const contents = await Promise.all((await b.d.roots.resource.list()).filter((f) => f.path.endsWith(".rbitem")).map(async (f) => (await b.d.roots.resource.read(f.path)).text()));
+    expect(contents).toContain("travail de B");
+  });
+  it("accord refusé et remise impossible : la reprise ne fait que réécrire ce qui manque", async () => {
+    const p = post(fakeDrive());
+    await addResource(p.d.roots.resource, "eleves", "Élèves");
+    const r = p.d.roots.resource;
+    const [remove, write] = [r.remove.bind(r), r.write.bind(r)];
+    r.remove = async (path) => (path === "eleves.rbitem" ? Promise.reject(new Error("tenu")) : remove(path));
+    r.write = async (path, data) => (path.endsWith(".png") ? Promise.reject(new Error("tenu")) : write(path, data));
+    await p.s.connect();
+    await expect(p.s.consent("fresh")).rejects.toThrow("Élèves");
+    expect(p.s.state()?.phase).toBe("leaving");
+    r.remove = remove;
+    r.write = write;
+    await write("eleves.rbitem", blob("travail du collègue"));
+    await p.s.resume();
+    expect(await (await r.read("eleves.rbitem")).text()).toBe("travail du collègue");
+    expect((await r.list()).map((f) => f.path)).toContain("eleves.rbitem.png");
+    expect(p.s.state()).toBeNull();
+  });
+  it("tous les envois refusés : l'écran ne dit pas « à jour »", async () => {
+    const p = post(fakeDrive());
+    await join(p);
+    await addResource(p.d.roots.resource, "travail", "Travail");
+    p.port.upload = async () => Promise.reject(new CloudError("server"));
+    const cloud = createCloud({ port: p.port, events: new EventTarget(), reload: async () => undefined, forget: async () => undefined, copies: async () => [], session: () => p.s });
+    await cloud.syncNow();
+    expect(cloud.view().sync).toBe("failed");
+    expect(cloud.view().waiting).toContain("Travail");
+  });
+  it("liste de profils abîmée : aucun profil supprimé du Drive", async () => {
+    const { drive, a } = await twoPosts();
+    a.d.kv.setItem("roomboard.profils", "{abîmé");
+    await expect(a.s.sync()).rejects.toThrow("profils");
+    expect(deletions(drive)).toBe(0);
   });
 });
