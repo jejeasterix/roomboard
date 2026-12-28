@@ -30,7 +30,7 @@ import { createPresenter, watchPresentSize } from "../app/present";
 import { cascadeRect, createTimeWindows, TIME_WINDOWS_MAX, type TimeWin } from "../app/time-windows";
 import { webChime, type ChimePort } from "../platform/chime";
 import type { TimeTab } from "../time/time-tab";
-import { TimeWindow, TIME_LABEL, TIME_WINDOW_MIN, TIME_WINDOW_SIZE } from "./TimeWindow";
+import { TimeWindow, TIME_LABEL, TIME_WINDOW_MIN, TIME_WINDOW_SIZE, timeWindowSize } from "./TimeWindow";
 import { BAR_ZONES, clearOfOptions, fitWindow, freeRank, optionsIn, placeNext, placeOrFold, shownRank, spreadWindows, startRect, windowMovers, zonesIn, type WindowLimits, type WindowRect } from "./tool-window";
 import { ephemeralFade, type ClassTab } from "../class-tools";
 import type { FadeDelay } from "../engine/fading-ink";
@@ -110,11 +110,12 @@ import { cryptoSource } from "../chance/random";
 import { createChanceSession, type ChanceKind, type ChanceSession } from "../chance/session";
 import { placeResult } from "../chance/place";
 import { DiceWindow } from "./DiceWindow";
-import { BUSY } from "./dice-table";
+import { BUSY } from "./board-show";
 import type { LibraryPicture } from "./MyDicePanel";
 import { FACE_SIDES } from "../app/face-image";
 import type { MyDice } from "../app/my-dice";
 import type { Dice3dLoader } from "../platform/dice-3d";
+import type { Wheel3dLoader } from "../platform/wheel-3d";
 import { DrawWindow } from "./DrawWindow";
 import { Toasts } from "./Toasts";
 import { installTouchTap } from "./touch-tap";
@@ -181,6 +182,8 @@ export interface AppProps {
   readonly present?: { readonly fullscreen: FullscreenPort; readonly f5: boolean };
   /** OT76 : calcul et dessin des dés en 3D, chargés à l'ouverture des Dés ; absents : résultat à plat. */
   readonly dice3d?: Dice3dLoader;
+  /** OT88 : roue du tirage en relief. */
+  readonly wheel3d?: Wheel3dLoader;
   /** OU3 : sauvegarde et restauration ; absentes (tests anciens, stockage refusé) : aucune commande. */
   readonly environment?: Environment;
   /** OU4 : connexion Google ; absente (web, version sans identifiant) : rien ne la montre. */
@@ -794,7 +797,7 @@ export function App(props: AppProps): JSX.Element {
   const [timeArea, setTimeArea] = createSignal<Box>({ w: 0, h: 0 });
   const timeLimits = (): WindowLimits => ({ min: TIME_WINDOW_MIN, area: timeArea() });
   /** #9 : coin haut droit de la case, sous les îlots (`popTop`). */
-  const timeHome = (): WindowRect => fitWindow(startRect(timeArea(), popTop(), TIME_WINDOW_SIZE), timeLimits());
+  const timeHome = (size: Box = TIME_WINDOW_SIZE): WindowRect => fitWindow(startRect(timeArea(), popTop(), size), timeLimits());
   /** Place de départ d'une fenêtre : celle du rang, décalée en cascade de la précédente. */
   const timeStart = (w: TimeWin): WindowRect => cascadeRect(timeHome(), w.slot, timeLimits());
   const timeShown = (w: TimeWin): WindowRect => {
@@ -810,9 +813,9 @@ export function App(props: AppProps): JSX.Element {
     }
     // La fenêtre neuve se pose à côté de la précédente (rangée suivante, précédente rétrécie sur une case étroite, puis cascade).
     const lim = timeLimits();
-    const size = fitWindow({ ...timeHome(), ...TIME_WINDOW_SIZE }, lim);
+    const home = timeHome(timeWindowSize(tab));
     const list = time.list();
-    const { fresh, prev } = placeFolding((avoid) => placeNext(list.map((x) => timeShown(x)), size, timeHome(), lim, { obstacles: fixedRects(null), avoid }));
+    const { fresh, prev } = placeFolding((avoid) => placeNext(list.map((x) => timeShown(x)), home, home, lim, { obstacles: fixedRects(null), avoid }));
     const last = list.at(-1);
     if (prev !== undefined && last !== undefined) time.place(last.id, prev);
     const w = time.add(tab, fresh);
@@ -1427,6 +1430,8 @@ export function App(props: AppProps): JSX.Element {
                         arrange={arrangeFixed}
                         session={chanceOf(w, b)}
                         random={random}
+                        {...(props.wheel3d === undefined ? {} : { wheel3d: props.wheel3d })}
+                        panel={foldable}
                         reducedMotion={reducedMotion}
                         lists={() => {
                           state(); // relu à chaque changement du moteur (écriture, annulation)

@@ -278,6 +278,11 @@ async function start(): Promise<void> {
     const [view, dice] = await Promise.all([modelView.load(), import("./platform/dice-three")]);
     return dice.createDice3d(view);
   };
+  // OT88 : la roue du tirage, avec le même rendu ; chargée à la première vue Roue.
+  const wheel3d = async () => {
+    const [view, wheel] = await Promise.all([modelView.load(), import("./platform/wheel-three")]);
+    return wheel.createWheel3d(view);
+  };
   const spawnZipWorker = (): WorkerLike => asWorkerLike(new Worker(new URL("./platform/zip-worker.ts", import.meta.url), { type: "module" }));
   // OI69 (T8) : « Modifier » d'un bloc (double toucher du titre) ; le workspace n'existe qu'après les sessions.
   let editBlock: (id: string) => void = () => undefined;
@@ -302,6 +307,7 @@ async function start(): Promise<void> {
     openLink: (url) => prepared.shell.openLink?.(url),
     // OG11 (déc. 23) : style courant gardé sur l'appareil ; `device` (plus bas) n'est lu qu'à la création d'une session.
     ...itemStyle,
+    currency: () => device.currency(),
     // OG25 (déc. 25) : gomme automatique à la paume, réglage de l'appareil lu à chaque pose (`device`, plus bas).
     palmEraser: () => device.palmEraser(),
     fingerPanned: () => fingerPanned?.(),
@@ -766,6 +772,7 @@ async function start(): Promise<void> {
     sidebar,
     calculator,
     dice3d,
+    wheel3d,
     myDice,
     ...(environment === null ? {} : { environment }),
     ...(cloud === null ? {} : { cloud }),

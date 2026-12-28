@@ -80,6 +80,7 @@
 .rb-help-group li[data-gesture-id]:has(> .rb-help-pic) > .rb-help-name { align-self: end; }
 .rb-help-group li[data-gesture-id]:has(> .rb-help-pic) > kbd { align-self: start; }
 .rb-help-name { font-weight: 600; }
+.rb-help-source { margin: 16px 0 4px; font-size: 14px; color: var(--rf-text-muted-aa); }
 .rb-help-row { display: flex; align-items: center; gap: 10px; }
 .rb-help-row .rb-icon { flex: none; }
 .rb-help-group summary .rb-icon { flex: none; color: var(--rf-violet-700); }

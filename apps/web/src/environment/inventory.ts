@@ -26,6 +26,7 @@ export const STORED: readonly StoredData[] = Object.freeze([
   key("roomboard.instruments", "saved", "réglages des instruments de maths"),
   key("roomboard.options-sections", "saved", "sections du panneau d'options ouvertes par l'enseignant"),
   key("roomboard.laterale", "saved", "onglet, vignettes et largeur de la barre des pages, bornés à la lecture"),
+  key("roomboard.monnaie", "saved", "monnaie choisie dans l'outil Monnaie"),
   key("roomboard.gomme.paume", "device", "dépend de l'écran : l'un reconnaît la paume, l'autre non"),
   key("roomboard.barre-outils", "device", "barre en bas : dépend de la hauteur de l'écran"),
   key("roomboard.ilot.", "device", "place des barres, mesurée sur cet écran"),

@@ -409,11 +409,15 @@ if [ "$E2E" = 1 ]; then
   essai_ok "OI68 cadres"
   essai scripts/essais/nombres-navigateur.mjs
   essai_ok "OH48 nombres"
+  essai scripts/essais/ot90-relief-navigateur.mjs
+  essai scripts/essais/ot91-monnaie-navigateur.mjs
+  essai scripts/essais/ot93-monnaies-navigateur.mjs
   essai scripts/essais/solides-navigateur.mjs
   essai scripts/essais/ot57-deux-doigts-navigateur.mjs
   essai scripts/essais/ot73-deux-doigts-selection-navigateur.mjs
   essai scripts/essais/ot70-reperes-navigateur.mjs
   essai scripts/essais/oh14-le-temps-navigateur.mjs
+  essai scripts/essais/ot87-coach-navigateur.mjs
   essai_ok "OH14 le temps"
   essai scripts/essais/clic-fantome-navigateur.mjs
   essai_ok "clic fantôme"
@@ -434,6 +438,9 @@ if [ "$E2E" = 1 ]; then
   # OU32 : panneau Grille avec barre de défilement, fenêtres d'outils à 820 px, deux doigts sur la barre d'objet, bandeau des dés, stylet
   essai scripts/essais/ou32-petits-defauts-navigateur.mjs
   essai_ok "OU32 petits défauts"
+  # OT88 : roue du tirage en relief, en grand sur le tableau, avec les dés, sans 3D, aux trois tailles (S1 à S5)
+  essai scripts/essais/ot88-roue-navigateur.mjs
+  essai_ok "OT88 roue du tirage"
   # OT75 : Aide illustrée, chaque section ouverte aux trois tailles, aucun dessin manquant ni hors du panneau
   essai scripts/essais/ot75-aide-illustree-navigateur.mjs
   essai_ok "OT75 Aide illustrée"

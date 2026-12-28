@@ -1,6 +1,6 @@
-# Licences des composants tiers livrés (RoomBoard 0.1.4, Windows)
+# Licences des composants tiers livrés (RoomBoard 0.1.5, Windows)
 
-Relevé du 2026-11-30, tête `537dee06`, complété le 2026-12-04 pour la 0.1.2, le 2026-12-07 pour la 0.1.3 et le 2026-12-25 pour la 0.1.4 (sections « Ajouté pour… », en fin de fichier). Il couvre ce que contiennent les installeurs NSIS et MSI de Tauri 2 : binaire de la coque, deux modules Wasm, application web, polices. Les composants du projet (`roomboard-*`, licence PolyForm-Shield-1.0.0) ne sont pas listés.
+Relevé du 2026-11-30, tête `537dee06`, complété le 2026-12-04 pour la 0.1.2, le 2026-12-07 pour la 0.1.3, le 2026-12-25 pour la 0.1.4 et le 2026-12-28 pour la 0.1.5 (sections « Ajouté pour… », en fin de fichier). Il couvre ce que contiennent les installeurs NSIS et MSI de Tauri 2 : binaire de la coque, deux modules Wasm, application web, polices. Les composants du projet (`roomboard-*`, licence PolyForm-Shield-1.0.0) ne sont pas listés.
 
 ## À signaler (résumé)
 
@@ -3360,3 +3360,9 @@ Comparaison de `cargo tree --locked -e normal` entre `v0.1.3` et la 0.1.4 : coqu
 `http-range` 0.1.6 sort de l'installeur. Aucune licence nouvelle : pour les crates à choix, les textes MIT, Apache-2.0 et CC0-1.0 sont déjà reproduits plus haut. Les totaux de crates en tête des tableaux datent du relevé du 2026-11-30.
 
 Icônes Lucide (ISC), recopiées telles quelles (voir `THIRD_PARTY_NOTICES.md`) : `chart-spline`, `chart-column-big`.
+
+## Ajouté pour la 0.1.5 (OU59)
+
+Aucune dépendance livrée n'a changé entre `v0.1.4` et la 0.1.5 : `git diff v0.1.4` est vide sur les deux `Cargo.lock` (hors numéro de version de la coque), sur `pnpm-lock.yaml`, sur `vendor/` et sur les polices.
+
+Icônes Lucide (ISC), recopiées telles quelles (voir `THIRD_PARTY_NOTICES.md`) : `arrow-right`, `highlighter`, `pointer`.

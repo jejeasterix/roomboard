@@ -9,7 +9,7 @@ import { buttonIcon, keyGroups, keyPieces, pieces, rowIcon } from "./buttons";
 const GESTURES = Object.entries(table).filter(([n]) => n.endsWith("_GESTURES")).flatMap(([, rows]) => rows as unknown as readonly GridGesture[]);
 const caps = (t: string) => keyPieces(t).filter((p) => p.key).map((p) => p.text);
 /** Entre guillemets, mais pas un bouton : un titre de réglage, un curseur, un mot écrit sur la page. */
-const NOT_BUTTONS = ["Quadrillage", "Écartement", "Dépliage", "Ombre", "Bonus", "Courbes", "+6", "−2", "pour jouer", "Disposition"];
+const NOT_BUTTONS = ["Quadrillage", "Écartement", "Dépliage", "Ombre", "Bonus", "Courbes", "+6", "−2", "specimen", "Disposition"];
 
 describe("OT75 : boutons et touches des phrases de l'Aide", () => {
   it("chaque nom entre guillemets est un bouton connu, ou listé comme n'en étant pas un", () => {

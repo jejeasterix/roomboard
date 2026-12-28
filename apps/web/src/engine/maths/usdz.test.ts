@@ -163,8 +163,8 @@ describe("OJ10 solidUsda", () => {
     expect(parseMeshes(solidUsda({ ...defaultSolid("cube"), colored: true }))).toHaveLength(6);
     expect(parseMeshes(solidUsda({ ...defaultSolid("cube"), colored: false }))).toHaveLength(1);
   });
-  it("couleur sRGB convertie en linéaire : #EDE8FD (237, 232, 253) donne (0.84687, 0.80695, 0.98225)", () => {
-    expect(solidUsda({ ...defaultSolid("cube"), colored: false })).toContain("color3f inputs:diffuseColor = (0.84687, 0.80695, 0.98225)");
+  it("couleur sRGB convertie en linéaire : #8B6FEF (139, 111, 239) donne (0.25818, 0.15896, 0.86316)", () => {
+    expect(solidUsda({ ...defaultSolid("cube"), colored: false })).toContain("color3f inputs:diffuseColor = (0.25818, 0.15896, 0.86316)");
     expect(solidUsda(defaultSolid("cube"))).toContain("float inputs:roughness = 0.6");
     expect(solidUsda(defaultSolid("cube"))).toContain("float inputs:metallic = 0");
   });

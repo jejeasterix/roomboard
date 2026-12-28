@@ -1,6 +1,7 @@
 // OH14 (DA-4, cadrage #12) : touches de la fenêtre du temps, quand elle est choisie (focus dedans). Sans DOM.
 // null : la touche remonte (page, Aide, raccourcis) ; "swallow" : arrêtée sans action ; "leave" : Échap.
 import { inControl, type KeyLike } from "../engine/input/keys";
+import type { IntervalPlan } from "./intervals";
 import type { TimeTab } from "./time-tab";
 
 export type TimeCommand =
@@ -14,6 +15,11 @@ export type TimeCommand =
   | { readonly type: "watch-toggle" }
   | { readonly type: "lap" }
   | { readonly type: "watch-reset" }
+  // OT87 : les trois précédentes sont les boutons du boîtier ; en intervalles, elles mènent la séance.
+  | { readonly type: "watch-mode"; readonly intervals: boolean }
+  | { readonly type: "plan"; readonly plan: IntervalPlan }
+  | { readonly type: "interval-sound"; readonly on: boolean }
+  | { readonly type: "hourglass"; readonly on: boolean }
   | { readonly type: "clock-step"; readonly by: 5 | -5 }
   | { readonly type: "clock-random" }
   | { readonly type: "clock-look"; readonly look: "hands" | "digits" | "both" }

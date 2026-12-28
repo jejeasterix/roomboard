@@ -524,3 +524,22 @@ describe("dernière relecture : aucun fichier ne part sans le dire", () => {
     expect((await names(b.d)).filter((n) => n.startsWith("resource:nue")).length).toBe(2);
   });
 });
+
+describe("la monnaie choisie (OU88)", () => {
+  const KEY = "roomboard.monnaie";
+  it("suit l'enseignant sur l'autre poste, et disparaît d'un poste partagé à la déconnexion", async () => {
+    const drive = fakeDrive();
+    const a = post(drive);
+    a.d.kv.setItem(KEY, "GBP");
+    await join(a);
+    const b = post(drive);
+    await join(b, "fresh");
+    expect(b.d.kv.getItem(KEY)).toBe("GBP");
+    b.d.kv.setItem(KEY, "JPY");
+    await b.s.sync();
+    await a.s.sync();
+    expect(a.d.kv.getItem(KEY)).toBe("JPY");
+    await b.s.leave();
+    expect(b.d.kv.getItem(KEY)).toBeNull();
+  });
+});

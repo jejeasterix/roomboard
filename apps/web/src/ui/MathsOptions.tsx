@@ -4,13 +4,15 @@
 import { For, Show, type JSX } from "solid-js";
 import { DEFAULT_MATHS, type MathsOpts, type NumberLineOpts } from "../engine/maths/kind";
 import { MAX_PARTS, MIN_PARTS } from "../engine/maths/fractions";
-import { MONEY_VALUES, moneyIndex } from "../engine/maths/money";
+import { CURRENCIES, currencyOf } from "../engine/maths/currencies";
+import { choiceLabel, chosenCurrency, chosenValue, nextValue } from "../engine/maths/money";
 import { intervals, LINE_MAX, LINE_MIN, MAX_INTERVALS, minorAllowed, STEPS, stepLabel, valueText } from "../engine/maths/number-line";
 import { SOLID_KINDS, SOLID_LABELS } from "../engine/maths/solids";
 import { MAX_SIDES, MIN_SIDES, stepSides } from "../engine/tools/polygon";
 import { Icon } from "./IconButton";
 import { keep, LABEL } from "./option-choices";
 import type { OptionsPanelProps } from "./OptionsPanel";
+import { syncValue } from "./ProfileEditor";
 import { RadioChoices } from "./RadioChoices";
 import { SolidThumb } from "./SolidThumb";
 import { BLOCK_CHOICES, FRACTION_SHAPES, NUMBER_CHOICES, SQUARE_LABEL, TIMES_MODES, TRIANGLE_CHOICES } from "./tool-options";
@@ -22,13 +24,16 @@ export function mathsBodies(props: OptionsPanelProps): Readonly<Record<MathsKey,
   const maths = (): MathsOpts => props.state().maths ?? DEFAULT_MATHS;
   const setMaths = (o: MathsOpts): void => props.engine().setMaths(o);
   /** OH48 (#7, #37) : − valeur + de 48 px (classes du Polygone) ; `name` : sélecteur d'essai. */
-  const stepper = (name: string, label: string, text: () => string, canDown: () => boolean, canUp: () => boolean, step: (d: -1 | 1) => void): JSX.Element => (
-    <div class="rb-polygon-row" role="group" aria-label={label}>
-      <button type="button" class="rb-polygon-step" data-maths-step={`${name}:-1`} aria-label={`${label} : moins`} disabled={!canDown()} onPointerDown={keep} onMouseDown={keep} onClick={() => step(-1)}><Icon name="minus" /></button>
-      <span class="rb-polygon-count" data-maths-value={name} aria-live="polite">{text()}</span>
-      <button type="button" class="rb-polygon-step" data-maths-step={`${name}:1`} aria-label={`${label} : plus`} disabled={!canUp()} onPointerDown={keep} onMouseDown={keep} onClick={() => step(1)}><Icon name="plus" /></button>
-    </div>
-  );
+  const stepper = (name: string, label: string | (() => string), text: () => string, canDown: () => boolean, canUp: () => boolean, step: (d: -1 | 1) => void): JSX.Element => {
+    const said = (): string => (typeof label === "string" ? label : label());
+    return (
+      <div class="rb-polygon-row" role="group" aria-label={said()}>
+        <button type="button" class="rb-polygon-step" data-maths-step={`${name}:-1`} aria-label={`${said()} : moins`} disabled={!canDown()} onPointerDown={keep} onMouseDown={keep} onClick={() => step(-1)}><Icon name="minus" /></button>
+        <span class="rb-polygon-count" data-maths-value={name} aria-live="polite">{text()}</span>
+        <button type="button" class="rb-polygon-step" data-maths-step={`${name}:1`} aria-label={`${said()} : plus`} disabled={!canUp()} onPointerDown={keep} onMouseDown={keep} onClick={() => step(1)}><Icon name="plus" /></button>
+      </div>
+    );
+  };
   const polygon = () => props.state().polygon ?? { sides: MIN_SIDES, triangle: "equilateral" as const };
   const stepBtn = (d: -1 | 1): JSX.Element => (
     <button type="button" class="rb-polygon-step" data-polygon-step={String(d)} aria-label={d < 0 ? "Moins de côtés" : "Plus de côtés"}
@@ -81,9 +86,31 @@ export function mathsBodies(props: OptionsPanelProps): Readonly<Record<MathsKey,
         value={maths().baseTen.block} choose={(v) => setMaths({ ...maths(), baseTen: { block: v } })} />
     ),
     money: () => {
-      const i = (): number => moneyIndex(maths().money.cents);
-      return stepper("money.cents", "Valeur", () => MONEY_VALUES[i()]!.label, () => i() > 0, () => i() < MONEY_VALUES.length - 1,
-        (d) => setMaths({ ...maths(), money: { cents: MONEY_VALUES[i() + d]!.cents } }));
+      const mark = (): string => maths().money.mark;
+      const currency = () => chosenCurrency(mark());
+      const put = (m: string): void => setMaths({ ...maths(), money: { mark: m } });
+      const at = (d: -1 | 1) => nextValue(mark(), d);
+      let typed = false;
+      return (
+        <div class="rb-polygon">
+          <label class="rb-select">
+            <select data-money-currency aria-label="Monnaie" ref={(el) => syncValue(el, () => currency().code)}
+              onPointerDown={() => { typed = false; }} onKeyDown={() => { typed = true; }}
+              onChange={(e) => {
+                const c = currencyOf(e.currentTarget.value);
+                props.settings.setCurrency(c.code);
+                put(c.start);
+                if (!typed) e.currentTarget.blur(); // choisie au doigt : − et + du clavier reviennent au tableau
+              }}>
+              <For each={CURRENCIES}>{(c) => <option value={c.code}>{`${c.name} (${c.symbol})`}</option>}</For>
+            </select>
+            <Icon name="chevron-down" />
+          </label>
+          <span class="rb-polygon-shape" data-money-drawing>{currency().drawing}</span>
+          {stepper("money", () => `Valeur, ${currency().name.toLowerCase()}`, () => choiceLabel(chosenValue(mark())), () => at(-1) !== null, () => at(1) !== null,
+            (d) => { const v = at(d); if (v !== null) put(v.mark); })}
+        </div>
+      );
     },
     polygonSides: () => (
       <div class="rb-polygon">

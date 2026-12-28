@@ -8,6 +8,7 @@ import { viewBounds } from "../engine/camera";
 import { type Engine } from "../engine/engine";
 import { type InputSample } from "../engine/input/sampler";
 import { type ModelCamera } from "../engine/render/model-frames";
+import { snapshotName } from "../engine/render/solid-shadow";
 import { alignBox } from "../engine/tools/guides";
 import type { ModelOrbit, PieceDrag } from "../engine/tools/model-orbit";
 import type { Measure } from "../engine/text-layout";
@@ -168,7 +169,7 @@ export function createSessionSolids(deps: SessionSolidsDeps) {
     }
     const asset = { id: await assets.put(main), name, mime: main.type, size: main.size };
     solidIndex.set(asset.id, next);
-    const snapshot = { id: await assets.put(png), name: `${name}.png`, mime: SNAPSHOT_MIME, size: png.size };
+    const snapshot = { id: await assets.put(png), name: snapshotName(name, true), mime: SNAPSHOT_MIME, size: png.size };
     // Changé d'ailleurs pendant l'attente (annulation, suppression, autre geste) : rien d'écrit.
     if (disposed() || stateOf(sel.id) !== base) return;
     if (orbit()?.id === sel.id) closeOrbit();

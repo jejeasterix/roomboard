@@ -20,7 +20,7 @@ export const LABEL: Readonly<Record<OptionKey, string>> = {
   numberLine: "Droite graduée",
   fractions: "Fractions",
   baseTen: "Bloc",
-  money: "Valeur",
+  money: "Monnaie",
   polygonSides: "Nombre de côtés",
   elastic: "Élastique",
   strokeColor: "Trait",

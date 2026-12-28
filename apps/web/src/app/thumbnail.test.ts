@@ -135,6 +135,24 @@ describe("miniature de page (DA4, DA7, T9)", () => {
     expect(b.painted[0]?.rect).toEqual({ x0: 0, y0: 0, x1: 1920, y1: 1080 });
   });
 
+  it("OT89 : miniature infinie et vignette élargies pour l'ombre d'un solide, pas pour un instantané d'avant", async () => {
+    const boxes: unknown[] = [];
+    for (const name of ["Cube.glb.png", "Cube.glb.ombre.png"]) {
+      const d = realCore.blank("infinite");
+      const p = d.pageIds()[0]!;
+      d.apply({
+        type: "AddModel3d", page: p, asset: { id: "aa".repeat(32), name: "Cube.glb", mime: "model/gltf-binary", size: 4 }, format: "glb", files: [], w: 100, h: 200,
+        yaw: 0, pitch: 0, snapshot: { id: "bb".repeat(32), name, mime: "image/png", size: 4 }, matrix: [1, 0, 0, 1, 10, 20],
+      });
+      const a = depsOf();
+      await renderPageThumb(d, assets(), p, 200, a.deps);
+      await renderThumbnail(d, assets(), "fragment", a.deps);
+      boxes.push(a.painted.map((x) => x.rect));
+    }
+    const [was, now] = [{ x0: 10, y0: 20, x1: 110, y1: 220 }, { x0: 10, y0: 20, x1: 140, y1: 280 }];
+    expect(boxes).toEqual([[was, was], [now, now]]);
+  });
+
   it("page : son cadre (1920 × 1080), contenu hors cadre compris dans le cadre seulement ; page inconnue : null", async () => {
     const d = realCore.blank();
     const p = d.pageIds()[0]!;

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { BLINK_MAX_MS, createTimeSession, DEFAULT_ENDS, type TimeSessionDeps } from "./time-session";
 import { remainingMs } from "../time/countdown";
+import { placeAt, position, stateOf, type Place } from "../time/intervals";
 import { elapsedMs } from "../time/stopwatch";
 
 const MIN = 60_000;
@@ -345,5 +346,141 @@ describe("OH14 T8bis : fin et commande dans le même appel ; dispose", () => {
     s.refresh();
     expect(chime.play).not.toHaveBeenCalled();
     expect(cb).not.toHaveBeenCalled();
+  });
+});
+
+describe("OT87 : séance par intervalles", () => {
+  const PLAN = { prepareS: 10, workS: 20, restS: 10, reps: 3, sets: 1, setRestS: 60 };
+  function coach(over: Partial<TimeSessionDeps> = {}) {
+    const h = harness(over);
+    h.s.open("stopwatch");
+    h.s.run({ type: "watch-mode", intervals: true });
+    h.s.run({ type: "plan", plan: PLAN });
+    const place = (): Place => placeAt(h.s.intervals().run.plan, position(h.s.intervals().run, h.s.now()));
+    const cues = (): unknown[] => h.chime.play.mock.calls.map((a) => a[0]);
+    return { ...h, place, cues };
+  }
+  it("une séance entière : chaque signal une fois, à son heure, l'effort et le repos différents, puis la fin", () => {
+    const { s, advance, place, cues, live } = coach();
+    s.run({ type: "watch-toggle" });
+    for (let i = 0; i < 900; i++) { advance(100); s.refresh(); }
+    const t = ["tick", "tick", "tick"];
+    expect(cues()).toEqual([...t, "work", ...t, "rest", ...t, "work", ...t, "rest", ...t, "work", ...t, "end"]);
+    expect(place().kind).toBe("done");
+    expect(stateOf(s.intervals().run)).toBe("done");
+    expect(live()).toHaveLength(0);
+  });
+  it("les signaux sont planifiés : fenêtre cachée, aucun rafraîchissement, ils sonnent quand même", () => {
+    const { s, advance, cues, live, now } = coach();
+    s.run({ type: "watch-toggle" });
+    expect(live().map((h) => h.at - now())).toEqual([7000]);
+    for (const ms of [7000, 1000, 1000, 1000]) advance(ms);
+    expect(cues()).toEqual(["tick", "tick", "tick", "work"]);
+  });
+  it("page ralentie : la bonne phase au réveil, un signal au plus, et rien s'il est vieux (D11)", () => {
+    const { s, jump, place, cues } = coach();
+    s.run({ type: "watch-toggle" });
+    jump(45_000);
+    s.refresh();
+    expect(place()).toMatchObject({ kind: "work", rep: 2, leftMs: 15_000 });
+    expect(cues()).toEqual([]);
+    jump(15_300); // 60,3 s : le repos vient de commencer
+    s.refresh();
+    s.refresh();
+    expect(cues()).toEqual(["rest"]);
+    jump(60_000);
+    s.refresh();
+    expect(place().kind).toBe("done");
+    expect(cues()).toEqual(["rest"]);
+  });
+  it("pause, reprise, phase suivante, recommencer, par les commandes du boîtier", () => {
+    const { s, advance, jump, place, cues, live } = coach();
+    s.run({ type: "watch-toggle" });
+    advance(4000);
+    s.run({ type: "watch-toggle" });
+    expect(live()).toHaveLength(0);
+    jump(60_000);
+    s.refresh();
+    expect(place().leftMs).toBe(6000);
+    s.run({ type: "watch-toggle" });
+    s.run({ type: "lap" });
+    s.refresh();
+    expect(place()).toMatchObject({ kind: "work", rep: 1, leftMs: 20_000 });
+    expect(cues()).toEqual(["work"]);
+    s.run({ type: "watch-toggle" });
+    s.run({ type: "watch-reset" });
+    expect(stateOf(s.intervals().run)).toBe("ready");
+    expect(s.intervals().run.plan).toEqual(PLAN);
+  });
+  it("passer la dernière phase : terminé, le son de fin ; Démarrer repart du début", () => {
+    const { s, place, cues, chime, advance } = coach();
+    s.run({ type: "watch-toggle" });
+    expect(chime.unlock).toHaveBeenCalledTimes(1);
+    for (let i = 0; i < 6; i++) s.run({ type: "lap" });
+    expect(place().kind).toBe("done");
+    expect(cues().at(-1)).toBe("end");
+    s.run({ type: "watch-toggle" });
+    expect(place()).toMatchObject({ kind: "prepare", leftMs: 10_000 });
+    chime.play.mockClear();
+    advance(7000);
+    expect(cues()).toEqual(["tick"]); // la deuxième séance s'entend aussi
+  });
+  it("Espace ou un toucher pile après la fin ne relance pas la séance", () => {
+    const { s, jump, place } = coach();
+    s.run({ type: "watch-toggle" });
+    jump(90_000);
+    s.run({ type: "watch-toggle" });
+    expect(place().kind).toBe("done");
+  });
+  it("son coupé : aucun signal ; les réglages ne changent pas pendant la marche", () => {
+    const { s, advance, cues } = coach();
+    s.run({ type: "interval-sound", on: false });
+    s.run({ type: "watch-toggle" });
+    s.run({ type: "plan", plan: { ...PLAN, reps: 9 } });
+    advance(10_000);
+    expect(cues()).toEqual([]);
+    expect(s.intervals().run.plan.reps).toBe(3);
+  });
+  it("sans préparation, le premier effort sonne au départ", () => {
+    const { s, cues } = coach();
+    s.run({ type: "plan", plan: { ...PLAN, prepareS: 0 } });
+    s.run({ type: "watch-toggle" });
+    s.refresh();
+    expect(cues()).toEqual(["work"]);
+  });
+  it("les tours et la séance ne se mélangent pas ; la fin du minuteur ne coupe pas les signaux", () => {
+    const { s, advance, chime } = coach();
+    s.run({ type: "watch-toggle" });
+    s.run({ type: "preset", min: 1 });
+    s.run({ type: "start" });
+    s.run({ type: "watch-mode", intervals: false });
+    s.run({ type: "watch-toggle" });
+    advance(1000);
+    s.run({ type: "lap" });
+    expect(s.stopwatch().laps).toEqual([1000]);
+    advance(59_000);
+    expect(s.countdown().phase).toBe("ended");
+    chime.play.mockClear();
+    advance(7000); // 67 s : trois secondes avant l'effort
+    expect(chime.play.mock.calls).toEqual([["tick"]]);
+  });
+  it("enregistrée puis reprise : réglages, son, place dans la séance, à l'arrêt et sans signal ; sablier", () => {
+    const { s, advance } = coach();
+    s.run({ type: "interval-sound", on: false });
+    s.run({ type: "hourglass", on: true });
+    s.run({ type: "watch-toggle" });
+    advance(15_000);
+    const b = harness();
+    b.s.restore(s.snapshot());
+    expect(b.s.intervals()).toEqual({ shown: true, sound: false, run: { plan: PLAN, startedAt: null, carriedMs: 15_000 } });
+    expect(b.s.hourglass()).toBe(true);
+    b.s.run({ type: "interval-sound", on: true });
+    b.s.run({ type: "watch-toggle" });
+    b.s.refresh();
+    expect(b.chime.play).not.toHaveBeenCalled();
+    const old = s.snapshot();
+    const { intervals: _i, hourglass: _h, ...before } = old;
+    b.s.restore(before);
+    expect([b.s.intervals().shown, b.s.hourglass()]).toEqual([false, false]);
   });
 });

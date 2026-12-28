@@ -7,8 +7,8 @@ export interface Stopwatch {
   /** Total à chaque tour, du plus ancien au plus récent. */
   readonly laps: readonly number[];
 }
-export interface LapRow { readonly n: number; readonly lapMs: number; readonly totalMs: number }
-/** Plafond 99:59:59,9. */
+export interface LapRow { readonly n: number; readonly lapMs: number; readonly totalMs: number; readonly mark: "fastest" | "slowest" | null }
+/** Plafond 99:59:59,90 (gardé par OT87 : une 0.1.4 refuse un temps enregistré au-delà). */
 export const MAX_ELAPSED_MS = (99 * 3600 + 59 * 60 + 59) * 1000 + 900;
 export const MAX_LAPS = 99;
 
@@ -35,23 +35,29 @@ export function lap(s: Stopwatch, now: number): Stopwatch {
 
 export const reset = (): Stopwatch => newStopwatch();
 
-/** Le tour le plus récent d'abord. */
+/** Le tour en cours : le temps depuis le dernier « Tour ». */
+export const currentLapMs = (s: Stopwatch, now: number): number => Math.max(0, elapsedMs(s, now) - (s.laps.at(-1) ?? 0));
+
+/** Le tour le plus récent d'abord. OT87 : le plus rapide et le plus lent, dès deux temps différents (à égalité, le premier). */
 export function lapRows(s: Stopwatch): readonly LapRow[] {
-  return s.laps.map((total, i) => ({ n: i + 1, lapMs: total - (i === 0 ? 0 : s.laps[i - 1]!), totalMs: total })).reverse();
+  const times = s.laps.map((total, i) => total - (i === 0 ? 0 : s.laps[i - 1]!));
+  // Comparés au centième, comme ils se lisent : deux tours affichés égaux ne se contredisent pas.
+  const shown = times.map((t) => Math.floor(t / 10));
+  const min = Math.min(...shown);
+  const max = Math.max(...shown);
+  const fastest = min === max ? -1 : shown.indexOf(min);
+  const slowest = min === max ? -1 : shown.indexOf(max);
+  return times.map((lapMs, i): LapRow => ({ n: i + 1, lapMs, totalMs: s.laps[i]!, mark: i === fastest ? "fastest" : i === slowest ? "slowest" : null })).reverse();
 }
 
-/** `mm:ss,d` (dixièmes), `h:mm:ss,d` au-delà d'une heure. */
+/** `mm:ss,cc` (centièmes, OT87), `h:mm:ss,cc` au-delà d'une heure. */
 export function formatElapsed(ms: number): string {
   const v = Math.max(0, Math.min(MAX_ELAPSED_MS, Math.floor(ms)));
-  const tenths = Math.floor((v % 1000) / 100);
   const s = Math.floor(v / 1000);
   const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const sec = s % 60;
-  return h > 0 ? `${h}:${pad2(m)}:${pad2(sec)},${tenths}` : `${pad2(m)}:${pad2(sec)},${tenths}`;
+  const tail = `${pad2(Math.floor((s % 3600) / 60))}:${pad2(s % 60)},${pad2(Math.floor((v % 1000) / 10))}`;
+  return h > 0 ? `${h}:${tail}` : tail;
 }
-
-export const lapText = (r: LapRow): string => `Tour ${r.n} · ${formatElapsed(r.lapMs)} · total ${formatElapsed(r.totalMs)}`;
 
 export function goLabel(s: Stopwatch): "Démarrer" | "Pause" | "Reprendre" {
   return s.startedAt !== null ? "Pause" : s.carriedMs > 0 ? "Reprendre" : "Démarrer";

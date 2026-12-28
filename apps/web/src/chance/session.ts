@@ -37,6 +37,9 @@ export interface ChanceSession {
   readonly currentDie: Accessor<DieId>;
   readonly view: Accessor<DrawView>;
   setView(v: DrawView): void;
+  /** OT88 : roue en grand sur le tableau (au départ), ou dans la fenêtre. */
+  readonly bigWheel: Accessor<boolean>;
+  setBigWheel(big: boolean): void;
   readonly listId: Accessor<string | null>;
   setListId(id: string | null): void;
   place(kind: ChanceKind): Point | null;
@@ -55,6 +58,7 @@ export function createChanceSession(): ChanceSession {
   const [op, setOp] = createSignal<Op>("+");
   const canAdd = (k: DieId): boolean => bodies(dice()) + bodiesOf(k) <= MAX_DICE;
   const [view, setView] = createSignal<DrawView>("list");
+  const [bigWheel, setBigWheel] = createSignal(true);
   const [listId, setListId] = createSignal<string | null>(null);
   const put = (id: string, s: ReadonlySet<number>): void => {
     setDrawnMap((m) => new Map(m).set(id, s));
@@ -94,6 +98,8 @@ export function createChanceSession(): ChanceSession {
     currentDie,
     view,
     setView: (v) => setView(v),
+    bigWheel,
+    setBigWheel: (big) => setBigWheel(big),
     listId,
     setListId: (id) => setListId(id),
     place: (k) => places.get(k) ?? null,

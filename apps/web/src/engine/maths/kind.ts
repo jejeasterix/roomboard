@@ -26,8 +26,8 @@ export type FractionShape = "bar" | "disc";
 export interface FractionOpts { readonly parts: number; readonly shape: FractionShape; readonly write: boolean }
 export type BlockKind = "unit" | "ten" | "hundred";
 export interface BaseTenOpts { readonly block: BlockKind }
-/** #36 : valeur en centimes (1 c à 100 €). */
-export interface MoneyOpts { readonly cents: number }
+/** #36, OT93 : marque de la pièce ou du billet à poser (`EUR/coin/100`) : elle dit aussi la monnaie choisie. */
+export interface MoneyOpts { readonly mark: string }
 export interface MathsOpts {
   readonly timesTable: TimesTableOpts;
   readonly numberLine: NumberLineOpts;
@@ -42,7 +42,7 @@ export const DEFAULT_MATHS: MathsOpts = Object.freeze({
   numberLine: Object.freeze({ start: 0, end: 10, step: 1, minor: false, numbers: true }),
   fractions: Object.freeze({ parts: 4, shape: "bar" as const, write: false }),
   baseTen: Object.freeze({ block: "unit" as const }),
-  money: Object.freeze({ cents: 100 }),
+  money: Object.freeze({ mark: "EUR/coin/100" }),
 });
 
 /** Ce qu'une sorte lit du document. */
