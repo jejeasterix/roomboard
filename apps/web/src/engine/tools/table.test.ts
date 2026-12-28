@@ -5,7 +5,7 @@ import { editSpans, plainSpans } from "../../core/rich-text";
 import type { KeyLike } from "../input/keys";
 import type { FormatAction, FormatState } from "../rich-edit";
 import type { InputSample } from "../input/sampler";
-import { cellHeight, FIT_MAX_WIDTH, TABLE_SHADE_COLOR } from "../table-geom";
+import { cellContent, cellHeight, FIT_MAX_WIDTH, TABLE_SHADE_COLOR } from "../table-geom";
 import type { Measure } from "../text-layout";
 import type { CellMenu, CellMenuItem } from "../../ui/cell-menu";
 import { createCellDrop } from "./cell-drop";
@@ -1609,5 +1609,157 @@ describe("OS15 (E2-9)", () => {
     s.tool.close(1, "abort");
     expect(s.picker.isOpen()).toBe(false);
     expect(s.runs).toEqual([]);
+  });
+});
+
+describe("OU99 : saisie, passer d'une case à l'autre", () => {
+  const mid = (row: number, col: number): [number, number] => [100 + 240 * col + 120, 200 + 64 * row + 32];
+  /** 3 × 2 en (100, 200), saisie ouverte sur (0, 0), « a » tapé. */
+  const typingA = () => {
+    const s = setup();
+    const id = s.create(100, 200, 3, 2);
+    s.type("a");
+    return { s, id };
+  };
+  const contents = (s: ReturnType<typeof setup>) => s.runs.flatMap((c) => (c.type === "SetTableCell" ? [c.content] : []));
+
+  it("un appui sur une autre case : texte gardé, saisie ouverte dans cette case au relâché", () => {
+    const { s } = typingA();
+    s.tool.begin(1, [at(...mid(0, 1))]);
+    // Rien à l'appui : la zone reste ouverte et focalisée (clavier tactile).
+    expect([s.host.closed, s.host.opened.length]).toEqual([0, 1]);
+    s.tool.close(1, "end");
+    expect(contents(s)).toEqual(["a"]);
+    expect([s.host.opened.length, s.tool.typing()]).toEqual([2, true]);
+    expect(s.tool.cellState()).toMatchObject({ row: 0, col: 1 });
+    s.type("b");
+    s.click(...mid(1, 2));
+    s.type("c");
+    s.tool.requestCommit();
+    expect(contents(s)).toEqual(["a", "b", "c"]);
+  });
+
+  it("un appui sur la case en cours de saisie : la saisie reste ouverte, rien n'est écrit", () => {
+    const { s } = typingA();
+    s.click(...mid(0, 0));
+    expect([s.host.closed, s.host.opened.length, s.runs.length, s.tool.typing()]).toEqual([0, 1, 1, true]);
+  });
+
+  it("un appui interrompu (paume, pincement) : la saisie reste dans sa case", () => {
+    for (const how of ["cancel", "abort"] as const) {
+      const { s } = typingA();
+      s.tool.begin(1, [at(...mid(0, 1))]);
+      s.tool.close(1, how);
+      expect([s.host.closed, s.tool.typing(), s.tool.cellState()?.col]).toEqual([0, true, 0]);
+    }
+  });
+
+  it("une case d'un autre tableau de la page : même geste", () => {
+    const { s, id } = typingA();
+    s.tool.requestCommit();
+    const other = s.create(100, 600, 2, 2);
+    s.type("z");
+    s.click(...mid(0, 0));
+    expect(s.tool.cellState()).toMatchObject({ id, row: 0, col: 0 });
+    expect(s.tool.typing()).toBe(true);
+    expect(s.table(other).rows).toHaveLength(2);
+    expect(contents(s).at(-1)).toBe("z");
+  });
+
+  it("case fusionnée et en-tête : un appui ouvre l'ancre ; un pas d'annulation par case", () => {
+    const { s, id } = typingA();
+    s.tool.requestCommit();
+    s.tool.act("header-toggle");
+    s.tool.begin(1, [at(...mid(1, 1))]);
+    s.tool.extend(1, [at(...mid(1, 2))], []);
+    s.tool.close(1, "end");
+    s.tool.act("merge");
+    s.click(...mid(0, 0));
+    s.type("titre");
+    s.click(...mid(1, 2));
+    expect(s.tool.cellState()).toMatchObject({ row: 1, col: 1, merged: true });
+    s.type("fusion");
+    s.click(...mid(0, 0));
+    s.doc.undo();
+    expect(cellContent(s.table(id), s.table(id).rows[1]!.id, s.table(id).cols[1]!.id).text).toBe("");
+    expect(cellContent(s.table(id), s.table(id).rows[0]!.id, s.table(id).cols[0]!.id).text).toBe("titre");
+  });
+
+  it("Maj+clic pendant la saisie : valide seulement, comme avant", () => {
+    const { s } = typingA();
+    s.setShift(true);
+    s.click(...mid(0, 1));
+    expect([contents(s), s.tool.typing(), s.host.opened.length]).toEqual([["a"], false, 1]);
+  });
+
+  it("un tremblement de quelques pixels à travers un bord reste un appui", () => {
+    const { s } = typingA();
+    s.tool.begin(1, [at(342, 215)]);
+    s.tool.extend(1, [at(338, 215)], []);
+    s.tool.close(1, "end");
+    expect([contents(s), s.tool.typing(), s.tool.cellState()?.col]).toEqual([["a"], true, 1]);
+  });
+
+  it("la poignée qui déborde sur la case voisine : un appui ouvre la case ; la tirer valide seulement", () => {
+    const tap = typingA().s;
+    tap.click(350, 232);
+    expect([contents(tap), tap.tool.typing(), tap.tool.cellState()?.col]).toEqual([["a"], true, 1]);
+    const pulled = typingA().s;
+    pulled.tool.begin(1, [at(350, 232)]);
+    pulled.tool.extend(1, [at(380, 232)], []);
+    pulled.tool.close(1, "end");
+    expect([contents(pulled), pulled.tool.typing(), pulled.host.opened.length]).toEqual([["a"], false, 1]);
+  });
+
+  it("composition : un appui hors du tableau après une autre case : rien ne s'ouvre", () => {
+    const { s } = typingA();
+    s.tool.compositionStart();
+    s.click(...mid(0, 1));
+    s.click(5000, 5000);
+    s.tool.compositionEnd();
+    expect([s.tool.typing(), s.host.opened.length]).toEqual([false, 1]);
+  });
+
+  it("un bord intérieur tiré pendant la saisie valide seulement, dans les deux sens", () => {
+    for (const x of [320, 372]) {
+      const { s } = typingA();
+      s.tool.begin(1, [at(342, 215)]);
+      s.tool.extend(1, [at(x, 215)], []);
+      s.tool.close(1, "end");
+      expect([s.tool.typing(), s.host.opened.length]).toEqual([false, 1]);
+    }
+  });
+
+  it("composition : revenir sur la case en cours avant sa fin la garde ouverte", () => {
+    const { s } = typingA();
+    s.tool.compositionStart();
+    s.click(...mid(0, 1));
+    s.click(...mid(0, 0));
+    s.tool.compositionEnd();
+    expect([s.tool.typing(), s.tool.cellState()?.col]).toEqual([true, 0]);
+  });
+
+  it("composition en cours : la case touchée s'ouvre à la fin de la composition ; outil quitté : rien ne s'ouvre", () => {
+    const { s } = typingA();
+    s.tool.compositionStart();
+    s.click(...mid(0, 1));
+    expect([s.host.closed, s.tool.cellState()?.col]).toEqual([0, 0]);
+    s.tool.compositionEnd();
+    expect([contents(s), s.host.opened.length, s.tool.cellState()?.col]).toEqual([["a"], 2, 1]);
+    const u = typingA().s;
+    u.tool.compositionStart();
+    u.click(...mid(0, 1));
+    u.tool.leave?.("tool");
+    u.tool.compositionEnd();
+    expect([u.host.opened.length, u.tool.typing()]).toEqual([1, false]);
+  });
+
+  it("bordure intérieure : deux appuis rapprochés ajustent encore au contenu", () => {
+    const { s } = typingA();
+    s.tool.begin(1, [atT(340, 232 + 64, 1000)]);
+    s.tool.close(1, "end");
+    s.tool.begin(1, [atT(340, 232 + 64, 1100)]);
+    s.tool.close(1, "end");
+    expect(s.runs.map((c) => c.type)).toContain("SetTableLineSizes");
   });
 });

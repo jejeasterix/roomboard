@@ -146,9 +146,7 @@ export const texte = (ctx) => open(ctx, async (s) => {
   await tap(page, 'button:has-text("Créer"):visible');
   await wait(page);
   await page.keyboard.type("Moitié");
-  // Comme le dit la page : un toucher finit la première case, le second ouvre la saisie.
-  await tapStage(page, 450, 345);
-  await wait(page);
+  // Comme le dit la page : un toucher sur l'autre case garde le texte et y ouvre la saisie.
   await tapStage(page, 450, 345);
   await wait(page);
   await page.keyboard.type("Quart");
