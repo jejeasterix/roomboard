@@ -59,9 +59,6 @@
 @media (prefers-reduced-motion: reduce) { .rb-wheel-disc { transition: none !important; } .rb-wheel-name { animation: none; } }
 /* OS13 (U3-6) : en présentation, devant la couche de balayage, comme les fenêtres du temps. */
 .rb-layout[data-mode="present"] .rb-cw { z-index: 33; }
-/* OU96 : devant les fenêtres du temps, quand son « Fermer » serait dessous. */
-.rb-cw[data-front], .rb-calculator[data-front] { z-index: 4; }
-.rb-layout[data-mode="present"] .rb-cw[data-front] { z-index: 34; }
 
 /* OT36 : sur une case étroite (tablette de 820 px), le tirage tient à côté du minuteur (416 px) au lieu de passer dessous. */
 @media (max-width: 900px) { [data-class-window="draw"] { max-inline-size: 360px; } }

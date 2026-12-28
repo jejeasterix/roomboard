@@ -119,9 +119,8 @@ export function readableSpot(placed: readonly WindowRect[], size: Box, home: Poi
   for (let i = 1; i <= cols; i++) for (let j = 0; j <= rows; j++) spots.push({ p: { x: home.x - i * RIGID_CASCADE_STEP, y: home.y + j * READABLE_TOP }, i, j });
   spots.sort((a, b) => a.i + a.j - (b.i + b.j) || b.j - a.j);
   const bands = placed.map(readableBand);
-  const fit = spots.filter(({ p }) => p.x + size.w <= area.w && bands.every((b) => !crosses(b, { ...p, ...size })));
-  // OU96 : une fenêtre du temps passe au-dessus de la neuve : son « Fermer » évite les ouvertes, si une place le permet.
-  return (fit.find(({ p }) => !closeBuried({ ...p, ...size }, placed)) ?? fit[0])?.p ?? null;
+  const hit = spots.find(({ p }) => p.x + size.w <= area.w && bands.every((b) => !crosses(b, { ...p, ...size })));
+  return hit === undefined ? null : hit.p;
 }
 
 /** Pas de la recherche d'une place, px : une fenêtre seule, puis toutes ensemble. */
@@ -168,9 +167,7 @@ const apart: Fits = (a, b) => !crosses({ x: b.x - GAP, y: b.y - GAP, w: b.w + 2 
 const readable: Fits = (a, b) => !crosses(readableBand(a), b) && !crosses(readableBand(b), a);
 /** « Fermer » (48 px, ses marges) et un bout de barre de titre à sa gauche. */
 const closeBand = (r: WindowRect): WindowRect => ({ x: r.x + r.w - 112, y: r.y, w: 112, h: 60 });
-const reachable: Fits = (a, b) => !closeBuried(a, [b]) && !closeBuried(b, [a]);
-/** OU96 : « Fermer » de `r` sous l'une des fenêtres `above`. */
-export const closeBuried = (r: WindowRect, above: readonly WindowRect[]): boolean => above.some((a) => crosses(closeBand(r), a));
+const reachable: Fits = (a, b) => !crosses(closeBand(a), b) && !crosses(closeBand(b), a);
 /** Une place pour chacune, toutes à la fois, chacune au plus près de la sienne. */
 function settleAll(rects: readonly WindowRect[], area: Box, top: number, ok: Fits): WindowRect[] | undefined {
   if (rects.length > JOINT_MAX) return undefined;
@@ -402,5 +399,14 @@ export function placeNext(
     if (cw >= lim.min.w && [...others, ...obstacles, ...avoid].every((p) => !crosses(p, fresh)) && avoid.every((z) => !crosses(z, prev))) return { fresh, prev };
   }
   // Toutes les places à côté ont été essayées : la cascade seule.
-  return retry() ?? { fresh: cascade(WINDOW_CASCADE_STEP) };
+  const loose = retry();
+  if (loose !== null) return loose;
+  const plain = cascade(WINDOW_CASCADE_STEP);
+  // OU96 : qui recouvrirait une ouverte en entier ne lui laisserait aucun bord à toucher : la place au haut lisible, s'il y en a.
+  const open = [...obstacles, ...placed];
+  const under = open.filter((o) => o.x >= plain.x && o.y >= plain.y && o.x + o.w <= plain.x + plain.w && o.y + o.h <= plain.y + plain.h);
+  if (under.length === 0) return { fresh: plain };
+  // Sans place au haut lisible : décalée à gauche, chaque recouverte dépasse à droite d'un pas, « Fermer » compris.
+  const aside = { x: Math.max(0, Math.min(...under.map((o) => o.x + o.w - RIGID_CASCADE_STEP - size.w))), y: plain.y };
+  return { fresh: { ...plain, ...(readableSpot(open, size, home, lim.area) ?? aside) } };
 }

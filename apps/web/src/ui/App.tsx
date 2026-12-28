@@ -31,7 +31,7 @@ import { cascadeRect, createTimeWindows, TIME_WINDOWS_MAX, type TimeWin } from "
 import { webChime, type ChimePort } from "../platform/chime";
 import type { TimeTab } from "../time/time-tab";
 import { TimeWindow, TIME_LABEL, TIME_WINDOW_MIN, TIME_WINDOW_SIZE, timeWindowSize } from "./TimeWindow";
-import { BAR_ZONES, clearOfOptions, closeBuried, fitWindow, freeRank, optionsIn, placeNext, placeOrFold, shownRank, spreadWindows, startRect, windowMovers, zonesIn, type WindowLimits, type WindowRect } from "./tool-window";
+import { BAR_ZONES, clearOfOptions, fitWindow, freeRank, optionsIn, placeNext, placeOrFold, shownRank, spreadWindows, startRect, windowMovers, zonesIn, type WindowLimits, type WindowRect } from "./tool-window";
 import { ephemeralFade, type ClassTab } from "../class-tools";
 import type { FadeDelay } from "../engine/fading-ink";
 import { webFullscreen, type FullscreenPort } from "../platform/fullscreen";
@@ -478,20 +478,13 @@ export function App(props: AppProps): JSX.Element {
     if (fold) foldOptions?.();
     return left;
   };
-  /** OU96 : les fenêtres du temps sont au-dessus. Faute de place, une fenêtre fixe dont le « Fermer » est dessous passe devant,
-   *  sauf si elle cachait alors le leur. */
-  const raiseBuried = (el: Element, r: WindowRect, above: readonly WindowRect[]): void => {
-    el.toggleAttribute("data-front", closeBuried(r, above) && !above.some((a) => closeBuried(a, [r])));
-  };
   /** OU96 : dernière largeur connue de chaque fenêtre fixe : au redimensionnement, sa feuille de style l'a déjà changée. */
   const lastWidth = new WeakMap<Element, number>();
   const arrangeFixed = (self: HTMLElement, size: Box): Point => {
     const area = { w: props.stages.clientWidth, h: props.stages.clientHeight };
-    const timed = time.list().map((w) => timeShown(w));
-    const others: WindowRect[] = [...timed, ...fixedRects(self)];
+    const others: WindowRect[] = [...time.list().map((w) => timeShown(w)), ...fixedRects(self)];
     const home = startRect(area, popTop(), size);
     const { fresh } = placeFolding((avoid) => placeNext(others, size, home, { min: size, area }, { rigid: true, avoid }));
-    raiseBuried(self, fresh, [...timed, ...[...windowRects("[data-calculator][data-front], [data-class-window][data-front]")].map(([, r]) => r)]);
     lastWidth.set(self, size.w);
     return { x: fresh.x, y: fresh.y };
   };
@@ -779,11 +772,23 @@ export function App(props: AppProps): JSX.Element {
     const last = list.at(-1);
     if (prev !== undefined && last !== undefined) time.place(last.id, prev);
     const w = time.add(tab, fresh);
-    const above = [...list.map((x) => timeShown(x)), fresh];
-    for (const [el, r] of windowRects("[data-calculator], [data-class-window]")) raiseBuried(el, r, above);
     queueMicrotask(() => props.stages.ownerDocument.querySelector<HTMLElement>(`[data-time-window="${w.id}"]`)?.focus({ preventScroll: true }));
   };
   let timeHost: HTMLDivElement | undefined;
+  /** OU96 : la fenêtre ouverte (le focus suit) ou touchée en dernier passe devant : sa famille, puis elle en tête. */
+  let depth = 0;
+  const toFront = (e: Event): void => {
+    const el = (e.target as Element).closest<HTMLElement>(".rb-tool-window, .rb-cw, .rb-calculator");
+    if (el === null) return;
+    timeHost!.toggleAttribute("data-under", !el.matches(".rb-tool-window"));
+    if (el.matches(".rb-tool-window")) el.style.zIndex = String(++depth);
+    // Fixes : les suivantes repassent avant elle. `moveBefore` (Chromium, WebView2) les déplace sans les retirer : défilement,
+    // roue qui tourne et doigt posé sont gardés.
+    else {
+      const box = el.parentElement! as HTMLElement & { moveBefore?: (node: Node, child: Node) => void };
+      for (const o of box.querySelectorAll(":scope > :is(.rb-cw, .rb-calculator)")) if (el.compareDocumentPosition(o) & Node.DOCUMENT_POSITION_FOLLOWING) (box.moveBefore ?? box.insertBefore).call(box, o, el);
+    }
+  };
   /** #9 : la case mesurée au montage et à chaque changement de taille ; une fenêtre déplacée est rebornée. */
   const measureTime = (): void => {
     if (timeHost === undefined) return;
@@ -1184,6 +1189,8 @@ export function App(props: AppProps): JSX.Element {
   return (
     <div
       class="rb-layout"
+      on:focusin={toFront}
+      on:pointerdown={toFront}
       data-mode={annotating() ? "annotation" : presenting() ? "present" : "board"}
       data-panneau={panel() === "editor" ? "profils" : undefined}
       style={{ "grid-template-areas": grid().areas, "grid-template-columns": grid().columns, "grid-template-rows": grid().rows, "--rb-pop-top": `${popTop()}px`, "--rb-low": `${lowBar()}px` }}

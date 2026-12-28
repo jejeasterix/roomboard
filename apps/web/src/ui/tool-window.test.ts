@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { closeBuried, clearOfOptions, clearOfZones, fitWindow, freeRank, moveWindow, placeBeside, placeBesideOrCascade, placeNext, placeOrFold, readableBand, READABLE_END, READABLE_TOP, resizeWindow, RIGID_CASCADE_STEP, shownRank, SIDE_GAP, spreadWindows, startRect, WINDOW_CASCADE_STEP, type WindowLimits, type WindowRect } from "./tool-window";
+import { clearOfOptions, clearOfZones, fitWindow, freeRank, moveWindow, placeBeside, placeBesideOrCascade, placeNext, placeOrFold, readableBand, READABLE_END, READABLE_TOP, resizeWindow, RIGID_CASCADE_STEP, shownRank, SIDE_GAP, spreadWindows, startRect, WINDOW_CASCADE_STEP, type WindowLimits, type WindowRect } from "./tool-window";
 import { GAP } from "./island-place";
 
 const LIM: WindowLimits = { min: { w: 384, h: 520 }, area: { w: 1280, h: 800 } };
@@ -644,9 +644,27 @@ describe("OU96 : petit écran, les fenêtres ne se cachent plus", () => {
     const out = spreadWindows([{ before: draw, now: { ...draw, w: 404 } }, { before: timer, now: timer }], { w: 1000, h: 1180 }, 88);
     expect(out[1]).toEqual(timer);
   });
-  it("« Fermer » sous une fenêtre du temps : il est vu caché", () => {
-    const timer = { x: 388, y: 204, w: 416, h: 560 };
-    expect(closeBuried({ x: 344, y: 540, w: 396, h: 477 }, [timer])).toBe(true);
-    expect(closeBuried({ x: 16, y: 384, w: 362, h: 597 }, [timer])).toBe(false);
+});
+
+describe("OU96 : la neuve passe devant, elle laisse lisible le haut de chaque fenêtre ouverte", () => {
+  it("un chronomètre ouvert faute de place ne recouvre pas entièrement le minuteur", () => {
+    const min = { w: 384, h: 520 };
+    const draw = { x: 428, y: 152, w: 404, h: 577 };
+    const timer = { x: 848, y: 152, w: 416, h: 560 };
+    const size = { w: 512, h: 720 };
+    const { fresh } = placeNext([timer], size, { x: 752, y: 80 }, { min, area: { w: 1280, h: 800 } }, { obstacles: [draw], avoid: [{ x: 467, y: 80, w: 498, h: 56 }] });
+    const band = readableBand(timer);
+    expect(fresh.x < band.x + band.w && band.x < fresh.x + fresh.w && fresh.y < band.y + band.h && band.y < fresh.y + fresh.h).toBe(false);
+  });
+});
+
+describe("OU96 : aucune fenêtre n'est recouverte en entier", () => {
+  it("chronomètre, dés, chronomètre à 1 180 × 820 : le premier garde un bord à toucher, « Fermer » compris", () => {
+    const min = { w: 384, h: 520 };
+    const first = { x: 652, y: 152, w: 512, h: 652 };
+    const dice = { x: 240, y: 152, w: 396, h: 477 };
+    const { fresh } = placeNext([first], { w: 512, h: 720 }, { x: 652, y: 88 }, { min, area: { w: 1180, h: 820 } }, { obstacles: [dice], avoid: [{ x: 341, y: 80, w: 498, h: 56 }] });
+    expect(fresh.x + fresh.w).toBeLessThanOrEqual(first.x + first.w - 64);
+    expect(fresh.x).toBeGreaterThanOrEqual(0);
   });
 });
