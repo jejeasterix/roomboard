@@ -7,6 +7,7 @@ import { asCtx, FakeCtx } from "./fake-ctx";
 import { OP, RecordingContext2D } from "./record-ctx";
 import { paintedBounds, paintRelief, paintRunShadow, RELIEF_REACH, reliefOf, reliefRuns, ReliefSprites, SPRITE_BYTES_MAX } from "./relief";
 import { EMPTY_OVERLAY } from "./overlay";
+import { SHADOW_MARGIN, snapshotName } from "./solid-shadow";
 
 const I: Matrix = [1, 0, 0, 1, 0, 0];
 const style = { color: "#1e1e1e", width: 2 };
@@ -303,5 +304,10 @@ describe("paintedBounds : bord d'export", () => {
     expect(paintedBounds(doc([a]), ["a"])).toEqual({ x0: 10, y0: 10, x1: 58 + RELIEF_REACH[0], y1: 58 + RELIEF_REACH[1] });
     expect(paintedBounds(doc([flat]), ["b"])).toEqual({ x0: 10, y0: 10, x1: 58, y1: 58 });
     expect(paintedBounds(doc([a]), [])).toBeNull();
+  });
+  it("OU88 : une forme en relief et un solide ombré sur la même page : les deux débords comptent", () => {
+    const solid = { id: "s", kind: "model3d", transform: [1, 0, 0, 1, 200, 10], model3d: { asset: "g", format: "glb", w: 100, h: 200, files: [], yaw: 0, pitch: 0, snapshot: "n" } } as ElementView;
+    const both = { ...doc([block("a", 10, 400), solid]), bounds: (ids: readonly string[]) => (ids.length === 1 ? { x0: 10, y0: 400, x1: 58, y1: 448 } : { x0: 10, y0: 10, x1: 300, y1: 448 }), asset: () => ({ name: snapshotName("Cube.glb", true) }) };
+    expect(paintedBounds(both, ["a", "s"])).toEqual({ x0: 10, y0: 10, x1: 200 + 100 * (1 + SHADOW_MARGIN), y1: 448 + RELIEF_REACH[1] });
   });
 });
