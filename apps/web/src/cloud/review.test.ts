@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createDevicePlace } from "../environment/device-place";
 import { createProfileStore } from "../profile-store";
 import { fakeDrive, type FakeDrive } from "../test-support/cloud";
-import { addResource, dump, fill, newDevice, type TestDevice } from "../test-support/environment";
+import { addResource, backgroundsOf, dump, fill, newDevice, png, type TestDevice } from "../test-support/environment";
 import { createCloud } from "./controller";
 import { CLOUD_KEY, createCloudSession, memorySnapshots, type CloudSession, type SnapshotStore } from "./session";
 
@@ -161,7 +161,7 @@ describe("relecture : annuler la connexion, et le poste partagé", () => {
   it("une vieille copie restée en place ne revient jamais sur un poste jamais mis de côté", async () => {
     const drive = fakeDrive();
     const snapshots = memorySnapshots();
-    await snapshots.save({ keys: [["roomboard.des.son", "vieux"]], elements: [], folders: [], copies: [] });
+    await snapshots.save({ keys: [["roomboard.des.son", "vieux"]], elements: [], folders: [], files: [], copies: [] });
     const p = post(drive, newDevice(), snapshots);
     await p.s.connect();
     await addResource(p.d.roots.resource, "neuf", "Neuf");
@@ -266,5 +266,182 @@ describe("seconde relecture", () => {
     await join(p);
     await p.s.leave();
     expect(disconnect).toHaveBeenLastCalledWith(true);
+  });
+});
+
+// --- Troisième relecture : cas rejoués par le relecteur ---
+const copyId = (d: TestDevice): string => createProfileStore(d.kv, d.builtins).list().find((p) => p.id.includes("-autre-"))!.id;
+const forgetProfile = (d: TestDevice, id: string): void => createProfileStore(d.kv, d.builtins).remove(id);
+const again = (drive: FakeDrive, p: Post, snaps: SnapshotStore): Post => post(drive, p.d, snaps);
+const live = (drive: FakeDrive): string[] => drive.files("env").filter((f) => f.props["deleted"] !== "1").map((f) => f.name).sort();
+const wire = (d: TestDevice, port: ReturnType<FakeDrive["port"]>, events = new EventTarget()) =>
+  createCloud({ port, events, reload: async () => undefined, forget: async () => undefined, copies: async () => [], session: (idle, applied) => createCloudSession({ device: d, port, snapshots: memorySnapshots(), now: () => new Date(), idle, applied }) });
+describe("troisième relecture : copie de conflit", () => {
+  const conflict = async () => {
+    const t = await twoPosts();
+    rename(t.a.d, "ce2", "De A"); rename(t.b.d, "ce2", "De B");
+    await t.a.s.sync(); await t.b.s.sync(); await t.a.s.sync(); await t.b.s.sync();
+    return t;
+  };
+  const back = async (t: Awaited<ReturnType<typeof conflict>>) => {
+    rename(t.a.d, "ce2", "De A"); rename(t.b.d, "ce2", "De B2");
+    await t.a.s.sync(); const r = await t.b.s.sync();
+    for (let i = 0; i < 3; i++) { await t.a.s.sync(); await t.b.s.sync(); }
+    return [...(await names(t.a.d)), ...(await names(t.b.d))].filter((n) => /profile:De A( \(autre version\))?$/.test(n));
+  };
+  it("4a copie supprimée, suppression déjà partie", async () => {
+    const t = await conflict();
+    forgetProfile(t.b.d, copyId(t.b.d)); await t.b.s.sync();
+    expect((await back(t)).length).toBeGreaterThan(0);
+  });
+  it("4b copie supprimée, suppression pas encore partie", async () => {
+    const t = await conflict();
+    forgetProfile(t.b.d, copyId(t.b.d)); forgetProfile(t.a.d, copyId(t.a.d));
+    expect((await back(t)).length).toBeGreaterThan(0);
+  });
+  it("4b' copie supprimée après un envoi raté", async () => {
+    const t = await twoPosts();
+    rename(t.a.d, "ce2", "De A"); rename(t.b.d, "ce2", "De B");
+    await t.a.s.sync();
+    t.drive.failUpload(2); await t.b.s.sync().catch(() => undefined);
+    forgetProfile(t.b.d, copyId(t.b.d));
+    await t.b.s.sync();
+    expect([...(await names(t.b.d)), ...live(t.drive)].join()).toContain("De A");
+  });
+  it("4c copie modifiée", async () => {
+    const t = await conflict();
+    rename(t.b.d, copyId(t.b.d), "Retravaillée"); await t.b.s.sync(); await t.a.s.sync();
+    expect((await back(t)).length).toBeGreaterThan(0);
+  });
+});
+
+describe("P1 l'application enregistre entre l'écriture et la relecture", () => {
+  /** L'application garde ses profils en mémoire et réécrit toute la liste à chaque enregistrement. */
+  const app = (p: Post) => { const s = createProfileStore(p.d.kv, p.d.builtins); p.applied.mockImplementation(async () => s.reload()); return s; };
+  /** Dès que le poste contient `label`, l'application enregistre le profil « defaut » pendant le listage suivant. */
+  const during = (p: Post, label: string, act: () => void) => {
+    const r = p.d.roots.resource; const real = r.list.bind(r); let done = false;
+    r.list = async () => { const out = await real(); if (!done && (p.d.kv.getItem("roomboard.profils") ?? "").includes(label)) { done = true; act(); } return out; };
+    return () => done;
+  };
+  it("P1a réception : la version d'ailleurs est écrasée", async () => {
+    const { drive, a, b } = await twoPosts();
+    const s = app(b);
+    rename(a.d, "ce2", "Travail de A"); await a.s.sync();
+    const hit = during(b, "Travail de A", () => s.save({ ...s.get("defaut")!, label: "Mon défaut" }));
+    await b.s.sync(); await b.s.sync(); await a.s.sync(); await b.s.sync();
+    expect((await names(b.d)).join()).toContain("Travail de A");
+  });
+  it("P1b conflit : la copie disparaît et l'original part à la corbeille", async () => {
+    const { drive, a, b } = await twoPosts();
+    const s = app(b);
+    rename(a.d, "ce2", "Travail de A"); await a.s.sync();
+    s.save({ ...s.get("ce2")!, label: "Travail de B" });
+    const hit = during(b, "Travail de A", () => s.save({ ...s.get("defaut")!, label: "Mon défaut" }));
+    await b.s.sync(); await b.s.sync(); await a.s.sync(); await b.s.sync();
+    expect([...(await names(b.d)), ...(await names(a.d)), ...live(drive)].join()).toContain("Travail de A");
+  });
+});
+
+describe("troisième relecture : départ", () => {
+  const hold = (d: TestDevice, root: "resource" | "background", bad: (p: string) => boolean) => {
+    const r = d.roots[root];
+    const real = r.remove.bind(r);
+    r.remove = async (p) => (bad(p) ? Promise.reject(new Error("tenu")) : real(p));
+  };
+  it.each([
+    ["une vignette ou un compagnon", "resource" as const, (p: string) => p.startsWith("alphabet") && !p.endsWith(".rbitem")],
+    ["l'image d'un fond", "background" as const, (p: string) => !p.endsWith(".json")],
+    ["un dossier", "resource" as const, (p: string) => p.startsWith("Fractions") && !p.includes(".")],
+  ])("%s tenu : jamais « terminé » tant qu'il reste là", async (_, root, bad) => {
+    const { b } = await twoPosts();
+    hold(b.d, root, bad);
+    await expect(b.s.leave()).rejects.toThrow("n'a pas pu");
+    expect(b.s.state()?.phase).toBe("leaving");
+  });
+  it("la reprise ne revide pas les caches et les cookies du collègue", async () => {
+    const { b } = await twoPosts();
+    hold(b.d, "resource", (p) => p.startsWith("alphabet"));
+    await b.s.leave().catch(() => undefined);
+    const disconnect = vi.spyOn(b.port, "disconnect");
+    await b.s.resume().catch(() => undefined);
+    expect(disconnect.mock.calls).toEqual([[false]]);
+  });
+  it("un fond coupé en pleine écriture part quand même au départ", async () => {
+    const drive = fakeDrive();
+    const snaps = memorySnapshots();
+    const a = post(drive);
+    await fill(a.d);
+    await join(a);
+    const b = post(drive, newDevice(), snaps);
+    await join(b, "fresh");
+    await backgroundsOf(a.d.roots.background).addImage(png(), "Plage");
+    await a.s.sync();
+    const r = b.d.roots.background;
+    const real = r.write.bind(r);
+    let n = 0;
+    r.write = async (p, x) => {
+      if (++n > 1) throw new Error("coupure");
+      return real(p, x);
+    };
+    await b.s.sync().catch(() => undefined);
+    r.write = real;
+    await again(drive, b, snaps).s.leave();
+    expect((await r.list()).map((x) => x.path)).toEqual([]);
+  });
+  it("une réponse en file au moment du départ ne remet pas le compte", async () => {
+    const { a, b } = await twoPosts();
+    await createDevicePlace(a.d).remove({ kind: "resource", id: "alphabet" });
+    await a.s.sync();
+    const report = await b.s.sync();
+    b.applied.mockImplementation(async () => new Promise((r) => setTimeout(r, 60)));
+    const list = b.port.list.bind(b.port);
+    b.port.list = async () => {
+      await new Promise((r) => setTimeout(r, 10));
+      return list();
+    };
+    const first = b.s.sync().catch(() => undefined);
+    const second = b.s.resolve(report.pending[0]!, "delete").catch(() => undefined);
+    await b.s.leave();
+    await first;
+    await second;
+    await new Promise((r) => setTimeout(r, 100));
+    expect(b.d.kv.getItem(CLOUD_KEY)).toBeNull();
+  });
+});
+
+describe("troisième relecture : la page", () => {
+  it("après un départ incomplet, plus de compte montré", async () => {
+    const d = newDevice();
+    const cloud = wire(d, fakeDrive().port());
+    await cloud.connect();
+    await cloud.consent("fresh");
+    await addResource(d.roots.resource, "tenu", "Tenu");
+    d.roots.resource.remove = async () => Promise.reject(new Error("tenu"));
+    await cloud.leave().catch(() => undefined);
+    expect([cloud.view().phase, cloud.view().email]).toEqual(["off", null]);
+  });
+  it("stylet posé, un autre doigt se lève : la synchronisation attend toujours", async () => {
+    vi.useFakeTimers();
+    try {
+      const d = newDevice();
+      const events = new EventTarget();
+      const cloud = wire(d, fakeDrive().port(), events);
+      await cloud.connect();
+      await cloud.consent("mine");
+      const list = vi.spyOn(d.roots.resource, "list");
+      const pointer = (type: string, pointerId: number) => events.dispatchEvent(Object.assign(new Event(type), { pointerId }));
+      pointer("pointerdown", 1);
+      pointer("pointerdown", 2);
+      pointer("pointerup", 2);
+      void cloud.syncNow();
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(list).not.toHaveBeenCalled();
+      pointer("pointerup", 1);
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(list).toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -12,6 +12,8 @@ use tauri::{AppHandle, Manager, Runtime, State};
 
 /// Fichier envoyé : sorte, nom et propriétés en JSON, encodés en pourcentage ; le contenu est le corps brut.
 const FILE_HEADER: &str = "x-roomboard-cloud";
+/// Temps laissé à la page pour oublier ses cookies.
+const COOKIE_WAIT: Duration = Duration::from_secs(10);
 /// Temps laissé à l'enseignant pour se connecter dans son navigateur.
 const CONNECT_WAIT: Duration = Duration::from_secs(300);
 
@@ -107,6 +109,8 @@ pub async fn google_disconnect<R: Runtime>(
     google: State<'_, Google>,
     purge: bool,
 ) -> Result<bool, Error> {
+    // Le jeton d'abord : rien de ce qui suit ne peut le laisser sur le poste.
+    let revoked = with(&google, |c| Ok(c.disconnect())).await;
     if purge {
         if let Ok(cache) = app.path().app_cache_dir() {
             for dir in ["originaux", crate::VIDEOS, "captures", "conversions"] {
@@ -116,9 +120,18 @@ pub async fn google_disconnect<R: Runtime>(
             }
         }
         let app = app.clone();
-        let _ = tauri::async_runtime::spawn_blocking(move || forget_web_cookies(&app)).await;
+        let _ = tauri::async_runtime::spawn_blocking(move || {
+            // Une page qui ne répond pas ne retient pas la déconnexion.
+            let (done, wait) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                forget_web_cookies(&app);
+                let _ = done.send(());
+            });
+            let _ = wait.recv_timeout(COOKIE_WAIT);
+        })
+        .await;
     }
-    with(&google, |c| Ok(c.disconnect())).await
+    revoked
 }
 
 #[tauri::command]

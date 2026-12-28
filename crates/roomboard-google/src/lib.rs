@@ -6,7 +6,7 @@ mod vault;
 
 use std::collections::BTreeMap;
 use std::net::TcpListener;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -321,6 +321,11 @@ impl Client {
         if expected.is_some_and(|e| e != email) {
             self.revoke(&refresh);
             return Err(Error::new(Code::OtherAccount, "autre compte"));
+        }
+        // Annulée pendant que Google répondait : rien n'est gardé.
+        if cancel.load(Ordering::SeqCst) {
+            self.revoke(&refresh);
+            return Err(Error::new(Code::Cancelled, "connexion abandonnée"));
         }
         self.folders.lock().expect("dossiers").clear();
         self.keep_access(&v)?;

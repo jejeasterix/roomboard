@@ -24,6 +24,7 @@ struct State {
     full: bool,
     denied: bool,
     down: bool,
+    cancel: Option<Arc<std::sync::atomic::AtomicBool>>,
 }
 
 #[derive(Clone)]
@@ -114,6 +115,10 @@ impl Fake {
     }
     pub fn go_down(&self) {
         self.s().down = true;
+    }
+    /// L'enseignant annule pendant que le compte est demandé à Google.
+    pub fn cancel_at_about(&self, flag: Arc<std::sync::atomic::AtomicBool>) {
+        self.s().cancel = Some(flag);
     }
     pub fn revoked(&self) -> Vec<String> {
         self.s().revoked.clone()
@@ -246,6 +251,9 @@ impl Fake {
         let id = path.rsplit('/').next().unwrap().to_string();
         match (method, path) {
             ("GET", "/drive/v3/about") => {
+                if let Some(flag) = &s.cancel {
+                    flag.store(true, std::sync::atomic::Ordering::SeqCst);
+                }
                 ok(json!({"user": {"emailAddress": "prof@exemple.test"}}))
             }
             ("GET", "/drive/v3/files") => ok(

@@ -103,6 +103,8 @@ export function CloudDialog(props: CloudDialogProps): JSX.Element {
     } catch (e) {
       setBusy(false);
       await props.fail(`Déconnexion non terminée : ${messageOf(e)}`);
+      // Le poste est en partie remis : les tableaux ouverts ne restent pas à l'écran.
+      if (!refused) props.restart();
     }
   };
   const unsent = (): boolean => (leaving() ?? []).length > 0;

@@ -20,6 +20,10 @@ export interface Base {
   readonly name: string;
   readonly deleted?: true;
   readonly values?: SettingValues;
+  /** Copie d'un conflit : l'empreinte de la version d'ailleurs qu'elle garde, tant qu'on n'y a pas touché. */
+  readonly from?: string;
+  /** Copie pas encore envoyée (`id` vide) : son contenu à la création. */
+  readonly made?: string;
 }
 export type Bases = Record<string, Base>;
 /** Supprimé sur un autre poste (ou jeté dans le Drive) : à l'enseignant de dire. */
@@ -86,7 +90,7 @@ export async function waiting(place: EnvironmentPlace, bases: Bases, idle?: () =
   const local = await localElements(place, idle);
   const out: string[] = [];
   for (const [key, l] of local) if (l.files !== null && (bases[key]?.hash !== l.hash)) out.push(l.element.name);
-  for (const [key, b] of Object.entries(bases)) if (b.deleted !== true && !local.has(key)) out.push(b.name);
+  for (const [key, b] of Object.entries(bases)) if (b.deleted !== true && b.id !== "" && !local.has(key)) out.push(b.name);
   return out;
 }
 
@@ -114,6 +118,9 @@ export async function syncOnce(d: SyncDeps): Promise<SyncReport> {
     remote.set(key, [...(remote.get(key) ?? []), { file, hash: file.props["hash"] ?? "", deleted: file.props["deleted"] === "1" }]);
   }
   const local = await localElements(place, d.idle);
+  /** Copies créées pendant ce passage : déjà traitées. */
+  const made = new Set<string>();
+  const from = (value: string | undefined): { from?: string } => (value === undefined ? {} : { from: value });
 
   const put = (key: string, b: Base): void => {
     bases[key] = b;
@@ -128,14 +135,16 @@ export async function syncOnce(d: SyncDeps): Promise<SyncReport> {
   async function send(key: string, l: Local, over: CloudFile | null, values?: SettingValues): Promise<void> {
     const { blob, skipped } = await writeBackup({ read: async () => l.files! }, [l.element], [], { appVersion: APP, now: d.now().toISOString() });
     if (skipped.length > 0) return void notes.push(`« ${l.element.name} » ne peut pas être envoyé.`);
+    const b = bases[key];
+    const copyOf = from((b?.made ?? b?.hash) === l.hash ? b?.from : undefined);
     let file: CloudFile;
     try {
-      file = await port.upload("env", fileName(l.element), { key, hash: l.hash, ...(over === null ? {} : { of: over.id }) }, blob);
+      file = await port.upload("env", fileName(l.element), { key, hash: l.hash, ...copyOf, ...(over === null ? {} : { of: over.id }) }, blob);
     } catch (e) {
       if (!(e instanceof CloudError) || e.code !== "too-big") throw e;
       return void notes.push(`« ${l.element.name} » : ${e.message}`);
     }
-    put(key, { hash: l.hash, id: file.id, name: l.element.name, ...(values === undefined ? {} : { values }) });
+    put(key, { hash: l.hash, id: file.id, name: l.element.name, ...copyOf, ...(values === undefined ? {} : { values }) });
     if (over !== null) await port.trash(over.id);
   }
 
@@ -160,39 +169,63 @@ export async function syncOnce(d: SyncDeps): Promise<SyncReport> {
     notes.push(`« ${e.name} » n'est pas arrivé : RoomBoard garde ${MY_DICE_MAX} dés au plus.`);
     return true;
   };
-  /** Écrit ici ce qui vient du Drive, puis note ce que le poste en a gardé. */
-  async function receive(key: string, element: EnvElement, files: readonly EnvFile[], fileId: string): Promise<void> {
+  /**
+   * Écrit, puis relit CET élément (sans relister la bibliothèque) et fait relire l'application aussitôt : tant qu'elle garde
+   * l'ancienne liste des profils, un enregistrement effacerait ce qui vient d'arriver. Ce que l'enseignant change après
+   * la relecture reste à envoyer.
+   */
+  async function written(element: EnvElement, files: readonly EnvFile[]): Promise<Local> {
     await place.write(element, files);
-    // L'empreinte avant la relecture : ce que l'enseignant change pendant qu'elle dure reste à envoyer.
-    const now = (await place.list()).find((x) => x.kind === element.kind && x.id === element.id) ?? element;
-    const l = await readLocal(place, now);
-    local.set(key, l);
-    put(key, { hash: l.hash, id: fileId, name: now.name });
+    const raw = await place.read(element).catch(() => null);
     await d.applied();
+    const kept = raw === null ? null : await checked(element, raw).catch(() => null);
+    return { element, files: kept, hash: kept === null ? "" : await contentHash(element, kept) };
   }
-  /** La version d'ailleurs, gardée à côté sous un nom qui la dit. */
+  async function receive(key: string, element: EnvElement, files: readonly EnvFile[], file: CloudFile): Promise<void> {
+    const l = await written(element, files);
+    // Illisible ou non gardé : sans repère, le prochain passage recommence.
+    if (l.files === null) return;
+    local.set(key, l);
+    put(key, { hash: l.hash, id: file.id, name: element.name, ...from(file.props["from"]) });
+  }
+  /**
+   * La version d'ailleurs, gardée à côté sous un nom qui la dit. Elle compte comme déjà gardée seulement si une copie la
+   * porte intacte : ni retouchée, ni en attente de suppression ici.
+   */
   async function keepBoth(key: string, r: Remote): Promise<boolean> {
     const got = await fetch(key, r);
     if (got === null) return false;
     const e = got.element;
-    // L'identifiant de la copie vient du contenu gardé : refaire le même conflit, ici ou ailleurs, ne fait pas une copie de plus.
-    const mark = r.hash.slice(0, 8);
-    const id = e.kind === "resource" ? `${e.id} (autre version ${mark})` : `${e.id}-autre-${mark}`;
-    const names = new Set([...local.values()].map((x) => x.element.name));
-    let name = `${e.name} (autre version)`;
-    for (let n = 2; names.has(name); n++) name = `${e.name} (autre version ${n})`;
-    const copy: EnvElement = { kind: e.kind, id, name };
-    const copyKey = await keyOf(copy);
-    // Déjà gardée, ici ou dans le Drive. Une copie que l'enseignant a supprimée depuis ne compte pas.
-    if (local.has(copyKey) || remote.get(copyKey)?.some((x) => !x.deleted) === true) return true;
-    if (await full(e)) return false;
-    await place.write(copy, got.files);
-    const l = await readLocal(place, (await place.list()).find((x) => x.kind === copy.kind && x.id === copy.id) ?? copy);
-    local.set(copyKey, l);
-    await d.applied();
-    notes.push(`« ${e.name} » a changé sur deux postes : la version d'ailleurs est gardée sous « ${l.element.name} ».`);
-    if (l.files !== null) await send(copyKey, l, null);
-    return true;
+    // L'identifiant vient du contenu gardé : refaire le même conflit, ici ou ailleurs, ne fait pas une copie de plus.
+    for (let slot = 1; ; slot++) {
+      const mark = `${r.hash.slice(0, 8)}${slot === 1 ? "" : `-${slot}`}`;
+      const id = e.kind === "resource" ? `${e.id} (autre version ${mark})` : `${e.id}-autre-${mark}`;
+      const copyKey = await keyOf({ kind: e.kind, id });
+      const here = local.get(copyKey);
+      const b = bases[copyKey];
+      if (here !== undefined) {
+        if (b?.from === r.hash && (b.made ?? b.hash) === here.hash) return true;
+        continue;
+      }
+      const there = remote.get(copyKey)?.filter((x) => !x.deleted) ?? [];
+      if (there.length > 0) {
+        const removing = b !== undefined && b.deleted !== true && b.id !== "";
+        if (!removing && there.some((x) => x.file.props["from"] === r.hash)) return true;
+        continue;
+      }
+      if (await full(e)) return false;
+      const names = new Set([...local.values()].map((x) => x.element.name));
+      let name = `${e.name} (autre version)`;
+      for (let n = 2; names.has(name); n++) name = `${e.name} (autre version ${n})`;
+      const l = await written({ kind: e.kind, id, name }, got.files);
+      if (l.files === null) return false;
+      local.set(copyKey, l);
+      made.add(copyKey);
+      put(copyKey, { hash: "", id: "", name, from: r.hash, made: l.hash });
+      notes.push(`« ${e.name} » a changé sur deux postes : la version d'ailleurs est gardée sous « ${name} ».`);
+      await send(copyKey, l, null);
+      return true;
+    }
   }
 
   async function element(key: string): Promise<void> {
@@ -210,7 +243,7 @@ export async function syncOnce(d: SyncDeps): Promise<SyncReport> {
       if (other.hash === main!.hash || (await keepBoth(key, other))) await port.trash(other.file.id);
     }
     if (main !== undefined) for (const t of tombs) await port.trash(t.file.id);
-    const known = b !== undefined && b.deleted !== true;
+    const known = b !== undefined && b.deleted !== true && b.id !== "";
 
     if (l === undefined) {
       if (main === undefined) {
@@ -228,7 +261,7 @@ export async function syncOnce(d: SyncDeps): Promise<SyncReport> {
       const got = await fetch(key, main);
       if (got === null || (await full(got.element))) return;
       if (known) notes.push(`« ${got.element.name} », supprimé ici mais changé ailleurs, est revenu.`);
-      return receive(key, got.element, got.files, main.file.id);
+      return receive(key, got.element, got.files, main.file);
     }
 
     if (main === undefined) {
@@ -244,14 +277,14 @@ export async function syncOnce(d: SyncDeps): Promise<SyncReport> {
       }
       return void pending.push({ key, element: l.element, fileId: tomb.file.id });
     }
-    if (main.hash === l.hash) return put(key, { hash: l.hash, id: main.file.id, name: l.element.name });
+    if (main.hash === l.hash) return put(key, { hash: l.hash, id: main.file.id, name: l.element.name, ...from(main.file.props["from"]) });
     // Le même fichier qu'au dernier passage : le Drive n'a pas changé, même si ce poste écrit le contenu à sa façon.
     if (known && b.id === main.file.id) return b.hash === l.hash ? undefined : send(key, l, main.file);
     if (known && b.hash === l.hash) {
       const got = await fetch(key, main);
       // Changé ici pendant le téléchargement : au prochain passage, ce sera un conflit.
       if (got === null || (await readLocal(place, l.element)).hash !== l.hash) return;
-      return receive(key, { ...got.element, id: l.element.id }, got.files, main.file.id);
+      return receive(key, { ...got.element, id: l.element.id }, got.files, main.file);
     }
     if (await keepBoth(key, main)) await send(key, l, main.file);
   }
@@ -262,14 +295,11 @@ export async function syncOnce(d: SyncDeps): Promise<SyncReport> {
     const all = (remote.get(key) ?? []).filter((r) => !r.deleted).sort((x, y) => x.file.id.localeCompare(y.file.id));
     // D'abord tout ce qui vient d'ailleurs, ensuite ce poste : rien ne s'intercale entre sa lecture et son écriture.
     const read: { readonly r: Remote; readonly values: SettingValues }[] = [];
-    // Le seul fichier, déjà vu au dernier passage : ses valeurs sont dans la base, rien à télécharger.
-    if (base !== undefined && all.length === 1 && all[0]!.file.id === bases[key]!.id) read.push({ r: all[0]!, values: base });
-    else
-      for (const r of all) {
-        const got = await fetch(key, r);
-        const values = got === null ? null : await settingsOf(got.files);
-        if (values !== null) read.push({ r, values });
-      }
+    for (const r of all) {
+      const got = await fetch(key, r);
+      const values = got === null ? null : await settingsOf(got.files);
+      if (values !== null) read.push({ r, values });
+    }
     const element: EnvElement = { kind: "settings", id: SETTINGS_ID, name: KIND_NAMES.settings };
     const listed = (await place.list()).find((e) => e.kind === "settings");
     const mine: SettingValues = listed === undefined ? {} : ((await settingsOf(await place.read(listed))) ?? {});
@@ -291,11 +321,14 @@ export async function syncOnce(d: SyncDeps): Promise<SyncReport> {
       if (clash) lost.push(r);
     }
     const ordered = (v: SettingValues): string => JSON.stringify(Object.entries(v).sort(([x], [y]) => x.localeCompare(y)));
-    const received = ordered(merged) !== ordered(mine);
-    if (received) await place.write(element, [settingsFile(merged)]);
-    if (Object.keys(merged).length === 0) return void (received && (await d.applied()));
-    const now = await readLocal(place, element);
-    if (received) await d.applied();
+    if (ordered(merged) !== ordered(mine)) {
+      await place.write(element, [settingsFile(merged)]);
+      await d.applied();
+    }
+    if (Object.keys(merged).length === 0) return;
+    // Ce qui vient d'être fusionné, dans l'ordre du poste : un réglage changé pendant la relecture reste à envoyer.
+    const files = [settingsFile((await settingsOf([settingsFile(merged)])) ?? {})];
+    const now: Local = { element, files, hash: await contentHash(element, files) };
     for (const r of lost) {
       await port.keepAside(r.file.id, `Réglages (autre version, ${d.now().toISOString().slice(0, 10)})${FILE_END}`);
       notes.push("Un réglage a changé sur deux postes : celui d'ici est gardé, l'autre version reste dans Google Drive.");
@@ -312,6 +345,7 @@ export async function syncOnce(d: SyncDeps): Promise<SyncReport> {
   // Les réglages en dernier : le profil choisi doit déjà être arrivé.
   const keys = [...new Set([...local.keys(), ...remote.keys(), ...Object.keys(bases)])].filter((k) => k !== settingsKey);
   for (const key of [...keys, settingsKey]) {
+    if (made.has(key)) continue;
     await d.idle();
     await (key === settingsKey ? settings(key) : element(key));
   }

@@ -214,3 +214,17 @@ fn another_account_is_refused_before_anything_is_kept() {
     assert_eq!(store.load(), kept);
     assert_eq!(f.revoked(), ["refresh-1"]);
 }
+
+#[test]
+fn cancelling_after_the_browser_came_back_keeps_nothing() {
+    let f = fake();
+    let (c, store) = client(&f);
+    let cancel = std::sync::Arc::new(AtomicBool::new(false));
+    f.cancel_at_about(cancel.clone());
+    let error = c
+        .connect(None, &|url| f.browse(url), &cancel, WAIT)
+        .unwrap_err();
+    assert_eq!(error.code, Code::Cancelled);
+    assert_eq!(store.load(), None);
+    assert_eq!(f.revoked(), ["refresh-1"]);
+}

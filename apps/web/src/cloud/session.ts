@@ -4,11 +4,11 @@
  */
 import { createDevicePlace, type DeviceParts } from "../environment/device-place";
 import { SAVED_SETTINGS } from "../environment/inventory";
-import type { EnvElement, EnvFile } from "../environment/place";
+import type { EnvElement } from "../environment/place";
 import { RESTORE_KEY } from "../environment/restore";
 import { BACKUP_KEY, PROFILES_KEY } from "../profile-store";
 import { CloudError, type CloudPort } from "./port";
-import { keyOf, resolvePending, syncOnce, waiting, type Bases, type Pending, type SyncReport } from "./sync";
+import { resolvePending, syncOnce, waiting, type Bases, type Pending, type SyncReport } from "./sync";
 
 export const CLOUD_KEY = "roomboard.nuage";
 export type JoinMode = "mine" | "fresh";
@@ -21,16 +21,28 @@ export interface CloudState {
    * Départ en cours. Dès que les clés d'avant sont remises (`keysBack`), la reprise ne fait que ce qui manque : retirer
    * `remove`, écrire `write` (rangs dans la copie), ôter les dossiers `folders`. Un collègue a pu travailler depuis.
    */
-  readonly remove?: readonly EnvElement[];
+  readonly remove?: readonly Target[];
   readonly write?: readonly number[];
   readonly folders?: readonly string[];
   readonly keysBack?: true;
 }
+type Root = keyof DeviceParts["roots"];
+const ROOTS: readonly Root[] = ["resource", "background", "die"];
+/** Un fichier à retirer, et le nom que l'enseignant lui connaît. */
+interface Target {
+  readonly root: Root;
+  readonly path: string;
+  readonly name: string;
+}
+const at = (f: { readonly root: Root; readonly path: string }): string => `${f.root}/${f.path}`;
 /** Le poste avant la connexion. */
 export interface Snapshot {
   /** Valeurs brutes : profils (même illisibles) et réglages, à l'octet près. */
   readonly keys: readonly (readonly [string, string | null])[];
-  readonly elements: readonly { readonly element: EnvElement; readonly files: readonly EnvFile[] }[];
+  /** Les éléments lisibles : ceux qu'un poste partagé met de côté. */
+  readonly elements: readonly EnvElement[];
+  /** Chaque fichier de la bibliothèque, tel quel ; `data` nul : illisible (tenu), jamais retiré ni réécrit. */
+  readonly files: readonly { readonly root: Root; readonly path: string; readonly data: Blob | null }[];
   readonly folders: readonly string[];
   /** Copies de reprise déjà là : elles ne sont pas à l'enseignant. */
   readonly copies: readonly string[];
@@ -96,65 +108,74 @@ export function createCloudSession(d: SessionDeps): CloudSession {
 
   const folders = async (): Promise<string[]> => (await d.device.roots.resource.list()).filter((p) => p.dir).map((p) => p.path);
   const inFiles = (e: EnvElement): boolean => e.kind !== "profile" && e.kind !== "settings" && e.unreadable === undefined;
+  async function paths(): Promise<{ readonly root: Root; readonly path: string }[]> {
+    const out = [];
+    for (const root of ROOTS) for (const p of await d.device.roots[root].list()) if (!p.dir) out.push({ root, path: p.path });
+    return out;
+  }
 
   // Une relecture qui échoue (dossier partagé injoignable) ne doit pas arrêter le passage.
   const applied = async (): Promise<void> => void (await d.applied?.().catch(() => undefined));
   async function capture(copies: readonly string[]): Promise<Snapshot> {
-    const elements = [];
-    for (const element of (await place.list()).filter(inFiles)) elements.push({ element, files: await place.read(element) });
-    return { keys: RAW_KEYS.map((k) => [k, kv.getItem(k)] as const), elements, folders: await folders(), copies };
+    const files = [];
+    for (const f of await paths()) files.push({ ...f, data: await d.device.roots[f.root].read(f.path).catch(() => null) });
+    const elements = (await place.list()).filter(inFiles);
+    return { keys: RAW_KEYS.map((k) => [k, kv.getItem(k)] as const), elements, files, folders: await folders(), copies };
   }
   const put = (k: string, v: string | null): void => (v === null ? kv.removeItem(k) : kv.setItem(k, v));
   async function join(s: CloudState): Promise<void> {
     const before = await d.snapshots.load();
     if (s.mode === "fresh" && before !== null) {
-      for (const x of before.elements) await place.remove(x.element);
+      for (const e of before.elements) await place.remove(e);
       for (const [k] of before.keys) kv.removeItem(k);
     }
     keep({ ...s, phase: "on" });
   }
   /**
    * D'abord les profils et les réglages d'avant, puis les fichiers : ce qui peut partir part, ce qui peut revenir revient.
-   * Ce que le système retient est noté, et la reprise ne fait que cela.
+   * Tout se compte en fichiers, pas en éléments : une vignette seule, un fond à moitié écrit n'échappent pas. Ce que le
+   * système retient est noté, et la reprise ne fait que cela.
    */
   async function wipe(): Promise<void> {
     const s = state();
     const before = await d.snapshots.load();
     // Sans copie (stockage vidé), rien du poste n'a été mis de côté : on n'efface pas à l'aveugle.
     if (s !== null && before !== null) {
-      const root = d.device.roots.resource;
-      const targets = s.remove ?? (await place.list()).filter(inFiles);
+      const { roots } = d.device;
+      const theirs = new Set(before.files.map(at));
+      const elements = [...before.elements, ...(await place.list().catch(() => []))];
+      const nameOf = (path: string): string => elements.find((e) => path.startsWith(`${e.id}.`))?.name ?? path;
+      const targets = s.remove ?? (await paths()).filter((f) => !theirs.has(at(f))).map((f) => ({ ...f, name: nameOf(f.path) }));
       // Les dossiers venus depuis la connexion portent les noms choisis par l'enseignant.
       const added = s.folders ?? (await folders()).filter((f) => !before.folders.includes(f));
-      const todo = s.write ?? before.elements.map((_, i) => i);
+      const todo = s.write ?? before.files.flatMap((f, i) => (f.data === null ? [] : [i]));
       const note = (more: Partial<CloudState>): void => keep({ ...s, remove: targets, folders: added, write: todo, ...more });
       if (s.keysBack !== true) {
         note({});
         for (const [k, v] of before.keys) put(k, v);
         note({ keysBack: true });
       }
-      for (const e of targets) await place.remove(e).catch(() => undefined);
+      for (const f of targets) await roots[f.root].remove(f.path).catch(() => undefined);
       const unwritten: number[] = [];
       for (const i of todo) {
-        const x = before.elements[i]!;
-        await place.write(x.element, x.files).catch(() => unwritten.push(i));
+        const f = before.files[i]!;
+        await roots[f.root].write(f.path, f.data!).catch(async () => {
+          // Tenu mais déjà tel qu'avant : rien ne manque.
+          const now = await roots[f.root].read(f.path).catch(() => null);
+          if (now === null || now.size !== f.data!.size) unwritten.push(i);
+        });
       }
-      for (const f of before.folders) await root.mkdir(f);
+      for (const f of before.folders) await roots.resource.mkdir(f);
       for (const dir of [...added].sort((a, b) => b.length - a.length))
-        if (!(await root.list()).some((p) => p.path.startsWith(`${dir}/`))) await root.remove(dir).catch(() => undefined);
-      // Le lieu passe sur les fichiers absents ; un fichier tenu par un autre programme resterait sans rien dire.
-      const kept = new Set<string>();
-      for (const x of before.elements) kept.add(await keyOf(x.element));
-      const present = new Set<string>();
-      for (const e of (await place.list()).filter(inFiles)) present.add(await keyOf(e));
-      const left: EnvElement[] = [];
-      for (const e of targets) {
-        const key = await keyOf(e);
-        if (present.has(key) && !kept.has(key)) left.push(e);
-      }
-      if (left.length > 0 || unwritten.length > 0) {
-        note({ keysBack: true, remove: left, write: unwritten });
-        throw new Error(LEFT_BEHIND([...left.map((e) => e.name), ...unwritten.map((i) => before.elements[i]!.element.name)]));
+        if (!(await roots.resource.list()).some((p) => p.path.startsWith(`${dir}/`))) await roots.resource.remove(dir).catch(() => undefined);
+      const present = new Set((await paths()).map(at));
+      const left = targets.filter((f) => present.has(at(f)));
+      const listed = await roots.resource.list();
+      const stuck = added.filter((dir) => listed.some((p) => p.path === dir) && !listed.some((p) => p.path.startsWith(`${dir}/`)));
+      if (left.length > 0 || unwritten.length > 0 || stuck.length > 0) {
+        // Un dossier encore occupé par un fichier tenu sera repris avec lui.
+        note({ keysBack: true, remove: left, write: unwritten, folders: added.filter((dir) => listed.some((p) => p.path === dir)) });
+        throw new Error(LEFT_BEHIND([...new Set([...left.map((f) => f.name), ...unwritten.map((i) => nameOf(before.files[i]!.path)), ...stuck])]));
       }
     }
     kv.removeItem(CLOUD_KEY);
@@ -224,14 +245,17 @@ export function createCloudSession(d: SessionDeps): CloudSession {
     resolve: (p, choice) =>
       alone(async () => {
         const s = state();
-        if (s?.phase !== "on") return;
+        if (s?.phase !== "on" || stopping) return;
         const bases: Bases = { ...s.bases };
-        await resolvePending({ place, bases, save: () => keep({ ...s, bases }), applied }, p, choice);
+        const save = (): void => {
+          if (state()?.phase === "on") keep({ ...s, bases });
+        };
+        await resolvePending({ place, bases, save, applied }, p, choice);
       }),
     async leave() {
       stopping = true;
       try {
-        await running?.catch(() => undefined);
+        while (running !== null) await running.catch(() => undefined);
         const s = state();
         // Sans accord, rien n'a été copié ni changé : seul le jeton part.
         if (s?.phase === "consent") {
@@ -241,7 +265,8 @@ export function createCloudSession(d: SessionDeps): CloudSession {
           return { revoked };
         }
         if (s !== null) keep({ ...s, phase: "leaving" });
-        const revoked = await d.port.disconnect(true).catch(() => false);
+        // Après la remise du poste, les copies de travail et les cookies sont au collègue.
+        const revoked = await d.port.disconnect(s?.keysBack !== true).catch(() => false);
         await wipe();
         return { revoked };
       } finally {
@@ -252,7 +277,7 @@ export function createCloudSession(d: SessionDeps): CloudSession {
       const s = state();
       if (s?.phase === "joining") await join(s);
       else if (s?.phase === "leaving") {
-        await d.port.disconnect(true).catch(() => false);
+        await d.port.disconnect(s.keysBack !== true).catch(() => false);
         await wipe();
       } else return false;
       return true;

@@ -96,4 +96,20 @@ describe("OU4 : boîte « Google Drive »", () => {
     expect(q('[data-cloud="confirm-leave"]')).not.toBeNull();
     expect(document.querySelectorAll(".rb-pdf-actions button").length).toBe(2);
   });
+  it("départ incomplet : dit, puis la page repart sans les tableaux ouverts", async () => {
+    const { d, props } = await mount();
+    click('[data-cloud="connect"]');
+    await shown('[data-choice="fresh"]');
+    click('[data-choice="fresh"]');
+    click('[data-cloud="accept"]');
+    await shown('[data-cloud="leave"]');
+    await d.roots.resource.write("tenu.rbitem", new Blob(["x"]));
+    d.roots.resource.remove = async () => Promise.reject(new Error("tenu"));
+    await vi.waitFor(() => expect((q('[data-cloud="leave"]') as HTMLButtonElement).disabled).toBe(false));
+    click('[data-cloud="leave"]');
+    await shown('[data-cloud="confirm-leave"]');
+    click('[data-cloud="confirm-leave"]');
+    await vi.waitFor(() => expect(props.restart).toHaveBeenCalled());
+    expect(props.fail).toHaveBeenCalledWith(expect.stringContaining("non terminée"));
+  });
 });

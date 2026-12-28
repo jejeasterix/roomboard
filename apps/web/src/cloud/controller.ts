@@ -58,25 +58,30 @@ export interface CloudDeps {
 }
 
 export function createCloud(d: CloudDeps): Cloud {
-  let touching = false;
+  /** Contacts posés (stylet, doigts) : un doigt levé ne lève pas le stylet. */
+  const held = new Set<number>();
   let touched = -REST_MS;
   /** Gestes que l'enseignant attend, boîte ouverte : pas de repos à attendre pour eux. */
   let urgent = 0;
   const note = (): void => void (touched = Date.now());
-  for (const [type, down] of [["pointerdown", true], ["pointerup", false], ["pointercancel", false], ["keydown", null], ["wheel", null]] as const)
-    d.events.addEventListener(type, () => {
-      if (down !== null) touching = down;
+  for (const type of ["pointerdown", "pointerup", "pointercancel", "keydown", "wheel"] as const)
+    d.events.addEventListener(type, (e) => {
+      const id = (e as PointerEvent).pointerId;
+      if (type === "pointerdown") held.add(id);
+      else if (type === "pointerup" || type === "pointercancel") held.delete(id);
       note();
     }, { capture: true, passive: true });
+  // Un relâchement perdu hors de la fenêtre ne doit pas bloquer l'envoi pour toujours.
+  d.events.addEventListener("blur", () => held.clear());
   const idle = async (): Promise<void> => {
-    while (touching || (urgent === 0 && Date.now() - touched < REST_MS)) await new Promise((done) => setTimeout(done, 1000));
+    while (held.size > 0 || (urgent === 0 && Date.now() - touched < REST_MS)) await new Promise((done) => setTimeout(done, 1000));
   };
   const session = d.session(idle, () => d.reload());
   const listeners = new Set<() => void>();
   const initial = (): CloudView => {
     const s = session.state();
     const phase = s === null || s.phase === "leaving" ? "off" : s.phase === "consent" ? "consent" : "on";
-    return { phase, email: s?.email ?? null, connecting: false, sync: "ok", reason: null, waiting: [], pending: [], notes: [] };
+    return { phase, email: phase === "off" ? null : (s?.email ?? null), connecting: false, sync: "ok", reason: null, waiting: [], pending: [], notes: [] };
   };
   let view = initial();
   const show = (next: Partial<CloudView>): void => {
@@ -205,7 +210,8 @@ export function createCloud(d: CloudDeps): Cloud {
       } catch (e) {
         // Le poste est déjà en partie remis : sans relecture, le prochain enregistrement y réécrirait l'enseignant.
         await d.reload().catch(() => undefined);
-        show({ sync: "failed", reason: messageOf(e) });
+        // Le départ est engagé : plus de compte à l'écran.
+        show({ ...initial(), sync: "failed", reason: messageOf(e) });
         throw e;
       }
     },
