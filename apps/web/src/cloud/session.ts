@@ -167,6 +167,7 @@ export function createCloudSession(d: SessionDeps): CloudSession {
     bases: { ...s.bases },
     ...(s.values === undefined ? {} : { values: s.values }),
     ...(s.skew === undefined ? {} : { skew: s.skew }),
+    ...(s.file === undefined ? {} : { file: s.file }),
   });
   async function run(): Promise<SyncReport> {
     const s = state();

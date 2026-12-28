@@ -124,6 +124,36 @@ describe("OV10 : accord et écran", () => {
   });
 });
 
+describe("OV10 : brouillon à l'écran", () => {
+  it("rien n'est lu ni écrit, même pour un passage demandé, tant que l'éditeur de profil est ouvert", async () => {
+    vi.useFakeTimers();
+    try {
+      const drive = fakeDrive();
+      const d = newDevice();
+      const port = drive.port();
+      let busy = false;
+      const cloud = createCloud({
+        port, events: new EventTarget(), reload: async () => undefined, busy: () => busy,
+        session: (idle, applied) => createCloudSession({ device: d, dice: { local: d.roots.die, account: createMemoryLibraryFiles("dice") }, port, now: () => new Date(), idle, applied }),
+      });
+      await cloud.connect();
+      await vi.advanceTimersByTimeAsync(10_000);
+      await cloud.consent("add");
+      busy = true;
+      d.kv.setItem("roomboard.des.son", "non");
+      const uploads = drive.uploads;
+      void cloud.syncNow();
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(drive.uploads).toBe(uploads);
+      busy = false;
+      await vi.advanceTimersByTimeAsync(20_000);
+      await vi.waitFor(() => expect(drive.uploads).toBeGreaterThan(uploads));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe("OU4 : tableaux et exports", () => {
   it("un même nom envoyé par ailleurs n'est jamais recouvert ; le sien est remplacé", async () => {
     const { cloud, drive } = await connected();

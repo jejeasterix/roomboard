@@ -29,6 +29,8 @@ export interface Memory {
   readonly bases: Bases;
   /** Réglages au dernier passage ; absents : ce poste arrive, le Drive l'emporte. */
   values?: SettingValues;
+  /** Fichier des réglages qui les portait : toujours le même, rien n'a changé ailleurs. */
+  file?: string;
   /** Heure du Drive moins heure de ce poste, mesurée à l'envoi. */
   skew?: number;
 }
@@ -215,11 +217,23 @@ export async function syncOnce(d: SyncDeps): Promise<SyncReport> {
     await d.applied();
     return l;
   }
-  async function receive(key: string, element: EnvElement, files: readonly EnvFile[], file: CloudFile): Promise<void> {
+  /** L'empreinte de ce que le poste a à cet instant ; undefined : absent. */
+  async function now(e: EnvElement): Promise<string | undefined> {
+    const found = (await place.list()).find((x) => x.kind === e.kind && x.id === e.id);
+    return found === undefined ? undefined : (await readLocal(place, found)).hash;
+  }
+  /**
+   * `seen` : ce que le poste avait quand la décision a été prise. Changé depuis (pendant le réseau ou un brouillon ouvert) :
+   * rien n'est écrit, le passage suivant gardera les deux. Faux : rien reçu.
+   */
+  async function receive(key: string, element: EnvElement, files: readonly EnvFile[], file: CloudFile, seen: string | undefined): Promise<boolean> {
+    await d.idle();
+    if ((await now(element)) !== seen) return false;
     const l = await write(element, files);
-    if (l.files === null) return;
+    if (l.files === null) return false;
     local.set(key, l);
     put(key, { hash: l.hash, id: file.id, name: element.name });
+    return true;
   }
 
   /**
@@ -264,7 +278,7 @@ export async function syncOnce(d: SyncDeps): Promise<SyncReport> {
       if (gesture !== undefined) d.settled(gesture);
     };
     // Revenu depuis le geste (retour en arrière, nouvel enregistrement) : il n'y a plus rien à supprimer.
-    if (l !== undefined) settled();
+    if (l !== undefined && gesture !== undefined && (await now(l.element)) !== undefined) settled();
     if (l !== undefined && l.files === null) return void notes.push(`« ${l.element.name} » est illisible sur cet ordinateur : laissé tel quel.`);
 
     if (l === undefined) {
@@ -283,8 +297,8 @@ export async function syncOnce(d: SyncDeps): Promise<SyncReport> {
       const got = await fetch(key, main);
       if (got === null || full(got.element)) return;
       if (gesture !== undefined) notes.push(`« ${got.element.name} », supprimé ici mais changé ailleurs, est revenu.`);
-      await receive(key, got.element, got.files, main.file);
-      return settled();
+      if (await receive(key, got.element, got.files, main.file, undefined)) settled();
+      return;
     }
 
     /** Changé ici pendant une attente du réseau : au passage suivant. */
@@ -295,6 +309,7 @@ export async function syncOnce(d: SyncDeps): Promise<SyncReport> {
       if (tomb === undefined) return send(key, l, null);
       // Supprimé ailleurs et inchangé ici : retiré sans question.
       if (known && b.hash === l.hash) {
+        await d.idle();
         if (await moved()) return;
         await place.remove(l.element);
         local.delete(key);
@@ -310,8 +325,8 @@ export async function syncOnce(d: SyncDeps): Promise<SyncReport> {
     const got = await fetch(key, main);
     if (got === null || (await moved())) return;
     // Changé des deux côtés : la version d'ici est mise à côté, celle du Drive prend sa place.
-    if (!(known && b.hash === l.hash) && (!(await keepCopy(l.element, l.files!, l.hash)) || (await moved()))) return;
-    await receive(key, { ...got.element, id: l.element.id }, got.files, main.file);
+    if (!(known && b.hash === l.hash) && !(await keepCopy(l.element, l.files!, l.hash))) return;
+    await receive(key, { ...got.element, id: l.element.id }, got.files, main.file, l.hash);
   }
 
   /** Un seul fichier pour tous les réglages : fusion clé par clé. */
@@ -328,6 +343,7 @@ export async function syncOnce(d: SyncDeps): Promise<SyncReport> {
       read.push({ file: r.file, values, at: (JSON.parse(await blob.text()) as { at?: Record<string, unknown> }).at ?? {} });
     }
     // D'abord tout ce qui vient d'ailleurs, ensuite ce poste : rien ne s'intercale entre sa lecture et son écriture.
+    await d.idle();
     const mine = await localSettings(place);
     const base = memory.values;
     const dates = d.dates();
@@ -337,6 +353,10 @@ export async function syncOnce(d: SyncDeps): Promise<SyncReport> {
     const at: Record<string, number> = {};
     for (const k of Object.keys({ ...base, ...mine })) if (base !== undefined && mine[k] !== base[k]) at[k] = hereAt(k);
     for (const r of read) {
+      if (r.file.id === memory.file) {
+        for (const [k, v] of Object.entries(r.at)) if (typeof v === "number") at[k] ??= v;
+        continue;
+      }
       for (const k of new Set([...Object.keys(merged), ...Object.keys(r.values), ...Object.keys(r.at)])) {
         const [here, there, was] = [merged[k], r.values[k], base?.[k]];
         const theirs = typeof r.at[k] === "number" ? (r.at[k] as number) : Date.parse(r.file.modified);
@@ -361,14 +381,19 @@ export async function syncOnce(d: SyncDeps): Promise<SyncReport> {
       memory.values = first.values;
       d.save();
     }
-    if (first === undefined && Object.keys(merged).length === 0) return;
+    if (first === undefined && Object.keys(merged).length === 0) {
+      memory.values = merged;
+      return d.save();
+    }
+    let file = first?.file.id;
     // L'heure du Drive encore inconnue : un envoi la donne.
     if (first === undefined || more.length > 0 || memory.skew === undefined || ordered(first.values) !== ordered(merged)) {
       const doc = JSON.parse(await settingsFile(merged).data.text()) as object;
-      await upload(SETTINGS_FILE, { key, ...(first === undefined ? {} : { of: first.file.id }) }, jsonBlob({ ...doc, at }));
+      file = (await upload(SETTINGS_FILE, { key, ...(first === undefined ? {} : { of: first.file.id }) }, jsonBlob({ ...doc, at }))).id;
       for (const r of read) await port.trash(r.file.id);
     }
     memory.values = merged;
+    memory.file = file!;
     d.save();
   }
 

@@ -75,7 +75,7 @@ export function createCloud(d: CloudDeps): Cloud {
   // Un relâchement perdu hors de la fenêtre ne doit pas bloquer l'envoi pour toujours.
   d.events.addEventListener("blur", () => held.clear());
   const idle = async (): Promise<void> => {
-    while (held.size > 0 || (urgent === 0 && (Date.now() - touched < REST_MS || d.busy?.() === true))) await new Promise((done) => setTimeout(done, 1000));
+    while (held.size > 0 || d.busy?.() === true || (urgent === 0 && Date.now() - touched < REST_MS)) await new Promise((done) => setTimeout(done, 1000));
   };
   const session = d.session(idle, () => d.reload());
   const listeners = new Set<() => void>();
@@ -213,7 +213,7 @@ export function createCloud(d: CloudDeps): Cloud {
     },
     async leave() {
       try {
-        const out = await session.leave();
+        const out = await urgently(() => session.leave());
         mine.clear();
         reset();
         await d.reload();

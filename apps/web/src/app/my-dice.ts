@@ -65,6 +65,8 @@ export interface Unfinished {
   /** Dé modifié ; null : un dé neuf. */
   readonly id: DieId | null;
   readonly draft: DieDraft;
+  /** Version du dé quand on l'a ouvert (`parts[0].key`). */
+  readonly key?: string;
 }
 
 export const emptyDraft = (): DieDraft => ({ name: "", faces: Array.from({ length: FACES }, () => null) });

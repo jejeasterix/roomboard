@@ -585,3 +585,81 @@ describe("OV10 : relecture 1", () => {
     expect(labels(a).join()).toContain("B2 pendant l'envoi");
   });
 });
+
+describe("OV10 : relecture 2", () => {
+  it("profil livré personnalisé pendant que le passage attend : les deux versions restent", async () => {
+    const { a, b } = await twoPosts();
+    profiles(b).revert("defaut");
+    await b.s.sync();
+    await a.s.sync();
+    rename(a, "defaut", "De A");
+    await a.s.sync();
+    let during: (() => void) | null = () => rename(b, "defaut", "De B");
+    const download = b.port.download.bind(b.port);
+    b.port.download = async (id) => {
+      during?.();
+      during = null;
+      return download(id);
+    };
+    await b.s.sync();
+    await b.s.sync();
+    await a.s.sync();
+    expect(labels(a)).toEqual(["Classe de CE2", "De A", "De B (autre version)"]);
+  });
+  it("horloge du poste corrigée après coup : un réglage changé ne revient pas en arrière", async () => {
+    const drive = fakeDrive();
+    const a = post(drive);
+    a.skew = 3_600_000;
+    a.d.kv.setItem(MONEY, "CHF");
+    await join(a);
+    later(drive);
+    a.d.kv.setItem(MONEY, "GBP");
+    await a.s.sync();
+    a.skew = 0;
+    later(drive, 600_000);
+    a.d.kv.setItem(MONEY, "XOF");
+    await a.s.sync();
+    await a.s.sync();
+    expect(setting(a, MONEY)).toBe("XOF");
+  });
+  it("supprimé, rendu, puis supprimé de nouveau pendant le même passage : reste supprimé", async () => {
+    const { a, b } = await twoPosts();
+    let during: (() => Promise<void>) | null = null;
+    const all = await dice(a);
+    const undo = await all.remove(all.all()[0]!.id);
+    await undo();
+    const list = a.port.list.bind(a.port);
+    during = async () => {
+      const now = await dice(a);
+      await now.remove(now.all()[0]!.id);
+    };
+    a.port.list = async () => {
+      const out = await list();
+      await during?.();
+      during = null;
+      return out;
+    };
+    await a.s.sync();
+    await a.s.sync();
+    await b.s.sync();
+    expect(await dieNames(a)).toEqual([]);
+    expect(await dieNames(b)).toEqual([]);
+  });
+  it("deux postes arrivés sur un Drive vide : le réglage le plus récent l'emporte", async () => {
+    const drive = fakeDrive();
+    const a = post(drive);
+    const b = post(drive);
+    await join(a);
+    await join(b);
+    later(drive);
+    a.d.kv.setItem(MONEY, "CHF");
+    await a.s.note();
+    later(drive);
+    b.d.kv.setItem(MONEY, "XOF");
+    await b.s.note();
+    await a.s.sync();
+    await b.s.sync();
+    await a.s.sync();
+    expect(setting(a, MONEY)).toBe("XOF");
+  });
+});
