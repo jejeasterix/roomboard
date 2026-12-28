@@ -181,7 +181,7 @@ fn an_https_address_really_starts_a_tls_handshake() {
     let mut config = f.config();
     config.endpoints.token = url;
     let store = std::sync::Arc::new(MemoryStore::default());
-    store.save(r#"{"refresh":"r","email":"a@b.test"}"#).unwrap();
+    store.save("r").unwrap();
     let error = Client::new(config, Box::new(store)).list().unwrap_err();
     assert!(
         !error.detail.contains("requires feature"),

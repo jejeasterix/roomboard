@@ -2,6 +2,9 @@
  * Ce que l'interface voit de la connexion (OU4) : un état, des gestes, et l'envoi qui part seul. Aucun appel au réseau tant que
  * l'enseignant n'a pas touché « Se connecter avec Google ». L'envoi attend que l'écran soit au repos : jamais pendant qu'on écrit.
  */
+import { freeName } from "../environment/backup-file";
+import { sameName } from "../environment/place";
+import { messageOf } from "../platform/messages";
 import { CLOUD_MESSAGES, CloudError, type CloudFile, type CloudPort } from "./port";
 import type { CloudSession, JoinMode } from "./session";
 import type { Pending } from "./sync";
@@ -54,22 +57,11 @@ export interface CloudDeps {
   forget(keep: readonly string[]): Promise<void>;
 }
 
-const reasonOf = (e: unknown): string => (e instanceof Error ? e.message : String(e));
-/** « Cours.roomboard », puis « Cours (2).roomboard ». */
-function freeName(name: string, taken: ReadonlySet<string>): string {
-  const dot = name.lastIndexOf(".");
-  const [stem, end] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ""];
-  for (let n = 1; ; n++) {
-    const candidate = n === 1 ? name : `${stem} (${n})${end}`;
-    if (!taken.has(candidate.toLowerCase())) return candidate;
-  }
-}
-
 export function createCloud(d: CloudDeps): Cloud {
   let touching = false;
   let touched = -REST_MS;
-  /** L'enseignant attend, boîte ouverte : pas de repos à attendre. */
-  let urgent = false;
+  /** Gestes que l'enseignant attend, boîte ouverte : pas de repos à attendre pour eux. */
+  let urgent = 0;
   const note = (): void => void (touched = Date.now());
   for (const [type, down] of [["pointerdown", true], ["pointerup", false], ["pointercancel", false], ["keydown", null], ["wheel", null]] as const)
     d.events.addEventListener(type, () => {
@@ -77,7 +69,7 @@ export function createCloud(d: CloudDeps): Cloud {
       note();
     }, { capture: true, passive: true });
   const idle = async (): Promise<void> => {
-    while (!urgent && (touching || Date.now() - touched < REST_MS)) await new Promise((done) => setTimeout(done, 1000));
+    while (touching || (urgent === 0 && Date.now() - touched < REST_MS)) await new Promise((done) => setTimeout(done, 1000));
   };
   const session = d.session(idle, () => d.reload());
   const listeners = new Set<() => void>();
@@ -105,15 +97,15 @@ export function createCloud(d: CloudDeps): Cloud {
       show({ sync: "ok", reason: null, waiting: [], pending: report.pending, notes: report.notes });
     } catch (e) {
       const offline = e instanceof CloudError && e.code === "offline";
-      show({ sync: offline ? "waiting" : "failed", reason: reasonOf(e), waiting: await session.waiting().catch(() => []) });
+      show({ sync: offline ? "waiting" : "failed", reason: messageOf(e), waiting: await session.waiting().catch(() => []) });
     }
   }
   async function urgently<T>(act: () => Promise<T>): Promise<T> {
-    urgent = true;
+    urgent++;
     try {
       return await act();
     } finally {
-      urgent = false;
+      urgent--;
     }
   }
   let started = false;
@@ -138,7 +130,7 @@ export function createCloud(d: CloudDeps): Cloud {
         if (await session.resume()) await d.reload();
       } catch (e) {
         await d.reload().catch(() => undefined);
-        show({ sync: "failed", reason: reasonOf(e) });
+        show({ sync: "failed", reason: messageOf(e) });
       }
       if (view.sync !== "failed") reset();
       schedule();
@@ -152,7 +144,7 @@ export function createCloud(d: CloudDeps): Cloud {
         // Reconnexion après un accès expiré : l'envoi repart sans redemander l'accord.
         if (view.phase === "on") void urgently(pass);
       } catch (e) {
-        show({ connecting: false, reason: e instanceof CloudError && e.code === "cancelled" ? CLOUD_MESSAGES.cancelled : reasonOf(e) });
+        show({ connecting: false, reason: e instanceof CloudError && e.code === "cancelled" ? CLOUD_MESSAGES.cancelled : messageOf(e) });
       }
     },
     cancel: () => d.port.cancel(),
@@ -163,7 +155,7 @@ export function createCloud(d: CloudDeps): Cloud {
         await d.reload();
         await urgently(pass);
       } catch (e) {
-        show({ sync: "failed", reason: reasonOf(e) });
+        show({ sync: "failed", reason: messageOf(e) });
       }
     },
     syncNow: () => urgently(pass),
@@ -181,7 +173,7 @@ export function createCloud(d: CloudDeps): Cloud {
       const known = slot === null ? undefined : mine.get(slot);
       // Le sien, encore tel qu'il l'a laissé : remplacé. Sinon un nom libre : rien d'un autre poste n'est recouvert.
       const over = files.find((f) => f.id === known);
-      const as = over?.name ?? freeName(name, new Set(files.map((f) => f.name.toLowerCase())));
+      const as = over?.name ?? freeName(name, new Set(files.map((f) => sameName(f.name))));
       const file = await d.port.upload(kind, as, {}, new Blob([bytes as BlobPart]));
       if (slot !== null) mine.set(slot, file.id);
       if (over !== undefined) await d.port.trash(over.id);
@@ -213,7 +205,7 @@ export function createCloud(d: CloudDeps): Cloud {
       } catch (e) {
         // Le poste est déjà en partie remis : sans relecture, le prochain enregistrement y réécrirait l'enseignant.
         await d.reload().catch(() => undefined);
-        show({ sync: "failed", reason: reasonOf(e) });
+        show({ sync: "failed", reason: messageOf(e) });
         throw e;
       }
     },

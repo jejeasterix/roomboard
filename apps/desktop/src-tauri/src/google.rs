@@ -107,14 +107,14 @@ pub async fn google_disconnect<R: Runtime>(
     google: State<'_, Google>,
     purge: bool,
 ) -> Result<bool, Error> {
-    if let Some(cache) = purge.then(|| app.path().app_cache_dir().ok()).flatten() {
-        for dir in ["originaux", "videos", "captures", "conversions"] {
-            // Absent, ou tenu par un autre programme : la déconnexion continue.
-            let _ = std::fs::remove_dir_all(cache.join(dir));
-            let _ = std::fs::create_dir_all(cache.join(dir));
-        }
-    }
     if purge {
+        if let Ok(cache) = app.path().app_cache_dir() {
+            for dir in ["originaux", crate::VIDEOS, "captures", "conversions"] {
+                // Absent, ou tenu par un autre programme : la déconnexion continue.
+                let _ = std::fs::remove_dir_all(cache.join(dir));
+                let _ = std::fs::create_dir_all(cache.join(dir));
+            }
+        }
         let app = app.clone();
         let _ = tauri::async_runtime::spawn_blocking(move || forget_web_cookies(&app)).await;
     }

@@ -121,12 +121,6 @@ pub struct DriveFile {
     pub size: u64,
 }
 
-#[derive(Serialize, Deserialize)]
-struct Secret {
-    refresh: String,
-    email: String,
-}
-
 // vocabulaire : type technique des requêtes, jamais montré
 const JSON: &str = "application/json";
 const MIME_FOLDER: &str = "application/vnd.google-apps.folder";
@@ -220,10 +214,6 @@ impl Client {
         }
     }
 
-    fn secret(&self) -> Option<Secret> {
-        serde_json::from_str(&self.store.load()?).ok()
-    }
-
     fn token_call(&self, fields: &[(&str, &str)]) -> Result<Value, Error> {
         let mut form = vec![("client_id", self.config.client_id.as_str())];
         if let Some(s) = &self.config.client_secret {
@@ -255,13 +245,11 @@ impl Client {
                 return Ok(format!("Bearer {t}"));
             }
         }
-        let secret = self
-            .secret()
+        let refresh = self
+            .store
+            .load()
             .ok_or_else(|| Error::new(Code::Revoked, "non connecté"))?;
-        let v = self.token_call(&[
-            ("grant_type", "refresh_token"),
-            ("refresh_token", &secret.refresh),
-        ])?;
+        let v = self.token_call(&[("grant_type", "refresh_token"), ("refresh_token", &refresh)])?;
         Ok(format!("Bearer {}", self.keep_access(&v)?))
     }
 
@@ -336,13 +324,7 @@ impl Client {
         }
         self.folders.lock().expect("dossiers").clear();
         self.keep_access(&v)?;
-        self.store.save(
-            &serde_json::to_string(&Secret {
-                refresh,
-                email: email.clone(),
-            })
-            .map_err(|e| Error::new(Code::Server, e))?,
-        )?;
+        self.store.save(&refresh)?;
         Ok(email)
     }
 
@@ -360,12 +342,12 @@ impl Client {
 
     /// Oublie le jeton, quoi qu'il arrive ; rend `false` si Google n'a pas confirmé la révocation.
     pub fn disconnect(&self) -> bool {
-        let secret = self.secret();
+        let refresh = self.store.load();
         *self.access.lock().expect("jeton") = None;
         self.folders.lock().expect("dossiers").clear();
         // Le coffre d'abord : un réseau lent ne laisse pas le jeton sur le poste.
         let cleared = self.store.clear().is_ok();
-        secret.is_none_or(|s| self.revoke(&s.refresh)) && cleared
+        refresh.is_none_or(|t| self.revoke(&t)) && cleared
     }
 
     /// Tous les fichiers que RoomBoard a créés et qui ne sont pas à la corbeille, dossiers compris.

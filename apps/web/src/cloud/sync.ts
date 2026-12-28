@@ -6,6 +6,7 @@
  * La base (`Bases`) dit ce que ce poste et le Drive avaient en commun au dernier passage.
  */
 import { MY_DICE_MAX } from "../app/my-dice";
+import { webCryptoHasher } from "../core/asset-store";
 import { openBackup, writeBackup } from "../environment/backup-file";
 import { checked, portable, settingsFile, settingsOf, SETTINGS_ID, type SettingValues } from "../environment/content";
 import { elementKey, type EnvElement, type EnvFile, type EnvironmentPlace, type EnvKind } from "../environment/place";
@@ -50,14 +51,12 @@ const KIND_NAMES: Readonly<Record<EnvKind, string>> = { settings: "Réglages", p
 const FILE_END = ".rbbackup";
 const APP = "google-drive";
 
-const hex = async (data: BufferSource): Promise<string> =>
-  [...new Uint8Array(await crypto.subtle.digest("SHA-256", data))].map((b) => b.toString(16).padStart(2, "0")).join("");
-const text = (s: string): Promise<string> => hex(new TextEncoder().encode(s));
+const text = (s: string): Promise<string> => webCryptoHasher(new Blob([s]));
 /** Le même élément sur deux postes, même quand son nom de fichier change d'un système à l'autre. */
 export const keyOf = (e: Pick<EnvElement, "kind" | "id">): Promise<string> => text(elementKey(e.kind === "profile" ? e : { kind: e.kind, id: portable(e.id) }));
 export async function contentHash(e: Pick<EnvElement, "name">, files: readonly EnvFile[]): Promise<string> {
   const parts: string[] = [];
-  for (const f of files) parts.push(`${f.suffix}\0${await hex(await f.data.arrayBuffer())}`);
+  for (const f of files) parts.push(`${f.suffix}\0${await webCryptoHasher(f.data)}`);
   return text(JSON.stringify([e.name, parts.sort()]));
 }
 
@@ -263,11 +262,14 @@ export async function syncOnce(d: SyncDeps): Promise<SyncReport> {
     const all = (remote.get(key) ?? []).filter((r) => !r.deleted).sort((x, y) => x.file.id.localeCompare(y.file.id));
     // D'abord tout ce qui vient d'ailleurs, ensuite ce poste : rien ne s'intercale entre sa lecture et son écriture.
     const read: { readonly r: Remote; readonly values: SettingValues }[] = [];
-    for (const r of all) {
-      const got = await fetch(key, r);
-      const values = got === null ? null : await settingsOf(got.files);
-      if (values !== null) read.push({ r, values });
-    }
+    // Le seul fichier, déjà vu au dernier passage : ses valeurs sont dans la base, rien à télécharger.
+    if (base !== undefined && all.length === 1 && all[0]!.file.id === bases[key]!.id) read.push({ r: all[0]!, values: base });
+    else
+      for (const r of all) {
+        const got = await fetch(key, r);
+        const values = got === null ? null : await settingsOf(got.files);
+        if (values !== null) read.push({ r, values });
+      }
     const element: EnvElement = { kind: "settings", id: SETTINGS_ID, name: KIND_NAMES.settings };
     const listed = (await place.list()).find((e) => e.kind === "settings");
     const mine: SettingValues = listed === undefined ? {} : ((await settingsOf(await place.read(listed))) ?? {});
@@ -294,7 +296,7 @@ export async function syncOnce(d: SyncDeps): Promise<SyncReport> {
     if (Object.keys(merged).length === 0) return void (received && (await d.applied()));
     const now = await readLocal(place, element);
     if (received) await d.applied();
-    for (const { r } of read.filter((x) => lost.includes(x.r))) {
+    for (const r of lost) {
       await port.keepAside(r.file.id, `Réglages (autre version, ${d.now().toISOString().slice(0, 10)})${FILE_END}`);
       notes.push("Un réglage a changé sur deux postes : celui d'ici est gardé, l'autre version reste dans Google Drive.");
     }
@@ -321,9 +323,9 @@ export async function resolvePending(d: Pick<SyncDeps, "place" | "bases" | "save
   if (choice === "delete") {
     await d.place.remove(p.element);
     await d.applied();
-    if (p.fileId === null) delete d.bases[p.key];
-    else d.bases[p.key] = { hash: "", id: p.fileId, name: p.element.name, deleted: true };
-  } else if (p.fileId === null) delete d.bases[p.key]; // le prochain passage le renvoie
-  else d.bases[p.key] = { hash: "", id: p.fileId, name: p.element.name, deleted: true }; // « recréé » : renvoyé au prochain passage
+  }
+  // La marque connue : retiré ici, il reste supprimé ; gardé, il est « recréé » et repart. Sans marque : la base s'oublie.
+  if (p.fileId === null) delete d.bases[p.key];
+  else d.bases[p.key] = { hash: "", id: p.fileId, name: p.element.name, deleted: true };
   d.save();
 }

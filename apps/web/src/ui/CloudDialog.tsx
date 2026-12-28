@@ -6,6 +6,7 @@ import { createSignal, For, onCleanup, onMount, Show, type JSX } from "solid-js"
 import type { Cloud, CloudView } from "../cloud/controller";
 import type { CloudFile } from "../cloud/port";
 import type { JoinMode } from "../cloud/session";
+import { messageOf } from "../platform/messages";
 import { ModalDialog } from "./ModalDialog";
 import { RadioChoices } from "./RadioChoices";
 import "./cloud.css";
@@ -48,7 +49,6 @@ export interface CloudDialogProps {
   restart(): void;
 }
 
-const messageOf = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 const EXPORTS: readonly (readonly [CloudExport, string])[] = [["roomboard", "Le tableau"], ["pdf", "En PDF"], ["iwb", "En .iwb"], ["ubz", "En .ubz"]];
 
 export function CloudDialog(props: CloudDialogProps): JSX.Element {
@@ -62,7 +62,11 @@ export function CloudDialog(props: CloudDialogProps): JSX.Element {
     if (view().phase !== "on") return;
     setFiles(await props.cloud.documents().catch(() => null));
   };
-  onMount(() => void props.cloud.syncNow().then(refresh));
+  // La liste n'attend pas la fin de la synchronisation, qui peut être longue.
+  onMount(() => {
+    void refresh();
+    void props.cloud.syncNow().then(refresh);
+  });
 
   const close = (): void => {
     if (view().connecting) void props.cloud.cancel();
@@ -105,6 +109,8 @@ export function CloudDialog(props: CloudDialogProps): JSX.Element {
   const step = (): "off" | "consent" | "on" | "leave" => (leaving() !== null ? "leave" : view().phase);
   const enter = (): void => void (step() === "off" ? connect() : step() === "consent" ? accept() : undefined);
 
+  const stay = (look: string): JSX.Element => <button type="button" class={look} data-cloud="stay" disabled={busy()} onClick={() => setLeaving(null)}>Rester connecté</button>;
+  const quit = (look: string): JSX.Element => <button type="button" class={look} data-cloud="confirm-leave" disabled={busy()} onClick={() => void leave()}>Se déconnecter</button>;
   const actions = (): JSX.Element => (
     <>
       <Show when={step() === "off"}>
@@ -121,13 +127,9 @@ export function CloudDialog(props: CloudDialogProps): JSX.Element {
       </Show>
       <Show when={step() === "leave"}>
         {/* Ce qui serait perdu met « Rester connecté » en avant, à la place habituelle du bouton principal. */}
-        <For each={unsent() ? (["confirm-leave", "stay"] as const) : (["stay", "confirm-leave"] as const)}>
-          {(which) => (
-            <button type="button" class={which === (unsent() ? "stay" : "confirm-leave") ? "rb-pdf-import" : "rb-pdf-cancel"} data-cloud={which} disabled={busy()} onClick={() => (which === "stay" ? setLeaving(null) : void leave())}>
-              {which === "stay" ? "Rester connecté" : "Se déconnecter"}
-            </button>
-          )}
-        </For>
+        <Show when={unsent()} fallback={<>{stay("rb-pdf-cancel")}{quit("rb-pdf-import")}</>}>
+          {quit("rb-pdf-cancel")}{stay("rb-pdf-import")}
+        </Show>
       </Show>
     </>
   );

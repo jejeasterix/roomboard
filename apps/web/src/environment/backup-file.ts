@@ -48,7 +48,7 @@ export interface Backup extends EnvironmentSource {
 }
 
 /** « a.pdf », puis « a (2).pdf ». */
-function freeName(name: string, taken: Set<string>): string {
+export function freeName(name: string, taken: Set<string>): string {
   const dot = name.lastIndexOf(".");
   for (let n = 1; ; n++) {
     const candidate = n === 1 ? name : `${name.slice(0, dot)} (${n})${name.slice(dot)}`;
