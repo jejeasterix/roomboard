@@ -466,7 +466,7 @@ describe("rectangle d'une page neuve et cadre de page (DA4, T9)", () => {
     const at = (y1: number): Bounds => ({ x0: 0, y0: y1 - 200, x1: 100, y1 });
     const base = source([{ mode: "infinite", elements: 1, bounds: at(200) }, { elements: 1, bounds: at(1100) }]);
     const solid = { kind: "model3d", transform: [1, 0, 0, 1, 0, 0], model3d: { w: 100, h: 200, snapshot: "n" } };
-    const doc: ExportSource = { ...base, pageIds: () => base.pageIds(), elementIds: (p) => base.elementIds(p), bounds: (i) => base.bounds(i), page: (p) => base.page(p), element: () => solid as never, asset: () => ({ name: snapshotName("Cube.glb", true) }) };
+    const doc: ExportSource = { ...base, pageIds: () => base.pageIds(), elementIds: (p) => base.elementIds(p), bounds: (i) => base.bounds(i), page: (p) => base.page(p), element: (id) => ({ ...solid, transform: [1, 0, 0, 1, 0, id.startsWith("p1") ? 900 : 0] }) as never, asset: () => ({ name: snapshotName("Cube.glb", true) }) };
     await done(exportPdf(doc, store({}), deps({ overlay: pngProducer(seen) })));
     expect(seen.map((q) => q.rect)).toEqual([
       { x0: 0, y0: 0, x1: 100 * (1 + SHADOW_MARGIN), y1: 200 * (1 + SHADOW_MARGIN) },
