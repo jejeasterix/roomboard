@@ -31,7 +31,7 @@ import { cascadeRect, createTimeWindows, TIME_WINDOWS_MAX, type TimeWin } from "
 import { webChime, type ChimePort } from "../platform/chime";
 import type { TimeTab } from "../time/time-tab";
 import { TimeWindow, TIME_LABEL, TIME_WINDOW_MIN, TIME_WINDOW_SIZE, timeWindowSize } from "./TimeWindow";
-import { BAR_ZONES, clearOfOptions, fitWindow, freeRank, optionsIn, placeNext, placeOrFold, shownRank, spreadWindows, startRect, windowMovers, zonesIn, type WindowLimits, type WindowRect } from "./tool-window";
+import { BAR_ZONES, clearOfOptions, closeBuried, fitWindow, freeRank, optionsIn, placeNext, placeOrFold, shownRank, spreadWindows, startRect, windowMovers, zonesIn, type WindowLimits, type WindowRect } from "./tool-window";
 import { ephemeralFade, type ClassTab } from "../class-tools";
 import type { FadeDelay } from "../engine/fading-ink";
 import { webFullscreen, type FullscreenPort } from "../platform/fullscreen";
@@ -478,11 +478,21 @@ export function App(props: AppProps): JSX.Element {
     if (fold) foldOptions?.();
     return left;
   };
+  /** OU96 : les fenêtres du temps sont au-dessus. Faute de place, une fenêtre fixe dont le « Fermer » est dessous passe devant,
+   *  sauf si elle cachait alors le leur. */
+  const raiseBuried = (el: Element, r: WindowRect, above: readonly WindowRect[]): void => {
+    el.toggleAttribute("data-front", closeBuried(r, above) && !above.some((a) => closeBuried(a, [r])));
+  };
+  /** OU96 : dernière largeur connue de chaque fenêtre fixe : au redimensionnement, sa feuille de style l'a déjà changée. */
+  const lastWidth = new WeakMap<Element, number>();
   const arrangeFixed = (self: HTMLElement, size: Box): Point => {
     const area = { w: props.stages.clientWidth, h: props.stages.clientHeight };
-    const others: WindowRect[] = [...time.list().map((w) => timeShown(w)), ...fixedRects(self)];
+    const timed = time.list().map((w) => timeShown(w));
+    const others: WindowRect[] = [...timed, ...fixedRects(self)];
     const home = startRect(area, popTop(), size);
     const { fresh } = placeFolding((avoid) => placeNext(others, size, home, { min: size, area }, { rigid: true, avoid }));
+    raiseBuried(self, fresh, [...timed, ...[...windowRects("[data-calculator][data-front], [data-class-window][data-front]")].map(([, r]) => r)]);
+    lastWidth.set(self, size.w);
     return { x: fresh.x, y: fresh.y };
   };
   const instruments = createInstrumentHost({ prefs: () => optionSettings.instruments(), savePrefs: (p) => void optionSettings.setInstruments(p), bars: (stage) => (stage instanceof Element ? zonesIn(stage, `[data-toolbar], ${BAR_ZONES}`) : []) });
@@ -769,6 +779,8 @@ export function App(props: AppProps): JSX.Element {
     const last = list.at(-1);
     if (prev !== undefined && last !== undefined) time.place(last.id, prev);
     const w = time.add(tab, fresh);
+    const above = [...list.map((x) => timeShown(x)), fresh];
+    for (const [el, r] of windowRects("[data-calculator], [data-class-window]")) raiseBuried(el, r, above);
     queueMicrotask(() => props.stages.ownerDocument.querySelector<HTMLElement>(`[data-time-window="${w.id}"]`)?.focus({ preventScroll: true }));
   };
   let timeHost: HTMLDivElement | undefined;
@@ -786,7 +798,8 @@ export function App(props: AppProps): JSX.Element {
     const all = "[data-time-window], [data-calculator], [data-class-window]";
     beforeResize = windowRects(all);
     requestAnimationFrame(() => {
-      const wins = [...windowRects(all)].map(([el, now]) => ({ el, now, before: beforeResize?.get(el) ?? now }));
+      const wins = [...windowRects(all)].map(([el, now]) => ({ el, now, before: { ...(beforeResize?.get(el) ?? now), ...(lastWidth.has(el) ? { w: lastWidth.get(el)! } : {}) } }));
+      for (const { el, now } of wins) if (lastWidth.has(el)) lastWidth.set(el, now.w);
       beforeResize = null;
       const area = { w: props.stages.clientWidth, h: props.stages.clientHeight };
       spreadWindows(wins, area, popTop(), zonesIn(props.stages)).forEach((r, i) => {

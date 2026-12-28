@@ -438,6 +438,9 @@ if [ "$E2E" = 1 ]; then
   # OU32 : panneau Grille avec barre de défilement, fenêtres d'outils à 820 px, deux doigts sur la barre d'objet, bandeau des dés, stylet
   essai scripts/essais/ou32-petits-defauts-navigateur.mjs
   essai_ok "OU32 petits défauts"
+  # OU96 : petit écran : ni fenêtre d'outil sur une autre, ni rangée des couleurs cachée par une fenêtre seule
+  essai scripts/essais/ou96-fenetres-navigateur.mjs
+  essai_ok "OU96 fenêtres"
   # OT88 : roue du tirage en relief, en grand sur le tableau, avec les dés, sans 3D, aux trois tailles (S1 à S5)
   essai scripts/essais/ot88-roue-navigateur.mjs
   essai_ok "OT88 roue du tirage"

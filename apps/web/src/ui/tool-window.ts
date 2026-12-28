@@ -119,8 +119,9 @@ export function readableSpot(placed: readonly WindowRect[], size: Box, home: Poi
   for (let i = 1; i <= cols; i++) for (let j = 0; j <= rows; j++) spots.push({ p: { x: home.x - i * RIGID_CASCADE_STEP, y: home.y + j * READABLE_TOP }, i, j });
   spots.sort((a, b) => a.i + a.j - (b.i + b.j) || b.j - a.j);
   const bands = placed.map(readableBand);
-  const hit = spots.find(({ p }) => p.x + size.w <= area.w && bands.every((b) => !crosses(b, { ...p, ...size })));
-  return hit === undefined ? null : hit.p;
+  const fit = spots.filter(({ p }) => p.x + size.w <= area.w && bands.every((b) => !crosses(b, { ...p, ...size })));
+  // OU96 : une fenêtre du temps passe au-dessus de la neuve : son « Fermer » évite les ouvertes, si une place le permet.
+  return (fit.find(({ p }) => !closeBuried({ ...p, ...size }, placed)) ?? fit[0])?.p ?? null;
 }
 
 /** Pas de la recherche d'une place, px : une fenêtre seule, puis toutes ensemble. */
@@ -145,7 +146,9 @@ export function spreadWindows(wins: readonly { readonly before: WindowRect; read
       const [a, b] = [wins[i]!.before, wins[j]!.before];
       const o = out[j]!;
       const closer = r.x - o.x !== a.x - b.x || r.y - o.y !== a.y - b.y;
-      return closer && crosses(r, o) && (!crosses(a, b) || !reachable(r, o));
+      // OU96 : ou grandie sur elle par la case élargie (le tirage passe de 362 à 404 px), si elles ne se touchaient pas.
+      const grown = r.w > a.w || o.w > b.w;
+      return crosses(r, o) && ((closer && (!crosses(a, b) || !reachable(r, o))) || (grown && !crosses(a, b)));
     };
     if (placed.some(spoiled)) {
       const others = placed.map((j) => out[j]!);
@@ -165,7 +168,9 @@ const apart: Fits = (a, b) => !crosses({ x: b.x - GAP, y: b.y - GAP, w: b.w + 2 
 const readable: Fits = (a, b) => !crosses(readableBand(a), b) && !crosses(readableBand(b), a);
 /** « Fermer » (48 px, ses marges) et un bout de barre de titre à sa gauche. */
 const closeBand = (r: WindowRect): WindowRect => ({ x: r.x + r.w - 112, y: r.y, w: 112, h: 60 });
-const reachable: Fits = (a, b) => !crosses(closeBand(a), b) && !crosses(closeBand(b), a);
+const reachable: Fits = (a, b) => !closeBuried(a, [b]) && !closeBuried(b, [a]);
+/** OU96 : « Fermer » de `r` sous l'une des fenêtres `above`. */
+export const closeBuried = (r: WindowRect, above: readonly WindowRect[]): boolean => above.some((a) => crosses(closeBand(r), a));
 /** Une place pour chacune, toutes à la fois, chacune au plus près de la sienne. */
 function settleAll(rects: readonly WindowRect[], area: Box, top: number, ok: Fits): WindowRect[] | undefined {
   if (rects.length > JOINT_MAX) return undefined;
@@ -325,6 +330,15 @@ export function placeNext(
   const retry = (): { fresh: WindowRect; prev?: WindowRect } | null => (avoid.length > 0 ? placeNext(placed, sized, home, lim, { ...opts, avoid: [] }) : null);
   const cascade = (step: number): WindowRect => fitWindow({ ...size, ...cascadeSpot(placed, size, home, lim.area, step) }, lim);
   if (free(atHome)) return { fresh: fitWindow(atHome, lim) };
+  // OU96 : seule, elle passe sous la zone qu'elle couvrirait, moins haute au besoin (jamais sous le minimum).
+  if (placed.length === 0 && obstacles.length === 0) {
+    for (const z of avoid.filter((a) => crosses(a, atHome))) {
+      const y = z.y + z.h + SIDE_GAP;
+      const h = opts.rigid === true || unmeasured(lim) ? size.h : Math.min(size.h, lim.area.h - y - EDGE);
+      const under = { x: home.x, y, w: size.w, h };
+      if (h >= Math.min(size.h, lim.min.h) && (unmeasured(lim) || y + h <= lim.area.h) && free(under)) return { fresh: under };
+    }
+  }
   // À côté de l'une des fenêtres ouvertes, la plus récente d'abord, sans en recouvrir aucune (après une fermeture, la dernière
   // ouverte n'est plus forcément la plus à gauche).
   for (const anchor of [...obstacles, ...placed].reverse()) {
@@ -333,6 +347,10 @@ export function placeNext(
     // OJ7-R3 : la place à gauche n'est pas libre (zones présentes) : la rangée suivante, sous l'ancre, si elle tient.
     const below = { x: home.x, y: anchor.y + anchor.h + SIDE_GAP, ...size };
     if (avoid.length > 0 && (unmeasured(lim) || below.y + size.h <= lim.area.h) && free(below)) return { fresh: fitWindow(below, lim) };
+    // OU96 : case trop basse pour la même hauteur que l'ancre : à sa gauche, écourtée (taille fixe : entière), puis remontée.
+    const h = opts.rigid === true || unmeasured(lim) ? size.h : Math.max(Math.min(size.h, lim.min.h), Math.min(size.h, lim.area.h - anchor.y));
+    const low = { x: anchor.x - SIDE_GAP - size.w, y: unmeasured(lim) ? anchor.y : Math.min(anchor.y, lim.area.h - h), w: size.w, h };
+    if (low.x >= 0 && low.y >= 0 && free(low)) return { fresh: low };
     // OJ7-R4 : à gauche de l'ancre, mais sous une zone (le panneau replié descend moins bas que les fenêtres), comme `rigid`.
     for (const z of avoid) {
       const under = { x: anchor.x - SIDE_GAP - size.w, y: z.y + z.h + SIDE_GAP, ...size };
@@ -367,15 +385,17 @@ export function placeNext(
   }
   // Rétrécir seulement sur une case trop étroite pour deux fenêtres pleines (iPad) et assez haute : au bureau, une fenêtre
   // agrandie reste telle quelle.
-  const narrow = last !== undefined && !unmeasured(lim) && lim.area.w < 2 * (size.w + EDGE) + SIDE_GAP && last.y + size.h <= lim.area.h;
+  // OU96 : une précédente descendue sous les couleurs laisse moins de hauteur : la neuve s'écourte, jusqu'à son minimum.
+  const nh = last !== undefined && last.y > home.y ? Math.min(size.h, lim.area.h - last.y) : size.h;
+  const narrow = last !== undefined && !unmeasured(lim) && lim.area.w < 2 * (size.w + EDGE) + SIDE_GAP && nh >= Math.min(size.h, lim.min.h) && last.y + nh <= lim.area.h;
   if (narrow) {
     // À droite de la précédente, rétrécie à la place qui reste (la première fermée laisse sa place à droite).
     const rx = last.x + last.w + SIDE_GAP;
     const rw = Math.min(size.w, lim.area.w - EDGE - rx);
-    const right = { x: rx, y: last.y, w: rw, h: size.h };
+    const right = { x: rx, y: last.y, w: rw, h: nh };
     if (rw >= lim.min.w && free(right)) return { fresh: right };
     const cw = Math.floor((last.x + last.w - EDGE - SIDE_GAP) / 2);
-    const fresh = { x: EDGE, y: last.y, w: cw, h: size.h };
+    const fresh = { x: EDGE, y: last.y, w: cw, h: nh };
     const others = placed.slice(0, -1);
     const prev = { ...last, x: last.x + last.w - cw, w: cw };
     if (cw >= lim.min.w && [...others, ...obstacles, ...avoid].every((p) => !crosses(p, fresh)) && avoid.every((z) => !crosses(z, prev))) return { fresh, prev };

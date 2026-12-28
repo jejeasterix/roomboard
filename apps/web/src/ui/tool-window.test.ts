@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clearOfOptions, clearOfZones, fitWindow, freeRank, moveWindow, placeBeside, placeBesideOrCascade, placeNext, placeOrFold, readableBand, READABLE_END, READABLE_TOP, resizeWindow, RIGID_CASCADE_STEP, shownRank, SIDE_GAP, spreadWindows, startRect, WINDOW_CASCADE_STEP, type WindowLimits, type WindowRect } from "./tool-window";
+import { closeBuried, clearOfOptions, clearOfZones, fitWindow, freeRank, moveWindow, placeBeside, placeBesideOrCascade, placeNext, placeOrFold, readableBand, READABLE_END, READABLE_TOP, resizeWindow, RIGID_CASCADE_STEP, shownRank, SIDE_GAP, spreadWindows, startRect, WINDOW_CASCADE_STEP, type WindowLimits, type WindowRect } from "./tool-window";
 import { GAP } from "./island-place";
 
 const LIM: WindowLimits = { min: { w: 384, h: 520 }, area: { w: 1280, h: 800 } };
@@ -568,5 +568,79 @@ describe("OU32 : la case rétrécit, les fenêtres ouvertes s'écartent", () => 
     for (const [i, a] of out.entries()) for (const b of out.slice(i + 1)) expect(cross(a, b)).toBe(false);
     const tiny = { w: 440, h: 570 };
     expect(shrink([timer, draw], tiny)).toEqual([pushed(timer, tiny), pushed(draw, tiny)]);
+  });
+});
+
+describe("OU96 : petit écran, les fenêtres ne se cachent plus", () => {
+  const cross = (a: WindowRect, b: WindowRect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  const colors: WindowRect = { x: 467, y: 80, w: 498, h: 56 };
+  const min = { w: 384, h: 520 };
+
+  it("case basse : le tirage passe à gauche du minuteur, plus haut que lui, sans mordre dessus", () => {
+    const area = { w: 1280, h: 760 };
+    const draw = { w: 404, h: 577 };
+    const timer = { x: 848, y: 200, w: 416, h: 560 };
+    const { fresh } = placeNext([timer], draw, { x: 860, y: 200 }, { min: draw, area }, { rigid: true });
+    expect(cross(fresh, timer)).toBe(false);
+    expect(fresh.y + fresh.h).toBeLessThanOrEqual(area.h);
+  });
+  it("seul, le chronomètre passe sous la rangée des couleurs, moins haut", () => {
+    const area = { w: 1280, h: 800 };
+    const size = { w: 512, h: 720 };
+    const { fresh } = placeNext([], size, { x: 752, y: 80 }, { min, area }, { avoid: [colors] });
+    expect(cross(fresh, colors)).toBe(false);
+    expect(fresh.y + fresh.h).toBeLessThanOrEqual(area.h);
+    expect(fresh.h).toBeGreaterThanOrEqual(min.h);
+    expect(fresh.w).toBe(size.w);
+  });
+  it("case trop basse pour passer dessous : la place de départ reste", () => {
+    const home = { x: 432, y: 20 };
+    const { fresh } = placeNext([], { w: 512, h: 520 }, home, { min, area: { w: 960, h: 540 } }, { avoid: [{ x: 231, y: 144, w: 498, h: 56 }] });
+    expect(fresh).toMatchObject(home);
+  });
+  it("la case s'élargit et le tirage grandit sur le minuteur : ils s'écartent", () => {
+    const area = { w: 1000, h: 1180 };
+    const draw = { x: 16, y: 384, w: 362, h: 597 };
+    const timer = { x: 388, y: 204, w: 416, h: 560 };
+    const out = spreadWindows([{ before: draw, now: { ...draw, w: 404, h: 577 } }, { before: timer, now: timer }], area, 88);
+    expect(cross(out[0]!, out[1]!)).toBe(false);
+  });
+  it("après une fenêtre descendue sous les couleurs, la suivante passe à sa gauche, remontée au besoin", () => {
+    const open = (first: WindowRect, size: { w: number; h: number }, height: number) =>
+      placeNext([], size, { x: 1264 - size.w, y: 80 }, { min, area: { w: 1280, h: height } }, { obstacles: [first], avoid: [colors] }).fresh;
+    const dice = { x: 868, y: 152, w: 396, h: 477 };
+    const chrono = open(dice, { w: 512, h: 720 }, 800);
+    expect(cross(chrono, dice)).toBe(false);
+    const draw = { x: 860, y: 152, w: 404, h: 577 };
+    const timer = open(draw, { w: 416, h: 560 }, 700);
+    expect(cross(timer, draw)).toBe(false);
+    expect(timer.y + timer.h).toBeLessThanOrEqual(700);
+  });
+  it("case étroite : deux chronomètres se rétrécissent encore côte à côte, le premier étant descendu", () => {
+    const area = { w: 1024, h: 768 };
+    const size = { w: 512, h: 720 };
+    const first = { x: 496, y: 152, w: 512, h: 600 };
+    const { fresh, prev } = placeNext([first], size, { x: 496, y: 80 }, { min, area }, { avoid: [{ x: 263, y: 80, w: 498, h: 56 }] });
+    expect(cross(fresh, prev ?? first)).toBe(false);
+    expect(fresh.y + fresh.h).toBeLessThanOrEqual(area.h);
+  });
+  it("une fenêtre du temps s'écourte plutôt que de monter sur la barre d'outils", () => {
+    const dice = { x: 868, y: 152, w: 396, h: 477 };
+    const { fresh } = placeNext([], { w: 512, h: 720 }, { x: 752, y: 80 }, { min, area: { w: 1280, h: 760 } }, { obstacles: [dice], avoid: [colors] });
+    expect(cross(fresh, dice)).toBe(false);
+    // Sous la rangée des couleurs (80 à 136), donc sous la barre d'outils, et moins haute.
+    expect(fresh.y).toBeGreaterThanOrEqual(colors.y + colors.h);
+    expect(fresh.y + fresh.h).toBeLessThanOrEqual(760);
+  });
+  it("posées l'une sur l'autre par l'enseignant, la case élargie ne les déplace pas", () => {
+    const draw = { x: 100, y: 300, w: 362, h: 597 };
+    const timer = { x: 388, y: 204, w: 416, h: 560 };
+    const out = spreadWindows([{ before: draw, now: { ...draw, w: 404 } }, { before: timer, now: timer }], { w: 1000, h: 1180 }, 88);
+    expect(out[1]).toEqual(timer);
+  });
+  it("« Fermer » sous une fenêtre du temps : il est vu caché", () => {
+    const timer = { x: 388, y: 204, w: 416, h: 560 };
+    expect(closeBuried({ x: 344, y: 540, w: 396, h: 477 }, [timer])).toBe(true);
+    expect(closeBuried({ x: 16, y: 384, w: 362, h: 597 }, [timer])).toBe(false);
   });
 });
