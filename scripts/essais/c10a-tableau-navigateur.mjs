@@ -155,6 +155,36 @@ async function scenario(page, url, { captures, tmp }) {
     await page.keyboard.press("Escape");
     await fr();
   }
+  // OU99 : trois cases de suite, un seul appui chacune, à la souris puis au doigt simulé ; la saisie reste ouverte et
+  // focalisée, les lettres s'écrivent, aucun outil ne change.
+  const cdp = await page.context().newCDPSession(page);
+  const finger = async (x, y) => {
+    const b = await stageBox(page);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: b.x + x, y: b.y + y }] });
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  };
+  for (const [row, label, tap] of [[2, "à la souris", (x, y) => mouse.click(x, y)], [3, "au doigt", finger]]) {
+    const cells = [0, 1, 2].map((col) => screen(world[0] + COL * col + COL / 2, world[1] + ROW * row + ROW / 2));
+    const texts = ["quatre", "règle", "équerre"];
+    // La ligne 2 est remplie, la ligne 3 est vide : tout est sélectionné avant de taper.
+    for (const [col, [x, y]] of cells.entries()) {
+      await tap(x, y);
+      await waitTable(`5x4@${row},${col}`);
+      check(await editorOpen(), `OU99 ${label} : un appui ouvre la saisie de la case ${col + 1}, curseur dedans`);
+      await page.keyboard.press("Control+a");
+      await page.keyboard.type(texts[col]);
+      check((await editorValue()) === texts[col] && (await attr("data-tool")) === "table", `OU99 ${label} : « ${texts[col]} » écrit dans la case, outil Tableau gardé`);
+    }
+    for (const [col, [x, y]] of cells.entries()) {
+      await tap(x, y);
+      await waitTable(`5x4@${row},${col}`);
+      const v = await editorValue();
+      check(v === texts[col], `OU99 ${label} : case ${col + 1} relue « ${v} »`);
+    }
+    await page.keyboard.press("Escape");
+    await fr();
+  }
+
   check(errors.length === 0, `aucune erreur dans la page${errors.length > 0 ? ` : ${errors.join(" | ")}` : ""}`);
 }
 
