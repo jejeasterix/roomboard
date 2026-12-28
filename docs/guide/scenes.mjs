@@ -72,8 +72,8 @@ const classTool = async (page, id, tab) => {
 };
 
 export const demarrer = (ctx) => open(ctx, async ({ page }) => {
-  await numbers(page, [["1", '[data-island="menu"]'], ["2", '[data-island="outils"]'], ["3", '[data-island="panneaux"]'], ["4", '[data-island="historique"]'], ["5", '[data-island="pages"]']]);
-  return [await shot(page, { caption: "1 : Menu ☰ (fichiers, Aide, Réglages). 2 : les outils. 3 : Bibliothèque et Profil. 4 : Annuler, vue, grille, Outils de classe. 5 : les pages." })];
+  await numbers(page, [["1", '[data-island="menu"]'], ["2", '[data-island="outils"]'], ["3", '[data-island="panneaux"]'], ["4", '[data-island="historique"]'], ["5", '[data-island="pages"]'], ["6", "[data-options-toggle]"]]);
+  return [await shot(page, { caption: "1 : Menu ☰ (fichiers, Aide, Réglages). 2 : les outils. 3 : Bibliothèque et Profil. 4 : Annuler, vue, grille, Outils de classe. 5 : les pages. 6 : Options de l'outil." })];
 });
 
 export const ecrire = (ctx) => open(ctx, async (s) => {
@@ -146,9 +146,9 @@ export const texte = (ctx) => open(ctx, async (s) => {
   await tap(page, 'button:has-text("Créer"):visible');
   await wait(page);
   await page.keyboard.type("Moitié");
-  await page.keyboard.press("Escape");
-  await page.keyboard.press("Escape");
-  await tool(page, "table");
+  // Comme le dit la page : un toucher finit la première case, le second ouvre la saisie.
+  await tapStage(page, 450, 345);
+  await wait(page);
   await tapStage(page, 450, 345);
   await wait(page);
   await page.keyboard.type("Quart");
@@ -232,7 +232,7 @@ export const monnaie = (ctx) => open(ctx, async (s) => {
   await tapStage(page, 660, 420);
   await wait(page, 800);
   await rest(page);
-  return [await shot(page, { caption: "Pièces et billets en euros (les billets portent « SPECIMEN »), dizaines et unités." })];
+  return [await shot(page, { caption: "Une pièce et un billet en euros (le billet porte « specimen »), deux dizaines et une unité." })];
 });
 
 export const fractions = (ctx) => open(ctx, async (s) => {
@@ -265,7 +265,7 @@ export const solides = (ctx) => open(ctx, async (s) => {
 /** Une fiche d'exercices fictive, fabriquée par le même navigateur. */
 async function worksheet(browser) {
   const page = await browser.newPage();
-  await page.setContent(`<body style="font:20pt sans-serif;padding:20mm"><h1>Fiche d'exercices</h1><p>1. Colorie la moitié de la figure.</p><div style="width:60mm;height:30mm;border:2px solid"></div><p>2. Calcule : 24 + 18 = ……</p><p style="page-break-before:always">3. Écris un nombre plus grand que 50.</p>`);
+  await page.setContent(`<body style="font:20pt sans-serif;padding:20mm"><h1>Fiche d'exercices</h1><p>1. Colorie la moitié de la figure.</p><div style="width:60mm;height:15mm;border:2px solid"></div><p>2. Calcule : 24 + 18 = ……</p><p style="page-break-before:always">3. Écris un nombre plus grand que 50.</p>`);
   const pdf = await page.pdf({ format: "A4" });
   await page.close();
   return pdf;

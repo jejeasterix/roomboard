@@ -64,7 +64,7 @@ try {
   }
   const cover = `<section class="cover"><h1>RoomBoard</h1><p class="sous">Le guide illustré de votre première séance</p>
 <ol start="2">${chosen.map((p) => `<li>${esc(p.title)}</li>`).join("")}</ol>
-<p class="note">${esc(VERSION)}</p></section>`;
+<p class="note">${esc(glued(VERSION))}</p></section>`;
   const tokens = readFileSync(join(web, "src", "ui", "rb.css"), "utf8").match(/--rf-[\w-]+:\s*[^;{}]+;/g) ?? [];
   const help = readFileSync(join(web, "src", "ui", "help.css"), "utf8").split("\n").filter((l) => l.startsWith(".rb-help-pic")).join("\n");
   const fonts = ["Regular", "Bold"].map((w, i) => `@font-face{font-family:Guide;font-weight:${[400, 700][i]};src:url(data:font/ttf;base64,${readFileSync(join(web, "public", "fonts", "liberation", `LiberationSans-${w}.ttf`)).toString("base64")})}`).join("");
