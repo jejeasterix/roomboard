@@ -206,4 +206,28 @@ refuse 44 "$tmp/propre" "$tmp/connect-rbbloc-url.json" "connect-src"
 node "$script" "$tmp/propre" "$racine/apps/desktop/src-tauri/tauri.conf.json" > "$tmp/out" 2>&1 || echec "cas 23 : vraie configuration refusée ($(cat "$tmp/out"))"
 cas=$((cas + 1))
 
+# OU4 : la coque. Une seule exception au hors ligne, nommée : endpoints.rs de roomboard-google, et ses deux hôtes.
+coque() { # $1 : dossier à créer
+  mkdir -p "$1/crates/roomboard-google/src" "$1/crates/autre/src" "$1/apps/desktop/src-tauri/src"
+  echo 'pub const T: &str = "https://oauth2.googleapis.com/token"; const A: &str = "https://www.googleapis.com/drive/v3";' > "$1/crates/roomboard-google/src/endpoints.rs"
+  printf '[dependencies]\nureq = "3"\n' > "$1/crates/roomboard-google/Cargo.toml"
+  printf '// voir https://exemple.org/doc\nfn f() {}\n#[cfg(test)]\nmod tests { const U: &str = "https://essai.example.org"; }\n' > "$1/crates/autre/src/lib.rs"
+  printf '[dependencies]\nserde = "1"\n' > "$1/crates/autre/Cargo.toml"
+  printf '[dependencies]\n' > "$1/apps/desktop/src-tauri/Cargo.toml"
+}
+juge() { SCRIPT="$script" RACINE="$1" node --input-type=module -e 'const m = await import(process.env.SCRIPT); const e = m.checkShell(process.env.RACINE); if (e.length) { console.log(e.join("\n")); process.exit(1); }'; }
+coque "$tmp/c1"; cas=$((cas + 1)); juge "$tmp/c1" || echec "coque : l'exception nommée doit passer"
+coque "$tmp/c2"; echo 'const U: &str = "https://exemple.org/x";' >> "$tmp/c2/crates/autre/src/lib.rs"; sed -i '/cfg(test)/,$d' "$tmp/c2/crates/autre/src/lib.rs"; echo 'const U: &str = "https://exemple.org/x";' >> "$tmp/c2/crates/autre/src/lib.rs"
+cas=$((cas + 1)); ! juge "$tmp/c2" > "$tmp/out" || echec "coque : adresse hors de l'exception"
+grep -q "exemple.org" "$tmp/out" || echec "coque : l'hôte est nommé"
+coque "$tmp/c3"; echo 'const P: &str = "https://telemetrie.exemple.org";' >> "$tmp/c3/crates/roomboard-google/src/endpoints.rs"
+cas=$((cas + 1)); ! juge "$tmp/c3" > /dev/null || echec "coque : un hôte de plus dans endpoints.rs"
+coque "$tmp/c4"; echo 'reqwest = "0.12"' >> "$tmp/c4/crates/autre/Cargo.toml"
+cas=$((cas + 1)); ! juge "$tmp/c4" > /dev/null || echec "coque : client réseau hors de roomboard-google"
+for dep in 'reqwest.workspace = true' 'h = { package = "ureq" }' '[dependencies.hyper]' '"reqwest" = "0.12"' "h = { package = 'ureq' }" '[dependencies."hyper"]'; do
+  rm -rf "$tmp/c5"; coque "$tmp/c5"; echo "$dep" >> "$tmp/c5/crates/autre/Cargo.toml"
+  cas=$((cas + 1)); ! juge "$tmp/c5" > /dev/null || echec "coque : client réseau caché ($dep)"
+done
+cas=$((cas + 1)); juge "$racine" || echec "coque : le dépôt lui-même"
+
 echo "controle-hors-ligne.test.sh : $cas cas OK"

@@ -40,6 +40,16 @@ const COMMANDS: &[&str] = &[
     "recent_list",
     "recent_open",
     "recent_clear",
+    "recent_stash",
+    "recent_restore",
+    "google_available",
+    "google_connect",
+    "google_cancel",
+    "google_disconnect",
+    "google_list",
+    "google_download",
+    "google_upload",
+    "google_trash",
 ];
 
 fn main() {

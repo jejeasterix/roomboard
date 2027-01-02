@@ -44,6 +44,7 @@ export const USAGE_WORDS: Readonly<Record<string, string>> = Object.freeze({
   curve: "fonction graphique repère tracer équation",
   "environment-save": "sauvegarde copie de sécurité garder emporter exporter autre ordinateur changer d'ordinateur clé usb réglages profils bibliothèque",
   "environment-restore": "sauvegarde récupérer retrouver importer autre ordinateur nouvel ordinateur clé usb réglages profils bibliothèque",
+  "google-drive": "compte connexion connecter se connecter autre poste autre ordinateur nuage synchroniser réglages profils dés tableaux sauvegarde drive déconnecter",
   "grid-zone": "quadrillage carreaux aire surface",
 });
 

@@ -21,7 +21,7 @@ out=$(node -e '
 const fs = require("fs");
 const [tauri, web] = process.argv.slice(1);
 const read = (f) => fs.readFileSync(f, "utf8").replace(/\/\/[^\n]*/g, "");
-const list = (re, f) => { const m = re.exec(read(tauri + f)); if (!m) { console.log("liste illisible : " + f); process.exit(1); } return m[1].split(",").map((x) => x.trim().replace(/"/g, "")).filter(Boolean).sort(); };
+const list = (re, f) => { const m = re.exec(read(tauri + f)); if (!m) { console.log("liste illisible : " + f); process.exit(1); } return m[1].split(",").map((x) => x.trim().replace(/"/g, "").replace(/^\w+::/, "")).filter(Boolean).sort(); };
 const handler = list(/generate_handler!\[\n([^\]]*)\]/, "/src/main.rs");
 const manifest = list(/COMMANDS: &\[&str\] = &\[([^\]]*)\]/, "/build.rs");
 const caps = fs.readdirSync(tauri + "/capabilities").flatMap((f) => JSON.parse(fs.readFileSync(tauri + "/capabilities/" + f, "utf8")).permissions);

@@ -33,9 +33,9 @@ export const allowedEnd = (kind: EnvKind, end: string): boolean =>
 // vocabulaire : type technique, jamais montré
 const JSON_MIME = "application/json";
 export const jsonBlob = (v: unknown, indent?: number): Blob => new Blob([JSON.stringify(v, null, indent)], { type: JSON_MIME });
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+export const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const typed = (b: Blob, type: string): Blob => (b.type === type ? b : new Blob([b], { type }));
-async function record(b: Blob, max = TEXT_MAX): Promise<Record<string, unknown> | null> {
+export async function record(b: Blob, max = TEXT_MAX): Promise<Record<string, unknown> | null> {
   if (b.size > max) return null;
   const text = await b.text();
   if (textTooDeep(text)) return null;
@@ -51,11 +51,8 @@ const thumbnail = async (b: Blob | undefined): Promise<Blob | null> => (b !== un
 
 export type SettingValues = Readonly<Record<string, string>>;
 export const settingsFile = (values: SettingValues): EnvFile => ({ suffix: JSON_END, data: jsonBlob({ ...SETTINGS, values }) });
-/** Réglages connus seulement, dans l'ordre de l'inventaire ; null : ce n'est pas un fichier de réglages. */
-export async function settingsOf(files: readonly EnvFile[]): Promise<SettingValues | null> {
-  const v = files.length === 1 ? await record(files[0]!.data) : null;
-  if (v === null || v["format"] !== SETTINGS.format || v["schema"] !== SETTINGS.schema || !isRecord(v["values"])) return null;
-  const given = v["values"];
+/** Réglages connus et lisibles seulement, dans l'ordre de l'inventaire : ce que l'application en montrerait. */
+export function knownSettings(given: Readonly<Record<string, unknown>>): SettingValues {
   const out: Record<string, string> = {};
   for (const k of SAVED_SETTINGS) {
     const x = Object.hasOwn(given, k) ? given[k] : undefined;
@@ -64,6 +61,11 @@ export async function settingsOf(files: readonly EnvFile[]): Promise<SettingValu
     if (kept !== null) out[k] = kept;
   }
   return out;
+}
+/** null : ce n'est pas un fichier de réglages. */
+export async function settingsOf(files: readonly EnvFile[]): Promise<SettingValues | null> {
+  const v = files.length === 1 ? await record(files[0]!.data) : null;
+  return v === null || v["format"] !== SETTINGS.format || v["schema"] !== SETTINGS.schema || !isRecord(v["values"]) ? null : knownSettings(v["values"]);
 }
 function sites(raw: string): string | null {
   try {

@@ -261,3 +261,18 @@ export function createTauriLibraryFiles(fs: TauriFs & TauriDirFs, rootPath: stri
     clear,
   };
 }
+
+/** OV10 : une racine dont le rangement change en cours de route (dés du poste ou du compte), relu à chaque appel. */
+export function createSwitchingLibraryFiles(pick: () => LibraryFiles): LibraryFiles {
+  return {
+    get root() {
+      return pick().root;
+    },
+    list: () => pick().list(),
+    read: (path) => pick().read(path),
+    write: (path, data) => pick().write(path, data),
+    mkdir: (path) => pick().mkdir(path),
+    remove: (path) => pick().remove(path),
+    clear: () => pick().clear(),
+  };
+}

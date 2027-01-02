@@ -1,5 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod google;
+
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
@@ -333,6 +335,16 @@ async fn recent_open<R: Runtime>(
 #[tauri::command]
 async fn recent_clear(recents: State<'_, Recents>) -> Result<(), String> {
     recents.clear().map_err(err)
+}
+
+#[tauri::command]
+async fn recent_stash(recents: State<'_, Recents>) -> Result<(), String> {
+    recents.stash().map_err(err)
+}
+
+#[tauri::command]
+async fn recent_restore(recents: State<'_, Recents>) -> Result<(), String> {
+    recents.restore().map_err(err)
 }
 
 /// Retire les temporaires à la sortie. Un disque qui ne répond plus ne la retient pas : 2 s au plus.
@@ -1000,6 +1012,7 @@ fn main() {
         .manage(Launch(Mutex::new((strings(&at_launch), false))))
         .manage(SavedGeometry::default())
         .manage(Drafts::default())
+        .manage(google::Google::from_build())
         // C16 (O9, O23, O24) : racine privée dans le cache de l'application ; restes purgés ; convertisseur cherché une fois.
         // OS14 : le schéma `asset` des médias liés, à la place du protocole de Tauri (`media_serve`) : un chemin non
         // accordé est refusé sans être résolu, donc sans joindre le serveur d'un chemin réseau.
@@ -1051,7 +1064,7 @@ fn main() {
                 .map_err(|e| eprintln!("RoomBoard : aucune copie de reprise ({e})"))
                 .ok();
             app.manage(Reprise(reprise));
-            app.manage(Recents::new(local.join("derniers-fichiers")));
+            app.manage(Recents::new(local.join("derniers-fichiers"), local.join("derniers-fichiers-avant")));
             app.manage(Office {
                 converter: office::find_converter(&Search::from_env()),
                 fonts: resolve_fonts(app.handle()),
@@ -1100,7 +1113,17 @@ fn main() {
             recent_add,
             recent_list,
             recent_open,
-            recent_clear
+            recent_clear,
+            recent_stash,
+            recent_restore,
+            google::google_available,
+            google::google_connect,
+            google::google_cancel,
+            google::google_disconnect,
+            google::google_list,
+            google::google_download,
+            google::google_upload,
+            google::google_trash
         ])
         .on_window_event(|window, event| match event {
             // C11a (P18) : seuls les dépôts de `main` (réduite à la barre en annotation) sont accordés et émis.
@@ -1257,7 +1280,7 @@ mod tests {
             .plugin(tauri_plugin_fs::init())
             .manage(Drafts::default())
             .manage(Reprise(Recovery::open(dir.join("reprise")).ok()))
-            .manage(Recents::new(dir.join("derniers-fichiers")))
+            .manage(Recents::new(dir.join("derniers-fichiers"), dir.join("avant")))
             .manage(GrantedPaths::default())
             .invoke_handler(tauri::generate_handler![
                 save_piece, save_commit, recovery_list, recovery_open, recovery_read, recovery_drop, recovery_target,
@@ -1368,7 +1391,7 @@ mod tests {
             .and_then(|s| s.split(']').next())
             .expect("generate_handler!")
             .split(',')
-            .map(str::trim)
+            .map(|c| c.trim().trim_start_matches("google::"))
             .collect();
         assert!(commands.len() > 20, "{commands:?}");
         for c in commands {

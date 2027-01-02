@@ -5,7 +5,7 @@
 //     'wasm-unsafe-eval' et sans 'unsafe-inline', aucune source distante, aucun joker ni schéma nu, pas d'unsafe-eval.
 // (3) Dépôts hors de la portée fs (scopeDroppedPaths: false) et dépôt gardé sur la fenêtre main (dragDropEnabled).
 // Usage : node scripts/controle-hors-ligne.mjs <dossier dist> <tauri.conf.json>   (0 : OK ; 1 : écart)
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, extname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -185,6 +185,46 @@ export function checkOpener(cargoToml, capabilities) {
   return errors;
 }
 
+/**
+ * OU4 : l'unique exception au hors ligne, côté coque. La connexion Google, sur geste de l'enseignant, joint ces hôtes et eux
+ * seuls (accounts.google.com s'ouvre dans le navigateur du système) ; la CSP de la page n'en admet aucun.
+ */
+export const NETWORK_EXCEPTION = Object.freeze({
+  crate: "crates/roomboard-google",
+  file: "crates/roomboard-google/src/endpoints.rs",
+  hosts: Object.freeze(["oauth2.googleapis.com", "www.googleapis.com"]),
+});
+/** Espaces de noms XML que les formats lus et écrits par le cœur nomment, jamais chargés. */
+const RUST_NAMESPACES = new Set(["purl.org", "uniboard.mnemis.com", "www.imsglobal.org", "openoffice.org"]);
+const NETWORK_NAMES = "(?:ureq|reqwest|hyper|hyper-util|curl|isahc|attohttpc|minreq|surf|tungstenite|tokio-tungstenite|tauri-plugin-http|tauri-plugin-updater)";
+// `x = …`, `x.workspace = true`, `[dependencies.x]` et `alias = { package = "x" }`.
+const QUOTE = `["']`;
+const NETWORK_CRATES = new RegExp(`^\\s*${QUOTE}?${NETWORK_NAMES}${QUOTE}?\\s*[=.]|^\\s*\\[[^\\]]*dependencies\\.${QUOTE}?${NETWORK_NAMES}${QUOTE}?\\]|package\\s*=\\s*${QUOTE}${NETWORK_NAMES}${QUOTE}`, "m");
+
+/** Code Rust de la coque (commentaires et tests écartés) et dépendances réseau. */
+export function checkShell(root) {
+  const errors = [];
+  const crates = [...readdirSync(join(root, "crates")).map((c) => `crates/${c}`), "apps/desktop/src-tauri"];
+  for (const crate of crates) {
+    let manifest = "";
+    try {
+      manifest = readFileSync(join(root, crate, "Cargo.toml"), "utf8");
+    } catch {
+      continue;
+    }
+    if (crate !== NETWORK_EXCEPTION.crate && NETWORK_CRATES.test(manifest)) errors.push(`${crate}/Cargo.toml : client réseau hors de ${NETWORK_EXCEPTION.crate}`);
+    for (const f of walk(join(root, crate, "src"))) {
+      if (extname(f) !== ".rs") continue;
+      const path = relative(root, f).replaceAll("\\", "/");
+      const code = readFileSync(f, "utf8").split(/\r?\n#\[cfg\(test\)\]\r?\nmod /)[0].split("\n").filter((l) => !l.trim().startsWith("//")).join("\n");
+      const allowed = (h) => (path === NETWORK_EXCEPTION.file ? NETWORK_EXCEPTION.hosts.includes(h) : RUST_NAMESPACES.has(h));
+      const hosts = remoteHosts(code).filter((h) => !allowed(h));
+      if (hosts.length > 0) errors.push(`${path} : hôte distant ${hosts.join(", ")}`);
+    }
+  }
+  return errors;
+}
+
 function main(argv) {
   const [dist, confPath] = argv;
   if (!dist || !confPath) {
@@ -205,6 +245,9 @@ function main(argv) {
   } catch {
     capabilities = null;
   }
+  // La coque n'est contrôlée que pour la configuration du dépôt (les essais donnent des fichiers isolés).
+  const root = join(dirname(confPath), "..", "..", "..");
+  if (existsSync(join(root, "crates"))) errors.push(...checkShell(root));
   errors.push(...checkCsp(conf), ...checkFsScope(conf), ...checkDragDrop(conf), ...checkAssetProtocol(conf, cargoToml), ...checkOpener(cargoToml, capabilities));
   if (errors.length > 0) {
     for (const e of errors) console.error(`controle-hors-ligne : ${e}`);

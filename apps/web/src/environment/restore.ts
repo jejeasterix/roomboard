@@ -108,7 +108,7 @@ function staged(kv: KeyValue): KeyValue & { changes(): (readonly [string, string
 }
 const put = (kv: KeyValue, k: string, v: string | null): void => (v === null ? kv.removeItem(k) : kv.setItem(k, v));
 /** Toutes les clés, ou aucune. */
-function putAll(kv: KeyValue, changes: readonly (readonly [string, string | null])[]): void {
+export function putAll(kv: KeyValue, changes: readonly (readonly [string, string | null])[]): void {
   const before = changes.map(([k]) => [k, kv.getItem(k)] as const);
   try {
     for (const [k, v] of changes) put(kv, k, v);

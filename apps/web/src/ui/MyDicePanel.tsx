@@ -38,6 +38,9 @@ export interface MyDicePanelProps {
 interface Editing {
   readonly id: DieId | null;
   readonly start: DieDraft;
+  /** La version ouverte : une autre a pu arriver d'un autre poste pendant la saisie. */
+  readonly key: string | undefined;
+  readonly account: boolean;
 }
 
 function Thumb(props: { readonly from: LibraryPicture }): JSX.Element {
@@ -66,21 +69,30 @@ export function MyDicePanel(props: MyDicePanelProps): JSX.Element {
   let panel!: HTMLDivElement;
   let gone = false;
   onCleanup(props.dice.onChange(() => {
+    const e = editing();
+    // Connexion ou déconnexion : un dé ouvert ne passe pas d'un rangement à l'autre.
+    if (e !== null && e.account !== props.dice.account()) {
+      if (dirty()) props.dice.keepUnfinished(unfinished(e), e.account);
+      setEditing(null);
+      setDraft(emptyDraft());
+      setShelf(null);
+    }
     setList(props.dice.all());
     setStarted(props.dice.unfinished());
   }));
   props.dice.load().catch(() => setNote("Vos dés n'ont pas pu être lus sur cet appareil."));
 
   const dirty = (): boolean => editing() !== null && !saving() && draft() !== editing()!.start;
-  const edit = (id: DieId | null, start: DieDraft, now: DieDraft = start): void => {
+  const edit = (id: DieId | null, start: DieDraft, now: DieDraft = start, key: string | undefined = id === null ? undefined : props.dice.get(id)?.parts[0]?.key): void => {
     setNote("");
     setShelf(null);
     setAt(Math.max(0, now.faces.indexOf(null)));
     setDraft(now);
-    setEditing({ id, start });
+    setEditing({ id, start, key, account: props.dice.account() });
   };
+  const unfinished = (e: Editing): Unfinished => ({ id: e.id, draft: draft(), ...(e.key === undefined ? {} : { key: e.key }) });
   const keep = (): void => {
-    if (dirty()) props.dice.keepUnfinished({ id: editing()!.id, draft: draft() });
+    if (dirty()) props.dice.keepUnfinished(unfinished(editing()!), editing()!.account);
   };
   const quit = (): void => {
     if (saving()) return; // l'écriture finit, puis la liste s'ouvre
@@ -90,7 +102,7 @@ export function MyDicePanel(props: MyDicePanelProps): JSX.Element {
   };
   const resume = (u: Unfinished): void => {
     // Départ vide : le dé repris reste « commencé » tant qu'il n'est pas enregistré.
-    edit(u.id, emptyDraft(), u.draft);
+    edit(u.id, emptyDraft(), u.draft, u.key);
     props.dice.dropUnfinished(u);
   };
   props.back.act = () => (shelf() !== null ? void setShelf(null) : editing() !== null ? quit() : props.leave());
@@ -155,8 +167,12 @@ export function MyDicePanel(props: MyDicePanelProps): JSX.Element {
       if (problem !== null) throw new Error(problem);
       setSaving(true);
       try {
-        await props.dice.save({ name: draft().name, faces }, editing()!.id).catch((e: unknown) => {
-          if (gone) props.dice.keepUnfinished({ id: editing()!.id, draft: draft() });
+        const { id, key } = editing()!;
+        // Changé ailleurs pendant la saisie : les deux versions restent.
+        const moved = id !== null && props.dice.get(id) !== undefined && props.dice.get(id)!.parts[0]!.key !== key;
+        const name = moved ? `${[...draft().name].slice(0, DIE_NAME_MAX - 16).join("").trimEnd()} (autre version)` : draft().name;
+        await props.dice.save({ name, faces }, moved ? null : id).catch((e: unknown) => {
+          if (gone) props.dice.keepUnfinished(unfinished(editing()!));
           throw e;
         });
         setEditing(null);

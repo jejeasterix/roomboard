@@ -213,6 +213,8 @@ export function catalog(p: Profile, barId: string): CatalogEntry[] {
   const actionEntries: CatalogEntry[] = Object.entries(ACTION_TABLE)
     .filter(([id]) => offered(id) && !actions.has(id) && !TABLE_ACTIONS.includes(id)) // actions du tableau : rangée contextuelle (C10a)
     .filter(([id]) => bar.role !== "pages" || !PAGE_NAV.has(id))
+    // OU4 : absente de la plupart des versions (web, sans identifiant Google) : Réglages et recherche seulement.
+    .filter(([id]) => id !== "google-drive")
     // OT37 : « Couleurs » ouvre la rangée du trait, que seule la première barre d'outils porte.
     .filter(([id]) => id !== COLORS_ACTION || p.toolbars.find((b) => b.role === "tools")?.id === bar.id)
     .map(([id, e]) => ({ kind: "action", ref: id, label: e.label }));

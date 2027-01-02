@@ -58,7 +58,7 @@ export function ClassToolsSheet(props: ClassToolsSheetProps): JSX.Element {
   /** OT58 (S2) : la recherche porte sur les deux onglets ; l'enseignant ne sait pas où est rangé l'outil. */
   const tools = (): readonly ClassTool[] =>
     searching()
-      ? namedFirst([...CLASS_TABS.flatMap((t) => classToolsOf(t.id, props.hidden?.())), ...SEARCH_ONLY].filter((c) => classToolMatches(c, query())), query())
+      ? namedFirst([...CLASS_TABS.flatMap((t) => classToolsOf(t.id, props.hidden?.())), ...SEARCH_ONLY.filter((c) => props.hidden?.().has(c.item.id) !== true)].filter((c) => classToolMatches(c, query())), query())
       : classToolsOf(tab(), props.hidden?.());
   const [cols, setCols] = createSignal(SHEET_COLS);
   /** OT58 : la planche montre ses groupes (Classe) ; Maths n'en a pas. */

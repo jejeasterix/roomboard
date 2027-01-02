@@ -142,6 +142,8 @@ export async function installerCoqueSimulee(context, page, o) {
   const table = {
     // main.rs:157 : vrai si LibreOffice ou Microsoft Office a été trouvé au lancement.
     office_converter: () => ({ valeur: true }),
+    // google.rs (OU4) : faux sans identifiant Google à la construction, comme toute version livrée aujourd'hui.
+    google_available: () => ({ valeur: false }),
     // main.rs:121 : fichiers passés au lancement.
     launch_files: () => ({ valeur: [] }),
     // main.rs:357-364 (`AnnotationSupport`, main.rs:324) : session Wayland native, forme de main.rs:363 ; `transparent`

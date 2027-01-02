@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/roomboard-core", "crates/roomboard-wasm", "crates/roomboard-shell", "crates/roomboard-formats", "crates/roomboard-formats-wasm"]
+members = ["crates/roomboard-core", "crates/roomboard-wasm", "crates/roomboard-shell", "crates/roomboard-formats", "crates/roomboard-formats-wasm", "crates/roomboard-google"]
 # src-tauri est exclu : son build monte à ~7,5 Go de RAM. Il a son propre Cargo.lock.
 # `vendor/yrs` (OS12) : copie d'une crate tierce, ni formatée ni contrôlée par clippy.
 exclude = ["apps/desktop/src-tauri", "vendor/yrs"]

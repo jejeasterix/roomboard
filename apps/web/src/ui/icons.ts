@@ -239,6 +239,8 @@ export const ICONS: Readonly<Record<string, IconNode>> = Object.freeze({
   "move": [["path", { d: "M12 2v20" }], ["path", { d: "m15 19-3 3-3-3" }], ["path", { d: "m19 9 3 3-3 3" }], ["path", { d: "M2 12h20" }], ["path", { d: "m5 9-3 3 3 3" }], ["path", { d: "m9 5 3-3 3 3" }]],
   "rotate-3d": [["path", { d: "m15.194 13.707 3.814 1.86-1.86 3.814" }], ["path", { d: "M16.47214 7.52786 A 5 10 0 1 0 13 21.79796" }], ["path", { d: "M21.79796 11 A 10 5 0 1 0 19 15.57071" }]],
   // OI77 : Lucide scan-text (ISC), trait 1,5 comme les autres.
+  // OU4 : Lucide `cloud`.
+  cloud: [["path", { d: "M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z" }]],
   // OU3 : Lucide `hard-drive-download`, `hard-drive-upload`.
   "hard-drive-download": [["path", { d: "M12 2v8" }], ["path", { d: "m16 6-4 4-4-4" }], ["rect", { width: "20", height: "8", x: "2", y: "14", rx: "2" }], ["path", { d: "M6 18h.01" }], ["path", { d: "M10 18h.01" }]],
   "hard-drive-upload": [["path", { d: "m16 6-4-4-4 4" }], ["path", { d: "M12 2v8" }], ["rect", { width: "20", height: "8", x: "2", y: "14", rx: "2" }], ["path", { d: "M6 18h.01" }], ["path", { d: "M10 18h.01" }]],
@@ -382,6 +384,7 @@ export const ACTION_ICONS: Readonly<Record<ActionId, string>> = Object.freeze({
   "file-save-as": "save",
   settings: "settings",
   "environment-save": "hard-drive-download",
+  "google-drive": "cloud",
   "environment-restore": "hard-drive-upload",
   help: "circle-help",
   "page-clear": "eraser",

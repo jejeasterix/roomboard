@@ -33,6 +33,10 @@ export interface MyDie extends Die {
 export interface MyDiceDeps {
   now(): string;
   shrink(blob: Blob, name: string): Promise<SmallImage | null>;
+  /** OV10 : l'enseignant vient de supprimer le dé `id`. */
+  removed?(id: string): void;
+  /** OV10 : les dés montrés sont-ils ceux du compte connecté ? Changé, rien de l'autre rangement ne reste en mémoire. */
+  account?(): boolean;
 }
 export interface MyDice {
   /** Dés lus, du plus ancien au plus récent. */
@@ -51,13 +55,18 @@ export interface MyDice {
   onChange(listener: () => void): () => void;
   /** Dés commencés et quittés sans « Enregistrer » : proposés dans la liste tant que l'application est ouverte. */
   unfinished(): readonly Unfinished[];
-  keepUnfinished(u: Unfinished): void;
+  /** `ofAccount` : le rangement où le dé a été commencé, s'il n'est plus celui montré. */
+  keepUnfinished(u: Unfinished, ofAccount?: boolean): void;
+  /** Rangement lu par le dernier `load` : celui du compte ? */
+  account(): boolean;
   dropUnfinished(u: Unfinished): void;
 }
 export interface Unfinished {
   /** Dé modifié ; null : un dé neuf. */
   readonly id: DieId | null;
   readonly draft: DieDraft;
+  /** Version du dé quand on l'a ouvert (`parts[0].key`). */
+  readonly key?: string;
 }
 
 export const emptyDraft = (): DieDraft => ({ name: "", faces: Array.from({ length: FACES }, () => null) });
@@ -150,6 +159,10 @@ export function createMyDice(files: LibraryFiles, deps: MyDiceDeps): MyDice {
   };
   let started: readonly Unfinished[] = [];
   let read1 = false;
+  const account = (): boolean => deps.account?.() ?? false;
+  let shown = account();
+  /** Dés du poste commencés, mis de côté pendant que le compte est montré ; ceux du compte ne survivent pas au départ. */
+  let post: readonly Unfinished[] = [];
   /** Lectures et écritures l'une après l'autre : une lecture lente ne fait pas disparaître un dé enregistré pendant ce temps. */
   let last: Promise<unknown> = Promise.resolve();
   const queued = <T>(run: () => Promise<T>): Promise<T> => {
@@ -205,6 +218,10 @@ export function createMyDice(files: LibraryFiles, deps: MyDiceDeps): MyDice {
     get: (id) => find(id)?.die,
     loaded: () => read1,
     load: () => queued(async () => {
+      if (account() !== shown) {
+        [shown, kept] = [account(), []];
+        [post, started] = shown ? [started, []] : [[], post];
+      }
       const top = new Map<string, Stored>();
       for (const p of await files.list()) {
         const m = DIE_FILE.exec(p.path);
@@ -228,11 +245,14 @@ export function createMyDice(files: LibraryFiles, deps: MyDiceDeps): MyDice {
     async remove(id) {
       const gone = find(id);
       if (gone === undefined) return async () => undefined;
+      const from = account();
       await queued(async () => {
         await forget(gone.stored.id, await versions(gone.stored.id));
         set(kept.filter((k) => k.stored.id !== gone.stored.id));
+        deps.removed?.(gone.stored.id);
       });
-      return async () => void (await queued(() => store(gone.stored, gone.stored.rev)));
+      // Retour en arrière : jamais vers un autre rangement que celui d'où le dé vient.
+      return async () => void (await queued(async () => (account() === from ? store(gone.stored, gone.stored.rev) : undefined)));
     },
     async picture(blob, name) {
       const small = await deps.shrink(blob, name);
@@ -243,7 +263,12 @@ export function createMyDice(files: LibraryFiles, deps: MyDiceDeps): MyDice {
       return () => void listeners.delete(listener);
     },
     unfinished: () => started,
-    keepUnfinished(u) {
+    account: () => shown,
+    keepUnfinished(u, ofAccount = shown) {
+      if (ofAccount !== shown) {
+        if (!ofAccount) post = [...post, u];
+        return;
+      }
       started = [...started.filter((x) => x !== u), u];
       set(kept);
     },

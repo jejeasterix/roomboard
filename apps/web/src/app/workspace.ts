@@ -62,7 +62,7 @@ import { sharePdfFiles, type PdfOpener } from "../engine/render/pdf-shared";
 import { type OverlayProducer, type PdfLib, type RasterPage } from "./pdf-export";
 import { createRecovery, type RecoverySnapshot } from "./recovery";
 import { decodeRecovery, type RecoveryDocument } from "./recovery-file";
-import { createRecoveryOffer, type RecoverableDocument } from "./recovery-offer";
+import { createRecoveryOffer, toResume, type RecoverableDocument } from "./recovery-offer";
 import type { CopyTarget, RecoveryStore } from "../platform/recovery-store";
 import type { RecentFiles } from "../platform/recent-files";
 import { createTabs, TOO_MANY_TABS, type TabEntry, type TabKind, type Tabs } from "./tabs";
@@ -119,6 +119,9 @@ interface TabOptions {
   readonly activate?: boolean;
   readonly replace?: string;
 }
+
+/** OU4 : où va un export à la place de la boîte d'enregistrement ; faux : rien n'est parti. */
+export type ExportSink = (name: string, bytes: Uint8Array) => Promise<boolean>;
 
 /** OH1 (D14, H2-2) : attente au plus, avant l'onglet d'un tableau blanc, des faces livrées qu'il cite. */
 export const FONT_WAIT_MS = 2000;
@@ -297,13 +300,15 @@ export interface Workspace {
    *  C16 (O16) : `original`, fichier Office converti, gardé comme second asset. */
   openPdf(file: { readonly name: string; readonly blob: Blob; readonly original?: Blob }): Promise<boolean>;
   /** C12 (PF19 à PF21) : « Exporter en PDF… » de l'onglet actif ; faux sans port, refusé, onglet fermé ou boîte annulée. */
-  exportPdf(opts?: { readonly wholePages?: boolean }): Promise<boolean>;
+  exportPdf(opts?: { readonly wholePages?: boolean; readonly sink?: ExportSink }): Promise<boolean>;
   /** OI77 (D8) : page `index` d'un PDF de l'onglet rendue en entier (`scale` pixels par point, `w` × `h` pixels) ; null : PDF absent ou illisible. */
   pdfPageBitmap(tab: TabSession, asset: string, index: number, scale: number, w: number, h: number): Promise<TileBitmap | null>;
   /** C13 (D5, Q1) : tableau `.iwb` (ZIP ou XML) ou `.ubz` dans un nouvel onglet ; faux si refusé (avis déjà dit). */
   openBoard(file: BoardFile): Promise<boolean>;
   /** C13 (D17, D18) : copie de l'onglet actif au format ; faux sans port, refusé ou boîte annulée. */
-  exportBoard(format: BoardFormat): Promise<boolean>;
+  exportBoard(format: BoardFormat, sink?: ExportSink): Promise<boolean>;
+  /** OU4 : l'onglet montré tel qu'un enregistrement l'écrirait ; null : refusé (avis dit). Il ne devient pas « enregistré ». */
+  boardCopy(): Promise<{ readonly name: string; readonly bytes: Uint8Array } | null>;
   /** C4 (D13, D14) : ressource posée dans l'onglet actif ; `at` client, null = centre de la vue. */
   insertResource(bytes: Uint8Array, name: string, at: Point | null): Promise<InsertOutcome>;
   /** OT79 : ressource de la bibliothèque en image, grand côté `max`, pour la face d'un dé ; null : illisible. */
@@ -350,6 +355,9 @@ export interface Workspace {
   recover(docs: readonly RecoverableDocument[]): Promise<void>;
   /** OT34 : « Supprimer » : les copies disparaissent. */
   forget(docs: readonly RecoverableDocument[]): Promise<void>;
+  /** OV82 : noms de tout le travail qui n'est dans aucun fichier : onglets modifiés, encre d'annotation en copie, copies de
+   *  reprise sans onglet. */
+  unsavedWork(): Promise<readonly string[]>;
   /** OT34 : copies des documents ouverts ici, abandonnées si la page se ferme après la question du navigateur. */
   recoveryCopies(): readonly string[];
   /** OT34 : un fichier est en train de s'écrire. */
@@ -372,8 +380,11 @@ export interface Workspace {
   dispose(): void;
 }
 
+const titleOf = (kind: TabKind | undefined, name: string): string => (kind === "annotation" ? name.replace(UNTITLED, "Annotation") : name);
+
 /** Ce que l'espace de travail sait d'un onglet : son entrée, son id, le dernier titre voulu par son contrôleur. */
 interface Slot {
+  readonly kind: TabKind;
   tab: TabSession | null;
   id: string;
   title: string;
@@ -537,7 +548,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
     openLink: (url) => shell.openLink?.(url),
     setTitle(raw) {
       // OS18 : l'onglet d'annotation sans nom se lit « Annotation », comme dans la barre d'onglets (C11a, P3).
-      const title = kind === "annotation" ? raw.replace(UNTITLED, "Annotation") : raw;
+      const title = titleOf(kind, raw);
       slot.title = title;
       if (slot.tab !== null && tabs.active()?.session === slot.tab) shell.setTitle(title);
     },
@@ -580,7 +591,10 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
     if (cache === undefined) thumbPdfs.set(tab, (cache = createThumbPdfPages(open)));
     return cache;
   };
+  /** OV82 : onglets fermés dont la copie est restée, seule trace du travail (cœur en panne). */
+  const leftCopies: string[] = [];
   const release = (tab: TabSession): void => {
+    if (recovery?.copies().some(([t]) => t === tab) === true) leftCopies.push(toResume(titleOf(slots.get(tab)?.kind, tab.files.name())));
     recovery?.leave(tab); // abandonnée avant, sinon gardée (« Fermer quand même », cœur en panne)
     released.add(tab);
     thumbPdfs.get(tab)?.dispose();
@@ -759,7 +773,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       await say(`Nouvel onglet impossible : ${messageOf(e)}`);
       return null;
     }
-    const slot: Slot = { tab: null, id: "", title: "", lost, known: null };
+    const slot: Slot = { kind: opts.kind ?? "board", tab: null, id: "", title: "", lost, known: null };
     // PC3 : hôte de l'onglet ; la cible choisie par la boîte fixe les chemins relatifs des médias liés avant l'encodage.
     const tabHost: FileHost = {
       kind: host.kind,
@@ -875,6 +889,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
   const dropsDone = async (): Promise<void> => {
     if (recovery !== null) await Promise.race([recovery.settled(), new Promise((r) => setTimeout(r, DROP_WAIT_MS))]);
   };
+  const shownNameOf = (t: TabEntry<TabSession>): string => titleOf(t.kind, t.session.files.name());
   const settle = async (entries: () => readonly TabEntry<TabSession>[]): Promise<boolean> => {
     let left = entries().filter((t) => unsaved(t.session));
     if (left.length > 0 && settling) return false; // la question est déjà à l'écran
@@ -882,7 +897,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
     const mine = left.length > 0;
     try {
       while (left.length > 0) {
-        const names = left.map((t) => (t.kind === "annotation" ? t.session.files.name().replace(UNTITLED, "Annotation") : t.session.files.name()));
+        const names = left.map(shownNameOf);
         const answer = deps.askUnsaved === undefined ? ((await ask(DISCARD_MESSAGE)) ? "discard" : "cancel") : await deps.askUnsaved(names);
         if (answer === "cancel") return false;
         if (answer === "discard") {
@@ -1058,6 +1073,10 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       if (opened > 0 && only !== null && only.kind === "board" && only.session === first && !only.session.files.isDirty() && only.session.files.name() === UNTITLED && only.session.files.target() === null) await ws.close(only.id);
     },
     forget: async (docs) => offer?.forget(docs),
+    async unsavedWork() {
+      const open = tabs.list().filter((t) => unsaved(t.session) || ink.has(t.session)).map(shownNameOf);
+      return [...open, ...leftCopies, ...((await offer?.kept()) ?? [])];
+    },
     recoveryCopies: () => (recovery?.copies() ?? []).flatMap(([tab, copy]) => (broken(tab) ? [] : [copy])),
     writing: () => anyWriting() !== null,
     async discardCopies() {
@@ -1175,7 +1194,9 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
         });
         if (r === null) return false; // onglet fermé pendant l'export : rien à dire
         for (const n of r.notices) await say(n);
-        const saved = await pdfFiles.save(exportPdfName(tab.files.name(), r.annotated), r.bytes);
+        const name = exportPdfName(tab.files.name(), r.annotated);
+        if (opts?.sink !== undefined) return await opts.sink(name, r.bytes);
+        const saved = await pdfFiles.save(name, r.bytes);
         if (saved) await say(pdfExportedMessage(r.pages), "info");
         return saved;
       } catch (e) {
@@ -1215,7 +1236,17 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       for (const n of opened.notices) await sayOpened(n); // après l'onglet, comme avant (D4)
       return true;
     },
-    async exportBoard(format) {
+    async boardCopy() {
+      const tab = ws.active();
+      held(tab);
+      if (missingOf(tab.board.doc, tab.assets).length > 0) {
+        await say(UNREAD_ASSETS_MESSAGE);
+        return null;
+      }
+      const bytes = withFenetres(await io.encode(tab.board.doc, tab.assets, deps.now(), APP_VERSION, { kind: "document" }), windows?.snapshot() ?? null);
+      return { name: `${tab.files.name().replace(/\.roomboard$/i, "")}.roomboard`, bytes };
+    },
+    async exportBoard(format, sink) {
       const board = deps.board;
       const files = format === "iwb" ? deps.iwbFiles : deps.ubzFiles;
       if (board === undefined || files === undefined) return false;
@@ -1235,7 +1266,8 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
         // Copie prise au départ (DAPF3) par exportBoardDocument : fermer l'onglet pendant l'écriture ne la libère pas ;
         // libérée dès l'écriture faite, avant la boîte d'enregistrement (cli-partage, D7).
         const r = await exportBoardDocument(tab.board.doc, tab.assets, format, { ports: board, copy: { core, now: () => deps.now() } });
-        const saved = await files.save(boardExportName(tab.files.name(), format), r.bytes);
+        const name = boardExportName(tab.files.name(), format);
+        const saved = sink === undefined ? await files.save(name, r.bytes) : await sink(name, r.bytes);
         // OF6 : succès sans avertissement en information ; avec avertissements, l'avis signale une perte (erreur).
         if (saved) await say(boardSavedMessage(format, r.warnings), r.warnings.length === 0 ? "info" : "error");
         return saved;
