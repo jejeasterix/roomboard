@@ -60,11 +60,15 @@ export function showToast(m: ToastMessage, ms: number = m.action === undefined ?
 /** OH73 : avis de fin d'import (une ligne par avis, `\n`) dans la variante info d'OH1, une ligne en bloc par avis, durée
  *  d'OH1 (`TOAST_MS` + `TOAST_LINE_MS` par ligne en plus) ; un avis info encore montré n'est pas remplacé, le nouveau
  *  s'ajoute dessous (deux PDF déposés ensemble). */
-export function showNotice(text: string): void {
+export function showNotice(text: string, action?: ToastMessage["action"]): void {
   const shown = current();
   const before = shown?.tone === "info" ? [shown.text, ...(shown.lines ?? [])] : [];
   const [first = "", ...lines] = [...before, ...text.split("\n")];
-  showToast({ tone: "info", text: first, lines }, TOAST_MS + TOAST_LINE_MS * lines.length);
+  // Un avis ajouté à un avis à bouton garde ce bouton.
+  const kept = action ?? (shown?.tone === "info" ? shown.action : undefined);
+  const ms = TOAST_MS + TOAST_LINE_MS * lines.length;
+  if (kept === undefined) showToast({ tone: "info", text: first, lines }, ms);
+  else showToast({ tone: "info", text: first, lines, action: kept }, Math.max(ms, TOAST_ACTION_MS));
 }
 
 export function clearToast(): void {

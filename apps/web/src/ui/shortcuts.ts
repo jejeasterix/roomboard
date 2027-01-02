@@ -315,6 +315,8 @@ export const KEEP_GESTURES: readonly GridGesture[] = Object.freeze([
   { id: "keep-recent", label: "Rouvrir un des derniers fichiers (application de bureau)", touch: "Menu ☰, puis « Derniers fichiers »", keys: "Flèches, puis Entrée" },
   { id: "keep-backup", label: "Sauvegarder ses réglages, ses profils et sa bibliothèque", touch: "Réglages, « Sauvegarder mon environnement » ; ajouter les tableaux à emporter, puis copier le fichier sur une clé USB", keys: "Tab jusqu'au bouton, puis Entrée" },
   { id: "keep-restore", label: "Tout retrouver sur un autre ordinateur", touch: "Réglages, « Restaurer une sauvegarde » ; cocher ce qu'il faut ajouter. Rien n'est remplacé sans votre accord", keys: "Tab jusqu'au bouton, puis Entrée" },
+  { id: "keep-report", label: "Après une panne : préparer un rapport", touch: "Toucher le bouton de rapport sur l'avis d'erreur ou dans les Réglages ; rien n'est envoyé tout seul", keys: "Tab jusqu'au bouton, puis Entrée" },
+  { id: "keep-version", label: "Savoir qu'une nouvelle version existe (Windows et macOS)", touch: "Au lancement, un message donne le numéro : le lire, ou le remettre à plus tard ; la case est dans les Réglages", keys: "Tab jusqu'au bouton, puis Entrée" },
 ]);
 /** OH17 (O18) : la Photo d'une zone, montrée par l'Aide sous « Photo ». */
 export const PHOTO_GESTURES: readonly GridGesture[] = Object.freeze([

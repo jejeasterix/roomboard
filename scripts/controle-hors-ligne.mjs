@@ -34,6 +34,9 @@ export const FRAMED_HOSTS = new Map(
     "github.com",
   ].map((h) => [h, FRAMED_REASON]),
 );
+/** OV81 : seule adresse distante jointe par la page (dernière version publiée), admise dans connect-src seulement. */
+export const FETCHED_ORIGIN = "https://api.github.com";
+const FETCHED_HOST = new URL(FETCHED_ORIGIN).host;
 // Schéma explicite (insensible à la casse) ou `//hôte` sans schéma (précédé ni de « : », ni d'un caractère de mot, ni de « / »).
 const URL_RE = /(?:\b(?:https?|wss?):\/\/|(?<![:\w/])\/\/)([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)/gi;
 const FORBIDDEN_TOKENS = new Set(["*", "http:", "https:", "ws:", "wss:", "'unsafe-eval'"]);
@@ -53,7 +56,7 @@ export function remoteHosts(text) {
   const found = new Set();
   for (const m of text.matchAll(URL_RE)) {
     const host = m[1].toLowerCase();
-    if (isLocalHost(host) || NON_FETCHED_HOSTS.has(host) || FRAMED_HOSTS.has(host)) continue;
+    if (isLocalHost(host) || host === FETCHED_HOST || NON_FETCHED_HOSTS.has(host) || FRAMED_HOSTS.has(host)) continue;
     found.add(host);
   }
   return [...found].sort();
@@ -101,6 +104,7 @@ export function checkCsp(conf) {
     for (const t of list) {
       if (FORBIDDEN_TOKENS.has(t) && !allowed(t)) continue;
       if (/^'[a-z-]+'$/.test(t)) continue; // mot-clé entre quotes
+      if (t === FETCHED_ORIGIN && d === "connect-src") continue;
       // Tout jeton du schéma de la page hôte du bloc (`rbbloc:`, `rbbloc://localhost`, casse comprise) : frame-src seulement.
       if (/^rbbloc:/i.test(t) && d !== "frame-src") {
         errors.push(`${d} : source ${t} non admise ici (frame-src seulement)`);

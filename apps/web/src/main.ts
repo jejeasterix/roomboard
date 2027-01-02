@@ -6,11 +6,11 @@
  */
 import { createBoardPorts } from "./app/board-convert";
 import { annotationFailedMessage, createAnnotationController, createRemoteToolbarHost, offerCompatRelaunch } from "./app/annotation";
-import { startAnnotateWindow } from "./annotate-start";
+import { ANNOTATION_ERROR_EVENT, startAnnotateWindow } from "./annotate-start";
 import { createFakeAnnotationWindows, type FakeAnnotationOptions } from "./platform/annotation-fake";
 import type { AnnotationControl, AnnotationSupport, AnnotationWindows, CapturedImage, CaptureOutcome } from "./platform/annotation-port";
 import { createTauriAnnotationWindows } from "./platform/annotation-tauri";
-import { ANNOTATION_REMOTE_ACTIONS, annotationBarOf, resolveStartMode, type Dock } from "./toolbar";
+import { ANNOTATION_REMOTE_ACTIONS, annotationBarOf, TOOL_TABLE, resolveStartMode, type Dock } from "./toolbar";
 import { createContainerIO } from "./app/container-io";
 import { createAssetStore } from "./core/asset-store";
 import { createMyBackgrounds, probeImage } from "./app/my-backgrounds";
@@ -64,7 +64,7 @@ import { createPdfObjectsReader, type PdfObjectsUrls } from "./platform/pdf-obje
 import { createSheetReader, type WorkerLike } from "./platform/sheet-reader";
 import { createTauriProfileFiles, createWebProfileFiles } from "./platform/profile-files";
 import { memoryStore, shellStore } from "./trace/video-store";
-import { createTauriTypedFiles, createWebTypedFiles, IWB_TYPE, PDF_TYPE, RBITEM_TYPE, RBPACK_TYPE, UBZ_TYPE, VIDEO_TYPE } from "./platform/typed-files";
+import { createTauriTypedFiles, createWebTypedFiles, IWB_TYPE, PDF_TYPE, REPORT_TYPE, RBITEM_TYPE, RBPACK_TYPE, UBZ_TYPE, VIDEO_TYPE } from "./platform/typed-files";
 import { browserRecordEnv, probeRecording } from "./trace/recording";
 import { createBoardCodec } from "./platform/board-reader";
 import { createFontLoader } from "./platform/font-loader";
@@ -83,6 +83,10 @@ import { createRecentFiles } from "./platform/recent-files";
 import { SAVED_TOAST } from "./platform/messages";
 import { installCrashNotice } from "./ui/crash-notice";
 import { showNotice, showToast } from "./ui/toast";
+import { buildReport, countBoard, createErrorLog, reportName, type ErrorEntry } from "./report/crash-report";
+import { openReportDialog, REPORT_ACTION, REPORT_OFFER } from "./report/report-dialog";
+import { findUpdate, localDay, skipVersion } from "./version/update-check";
+import { announceUpdate } from "./version/update-notice";
 import { sentToBoardToast } from "./platform/annotation-port";
 import init, * as wasm from "./wasm/roomboard_wasm";
 import { withConversionMark, type OriginalChange } from "./platform/office-import";
@@ -616,8 +620,41 @@ async function start(): Promise<void> {
       if (accepted && !e.persisted) webRecovery.farewell(workspace.recoveryCopies());
     });
   }
+  // OV81 : rapport de panne, proposé par le filet ci-dessous et par les Réglages ; enregistré par l'enseignant, jamais envoyé.
+  const errorLog = createErrorLog(`${window.location.protocol}//${window.location.host}`);
+  const platform = detectPlatform({ tauri, userAgent: navigator.userAgent, touchPoints: navigator.maxTouchPoints });
+  const reportFiles =
+    ports === null ? createWebTypedFiles(browserFallbackDeps(document, URL), REPORT_TYPE) : createTauriTypedFiles(ports.dialog, ports.fs, REPORT_TYPE);
+  const openReport = (): void => {
+    const now = Date.now();
+    const text = buildReport(
+      errorLog.list(),
+      {
+        version: APP_VERSION,
+        platform,
+        userAgent: navigator.userAgent,
+        language: navigator.language,
+        viewport: [window.innerWidth, window.innerHeight],
+        screen: [window.screen.width, window.screen.height, window.devicePixelRatio],
+        tool: () => {
+          const choice = workspace.active().board.engine.tool();
+          return Object.values(TOOL_TABLE).find((t) => t.choice === choice)?.label ?? "inconnu";
+        },
+        board: () => countBoard(workspace.active().board.doc),
+      },
+      now,
+    );
+    openReportDialog(document, text, () => reportFiles.save(reportName(now), new TextEncoder().encode(text)));
+  };
+  const reportAction = { label: REPORT_ACTION, run: openReport };
   // OS4 (X1-4) : filet des erreurs d'après démarrage ; une panique du cœur passe par une boîte, le reste par un avis.
-  installCrashNotice(window, { grave: (m) => workspace.say(m), notice: showNotice });
+  installCrashNotice(window, {
+    grave: (m) => workspace.say(m),
+    notice: (text) => showNotice(text, reportAction),
+    record: errorLog.record,
+    afterGrave: () => showNotice(REPORT_OFFER, reportAction),
+  });
+  if (ipc !== null) await ipc.listen<ErrorEntry>(ANNOTATION_ERROR_EVENT, (e) => errorLog.add(e.payload));
   if (ipc !== null) await onQuitRequested(ipc, () => void workspace.quitRequested(() => quitApp(ipc)));
 
   // Choix assumé (fiche ENI) : l'espace est pris même quand un bouton de la barre a le focus ; sans cela, « espace +
@@ -755,6 +792,7 @@ async function start(): Promise<void> {
     wheel3d,
     myDice,
     ...(environment === null ? {} : { environment }),
+    support: { version: APP_VERSION, updates: platform === "windows" || platform === "macos", report: openReport },
     ...(record === undefined ? {} : { record }),
     present: { fullscreen: ports === null ? webFullscreen(document) : tauriFullscreen(ports.win), f5: ipc !== null },
     ...(ctl === null || windows === null
@@ -776,6 +814,14 @@ async function start(): Promise<void> {
     mountBenchPanel(createAppBench(workspace.active().board.bench()));
   }
   workspace.active().board.stage.dataset["ready"] = "1";
+  // OV81 : après « prêt », sans attendre : le contrôle de version ne retarde pas le premier trait.
+  if (platform === "windows" || platform === "macos") {
+    void announceUpdate(window, {
+      find: () => findUpdate({ kv: settingsKv, enabled: () => device.updateNotice(), installed: APP_VERSION, today: () => localDay(new Date()), fetch: (u, i) => window.fetch(u, i) }),
+      open: (url) => prepared.shell.openLink?.(url),
+      later: (version) => skipVersion(settingsKv, version),
+    });
+  }
   // OT34 (C1) : après « prêt » : lire des copies ne retarde pas le premier trait.
   await propose();
 }

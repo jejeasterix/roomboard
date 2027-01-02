@@ -98,7 +98,7 @@ import { FOCUS_TOOLS, focusStage, watchStageFocus } from "./stage-focus";
 import { LibraryPanel, type SharedFolder } from "./LibraryPanel";
 import type { ResourceLibrary } from "../app/library";
 import type { TypedFiles } from "../platform/typed-files";
-import { SettingsPanel } from "./SettingsPanel";
+import { SettingsPanel, type SupportSection } from "./SettingsPanel";
 import { TabsBar, type TabView } from "./TabsBar";
 import type { ToolbarView } from "./item-state";
 import { Toolbar } from "./Toolbar";
@@ -137,6 +137,8 @@ export interface AnnotationUi {
 }
 
 export interface AppProps {
+  /** OV81 : section « Version et panne » des Réglages. */
+  readonly support?: SupportSection;
   /** C11a : annotation de bureau ; absente : tableau seul. */
   readonly annotation?: AnnotationUi;
   readonly workspace: Workspace;
@@ -1506,6 +1508,7 @@ export function App(props: AppProps): JSX.Element {
             {...(props.touchLog === undefined ? {} : { touchLog: props.touchLog })}
             onResetBars={resetBars}
             {...(props.environment === undefined ? {} : { environment: openEnvironment })}
+            {...(props.support === undefined ? {} : { support: props.support })}
             close={() => leaveEditor(() => setPanel(null))}
           />
         </div>

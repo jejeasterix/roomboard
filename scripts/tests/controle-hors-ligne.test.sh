@@ -206,4 +206,14 @@ refuse 44 "$tmp/propre" "$tmp/connect-rbbloc-url.json" "connect-src"
 node "$script" "$tmp/propre" "$racine/apps/desktop/src-tauri/tauri.conf.json" > "$tmp/out" 2>&1 || echec "cas 23 : vraie configuration refusée ($(cat "$tmp/out"))"
 cas=$((cas + 1))
 
+# 45-47. OV81 : https://api.github.com, exactement, dans connect-src seulement ; le dist peut la nommer.
+conf connect-versions "\"script-src\": \"$S $W\", \"connect-src\": \"$S https://api.github.com\""
+cp -r "$tmp/propre" "$tmp/versions"
+echo 'const u = "https://api.github.com/repos/x/y/releases/latest";' > "$tmp/versions/assets/v.js"
+node "$script" "$tmp/versions" "$tmp/connect-versions.json" > "$tmp/out" 2>&1 || echec "cas 45 : adresse des versions refusée ($(cat "$tmp/out"))"
+cas=$((cas + 1))
+conf img-versions "\"script-src\": \"$S $W\", \"img-src\": \"$S https://api.github.com\""
+refuse 46 "$tmp/propre" "$tmp/img-versions.json" "img-src"
+conf autre-github "\"script-src\": \"$S $W\", \"connect-src\": \"$S https://github.com\""
+refuse 47 "$tmp/propre" "$tmp/autre-github.json" "connect-src"
 echo "controle-hors-ligne.test.sh : $cas cas OK"

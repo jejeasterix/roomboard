@@ -17,12 +17,15 @@ import { createPageCodec } from "./platform/container";
 import { loadFormatsModule } from "./platform/container-load";
 import { APP_VERSION } from "./platform/controller";
 import type { TauriIpc } from "./platform/host-tauri";
+import { createErrorLog } from "./report/crash-report";
 import { installCrashNotice } from "./ui/crash-notice";
 
 export const ANNOTATION_ERROR_NOTICE =
   "Une erreur est survenue pendant l'annotation. Quittez l'annotation, puis vérifiez vos traits.";
 export const ANNOTATION_PANIC_NOTICE =
   "RoomBoard a rencontré une erreur grave : vos derniers traits sont peut-être perdus. Quittez l'annotation, puis relancez RoomBoard.";
+
+export const ANNOTATION_ERROR_EVENT = "roomboard-erreur";
 
 export const FINGER_NOTICE = "Le doigt n'écrit pas après le stylet";
 const FINGER_NOTICE_MS = 8000;
@@ -51,7 +54,15 @@ export async function startAnnotateWindow(core: CoreFactory, ipc: TauriIpc, keyO
   const frame = mountAnnotationFrame(document);
   // Reste d'OS4 : ni boîte ni bandeau dans cette fenêtre ; une erreur s'y lit sur un texte posé, sans appui pris.
   const notice = mountAnnotationNotice(document);
-  const rearmNotice = installCrashNotice(window, { grave: async () => notice(ANNOTATION_PANIC_NOTICE), notice: () => notice(ANNOTATION_ERROR_NOTICE, 8000) });
+  const errors = createErrorLog(`${window.location.protocol}//${window.location.host}`);
+  const rearmNotice = installCrashNotice(window, { grave: async () => notice(ANNOTATION_PANIC_NOTICE), notice: () => notice(ANNOTATION_ERROR_NOTICE, 8000),
+    // OV81 : cette fenêtre ne peut rien enregistrer ; l'erreur, déjà nettoyée, part à la fenêtre principale.
+    record: (e) => {
+      // Une erreur qui se répète ne part qu'une fois.
+      const entry = errors.record(e);
+      if (entry !== null) void emitTo(MAIN_LABEL, ANNOTATION_ERROR_EVENT, entry).catch(() => undefined);
+    },
+  });
   const parsed = parseSettings(window.location.search);
   const measureCtx = document.createElement("canvas").getContext("2d");
   const measure = measureOrFallback(measureCtx);
