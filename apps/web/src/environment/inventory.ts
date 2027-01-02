@@ -44,6 +44,7 @@ export const STORED: readonly StoredData[] = Object.freeze([
   { where: "base", name: "roomboard-reprise", kept: "device", why: "copies de reprise : elles ne vivent que jusqu'à l'enregistrement" },
   { where: "shell", name: "reprise", kept: "device", why: "copies de reprise : elles ne vivent que jusqu'à l'enregistrement" },
   { where: "shell", name: "derniers-fichiers", kept: "device", why: "chemins de fichiers de ce poste" },
+  { where: "shell", name: "derniers-fichiers-avant", kept: "device", why: "la liste d'avant la connexion Google : elle revient à la déconnexion" },
   { where: "shell", name: "originaux", kept: "device", why: "cache : copies ouvertes dans l'application d'origine" },
   { where: "shell", name: "videos", kept: "device", why: "cache : vidéo en cours d'enregistrement" },
 ]);

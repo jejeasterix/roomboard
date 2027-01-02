@@ -337,6 +337,16 @@ async fn recent_clear(recents: State<'_, Recents>) -> Result<(), String> {
     recents.clear().map_err(err)
 }
 
+#[tauri::command]
+async fn recent_stash(recents: State<'_, Recents>) -> Result<(), String> {
+    recents.stash().map_err(err)
+}
+
+#[tauri::command]
+async fn recent_restore(recents: State<'_, Recents>) -> Result<(), String> {
+    recents.restore().map_err(err)
+}
+
 /// Retire les temporaires à la sortie. Un disque qui ne répond plus ne la retient pas : 2 s au plus.
 fn clear_drafts<R: Runtime>(app: &AppHandle<R>) {
     let (done, wait) = std::sync::mpsc::channel();
@@ -1054,7 +1064,7 @@ fn main() {
                 .map_err(|e| eprintln!("RoomBoard : aucune copie de reprise ({e})"))
                 .ok();
             app.manage(Reprise(reprise));
-            app.manage(Recents::new(local.join("derniers-fichiers")));
+            app.manage(Recents::new(local.join("derniers-fichiers"), local.join("derniers-fichiers-avant")));
             app.manage(Office {
                 converter: office::find_converter(&Search::from_env()),
                 fonts: resolve_fonts(app.handle()),
@@ -1104,6 +1114,8 @@ fn main() {
             recent_list,
             recent_open,
             recent_clear,
+            recent_stash,
+            recent_restore,
             google::google_available,
             google::google_connect,
             google::google_cancel,
@@ -1268,7 +1280,7 @@ mod tests {
             .plugin(tauri_plugin_fs::init())
             .manage(Drafts::default())
             .manage(Reprise(Recovery::open(dir.join("reprise")).ok()))
-            .manage(Recents::new(dir.join("derniers-fichiers")))
+            .manage(Recents::new(dir.join("derniers-fichiers"), dir.join("avant")))
             .manage(GrantedPaths::default())
             .invoke_handler(tauri::generate_handler![
                 save_piece, save_commit, recovery_list, recovery_open, recovery_read, recovery_drop, recovery_target,

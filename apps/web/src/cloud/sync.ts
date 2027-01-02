@@ -29,8 +29,8 @@ export interface Memory {
   readonly bases: Bases;
   /** Réglages au dernier passage ; absents : ce poste arrive, le Drive l'emporte. */
   values?: SettingValues;
-  /** Fichier des réglages qui les portait : toujours le même, rien n'a changé ailleurs. */
-  file?: string;
+  /** Leurs dates dans le Drive : même valeur et même date, rien n'a changé ailleurs. */
+  at?: Readonly<Record<string, number>>;
   /** Heure du Drive moins heure de ce poste, mesurée à l'envoi. */
   skew?: number;
 }
@@ -247,6 +247,8 @@ export async function syncOnce(d: SyncDeps): Promise<SyncReport> {
     const base = e.kind === "die" ? [...e.name].slice(0, DIE_NAME_MAX - OTHER.length).join("").trimEnd() : e.name;
     const copy: EnvElement = { kind: e.kind, id, name: `${base}${OTHER}` };
     if (full(copy)) return false;
+    // Jamais sous un brouillon ouvert.
+    await d.idle();
     const l = await write(copy, files);
     if (l.files === null) return false;
     local.set(key, l);
@@ -353,12 +355,14 @@ export async function syncOnce(d: SyncDeps): Promise<SyncReport> {
     const at: Record<string, number> = {};
     for (const k of Object.keys({ ...base, ...mine })) if (base !== undefined && mine[k] !== base[k]) at[k] = hereAt(k);
     for (const r of read) {
-      if (r.file.id === memory.file) {
-        for (const [k, v] of Object.entries(r.at)) if (typeof v === "number") at[k] ??= v;
-        continue;
-      }
       for (const k of new Set([...Object.keys(merged), ...Object.keys(r.values), ...Object.keys(r.at)])) {
         const [here, there, was] = [merged[k], r.values[k], base?.[k]];
+        // Seul fichier, et tel que ce poste l'a laissé : sa date, peut-être prise à une horloge fausse, ne vaut rien.
+        // Deux fichiers (envois croisés) : tout se compare.
+        if (read.length === 1 && base !== undefined && there === was && r.at[k] === memory.at?.[k]) {
+          if (typeof r.at[k] === "number") at[k] ??= r.at[k] as number;
+          continue;
+        }
         const theirs = typeof r.at[k] === "number" ? (r.at[k] as number) : Date.parse(r.file.modified);
         // Sans base (ce poste arrive), le Drive l'emporte.
         // « there === was » : inchangé ailleurs, sauf si sa date dit qu'on y est revenu après le changement d'ici.
@@ -383,17 +387,17 @@ export async function syncOnce(d: SyncDeps): Promise<SyncReport> {
     }
     if (first === undefined && Object.keys(merged).length === 0) {
       memory.values = merged;
+      memory.at = at;
       return d.save();
     }
-    let file = first?.file.id;
     // L'heure du Drive encore inconnue : un envoi la donne.
     if (first === undefined || more.length > 0 || memory.skew === undefined || ordered(first.values) !== ordered(merged)) {
       const doc = JSON.parse(await settingsFile(merged).data.text()) as object;
-      file = (await upload(SETTINGS_FILE, { key, ...(first === undefined ? {} : { of: first.file.id }) }, jsonBlob({ ...doc, at }))).id;
+      await upload(SETTINGS_FILE, { key, ...(first === undefined ? {} : { of: first.file.id }) }, jsonBlob({ ...doc, at }));
       for (const r of read) await port.trash(r.file.id);
     }
     memory.values = merged;
-    memory.file = file!;
+    memory.at = at;
     d.save();
   }
 

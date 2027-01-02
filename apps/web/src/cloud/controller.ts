@@ -74,8 +74,10 @@ export function createCloud(d: CloudDeps): Cloud {
     }, { capture: true, passive: true });
   // Un relâchement perdu hors de la fenêtre ne doit pas bloquer l'envoi pour toujours.
   d.events.addEventListener("blur", () => held.clear());
+  /** Départ demandé : il n'attend rien ; le passage en cours s'arrête sans écrire. */
+  let leaving = false;
   const idle = async (): Promise<void> => {
-    while (held.size > 0 || d.busy?.() === true || (urgent === 0 && Date.now() - touched < REST_MS)) await new Promise((done) => setTimeout(done, 1000));
+    while (!leaving && (held.size > 0 || d.busy?.() === true || (urgent === 0 && Date.now() - touched < REST_MS))) await new Promise((done) => setTimeout(done, 1000));
   };
   const session = d.session(idle, () => d.reload());
   const listeners = new Set<() => void>();
@@ -212,8 +214,9 @@ export function createCloud(d: CloudDeps): Cloud {
       return urgently(() => session.waiting()).catch(() => ["impossible à vérifier"]);
     },
     async leave() {
+      leaving = true;
       try {
-        const out = await urgently(() => session.leave());
+        const out = await session.leave();
         mine.clear();
         reset();
         await d.reload();
@@ -224,6 +227,8 @@ export function createCloud(d: CloudDeps): Cloud {
         // Le départ est engagé : plus de compte à l'écran.
         show({ ...initial(), sync: "failed", reason: messageOf(e) });
         throw e;
+      } finally {
+        leaving = false;
       }
     },
   };

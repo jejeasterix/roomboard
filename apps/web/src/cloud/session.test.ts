@@ -1,6 +1,6 @@
 // @vitest-environment node
 /** OU4, OV10 : deux postes sur un faux Drive ; réglages, profils et dés, rien d'autre. Un essai par cas. */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createMyDice, MY_DICE_MAX, type MyDice } from "../app/my-dice";
 import { createDevicePlace } from "../environment/device-place";
 import { RESTORE_KEY } from "../environment/restore";
@@ -433,13 +433,13 @@ describe("OV10 : conflits", () => {
     expect((await dice(a)).all().length).toBe(MY_DICE_MAX);
     expect(live(drive).join()).toContain("De trop");
     // Et un conflit sur un poste plein : la version d'ici reste, non envoyée et nommée.
-    const all = await dice(a);
-    await all.save({ name: "Changé sur A", faces: WORDS("x") }, all.all().find((d) => d.label === "A1")!.id);
-    const other = await dice(b);
-    await other.load();
+    // Le poste B, plein lui aussi, laisse un dé au hasard des identifiants : prendre un dé qu'il a.
     await b.s.sync();
+    const shared = (await dieNames(b)).find((n) => /^A\d+$/.test(n))!;
+    const all = await dice(a);
+    await all.save({ name: "Changé sur A", faces: WORDS("x") }, all.all().find((d) => d.label === shared)!.id);
     const theirs = await dice(b);
-    await theirs.save({ name: "Changé sur B", faces: WORDS("y") }, theirs.all().find((d) => d.label === "A1")!.id);
+    await theirs.save({ name: "Changé sur B", faces: WORDS("y") }, theirs.all().find((d) => d.label === shared)!.id);
     await b.s.sync();
     await a.s.sync();
     expect(await dieNames(a)).toContain("Changé sur A");
@@ -661,5 +661,124 @@ describe("OV10 : relecture 2", () => {
     await b.s.sync();
     await a.s.sync();
     expect(setting(a, MONEY)).toBe("XOF");
+  });
+});
+
+describe("OV80 : réglages, deux fichiers ou un autre poste entre-temps", () => {
+  /** B change le son, A la monnaie ; l'envoi de B arrive juste avant celui de A. */
+  const crossed = async (first: string) => {
+    const { drive, a, b } = await twoPosts();
+    a.d.kv.setItem(MONEY, first);
+    await a.s.sync();
+    await b.s.sync();
+    later(drive);
+    b.d.kv.setItem(SOUND, "non");
+    await b.s.note();
+    later(drive);
+    a.d.kv.setItem(MONEY, "XOF");
+    const upload = a.port.upload.bind(a.port);
+    let once = true;
+    a.port.upload = async (...args) => {
+      if (once) {
+        once = false;
+        await b.s.sync();
+      }
+      return upload(...args);
+    };
+    await a.s.sync();
+    await a.s.sync();
+    await b.s.sync();
+    return { a, b };
+  };
+  it("envois croisés : aucun des deux changements n'est perdu", async () => {
+    const { a, b } = await crossed("CHF");
+    for (const p of [a, b]) expect([setting(p, MONEY), setting(p, SOUND)]).toEqual(["XOF", "non"]);
+  });
+  it("horloge corrigée, un autre poste a envoyé entre-temps : le changement ne revient pas en arrière", async () => {
+    const drive = fakeDrive();
+    const a = post(drive);
+    a.skew = 3_600_000;
+    await fill(a.d);
+    await join(a);
+    const b = post(drive);
+    await join(b, "aside");
+    later(drive);
+    a.d.kv.setItem(MONEY, "GBP");
+    await a.s.sync();
+    await b.s.sync();
+    b.d.kv.setItem(SOUND, "non");
+    await b.s.sync();
+    a.skew = 0;
+    later(drive, 600_000);
+    a.d.kv.setItem(MONEY, "XOF");
+    await a.s.sync();
+    expect([setting(a, MONEY), setting(a, SOUND)]).toEqual(["XOF", "non"]);
+  });
+  it("éditeur ouvert pendant un conflit : la copie « autre version » attend sa fermeture", async () => {
+    const drive = fakeDrive();
+    const a = post(drive);
+    await fill(a.d);
+    await join(a);
+    let open = false;
+    const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    const b = post(drive, newDevice(), createMemoryLibraryFiles("dice"), async () => {
+      while (open) await pause(5);
+    });
+    await join(b, "aside");
+    rename(a, "ce2", "A1");
+    await a.s.sync();
+    rename(b, "ce2", "B1");
+    const download = b.port.download.bind(b.port);
+    // L'éditeur s'ouvre pendant le téléchargement du profil.
+    b.port.download = async (id) => ((open ||= drive.files().find((f) => f.id === id)!.name.endsWith(".rbbackup")), download(id));
+    const pass = b.s.sync();
+    await pause(50);
+    expect(open).toBe(true);
+    expect(labels(b).join()).not.toContain("autre version");
+    open = false;
+    await pass;
+    expect(labels(b).join()).toContain("autre version");
+  });
+});
+
+describe("OV80 : « Derniers fichiers » sur un poste partagé", () => {
+  const withRecents = (drive: FakeDrive) => {
+    const d = newDevice();
+    let list = ["avant.roomboard"];
+    let aside: string[] | null = null;
+    const recents = {
+      stash: vi.fn(async () => void (aside = [...list])),
+      restore: vi.fn(async () => void (aside !== null && ([list, aside] = [aside, null]))),
+    };
+    const s = createCloudSession({ device: d, dice: { local: d.roots.die, account: createMemoryLibraryFiles("dice") }, port: drive.port(), now: () => new Date(drive.clock), recents });
+    return { s, recents, open: (f: string) => void (list = [f, ...list]), list: () => list };
+  };
+  it("la liste née pendant la connexion part, celle d'avant revient", async () => {
+    const p = withRecents(fakeDrive());
+    await p.s.connect();
+    await p.s.consent("add");
+    p.open("pendant.roomboard");
+    await p.s.leave();
+    expect(p.list()).toEqual(["avant.roomboard"]);
+  });
+  it("connexion annulée avant l'accord : la liste ne bouge pas", async () => {
+    const p = withRecents(fakeDrive());
+    await p.s.connect();
+    p.open("autre.roomboard");
+    await p.s.leave();
+    expect(p.recents.restore).not.toHaveBeenCalled();
+    expect(p.list()).toEqual(["autre.roomboard", "avant.roomboard"]);
+  });
+  it("liste non remise : le départ se termine au lancement suivant", async () => {
+    const p = withRecents(fakeDrive());
+    await p.s.connect();
+    await p.s.consent("add");
+    p.open("pendant.roomboard");
+    p.recents.restore.mockRejectedValueOnce(new Error("disque"));
+    await expect(p.s.leave()).rejects.toThrow("disque");
+    expect(p.s.state()?.phase).toBe("leaving");
+    await p.s.resume();
+    expect(p.list()).toEqual(["avant.roomboard"]);
+    expect(p.s.state()).toBeNull();
   });
 });

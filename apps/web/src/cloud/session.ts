@@ -67,6 +67,8 @@ export interface SessionDeps {
   readonly dice: { readonly local: LibraryFiles; readonly account: LibraryFiles };
   readonly port: CloudPort;
   now(): Date;
+  /** « Derniers fichiers » de la coque : la liste d'avant la connexion est mise de côté, puis revient. */
+  readonly recents?: { stash(): Promise<void>; restore(): Promise<void> };
   /** Attend que l'écran soit au repos. */
   idle?(): Promise<void>;
   /** Le poste vient d'être écrit par la synchronisation. */
@@ -126,6 +128,8 @@ export function createCloudSession(d: SessionDeps): CloudSession {
   async function wipe(): Promise<void> {
     const s = state();
     if (s === null) return;
+    // Un échec laisse le départ à finir au prochain lancement.
+    await d.recents?.restore();
     const before = json<(readonly [string, string | null])[] | null>(kv, BEFORE_KEY, null);
     // Sans copie (stockage vidé), rien du poste n'a été mis de côté : on n'efface pas à l'aveugle.
     if (s.keysBack !== true && before !== null) {
@@ -167,7 +171,7 @@ export function createCloudSession(d: SessionDeps): CloudSession {
     bases: { ...s.bases },
     ...(s.values === undefined ? {} : { values: s.values }),
     ...(s.skew === undefined ? {} : { skew: s.skew }),
-    ...(s.file === undefined ? {} : { file: s.file }),
+    ...(s.at === undefined ? {} : { at: s.at }),
   });
   async function run(): Promise<SyncReport> {
     const s = state();
@@ -222,6 +226,7 @@ export function createCloudSession(d: SessionDeps): CloudSession {
       if (s?.phase !== "consent") return;
       if (kv.getItem(RESTORE_KEY) !== null) throw new Error(RESTORE_PENDING);
       const full = await filled();
+      await d.recents?.stash();
       kv.setItem(BEFORE_KEY, JSON.stringify(RAW_KEYS.map((k) => [k, kv.getItem(k)])));
       // Drive vide : tout ce que le poste a y part.
       const next: CloudState = { ...s, phase: "joining", mode: full ? mode : "add", filled: full };

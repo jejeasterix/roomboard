@@ -17,7 +17,7 @@ const q = (s: string): HTMLElement | null => document.querySelector<HTMLElement>
 const click = (s: string): void => q(s)!.click();
 const shown = async (s: string): Promise<void> => vi.waitFor(() => expect(q(s), s).not.toBeNull());
 
-async function mount(drive = fakeDrive()) {
+async function mount(drive = fakeDrive(), unsaved: readonly string[] = []) {
   const d = newDevice();
   await fill(d);
   const port = drive.port();
@@ -28,7 +28,7 @@ async function mount(drive = fakeDrive()) {
     events: new EventTarget(),
     reload: async () => undefined,
   });
-  const props = { close: vi.fn(), fail: vi.fn(async () => undefined), export: vi.fn(), take: vi.fn(async () => undefined) };
+  const props = { close: vi.fn(), fail: vi.fn(async () => undefined), unsaved: () => unsaved, export: vi.fn(), take: vi.fn(async () => undefined) };
   const root = document.body.appendChild(document.createElement("div"));
   dispose = render(() => (
     <>
@@ -106,6 +106,13 @@ describe("OU4 : boîte « Google Drive »", () => {
     await shown('[role="alert"]');
     expect(primary()).toBe("stay");
     expect(document.querySelectorAll(".rb-pdf-actions button").length).toBe(2);
+  });
+  it("un tableau pas enregistré est nommé, et « Rester connecté » est mis en avant", async () => {
+    await mount(fakeDrive(), ["Fractions"]);
+    await accept();
+    await askLeave();
+    expect(q('[role="alert"]')?.textContent).toContain("Fractions");
+    expect(q(".rb-pdf-actions .rb-pdf-import")?.dataset["cloud"]).toBe("stay");
   });
   it("départ incomplet : dit", async () => {
     const { account, props } = await mount();

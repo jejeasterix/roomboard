@@ -18,7 +18,7 @@ export const CONSENT_TEXT = (email: string): string =>
   `Vos réglages, profils et dés personnalisés partiront dans un dossier «\u00a0RoomBoard\u00a0» de votre Google Drive (${email}). Des noms d'élèves écrits sur un dé ou dans un profil iraient chez Google.`;
 export const CHOOSE_TEXT = (email: string): string =>
   `Votre Google Drive (${email}) a déjà votre environnement RoomBoard : il va s'afficher. Cet ordinateur a aussi des profils ou des dés.`;
-export const LEAVE_TEXT = "Vos réglages, profils et dés personnalisés quittent cet ordinateur ; ceux d'avant reviennent. Les tableaux ouverts restent ouverts ; vos ressources et vos fonds ne changent pas.";
+export const LEAVE_TEXT = "Vos réglages, profils et dés personnalisés quittent cet ordinateur ; ceux d'avant reviennent. Les tableaux ouverts restent ouverts ; vos ressources et vos fonds ne changent pas. La liste « Derniers fichiers » redevient celle d'avant la connexion ; vos fichiers ne sont pas touchés.";
 export const BROWSER_REMINDER = "Sur un ordinateur partagé, déconnectez-vous aussi de Google dans le navigateur.";
 export const SITES_REMINDER = "Un site ouvert dans une page web peut garder d'autres traces de vous : déconnectez-vous de ce site avant.";
 export const NOT_REVOKED = "Votre environnement est retiré de ce poste. L'accès à Google n'a pas pu être retiré entièrement : faites-le sur myaccount.google.com/permissions.";
@@ -40,6 +40,8 @@ export function useCloud(cloud: Cloud): () => CloudView {
 export interface CloudDialogProps {
   readonly cloud: Cloud;
   close(): void;
+  /** Tableaux ouverts dont le travail n'est dans aucun fichier : leur copie de reprise reste sur le poste. */
+  unsaved(): readonly string[];
   /** À lire et à fermer. */
   fail(text: string): Promise<void>;
   /** Enregistre l'onglet montré dans le Drive ; l'avis est dit par l'appelant. */
@@ -126,7 +128,7 @@ export function CloudDialog(props: CloudDialogProps): JSX.Element {
       </Show>
       <Show when={step() === "leave"}>
         {/* Ce qui serait perdu met « Rester connecté » en avant, à la place habituelle du bouton principal. */}
-        <Show when={unsent()} fallback={<>{stay("rb-pdf-cancel")}{quit("rb-pdf-import")}</>}>
+        <Show when={unsent() || props.unsaved().length > 0} fallback={<>{stay("rb-pdf-cancel")}{quit("rb-pdf-import")}</>}>
           {quit("rb-pdf-cancel")}{stay("rb-pdf-import")}
         </Show>
       </Show>
@@ -200,6 +202,9 @@ export function CloudDialog(props: CloudDialogProps): JSX.Element {
           <p class="rb-cloud-lead">{LEAVE_TEXT}</p>
           <Show when={unsent()}>
             <p class="rb-cloud-alert" role="alert">Pas encore envoyé, et perdu si vous continuez : {(leaving() ?? []).join(", ")}.</p>
+          </Show>
+          <Show when={props.unsaved().length > 0}>
+            <p class="rb-cloud-alert" role="alert">Pas enregistré dans un fichier : {props.unsaved().join(", ")}. Ce travail reste sur cet ordinateur. Enregistrez-le avant de partir.</p>
           </Show>
           <p class="rb-cloud-note">{BROWSER_REMINDER}</p>
           <p class="rb-cloud-note">{SITES_REMINDER}</p>

@@ -23,13 +23,16 @@ pub enum Found {
 
 pub struct Recents {
     file: PathBuf,
+    /// OV80 : la liste d'avant la connexion Google.
+    aside: PathBuf,
     turn: Mutex<()>,
 }
 
 impl Recents {
-    pub fn new(file: PathBuf) -> Recents {
+    pub fn new(file: PathBuf, aside: PathBuf) -> Recents {
         Recents {
             file,
+            aside,
             turn: Mutex::new(()),
         }
     }
@@ -69,6 +72,32 @@ impl Recents {
         self.change(Vec::clear)
     }
 
+    /// OV80 : la liste d'avant la connexion Google, mise de côté ; vide comprise.
+    pub fn stash(&self) -> Result<(), SaveError> {
+        let all = self.list().join("\n");
+        if let Some(dir) = self.aside.parent() {
+            fs::create_dir_all(dir).map_err(SaveError::Io)?;
+        }
+        save::save_document(&self.aside, all.as_bytes(), |_| true)
+    }
+
+    /// OV80 : à la déconnexion, elle reprend sa place. Rien de côté : la liste reste telle quelle. Rejouable.
+    pub fn restore(&self) -> Result<(), SaveError> {
+        let before = match fs::read_to_string(&self.aside) {
+            Ok(text) => text,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(e) => return Err(SaveError::Io(e)),
+        };
+        self.change(|all| {
+            *all = before
+                .lines()
+                .filter(|l| !l.is_empty())
+                .map(str::to_owned)
+                .collect()
+        })?;
+        fs::remove_file(&self.aside).map_err(SaveError::Io)
+    }
+
     pub fn find(&self, path: &str) -> Result<Found, SaveError> {
         if !self.list().iter().any(|p| p == path) {
             return Ok(Found::Unknown);
@@ -94,7 +123,10 @@ mod tests {
             std::env::temp_dir().join(format!("roomboard-recents-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&d);
         fs::create_dir_all(&d).expect("dossier");
-        let r = Recents::new(d.join("données").join("recents"));
+        let r = Recents::new(
+            d.join("données").join("recents"),
+            d.join("données").join("avant"),
+        );
         (d, r)
     }
 
@@ -120,6 +152,30 @@ mod tests {
             .collect();
         assert_eq!(names, ["5", "11", "10", "9", "8", "7", "6", "4", "3", "2"]);
         r.clear().expect("vidée");
+        assert!(r.list().is_empty());
+        let _ = fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn the_list_from_before_the_sign_in_comes_back_and_no_file_is_touched() {
+        let (d, r) = setup("avant");
+        let [mine, theirs] = ["avant.roomboard", "pendant.roomboard"].map(|n| d.join(n));
+        fs::write(&theirs, b"x").expect("fichier");
+        r.restore().expect("rien de côté");
+        r.add(&mine).expect("ajout");
+        r.restore().expect("rien de côté : la liste reste");
+        assert_eq!(r.list().len(), 1);
+        r.stash().expect("mise de côté");
+        r.add(&theirs).expect("ajout");
+        r.restore().expect("remise");
+        r.restore().expect("rejouée");
+        assert_eq!(r.list(), [mine.to_str().unwrap()]);
+        assert!(theirs.is_file());
+        // Liste vide avant la connexion : vide après.
+        r.clear().expect("vidée");
+        r.stash().expect("mise de côté");
+        r.add(&theirs).expect("ajout");
+        r.restore().expect("remise");
         assert!(r.list().is_empty());
         let _ = fs::remove_dir_all(d);
     }

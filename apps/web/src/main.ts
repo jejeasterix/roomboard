@@ -517,7 +517,9 @@ async function start(): Promise<void> {
       ? null
       : createCloud({
           port: cloudPort,
-          session: (idle, applied) => createCloudSession({ device: restoring, dice, port: cloudPort, now: () => new Date(), idle, applied }),
+          session: (idle, applied) => createCloudSession({ device: restoring, dice, port: cloudPort, now: () => new Date(), idle, applied,
+            // Le port Google n'existe que dans la coque.
+            recents: { stash: () => ipc!.invoke<void>("recent_stash"), restore: () => ipc!.invoke<void>("recent_restore") } }),
           events: window,
           reload: reloadFollowing,
           // Éditeur de profil ouvert : rien n'arrive sous le brouillon.

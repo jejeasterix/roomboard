@@ -183,3 +183,31 @@ describe("OU4 : déconnexion", () => {
     expect(cloud.view().phase).toBe("off");
   });
 });
+
+describe("OV80 : départ", () => {
+  it("il n'attend ni l'éditeur ouvert ni un contact jamais relâché", async () => {
+    vi.useFakeTimers();
+    try {
+      const drive = fakeDrive();
+      const d = newDevice();
+      const port = drive.port();
+      const events = new EventTarget();
+      let busy = false;
+      const cloud = createCloud({
+        port, events, reload: async () => undefined, busy: () => busy,
+        session: (idle, applied) => createCloudSession({ device: d, dice: { local: d.roots.die, account: createMemoryLibraryFiles("dice") }, port, now: () => new Date(), idle, applied }),
+      });
+      await cloud.connect();
+      await cloud.consent("add");
+      busy = true;
+      events.dispatchEvent(Object.assign(new Event("pointerdown"), { pointerId: 1 }));
+      void cloud.syncNow();
+      let left = false;
+      void cloud.leave().then(() => (left = true));
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(left).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

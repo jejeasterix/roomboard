@@ -1756,6 +1756,7 @@ export function App(props: AppProps): JSX.Element {
               <CloudDialog
                 cloud={cloud}
                 close={() => setCloudBox(false)}
+                unsaved={() => tabs().filter((t) => t.dirty).map((t) => t.title)}
                 fail={(text) => ws.say(text)}
                 export={cloudExport}
                 take={cloudTake}
