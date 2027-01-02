@@ -18,7 +18,7 @@ import type { RecoveryStore } from "../platform/recovery-store";
 import { createAnnotationPage } from "./annotation-page";
 import { LATEST_MS, QUIET_MS } from "./recovery";
 import { encodeRecovery } from "./recovery-file";
-import { RECOVERED_ANNOTATION, RECOVERY_DAMAGED_MESSAGE, recoveryRetargetMessage } from "./recovery-offer";
+import { RECOVERED_ANNOTATION, RECOVERY_DAMAGED_MESSAGE, recoveryRetargetMessage, UNREAD_COPY } from "./recovery-offer";
 import { APP_VERSION, DISCARD_MESSAGE, STILL_WRITING_MESSAGE, UNREAD_ASSETS_MESSAGE } from "../platform/controller";
 import type { DropHandler, DroppedFile, FileHost, HostKind, NoticeKind, OpenedFile, SaveTarget } from "../platform/files";
 import { PASTE_MAX_CHARS, PASTE_TOO_BIG, tsvGrid, type TableGrid } from "../platform/html-table";
@@ -3963,6 +3963,50 @@ describe("OT34 (C1) : reprise après un arrêt brutal", () => {
     expect(docs[0]!.name).toBe(RECOVERED_ANNOTATION);
     await two.recover(docs);
     expect([two.tabs.active()!.kind, strokes(two.active())]).toEqual(["board", 1]);
+  });
+  it("OV82 : travail sans fichier : reprise remise à plus tard, encre d'annotation en copie, copie illisible ; enregistré, plus rien", async () => {
+    const s = recoveryShelf();
+    const one = await setupWorkspace({ recovery: s.store, kind: "tauri" });
+    await one.openDocument({ name: FILE.name, bytes: validBytes(), target: FILE });
+    drawOn(one.active());
+    await copied(s);
+    s.die();
+    const two = await setupWorkspace({ recovery: s.store, kind: "tauri" });
+    await two.recoverable(); // « Plus tard » : rien n'est repris
+    expect(await two.unsavedWork()).toEqual([FILE.name]);
+    expect(s.copies.size).toBe(1);
+    await two.annotationTab();
+    await two.backupAnnotation(await encodeRecovery({ header: { name: "", pages: 1, media: [], file: false }, ...partsOf(realCore.blank()) }));
+    expect(await two.unsavedWork()).toEqual(["Annotation", FILE.name]);
+    s.copies.set("x/9", { document: new Uint8Array([1, 2, 3]), media: new Map(), target: null, alive: false });
+    expect(await two.unsavedWork()).toEqual(["Annotation", FILE.name, UNREAD_COPY]);
+    s.copies.delete("x/9");
+    // Repris : compté une seule fois, puis plus du tout une fois dans son fichier.
+    await two.recover(await two.recoverable());
+    expect(await two.unsavedWork()).toEqual(["Annotation", FILE.name]);
+    await two.active().files.run("save");
+    expect(await two.unsavedWork()).toEqual(["Annotation"]);
+  });
+  it("OV82 : onglet fermé cœur en panne, ou copies impossibles à lister : dit aussi", async () => {
+    const s = recoveryShelf();
+    const ws = await setupWorkspace({ recovery: s.store, askUnsaved: async () => "discard" });
+    const tab = ws.active();
+    drawOn(tab);
+    await copied(s);
+    tab.board.doc.version = () => {
+      throw new Error("cœur en panne");
+    };
+    await ws.close(ws.tabs.active()!.id);
+    expect(await ws.unsavedWork()).toEqual(["Sans titre.roomboard"]);
+    const inked = await setupWorkspace({ recovery: recoveryShelf().store, askUnsaved: async () => "discard" });
+    const ink = (await inked.annotationTab())!;
+    drawOn(ink);
+    await vi.waitFor(() => expect(inked.recoveryCopies()).toHaveLength(1), { timeout: 8000, interval: 50 });
+    ink.board.doc.version = tab.board.doc.version;
+    await inked.close(inked.tabs.list().find((t) => t.kind === "annotation")!.id);
+    expect(await inked.unsavedWork()).toEqual(["Annotation"]);
+    const broken = await setupWorkspace({ recovery: { ...s.store, orphans: async () => Promise.reject(new Error("base refusée")) } });
+    expect(await broken.unsavedWork()).toEqual([UNREAD_COPY]);
   });
   /** Vraie page d'annotation reliée à un vrai espace de travail ; `draw` : un trait ; `copiedAt` : heure de la première copie. */
   async function annotating() {

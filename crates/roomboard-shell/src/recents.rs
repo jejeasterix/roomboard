@@ -81,21 +81,18 @@ impl Recents {
         save::save_document(&self.aside, all.as_bytes(), |_| true)
     }
 
-    /// OV80 : à la déconnexion, elle reprend sa place. Rien de côté : la liste reste telle quelle. Rejouable.
+    /// OV80 : à la déconnexion, elle reprend sa place. Impossible à lire ou à écrire : la liste est vidée, jamais laissée
+    /// au collègue (OV82). `Err` : elle est encore là. Rejouable : la copie reste, la connexion suivante l'écrase.
     pub fn restore(&self) -> Result<(), SaveError> {
-        let before = match fs::read_to_string(&self.aside) {
-            Ok(text) => text,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-            Err(e) => return Err(SaveError::Io(e)),
-        };
+        let before = fs::read_to_string(&self.aside).unwrap_or_default();
         self.change(|all| {
             *all = before
                 .lines()
                 .filter(|l| !l.is_empty())
                 .map(str::to_owned)
                 .collect()
-        })?;
-        fs::remove_file(&self.aside).map_err(SaveError::Io)
+        })
+        .or_else(|e| fs::remove_file(&self.file).map_err(|_| e))
     }
 
     pub fn find(&self, path: &str) -> Result<Found, SaveError> {
@@ -161,10 +158,7 @@ mod tests {
         let (d, r) = setup("avant");
         let [mine, theirs] = ["avant.roomboard", "pendant.roomboard"].map(|n| d.join(n));
         fs::write(&theirs, b"x").expect("fichier");
-        r.restore().expect("rien de côté");
         r.add(&mine).expect("ajout");
-        r.restore().expect("rien de côté : la liste reste");
-        assert_eq!(r.list().len(), 1);
         r.stash().expect("mise de côté");
         r.add(&theirs).expect("ajout");
         r.restore().expect("remise");
@@ -176,6 +170,21 @@ mod tests {
         r.stash().expect("mise de côté");
         r.add(&theirs).expect("ajout");
         r.restore().expect("remise");
+        assert!(r.list().is_empty());
+        let _ = fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn a_list_that_cannot_come_back_is_emptied_not_left_to_the_next_teacher() {
+        let (d, r) = setup("illisible");
+        let theirs = d.join("pendant.roomboard");
+        r.add(&theirs).expect("ajout");
+        r.restore().expect("copie disparue : vidée");
+        assert!(r.list().is_empty());
+        r.stash().expect("mise de côté");
+        r.add(&theirs).expect("ajout");
+        fs::write(d.join("données").join("avant"), [0xff, 0xfe]).expect("abîmée");
+        r.restore().expect("copie illisible : vidée");
         assert!(r.list().is_empty());
         let _ = fs::remove_dir_all(d);
     }

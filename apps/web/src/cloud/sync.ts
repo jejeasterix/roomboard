@@ -4,7 +4,7 @@
  *  - un profil ou un dé n'est supprimé du Drive que si l'enseignant l'a supprimé dans RoomBoard (geste noté) ; absent sans
  *    ce geste, il revient ;
  *  - changé des deux côtés : les deux versions restent, celle d'ici sous « (autre version) » ;
- *  - un réglage changé des deux côtés : le plus récent, à l'heure du Drive ;
+ *  - réglages : un fichier par poste, réunis à la lecture (`settings.ts`) ; un poste n'écrit et ne remplace que le sien ;
  *  - un élément en échec n'arrête pas les autres.
  * La mémoire (`Memory`) dit ce que ce poste et le Drive avaient en commun au dernier passage. Chaque élément tient en une
  * seule écriture : une coupure ne laisse rien à moitié.
@@ -12,10 +12,11 @@
 import { DIE_NAME_MAX, MY_DICE_MAX } from "../app/my-dice";
 import { webCryptoHasher } from "../core/asset-store";
 import { openBackup, writeBackup } from "../environment/backup-file";
-import { checked, jsonBlob, JSON_END, settingsFile, settingsOf, SETTINGS_ID, type SettingValues } from "../environment/content";
+import { checked, JSON_END, SETTINGS_ID } from "../environment/content";
 import { elementKey, type EnvElement, type EnvFile, type EnvironmentPlace } from "../environment/place";
 import { blobSource } from "../platform/zip-stored";
 import { CloudError, type CloudFile, type CloudPort } from "./port";
+import { covers, entriesOf, settingsBlob, union, type Entries } from "./settings";
 
 export interface Base {
   readonly hash: string;
@@ -27,15 +28,11 @@ export interface Base {
 export type Bases = Record<string, Base>;
 export interface Memory {
   readonly bases: Bases;
-  /** Réglages au dernier passage ; absents : ce poste arrive, le Drive l'emporte. */
-  values?: SettingValues;
-  /** Leurs dates dans le Drive : même valeur et même date, rien n'a changé ailleurs. */
-  at?: Readonly<Record<string, number>>;
-  /** Heure du Drive moins heure de ce poste, mesurée à l'envoi. */
-  skew?: number;
+  /** Réglages que le Drive avait au dernier passage : le reste attend d'être envoyé. */
+  sent?: Entries | undefined;
+  /** Heure du Drive moins heure de ce poste, mesurée à l'envoi : deux changements qui s'ignorent se rangent à l'heure du Drive. */
+  skew?: number | undefined;
 }
-/** Quand ce poste a vu changer un réglage (heure du poste) ; `v` : la valeur vue, null : réglage retiré. */
-export type Dates = Readonly<Record<string, { readonly v: string | null; readonly at: number }>>;
 export interface SyncReport {
   readonly notes: readonly string[];
   /** Au moins un élément n'est pas passé : ne pas dire « à jour ». */
@@ -50,7 +47,12 @@ export interface SyncDeps {
   /** Suppressions faites dans RoomBoard et pas encore envoyées (« profile:id », « die:id »). */
   removed(): readonly string[];
   settled(gesture: string): void;
-  dates(): Dates;
+  /** Identifiant de ce poste, tiré au hasard à la connexion : il signe son fichier de réglages. */
+  readonly post: string;
+  /** Réglages du compte connus ici, changements d'ici datés. */
+  settings(): Entries;
+  /** Les réunit à ceux du Drive et les montre, d'un seul coup ; `changed` : le poste a changé. */
+  receive(there: Entries): { readonly all: Entries; readonly changed: boolean };
   /** Attend que l'enseignant ne touche plus l'écran ; rejette si la synchronisation doit s'arrêter. */
   idle(): Promise<void>;
   /** Le poste vient d'être écrit : l'application relit avant tout, sinon son prochain enregistrement effacerait ce qui est arrivé. */
@@ -63,6 +65,8 @@ const [FILE_END, SETTINGS_FILE, APP] = [".rbbackup", `Réglages${JSON_END}`, "go
 const KIND_NAMES = { profile: "Profil", die: "Dé" } as const;
 const SETTINGS: EnvElement = { kind: "settings", id: SETTINGS_ID, name: "Réglages" };
 const OTHER = " (autre version)";
+/** Un fichier de réglages plus vieux de sept jours que celui de ce poste, et dont tout y est, ne sert plus à personne. */
+const SPENT_MS = 7 * 86_400_000;
 /** Pannes qui touchent tout le passage ; les autres ne touchent que leur élément. */
 const STOPS: ReadonlySet<string> = new Set(["offline", "revoked", "blocked", "cancelled", "vault"]);
 const synced = (e: EnvElement): boolean => e.kind === "profile" || e.kind === "die";
@@ -96,13 +100,9 @@ export async function localElements(place: EnvironmentPlace, idle: () => Promise
   return out;
 }
 
-/** Réglages du poste, tels qu'ils partiraient. */
-export const localSettings = async (place: EnvironmentPlace): Promise<SettingValues> => (await settingsOf(await place.read(SETTINGS))) ?? {};
-const ordered = (v: SettingValues): string => JSON.stringify(Object.entries(v).sort(([x], [y]) => x.localeCompare(y)));
-
 /** Ce qui n'est pas encore dans le Drive, par son nom. Sans réseau. */
-export async function waiting(d: Pick<SyncDeps, "place" | "memory" | "removed" | "idle">): Promise<string[]> {
-  const { bases, values } = d.memory;
+export async function waiting(d: Pick<SyncDeps, "place" | "memory" | "removed" | "idle" | "settings">): Promise<string[]> {
+  const { bases, sent } = d.memory;
   const local = await localElements(d.place, d.idle);
   const out: string[] = [];
   for (const [key, l] of local) if (l.files !== null && bases[key]?.hash !== l.hash) out.push(l.element.name);
@@ -111,7 +111,7 @@ export async function waiting(d: Pick<SyncDeps, "place" | "memory" | "removed" |
     const b = bases[key];
     if (b !== undefined && b.deleted !== true && !local.has(key)) out.push(`suppression de ${b.name}`);
   }
-  if (ordered(await localSettings(d.place)) !== ordered(values ?? {})) out.push(SETTINGS.name);
+  if (!covers(sent ?? {}, d.settings())) out.push(SETTINGS.name);
   return out;
 }
 
@@ -331,74 +331,34 @@ export async function syncOnce(d: SyncDeps): Promise<SyncReport> {
     await receive(key, { ...got.element, id: l.element.id }, got.files, main.file, l.hash);
   }
 
-  /** Un seul fichier pour tous les réglages : fusion clé par clé. */
-  async function settings(): Promise<void> {
-    const key = await keyOf(SETTINGS);
-    const read: { readonly file: CloudFile; readonly values: SettingValues; readonly at: Readonly<Record<string, unknown>> }[] = [];
-    for (const r of (remote.get(key) ?? []).filter((x) => !x.deleted).sort((x, y) => x.file.modified.localeCompare(y.file.modified))) {
-      const blob = await port.download(r.file.id);
-      const values = await settingsOf([{ suffix: JSON_END, data: blob }]);
-      if (values === null) {
-        notes.push("Des réglages du Drive n'ont pas pu être lus : ils restent dans Google Drive.");
-        continue;
-      }
-      read.push({ file: r.file, values, at: (JSON.parse(await blob.text()) as { at?: Record<string, unknown> }).at ?? {} });
+  async function settings(key: string): Promise<void> {
+    const read: { readonly file: CloudFile; readonly entries: Entries }[] = [];
+    for (const { file } of remote.get(key) ?? []) {
+      const entries = await entriesOf(await port.download(file.id));
+      if (entries === null) notes.push("Des réglages du Drive n'ont pas pu être lus : ils restent dans Google Drive.");
+      else read.push({ file, entries });
     }
-    // D'abord tout ce qui vient d'ailleurs, ensuite ce poste : rien ne s'intercale entre sa lecture et son écriture.
     await d.idle();
-    const mine = await localSettings(place);
-    const base = memory.values;
-    const dates = d.dates();
-    const skew = memory.skew ?? 0;
-    const hereAt = (k: string): number => (dates[k] !== undefined && dates[k].v === (mine[k] ?? null) ? dates[k].at : d.now().getTime()) + skew;
-    const merged: Record<string, string> = { ...mine };
-    const at: Record<string, number> = {};
-    for (const k of Object.keys({ ...base, ...mine })) if (base !== undefined && mine[k] !== base[k]) at[k] = hereAt(k);
-    for (const r of read) {
-      for (const k of new Set([...Object.keys(merged), ...Object.keys(r.values), ...Object.keys(r.at)])) {
-        const [here, there, was] = [merged[k], r.values[k], base?.[k]];
-        // Seul fichier, et tel que ce poste l'a laissé : sa date, peut-être prise à une horloge fausse, ne vaut rien.
-        // Deux fichiers (envois croisés) : tout se compare.
-        if (read.length === 1 && base !== undefined && there === was && r.at[k] === memory.at?.[k]) {
-          if (typeof r.at[k] === "number") at[k] ??= r.at[k] as number;
-          continue;
-        }
-        const theirs = typeof r.at[k] === "number" ? (r.at[k] as number) : Date.parse(r.file.modified);
-        // Sans base (ce poste arrive), le Drive l'emporte.
-        // « there === was » : inchangé ailleurs, sauf si sa date dit qu'on y est revenu après le changement d'ici.
-        const newer = (there !== was || typeof r.at[k] === "number") && theirs > (at[k] ?? hereAt(k));
-        const take = here === there ? false : base === undefined ? there !== undefined : here === was || newer;
-        if (take) {
-          if (there === undefined) delete merged[k];
-          else merged[k] = there;
-        }
-        if (take || (here === there && at[k] === undefined && typeof r.at[k] === "number")) at[k] = theirs;
-      }
-    }
-    if (ordered(merged) !== ordered(mine)) {
-      await place.write(SETTINGS, [settingsFile(merged)]);
-      await d.applied();
-    }
-    const [first, ...more] = read;
-    // Ce que le Drive a est arrivé ici : gardé avant l'envoi, pour qu'un Drive plein ne fasse pas tout reprendre de lui.
-    if (first !== undefined && base === undefined) {
-      memory.values = first.values;
+    const there = read.reduce((all, r) => union(all, r.entries), {} as Entries);
+    const { all, changed } = d.receive(there);
+    memory.sent = there;
+    d.save();
+    if (changed) await d.applied();
+    // L'heure du Drive encore inconnue : un envoi la donne.
+    if (!covers(there, all) || memory.skew === undefined) {
+      const empty = Object.keys(all).length === 0 ? { empty: "1" } : undefined;
+      read.push({ file: await upload(SETTINGS_FILE, { key, post: d.post, ...empty }, settingsBlob(all)), entries: all });
+      memory.sent = all;
       d.save();
     }
-    if (first === undefined && Object.keys(merged).length === 0) {
-      memory.values = merged;
-      memory.at = at;
-      return d.save();
+    const own = (f: CloudFile): boolean => f.props["post"] === d.post;
+    const last = read.filter((r) => own(r.file)).sort((x, y) => x.file.modified.localeCompare(y.file.modified)).at(-1);
+    if (last === undefined) return;
+    // Les siens d'avant, et ceux que personne n'a touchés depuis longtemps, seulement si le sien a déjà tout.
+    for (const r of read) {
+      const spent = own(r.file) || Date.parse(last.file.modified) - Date.parse(r.file.modified) > SPENT_MS;
+      if (r !== last && spent && covers(last.entries, r.entries)) await port.trash(r.file.id);
     }
-    // L'heure du Drive encore inconnue : un envoi la donne.
-    if (first === undefined || more.length > 0 || memory.skew === undefined || ordered(first.values) !== ordered(merged)) {
-      const doc = JSON.parse(await settingsFile(merged).data.text()) as object;
-      await upload(SETTINGS_FILE, { key, ...(first === undefined ? {} : { of: first.file.id }) }, jsonBlob({ ...doc, at }));
-      for (const r of read) await port.trash(r.file.id);
-    }
-    memory.values = merged;
-    memory.at = at;
-    d.save();
   }
 
   const settingsKey = await keyOf(SETTINGS);
@@ -409,7 +369,7 @@ export async function syncOnce(d: SyncDeps): Promise<SyncReport> {
   for (const key of [...keys, settingsKey]) {
     await d.idle();
     try {
-      await (key === settingsKey ? settings() : element(key));
+      await (key === settingsKey ? settings(key) : element(key));
     } catch (e) {
       if (e instanceof CloudError && STOPS.has(e.code)) throw e;
       if (e instanceof CloudError && e.code === "quota") refused = e;

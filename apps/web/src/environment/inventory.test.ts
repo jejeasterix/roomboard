@@ -32,7 +32,7 @@ describe("OU3 : tout ce que RoomBoard garde est classé", () => {
   });
   it("chaque écriture nomme une clé connue, jamais un texte écrit sur place", () => {
     const keys = new Set(outside.filter((c) => WRITERS.includes(c.file)).flatMap((c) => [...c.text.matchAll(/\.setItem\(((?:[^,()]|\([^)]*\))+),/g)].map((m) => m[1]!)));
-    expect([...keys].sort(), HOW).toEqual(["BEFORE_KEY", "BLOC_SECRET_KEY", "CLOUD_KEY", "CURRENCY_KEY", "DATES_KEY", "INSTRUMENTS_KEY", "ITEM_STYLE_KEY", "LEFT_KEY", "OPTION_SECTIONS_KEY", "PROFILES_KEY", "REMOVED_KEY", "RESTORE_KEY", "SHARED_FOLDER_KEY", "SIDEBAR_KEY", "TEXT_LANGUAGE_KEY", "WEB_SITES_KEY", "backupKey(n)", "k", "key"]);
+    expect([...keys].sort(), HOW).toEqual(["BEFORE_KEY", "BLOC_SECRET_KEY", "CLOUD_KEY", "CURRENCY_KEY", "DATED_KEY", "INSTRUMENTS_KEY", "ITEM_STYLE_KEY", "LEFT_KEY", "OPTION_SECTIONS_KEY", "PROFILES_KEY", "REMOVED_KEY", "RESTORE_KEY", "SHARED_FOLDER_KEY", "SIDEBAR_KEY", "TEXT_LANGUAGE_KEY", "WEB_SITES_KEY", "backupKey(n)", "k", "key"]);
   });
   it("chaque clé écrite est une constante « roomboard.… »", () => {
     for (const c of outside.filter((x) => WRITERS.includes(x.file))) for (const m of c.text.matchAll(/const (\w+_KEY(?:_PREFIX)?) = (["'`])(.*?)\2/g)) expect(m[3], `${c.file} ${m[1]}`).toMatch(/^roomboard\./);

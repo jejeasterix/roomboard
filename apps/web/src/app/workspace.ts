@@ -355,6 +355,9 @@ export interface Workspace {
   recover(docs: readonly RecoverableDocument[]): Promise<void>;
   /** OT34 : « Supprimer » : les copies disparaissent. */
   forget(docs: readonly RecoverableDocument[]): Promise<void>;
+  /** OV82 : noms de tout le travail qui n'est dans aucun fichier : onglets modifiés, encre d'annotation en copie, copies de
+   *  reprise sans onglet. */
+  unsavedWork(): Promise<readonly string[]>;
   /** OT34 : copies des documents ouverts ici, abandonnées si la page se ferme après la question du navigateur. */
   recoveryCopies(): readonly string[];
   /** OT34 : un fichier est en train de s'écrire. */
@@ -377,8 +380,11 @@ export interface Workspace {
   dispose(): void;
 }
 
+const titleOf = (kind: TabKind | undefined, name: string): string => (kind === "annotation" ? name.replace(UNTITLED, "Annotation") : name);
+
 /** Ce que l'espace de travail sait d'un onglet : son entrée, son id, le dernier titre voulu par son contrôleur. */
 interface Slot {
+  readonly kind: TabKind;
   tab: TabSession | null;
   id: string;
   title: string;
@@ -542,7 +548,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
     openLink: (url) => shell.openLink?.(url),
     setTitle(raw) {
       // OS18 : l'onglet d'annotation sans nom se lit « Annotation », comme dans la barre d'onglets (C11a, P3).
-      const title = kind === "annotation" ? raw.replace(UNTITLED, "Annotation") : raw;
+      const title = titleOf(kind, raw);
       slot.title = title;
       if (slot.tab !== null && tabs.active()?.session === slot.tab) shell.setTitle(title);
     },
@@ -585,7 +591,10 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
     if (cache === undefined) thumbPdfs.set(tab, (cache = createThumbPdfPages(open)));
     return cache;
   };
+  /** OV82 : onglets fermés dont la copie est restée, seule trace du travail (cœur en panne). */
+  const leftCopies: string[] = [];
   const release = (tab: TabSession): void => {
+    if (recovery?.copies().some(([t]) => t === tab) === true) leftCopies.push(titleOf(slots.get(tab)?.kind, tab.files.name()));
     recovery?.leave(tab); // abandonnée avant, sinon gardée (« Fermer quand même », cœur en panne)
     released.add(tab);
     thumbPdfs.get(tab)?.dispose();
@@ -764,7 +773,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       await say(`Nouvel onglet impossible : ${messageOf(e)}`);
       return null;
     }
-    const slot: Slot = { tab: null, id: "", title: "", lost, known: null };
+    const slot: Slot = { kind: opts.kind ?? "board", tab: null, id: "", title: "", lost, known: null };
     // PC3 : hôte de l'onglet ; la cible choisie par la boîte fixe les chemins relatifs des médias liés avant l'encodage.
     const tabHost: FileHost = {
       kind: host.kind,
@@ -880,6 +889,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
   const dropsDone = async (): Promise<void> => {
     if (recovery !== null) await Promise.race([recovery.settled(), new Promise((r) => setTimeout(r, DROP_WAIT_MS))]);
   };
+  const shownNameOf = (t: TabEntry<TabSession>): string => titleOf(t.kind, t.session.files.name());
   const settle = async (entries: () => readonly TabEntry<TabSession>[]): Promise<boolean> => {
     let left = entries().filter((t) => unsaved(t.session));
     if (left.length > 0 && settling) return false; // la question est déjà à l'écran
@@ -887,7 +897,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
     const mine = left.length > 0;
     try {
       while (left.length > 0) {
-        const names = left.map((t) => (t.kind === "annotation" ? t.session.files.name().replace(UNTITLED, "Annotation") : t.session.files.name()));
+        const names = left.map(shownNameOf);
         const answer = deps.askUnsaved === undefined ? ((await ask(DISCARD_MESSAGE)) ? "discard" : "cancel") : await deps.askUnsaved(names);
         if (answer === "cancel") return false;
         if (answer === "discard") {
@@ -1063,6 +1073,10 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       if (opened > 0 && only !== null && only.kind === "board" && only.session === first && !only.session.files.isDirty() && only.session.files.name() === UNTITLED && only.session.files.target() === null) await ws.close(only.id);
     },
     forget: async (docs) => offer?.forget(docs),
+    async unsavedWork() {
+      const open = tabs.list().filter((t) => unsaved(t.session) || ink.has(t.session)).map(shownNameOf);
+      return [...open, ...leftCopies, ...((await offer?.kept()) ?? [])];
+    },
     recoveryCopies: () => (recovery?.copies() ?? []).flatMap(([tab, copy]) => (broken(tab) ? [] : [copy])),
     writing: () => anyWriting() !== null,
     async discardCopies() {

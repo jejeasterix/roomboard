@@ -39,7 +39,7 @@ export const STORED: readonly StoredData[] = Object.freeze([
   key("roomboard.nuage", "device", "connexion Google de ce poste et ce qui est déjà envoyé"),
   key("roomboard.nuage-avant", "device", "réglages et profils d'avant la connexion : ils reviennent à la déconnexion"),
   key("roomboard.nuage-supprimes", "device", "suppressions pas encore envoyées à Google Drive"),
-  key("roomboard.nuage-dates", "device", "quand un réglage a changé sur ce poste"),
+  key("roomboard.nuage-reglages", "device", "réglages du compte connecté et date de leur dernier changement"),
   { where: "base", name: "roomboard-des-compte", kept: "device", why: "dés du compte connecté : ils sont dans son Drive, ils partent à la déconnexion" },
   { where: "base", name: "roomboard-reprise", kept: "device", why: "copies de reprise : elles ne vivent que jusqu'à l'enregistrement" },
   { where: "shell", name: "reprise", kept: "device", why: "copies de reprise : elles ne vivent que jusqu'à l'enregistrement" },

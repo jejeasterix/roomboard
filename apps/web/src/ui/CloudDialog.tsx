@@ -7,6 +7,7 @@ import type { Cloud, CloudView } from "../cloud/controller";
 import type { CloudFile } from "../cloud/port";
 import type { JoinMode } from "../cloud/session";
 import { messageOf } from "../platform/messages";
+import { shownName } from "./CloseDialog";
 import { ModalDialog } from "./ModalDialog";
 import { RadioChoices } from "./RadioChoices";
 import "./cloud.css";
@@ -40,8 +41,8 @@ export function useCloud(cloud: Cloud): () => CloudView {
 export interface CloudDialogProps {
   readonly cloud: Cloud;
   close(): void;
-  /** Tableaux ouverts dont le travail n'est dans aucun fichier : leur copie de reprise reste sur le poste. */
-  unsaved(): readonly string[];
+  /** Travail qui n'est dans aucun fichier : sa copie de reprise reste sur le poste. */
+  unsaved(): Promise<readonly string[]>;
   /** À lire et à fermer. */
   fail(text: string): Promise<void>;
   /** Enregistre l'onglet montré dans le Drive ; l'avis est dit par l'appelant. */
@@ -56,8 +57,8 @@ export function CloudDialog(props: CloudDialogProps): JSX.Element {
   const view = useCloud(props.cloud);
   const [mode, setMode] = createSignal<JoinMode | null>(null);
   const [files, setFiles] = createSignal<readonly CloudFile[] | null>(null);
-  /** Non nul : la question de la déconnexion, avec ce qui n'est pas parti. */
-  const [leaving, setLeaving] = createSignal<readonly string[] | null>(null);
+  /** Non nul : la question de la déconnexion, avec ce qui n'est pas parti et ce qui n'est dans aucun fichier. */
+  const [leaving, setLeaving] = createSignal<{ readonly unsent: readonly string[]; readonly unsaved: readonly string[] } | null>(null);
   const [busy, setBusy] = createSignal(false);
   const refresh = async (): Promise<void> => {
     if (view().phase !== "on") return;
@@ -88,7 +89,8 @@ export function CloudDialog(props: CloudDialogProps): JSX.Element {
   };
   const askLeave = async (): Promise<void> => {
     setBusy(true);
-    setLeaving(await props.cloud.prepareLeave());
+    const unsent = await props.cloud.prepareLeave();
+    setLeaving({ unsent, unsaved: (await props.unsaved()).map(shownName) });
     setBusy(false);
   };
   const leave = async (): Promise<void> => {
@@ -97,14 +99,16 @@ export function CloudDialog(props: CloudDialogProps): JSX.Element {
     try {
       const { revoked } = await props.cloud.leave();
       if (!revoked) await props.fail(NOT_REVOKED);
-      props.close();
+      setBusy(false);
+      if (!props.cloud.view().connecting) props.close();
     } catch (e) {
       setBusy(false);
       await props.fail(`Déconnexion non terminée : ${messageOf(e)}`);
       props.close();
     }
   };
-  const unsent = (): boolean => (leaving() ?? []).length > 0;
+  const unsent = (): readonly string[] => leaving()?.unsent ?? [];
+  const unsaved = (): readonly string[] => leaving()?.unsaved ?? [];
   const step = (): "off" | "consent" | "on" | "leave" => (leaving() !== null ? "leave" : view().phase);
   const enter = (): void => void (step() === "off" ? connect() : step() === "consent" ? accept() : undefined);
 
@@ -128,7 +132,7 @@ export function CloudDialog(props: CloudDialogProps): JSX.Element {
       </Show>
       <Show when={step() === "leave"}>
         {/* Ce qui serait perdu met « Rester connecté » en avant, à la place habituelle du bouton principal. */}
-        <Show when={unsent() || props.unsaved().length > 0} fallback={<>{stay("rb-pdf-cancel")}{quit("rb-pdf-import")}</>}>
+        <Show when={unsent().length > 0 || unsaved().length > 0} fallback={<>{stay("rb-pdf-cancel")}{quit("rb-pdf-import")}</>}>
           {quit("rb-pdf-cancel")}{stay("rb-pdf-import")}
         </Show>
       </Show>
@@ -200,11 +204,11 @@ export function CloudDialog(props: CloudDialogProps): JSX.Element {
         </Show>
         <Show when={step() === "leave"}>
           <p class="rb-cloud-lead">{LEAVE_TEXT}</p>
-          <Show when={unsent()}>
-            <p class="rb-cloud-alert" role="alert">Pas encore envoyé, et perdu si vous continuez : {(leaving() ?? []).join(", ")}.</p>
+          <Show when={unsent().length > 0}>
+            <p class="rb-cloud-alert" role="alert">Pas encore envoyé, et perdu si vous continuez : {unsent().join(", ")}.</p>
           </Show>
-          <Show when={props.unsaved().length > 0}>
-            <p class="rb-cloud-alert" role="alert">Pas enregistré dans un fichier : {props.unsaved().join(", ")}. Ce travail reste sur cet ordinateur. Enregistrez-le avant de partir.</p>
+          <Show when={unsaved().length > 0}>
+            <p class="rb-cloud-alert" role="alert">Pas enregistré dans un fichier : {unsaved().join(", ")}. Ce travail reste sur cet ordinateur, où un collègue peut le voir. Enregistrez-le avant de partir.</p>
           </Show>
           <p class="rb-cloud-note">{BROWSER_REMINDER}</p>
           <p class="rb-cloud-note">{SITES_REMINDER}</p>

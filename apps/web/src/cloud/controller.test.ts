@@ -20,7 +20,7 @@ async function setup() {
     events,
     reload,
   });
-  return { drive, d, events, cloud, reload };
+  return { drive, d, port, events, cloud, reload };
 }
 const connected = async () => {
   const s = await setup();
@@ -181,6 +181,15 @@ describe("OU4 : déconnexion", () => {
     expect(await cloud.leave()).toEqual({ revoked: false });
     expect(reload).toHaveBeenCalled();
     expect(cloud.view().phase).toBe("off");
+  });
+});
+
+describe("OV82 : départ", () => {
+  it("l'adresse du compte quitte l'écran sans attendre la réponse de Google", async () => {
+    const { cloud, port } = await connected();
+    port.disconnect = () => new Promise(() => undefined);
+    void cloud.leave();
+    await vi.waitFor(() => expect(cloud.view()).toMatchObject({ phase: "off", email: null }));
   });
 });
 

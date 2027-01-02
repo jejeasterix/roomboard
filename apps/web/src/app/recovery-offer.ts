@@ -27,6 +27,8 @@ export const RECOVERY_DAMAGED_MESSAGE = "La copie de reprise d'un document est a
 export const RECOVERY_UNREAD_MESSAGE =
   "RoomBoard n'a pas pu lire la copie de reprise d'un document. Elle est gardée : relancez RoomBoard pour réessayer.";
 export const RECOVERY_NEWER_MESSAGE = "Une copie de reprise vient d'une version plus récente de RoomBoard : ouvrez-la avec cette version.";
+/** À la place du nom d'une copie gardée qui ne se lit pas. */
+export const UNREAD_COPY = "une copie de reprise illisible";
 export const recoveryPartialMessage = (name: string): string => `${name} : une image ou une vidéo manque dans la copie de reprise.`;
 export const recoveryRetargetMessage = (name: string): string =>
   `${name} : le fichier a changé ou n'est plus accessible. « Enregistrer » vous demandera où ranger ce document.`;
@@ -64,6 +66,8 @@ export interface RecoveryOffer<T> {
   /** `open` rend l'onglet, ou null s'il n'a pas pu s'ouvrir : la copie est alors gardée. Rend le nombre d'onglets ouverts. */
   restore(docs: readonly RecoverableDocument[], open: (r: Restored) => Promise<T | null>): Promise<number>;
   forget(docs: readonly RecoverableDocument[]): Promise<void>;
+  /** OV82 : noms des copies restées sur le poste sans onglet ouvert (« Plus tard », reprise incomplète). Ne retire rien. */
+  kept(): Promise<readonly string[]>;
 }
 
 const nameOf = (d: RecoveryDocument): string => (d.header.annotation === true && d.header.name === UNTITLED ? RECOVERED_ANNOTATION : d.header.name);
@@ -130,6 +134,17 @@ export function createRecoveryOffer<T extends object>(d: RecoveryOfferDeps<T>): 
         console.warn(`RoomBoard : copies de reprise illisibles (${messageOf(e)})`); // dit au premier changement, s'il ne s'écrit pas
       }
       return found;
+    },
+    async kept() {
+      try {
+        const open = new Set(recovery.copies().map(([, copy]) => copy));
+        const left = (await store.orphans()).filter((o) => !open.has(o.id));
+        const names: string[] = [];
+        for (const o of left) names.push(await store.readDocument(o.id).then(decodeRecovery).then(nameOf).catch(() => UNREAD_COPY));
+        return names;
+      } catch {
+        return [UNREAD_COPY]; // ne pas savoir se dit : « rien » serait faux
+      }
     },
     async restore(docs, open) {
       // D'abord les fichiers : le navigateur n'accorde l'accès que pendant le geste.

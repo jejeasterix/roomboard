@@ -2,6 +2,8 @@
 
 > OV10 (28/12/2026) : la synchronisation est réduite aux réglages, profils et dés personnalisés ; la mise de côté des fichiers, le seuil de disparition groupée et la question « Garder ou supprimer ? » sont retirés. Les lignes ci-dessous décrivent la première version.
 
+> OV82 (02/01/2027) : réglages, un fichier par poste. Chaque connexion tire un identifiant au hasard ; un poste n'écrit et ne remplace que son fichier, et lit les autres. La valeur montrée est, clé par clé, la plus récente (`cloud/settings.ts`). Poste abandonné : son fichier part à la corbeille quand un autre poste en a un plus récent de sept jours qui contient déjà tout ; sinon il reste. Déconnexion : poste remis, dés, derniers fichiers, Google, quatre étapes indépendantes, chacune reprise au lancement suivant.
+
 Demande : un enseignant qui se connecte à Google retrouve son environnement sur chaque poste ; sans connexion, rien ne change. Gabarit : chantier.
 Source de rang 1 : brief OU4 (Jérôme, 26/12, « "Go" dans un premier temps… je ne veux aucun frais pour moi »).
 

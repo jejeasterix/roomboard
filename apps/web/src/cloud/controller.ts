@@ -79,7 +79,11 @@ export function createCloud(d: CloudDeps): Cloud {
   const idle = async (): Promise<void> => {
     while (!leaving && (held.size > 0 || d.busy?.() === true || (urgent === 0 && Date.now() - touched < REST_MS))) await new Promise((done) => setTimeout(done, 1000));
   };
-  const session = d.session(idle, () => d.reload());
+  const session = d.session(idle, () => {
+    // Départ : le compte quitte l'écran avec ses réglages, sans attendre Google.
+    if (leaving) reset();
+    return d.reload();
+  });
   const listeners = new Set<() => void>();
   const initial = (): CloudView => {
     const s = session.state();
@@ -218,7 +222,8 @@ export function createCloud(d: CloudDeps): Cloud {
       try {
         const out = await session.leave();
         mine.clear();
-        reset();
+        // Un collègue a pu toucher « Se connecter » entre-temps : sa connexion reste à l'écran.
+        if (!view.connecting) reset();
         await d.reload();
         return out;
       } catch (e) {

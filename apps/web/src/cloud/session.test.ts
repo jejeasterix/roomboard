@@ -90,7 +90,7 @@ describe("OV10 : ce qui suit l'enseignant", () => {
     await a.s.leave();
     await b.s.leave();
     expect(touched).toEqual([]);
-    expect(live(drive).map((n) => n.split(" ")[0])).toEqual(["Dé", "Profil", "Profil", "Réglages.json"]);
+    expect(live(drive).map((n) => n.split(" ")[0])).toEqual(["Dé", "Profil", "Profil", "Réglages.json", "Réglages.json"]);
     for (const f of drive.files()) expect(await f.data.text()).not.toContain("secret-du-poste");
   });
   it("le second poste retrouve tout, dé à images compris ; ensuite plus rien ne part", async () => {
@@ -124,6 +124,17 @@ describe("OV10 : connexion", () => {
     await addDie(own, "À moi");
     await own.s.connect();
     expect(await own.s.question()).toBe("choose");
+  });
+  it("premier poste vierge : le suivant trouve un Drive vide et y envoie ses réglages", async () => {
+    const drive = fakeDrive();
+    await join(post(drive));
+    const home = post(drive);
+    home.d.kv.setItem(MONEY, "CHF");
+    await home.s.connect();
+    expect(await home.s.question()).toBe("send");
+    await home.s.consent("add");
+    await home.s.sync();
+    expect(setting(home, MONEY)).toBe("CHF");
   });
   it("« laisser de côté » : l'environnement du Drive s'affiche ; le poste revient tel quel à la déconnexion", async () => {
     const { drive } = await twoPosts();
@@ -219,7 +230,7 @@ describe("OV10 : coupures", () => {
     await b.s.sync();
     expect(labels(a)).toEqual(["CE2 du lundi", "Mon tableau"]);
     expect(labels(b)).toEqual(["CE2 du lundi", "Mon tableau"]);
-    expect(live(drive).length).toBe(4);
+    expect(live(drive).length).toBe(5);
   });
   it("Drive plein : la raison est dite, rien ne change ici ; une seule « autre version » après cinq passages", async () => {
     const { drive, a, b } = await twoPosts();
@@ -278,7 +289,7 @@ describe("OV10 : coupures", () => {
     const purged: boolean[] = [];
     a.port.disconnect = async (purge) => (purged.push(purge), true);
     expect(await a.s.resume()).toBe(true);
-    expect(purged).toEqual([false]);
+    expect(purged).toEqual([]);
     expect(setting(a, SOUND)).toBe("non");
     expect(d.kv.getItem(CLOUD_KEY)).toBeNull();
   });
@@ -339,7 +350,7 @@ describe("OV10 : suppression", () => {
     a.d.kv.removeItem(PROFILES_KEY);
     await a.s.sync();
     expect(labels(a)).toEqual(["Classe de CE2", "Mon tableau"]);
-    expect(live(drive).length).toBe(4);
+    expect(live(drive).length).toBe(5);
   });
   it("liste de profils abîmée : une copie est gardée, les profils reviennent, rien n'est supprimé", async () => {
     const { drive, a } = await twoPosts();
@@ -347,7 +358,7 @@ describe("OV10 : suppression", () => {
     await a.s.sync();
     expect(labels(a)).toEqual(["Classe de CE2", "Mon tableau"]);
     expect(a.d.kv.getItem("roomboard.profils-secours")).toBe("{abîmé");
-    expect(live(drive).length).toBe(4);
+    expect(live(drive).length).toBe(5);
   });
   it("« Tout remettre à zéro » et le retour au profil livré sont des gestes", async () => {
     const { a, b } = await twoPosts();
@@ -391,10 +402,10 @@ describe("OV10 : suppression", () => {
     await a.account.write(path!, new Blob(["{abîmé"]));
     const report = await a.s.sync();
     expect(report.notes.join()).toContain("illisible");
-    expect(live(drive).length).toBe(4);
+    expect(live(drive).length).toBe(5);
     a.account.list = async () => Promise.reject(new Error("base illisible"));
     await expect(a.s.sync()).rejects.toThrow("base illisible");
-    expect(live(drive).length).toBe(4);
+    expect(live(drive).length).toBe(5);
   });
 });
 
@@ -533,7 +544,7 @@ describe("OV10 : relecture 1", () => {
     await slow.s.sync();
     expect(labels(slow)).toEqual(["Mon tableau"]);
     expect(await dieNames(slow)).toEqual([]);
-    expect(live(drive).length).toBe(2);
+    expect(live(drive).length).toBe(3);
   });
   it("un réglage changé puis remis ailleurs, plus tard, l'emporte sur le changement d'ici", async () => {
     const { drive, a, b } = await twoPosts();
@@ -664,6 +675,109 @@ describe("OV10 : relecture 2", () => {
   });
 });
 
+describe("OV82 : un fichier de réglages par poste", () => {
+  const ofSettings = (drive: FakeDrive) => drive.files("env").filter((f) => f.name === "Réglages.json");
+  const by = (drive: FakeDrive, p: Post) => ofSettings(drive).filter((f) => f.props["post"] === p.s.state()!.post);
+  it("chacun le sien, sans nom de machine ; un changement ne remplace que celui du poste", async () => {
+    const { drive, a, b } = await twoPosts();
+    const theirs = by(drive, b);
+    a.d.kv.setItem(MONEY, "CHF");
+    await a.s.sync();
+    await b.s.sync();
+    expect(setting(b, MONEY)).toBe("CHF");
+    expect([by(drive, a).length, by(drive, b)]).toEqual([1, theirs]);
+    for (const p of [a, b]) expect(p.s.state()!.post).toMatch(/^[0-9a-f-]{36}$/);
+  });
+  it("un poste qui arrive ne date rien : un changement pas encore reçu l'emporte", async () => {
+    const { drive, a } = await twoPosts();
+    a.d.kv.setItem(MONEY, "CHF");
+    await a.s.note();
+    later(drive);
+    const c = post(drive);
+    c.d.kv.setItem(MONEY, "USD");
+    await join(c, "aside");
+    await a.s.sync();
+    await c.s.sync();
+    for (const p of [a, c]) expect(setting(p, MONEY)).toBe("CHF");
+  });
+  it("clé, valeur ou fichier d'un RoomBoard plus récent : jamais effacés, et pas pris pour un changement d'ici", async () => {
+    const { drive, a, b } = await twoPosts();
+    const key = ofSettings(drive)[0]!.props["key"]!;
+    const SITES = "roomboard.pages-web.sites";
+    const entries = { "roomboard.futur": ["neuf", 5], [SITES]: ['{"forme":"neuve"}', Date.parse("2027-01-01")] };
+    await a.port.upload("env", "Réglages.json", { key, post: "futur" }, new Blob([JSON.stringify({ format: "roomboard-settings-dated-1", entries })]));
+    await a.port.upload("env", "Réglages.json", { key, post: "futur-2" }, new Blob(['{"format":"roomboard-settings-dated-2"}']));
+    later(drive, 30 * 86_400_000);
+    for (const p of [a, b]) {
+      p.d.kv.setItem(MONEY, p === a ? "CHF" : "XOF");
+      const report = await p.s.sync();
+      expect(report.notes.join()).toContain("n'ont pas pu être lus");
+      const mine = JSON.parse(await by(drive, p)[0]!.data.text()) as { entries: Record<string, unknown> };
+      expect(mine.entries).toMatchObject(entries);
+    }
+    expect(ofSettings(drive).map((f) => f.props["post"])).toContain("futur-2");
+  });
+  it("arrivés ensemble sur un Drive vide avec deux valeurs : la même règle partout", async () => {
+    const drive = fakeDrive();
+    const [a, b] = [post(drive), post(drive)];
+    a.d.kv.setItem(MONEY, "USD");
+    b.d.kv.setItem(MONEY, "CHF");
+    for (const p of [a, b]) await p.s.connect();
+    await Promise.all([a.s.consent("add"), b.s.consent("add")]);
+    for (const p of [a, b, a]) await p.s.sync();
+    expect([setting(a, MONEY), setting(b, MONEY)]).toEqual(["USD", "USD"]);
+  });
+  it("stockage plein en pleine réception : rien n'est reçu à moitié ni pris pour un changement d'ici", async () => {
+    const { drive, a, b } = await twoPosts();
+    a.d.kv.setItem(MONEY, "CHF");
+    await a.s.sync();
+    const set = b.d.kv.setItem;
+    b.d.kv.setItem = (k, v) => {
+      if (k === "roomboard.nuage-reglages") throw new Error("stockage plein");
+      set(k, v);
+    };
+    expect((await b.s.sync()).failed).toBe(true);
+    b.d.kv.setItem = set;
+    a.d.kv.setItem(MONEY, "XOF");
+    await a.s.note();
+    later(drive);
+    await b.s.sync();
+    await a.s.sync();
+    await b.s.sync();
+    expect([setting(a, MONEY), setting(b, MONEY)]).toEqual(["XOF", "XOF"]);
+  });
+  it("vieux fichier qui contient un réglage que celui de ce poste n'a pas : il reste", async () => {
+    const { drive, a } = await twoPosts();
+    const key = ofSettings(drive)[0]!.props["key"]!;
+    later(drive, -30 * 86_400_000);
+    await a.port.upload("env", "Réglages.json", { key, post: "ancien" }, new Blob([JSON.stringify({ format: "roomboard-settings-dated-1", entries: { [MONEY]: ["CHF", 7] } })]));
+    later(drive, 30 * 86_400_000);
+    await a.s.sync();
+    expect(setting(a, MONEY)).toBe("CHF");
+    expect(ofSettings(drive).map((f) => f.props["post"])).toContain("ancien");
+  });
+  it("postes abandonnés : leur fichier part quand un autre, plus récent de sept jours, a déjà tout ; sinon il reste", async () => {
+    const { drive, a, b } = await twoPosts();
+    const gone = post(drive);
+    await join(gone, "aside");
+    gone.d.kv.setItem(SOUND, "non");
+    await gone.s.sync();
+    await gone.s.leave();
+    later(drive, 6 * 86_400_000);
+    a.d.kv.setItem(MONEY, "CHF");
+    await a.s.sync();
+    expect(ofSettings(drive).length).toBe(3);
+    later(drive, 2 * 86_400_000);
+    a.d.kv.setItem(MONEY, "XOF");
+    await a.s.sync();
+    expect(ofSettings(drive)).toEqual(by(drive, a));
+    // B, en vie, n'y perd rien et n'a rien à renvoyer.
+    const sent = drive.uploads;
+    await b.s.sync();
+    expect([setting(b, MONEY), setting(b, SOUND), drive.uploads]).toEqual(["XOF", "non", sent]);
+  });
+});
+
 describe("OV80 : réglages, deux fichiers ou un autre poste entre-temps", () => {
   /** B change le son, A la monnaie ; l'envoi de B arrive juste avant celui de A. */
   const crossed = async (first: string) => {
@@ -741,18 +855,27 @@ describe("OV80 : réglages, deux fichiers ou un autre poste entre-temps", () => 
   });
 });
 
-describe("OV80 : « Derniers fichiers » sur un poste partagé", () => {
-  const withRecents = (drive: FakeDrive) => {
-    const d = newDevice();
-    let list = ["avant.roomboard"];
-    let aside: string[] | null = null;
-    const recents = {
-      stash: vi.fn(async () => void (aside = [...list])),
-      restore: vi.fn(async () => void (aside !== null && ([list, aside] = [aside, null]))),
-    };
-    const s = createCloudSession({ device: d, dice: { local: d.roots.die, account: createMemoryLibraryFiles("dice") }, port: drive.port(), now: () => new Date(drive.clock), recents });
-    return { s, recents, open: (f: string) => void (list = [f, ...list]), list: () => list };
+const withRecents = (drive: FakeDrive) => {
+  const d = newDevice();
+  let list = ["avant.roomboard"];
+  let aside: string[] | null = null;
+  const recents = {
+    stash: vi.fn(async () => void (aside = [...list])),
+    // Comme `recents.rs` : sans copie, la liste est vidée ; la copie reste.
+    restore: vi.fn(async () => void (list = [...(aside ?? [])])),
   };
+  const account = createMemoryLibraryFiles("dice");
+  const port = drive.port();
+  const s = createCloudSession({ device: d, dice: { local: d.roots.die, account }, port, now: () => new Date(drive.clock), recents });
+  /** Un réglage, un profil et un dé à l'enseignant connecté. */
+  const fillAccount = async (): Promise<void> => {
+    await fill({ ...d, roots: { ...d.roots, die: account } });
+    d.kv.setItem(MONEY, "CHF");
+  };
+  return { s, d, port, account, fillAccount, recents, open: (f: string) => void (list = [f, ...list]), list: () => list };
+};
+
+describe("OV80 : « Derniers fichiers » sur un poste partagé", () => {
   it("la liste née pendant la connexion part, celle d'avant revient", async () => {
     const p = withRecents(fakeDrive());
     await p.s.connect();
@@ -769,16 +892,166 @@ describe("OV80 : « Derniers fichiers » sur un poste partagé", () => {
     expect(p.recents.restore).not.toHaveBeenCalled();
     expect(p.list()).toEqual(["autre.roomboard", "avant.roomboard"]);
   });
-  it("liste non remise : le départ se termine au lancement suivant", async () => {
+  it("liste non remise : le reste du compte part quand même ; le départ se termine au lancement suivant", async () => {
     const p = withRecents(fakeDrive());
     await p.s.connect();
     await p.s.consent("add");
     p.open("pendant.roomboard");
+    await p.fillAccount();
     p.recents.restore.mockRejectedValueOnce(new Error("disque"));
     await expect(p.s.leave()).rejects.toThrow("disque");
+    expect(p.d.kv.getItem(MONEY)).toBeNull();
+    expect(p.d.kv.getItem(PROFILES_KEY)).toBeNull();
+    expect(await files(p.account)).toEqual([]);
+    expect(accountActive(p.d.kv)).toBe(false);
     expect(p.s.state()?.phase).toBe("leaving");
     await p.s.resume();
     expect(p.list()).toEqual(["avant.roomboard"]);
     expect(p.s.state()).toBeNull();
+  });
+});
+
+describe("OV82 : chaque étape du départ tient seule", () => {
+  it("dés impossibles à retirer : la liste revient quand même, et la reprise ne la remet pas deux fois", async () => {
+    const p = withRecents(fakeDrive());
+    await p.s.connect();
+    await p.s.consent("add");
+    p.open("pendant.roomboard");
+    await p.fillAccount();
+    const clear = p.account.clear.bind(p.account);
+    p.account.clear = async () => Promise.reject(new Error("tenu"));
+    await expect(p.s.leave()).rejects.toThrow("tenu");
+    expect(p.list()).toEqual(["avant.roomboard"]);
+    // Le collègue ouvre un fichier avant que RoomBoard soit relancé.
+    p.open("collègue.roomboard");
+    p.d.kv.setItem(MONEY, "XOF");
+    p.account.clear = clear;
+    await p.s.resume();
+    expect(p.list()).toEqual(["collègue.roomboard", "avant.roomboard"]);
+    expect(p.d.kv.getItem(MONEY)).toBe("XOF");
+    expect(await files(p.account)).toEqual([]);
+    expect(p.s.state()).toBeNull();
+  });
+  it("deux départs demandés coup sur coup, ou un arrêt juste après la remise : la liste d'avant reste", async () => {
+    const p = withRecents(fakeDrive());
+    await p.s.connect();
+    await p.s.consent("add");
+    p.open("pendant.roomboard");
+    const during = p.d.kv.getItem(CLOUD_KEY)!;
+    await Promise.all([p.s.leave(), p.s.leave()]);
+    expect(p.list()).toEqual(["avant.roomboard"]);
+    expect(p.recents.restore).toHaveBeenCalledTimes(1);
+    expect(p.s.state()).toBeNull();
+    p.d.kv.setItem(CLOUD_KEY, during.replace('"on"', '"leaving"'));
+    await p.s.resume();
+    expect(p.list()).toEqual(["avant.roomboard"]);
+  });
+  it("un collègue se connecte pendant que le départ se termine : il attend, ses réglages et ceux du poste sont saufs", async () => {
+    const drive = fakeDrive();
+    const d = newDevice();
+    d.kv.setItem(MONEY, "USD");
+    const a = post(drive, d);
+    await join(a);
+    d.kv.setItem(MONEY, "CHF");
+    let answer = (_: boolean): void => undefined;
+    a.port.disconnect = () => new Promise((done) => (answer = done));
+    const leaving = a.s.leave();
+    await vi.waitFor(() => expect(setting(a, MONEY)).toBe("USD"));
+    const coming = a.s.connect();
+    await new Promise((done) => setTimeout(done, 20));
+    expect(a.s.state()?.phase).toBe("leaving");
+    answer(true);
+    await Promise.all([leaving, coming]);
+    expect(a.s.state()?.phase).toBe("consent");
+    expect(setting(a, MONEY)).toBe("USD");
+  });
+  it("« Annuler la connexion » pendant que l'accord lit le Drive ou met le poste en place : le poste reste déconnecté", async () => {
+    const { drive } = await twoPosts();
+    for (const when of ["drive", "dés"] as const) {
+      const c = post(drive);
+      c.d.kv.setItem(MONEY, "USD");
+      await c.s.connect();
+      let go = (): void => undefined;
+      const wait = new Promise<void>((done) => (go = done));
+      const [list, clear] = [c.port.list.bind(c.port), c.account.clear.bind(c.account)];
+      if (when === "drive") c.port.list = async () => {
+        const seen = await list();
+        await wait;
+        return seen;
+      };
+      else c.account.clear = async () => (await wait, clear());
+      // Google répond à l'annulation après avoir rendu la liste.
+      c.port.disconnect = () => new Promise((done) => setTimeout(() => done(true), 40));
+      const consent = c.s.consent("aside");
+      await new Promise((done) => setTimeout(done, 20));
+      const leaving = c.s.leave();
+      go();
+      await Promise.all([consent, leaving]);
+      expect(c.s.state(), when).toBeNull();
+      expect(setting(c, MONEY), when).toBe("USD");
+    }
+  });
+  it("connexion demandée pendant qu'un passage retient le départ : elle attend, l'ancien compte ne revient pas", async () => {
+    const { a } = await twoPosts();
+    const list = a.port.list.bind(a.port);
+    let go = (): void => undefined;
+    a.port.list = async () => {
+      const seen = await list();
+      await new Promise<void>((done) => (go = done));
+      return seen;
+    };
+    void a.s.sync();
+    await new Promise((done) => setTimeout(done, 20));
+    const leaving = a.s.leave();
+    const coming = a.s.connect();
+    await new Promise((done) => setTimeout(done, 20));
+    expect(a.s.state()?.phase).toBe("leaving");
+    go();
+    await Promise.all([leaving, coming]);
+    expect(a.s.state()?.phase).toBe("consent");
+  });
+  it("RoomBoard tué pendant que Google répond : réglages, profils, dés et liste sont déjà partis", async () => {
+    const p = withRecents(fakeDrive());
+    await p.s.connect();
+    await p.s.consent("add");
+    p.open("pendant.roomboard");
+    await p.fillAccount();
+    p.port.disconnect = () => new Promise(() => undefined);
+    void p.s.leave();
+    await vi.waitFor(() => expect(p.list()).toEqual(["avant.roomboard"]));
+    expect(p.d.kv.getItem(MONEY)).toBeNull();
+    expect(await files(p.account)).toEqual([]);
+  });
+  it("RoomBoard tué pendant qu'un passage finit : le départ est déjà noté, le lancement suivant le termine", async () => {
+    const drive = fakeDrive();
+    const d = newDevice();
+    const account = createMemoryLibraryFiles("dice");
+    const a = post(drive, d, account);
+    await join(a);
+    d.kv.setItem(MONEY, "CHF");
+    a.port.list = () => new Promise(() => undefined);
+    void a.s.sync();
+    void a.s.leave();
+    const next = post(drive, d, account);
+    expect(await next.s.resume()).toBe(true);
+    expect(setting(next, MONEY)).toBeNull();
+    expect(next.s.state()).toBeNull();
+  });
+  it("stockage plein au moment de remettre le poste : rien du compte ne reste montré", async () => {
+    const d = newDevice();
+    d.kv.setItem(MONEY, "USD");
+    const a = post(fakeDrive(), d);
+    await join(a);
+    d.kv.setItem(MONEY, "CHF");
+    const set = d.kv.setItem;
+    d.kv.setItem = (k, v) => {
+      if (k === MONEY) throw new Error("stockage plein");
+      set(k, v);
+    };
+    await expect(a.s.leave()).rejects.toThrow("plein");
+    expect(setting(a, MONEY)).toBeNull();
+    d.kv.setItem = set;
+    await a.s.resume();
+    expect(setting(a, MONEY)).toBe("USD");
   });
 });

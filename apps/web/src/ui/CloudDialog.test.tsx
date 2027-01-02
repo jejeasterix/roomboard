@@ -28,7 +28,7 @@ async function mount(drive = fakeDrive(), unsaved: readonly string[] = []) {
     events: new EventTarget(),
     reload: async () => undefined,
   });
-  const props = { close: vi.fn(), fail: vi.fn(async () => undefined), unsaved: () => unsaved, export: vi.fn(), take: vi.fn(async () => undefined) };
+  const props = { close: vi.fn(), fail: vi.fn(async () => undefined), unsaved: async () => unsaved, export: vi.fn(), take: vi.fn(async () => undefined) };
   const root = document.body.appendChild(document.createElement("div"));
   dispose = render(() => (
     <>
@@ -36,7 +36,7 @@ async function mount(drive = fakeDrive(), unsaved: readonly string[] = []) {
       <CloudDialog cloud={cloud} {...props} />
     </>
   ), root);
-  return { drive, d, cloud, props, account };
+  return { drive, d, port, cloud, props, account };
 }
 
 const accept = async (): Promise<void> => {
@@ -108,11 +108,28 @@ describe("OU4 : boîte « Google Drive »", () => {
     expect(document.querySelectorAll(".rb-pdf-actions button").length).toBe(2);
   });
   it("un tableau pas enregistré est nommé, et « Rester connecté » est mis en avant", async () => {
-    await mount(fakeDrive(), ["Fractions"]);
+    await mount(fakeDrive(), ["Fractions.roomboard", "Annotation"]);
     await accept();
     await askLeave();
-    expect(q('[role="alert"]')?.textContent).toContain("Fractions");
+    expect(q('[role="alert"]')?.textContent).toContain("Pas enregistré dans un fichier : Fractions, Annotation.");
     expect(q(".rb-pdf-actions .rb-pdf-import")?.dataset["cloud"]).toBe("stay");
+  });
+  it("un collègue touche « Se connecter » pendant que le départ finit : sa boîte reste ouverte, sa connexion en cours", async () => {
+    const { cloud, port, props } = await mount();
+    await accept();
+    let answer = (_: boolean): void => undefined;
+    port.disconnect = () => new Promise((done) => (answer = done));
+    await askLeave();
+    click('[data-cloud="confirm-leave"]');
+    await vi.waitFor(() => expect(cloud.view().phase).toBe("off"));
+    q('[data-panel="cloud"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await shown('[data-cloud="connect"]');
+    port.connect = () => new Promise(() => undefined);
+    click('[data-cloud="connect"]');
+    answer(true);
+    await new Promise((done) => setTimeout(done, 50));
+    expect(cloud.view().connecting).toBe(true);
+    expect(props.close).not.toHaveBeenCalled();
   });
   it("départ incomplet : dit", async () => {
     const { account, props } = await mount();
