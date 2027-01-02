@@ -208,7 +208,7 @@ export function CloudDialog(props: CloudDialogProps): JSX.Element {
             <p class="rb-cloud-alert" role="alert">Pas encore envoyé, et perdu si vous continuez : {unsent().join(", ")}.</p>
           </Show>
           <Show when={unsaved().length > 0}>
-            <p class="rb-cloud-alert" role="alert">Pas enregistré dans un fichier : {unsaved().join(", ")}. Ce travail reste sur cet ordinateur, où un collègue peut le voir. Enregistrez-le avant de partir.</p>
+            <p class="rb-cloud-alert" role="alert">Pas enregistré dans un fichier : {unsaved().join(", ")}. Ce travail reste sur cet ordinateur, où un collègue peut le voir. Enregistrez-le avant de partir ; pour une reprise, relancez d'abord RoomBoard.</p>
           </Show>
           <p class="rb-cloud-note">{BROWSER_REMINDER}</p>
           <p class="rb-cloud-note">{SITES_REMINDER}</p>

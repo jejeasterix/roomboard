@@ -62,7 +62,7 @@ import { sharePdfFiles, type PdfOpener } from "../engine/render/pdf-shared";
 import { type OverlayProducer, type PdfLib, type RasterPage } from "./pdf-export";
 import { createRecovery, type RecoverySnapshot } from "./recovery";
 import { decodeRecovery, type RecoveryDocument } from "./recovery-file";
-import { createRecoveryOffer, type RecoverableDocument } from "./recovery-offer";
+import { createRecoveryOffer, toResume, type RecoverableDocument } from "./recovery-offer";
 import type { CopyTarget, RecoveryStore } from "../platform/recovery-store";
 import type { RecentFiles } from "../platform/recent-files";
 import { createTabs, TOO_MANY_TABS, type TabEntry, type TabKind, type Tabs } from "./tabs";
@@ -594,7 +594,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
   /** OV82 : onglets fermés dont la copie est restée, seule trace du travail (cœur en panne). */
   const leftCopies: string[] = [];
   const release = (tab: TabSession): void => {
-    if (recovery?.copies().some(([t]) => t === tab) === true) leftCopies.push(titleOf(slots.get(tab)?.kind, tab.files.name()));
+    if (recovery?.copies().some(([t]) => t === tab) === true) leftCopies.push(toResume(titleOf(slots.get(tab)?.kind, tab.files.name())));
     recovery?.leave(tab); // abandonnée avant, sinon gardée (« Fermer quand même », cœur en panne)
     released.add(tab);
     thumbPdfs.get(tab)?.dispose();
