@@ -15,7 +15,7 @@ const RUST = readFileSync(join(SRC, "../../desktop/src-tauri/src/main.rs"), "utf
 /** Mots du même air qui ne sont pas des clés gardées. */
 // vocabulaire : message d'une activité à la page, jamais gardé
 const NOT_KEPT = ["roomboard.finDePartie"];
-const WRITERS = ["app/library.ts", "device-settings.ts", "environment/device-place.ts", "environment/restore.ts", "platform/recovery-idb.ts", "profile-store.ts", "web/web-mark.ts"];
+const WRITERS = ["app/library.ts", "device-settings.ts", "environment/device-place.ts", "environment/restore.ts", "platform/recovery-idb.ts", "profile-store.ts", "version/update-check.ts", "web/web-mark.ts"];
 const HOW = "donnée neuve : la classer dans environment/inventory.ts (« saved » ou « device »), avec sa raison";
 
 describe("OU3 : tout ce que RoomBoard garde est classé", () => {
@@ -32,7 +32,7 @@ describe("OU3 : tout ce que RoomBoard garde est classé", () => {
   });
   it("chaque écriture nomme une clé connue, jamais un texte écrit sur place", () => {
     const keys = new Set(outside.filter((c) => WRITERS.includes(c.file)).flatMap((c) => [...c.text.matchAll(/\.setItem\(((?:[^,()]|\([^)]*\))+),/g)].map((m) => m[1]!)));
-    expect([...keys].sort(), HOW).toEqual(["BLOC_SECRET_KEY", "CURRENCY_KEY", "INSTRUMENTS_KEY", "ITEM_STYLE_KEY", "LEFT_KEY", "OPTION_SECTIONS_KEY", "PROFILES_KEY", "RESTORE_KEY", "SHARED_FOLDER_KEY", "SIDEBAR_KEY", "TEXT_LANGUAGE_KEY", "WEB_SITES_KEY", "backupKey(n)", "k", "key"]);
+    expect([...keys].sort(), HOW).toEqual(["BLOC_SECRET_KEY", "CURRENCY_KEY", "INSTRUMENTS_KEY", "ITEM_STYLE_KEY", "LEFT_KEY", "OPTION_SECTIONS_KEY", "PROFILES_KEY", "RESTORE_KEY", "SHARED_FOLDER_KEY", "SIDEBAR_KEY", "TEXT_LANGUAGE_KEY", "UPDATE_DAY_KEY", "UPDATE_SKIPPED_KEY", "WEB_SITES_KEY", "backupKey(n)", "k", "key"]);
   });
   it("chaque clé écrite est une constante « roomboard.… »", () => {
     for (const c of outside.filter((x) => WRITERS.includes(x.file))) for (const m of c.text.matchAll(/const (\w+_KEY(?:_PREFIX)?) = (["'`])(.*?)\2/g)) expect(m[3], `${c.file} ${m[1]}`).toMatch(/^roomboard\./);

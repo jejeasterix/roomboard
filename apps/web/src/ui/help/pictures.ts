@@ -254,4 +254,6 @@ export const NO_PICTURE: Readonly<Record<string, string>> = Object.freeze({
   "bars-end": "C'est la fin du geste dessiné juste au-dessus, « Déplacer une barre ».",
   "chance-names": "On écrit au clavier dans une zone de texte : rien à montrer.",
   "chance-list": "Une liste déroulante ordinaire : rien à montrer.",
+  "keep-report": "Un message d'erreur à lire : rien à dessiner.",
+  "keep-version": "Un message au lancement : rien à dessiner.",
 });

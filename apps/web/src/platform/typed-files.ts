@@ -62,6 +62,14 @@ export const VIDEO_TYPE: FileType = {
   accept: ".webm,video/webm",
 };
 
+/** OV81 : rapport de panne, un texte que l'enseignant enregistre où il veut. */
+export const REPORT_TYPE: FileType = {
+  extension: ".txt",
+  mime: "text/plain",
+  filter: { name: "Fichier texte", extensions: ["txt"] },
+  accept: ".txt,text/plain",
+};
+
 export interface TypedFiles {
   /** null : boîte annulée. Lève si la lecture échoue. */
   pick(): Promise<{ readonly name: string; readonly bytes: Uint8Array } | null>;

@@ -1,0 +1,5 @@
+/* OV81 : rapport de panne, lu avant d'être enregistré. */
+.rb-report { box-sizing: border-box; inline-size: min(640px, calc(100% - 32px)); max-block-size: calc(100% - 32px); padding: 24px; border: 0; border-radius: var(--rf-radius-xl); box-shadow: var(--rf-shadow-hover); color: var(--rf-gray-800); background: var(--rf-white); overflow: auto; }
+.rb-report h2 { margin: 0 0 8px; font-size: 20px; }
+.rb-report textarea { box-sizing: border-box; inline-size: 100%; padding: 8px; border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-lg); font: 13px/18px monospace; resize: vertical; }
+.rb-report div { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--rb-gap); }

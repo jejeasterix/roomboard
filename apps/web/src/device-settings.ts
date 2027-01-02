@@ -15,6 +15,10 @@ const FRAME_HIDDEN = "non";
 export const PALM_ERASER_KEY = "roomboard.gomme.paume";
 const PALM_ERASER_OFF = "non";
 
+/** OV81 : avis de nouvelle version ; « non » quand il est coupé ; absente (ou toute autre valeur) : actif. */
+export const UPDATE_NOTICE_KEY = "roomboard.version.prevenir";
+const UPDATE_NOTICE_OFF = "non";
+
 /** OT76 : son des dés ; « non » quand il est coupé ; absente (ou toute autre valeur) : allumé. */
 export const DICE_SOUND_KEY = "roomboard.des.son";
 const DICE_SOUND_OFF = "non";
@@ -210,6 +214,10 @@ export interface DeviceSettings {
   diceSound(): boolean;
   /** Vrai si gardé sur l'appareil ; faux : mémoire seule. Prévient `onChange`. */
   setDiceSound(on: boolean): boolean;
+  /** OV81 : prévenir quand une nouvelle version existe. */
+  updateNotice(): boolean;
+  /** Vrai si gardé sur l'appareil ; faux : mémoire seule. Prévient `onChange`. */
+  setUpdateNotice(on: boolean): boolean;
   /** OT37 (C18) : symboles de maths montrés pendant la frappe. */
   mathSymbols(): boolean;
   /** Vrai si gardé sur l'appareil ; faux : mémoire seule. Prévient `onChange`. */
@@ -277,6 +285,7 @@ export function createDeviceSettings(kv: KeyValue | null): DeviceSettings {
   let palmEraser = readFlag(kv, PALM_ERASER_KEY, PALM_ERASER_OFF);
   let barLow = !readFlag(kv, BAR_LOW_KEY, BAR_LOW);
   let diceSound = readFlag(kv, DICE_SOUND_KEY, DICE_SOUND_OFF);
+  let updateNotice = readFlag(kv, UPDATE_NOTICE_KEY, UPDATE_NOTICE_OFF);
   let mathSymbols = !readFlag(kv, MATH_SYMBOLS_KEY, MATH_SYMBOLS_ON);
   const readCurrency = (): string | null => {
     try {
@@ -328,6 +337,13 @@ export function createDeviceSettings(kv: KeyValue | null): DeviceSettings {
     setDiceSound(on) {
       diceSound = on;
       const kept = keepFlag(kv, DICE_SOUND_KEY, DICE_SOUND_OFF, on);
+      for (const cb of [...listeners]) cb();
+      return kept;
+    },
+    updateNotice: () => updateNotice,
+    setUpdateNotice(on) {
+      updateNotice = on;
+      const kept = keepFlag(kv, UPDATE_NOTICE_KEY, UPDATE_NOTICE_OFF, on);
       for (const cb of [...listeners]) cb();
       return kept;
     },
@@ -472,6 +488,7 @@ export function createDeviceSettings(kv: KeyValue | null): DeviceSettings {
       palmEraser = readFlag(kv, PALM_ERASER_KEY, PALM_ERASER_OFF);
       barLow = !readFlag(kv, BAR_LOW_KEY, BAR_LOW);
       diceSound = readFlag(kv, DICE_SOUND_KEY, DICE_SOUND_OFF);
+      updateNotice = readFlag(kv, UPDATE_NOTICE_KEY, UPDATE_NOTICE_OFF);
       mathSymbols = !readFlag(kv, MATH_SYMBOLS_KEY, MATH_SYMBOLS_ON);
       textLanguage = readLanguage();
       currency = readCurrency();

@@ -1,0 +1,2 @@
+/* OV81 : avis de nouvelle version, en bas à droite, comme les autres avis ; ne couvre qu'avant le premier geste. */
+.rb-update { position: fixed; inset-block-end: 24px; inset-inline-end: 24px; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--rb-gap); max-inline-size: min(560px, calc(100% - 48px)); padding: 12px 16px; background: var(--rf-white); border-radius: var(--rf-radius-xl); box-shadow: 0 0 0 1px var(--rf-gray-300), var(--rf-shadow-hover); font-size: 16px; color: var(--rf-gray-800); }

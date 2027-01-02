@@ -34,6 +34,22 @@ export const PALM_ERASER_LABELS = Object.freeze({
   off: "Gomme automatique à la paume : coupée",
 });
 
+export interface SupportSection {
+  readonly version: string;
+  readonly updates: boolean;
+  report(): void;
+}
+
+/** OV81 : mots de la section « Version et panne ». */
+export const SUPPORT_TEXT = Object.freeze({
+  title: "Version et panne",
+  installed: "Version installée :",
+  updates: "Prévenir quand une nouvelle version existe",
+  updatesHint: "Une fois par jour, RoomBoard interroge GitHub pour connaître la dernière version, sans envoyer ni votre nom ni vos tableaux.",
+  report: "Enregistrer un rapport de panne",
+  reportHint: "Un petit fichier à transmettre après une panne. Vous le lisez avant ; rien n'est envoyé tout seul.",
+});
+
 export interface SettingsPanelProps {
   readonly store: SettingsStore;
   readonly effective: Accessor<EffectiveEchelons>;
@@ -56,6 +72,8 @@ export interface SettingsPanelProps {
   readonly onResetBars: () => void;
   /** OU3 : sauvegarde et restauration ; absent (tests anciens) : aucune section. */
   readonly environment?: (what: "save" | "restore") => void;
+  /** OV81 : version installée et rapport de panne ; `updates` : application de bureau Windows ou macOS. */
+  readonly support?: SupportSection;
   /** OT37 (C13) : bouton « Fermer ». */
   close(): void;
 }
@@ -193,6 +211,9 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
   const palmDevice = props.palmEraser;
   const [palmOn, setPalmOn] = createSignal(palmDevice?.palmEraser() ?? true);
   if (palmDevice !== undefined) onCleanup(palmDevice.onChange(() => setPalmOn(palmDevice.palmEraser())));
+
+  const [updates, setUpdates] = createSignal(palmDevice?.updateNotice() ?? true);
+  if (palmDevice !== undefined) onCleanup(palmDevice.onChange(() => setUpdates(palmDevice.updateNotice())));
 
   const [langue, setLangue] = createSignal<CodeLangue>(palmDevice?.textLanguage() ?? "fra");
   if (palmDevice !== undefined) onCleanup(palmDevice.onChange(() => setLangue(palmDevice.textLanguage())));
@@ -346,6 +367,25 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
           Remettre les barres à leur place
         </button>
       </Section>
+      <Show when={props.support}>
+        {(support) => (
+          <Section id="version" icon="circle-help" title={SUPPORT_TEXT.title}>
+            <p class="rb-set-hint" data-version>{SUPPORT_TEXT.installed} {support().version}</p>
+            <Show when={support().updates ? palmDevice : undefined}>
+              {(dev) => (
+                <>
+                  <SwitchRow reglage="nouvelle-version" on={updates()} labels={{ on: SUPPORT_TEXT.updates, off: SUPPORT_TEXT.updates }} toggle={() => void dev().setUpdateNotice(!dev().updateNotice())} />
+                  <p class="rb-set-hint">{SUPPORT_TEXT.updatesHint}</p>
+                </>
+              )}
+            </Show>
+            <button type="button" class="rb-set-row" data-reglage="rapport" onClick={() => support().report()}>
+              {SUPPORT_TEXT.report}
+            </button>
+            <p class="rb-set-hint">{SUPPORT_TEXT.reportHint}</p>
+          </Section>
+        )}
+      </Show>
       <section class="rb-set-sec" data-section="diagnostic">
         <button type="button" class="rb-set-row" data-diagnostic aria-expanded={diag()} aria-controls="reglages-diagnostic" onClick={() => setDiag(!diag())}>
           <span class="rb-set-name">{DIAGNOSTIC_LABEL}</span>

@@ -17,7 +17,7 @@
         "img-src": "'self' data: blob:",
         "font-src": "'self'",
         "media-src": "'self' blob: asset: http://asset.localhost",
-        "connect-src": "'self' ipc: http://ipc.localhost blob:",
+        "connect-src": "'self' ipc: http://ipc.localhost blob: https://api.github.com",
         "frame-src": "'self' https: rbbloc: http://rbbloc.cadre.localhost",
         "object-src": "'none'",
         "base-uri": "'self'",
