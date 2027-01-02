@@ -190,7 +190,8 @@ export const temps = (ctx) => open(ctx, async (s) => {
   await classTool(page, "timer");
   await page.waitForSelector("[data-time-window]");
   await tap(page, '[data-time-window] [data-time-preset="5"]');
-  const clip = { x: 845, y: 90, width: 425, height: 500 };
+  const b = await page.locator("[data-time-window]").boundingBox();
+  const clip = { x: b.x - 2, y: b.y - 2, width: b.width + 4, height: Math.min(500, b.height + 4) };
   const a = await shot(page, { clip, caption: "Le minuteur réglé sur 5 minutes.", width: 46 });
   await tap(page, "[data-time-window] [data-time-go]");
   await tap(page, '[data-time-window] [data-time-tab="stopwatch"]');

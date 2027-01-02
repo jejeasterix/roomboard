@@ -1,6 +1,6 @@
-# Licences des composants tiers livrés (RoomBoard 0.1.5, Windows)
+# Licences des composants tiers livrés (RoomBoard 0.1.6, Windows)
 
-Relevé du 2026-11-30, tête `537dee06`, complété le 2026-12-04 pour la 0.1.2, le 2026-12-07 pour la 0.1.3, le 2026-12-25 pour la 0.1.4 et le 2026-12-28 pour la 0.1.5 (sections « Ajouté pour… », en fin de fichier). Il couvre ce que contiennent les installeurs NSIS et MSI de Tauri 2 : binaire de la coque, deux modules Wasm, application web, polices. Les composants du projet (`roomboard-*`, licence PolyForm-Shield-1.0.0) ne sont pas listés.
+Relevé du 2026-11-30, tête `537dee06`, complété le 2026-12-04 pour la 0.1.2, le 2026-12-07 pour la 0.1.3, le 2026-12-25 pour la 0.1.4, le 2026-12-28 pour la 0.1.5 et la 0.1.6 (sections « Ajouté pour… », en fin de fichier). Il couvre ce que contiennent les installeurs NSIS et MSI de Tauri 2 : binaire de la coque, deux modules Wasm, application web, polices. Les composants du projet (`roomboard-*`, licence PolyForm-Shield-1.0.0) ne sont pas listés.
 
 ## À signaler (résumé)
 
@@ -3366,3 +3366,19 @@ Icônes Lucide (ISC), recopiées telles quelles (voir `THIRD_PARTY_NOTICES.md`) 
 Aucune dépendance livrée n'a changé entre `v0.1.4` et la 0.1.5 : `git diff v0.1.4` est vide sur les deux `Cargo.lock` (hors numéro de version de la coque), sur `pnpm-lock.yaml`, sur `vendor/` et sur les polices.
 
 Icônes Lucide (ISC), recopiées telles quelles (voir `THIRD_PARTY_NOTICES.md`) : `arrow-right`, `highlighter`, `pointer`.
+
+## Ajouté pour la 0.1.6 (OV19)
+
+Aucune dépendance livrée n'a changé entre `v0.1.5` et la 0.1.6 : `git diff v0.1.5` est vide sur les deux `Cargo.lock` (hors numéro de version), sur `pnpm-lock.yaml` et sur les polices. `vendor/yrs/Cargo.lock`, que Cargo ne lisait pas, est retiré.
+
+Images et dessins ajoutés à l'installeur (détail et sources : `THIRD_PARTY_NOTICES.md`). La licence du projet ne s'étend pas à eux.
+
+| Élément | Titulaire | Conditions |
+|---|---|---|
+| Billets en euros, fichiers `eur-{5,10,20,50,100}.jpg` | © Banque centrale européenne | réemploi permis en citant la source, décision BCE/2013/10 : 72 dpi au plus, « specimen » visible |
+| Dessin des pièces en euros (face commune, redessiné) | © Union européenne (Commission européenne) | reproduction sans relief permise si elle ne nuit pas à l'image de l'euro |
+| Billets en livres, fichiers `gbp-{5,10,20,50}.jpg` | © Bank of England | CC BY-NC-ND 2.0 : **usage commercial interdit**, aucune modification |
+
+Billets en livres : licence https://creativecommons.org/licenses/by-nc-nd/2.0/, source https://www.flickr.com/photos/bankofengland/albums/72157662787666013.
+
+Icônes Lucide (ISC), recopiées telles quelles (voir `THIRD_PARTY_NOTICES.md`) : `hard-drive-download`, `hard-drive-upload`.

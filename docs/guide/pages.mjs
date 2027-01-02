@@ -2,7 +2,7 @@
 // Fabrication : voir l'en-tête de `fabriquer.mjs`.
 import * as S from "./scenes.mjs";
 
-export const VERSION = "Ce guide décrit RoomBoard au 28 décembre 2026 : la version 0.1.5 et ce qui l'a suivie. La grande roue, les nouveaux minuteur et chronomètre, le relief des blocs, des fractions et des solides, les vrais dessins des pièces et billets et la sauvegarde de l'environnement arrivent avec la version suivante. Les captures viennent de la version pour navigateur ; l'application Windows montre en plus « Annotation du bureau ».";
+export const VERSION = "Ce guide décrit RoomBoard au 28 décembre 2026 : la version 0.1.6. Les captures viennent de la version pour navigateur ; l'application Windows montre en plus « Annotation du bureau ».";
 
 export const PAGES = [
   { key: "demarrer", title: "Démarrer et trouver les barres", views: S.demarrer,
@@ -68,7 +68,7 @@ export const PAGES = [
       { id: "taille", label: "Taille des boutons", icon: "profile", touch: "« Profil », « Modifier… », puis « Taille des boutons » ou « Taille de la barre d'outils », et « Enregistrer »" },
     ] },
   { key: "sauvegarder", title: "Sauvegarder et restaurer son environnement", views: S.sauvegarder,
-    intro: "Vos réglages, profils et bibliothèque peuvent vous suivre sur un autre ordinateur. Cette fonction est arrivée après la version 0.1.5.",
+    intro: "Vos réglages, profils et bibliothèque peuvent vous suivre sur un autre ordinateur.",
     gestures: ["keep-backup", "keep-restore"],
     note: "Les Réglages sont dans le « Menu ☰ ». Au premier lancement, « Sauvegarder » est grisé : il n'y a encore rien à garder." },
 ];
